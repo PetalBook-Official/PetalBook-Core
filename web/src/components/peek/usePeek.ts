@@ -1,3 +1,4 @@
+import { useLayoutEffect, useRef } from 'react'
 import { useLocation, useNavigate, useSearchParams } from 'react-router'
 import { useUrls } from '@/api/hooks'
 import { useIsMobile } from '@/hooks/use-mobile'
@@ -57,13 +58,20 @@ export function usePeek(): Peek {
   const phone = useIsMobile()
   const current = phone ? null : params.get('peek') || null
   const state = (location.state ?? null) as PeekState | null
-  const withPeek = (id: string | null) => (prev: URLSearchParams) => {
-    const next = new URLSearchParams(prev)
+  // The address as it is when a change is made, not as it was when the change was asked for: a page put back from
+  // its draft opens in the peek after a request, and a sort chosen meanwhile must stay.
+  const latest = useRef(location)
+  useLayoutEffect(() => {
+    latest.current = location
+  })
+  const withPeek = (id: string | null) => () => {
+    const next = new URLSearchParams(latest.current.search)
     if (id === null) next.delete('peek')
     else next.set('peek', id)
     return next
   }
-  const go = (id: string) => setParams(withPeek(id), { replace: true, state })
+  const go = (id: string) =>
+    setParams(withPeek(id), { replace: true, state: (latest.current.state ?? null) as PeekState | null })
   return {
     current,
     available: !phone,

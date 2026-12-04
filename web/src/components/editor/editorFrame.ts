@@ -14,6 +14,8 @@ export type EditorFrame =
       onOpenPage: (id: string) => void
       // The listing's previous and next page, when the panel has them.
       step?: { prev: boolean; next: boolean; go: (dir: -1 | 1) => void }
+      // Tells the panel the page's title as it is typed (the panel is named by it).
+      onTitle?: (title: string) => void
       // The panel: it holds the focus while the page is looked at, and the keyboard shell takes its place.
       frameRef: RefObject<HTMLElement | null>
     }

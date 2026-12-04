@@ -1,6 +1,7 @@
 import {
   lazy,
   Suspense,
+  useCallback,
   useEffect,
   useRef,
   useState,
@@ -71,8 +72,12 @@ function PeekPanel({ id, docked }: { id: string; docked: boolean }) {
   const backdropRef = useRef<HTMLDivElement>(null)
   // Over the listing it is a modal dialog: nothing else on the page can be reached until it closes.
   useModalScope(frameRef, [backdropRef], !docked)
-  const title = usePage(space, id).data?.meta.title
+  // The page's name: as it is typed in the editor, or as it was read while the editor is not there yet.
+  const read = usePage(space, id).data?.meta.title
+  const [typed, setTyped] = useState<{ id: string; title: string } | null>(null)
+  const title = typed?.id === id ? typed.title : read
   const label = typeof title === 'string' && title.trim() ? title : t.peek.label
+  const onTitle = useCallback((title: string) => setTyped({ id, title }), [id])
 
   const order = ctx.order
   const at = order.indexOf(id)
@@ -87,6 +92,7 @@ function PeekPanel({ id, docked }: { id: string; docked: boolean }) {
     onOpenPage: ctx.go,
     // Only along the rows the listing has loaded: the end of them is the end (nothing more is loaded for it).
     step: { prev: at > 0, next: at >= 0 && at < order.length - 1, go },
+    onTitle,
     frameRef,
   }
 

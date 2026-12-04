@@ -83,7 +83,9 @@ export function ChipInput({
       e.preventDefault()
       setOpen(true)
       setActive((i) => (i <= 0 ? matches.length - 1 : i - 1))
-    } else if (e.key === 'Escape') {
+    } else if (e.key === 'Escape' && focused && open && matches.length > 0) {
+      // The list closes, and that is all this Escape does (a panel around the field leaves it alone).
+      e.preventDefault()
       setActive(-1)
       setOpen(false)
     }

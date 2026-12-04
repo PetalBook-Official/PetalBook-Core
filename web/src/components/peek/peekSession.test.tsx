@@ -237,8 +237,10 @@ describe('an editor session in a peek frame', () => {
     )
     await menuClick(item!)
     await settle(() => locationText() === `/s/${space}/p/${pages.a}`, 'the full page')
-    expect(locationState()).toEqual({ openHistory: true })
     await settle(() => byLabel(t.history.list) !== null, 'the history of the page')
+    // Used once: a reload of the page does not open its history again.
+    expect((locationState() as { openHistory?: boolean } | null)?.openHistory).toBeUndefined()
+    expect(locationText()).toBe(`/s/${space}/p/${pages.a}`)
   })
 
   it('a link to another page opens it in the peek', async () => {

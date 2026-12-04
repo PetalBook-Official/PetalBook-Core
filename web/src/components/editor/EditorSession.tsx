@@ -288,6 +288,18 @@ export function EditorSession({
   const [historyOpen, setHistoryOpen] = useState(
     () => !peek && (location.state as { openHistory?: boolean } | null)?.openHistory === true,
   )
+  // Asked for once: the entry forgets it, so a reload (or coming back to it) opens the page as it is.
+  const askedHistory = useRef(historyOpen)
+  useEffect(() => {
+    if (!askedHistory.current) return
+    askedHistory.current = false
+    const rest: Record<string, unknown> = { ...(location.state as Record<string, unknown> | null) }
+    delete rest.openHistory
+    void navigate(
+      { pathname: location.pathname, search: location.search, hash: location.hash },
+      { replace: true, state: Object.keys(rest).length ? rest : null },
+    )
+  }, [location, navigate])
   // In a peek the history is the full page's: there is no room for it in the panel.
   const openHistory = () => (peek ? peek.onExpand({ openHistory: true }) : setHistoryOpen(true))
   const subtitleRef = useRef<HTMLTextAreaElement>(null)
@@ -559,6 +571,9 @@ export function EditorSession({
   }, [blocker, controller])
 
   const page = controller.page
+  // The panel a peek is in is named by the title, as it is typed.
+  const onTitle = peek?.onTitle
+  useEffect(() => onTitle?.(fields.title), [onTitle, fields.title])
   // A peek leaves the window's title to the listing it is beside.
   useDocumentTitle(peek ? null : `${fields.title.trim() || t.editor.untitled} · ${t.appName}`)
 

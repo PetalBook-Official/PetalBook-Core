@@ -10,9 +10,20 @@ import { QuickCaptureProvider } from '@/components/layout/QuickCapture'
 import { SidebarProvider } from '@/components/ui/sidebar'
 import { MainWidth, MainWidthScope } from '@/hooks/use-main-width'
 import { putViews, seedWork, sender } from '@/testing/listKit'
-import { byLabel, click, installDomShims, locationState, locationText, mount, press, settle } from '@/testing/harness'
+import {
+  byLabel,
+  click,
+  installDomShims,
+  locationState,
+  locationText,
+  mount,
+  press,
+  settle,
+  type as typeInto,
+} from '@/testing/harness'
 import { t } from '@/i18n'
 import { PEEK_CLICK_KEY, PEEK_WIDTH_KEY } from './usePeek'
+import { draftRef, saveDraft } from '@/editor/draftStore'
 
 // The side peek of a listing: a page open beside the list (docked on a wide screen, over it on a tablet, never on a
 // phone), named in the address so back and reload agree, and reached by the keyboard.
@@ -71,6 +82,9 @@ async function openListing(
     peekClick?: 'page' | 'peek'
     at?: (space: string) => string
     cards?: boolean
+    delay?: (method: string, url: string) => number
+    // Called with the fixture server before the listing is opened.
+    seed?: (fx: Parameters<typeof sender>[0]) => void
   } = {},
 ) {
   if (opts.peekClick) localStorage.setItem(PEEK_CLICK_KEY, JSON.stringify(opts.peekClick))
@@ -93,7 +107,9 @@ async function openListing(
   )
   m = await mount(null, {
     fixtures: true,
+    delay: opts.delay,
     entries: (fx) => {
+      opts.seed?.(fx)
       const send = sender(fx)
       const make = (title: string) =>
         (send('POST', '/pages', { folder: 'Peek', meta: { title }, body: `${title}的正文` }).body as { id: string }).id
@@ -592,6 +608,77 @@ describe('the listing’s selection beside a peek', () => {
     expect(rowOf(first).querySelector('[role="checkbox"]')!.getAttribute('aria-checked')).toBe('true')
     await press(linkOf(first), 'Delete')
     await settle(asked, 'the question about the selection')
+  })
+})
+
+describe('small things', () => {
+  it('Escape in the tag field closes its list and nothing else; the next leaves the field', async () => {
+    await openListing({
+      width: 1440,
+      seed: (fx) => void sender(fx)('POST', '/pages', { folder: 'Else', meta: { title: '别处', tags: ['红色'] } }),
+    })
+    await openBeside(ids.a)
+    const field = panel()!.querySelector<HTMLInputElement>('input[role="combobox"]')!
+    await act(async () => field.focus())
+    await settle(() => field.getAttribute('aria-expanded') === 'true', 'the list of tags')
+    await press(field, 'Escape')
+    expect(field.getAttribute('aria-expanded')).toBe('false')
+    expect(document.activeElement).toBe(field)
+    expect(panel()).not.toBeNull()
+    await press(field, 'Escape')
+    expect(document.activeElement).toBe(panel())
+  })
+
+  it('the panel is named by the title as it is typed', async () => {
+    await openListing({ width: 1440 })
+    await openBeside(ids.a)
+    expect(panel()!.getAttribute('aria-label')).toBe('甲')
+    const title = panel()!.querySelector<HTMLTextAreaElement>('textarea')!
+    await typeInto(title, '甲改了名')
+    await settle(() => panel()!.getAttribute('aria-label') === '甲改了名', 'the new name')
+  })
+
+  it('a page put back from its draft keeps a sort chosen while it was being made', async () => {
+    let user = 'local'
+    await openListing({
+      width: 1440,
+      cards: true,
+      at: () => '/s/default/f/Peek?peek=01NOPE',
+      delay: (method, url) => (method === 'POST' && url.split('?')[0].endsWith('/pages') ? 300 : 0),
+      seed: (fx) => {
+        user = fx.data.auth.users[0]?.id ?? 'local'
+        for (const who of new Set([user, 'local']))
+          saveDraft(draftRef(who, 'default', '01NOPE'), {
+            baseRev: '',
+            fields: { title: '找回的页', subtitle: '', source: [], tags: [] },
+            bodyText: '找回的正文',
+            savedAt: Date.now(),
+            token: 'tok-1',
+          })
+      },
+    })
+    const recover = () =>
+      [...(panel()?.querySelectorAll('button') ?? [])].find((b) => b.textContent?.trim() === t.editor.recover)
+    await settle(() => recover() !== undefined, 'the offer to put the text back')
+    await click(recover())
+    // While the page is being made, the listing is sorted by title.
+    await typeInto(document.querySelector<HTMLSelectElement>(`select[aria-label="${t.list.sort}"]`)!, 'title')
+    expect(locationText()).toContain('sort=title')
+    await settle(() => shownText().includes('找回的正文'), 'the page put back, in the peek')
+    expect(locationText()).toContain('sort=title')
+    expect(locationText()).not.toContain('01NOPE')
+  })
+
+  it('a sort chosen in the listing keeps the peek’s entry, so Close still goes back', async () => {
+    await openListing({ width: 1440, cards: true, at: () => '/s/default/f/Peek?x=1' })
+    await openBeside(ids.a)
+    await typeInto(document.querySelector<HTMLSelectElement>(`select[aria-label="${t.list.sort}"]`)!, 'title')
+    expect(locationText()).toBe(`/s/default/f/Peek?x=1&peek=${ids.a}&sort=title`)
+    expect(locationState()).toEqual({ peekPushed: true })
+    await click(panel()!.querySelector<HTMLElement>(`header [aria-label="${t.peek.close}"]`))
+    await settle(() => panel() === null, 'the peek closed')
+    // Back to the entry the peek was opened from (the sort was chosen in the peek's own entry).
+    expect(locationText()).toBe('/s/default/f/Peek?x=1')
   })
 })
 
