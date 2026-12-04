@@ -94,6 +94,36 @@ describe('the fixture server and binary bodies', () => {
       bytes,
     )
     expect(r.status).toBe(201)
-    expect(r.body).toMatchObject({ name: 'a.png', size: bytes.length })
+    const body = r.body as { path: string; name: string; size: number }
+    expect(body.name).toMatch(/^a-[0-9a-f]{8}\.png$/)
+    expect(body).toMatchObject({ path: `/assets/${page.id}/${body.name}`, size: bytes.length })
+  })
+
+  it('answers an upload as the server does: the path from the root, under the page, the name with its digits', () => {
+    const fx = createFixtureServer()
+    const page = fx.data.spaces[0].pages[0]
+    const upload = (name: string, bytes: Uint8Array) => {
+      const r = fx.handle(
+        'POST',
+        `/api/spaces/default/pages/${page.id}/assets?name=${encodeURIComponent(name)}`,
+        '',
+        new Headers({ 'content-type': 'application/octet-stream' }),
+        bytes,
+      )
+      return { status: r.status, body: r.body as { path: string; name: string; size: number } }
+    }
+    const a = upload('相册/海边 1.JPG', new Uint8Array([1, 2, 3]))
+    expect(a.status).toBe(201)
+    expect(a.body.name).toMatch(/^海边 1-[0-9a-f]{8}\.jpg$/)
+    expect(a.body).toEqual({ path: `/assets/${page.id}/${a.body.name}`, name: a.body.name, size: 3 })
+    // The same bytes under the same name: the same answer, 200.
+    const again = upload('海边 1.JPG', new Uint8Array([1, 2, 3]))
+    expect(again.status).toBe(200)
+    expect(again.body).toEqual(a.body)
+    // Other bytes: other digits.
+    expect(upload('海边 1.JPG', new Uint8Array([3, 2, 1])).body.name).not.toBe(a.body.name)
+    // Characters a file system refuses are replaced; a name with nothing left is "file".
+    expect(upload('a:b?.png', new Uint8Array([1])).body.name).toMatch(/^a-b--[0-9a-f]{8}\.png$/)
+    expect(upload('...', new Uint8Array([1])).body.name).toMatch(/^file-[0-9a-f]{8}$/)
   })
 })

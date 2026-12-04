@@ -165,10 +165,11 @@ describe('adding a cover', () => {
     expect(prepared.calls).toEqual(['海边.png'])
     const upload = m!.requests.find((r) => r.method === 'POST' && r.url.includes(`/pages/${pageId}/assets`))!
     expect(decodeURIComponent(upload.url)).toContain('name=海边.webp')
-    expect(fileOf().meta.cover).toBe('assets/海边.webp')
-    // Written as the upload answered: from the page's folder, like a picture in its body.
+    // Written as the upload answered: from the root of the space, under the page, the name with its digits.
+    const cover = fileOf().meta.cover as string
+    expect(cover).toMatch(new RegExp(`^/assets/${pageId}/海边-[0-9a-f]{8}\\.webp$`))
     expect(bannerImg()!.getAttribute('src')).toBe(
-      `/api/spaces/${space}/files/Notes/assets/${encodeURIComponent('海边.webp')}`,
+      `/api/spaces/${space}/files/assets/${pageId}/${encodeURIComponent(cover.split('/').at(-1)!)}`,
     )
     expect(bannerImg()!.getAttribute('alt')).toBe('')
     await settle(() => dialog() === null, 'the dialog closed')
@@ -183,7 +184,10 @@ describe('adding a cover', () => {
     await click(addCover())
     await settle(() => dialog() !== null, 'the dialog')
     await chooseFile(png('原图.png'))
-    await settle(() => fileOf().meta.cover === 'assets/原图.png', 'the cover')
+    await settle(
+      () => new RegExp(`^/assets/${pageId}/原图-[0-9a-f]{8}\\.png$`).test(String(fileOf().meta.cover)),
+      'the cover',
+    )
     expect(prepared.calls).toEqual([])
   })
 
