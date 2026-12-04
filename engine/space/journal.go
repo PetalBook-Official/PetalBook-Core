@@ -1299,7 +1299,7 @@ func finishFolderMove(root string, r jrec, log *slog.Logger) {
 	ai, errA := os.Lstat(a)
 	same := true
 	if atA && errA == nil && r.Ino != 0 {
-		dev, ino, ok := fileID(ai)
+		dev, ino, ok := fileID(a, ai)
 		same = !ok || (dev == r.Dev && ino == r.Ino)
 	}
 	switch {
