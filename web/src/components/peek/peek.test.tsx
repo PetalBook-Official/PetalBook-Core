@@ -1,0 +1,439 @@
+// @vitest-environment jsdom
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import { act, type ReactNode } from 'react'
+import { useNavigate } from 'react-router'
+import type { Editor } from '@tiptap/core'
+import { FolderList } from '@/pages/Lists'
+import PageEditor from '@/pages/PageEditor'
+import { FileOpsProvider } from '@/components/files/FileOps'
+import { QuickCaptureProvider } from '@/components/layout/QuickCapture'
+import { SidebarProvider } from '@/components/ui/sidebar'
+import { MainWidth, MainWidthScope } from '@/hooks/use-main-width'
+import { putViews, seedWork, sender } from '@/testing/listKit'
+import { byLabel, click, installDomShims, locationState, locationText, mount, press, settle } from '@/testing/harness'
+import { t } from '@/i18n'
+import { PEEK_CLICK_KEY, PEEK_WIDTH_KEY } from './usePeek'
+
+// The side peek of a listing: a page open beside the list (docked on a wide screen, over it on a tablet, never on a
+// phone), named in the address so back and reload agree, and reached by the keyboard.
+
+beforeAll(() => {
+  installDomShims()
+  if (!Range.prototype.getClientRects) {
+    Range.prototype.getClientRects = () => [] as unknown as DOMRectList
+    Range.prototype.getBoundingClientRect = () => new DOMRect()
+  }
+  document.elementFromPoint ??= () => null
+})
+
+const realMatchMedia = window.matchMedia
+let phone = false
+beforeEach(() => {
+  localStorage.clear()
+  phone = false
+  window.matchMedia = ((query: string) => ({
+    matches: phone && query.includes('max-width: 767px'),
+    media: query,
+    addEventListener() {},
+    removeEventListener() {},
+    addListener() {},
+    removeListener() {},
+    dispatchEvent: () => false,
+    onchange: null,
+  })) as typeof window.matchMedia
+})
+
+let m: Awaited<ReturnType<typeof mount>> | undefined
+afterEach(async () => {
+  vi.restoreAllMocks()
+  await m?.unmount()
+  m = undefined
+  window.matchMedia = realMatchMedia
+})
+
+// Back, as the browser's button.
+function Back() {
+  const navigate = useNavigate()
+  return <button type="button" data-testid="back" onClick={() => void navigate(-1)} />
+}
+
+const ids = { a: '', b: '', c: '' }
+
+async function openListing(
+  opts: {
+    width?: number
+    peekClick?: 'page' | 'peek'
+    at?: (space: string) => string
+    cards?: boolean
+  } = {},
+) {
+  if (opts.peekClick) localStorage.setItem(PEEK_CLICK_KEY, JSON.stringify(opts.peekClick))
+  if (opts.cards) localStorage.setItem('pb.view.default.folder.Peek', 'cards')
+  const wrap = (el: ReactNode) => (
+    <MainWidthScope store={new MainWidth(opts.width ?? Infinity)}>
+      <SidebarProvider>
+        <QuickCaptureProvider>
+          <FileOpsProvider>{el}</FileOpsProvider>
+        </QuickCaptureProvider>
+      </SidebarProvider>
+      <Back />
+    </MainWidthScope>
+  )
+  m = await mount(null, {
+    fixtures: true,
+    entries: (fx) => {
+      const send = sender(fx)
+      const make = (title: string) =>
+        (send('POST', '/pages', { folder: 'Peek', meta: { title }, body: `${title}的正文` }).body as { id: string }).id
+      ids.a = make('甲')
+      ids.b = make('乙')
+      ids.c = make('丙')
+      return [opts.at ? opts.at('default') : '/s/default/f/Peek']
+    },
+    routes: [
+      { path: '/s/:space/f/*', element: wrap(<FolderList />) },
+      { path: '/s/:space/p/:id', element: wrap(<PageEditor />) },
+    ],
+  })
+  await settle(() => rows().length === 3, 'the rows')
+}
+
+const rows = () => [...document.querySelectorAll<HTMLElement>('[data-file-key^="p:"]')]
+const rowOf = (id: string) => document.querySelector<HTMLElement>(`[data-file-key="p:${id}"]`)!
+const linkOf = (id: string) => rowOf(id).querySelector<HTMLAnchorElement>(`a[href$="/p/${id}"]`)!
+const besideOf = (id: string) => rowOf(id).querySelector<HTMLButtonElement>('[data-slot="open-beside"]')!
+const panel = () => document.querySelector<HTMLElement>('[data-slot="peek"]')
+const listing = () => document.querySelector<HTMLElement>('[data-slot="peek-listing"]')!
+const prose = () => panel()?.querySelector<HTMLElement>('.pb-prose') ?? null
+const shownText = () => prose()?.textContent ?? ''
+const order = () => rows().map((r) => r.getAttribute('data-file-key')!.slice(2))
+const rowClick = (el: Element, init: MouseEventInit = {}) =>
+  act(async () => {
+    el.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, button: 0, ...init }))
+  })
+async function openBeside(id: string) {
+  await click(besideOf(id))
+  await settle(() => prose() !== null && shownText().length > 0, 'the page in the peek')
+}
+
+describe('where the peek stands', () => {
+  it('on a wide main column it stands beside the listing, which is a container of its own', async () => {
+    await openListing({ width: 1280, cards: true })
+    await openBeside(ids.b)
+    const p = panel()!
+    expect(p.getAttribute('data-peek')).toBe('docked')
+    expect(p.getAttribute('role')).toBe('complementary')
+    expect(p.className).toContain('sticky')
+    expect(p.getAttribute('aria-label')).toBe('乙')
+    // The cards follow the room the listing has beside the panel, not the main column's.
+    expect(listing().className).toContain('@container/main')
+    expect(listing().querySelector('ul.columns-1')).not.toBeNull()
+    expect(listing().hasAttribute('inert')).toBe(false)
+    expect(document.querySelector('[data-slot="peek-backdrop"]')).toBeNull()
+  })
+
+  it('on a tablet it covers the listing, over a backdrop, and its controls are 44 px to touch', async () => {
+    await openListing({ width: 768 })
+    await openBeside(ids.b)
+    const p = panel()!
+    expect(p.getAttribute('data-peek')).toBe('overlay')
+    expect(p.className).toContain('fixed')
+    expect(p.getAttribute('role')).toBe('dialog')
+    expect(p.getAttribute('aria-modal')).toBe('true')
+    expect(document.querySelector('[data-slot="peek-backdrop"]')).not.toBeNull()
+    expect(listing().hasAttribute('inert')).toBe(true)
+    for (const label of [t.peek.close, t.peek.expand, t.peek.prev, t.peek.next])
+      expect(byLabel(label)!.className).toContain('pointer-coarse:size-11')
+    // The overlay is not resizable.
+    expect(p.querySelector('[role="separator"]')).toBeNull()
+    await click(document.querySelector('[data-slot="peek-backdrop"]'))
+    await settle(() => panel() === null, 'the peek closed')
+  })
+
+  it('on a phone there is none: a click opens the page, whatever the choice', async () => {
+    phone = true
+    await openListing({ width: 375, peekClick: 'peek' })
+    expect(rowOf(ids.a).querySelector('[data-slot="open-beside"]')).toBeNull()
+    const link = rows()[0].querySelector<HTMLAnchorElement>('a[href*="/p/"]')!
+    await click(link)
+    await settle(() => /\/s\/default\/p\/[^?]+$/.test(locationText()), 'the full page')
+    expect(panel()).toBeNull()
+  })
+
+  it('on a phone an address with a peek shows the listing alone', async () => {
+    phone = true
+    await openListing({ width: 375, at: () => '/s/default/f/Peek?peek=whatever' })
+    expect(panel()).toBeNull()
+  })
+})
+
+describe('the address', () => {
+  it('opening adds ?peek= as a new entry, and back closes it', async () => {
+    await openListing()
+    await openBeside(ids.a)
+    expect(locationText()).toBe(`/s/default/f/Peek?peek=${ids.a}`)
+    expect(locationState()).toEqual({ peekPushed: true })
+    await click(document.querySelector('[data-testid="back"]'))
+    await settle(() => panel() === null, 'the peek closed')
+    expect(locationText()).toBe('/s/default/f/Peek')
+  })
+
+  it('a reload finds the peek again', async () => {
+    await openListing({ at: () => '/s/default/f/Peek' })
+    await m!.unmount()
+    m = undefined
+    await openListing({ at: () => `/s/default/f/Peek?peek=${ids.a}` })
+    await settle(() => shownText().includes('甲的正文'), 'the page in the peek')
+    // Not pushed by this tab: closing takes the peek out of the address.
+    await click(byLabel(t.peek.close))
+    await settle(() => panel() === null, 'the peek closed')
+    expect(locationText()).toBe('/s/default/f/Peek')
+  })
+
+  it('previous and next replace the entry, so back still leaves the peek', async () => {
+    await openListing()
+    const [first, second] = order()
+    await openBeside(first)
+    await click(byLabel(t.peek.next))
+    await settle(() => locationText().endsWith(`?peek=${second}`), 'the next page')
+    expect((byLabel(t.peek.prev) as HTMLButtonElement).disabled).toBe(false)
+    await click(document.querySelector('[data-testid="back"]'))
+    await settle(() => panel() === null, 'the peek closed')
+    expect(locationText()).toBe('/s/default/f/Peek')
+  })
+
+  it('a page that is not there says so, with a way out', async () => {
+    await openListing({ at: () => '/s/default/f/Peek?peek=01NOPE' })
+    await settle(() => panel()?.textContent?.includes(t.peek.notFound) === true, 'the notice')
+    const close = [...panel()!.querySelectorAll('button')].find((b) => b.textContent?.trim() === t.common.close)
+    await click(close)
+    await settle(() => panel() === null, 'the peek closed')
+  })
+
+  it('expand opens the full page', async () => {
+    await openListing()
+    await openBeside(ids.a)
+    await click(byLabel(t.peek.expand))
+    await settle(() => locationText() === `/s/default/p/${ids.a}`, 'the full page')
+    expect(panel()).toBeNull()
+    await settle(() => document.querySelector('.pb-prose') !== null, 'the editor')
+  })
+})
+
+describe('text typed in the peek', () => {
+  const typeIn = async (text: string) => {
+    const editor = (prose() as unknown as { editor: Editor }).editor
+    await act(async () => {
+      editor.commands.focus('end')
+      editor.commands.insertContent(text)
+    })
+  }
+  const fileBody = (id: string) => (sender(m!.fx)('GET', `/pages/${id}`).body as { body: string }).body
+
+  it('reaches the file when the browser goes back', async () => {
+    await openListing()
+    await openBeside(ids.a)
+    await typeIn('，回去之前写的')
+    await click(document.querySelector('[data-testid="back"]'))
+    await settle(() => panel() === null, 'the peek closed')
+    await settle(() => fileBody(ids.a).includes('回去之前写的'), 'the text in the file')
+  })
+
+  it('is there again after a reload', async () => {
+    await openListing({ at: () => `/s/default/f/Peek?peek=${ids.a}` })
+    await settle(() => shownText().includes('甲的正文'), 'the page in the peek')
+    // The network is gone before the tab is: what it typed is only in this browser.
+    const online = globalThis.fetch
+    globalThis.fetch = async (input, init) => {
+      const url = typeof input === 'string' ? input : input instanceof URL ? input.pathname : input.url
+      if ((init?.method ?? 'GET') !== 'GET' && /\/(draft|commit)$/.test(url.split('?')[0]))
+        throw new TypeError('Failed to fetch')
+      return online(input, init)
+    }
+    await typeIn('，重新载入之前写的')
+    // The tab goes away: the browser keeps what was typed (the request may not finish).
+    await act(async () => void window.dispatchEvent(new Event('pagehide')))
+    await m!.unmount()
+    m = undefined
+    await openListing({ at: () => `/s/default/f/Peek?peek=${ids.a}` })
+    await settle(() => shownText().includes('重新载入之前写的'), 'the text in the peek again')
+  })
+})
+
+describe('the keyboard', () => {
+  it('takes the focus to the panel, Escape leaves the text and then closes, and the focus goes back', async () => {
+    await openListing()
+    const opener = besideOf(ids.b)
+    await act(async () => opener.focus())
+    await openBeside(ids.b)
+    expect(document.activeElement).toBe(panel())
+    // Into the text, then Escape: out of the text, to the panel.
+    const editor = (prose() as unknown as { editor: Editor }).editor
+    await act(async () => void editor.commands.focus('end'))
+    await press(prose()!, 'Escape')
+    expect(panel()).not.toBeNull()
+    expect(document.activeElement).toBe(panel())
+    await press(panel()!, 'Escape')
+    await settle(() => panel() === null, 'the peek closed')
+    expect(document.activeElement).toBe(opener)
+  })
+
+  it('without what opened it, the focus goes back to the row of the page', async () => {
+    await openListing({ at: () => `/s/default/f/Peek?peek=${ids.c}` })
+    await settle(() => shownText().includes('丙的正文'), 'the page in the peek')
+    await press(panel()!, 'Escape')
+    await settle(() => panel() === null, 'the peek closed')
+    expect(document.activeElement).toBe(linkOf(ids.c))
+  })
+
+  it('↑ and ↓ (and K and J) step through the listing', async () => {
+    await openListing()
+    const [first, second, third] = order()
+    await openBeside(first)
+    await press(panel()!, 'ArrowDown')
+    await settle(() => locationText().endsWith(`?peek=${second}`), 'the second page')
+    await press(panel()!, 'j')
+    await settle(() => locationText().endsWith(`?peek=${third}`), 'the third page')
+    // The end of the list is the end.
+    await press(panel()!, 'ArrowDown')
+    expect(locationText()).toContain(`?peek=${third}`)
+    await press(panel()!, 'k')
+    await settle(() => locationText().endsWith(`?peek=${second}`), 'back to the second page')
+  })
+})
+
+describe('the width', () => {
+  it('the edge moves with the arrow keys and a drag, and the width is kept, within its bounds', async () => {
+    await openListing({ width: 1280 })
+    await openBeside(ids.a)
+    const edge = () => panel()!.querySelector<HTMLElement>('[role="separator"]')!
+    expect(edge().getAttribute('aria-orientation')).toBe('vertical')
+    expect(edge().getAttribute('aria-valuenow')).toBe('560')
+    await press(edge(), 'ArrowLeft')
+    expect(edge().getAttribute('aria-valuenow')).toBe('592')
+    expect(localStorage.getItem(PEEK_WIDTH_KEY)).toBe('592')
+    await press(edge(), 'ArrowRight')
+    await press(edge(), 'ArrowRight')
+    expect(localStorage.getItem(PEEK_WIDTH_KEY)).toBe('528')
+    // Beside a main column of 1280 the listing keeps 360: the panel is at most 900.
+    for (let i = 0; i < 20; i++) await press(edge(), 'ArrowLeft')
+    expect(localStorage.getItem(PEEK_WIDTH_KEY)).toBe('900')
+    for (let i = 0; i < 30; i++) await press(edge(), 'ArrowRight')
+    expect(localStorage.getItem(PEEK_WIDTH_KEY)).toBe('400')
+    // A drag of the edge 100 px to the left.
+    await act(async () => {
+      edge().dispatchEvent(new MouseEvent('pointerdown', { bubbles: true, button: 0, clientX: 800 }))
+      edge().dispatchEvent(new MouseEvent('pointermove', { bubbles: true, clientX: 700 }))
+      edge().dispatchEvent(new MouseEvent('pointerup', { bubbles: true, clientX: 700 }))
+    })
+    expect(localStorage.getItem(PEEK_WIDTH_KEY)).toBe('500')
+    expect(panel()!.style.width).toBe('500px')
+  })
+
+  it('a width kept on a wider screen is clamped to the room there is', async () => {
+    localStorage.setItem(PEEK_WIDTH_KEY, '880')
+    await openListing({ width: 1100 })
+    await openBeside(ids.a)
+    expect(panel()!.style.width).toBe(`${1100 - 360}px`)
+  })
+})
+
+describe('the click', () => {
+  it('opens the page by default, and the row is a link to it', async () => {
+    await openListing()
+    expect(linkOf(ids.a).getAttribute('href')).toBe(`/s/default/p/${ids.a}`)
+    await rowClick(linkOf(ids.a))
+    await settle(() => locationText() === `/s/default/p/${ids.a}`, 'the full page')
+  })
+
+  it('with the choice made, a plain click opens the peek; ⌘ and Shift still select', async () => {
+    await openListing({ peekClick: 'peek', cards: true })
+    expect(linkOf(ids.a).getAttribute('href')).toBe(`/s/default/p/${ids.a}`)
+    // The order shown depends on the times the pages were made: the range is from the first row to the last.
+    const [first, , last] = order()
+    await rowClick(linkOf(first), { metaKey: true })
+    expect(panel()).toBeNull()
+    expect(rowOf(first).querySelector('[role="checkbox"]')!.getAttribute('aria-checked')).toBe('true')
+    await rowClick(linkOf(last), { shiftKey: true })
+    expect(rows().every((r) => r.querySelector('[role="checkbox"]')!.getAttribute('aria-checked') === 'true')).toBe(
+      true,
+    )
+    expect(locationText()).toBe('/s/default/f/Peek')
+    await rowClick(linkOf(ids.b))
+    await settle(() => locationText() === `/s/default/f/Peek?peek=${ids.b}`, 'the peek')
+    await settle(() => shownText().includes('乙的正文'), 'the page in the peek')
+  })
+
+  it('a middle click is left to the browser', async () => {
+    await openListing({ peekClick: 'peek', cards: true })
+    const middle = new MouseEvent('click', { bubbles: true, cancelable: true, button: 1 })
+    await act(async () => void linkOf(ids.a).dispatchEvent(middle))
+    expect(middle.defaultPrevented).toBe(false)
+    expect(panel()).toBeNull()
+  })
+
+  it('the files table opens the peek on a plain click too', async () => {
+    await openListing({ peekClick: 'peek' })
+    await rowClick(linkOf(ids.c))
+    await settle(() => locationText() === `/s/default/f/Peek?peek=${ids.c}`, 'the peek')
+  })
+
+  it('the row menu offers "Open beside"', async () => {
+    await openListing()
+    await act(async () => {
+      rowOf(ids.a).dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, button: 2 }))
+    })
+    const item = () =>
+      [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].find(
+        (el) => el.textContent?.trim() === t.peek.openBeside,
+      )
+    await settle(() => item() !== undefined, 'the menu')
+    await click(item())
+    await settle(() => locationText() === `/s/default/f/Peek?peek=${ids.a}`, 'the peek')
+  })
+
+  it('a card of a board opens the peek with the choice made', async () => {
+    localStorage.setItem(PEEK_CLICK_KEY, JSON.stringify('peek'))
+    let work: ReturnType<typeof seedWork> | undefined
+    m = await mount(null, {
+      fixtures: true,
+      entries: (fx) => {
+        const send = sender(fx)
+        work = seedWork(fx)
+        putViews(send, { folder: 'Work' }, [{ name: '看板', layout: 'board', group: 'status' }])
+        return ['/s/default/f/Work']
+      },
+      routes: [
+        {
+          path: '/s/:space/f/*',
+          element: (
+            <SidebarProvider>
+              <QuickCaptureProvider>
+                <FileOpsProvider>
+                  <FolderList />
+                </FileOpsProvider>
+              </QuickCaptureProvider>
+            </SidebarProvider>
+          ),
+        },
+      ],
+    })
+    const cardLink = () =>
+      document.querySelector<HTMLAnchorElement>(`[data-card="${work!.B.id}"] a[href$="/p/${work!.B.id}"]`)
+    await settle(() => cardLink() !== null, 'the card')
+    await rowClick(cardLink()!)
+    await settle(() => locationText() === `/s/default/f/Work?peek=${work!.B.id}`, 'the peek')
+  })
+})
+
+describe('the preference', () => {
+  it('is kept per person, and read by the listing', async () => {
+    const { PreferencesPanel } = await import('@/components/settings/PreferencesPanel')
+    m = await mount(<PreferencesPanel />, { fixtures: true })
+    const select = document.querySelector<HTMLSelectElement>('#pref-peek-click')!
+    expect(select.value).toBe('page')
+    const { type } = await import('@/testing/harness')
+    await type(select, 'peek')
+    expect(localStorage.getItem(PEEK_CLICK_KEY)).toBe(JSON.stringify('peek'))
+  })
+})

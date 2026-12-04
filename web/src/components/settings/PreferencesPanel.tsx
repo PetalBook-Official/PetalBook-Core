@@ -6,6 +6,7 @@ import { getEditMode, setEditMode, EDIT_MODES, type DefaultEditMode } from '@/li
 import { palettes, swatchOf, type Palette } from '@/lib/palettes'
 import { getVariety, setVariety } from '@/lib/homePrefs'
 import { getUploadOriginal, setUploadOriginal } from '@/lib/uploadPrefs'
+import { getPeekClick, setPeekClick, type PeekClick } from '@/components/peek/usePeek'
 import { useTheme, type Theme } from '@/providers/theme'
 import { isLang, lang, languages, setLanguage, t } from '@/i18n'
 import { BrowserNotifySetting } from '@/components/notifications/BrowserNotifySetting'
@@ -94,6 +95,7 @@ export function PreferencesPanel() {
   const [original, setOriginal] = useState(getUploadOriginal)
   const [mode, setMode] = useState<DefaultEditMode>(getEditMode)
   const [variety, setVarietyState] = useState(getVariety)
+  const [peekClick, setPeekClickState] = useState<PeekClick>(getPeekClick)
   return (
     <div className="space-y-8">
       <SettingsSection title={t.prefs.appearance}>
@@ -140,6 +142,22 @@ export function PreferencesPanel() {
                 setUploadOriginal(on)
               }}
             />
+          </SettingsRow>
+          <SettingsRow title={t.peek.clickTitle} help={t.peek.clickHelp} controlId="pref-peek-click">
+            <div className="w-44 @max-xl:w-full">
+              <NativeSelect
+                id="pref-peek-click"
+                value={peekClick}
+                onChange={(e) => {
+                  const next: PeekClick = e.target.value === 'peek' ? 'peek' : 'page'
+                  setPeekClickState(next)
+                  setPeekClick(next)
+                }}
+              >
+                <option value="page">{t.peek.clickPage}</option>
+                <option value="peek">{t.peek.clickPeek}</option>
+              </NativeSelect>
+            </div>
           </SettingsRow>
           <SettingsRow title={t.prefs.editMode} help={t.prefs.editModeHelp} controlId="pref-edit-mode">
             <div className="w-44 @max-xl:w-full">

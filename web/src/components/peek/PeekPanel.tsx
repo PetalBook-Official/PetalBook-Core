@@ -1,0 +1,241 @@
+import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react'
+import { useSpaceId, usePage } from '@/api/hooks'
+import { EditorHost } from '@/components/editor/EditorHost'
+import type { PeekFrame } from '@/components/editor/editorFrame'
+import { MainWidthScope, useColumnWidth, useMainBelow, useMainWidth } from '@/hooks/use-main-width'
+import { t } from '@/i18n'
+import { usePeekContext } from './PeekProvider'
+import {
+  clampPeekWidth,
+  getPeekWidth,
+  PEEK_MIN_WIDTH,
+  PEEK_STEP,
+  PEEK_MAX_WIDTH,
+  LISTING_MIN_WIDTH,
+  setPeekWidth,
+} from './usePeek'
+
+// From this width of the main column the panel stands beside the listing; below it (a tablet) it covers the listing,
+// which would otherwise be left with less than a usable column.
+export const DOCK_FROM = 1000
+
+/** The listing and, while a page is peeked, the panel. The listing is a container of its own, so what it shows (the
+ *  columns of the cards, the rows of a narrow list) follows the room it has beside the panel; `column` is that room,
+ *  for the listing's own decisions (see useColumnWidth). */
+export function PeekBeside({
+  column,
+  setColumn,
+  children,
+}: {
+  column: ReturnType<typeof useColumnWidth>
+  setColumn: (el: HTMLElement | null) => void
+  children: ReactNode
+}) {
+  const ctx = usePeekContext()
+  const wide = !useMainBelow(DOCK_FROM)
+  const open = !!ctx?.current
+  const overlay = open && !wide
+  return (
+    <div className="flex w-full min-w-0 flex-1">
+      <div
+        ref={setColumn}
+        data-slot="peek-listing"
+        inert={overlay}
+        className="@container/main flex min-w-0 flex-1 flex-col"
+      >
+        <MainWidthScope store={column}>{children}</MainWidthScope>
+      </div>
+      {open && ctx?.current && <PeekPanel key="peek" id={ctx.current} docked={wide} />}
+    </div>
+  )
+}
+
+const FIELD = 'input, textarea, select, [contenteditable="true"]'
+// Something open over or inside the panel that has the keyboard: Escape and the arrows are its own.
+const OWN_KEYS = '[role="menu"], [role="dialog"], [role="alertdialog"], [role="listbox"]'
+
+function PeekPanel({ id, docked }: { id: string; docked: boolean }) {
+  const ctx = usePeekContext()!
+  const space = useSpaceId()
+  const frameRef = useRef<HTMLDivElement>(null)
+  const title = usePage(space, id).data?.meta.title
+  const label = typeof title === 'string' && title.trim() ? title : t.peek.label
+
+  const order = ctx.order
+  const at = order.indexOf(id)
+  const go = (dir: -1 | 1) => {
+    const next = at < 0 ? undefined : order[at + dir]
+    if (next) ctx.go(next)
+  }
+  const frame: PeekFrame = {
+    kind: 'peek',
+    onClose: ctx.close,
+    onExpand: ctx.expand,
+    onOpenPage: ctx.go,
+    // Only along the rows the listing has loaded: the end of them is the end (nothing more is loaded for it).
+    step: { prev: at > 0, next: at >= 0 && at < order.length - 1, go },
+    frameRef,
+  }
+
+  // The focus goes to the panel when it opens, and back to it when the page in it changes and the focus went with
+  // the old page (its bar, with the button that was pressed, is gone).
+  useEffect(() => {
+    const el = frameRef.current
+    if (!el) return
+    const active = document.activeElement
+    if (!active || active === document.body || !active.isConnected || !el.contains(active))
+      el.focus({ preventScroll: true })
+  }, [id])
+
+  // On close the focus goes back to what opened the peek, or to the row of the page that was in it, or to the list.
+  const last = useRef(id)
+  useEffect(() => {
+    last.current = id
+  }, [id])
+  const opener = ctx.opener
+  useEffect(
+    () => () => {
+      const from = opener.current
+      opener.current = null
+      const row = document.querySelector<HTMLElement>(`[data-file-key="p:${CSS.escape(last.current)}"] a`)
+      const list = document.querySelector<HTMLElement>('[data-slot="peek-listing"]')
+      const target = from?.isConnected ? from : (row ?? list)
+      if (target && !target.hasAttribute('tabindex') && target === list) target.tabIndex = -1
+      target?.focus({ preventScroll: true })
+    },
+    [opener],
+  )
+
+  const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
+    const frameEl = frameRef.current
+    if (e.defaultPrevented || e.nativeEvent.isComposing || !frameEl) return
+    const target = e.target as HTMLElement
+    // What is drawn elsewhere (a menu, a dialog) still sends its keys here through React: not the panel's.
+    if (!frameEl.contains(target)) return
+    const own = target.closest(OWN_KEYS)
+    if (own && own !== frameEl) return
+    const field = target.closest<HTMLElement>(FIELD)
+    if (e.key === 'Escape') {
+      e.preventDefault()
+      // From the title or the text: out of it first, so the next Escape closes.
+      if (field) {
+        field.blur()
+        frameEl.focus({ preventScroll: true })
+      } else ctx.close()
+      return
+    }
+    if (field || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return
+    const dir = e.key === 'ArrowUp' || e.key === 'k' ? -1 : e.key === 'ArrowDown' || e.key === 'j' ? 1 : 0
+    if (!dir) return
+    e.preventDefault()
+    go(dir)
+  }
+
+  // The width where the panel stands beside the listing (the overlay is not resizable).
+  const main = useMainWidth()
+  const room = Number.isFinite(main) ? main : PEEK_MAX_WIDTH + LISTING_MIN_WIDTH
+  const [chosen, setChosen] = useState(getPeekWidth)
+  const width = clampPeekWidth(chosen, room)
+  const setWidth = (px: number) => {
+    const next = clampPeekWidth(px, room)
+    setChosen(next)
+    setPeekWidth(next)
+  }
+
+  // One frame whichever way it stands, so the page in it is never opened again when the window crosses the width.
+  return (
+    <>
+      {!docked && (
+        <div
+          data-slot="peek-backdrop"
+          aria-hidden="true"
+          onClick={ctx.close}
+          className="fixed inset-0 top-(--topbar-h) z-30 bg-black/30"
+        />
+      )}
+      <div
+        ref={frameRef}
+        role={docked ? 'complementary' : 'dialog'}
+        aria-modal={docked ? undefined : true}
+        aria-label={label}
+        tabIndex={-1}
+        data-slot="peek"
+        data-peek={docked ? 'docked' : 'overlay'}
+        onKeyDown={onKeyDown}
+        style={docked ? { width } : undefined}
+        className={`flex flex-col border-l bg-background outline-none ${
+          docked
+            ? 'sticky top-(--topbar-h) h-[calc(100dvh-var(--topbar-h))] shrink-0 self-start'
+            : 'fixed top-(--topbar-h) right-0 bottom-0 z-40 w-[min(560px,calc(100vw-3rem))] shadow-lg'
+        }`}
+      >
+        {docked && (
+          <ResizeEdge
+            width={width}
+            max={clampPeekWidth(PEEK_MAX_WIDTH, room)}
+            room={room}
+            onChange={setWidth}
+            onDrag={setChosen}
+          />
+        )}
+        <EditorHost space={space} id={id} frame={frame} />
+      </div>
+    </>
+  )
+}
+
+// The left edge of the docked panel: dragged, or moved 32 px at a time with ← and →, it sets the panel's width.
+function ResizeEdge({
+  width,
+  max,
+  room,
+  onChange,
+  onDrag,
+}: {
+  width: number
+  max: number
+  room: number
+  onChange: (px: number) => void
+  onDrag: (px: number) => void
+}) {
+  const drag = useRef<{ x: number; width: number } | null>(null)
+  // The edge is on the left: moving it left makes the panel wider.
+  const at = (d: { x: number; width: number }, x: number) => d.width + d.x - x
+  const onPointerDown = (e: PointerEvent<HTMLDivElement>) => {
+    if (e.button !== 0) return
+    e.preventDefault()
+    e.currentTarget.setPointerCapture?.(e.pointerId)
+    drag.current = { x: e.clientX, width }
+  }
+  const onPointerMove = (e: PointerEvent<HTMLDivElement>) => {
+    if (drag.current) onDrag(clampPeekWidth(at(drag.current, e.clientX), room))
+  }
+  const onPointerUp = (e: PointerEvent<HTMLDivElement>) => {
+    const d = drag.current
+    if (!d) return
+    drag.current = null
+    onChange(at(d, e.clientX))
+  }
+  return (
+    <div
+      role="separator"
+      aria-orientation="vertical"
+      aria-label={t.peek.resize}
+      aria-valuenow={width}
+      aria-valuemin={PEEK_MIN_WIDTH}
+      aria-valuemax={max}
+      tabIndex={0}
+      onKeyDown={(e) => {
+        if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return
+        e.preventDefault()
+        e.stopPropagation()
+        onChange(width + (e.key === 'ArrowLeft' ? PEEK_STEP : -PEEK_STEP))
+      }}
+      onPointerDown={onPointerDown}
+      onPointerMove={onPointerMove}
+      onPointerUp={onPointerUp}
+      onPointerCancel={() => (drag.current = null)}
+      className="absolute inset-y-0 -left-1 z-10 w-2 cursor-col-resize touch-none outline-none hover:bg-primary/20 focus-visible:bg-primary/30 pointer-coarse:-left-3 pointer-coarse:w-6"
+    />
+  )
+}

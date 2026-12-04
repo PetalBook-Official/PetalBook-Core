@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { peekClick, useEntryPeek, usePeekOrder } from '@/components/peek/PeekProvider'
 import { Link } from 'react-router'
 import { observeElementRect, useVirtualizer } from '@tanstack/react-virtual'
 import { ArrowDown, ArrowUp, ArrowUpDown, ExternalLink } from 'lucide-react'
@@ -78,6 +79,7 @@ export default function TableView({
     ...(filters.length ? { filter: filters } : {}),
   })
   const rows = useMemo(() => query.data?.pages.flatMap((p) => p.items) ?? [], [query.data])
+  usePeekOrder(rows.map((r) => r.id))
 
   const setSort = (asc: string) => onSort(nextSort(sort, asc))
 
@@ -300,10 +302,12 @@ function Cell({
   onChange: (row: PageSummary, key: string, value: unknown) => void
   href: string
 }) {
+  const peek = useEntryPeek(col.base === 'title' ? row.id : undefined)
   if (col.base === 'title') {
     return (
       <Link
         to={href}
+        onClick={(e) => peekClick(e, peek)}
         className="min-w-0 truncate font-medium outline-none hover:underline focus-visible:underline"
         title={row.title ?? row.label}
       >

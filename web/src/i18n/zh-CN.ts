@@ -369,6 +369,13 @@ export const zhCN = {
     prev: '上一页',
     next: '下一页',
     notFound: '找不到这个页面。',
+    label: '侧边预览',
+    resize: '调整侧边预览的宽度',
+    openBeside: '在侧边打开',
+    clickTitle: '在列表里点一个页面时',
+    clickHelp: '打开完整页面，或在列表旁的侧边预览里打开。手机上总是打开完整页面。',
+    clickPage: '打开页面',
+    clickPeek: '在侧边预览里打开',
   },
   pageLinks: {
     pickerLabel: '链接到页面',

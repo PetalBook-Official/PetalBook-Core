@@ -82,10 +82,16 @@ export function TopBar({
   return (
     <header ref={bar} data-fold="0" className={`@container/topbar ${panel ? topBarPanelFrame : topBarFrame}`}>
       {!panel && <SidebarToggle where="topbar" />}
-      <div ref={title} className="flex min-w-28 flex-1 items-center gap-2 fold-4:min-w-16">
+      {/* A panel's start is its own controls, which never shrink: the actions fold instead. */}
+      <div
+        ref={title}
+        className={
+          panel ? 'flex shrink-0 items-center gap-2' : 'flex min-w-28 flex-1 items-center gap-2 fold-4:min-w-16'
+        }
+      >
         {children}
       </div>
-      <div ref={end} className="flex shrink-0 items-center gap-1.5 fold-3:gap-1">
+      <div ref={end} className={`flex shrink-0 items-center gap-1.5 fold-3:gap-1 ${panel ? 'ml-auto' : ''}`}>
         <FoldContext.Provider value={fold}>{actions}</FoldContext.Provider>
         {!panel && <NotificationBell />}
       </div>

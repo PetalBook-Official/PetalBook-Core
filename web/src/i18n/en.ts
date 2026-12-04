@@ -384,6 +384,13 @@ export const en: Messages = {
     prev: 'Previous page',
     next: 'Next page',
     notFound: 'This page cannot be found.',
+    label: 'Side peek',
+    resize: 'Resize the side peek',
+    openBeside: 'Open beside',
+    clickTitle: 'A click on a page in a list opens',
+    clickHelp: 'The full page, or a side peek beside the list. On a phone the full page always opens.',
+    clickPage: 'The page',
+    clickPeek: 'A side peek',
   },
   pageLinks: {
     pickerLabel: 'Link to a page',

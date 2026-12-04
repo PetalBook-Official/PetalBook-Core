@@ -1,5 +1,5 @@
 import { lazy, Suspense, useEffect, useMemo, useState } from 'react'
-import { useNavigate, useSearchParams } from 'react-router'
+import { useLocation, useNavigate, useSearchParams } from 'react-router'
 import {
   BookOpen,
   Columns3,
@@ -73,7 +73,9 @@ import {
 } from '@/lib/folderTable'
 import { prefsStore } from '@/lib/prefsStore'
 import { useIsMobile } from '@/hooks/use-mobile'
-import { useMainBelow } from '@/hooks/use-main-width'
+import { useColumnWidth, useMainBelow, useWidthBelow } from '@/hooks/use-main-width'
+import { PeekProvider, usePeekContext } from '@/components/peek/PeekProvider'
+import { PeekBeside } from '@/components/peek/PeekPanel'
 import { FilterBar } from '@/components/files/FilterBar'
 import { FolderTable, PhoneRows } from '@/components/files/FolderTable'
 import { NarrowList } from '@/components/files/NarrowRows'
@@ -290,6 +292,8 @@ export function PageListView({ source }: { source: ListSource }) {
 
 function Listing({ source }: { source: ListSource }) {
   const [params, setParams] = useSearchParams()
+  // The listing's own changes to its address keep what the entry carries (a side peek's, see usePeek).
+  const { state: entryState } = useLocation()
   const navigate = useNavigate()
   const create = useCreatePage()
   const urls = useUrls()
@@ -365,7 +369,7 @@ function Listing({ source }: { source: ListSource }) {
         else next.set('sort', to)
         return next
       },
-      { replace: true },
+      { replace: true, state: entryState },
     )
   }
   // The address shows the sort of the working copy, with the view it belongs to, so a reload or "back" finds it again
@@ -387,9 +391,9 @@ function Listing({ source }: { source: ListSource }) {
         }
         return next
       },
-      { replace: true },
+      { replace: true, state: entryState },
     )
-  }, [scoped, params, setParams, wantSort, wantView])
+  }, [scoped, params, setParams, wantSort, wantView, entryState])
 
   // What the layouts need: the table and the board a folder with a type (the board a single-choice field of it), a tag's
   // board a field a view named, reading any folder or tag. While the types are on their way the choice is kept.
@@ -423,7 +427,12 @@ function Listing({ source }: { source: ListSource }) {
   const isSearch = source.kind === 'search'
   // A phone, or a page too narrow for a table beside the sidebar: the rows of a phone, and no sort select.
   const phone = useIsMobile()
-  const narrow = useMainBelow(PHONE_ROWS)
+  // The room the listing has: the main column, less a side peek beside it (see PeekBeside).
+  const [column, setColumn] = useState<HTMLElement | null>(null)
+  const columnWidth = useColumnWidth(column)
+  const mainNarrow = useMainBelow(PHONE_ROWS)
+  const columnNarrow = useWidthBelow(columnWidth, PHONE_ROWS)
+  const narrow = mainNarrow || columnNarrow
   const mobile = phone || narrow
   // What the folder's listing is filtered by besides the saved view's filters: chips above the table.
   const [tableFilters, setTableFilters] = useState<TableFilters>(noFilters)
@@ -507,6 +516,8 @@ function Listing({ source }: { source: ListSource }) {
       ? tableRows.map(rowKey)
       : [...lookup.keys()].filter((k) => !pinned.some((p) => itemKey(pageItem(p)) === k))),
   ]
+  // The pages in the order shown, for the side peek's previous and next.
+  const peekOrder = order.filter((k) => k.startsWith('p:')).map((k) => k.slice(2))
   const selection = prune(rawSelection, order)
   const selected = [...selection.keys].map((k) => lookup.get(k)).filter((i): i is FileItem => !!i)
   const clear = () => setSelection(emptySelection())
@@ -582,7 +593,7 @@ function Listing({ source }: { source: ListSource }) {
     treeReady
 
   return (
-    <>
+    <PeekProvider order={peekOrder}>
       <TopBar
         actions={
           selection.keys.size > 0 && ops && write ? (
@@ -673,271 +684,280 @@ function Listing({ source }: { source: ListSource }) {
         )}
       </TopBar>
 
-      <FileContextMenu
-        className="flex w-full flex-1 flex-col"
-        resolve={(key) => {
-          const item = lookup.get(key)
-          return item ? (selection.keys.has(key) ? selected : [item]) : null
-        }}
-        emptyParent={source.kind === 'folder' ? source.folder : undefined}
-        onSelect={(key) => setSelection({ keys: new Set([key]), anchor: key })}
-        afterAction={clear}
-      >
-        <div
-          className={`mx-auto w-full flex-1 px-2 py-4 max-md:pb-20 @xl/main:px-4 ${mode === 'cards' ? 'max-w-7xl' : isTable || filesTable || mode === 'board' ? 'max-w-[96rem]' : 'max-w-3xl'}`}
+      <PeekBeside column={columnWidth} setColumn={setColumn}>
+        <FileContextMenu
+          className="flex w-full flex-1 flex-col"
+          resolve={(key) => {
+            const item = lookup.get(key)
+            return item ? (selection.keys.has(key) ? selected : [item]) : null
+          }}
+          emptyParent={source.kind === 'folder' ? source.folder : undefined}
+          onSelect={(key) => setSelection({ keys: new Set([key]), anchor: key })}
+          afterAction={clear}
         >
-          {/* The view tabs (or just the button for a new view) and the Sort and filter button share one row, which
+          <div
+            className={`mx-auto w-full flex-1 px-2 py-4 max-md:pb-20 @xl/main:px-4 ${mode === 'cards' ? 'max-w-7xl' : isTable || filesTable || mode === 'board' ? 'max-w-[96rem]' : 'max-w-3xl'}`}
+          >
+            {/* The view tabs (or just the button for a new view) and the Sort and filter button share one row, which
               wraps when there is no room, so a phone does not spend a row on a lone "+". */}
-          <div className="mb-2 flex flex-wrap items-center gap-x-3 gap-y-2 empty:hidden [&>[data-slot=filter-bar]]:mb-0 [&>[data-slot=view-bar]]:mb-0">
-            {scope && !viewsPending && (
-              <ViewBar
-                scope={scope}
-                views={saved}
-                rev={working.list?.rev ?? ''}
-                active={active}
-                working={state}
-                modified={modified && mine}
-                write={write && working.list !== null}
-                busy={busy}
-                onPick={working.pick}
-                onBegin={working.begin}
-                onEnd={working.end}
-                onRevert={working.revert}
-              />
-            )}
-            {isFolder && (mode === 'list' || mode === 'cards') && !viewsPending && (
-              <FilterBar
-                filters={tableFilters}
-                onChange={setTableFilters}
-                type={type}
-                sort={state.sort}
-                onSort={setSort}
-                sortDisabled={busy}
-                mobile={mobile}
-                headerSort={filesTable}
-                folders={filesTable ? { mixed, onToggle: () => setMixed(!mixed) } : undefined}
-              />
-            )}
-          </div>
-          {views.isError && <p className="mb-2 text-xs text-muted-foreground">{t.views.loadFailed}</p>}
-          {scope && !viewsPending && (typeName !== '' || source.kind === 'tag' || filters.length > 0) && (
-            <Suspense fallback={null}>
-              <ViewTools
-                isTag={source.kind === 'tag'}
-                type={type}
-                state={{ ...state, layout: mode }}
-                group={group}
-                onChange={setPatch}
-                disabled={busy}
-              />
-            </Suspense>
-          )}
-          {pinned.length > 0 && !viewsPending && (
-            <PinnedSection
-              folder={source.kind === 'folder' ? source.folder : ''}
-              pinned={pinned}
-              rev={pinsRev}
-              cards={mode === 'cards'}
-              urls={urls}
-              stateOf={stateOf}
-            />
-          )}
-          {!filesTable &&
-            !filesPhone &&
-            folders.length > 0 &&
-            (mode === 'cards' ? (
-              <ul className="mb-4 grid grid-cols-1 gap-3 @md/main:grid-cols-2 @min-[46rem]/main:grid-cols-3 @min-[62rem]/main:grid-cols-4">
-                {folders.map((f) => (
-                  <FolderCard key={f.path} folder={f} urls={urls} state={stateOf(folderItem(f))} />
-                ))}
-              </ul>
-            ) : (
-              <ul className={`divide-y divide-border/60 ${items.length > 0 ? 'mb-2' : ''}`}>
-                {folders.map((f) => (
-                  <FolderRow key={f.path} folder={f} urls={urls} state={stateOf(folderItem(f))} />
-                ))}
-              </ul>
-            ))}
-
-          {viewsPending || (typesPending && !listLike) ? (
-            <Skeleton className="h-40 w-full" />
-          ) : isTable && source.kind === 'folder' ? (
-            typeName === '' ? (
-              <Skeleton className="h-40 w-full" />
-            ) : (
-              <Suspense fallback={<Skeleton className="h-40 w-full" />}>
-                <TableView
-                  folder={source.folder}
-                  typeName={typeName}
-                  type={type}
-                  sort={sortQ || undefined}
-                  onSort={setSort}
-                  sortDisabled={busy}
-                  filters={filters}
-                  hidden={state.hidden}
+            <div className="mb-2 flex flex-wrap items-center gap-x-3 gap-y-2 empty:hidden [&>[data-slot=filter-bar]]:mb-0 [&>[data-slot=view-bar]]:mb-0">
+              {scope && !viewsPending && (
+                <ViewBar
+                  scope={scope}
+                  views={saved}
+                  rev={working.list?.rev ?? ''}
+                  active={active}
+                  working={state}
+                  modified={modified && mine}
+                  write={write && working.list !== null}
+                  busy={busy}
+                  onPick={working.pick}
+                  onBegin={working.begin}
+                  onEnd={working.end}
+                  onRevert={working.revert}
                 />
-              </Suspense>
-            )
-          ) : mode === 'board' && scope ? (
-            <Suspense fallback={<Skeleton className="h-40 w-full" />}>
-              <BoardView
-                scope={scope}
-                type={type}
-                group={source.kind === 'folder' ? group : state.group}
-                sort={sortQ || undefined}
-                filters={filters}
-                cardFields={state.cardFields}
-              />
-            </Suspense>
-          ) : mode === 'read' && scope ? (
-            <Suspense fallback={<Skeleton className="h-40 w-full" />}>
-              <ReadingView
-                params={{
-                  ...('folder' in scope ? { folder: scope.folder } : { tag: [scope.tag] }),
-                  ...(sortQ ? { sort: sortQ as ListParams['sort'] } : {}),
-                  ...(filters.length ? { filter: filters } : {}),
-                }}
-              />
-            </Suspense>
-          ) : query.isPending ? (
-            <div className="space-y-2 px-3" aria-busy="true">
-              {[0, 1, 2, 3, 4, 5].map((i) => (
-                <Skeleton key={i} className="h-14 w-full" />
-              ))}
-            </div>
-          ) : query.isError ? (
-            <ErrorState
-              message={t.fmt.labelled(t.list.loadFailed, query.error.message)}
-              onRetry={() => void query.refetch()}
-            />
-          ) : nothing ? (
-            <div className="flex flex-col items-center gap-3 py-20 text-center">
-              <p className="text-sm text-muted-foreground">
-                {filtered ? t.ftable.nothingMatches : isInbox ? t.inbox.empty : empty.main}
-              </p>
-              {filtered && (
-                <Button variant="outline" size="sm" onClick={() => setTableFilters(noFilters())}>
-                  {t.ftable.clearFilters}
-                </Button>
               )}
-              {empty.hint && <p className="text-xs text-muted-foreground">{empty.hint}</p>}
-              {write && isInbox && (
-                <Button size="sm" onClick={capture.open} disabled={!capture.available}>
-                  <PenLine />
-                  {t.inbox.emptyAction}
-                </Button>
-              )}
-              {write && source.kind === 'folder' && !isInbox && ops && (
-                <div className="flex flex-wrap justify-center gap-2">
-                  <Button variant="outline" size="sm" onClick={newPage} disabled={creating}>
-                    <FilePlus2 />
-                    {t.manage.newPage}
-                  </Button>
-                  <Button variant="outline" size="sm" onClick={() => ops.newFolder(source.folder)}>
-                    <FolderPlus />
-                    {t.manage.newFolder}
-                  </Button>
-                </div>
-              )}
-              {write && source.kind !== 'search' && source.kind !== 'folder' && !isInbox && (
-                <Button variant="outline" size="sm" onClick={newPage} disabled={creating}>
-                  <FilePlus2 />
-                  {t.list.newPage}
-                </Button>
-              )}
-            </div>
-          ) : (filesTable || filesPhone) && tableRows.length > 0 ? (
-            <>
-              {filesTable ? (
-                <FolderTable
-                  folderPath={source.kind === 'folder' ? source.folder : ''}
-                  rows={tableRows}
+              {isFolder && (mode === 'list' || mode === 'cards') && !viewsPending && (
+                <FilterBar
+                  filters={tableFilters}
+                  onChange={setTableFilters}
                   type={type}
                   sort={state.sort}
                   onSort={setSort}
                   sortDisabled={busy}
-                  stateOf={stateOfRow}
-                  selected={selection.keys}
-                  onSelect={(next, tick) =>
-                    setSelection(
-                      tick?.shift
-                        ? applyClick(order, selection, tick.id, { shift: true })
-                        : { keys: next, anchor: tick && next.has(tick.id) ? tick.id : null },
-                    )
-                  }
-                  loading={false}
-                  hasNext={!!query.hasNextPage}
-                  loadingMore={query.isFetchingNextPage}
-                  onLoadMore={() => void fetchNext()}
-                  empty={null}
-                  defaultHidden={state.hidden}
-                />
-              ) : (
-                <PhoneRows
-                  rows={tableRows}
-                  stateOf={stateOfRow}
-                  hasNext={!!query.hasNextPage}
-                  loadingMore={query.isFetchingNextPage}
-                  onLoadMore={() => void fetchNext()}
+                  mobile={mobile}
+                  headerSort={filesTable}
+                  folders={filesTable ? { mixed, onToggle: () => setMixed(!mixed) } : undefined}
                 />
               )}
-              {nextError && <ErrorState message={nextError.message} onRetry={() => void fetchNext()} />}
-              <p className="py-2 text-center text-xs text-muted-foreground">
-                {query.hasNextPage ? t.list.loaded(items.length) : t.list.allLoaded(items.length)}
-              </p>
-            </>
-          ) : items.length > 0 ? (
-            <>
-              {mode === 'cards' ? (
-                // Columns flow top to bottom, so short and long pieces pack together.
-                <ul className="columns-1 gap-3 @xl/main:columns-2 @min-[62rem]/main:columns-3 @min-[78rem]/main:columns-4">
-                  {items.map((p) => (
-                    <PageCard key={p.id} page={p} urls={urls} state={stateOf(pageItem(p))} />
-                  ))}
-                </ul>
-              ) : mobile ? (
-                // A phone, or a column too narrow for the wide rows: the rows every list of pages has on a narrow screen.
-                <NarrowList
-                  rows={items.map((page): TableRow => ({ kind: 'page', page }))}
-                  spansFolders={source.kind !== 'folder'}
-                  stateOf={(r) => stateOf(pageItem((r as Extract<TableRow, { kind: 'page' }>).page))}
+            </div>
+            {views.isError && <p className="mb-2 text-xs text-muted-foreground">{t.views.loadFailed}</p>}
+            {scope && !viewsPending && (typeName !== '' || source.kind === 'tag' || filters.length > 0) && (
+              <Suspense fallback={null}>
+                <ViewTools
+                  isTag={source.kind === 'tag'}
+                  type={type}
+                  state={{ ...state, layout: mode }}
+                  group={group}
+                  onChange={setPatch}
+                  disabled={busy}
                 />
-              ) : (
-                <ul className="divide-y divide-border/60">
-                  {items.map((p, i) => (
-                    <PageRow
-                      key={p.id}
-                      page={p}
-                      index={i}
-                      urls={urls}
-                      showFolder={source.kind !== 'folder'}
-                      state={stateOf(pageItem(p))}
-                    />
+              </Suspense>
+            )}
+            {pinned.length > 0 && !viewsPending && (
+              <PinnedSection
+                folder={source.kind === 'folder' ? source.folder : ''}
+                pinned={pinned}
+                rev={pinsRev}
+                cards={mode === 'cards'}
+                urls={urls}
+                stateOf={stateOf}
+              />
+            )}
+            {!filesTable &&
+              !filesPhone &&
+              folders.length > 0 &&
+              (mode === 'cards' ? (
+                <ul className="mb-4 grid grid-cols-1 gap-3 @md/main:grid-cols-2 @min-[46rem]/main:grid-cols-3 @min-[62rem]/main:grid-cols-4">
+                  {folders.map((f) => (
+                    <FolderCard key={f.path} folder={f} urls={urls} state={stateOf(folderItem(f))} />
                   ))}
                 </ul>
-              )}
-              <div className="flex flex-col items-center gap-2 py-6">
-                {query.hasNextPage ? (
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    onClick={() => void fetchNext()}
-                    disabled={query.isFetchingNextPage}
-                  >
-                    {query.isFetchingNextPage ? <Spinner /> : null}
-                    {query.isFetchingNextPage ? t.list.loadingMore : t.list.loadMore}
-                  </Button>
-                ) : null}
-                <span className="text-xs text-muted-foreground">
-                  {query.hasNextPage ? t.list.loaded(items.length) : t.list.allLoaded(items.length)}
-                </span>
-                {nextError && <ErrorState message={nextError.message} onRetry={() => void fetchNext()} />}
+              ) : (
+                <ul className={`divide-y divide-border/60 ${items.length > 0 ? 'mb-2' : ''}`}>
+                  {folders.map((f) => (
+                    <FolderRow key={f.path} folder={f} urls={urls} state={stateOf(folderItem(f))} />
+                  ))}
+                </ul>
+              ))}
+
+            {viewsPending || (typesPending && !listLike) ? (
+              <Skeleton className="h-40 w-full" />
+            ) : isTable && source.kind === 'folder' ? (
+              typeName === '' ? (
+                <Skeleton className="h-40 w-full" />
+              ) : (
+                <Suspense fallback={<Skeleton className="h-40 w-full" />}>
+                  <TableView
+                    folder={source.folder}
+                    typeName={typeName}
+                    type={type}
+                    sort={sortQ || undefined}
+                    onSort={setSort}
+                    sortDisabled={busy}
+                    filters={filters}
+                    hidden={state.hidden}
+                  />
+                </Suspense>
+              )
+            ) : mode === 'board' && scope ? (
+              <Suspense fallback={<Skeleton className="h-40 w-full" />}>
+                <BoardView
+                  scope={scope}
+                  type={type}
+                  group={source.kind === 'folder' ? group : state.group}
+                  sort={sortQ || undefined}
+                  filters={filters}
+                  cardFields={state.cardFields}
+                />
+              </Suspense>
+            ) : mode === 'read' && scope ? (
+              <Suspense fallback={<Skeleton className="h-40 w-full" />}>
+                <ReadingView
+                  params={{
+                    ...('folder' in scope ? { folder: scope.folder } : { tag: [scope.tag] }),
+                    ...(sortQ ? { sort: sortQ as ListParams['sort'] } : {}),
+                    ...(filters.length ? { filter: filters } : {}),
+                  }}
+                />
+              </Suspense>
+            ) : query.isPending ? (
+              <div className="space-y-2 px-3" aria-busy="true">
+                {[0, 1, 2, 3, 4, 5].map((i) => (
+                  <Skeleton key={i} className="h-14 w-full" />
+                ))}
               </div>
-            </>
-          ) : null}
-        </div>
-      </FileContextMenu>
-      <QuickCaptureFab />
-    </>
+            ) : query.isError ? (
+              <ErrorState
+                message={t.fmt.labelled(t.list.loadFailed, query.error.message)}
+                onRetry={() => void query.refetch()}
+              />
+            ) : nothing ? (
+              <div className="flex flex-col items-center gap-3 py-20 text-center">
+                <p className="text-sm text-muted-foreground">
+                  {filtered ? t.ftable.nothingMatches : isInbox ? t.inbox.empty : empty.main}
+                </p>
+                {filtered && (
+                  <Button variant="outline" size="sm" onClick={() => setTableFilters(noFilters())}>
+                    {t.ftable.clearFilters}
+                  </Button>
+                )}
+                {empty.hint && <p className="text-xs text-muted-foreground">{empty.hint}</p>}
+                {write && isInbox && (
+                  <Button size="sm" onClick={capture.open} disabled={!capture.available}>
+                    <PenLine />
+                    {t.inbox.emptyAction}
+                  </Button>
+                )}
+                {write && source.kind === 'folder' && !isInbox && ops && (
+                  <div className="flex flex-wrap justify-center gap-2">
+                    <Button variant="outline" size="sm" onClick={newPage} disabled={creating}>
+                      <FilePlus2 />
+                      {t.manage.newPage}
+                    </Button>
+                    <Button variant="outline" size="sm" onClick={() => ops.newFolder(source.folder)}>
+                      <FolderPlus />
+                      {t.manage.newFolder}
+                    </Button>
+                  </div>
+                )}
+                {write && source.kind !== 'search' && source.kind !== 'folder' && !isInbox && (
+                  <Button variant="outline" size="sm" onClick={newPage} disabled={creating}>
+                    <FilePlus2 />
+                    {t.list.newPage}
+                  </Button>
+                )}
+              </div>
+            ) : (filesTable || filesPhone) && tableRows.length > 0 ? (
+              <>
+                {filesTable ? (
+                  <FolderTable
+                    folderPath={source.kind === 'folder' ? source.folder : ''}
+                    rows={tableRows}
+                    type={type}
+                    sort={state.sort}
+                    onSort={setSort}
+                    sortDisabled={busy}
+                    stateOf={stateOfRow}
+                    selected={selection.keys}
+                    onSelect={(next, tick) =>
+                      setSelection(
+                        tick?.shift
+                          ? applyClick(order, selection, tick.id, { shift: true })
+                          : { keys: next, anchor: tick && next.has(tick.id) ? tick.id : null },
+                      )
+                    }
+                    loading={false}
+                    hasNext={!!query.hasNextPage}
+                    loadingMore={query.isFetchingNextPage}
+                    onLoadMore={() => void fetchNext()}
+                    empty={null}
+                    defaultHidden={state.hidden}
+                  />
+                ) : (
+                  <PhoneRows
+                    rows={tableRows}
+                    stateOf={stateOfRow}
+                    hasNext={!!query.hasNextPage}
+                    loadingMore={query.isFetchingNextPage}
+                    onLoadMore={() => void fetchNext()}
+                  />
+                )}
+                {nextError && <ErrorState message={nextError.message} onRetry={() => void fetchNext()} />}
+                <p className="py-2 text-center text-xs text-muted-foreground">
+                  {query.hasNextPage ? t.list.loaded(items.length) : t.list.allLoaded(items.length)}
+                </p>
+              </>
+            ) : items.length > 0 ? (
+              <>
+                {mode === 'cards' ? (
+                  // Columns flow top to bottom, so short and long pieces pack together.
+                  <ul className="columns-1 gap-3 @xl/main:columns-2 @min-[62rem]/main:columns-3 @min-[78rem]/main:columns-4">
+                    {items.map((p) => (
+                      <PageCard key={p.id} page={p} urls={urls} state={stateOf(pageItem(p))} />
+                    ))}
+                  </ul>
+                ) : mobile ? (
+                  // A phone, or a column too narrow for the wide rows: the rows every list of pages has on a narrow screen.
+                  <NarrowList
+                    rows={items.map((page): TableRow => ({ kind: 'page', page }))}
+                    spansFolders={source.kind !== 'folder'}
+                    stateOf={(r) => stateOf(pageItem((r as Extract<TableRow, { kind: 'page' }>).page))}
+                  />
+                ) : (
+                  <ul className="divide-y divide-border/60">
+                    {items.map((p, i) => (
+                      <PageRow
+                        key={p.id}
+                        page={p}
+                        index={i}
+                        urls={urls}
+                        showFolder={source.kind !== 'folder'}
+                        state={stateOf(pageItem(p))}
+                      />
+                    ))}
+                  </ul>
+                )}
+                <div className="flex flex-col items-center gap-2 py-6">
+                  {query.hasNextPage ? (
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      onClick={() => void fetchNext()}
+                      disabled={query.isFetchingNextPage}
+                    >
+                      {query.isFetchingNextPage ? <Spinner /> : null}
+                      {query.isFetchingNextPage ? t.list.loadingMore : t.list.loadMore}
+                    </Button>
+                  ) : null}
+                  <span className="text-xs text-muted-foreground">
+                    {query.hasNextPage ? t.list.loaded(items.length) : t.list.allLoaded(items.length)}
+                  </span>
+                  {nextError && <ErrorState message={nextError.message} onRetry={() => void fetchNext()} />}
+                </div>
+              </>
+            ) : null}
+          </div>
+        </FileContextMenu>
+      </PeekBeside>
+      <ListingFab />
+    </PeekProvider>
   )
+}
+
+// The quick-capture button, which a side peek would cover: not while one is open.
+function ListingFab() {
+  const peek = usePeekContext()
+  if (peek?.current) return null
+  return <QuickCaptureFab />
 }

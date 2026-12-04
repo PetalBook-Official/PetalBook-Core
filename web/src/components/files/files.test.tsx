@@ -152,9 +152,10 @@ describe('the folder listing', () => {
         .dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 40, clientY: 40 }))
     })
     await settle(() => menuItems().length > 0, 'page menu')
-    // A page is not renamed here (that is its title, in the editor).
+    // A page is not renamed here (that is its title, in the editor); it can be opened beside the listing.
     expect(menuItems()).toEqual([
       t.manage.open,
+      t.peek.openBeside,
       t.manage.openNewTab,
       t.fav.addFolder,
       t.pins.pin,
