@@ -623,6 +623,23 @@ describe('the width', () => {
     expect(panel()!.style.width).toBe('500px')
   })
 
+  it('a cancelled drag puts the width back as it was, and keeps nothing', async () => {
+    await openListing({ width: 1280 })
+    await openBeside(ids.a)
+    const edge = () => panel()!.querySelector<HTMLElement>('[role="separator"]')!
+    await act(async () => {
+      edge().dispatchEvent(new MouseEvent('pointerdown', { bubbles: true, button: 0, clientX: 800 }))
+      edge().dispatchEvent(new MouseEvent('pointermove', { bubbles: true, clientX: 700 }))
+    })
+    expect(panel()!.style.width).toBe('660px')
+    await act(async () => {
+      edge().dispatchEvent(new MouseEvent('pointercancel', { bubbles: true, clientX: 700 }))
+    })
+    expect(panel()!.style.width).toBe('560px')
+    expect(edge().getAttribute('aria-valuenow')).toBe('560')
+    expect(localStorage.getItem(PEEK_WIDTH_KEY)).toBeNull()
+  })
+
   it('a width kept on a wider screen is clamped to the room there is', async () => {
     localStorage.setItem(PEEK_WIDTH_KEY, '880')
     await openListing({ width: 1100 })

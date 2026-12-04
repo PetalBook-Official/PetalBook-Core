@@ -269,7 +269,13 @@ function ResizeEdge({
       onPointerDown={onPointerDown}
       onPointerMove={onPointerMove}
       onPointerUp={onPointerUp}
-      onPointerCancel={() => (drag.current = null)}
+      // A drag the browser takes back (a touch that turned into a scroll, a lost pointer) is no choice: the width it
+      // started from comes back, and nothing is kept.
+      onPointerCancel={() => {
+        const d = drag.current
+        drag.current = null
+        if (d) onDrag(d.width)
+      }}
       className="absolute inset-y-0 -left-1 z-10 w-2 cursor-col-resize touch-none outline-none hover:bg-primary/20 focus-visible:bg-primary/30 pointer-coarse:-left-3 pointer-coarse:w-6"
     />
   )
