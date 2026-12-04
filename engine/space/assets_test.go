@@ -3,6 +3,7 @@ package space
 import (
 	"bytes"
 	"errors"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -148,20 +149,55 @@ func TestOpenFile(t *testing.T) {
 	if buf.String() != "payload" || st.Size() != 7 {
 		t.Fatalf("%q %d", buf.String(), st.Size())
 	}
+	refused := func(bad ...string) {
+		t.Helper()
+		for _, rel := range bad {
+			if f, _, err := s.OpenFile(rel); !errors.Is(err, ErrNotFound) {
+				if f != nil {
+					f.Close()
+				}
+				t.Errorf("%q: %v", rel, err)
+			}
+		}
+	}
+	refused("", "/", ".", "..", "../x", "a/../"+a.Rel, "/"+a.Rel, a.Rel+"/", "assets", "assets/"+p.ID, p.Path, strings.ToUpper(p.Path),
+		".git/config", ".petalbook/space.yml", "Tang/.x", "nope", a.Rel+"/x", "a\x00b", "assets//"+p.ID+"/"+a.Name)
+	// Last, as making the links may skip the test.
 	outside := filepath.Join(t.TempDir(), "o.txt")
 	os.WriteFile(outside, []byte("secret"), 0o644)
 	testlink.Symlink(t, outside, filepath.Join(s.Root(), "l.txt"))
 	testlink.Symlink(t, filepath.Dir(outside), filepath.Join(s.Root(), "ld"))
-	for _, bad := range []string{
-		"", "/", ".", "..", "../x", "a/../" + a.Rel, "/" + a.Rel, a.Rel + "/", "assets", "assets/" + p.ID, p.Path, strings.ToUpper(p.Path),
-		".git/config", ".petalbook/space.yml", "Tang/.x", "l.txt", "ld/o.txt", "nope", a.Rel + "/x", "a\x00b", "assets//" + p.ID + "/" + a.Name,
-	} {
-		if f, _, err := s.OpenFile(bad); !errors.Is(err, ErrNotFound) {
-			if f != nil {
-				f.Close()
-			}
-			t.Errorf("%q: %v", bad, err)
-		}
+	refused("l.txt", "ld/o.txt")
+}
+
+// A file being read (served) can be replaced and removed meanwhile, and the
+// reader reads on what it opened: OpenFile holds no lock, and on Windows it
+// opens the file so that others may rename over it and delete it.
+func TestAFileBeingReadCanBeReplacedAndRemoved(t *testing.T) {
+	t.Parallel()
+	s := open(t)
+	p := mustCreate(t, s, "Tang", meta("title", "Doc"), "x\n")
+	a, err := s.PutAsset(Author{}, p.ID, "a.bin", []byte("first"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	f, _, err := s.OpenFile(a.Rel)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer f.Close()
+	at := filepath.Join(s.Root(), filepath.FromSlash(a.Rel))
+	if err := os.WriteFile(at+".new", []byte("second"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Rename(at+".new", at); err != nil {
+		t.Fatalf("replacing a file being read: %v", err)
+	}
+	if err := os.Remove(at); err != nil {
+		t.Fatalf("removing a file being read: %v", err)
+	}
+	if b, err := io.ReadAll(f); err != nil || string(b) != "first" {
+		t.Fatalf("the reader read %q %v", b, err)
 	}
 }
 
