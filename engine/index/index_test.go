@@ -925,3 +925,33 @@ func TestPinnedKeepsOnlyPagesOfTheFolderInTheOrderGiven(t *testing.T) {
 		t.Fatal("no excerpt")
 	}
 }
+
+// The index is the file at its path, whatever characters the path holds: they
+// are never read as the options of the database's name (see
+// internal/sqlitefile), by any of the ways the file is opened.
+func TestAnIndexOpensAtAPathWithCharactersAURIGivesAMeaning(t *testing.T) {
+	t.Parallel()
+	db := filepath.Join(t.TempDir(), "a b#c?d%41e 测试", "index.db")
+	m := newMem()
+	m.put("a.md", pageFile("AAAAAAAAAA", "A", "", nil, "", "x"))
+	x, err := Open(db, "/space")
+	if err != nil {
+		t.Fatal(err)
+	}
+	syncAll(t, x, m, false)
+	x.Close()
+	if _, err := os.Stat(db); err != nil {
+		t.Fatalf("the index is not at its path: %v", err)
+	}
+	x, err = OpenExisting(db, "/space")
+	if err != nil {
+		t.Fatal(err)
+	}
+	x.Close()
+	if n, ok, err := CountFile(db); n != 1 || !ok || err != nil {
+		t.Errorf("count: %d %v %v", n, ok, err)
+	}
+	if st, err := ReadStamps(db); len(st) != 1 || err != nil {
+		t.Errorf("stamps: %v %v", st, err)
+	}
+}

@@ -253,7 +253,8 @@ func (s *Space) assetDir(tx *txn, rel string) (string, error) {
 // exist or is not a regular file, a segment that starts with a dot (.git,
 // .petalbook), a path through a symbolic link, and pages (.md outside assets/), which are
 // read as pages. The caller closes the file. No lock is held: a file is replaced
-// whole or not at all, so a reader sees one version of it.
+// whole or not at all, so a reader sees one version of it, and the file may be
+// replaced or removed while it is open (openRead).
 func (s *Space) OpenFile(rel string) (*os.File, fs.FileInfo, error) {
 	if rel == "" || !utf8.ValidString(rel) || len(rel) > 4096 || strings.ContainsRune(rel, 0) {
 		return nil, nil, ErrNotFound
@@ -285,7 +286,7 @@ func (s *Space) OpenFile(rel string) (*os.File, fs.FileInfo, error) {
 	if !last.Mode().IsRegular() {
 		return nil, nil, ErrNotFound
 	}
-	f, err := os.Open(p)
+	f, err := openRead(p)
 	if err != nil {
 		if errors.Is(err, fs.ErrNotExist) {
 			return nil, nil, ErrNotFound

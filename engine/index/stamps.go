@@ -3,9 +3,9 @@ package index
 import (
 	"context"
 	"database/sql"
-	"fmt"
 	"os"
-	"strings"
+
+	"petalbook.app/core/internal/sqlitefile"
 )
 
 // Stamp is what an index recorded about a file: its rev (the Git blob id of its
@@ -23,13 +23,14 @@ type Stamp struct {
 // unchanged. A missing or unusable index gives no stamps and no error: it is
 // only a cache.
 func ReadStamps(dbPath string) (map[string]Stamp, error) {
-	if strings.ContainsAny(dbPath, "?#") {
-		return nil, fmt.Errorf("index path %q: '?' and '#' are not supported", dbPath)
-	}
 	if _, err := os.Stat(dbPath); err != nil {
 		return map[string]Stamp{}, nil
 	}
-	db, err := sql.Open("sqlite", dbPath+"?mode=ro&_pragma=busy_timeout(10000)&_pragma=query_only(1)")
+	uri, err := sqlitefile.URI(dbPath, "mode=ro&_pragma=busy_timeout(10000)&_pragma=query_only(1)")
+	if err != nil {
+		return nil, err
+	}
+	db, err := sql.Open("sqlite", uri)
 	if err != nil {
 		return nil, err
 	}

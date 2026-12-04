@@ -213,9 +213,7 @@ func TestSigtermCommitsTheSavesAndKeepsThePendingDraft(t *testing.T) {
 	saved := send("PUT", base+"/"+id, `{"baseRev":"`+rev+`","meta":{"title":"Kept"},"body":"saved before the signal\n"}`, 200)
 	draft := send("PUT", base+"/"+id+"/draft", `{"baseRev":"`+saved["rev"].(string)+`","meta":{"title":"Kept"},"body":"typed, not yet due\n"}`, 200)
 
-	if err := syscall.Kill(syscall.Getpid(), syscall.SIGTERM); err != nil {
-		t.Fatal(err)
-	}
+	terminate(t, stop)
 	select {
 	case err := <-done:
 		if err != nil {
@@ -287,9 +285,7 @@ func TestSigtermCommitsPendingPreferences(t *testing.T) {
 		t.Fatal("the preference was committed before the signal")
 	}
 
-	if err := syscall.Kill(syscall.Getpid(), syscall.SIGTERM); err != nil {
-		t.Fatal(err)
-	}
+	terminate(t, stop)
 	select {
 	case err := <-done:
 		if err != nil {

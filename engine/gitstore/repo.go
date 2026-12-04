@@ -669,10 +669,13 @@ func (r *Repo) commitPathsByFolders(ctx context.Context, paths []string, known m
 			skipped = append(skipped, p) // see CommitPathsAs
 		case e.Type().IsRegular() && !strings.ContainsAny(p, "\n\x00"):
 			toHash, toHashAbs = append(toHash, p), append(toHashAbs, filepath.Join(r.opt.Dir, filepath.FromSlash(p)))
-			// The mode is the file's, as git add takes it.
-			modes[p] = "100644"
-			if fi, err := e.Info(); err == nil && fi.Mode().Perm()&0o111 != 0 {
-				modes[p] = "100755"
+			// The mode is the file's, as git add takes it; where files have
+			// no executable bit, the one Git has ("", see pathChange).
+			if hasExecBit {
+				modes[p] = "100644"
+				if fi, err := e.Info(); err == nil && fi.Mode().Perm()&0o111 != 0 {
+					modes[p] = "100755"
+				}
 			}
 		default:
 			return false, errNotHere

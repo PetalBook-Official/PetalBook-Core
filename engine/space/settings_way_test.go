@@ -11,6 +11,8 @@ import (
 	"sort"
 	"strings"
 	"testing"
+
+	"petalbook.app/core/internal/testlink"
 )
 
 // --- nothing is read or written through a link or a file in the place of a folder ---
@@ -122,9 +124,7 @@ func TestALinkedPetalbookAtTheStartIsPutRightAndNothingOutsideIsTouched(t *testi
 	out := outsideDir(t)
 	before := treeOf(t, out)
 	os.RemoveAll(filepath.Join(root, ".petalbook"))
-	if err := os.Symlink(out, filepath.Join(root, ".petalbook")); err != nil {
-		t.Fatal(err)
-	}
+	testlink.Symlink(t, out, filepath.Join(root, ".petalbook"))
 	s = openAt(t, root)
 	untouched(t, out, before)
 	if isLink(root, ".petalbook") || !isRealDir(root, ".petalbook") {
@@ -185,9 +185,7 @@ func TestALinkedPetalbookWhileRunningIsReadFromTheHistoryAndPutRightByAWrite(t *
 	out := outsideDir(t)
 	before := treeOf(t, out)
 	os.RemoveAll(filepath.Join(root, ".petalbook"))
-	if err := os.Symlink(out, filepath.Join(root, ".petalbook")); err != nil {
-		t.Fatal(err)
-	}
+	testlink.Symlink(t, out, filepath.Join(root, ".petalbook"))
 	// Reads go by the history, not by what the link leads to.
 	if m := bindingMap(s); !reflect.DeepEqual(m, map[string]string{"A": "wenan"}) {
 		t.Errorf("the bindings are %v", m)
@@ -232,9 +230,7 @@ func TestALinkedTypesFolderIsNeverFollowed(t *testing.T) {
 	types := filepath.Join(out, "types")
 	before := treeOf(t, out)
 	os.RemoveAll(filepath.Join(root, ".petalbook", "types"))
-	if err := os.Symlink(types, filepath.Join(root, ".petalbook", "types")); err != nil {
-		t.Fatal(err)
-	}
+	testlink.Symlink(t, types, filepath.Join(root, ".petalbook", "types"))
 	if got := typeNamesOf(t, s); !reflect.DeepEqual(got, []string{"wenan"}) {
 		t.Errorf("the types are %v", got)
 	}
@@ -258,9 +254,7 @@ func TestALinkedTypesFolderIsNeverFollowed(t *testing.T) {
 
 	// Deleting a type behind such a link deletes nothing outside either.
 	os.RemoveAll(filepath.Join(root, ".petalbook", "types"))
-	if err := os.Symlink(types, filepath.Join(root, ".petalbook", "types")); err != nil {
-		t.Fatal(err)
-	}
+	testlink.Symlink(t, types, filepath.Join(root, ".petalbook", "types"))
 	if err := deleteCurrent(s, "fresh"); err != nil {
 		t.Fatal(err)
 	}
@@ -294,9 +288,7 @@ func TestALinkFromAPullIsPutRightAndPushed(t *testing.T) {
 			before := treeOf(t, out)
 			o := f.theirs()
 			os.RemoveAll(filepath.Join(o.dir, filepath.FromSlash(which)))
-			if err := os.Symlink(target, filepath.Join(o.dir, filepath.FromSlash(which))); err != nil {
-				t.Fatal(err)
-			}
+			testlink.Symlink(t, target, filepath.Join(o.dir, filepath.FromSlash(which)))
 			o.push("a link in the place of " + which)
 			if err := s.Pull(context.Background(), true); err != nil {
 				t.Fatal(err)
@@ -637,9 +629,7 @@ func TestALinkThatCameWhileTheServerWasDownIsPutRightAtTheStart(t *testing.T) {
 	before := treeOf(t, out)
 	o := f.theirs()
 	os.RemoveAll(filepath.Join(o.dir, ".petalbook"))
-	if err := os.Symlink(out, filepath.Join(o.dir, ".petalbook")); err != nil {
-		t.Fatal(err)
-	}
+	testlink.Symlink(t, out, filepath.Join(o.dir, ".petalbook"))
 	o.push("a link in the place of .petalbook")
 	f.s.Close()
 	// The clone is moved on by hand while the server is down.

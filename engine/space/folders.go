@@ -309,7 +309,7 @@ func (s *Space) moveFolderLocked(tx *txn, from, to string) (string, error) {
 		// The folder's identity, so that the next start never takes a
 		// folder made under the old name since for this one.
 		if fi, err := s.ops.Lstat(absTarget); err == nil {
-			fmove.dev, fmove.ino, _ = fileID(fi)
+			fmove.dev, fmove.ino, _ = fileID(absTarget, fi)
 		}
 	}
 	edits, perr := s.planLinks(mv, []stepMove{{From: canonFrom, To: target, Dir: true}})

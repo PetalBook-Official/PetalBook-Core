@@ -3,6 +3,7 @@ package localstate_test
 import (
 	"context"
 	"database/sql"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -93,5 +94,22 @@ func TestAFileThatIsNotAnEnginesIsRefused(t *testing.T) {
 	}
 	if _, err := localstate.Open(ctx, ""); err == nil {
 		t.Fatal("no path")
+	}
+}
+
+// The file is at the path given, whatever characters the path holds.
+func TestTheFileIsAtItsPathWhateverThePathHolds(t *testing.T) {
+	t.Parallel()
+	path := filepath.Join(t.TempDir(), "a b#c?d%41e 测试", "local.db")
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	s, err := localstate.Open(ctx, path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.Close()
+	if _, err := os.Stat(path); err != nil {
+		t.Fatalf("the file is not at its path: %v", err)
 	}
 }

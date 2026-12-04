@@ -12,6 +12,8 @@ import (
 	"sync/atomic"
 	"testing"
 	"time"
+
+	"petalbook.app/core/internal/testlink"
 )
 
 // --- the server's own state is not in the work tree ----------------------------------
@@ -32,9 +34,7 @@ func TestAPullThatPutsALinkForPetalbookLeavesTheIndexWhole(t *testing.T) {
 	before := treeOf(t, out)
 	o := f.theirs()
 	os.RemoveAll(filepath.Join(o.dir, ".petalbook"))
-	if err := os.Symlink(out, filepath.Join(o.dir, ".petalbook")); err != nil {
-		t.Fatal(err)
-	}
+	testlink.Symlink(t, out, filepath.Join(o.dir, ".petalbook"))
 	o.write("C/three.md", pageText("THEMS00003", "three", "z\n"))
 	o.push("a link in the place of .petalbook, and a page")
 	if err := s.Pull(context.Background(), true); err != nil {
@@ -88,9 +88,7 @@ func TestARepairWhosePushIsRejectedIsMadeAgainOnTheNewTip(t *testing.T) {
 			before := treeOf(t, out)
 			o := f.theirs()
 			os.RemoveAll(filepath.Join(o.dir, ".petalbook"))
-			if err := os.Symlink(out, filepath.Join(o.dir, ".petalbook")); err != nil {
-				t.Fatal(err)
-			}
+			testlink.Symlink(t, out, filepath.Join(o.dir, ".petalbook"))
 			o.push("a link in the place of .petalbook")
 			if err := s.Pull(context.Background(), true); err != nil {
 				t.Fatal(err)
@@ -156,6 +154,7 @@ func TestARepairWhosePushIsRejectedIsMadeAgainOnTheNewTip(t *testing.T) {
 
 func TestALinkSwappedInWhileTheSettingsAreReadIsNeverFollowed(t *testing.T) {
 	t.Parallel()
+	testlink.Require(t) // the links are made in another goroutine
 	s := settled(t)
 	root := s.Root()
 	if err := s.SetTagColor(Author{}, "x", "blue"); err != nil {
@@ -245,87 +244,94 @@ func TestWhatIsReadWhileAFolderOfTheSettingsIsSwappedIsNotKept(t *testing.T) {
 	}
 	out := outsideDir(t)
 	for _, way := range []string{"gone", "link"} {
-		for _, which := range []string{".petalbook", typesDir} {
-			at := filepath.Join(root, filepath.FromSlash(which))
-			aside := at + "-real"
-			target := out
-			if which == typesDir {
-				target = filepath.Join(out, "types")
+		t.Run(way, func(t *testing.T) {
+			if way == "link" {
+				testlink.Require(t)
 			}
-			swapped := false
-			swap := func() {
-				swapped = true
-				if err := os.Rename(at, aside); err != nil {
-					t.Error(err)
+			for _, which := range []string{".petalbook", typesDir} {
+				at := filepath.Join(root, filepath.FromSlash(which))
+				aside := at + "-real"
+				target := out
+				if which == typesDir {
+					target = filepath.Join(out, "types")
 				}
-				if way == "link" {
-					os.Symlink(target, at)
+				swapped := false
+				swap := func() {
+					swapped = true
+					if err := os.Rename(at, aside); err != nil {
+						t.Error(err)
+					}
+					if way == "link" {
+						if err := os.Symlink(target, at); err != nil {
+							t.Error(err)
+						}
+					}
 				}
-			}
-			back := func() {
-				if !swapped {
-					t.Fatalf("%s %s: nothing was read", way, which)
+				back := func() {
+					if !swapped {
+						t.Fatalf("%s %s: nothing was read", way, which)
+					}
+					swapped = false
+					os.Remove(at)
+					if err := os.Rename(aside, at); err != nil {
+						t.Fatal(err)
+					}
 				}
-				swapped = false
-				os.Remove(at)
-				if err := os.Rename(aside, at); err != nil {
+				name := way + " " + which
+				// The file changed since it was last read, so it is read again.
+				changed := func(rel string) {
+					p := filepath.Join(root, filepath.FromSlash(rel))
+					when := time.Now().Add(time.Duration(len(name)) * time.Minute)
+					if err := os.Chtimes(p, when, when); err != nil {
+						t.Fatal(err)
+					}
+				}
+				if which == ".petalbook" {
+					arm := swapAfterLook(t, root, spaceFile, swap)
+					changed(spaceFile)
+					arm()
+					bindingMap(s)
+					back()
+					if m := bindingMap(s); !reflect.DeepEqual(m, map[string]string{"A": "wenan"}) {
+						t.Errorf("%s: the bindings are %v", name, m)
+					}
+					arm = swapAfterLook(t, root, tagsFile, swap)
+					changed(tagsFile)
+					arm()
+					s.Views(tagScope("x"))
+					back()
+					if vs, err := s.Views(tagScope("x")); err != nil || len(vs.Views) != 1 {
+						t.Errorf("%s: the views of the tag are %v, %v", name, vs, err)
+					}
+				}
+				// A type file as it is on disk, newer than the history: what is
+				// restored in its place while the way is not clear is not it.
+				p := filepath.Join(root, filepath.FromSlash(typesDir), "wenan.json")
+				b, err := os.ReadFile(p)
+				if err != nil {
 					t.Fatal(err)
 				}
-			}
-			name := way + " " + which
-			// The file changed since it was last read, so it is read again.
-			changed := func(rel string) {
-				p := filepath.Join(root, filepath.FromSlash(rel))
-				when := time.Now().Add(time.Duration(len(name)) * time.Minute)
-				if err := os.Chtimes(p, when, when); err != nil {
+				title := "Hand " + name
+				var doc map[string]any
+				if err := json.Unmarshal(b, &doc); err != nil {
 					t.Fatal(err)
 				}
-			}
-			if which == ".petalbook" {
-				arm := swapAfterLook(t, root, spaceFile, swap)
-				changed(spaceFile)
-				arm()
-				bindingMap(s)
-				back()
-				if m := bindingMap(s); !reflect.DeepEqual(m, map[string]string{"A": "wenan"}) {
-					t.Errorf("%s: the bindings are %v", name, m)
+				doc["title"] = title
+				if b, err = json.Marshal(doc); err != nil {
+					t.Fatal(err)
 				}
-				arm = swapAfterLook(t, root, tagsFile, swap)
-				changed(tagsFile)
+				if err := os.WriteFile(p, b, 0o644); err != nil {
+					t.Fatal(err)
+				}
+				arm := swapAfterLook(t, root, typesDir+"/wenan.json", swap)
 				arm()
-				s.Views(tagScope("x"))
+				s.typeInfoCached("wenan")
 				back()
-				if vs, err := s.Views(tagScope("x")); err != nil || len(vs.Views) != 1 {
-					t.Errorf("%s: the views of the tag are %v, %v", name, vs, err)
+				if info, ok := s.typeInfoCached("wenan"); !ok || info.Title != title {
+					t.Errorf("%s: the type is %q, %v", name, info.Title, ok)
 				}
 			}
-			// A type file as it is on disk, newer than the history: what is
-			// restored in its place while the way is not clear is not it.
-			p := filepath.Join(root, filepath.FromSlash(typesDir), "wenan.json")
-			b, err := os.ReadFile(p)
-			if err != nil {
-				t.Fatal(err)
-			}
-			title := "Hand " + name
-			var doc map[string]any
-			if err := json.Unmarshal(b, &doc); err != nil {
-				t.Fatal(err)
-			}
-			doc["title"] = title
-			if b, err = json.Marshal(doc); err != nil {
-				t.Fatal(err)
-			}
-			if err := os.WriteFile(p, b, 0o644); err != nil {
-				t.Fatal(err)
-			}
-			arm := swapAfterLook(t, root, typesDir+"/wenan.json", swap)
-			arm()
-			s.typeInfoCached("wenan")
-			back()
-			if info, ok := s.typeInfoCached("wenan"); !ok || info.Title != title {
-				t.Errorf("%s: the type is %q, %v", name, info.Title, ok)
-			}
-		}
+		})
 	}
 }
 
@@ -339,9 +345,7 @@ func TestALinkSpelledPetalBookIsNeverFollowed(t *testing.T) {
 	out := outsideDir(t)
 	before := treeOf(t, out)
 	os.RemoveAll(filepath.Join(root, ".petalbook"))
-	if err := os.Symlink(out, filepath.Join(root, ".PetalBook")); err != nil {
-		t.Fatal(err)
-	}
+	testlink.Symlink(t, out, filepath.Join(root, ".PetalBook"))
 	_, err := os.Lstat(filepath.Join(root, ".petalbook"))
 	folds := err == nil
 	t.Logf("the file system folds case: %v", folds)
