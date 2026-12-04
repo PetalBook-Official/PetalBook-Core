@@ -14,13 +14,36 @@ import { useLayoutEffect, type RefObject } from 'react'
 // Off again the moment the bar goes (the keyboard closes, the editor loses the focus, the page can no longer be
 // written, the page is left): the attributes go, and the document is scrolled to show what the scroller showed.
 // Where there is no visual viewport there is no keyboard, and nothing is done.
+//
+// The shell is placed across the room the page has in the flow (its parent), or, given a `host` (the panel of a side
+// peek), across that.
 
 export const SHELL_ATTR = 'data-keyboard-shell'
+
+// What is placed against the text by others (the bubble over a selection, a link's and an image's popover) looks again
+// when the window scrolls. When the page scrolls in a scroller of its own and not in the window, they are told when
+// that scroller scrolls instead, once a frame. Returns what stops it.
+export function forwardScroll(scroller: HTMLElement): () => void {
+  let told = 0
+  const onScroll = () => {
+    if (told) return
+    told = requestAnimationFrame(() => {
+      told = 0
+      window.dispatchEvent(new Event('scroll'))
+    })
+  }
+  scroller.addEventListener('scroll', onScroll, { passive: true })
+  return () => {
+    scroller.removeEventListener('scroll', onScroll)
+    cancelAnimationFrame(told)
+  }
+}
 
 export function useKeyboardShell(
   shellRef: RefObject<HTMLElement | null>,
   scrollerRef: RefObject<HTMLElement | null>,
   on: boolean,
+  hostRef?: RefObject<HTMLElement | null>,
 ) {
   useLayoutEffect(() => {
     const shell = shellRef.current
@@ -29,8 +52,8 @@ export function useKeyboardShell(
     if (!on || !shell || !scroller || !vv) return
     const root = document.documentElement
 
-    // Across the page's width beside a sidebar (on a tablet): the place it has in the flow.
-    const host = shell.parentElement ?? shell
+    // Across the page's width beside a sidebar (on a tablet): the place it has in the flow, or the panel it is in.
+    const host = hostRef?.current ?? shell.parentElement ?? shell
     let left = NaN
     let width = NaN
     const place = () => {
@@ -65,25 +88,15 @@ export function useKeyboardShell(
     // The page's place can change with no resize of the window (a sidebar opening beside it).
     const sized = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(place)
     sized?.observe(host)
-    // What is placed against the text by others (the bubble over a selection, a link's and an image's popover) looks
-    // again when the window scrolls, and the window no longer does: they are told when the page scrolls instead, once
-    // a frame. Nothing of the shell or the bar is moved by this.
-    let told = 0
-    const onPageScroll = () => {
-      if (told) return
-      told = requestAnimationFrame(() => {
-        told = 0
-        window.dispatchEvent(new Event('scroll'))
-      })
-    }
-    scroller.addEventListener('scroll', onPageScroll, { passive: true })
+    // The window no longer scrolls: what is placed against the text is told when the page does (forwardScroll).
+    // Nothing of the shell or the bar is moved by this.
+    const stopForwarding = forwardScroll(scroller)
     vv.addEventListener('resize', onResize)
     vv.addEventListener('scroll', onScroll)
     window.addEventListener('resize', onResize)
     return () => {
       sized?.disconnect()
-      scroller.removeEventListener('scroll', onPageScroll)
-      cancelAnimationFrame(told)
+      stopForwarding()
       vv.removeEventListener('resize', onResize)
       vv.removeEventListener('scroll', onScroll)
       window.removeEventListener('resize', onResize)
@@ -99,5 +112,5 @@ export function useKeyboardShell(
         window.scrollTo(0, Math.max(0, top - shown))
       }
     }
-  }, [shellRef, scrollerRef, on])
+  }, [shellRef, scrollerRef, on, hostRef])
 }

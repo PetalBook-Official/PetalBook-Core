@@ -18,14 +18,15 @@ import { recoverDraft } from '@/editor/recoverDraft'
 import { Button } from '@/components/ui/button'
 import { ErrorState, PageFallback } from '@/components/common'
 import { EditorSession } from '@/components/editor/EditorSession'
+import { PAGE_FRAME, type EditorFrame } from '@/components/editor/editorFrame'
+import { PeekControls } from '@/components/peek/PeekControls'
 import { TopBar } from '@/components/layout/TopBar'
 import { failureText } from '@/lib/failure'
 import { t } from '@/i18n'
 
 // The editor's loader: reads the page, shows its state while it loads or when it cannot be read, and opens one
-// editor session per page.
-export function EditorHost({ space, id }: { space: string; id: string }) {
-  const urls = useUrls()
+// editor session per page, in the full page or in a side peek (`frame`).
+export function EditorHost({ space, id, frame = PAGE_FRAME }: { space: string; id: string; frame?: EditorFrame }) {
   // Local drafts belong to a person: `local` in single-user mode.
   const userId = useSession().data?.user?.id ?? 'local'
   const { data, isPending, error, refetch } = usePage(space, id)
@@ -54,7 +55,7 @@ export function EditorHost({ space, id }: { space: string; id: string }) {
   if (isPending) {
     return (
       <>
-        <TopBar />
+        <FrameBar frame={frame} id={id} />
         <PageFallback />
       </>
     )
@@ -62,28 +63,61 @@ export function EditorHost({ space, id }: { space: string; id: string }) {
   if (error || !data) {
     const missing = error instanceof ApiError && error.code === 'not_found'
     // Whatever was typed here and never saved is kept: offer it back.
-    if (missing) return <MissingPage space={space} id={id} userId={userId} />
+    if (missing) return <MissingPage space={space} id={id} userId={userId} frame={frame} />
     return (
       <>
-        <TopBar />
+        <FrameBar frame={frame} id={id} />
         <div className="py-24 text-center">
           <ErrorState
             message={t.fmt.labelled(t.editor.loadFailed, error?.message ?? '')}
             onRetry={() => void refetch()}
           />
-          <Link to={urls.recent()} className="text-sm text-brand underline underline-offset-4">
-            {t.editor.backToList}
-          </Link>
+          <BackLink frame={frame} />
         </div>
       </>
     )
   }
   // One session per page id. It reads `data` once: later cache updates must
   // never reset what the person is typing.
-  return <EditorSession key={`${userId}/${space}/${data.id}/${gained}`} space={space} userId={userId} initial={data} />
+  // The key is the same in a peek: one session per tab, whichever way the page was opened.
+  return (
+    <EditorSession
+      key={`${userId}/${space}/${data.id}/${gained}`}
+      space={space}
+      userId={userId}
+      initial={data}
+      frame={frame}
+    />
+  )
 }
 
-function MissingPage({ space, id, userId }: { space: string; id: string; userId: string }) {
+// The bar above a page that is loading or cannot be shown: the page's own, or the peek's with its way out.
+function FrameBar({ frame, id }: { frame: EditorFrame; id: string }) {
+  if (frame.kind === 'page') return <TopBar />
+  return (
+    <TopBar variant="panel">
+      <PeekControls frame={frame} id={id} />
+    </TopBar>
+  )
+}
+
+// Where to go from a page that cannot be shown: the recent pages, or, in a peek, back to the listing it is beside.
+function BackLink({ frame }: { frame: EditorFrame }) {
+  const urls = useUrls()
+  if (frame.kind === 'peek')
+    return (
+      <Button variant="outline" size="sm" className="mt-2" onClick={frame.onClose}>
+        {t.common.close}
+      </Button>
+    )
+  return (
+    <Link to={urls.recent()} className="text-sm text-brand underline underline-offset-4">
+      {t.editor.backToList}
+    </Link>
+  )
+}
+
+function MissingPage({ space, id, userId, frame }: { space: string; id: string; userId: string; frame: EditorFrame }) {
   const navigate = useNavigate()
   const qc = useQueryClient()
   const urls = useUrls()
@@ -112,7 +146,8 @@ function MissingPage({ space, id, userId }: { space: string; id: string; userId:
       })
       void invalidateListings(qc, space)
       toast.success(t.editor.recovered)
-      navigate(urls.page(page.id), { replace: true })
+      if (frame.kind === 'peek') frame.onOpenPage(page.id)
+      else navigate(urls.page(page.id), { replace: true })
     } catch (e) {
       setBusy(false)
       toast.error(t.fmt.labelled(t.editor.recoverFailed, failureText(e)))
@@ -121,9 +156,9 @@ function MissingPage({ space, id, userId }: { space: string; id: string; userId:
 
   return (
     <>
-      <TopBar />
+      <FrameBar frame={frame} id={id} />
       <div className="mx-auto flex max-w-[560px] flex-col items-center gap-4 px-5 py-20 text-center">
-        <p className="text-sm text-muted-foreground">{t.editor.notFound}</p>
+        <p className="text-sm text-muted-foreground">{frame.kind === 'peek' ? t.peek.notFound : t.editor.notFound}</p>
         {draft && (
           <section className="w-full rounded-lg border p-4 text-left">
             <h2 className="text-sm font-medium">{t.editor.recoverTitle}</h2>
@@ -139,9 +174,7 @@ function MissingPage({ space, id, userId }: { space: string; id: string; userId:
             </Button>
           </section>
         )}
-        <Link to={urls.recent()} className="text-sm text-brand underline underline-offset-4">
-          {t.editor.backToList}
-        </Link>
+        <BackLink frame={frame} />
       </div>
     </>
   )

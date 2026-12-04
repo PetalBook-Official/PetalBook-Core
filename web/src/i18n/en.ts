@@ -377,6 +377,14 @@ export const en: Messages = {
     remove: 'Remove link',
     edit: 'Edit URL',
   },
+  peek: {
+    close: 'Close side peek',
+    expand: 'Open full page',
+    openFull: 'Open full page',
+    prev: 'Previous page',
+    next: 'Next page',
+    notFound: 'This page cannot be found.',
+  },
   pageLinks: {
     pickerLabel: 'Link to a page',
     pickerHint: 'Type a page title, ↑↓ to choose, Enter to insert, Esc to close',

@@ -362,6 +362,14 @@ export const zhCN = {
     edit: '修改网址',
   },
   // Links between pages: the picker after `[[`, the hover text and the backlinks panel.
+  peek: {
+    close: '关闭侧边预览',
+    expand: '打开完整页面',
+    openFull: '打开完整页面',
+    prev: '上一页',
+    next: '下一页',
+    notFound: '找不到这个页面。',
+  },
   pageLinks: {
     pickerLabel: '链接到页面',
     pickerHint: '输入页面标题，↑↓ 选择，回车插入，Esc 关闭',

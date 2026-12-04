@@ -1,7 +1,8 @@
 import { useEffect } from 'react'
 
-export function useDocumentTitle(title: string) {
+// Null leaves the title as it is (an editor in a side peek, beside a listing that has its own).
+export function useDocumentTitle(title: string | null) {
   useEffect(() => {
-    document.title = title
+    if (title !== null) document.title = title
   }, [title])
 }

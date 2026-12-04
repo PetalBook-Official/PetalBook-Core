@@ -9,6 +9,9 @@ const base =
 export const topBarFrame =
   'sticky top-0 z-30 flex h-(--topbar-h) shrink-0 items-center gap-2 border-b bg-background/85 pt-(--app-top) pr-[max(0.75rem,env(safe-area-inset-right))] pl-[max(0.75rem,env(safe-area-inset-left))] backdrop-blur'
 
+/** The head of a side panel: as tall as the bar, inside the panel, with nothing of the window's top to clear. */
+export const topBarPanelFrame = 'flex h-14 shrink-0 items-center gap-2 border-b bg-background px-2'
+
 /** A square icon button: 36 px, 40 px to touch. On a phone it has no border: three or four boxes side by side fill
  *  the bar and crowd the page's name, and the icon alone says as much (the tap area stays). */
 export const topBarButton = `${base} size-9 pointer-coarse:size-10 max-sm:border-transparent`

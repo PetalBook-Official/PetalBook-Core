@@ -1,5 +1,5 @@
 import { lazy, Suspense, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
-import { useBlocker, useNavigate } from 'react-router'
+import { useBlocker, useLocation, useNavigate } from 'react-router'
 import { useQueryClient } from '@tanstack/react-query'
 import { EditorContent, useEditor } from '@tiptap/react'
 import {
@@ -101,7 +101,9 @@ import { ImagePopover, LinkPopover, SelectionBubble } from '@/components/editor/
 import { ConflictDialog } from '@/components/editor/ConflictDialog'
 import { EditorTools } from '@/components/editor/EditorTools'
 import { useKeyboardBar } from '@/components/editor/KeyboardBar'
-import { useKeyboardShell } from '@/components/editor/keyboardShell'
+import { forwardScroll, useKeyboardShell } from '@/components/editor/keyboardShell'
+import type { EditorFrame } from '@/components/editor/editorFrame'
+import { PeekControls } from '@/components/peek/PeekControls'
 import { EditorToolbar } from '@/components/editor/EditorToolbar'
 import { TableControls } from '@/components/editor/table/TableControls'
 import { MovePageDialog } from '@/components/editor/MovePageDialog'
@@ -277,7 +279,8 @@ function EditorMore({
   canSave: boolean
   backlinksOpen: boolean
   onHistory: () => void
-  onBacklinks: () => void
+  // Absent in a peek, which has no backlinks panel.
+  onBacklinks?: () => void
   onSave: () => void
   onMove: () => void
   onDelete: () => void
@@ -294,7 +297,7 @@ function EditorMore({
           {t.history.open}
         </DropdownMenuItem>
         {fold >= FOLD.extras && <FavoriteItem page={page} />}
-        {fold >= FOLD.extras && (
+        {fold >= FOLD.extras && onBacklinks && (
           <DropdownMenuItem onClick={onBacklinks}>
             <Link2 />
             {backlinksOpen ? t.pageLinks.backlinksClose : t.pageLinks.backlinksOpen}
@@ -347,9 +350,25 @@ function watchLeave(done: Promise<void>, c: SaveController, id: string) {
   })
 }
 
-export function EditorSession({ space, userId, initial }: { space: string; userId: string; initial: Page }) {
+// One page being edited: its draft, its saves, and everything shown of it. It runs as the full page (`frame` of kind
+// 'page') or in a side peek beside a listing ('peek'), where it is rich text only, leaves the window's title and the
+// focus alone, and hands whatever would leave the page (a link, the history, a delete) to the panel.
+export function EditorSession({
+  space,
+  userId,
+  initial,
+  frame,
+}: {
+  space: string
+  userId: string
+  initial: Page
+  frame: EditorFrame
+}) {
+  const peek = frame.kind === 'peek' ? frame : null
+  const inPeek = peek !== null
   const qc = useQueryClient()
   const navigate = useNavigate()
+  const location = useLocation()
   const urls = useUrls()
   const client: SpaceApi = useMemo(() => spaceApi(space), [space])
   const tree = useTree()
@@ -391,7 +410,12 @@ export function EditorSession({ space, userId, initial }: { space: string; userI
   const [conflictOpen, setConflictOpen] = useState(false)
   const [moveOpen, setMoveOpen] = useState(false)
   const [deleteOpen, setDeleteOpen] = useState(false)
-  const [historyOpen, setHistoryOpen] = useState(false)
+  // The full page opens with its history when it was asked for from a peek ("History" there opens the full page).
+  const [historyOpen, setHistoryOpen] = useState(
+    () => !peek && (location.state as { openHistory?: boolean } | null)?.openHistory === true,
+  )
+  // In a peek the history is the full page's: there is no room for it in the panel.
+  const openHistory = () => (peek ? peek.onExpand({ openHistory: true }) : setHistoryOpen(true))
   const subtitleRef = useRef<HTMLTextAreaElement>(null)
 
   // Computed once: a brand-new blank page puts the cursor in the body.
@@ -547,7 +571,8 @@ export function EditorSession({ space, userId, initial }: { space: string; userI
     extensions,
     content: initialDoc,
     editable: !readOnly,
-    autofocus: startInBody && !readOnly ? 'start' : false,
+    // A peek is opened to look at a page beside a list: the focus stays with the panel (see PeekPanel).
+    autofocus: startInBody && !readOnly && !peek ? 'start' : false,
     editorProps: { attributes: { class: 'pb-prose', 'aria-label': t.editor.bodyLabel } },
     onUpdate: ({ editor: ed }) => {
       // Always the editor that is live: in development React creates and
@@ -576,12 +601,13 @@ export function EditorSession({ space, userId, initial }: { space: string; userI
     if (editor) pageLinksOf(editor)?.refresh()
   }, [editor, pageLinks.data, linkReport])
   // A link to a page opens it in the app (Ctrl/⌘-click, or any click on a page that cannot be edited).
+  const goTo = (id: string) => (peek ? peek.onOpenPage(id) : void navigate(urls.page(id)))
   useEffect(() => {
     openLink.bind((target) => {
       const found = findLink(pageLinks.data?.items ?? [], target.id, target.path)
       const dest = found?.broken ? undefined : (target.id ?? found?.target?.id)
       if (dest) {
-        void navigate(urls.page(dest))
+        goTo(dest)
         return
       }
       // A link the report does not list yet (typed since the page was last saved) is looked up by its file
@@ -591,7 +617,7 @@ export function EditorSession({ space, userId, initial }: { space: string; userI
         return
       }
       void pageAtPath(client, target.path).then(
-        (id) => (id ? void navigate(urls.page(id)) : void toast.error(t.pageLinks.broken)),
+        (id) => (id ? goTo(id) : void toast.error(t.pageLinks.broken)),
         () => void toast.error(t.pageLinks.broken),
       )
     })
@@ -600,7 +626,8 @@ export function EditorSession({ space, userId, initial }: { space: string; userI
   // page, so there it starts shut and shuts again when another page opens.
   const beside = useSyncExternalStore(subscribeBeside, isBeside)
   const [backlinksOpen, setBacklinksOpen] = useState(() => {
-    if (!isBeside()) return false
+    // A peek has no backlinks panel; the full page has.
+    if (peek || !isBeside()) return false
     try {
       return localStorage.getItem('pb.backlinks') === '1'
     } catch {
@@ -629,7 +656,15 @@ export function EditorSession({ space, userId, initial }: { space: string; userI
   const brokenNow = useRef<() => RawSource | null>(() => null)
   // The last attempt to leave found such text and could not store it.
   const lostOnLeave = useRef(false)
-  const blocker = useBlocker(() => {
+  const blocker = useBlocker(({ currentLocation, nextLocation }) => {
+    // In a peek the listing around it changes its own address (sort, view, filters) and keeps the peek: that is not
+    // leaving this page.
+    if (
+      peek &&
+      nextLocation.pathname === currentLocation.pathname &&
+      new URLSearchParams(nextLocation.search).get('peek') === initial.id
+    )
+      return false
     // Unfinished source text is set aside on the way out, and offered again
     // when the page is next opened. Only if the browser cannot keep it does
     // leaving ask first: it would be gone.
@@ -650,7 +685,8 @@ export function EditorSession({ space, userId, initial }: { space: string; userI
   }, [blocker, controller])
 
   const page = controller.page
-  useDocumentTitle(`${fields.title.trim() || t.editor.untitled} · ${t.appName}`)
+  // A peek leaves the window's title to the listing it is beside.
+  useDocumentTitle(peek ? null : `${fields.title.trim() || t.editor.untitled} · ${t.appName}`)
 
   const setField = (key: 'title' | 'subtitle', value: string) => {
     setFields(live.setField(key, value))
@@ -723,19 +759,28 @@ export function EditorSession({ space, userId, initial }: { space: string; userI
   // Source text left with a broken header last time is shown again where it was typed.
   // If the page has changed since, the person is asked first (see the notice below).
   const [rawLeft, setRawLeft] = useState(() => takeOldSource(ref))
-  const [chosenMode, setChosenMode] = useState<EditMode>(loadMode)
+  // A peek is rich text only, and never changes the mode the person chose for the full page.
+  const [chosenMode, setChosenMode] = useState<EditMode>(() => (peek ? 'rich' : loadMode()))
   const richScroller = useRef<HTMLDivElement>(null)
   // While the bar is up the page is laid out inside what the keyboard leaves (keyboardShell.ts): the shell, the
   // scroller the page scrolls in then, and the shell's last row, which the bar is drawn in.
   const shellRef = useRef<HTMLDivElement>(null)
   const pageScroller = useRef<HTMLDivElement>(null)
   const [barSlot, setBarSlot] = useState<HTMLDivElement | null>(null)
-  useKeyboardShell(shellRef, pageScroller, keyboardBar)
+  // In a peek the shell takes the panel's place, not the listing's.
+  useKeyboardShell(shellRef, pageScroller, keyboardBar, peek?.frameRef)
+  // In a peek the page scrolls in the panel, not the window: what is placed against the text (the bubble over a
+  // selection, a link's popover) is told when it does, as the keyboard shell tells it (which does it itself while on).
+  useEffect(() => {
+    const el = pageScroller.current
+    if (!inPeek || keyboardBar || !el) return
+    return forwardScroll(el)
+  }, [inPeek, keyboardBar])
   const sourceRef = useRef<SourceHandle>(null)
   const [narrowTo, setNarrowTo] = useState<EditMode>('rich')
   // Side by side on a screen too narrow for it shows one side: the editor,
   // unless the source text has a problem that only the source view can fix.
-  const mode: EditMode = chosenMode === 'split' && !wide ? narrowTo : chosenMode
+  const mode: EditMode = peek ? 'rich' : chosenMode === 'split' && !wide ? narrowTo : chosenMode
   const sv = useSourceView({
     id: initial.id,
     mode,
@@ -942,7 +987,8 @@ export function EditorSession({ space, userId, initial }: { space: string; userI
     qc.removeQueries({ queryKey: keys.page(space, page.id) })
     void invalidateListings(qc, space)
     toast.success(t.editor.deleted)
-    navigate(urls.folder(page.folder), { replace: true })
+    if (peek) peek.onClose()
+    else navigate(urls.folder(page.folder), { replace: true })
   }
 
   // --- history ---
@@ -1031,9 +1077,10 @@ export function EditorSession({ space, userId, initial }: { space: string; userI
           what is in view, and the page scrolls in the div below the top bar (keyboardShell.ts). */}
       <div
         ref={shellRef}
-        className="group/shell flex flex-1 flex-col data-[keyboard-shell]:fixed data-[keyboard-shell]:top-0 data-[keyboard-shell]:left-(--kb-left) data-[keyboard-shell]:z-40 data-[keyboard-shell]:h-(--vvh) data-[keyboard-shell]:w-(--kb-width) data-[keyboard-shell]:bg-background"
+        className={`group/shell flex flex-1 flex-col ${peek ? 'min-h-0' : ''} data-[keyboard-shell]:fixed data-[keyboard-shell]:top-0 data-[keyboard-shell]:left-(--kb-left) data-[keyboard-shell]:z-40 data-[keyboard-shell]:h-(--vvh) data-[keyboard-shell]:w-(--kb-width) data-[keyboard-shell]:bg-background`}
       >
         <TopBar
+          variant={peek ? 'panel' : 'page'}
           actions={
             <>
               {/* Status, not buttons: plain text on the same 40 px line, and only the icon where the bar is narrow. */}
@@ -1060,8 +1107,8 @@ export function EditorSession({ space, userId, initial }: { space: string; userI
                 labels={{ add: t.fav.addPage, remove: t.fav.removePage }}
                 className={`${topBarButton} ${hideFrom[FOLD.extras]}`}
               />
-              {!historyOpen && <ModeSwitch mode={mode} wide={wide} onChange={changeMode} />}
-              {!historyOpen && (
+              {!historyOpen && !peek && <ModeSwitch mode={mode} wide={wide} onChange={changeMode} />}
+              {!historyOpen && !peek && (
                 <Button
                   variant="ghost"
                   aria-pressed={backlinksOpen}
@@ -1076,7 +1123,7 @@ export function EditorSession({ space, userId, initial }: { space: string; userI
               {!historyOpen && (
                 <Button
                   variant="ghost"
-                  onClick={() => setHistoryOpen(true)}
+                  onClick={openHistory}
                   onPointerEnter={() => void loadHistory()}
                   onFocus={() => void loadHistory()}
                   title={t.history.openHint}
@@ -1106,8 +1153,8 @@ export function EditorSession({ space, userId, initial }: { space: string; userI
                   readOnly={readOnly}
                   canSave={canSave}
                   backlinksOpen={backlinksOpen}
-                  onHistory={() => setHistoryOpen(true)}
-                  onBacklinks={toggleBacklinks}
+                  onHistory={openHistory}
+                  onBacklinks={peek ? undefined : toggleBacklinks}
                   onSave={() => void controller.commit()}
                   onMove={() => setMoveOpen(true)}
                   onDelete={() => setDeleteOpen(true)}
@@ -1116,14 +1163,18 @@ export function EditorSession({ space, userId, initial }: { space: string; userI
             </>
           }
         >
-          <Breadcrumbs folder={page.folder} currentLast={false} />
+          {peek ? (
+            <PeekControls frame={peek} id={initial.id} />
+          ) : (
+            <Breadcrumbs folder={page.folder} currentLast={false} />
+          )}
         </TopBar>
 
         {/* On a wide screen the backlinks stand to the right of the page and make room for themselves. */}
         <div
           ref={pageScroller}
           data-keyboard-scroller
-          className={`group-data-[keyboard-shell]/shell:min-h-0 group-data-[keyboard-shell]/shell:flex-1 group-data-[keyboard-shell]/shell:overflow-y-auto group-data-[keyboard-shell]/shell:overscroll-contain ${backlinksOpen && !historyOpen ? 'lg:pr-80' : ''}`}
+          className={`${peek ? '@container/main flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain' : ''} group-data-[keyboard-shell]/shell:min-h-0 group-data-[keyboard-shell]/shell:flex-1 group-data-[keyboard-shell]/shell:overflow-y-auto group-data-[keyboard-shell]/shell:overscroll-contain ${backlinksOpen && !historyOpen ? 'lg:pr-80' : ''}`}
         >
           {historyOpen && (
             <Suspense fallback={<PageFallback />}>
@@ -1169,12 +1220,21 @@ export function EditorSession({ space, userId, initial }: { space: string; userI
             {staleRaw && (
               <div role="status" className="shrink-0 border-b border-warning/30 bg-warning/10 px-4 py-2 text-sm">
                 <span>{t.modes.staleRaw}</span>
-                <button type="button" className="ml-2 underline underline-offset-4" onClick={resumeRaw}>
-                  {t.modes.staleRawResume}
-                </button>
-                <button type="button" className="ml-2 underline underline-offset-4" onClick={dropRaw}>
-                  {t.modes.staleRawDrop}
-                </button>
+                {/* Source text is finished in the source view, which only the full page has. */}
+                {peek ? (
+                  <button type="button" className="ml-2 underline underline-offset-4" onClick={() => peek.onExpand()}>
+                    {t.peek.openFull}
+                  </button>
+                ) : (
+                  <>
+                    <button type="button" className="ml-2 underline underline-offset-4" onClick={resumeRaw}>
+                      {t.modes.staleRawResume}
+                    </button>
+                    <button type="button" className="ml-2 underline underline-offset-4" onClick={dropRaw}>
+                      {t.modes.staleRawDrop}
+                    </button>
+                  </>
+                )}
               </div>
             )}
             <div
@@ -1235,7 +1295,7 @@ export function EditorSession({ space, userId, initial }: { space: string; userI
               >
                 {editor && !readOnly && (
                   <div
-                    className={`sticky z-20 border-b bg-background/90 backdrop-blur ${mode === 'split' ? 'top-0' : 'top-(--topbar-h) group-data-[keyboard-shell]/shell:top-0'} ${keyboardBar ? 'hidden' : ''}`}
+                    className={`sticky z-20 border-b bg-background/90 backdrop-blur ${mode === 'split' || peek ? 'top-0' : 'top-(--topbar-h) group-data-[keyboard-shell]/shell:top-0'} ${keyboardBar ? 'hidden' : ''}`}
                   >
                     <div className="mx-auto max-w-[720px] px-3">
                       <EditorToolbar editor={editor} />
