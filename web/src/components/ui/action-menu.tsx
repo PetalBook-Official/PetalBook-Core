@@ -141,9 +141,10 @@ export function ActionMenu({
   }
 
   // Set on the whole panel and not on the field only, so that the arrows work while the focus is on the panel itself
-  // (it is there when the field was not focused on opening). The footer has buttons of its own.
+  // (it is there when the field was not focused on opening). The footer has buttons of its own. A key with a modifier
+  // is the field's own (Shift with Home, End or an arrow selects its text), never the list's.
   const onKeyDown = (e: React.KeyboardEvent) => {
-    if (e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey || e.nativeEvent.isComposing) return
+    if (e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey || e.nativeEvent.isComposing) return
     if ((e.target as HTMLElement).closest('[data-slot="action-menu-footer"]')) return
     const keyed = { ArrowDown: 'next', ArrowUp: 'prev', Home: 'first', End: 'last' } as const
     if (e.key in keyed) {

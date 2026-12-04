@@ -210,6 +210,32 @@ describe('the page menu on a computer', () => {
     expect(options().filter((o) => o.getAttribute('aria-selected') === 'true').length).toBe(1)
   })
 
+  it('leaves the keys with Shift, Ctrl, Meta or Alt to the field, so its text can be selected', async () => {
+    await openEditorPage('正文')
+    await open()
+    await typeInto('移动')
+    const before = activeText()
+    for (const [k, mods] of [
+      ['Home', { shiftKey: true }],
+      ['End', { shiftKey: true }],
+      ['ArrowUp', { shiftKey: true }],
+      ['ArrowDown', { shiftKey: true }],
+      ['Home', { ctrlKey: true }],
+      ['End', { metaKey: true }],
+      ['ArrowDown', { altKey: true }],
+      ['Enter', { shiftKey: true }],
+    ] as const) {
+      const e = new KeyboardEvent('keydown', { key: k, bubbles: true, cancelable: true, ...mods })
+      await act(async () => void field().dispatchEvent(e))
+      expect(e.defaultPrevented, `${k} with ${Object.keys(mods)[0]}`).toBe(false)
+      expect(activeText()).toBe(before)
+      expect(dialog()).not.toBeNull()
+    }
+    // Without a modifier the keys are the list's again.
+    await key('End')
+    expect(activeText()).toBe(labels().at(-1))
+  })
+
   it('takes back the query on the first Escape, closes on the second, and gives the focus back', async () => {
     await openEditorPage('正文')
     await open()
