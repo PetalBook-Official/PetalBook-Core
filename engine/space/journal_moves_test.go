@@ -221,12 +221,12 @@ func TestAPrepareWhoseAppendMayHaveReachedTheDiskIsGivenUp(t *testing.T) {
 		return n, errors.New("I/O error")
 	}
 	failCut := true
-	j.truncate = func(f *os.File, size int64) error {
+	j.truncate = func(path string, size int64) error {
 		if failCut {
 			failCut = false
 			return errors.New("I/O error")
 		}
-		return f.Truncate(size)
+		return os.Truncate(path, size)
 	}
 	if _, err := c.Prepare(Author{}, []txFile{{path: "a.md", old: "o", rev: "n", data: []byte("x")}}); err == nil {
 		t.Fatal("the prepare should have failed")

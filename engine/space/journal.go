@@ -318,7 +318,9 @@ func (r jrec) author() Author { return Author{Name: r.AuthorName, Email: r.Autho
 type journal struct {
 	path string
 	mu   sync.Mutex
-	f    *os.File
+	// f is the journal open for appending, or nil: a trim closes it, and the
+	// next append opens it again (see file).
+	f *os.File
 	// size is the length of the good frames in the file, and seq the number
 	// of the last one (0 when there is none). An append that fails is cut
 	// back to size; broken says that cut failed too, and the next append
@@ -338,8 +340,9 @@ type journal struct {
 	// test makes an append fail part way with them.
 	write func(f *os.File, b []byte) (int, error)
 	sync  func(f *os.File) error
-	// truncate, when set, stands in for the file's Truncate.
-	truncate func(f *os.File, size int64) error
+	// truncate, when set, stands in for the os.Truncate that cuts the
+	// journal back.
+	truncate func(path string, size int64) error
 	// replace, when set, stands in for the rename that puts a trimmed
 	// journal in place: a test makes a trim fail with it.
 	replace func(tmp, path string) error
@@ -396,10 +399,30 @@ func openJournal(path string, log *slog.Logger) (*journal, []jrec, error) {
 			os.Remove(f)
 		}
 	}
-	if j.f, err = os.OpenFile(path, os.O_WRONLY|os.O_APPEND|os.O_CREATE, 0o644); err != nil {
+	if _, err := j.file(); err != nil {
 		return nil, nil, err
 	}
 	return j, rd.recs, nil
+}
+
+// file is the journal open for appending, opened first if it is not.
+func (j *journal) file() (*os.File, error) {
+	if j.f == nil {
+		f, err := os.OpenFile(j.path, os.O_WRONLY|os.O_APPEND|os.O_CREATE, 0o644)
+		if err != nil {
+			return nil, err
+		}
+		j.f = f
+	}
+	return j.f, nil
+}
+
+// cut cuts the journal back to size, by its name (see appendLocked).
+func (j *journal) cut(size int64) error {
+	if j.truncate != nil {
+		return j.truncate(j.path, size)
+	}
+	return os.Truncate(j.path, size)
 }
 
 func (j *journal) blobPath(tx uint64) string {
@@ -606,40 +629,6 @@ func (b *txBuild) reader() (read func(r jrec) ([]byte, error), close func()) {
 	}
 }
 
-func syncDir(dir string) error {
-	d, err := os.Open(dir)
-	if err != nil {
-		return err
-	}
-	defer d.Close()
-	return d.Sync()
-}
-
-// writeSynced writes data to the new file name, and syncs it and its folder.
-func writeSynced(name string, data []byte) error {
-	f, err := os.OpenFile(name, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0o600)
-	if err != nil {
-		return err
-	}
-	if _, err := f.Write(data); err != nil {
-		f.Close()
-		return err
-	}
-	if err := f.Sync(); err != nil {
-		f.Close()
-		return err
-	}
-	if err := f.Close(); err != nil {
-		return err
-	}
-	d, err := os.Open(filepath.Dir(name))
-	if err != nil {
-		return err
-	}
-	defer d.Close()
-	return d.Sync()
-}
-
 // contentAt is the new content of the "p" record in the frame numbered seq,
 // read back from the journal: for a commit of a file that was changed
 // outside PetalBook after the server wrote it.
@@ -737,10 +726,14 @@ func (j *journal) appendNoSync(recs []jrec) error {
 
 func (j *journal) appendLocked(recs []jrec, synced bool) error {
 	if j.broken {
-		if err := j.f.Truncate(j.size); err != nil {
+		if err := j.cut(j.size); err != nil {
 			return fmt.Errorf("the journal cannot be cut back after a failed append: %w", err)
 		}
 		j.broken = false
+	}
+	f, err := j.file()
+	if err != nil {
+		return err
 	}
 	write, sync := (*os.File).Write, (*os.File).Sync
 	if j.write != nil {
@@ -753,10 +746,9 @@ func (j *journal) appendLocked(recs []jrec, synced bool) error {
 	// built whole in memory first.
 	var buf bytes.Buffer
 	seq, off := j.seq, j.size
-	var err error
 	flush := func() {
 		if err == nil && buf.Len() > 0 {
-			if _, err = write(j.f, buf.Bytes()); err == nil {
+			if _, err = write(f, buf.Bytes()); err == nil {
 				j.index(buf.Bytes(), off)
 				off += int64(buf.Len())
 			}
@@ -771,7 +763,7 @@ func (j *journal) appendLocked(recs []jrec, synced bool) error {
 	}
 	flush()
 	if err == nil && synced {
-		err = sync(j.f)
+		err = sync(f)
 	}
 	if err != nil {
 		for i := range recs {
@@ -780,11 +772,13 @@ func (j *journal) appendLocked(recs []jrec, synced bool) error {
 		for n := j.seq + 1; n <= seq; n++ {
 			delete(j.at, n)
 		}
-		cut := (*os.File).Truncate
-		if j.truncate != nil {
-			cut = j.truncate
-		}
-		if terr := cut(j.f, j.size); terr != nil {
+		// The handle goes before the cut, which is made by name: a handle a
+		// write or sync failed on may be no good any more, and on Windows
+		// one opened for appending cannot cut the file. The next append
+		// opens the journal again.
+		f.Close()
+		j.f = nil
+		if terr := j.cut(j.size); terr != nil {
 			j.broken = true
 			// What was written may stay on disk, and be read at the next
 			// start, although the append failed.
@@ -897,10 +891,21 @@ func (j *journal) trim(upTo uint64, keep []jrec, retx ...retainedTx) error {
 		os.Remove(tmp)
 		return err
 	}
-	f.Close()
+	if err := f.Close(); err != nil {
+		os.Remove(tmp)
+		return err
+	}
 	replace := os.Rename
 	if j.replace != nil {
 		replace = j.replace
+	}
+	// The journal is closed before it is replaced: Windows does not rename
+	// over a file that is open. The next append opens it again (file),
+	// whether the rename was made or not, so a trim that fails leaves the
+	// journal as usable as it was. Nothing on disk changes in between.
+	if j.f != nil {
+		j.f.Close()
+		j.f = nil
 	}
 	if err := replace(tmp, j.path); err != nil {
 		os.Remove(tmp)
@@ -917,18 +922,21 @@ func (j *journal) trim(upTo uint64, keep []jrec, retx ...retainedTx) error {
 			delete(j.blobs, tx)
 		}
 	}
-	j.f.Close()
 	j.size, j.seq, j.broken = int64(buf.Len()), seq, false
 	j.at = map[uint64][2]int64{}
 	j.index(buf.Bytes(), 0)
-	j.f, err = os.OpenFile(j.path, os.O_WRONLY|os.O_APPEND|os.O_CREATE, 0o644)
-	return err
+	return nil
 }
 
 func (j *journal) close() error {
 	j.mu.Lock()
 	defer j.mu.Unlock()
-	return j.f.Close()
+	if j.f == nil {
+		return nil
+	}
+	err := j.f.Close()
+	j.f = nil
+	return err
 }
 
 // recoverPending turns the records of an earlier run into the paths the next
