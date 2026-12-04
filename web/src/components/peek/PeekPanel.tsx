@@ -129,8 +129,14 @@ function PeekPanel({ id, docked }: { id: string; docked: boolean }) {
       return
     }
     if (field || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return
+    const letter = e.key === 'j' || e.key === 'k'
     const dir = e.key === 'ArrowUp' || e.key === 'k' ? -1 : e.key === 'ArrowDown' || e.key === 'j' ? 1 : 0
     if (!dir) return
+    // From the panel itself and the controls of its bar; J and K from the page's scroll area too, where the arrows
+    // scroll. Anywhere else (a button in the page, the edge) the keys are that control's, or nobody's.
+    const header = target.closest('header')
+    const fromBar = target === frameEl || (header !== null && frameEl.contains(header))
+    if (!fromBar && !(letter && target.hasAttribute('data-keyboard-scroller'))) return
     e.preventDefault()
     go(dir)
   }

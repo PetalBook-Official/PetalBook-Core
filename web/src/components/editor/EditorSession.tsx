@@ -1061,6 +1061,11 @@ export function EditorSession({
         <div
           ref={pageScroller}
           data-keyboard-scroller
+          // In a peek the page scrolls here, and takes the focus so the keyboard scrolls it (a page that cannot be
+          // typed in has nothing else to take it).
+          tabIndex={peek ? 0 : undefined}
+          role={peek ? 'region' : undefined}
+          aria-label={peek ? t.peek.page : undefined}
           className={`${peek ? '@container/main flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain' : ''} group-data-[keyboard-shell]/shell:min-h-0 group-data-[keyboard-shell]/shell:flex-1 group-data-[keyboard-shell]/shell:overflow-y-auto group-data-[keyboard-shell]/shell:overscroll-contain ${backlinksOpen && !historyOpen ? 'lg:pr-80' : ''}`}
         >
           {historyOpen && (

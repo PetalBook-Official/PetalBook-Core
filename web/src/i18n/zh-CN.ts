@@ -364,6 +364,7 @@ export const zhCN = {
   },
   // Links between pages: the picker after `[[`, the hover text and the backlinks panel.
   peek: {
+    page: '页面',
     close: '关闭侧边预览',
     expand: '打开完整页面',
     openFull: '打开完整页面',

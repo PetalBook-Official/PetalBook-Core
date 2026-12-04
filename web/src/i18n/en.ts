@@ -378,6 +378,7 @@ export const en: Messages = {
     edit: 'Edit URL',
   },
   peek: {
+    page: 'Page',
     close: 'Close side peek',
     expand: 'Open full page',
     openFull: 'Open full page',

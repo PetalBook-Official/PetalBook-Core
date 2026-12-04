@@ -515,6 +515,63 @@ describe('the keyboard', () => {
   })
 })
 
+describe('stepping with the keyboard', () => {
+  const scroller = () => panel()!.querySelector<HTMLElement>('[data-keyboard-scroller]')!
+  // Presses `key` on `el` and tells whether the peek moved to another page.
+  const steps = async (el: HTMLElement, key: string, init: KeyboardEventInit = {}) => {
+    const before = locationText()
+    await act(async () => el.focus())
+    await press(el, key, init)
+    return locationText() !== before
+  }
+
+  it('is from the panel itself and its bar, never from a control in the page or the edge', async () => {
+    await openListing({ width: 1440 })
+    const [first, second, third] = order()
+    await openBeside(first)
+    const toolbarButton = panel()!.querySelector<HTMLElement>('[role="toolbar"] button')!
+    const edge = panel()!.querySelector<HTMLElement>('[role="separator"]')!
+    const pageButton = [...scroller().querySelectorAll<HTMLElement>('button')].find(
+      (b) => !b.closest('[role="toolbar"]'),
+    )!
+    for (const el of [toolbarButton, edge, pageButton])
+      for (const key of ['ArrowDown', 'ArrowUp', 'j', 'k']) expect(await steps(el, key)).toBe(false)
+    // A control of the panel's bar steps.
+    expect(
+      await steps(panel()!.querySelector<HTMLElement>(`header [aria-label="${t.editor.more}"]`)!, 'ArrowDown'),
+    ).toBe(true)
+    await settle(() => locationText().endsWith(`?peek=${second}`), 'the second page')
+    await settle(() => shownText().length > 0, 'the second page shown')
+    expect(await steps(panel()!.querySelector<HTMLElement>(`header [aria-label="${t.peek.close}"]`)!, 'j')).toBe(true)
+    await settle(() => locationText().endsWith(`?peek=${third}`), 'the third page')
+  })
+
+  it('never with a modifier, and never from a field', async () => {
+    await openListing({ width: 1440 })
+    await openBeside(order()[0])
+    for (const mod of ['altKey', 'ctrlKey', 'metaKey', 'shiftKey'])
+      expect(await steps(panel()!, 'ArrowDown', { [mod]: true })).toBe(false)
+    const title = panel()!.querySelector<HTMLElement>('textarea, input')!
+    expect(await steps(title, 'ArrowDown')).toBe(false)
+    expect(await steps(title, 'j')).toBe(false)
+  })
+
+  it('the page scrolls by the keyboard: its scroll area takes the focus, where the arrows scroll and J and K step', async () => {
+    await openListing({ width: 1440 })
+    const [first, second] = order()
+    await openBeside(first)
+    expect(scroller().tabIndex).toBe(0)
+    const arrow = new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true, cancelable: true })
+    await act(async () => scroller().focus())
+    await act(async () => void scroller().dispatchEvent(arrow))
+    // Left to the browser, which scrolls.
+    expect(arrow.defaultPrevented).toBe(false)
+    expect(locationText()).toContain(`?peek=${first}`)
+    expect(await steps(scroller(), 'j')).toBe(true)
+    await settle(() => locationText().endsWith(`?peek=${second}`), 'the second page')
+  })
+})
+
 describe('the width', () => {
   it('the edge moves with the arrow keys and a drag, and the width is kept, within its bounds', async () => {
     await openListing({ width: 1280 })
