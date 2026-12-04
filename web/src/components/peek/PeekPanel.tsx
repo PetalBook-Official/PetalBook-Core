@@ -21,6 +21,7 @@ import { t } from '@/i18n'
 import { Button } from '@/components/ui/button'
 import { PeekControls } from './PeekControls'
 import { lazyEditorHost, retryEditorChunk } from './editorChunk'
+import { isChunkLoadError, recoverFromStaleChunk, reloadKeepingWork } from '@/lib/staleChunk'
 import { usePeekContext } from './PeekProvider'
 import {
   clampPeekWidth,
@@ -209,22 +210,32 @@ function PeekPanel({ id, docked }: { id: string; docked: boolean }) {
         )}
         <PeekBoundary
           page={id}
-          fallback={(retry) => (
+          fallback={(failure) => (
             <>
               <TopBar variant="panel">
                 <PeekControls frame={frame} id={id} />
               </TopBar>
-              <div data-slot="peek-error" className="flex flex-col items-center gap-3 px-5 py-24 text-center">
-                <p className="text-sm text-muted-foreground">{t.peek.loadFailed}</p>
-                <div className="flex gap-2">
-                  <Button variant="outline" onClick={retry} className={touchHeight}>
-                    {t.list.retry}
-                  </Button>
-                  <Button variant="outline" onClick={ctx.close} className={touchHeight}>
-                    {t.common.close}
-                  </Button>
+              {failure.kind === 'reloading' ? (
+                <PageFallback />
+              ) : (
+                <div data-slot="peek-error" className="flex flex-col items-center gap-3 px-5 py-24 text-center">
+                  <p className="text-sm text-muted-foreground">
+                    {failure.kind === 'chunk'
+                      ? t.peek.loadFailed
+                      : t.fmt.labelled(t.errors.unknown, failure.error.message)}
+                  </p>
+                  <div className="flex gap-2">
+                    {failure.kind === 'chunk' && (
+                      <Button variant="outline" onClick={failure.retry} className={touchHeight}>
+                        {t.list.retry}
+                      </Button>
+                    )}
+                    <Button variant="outline" onClick={ctx.close} className={touchHeight}>
+                      {t.common.close}
+                    </Button>
+                  </div>
                 </div>
-              </div>
+              )}
             </>
           )}
         >
@@ -252,28 +263,46 @@ function PeekPanel({ id, docked }: { id: string; docked: boolean }) {
   )
 }
 
-// What fails inside the panel (above all the editor's chunk, which may not arrive) stays in the panel: it says so, and
-// can be closed or asked again; the listing beside it is untouched. Another page in the panel starts afresh.
+// What fails inside the panel stays in the panel; the listing beside it is untouched, and another page in the panel
+// starts afresh. Two kinds of failure, told apart as the app's own boundary tells them (ErrorBoundary):
+// - The editor's chunk did not arrive. The first time it takes part in the app's recovery from a chunk of an older
+//   build (recoverFromStaleChunk: what is typed is stored, then the page is reloaded once, the peek kept in its
+//   address). When that reload was just tried, the panel says so, with Retry and Close. Retry asks for the chunk once
+//   more; when that fails too, the page is reloaded. A browser keeps a failed `import()` of a URL for as long as the
+//   page lives, and the URL cannot be changed to get round that: Vite writes the chunk's hashed name into the import
+//   (with the preload of what it needs), and the chunk's own imports would still be the failed ones. A reload is
+//   what asks for all of them afresh in every browser.
+// - Anything else is the editor's own error: it is shown as it is, with Close. Retry would only meet it again.
+type PeekFailure = { kind: 'reloading' } | { kind: 'chunk'; retry: () => void } | { kind: 'crash'; error: Error }
 class PeekBoundary extends Component<
-  { page: string; fallback: (retry: () => void) => ReactNode; children: () => ReactNode },
-  { error: Error | null }
+  { page: string; fallback: (failure: PeekFailure) => ReactNode; children: () => ReactNode },
+  { error: Error | null; reloading: boolean; retried: boolean }
 > {
-  state: { error: Error | null } = { error: null }
+  state = { error: null as Error | null, reloading: false, retried: false }
   static getDerivedStateFromError(error: Error) {
     return { error }
   }
   componentDidCatch(error: Error, info: ErrorInfo) {
     console.error(error, info.componentStack)
+    if (!isChunkLoadError(error)) return
+    if (this.state.retried) {
+      reloadKeepingWork()
+      this.setState({ reloading: true })
+    } else if (recoverFromStaleChunk()) this.setState({ reloading: true })
   }
   componentDidUpdate(prev: { page: string }) {
-    if (prev.page !== this.props.page && this.state.error) this.setState({ error: null })
+    if (prev.page !== this.props.page && (this.state.error || this.state.retried))
+      this.setState({ error: null, reloading: false, retried: false })
   }
   retry = () => {
     retryEditorChunk()
-    this.setState({ error: null })
+    this.setState({ error: null, retried: true })
   }
   render() {
-    return this.state.error ? this.props.fallback(this.retry) : this.props.children()
+    const { error, reloading } = this.state
+    if (!error) return this.props.children()
+    if (!isChunkLoadError(error)) return this.props.fallback({ kind: 'crash', error })
+    return this.props.fallback(reloading ? { kind: 'reloading' } : { kind: 'chunk', retry: this.retry })
   }
 }
 

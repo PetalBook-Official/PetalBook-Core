@@ -24,6 +24,7 @@ import {
 import { t } from '@/i18n'
 import { PEEK_CLICK_KEY, PEEK_WIDTH_KEY } from './usePeek'
 import { editorChunk, retryEditorChunk } from './editorChunk'
+import * as stale from '@/lib/staleChunk'
 import { draftRef, saveDraft } from '@/editor/draftStore'
 import { sharedSpace } from '@/api/fixtures/data/model'
 import { click as menuClick } from '@/components/editor/pageTestKit'
@@ -1002,9 +1003,60 @@ describe('the preference', () => {
 // so in itself, the listing stays, and the panel can be closed or asked again.
 describe('the editor that does not arrive', () => {
   const failed = () => new Error('Failed to fetch dynamically imported module: /src/components/editor/EditorHost.tsx')
-  beforeEach(() => retryEditorChunk())
-  afterEach(() => retryEditorChunk())
+  const reload = vi.fn()
+  beforeEach(() => {
+    retryEditorChunk()
+    stale.resetStaleChunkForTests()
+    reload.mockReset()
+    vi.spyOn(stale.env, 'reload').mockImplementation(reload)
+    // The page was reloaded for a missing chunk a moment ago (see staleChunk): the chunk really does not arrive.
+    sessionStorage.setItem(stale.RELOAD_KEY, String(Date.now() - 2000))
+  })
+  afterEach(() => {
+    retryEditorChunk()
+    stale.resetStaleChunkForTests()
+    sessionStorage.clear()
+  })
   const notice = () => panel()?.querySelector<HTMLElement>('[data-slot="peek-error"]') ?? null
+  const buttons = () => [...notice()!.querySelectorAll('button')].map((b) => b.textContent?.trim())
+
+  it('the first failure reloads the page, as the app does for a chunk of an older build', async () => {
+    sessionStorage.clear()
+    vi.spyOn(editorChunk, 'load').mockRejectedValue(failed())
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    await openListing({ at: () => `/s/default/f/Peek?peek=${ids.a}`, width: 1280 })
+    await settle(() => reload.mock.calls.length === 1, 'the reload')
+    expect(notice()).toBeNull()
+    expect(rows()).toHaveLength(3)
+  })
+
+  it('a Retry that fails again reloads the page, which keeps the peek in its address', async () => {
+    const load = vi.spyOn(editorChunk, 'load').mockRejectedValue(failed())
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    await openListing({ at: () => `/s/default/f/Peek?peek=${ids.a}`, width: 1280 })
+    await settle(() => notice() !== null, 'the notice in the panel')
+    expect(reload).not.toHaveBeenCalled()
+    await click([...notice()!.querySelectorAll('button')].find((b) => b.textContent?.trim() === t.list.retry))
+    await settle(() => reload.mock.calls.length === 1, 'the reload')
+    expect(load).toHaveBeenCalledTimes(2)
+    expect(locationText()).toBe(`/s/default/f/Peek?peek=${ids.a}`)
+  })
+
+  it('a crash of the editor itself shows its error with Close, and no Retry or reload', async () => {
+    const Broken = () => {
+      throw new Error('编辑器坏了')
+    }
+    vi.spyOn(editorChunk, 'load').mockResolvedValue({ default: Broken as never })
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    sessionStorage.clear()
+    await openListing({ at: () => `/s/default/f/Peek?peek=${ids.a}`, width: 1280 })
+    await settle(() => notice() !== null, 'the notice in the panel')
+    expect(notice()!.textContent).toContain(t.fmt.labelled(t.errors.unknown, '编辑器坏了'))
+    expect(notice()!.textContent).not.toContain(t.peek.loadFailed)
+    expect(buttons()).toEqual([t.common.close])
+    expect(reload).not.toHaveBeenCalled()
+    expect(rows()).toHaveLength(3)
+  })
 
   it('the panel says so, the listing stays, and Close goes back to it', async () => {
     vi.spyOn(editorChunk, 'load').mockRejectedValue(failed())
