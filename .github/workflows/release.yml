@@ -1,0 +1,283 @@
+name: release
+
+# A tag v* makes a draft release with the web app bundle and the engine
+# binaries (the web app embedded). Nothing becomes visible until everything is
+# built, tested and attested, and even then the release stays a draft: a
+# maintainer publishes it. The Go module needs none of this: a tag is a
+# version of petalbook.app/core as soon as it is pushed, so a tag is never
+# moved or deleted.
+on:
+  push:
+    tags: ["v*"]
+
+# One run per tag. A single shared group would keep only one pending run and
+# cancel the others when several tags are pushed together.
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+# No permissions by default; each job asks for what it needs.
+permissions: {}
+
+env:
+  # Ignore any go.work file and use exactly the Go version from go.mod.
+  GOWORK: "off"
+  GOTOOLCHAIN: local
+
+jobs:
+  # Only a commit that is on main and that ci already passed on may be
+  # released: a tag on a side branch, or one pushed before the checks finished,
+  # stops here.
+  gate:
+    name: gate
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read # list the ci runs
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: The tagged commit is on main
+        run: |
+          if ! git merge-base --is-ancestor "$GITHUB_SHA" origin/main; then
+            echo "$GITHUB_SHA is not on main; merge it through a pull request first and tag the merge commit." >&2
+            exit 1
+          fi
+      # SemVer only: vX.Y.Z, or vX.Y.Z-<pre-release> for a pre-release, with
+      # the pre-release identifiers SemVer allows (no empty ones, no leading zeros).
+      - name: The tag is a version
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          n='(0|[1-9][0-9]*)'
+          id='(0|[1-9][0-9]*|[0-9]*[A-Za-z-][0-9A-Za-z-]*)'
+          if ! [[ "$TAG" =~ ^v$n\.$n\.$n(-$id(\.$id)*)?$ ]]; then
+            echo "$TAG is not a version tag (vX.Y.Z or vX.Y.Z-rc.N)" >&2
+            exit 1
+          fi
+      # Only the push run on main counts: a pull request's run is the light set,
+      # and one from a fork's main branch would also report the branch "main".
+      - name: ci passed on the tagged commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          n="$(gh run list --repo "$GITHUB_REPOSITORY" --workflow ci.yml --event push --branch main --commit "$GITHUB_SHA" --status success --json databaseId --jq length)"
+          if [ "$n" -lt 1 ]; then
+            echo "no successful ci run on main for $GITHUB_SHA; wait for it to finish (or fix it), then run this workflow again." >&2
+            exit 1
+          fi
+      # A published release is never rebuilt: its files are what people
+      # downloaded and checked. A re-run may only finish a draft.
+      - name: Not released yet
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          # Only "not found" means not released; any other failure (rate limit,
+          # outage) stops here rather than letting a published version be rebuilt.
+          # The token cannot see drafts, so a draft from an earlier run counts as
+          # not released, and the release job finishes it.
+          if out="$(gh api "repos/$GITHUB_REPOSITORY/releases/tags/$TAG" --jq .draft 2>&1)"; then
+            if [ "$out" != "true" ]; then
+              echo "$TAG is already published; tag a new version instead." >&2
+              exit 1
+            fi
+          elif ! grep -q 'HTTP 404' <<<"$out"; then
+            echo "could not tell whether $TAG is released: $out" >&2
+            exit 1
+          fi
+
+  # The tests on the platforms people run it on. macOS gives the
+  # case-insensitive APFS that the compat job in ci.yml imitates on Linux.
+  # Windows is not here: the cross-compile check keeps the engine building there.
+  verify:
+    name: verify ${{ matrix.name }}
+    needs: gate
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: linux-amd64, runner: ubuntu-latest }
+          - { name: linux-arm64, runner: ubuntu-24.04-arm }
+          - { name: macos-arm64, runner: macos-latest }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+      # setup-go installs the go line of go.mod; fail if any other Go is on PATH.
+      - name: Go version matches go.mod
+        shell: bash
+        run: |
+          want="$(go list -m -f '{{.GoVersion}}')"
+          case "$(go env GOVERSION)" in
+            "go$want" | "go$want".*) ;;
+            *) echo "go.mod says $want but $(go env GOVERSION) is running"; exit 1 ;;
+          esac
+      - run: make check-go
+
+  # The web app is built once: it is a release file of its own, and every
+  # engine binary embeds this build.
+  web:
+    name: web
+    needs: gate
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 26
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - run: make web
+      - name: Pack
+        env:
+          VERSION: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          dir="petalbook-web-${VERSION}"
+          mkdir -p "pack/$dir"
+          cp -R web/dist/. "pack/$dir/"
+          cp LICENSE "pack/$dir/"
+          tar -C pack -czf "pack/$dir.tar.gz" "$dir"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: web-dist
+          path: web/dist
+          if-no-files-found: error
+          retention-days: 7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-web
+          path: pack/*.tar.gz
+          if-no-files-found: error
+          retention-days: 7
+
+  binaries:
+    name: binary ${{ matrix.goos }}/${{ matrix.goarch }}
+    needs: web
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: true
+      matrix:
+        goos: [linux, darwin, windows]
+        goarch: [amd64, arm64]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+      - name: Go version matches go.mod
+        shell: bash
+        run: |
+          want="$(go list -m -f '{{.GoVersion}}')"
+          case "$(go env GOVERSION)" in
+            "go$want" | "go$want".*) ;;
+            *) echo "go.mod says $want but $(go env GOVERSION) is running"; exit 1 ;;
+          esac
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: web-dist
+          path: internal/webdist/dist
+      # The same flags as "make release-engine"; the web app is already built,
+      # and the version is the tag.
+      - name: Build and pack
+        env:
+          CGO_ENABLED: "0"
+          GOOS: ${{ matrix.goos }}
+          GOARCH: ${{ matrix.goarch }}
+          VERSION: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          dir="petalbook-engine-${VERSION}-${GOOS}-${GOARCH}"
+          exe=
+          if [ "$GOOS" = windows ]; then exe=.exe; fi
+          mkdir -p "dist/$dir"
+          go build -trimpath -ldflags "-s -w -X main.version=${VERSION}" -o "dist/$dir/petalbook-engine$exe" ./cmd/petalbook-engine
+          cp LICENSE README.md "dist/$dir/"
+          tar -C dist -czf "dist/$dir.tar.gz" "$dir"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: binary-${{ matrix.goos }}-${{ matrix.goarch }}
+          path: dist/*.tar.gz
+          if-no-files-found: error
+          retention-days: 7
+
+  # Not produced yet; each becomes a job here, and its file joins the release
+  # below, once it exists:
+  # - petalbook-bridge-<tag>.d.ts: the declaration of the bridge contract
+  #   between a shell and the web content (the server's docs/design/apps.md §7),
+  #   whose major version a shell's build checks against.
+  # - The phone engine library: the engine and client packages built as a
+  #   library for iOS and Android (apps.md §9.4). Its form (gomobile bind or
+  #   another) is decided by the mobile design.
+
+  release:
+    name: GitHub release
+    needs: [gate, verify, web, binaries]
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write # create the draft release
+      id-token: write # sign the provenance attestation (OIDC)
+      attestations: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: binary-*
+          path: files
+          merge-multiple: true
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release-web
+          path: files
+      - name: Checksums
+        working-directory: files
+        run: sha256sum ./*.tar.gz > SHA256SUMS
+      - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: |
+            files/*.tar.gz
+            files/SHA256SUMS
+      # A draft is invisible to everyone but the maintainers, so a half-built
+      # release is never seen. If a draft exists already (a re-run), its files
+      # are replaced; a published one is refused (also checked in gate).
+      - name: Make the draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          if draft="$(gh release view "$TAG" --json isDraft --jq .isDraft 2>/dev/null)"; then
+            if [ "$draft" != "true" ]; then
+              echo "$TAG is already published; not replacing its files." >&2
+              exit 1
+            fi
+            gh release upload "$TAG" files/* --clobber
+          else
+            # A tag with a suffix (v0.2.0-rc.1) is a pre-release.
+            case "$TAG" in *-*) pre=--prerelease ;; *) pre= ;; esac
+            gh release create "$TAG" files/* --draft --verify-tag --title "$TAG" --generate-notes $pre
+          fi

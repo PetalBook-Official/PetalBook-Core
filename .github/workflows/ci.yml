@@ -1,0 +1,342 @@
+name: ci
+
+# Every check is a make target (see the Makefile); this file only decides
+# where each one runs. A pull request gets lint, go and web, and contract (the
+# single-user half of the contract tests against the engine) when it changes Go
+# code or the web client's API layer (web/src/api), so what main would find is
+# found before the merge. A push to main gets those and the remaining jobs
+# besides. The one check branch protection requires is the "ci" job.
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+# A new push to a pull request makes the run in flight stale, so that run is
+# cancelled. A push to main is never cancelled: it gets a group of its own (the
+# run id), so every commit on main keeps its own verdict even when two merges
+# arrive seconds apart.
+concurrency:
+  group: ci-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+# No permissions by default; each job asks for read access to the code only.
+permissions: {}
+
+env:
+  # Ignore any go.work file and use exactly the Go version from go.mod.
+  GOWORK: "off"
+  GOTOOLCHAIN: local
+
+jobs:
+  # Decides which of the slow jobs a pull request needs. It uses plain git, no
+  # third-party action. On a push to main everything runs.
+  changes:
+    name: changes
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    outputs:
+      go: ${{ steps.diff.outputs.go }}
+      web: ${{ steps.diff.outputs.web }}
+      contract: ${{ steps.diff.outputs.contract }}
+    steps:
+      # The whole history, so the diff against the base branch has both ends.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - id: diff
+        env:
+          EVENT: ${{ github.event_name }}
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -euo pipefail
+          go=false
+          web=false
+          contract=false
+          if [ "$EVENT" != "pull_request" ]; then
+            go=true
+            web=true
+            contract=true
+          else
+            # --no-renames: a file moved out of the Go or web tree is listed
+            # under both names, not only the new one (docs/ would skip the checks).
+            # -z and quotePath=false: names are NUL-separated and never quoted,
+            # so a non-ASCII or odd name reaches the patterns below as it is.
+            list="$RUNNER_TEMP/changed-files"
+            git -c core.quotePath=false diff --name-only -z --no-renames "$BASE...$HEAD" > "$list"
+            seen=false
+            while IFS= read -r -d '' f; do
+              seen=true
+              case "$f" in
+                web/*) web=true ;;
+                docs/*) ;;
+                # Only a top-level Markdown file is documentation.
+                */*) go=true ;;
+                *.md) ;;
+                *) go=true ;;
+              esac
+              # The web job runs make targets and the workflows, so those count for it too.
+              case "$f" in
+                Makefile | .github/*) web=true ;;
+              esac
+              # The contract tests (make contract) run against the engine, so a
+              # change to the web client, its types or its test runner needs that job too.
+              case "$f" in
+                web/src/api/* | web/vite.config.ts | web/package.json | web/package-lock.json) contract=true ;;
+              esac
+              # Go tests read or write these web files, so they count for both.
+              # internal/links reads the link fixture, client/userstate keeps
+              # notifyKinds.json and client/localapi checks errorCodes.json.
+              case "$f" in
+                web/src/markdown/__fixtures__/links.json | web/src/i18n/notifyKinds.json | web/src/i18n/errorCodes.json) go=true ;;
+              esac
+              # And web tests read these Go-side files: the excerpt cases of
+              # engine/page and the icon names of internal/icons.
+              case "$f" in
+                engine/page/testdata/excerpts.json | internal/icons/lucide.txt) web=true ;;
+              esac
+            done < "$list"
+            # When in doubt, run: an empty diff runs everything.
+            if [ "$seen" = false ]; then
+              go=true
+              web=true
+              contract=true
+            fi
+          fi
+          {
+            echo "go=$go"
+            echo "web=$web"
+            echo "contract=$contract"
+          } >> "$GITHUB_OUTPUT"
+          echo "go=$go web=$web contract=$contract"
+
+  # Everything that only reads the code: formatting, go vet, go mod tidy, the web
+  # typecheck, ESLint and Prettier check, known vulnerabilities (make lint), the
+  # workflow files, and a secret scan of the commits being added. It always
+  # runs, whatever changed.
+  lint:
+    name: lint
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      # The whole history: the secret scan reads the commits of the push or pull request.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      # Its own cache key: lint compiles little, and sharing the key would let
+      # it save a thin cache before the go job saves the race build cache.
+      - uses: ./.github/actions/go
+        with:
+          cache-suffix: lint
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 26
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      # make lint includes the workflow files (actionlint; the runner has
+      # shellcheck, so the run: scripts are checked too) and the secret scan,
+      # here over the commits of the push or pull request. The output is redacted.
+      - name: make lint
+        env:
+          EVENT: ${{ github.event_name }}
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD: ${{ github.event.pull_request.head.sha }}
+          BEFORE: ${{ github.event.before }}
+          SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          # A pull request: its commits. A push: the commits it brought, or only
+          # the last one when the old tip is missing: a new branch (all zeros) or
+          # a forced push (a commit this checkout does not have).
+          if [ "$EVENT" = "pull_request" ]; then
+            range="$BASE..$HEAD"
+          elif [ "$BEFORE" = "0000000000000000000000000000000000000000" ] || ! git cat-file -e "$BEFORE^{commit}" 2>/dev/null; then
+            range="0000000000000000000000000000000000000000..$SHA"
+          else
+            range="$BEFORE..$SHA"
+          fi
+          make lint SECRETS_RANGE="$range"
+
+  # All the Go tests under the race detector. The tests need no web build:
+  # internal/webdist/dist holds only a placeholder. The Go tests in two groups
+  # that take about as long each: engine/space alone, and every other package
+  # (so a new one is never missed).
+  go:
+    name: go (${{ matrix.group }})
+    needs: changes
+    if: needs.changes.outputs.go == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        group: [space, rest]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/go
+      - name: make test
+        env:
+          GROUP: ${{ matrix.group }}
+        run: |
+          set -euo pipefail
+          case "$GROUP" in
+            space) pkgs=./engine/space/... ;;
+            rest) pkgs=$(go list ./... | grep -vE '/engine/space(/|$)' | tr '\n' ' ') ;;
+          esac
+          make test PKGS="$pkgs"
+
+  web:
+    name: web
+    needs: changes
+    if: needs.changes.outputs.web == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 26
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - run: make web-test
+
+  # From here on the jobs need a running binary, a second toolchain, or a long
+  # build. contract also runs on a pull request that changes Go or web/src/api;
+  # the rest only on pushes to main.
+
+  # The single-user half of the contract tests against the engine
+  # (cmd/petalbook-engine), which must answer as the single-user server does
+  # and is held to the shapes the server recorded. The server runs both halves,
+  # on SQLite and on PostgreSQL, with this suite at the Core version it pins.
+  contract:
+    name: contract
+    needs: changes
+    if: github.event_name == 'push' || needs.changes.outputs.go == 'true' || needs.changes.outputs.contract == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/go
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 26
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - run: make contract
+
+  # Where the code meets other platforms: the tests on a case-folding file
+  # system (as macOS and Windows have), and a build for a few release targets (release.yml builds them all).
+  compat:
+    name: compat
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # Its own cache key, so this job's build cache does not collide with the go job's.
+      - uses: ./.github/actions/go
+        with:
+          cache-suffix: compat
+      # The runner's kernel may be older than tmpfs casefold (Linux 6.13), and
+      # Ubuntu restricts the user namespaces the script's local mode needs. An
+      # ext4 image made with -O casefold works on any kernel since 5.2; it is
+      # mounted here as root and handed to the runner's user, so the tests run
+      # unprivileged and the chmod tests run too.
+      - name: Mount a case-folding ext4 file system
+        run: |
+          set -euo pipefail
+          img="$RUNNER_TEMP/casefold.img"
+          mnt="$RUNNER_TEMP/casefold"
+          truncate -s 4G "$img"
+          mkfs.ext4 -q -O casefold -E encoding=utf8 "$img"
+          mkdir -p "$mnt"
+          sudo mount -o loop "$img" "$mnt"
+          sudo chown "$(id -u):$(id -g)" "$mnt"
+          mkdir "$mnt/t"
+          chattr +F "$mnt/t"
+          echo "CASEFOLD_DIR=$mnt/t" >> "$GITHUB_ENV"
+      # engine/gitstore and engine/space (scripts/test-casefold.sh).
+      - run: make test-casefold
+      # The full-size stress tests (not under -race, see raceDetector in
+      # engine/index and engine/space) only run here, on main.
+      - run: make test-fullsize
+      # Release builds are static (no cgo): every release target must still compile.
+      - run: make cross-compile
+
+  # The release build: the web app is built and embedded in the engine, so a
+  # break in either, or in the way they are put together, shows up here and
+  # not on tag day.
+  release:
+    name: release
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/go
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 26
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - run: make release-engine
+      # With the app embedded the handler's tests run against the real build.
+      - run: go test ./client/webui/ ./internal/webdist/ ./cmd/...
+
+  # The one check branch protection requires. Requiring this job alone means a
+  # skipped job (a pull request that touches no Go) and a renamed or added job
+  # never leave a required check missing or stuck. It fails when any job it
+  # waits for failed or was cancelled. On a push to main nothing may be
+  # skipped either: a skipped job there would be a check that silently did not run.
+  ci:
+    name: ci
+    if: always()
+    needs: [changes, lint, go, web, contract, compat, release]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions: {}
+    steps:
+      - name: Every job passed
+        env:
+          NEEDS: ${{ toJSON(needs) }}
+          EVENT: ${{ github.event_name }}
+        run: |
+          set -euo pipefail
+          echo "$NEEDS" | jq -r 'to_entries[] | "\(.key): \(.value.result)"'
+          bad="$(echo "$NEEDS" | jq -r --arg event "$EVENT" '
+            to_entries[]
+            | select(if $event == "pull_request"
+                     then (.value.result != "success" and .value.result != "skipped")
+                     else .value.result != "success" end)
+            | .key')"
+          if [ -n "$bad" ]; then
+            echo "not green:" >&2
+            echo "$bad" >&2
+            exit 1
+          fi
