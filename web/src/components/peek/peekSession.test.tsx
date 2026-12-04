@@ -114,7 +114,7 @@ type Owner = (method: string, path: string, body?: unknown) => { status: number;
 let owner: Owner
 
 async function openPeek(
-  opts: { delay?: (method: string, url: string) => number; bodyA?: string; bodyB?: string } = {},
+  opts: { delay?: (method: string, url: string) => number | Promise<unknown>; bodyA?: string; bodyB?: string } = {},
 ) {
   m = await mount(null, {
     signIn: true,
@@ -172,8 +172,17 @@ describe('an editor session in a peek frame', () => {
   })
 
   it('stepping while a save is out shows the next page at once, and the first again only after its save', async () => {
+    // The first page's text is held on its way until the test lets it go: a clock would let it arrive before the
+    // next page shows on a busy machine, or when the next page is slow to come, as it is here.
+    let letGo = () => {}
+    const held = new Promise<void>((resolve) => (letGo = resolve))
     await openPeek({
-      delay: (method, url) => (method === 'PUT' && url.includes(`/pages/${pages.a}/draft`) ? 300 : 0),
+      delay: (method, url) =>
+        method === 'PUT' && url.includes(`/pages/${pages.a}/draft`)
+          ? held
+          : method === 'GET' && url.endsWith(`/pages/${pages.b}`)
+            ? 400
+            : 0,
     })
     await typeAtEnd('，在路上')
     await click(document.querySelector('[data-testid="step-b"]'))
@@ -181,8 +190,10 @@ describe('an editor session in a peek frame', () => {
     // The next page did not wait for the first one's text, which is still on its way.
     expect(fileBody(pages.a)).not.toContain('在路上')
     const before = lastRequested('GET', pagePath(pages.a))
-    // Straight back to the first page: it is read once its text has reached the file, and shows it.
+    // Straight back to the first page while its text is still out: it is read once the text has reached the file,
+    // and shows it.
     await click(document.querySelector('[data-testid="step-a"]'))
+    letGo()
     await settle(() => bodyText().includes('在路上'), 'the first page with its text')
     const reread = lastRequested('GET', pagePath(pages.a))
     expect(reread).toBeGreaterThan(before)

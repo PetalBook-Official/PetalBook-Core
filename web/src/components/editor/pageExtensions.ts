@@ -12,9 +12,9 @@ import { CodeBlockWithView } from './code/codeBlock'
 import { PageFiles, type PageFilesOptions } from './pageFiles'
 import { TableTools } from './table/TableTools'
 import { PageLinks, type PageLinksOptions } from './pageLinks'
-import { PageLinkPicker } from './pageLinkPicker'
+import { PageLinkPicker } from './pageLinkTrigger'
 import { BlockHandle } from './block/BlockHandle'
-import { SlashMenuTrigger } from './slash/slashMenu'
+import { SlashMenuTrigger } from './slash/slashTrigger'
 
 export function createPageExtensions(files: PageFilesOptions, links?: PageLinksOptions): Extensions {
   return [

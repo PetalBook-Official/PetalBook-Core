@@ -7,14 +7,16 @@
 // the document, so autosave never writes one. When the upload is done the image
 // (`![alt](path)`) or the link (`[original name](path)`) is inserted there, in
 // the order the files were given; when it fails the placeholder goes away and
-// the person is told.
+// the person is told. A picture put into a paragraph with text becomes a
+// paragraph of its own, which splits the text where it goes: the editor shows a
+// picture as a block, and in Markdown it is one only alone in its paragraph.
 //
 // What counts as an image is what a browser can show (PNG, JPEG, GIF, WebP,
 // AVIF, SVG, BMP, ICO). A HEIC or TIFF photo is a file: a link, not a broken
 // picture.
 
 import { Extension, type Editor } from '@tiptap/core'
-import { Fragment, type Node as PMNode } from '@tiptap/pm/model'
+import { Fragment, type ResolvedPos } from '@tiptap/pm/model'
 import { Plugin, PluginKey } from '@tiptap/pm/state'
 import { Decoration, DecorationSet } from '@tiptap/pm/view'
 import type { UploadedAsset } from '@/api/types'
@@ -190,25 +192,54 @@ function insertUploaded(
   const item = key.getState(state)?.find((p) => p.id === id)
   if (!item) return
   const { schema } = state
-  const inline: PMNode[] = []
-  // Files of one batch go on separate lines, not run together.
-  if (afterAnother) inline.push(schema.nodes.hardBreak.create())
-  inline.push(
-    asImage
-      ? schema.nodes.image.create({ src: asset.path, alt: stemOf(originalName) })
-      : schema.text(originalName, [schema.marks.link.create({ href: asset.path })]),
-  )
+  const node = asImage
+    ? schema.nodes.image.create({ src: asset.path, alt: stemOf(originalName) })
+    : schema.text(originalName, [schema.marks.link.create({ href: asset.path })])
   const tr = state.tr
   const $pos = tr.doc.resolve(Math.min(item.pos, tr.doc.content.size))
-  const content = $pos.parent.inlineContent
-    ? Fragment.from(inline)
-    : Fragment.from(schema.nodes.paragraph.create(null, afterAnother ? inline.slice(1) : inline))
-  tr.insert($pos.pos, content).setMeta(key, { remove: id })
-  editor.view.dispatch(tr)
+  const meta: UploadsMeta = { remove: id }
+  if (!$pos.parent.inlineContent) {
+    tr.insert($pos.pos, schema.nodes.paragraph.create(null, node))
+  } else if (asImage && ownParagraph($pos)) {
+    // Below the text before the cursor and above the text after it; the files
+    // of the batch still on their way follow the picture.
+    let at: number
+    if ($pos.parentOffset === $pos.parent.content.size) at = $pos.after()
+    else if ($pos.parentOffset === 0) at = $pos.before()
+    else {
+      tr.split($pos.pos)
+      at = $pos.pos + 1
+    }
+    tr.insert(at, schema.nodes.paragraph.create(null, node))
+    const rest = (key.getState(state) ?? []).filter((p) => p.id !== id && p.pos === item.pos).map((p) => p.id)
+    meta.move = { ids: rest, to: at + 1 + node.nodeSize }
+  } else {
+    // Files of one batch go on separate lines, not run together.
+    tr.insert($pos.pos, afterAnother ? Fragment.from([schema.nodes.hardBreak.create(), node]) : node)
+  }
+  editor.view.dispatch(tr.setMeta(key, meta))
   const label = (asImage ? stemOf(originalName) : originalName).replace(/[\\[\]]/g, '\\$&')
   ;(editor.storage as unknown as { pageFiles?: Store }).pageFiles?.options.afterInsert?.(
     `${asImage ? '!' : ''}[${label}](<${asset.path}>)`,
   )
+}
+
+// Whether a picture at this place gets a paragraph of its own: in a paragraph
+// that has something else in it, unless that is a table cell, whose paragraphs
+// are only the lines of one cell.
+function ownParagraph($pos: ResolvedPos): boolean {
+  return (
+    $pos.parent.type.name === 'paragraph' &&
+    $pos.parent.content.size > 0 &&
+    !String($pos.node(-1).type.spec.tableRole ?? '').includes('cell')
+  )
+}
+
+interface UploadsMeta {
+  add?: Pending[]
+  remove?: number
+  // Placeholders that go elsewhere: after a picture that took a paragraph of its own.
+  move?: { ids: number[]; to: number }
 }
 
 export const PageFiles = Extension.create<PageFilesOptions>({
@@ -244,10 +275,12 @@ export const PageFiles = Extension.create<PageFilesOptions>({
         state: {
           init: () => [],
           apply(tr, items) {
-            const meta = tr.getMeta(key) as { add?: Pending[]; remove?: number } | undefined
+            const meta = tr.getMeta(key) as UploadsMeta | undefined
             let next = tr.docChanged ? items.map((p) => ({ ...p, pos: tr.mapping.map(p.pos, 1) })) : items
             if (meta?.add) next = [...next, ...meta.add]
             if (meta?.remove !== undefined) next = next.filter((p) => p.id !== meta.remove)
+            const move = meta?.move
+            if (move?.ids.length) next = next.map((p) => (move.ids.includes(p.id) ? { ...p, pos: move.to } : p))
             return next
           },
         },

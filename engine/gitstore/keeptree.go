@@ -120,6 +120,7 @@ func (r *Repo) KeepTree(ctx context.Context, src, parent, lastGood, name string)
 	ents, unkept := listWorkTree(src)
 	var keep []keptEntry
 	for _, e := range ents {
+		e.mode = seenMode(e.mode, base[e.path].mode, hasExecBit)
 		abs := filepath.Join(src, filepath.FromSlash(e.path))
 		id, err := hashEntry(abs, e, sum)
 		if err != nil {

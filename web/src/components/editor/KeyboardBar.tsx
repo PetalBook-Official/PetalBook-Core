@@ -32,7 +32,7 @@ import { canMove, selectedBlock } from './block/blockOps'
 import { COMMANDS, labelOf, turnInto } from './slash/commands'
 import { COMMAND_ICONS } from './slash/SlashMenu'
 import { useSwipeHint } from './swipeHint'
-import { openSlashMenu, slashOf } from './slash/slashMenu'
+import { openSlashMenu, slashOf } from './slash/slashTrigger'
 
 // On a phone the tools sit above the on-screen keyboard: the toolbar at the top of the page is out of sight there,
 // and out of reach of a thumb. The bar is the last row of the page's shell, which is laid out inside what the

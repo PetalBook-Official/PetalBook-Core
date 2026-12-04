@@ -213,6 +213,71 @@ func TestCloseFlushesPendingChanges(t *testing.T) {
 	}
 }
 
+// Pages renamed by a new title, with what was typed under it, in one commit:
+// each is a rename, even though its content changed too much for the old and
+// the new file to be told apart as one by their content.
+func TestRenamedPagesInOneCommitAreRenames(t *testing.T) {
+	t.Parallel()
+	needGit(t)
+	root := t.TempDir()
+	s, err := Open(Options{Root: root, CommitIdle: time.Hour, CommitMax: 2 * time.Hour})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	a := mustCreate(t, s, "", nil, "")
+	b := mustCreate(t, s, "", nil, "")
+	if err := s.Flush(); err != nil {
+		t.Fatal(err)
+	}
+	for i, p := range []*Page{a, b} {
+		body := strings.Repeat(fmt.Sprintf("Paragraph %d of a page that was empty a moment ago.\n\n", i), 5)
+		if _, err := s.Save(Author{}, p.ID, p.Rev, meta("title", fmt.Sprint("Title ", i)), body); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := s.Flush(); err != nil {
+		t.Fatal(err)
+	}
+	if got := commits(t, root)[0]; got != "Rename 2 pages" {
+		t.Fatalf("%q", got)
+	}
+	// One of them alone, renamed again: by its title.
+	p, err := s.Get(a.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.Save(Author{}, p.ID, p.Rev, meta("title", "Another"), "Nothing like before.\n"); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Flush(); err != nil {
+		t.Fatal(err)
+	}
+	if got := commits(t, root)[0]; got != "Rename Another" {
+		t.Fatalf("%q", got)
+	}
+	// Renamed twice, and the other renamed and back, before a commit: one
+	// rename, from the name of the last commit, and nothing else.
+	for _, title := range []string{"Once", "Twice"} {
+		p, _ := s.Get(a.ID)
+		if _, err := s.Save(Author{}, p.ID, p.Rev, meta("title", title), fmt.Sprintf("Now %s, and new.\n", title)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, title := range []string{"Away", "Title 1"} {
+		p, _ := s.Get(b.ID)
+		if _, err := s.Save(Author{}, p.ID, p.Rev, meta("title", title), p.Body); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := s.Flush(); err != nil {
+		t.Fatal(err)
+	}
+	if got := commits(t, root)[0]; got != "Rename Twice" {
+		t.Fatalf("%q", got)
+	}
+}
+
 func TestCommitMessages(t *testing.T) {
 	t.Parallel()
 	cs := func(spec ...string) []change {

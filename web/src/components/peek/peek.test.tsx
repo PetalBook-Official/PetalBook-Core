@@ -145,6 +145,37 @@ const rowClick = (el: Element, init: MouseEventInit = {}) =>
   act(async () => {
     el.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, button: 0, ...init }))
   })
+// Puts the cursor at the end of the text in the peek, and waits until the text has the focus: the editor takes it in
+// the next animation frame, and a key pressed before then is pressed somewhere else.
+async function intoText() {
+  const editor = (prose() as unknown as { editor: Editor }).editor
+  await act(async () => void editor.commands.focus('end'))
+  await settle(() => prose()!.contains(document.activeElement), 'the focus in the text')
+}
+
+// Animation frames that come late, as on a busy machine: 50 ms after they are asked for, or while the next key is
+// handled, whichever is first.
+function lateFrames() {
+  const real = globalThis.requestAnimationFrame
+  let queue: FrameRequestCallback[] = []
+  const run = () => {
+    const due = queue
+    queue = []
+    for (const cb of due) cb(performance.now())
+  }
+  const onKey = () => queueMicrotask(run)
+  globalThis.requestAnimationFrame = (cb) => {
+    queue.push(cb)
+    setTimeout(run, 50)
+    return 0
+  }
+  document.addEventListener('keydown', onKey, true)
+  return () => {
+    globalThis.requestAnimationFrame = real
+    document.removeEventListener('keydown', onKey, true)
+  }
+}
+
 async function openBeside(id: string) {
   await click(besideOf(id))
   await settle(() => prose() !== null && shownText().length > 0, 'the page in the peek')
@@ -256,8 +287,7 @@ describe('over the listing (a tablet)', () => {
     const opener = besideOf(ids.a)
     await act(async () => opener.focus())
     await openBeside(ids.a)
-    const editor = (prose() as unknown as { editor: Editor }).editor
-    await act(async () => void editor.commands.focus('end'))
+    await intoText()
     await press(prose()!, 'Escape')
     expect(document.activeElement).toBe(panel())
     await press(panel()!, 'Escape')
@@ -503,14 +533,26 @@ describe('the keyboard', () => {
     await openBeside(ids.b)
     expect(document.activeElement).toBe(panel())
     // Into the text, then Escape: out of the text, to the panel.
-    const editor = (prose() as unknown as { editor: Editor }).editor
-    await act(async () => void editor.commands.focus('end'))
+    await intoText()
     await press(prose()!, 'Escape')
     expect(panel()).not.toBeNull()
     expect(document.activeElement).toBe(panel())
     await press(panel()!, 'Escape')
     await settle(() => panel() === null, 'the peek closed')
     expect(document.activeElement).toBe(opener)
+  })
+
+  it('Escape in the text goes to the panel even when frames come late', async () => {
+    const restore = lateFrames()
+    try {
+      await openListing()
+      await openBeside(ids.b)
+      await intoText()
+      await press(prose()!, 'Escape')
+      expect(document.activeElement).toBe(panel())
+    } finally {
+      restore()
+    }
   })
 
   it('without what opened it, the focus goes back to the row of the page', async () => {
@@ -749,6 +791,8 @@ describe('Escape while something in the panel has the keyboard', () => {
     })
     const slash = () => document.querySelector('[data-testid="slash-menu"]')
     await settle(() => slash() !== null, 'the slash list')
+    // The editor takes the focus in the next animation frame (see intoText).
+    await settle(() => prose()!.contains(document.activeElement), 'the focus in the text')
     await press(prose()!, 'Escape')
     await settle(() => slash() === null, 'the slash list closed')
     expect(panel()).not.toBeNull()

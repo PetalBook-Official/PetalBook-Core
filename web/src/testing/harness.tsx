@@ -80,7 +80,9 @@ interface MountOptions {
   entries?: InitialEntry[] | ((server: FixtureServer) => InitialEntry[])
   index?: number
   signIn?: boolean
-  delay?: (method: string, url: string) => number
+  // How long a request is held back: a number of milliseconds, or until the promise settles (a request the test lets
+  // go when it is ready, so no clock decides the order).
+  delay?: (method: string, url: string) => number | Promise<unknown>
   // A data router with these routes, for what needs one (`useBlocker`); `ui` is then not used.
   routes?: RouteObject[]
   // What the fixture server plays; `true` for the defaults.
@@ -109,9 +111,14 @@ export async function mount(ui: ReactNode, options: MountOptions): Promise<Mount
     })
     const ms = options.delay?.(method, url) ?? 0
     // `Infinity` holds the request until it is cancelled, so no clock decides whether it is still on its way.
-    if (ms > 0)
+    if (typeof ms !== 'number' || ms > 0)
       await new Promise<void>((resolve, reject) => {
-        const timer = Number.isFinite(ms) ? setTimeout(resolve, ms) : undefined
+        const timer =
+          typeof ms !== 'number'
+            ? void ms.then(() => resolve())
+            : Number.isFinite(ms)
+              ? setTimeout(resolve, ms)
+              : undefined
         init?.signal?.addEventListener('abort', () => {
           clearTimeout(timer)
           reject(new DOMException('The operation was aborted.', 'AbortError'))
@@ -193,10 +200,14 @@ export const settle = async (check: () => boolean, what: string, tries = 0) => {
   }
 }
 
+// Clicks with a mouse, with the events a browser sends. Its pointerdown says it
+// came from a mouse: a menu opens on the press and leaves the click alone only
+// when it knows that, and otherwise opened once on the click and again on the
+// press's animation frame, after an Escape in between had closed it.
 export const click = (el: Element | null | undefined) => {
   if (!el) throw new Error('nothing to click')
   return act(async () => {
-    el.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true }))
+    el.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, pointerType: 'mouse', isPrimary: true }))
     el.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }))
     el.dispatchEvent(new MouseEvent('mouseup', { bubbles: true }))
     ;(el as HTMLElement).click()

@@ -10,7 +10,7 @@ import { createExtensions, docToMarkdown, markdownToDoc, type DocJSON } from '@/
 import { CodeBlockWithView } from './code/codeBlock'
 import { TableTools } from './table/TableTools'
 import { BlockHandle } from './block/BlockHandle'
-import { SlashMenuTrigger } from './slash/slashMenu'
+import { SlashMenuTrigger } from './slash/slashTrigger'
 import { trackEditor } from '@/testing/editors'
 
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true

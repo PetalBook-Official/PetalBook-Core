@@ -8,6 +8,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"petalbook.app/core/internal/testlink"
 )
 
 // otherFileSystem is a folder for a Git directory on another file system than
@@ -108,9 +110,7 @@ func TestAPulledPetalbookTmpLinkOrFileStopsNoSave(t *testing.T) {
 			before := treeOf(t, out)
 			at := filepath.Join(root, ".petalbook-tmp")
 			if kind == "link" {
-				if err := os.Symlink(out, at); err != nil {
-					t.Fatal(err)
-				}
+				testlink.Symlink(t, out, at)
 			} else {
 				os.WriteFile(at, []byte("theirs\n"), 0o644)
 			}
@@ -228,9 +228,7 @@ func TestARemoteSpaceWritesBesideAPulledPetalbookTmpLink(t *testing.T) {
 	out := outsideDir(t)
 	before := treeOf(t, out)
 	o := f.theirs()
-	if err := os.Symlink(out, filepath.Join(o.dir, ".petalbook-tmp")); err != nil {
-		t.Fatal(err)
-	}
+	testlink.Symlink(t, out, filepath.Join(o.dir, ".petalbook-tmp"))
 	o.push("a link")
 	if err := f.s.Pull(context.Background(), true); err != nil {
 		t.Fatal(err)

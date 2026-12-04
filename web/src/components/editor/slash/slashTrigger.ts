@@ -2,7 +2,7 @@
 // input method writes for the key) opens a menu of what to insert or what to turn the block into. This file finds
 // the trigger and hands the keys to the menu; the list and what a choice does are SlashMenu.tsx's and commands.ts's.
 //
-// It follows the picker of `[[` (pageLinkPicker.ts), with one difference. An Android keyboard composes every word
+// It follows the picker of `[[` (pageLinkTrigger.ts), with one difference. An Android keyboard composes every word
 // it types, so the letters after the slash arrive as composition text: once the menu is open that text still
 // filters it. It does not open mid-composition (the text is not settled), and its keys and its choice wait
 // for the composition to end, as the picker's.

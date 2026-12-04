@@ -267,20 +267,61 @@ var parseNameStatus = gitstore.ParseNameStatus
 // relative to the space) and nothing else: other modified or untracked files,
 // and anything the user staged, stay as they are. The commit is authored by
 // author (already resolved, see identities). It reports whether a commit was
-// made.
-func (g *gitRepo) commitPaths(author gitstore.Identity, via string, paths []string, known map[string]gitstore.Blob) (bool, error) {
+// made. moves are the paths of the change that a page was moved or renamed
+// to, with the path it had before (for the message).
+func (g *gitRepo) commitPaths(author gitstore.Identity, via string, paths []string, known map[string]gitstore.Blob, moves map[string]string) (bool, error) {
 	_, committer := g.identities(Author{})
-	return g.r().CommitPathsAs(context.Background(), paths, known, messageVia(via), author, committer)
+	return g.r().CommitPathsAs(context.Background(), paths, known, messageVia(via, moves), author, committer)
 }
 
-// messageVia is commitMessage with the trailer of a change made by means other
-// than the app (none when via is empty).
-func messageVia(via string) func([]gitstore.Change) string {
+// messageVia is commitMessage of the changes with moves made renames (see
+// asMoved), with the trailer of a change made by means other than the app
+// (none when via is empty).
+func messageVia(via string, moves map[string]string) func([]gitstore.Change) string {
 	via = cleanVia(via)
-	if via == "" {
-		return commitMessage
+	return func(cs []gitstore.Change) string {
+		msg := commitMessage(asMoved(cs, moves))
+		if via != "" {
+			msg += "\n\nChanged-via: " + via
+		}
+		return msg
 	}
-	return func(cs []gitstore.Change) string { return commitMessage(cs) + "\n\nChanged-via: " + via }
+}
+
+// asMoved makes a page added and one deleted a rename (or a move) where the
+// server moved the one to the other (moves, new path to old). Git pairs them
+// only by their content, and a page renamed by a new title often has new text
+// too: two such pages in one commit were described as two added and two
+// deleted.
+func asMoved(cs []gitstore.Change, moves map[string]string) []gitstore.Change {
+	if len(moves) == 0 {
+		return cs
+	}
+	gone := map[string]bool{}
+	for _, c := range cs {
+		if c.Status == 'D' {
+			gone[c.Old] = true
+		}
+	}
+	paired := map[string]bool{}
+	out := make([]gitstore.Change, 0, len(cs))
+	for _, c := range cs {
+		if from, ok := moves[c.New]; ok && c.Status == 'A' && gone[from] && !paired[from] {
+			paired[from] = true
+			c = gitstore.Change{Status: 'R', Old: from, New: c.New}
+		}
+		out = append(out, c)
+	}
+	if len(paired) == 0 {
+		return cs
+	}
+	kept := out[:0]
+	for _, c := range out {
+		if !(c.Status == 'D' && paired[c.Old]) {
+			kept = append(kept, c)
+		}
+	}
+	return kept
 }
 
 // commitMessage summarises a change set in a short English line: "Edit 暮雪",

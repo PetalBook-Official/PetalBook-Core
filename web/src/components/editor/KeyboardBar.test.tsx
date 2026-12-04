@@ -7,7 +7,7 @@ import { click, settle } from '@/testing/harness'
 import { closeEditorPage, editorOf, installPageShims, openEditorPage } from './editorPageKit'
 import { blockHandleOf } from './block/BlockHandle'
 import { SHELL_ATTR } from './keyboardShell'
-import { slashOf } from './slash/slashMenu'
+import { slashOf } from './slash/slashTrigger'
 
 // The bar above a phone's keyboard, the page's shell it is the last row of, and the list above it. jsdom has no
 // keyboard, no visual viewport and no layout: the viewport is stood in for by an object the tests change, and what

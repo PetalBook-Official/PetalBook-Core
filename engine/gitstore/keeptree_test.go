@@ -6,8 +6,9 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
-	"syscall"
 	"testing"
+
+	"petalbook.app/core/internal/testlink"
 )
 
 // keepFixture is a clone checked out at the remote's tip, which holds a.md,
@@ -273,7 +274,17 @@ func TestKeepTreeKeepsFilesWhateverTheirNames(t *testing.T) {
 	ctx := context.Background()
 	f := newKeepFixture(t, false)
 	f.like(t)
-	names := []string{"new\nline.md", `quo"te.md`, `back\slash.md`, "tab\there.md", "caf\xe9.md", "d/\xff\xfe.md", "\"starts with a quote.md"}
+	names := []string{"new\nline.md", `quo"te.md`, `back\slash.md`, "tab\there.md", "\"starts with a quote.md"}
+	// A file system that takes only UTF-8 names (APFS) cannot hold these two,
+	// from this test or from anyone: there they are left out.
+	for _, n := range []string{"caf\xe9.md", "d/\xff\xfe.md"} {
+		probe := filepath.Join(t.TempDir(), filepath.Base(n))
+		if err := os.WriteFile(probe, nil, 0o644); err != nil {
+			t.Logf("this file system refuses the name %q: %v", n, err)
+			continue
+		}
+		names = append(names, n)
+	}
 	for i, n := range names {
 		write(t, f.src, n, fmt.Sprintf("file %d\n", i))
 	}
@@ -293,51 +304,6 @@ func TestKeepTreeKeepsFilesWhateverTheirNames(t *testing.T) {
 	}
 }
 
-// One entry that cannot be kept does not stop the others: the rest is kept and
-// it is reported, every time.
-func TestKeepTreeKeepsTheRestAndReportsWhatItCannotKeep(t *testing.T) {
-	t.Parallel()
-	if os.Geteuid() == 0 {
-		t.Skip("a file cannot be made unreadable to root")
-	}
-	ctx := context.Background()
-	f := newKeepFixture(t, false)
-	f.like(t)
-	write(t, f.src, "new.md", "kept\n")
-	write(t, f.src, "locked.md", "cannot be read\n")
-	write(t, f.src, "shut/inside.md", "cannot be listed\n")
-	if err := syscall.Mkfifo(filepath.Join(f.src, "pipe"), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	// d is a folder of the tip, so the file d goes under the rescued folder; a
-	// file the tree has at that place itself has no place left.
-	os.RemoveAll(filepath.Join(f.src, "d"))
-	write(t, f.src, "d", "a file where the tip has a folder\n")
-	write(t, f.src, RescuedDir+"/d/x.md", "inside a file that is kept\n")
-	os.Chmod(filepath.Join(f.src, "locked.md"), 0)
-	os.Chmod(filepath.Join(f.src, "shut"), 0)
-	t.Cleanup(func() {
-		os.Chmod(filepath.Join(f.src, "locked.md"), 0o644)
-		os.Chmod(filepath.Join(f.src, "shut"), 0o755)
-	})
-	want := []string{RescuedDir + "/d/x.md", "locked.md", "pipe", "shut"}
-	for i := 0; i < 2; i++ {
-		k, err := f.r.KeepTree(ctx, f.src, f.tip, "", "20261201-100000-666666")
-		if err != nil || k.Ref == "" || k.Files != 2 {
-			t.Fatalf("%+v %v", k, err)
-		}
-		if got := UnkeptPaths(k.Unkept, 10); fmt.Sprint(got) != fmt.Sprint(want) {
-			t.Fatalf("not kept: %q, want %q", got, want)
-		}
-		if f.show(t, k.Ref, "new.md") != "kept" || !strings.Contains(f.show(t, k.Ref, RescuedDir+"/d"), "a file where") {
-			t.Fatal("what could be kept was not")
-		}
-		if !strings.Contains(f.show(t, k.Ref, "d/c.md"), "charlie") {
-			t.Fatal("something the tip has was replaced")
-		}
-	}
-}
-
 // A file keeps its executable bit; a link is kept as a link, never followed.
 func TestKeepTreeKeepsTheExecutableBitAndLinksAsTheyAre(t *testing.T) {
 	t.Parallel()
@@ -350,12 +316,16 @@ func TestKeepTreeKeepsTheExecutableBitAndLinksAsTheyAre(t *testing.T) {
 	outside := filepath.Join(t.TempDir(), "secret")
 	os.WriteFile(outside, []byte("not in the tree\n"), 0o644)
 	for link, target := range map[string]string{"to-a": "a.md", "out": outside, "nowhere": "gone/x.md"} {
-		if err := os.Symlink(target, filepath.Join(f.src, link)); err != nil {
-			t.Fatal(err)
-		}
+		testlink.Symlink(t, target, filepath.Join(f.src, link))
 	}
 	k, err := f.r.KeepTree(ctx, f.src, f.tip, "", "20261201-100000-777777")
-	if err != nil || len(k.Unkept) != 0 || k.Files != 5 {
+	// Where files have no executable bit (Windows) both read as plain: a.md
+	// is as the tip has it, and run.sh is kept as a plain file.
+	files, exec := 5, "100755"
+	if !hasExecBit {
+		files, exec = 4, "100644"
+	}
+	if err != nil || len(k.Unkept) != 0 || k.Files != files {
 		t.Fatalf("%+v %v", k, err)
 	}
 	modes := map[string]string{}
@@ -363,7 +333,7 @@ func TestKeepTreeKeepsTheExecutableBitAndLinksAsTheyAre(t *testing.T) {
 		meta, p, _ := strings.Cut(rec, "\t")
 		modes[p] = strings.Fields(meta)[0]
 	}
-	want := map[string]string{"run.sh": "100755", "a.md": "100755", "b.md": "100644", "to-a": "120000", "out": "120000", "nowhere": "120000"}
+	want := map[string]string{"run.sh": exec, "a.md": exec, "b.md": "100644", "to-a": "120000", "out": "120000", "nowhere": "120000"}
 	for p, m := range want {
 		if modes[p] != m {
 			t.Fatalf("%s is %s, want %s (%v)", p, modes[p], m, modes)

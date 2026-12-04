@@ -19,7 +19,7 @@ export VITEST_MAX_WORKERS := $(SHARE)
 endif
 
 .PHONY: engine web embed-web release-engine test test-fullsize test-casefold vet run clean \
-	contract fmt-check tidy-check actionlint vuln secrets lint check-go check-web check \
+	contract fmt-check names-check tidy-check actionlint vuln secrets lint check-go check-web check \
 	cross-compile web-typecheck web-lint web-format-check web-test
 
 # The engine (cmd/petalbook-engine), which serves one local space and has no
@@ -102,6 +102,11 @@ fmt-check:
 	@out="$$(gofmt -l cmd engine client internal testguard)"; \
 	if [ -n "$$out" ]; then echo "not gofmt-formatted:" >&2; echo "$$out" >&2; exit 1; fi
 
+# No two files that macOS or Windows would take for one, and no name Windows
+# refuses (scripts/check-names.sh).
+names-check:
+	bash scripts/check-names.sh
+
 # go.mod and go.sum must already be what "go mod tidy" writes. This compares
 # with the index, so stage a deliberate go.mod change before running it.
 tidy-check:
@@ -138,7 +143,7 @@ secrets:
 	go run $(GITLEAKS) git --no-banner --redact=100 --log-opts="$$range -- ." .
 
 # Everything that only reads the code.
-lint: fmt-check tidy-check vet web-typecheck web-lint web-format-check actionlint vuln secrets
+lint: fmt-check names-check tidy-check vet web-typecheck web-lint web-format-check actionlint vuln secrets
 
 # The Go checks and tests that need nothing but a Go toolchain.
 check-go: fmt-check tidy-check vet test

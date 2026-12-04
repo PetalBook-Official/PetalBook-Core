@@ -11,6 +11,7 @@ import (
 	"go.yaml.in/yaml/v4"
 
 	"petalbook.app/core/engine/page"
+	"petalbook.app/core/internal/testlink"
 )
 
 const anchoredSettings = `# my settings
@@ -170,9 +171,7 @@ func TestPutTemplateHealsTheWay(t *testing.T) {
 			os.MkdirAll(filepath.Dir(dir), 0o755)
 			outside := t.TempDir()
 			if kind == "link" {
-				if err := os.Symlink(outside, dir); err != nil {
-					t.Skip("no symbolic links here")
-				}
+				testlink.Symlink(t, outside, dir)
 			} else if err := os.WriteFile(dir, []byte("from a pull\n"), 0o644); err != nil {
 				t.Fatal(err)
 			}

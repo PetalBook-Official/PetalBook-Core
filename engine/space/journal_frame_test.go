@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"errors"
 	"fmt"
+	"io"
 	"log/slog"
 	"os"
 	"path/filepath"
@@ -221,6 +222,13 @@ func TestAFailedAppendLeavesTheJournalReadable(t *testing.T) {
 			return n, errors.New("disk full")
 		}},
 		{name: "failed sync", sync: func(*os.File) error { return errors.New("I/O error") }},
+		// A handle that cannot cut the file, as one opened for appending
+		// cannot on Windows: the cut does not go through it.
+		{name: "handle gone bad", write: func(f *os.File, b []byte) (int, error) {
+			n, _ := f.Write(b[:len(b)/2])
+			f.Close()
+			return n, errors.New("I/O error")
+		}},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			t.Parallel()
@@ -235,8 +243,11 @@ func TestAFailedAppendLeavesTheJournalReadable(t *testing.T) {
 				t.Fatal(err)
 			}
 			j.write, j.sync = c.write, c.sync
+			var u *uncertainAppend
 			if err := j.append([]jrec{{Op: "w", Path: "lost.md", Rev: strings.Repeat("a", 40)}}); err == nil {
 				t.Fatal("the append should have failed")
+			} else if errors.As(err, &u) {
+				t.Fatalf("the failed append was not cut off: %v", err)
 			}
 			j.write, j.sync = nil, nil
 			if err := j.append([]jrec{{Op: "t", Path: "good.md"}}); err != nil {
@@ -296,6 +307,56 @@ func TestAFailedTrimDoesNotLoseAnOpenRecord(t *testing.T) {
 	}
 }
 
+// A trim holds no handle on the journal when it puts the trimmed one in its
+// place: Windows does not rename over a file that is open. Appends go on
+// after it, to the new file. Where the system lists a process's open files
+// (/proc), the test looks; elsewhere the rename itself is the test.
+func TestATrimHoldsNoHandleOnTheJournalItReplaces(t *testing.T) {
+	t.Parallel()
+	path := filepath.Join(t.TempDir(), "pending.journal")
+	log := slog.New(slog.NewTextHandler(&logBuffer{}, nil))
+	j, _, err := openJournal(path, log)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer j.close()
+	if err := j.append([]jrec{{Op: "t", Path: "a.md"}, {Op: "t", Path: "b.md"}}); err != nil {
+		t.Fatal(err)
+	}
+	j.replace = func(tmp, to string) error {
+		if open := openFilesNamed(t, to); len(open) > 0 {
+			t.Errorf("the journal is open while it is replaced: %v", open)
+		}
+		return os.Rename(tmp, to)
+	}
+	if err := j.trim(j.lastSeq()-1, nil); err != nil {
+		t.Fatal(err)
+	}
+	if err := j.append([]jrec{{Op: "t", Path: "c.md"}}); err != nil {
+		t.Fatal(err)
+	}
+	if got := strings.Join(journalOps(t, path), ", "); got != "2 t b.md, 3 t c.md" {
+		t.Errorf("after the trim: %s", got)
+	}
+}
+
+// openFilesNamed lists the descriptors of this process open on the file at
+// path, from /proc/self/fd; nil where there is no such listing.
+func openFilesNamed(t *testing.T, path string) []string {
+	t.Helper()
+	fds, err := os.ReadDir("/proc/self/fd")
+	if err != nil {
+		return nil
+	}
+	var open []string
+	for _, fd := range fds {
+		if to, err := os.Readlink(filepath.Join("/proc/self/fd", fd.Name())); err == nil && to == path {
+			open = append(open, fd.Name())
+		}
+	}
+	return open
+}
+
 // A frame whose length runs past the end of the journal is an append cut
 // short only if nothing follows it; with whole lines after it, it is damage.
 func TestAFrameCutShortWithLinesAfterItIsDamage(t *testing.T) {
@@ -311,5 +372,36 @@ func TestAFrameCutShortWithLinesAfterItIsDamage(t *testing.T) {
 	}
 	if rd := readJournal(append(bytes.Clone(good), b[:20]...)); rd.cut != "torn" {
 		t.Errorf("a short header at the end: %s", rd.cut)
+	}
+}
+
+// The journal is cut back by its name after a failed append, so the cut checks
+// the journal's folder first, as opening it and trimming it do: a folder
+// swapped for a link (the case guard is for) is never cut through.
+func TestACutAfterAFailedAppendChecksTheFolderFirst(t *testing.T) {
+	t.Parallel()
+	path := filepath.Join(t.TempDir(), "pending.journal")
+	log := slog.New(slog.NewTextHandler(io.Discard, nil))
+	j, _, err := openJournal(path, log)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer j.close()
+	if err := j.append([]jrec{{Op: "t", Path: "first.md"}}); err != nil {
+		t.Fatal(err)
+	}
+	refused := errors.New("the folder is not the one the journal was opened in")
+	j.guard = func() error { return refused }
+	cut := false
+	j.truncate = func(string, int64) error { cut = true; return nil }
+	j.write = func(f *os.File, b []byte) (int, error) {
+		n, _ := f.Write(b[:len(b)/2])
+		return n, errors.New("disk full")
+	}
+	if err := j.append([]jrec{{Op: "w", Path: "lost.md", Rev: strings.Repeat("a", 40)}}); err == nil {
+		t.Fatal("the append should have failed")
+	}
+	if cut {
+		t.Fatal("the journal was cut by its name although its folder was refused")
 	}
 }
