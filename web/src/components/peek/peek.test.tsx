@@ -3,7 +3,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vite
 import { act, type ReactNode } from 'react'
 import { useNavigate } from 'react-router'
 import type { Editor } from '@tiptap/core'
-import { FolderList } from '@/pages/Lists'
+import { FolderList, RecentList } from '@/pages/Lists'
 import PageEditor from '@/pages/PageEditor'
 import { FileOpsProvider } from '@/components/files/FileOps'
 import { QuickCaptureProvider } from '@/components/layout/QuickCapture'
@@ -51,10 +51,15 @@ afterEach(async () => {
   window.matchMedia = realMatchMedia
 })
 
-// Back, as the browser's button.
+// Back, as the browser's button; and the recent pages, with the same page peeked, as a link elsewhere would.
 function Back() {
   const navigate = useNavigate()
-  return <button type="button" data-testid="back" onClick={() => void navigate(-1)} />
+  return (
+    <>
+      <button type="button" data-testid="back" onClick={() => void navigate(-1)} />
+      <button type="button" data-testid="to-recent" onClick={() => void navigate(`/s/default/recent?peek=${ids.a}`)} />
+    </>
+  )
 }
 
 const ids = { a: '', b: '', c: '' }
@@ -92,6 +97,7 @@ async function openListing(
     },
     routes: [
       { path: '/s/:space/f/*', element: wrap(<FolderList />) },
+      { path: '/s/:space/recent', element: wrap(<RecentList />) },
       { path: '/s/:space/p/:id', element: wrap(<PageEditor />) },
     ],
   })
@@ -257,6 +263,98 @@ describe('text typed in the peek', () => {
     m = undefined
     await openListing({ at: () => `/s/default/f/Peek?peek=${ids.a}` })
     await settle(() => shownText().includes('重新载入之前写的'), 'the text in the peek again')
+  })
+})
+
+// Each time an editor opens a page it starts from a read made after that page's saves settled: never from the copy
+// another editor (the peek's, the full page's) started from. Moving between the peek and the full page unmounts one
+// editor in the same commit that mounts the other, so nothing else makes that read happen.
+describe('the page opened again between the peek and the full page', () => {
+  const editorIn = () => (document.querySelector('.pb-prose') as unknown as { editor: Editor }).editor
+  const typeHere = async (text: string) => {
+    await act(async () => {
+      editorIn().commands.focus('end')
+      editorIn().commands.insertContent(text)
+    })
+  }
+  const anyText = () => document.querySelector('.pb-prose')?.textContent ?? ''
+  const fileBody = (id: string) => (sender(m!.fx)('GET', `/pages/${id}`).body as { body: string }).body
+  const lastAt = (method: string, path: RegExp) =>
+    m!.requests.findLastIndex((r) => r.method === method && path.test(r.url.split('?')[0]))
+  const pageGet = (id: string) => new RegExp(`/pages/${id}$`)
+  const writes = (id: string) => new RegExp(`/pages/${id}(/draft|/commit)?$`)
+  const saveKeys = () =>
+    act(async () => {
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 's', metaKey: true, bubbles: true, cancelable: true }))
+    })
+  const conflictShown = () => document.querySelector('[role="dialog"], [role="alertdialog"]') !== null
+  const fullPage = async (id: string) => {
+    await settle(() => locationText() === `/s/default/p/${id}`, 'the full page')
+    await settle(() => panel() === null && document.querySelector('.pb-prose') !== null, 'the editor of the page')
+  }
+  // Saves with Cmd-S, waits for the file, and checks nothing asked about a conflict.
+  const saveAndCheck = async (id: string, text: string) => {
+    await saveKeys()
+    await settle(() => fileBody(id).includes(text), 'the text in the file')
+    expect(conflictShown()).toBe(false)
+  }
+
+  it('expand shows what was typed in the peek, read after its save, and the next save is no conflict', async () => {
+    await openListing()
+    await openBeside(ids.a)
+    await typeHere('，在侧栏写的')
+    await click(byLabel(t.peek.expand))
+    await fullPage(ids.a)
+    await settle(() => anyText().includes('在侧栏写的'), 'the text typed in the peek')
+    expect(lastAt('GET', pageGet(ids.a))).toBeGreaterThan(lastAt('POST', /\/commit$/))
+    expect(fileBody(ids.a)).toContain('在侧栏写的')
+    await typeHere('，又在整页写的')
+    await saveAndCheck(ids.a, '又在整页写的')
+    expect(fileBody(ids.a)).toContain('在侧栏写的')
+    expect(conflictShown()).toBe(false)
+  })
+
+  it('expand after a save in the peek shows the saved text', async () => {
+    await openListing()
+    await openBeside(ids.a)
+    await typeHere('，先存了')
+    await saveAndCheck(ids.a, '先存了')
+    const saved = lastAt('POST', /\/commit$/)
+    await click(byLabel(t.peek.expand))
+    await fullPage(ids.a)
+    await settle(() => anyText().includes('先存了'), 'the saved text')
+    expect(lastAt('GET', pageGet(ids.a))).toBeGreaterThan(saved)
+    await typeHere('，然后')
+    await saveAndCheck(ids.a, '然后')
+    expect(fileBody(ids.a)).toContain('先存了')
+  })
+
+  it('back from the full page to the peek shows what was typed on the full page', async () => {
+    await openListing()
+    await openBeside(ids.a)
+    await click(byLabel(t.peek.expand))
+    await fullPage(ids.a)
+    await typeHere('，整页上写的')
+    await click(document.querySelector('[data-testid="back"]'))
+    await settle(() => locationText() === `/s/default/f/Peek?peek=${ids.a}`, 'the peek again')
+    await settle(() => shownText().includes('整页上写的'), 'the text typed on the full page')
+    expect(lastAt('GET', pageGet(ids.a))).toBeGreaterThan(lastAt('POST', writes(ids.a)))
+    await typeHere('，回到侧栏')
+    await saveAndCheck(ids.a, '回到侧栏')
+    expect(fileBody(ids.a)).toContain('整页上写的')
+  })
+
+  it('the same page peeked in another listing shows what was typed in the first', async () => {
+    await openListing()
+    await openBeside(ids.a)
+    await typeHere('，第一个列表里写的')
+    await click(document.querySelector('[data-testid="to-recent"]'))
+    await settle(() => locationText() === `/s/default/recent?peek=${ids.a}`, 'the other listing')
+    await settle(() => shownText().includes('第一个列表里写的'), 'the text typed in the first listing')
+    expect(lastAt('GET', pageGet(ids.a))).toBeGreaterThan(lastAt('POST', writes(ids.a)))
+    await typeHere('，第二个')
+    await saveAndCheck(ids.a, '第二个')
+    expect(fileBody(ids.a)).toContain('第一个列表里写的')
   })
 })
 

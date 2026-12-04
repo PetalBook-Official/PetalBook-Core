@@ -3,9 +3,11 @@ import { Link, useNavigate } from 'react-router'
 import { useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
 import { ApiError, spaceApi } from '@/api/client'
+import type { Page } from '@/api/types'
 import {
   invalidateListings,
-  keys,
+  pageReadAfter,
+  pageReadMark,
   useActiveSpace,
   usePage,
   useSession,
@@ -29,8 +31,6 @@ import { t } from '@/i18n'
 export function EditorHost({ space, id, frame = PAGE_FRAME }: { space: string; id: string; frame?: EditorFrame }) {
   // Local drafts belong to a person: `local` in single-user mode.
   const userId = useSession().data?.user?.id ?? 'local'
-  const { data, isPending, error, refetch } = usePage(space, id)
-  const qc = useQueryClient()
   const { write } = useSpacePermissions()
   const { resolving } = useActiveSpace()
   // Counts the times `write` came on while this page was open: each starts a new editor session.
@@ -41,26 +41,23 @@ export function EditorHost({ space, id, frame = PAGE_FRAME }: { space: string; i
     const before = wrote.current
     wrote.current = write
     if (before !== false || !write) return
-    // Gaining `write` while a page is open: the page is read again and the editor
-    // opens afresh, so the draft this person has (here, on the server) is weighed
-    // and offered as on any normal open. The viewer's session never looked at it,
-    // and switching a live editor on must not look like typing.
-    let live = true
-    void qc.resetQueries({ queryKey: keys.page(space, id) }).then(() => live && setGained((n) => n + 1))
-    return () => {
-      live = false
-    }
-  }, [write, resolving, qc, space, id])
+    // Gaining `write` while a page is open: the editor opens afresh, from a new
+    // read (as every session does), so the draft this person has (here, on the
+    // server) is weighed and offered as on any normal open. The viewer's session
+    // never looked at it, and switching a live editor on must not look like typing.
+    setGained((n) => n + 1)
+  }, [write, resolving])
 
-  if (isPending) {
-    return (
-      <>
-        <FrameBar frame={frame} id={id} />
-        <PageFallback />
-      </>
-    )
+  // One session per page id. It reads its page once: later cache updates must
+  // never reset what the person is typing.
+  // The key is the same in a peek: one session per tab, whichever way the page was opened.
+  const sessionKey = `${userId}/${space}/${id}/${gained}`
+  const { page, error, refetch } = useFreshPage(space, id, sessionKey)
+
+  if (page) {
+    return <EditorSession key={sessionKey} space={space} userId={userId} initial={page} frame={frame} />
   }
-  if (error || !data) {
+  if (error) {
     const missing = error instanceof ApiError && error.code === 'not_found'
     // Whatever was typed here and never saved is kept: offer it back.
     if (missing) return <MissingPage space={space} id={id} userId={userId} frame={frame} />
@@ -68,27 +65,47 @@ export function EditorHost({ space, id, frame = PAGE_FRAME }: { space: string; i
       <>
         <FrameBar frame={frame} id={id} />
         <div className="py-24 text-center">
-          <ErrorState
-            message={t.fmt.labelled(t.editor.loadFailed, error?.message ?? '')}
-            onRetry={() => void refetch()}
-          />
+          <ErrorState message={t.fmt.labelled(t.editor.loadFailed, error.message)} onRetry={() => void refetch()} />
           <BackLink frame={frame} />
         </div>
       </>
     )
   }
-  // One session per page id. It reads `data` once: later cache updates must
-  // never reset what the person is typing.
-  // The key is the same in a peek: one session per tab, whichever way the page was opened.
   return (
-    <EditorSession
-      key={`${userId}/${space}/${data.id}/${gained}`}
-      space={space}
-      userId={userId}
-      initial={data}
-      frame={frame}
-    />
+    <>
+      <FrameBar frame={frame} id={id} />
+      <PageFallback />
+    </>
   )
+}
+
+// The page an editor session starts from: a read that began after the session was asked for, and so after the
+// saves the page had pending then (usePage waits for them). Never a copy another session started from: going from
+// the peek to the full page, or back, unmounts one editor in the same commit that mounts the other, and the cached
+// page is still there. Once a session has its page it keeps it: a later change of the cache is not its business.
+function useFreshPage(space: string, id: string, sessionKey: string) {
+  const query = usePage(space, id)
+  const [open, setOpen] = useState(() => ({ key: sessionKey, mark: pageReadMark(), page: null as Page | null }))
+  let current = open
+  if (open.key !== sessionKey) {
+    current = { key: sessionKey, mark: pageReadMark(), page: null }
+    setOpen(current)
+  }
+  const data = query.data
+  const fresh = data && pageReadAfter(data, current.mark) ? data : null
+  if (!current.page && fresh) {
+    current = { ...current, page: fresh }
+    setOpen(current)
+  }
+  // What the cache holds was read before: read again. Its own effect, so it runs after the session it came from has
+  // let go of the page (and started its last save).
+  const stale = !current.page && !!data && !fresh
+  const { refetch } = query
+  useEffect(() => {
+    if (stale) void refetch()
+  }, [stale, sessionKey, refetch])
+  // An error only counts when there is no page to show: a failed read again offers to retry.
+  return { page: current.page, error: current.page || query.isFetching ? null : query.error, refetch }
 }
 
 // The bar above a page that is loading or cannot be shown: the page's own, or the peek's with its way out.
