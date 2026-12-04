@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"errors"
 	"fmt"
+	"io"
 	"log/slog"
 	"os"
 	"path/filepath"
@@ -371,5 +372,36 @@ func TestAFrameCutShortWithLinesAfterItIsDamage(t *testing.T) {
 	}
 	if rd := readJournal(append(bytes.Clone(good), b[:20]...)); rd.cut != "torn" {
 		t.Errorf("a short header at the end: %s", rd.cut)
+	}
+}
+
+// The journal is cut back by its name after a failed append, so the cut checks
+// the journal's folder first, as opening it and trimming it do: a folder
+// swapped for a link (the case guard is for) is never cut through.
+func TestACutAfterAFailedAppendChecksTheFolderFirst(t *testing.T) {
+	t.Parallel()
+	path := filepath.Join(t.TempDir(), "pending.journal")
+	log := slog.New(slog.NewTextHandler(io.Discard, nil))
+	j, _, err := openJournal(path, log)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer j.close()
+	if err := j.append([]jrec{{Op: "t", Path: "first.md"}}); err != nil {
+		t.Fatal(err)
+	}
+	refused := errors.New("the folder is not the one the journal was opened in")
+	j.guard = func() error { return refused }
+	cut := false
+	j.truncate = func(string, int64) error { cut = true; return nil }
+	j.write = func(f *os.File, b []byte) (int, error) {
+		n, _ := f.Write(b[:len(b)/2])
+		return n, errors.New("disk full")
+	}
+	if err := j.append([]jrec{{Op: "w", Path: "lost.md", Rev: strings.Repeat("a", 40)}}); err == nil {
+		t.Fatal("the append should have failed")
+	}
+	if cut {
+		t.Fatal("the journal was cut by its name although its folder was refused")
 	}
 }

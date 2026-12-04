@@ -429,7 +429,17 @@ func (j *journal) file() (*os.File, error) {
 }
 
 // cut cuts the journal back to size, by its name (see appendLocked).
+//
+// By name, the cut follows whatever the path now leads to, so the folder is
+// checked first, as file and trim check it: one swapped for a link out of the
+// space is refused. The failed append is then uncertain, and no other append
+// is made until a cut succeeds (appendLocked).
 func (j *journal) cut(size int64) error {
+	if j.guard != nil {
+		if err := j.guard(); err != nil {
+			return err
+		}
+	}
 	if j.truncate != nil {
 		return j.truncate(j.path, size)
 	}
