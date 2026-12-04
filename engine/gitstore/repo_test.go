@@ -9,6 +9,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"petalbook.app/core/internal/testlink"
 )
 
 func commit(t testing.TB, r *Repo, paths ...string) {
@@ -145,9 +147,7 @@ func TestDiscardNeverFollowsASymlinkOutOfTheTree(t *testing.T) {
 	commit(t, r, "a.md")
 	outside := t.TempDir()
 	write(t, outside, "victim.md", "precious\n")
-	if err := os.Symlink(outside, filepath.Join(r.Dir(), "link")); err != nil {
-		t.Skip("no symlinks")
-	}
+	testlink.Symlink(t, outside, filepath.Join(r.Dir(), "link"))
 	err := r.Discard(ctx, r.Head(ctx), []string{"link/victim.md"})
 	if err == nil {
 		t.Fatal("a path through a link was accepted")

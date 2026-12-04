@@ -8,6 +8,8 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+
+	"petalbook.app/core/internal/testlink"
 )
 
 // --- a legitimate file is never taken for one that cannot be used -----------------
@@ -347,9 +349,7 @@ func TestEveryKindOfUnusableFileIsRestored(t *testing.T) {
 		}},
 		{"a link", func(t *testing.T, file string) {
 			os.Remove(file)
-			if err := os.Symlink(filepath.Join(t.TempDir(), "elsewhere.yml"), file); err != nil {
-				t.Skip(err)
-			}
+			testlink.Symlink(t, filepath.Join(t.TempDir(), "elsewhere.yml"), file)
 		}},
 	} {
 		t.Run(c.name, func(t *testing.T) {

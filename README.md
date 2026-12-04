@@ -98,7 +98,7 @@ make cross-compile    # the engine builds for other systems without cgo
 |---|---|
 | `engine/` | 引擎 / the engine: `space`, `gitstore`, `index`, `page`, `langtag`, `sentence` |
 | `client/` | 客户端层 / the client layer: `localapi`, `userstate`, `localstate`, `drafts`, `cmdenv`, `webui` |
-| `internal/` | 只在本模块里用 / used only inside this module: `links`, `icons`, `yamlfile`, `sqlitefile` (the name SQLite opens a database file by), `importer`, `webdist` (the web app the engine embeds), `boundary` (the import rules) |
+| `internal/` | 只在本模块里用 / used only inside this module: `links`, `icons`, `yamlfile`, `sqlitefile` (the name SQLite opens a database file by), `importer`, `webdist` (the web app the engine embeds), `boundary` (the import rules), `testlink` (symbolic links for tests) |
 | `testguard/` | 测试用的辅助包 / a helper for tests, which the server's tests use too |
 | `web/` | 网页端 / the web app |
 | `cmd/petalbook-engine` | 引擎程序 / the engine command |

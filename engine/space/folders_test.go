@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"petalbook.app/core/engine/index"
+	"petalbook.app/core/internal/testlink"
 )
 
 func folderPaths(t *testing.T, s *Space) []string {
@@ -175,9 +176,7 @@ func TestMoveFolderRefusals(t *testing.T) {
 		t.Errorf("an existing target: %v", err)
 	}
 	// A link inside the folder: it could lead anywhere.
-	if err := os.Symlink(t.TempDir(), filepath.Join(s.Root(), "a", "link")); err != nil {
-		t.Skip("no symbolic links here")
-	}
+	testlink.Symlink(t, t.TempDir(), filepath.Join(s.Root(), "a", "link"))
 	if _, err := s.MoveFolder(Author{}, "a", "moved"); !errors.As(err, &inv) {
 		t.Errorf("a folder holding a link: %v", err)
 	}

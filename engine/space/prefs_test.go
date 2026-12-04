@@ -6,6 +6,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"petalbook.app/core/internal/testlink"
 )
 
 func setPrefs(t *testing.T, s *Space, kv map[string]any) {
@@ -102,9 +104,7 @@ func TestPrefsNeverFollowALinkOutOfTheSpace(t *testing.T) {
 	if err := os.MkdirAll(filepath.Join(root, ".petalbook"), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.Symlink(outside, filepath.Join(root, PrefsFile)); err != nil {
-		t.Skip("no symbolic links here")
-	}
+	testlink.Symlink(t, outside, filepath.Join(root, PrefsFile))
 	if p, err := s.ReadPrefs(); err != nil || len(p) != 0 {
 		t.Fatalf("read through a link: %v %v", p, err)
 	}

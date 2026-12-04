@@ -13,6 +13,7 @@ import (
 
 	"petalbook.app/core/engine/index"
 	"petalbook.app/core/engine/page"
+	"petalbook.app/core/internal/testlink"
 )
 
 func typeFile(root, name string) string {
@@ -291,9 +292,7 @@ func TestTypeFilesThatCannotBeUsedArePutAsideByTheNextWrite(t *testing.T) {
 	os.Remove(typeFile(root, "bad"))
 	outside := filepath.Join(t.TempDir(), "outside.json")
 	os.WriteFile(outside, []byte(`{"properties":{}}`), 0o644)
-	if err := os.Symlink(outside, typeFile(root, "bad")); err != nil {
-		t.Skip("no symbolic links here")
-	}
+	testlink.Symlink(t, outside, typeFile(root, "bad"))
 	if _, err := putCurrent(s, "bad", TypeInput{Title: "after the link"}); err != nil {
 		t.Errorf("a link: %v", err)
 	}

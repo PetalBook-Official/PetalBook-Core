@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"petalbook.app/core/engine/page"
+	"petalbook.app/core/internal/testlink"
 )
 
 func TestAssetIsJournaledBeforeItIsWrittenAndSurvivesACrash(t *testing.T) {
@@ -120,9 +121,7 @@ func TestPutAsset(t *testing.T) {
 	s2 := open(t)
 	p2 := mustCreate(t, s2, "", meta("title", "Doc"), "x\n")
 	outside := t.TempDir()
-	if err := os.Symlink(outside, filepath.Join(s2.Root(), "assets")); err != nil {
-		t.Skip("no symbolic links here")
-	}
+	testlink.Symlink(t, outside, filepath.Join(s2.Root(), "assets"))
 	if _, err := s2.PutAsset(Author{}, p2.ID, "a.txt", data); !errors.As(err, &inv) {
 		t.Fatalf("link: %v", err)
 	}
@@ -151,8 +150,8 @@ func TestOpenFile(t *testing.T) {
 	}
 	outside := filepath.Join(t.TempDir(), "o.txt")
 	os.WriteFile(outside, []byte("secret"), 0o644)
-	os.Symlink(outside, filepath.Join(s.Root(), "l.txt"))
-	os.Symlink(filepath.Dir(outside), filepath.Join(s.Root(), "ld"))
+	testlink.Symlink(t, outside, filepath.Join(s.Root(), "l.txt"))
+	testlink.Symlink(t, filepath.Dir(outside), filepath.Join(s.Root(), "ld"))
 	for _, bad := range []string{
 		"", "/", ".", "..", "../x", "a/../" + a.Rel, "/" + a.Rel, a.Rel + "/", "assets", "assets/" + p.ID, p.Path, strings.ToUpper(p.Path),
 		".git/config", ".petalbook/space.yml", "Tang/.x", "l.txt", "ld/o.txt", "nope", a.Rel + "/x", "a\x00b", "assets//" + p.ID + "/" + a.Name,

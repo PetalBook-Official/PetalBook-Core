@@ -5,6 +5,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"petalbook.app/core/internal/testlink"
 )
 
 // --- a space whose .git is not a folder ------------------------------------------------
@@ -118,9 +120,7 @@ func TestAGitLinkToAFolderOpens(t *testing.T) {
 	if err := os.Rename(filepath.Join(root, ".git"), real); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.Symlink(real, filepath.Join(root, ".git")); err != nil {
-		t.Fatal(err)
-	}
+	testlink.Symlink(t, real, filepath.Join(root, ".git"))
 	works(t, openAt(t, root), filepath.Join(real, "petalbook-state"))
 	if !isLink(root, ".git") {
 		t.Error("the link was replaced")

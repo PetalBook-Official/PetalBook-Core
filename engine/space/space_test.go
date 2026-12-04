@@ -14,6 +14,7 @@ import (
 
 	"petalbook.app/core/engine/index"
 	"petalbook.app/core/engine/page"
+	"petalbook.app/core/internal/testlink"
 )
 
 func needGit(t *testing.T) {
@@ -495,9 +496,7 @@ func TestPathTraversalIsRejected(t *testing.T) {
 	}
 
 	// Symbolic links: a folder link that points outside is never followed.
-	if err := os.Symlink(outside, filepath.Join(s.Root(), "link")); err != nil {
-		t.Skip("symlinks not available")
-	}
+	testlink.Symlink(t, outside, filepath.Join(s.Root(), "link"))
 	var inv *InvalidError
 	if _, err := s.Create(Author{}, CreateInput{Folder: "link"}); !errors.As(err, &inv) {
 		t.Errorf("create through link: %v", err)
@@ -516,7 +515,7 @@ func TestPathTraversalIsRejected(t *testing.T) {
 	}
 	// Files outside, linked in as pages or folders, are not indexed.
 	os.WriteFile(filepath.Join(outside, "secret.md"), []byte("---\nid: SECRETSECR\n---\nsecret\n"), 0o644)
-	os.Symlink(filepath.Join(outside, "secret.md"), filepath.Join(s.Root(), "evil.md"))
+	testlink.Symlink(t, filepath.Join(outside, "secret.md"), filepath.Join(s.Root(), "evil.md"))
 	if _, err := s.Reindex(); err != nil {
 		t.Fatal(err)
 	}
@@ -529,7 +528,7 @@ func TestPathTraversalIsRejected(t *testing.T) {
 	// A page file swapped for a link after it was indexed is not read.
 	q := mustCreate(t, s, "", meta("title", "Swap"), "x")
 	os.Remove(filepath.Join(s.Root(), q.Path))
-	os.Symlink(filepath.Join(outside, "secret.md"), filepath.Join(s.Root(), q.Path))
+	testlink.Symlink(t, filepath.Join(outside, "secret.md"), filepath.Join(s.Root(), q.Path))
 	if _, err := s.Get(q.ID); err == nil {
 		t.Fatal("read through a swapped link")
 	}
