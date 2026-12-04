@@ -5,7 +5,7 @@
 import { ApiError, type SpaceApi } from '@/api/client'
 import type { Page, PageMeta } from '@/api/types'
 import { announcePageSaved } from '@/lib/pageEvents'
-import { holdSaves, sameData } from './saveController'
+import { holdSaves, sameData, type HeaderSaved } from './saveController'
 
 // Sets `keys` of the page's header with `edit` (which changes the meta it is given) on the file as it is now, and tells
 // the editor open on the page which keys changed, and on what file (see EditorSession's onPageSaved):
@@ -26,6 +26,7 @@ export async function saveHeaderKeys(
   edit: (meta: PageMeta) => void,
 ): Promise<Page> {
   const release = await holdSaves(space, id)
+  let told: HeaderSaved | undefined
   try {
     for (let attempt = 0; ; attempt++) {
       const { draft, ...file } = await client.getPage(id)
@@ -41,10 +42,13 @@ export async function saveHeaderKeys(
       // A save that wrote exactly the draft makes it the file: the server has no draft left then.
       const kept = draft && !(draft.body === saved.body && sameData(draft.meta, saved.meta)) ? draft : undefined
       const now: Page = kept ? { ...saved, draft: { ...kept, stale: kept.baseRev !== saved.rev } } : saved
-      announcePageSaved(space, now, { kind: 'keys', keys })
+      const change = { kind: 'keys', keys } as const
+      announcePageSaved(space, now, change)
+      // An editor left meanwhile is not listening any more: it takes the save in when let go.
+      told = { page: now, change }
       return now
     }
   } finally {
-    release()
+    release(told)
   }
 }

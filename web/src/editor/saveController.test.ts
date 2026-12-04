@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ApiError } from '@/api/client'
-import type { DraftInput, DraftReceipt, Page, PageDraft } from '@/api/types'
+import type { DraftInput, DraftReceipt, Page, PageDraft, SavePageInput } from '@/api/types'
 import {
   applyFields,
   cleanFields,
@@ -13,6 +13,7 @@ import {
   type ConflictInfo,
   type Draft,
 } from './saveController'
+import { saveHeaderKeys } from './headerSave'
 
 const ID = '01JD3K8Q7Z'
 const page = (over: Partial<Page> = {}): Page => ({
@@ -39,7 +40,13 @@ type Call =
   | { kind: 'get'; resolve: (p: Page) => void; reject: (e: unknown) => void }
 
 export function setup(
-  opts: { page?: Page; draft?: PageDraft; draftFields?: Partial<Draft>; normalizeBody?: (s: string) => string } = {},
+  opts: {
+    page?: Page
+    draft?: PageDraft
+    draftFields?: Partial<Draft>
+    normalizeBody?: (s: string) => string
+    scope?: string
+  } = {},
 ) {
   const start = opts.page ?? page()
   let current: Draft = { title: '原标题', subtitle: '', source: [], tags: ['甲'], ...opts.draftFields }
@@ -72,7 +79,7 @@ export function setup(
     draft: opts.draft,
     read,
     api,
-    scope: 'sp',
+    scope: opts.scope ?? 'sp',
     onConflict,
     onCommitted,
     onStored,
@@ -2268,6 +2275,105 @@ describe('a cover set while the page is being edited', () => {
     expect(t.c.page.meta.cover).toBe(cover)
     expect(t.api.putDraft).not.toHaveBeenCalled()
     expect(t.calls).toHaveLength(0)
+  })
+})
+
+// Leaving the page while a header-only save holds the editor ends exactly as leaving after it: the save is taken in
+// (the announced keys, the new file as the base), then the leave-commit stores and commits the text on that file, and
+// a page opened again waits for all of it.
+describe('the page left while a header-only save holds the editor', () => {
+  const cover = '/assets/01JD3K8Q7Z/sea-3f9a1c2b.jpg'
+  // A header-only save whose read and write are answered by the test.
+  function headerClient() {
+    let read!: (p: Page) => void
+    let write!: { resolve: (p: Page) => void; reject: (e: unknown) => void }
+    const api = {
+      getPage: vi.fn(() => new Promise<Page>((r) => (read = r))),
+      savePage: vi.fn(
+        (_id: string, input: SavePageInput) =>
+          new Promise<Page>((resolve, reject) => {
+            write = {
+              resolve: (p) => resolve({ ...p, meta: input.meta, body: input.body }),
+              reject,
+            }
+          }),
+      ),
+    }
+    return { api, read: (p: Page) => read(p), write: () => write }
+  }
+
+  // A space of its own: the editors other tests left open on the page are not held by this save.
+  let n = 0
+  async function leftDuringHold() {
+    const space = `held-${++n}`
+    const t = setup({ scope: space })
+    const h = headerClient()
+    t.edit({ body: '我写的\n' })
+    const saving = saveHeaderKeys(h.api, space, ID, ['cover'], (meta) => {
+      meta.cover = cover
+    })
+    await t.settle()
+    // The hold stores what is typed at once.
+    expect(t.puts()).toHaveLength(1)
+    await t.answerPut({ version: 'verS' })
+    // The save reads the page with that draft on it, and writes the header.
+    h.read(afterStore(t.puts()[0], 'verS', page(), false))
+    await t.settle()
+    expect(h.api.savePage).toHaveBeenCalledTimes(1)
+    // The person leaves while the write is out.
+    const left = t.c.detach()
+    t.read.mockImplementation(() => {
+      throw new Error('editor destroyed')
+    })
+    let reopened = false
+    void waitForSaves(space, ID).then(() => (reopened = true))
+    let leftDone = false
+    void left.then(() => (leftDone = true))
+    await t.settle()
+    expect(leftDone).toBe(false)
+    expect(reopened).toBe(false)
+    // Nothing goes out on the file the save is replacing.
+    expect(t.puts()).toHaveLength(1)
+    expect(t.api.commit).not.toHaveBeenCalled()
+    return { t, h, saving, left, done: () => leftDone, reopenedNow: () => reopened }
+  }
+
+  it('the draft is stored again on the new file, with the cover, then committed; a page opened again waits', async () => {
+    const { t, h, saving, left, done, reopenedNow } = await leftDuringHold()
+    h.write().resolve(page({ rev: 'rev3' }))
+    await saving
+    await t.settle()
+    const sent = t.puts().at(-1)!.input
+    expect(t.puts()).toHaveLength(2)
+    expect(sent).toMatchObject({ baseRev: 'rev3', prev: 'verS', body: '我写的\n' })
+    expect(sent.meta.cover).toBe(cover)
+    expect(done()).toBe(false)
+    expect(reopenedNow()).toBe(false)
+    await t.answerPut({ version: 'verT' })
+    expect(t.last('commit').version).toBe('verT')
+    await t.answerCommit()
+    await left
+    await t.settle()
+    expect(done()).toBe(true)
+    expect(reopenedNow()).toBe(true)
+    expect(t.c.state).toBe('saved')
+    expect(t.c.page.meta.cover).toBe(cover)
+    expect(t.calls.some((x) => x.kind === 'get')).toBe(false)
+    expect(t.onConflict).not.toHaveBeenCalled()
+  })
+
+  it('the header save fails: the leave-commit goes ahead on the file as it was', async () => {
+    const { t, h, saving, left, done } = await leftDuringHold()
+    h.write().reject(new ApiError(400, 'invalid', 'meta.cover must be the address of an image.'))
+    await expect(saving).rejects.toMatchObject({ status: 400 })
+    await t.settle()
+    expect(t.puts()).toHaveLength(1)
+    expect(t.last('commit').version).toBe('verS')
+    expect(done()).toBe(false)
+    await t.answerCommit()
+    await left
+    expect(t.c.state).toBe('saved')
+    expect(t.onConflict).not.toHaveBeenCalled()
   })
 })
 
