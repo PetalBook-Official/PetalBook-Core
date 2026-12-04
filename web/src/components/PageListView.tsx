@@ -535,14 +535,14 @@ function Listing({ source }: { source: ListSource }) {
   }
 
   // Delete or Backspace asks to delete the selection; Escape lets go of it.
-  // Not while typing, or while a dialog or menu has the keyboard.
+  // Not while typing, while a dialog or menu has the keyboard, or in a side peek (whose keys are its page's).
   useEffect(() => {
     if (selection.keys.size === 0 || !ops || !write) return
     const onKey = (e: KeyboardEvent) => {
       if (e.defaultPrevented) return
       if (
         (e.target as Element | null)?.closest?.(
-          'input, textarea, select, [contenteditable="true"], [role="dialog"], [role="alertdialog"], [role="menu"]',
+          'input, textarea, select, [contenteditable="true"], [role="dialog"], [role="alertdialog"], [role="menu"], [data-slot="peek"]',
         )
       )
         return

@@ -572,6 +572,29 @@ describe('stepping with the keyboard', () => {
   })
 })
 
+describe('the listing’s selection beside a peek', () => {
+  it('is not deleted by Delete or Backspace pressed in the panel', async () => {
+    await openListing({ width: 1440, cards: true })
+    const [first, second] = order()
+    await rowClick(linkOf(first), { metaKey: true })
+    expect(rowOf(first).querySelector('[role="checkbox"]')!.getAttribute('aria-checked')).toBe('true')
+    await openBeside(second)
+    const asked = () => document.querySelector('[role="alertdialog"]') !== null
+    const scroller = panel()!.querySelector<HTMLElement>('[data-keyboard-scroller]')!
+    const barButton = panel()!.querySelector<HTMLElement>(`header [aria-label="${t.peek.close}"]`)!
+    for (const el of [panel()!, barButton, scroller])
+      for (const key of ['Delete', 'Backspace']) {
+        await act(async () => el.focus())
+        await press(el, key)
+        expect(asked()).toBe(false)
+      }
+    // The selection is still there, and the listing’s own keys still act on it.
+    expect(rowOf(first).querySelector('[role="checkbox"]')!.getAttribute('aria-checked')).toBe('true')
+    await press(linkOf(first), 'Delete')
+    await settle(asked, 'the question about the selection')
+  })
+})
+
 describe('the width', () => {
   it('the edge moves with the arrow keys and a drag, and the width is kept, within its bounds', async () => {
     await openListing({ width: 1280 })
