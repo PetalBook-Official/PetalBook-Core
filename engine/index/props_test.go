@@ -103,7 +103,7 @@ mixed: [x, {a: 1}, [1, 2], null, y]
 	if col != wantCol {
 		t.Errorf("column:\n%s\nwant\n%s", col, wantCol)
 	}
-	if rows, col := rowsOf(t, "title: 只有标题\ntags: [a]\ncreated: 2026-01-01\ntype: t\n"); rows != nil || col != "" {
+	if rows, col := rowsOf(t, "title: 只有标题\ntags: [a]\ncreated: 2026-01-01\ntype: t\nicon: flower\ncolor: pink\ncover: /assets/01JD3K8Q7Z/a.png\n"); rows != nil || col != "" {
 		t.Errorf("a header of built-in fields only has properties: %v %q", rows, col)
 	}
 }

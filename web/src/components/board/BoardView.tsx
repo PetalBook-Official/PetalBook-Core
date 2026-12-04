@@ -1,4 +1,13 @@
-import { useEffect, useMemo, useRef, useState, type DragEvent, type KeyboardEvent, type RefObject } from 'react'
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type DragEvent,
+  type KeyboardEvent,
+  type RefObject,
+} from 'react'
 import { scrollFadeTouchClass, useScrollFade } from '@/components/ui/scroll-fade'
 import { Link } from 'react-router'
 import { MoveRight } from 'lucide-react'
@@ -24,6 +33,7 @@ import { hasValue, showValue } from '@/lib/pageTypes'
 import { t } from '@/i18n'
 import { tb } from '@/i18n/boards'
 import { ExcerptText } from '@/components/files/ExcerptText'
+import { peekClick, useEntryPeek, usePeekOrder } from '@/components/peek/PeekProvider'
 
 // The board of a folder or a tag: a column per value of one property, the pages as cards in them. Every column is
 // asked for on its own, twenty cards at a time, by the filter that picks its pages (the value, "none of the options",
@@ -84,6 +94,14 @@ export default function BoardView({ scope, type, group, sort, filters, cardField
   )
   const scroller = useRef<HTMLDivElement>(null)
   useScrollFade(scroller)
+  // The cards each column has loaded, for the side peek's previous and next: column by column, as they are shown.
+  const [loaded, setLoaded] = useState<Record<string, string[]>>({})
+  const noteRows = useCallback(
+    (column: string, ids: string[]) =>
+      setLoaded((prev) => (prev[column]?.join('\n') === ids.join('\n') ? prev : { ...prev, [column]: ids })),
+    [],
+  )
+  usePeekOrder(columns.flatMap((c) => loaded[c.id] ?? []))
   const shown = cardFieldsOf(type, cardFields, group)
 
   const patch = usePatchProps()
@@ -183,6 +201,7 @@ export default function BoardView({ scope, type, group, sort, filters, cardField
             dragSource={() => drag.current}
             targets={targets}
             onMove={(row, to) => move(row, c.id, to, label(to))}
+            onRows={noteRows}
           />
         ))}
       </div>
@@ -212,6 +231,7 @@ function Column({
   dragSource,
   targets,
   onMove,
+  onRows,
 }: {
   column: BoardColumn
   scroller: RefObject<HTMLElement | null>
@@ -232,12 +252,21 @@ function Column({
   dragSource: () => { column: string } | null
   targets: { column: BoardColumn; title: string }[]
   onMove: (row: PageSummary, to: BoardColumn) => void
+  onRows: (column: string, ids: string[]) => void
 }) {
   const box = useRef<HTMLElement>(null)
   const near = useSeenIn(scroller, box, COLUMN_AHEAD_PX)
   const asked = enabled && near
   const query = useBoardColumn(params, asked)
   const rows = useMemo(() => query.data?.pages.flatMap((p) => p.items) ?? [], [query.data])
+  useEffect(
+    () =>
+      onRows(
+        column.id,
+        rows.map((r) => r.id),
+      ),
+    [onRows, column.id, rows],
+  )
   const { hasNextPage, isFetchingNextPage, isFetchNextPageError, fetchNextPage } = query
   const droppable = write && dropTarget
 
@@ -381,6 +410,7 @@ function Card({
   onMove: (to: BoardColumn) => void
 }) {
   const urls = useUrls()
+  const peek = useEntryPeek(row.id)
   const line = cardTitleLine(row)
   const partial = row.partialProps?.includes(group) === true
   const movable = write && !!row.rev && cardMovable(row.props, row.partialProps, group)
@@ -432,7 +462,12 @@ function Card({
           </DropdownMenuContent>
         </DropdownMenu>
       )}
-      <Link to={urls.page(row.id)} draggable={false} className="block outline-none focus-visible:underline">
+      <Link
+        to={urls.page(row.id)}
+        draggable={false}
+        onClick={(e) => peekClick(e, peek)}
+        className="block outline-none focus-visible:underline"
+      >
         {line ? (
           <>
             <div className="font-medium leading-snug break-words">{line}</div>

@@ -3,7 +3,7 @@ import { Link } from 'react-router'
 import { FileText, Folder as FolderIcon, Star } from 'lucide-react'
 import { useCanFavorite, useSpacePermissions, useUrls } from '@/api/hooks'
 import type { PageSummary, PageType } from '@/api/types'
-import { DataTable, type Column } from '@/components/ui/data-table'
+import { DataTable, useRowActionsNarrow, type Column } from '@/components/ui/data-table'
 import { PageIcon } from '@/components/icons/PageIcon'
 import { TagChip } from '@/components/TagChip'
 import { useToggleFavorite } from '@/components/favorites/StarButton'
@@ -14,6 +14,7 @@ import { absoluteTime, relativeTime } from '@/lib/time'
 import { useDropTarget } from './useDropTarget'
 import { ExcerptText } from './ExcerptText'
 import { MoreButton } from './FileContextMenu'
+import { OpenBesideButton, peekClick, useEntryPeek } from '@/components/peek/PeekProvider'
 import { NarrowList } from './NarrowRows'
 import { ENTRY_ATTR } from './FileContextMenu'
 import { useFileOps } from './FileOps'
@@ -86,6 +87,13 @@ export function RowStar({ row }: { row: TableRow }) {
   )
 }
 
+// "Open beside" among a row's actions, where the table has room for a third (not in its narrow box).
+function TableOpenBeside({ id, label }: { id: string; label: string }) {
+  const narrow = useRowActionsNarrow()
+  if (narrow) return null
+  return <OpenBesideButton id={id} label={label} hit={false} className="size-10 pointer-coarse:size-11" />
+}
+
 // The title cell: the icon, the title in bold, and under it the first line of the text, muted. Dragging it moves the
 // item; a folder takes what is dropped on it.
 function TitleCell({ row, state, mobile = false }: { row: TableRow; state: EntryState; mobile?: boolean }) {
@@ -103,10 +111,14 @@ function TitleCell({ row, state, mobile = false }: { row: TableRow; state: Entry
   const style = row.kind === 'page' ? pageStyle(row.page) : folderStyle(row.folder.path)
   const name = row.kind === 'page' ? row.page.label || t.list.blankPage : row.folder.name
   const to = row.kind === 'page' ? urls.page(row.page.id) : urls.folder(row.folder.path)
+  // A plain click on a page opens it in the side peek when the reader chose so (see entryClick); everything else
+  // here is the browser's, as it was.
+  const peek = useEntryPeek(row.kind === 'page' ? row.page.id : undefined)
   const sub = row.kind === 'page' ? (row.page.untitled ? '' : row.page.excerpt) : t.ftable.pages(row.folder.total)
   return (
     <Link
       to={to}
+      onClick={(e) => peekClick(e, peek)}
       {...drag.props}
       {...(row.kind === 'folder' ? drop.props : {})}
       className={`flex min-w-0 items-center gap-2.5 rounded-md py-1 outline-none focus-visible:ring-2 focus-visible:ring-ring/50 ${drop.over && row.kind === 'folder' ? 'bg-primary/15 ring-2 ring-primary/40' : ''} ${drag.dragging ? 'opacity-50' : ''}`}
@@ -252,6 +264,7 @@ export function FolderTable(props: FolderTableProps) {
       actions={(r) => (
         <>
           <RowStar row={r} />
+          {r.kind === 'page' && <TableOpenBeside id={r.page.id} label={r.page.label} />}
           <MoreButton label={r.kind === 'page' ? r.page.label : r.folder.name} className="size-10" />
         </>
       )}

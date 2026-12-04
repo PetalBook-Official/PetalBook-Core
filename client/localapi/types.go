@@ -72,6 +72,11 @@ type SummaryResp struct {
 	// Icon and Color are the page's own (a Lucide name or an emoji, one of the eight colours), from its header.
 	Icon  string `json:"icon,omitempty"`
 	Color string `json:"color,omitempty"`
+	// Cover is the page's cover image as a path from the root of the space
+	// with a leading "/" (fetched with GET …/files/{path}); absent when it has
+	// none or its header names an external address, which a listing never
+	// loads.
+	Cover string `json:"cover,omitempty"`
 	// EffectiveType is the type the page has: its header's, else its folder's.
 	EffectiveType string `json:"effectiveType"`
 	// Props and Rev are there when the listing was asked for them (props=1).
@@ -91,7 +96,15 @@ type SummaryResp struct {
 func ToSummary(s index.Summary, types space.TypeResolver) SummaryResp {
 	return SummaryResp{ID: s.ID, Path: s.Path, Folder: s.Folder, Title: s.Title, Subtitle: s.Subtitle, Source: NonNil(s.Sources), Label: s.Label,
 		Untitled: s.Untitled, Tags: s.Tags, Type: s.Type, Created: s.Created, Updated: RFC3339(s.Updated), Excerpt: s.Excerpt, Icon: s.Icon, Color: s.Color,
-		EffectiveType: types.For(s.Folder, s.Type), Props: s.Props, Rev: s.Rev, PartialProps: s.PartialProps}
+		Cover: rootPath(s.Cover), EffectiveType: types.For(s.Folder, s.Type), Props: s.Props, Rev: s.Rev, PartialProps: s.PartialProps}
+}
+
+// rootPath is a path of the space written from its root ("/assets/…"), or "".
+func rootPath(rel string) string {
+	if rel == "" {
+		return ""
+	}
+	return "/" + rel
 }
 
 // DraftResp is a person's draft of a page.

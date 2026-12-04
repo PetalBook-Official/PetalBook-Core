@@ -9,6 +9,7 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { cardTitleLine } from '@/lib/listView'
 import { t } from '@/i18n'
 import { tb } from '@/i18n/boards'
+import { peekClick, useEntryPeek, usePeekOrder } from '@/components/peek/PeekProvider'
 import { StaticBody } from './StaticBody'
 
 // Continuous reading: the pages of a folder or a tag, in the order of the view, one after the other as one long
@@ -60,6 +61,7 @@ export default function ReadingView({ params }: { params: Params }) {
   const query = useReadingPages(params)
   const { hasNextPage, isFetchingNextPage, isFetchNextPageError, fetchNextPage } = query
   const items = useMemo(() => query.data?.pages.flatMap((p) => p.items) ?? [], [query.data])
+  usePeekOrder(items.map((p) => p.id))
 
   // Reaching the end of what is loaded asks for the next batch. A failed batch is not asked for again by itself.
   const end = useRef<HTMLDivElement>(null)
@@ -114,6 +116,7 @@ export default function ReadingView({ params }: { params: Params }) {
 // not jump), near it the whole text. The text is parsed when the page comes near, and dropped when it goes away.
 function ReadingItem({ page, index }: { page: PageSummary; index: number }) {
   const urls = useUrls()
+  const peek = useEntryPeek(page.id)
   const space = useSpaceId()
   const box = useRef<HTMLElement>(null)
   const near = useNear(box, NEAR_PX, index < FIRST || !HAS_OBSERVER())
@@ -152,6 +155,7 @@ function ReadingItem({ page, index }: { page: PageSummary; index: number }) {
         <h2 className="mb-4 text-xl leading-snug font-semibold">
           <Link
             to={urls.page(page.id)}
+            onClick={(e) => peekClick(e, peek)}
             aria-label={tb.reading.edit(name)}
             className="outline-none hover:underline focus-visible:underline"
           >
@@ -162,6 +166,7 @@ function ReadingItem({ page, index }: { page: PageSummary; index: number }) {
         // An untitled page is its text; the way into the editor is a small mark.
         <Link
           to={urls.page(page.id)}
+          onClick={(e) => peekClick(e, peek)}
           aria-label={tb.reading.edit(name)}
           title={tb.reading.edit(name)}
           className="absolute top-8 right-0 rounded-md p-1 text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50"

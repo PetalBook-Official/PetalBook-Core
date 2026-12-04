@@ -432,7 +432,7 @@ func TestDatesInPropertiesAreWrittenUnquoted(t *testing.T) {
 }
 
 func TestKeyKinds(t *testing.T) {
-	for _, k := range []string{"id", "title", "subtitle", "source", "tags", "created", "type"} {
+	for _, k := range []string{"id", "title", "subtitle", "source", "tags", "created", "type", "icon", "color", "cover"} {
 		if !IsBuiltinKey(k) {
 			t.Errorf("%s is built in", k)
 		}
@@ -442,8 +442,31 @@ func TestKeyKinds(t *testing.T) {
 			t.Errorf("%q is not built in", k)
 		}
 	}
-	if !IsReservedKey("publish") || !IsReservedKey("slug") || IsReservedKey("status") {
-		t.Error("publish and slug are reserved, nothing else")
+	if !IsReservedKey("publish") || !IsReservedKey("slug") || !IsReservedKey("cover_position") || IsReservedKey("status") || IsReservedKey("cover") {
+		t.Error("publish, slug and cover_position are reserved, nothing else")
+	}
+	if IsBuiltinKey("cover_position") {
+		t.Error("cover_position is kept back, not a field with a meaning yet")
+	}
+}
+
+// A cover is text; anything else a header written by hand holds there is no
+// cover, so it can never be taken for an address.
+func TestCoverIsTextOrNothing(t *testing.T) {
+	for _, c := range []struct{ yaml, want string }{
+		{"cover: /assets/01JD3K8Q7Z/sea.jpg\n", "/assets/01JD3K8Q7Z/sea.jpg"},
+		{"cover: \"  sea.jpg  \"\n", "sea.jpg"},
+		{"cover: 3\n", ""},
+		{"cover: true\n", ""},
+		{"cover: [a.png]\n", ""},
+		{"cover:\n  a: b.png\n", ""},
+		{"cover:\n", ""},
+		{"", ""},
+	} {
+		m := Parse([]byte("---\nid: 01JD3K8Q7Z\n" + c.yaml + "---\nbody\n")).Meta()
+		if got := m.Cover(); got != c.want {
+			t.Errorf("%q: cover %q, want %q", c.yaml, got, c.want)
+		}
 	}
 }
 

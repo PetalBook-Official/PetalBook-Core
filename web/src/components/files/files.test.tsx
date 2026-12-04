@@ -19,6 +19,7 @@ import { t } from '@/i18n'
 import { tc } from '@/i18n/console'
 import { Breadcrumbs } from './Breadcrumbs'
 import { FileOpsProvider } from './FileOps'
+import { addPage } from '@/testing/adminScene'
 
 // Menus and dialogs are built only when they open, so a mistake in how they
 // are put together shows up only then: each one here is opened.
@@ -152,9 +153,10 @@ describe('the folder listing', () => {
         .dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 40, clientY: 40 }))
     })
     await settle(() => menuItems().length > 0, 'page menu')
-    // A page is not renamed here (that is its title, in the editor).
+    // A page is not renamed here (that is its title, in the editor); it can be opened beside the listing.
     expect(menuItems()).toEqual([
       t.manage.open,
+      t.peek.openBeside,
       t.manage.openNewTab,
       t.fav.addFolder,
       t.pins.pin,
@@ -384,5 +386,79 @@ describe('dragging in the listing', () => {
     await act(async () => void other.dispatchEvent(dragEvent('dragenter')))
     expect(lit(other)).toBe(true)
     await act(async () => void folder.dispatchEvent(dragEvent('dragend')))
+  })
+})
+
+// A page's cover on its card: only in the cards layout, only for a file of the space (a picture from elsewhere never
+// reaches a listing), fetched only when the card comes near, and in a box that keeps its height either way.
+describe('covers on the cards', () => {
+  const ids = { file: '', none: '', far: '', pinned: '' }
+  const seed = (d: Parameters<NonNullable<FixtureOptions['data']>>[0]) => {
+    const s = d.spaces.find((x) => x.info.id === 'default')!
+    s.folders.push('Covers')
+    const add = (title: string, meta: Record<string, unknown> = {}) => {
+      const id = addPage(s, title, `${title}的正文\n`, meta)
+      s.pages.at(-1)!.folder = 'Covers'
+      return id
+    }
+    ids.file = add('有封面', { cover: '/assets/01A/sea.png' })
+    ids.none = add('没封面')
+    ids.far = add('外面的封面', { cover: 'https://example.com/far.png' })
+    ids.pinned = add('置顶有封面', { cover: 'lake.jpg' })
+    s.pins.Covers = [ids.pinned]
+  }
+  const listing = (view: 'cards' | 'list') => {
+    localStorage.setItem('pb.view.default.folder.Covers', view)
+    return mount('/s/default/f/Covers', () => <PageListView source={{ kind: 'folder', folder: 'Covers' }} />, {
+      data: seed,
+    })
+  }
+  const card = (id: string) => entry(`p:${id}`)!
+
+  it('a card with a cover has a 2:1 box with a lazy picture; one without has none', async () => {
+    await listing('cards')
+    await settle(() => entry(`p:${ids.file}`) !== null && entry(`p:${ids.none}`) !== null, 'the cards')
+    const box = card(ids.file).querySelector<HTMLElement>('[data-slot="card-cover"]')!
+    expect(box.className).toContain('aspect-[2/1]')
+    expect(box.className).toContain('bg-muted')
+    const img = box.querySelector('img')!
+    expect(img.getAttribute('loading')).toBe('lazy')
+    expect(img.getAttribute('decoding')).toBe('async')
+    expect(img.getAttribute('draggable')).toBe('false')
+    expect(img.getAttribute('alt')).toBe('')
+    expect(img.getAttribute('src')).toBe('/api/spaces/default/files/assets/01A/sea.png')
+    expect(card(ids.none).querySelector('img')).toBeNull()
+    expect(card(ids.none).querySelector('[data-slot="card-cover"]')).toBeNull()
+  })
+
+  it('a cover from elsewhere gives no picture', async () => {
+    await listing('cards')
+    await settle(() => entry(`p:${ids.far}`) !== null, 'the cards')
+    expect(card(ids.far).querySelector('img')).toBeNull()
+  })
+
+  it('a pinned card has its cover too, resolved from the page’s folder', async () => {
+    await listing('cards')
+    await settle(() => document.querySelector(`[data-pin="${ids.pinned}"] img`) !== null, 'the pinned card')
+    expect(document.querySelector(`[data-pin="${ids.pinned}"] img`)!.getAttribute('src')).toBe(
+      '/api/spaces/default/files/Covers/lake.jpg',
+    )
+  })
+
+  it('a picture that cannot be shown leaves the box, empty, at its height', async () => {
+    await listing('cards')
+    await settle(() => entry(`p:${ids.file}`)?.querySelector('img') != null, 'the card')
+    const box = card(ids.file).querySelector<HTMLElement>('[data-slot="card-cover"]')!
+    await act(async () => void box.querySelector('img')!.dispatchEvent(new Event('error')))
+    expect(box.isConnected).toBe(true)
+    expect(box.querySelector('img')).toBeNull()
+    expect(box.className).toContain('aspect-[2/1]')
+  })
+
+  it('the list layout shows no cover', async () => {
+    await listing('list')
+    await settle(() => entry(`p:${ids.file}`) !== null, 'the rows')
+    expect(document.querySelector('[data-slot="card-cover"]')).toBeNull()
+    expect(document.querySelectorAll('[data-file-key^="p:"] img')).toHaveLength(0)
   })
 })

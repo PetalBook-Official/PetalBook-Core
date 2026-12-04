@@ -1,6 +1,6 @@
 import { createContext, useContext, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { NotificationBell } from '@/components/notifications/NotificationBell'
-import { topBarFrame } from './topBarStyles'
+import { topBarFrame, topBarPanelFrame } from './topBarStyles'
 import { SidebarToggle } from './SidebarToggle'
 import { FOLD_MAX, pickFold } from './topBarFold'
 
@@ -12,7 +12,18 @@ export const useBarFold = () => useContext(FoldContext)
 // title and actions beside it, and the bell of the notification centre at the end. The bar never runs over: it
 // measures itself and folds its controls step by step (see topBarFold) until they fit, whatever the width of the page
 // beside the sidebar and whatever the words in it.
-export function TopBar({ children, actions }: { children?: ReactNode; actions?: ReactNode }) {
+// The `panel` variant heads a side panel (a peek): the same folding, without the sidebar toggle or the bell, and
+// part of the panel rather than stuck to the top of the window.
+export function TopBar({
+  children,
+  actions,
+  variant = 'page',
+}: {
+  children?: ReactNode
+  actions?: ReactNode
+  variant?: 'page' | 'panel'
+}) {
+  const panel = variant === 'panel'
   const bar = useRef<HTMLElement>(null)
   const end = useRef<HTMLDivElement>(null)
   const title = useRef<HTMLDivElement>(null)
@@ -69,14 +80,20 @@ export function TopBar({ children, actions }: { children?: ReactNode; actions?: 
   }, [])
 
   return (
-    <header ref={bar} data-fold="0" className={`@container/topbar ${topBarFrame}`}>
-      <SidebarToggle where="topbar" />
-      <div ref={title} className="flex min-w-28 flex-1 items-center gap-2 fold-4:min-w-16">
+    <header ref={bar} data-fold="0" className={`@container/topbar ${panel ? topBarPanelFrame : topBarFrame}`}>
+      {!panel && <SidebarToggle where="topbar" />}
+      {/* A panel's start is its own controls, which never shrink: the actions fold instead. */}
+      <div
+        ref={title}
+        className={
+          panel ? 'flex shrink-0 items-center gap-2' : 'flex min-w-28 flex-1 items-center gap-2 fold-4:min-w-16'
+        }
+      >
         {children}
       </div>
-      <div ref={end} className="flex shrink-0 items-center gap-1.5 fold-3:gap-1">
+      <div ref={end} className={`flex shrink-0 items-center gap-1.5 fold-3:gap-1 ${panel ? 'ml-auto' : ''}`}>
         <FoldContext.Provider value={fold}>{actions}</FoldContext.Provider>
-        <NotificationBell />
+        {!panel && <NotificationBell />}
       </div>
     </header>
   )

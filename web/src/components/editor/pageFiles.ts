@@ -71,6 +71,9 @@ const key = new PluginKey<Pending[]>('pageFilesUploads')
 const DISPLAYABLE = /^image\/(png|jpe?g|gif|webp|avif|svg\+xml|bmp|x-icon|vnd\.microsoft\.icon)$/i
 const DISPLAYABLE_EXT = /\.(png|jpe?g|gif|webp|avif|svg|bmp|ico)$/i
 
+// Whether a file of the space is one a browser shows as a picture, by its name.
+export const isImagePath = (path: string) => DISPLAYABLE_EXT.test(path)
+
 export function isImageFile(file: { type: string; name: string }): boolean {
   return file.type ? DISPLAYABLE.test(file.type) : DISPLAYABLE_EXT.test(file.name)
 }

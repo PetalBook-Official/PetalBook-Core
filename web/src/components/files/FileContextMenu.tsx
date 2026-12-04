@@ -9,6 +9,7 @@ import {
   ListChecks,
   MoreHorizontal,
   Palette,
+  PanelRight,
   PenLine,
   Pin,
   PinOff,
@@ -31,6 +32,7 @@ import { useToggleFavorite } from '@/components/favorites/StarButton'
 import { failureText } from '@/lib/failure'
 import type { FileItem } from '@/lib/folders'
 import { t } from '@/i18n'
+import { useOpenBeside } from '@/components/peek/PeekProvider'
 import { useFileOps } from './FileOps'
 
 // One menu serves a whole listing (or the whole tree): entries only carry
@@ -64,6 +66,8 @@ export function FileContextMenu({
   const ops = useFileOps()
   const { write, manage } = useSpacePermissions()
   const canFavorite = useCanFavorite()
+  // In a listing with a side peek (not in the tree, not on a phone).
+  const openBeside = useOpenBeside()
   const trigger = useRef<HTMLDivElement>(null)
   const [target, setTarget] = useState<{ key: string; items: FileItem[] } | null>(null)
 
@@ -123,6 +127,12 @@ export function FileContextMenu({
                 <ContextMenuItem onClick={() => ops.open(one)}>
                   <SquareArrowOutUpRight />
                   {t.manage.open}
+                </ContextMenuItem>
+              )}
+              {one?.kind === 'page' && openBeside && (
+                <ContextMenuItem onClick={() => openBeside(one.id)}>
+                  <PanelRight />
+                  {t.peek.openBeside}
                 </ContextMenuItem>
               )}
               {one && (

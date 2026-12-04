@@ -3439,6 +3439,7 @@
    {
     "body?": "string",
     "color?": "string",
+    "cover?": "string",
     "created": "string",
     "effectiveType": "string",
     "excerpt": "string",
@@ -4101,6 +4102,7 @@
    {
     "body?": "string",
     "color?": "string",
+    "cover?": "string",
     "created": "string",
     "effectiveType": "string",
     "excerpt": "string",
@@ -6221,6 +6223,7 @@
   "meta": {
    "color?": "string",
    "colour?": "string",
+   "cover?": "string",
    "created": "string",
    "due?": "string",
    "extra?": "number",
@@ -6742,6 +6745,7 @@
   "meta": {
    "color?": "string",
    "colour?": "string",
+   "cover?": "string",
    "created": "string",
    "due?": "string",
    "extra?": "number",

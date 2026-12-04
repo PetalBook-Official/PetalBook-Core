@@ -65,6 +65,13 @@ export function recoverFromStaleChunk(deps: Deps = {}): boolean {
     // Without a flag the guard cannot work; do not risk a loop.
     return false
   }
+  reloadKeepingWork(deps)
+  return true
+}
+
+// Reloads the page (its address as it is) once what is typed is stored: for a chunk that a reload is the only way to
+// ask for again, the browser keeping a failed import of it for as long as the page lives.
+export function reloadKeepingWork(deps: Pick<Deps, 'reload' | 'flush'> = {}) {
   pending = true
   const reload = deps.reload ?? (() => env.reload())
   const flush = deps.flush ?? flushAllSaves
@@ -74,7 +81,6 @@ export function recoverFromStaleChunk(deps: Deps = {}): boolean {
     .catch(() => undefined)
   const timeout = new Promise<void>((r) => setTimeout(r, FLUSH_WAIT_MS))
   void Promise.race([settled, timeout]).then(() => reload())
-  return true
 }
 
 // Vite reports a failed preload of a dynamic import on window.

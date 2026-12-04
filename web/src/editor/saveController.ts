@@ -338,9 +338,10 @@ export function buildSave(base: Page, draft: Draft, normalizedBase: () => string
 
 // --- comparing -----------------------------------------------------------------
 
-// What an action of the person's own changed in the header of a file on the server: the icon picker sets `icon` and
-// `color`; a rename of a field of the page's type gives the value under `from` the key `to`.
-export type HeaderChange = { kind: 'style' } | { kind: 'rename'; from: string; to: string }
+// What an action of the person's own changed in the header of a file on the server: a header-only save sets or
+// removes `keys` (the icon picker `icon` and `color`, the cover picker `cover`); a rename of a field of the page's type
+// gives the value under `from` the key `to`.
+export type HeaderChange = { kind: 'keys'; keys: readonly string[] } | { kind: 'rename'; from: string; to: string }
 
 // Whether `after` is `before` with `change` made and nothing else.
 export function headerChangedBy(before: PageMeta, after: PageMeta, change: HeaderChange): boolean {
@@ -349,7 +350,7 @@ export function headerChangedBy(before: PageMeta, after: PageMeta, change: Heade
     for (const k of drop) delete out[k]
     return out
   }
-  if (change.kind === 'style') return sameData(rest(before, ['icon', 'color']), rest(after, ['icon', 'color']))
+  if (change.kind === 'keys') return sameData(rest(before, [...change.keys]), rest(after, [...change.keys]))
   const { from, to } = change
   // A page without the key is not rewritten.
   if (!(from in before)) return sameData(before, after)
@@ -373,14 +374,53 @@ export const draftAsPage = (file: Page, d: { meta: PageMeta; body: string; baseR
 // Requests still on their way, by space and page id, so a page that is opened
 // again right after leaving it waits for them instead of reading old state.
 const inflightByKey = new Map<string, Promise<void>>()
+// What was asked of an editor while a header-only save held it (a leave, a commit), by space and page id: settled once
+// the hold is let go and the requests it waited for are done.
+const heldByKey = new Map<string, Promise<void>>()
 const keyOf = (scope: string, id: string) => `${scope}/${id}`
-export const waitForSaves = (scope: string, id: string) => inflightByKey.get(keyOf(scope, id)) ?? Promise.resolve()
+export const waitForSaves = (scope: string, id: string): Promise<void> => {
+  const held = heldByKey.get(keyOf(scope, id))
+  const out = inflightByKey.get(keyOf(scope, id))
+  return held && out ? Promise.all([held, out]).then(() => undefined) : (held ?? out ?? Promise.resolve())
+}
 
 // Every open editor, so signing out can store what is typed first.
 const live = new Set<SaveController>()
+// While a header-only save holds an editor this waits for it (bounded by HOLD_LIMIT_MS, and every caller races it
+// against a short timeout of its own): a store sent at once would cross that save, come back stale and end in a
+// conflict the person never caused. The local draft holds the text meanwhile, whatever happens to the tab.
 export function flushAllSaves(): Promise<void> {
   return Promise.all([...live].map((c) => (c.hasUnsaved() ? c.flush() : undefined))).then(() => undefined)
 }
+
+// A save of a page's header alone is about to be made in this tab, beside the editors open on it (see hold): what they
+// have typed is stored now, and nothing more is sent until the returned function is called, after the save has been
+// announced to them. Requests of an editor that was left and is still finishing are waited for too.
+// An editor left while held (see detach) is held by the next such save too, until it has gone on.
+//
+// The returned function is given what the save announced when it succeeded: an editor that was left meanwhile has
+// nobody listening for the announcement any more, and takes it in from there. Only the requests that are out are waited
+// for here, not what waits for a hold (heldByKey): that may be this very save's own hold, by way of another one.
+export async function holdSaves(scope: string, id: string): Promise<(saved?: HeaderSaved) => void> {
+  const releases = await Promise.all([...live, ...leaving].filter((c) => c.isFor(scope, id)).map((c) => c.hold()))
+  await (inflightByKey.get(keyOf(scope, id)) ?? Promise.resolve()).catch(() => {})
+  return (saved) => releases.forEach((r) => r(saved))
+}
+
+// What a header-only save announced (see announcePageSaved).
+export interface HeaderSaved {
+  page: Page
+  change: HeaderChange
+}
+
+// The longest a header-only save holds an editor. The requests it makes have no deadline of their own (api/client.ts
+// sets none), so one that never answers would otherwise stop the person's text from being stored for as long as the
+// tab lives. After this the hold is let go and the text goes out; a save that does answer later is announced as
+// usual and is met as any change made elsewhere if a store crossed it (shown, or a conflict), never written over.
+export const HOLD_LIMIT_MS = 10_000
+
+// Editors left while a header-only save held them: not open any more, still to store and commit once it is done.
+const leaving = new Set<SaveController>()
 
 type Step = 'none' | 'delete' | 'store' | 'commit'
 type StepResult = 'ok' | 'stop'
@@ -397,6 +437,11 @@ export class SaveController {
   private draftTimer: ReturnType<typeof setTimeout> | undefined
   private running = false
   private inflight: Promise<void> | null = null
+  // Saves of the header alone being made beside this editor (see hold): nothing is sent while there are any.
+  private holds = 0
+  // Something was asked of this controller while it was held (a commit, a store, the leave): it is done once the
+  // hold is let go, and the promise the caller has settles only then (see afterHold).
+  private heldAsk: { promise: Promise<void>; resolve: (p: Promise<void>) => void } | null = null
   private editSeq = 0
   private storedSeq = 0
   // Every full content this controller has sent as a draft since it adopted the
@@ -724,6 +769,80 @@ export class SaveController {
     if (this.diverged({ file: page, draft: page.draft ?? null }, this.editSeq) === 'ok') void this.kick()
   }
 
+  isFor(scope: string, id: string): boolean {
+    return this.scope === scope && this.file.id === id
+  }
+
+  // A save of the header alone (the cover, the icon) is about to be made beside this editor. What is typed is stored
+  // now, without waiting for the pause, and a request that is out is answered; then nothing more is sent until the
+  // returned function is called. The save then reads the page with the person's text as the server holds it and
+  // writes on it, and its announcement (see rebaseOnto) carries what is true after it: the person's own action never
+  // looks like a change made elsewhere because one of their stores crossed it. What is typed meanwhile is kept, and
+  // goes out once the hold is let go.
+  //
+  // An editor left during the hold (detach) has nobody listening for the save's announcement any more: the save hands
+  // it what it announced (`saved`) when it lets go, and it is taken in here as the open editor would have (rebaseOnto),
+  // before the leave-commit stores and commits the text on the new file. A save that failed hands nothing: the
+  // leave-commit goes on the file as it was. A hold lasts HOLD_LIMIT_MS at most.
+  async hold(): Promise<(saved?: HeaderSaved) => void> {
+    if (!this.closed && !this.conflict && (this.hasUnsaved() || this.forceStore)) await this.flush().catch(() => {})
+    // A store its pause started while that one was out.
+    while (this.inflight) await this.inflight.catch(() => {})
+    this.holds++
+    if (this.detached) leaving.add(this)
+    let done = false
+    const letGo = () => {
+      if (done) return
+      done = true
+      clearTimeout(limit)
+      this.holds--
+      if (this.holds === 0) this.unheld()
+    }
+    const limit = setTimeout(letGo, HOLD_LIMIT_MS)
+    return (saved) => {
+      // Taken in first, so what goes out once the hold is let go is on the new file. (Also when the limit let go
+      // already: rebaseOnto waits for what is out, and takes the save only if nothing else changed meanwhile.)
+      if (saved && this.detached && !this.discarded) void this.rebaseOnto(saved.page, saved.change)
+      letGo()
+    }
+  }
+
+  // The last hold was let go: what was asked meanwhile is done now, unless its pause is still running.
+  private unheld() {
+    leaving.delete(this)
+    const asked = this.heldAsk
+    this.heldAsk = null
+    // Stopped for a delete or a move (suspend), or dropped: nothing is sent; whoever asked is told it is over.
+    if (this.discarded || (this.closed && !this.detached)) return asked?.resolve(Promise.resolve())
+    if (asked) {
+      // Someone is waiting for what is typed to be saved: it goes now, pause or not.
+      this.clearTimer()
+      asked.resolve(this.kick())
+    } else if (this.timer === undefined) void this.kick()
+  }
+
+  // Whether a header-only save holds this controller: what is asked of it now is done after that save.
+  get held(): boolean {
+    return this.holds > 0
+  }
+
+  // A request asked for while held: the caller's promise settles once the hold is let go and the work is done, with
+  // the true outcome (the state then), never at once as if it were done. waitForSaves waits for it too.
+  private afterHold(): Promise<void> {
+    if (!this.heldAsk) {
+      let resolve!: (p: Promise<void>) => void
+      const promise = new Promise<void>((r) => (resolve = r))
+      const key = keyOf(this.scope, this.file.id)
+      heldByKey.set(key, promise)
+      const drop = () => {
+        if (heldByKey.get(key) === promise) heldByKey.delete(key)
+      }
+      promise.then(drop, drop)
+      this.heldAsk = { promise, resolve }
+    }
+    return this.heldAsk.promise
+  }
+
   // --- requests ---
   // Store now (or queue behind the request that is out). Resolves when
   // nothing is left to do.
@@ -750,6 +869,10 @@ export class SaveController {
   // The tab is being hidden or closed: store what is unsaved with `keepalive`
   // so the browser lets the request finish. The commit is left to the server:
   // nothing that matters can depend on a request that has to outlive the page.
+  //
+  // While a header-only save holds this editor nothing is sent, and an unload cannot wait: a store sent now would
+  // cross that save and come back stale, a conflict the person never caused. The local draft, written first and
+  // synchronously, keeps the text; a tab that is only hidden stores it (with keepalive) once the hold is let go.
   flushKeepalive() {
     // The local draft first: it is what survives if the request below does not.
     this.persistNow()
@@ -783,6 +906,9 @@ export class SaveController {
     }
     this.closed = true
     this.detached = true
+    // Left while a header-only save holds this editor: the leave-commit waits for that save (see hold), and the next
+    // such save on the page holds it as well.
+    if (this.holds > 0) leaving.add(this)
     // A conflict waits for the person (the draft stays on the server and here);
     // with no session nothing can be sent, and the local draft keeps the text.
     if (this.conflict || this.authLost) return this.inflight ?? Promise.resolve()
@@ -951,8 +1077,8 @@ export class SaveController {
     this.noticeExternalSave(moved.rev)
   }
 
-  // An action of the person's own changed the header of the file on the server (the icon picker set the icon, a field
-  // of its type got another key), and the caller has made the same change to the header being edited: the new file
+  // An action of the person's own changed the header of the file on the server (the icon picker set the icon, the
+  // cover picker the cover, a field of its type got another key), and the caller has made the same change to the header being edited: the new file
   // becomes the base of the text, as if it had been read with it. The body being typed stays (the action changes no
   // body); a draft the server holds is on the old file now and is replaced by the next store. Without this the next
   // save meets a newer file, and keeping one's own text there would write the old header back.
@@ -965,10 +1091,27 @@ export class SaveController {
   // A store of the person's that was out when the action landed has met the new file as a conflict already. When that
   // file differs from the one the text was on by `change` alone, the conflict is the person's own action: it is settled
   // on the new file and true is returned, for the caller to close the dialog.
+  //
+  // An editor that was left (detach) during a header-only save takes it in here as well (see hold): its text, captured
+  // when it was left or held by the server's draft, is stored again on the new file and committed, as the leave would
+  // have done after the save.
   async rebaseOnto(page: Page, change: HeaderChange): Promise<boolean> {
     if (this.inflight) await this.inflight.catch(() => {})
-    if (this.closed) return false
+    if (this.discarded || (this.closed && !this.detached)) return false
     const { draft, ...file } = page
+    // Left: the header keys the person changed in the text captured then take the save's values, as the open editor's
+    // fields do (EditorSession's onPageSaved); a key changed both ways is met as a change made elsewhere.
+    let frozenOthers: PageMeta | undefined
+    if (this.detached && this.frozen?.others && change.kind === 'keys') {
+      const others = this.frozen.others
+      const before = this.file.meta
+      if (change.keys.some((k) => !sameData(others[k], before[k]) && !sameData(others[k], file.meta[k]))) return false
+      frozenOthers = { ...others }
+      for (const k of change.keys) {
+        if (file.meta[k] === undefined) delete frozenOthers[k]
+        else frozenOthers[k] = file.meta[k]
+      }
+    }
     const own = (base: Page) => base.body === file.body && headerChangedBy(base.meta, file.meta, change)
     let settled = false
     if (this.conflict) {
@@ -995,6 +1138,20 @@ export class SaveController {
     this.setOurs(draft ? [oursOf(draft.baseRev, draft)] : [])
     this.uncertain = false
     this.announce(file.rev, this.serverDraft?.version ?? null)
+    if (this.detached) {
+      // Left: the editor cannot be read and markDirty sends nothing. The text captured when it was left, or else the
+      // draft that holds it (with the save's keys), is stored on the new file and committed, as the leave would have.
+      if (this.frozen && frozenOthers) this.frozen = { ...this.frozen, others: frozenOthers }
+      if (this.hasUnsaved() || this.serverDraft) {
+        if (!this.frozen && this.serverDraft) this.frozen = this.draftContent(this.serverDraft, change)
+        this.forceStore = true
+        this.wantCommit = true
+      }
+      this.settle()
+      this.notify()
+      if (this.holds === 0) void this.kick()
+      return settled
+    }
     // What is typed, and a draft on the old file, are stored again on the new one.
     if (this.hasUnsaved() || this.serverDraft) this.markDirty()
     else this.settle()
@@ -1002,6 +1159,18 @@ export class SaveController {
     this.notify()
     if (settled) this.takeQueued()
     return settled
+  }
+
+  // The text of a server draft that was on the old file, as the editor would hold it on the current file after a
+  // header-only save made `change`: the draft's header with the saved keys, and its body.
+  private draftContent(d: ServerDraft, change: HeaderChange): Draft {
+    const meta: PageMeta = { ...d.meta }
+    if (change.kind === 'keys')
+      for (const k of change.keys) {
+        if (this.file.meta[k] === undefined) delete meta[k]
+        else meta[k] = this.file.meta[k]
+      }
+    return { ...fieldsOf(meta, this.file.meta), body: d.body }
   }
 
   // Replace everything this controller knows with what the server has (the
@@ -1036,6 +1205,9 @@ export class SaveController {
   private kick(): Promise<void> {
     if (this.conflict) return this.inflight ?? Promise.resolve()
     if (this.running) return this.inflight ?? Promise.resolve()
+    // A save of the header alone is being made beside this editor: it lets go of the hold when it is done, and what
+    // is asked is done then.
+    if (this.holds > 0) return this.afterHold()
     this.running = true
     const p = this.loop()
     // A loop with nothing to do has finished by now.

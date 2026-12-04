@@ -1,17 +1,20 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ApiError } from '@/api/client'
-import type { DraftInput, DraftReceipt, Page, PageDraft } from '@/api/types'
+import type { DraftInput, DraftReceipt, Page, PageDraft, SavePageInput } from '@/api/types'
 import {
   applyFields,
   cleanFields,
   fieldsOf,
   flushAllSaves,
+  headerChangedBy,
+  HOLD_LIMIT_MS,
   SaveController,
   sameContent,
   waitForSaves,
   type ConflictInfo,
   type Draft,
 } from './saveController'
+import { saveHeaderKeys } from './headerSave'
 
 const ID = '01JD3K8Q7Z'
 const page = (over: Partial<Page> = {}): Page => ({
@@ -38,7 +41,13 @@ type Call =
   | { kind: 'get'; resolve: (p: Page) => void; reject: (e: unknown) => void }
 
 export function setup(
-  opts: { page?: Page; draft?: PageDraft; draftFields?: Partial<Draft>; normalizeBody?: (s: string) => string } = {},
+  opts: {
+    page?: Page
+    draft?: PageDraft
+    draftFields?: Partial<Draft>
+    normalizeBody?: (s: string) => string
+    scope?: string
+  } = {},
 ) {
   const start = opts.page ?? page()
   let current: Draft = { title: '原标题', subtitle: '', source: [], tags: ['甲'], ...opts.draftFields }
@@ -71,7 +80,7 @@ export function setup(
     draft: opts.draft,
     read,
     api,
-    scope: 'sp',
+    scope: opts.scope ?? 'sp',
     onConflict,
     onCommitted,
     onStored,
@@ -1945,8 +1954,12 @@ describe('an action of the person changed the header on the server', () => {
       ...over,
     })
 
+  const withCover = (over: Partial<Page> = {}) =>
+    page({ rev: 'rev3', meta: { ...page().meta, cover: '/assets/01JD3K8Q7Z/sea-3f9a1c2b.jpg' }, ...over })
+
   for (const [name, saved, change] of [
-    ['the icon picker', withIcon, { kind: 'style' }],
+    ['the icon picker', withIcon, { kind: 'keys', keys: ['icon', 'color'] }],
+    ['the cover picker', withCover, { kind: 'keys', keys: ['cover'] }],
     ['a field rename', renamed, { kind: 'rename', from: 'series', to: 'season' }],
   ] as const) {
     describe(name, () => {
@@ -2040,6 +2053,408 @@ describe('an action of the person changed the header on the server', () => {
       to: 'season',
     })
     expect(t.c.state).toBe('conflict')
+  })
+})
+
+describe('headerChangedBy: the announced keys and nothing else', () => {
+  const before = { id: ID, title: '甲', icon: '🌷', cover: '/a.png' }
+  it('a change of only the announced keys, a key added or removed included', () => {
+    expect(headerChangedBy(before, { ...before, cover: '/b.png' }, { kind: 'keys', keys: ['cover'] })).toBe(true)
+    const { cover: _c, ...without } = before
+    void _c
+    expect(headerChangedBy(before, without, { kind: 'keys', keys: ['cover'] })).toBe(true)
+    expect(headerChangedBy(without, before, { kind: 'keys', keys: ['cover'] })).toBe(true)
+    expect(
+      headerChangedBy(before, { ...before, icon: '🌊', color: 'blue' }, { kind: 'keys', keys: ['icon', 'color'] }),
+    ).toBe(true)
+  })
+  it('any other key changed with them is not the action', () => {
+    expect(headerChangedBy(before, { ...before, cover: '/b.png', icon: '🌊' }, { kind: 'keys', keys: ['cover'] })).toBe(
+      false,
+    )
+    expect(
+      headerChangedBy(before, { ...before, icon: '🌊', cover: '/b.png' }, { kind: 'keys', keys: ['icon', 'color'] }),
+    ).toBe(false)
+    expect(
+      headerChangedBy(before, { ...before, title: '乙', cover: '/b.png' }, { kind: 'keys', keys: ['cover'] }),
+    ).toBe(false)
+  })
+})
+
+// A cover is set from its dialog with a save of the header alone, while the person may be typing: the typing is never
+// part of that save, and is neither lost nor shown again from the server. Only the announced keys count as the
+// person's action: any other key changed meanwhile is someone else's edit.
+describe('a cover set while the page is being edited', () => {
+  const cover = '/assets/01JD3K8Q7Z/sea-3f9a1c2b.jpg'
+  const coverChange = { kind: 'keys', keys: ['cover'] } as const
+  const withCover = (from: Page, over: Partial<Page> = {}): Page => ({
+    ...from,
+    rev: 'rev3',
+    meta: { ...from.meta, cover },
+    ...over,
+  })
+
+  it('while typing: no conflict, nothing shown afresh, and the typed text is stored on the new file', async () => {
+    const t = setup()
+    t.edit({ body: '我写的\n' })
+    expect(await t.c.rebaseOnto(withCover(page()), coverChange)).toBe(false)
+    expect(t.c.state).toBe('dirty')
+    expect(t.c.hasUnsaved()).toBe(true)
+    expect(t.c.page.meta.cover).toBe(cover)
+    await vi.advanceTimersByTimeAsync(1500)
+    expect(t.puts()).toHaveLength(1)
+    expect(t.puts()[0].input).toMatchObject({ baseRev: 'rev3', body: '我写的\n' })
+    expect(t.puts()[0].input.meta.cover).toBe(cover)
+    await t.answerPut()
+    expect(t.onConflict).not.toHaveBeenCalled()
+    expect(t.onExternalChange).not.toHaveBeenCalled()
+    expect(t.calls.some((x) => x.kind === 'get')).toBe(false)
+  })
+
+  it('a removed cover is removed the same way', async () => {
+    const t = setup({ page: withCover(page(), { rev: 'rev1' }) })
+    t.edit({ body: '我写的\n' })
+    await t.c.rebaseOnto(page({ rev: 'rev3' }), coverChange)
+    await vi.advanceTimersByTimeAsync(1500)
+    expect(t.puts()[0].input.baseRev).toBe('rev3')
+    expect('cover' in t.puts()[0].input.meta).toBe(false)
+    expect(t.onConflict).not.toHaveBeenCalled()
+  })
+
+  it('another header key changed elsewhere at the same time: a conflict, never an overwrite', async () => {
+    const t = setup()
+    t.edit({ body: '我写的\n' })
+    const theirs = withCover(page(), { meta: { ...page().meta, cover, icon: '🌊' } })
+    await t.c.rebaseOnto(theirs, coverChange)
+    await vi.advanceTimersByTimeAsync(1500)
+    for (const p of t.puts()) expect(p.input.baseRev).toBe('rev1')
+    await t.answerPut({ stale: true, version: 'verS' })
+    t.last('get').resolve(afterStore(t.puts()[0], 'verS', theirs))
+    await t.settle()
+    expect(t.c.state).toBe('conflict')
+    expect(t.onConflict).toHaveBeenCalledTimes(1)
+    expect(t.onConflict.mock.calls[0][0].theirs.meta.icon).toBe('🌊')
+  })
+
+  it('the cover key changed with a title elsewhere: not taken as the action either', async () => {
+    const t = setup()
+    t.edit({ body: '我写的\n' })
+    await t.c.rebaseOnto(withCover(page(), { meta: { ...page().meta, cover, title: '别人的标题' } }), coverChange)
+    await vi.advanceTimersByTimeAsync(1500)
+    for (const p of t.puts()) expect(p.input.baseRev).toBe('rev1')
+  })
+
+  // The order of events of a real header-only save (saveHeaderKeys): the editor is held, which stores what is typed
+  // and waits for a store that is out; the page is read (with that draft); the header is saved; the save is announced
+  // with the draft the read saw, now on the old file; the hold is let go.
+  it('a store in flight when the cover is chosen: it is answered first, and the cover is no conflict', async () => {
+    const t = setup()
+    t.edit({ body: '我写的\n' })
+    await vi.advanceTimersByTimeAsync(1500)
+    expect(t.puts()).toHaveLength(1)
+    let held: (() => void) | undefined
+    const holding = t.c.hold().then((r) => (held = r))
+    await t.settle()
+    expect(held).toBeUndefined()
+    await t.answerPut({ version: 'verS' })
+    await holding
+    await t.c.rebaseOnto(afterStore(t.puts()[0], 'verS', withCover(page())), coverChange)
+    held!()
+    expect(t.c.state).not.toBe('conflict')
+    t.edit({ body: '我写的，又写了\n' })
+    await vi.advanceTimersByTimeAsync(1500)
+    const sent = t.puts().at(-1)!.input
+    expect(sent).toMatchObject({ baseRev: 'rev3', prev: 'verS', body: '我写的，又写了\n' })
+    expect(sent.meta.cover).toBe(cover)
+    expect(t.onConflict).not.toHaveBeenCalled()
+    expect(t.onExternalChange).not.toHaveBeenCalled()
+    expect(t.calls.some((x) => x.kind === 'get')).toBe(false)
+  })
+
+  it('the cover chosen within the pause after typing: the text is stored at once, before the page is read', async () => {
+    const t = setup()
+    t.edit({ body: '我写的\n' })
+    const holding = t.c.hold()
+    await t.settle()
+    // Not after the pause: now.
+    expect(t.puts()).toHaveLength(1)
+    await t.answerPut({ version: 'verS' })
+    const release = await holding
+    // Typed while the header-only save is out: kept, and not sent until the hold is let go.
+    t.edit({ body: '我写的，又写了\n' })
+    await vi.advanceTimersByTimeAsync(3000)
+    expect(t.puts()).toHaveLength(1)
+    await t.c.rebaseOnto(afterStore(t.puts()[0], 'verS', withCover(page())), coverChange)
+    release()
+    await vi.advanceTimersByTimeAsync(1500)
+    expect(t.c.state).not.toBe('conflict')
+    const sent = t.puts().at(-1)!.input
+    expect(sent).toMatchObject({ baseRev: 'rev3', prev: 'verS', body: '我写的，又写了\n' })
+    expect(sent.meta.cover).toBe(cover)
+    expect(t.onConflict).not.toHaveBeenCalled()
+    expect(t.onExternalChange).not.toHaveBeenCalled()
+  })
+
+  it('without the hold, a store that crossed the save is not guessed to be the person’s: met as a change elsewhere', async () => {
+    // What the save read had no draft; the editor's store reached the server after that read. The announcement cannot
+    // tell this from a draft stored on another device, so it is never taken as the person's own action.
+    const t = setup()
+    t.edit({ body: '我写的\n' })
+    await vi.advanceTimersByTimeAsync(1500)
+    await t.answerPut({ version: 'verS' })
+    expect(await t.c.rebaseOnto(withCover(page()), coverChange)).toBe(false)
+    expect(t.c.page.rev).toBe('rev1')
+  })
+
+  it('a draft another device stored is in the announcement: met as a change made elsewhere, never adopted', async () => {
+    const t = setup()
+    t.edit({ body: '我写的\n' })
+    const holding = t.c.hold()
+    await t.settle()
+    await t.answerPut({ version: 'verS' })
+    const release = await holding
+    const theirs = serverDraft({ version: 'verX', body: '另一台设备写的\n', stale: true })
+    expect(await t.c.rebaseOnto({ ...withCover(page()), draft: theirs }, coverChange)).toBe(false)
+    release()
+    expect(t.c.page.rev).toBe('rev1')
+  })
+
+  it('a commit in flight when the cover is announced: waits for it, then takes the cover on the committed file', async () => {
+    const t = setup()
+    t.edit({ body: '我写的\n' })
+    const done = t.c.commit()
+    await t.answerPut()
+    expect(t.c.state).toBe('committing')
+    const rebased = t.c.rebaseOnto(withCover(page({ body: '我写的\n' }), { rev: 'rev9' }), coverChange)
+    await t.answerCommit()
+    await done
+    await rebased
+    expect(t.c.state).toBe('saved')
+    expect(t.c.page.rev).toBe('rev9')
+    expect(t.c.page.meta.cover).toBe(cover)
+    expect(t.c.page.body).toBe('我写的\n')
+    expect(t.onConflict).not.toHaveBeenCalled()
+    expect(t.onExternalChange).not.toHaveBeenCalled()
+  })
+
+  it('a draft stored and not yet committed: it is stored again on the new file, with the cover', async () => {
+    const t = setup()
+    t.edit({ body: '我写的\n' })
+    await vi.advanceTimersByTimeAsync(1500)
+    await t.answerPut({ version: 'verD' })
+    expect(t.c.state).toBe('drafted')
+    // The header-only save made the stored draft stale: the server answers with it so.
+    const saved = afterStore(t.puts()[0], 'verD', withCover(page()))
+    await t.c.rebaseOnto(saved, coverChange)
+    expect(t.c.state).not.toBe('conflict')
+    await vi.advanceTimersByTimeAsync(1500)
+    const sent = t.puts().at(-1)!.input
+    expect(t.puts()).toHaveLength(2)
+    expect(sent).toMatchObject({ baseRev: 'rev3', prev: 'verD', body: '我写的\n' })
+    expect(sent.meta.cover).toBe(cover)
+    expect(t.onConflict).not.toHaveBeenCalled()
+  })
+
+  it('a page opened on a server draft: the draft moves onto the new file with the cover', async () => {
+    const draft = serverDraft()
+    const t = setup({ draft, draftFields: { title: '草稿标题' } })
+    const saved: Page = { ...withCover(page()), draft: { ...draft, stale: true } }
+    await t.c.rebaseOnto(saved, coverChange)
+    await vi.advanceTimersByTimeAsync(1500)
+    expect(t.c.state).not.toBe('conflict')
+    const sent = t.puts().at(-1)!.input
+    expect(sent).toMatchObject({ baseRev: 'rev3', prev: 'ver0', body: draft.body })
+    expect(sent.meta.cover).toBe(cover)
+    expect(sent.meta.title).toBe('草稿标题')
+  })
+
+  it('with nothing typed: the new file is taken quietly, and nothing is sent', async () => {
+    const t = setup()
+    await t.c.rebaseOnto(withCover(page()), coverChange)
+    await vi.advanceTimersByTimeAsync(1500)
+    expect(t.c.state).toBe('saved')
+    expect(t.c.page.meta.cover).toBe(cover)
+    expect(t.api.putDraft).not.toHaveBeenCalled()
+    expect(t.calls).toHaveLength(0)
+  })
+})
+
+// Leaving the page while a header-only save holds the editor ends exactly as leaving after it: the save is taken in
+// (the announced keys, the new file as the base), then the leave-commit stores and commits the text on that file, and
+// a page opened again waits for all of it.
+describe('the page left while a header-only save holds the editor', () => {
+  const cover = '/assets/01JD3K8Q7Z/sea-3f9a1c2b.jpg'
+  // A header-only save whose read and write are answered by the test.
+  function headerClient() {
+    let read!: (p: Page) => void
+    let write!: { resolve: (p: Page) => void; reject: (e: unknown) => void }
+    const api = {
+      getPage: vi.fn(() => new Promise<Page>((r) => (read = r))),
+      savePage: vi.fn(
+        (_id: string, input: SavePageInput) =>
+          new Promise<Page>((resolve, reject) => {
+            write = {
+              resolve: (p) => resolve({ ...p, meta: input.meta, body: input.body }),
+              reject,
+            }
+          }),
+      ),
+    }
+    return { api, read: (p: Page) => read(p), write: () => write }
+  }
+
+  // A space of its own: the editors other tests left open on the page are not held by this save.
+  let n = 0
+  async function leftDuringHold() {
+    const space = `held-${++n}`
+    const t = setup({ scope: space })
+    const h = headerClient()
+    t.edit({ body: '我写的\n' })
+    const saving = saveHeaderKeys(h.api, space, ID, ['cover'], (meta) => {
+      meta.cover = cover
+    })
+    await t.settle()
+    // The hold stores what is typed at once.
+    expect(t.puts()).toHaveLength(1)
+    await t.answerPut({ version: 'verS' })
+    // The save reads the page with that draft on it, and writes the header.
+    h.read(afterStore(t.puts()[0], 'verS', page(), false))
+    await t.settle()
+    expect(h.api.savePage).toHaveBeenCalledTimes(1)
+    // The person leaves while the write is out.
+    const left = t.c.detach()
+    t.read.mockImplementation(() => {
+      throw new Error('editor destroyed')
+    })
+    let reopened = false
+    void waitForSaves(space, ID).then(() => (reopened = true))
+    let leftDone = false
+    void left.then(() => (leftDone = true))
+    await t.settle()
+    expect(leftDone).toBe(false)
+    expect(reopened).toBe(false)
+    // Nothing goes out on the file the save is replacing.
+    expect(t.puts()).toHaveLength(1)
+    expect(t.api.commit).not.toHaveBeenCalled()
+    return { t, h, saving, left, done: () => leftDone, reopenedNow: () => reopened }
+  }
+
+  it('the draft is stored again on the new file, with the cover, then committed; a page opened again waits', async () => {
+    const { t, h, saving, left, done, reopenedNow } = await leftDuringHold()
+    h.write().resolve(page({ rev: 'rev3' }))
+    await saving
+    await t.settle()
+    const sent = t.puts().at(-1)!.input
+    expect(t.puts()).toHaveLength(2)
+    expect(sent).toMatchObject({ baseRev: 'rev3', prev: 'verS', body: '我写的\n' })
+    expect(sent.meta.cover).toBe(cover)
+    expect(done()).toBe(false)
+    expect(reopenedNow()).toBe(false)
+    await t.answerPut({ version: 'verT' })
+    expect(t.last('commit').version).toBe('verT')
+    await t.answerCommit()
+    await left
+    await t.settle()
+    expect(done()).toBe(true)
+    expect(reopenedNow()).toBe(true)
+    expect(t.c.state).toBe('saved')
+    expect(t.c.page.meta.cover).toBe(cover)
+    expect(t.calls.some((x) => x.kind === 'get')).toBe(false)
+    expect(t.onConflict).not.toHaveBeenCalled()
+  })
+
+  it('the header save fails: the leave-commit goes ahead on the file as it was', async () => {
+    const { t, h, saving, left, done } = await leftDuringHold()
+    h.write().reject(new ApiError(400, 'invalid', 'meta.cover must be the address of an image.'))
+    await expect(saving).rejects.toMatchObject({ status: 400 })
+    await t.settle()
+    expect(t.puts()).toHaveLength(1)
+    expect(t.last('commit').version).toBe('verS')
+    expect(done()).toBe(false)
+    await t.answerCommit()
+    await left
+    expect(t.c.state).toBe('saved')
+    expect(t.onConflict).not.toHaveBeenCalled()
+  })
+})
+
+// "Save first, then act" (save version, restore a version, move): what is typed is saved when the promise says so,
+// never earlier because a header-only save holds the editor.
+describe('a commit asked while a header-only save holds the editor', () => {
+  it('settles only after the hold is let go, with what was typed stored and committed', async () => {
+    const t = setup({ scope: 'commit-held' })
+    t.edit({ body: '我写的\n' })
+    const holding = t.c.hold()
+    await t.settle()
+    await t.answerPut({ version: 'verS' })
+    const release = await holding
+    t.edit({ body: '我写的，又写了\n' })
+    let done = false
+    void t.c.commit().then(() => (done = true))
+    await vi.advanceTimersByTimeAsync(3000)
+    expect(done).toBe(false)
+    expect(t.c.state).toBe('dirty')
+    expect(t.puts()).toHaveLength(1)
+    expect(t.api.commit).not.toHaveBeenCalled()
+    release()
+    await t.settle()
+    expect(t.puts().at(-1)!.input).toMatchObject({ prev: 'verS', body: '我写的，又写了\n' })
+    await t.answerPut({ version: 'verT' })
+    expect(t.last('commit').version).toBe('verT')
+    expect(done).toBe(false)
+    await t.answerCommit()
+    expect(done).toBe(true)
+    expect(t.c.state).toBe('saved')
+  })
+
+  it('a failure after the hold is the outcome the caller sees', async () => {
+    const t = setup({ scope: 'commit-held-fail' })
+    const release = await t.c.hold()
+    t.edit({ body: '我写的\n' })
+    let done = false
+    void t.c.commit().then(() => (done = true))
+    await t.settle()
+    expect(done).toBe(false)
+    release()
+    await t.settle()
+    t.last('put').reject(new ApiError(0, 'network', 'offline'))
+    await t.settle()
+    expect(done).toBe(true)
+    expect(t.c.state).toBe('error')
+  })
+
+  it('a save that never answers holds the editor HOLD_LIMIT_MS at most: then the text goes out', async () => {
+    const t = setup({ scope: 'held-too-long' })
+    await t.c.hold()
+    t.edit({ body: '我写的\n' })
+    let done = false
+    void t.c.commit().then(() => (done = true))
+    await vi.advanceTimersByTimeAsync(HOLD_LIMIT_MS - 1)
+    expect(t.puts()).toHaveLength(0)
+    await vi.advanceTimersByTimeAsync(1)
+    expect(t.puts()).toHaveLength(1)
+    await t.answerPut()
+    await t.answerCommit()
+    expect(done).toBe(true)
+    expect(t.c.state).toBe('saved')
+  })
+
+  // flushAllSaves (sign-out, a reload keeping the work) is a flush of every open editor; its callers race it against
+  // a short timeout of their own.
+  it('a flush waits for the hold, then stores', async () => {
+    const t = setup({ scope: 'flush-held' })
+    const release = await t.c.hold()
+    t.edit({ body: '我写的\n' })
+    let done = false
+    void t.c.flush().then(() => (done = true))
+    await t.settle()
+    expect(done).toBe(false)
+    expect(t.puts()).toHaveLength(0)
+    release()
+    await t.settle()
+    await t.answerPut()
+    expect(done).toBe(true)
+    expect(t.c.state).toBe('drafted')
   })
 })
 

@@ -23,10 +23,10 @@ export class MainWidth {
     this.listeners.forEach((fn) => fn())
   }
   /** Reads a column it has not read yet, without telling anyone: for the render that is drawing the page now. */
-  attach(el: HTMLElement | null) {
+  attach(el: HTMLElement | null, fallback = Infinity) {
     if (!el || el === this.el) return
     this.el = el
-    const width = el.clientWidth || Infinity
+    const width = el.clientWidth || fallback
     if (width === this.width) return
     this.width = width
     this.unsent = true
@@ -52,6 +52,53 @@ export function MainWidthProvider({ el, children }: { el: HTMLElement | null; ch
     return () => watch.disconnect()
   }, [el, store])
   return <Context.Provider value={store}>{children}</Context.Provider>
+}
+
+/** A column inside the main one (a listing beside a side peek), measured the same way: the width the main column
+ *  reports for what is inside the column (see MainWidthScope). While it cannot be measured it is as wide as the
+ *  column around it. */
+export function useColumnWidth(el: HTMLElement | null): MainWidth {
+  const outer = useContext(Context)
+  const [store] = useState(() => new MainWidth(outer.width))
+  store.attach(el, outer.width)
+  useLayoutEffect(() => {
+    if (!el) return
+    const read = () => store.set(el.clientWidth || outer.width)
+    read()
+    const unsubscribe = outer.subscribe(read)
+    if (typeof ResizeObserver === 'undefined') return unsubscribe
+    const watch = new ResizeObserver(read)
+    watch.observe(el)
+    return () => {
+      unsubscribe()
+      watch.disconnect()
+    }
+  }, [el, store, outer])
+  return store
+}
+
+/** Gives what is inside the width of `store` (from useColumnWidth) as the main column's. */
+export function MainWidthScope({ store, children }: { store: MainWidth; children: ReactNode }) {
+  return <Context.Provider value={store}>{children}</Context.Provider>
+}
+
+/** The width of the main column (Infinity while it is not known). */
+export function useMainWidth(): number {
+  const store = useContext(Context)
+  return useSyncExternalStore(
+    store.subscribe,
+    () => store.width,
+    () => Infinity,
+  )
+}
+
+/** Whether a column measured by useColumnWidth is narrower than `px`. */
+export function useWidthBelow(store: MainWidth, px: number): boolean {
+  return useSyncExternalStore(
+    store.subscribe,
+    () => store.width < px,
+    () => false,
+  )
 }
 
 /** Whether the main column is narrower than `px` (false while its width is not known). */

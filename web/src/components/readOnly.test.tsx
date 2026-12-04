@@ -177,8 +177,8 @@ describe('the page editor', () => {
     document.querySelector<HTMLTextAreaElement>(`textarea[aria-label="${t.editor.titlePlaceholder}"]`)!
   const menuLabels = async () => {
     await click(byLabel(t.editor.more))
-    await settle(() => document.querySelectorAll('[role="menuitem"]').length > 0, 'the page menu')
-    return [...document.querySelectorAll('[role="menuitem"]')].map((e) => e.textContent?.trim())
+    await settle(() => document.querySelectorAll('[role="option"]').length > 0, 'the page menu')
+    return [...document.querySelectorAll('[role="option"]')].map((e) => e.textContent?.trim())
   }
 
   it('an editor can type, save a version, move and delete', async () => {
@@ -187,7 +187,14 @@ describe('the page editor', () => {
     expect(title().readOnly).toBe(false)
     expect(document.querySelector('[role="toolbar"]')).not.toBeNull()
     expect(byLabel(t.editor.saveVersion)).not.toBeNull()
-    expect(await menuLabels()).toEqual([t.history.open, t.pins.pin, t.editor.move, t.editor.delete])
+    expect(await menuLabels()).toEqual([
+      t.history.open,
+      t.pins.pin,
+      t.icons.menu,
+      t.cover.add,
+      t.editor.move,
+      t.editor.delete,
+    ])
   })
 
   it('an editor pins the page to the top of its folder from the menu, and the menu then says Unpin without reading the page again', async () => {
@@ -196,7 +203,7 @@ describe('the page editor', () => {
     const reads = () => m!.requests.filter((r) => r.method === 'GET' && /\/pages\/[^/?]+$/.test(r.url)).length
     const before = reads()
     await click(
-      [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].find((e) => e.textContent === t.pins.pin),
+      [...document.querySelectorAll<HTMLElement>('[role="option"]')].find((e) => e.textContent === t.pins.pin),
     )
     await settle(() => m!.requests.some((r) => r.method === 'POST' && r.url.endsWith('/folders/pins')), 'the pin')
     expect(JSON.parse(m!.requests.find((r) => r.url.endsWith('/folders/pins'))!.body!)).toMatchObject({ folder: '' })

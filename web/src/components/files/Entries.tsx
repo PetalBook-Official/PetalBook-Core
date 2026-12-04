@@ -7,7 +7,8 @@ import { Link } from 'react-router'
 import { Check, FileText, Folder as FolderIcon } from 'lucide-react'
 import { PageIcon } from '@/components/icons/PageIcon'
 import { useFolderStyle, usePageStyle } from '@/lib/icons/useStyles'
-import { useSpacePermissions } from '@/api/hooks'
+import { fileUrl } from '@/api/client'
+import { useSpaceId, useSpacePermissions } from '@/api/hooks'
 import type { PageSummary } from '@/api/types'
 import { TagChip } from '@/components/TagChip'
 import { cardTitleLine } from '@/lib/listView'
@@ -16,7 +17,14 @@ import { absoluteTime, relativeTime } from '@/lib/time'
 import type { SpaceUrls } from '@/lib/urls'
 import { t } from '@/i18n'
 import { endDrag, startDrag } from './dnd'
-import { ENTRY_ATTR, MoreButton } from './FileContextMenu'
+import { ENTRY_ATTR, MoreButton, useHasEntryMenu } from './FileContextMenu'
+import {
+  OpenBesideButton,
+  peekClick,
+  useEntryPeek,
+  useOpenBeside,
+  type EntryPeek,
+} from '@/components/peek/PeekProvider'
 import { useFileOps } from './FileOps'
 import { useDropTarget } from './useDropTarget'
 import { ExcerptText } from './ExcerptText'
@@ -39,19 +47,41 @@ export interface EntryState {
 // Shift, ⌘ and Ctrl change what a click on an entry means; a plain click opens it.
 // The one rule of a click on an entry, in every list, wide rows and narrow alike: with `write`, a ctrl/⌘-click picks it
 // into the selection and a shift-click picks a range; a middle click (the browser's own, on the link) or the menu's
-// "Open in new tab" opens it in a new tab. Without `write` there is no selection and every click is the browser's.
-export function useEntryClick(state: EntryState) {
+// "Open in new tab" opens it in a new tab. Without `write` there is no selection. A plain left click is the
+// browser's (the page opens), or, for a page in a listing whose reader chose so, opens it in the side peek (`peek`).
+export function useEntryClick(state: EntryState, pageId?: string) {
   const { write } = useSpacePermissions()
-  return (e: MouseEvent) => entryClick(write, e, state.pick)
+  const peek = useEntryPeek(pageId)
+  return (e: MouseEvent) => entryClick(write, e, state.pick, peek)
 }
 
 /** The rule itself, for a list that reads `write` once for all its rows. */
-export function entryClick(write: boolean, e: MouseEvent, pick: (mods: Picked) => void) {
+export function entryClick(write: boolean, e: MouseEvent, pick: (mods: Picked) => void, peek?: EntryPeek) {
   // Selecting is for moving and deleting: without `write` the click just opens.
-  if (!write) return
-  if (!(e.shiftKey || e.metaKey || e.ctrlKey)) return
-  e.preventDefault()
-  pick({ shift: e.shiftKey && !e.metaKey && !e.ctrlKey })
+  if (write && (e.shiftKey || e.metaKey || e.ctrlKey)) {
+    e.preventDefault()
+    pick({ shift: e.shiftKey && !e.metaKey && !e.ctrlKey })
+    return
+  }
+  peekClick(e, peek)
+}
+
+// The buttons at the end of a page's row or card: "Open beside" (where there is a peek) and "…" (with the menu). On a
+// touch screen they stand apart, so the larger area each has to hit does not cover the other.
+function EndButtons({ id, label, className }: { id: string; label: string; className: string }) {
+  return (
+    <div className={`absolute flex items-center gap-1 pointer-coarse:gap-4 ${className}`}>
+      <OpenBesideButton id={id} label={label} />
+      <MoreButton label={label} />
+    </div>
+  )
+}
+// The room the row's text leaves for those buttons: one, or both.
+function useEndRoom(): string {
+  const beside = useOpenBeside() !== null
+  const menu = useHasEntryMenu()
+  const both = beside && menu
+  return both ? 'pr-[4.25rem] pointer-coarse:pr-[5.5rem]' : 'pr-10'
 }
 
 export function useDragSource(state: EntryState) {
@@ -138,7 +168,7 @@ const rowClass = (selected: boolean, over: boolean, dragging: boolean) =>
   `group/entry relative rounded-lg transition-colors ${over ? 'bg-primary/15 ring-2 ring-primary/40' : selected ? 'bg-primary/10' : 'hover:bg-muted/70'} ${dragging ? 'opacity-50' : ''}`
 
 const linkClass =
-  'flex items-start gap-3 rounded-lg py-2.5 pr-10 pl-11 outline-none focus-visible:ring-2 focus-visible:ring-ring/50'
+  'flex items-start gap-3 rounded-lg py-2.5 pl-11 outline-none focus-visible:ring-2 focus-visible:ring-ring/50'
 
 export function PageRow({
   page,
@@ -156,10 +186,11 @@ export function PageRow({
   // Whether a pinned page shows its pin (the pinned section says it once, for all of them).
   marked?: boolean
 }) {
-  const onClick = useEntryClick(state)
+  const onClick = useEntryClick(state, page.id)
   const drag = useDragSource(state)
   const name = page.label || t.list.blankPage
   const style = usePageStyle()(page)
+  const room = useEndRoom()
   return (
     <li {...{ [ENTRY_ATTR]: `p:${page.id}` }} className={rowClass(state.selected, false, drag.dragging)}>
       <Leading
@@ -174,7 +205,13 @@ export function PageRow({
         state={state}
         label={name}
       />
-      <Link to={urls.page(page.id)} data-index={index} onClick={onClick} className={linkClass} {...drag.props}>
+      <Link
+        to={urls.page(page.id)}
+        data-index={index}
+        onClick={onClick}
+        className={`${linkClass} ${room}`}
+        {...drag.props}
+      >
         <div className="min-w-0 flex-1">
           <div className="flex items-baseline gap-2">
             {/* An untitled page shows its first line, in a lighter colour. */}
@@ -209,7 +246,7 @@ export function PageRow({
           {relativeTime(page.updated)}
         </time>
       </Link>
-      <MoreButton label={name} className="absolute top-2 right-2" />
+      <EndButtons id={page.id} label={name} className="top-2 right-2" />
     </li>
   )
 }
@@ -241,7 +278,7 @@ export function FolderRow({ folder, urls, state }: { folder: FolderEntry; urls: 
       <Link
         to={urls.folder(folder.path)}
         onClick={onClick}
-        className={`${linkClass} items-center py-3`}
+        className={`${linkClass} items-center py-3 pr-10`}
         {...drag.props}
       >
         <span className="min-w-0 flex-1 truncate text-[0.95rem] font-medium">{folder.name}</span>
@@ -275,6 +312,30 @@ function CardCheck({ state, label }: { state: EntryState; label: string }) {
   )
 }
 
+// A card's cover: the box keeps its height before the picture arrives (no column of cards moves), and keeps it, empty,
+// when the picture cannot be shown. Fetched only when the card comes near the view. The picture is decoration.
+// The summary has a cover only for a file of the space: a picture from elsewhere never reaches a card.
+function CardCover({ path }: { path: string }) {
+  const space = useSpaceId()
+  const [failed, setFailed] = useState<string | null>(null)
+  return (
+    <div data-slot="card-cover" className="aspect-[2/1] w-full overflow-hidden rounded-t-xl bg-muted">
+      {failed !== path && (
+        <img
+          key={path}
+          src={fileUrl(space, path)}
+          alt=""
+          loading="lazy"
+          decoding="async"
+          draggable={false}
+          onError={() => setFailed(path)}
+          className="size-full object-cover"
+        />
+      )}
+    </div>
+  )
+}
+
 // For short copy: the text itself, a muted line of where it is from, its tags
 // and when it was changed. The whole card opens the page.
 export function PageCard({
@@ -291,7 +352,7 @@ export function PageCard({
   const titleLine = cardTitleLine(page)
   const text = useRef<HTMLDivElement>(null)
   const [clipped, setClipped] = useState(false)
-  const onClick = useEntryClick(state)
+  const onClick = useEntryClick(state, page.id)
   const drag = useDragSource(state)
 
   // Whether the text runs past the cut depends on the width of the column.
@@ -316,43 +377,50 @@ export function PageCard({
       <Link
         to={urls.page(page.id)}
         onClick={onClick}
-        className="block rounded-xl p-3.5 outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
+        className="block rounded-xl outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
         {...drag.props}
       >
-        {titleLine && (
-          <div className="mb-1.5 pr-7 text-[0.95rem] leading-snug font-medium break-words">{titleLine}</div>
-        )}
-        {page.excerpt ? (
-          <div
-            ref={text}
-            className="overflow-hidden text-[0.9rem] leading-relaxed break-words whitespace-pre-line"
-            style={{
-              maxHeight: `${CARD_LINES * 1.625}em`,
-              ...(clipped
-                ? {
-                    maskImage: 'linear-gradient(to bottom, #000 75%, transparent)',
-                    WebkitMaskImage: 'linear-gradient(to bottom, #000 75%, transparent)',
-                  }
-                : {}),
-            }}
-          >
-            <ExcerptText text={page.excerpt} />
+        {page.cover && <CardCover path={page.cover} />}
+        <div className="p-3.5">
+          {titleLine && (
+            <div className="mb-1.5 pr-7 text-[0.95rem] leading-snug font-medium break-words">{titleLine}</div>
+          )}
+          {page.excerpt ? (
+            <div
+              ref={text}
+              className="overflow-hidden text-[0.9rem] leading-relaxed break-words whitespace-pre-line"
+              style={{
+                maxHeight: `${CARD_LINES * 1.625}em`,
+                ...(clipped
+                  ? {
+                      maskImage: 'linear-gradient(to bottom, #000 75%, transparent)',
+                      WebkitMaskImage: 'linear-gradient(to bottom, #000 75%, transparent)',
+                    }
+                  : {}),
+              }}
+            >
+              <ExcerptText text={page.excerpt} />
+            </div>
+          ) : (
+            empty && <div className="text-sm text-muted-foreground">{t.list.untitledHint}</div>
+          )}
+          <div className="mt-2.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-muted-foreground">
+            {marked && page.pinned && <PinMark />}
+            {page.source.length > 0 && <span className="break-all">——{t.fmt.list(page.source)}</span>}
+            {page.tags?.map((tag) => (
+              <TagChip key={tag} tag={tag} />
+            ))}
+            <time dateTime={page.updated} title={absoluteTime(page.updated)} className="ml-auto tabular-nums">
+              {relativeTime(page.updated)}
+            </time>
           </div>
-        ) : (
-          empty && <div className="text-sm text-muted-foreground">{t.list.untitledHint}</div>
-        )}
-        <div className="mt-2.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-muted-foreground">
-          {marked && page.pinned && <PinMark />}
-          {page.source.length > 0 && <span className="break-all">——{t.fmt.list(page.source)}</span>}
-          {page.tags?.map((tag) => (
-            <TagChip key={tag} tag={tag} />
-          ))}
-          <time dateTime={page.updated} title={absoluteTime(page.updated)} className="ml-auto tabular-nums">
-            {relativeTime(page.updated)}
-          </time>
         </div>
       </Link>
-      <MoreButton label={page.label || t.list.blankPage} className="absolute top-1.5 right-1.5 bg-card/80" />
+      <EndButtons
+        id={page.id}
+        label={page.label || t.list.blankPage}
+        className="top-1.5 right-1.5 [&>button]:bg-card/80"
+      />
     </li>
   )
 }

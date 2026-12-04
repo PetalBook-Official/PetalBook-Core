@@ -3927,7 +3927,11 @@ of the body cut to about 30 characters (`untitled` says which). It is an
 empty string for an untitled page with an empty body. `created` is absent
 when the header has none. `updated` is when the file was last written.
 `icon` and `color` are the page's own, from its header, and are left out when it has none (see
-"Icons, colours and the presets of the sources"). `excerpt` keeps the line breaks of the text as single `\n`; blank lines
+"Icons, colours and the presets of the sources"). `cover` is the page's cover
+image as a path from the root of the space with a leading `/`
+(`"cover": "/assets/01JD3K8Q7Z/sea-3f9a1c2b.jpg"`, fetched with
+`GET …/files/{path}`); it is left out when the page has none, and when its header
+names an external address, which a listing never loads (see "Page covers"). `excerpt` keeps the line breaks of the text as single `\n`; blank lines
 between paragraphs are not kept. A task item keeps its state at the start of its line, as `[x] ` (done, whatever the case of the x in the file) or `[ ] ` (not done), without the list dash or the indentation; the marker counts toward the 400 characters. A line that starts with `[x] ` or `[ ] ` in the excerpt is shown as a task, and a client cannot tell it from the same literal text in the page.
 
 `type` is what the header says (`""` when it says nothing). `effectiveType` is
@@ -3937,7 +3941,7 @@ type; whether a type of that name exists is not looked at.
 `props` and `rev` are there only when the listing was asked for them with
 `props=1` (the table view does): `props` is an object of the header's keys
 that are not built in (everything except `id`, `title`, `subtitle`, `source`,
-`tags`, `created`, `type`, `icon` and `color`), in header order, `{}` when there are none, and
+`tags`, `created`, `type`, `icon`, `color` and `cover`), in header order, `{}` when there are none, and
 `rev` is the page's rev, which a change of a property needs. Only values a
 table cell can show are in it: text (cut to 300 characters), numbers, true
 and false, and lists of those (the first 100 elements). A nested object, a
@@ -4322,8 +4326,8 @@ written `2026-11-22` (a real date, exactly `YYYY-MM-DD`) is written to the file
 as a YAML date; text that only looks like one (`2026-13-45`, `2026-1-5`) is
 written as a quoted string, and the file never gets an explicit `!!` tag. The keys are any
 that are not built in (`id`, `title`, `subtitle`, `source`, `tags`,
-`created`, `type`: save the page to change those) and not reserved (`publish`,
-`slug`); at most 200 keys at once, none both set and unset. A change that
+`created`, `type`, `icon`, `color`, `cover`: save the page to change those) and
+not reserved (`publish`, `slug`, `cover_position`); at most 200 keys at once, none both set and unset. A change that
 would leave the file as it is writes nothing and returns the same `rev`.
 
 - `200` with the page (new `rev`).
@@ -5843,6 +5847,27 @@ page resolves the address of an image or link like this: one with a scheme
 one starting with `/` is a path from the root of the space; anything else is
 relative to the folder of the page. The resulting path is fetched with
 `GET …/files/{path}`.
+
+### Page covers
+
+A page names its cover image in its header, `cover: /assets/01JD3K8Q7Z/sea-3f9a1c2b.jpg`:
+an address on one line, resolved with the same addressing as an image of the
+body (above), so `..` never leaves the space. It is a field of every page, not a
+property; `cover_position` is reserved for it (a later focus of the image) and
+cannot be a property either. A page create or save with a `cover` that is not
+text, or that, trimmed, holds a line break or is longer than 2048 bytes, is
+`400 invalid` ("meta.cover must be the address of an image."); a new value is
+written trimmed, `""` or `null` takes it away, and a value the file already has
+(written by hand) is kept as it is on a save that leaves it alone. Whether the
+file exists is not looked at on a write: a cover under `assets/` that is not
+there is listed by the checks as `missing_asset`, like an image of the body.
+
+The page (`meta.cover`) carries the address as written. A listing's summary
+carries `cover` only when it is an image of the space: not external (a scheme,
+`//` or `#`), and with one of the extensions `png`, `jpg`, `jpeg`, `gif`,
+`webp`, `avif`, `svg`, `bmp` or `ico`. An external cover is shown, if at all,
+only by a client that opens the page, as it loads an image of the body: a
+listing never makes the reader's browser fetch from another host.
 
 ### `POST /api/spaces/{space}/pages/{id}/assets?name={file name}`
 

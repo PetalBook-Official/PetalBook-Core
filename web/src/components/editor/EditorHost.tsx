@@ -1,0 +1,198 @@
+import { useEffect, useRef, useState } from 'react'
+import { Link, useNavigate } from 'react-router'
+import { useQueryClient } from '@tanstack/react-query'
+import { toast } from 'sonner'
+import { ApiError, spaceApi } from '@/api/client'
+import type { Page } from '@/api/types'
+import {
+  invalidateListings,
+  pageReadAfter,
+  pageReadMark,
+  useActiveSpace,
+  usePage,
+  useSession,
+  useSpacePermissions,
+  useUrls,
+} from '@/api/hooks'
+import { docToMarkdown } from '@/markdown'
+import { draftRefFor, loadDraft } from '@/editor/draftStore'
+import { recoverDraft } from '@/editor/recoverDraft'
+import { Button } from '@/components/ui/button'
+import { ErrorState, PageFallback } from '@/components/common'
+import { EditorSession } from '@/components/editor/EditorSession'
+import { PAGE_FRAME, type EditorFrame } from '@/components/editor/editorFrame'
+import { PeekControls } from '@/components/peek/PeekControls'
+import { TopBar } from '@/components/layout/TopBar'
+import { failureText } from '@/lib/failure'
+import { t } from '@/i18n'
+
+// The editor's loader: reads the page, shows its state while it loads or when it cannot be read, and opens one
+// editor session per page, in the full page or in a side peek (`frame`).
+export function EditorHost({ space, id, frame = PAGE_FRAME }: { space: string; id: string; frame?: EditorFrame }) {
+  // Local drafts belong to a person: `local` in single-user mode.
+  const userId = useSession().data?.user?.id ?? 'local'
+  const { write } = useSpacePermissions()
+  const { resolving } = useActiveSpace()
+  // Counts the times `write` came on while this page was open: each starts a new editor session.
+  const [gained, setGained] = useState(0)
+  const wrote = useRef<boolean | null>(null)
+  useEffect(() => {
+    if (resolving) return
+    const before = wrote.current
+    wrote.current = write
+    if (before !== false || !write) return
+    // Gaining `write` while a page is open: the editor opens afresh, from a new
+    // read (as every session does), so the draft this person has (here, on the
+    // server) is weighed and offered as on any normal open. The viewer's session
+    // never looked at it, and switching a live editor on must not look like typing.
+    setGained((n) => n + 1)
+  }, [write, resolving])
+
+  // One session per page id. It reads its page once: later cache updates must
+  // never reset what the person is typing.
+  // The key is the same in a peek: one session per tab, whichever way the page was opened.
+  const sessionKey = `${userId}/${space}/${id}/${gained}`
+  const { page, error, refetch } = useFreshPage(space, id, sessionKey)
+
+  if (page) {
+    return <EditorSession key={sessionKey} space={space} userId={userId} initial={page} frame={frame} />
+  }
+  if (error) {
+    const missing = error instanceof ApiError && error.code === 'not_found'
+    // Whatever was typed here and never saved is kept: offer it back.
+    if (missing) return <MissingPage space={space} id={id} userId={userId} frame={frame} />
+    return (
+      <>
+        <FrameBar frame={frame} id={id} />
+        <div className="py-24 text-center">
+          <ErrorState message={t.fmt.labelled(t.editor.loadFailed, error.message)} onRetry={() => void refetch()} />
+          <BackLink frame={frame} />
+        </div>
+      </>
+    )
+  }
+  return (
+    <>
+      <FrameBar frame={frame} id={id} />
+      <PageFallback />
+    </>
+  )
+}
+
+// The page an editor session starts from: a read that began after the session was asked for, and so after the
+// saves the page had pending then (usePage waits for them). Never a copy another session started from: going from
+// the peek to the full page, or back, unmounts one editor in the same commit that mounts the other, and the cached
+// page is still there. Once a session has its page it keeps it: a later change of the cache is not its business.
+function useFreshPage(space: string, id: string, sessionKey: string) {
+  const query = usePage(space, id)
+  const [open, setOpen] = useState(() => ({ key: sessionKey, mark: pageReadMark(), page: null as Page | null }))
+  let current = open
+  if (open.key !== sessionKey) {
+    current = { key: sessionKey, mark: pageReadMark(), page: null }
+    setOpen(current)
+  }
+  const data = query.data
+  const fresh = data && pageReadAfter(data, current.mark) ? data : null
+  if (!current.page && fresh) {
+    current = { ...current, page: fresh }
+    setOpen(current)
+  }
+  // What the cache holds was read before: read again. Its own effect, so it runs after the session it came from has
+  // let go of the page (and started its last save).
+  const stale = !current.page && !!data && !fresh
+  const { refetch } = query
+  useEffect(() => {
+    if (stale) void refetch()
+  }, [stale, sessionKey, refetch])
+  // An error only counts when there is no page to show: a failed read again offers to retry.
+  return { page: current.page, error: current.page || query.isFetching ? null : query.error, refetch }
+}
+
+// The bar above a page that is loading or cannot be shown: the page's own, or the peek's with its way out.
+function FrameBar({ frame, id }: { frame: EditorFrame; id: string }) {
+  if (frame.kind === 'page') return <TopBar />
+  return (
+    <TopBar variant="panel">
+      <PeekControls frame={frame} id={id} />
+    </TopBar>
+  )
+}
+
+// Where to go from a page that cannot be shown: the recent pages, or, in a peek, back to the listing it is beside.
+function BackLink({ frame }: { frame: EditorFrame }) {
+  const urls = useUrls()
+  if (frame.kind === 'peek')
+    return (
+      <Button variant="outline" size="sm" className="mt-2" onClick={frame.onClose}>
+        {t.common.close}
+      </Button>
+    )
+  return (
+    <Link to={urls.recent()} className="text-sm text-brand underline underline-offset-4">
+      {t.editor.backToList}
+    </Link>
+  )
+}
+
+function MissingPage({ space, id, userId, frame }: { space: string; id: string; userId: string; frame: EditorFrame }) {
+  const navigate = useNavigate()
+  const qc = useQueryClient()
+  const urls = useUrls()
+  const { write } = useSpacePermissions()
+  const [ref] = useState(() => draftRefFor(userId, space, id))
+  // Putting text back makes a page: only for someone who may.
+  const [draft] = useState(() => (write ? loadDraft(ref) : null))
+  const [busy, setBusy] = useState(false)
+  const preview = (() => {
+    if (draft?.bodyText !== undefined) return draft.bodyText.slice(0, 400)
+    if (!draft?.bodyJson) return ''
+    try {
+      return docToMarkdown(draft.bodyJson).slice(0, 400)
+    } catch {
+      return ''
+    }
+  })()
+
+  const recover = async () => {
+    if (!draft) return
+    setBusy(true)
+    try {
+      const page = await recoverDraft(ref, draft, {
+        create: (input) => spaceApi(space).createPage(input),
+        toMarkdown: docToMarkdown,
+      })
+      void invalidateListings(qc, space)
+      toast.success(t.editor.recovered)
+      if (frame.kind === 'peek') frame.onOpenPage(page.id)
+      else navigate(urls.page(page.id), { replace: true })
+    } catch (e) {
+      setBusy(false)
+      toast.error(t.fmt.labelled(t.editor.recoverFailed, failureText(e)))
+    }
+  }
+
+  return (
+    <>
+      <FrameBar frame={frame} id={id} />
+      <div className="mx-auto flex max-w-[560px] flex-col items-center gap-4 px-5 py-20 text-center">
+        <p className="text-sm text-muted-foreground">{frame.kind === 'peek' ? t.peek.notFound : t.editor.notFound}</p>
+        {draft && (
+          <section className="w-full rounded-lg border p-4 text-left">
+            <h2 className="text-sm font-medium">{t.editor.recoverTitle}</h2>
+            <p className="mt-1 text-xs text-muted-foreground">{t.editor.recoverHelp}</p>
+            {(draft.fields.title || preview) && (
+              <div className="mt-3 rounded-md bg-muted p-2.5 text-xs leading-relaxed whitespace-pre-wrap break-words">
+                {draft.fields.title && <div className="mb-1 font-medium">{draft.fields.title}</div>}
+                {preview}
+              </div>
+            )}
+            <Button className="mt-3" size="sm" disabled={busy} onClick={() => void recover()}>
+              {busy ? t.editor.recovering : t.editor.recover}
+            </Button>
+          </section>
+        )}
+        <BackLink frame={frame} />
+      </div>
+    </>
+  )
+}

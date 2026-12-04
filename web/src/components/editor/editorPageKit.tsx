@@ -21,13 +21,18 @@ export function installPageShims() {
   document.elementFromPoint ??= () => null
 }
 
-export async function openEditorPage(body: string, role: 'editor' | 'viewer' = 'editor') {
+export async function openEditorPage(
+  body: string,
+  role: 'editor' | 'viewer' = 'editor',
+  meta: Record<string, unknown> = {},
+) {
   mounted = await mount(null, {
     signIn: true,
     fixtures: { mode: 'accounts' },
     entries: (fx) => {
       const space = sharedSpace(fx.data, role).info.id
-      const page = fx.on(space)('POST', '/pages', { folder: 'Notes', meta: { title: '当前页' }, body }).body as {
+      const page = fx.on(space)('POST', '/pages', { folder: 'Notes', meta: { title: '当前页', ...meta }, body })
+        .body as {
         id: string
       }
       return [`/s/${space}/p/${page.id}`]

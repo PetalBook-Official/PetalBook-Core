@@ -20,6 +20,34 @@ import { add, find, hash, newId, paged, Refusal, remove, reply, rfc3339, type Ct
 import { actingTenant, HOME_ID, inOrganisations, membershipsOf, tenantOfSpace } from '../places.ts'
 import { matches, sortValue } from './query.ts'
 
+// The files uploaded to a space, by path, so the same bytes again are answered as stored already.
+const uploaded = new WeakMap<SpaceData, Set<string>>()
+
+// The name the server stores an upload under (AssetName in engine/space/assets.go): the last path segment of the given
+// name with what file systems refuse replaced, cut to 80 characters, then 8 hexadecimal digits of the content (the
+// server's are of its SHA-256; these only have their shape), then the extension in lower case when it is 1 to 10
+// letters and digits.
+function assetName(given: string, bytes: Uint8Array): string {
+  const base = given.slice(Math.max(given.lastIndexOf('/'), given.lastIndexOf('\\')) + 1)
+  let stem = base
+  let ext = ''
+  const dot = base.lastIndexOf('.')
+  if (dot >= 0 && /^[a-z0-9]{1,10}$/.test(base.slice(dot + 1).toLowerCase())) {
+    stem = base.slice(0, dot)
+    ext = '.' + base.slice(dot + 1).toLowerCase()
+  }
+  stem = [...stem]
+    .map((ch) => (ch.charCodeAt(0) < 0x20 || ch === '\u007f' || '<>:"\\|?*/'.includes(ch) ? '-' : ch))
+    .join('')
+    .replace(/^[. ]+/, '')
+  stem =
+    [...stem]
+      .slice(0, 80)
+      .join('')
+      .replace(/[. ]+$/, '') || 'file'
+  return `${stem}-${hash(new TextDecoder('latin1').decode(bytes)).slice(0, 8)}${ext}`
+}
+
 export const spaceOf = (c: Ctx): SpaceData =>
   c.params.space === 'default'
     ? c.data.spaces[0]
@@ -171,6 +199,30 @@ export const draftView = (s: SpaceData, p: StoredPage) => {
     : null
 }
 
+// The cover a listing shows, by the server's rule (docs/api.md, "Page summary"): the header's address resolved like
+// an image of the body, kept only when it is an image file of the space, written from the root.
+const SCHEME = /^[a-z][a-z0-9+.-]*:/i
+const IMAGE = /\.(png|jpe?g|gif|webp|avif|svg|bmp|ico)$/i
+function coverOf(p: StoredPage): string | undefined {
+  const address = typeof p.meta.cover === 'string' ? p.meta.cover.trim() : ''
+  if (address === '' || SCHEME.test(address) || address.startsWith('//') || address.startsWith('#')) return undefined
+  const segs = address.startsWith('/') ? [] : p.folder.split('/').filter(Boolean)
+  for (const raw of address.split(/[?#]/)[0].split('/')) {
+    let dec = raw
+    try {
+      dec = decodeURIComponent(raw)
+    } catch {
+      // Not valid percent-encoding: taken as written.
+    }
+    for (const seg of dec.split(/[/\\]/)) {
+      if (seg === '' || seg === '.') continue
+      if (seg === '..') segs.pop()
+      else segs.push(seg)
+    }
+  }
+  return segs.length && IMAGE.test(segs[segs.length - 1]) ? '/' + segs.join('/') : undefined
+}
+
 export function summary(s: SpaceData, p: StoredPage, withProps = false): PageSummary {
   const partial = partialPropsOf(p.meta)
   const tags = listOf(p.meta.tags)
@@ -183,6 +235,7 @@ export function summary(s: SpaceData, p: StoredPage, withProps = false): PageSum
     source: listOf(p.meta.source),
     ...(str(p.meta, 'icon') ? { icon: str(p.meta, 'icon') } : {}),
     ...(str(p.meta, 'color') ? { color: str(p.meta, 'color') } : {}),
+    ...(coverOf(p) ? { cover: coverOf(p) } : {}),
     label: labelOf(p),
     untitled: !str(p.meta, 'title'),
     tags,
@@ -623,8 +676,15 @@ export const fileRoutes: Route[] = [
     'POST',
     '/api/spaces/:space/pages/:id/assets',
     (c) => {
-      const name = c.query.get('name') ?? 'file'
-      return reply(201, { path: `assets/${name}`, name, size: c.raw?.length ?? 0 })
+      const s = spaceOf(c)
+      const p = pageOf(s, c.params.id)
+      const bytes = c.raw ?? new Uint8Array()
+      const name = assetName(c.query.get('name') ?? '', bytes)
+      const path = `/assets/${p.id}/${name}`
+      // The same bytes under the same name again: stored already.
+      const stored = (uploaded.get(s) ?? uploaded.set(s, new Set()).get(s)!).has(path)
+      uploaded.get(s)!.add(path)
+      return reply(stored ? 200 : 201, { path, name, size: bytes.length })
     },
   ],
 

@@ -196,7 +196,7 @@ func newMeta(in page.Meta) page.Meta {
 		}
 		switch v := f.Value.(type) {
 		case string:
-			if f.Key == "title" || f.Key == "subtitle" || f.Key == "source" || f.Key == "type" || f.Key == "icon" || f.Key == "color" {
+			if f.Key == "title" || f.Key == "subtitle" || f.Key == "source" || f.Key == "type" || f.Key == "icon" || f.Key == "color" || f.Key == "cover" {
 				f.Value = strings.TrimSpace(v)
 			}
 		case []any:
@@ -226,7 +226,7 @@ func newMeta(in page.Meta) page.Meta {
 // empty list.
 func cleared(f page.Field) bool {
 	switch f.Key {
-	case "title", "subtitle", "source", "type", "icon", "color":
+	case "title", "subtitle", "source", "type", "icon", "color", "cover":
 		if l, ok := f.Value.([]any); ok && f.Key == "source" {
 			return len(l) == 0
 		}
@@ -291,6 +291,28 @@ func checkStyle(old, in page.Meta) error {
 	return nil
 }
 
+// checkCover refuses a cover that is not the address of an image: text that,
+// trimmed, is one line of at most page.MaxCoverBytes. Whether the file exists is
+// not looked at (the missing-attachment check lists a cover under assets/ that
+// is not there). Like checkStyle, it leaves a value the page already has as it
+// is, whatever it is, so a save is not refused for what the person did not
+// touch.
+func checkCover(old, in page.Meta) error {
+	i := in.Index("cover")
+	if i < 0 || cleared(in[i]) {
+		return nil
+	}
+	f := in[i]
+	if ov, ok := old.Get("cover"); ok && page.ValuesEqual(ov, f.Value) {
+		return nil
+	}
+	v, ok := f.Value.(string)
+	if v = strings.TrimSpace(v); !ok || len(v) > page.MaxCoverBytes || strings.ContainsAny(v, "\r\n\u0085\u2028\u2029") {
+		return invalidf("meta.cover must be the address of an image.")
+	}
+	return nil
+}
+
 func checkBody(body string) error {
 	if !utf8.ValidString(body) {
 		return invalidf("Body is not valid UTF-8.")
@@ -315,6 +337,9 @@ func (s *Space) Create(by Author, in CreateInput) (*Page, error) {
 	}
 	meta = newMeta(meta)
 	if err := checkStyle(nil, meta); err != nil {
+		return nil, err
+	}
+	if err := checkCover(nil, meta); err != nil {
 		return nil, err
 	}
 	return mutate(s, by, func(tx *txn) (*Page, error) { return s.createLocked(tx, in, meta) })
@@ -414,6 +439,9 @@ func saveMeta(id string, old, req page.Meta) (page.Meta, error) {
 	if err := checkStyle(old, req); err != nil {
 		return nil, err
 	}
+	if err := checkCover(old, req); err != nil {
+		return nil, err
+	}
 	in := req.Clone()
 	if i := in.Index("id"); i >= 0 {
 		if v := in[i].Value; v != nil && v != id {
@@ -433,6 +461,10 @@ func saveMeta(id string, old, req page.Meta) (page.Meta, error) {
 		if ov, ok := old.Get(f.Key); ok && page.ValuesEqual(ov, f.Value) {
 			kept = append(kept, f)
 		} else if !cleared(f) {
+			if v, ok := f.Value.(string); ok && f.Key == "cover" {
+				// A new cover is written trimmed, as on create (newMeta).
+				f.Value = strings.TrimSpace(v)
+			}
 			kept = append(kept, f)
 		}
 	}

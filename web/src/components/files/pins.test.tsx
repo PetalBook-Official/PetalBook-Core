@@ -333,7 +333,7 @@ describe('pinning from the page', () => {
     await settle(() => byLabel(t.editor.more) !== null, 'the editor')
     await click(byLabel(t.editor.more))
     const pinItem = () =>
-      [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].find((i) => i.textContent === t.pins.pin)
+      [...document.querySelectorAll<HTMLElement>('[role="option"]')].find((i) => i.textContent === t.pins.pin)
     await settle(() => pinItem() !== undefined, 'the menu')
     await click(pinItem())
     const limit = apiErrorText('pin_limit', {}, '')!

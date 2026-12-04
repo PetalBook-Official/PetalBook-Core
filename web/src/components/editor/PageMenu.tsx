@@ -1,0 +1,275 @@
+import { useState } from 'react'
+import {
+  ExternalLink,
+  FolderInput,
+  History,
+  ImageMinus,
+  ImagePlus,
+  Link2,
+  MoreHorizontal,
+  Palette,
+  Pin,
+  PinOff,
+  Maximize2,
+  Save,
+  Star,
+  Trash2,
+} from 'lucide-react'
+import { toast } from 'sonner'
+import { useCanFavorite, usePage, usePinPage, useSpaceId, useUnpinPage, useUrls } from '@/api/hooks'
+import { ActionMenu, type ActionGroup, type ActionItem } from '@/components/ui/action-menu'
+import { useToggleFavorite } from '@/components/favorites/StarButton'
+import { useFileOps } from '@/components/files/FileOps'
+import { useBarFold } from '@/components/layout/TopBar'
+import { FOLD } from '@/components/layout/topBarFold'
+import { topBarButton } from '@/components/layout/topBarStyles'
+import { failureText } from '@/lib/failure'
+import { absoluteTime, relativeTime } from '@/lib/time'
+import { countCharacters, countWords } from '@/lib/wordCount'
+import { t, type Messages } from '@/i18n'
+import { en } from '@/i18n/en'
+import { zhCN } from '@/i18n/zh-CN'
+import type { PeekFrame } from './editorFrame'
+
+// What the menu tells of the page, read when the menu opens (and not again while it is open): the size of the text,
+// and how long ago the file was written.
+interface Facts {
+  words: number
+  characters: number
+  now: number
+}
+
+// The label of an action in both languages, so that either is found whichever one the interface is in.
+// The words the search finds an action by besides its label, from both dictionaries.
+const bothWords = (key: keyof typeof en.pageMenu.keywords) =>
+  `${en.pageMenu.keywords[key]} ${zhCN.pageMenu.keywords[key]}`
+const bothLabels = (pick: (m: Messages) => string) => `${pick(en)} ${pick(zhCN)}`
+
+// The "…" menu of the top bar: what the bar has folded away (see topBarFold) is in it, besides what is always there,
+// and it can be searched. In a peek it also opens the page in full.
+export function PageMenu({
+  page,
+  folder,
+  title,
+  updated,
+  created,
+  readOnly,
+  canSave,
+  backlinksOpen,
+  peek,
+  readText,
+  cover,
+  onCover,
+  onRemoveCover,
+  onHistory,
+  onBacklinks,
+  onSave,
+  onMove,
+  onDelete,
+}: {
+  page: string
+  folder: string
+  // What the page is called, for the picker of its icon.
+  title: string
+  // When the file was last written, as the server says it.
+  updated: string
+  // The date the page's header gives, as it is written there.
+  created?: string
+  readOnly: boolean
+  canSave: boolean
+  backlinksOpen: boolean
+  peek: PeekFrame | null
+  // The text of the page body as it is now, typed and not yet saved too.
+  readText: () => string
+  // Whether the page has a cover; choosing one opens its dialog, removing it saves at once.
+  cover: boolean
+  onCover: () => void
+  onRemoveCover: () => void
+  onHistory: () => void
+  // Absent in a peek, which has no backlinks panel.
+  onBacklinks?: () => void
+  onSave: () => void
+  onMove: () => void
+  onDelete: () => void
+}) {
+  const fold = useBarFold()
+  const space = useSpaceId()
+  const urls = useUrls()
+  const ops = useFileOps()
+  const data = usePage(space, page).data
+  const pin = usePinPage()
+  const unpin = useUnpinPage()
+  const canFavorite = useCanFavorite()
+  const favorite = useToggleFavorite(canFavorite ? { kind: 'page', target: page } : null)
+  const [facts, setFacts] = useState<Facts | null>(null)
+  const pinned = !!data?.pinned
+
+  const actions: Record<string, ActionItem | false> = {
+    openFull: !!peek && {
+      id: 'openFull',
+      label: t.peek.expand,
+      keywords: `${bothLabels((m) => m.peek.expand)} ${bothWords('openFull')}`,
+      icon: <Maximize2 />,
+      onSelect: () => peek.onExpand(),
+    },
+    newTab: !!peek && {
+      id: 'newTab',
+      label: t.manage.openNewTab,
+      keywords: `${bothLabels((m) => m.manage.openNewTab)} ${bothWords('newTab')}`,
+      icon: <ExternalLink />,
+      onSelect: () => void window.open(urls.page(page), '_blank', 'noopener'),
+    },
+    history: {
+      id: 'history',
+      label: t.history.open,
+      keywords: `${bothLabels((m) => m.history.open)} ${bothWords('history')}`,
+      icon: <History />,
+      onSelect: onHistory,
+    },
+    backlinks: fold >= FOLD.extras &&
+      !!onBacklinks && {
+        id: 'backlinks',
+        label: backlinksOpen ? t.pageLinks.backlinksClose : t.pageLinks.backlinksOpen,
+        keywords: `${bothLabels((m) => m.pageLinks.backlinksOpen)} ${bothLabels((m) => m.pageLinks.backlinksClose)} ${bothWords('backlinks')}`,
+        icon: <Link2 />,
+        onSelect: onBacklinks,
+      },
+    favourite: fold >= FOLD.extras &&
+      canFavorite && {
+        id: 'favourite',
+        label: favorite.on ? t.fav.removePage : t.fav.addPage,
+        keywords: `${bothLabels((m) => m.fav.addPage)} ${bothLabels((m) => m.fav.removePage)} ${bothWords('favourite')}`,
+        icon: <Star className={favorite.on ? 'fill-amber-400 text-amber-500' : ''} />,
+        disabled: favorite.busy,
+        onSelect: favorite.toggle,
+      },
+    save: fold >= FOLD.secondary &&
+      !readOnly && {
+        id: 'save',
+        label: t.editor.saveVersion,
+        keywords: `${bothLabels((m) => m.editor.saveVersion)} ${bothWords('saveVersion')}`,
+        icon: <Save />,
+        disabled: !canSave,
+        onSelect: onSave,
+      },
+    pin: !readOnly &&
+      !!data && {
+        id: 'pin',
+        label: pinned ? t.pins.unpin : t.pins.pin,
+        keywords: `${bothLabels((m) => m.pins.pin)} ${bothLabels((m) => m.pins.unpin)} ${bothWords('pin')}`,
+        icon: pinned ? <PinOff /> : <Pin />,
+        disabled: pin.isPending || unpin.isPending,
+        // The menu closes, and this action with it, before the answer: the promise still settles, where a callback
+        // of mutate would be dropped.
+        onSelect: () =>
+          void (pinned ? unpin : pin)
+            .mutateAsync({ folder: data.folder, id: page })
+            .catch((e: unknown) =>
+              toast.error(t.fmt.labelled(pinned ? t.pins.unpinFailed : t.pins.pinFailed, failureText(e))),
+            ),
+      },
+    icon: !readOnly &&
+      !!ops && {
+        id: 'icon',
+        label: t.icons.menu,
+        keywords: `${bothLabels((m) => m.icons.menu)} ${bothWords('icon')}`,
+        icon: <Palette />,
+        onSelect: () => ops.setStyle({ kind: 'page', id: page, folder, label: title }),
+      },
+    cover: !readOnly && {
+      id: 'cover',
+      label: cover ? t.cover.change : t.cover.add,
+      keywords: `${bothLabels((m) => m.cover.add)} ${bothLabels((m) => m.cover.change)} ${bothWords('cover')}`,
+      icon: <ImagePlus />,
+      onSelect: onCover,
+    },
+    removeCover: !readOnly &&
+      cover && {
+        id: 'removeCover',
+        label: t.cover.removeCover,
+        keywords: `${bothLabels((m) => m.cover.removeCover)} ${bothWords('cover')}`,
+        icon: <ImageMinus />,
+        onSelect: onRemoveCover,
+      },
+    move: !readOnly && {
+      id: 'move',
+      label: t.editor.move,
+      keywords: `${bothLabels((m) => m.editor.move)} ${bothWords('move')}`,
+      icon: <FolderInput />,
+      onSelect: onMove,
+    },
+    delete: !readOnly && {
+      id: 'delete',
+      label: t.editor.delete,
+      keywords: `${bothLabels((m) => m.editor.delete)} ${bothWords('delete')}`,
+      icon: <Trash2 />,
+      destructive: true,
+      onSelect: onDelete,
+    },
+  }
+  const only = (...ids: string[]) => ids.map((id) => actions[id]).filter((a): a is ActionItem => !!a)
+  const groups: ActionGroup[] = [
+    { id: 'open', actions: only('openFull', 'newTab') },
+    {
+      id: 'page',
+      actions: only('history', 'backlinks', 'favourite', 'save', 'pin', 'icon', 'cover', 'removeCover', 'move'),
+    },
+    { id: 'delete', actions: only('delete') },
+  ].filter((g) => g.actions.length > 0)
+
+  const read = () => {
+    const text = readText()
+    setFacts({ words: countWords(text), characters: countCharacters(text), now: Date.now() })
+  }
+  const edited = facts ? relativeTime(updated, facts.now) : ''
+
+  return (
+    <ActionMenu
+      label={t.pageMenu.label}
+      searchLabel={t.pageMenu.search}
+      placeholder={t.pageMenu.placeholder}
+      emptyLabel={t.pageMenu.empty}
+      resultsLabel={t.pageMenu.results}
+      groups={groups}
+      onOpen={read}
+      trigger={{ label: t.editor.more, className: topBarButton, children: <MoreHorizontal /> }}
+      footer={(close) =>
+        facts && (
+          <dl className="flex flex-col">
+            <div className="flex min-h-6 items-center">
+              <dt className="sr-only">{t.pageMenu.size}</dt>
+              <dd>
+                {t.pageMenu.words(facts.words)} · {t.pageMenu.characters(facts.characters)}
+              </dd>
+            </div>
+            {edited && (
+              <div className="flex min-h-6 items-center">
+                <dt className="sr-only">{t.pageMenu.lastEdit}</dt>
+                <dd>
+                  {/* The history says who, and what changed: the menu does not ask for that. */}
+                  <button
+                    type="button"
+                    title={absoluteTime(updated)}
+                    onClick={() => {
+                      close()
+                      onHistory()
+                    }}
+                    className="-mx-1 inline-flex min-h-6 items-center rounded px-1 underline-offset-4 outline-none hover:text-foreground hover:underline focus-visible:ring-3 focus-visible:ring-ring/50 max-md:min-h-11 pointer-coarse:min-h-11"
+                  >
+                    {t.pageMenu.edited(edited)}
+                  </button>
+                </dd>
+              </div>
+            )}
+            {created && (
+              <div className="flex min-h-6 items-center">
+                <dt className="sr-only">{t.pageMenu.createdLabel}</dt>
+                <dd>{t.pageMenu.created(created)}</dd>
+              </div>
+            )}
+          </dl>
+        )
+      }
+    />
+  )
+}

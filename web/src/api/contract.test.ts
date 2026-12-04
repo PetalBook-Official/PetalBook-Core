@@ -5964,6 +5964,44 @@ function suite(target: Target) {
       expect((await walk({ folder })).find((i) => i.id === p.id)).toMatchObject({ icon: 'flower', color: 'pink' })
     })
 
+    it('a page names a cover in its header: listings carry an image of the space from the root, never an external one', async () => {
+      const c = await mk(folder, { title: 'sCover', cover: ' /assets/NOSUCHPAGE/cover.jpg ' })
+      expect(c.meta.cover).toBe('/assets/NOSUCHPAGE/cover.jpg')
+      const ext = await mk(folder, { title: 'sCoverWeb', cover: 'https://example.test/c.png' })
+      expect(ext.meta.cover).toBe('https://example.test/c.png')
+      const rel = await mk(folder, { title: 'sCoverRel', cover: '../../../c.png' })
+      const listed = await walk({ folder, props: true })
+      const at = (id: string) => listed.find((i) => i.id === id)!
+      expect(at(c.id).cover).toBe('/assets/NOSUCHPAGE/cover.jpg')
+      expect('cover' in at(ext.id)).toBe(false)
+      expect(at(rel.id).cover).toBe('/c.png')
+      // A field of every page: not a property, and not one a type or a property change may name.
+      expect(at(c.id).props ?? {}).not.toHaveProperty('cover')
+      expect((await failure(mk(folder, { title: 'sX', cover: 3 }))).code).toBe('invalid')
+      expect((await failure(mk(folder, { title: 'sX', cover: 'a.png\nb.png' }))).code).toBe('invalid')
+      expect(
+        (await failure(S.savePage(c.id, { baseRev: c.rev, meta: { ...c.meta, cover: ['a.png'] }, body: '' }))).code,
+      ).toBe('invalid')
+      // The file is not there: Check lists it, like an image of the body.
+      const missingOf = async (id: string) => {
+        const items: Problem[] = []
+        let cursor = ''
+        for (let guard = 0; guard < 100; guard++) {
+          const r = await S.checks({ kind: 'missing_asset', cursor: cursor || undefined })
+          items.push(...r.items)
+          cursor = r.next
+          if (!cursor) break
+        }
+        return items.filter((x) => x.id === id).map((x) => x.detail)
+      }
+      expect(await missingOf(c.id)).toEqual([{ target: '/assets/NOSUCHPAGE/cover.jpg' }])
+      // Taken away, it is gone from the listing and from Check.
+      const bare = await S.savePage(c.id, { baseRev: c.rev, meta: { ...c.meta, cover: '' }, body: '' })
+      expect(bare.meta).not.toHaveProperty('cover')
+      expect('cover' in (await walk({ folder })).find((i) => i.id === c.id)!).toBe(false)
+      expect(await missingOf(c.id)).toEqual([])
+    })
+
     it("the presets of the sources are the space's, and null goes back to the defaults", async () => {
       expect((await S.appearance()).sourcePresets).toBeNull()
       expect(await S.setSourcePresets([' 书 ', '电影', '书', ''])).toEqual({ presets: ['书', '电影'] })

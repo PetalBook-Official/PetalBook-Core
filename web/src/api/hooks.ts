@@ -672,13 +672,28 @@ export function useTablePages(params: Omit<ListParams, 'cursor' | 'limit' | 'pro
 // draft, if there is one): no cache is kept once nobody is looking at the
 // page, and a request still on its way is waited for so what is read here is
 // what it produced.
+//
+// Each read is numbered when it starts, so an editor can tell a read made since
+// it opened from a copy left in the cache by another one (see pageReadAfter).
+let pageReads = 0
+const readNumbers = new WeakMap<Page, number>()
+// The number the next read will be above: taken when an editor opens a page.
+export const pageReadMark = (): number => pageReads
+// Whether `page` came from a read that started after `mark` (and so after the page's saves then pending settled).
+export const pageReadAfter = (page: Page, mark: number): boolean => (readNumbers.get(page) ?? 0) > mark
+
 export function usePage(space: string, id: string) {
   return useQuery({
     queryKey: keys.page(space, id),
     queryFn: async ({ signal }) => {
+      const n = ++pageReads
       await waitForSaves(space, id)
-      return await spaceApi(space).getPage(id, signal)
+      const page = await spaceApi(space).getPage(id, signal)
+      readNumbers.set(page, n)
+      return page
     },
+    // Every read is its own object, even when nothing changed: its number tells when it was made.
+    structuralSharing: false,
     gcTime: 0,
     staleTime: Infinity,
     refetchOnWindowFocus: false,

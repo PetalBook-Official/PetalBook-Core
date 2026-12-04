@@ -104,6 +104,9 @@ export interface PageSummary {
   // The page's own icon (a Lucide name or an emoji) and colour, from its header.
   icon?: string
   color?: string
+  // The page's cover image as a path from the root of the space ("/assets/…"), to fetch with `fileUrl`. Absent when
+  // it has none, or when its header names an external address: a listing never loads another host.
+  cover?: string
   // Only with `props: true` in the listing (the table view): the header's keys
   // that are not built in, as plain values, and the rev a change of them needs.
   props?: Record<string, unknown>

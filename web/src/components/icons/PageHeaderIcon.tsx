@@ -47,7 +47,7 @@ export function PageHeaderIcon({
     <button
       type="button"
       onClick={open}
-      className="mb-1 inline-flex h-8 items-center gap-1.5 rounded-md px-2 text-sm text-muted-foreground opacity-0 transition-opacity outline-none hover:bg-muted hover:text-foreground focus-visible:opacity-100 pointer-coarse:opacity-70 [.group\/title:hover_&]:opacity-100"
+      className="mb-1 inline-flex h-8 items-center gap-1.5 rounded-md px-2 text-sm text-muted-foreground opacity-0 transition-opacity outline-none hover:bg-muted hover:text-foreground focus-visible:opacity-100 pointer-coarse:h-11 pointer-coarse:opacity-70 [.group\/title:hover_&]:opacity-100"
     >
       <SmilePlus className="size-4" aria-hidden />
       {t.icons.menu}

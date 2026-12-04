@@ -47,6 +47,7 @@ import { t } from '@/i18n'
 import { useDropTargetAs } from './useDropTarget'
 import { ENTRY_ATTR, MoreButton, useHasEntryMenu } from './FileContextMenu'
 import { useFileOps, type FileOps } from './FileOps'
+import { useEntryPeek } from '@/components/peek/PeekProvider'
 import { entryClick, folderItem, pageItem, useDragSourceAs, type EntryState } from './Entries'
 
 // The classes of the parts whose sizes the fitting depends on: the probe row is drawn with the same ones.
@@ -256,6 +257,7 @@ function NarrowRowView({
     (items, target) => void ops?.moveTo(items, target),
   )
   const to = row.kind === 'page' ? urls.page(row.page.id) : urls.folder(row.folder.path)
+  const peek = useEntryPeek(row.kind === 'page' ? row.page.id : undefined)
   const selecting = write && anySelected
   const over = row.kind === 'folder' && drop.over
   const onClick = (e: MouseEvent<HTMLAnchorElement>) => {
@@ -267,7 +269,7 @@ function NarrowRowView({
       live.current(row).pick({ shift: false })
       return
     }
-    entryClick(write, e, (mods) => live.current(row).pick(mods))
+    entryClick(write, e, (mods) => live.current(row).pick(mods), peek)
     // What a router link does with a plain click: the browser keeps a ctrl/⌘/shift-click or a middle click.
     if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.altKey || e.ctrlKey || e.shiftKey) return
     e.preventDefault()

@@ -135,6 +135,8 @@ function titleIfClipped(e: ReactPointerEvent<HTMLElement>) {
 }
 
 const NarrowContext = createContext(false)
+/** Whether the row actions are drawn in the narrow box (two icons fit there, no more). */
+export const useRowActionsNarrow = () => useContext(NarrowContext)
 
 // A row's action as a button with an icon and a label: the label goes while the table's box is narrow (it stays as
 // the button's accessible name and tooltip, and the button keeps a 40px target). `render` makes it a link.

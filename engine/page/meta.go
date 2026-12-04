@@ -273,12 +273,16 @@ func ValuesEqual(a, b any) bool { return valuesEqual(a, b) }
 
 // builtinKeys are the header fields the application itself gives a meaning
 // to; every other key of a header is a property a page type may describe.
-var builtinKeys = map[string]bool{"id": true, "title": true, "subtitle": true, "source": true, "tags": true, "created": true, "type": true, "icon": true, "color": true}
+var builtinKeys = map[string]bool{"id": true, "title": true, "subtitle": true, "source": true, "tags": true, "created": true, "type": true, "icon": true, "color": true, "cover": true}
 
 // IsBuiltinKey reports whether key is one of the header fields with a meaning
-// of its own (id, title, subtitle, source, tags, created, type, icon, color).
+// of its own (id, title, subtitle, source, tags, created, type, icon, color,
+// cover).
 func IsBuiltinKey(key string) bool { return builtinKeys[key] }
 
 // IsReservedKey reports whether key is kept for later use by the application
-// (publishing): a property may not be given this name.
-func IsReservedKey(key string) bool { return key == "publish" || key == "slug" }
+// (publishing, and the focus of a cover image): a property may not be given
+// this name.
+func IsReservedKey(key string) bool {
+	return key == "publish" || key == "slug" || key == "cover_position"
+}

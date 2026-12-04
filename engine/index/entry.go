@@ -3,6 +3,7 @@ package index
 import (
 	"encoding/json"
 	"path"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -28,6 +29,9 @@ type Entry struct {
 	Rev              string
 	Excerpt          string
 	Icon, Color      string // the page's own, from its header, or ""
+	// Cover is the path from the root of the space of the page's cover image
+	// (see coverOf), or "".
+	Cover string
 	// PropsJSON is the JSON object of the header's properties (see propsOf),
 	// "" for none.
 	PropsJSON string
@@ -91,6 +95,14 @@ func BuildEntry(rel string, data []byte, mtimeNs int64) (*Entry, *page.Problem) 
 		e.PartialJSON = string(b)
 	}
 	e.refs = assetRefs(doc.Body, e.Folder)
+	var coverRef assetRef
+	e.Cover, coverRef = coverOf(m.Cover(), e.Folder)
+	if coverRef.rel != "" && !slices.ContainsFunc(e.refs, func(r assetRef) bool { return r.rel == coverRef.rel }) {
+		// A cover under assets/ is checked like an image of the body, so a
+		// missing one is listed in Check (missing_asset). It comes on top of
+		// the body's maxRowsPerKind: it is one more at most.
+		e.refs = append(e.refs, coverRef)
+	}
 	for _, l := range links.Extract(rel, data) {
 		if (l.ID != "" && l.ID == e.ID) || (l.ID == "" && l.Path == rel) {
 			continue
@@ -116,6 +128,33 @@ func BuildEntry(rel string, data []byte, mtimeNs int64) (*Entry, *page.Problem) 
 		e.Created = "" // not a date: do not show it as one
 	}
 	return e, nil
+}
+
+// imageExt are the extensions of the images a client shows (the list of the
+// web app's page files).
+var imageExt = map[string]bool{".png": true, ".jpg": true, ".jpeg": true, ".gif": true, ".webp": true, ".avif": true, ".svg": true, ".bmp": true, ".ico": true}
+
+// coverOf is the cover a listing shows for the address a header names in a
+// page of folder: the path of an image of the space, resolved like an image
+// of the body, or "". An external address is never one: a listing would
+// otherwise make every reader who browses it fetch from the hosts behind the
+// cards on screen. When the path is under assets/, the address is also
+// returned as a reference for the missing-attachment check.
+func coverOf(address, folder string) (string, assetRef) {
+	// Longer than a write takes (written by hand): not kept, as it would be in
+	// every listing row that carries the page.
+	if len(address) > page.MaxCoverBytes {
+		return "", assetRef{}
+	}
+	rel, ok := resolveSpacePath(address, folder)
+	if !ok || !imageExt[strings.ToLower(path.Ext(rel))] {
+		return "", assetRef{}
+	}
+	var ref assetRef
+	if strings.HasPrefix(rel, "assets/") {
+		ref = assetRef{written: address, rel: rel}
+	}
+	return rel, ref
 }
 
 func folderOf(rel string) string {
