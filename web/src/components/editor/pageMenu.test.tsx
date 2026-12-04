@@ -183,6 +183,20 @@ describe('the page menu on a computer', () => {
     await settle(() => q('[role="alertdialog"]') !== null, 'the question about deleting')
   })
 
+  it('chooses with plain Enter only: Shift with Enter is the field’s, and chooses nothing', async () => {
+    await openEditorPage('正文')
+    await open()
+    await typeInto('delete')
+    const e = new KeyboardEvent('keydown', { key: 'Enter', shiftKey: true, bubbles: true, cancelable: true })
+    await act(async () => void field().dispatchEvent(e))
+    expect(e.defaultPrevented).toBe(false)
+    expect(dialog()).not.toBeNull()
+    expect(q('[role="alertdialog"]')).toBeNull()
+    await key('Enter')
+    await closed()
+    await settle(() => q('[role="alertdialog"]') !== null, 'the question about deleting')
+  })
+
   it('moves with the arrows, which wrap, and with Home and End', async () => {
     await openEditorPage('正文')
     await open()
