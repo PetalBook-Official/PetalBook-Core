@@ -193,10 +193,14 @@ export const settle = async (check: () => boolean, what: string, tries = 0) => {
   }
 }
 
+// Clicks with a mouse, with the events a browser sends. Its pointerdown says it
+// came from a mouse: a menu opens on the press and leaves the click alone only
+// when it knows that, and otherwise opened once on the click and again on the
+// press's animation frame, after an Escape in between had closed it.
 export const click = (el: Element | null | undefined) => {
   if (!el) throw new Error('nothing to click')
   return act(async () => {
-    el.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true }))
+    el.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, pointerType: 'mouse', isPrimary: true }))
     el.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }))
     el.dispatchEvent(new MouseEvent('mouseup', { bubbles: true }))
     ;(el as HTMLElement).click()

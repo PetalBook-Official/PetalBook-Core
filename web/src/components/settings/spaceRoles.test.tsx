@@ -34,10 +34,15 @@ const dialog = () => document.querySelector<HTMLElement>('[data-slot="settings-d
 const ids = { space: '', moderator: '', manager: '', tang: '', team: '' }
 
 // The signed-in person owns 'Team' of an organisation that has two space roles: 'Moderator' (read, edit, members) and
-// 'Site keeper' (all four). `perms` is what they hold in the space.
-async function openAsOwner(perms?: ('read' | 'write' | 'members' | 'manage')[], scene?: (fx: FixtureServer) => void) {
+// 'Site keeper' (all four). `perms` is what they hold in the space; `delay` holds requests back.
+async function openAsOwner(
+  perms?: ('read' | 'write' | 'members' | 'manage')[],
+  scene?: (fx: FixtureServer) => void,
+  delay?: (method: string, url: string) => number,
+) {
   m = await mount(routes, {
     signIn: true,
+    delay,
     fixtures: { mode: 'accounts' },
     entries: (fx) => {
       const space = (fx.call('POST', '/api/spaces', { name: 'Team' }).body as { id: string }).id
@@ -83,7 +88,9 @@ const sent = () =>
 describe("a space's role picker", () => {
   it("lists the built-in roles, then the organisation's, and names a member's custom role", async () => {
     await openAsOwner()
-    await settle(() => options(tangRole()).includes('Moderator'), 'the roles read')
+    // The member's own role is listed by its name before the roles are read (see below), so only the other custom
+    // role says they are.
+    await settle(() => options(tangRole()).includes('Site keeper'), 'the roles read')
     expect(options(tangRole())).toEqual([t.roles.owner, t.roles.editor, t.roles.viewer, 'Moderator', 'Site keeper'])
     const groups = [...tangRole().querySelectorAll('optgroup')].map((g) => g.label)
     expect(groups).toEqual([tr.space.builtInGroup, tr.space.customGroup])
@@ -91,6 +98,15 @@ describe("a space's role picker", () => {
     expect(selected(tangRole())).toBe('Moderator')
     expect(selected(select(t.fmt.labelled('Engineering', tg.space.role)))).toBe('Site keeper')
     expect(m!.requests.some((r) => r.url === `/api/spaces/${ids.space}/roles`)).toBe(true)
+  })
+
+  it("shows a member's custom role by its name while the roles are still being read", async () => {
+    // The members and the roles are two reads. Until the roles arrive the picker has the built-in ones, and the role
+    // the member holds is shown as itself, by the name the members list gives it, above them.
+    await openAsOwner(undefined, undefined, (_, url) => (url === `/api/spaces/${ids.space}/roles` ? Infinity : 0))
+    expect(options(tangRole())).toEqual(['Moderator', t.roles.owner, t.roles.editor, t.roles.viewer])
+    expect(selected(tangRole())).toBe('Moderator')
+    expect(tangRole().querySelectorAll('optgroup')).toHaveLength(0)
   })
 
   it('lists a role the caller may not give disabled, with the reason', async () => {
