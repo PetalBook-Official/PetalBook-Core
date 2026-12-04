@@ -3,6 +3,7 @@ import { useSpaceId, usePage } from '@/api/hooks'
 import { EditorHost } from '@/components/editor/EditorHost'
 import type { PeekFrame } from '@/components/editor/editorFrame'
 import { MainWidthScope, useColumnWidth, useMainBelow, useMainWidth } from '@/hooks/use-main-width'
+import { useModalScope } from '@/hooks/use-modal-scope'
 import { t } from '@/i18n'
 import { usePeekContext } from './PeekProvider'
 import {
@@ -34,15 +35,10 @@ export function PeekBeside({
   const ctx = usePeekContext()
   const wide = !useMainBelow(DOCK_FROM)
   const open = !!ctx?.current
-  const overlay = open && !wide
   return (
     <div className="flex w-full min-w-0 flex-1">
-      <div
-        ref={setColumn}
-        data-slot="peek-listing"
-        inert={overlay}
-        className="@container/main flex min-w-0 flex-1 flex-col"
-      >
+      {/* Over the listing (a tablet) the panel makes everything else inert itself, the top bar and the sidebar too. */}
+      <div ref={setColumn} data-slot="peek-listing" className="@container/main flex min-w-0 flex-1 flex-col">
         <MainWidthScope store={column}>{children}</MainWidthScope>
       </div>
       {open && ctx?.current && <PeekPanel key="peek" id={ctx.current} docked={wide} />}
@@ -58,6 +54,9 @@ function PeekPanel({ id, docked }: { id: string; docked: boolean }) {
   const ctx = usePeekContext()!
   const space = useSpaceId()
   const frameRef = useRef<HTMLDivElement>(null)
+  const backdropRef = useRef<HTMLDivElement>(null)
+  // Over the listing it is a modal dialog: nothing else on the page can be reached until it closes.
+  useModalScope(frameRef, [backdropRef], !docked)
   const title = usePage(space, id).data?.meta.title
   const label = typeof title === 'string' && title.trim() ? title : t.peek.label
 
@@ -131,7 +130,8 @@ function PeekPanel({ id, docked }: { id: string; docked: boolean }) {
     go(dir)
   }
 
-  // The width where the panel stands beside the listing (the overlay is not resizable).
+  // The width where the panel stands beside the listing (the overlay is not resizable: it leaves 48 px of the main
+  // column uncovered, up to 560 px wide).
   const main = useMainWidth()
   const room = Number.isFinite(main) ? main : PEEK_MAX_WIDTH + LISTING_MIN_WIDTH
   const [chosen, setChosen] = useState(getPeekWidth)
@@ -147,10 +147,11 @@ function PeekPanel({ id, docked }: { id: string; docked: boolean }) {
     <>
       {!docked && (
         <div
+          ref={backdropRef}
           data-slot="peek-backdrop"
           aria-hidden="true"
           onClick={ctx.close}
-          className="fixed inset-0 top-(--topbar-h) z-30 bg-black/30"
+          className="fixed inset-0 z-40 bg-black/30"
         />
       )}
       <div
@@ -162,11 +163,11 @@ function PeekPanel({ id, docked }: { id: string; docked: boolean }) {
         data-slot="peek"
         data-peek={docked ? 'docked' : 'overlay'}
         onKeyDown={onKeyDown}
-        style={docked ? { width } : undefined}
+        style={{ width: docked ? width : overlayWidth(room) }}
         className={`flex flex-col border-l bg-background outline-none ${
           docked
             ? 'sticky top-(--topbar-h) h-[calc(100dvh-var(--topbar-h))] shrink-0 self-start'
-            : 'fixed top-(--topbar-h) right-0 bottom-0 z-40 w-[min(560px,calc(100vw-3rem))] shadow-lg'
+            : 'fixed inset-y-0 right-0 z-40 pt-(--app-top) shadow-lg'
         }`}
       >
         {docked && (
@@ -183,6 +184,9 @@ function PeekPanel({ id, docked }: { id: string; docked: boolean }) {
     </>
   )
 }
+
+// The overlay's width: 560 px, less where the main column leaves less than 48 px of the listing beside it.
+const overlayWidth = (main: number) => Math.round(Math.max(0, Math.min(560, main - 48)))
 
 // The left edge of the docked panel: dragged, or moved 32 px at a time with ← and →, it sets the panel's width.
 function ResizeEdge({

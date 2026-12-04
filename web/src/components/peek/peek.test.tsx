@@ -63,6 +63,7 @@ function Back() {
 }
 
 const ids = { a: '', b: '', c: '' }
+let mainWidth = new MainWidth()
 
 async function openListing(
   opts: {
@@ -74,8 +75,14 @@ async function openListing(
 ) {
   if (opts.peekClick) localStorage.setItem(PEEK_CLICK_KEY, JSON.stringify(opts.peekClick))
   if (opts.cards) localStorage.setItem('pb.view.default.folder.Peek', 'cards')
+  mainWidth = new MainWidth(opts.width ?? Infinity)
   const wrap = (el: ReactNode) => (
-    <MainWidthScope store={new MainWidth(opts.width ?? Infinity)}>
+    <MainWidthScope store={mainWidth}>
+      {/* What the app shell puts beside a listing: the sidebar's links and buttons. */}
+      <nav data-testid="sidebar">
+        <a href="#elsewhere">elsewhere</a>
+        <button type="button">sidebar button</button>
+      </nav>
       <SidebarProvider>
         <QuickCaptureProvider>
           <FileOpsProvider>{el}</FileOpsProvider>
@@ -170,6 +177,114 @@ describe('where the peek stands', () => {
     phone = true
     await openListing({ width: 375, at: () => '/s/default/f/Peek?peek=whatever' })
     expect(panel()).toBeNull()
+  })
+})
+
+// What can take the focus: a control, a link, a field, the text.
+const FOCUSABLE =
+  'a[href], button, input, select, textarea, [tabindex]:not([tabindex="-1"]), [contenteditable="true"], [role="separator"]'
+const focusables = (root: ParentNode = document) =>
+  [...root.querySelectorAll<HTMLElement>(FOCUSABLE)].filter(
+    (el) => !(el as HTMLButtonElement).disabled && !el.closest('[data-testid="back"], [data-testid="to-recent"]'),
+  )
+// What Tab reaches in the panel, in order (the focus guards of the app's dialogs are not there).
+const tabbables = () =>
+  focusables(panel()!).filter((el) => el.tabIndex >= 0 && !el.closest('[inert], [hidden], [aria-hidden="true"]'))
+
+describe('over the listing (a tablet)', () => {
+  it('is modal: nothing outside it can be reached, the top bar and the sidebar included, until it closes', async () => {
+    await openListing({ width: 768 })
+    await openBeside(ids.b)
+    const outside = focusables().filter((el) => !panel()!.contains(el))
+    // The listing's top bar, its rows, and the sidebar.
+    expect(outside.some((el) => el.closest('[data-testid="sidebar"]'))).toBe(true)
+    expect(outside.some((el) => el.closest('header, [data-slot="top-bar"]'))).toBe(true)
+    expect(outside.length).toBeGreaterThan(5)
+    expect(outside.filter((el) => !el.closest('[inert]')).map((el) => el.outerHTML.slice(0, 80))).toEqual([])
+    // The backdrop covers the whole window, the bar at the top too, under the panel.
+    const backdrop = document.querySelector<HTMLElement>('[data-slot="peek-backdrop"]')!
+    expect(backdrop.className).toContain('inset-0')
+    expect(backdrop.className).not.toContain('top-(--topbar-h)')
+    expect(backdrop.closest('[inert]')).toBeNull()
+    expect(panel()!.closest('[inert]')).toBeNull()
+    await press(panel()!, 'Escape')
+    await settle(() => panel() === null, 'the peek closed')
+    expect(document.querySelector('[inert]')).toBeNull()
+  })
+
+  it('Tab and Shift-Tab go round inside it', async () => {
+    await openListing({ width: 768 })
+    await openBeside(ids.b)
+    const inside = tabbables()
+    expect(inside.length).toBeGreaterThan(2)
+    const [first, last] = [inside[0], inside[inside.length - 1]]
+    // From the panel itself (where the focus is when it opens), Tab goes to its first control.
+    expect(document.activeElement).toBe(panel())
+    await press(panel()!, 'Tab')
+    expect(document.activeElement).toBe(first)
+    await act(async () => last.focus())
+    await press(last, 'Tab')
+    expect(document.activeElement).toBe(first)
+    await press(first, 'Tab', { shiftKey: true })
+    expect(document.activeElement).toBe(last)
+  })
+
+  it('Escape in the text leaves it, and then closes the panel and gives the focus back', async () => {
+    await openListing({ width: 768 })
+    const opener = besideOf(ids.a)
+    await act(async () => opener.focus())
+    await openBeside(ids.a)
+    const editor = (prose() as unknown as { editor: Editor }).editor
+    await act(async () => void editor.commands.focus('end'))
+    await press(prose()!, 'Escape')
+    expect(document.activeElement).toBe(panel())
+    await press(panel()!, 'Escape')
+    await settle(() => panel() === null, 'the peek closed')
+    expect(document.activeElement).toBe(opener)
+  })
+
+  it('is as wide as the main column leaves room for, not the window', async () => {
+    // So narrow the rows have no "Open beside": the address opens it.
+    await openListing({ width: 500, at: () => `/s/default/f/Peek?peek=${ids.a}` })
+    await settle(() => shownText().length > 0, 'the page in the peek')
+    expect(panel()!.style.width).toBe(`${500 - 48}px`)
+    await act(async () => mainWidth.set(900))
+    expect(panel()!.style.width).toBe('560px')
+  })
+})
+
+describe('beside the listing (a wide screen)', () => {
+  it('is not modal: the listing stays operable and Tab is left to the browser', async () => {
+    await openListing({ width: 1440 })
+    await openBeside(ids.a)
+    expect(document.querySelector('[inert]')).toBeNull()
+    const inside = tabbables()
+    const last = inside[inside.length - 1]
+    await act(async () => last.focus())
+    const tab = new KeyboardEvent('keydown', { key: 'Tab', bubbles: true, cancelable: true })
+    await act(async () => void last.dispatchEvent(tab))
+    expect(tab.defaultPrevented).toBe(false)
+    // A row of the listing still opens its page beside.
+    await click(besideOf(ids.b))
+    await settle(() => locationText().endsWith(`?peek=${ids.b}`), 'the other page beside')
+  })
+
+  it('keeps the page it shows, and what was typed, when the window crosses to the overlay and back', async () => {
+    await openListing({ width: 1440 })
+    await openBeside(ids.a)
+    const editor = (prose() as unknown as { editor: Editor }).editor
+    await act(async () => {
+      editor.commands.focus('end')
+      editor.commands.insertContent('，缩放之前写的')
+    })
+    const before = prose()
+    await act(async () => mainWidth.set(800))
+    expect(panel()!.getAttribute('data-peek')).toBe('overlay')
+    expect(prose()).toBe(before)
+    await act(async () => mainWidth.set(1440))
+    expect(panel()!.getAttribute('data-peek')).toBe('docked')
+    expect(prose()).toBe(before)
+    expect(shownText()).toContain('缩放之前写的')
   })
 })
 
