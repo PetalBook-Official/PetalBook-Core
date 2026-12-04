@@ -2,32 +2,13 @@ import { lazy, Suspense, useEffect, useMemo, useRef, useState, useSyncExternalSt
 import { useBlocker, useLocation, useNavigate } from 'react-router'
 import { useQueryClient } from '@tanstack/react-query'
 import { EditorContent, useEditor } from '@tiptap/react'
-import {
-  Code,
-  Columns2,
-  FolderInput,
-  History,
-  Link2,
-  Lock,
-  MoreHorizontal,
-  Pin,
-  PinOff,
-  Save,
-  Star,
-  Trash2,
-  Type,
-} from 'lucide-react'
+import { Code, Columns2, History, Link2, Lock, Save, Type } from 'lucide-react'
 import { toast } from 'sonner'
 import { isUnauthenticated, spaceApi, type SpaceApi } from '@/api/client'
 import {
   invalidateListings,
   keys,
-  useCanFavorite,
-  usePage,
   usePageLinks,
-  usePinPage,
-  useSpaceId,
-  useUnpinPage,
   useSpacePermissions,
   useTags,
   useUsedSources,
@@ -77,17 +58,15 @@ import { Button } from '@/components/ui/button'
 import {
   DropdownMenu,
   DropdownMenuContent,
-  DropdownMenuItem,
   DropdownMenuRadioGroup,
   DropdownMenuRadioItem,
-  DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
 import { PageFallback } from '@/components/common'
 import { setEditableQuietly } from '@/components/editor/editable'
 import { Breadcrumbs } from '@/components/files/Breadcrumbs'
-import { StarButton, useToggleFavorite } from '@/components/favorites/StarButton'
-import { TopBar, useBarFold } from '@/components/layout/TopBar'
+import { StarButton } from '@/components/favorites/StarButton'
+import { TopBar } from '@/components/layout/TopBar'
 import { FOLD, hideBefore, hideFrom } from '@/components/layout/topBarFold'
 import {
   topBarButton,
@@ -103,6 +82,7 @@ import { EditorTools } from '@/components/editor/EditorTools'
 import { useKeyboardBar } from '@/components/editor/KeyboardBar'
 import { forwardScroll, useKeyboardShell } from '@/components/editor/keyboardShell'
 import type { EditorFrame } from '@/components/editor/editorFrame'
+import { PageMenu } from '@/components/editor/PageMenu'
 import { PeekControls } from '@/components/peek/PeekControls'
 import { EditorToolbar } from '@/components/editor/EditorToolbar'
 import { TableControls } from '@/components/editor/table/TableControls'
@@ -219,112 +199,6 @@ function ModeSwitch({ mode, wide, onChange }: { mode: EditMode; wide: boolean; o
         </DropdownMenuContent>
       </DropdownMenu>
     </>
-  )
-}
-
-// The star as a line of the More menu, for a bar too narrow for the button.
-function FavoriteItem({ page }: { page: string }) {
-  const allowed = useCanFavorite()
-  const { on, toggle, busy } = useToggleFavorite(allowed ? { kind: 'page', target: page } : null)
-  if (!allowed) return null
-  return (
-    <DropdownMenuItem disabled={busy} onClick={toggle}>
-      <Star className={on ? 'fill-amber-400 text-amber-500' : ''} />
-      {on ? t.fav.removePage : t.fav.addPage}
-    </DropdownMenuItem>
-  )
-}
-
-// "Pin to top" or "Unpin", for the page's own folder: shared by everyone who uses the space.
-function PinItem({ page }: { page: string }) {
-  const space = useSpaceId()
-  const data = usePage(space, page).data
-  const pin = usePinPage()
-  const unpin = useUnpinPage()
-  if (!data) return null
-  const on = !!data.pinned
-  return (
-    <DropdownMenuItem
-      disabled={pin.isPending || unpin.isPending}
-      onClick={() =>
-        // The menu closes, and this item with it, before the answer: the promise still settles, where a callback of
-        // mutate would be dropped.
-        void (on ? unpin : pin)
-          .mutateAsync({ folder: data.folder, id: page })
-          .catch((e: unknown) =>
-            toast.error(t.fmt.labelled(on ? t.pins.unpinFailed : t.pins.pinFailed, failureText(e))),
-          )
-      }
-    >
-      {on ? <PinOff /> : <Pin />}
-      {on ? t.pins.unpin : t.pins.pin}
-    </DropdownMenuItem>
-  )
-}
-
-// The "…" menu of the top bar: what the bar has folded away (see topBarFold) is in it, besides what is always there.
-function EditorMore({
-  page,
-  readOnly,
-  canSave,
-  backlinksOpen,
-  onHistory,
-  onBacklinks,
-  onSave,
-  onMove,
-  onDelete,
-}: {
-  page: string
-  readOnly: boolean
-  canSave: boolean
-  backlinksOpen: boolean
-  onHistory: () => void
-  // Absent in a peek, which has no backlinks panel.
-  onBacklinks?: () => void
-  onSave: () => void
-  onMove: () => void
-  onDelete: () => void
-}) {
-  const fold = useBarFold()
-  return (
-    <DropdownMenu>
-      <DropdownMenuTrigger aria-label={t.editor.more} title={t.editor.more} className={topBarButton}>
-        <MoreHorizontal />
-      </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" className="min-w-40">
-        <DropdownMenuItem onClick={onHistory}>
-          <History />
-          {t.history.open}
-        </DropdownMenuItem>
-        {fold >= FOLD.extras && <FavoriteItem page={page} />}
-        {fold >= FOLD.extras && onBacklinks && (
-          <DropdownMenuItem onClick={onBacklinks}>
-            <Link2 />
-            {backlinksOpen ? t.pageLinks.backlinksClose : t.pageLinks.backlinksOpen}
-          </DropdownMenuItem>
-        )}
-        {fold >= FOLD.secondary && !readOnly && (
-          <DropdownMenuItem disabled={!canSave} onClick={onSave}>
-            <Save />
-            {t.editor.saveVersion}
-          </DropdownMenuItem>
-        )}
-        {!readOnly && <PinItem page={page} />}
-        {!readOnly && (
-          <>
-            <DropdownMenuItem onClick={onMove}>
-              <FolderInput />
-              {t.editor.move}
-            </DropdownMenuItem>
-            <DropdownMenuSeparator />
-            <DropdownMenuItem variant="destructive" onClick={onDelete}>
-              <Trash2 />
-              {t.editor.delete}
-            </DropdownMenuItem>
-          </>
-        )}
-      </DropdownMenuContent>
-    </DropdownMenu>
   )
 }
 
@@ -1065,6 +939,13 @@ export function EditorSession({
     return true
   }
 
+  // The body as plain text, for the page menu's count: what is typed in the source view is brought into the rich
+  // editor first, and the title and the header are not part of it.
+  const readBodyText = () => {
+    settleRich.call()
+    return editor ? editor.state.doc.textBetween(0, editor.state.doc.content.size, '\n', '\n') : ''
+  }
+
   // "Save version" has something to do when there is text or a draft that is
   // not the file yet, and the request is not already out.
   const canSave =
@@ -1148,11 +1029,17 @@ export function EditorSession({
                 </Button>
               )}
               {!historyOpen && (
-                <EditorMore
+                <PageMenu
                   page={page.id}
+                  folder={page.folder}
+                  title={fields.title || page.id}
+                  updated={page.updated}
+                  created={typeof page.meta.created === 'string' ? page.meta.created : undefined}
                   readOnly={readOnly}
                   canSave={canSave}
                   backlinksOpen={backlinksOpen}
+                  peek={peek}
+                  readText={readBodyText}
                   onHistory={openHistory}
                   onBacklinks={peek ? undefined : toggleBacklinks}
                   onSave={() => void controller.commit()}

@@ -232,7 +232,7 @@ describe('an editor session in a peek frame', () => {
   it('History opens the full page with its history', async () => {
     await openPeek()
     await menuClick(byLabel(t.editor.more)!)
-    const item = [...document.querySelectorAll<HTMLElement>('[role^="menuitem"]')].find(
+    const item = [...document.querySelectorAll<HTMLElement>('[role="option"]')].find(
       (el) => el.textContent?.trim() === t.history.open,
     )
     await menuClick(item!)
@@ -269,7 +269,7 @@ describe('an editor session in a peek frame', () => {
   it('deleting the page closes the peek', async () => {
     await openPeek()
     await menuClick(byLabel(t.editor.more)!)
-    const item = [...document.querySelectorAll<HTMLElement>('[role^="menuitem"]')].find(
+    const item = [...document.querySelectorAll<HTMLElement>('[role="option"]')].find(
       (el) => el.textContent?.trim() === t.editor.delete,
     )
     await menuClick(item!)

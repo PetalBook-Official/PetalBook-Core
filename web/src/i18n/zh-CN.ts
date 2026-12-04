@@ -1,5 +1,6 @@
 // The Chinese dictionary, and the shape every language must have: en.ts is
 // typed against it, so a missing or extra key does not compile.
+
 export const zhCN = {
   appName: 'PetalBook',
   // Punctuation that differs between the languages, so a sentence is put
@@ -376,6 +377,33 @@ export const zhCN = {
     clickHelp: '打开完整页面，或在列表旁的侧边预览里打开。手机上总是打开完整页面。',
     clickPage: '打开页面',
     clickPeek: '在侧边预览里打开',
+  },
+  pageMenu: {
+    label: '页面操作',
+    search: '搜索操作',
+    placeholder: '搜索操作…',
+    empty: '没有匹配的操作',
+    results: (n: number) => `${n} 个操作`,
+    size: '篇幅',
+    words: (n: number) => `${n.toLocaleString('zh-CN')} 字`,
+    characters: (n: number) => `${n.toLocaleString('zh-CN')} 字符`,
+    lastEdit: '最后编辑',
+    edited: (when: string) => `编辑于${when}`,
+    createdLabel: '创建时间',
+    created: (when: string) => `创建于${when}`,
+    // 标签之外还能搜到的词；英文的在另一本词典里，菜单两本都搜。
+    keywords: {
+      openFull: '展开 全屏 完整页面',
+      newTab: '新标签页 新窗口',
+      history: '版本 修订 历史 记录 恢复',
+      backlinks: '反向链接 引用 链接 被引用',
+      favourite: '收藏 星标 书签',
+      saveVersion: '保存 提交 快照 存一版',
+      pin: '置顶 固定 顶部',
+      icon: '图标 颜色 表情 符号',
+      move: '移动 文件夹 移到 转移',
+      delete: '删除 移除 垃圾 丢弃',
+    },
   },
   pageLinks: {
     pickerLabel: '链接到页面',
