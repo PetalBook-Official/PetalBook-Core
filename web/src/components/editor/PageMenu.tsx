@@ -3,6 +3,8 @@ import {
   ExternalLink,
   FolderInput,
   History,
+  ImageMinus,
+  ImagePlus,
   Link2,
   MoreHorizontal,
   Palette,
@@ -56,6 +58,9 @@ export function PageMenu({
   backlinksOpen,
   peek,
   readText,
+  cover,
+  onCover,
+  onRemoveCover,
   onHistory,
   onBacklinks,
   onSave,
@@ -76,6 +81,10 @@ export function PageMenu({
   peek: PeekFrame | null
   // The text of the page body as it is now, typed and not yet saved too.
   readText: () => string
+  // Whether the page has a cover; choosing one opens its dialog, removing it saves at once.
+  cover: boolean
+  onCover: () => void
+  onRemoveCover: () => void
   onHistory: () => void
   // Absent in a peek, which has no backlinks panel.
   onBacklinks?: () => void
@@ -167,6 +176,21 @@ export function PageMenu({
         icon: <Palette />,
         onSelect: () => ops.setStyle({ kind: 'page', id: page, folder, label: title }),
       },
+    cover: !readOnly && {
+      id: 'cover',
+      label: cover ? t.cover.change : t.cover.add,
+      keywords: `${bothLabels((m) => m.cover.add)} ${bothLabels((m) => m.cover.change)} ${bothWords('cover')}`,
+      icon: <ImagePlus />,
+      onSelect: onCover,
+    },
+    removeCover: !readOnly &&
+      cover && {
+        id: 'removeCover',
+        label: t.cover.removeCover,
+        keywords: `${bothLabels((m) => m.cover.removeCover)} ${bothWords('cover')}`,
+        icon: <ImageMinus />,
+        onSelect: onRemoveCover,
+      },
     move: !readOnly && {
       id: 'move',
       label: t.editor.move,
@@ -186,7 +210,10 @@ export function PageMenu({
   const only = (...ids: string[]) => ids.map((id) => actions[id]).filter((a): a is ActionItem => !!a)
   const groups: ActionGroup[] = [
     { id: 'open', actions: only('openFull', 'newTab') },
-    { id: 'page', actions: only('history', 'backlinks', 'favourite', 'save', 'pin', 'icon', 'move') },
+    {
+      id: 'page',
+      actions: only('history', 'backlinks', 'favourite', 'save', 'pin', 'icon', 'cover', 'removeCover', 'move'),
+    },
     { id: 'delete', actions: only('delete') },
   ].filter((g) => g.actions.length > 0)
 

@@ -7,7 +7,8 @@ import { Link } from 'react-router'
 import { Check, FileText, Folder as FolderIcon } from 'lucide-react'
 import { PageIcon } from '@/components/icons/PageIcon'
 import { useFolderStyle, usePageStyle } from '@/lib/icons/useStyles'
-import { useSpacePermissions } from '@/api/hooks'
+import { fileUrl } from '@/api/client'
+import { useSpaceId, useSpacePermissions } from '@/api/hooks'
 import type { PageSummary } from '@/api/types'
 import { TagChip } from '@/components/TagChip'
 import { cardTitleLine } from '@/lib/listView'
@@ -311,6 +312,30 @@ function CardCheck({ state, label }: { state: EntryState; label: string }) {
   )
 }
 
+// A card's cover: the box keeps its height before the picture arrives (no column of cards moves), and keeps it, empty,
+// when the picture cannot be shown. Fetched only when the card comes near the view. The picture is decoration.
+// The summary has a cover only for a file of the space: a picture from elsewhere never reaches a card.
+function CardCover({ path }: { path: string }) {
+  const space = useSpaceId()
+  const [failed, setFailed] = useState<string | null>(null)
+  return (
+    <div data-slot="card-cover" className="aspect-[2/1] w-full overflow-hidden rounded-t-xl bg-muted">
+      {failed !== path && (
+        <img
+          key={path}
+          src={fileUrl(space, path)}
+          alt=""
+          loading="lazy"
+          decoding="async"
+          draggable={false}
+          onError={() => setFailed(path)}
+          className="size-full object-cover"
+        />
+      )}
+    </div>
+  )
+}
+
 // For short copy: the text itself, a muted line of where it is from, its tags
 // and when it was changed. The whole card opens the page.
 export function PageCard({
@@ -352,40 +377,43 @@ export function PageCard({
       <Link
         to={urls.page(page.id)}
         onClick={onClick}
-        className="block rounded-xl p-3.5 outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
+        className="block rounded-xl outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
         {...drag.props}
       >
-        {titleLine && (
-          <div className="mb-1.5 pr-7 text-[0.95rem] leading-snug font-medium break-words">{titleLine}</div>
-        )}
-        {page.excerpt ? (
-          <div
-            ref={text}
-            className="overflow-hidden text-[0.9rem] leading-relaxed break-words whitespace-pre-line"
-            style={{
-              maxHeight: `${CARD_LINES * 1.625}em`,
-              ...(clipped
-                ? {
-                    maskImage: 'linear-gradient(to bottom, #000 75%, transparent)',
-                    WebkitMaskImage: 'linear-gradient(to bottom, #000 75%, transparent)',
-                  }
-                : {}),
-            }}
-          >
-            <ExcerptText text={page.excerpt} />
+        {page.cover && <CardCover path={page.cover} />}
+        <div className="p-3.5">
+          {titleLine && (
+            <div className="mb-1.5 pr-7 text-[0.95rem] leading-snug font-medium break-words">{titleLine}</div>
+          )}
+          {page.excerpt ? (
+            <div
+              ref={text}
+              className="overflow-hidden text-[0.9rem] leading-relaxed break-words whitespace-pre-line"
+              style={{
+                maxHeight: `${CARD_LINES * 1.625}em`,
+                ...(clipped
+                  ? {
+                      maskImage: 'linear-gradient(to bottom, #000 75%, transparent)',
+                      WebkitMaskImage: 'linear-gradient(to bottom, #000 75%, transparent)',
+                    }
+                  : {}),
+              }}
+            >
+              <ExcerptText text={page.excerpt} />
+            </div>
+          ) : (
+            empty && <div className="text-sm text-muted-foreground">{t.list.untitledHint}</div>
+          )}
+          <div className="mt-2.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-muted-foreground">
+            {marked && page.pinned && <PinMark />}
+            {page.source.length > 0 && <span className="break-all">——{t.fmt.list(page.source)}</span>}
+            {page.tags?.map((tag) => (
+              <TagChip key={tag} tag={tag} />
+            ))}
+            <time dateTime={page.updated} title={absoluteTime(page.updated)} className="ml-auto tabular-nums">
+              {relativeTime(page.updated)}
+            </time>
           </div>
-        ) : (
-          empty && <div className="text-sm text-muted-foreground">{t.list.untitledHint}</div>
-        )}
-        <div className="mt-2.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-muted-foreground">
-          {marked && page.pinned && <PinMark />}
-          {page.source.length > 0 && <span className="break-all">——{t.fmt.list(page.source)}</span>}
-          {page.tags?.map((tag) => (
-            <TagChip key={tag} tag={tag} />
-          ))}
-          <time dateTime={page.updated} title={absoluteTime(page.updated)} className="ml-auto tabular-nums">
-            {relativeTime(page.updated)}
-          </time>
         </div>
       </Link>
       <EndButtons

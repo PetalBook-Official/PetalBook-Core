@@ -187,7 +187,14 @@ describe('the page editor', () => {
     expect(title().readOnly).toBe(false)
     expect(document.querySelector('[role="toolbar"]')).not.toBeNull()
     expect(byLabel(t.editor.saveVersion)).not.toBeNull()
-    expect(await menuLabels()).toEqual([t.history.open, t.pins.pin, t.icons.menu, t.editor.move, t.editor.delete])
+    expect(await menuLabels()).toEqual([
+      t.history.open,
+      t.pins.pin,
+      t.icons.menu,
+      t.cover.add,
+      t.editor.move,
+      t.editor.delete,
+    ])
   })
 
   it('an editor pins the page to the top of its folder from the menu, and the menu then says Unpin without reading the page again', async () => {

@@ -40,7 +40,9 @@ export function HeaderChanges({ changes }: { changes: HeaderChange[] }) {
                 ? t.history.headerLabels[c.field]
                 : c.kind === 'tags'
                   ? t.history.headerLabels.tags
-                  : t.history.otherKey(c.key)}
+                  : c.key === 'cover'
+                    ? t.history.coverKey
+                    : t.history.otherKey(c.key)}
             </dt>
             <dd className="pb-diff-sample min-w-0 break-words">
               {c.kind === 'text' && <Parts parts={c.parts} />}

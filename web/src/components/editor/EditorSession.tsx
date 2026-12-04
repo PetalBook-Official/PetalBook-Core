@@ -1,8 +1,8 @@
-import { lazy, Suspense, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
+import { lazy, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { useBlocker, useLocation, useNavigate } from 'react-router'
 import { useQueryClient } from '@tanstack/react-query'
 import { EditorContent, useEditor } from '@tiptap/react'
-import { Code, Columns2, History, Link2, Lock, Save, Type } from 'lucide-react'
+import { Code, Columns2, History, ImagePlus, Link2, Lock, Save, Type } from 'lucide-react'
 import { toast } from 'sonner'
 import { isUnauthenticated, spaceApi, type SpaceApi } from '@/api/client'
 import {
@@ -83,6 +83,9 @@ import { useKeyboardBar } from '@/components/editor/KeyboardBar'
 import { forwardScroll, useKeyboardShell } from '@/components/editor/keyboardShell'
 import type { EditorFrame } from '@/components/editor/editorFrame'
 import { PageMenu } from '@/components/editor/PageMenu'
+import { CoverBanner } from '@/components/editor/CoverBanner'
+import { CoverDialog } from '@/components/editor/CoverDialog'
+import { coverOf, pageImages, saveCover, type PageImage } from '@/components/editor/cover'
 import { PeekControls } from '@/components/peek/PeekControls'
 import { EditorToolbar } from '@/components/editor/EditorToolbar'
 import { TableControls } from '@/components/editor/table/TableControls'
@@ -98,6 +101,7 @@ import { SourcesEditor } from '@/components/editor/SourceEditor'
 import { DEFAULT_SOURCES } from '@/lib/sources'
 import { useMaxUpload } from '@/components/editor/useMaxUpload'
 import { failureText } from '@/lib/failure'
+import { addressToUrl, resolveAddress } from '@/lib/fileAddress'
 import { noteWrote, wroteKey } from '@/lib/homePrefs'
 import { useDocumentTitle } from '@/lib/useDocumentTitle'
 import { onPageSaved } from '@/lib/pageEvents'
@@ -962,6 +966,35 @@ export function EditorSession({
     return editor ? editor.state.doc.textBetween(0, editor.state.doc.content.size, '\n', '\n') : ''
   }
 
+  // --- the cover ---
+  // As the header being edited has it (the source view's header too), else as the file has it.
+  const coverAddress = coverOf(fields.others ?? page.meta)
+  const coverSrc = coverAddress ? addressToUrl(space, page.folder, coverAddress) : ''
+  const coverFile = coverAddress ? resolveAddress(coverAddress, page.folder) : null
+  const [coverOpen, setCoverOpen] = useState(false)
+  const [coverImages, setCoverImages] = useState<PageImage[]>([])
+  const openCover = () => {
+    // The pictures of the page as it is now, typed in the source view too.
+    settleRich.call()
+    setCoverImages(editor ? pageImages(editor.state.doc, controller.page.folder) : [])
+    setCoverOpen(true)
+  }
+  // A save of the header alone (see saveCover): what is typed is not part of it, and stays.
+  const chooseCover = async (address: string) => {
+    await saveCover(client, space, page.id, address)
+    void invalidateListings(qc, space)
+  }
+  const removeCover = () =>
+    void chooseCover('').catch((e: unknown) => toast.error(t.fmt.labelled(t.cover.saveFailed, failureText(e))))
+  // The banner coming or going moves the text under it: the caret of someone typing stays in view.
+  const hadCover = useRef(coverAddress !== '')
+  useLayoutEffect(() => {
+    const has = coverAddress !== ''
+    if (hadCover.current === has) return
+    hadCover.current = has
+    if (editor && !editor.isDestroyed && editor.isFocused) editor.commands.scrollIntoView()
+  }, [coverAddress, editor])
+
   // "Save version" has something to do when there is text or a draft that is
   // not the file yet, and the request is not already out.
   const canSave =
@@ -1056,6 +1089,9 @@ export function EditorSession({
                   backlinksOpen={backlinksOpen}
                   peek={peek}
                   readText={readBodyText}
+                  cover={coverAddress !== ''}
+                  onCover={openCover}
+                  onRemoveCover={removeCover}
                   onHistory={openHistory}
                   onBacklinks={peek ? undefined : toggleBacklinks}
                   onSave={() => void controller.commit()}
@@ -1211,15 +1247,37 @@ export function EditorSession({
                   </div>
                 )}
 
-                <div className="group/title mx-auto w-full max-w-[720px] flex-1 px-5 pt-10 pb-24">
-                  <PageHeaderIcon
-                    id={initial.id}
-                    folder={page.folder}
-                    label={fields.title || page.id}
-                    icon={typeof page.meta.icon === 'string' ? page.meta.icon : undefined}
-                    color={typeof page.meta.color === 'string' ? page.meta.color : undefined}
-                    effectiveType={page.effectiveType}
+                {coverSrc && (
+                  <CoverBanner
+                    src={coverSrc}
+                    peek={inPeek}
+                    write={!readOnly}
+                    onChange={openCover}
+                    onRemove={removeCover}
                   />
+                )}
+                <div className="group/title mx-auto w-full max-w-[720px] flex-1 px-5 pt-10 pb-24">
+                  <div className="flex flex-wrap items-end gap-1">
+                    <PageHeaderIcon
+                      id={initial.id}
+                      folder={page.folder}
+                      label={fields.title || page.id}
+                      icon={typeof page.meta.icon === 'string' ? page.meta.icon : undefined}
+                      color={typeof page.meta.color === 'string' ? page.meta.color : undefined}
+                      effectiveType={page.effectiveType}
+                    />
+                    {!readOnly && !coverAddress && (
+                      <button
+                        type="button"
+                        data-slot="add-cover"
+                        onClick={openCover}
+                        className="mb-1 inline-flex h-8 items-center gap-1.5 rounded-md px-2 text-sm text-muted-foreground opacity-0 transition-opacity outline-none hover:bg-muted hover:text-foreground focus-visible:opacity-100 pointer-coarse:h-11 pointer-coarse:opacity-70 [.group\/title:hover_&]:opacity-100"
+                      >
+                        <ImagePlus className="size-4" aria-hidden />
+                        {t.cover.add}
+                      </button>
+                    )}
+                  </div>
                   <AutoTextarea
                     value={fields.title}
                     readOnly={readOnly}
@@ -1314,6 +1372,19 @@ export function EditorSession({
           info={conflict}
           onKeepMine={keepMine}
           onUseTheirs={useTheirs}
+        />
+      )}
+      {!readOnly && (
+        <CoverDialog
+          open={coverOpen}
+          onOpenChange={setCoverOpen}
+          space={space}
+          current={coverFile?.kind === 'file' ? coverFile.path : ''}
+          hasCover={coverAddress !== ''}
+          images={coverImages}
+          upload={(blob, name) => client.uploadAsset(initial.id, blob, name)}
+          getMaxUpload={getMaxUpload}
+          choose={chooseCover}
         />
       )}
       {!readOnly && (
