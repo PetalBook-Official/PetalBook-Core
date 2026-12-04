@@ -85,7 +85,7 @@ describe('what is an image', () => {
 })
 
 describe('upload flow', () => {
-  it('an image: placeholder while uploading, then the image with the stored path and the file name as alt', async () => {
+  it('an image: placeholder while uploading, then the image, a paragraph of its own, with the stored path and the file name as alt', async () => {
     const h = setup({}, { type: 'doc', content: [p(t0('前后'))] })
     editor.commands.setTextSelection(2)
     uploadFiles(editor, [file('街景.png', 'image/png')])
@@ -96,7 +96,8 @@ describe('upload flow', () => {
     h.finish(0, { path: '/assets/01TESTPAGE/街景-3f9a1c2b.png', name: '街景-3f9a1c2b.png', size: 10 })
     await tick()
     expect(placeholders()).toEqual([])
-    expect(md()).toBe('前![街景](/assets/01TESTPAGE/街景-3f9a1c2b.png)后')
+    // The editor shows a picture as a block, so the Markdown makes it one: the text around it is split.
+    expect(md()).toBe('前\n\n![街景](/assets/01TESTPAGE/街景-3f9a1c2b.png)\n\n后')
   })
   it('another file: a link whose text is the original name', async () => {
     const h = setup()
@@ -115,6 +116,49 @@ describe('upload flow', () => {
     ])
     expect(md()).toContain('[合同 终版.pdf](</assets/01TESTPAGE/合同 终版-91be02aa.pdf>)')
   })
+  it('an image after the text of a paragraph goes below it, not onto its line', async () => {
+    const h = setup({}, { type: 'doc', content: [p(t0('Some English text.'))] })
+    editor.commands.focus('end')
+    uploadFiles(editor, [file('cover.png', 'image/png')], { mode: 'image' })
+    await tick()
+    h.finish(0)
+    await tick()
+    expect(editor.getJSON().content!.map((n) => n.type)).toEqual(['paragraph', 'paragraph'])
+    expect(md()).toBe('Some English text.\n\n![cover](/assets/01TESTPAGE/cover.png)')
+    // And at the start of one, above it.
+    editor.commands.setContent(p(t0('Text.')))
+    editor.commands.setTextSelection(1)
+    uploadFiles(editor, [file('top.png', 'image/png')])
+    await tick()
+    h.finish(1)
+    await tick()
+    expect(md()).toBe('![top](/assets/01TESTPAGE/top.png)\n\nText.')
+  })
+  it('in a table cell an image stays in the line, as a cell has nothing but lines', async () => {
+    const cell = (type: string, text: string) => ({ type, content: [p(t0(text))] })
+    const h = setup(
+      {},
+      {
+        type: 'doc',
+        content: [
+          {
+            type: 'table',
+            content: [
+              { type: 'tableRow', content: [cell('tableHeader', 'h')] },
+              { type: 'tableRow', content: [cell('tableCell', 'x')] },
+            ],
+          },
+        ],
+      },
+    )
+    editor.commands.setTextSelection(editor.state.doc.content.size - 4)
+    expect(editor.state.selection.$from.parent.textContent).toBe('x')
+    uploadFiles(editor, [file('a.png', 'image/png')])
+    await tick()
+    h.finish(0)
+    await tick()
+    expect(md()).toContain('| x![a](/assets/01TESTPAGE/a.png) |')
+  })
   it('several files go up one after another and are inserted in order, one per line', async () => {
     const h = setup()
     uploadFiles(editor, [file('a.png', 'image/png'), file('b.png', 'image/png'), file('c.pdf', 'application/pdf')])
@@ -132,8 +176,9 @@ describe('upload flow', () => {
     h.finish(2)
     await tick()
     expect(placeholders()).toEqual([])
+    // Each picture is a paragraph of its own; a link goes on the next line.
     expect(md()).toBe(
-      '![a](/assets/01TESTPAGE/a.png)\\\n![b](/assets/01TESTPAGE/b.png)\\\n[c.pdf](/assets/01TESTPAGE/c.pdf)',
+      '![a](/assets/01TESTPAGE/a.png)\n\n![b](/assets/01TESTPAGE/b.png)\\\n[c.pdf](/assets/01TESTPAGE/c.pdf)',
     )
   })
   it('a failure removes its placeholder, says why, and the others carry on', async () => {
@@ -157,7 +202,7 @@ describe('upload flow', () => {
     h.finish(0)
     await tick()
     // The image went where the cursor was, after the text typed in front of it.
-    expect(md()).toBe('前面的字![a](/assets/01TESTPAGE/a.png)后面')
+    expect(md()).toBe('前面的字\n\n![a](/assets/01TESTPAGE/a.png)\n\n后面')
   })
   it('refuses a file over the limit before sending, naming the limit', async () => {
     const h = setup({ getMaxUpload: () => 5 * 1024 * 1024 })
@@ -205,7 +250,7 @@ describe('upload flow', () => {
     await tick()
     h.finish(0)
     await tick()
-    expect(md()).toBe('a![a](/assets/01TESTPAGE/a.png)c')
+    expect(md()).toBe('a\n\n![a](/assets/01TESTPAGE/a.png)\n\nc')
   })
 })
 
@@ -236,7 +281,7 @@ describe('paste and drop', () => {
     await tick()
     h.finish(0)
     await tick()
-    expect(md()).toBe('一二![a](/assets/01TESTPAGE/a.png)三')
+    expect(md()).toBe('一二\n\n![a](/assets/01TESTPAGE/a.png)\n\n三')
   })
   it('a block dragged by its handle is a move, not an upload, even if the drop carries files', async () => {
     const h = setup({}, { type: 'doc', content: [p(t0('一')), p(t0('二'))] })

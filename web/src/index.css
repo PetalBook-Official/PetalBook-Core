@@ -368,7 +368,12 @@
     text-decoration-style: wavy;
     text-decoration-color: var(--destructive);
 }
+/* A picture is shown where Markdown has it: in the line of its paragraph, so
+   one alone in its paragraph stands on its own and one next to text sits with
+   it. (The base styles make every img a block, which showed a picture next to
+   text below it, as if it were a paragraph of its own.) */
 .pb-prose img {
+    display: inline-block;
     max-width: 100%;
     height: auto;
     border-radius: var(--radius-md);
