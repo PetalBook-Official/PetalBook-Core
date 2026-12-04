@@ -11,6 +11,7 @@ import type { Editor } from '@tiptap/react'
 import { markdownToDoc } from '@/markdown'
 import { replaceDoc } from './replaceDoc'
 import type { LiveDraft } from '@/editor/liveDraft'
+import type { PageMeta } from '@/api/types'
 import { buildSave, othersOf, sameData, type Fields, type SaveController } from '@/editor/saveController'
 import { composeFile, headerText, parseHeader, splitFile, type HeaderProblem } from './fileText'
 import type { SourceHandle } from './SourceEditor'
@@ -136,6 +137,26 @@ const proportional = (from: HTMLElement, to: HTMLElement) => {
   scrollTo(to, max > 0 ? (from.scrollTop / max) * (to.scrollHeight - to.clientHeight) : 0)
 }
 
+// The keys other than the named fields that a header written out as `header` shows, or null when it does not read.
+function othersShownBy(header: string, id: string): PageMeta | null {
+  const h = parseHeader(header, id)
+  return h.ok ? (h.fields.others ?? {}) : null
+}
+
+// The keys other than the named fields after a keystroke in the header's text: what the text says for each key the
+// person changed there since it last showed them (`shown`), and the header being edited (`current`) for each key they
+// did not. A key changed by a save of the header alone after the text was written (the cover picked from the menu)
+// is then kept, though the text does not show it yet; without `shown` the text is taken as it reads.
+function mergeTyped(typed: PageMeta, shown: PageMeta | null, current: PageMeta): PageMeta {
+  if (shown === null) return typed
+  const out: PageMeta = {}
+  for (const k of new Set([...Object.keys(typed), ...Object.keys(shown), ...Object.keys(current)])) {
+    const v = sameData(typed[k], shown[k]) ? current[k] : typed[k]
+    if (v !== undefined) out[k] = v
+  }
+  return out
+}
+
 interface Deps {
   id: string
   mode: EditMode
@@ -182,7 +203,13 @@ export function useSourceView({
   const pendingSource = useRef<{ run: (() => void) | null }>({ run: null })
   // A field was edited outside the source view: its header text is out of date.
   const headerStale = useRef(false)
+  // The keys of the header other than the named fields, as the header in the text last showed them (written there, or
+  // read from it), or null when that is not known (text taken up again as it was left). A key the person has not
+  // changed in the text since is not theirs to send: it follows the header being edited, which a save of the header
+  // alone (the cover, the icon) may have changed meanwhile (see mergeTyped).
+  const shownOthers = useRef<PageMeta | null>(null)
   const adoptRaw = useRef<(text: string) => void>(() => {})
+  const rewriteHeader = useRef<() => void>(() => {})
   const rawRev = useRef<string | null>(null)
   // The text this view last put under the page's key.
   const kept = useRef<string | null>(null)
@@ -244,6 +271,7 @@ export function useSourceView({
     // read as if just typed.
     const raw = takeStale.current
     if (raw !== null) {
+      shownOthers.current = null
       // Handed on only once it has been read as typed text: a view that is
       // built twice (as React does in development) gets it both times.
       queueMicrotask(() => {
@@ -260,8 +288,9 @@ export function useSourceView({
     const h = currentHeader()
     body.current = { text: b, line: h.split('\n').length + 2 - (h.endsWith('\n') || h === '' ? 1 : 0) }
     headerStale.current = false
+    shownOthers.current = othersShownBy(h, id)
     return composeFile(h, b)
-  }, [currentBody, currentHeader])
+  }, [currentBody, currentHeader, id])
 
   // Put the typed body into the editor (which reports nothing back for it).
   const syncRich = useCallback(() => {
@@ -304,11 +333,16 @@ export function useSourceView({
       body.current = { text: sp.body, line: sp.bodyLine }
       const h = parseHeader(sp.header, id)
       if (h.ok) {
+        const { others: typed = {}, ...named } = h.fields
+        const others = mergeTyped(typed, shownOthers.current, live.fields.others ?? othersOf(controller.page.meta))
+        shownOthers.current = typed
         // Other keys that are the file's own are not "edited": see Fields.others.
-        const { others, ...named } = h.fields
-        const f: Fields = others && !sameData(others, othersOf(controller.page.meta)) ? h.fields : named
+        const f: Fields = !sameData(others, othersOf(controller.page.meta)) ? { ...named, others } : named
         setFields(live.setFields(f))
         headerStale.current = false
+        // The text does not show a key it left alone as it is now: it is written in as soon as this keystroke is
+        // done (the view cannot be changed while it reports one).
+        if (!sameData(others, typed)) queueMicrotask(() => rewriteHeader.current())
       }
       report(h.ok ? null : h.problem, text)
       controller.markDirty()
@@ -319,6 +353,33 @@ export function useSourceView({
   useEffect(() => {
     adoptRaw.current = onSourceChange
   }, [onSourceChange])
+
+  // The header being edited changed outside the text (a save of the header alone, announced to this editor): the
+  // header in the source view is written again to show it, at once, and the body in it stays exactly as typed (it may
+  // be on its way to the editor still). Text whose header does not read is left as it is: the keys it did not change
+  // follow when it reads again (see mergeTyped).
+  const noteHeaderChange = useCallback(() => {
+    const s = source.current
+    if (!s || !withHeaderRef.current || problemNow.current) return
+    const typed = splitFile(s.getText())
+    if (!typed.ok) return
+    const h = currentHeader()
+    const now = parseHeader(typed.header, id)
+    const next = parseHeader(h, id)
+    if (now.ok && next.ok && sameData(now.meta, next.meta)) {
+      shownOthers.current = now.fields.others ?? {}
+      return
+    }
+    const text = composeFile(h, typed.body)
+    const sp = splitFile(text)
+    body.current = { text: typed.body, line: sp.ok ? sp.bodyLine : 1 }
+    shownOthers.current = next.ok ? (next.fields.others ?? {}) : null
+    headerStale.current = false
+    s.setText(text)
+  }, [currentHeader, id, source])
+  useEffect(() => {
+    rewriteHeader.current = noteHeaderChange
+  }, [noteHeaderChange])
 
   // Something changed outside the source view (typing in the editor, a field
   // box, content replaced): rewrite the source text to match. `fields` says
@@ -347,7 +408,10 @@ export function useSourceView({
         const typed = splitFile(s.getText())
         const keepHeader = typed.ok && !headerStale.current
         const h = keepHeader ? typed.header : currentHeader()
-        if (!keepHeader) headerStale.current = false
+        if (!keepHeader) {
+          headerStale.current = false
+          shownOthers.current = othersShownBy(h, id)
+        }
         const text = composeFile(h, b)
         const sp = splitFile(text)
         body.current = { text: b, line: sp.ok ? sp.bodyLine : 1 }
@@ -364,7 +428,7 @@ export function useSourceView({
         sourceTimer.current = setTimeout(once, pauseFor(body.current?.text.length ?? 0))
       }
     },
-    [currentBody, currentHeader, report, source],
+    [currentBody, currentHeader, id, report, source],
   )
 
   // The person is about to type on a side: whatever was still on its way to
@@ -552,6 +616,7 @@ export function useSourceView({
     currentText,
     onSourceChange,
     noteRichChange,
+    noteHeaderChange,
     canLeaveSource,
     settle,
     onSourceScroll,

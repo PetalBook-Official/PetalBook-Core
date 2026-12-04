@@ -28,6 +28,7 @@ import {
   fieldsOf,
   othersOf,
   SaveController,
+  sameData,
   waitForSaves,
   type ConflictInfo,
   type Fields,
@@ -426,6 +427,8 @@ export function EditorSession({
 
   // Tells the source view (when it is open) that something changed outside it.
   const noteRich = useRef<(what?: { fields?: boolean; force?: boolean }) => void>(() => {})
+  // The header being edited changed outside the source view: its text shows it again (see useSourceView).
+  const noteHeader = useRef<() => void>(() => {})
   // Brings the editor up to date with text typed in the source view.
   const [settleRich] = useState(() => new LateBound<[]>())
   const [uploadLanded] = useState(() => new LateBound<[string]>())
@@ -615,17 +618,26 @@ export function EditorSession({
   // A key of the type was renamed from the panel: the server rewrote this page's header. The header being edited gets
   // the same change (the key keeps its place) and the rewritten file becomes the base of the text, so the next save is
   // not a conflict that "keep mine" would settle by writing the old key back. The body being typed stays.
-  // A header-only save of this page (the icon picker, the cover picker): the header shows the saved keys at once, the
-  // header being edited takes exactly those keys (and nothing else of the saved file), and the saved file becomes the
-  // base of the text (as after a rename, below). What is typed is never part of that save, and stays as it is.
+  // A header-only save of this page (the icon picker, the cover picker): every view of the header shows the saved keys
+  // at once (the fields, and the header in the source view before its next keystroke is read), the header being
+  // edited takes exactly those keys (and nothing else of the saved file), and the saved file becomes the base of the
+  // text (as after a rename, below). What is typed is never part of that save, and stays as it is, keys of the header
+  // the person changed and has not saved too.
   // Only when the action is all that changed in the file (see rebaseOnto): a change made elsewhere meanwhile is met as
-  // any other is, never written over.
+  // any other is, never written over. So is a key the person changed here, not saved, to something else than the save
+  // gave it: one key changed two ways is a conflict, where the person chooses, never one silently written over the other.
   useEffect(
     () =>
       onPageSaved((where, saved, change) => {
         if (where !== space || saved.id !== initial.id) return
         const others = live.fields.others
         if (others && change.kind === 'keys') {
+          const before = controller.page.meta
+          const both = change.keys.some((k) => !sameData(others[k], before[k]) && !sameData(others[k], saved.meta[k]))
+          if (both) {
+            controller.noticeExternalSave(saved.rev)
+            return
+          }
           const next: PageMeta = { ...others }
           for (const k of change.keys) {
             if (saved.meta[k] === undefined) delete next[k]
@@ -633,7 +645,12 @@ export function EditorSession({
           }
           setFields(live.setOthers(next))
         }
-        void controller.rebaseOnto(saved, change).then((settled) => settled && closeConflict())
+        noteHeader.current()
+        void controller.rebaseOnto(saved, change).then((settled) => {
+          if (settled) closeConflict()
+          // On the new file, the header in the source view is that file's with what the person changed.
+          noteHeader.current()
+        })
       }),
     [space, initial.id, live, controller],
   )
@@ -689,19 +706,20 @@ export function EditorSession({
   })
   if (narrowTo !== (sv.broken ? 'source' : 'rich') && (sv.broken || mode !== 'source'))
     setNarrowTo(sv.broken ? 'source' : 'rich')
-  const { noteRichChange, settle, hasProblem, landed, brokenText } = sv
+  const { noteRichChange, noteHeaderChange, settle, hasProblem, landed, brokenText } = sv
   useEffect(() => {
     brokenNow.current = brokenText
   }, [brokenText])
   useEffect(() => {
     noteRich.current = noteRichChange
+    noteHeader.current = noteHeaderChange
     settleRich.bind(() => settle('rich'))
     uploadLanded.bind(landed)
     return () => {
       settleRich.bind(null)
       uploadLanded.bind(null)
     }
-  }, [noteRichChange, settle, landed, settleRich, uploadLanded])
+  }, [noteRichChange, noteHeaderChange, settle, landed, settleRich, uploadLanded])
   // Source text left unfinished on an older file of this page: take it up
   // again (in the source view, where it can be finished), or let it go.
   const [sourceKey, setSourceKey] = useState(0)
