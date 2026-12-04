@@ -1,11 +1,10 @@
-package api
+package localapi
 
 import (
 	"errors"
 	"io"
 	"net/http"
 	"path"
-	"strconv"
 	"strings"
 	"time"
 
@@ -29,66 +28,6 @@ var inlineTypes = map[string]string{
 // running scripts or loading anything, and gives it an origin of its own.
 const fileCSP = "default-src 'none'; style-src 'unsafe-inline'; sandbox"
 
-func (s *server) putAsset(c *call) {
-	id, ok := s.pageID(c)
-	if !ok {
-		return
-	}
-	name := c.r.URL.Query().Get("name")
-	if strings.TrimSpace(name) == "" {
-		writeError(c.w, http.StatusBadRequest, "invalid", "Give the file's name in the name parameter.")
-		return
-	}
-	max := s.fileLimit(c)
-	// The declared length is judged first: a file that says it is too large is
-	// refused before a byte of it is read.
-	if n := c.r.ContentLength; n > max {
-		tooLarge(c.w, max, n, name)
-		return
-	}
-	// The server's read timeout is sized for JSON; a file over a slow link
-	// needs longer. A failure to extend it only means the default applies.
-	// The write deadline runs from when the request began, so it moves as well.
-	rc := http.NewResponseController(c.w)
-	_ = rc.SetReadDeadline(time.Now().Add(uploadTimeout))
-	_ = rc.SetWriteDeadline(time.Now().Add(uploadTimeout + time.Minute))
-	data, err := io.ReadAll(http.MaxBytesReader(c.w, c.r.Body, max))
-	if err != nil {
-		var tooBig *http.MaxBytesError
-		if errors.As(err, &tooBig) {
-			tooLarge(c.w, max, 0, name)
-		} else {
-			writeError(c.w, http.StatusBadRequest, "invalid", "Could not read the file.")
-		}
-		return
-	}
-	if len(data) == 0 {
-		writeError(c.w, http.StatusBadRequest, "invalid", "The file is empty.")
-		return
-	}
-	if err := s.spaces.CheckRoom(c.r.Context(), c.sp, int64(len(data))); err != nil {
-		s.fail(c.w, err)
-		return
-	}
-	a, err := c.sp.Space.PutAsset(s.author(c), id, name, data)
-	if err != nil {
-		s.fail(c.w, err)
-		return
-	}
-	status := http.StatusOK
-	if a.Created {
-		status = http.StatusCreated
-	}
-	writeJSON(c.w, status, struct {
-		Path string `json:"path"`
-		Name string `json:"name"`
-		Size int64  `json:"size"`
-	}{"/" + a.Rel, a.Name, a.Size})
-}
-
-// uploadTimeout is how long the body of an upload may take to arrive.
-const uploadTimeout = 10 * time.Minute
-
 // filenameStar encodes a file name for `filename*=UTF-8”…` (RFC 5987): only
 // attr-char stays as it is, everything else is percent-encoded byte by byte.
 func filenameStar(name string) string {
@@ -107,68 +46,61 @@ func filenameStar(name string) string {
 	return b.String()
 }
 
-func sizeText(n int64) string {
-	if n >= 1<<20 && n%(1<<20) == 0 {
-		return strconv.FormatInt(n>>20, 10) + " MiB"
-	}
-	return strconv.FormatInt(n, 10) + " bytes"
-}
-
-func (s *server) getFile(c *call) {
-	rel := c.r.PathValue("path")
-	s.viewedPath(c, rel)
+func (h *Handlers) GetFile(c *Call) {
+	rel := c.R.PathValue("path")
+	h.host.Opened(c, Read{Kind: ViewFile, Subject: rel})
 	// A browser that has the file of the attachment repository already is told
 	// so from the table, before anything is fetched: also when the repository
 	// cannot be reached.
-	if tag := c.sp.Space.AssetTag(rel); tag != "" && noneMatch(c.r.Header.Get("If-None-Match"), tag) {
-		h := c.w.Header()
-		h.Set("ETag", `"`+tag+`"`)
-		h.Set("Cache-Control", "private, no-cache")
-		c.w.WriteHeader(http.StatusNotModified)
+	if tag := c.Space.Space.AssetTag(rel); tag != "" && NoneMatch(c.R.Header.Get("If-None-Match"), tag) {
+		hdr := c.W.Header()
+		hdr.Set("ETag", `"`+tag+`"`)
+		hdr.Set("Cache-Control", "private, no-cache")
+		c.W.WriteHeader(http.StatusNotModified)
 		return
 	}
-	f, st, etag, err := c.sp.Space.OpenFileTag(c.r.Context(), rel)
+	f, st, etag, err := c.Space.Space.OpenFileTag(c.R.Context(), rel)
 	if err != nil {
 		if errors.Is(err, space.ErrNotFound) {
-			writeError(c.w, http.StatusNotFound, "not_found", "No such file.")
+			WriteError(c.W, http.StatusNotFound, "not_found", "No such file.")
 			return
 		}
-		s.fail(c.w, err)
+		h.fail(c.W, err)
 		return
 	}
 	defer f.Close()
-	h := c.w.Header()
+	hdr := c.W.Header()
 	name := path.Base(rel)
 	ct, inline := inlineTypes[strings.ToLower(path.Ext(name))]
 	disposition := "inline"
 	if inline {
-		s.activity(c, "file_read", "path", rel)
+		h.host.Opened(c, Read{Kind: ReadFile, Subject: rel})
 	} else {
 		ct, disposition = "application/octet-stream", "attachment"
-		s.activity(c, "file_downloaded", "path", rel)
+		h.host.Opened(c, Read{Kind: DownloadFile, Subject: rel})
 	}
-	h.Set("Content-Type", ct)
+	hdr.Set("Content-Type", ct)
 	// filename* carries any name safely (RFC 6266); no quoted form to escape.
-	h.Set("Content-Disposition", disposition+"; filename*=UTF-8''"+filenameStar(name))
+	hdr.Set("Content-Disposition", disposition+"; filename*=UTF-8''"+filenameStar(name))
 	// A browser's PDF viewer does not start inside a sandboxed document, and a
 	// PDF cannot run script in the page's origin, so it goes without the policy.
 	if ct != "application/pdf" {
-		h.Set("Content-Security-Policy", fileCSP)
+		hdr.Set("Content-Security-Policy", fileCSP)
 	}
-	h.Set("Cache-Control", "private, no-cache")
+	hdr.Set("Cache-Control", "private, no-cache")
 	modTime := st.ModTime()
 	if etag != "" {
 		// A file of the attachment repository: its content id is the tag, and it
 		// has no modification time (finding one would walk the history).
-		h.Set("ETag", `"`+etag+`"`)
+		hdr.Set("ETag", `"`+etag+`"`)
 		modTime = time.Time{}
 	}
-	http.ServeContent(c.w, c.r, "", modTime, f)
+	http.ServeContent(c.W, c.R, "", modTime, f)
 }
 
-// noneMatch reports whether an If-None-Match header names the tag (weakly, as
+// NoneMatch reports whether an If-None-Match header names the tag (weakly, as
 // RFC 9110 has it for If-None-Match), or is "*".
-func noneMatch(header, tag string) bool {
+func NoneMatch(header, tag string) bool {
 	for _, t := range strings.Split(header, ",") {
 		t = strings.TrimSpace(t)
 		if t == "*" || strings.TrimPrefix(t, "W/") == `"`+tag+`"` {
@@ -177,3 +109,63 @@ func noneMatch(header, tag string) bool {
 	}
 	return false
 }
+
+func (h *Handlers) PutAsset(c *Call) {
+	id, ok := h.pageID(c)
+	if !ok {
+		return
+	}
+	name := c.R.URL.Query().Get("name")
+	if strings.TrimSpace(name) == "" {
+		WriteError(c.W, http.StatusBadRequest, "invalid", "Give the file's name in the name parameter.")
+		return
+	}
+	max := h.host.FileLimit(c)
+	// The declared length is judged first: a file that says it is too large is
+	// refused before a byte of it is read.
+	if n := c.R.ContentLength; n > max {
+		TooLarge(c.W, max, n, name)
+		return
+	}
+	// The server's read timeout is sized for JSON; a file over a slow link
+	// needs longer. A failure to extend it only means the default applies.
+	// The write deadline runs from when the request began, so it moves as well.
+	rc := http.NewResponseController(c.W)
+	_ = rc.SetReadDeadline(time.Now().Add(uploadTimeout))
+	_ = rc.SetWriteDeadline(time.Now().Add(uploadTimeout + time.Minute))
+	data, err := io.ReadAll(http.MaxBytesReader(c.W, c.R.Body, max))
+	if err != nil {
+		var tooBig *http.MaxBytesError
+		if errors.As(err, &tooBig) {
+			TooLarge(c.W, max, 0, name)
+		} else {
+			WriteError(c.W, http.StatusBadRequest, "invalid", "Could not read the file.")
+		}
+		return
+	}
+	if len(data) == 0 {
+		WriteError(c.W, http.StatusBadRequest, "invalid", "The file is empty.")
+		return
+	}
+	if err := h.host.Room(c, int64(len(data))); err != nil {
+		h.fail(c.W, err)
+		return
+	}
+	a, err := c.Space.Space.PutAsset(h.host.Author(c), id, name, data)
+	if err != nil {
+		h.fail(c.W, err)
+		return
+	}
+	status := http.StatusOK
+	if a.Created {
+		status = http.StatusCreated
+	}
+	WriteJSON(c.W, status, struct {
+		Path string `json:"path"`
+		Name string `json:"name"`
+		Size int64  `json:"size"`
+	}{"/" + a.Rel, a.Name, a.Size})
+}
+
+// uploadTimeout is how long the body of an upload may take to arrive.
+const uploadTimeout = 10 * time.Minute
