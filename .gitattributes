@@ -1,0 +1,21 @@
+# Every text file is checked out with LF line ends on every system, whatever
+# core.autocrlf says: tests compare generated files and fixtures byte for byte,
+# and scripts must run under a Unix shell. Git decides what is text.
+* text=auto eol=lf
+
+# Binary, whatever Git would guess: never converted, never diffed as text.
+*.png   binary
+*.jpg   binary
+*.jpeg  binary
+*.gif   binary
+*.webp  binary
+*.avif  binary
+*.ico   binary
+*.woff  binary
+*.woff2 binary
+*.ttf   binary
+*.otf   binary
+*.pdf   binary
+*.zip   binary
+*.gz    binary
+*.db    binary
