@@ -211,8 +211,8 @@ function ModeSwitch({ mode, wide, onChange }: { mode: EditMode; wide: boolean; o
 // one gets a notice that does not block anything (the list refreshes by itself
 // when the file is written); one that fails says where the text is.
 function watchLeave(done: Promise<void>, c: SaveController, id: string) {
-  // Nothing was typed, or nothing is out: nothing to watch.
-  if (c.state !== 'storing' && c.state !== 'committing') return
+  // Nothing was typed, or nothing is out: nothing to watch. A leave held by a header-only save is out too.
+  if (c.state !== 'storing' && c.state !== 'committing' && !c.held) return
   const toastId = `leave-${id}`
   const slow = setTimeout(() => toast.loading(t.editor.leaving, { id: toastId }), 700)
   void done.finally(() => {

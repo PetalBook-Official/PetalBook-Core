@@ -7,6 +7,7 @@ import {
   fieldsOf,
   flushAllSaves,
   headerChangedBy,
+  HOLD_LIMIT_MS,
   SaveController,
   sameContent,
   waitForSaves,
@@ -2374,6 +2375,86 @@ describe('the page left while a header-only save holds the editor', () => {
     await left
     expect(t.c.state).toBe('saved')
     expect(t.onConflict).not.toHaveBeenCalled()
+  })
+})
+
+// "Save first, then act" (save version, restore a version, move): what is typed is saved when the promise says so,
+// never earlier because a header-only save holds the editor.
+describe('a commit asked while a header-only save holds the editor', () => {
+  it('settles only after the hold is let go, with what was typed stored and committed', async () => {
+    const t = setup({ scope: 'commit-held' })
+    t.edit({ body: '我写的\n' })
+    const holding = t.c.hold()
+    await t.settle()
+    await t.answerPut({ version: 'verS' })
+    const release = await holding
+    t.edit({ body: '我写的，又写了\n' })
+    let done = false
+    void t.c.commit().then(() => (done = true))
+    await vi.advanceTimersByTimeAsync(3000)
+    expect(done).toBe(false)
+    expect(t.c.state).toBe('dirty')
+    expect(t.puts()).toHaveLength(1)
+    expect(t.api.commit).not.toHaveBeenCalled()
+    release()
+    await t.settle()
+    expect(t.puts().at(-1)!.input).toMatchObject({ prev: 'verS', body: '我写的，又写了\n' })
+    await t.answerPut({ version: 'verT' })
+    expect(t.last('commit').version).toBe('verT')
+    expect(done).toBe(false)
+    await t.answerCommit()
+    expect(done).toBe(true)
+    expect(t.c.state).toBe('saved')
+  })
+
+  it('a failure after the hold is the outcome the caller sees', async () => {
+    const t = setup({ scope: 'commit-held-fail' })
+    const release = await t.c.hold()
+    t.edit({ body: '我写的\n' })
+    let done = false
+    void t.c.commit().then(() => (done = true))
+    await t.settle()
+    expect(done).toBe(false)
+    release()
+    await t.settle()
+    t.last('put').reject(new ApiError(0, 'network', 'offline'))
+    await t.settle()
+    expect(done).toBe(true)
+    expect(t.c.state).toBe('error')
+  })
+
+  it('a save that never answers holds the editor HOLD_LIMIT_MS at most: then the text goes out', async () => {
+    const t = setup({ scope: 'held-too-long' })
+    await t.c.hold()
+    t.edit({ body: '我写的\n' })
+    let done = false
+    void t.c.commit().then(() => (done = true))
+    await vi.advanceTimersByTimeAsync(HOLD_LIMIT_MS - 1)
+    expect(t.puts()).toHaveLength(0)
+    await vi.advanceTimersByTimeAsync(1)
+    expect(t.puts()).toHaveLength(1)
+    await t.answerPut()
+    await t.answerCommit()
+    expect(done).toBe(true)
+    expect(t.c.state).toBe('saved')
+  })
+
+  // flushAllSaves (sign-out, a reload keeping the work) is a flush of every open editor; its callers race it against
+  // a short timeout of their own.
+  it('a flush waits for the hold, then stores', async () => {
+    const t = setup({ scope: 'flush-held' })
+    const release = await t.c.hold()
+    t.edit({ body: '我写的\n' })
+    let done = false
+    void t.c.flush().then(() => (done = true))
+    await t.settle()
+    expect(done).toBe(false)
+    expect(t.puts()).toHaveLength(0)
+    release()
+    await t.settle()
+    await t.answerPut()
+    expect(done).toBe(true)
+    expect(t.c.state).toBe('drafted')
   })
 })
 

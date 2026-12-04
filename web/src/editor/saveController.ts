@@ -386,6 +386,9 @@ export const waitForSaves = (scope: string, id: string): Promise<void> => {
 
 // Every open editor, so signing out can store what is typed first.
 const live = new Set<SaveController>()
+// While a header-only save holds an editor this waits for it (bounded by HOLD_LIMIT_MS, and every caller races it
+// against a short timeout of its own): a store sent at once would cross that save, come back stale and end in a
+// conflict the person never caused. The local draft holds the text meanwhile, whatever happens to the tab.
 export function flushAllSaves(): Promise<void> {
   return Promise.all([...live].map((c) => (c.hasUnsaved() ? c.flush() : undefined))).then(() => undefined)
 }
@@ -866,6 +869,10 @@ export class SaveController {
   // The tab is being hidden or closed: store what is unsaved with `keepalive`
   // so the browser lets the request finish. The commit is left to the server:
   // nothing that matters can depend on a request that has to outlive the page.
+  //
+  // While a header-only save holds this editor nothing is sent, and an unload cannot wait: a store sent now would
+  // cross that save and come back stale, a conflict the person never caused. The local draft, written first and
+  // synchronously, keeps the text; a tab that is only hidden stores it (with keepalive) once the hold is let go.
   flushKeepalive() {
     // The local draft first: it is what survives if the request below does not.
     this.persistNow()
@@ -1200,7 +1207,7 @@ export class SaveController {
     if (this.running) return this.inflight ?? Promise.resolve()
     // A save of the header alone is being made beside this editor: it lets go of the hold when it is done, and what
     // is asked is done then.
-    if (this.holds > 0) return this.detached ? this.afterHold() : Promise.resolve()
+    if (this.holds > 0) return this.afterHold()
     this.running = true
     const p = this.loop()
     // A loop with nothing to do has finished by now.
