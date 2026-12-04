@@ -24,6 +24,9 @@ import {
 import { t } from '@/i18n'
 import { PEEK_CLICK_KEY, PEEK_WIDTH_KEY } from './usePeek'
 import { draftRef, saveDraft } from '@/editor/draftStore'
+import { sharedSpace } from '@/api/fixtures/data/model'
+import { click as menuClick } from '@/components/editor/pageTestKit'
+import { addPage } from '@/testing/adminScene'
 
 // The side peek of a listing: a page open beside the list (docked on a wide screen, over it on a tablet, never on a
 // phone), named in the address so back and reload agree, and reached by the keyboard.
@@ -154,9 +157,10 @@ describe('where the peek stands', () => {
     expect(p.getAttribute('role')).toBe('complementary')
     expect(p.className).toContain('sticky')
     expect(p.getAttribute('aria-label')).toBe('乙')
-    // The cards follow the room the listing has beside the panel, not the main column's.
-    expect(listing().className).toContain('@container/main')
-    expect(listing().querySelector('ul.columns-1')).not.toBeNull()
+    // The cards follow the room the listing has beside the panel, not the main column's: the container their
+    // columns are measured against is the listing's own.
+    const cards = listing().querySelector('ul.columns-1')!
+    expect(cards.parentElement!.closest('[class*="@container/main"]')).toBe(listing())
     expect(listing().hasAttribute('inert')).toBe(false)
     expect(document.querySelector('[data-slot="peek-backdrop"]')).toBeNull()
   })
@@ -679,6 +683,164 @@ describe('small things', () => {
     await settle(() => panel() === null, 'the peek closed')
     // Back to the entry the peek was opened from (the sort was chosen in the peek's own entry).
     expect(locationText()).toBe('/s/default/f/Peek?x=1')
+  })
+})
+
+describe('the listing beside the panel', () => {
+  // jsdom has no layout: the listing is as wide as the main column less a docked panel, and its watcher is told when
+  // that changes, as a ResizeObserver would be.
+  let watchers: (() => void)[] = []
+  beforeEach(() => {
+    watchers = []
+    window.ResizeObserver = class {
+      cb: () => void
+      constructor(cb: () => void) {
+        this.cb = cb
+        watchers.push(() => this.cb())
+      }
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+    } as unknown as typeof ResizeObserver
+    vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockImplementation(function (this: HTMLElement) {
+      if (this.getAttribute('data-slot') !== 'peek-listing') return 0
+      const p = panel()
+      return mainWidth.width - (p?.getAttribute('data-peek') === 'docked' ? parseInt(p.style.width) : 0)
+    })
+  })
+  const resized = () => act(async () => watchers.forEach((w) => w()))
+
+  it('drops to the narrow rows when the panel leaves it too little room, and back when it closes', async () => {
+    await openListing({ width: 1100 })
+    const wide = () => listing().querySelector('table') !== null
+    expect(wide()).toBe(true)
+    await openBeside(ids.a)
+    await resized()
+    // 1100 less the panel's 560: under 600, the narrow rows.
+    expect(wide()).toBe(false)
+    await press(panel()!, 'Escape')
+    await settle(() => panel() === null, 'the peek closed')
+    await resized()
+    expect(wide()).toBe(true)
+  })
+})
+
+describe('Escape while something in the panel has the keyboard', () => {
+  it('closes the page menu, not the panel', async () => {
+    await openListing({ width: 1440 })
+    await openBeside(ids.a)
+    await menuClick(panel()!.querySelector<HTMLElement>(`header [aria-label="${t.editor.more}"]`)!)
+    const search = () => document.querySelector<HTMLInputElement>('[data-slot="action-menu"] input[role="combobox"]')
+    await settle(() => search() !== null, 'the page menu')
+    await press(search()!, 'Escape')
+    await settle(() => search() === null, 'the menu closed')
+    expect(panel()).not.toBeNull()
+  })
+
+  it('closes the slash list, not the panel, and the text keeps the focus', async () => {
+    await openListing({ width: 1440 })
+    await openBeside(ids.a)
+    const editor = (prose() as unknown as { editor: Editor }).editor
+    await act(async () => {
+      editor.commands.focus('end')
+      editor.commands.insertContent('\n/')
+    })
+    const slash = () => document.querySelector('[data-testid="slash-menu"]')
+    await settle(() => slash() !== null, 'the slash list')
+    await press(prose()!, 'Escape')
+    await settle(() => slash() === null, 'the slash list closed')
+    expect(panel()).not.toBeNull()
+    expect(prose()!.contains(document.activeElement) || document.activeElement === prose()).toBe(true)
+  })
+})
+
+describe('the other layouts', () => {
+  const openLayout = async (layout: 'table' | 'read') => {
+    localStorage.setItem(PEEK_CLICK_KEY, JSON.stringify('peek'))
+    m = await mount(null, {
+      fixtures: true,
+      entries: (fx) => {
+        const send = sender(fx)
+        const make = (title: string) =>
+          (send('POST', '/pages', { folder: 'Peek', meta: { title }, body: `${title}的正文` }).body as { id: string })
+            .id
+        ids.a = make('甲')
+        ids.b = make('乙')
+        putViews(send, { folder: 'Peek' }, [{ name: '视图', layout }])
+        return ['/s/default/f/Peek']
+      },
+      routes: [
+        {
+          path: '/s/:space/f/*',
+          element: (
+            <SidebarProvider>
+              <QuickCaptureProvider>
+                <FileOpsProvider>
+                  <FolderList />
+                </FileOpsProvider>
+              </QuickCaptureProvider>
+            </SidebarProvider>
+          ),
+        },
+      ],
+    })
+  }
+  const linkTo = (id: string) => document.querySelector<HTMLAnchorElement>(`a[href$="/p/${id}"]`)
+
+  it('a click on a title in the table opens the peek', async () => {
+    await openLayout('table')
+    await settle(() => linkTo(ids.b) !== null, 'the table')
+    await rowClick(linkTo(ids.b)!)
+    await settle(() => locationText() === `/s/default/f/Peek?peek=${ids.b}`, 'the peek')
+    await settle(() => shownText().includes('乙的正文'), 'the page in the peek')
+  })
+
+  it('a click on a title in the reading view opens the peek', async () => {
+    await openLayout('read')
+    await settle(() => linkTo(ids.a) !== null, 'the reading view')
+    await rowClick(linkTo(ids.a)!)
+    await settle(() => locationText() === `/s/default/f/Peek?peek=${ids.a}`, 'the peek')
+    await settle(() => shownText().includes('甲的正文'), 'the page in the peek')
+  })
+})
+
+describe('a reader who cannot write', () => {
+  it('opens the peek with a click, reads the page there and scrolls it by the keyboard', async () => {
+    localStorage.setItem(PEEK_CLICK_KEY, JSON.stringify('peek'))
+    let id = ''
+    m = await mount(null, {
+      signIn: true,
+      fixtures: {
+        mode: 'accounts',
+        data: (d) => {
+          const space = sharedSpace(d, 'viewer')
+          id = addPage(space, '共享页', '共享的正文\n')
+          space.pages.find((p) => p.id === id)!.folder = 'Peek'
+        },
+      },
+      entries: ['/s/01FSHARE1/f/Peek'],
+      routes: [
+        {
+          path: '/s/:space/f/*',
+          element: (
+            <SidebarProvider>
+              <QuickCaptureProvider>
+                <FileOpsProvider>
+                  <FolderList />
+                </FileOpsProvider>
+              </QuickCaptureProvider>
+            </SidebarProvider>
+          ),
+        },
+      ],
+    })
+    const link = () => document.querySelector<HTMLAnchorElement>(`a[href$="/p/${id}"]`)
+    await settle(() => link() !== null, 'the row')
+    await rowClick(link()!)
+    await settle(() => locationText() === `/s/01FSHARE1/f/Peek?peek=${id}`, 'the peek')
+    await settle(() => shownText().includes('共享的正文'), 'the page in the peek')
+    expect(prose()!.getAttribute('contenteditable')).toBe('false')
+    expect(panel()!.querySelector<HTMLElement>('[data-keyboard-scroller]')!.tabIndex).toBe(0)
   })
 })
 
