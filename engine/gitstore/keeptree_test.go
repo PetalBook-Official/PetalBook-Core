@@ -273,7 +273,17 @@ func TestKeepTreeKeepsFilesWhateverTheirNames(t *testing.T) {
 	ctx := context.Background()
 	f := newKeepFixture(t, false)
 	f.like(t)
-	names := []string{"new\nline.md", `quo"te.md`, `back\slash.md`, "tab\there.md", "caf\xe9.md", "d/\xff\xfe.md", "\"starts with a quote.md"}
+	names := []string{"new\nline.md", `quo"te.md`, `back\slash.md`, "tab\there.md", "\"starts with a quote.md"}
+	// A file system that takes only UTF-8 names (APFS) cannot hold these two,
+	// from this test or from anyone: there they are left out.
+	for _, n := range []string{"caf\xe9.md", "d/\xff\xfe.md"} {
+		probe := filepath.Join(t.TempDir(), filepath.Base(n))
+		if err := os.WriteFile(probe, nil, 0o644); err != nil {
+			t.Logf("this file system refuses the name %q: %v", n, err)
+			continue
+		}
+		names = append(names, n)
+	}
 	for i, n := range names {
 		write(t, f.src, n, fmt.Sprintf("file %d\n", i))
 	}

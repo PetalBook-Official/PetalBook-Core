@@ -4,7 +4,7 @@ import { afterEach, beforeAll, describe, expect, it } from 'vitest'
 import type { Editor } from '@tiptap/core'
 import { cleanup, click, cursorIn, markdownOf, mount, pageEditor, settle } from '../pageTestKit'
 import { SlashMenu } from '../slash/SlashMenu'
-import { slashOf } from '../slash/slashMenu'
+import { slashOf } from '../slash/slashTrigger'
 import { BLOCK_MIME, blockHandleOf } from './BlockHandle'
 import { BlockHandleLayer } from './BlockHandleLayer'
 

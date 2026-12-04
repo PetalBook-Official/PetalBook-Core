@@ -33,7 +33,7 @@ import {
   type Env,
   type SlashCommand,
 } from './commands'
-import { slashOf } from './slashMenu'
+import { slashOf } from './slashTrigger'
 
 export const COMMAND_ICONS: Record<CommandId, LucideIcon> = {
   text: Type,

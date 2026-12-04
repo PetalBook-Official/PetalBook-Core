@@ -10,7 +10,7 @@ import { useDebounced } from '@/lib/useDebounced'
 import { cn } from '@/lib/utils'
 import { t } from '@/i18n'
 import { rowId as rowIdOf, useEditorListbox } from './editorListbox'
-import { insertPageLink, pickerOf } from './pageLinkPicker'
+import { insertPageLink, pickerOf } from './pageLinkTrigger'
 
 const LIMIT = 8
 

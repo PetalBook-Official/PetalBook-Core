@@ -32,7 +32,7 @@ import { UrlInput } from './BubbleToolbar'
 import { withShortcut } from './shortcuts'
 import { ColumnItems, RowItems, TableItems } from './table/TableMenus'
 import { cellAtSelection } from './table/tableOps'
-import { openSlashMenu } from './slash/slashMenu'
+import { openSlashMenu } from './slash/slashTrigger'
 
 function Tool({
   label,

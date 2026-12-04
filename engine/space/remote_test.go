@@ -136,7 +136,7 @@ func bareRepo(t *testing.T) string {
 func newRemoteSpace(t *testing.T, mod ...func(*RemoteOptions)) *rfx {
 	t.Helper()
 	needGit(t)
-	f := &rfx{t: t, remote: bareRepo(t), root: filepath.Join(t.TempDir(), "space"), net: &netRunner{}, mod: mod}
+	f := &rfx{t: t, remote: bareRepo(t), root: filepath.Join(realTempDir(t), "space"), net: &netRunner{}, mod: mod}
 	t.Cleanup(f.checkPushes)
 	f.s = openAt(t, f.root, func(o *Options) {
 		o.Committer = "Service <svc@example.test>"
@@ -147,6 +147,19 @@ func newRemoteSpace(t *testing.T, mod ...func(*RemoteOptions)) *rfx {
 		t.Fatalf("connect: %v", err)
 	}
 	return f
+}
+
+// realTempDir is t.TempDir() with its links resolved. A space works under the
+// resolved path of its root, and the temporary directory is behind a link on
+// macOS (/var is /private/var), so a test that compares a path of the space
+// with one it built from the root needs the root as the space sees it.
+func realTempDir(t *testing.T) string {
+	t.Helper()
+	dir, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	return dir
 }
 
 // reopen closes the space and opens it again as a remote space.

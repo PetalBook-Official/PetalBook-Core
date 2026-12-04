@@ -6,7 +6,7 @@ import { typeText } from '@/markdown/testTyping'
 import { t } from '@/i18n'
 import { click, settle } from '@/testing/harness'
 import { bodyEl, closeEditorPage, editorOf, installPageShims, openEditorPage } from '../editorPageKit'
-import { openSlashMenu, slashOf } from './slashMenu'
+import { openSlashMenu, slashOf } from './slashTrigger'
 
 // The `/` menu in the page editor, mounted as the page is, over the fixture server.
 
