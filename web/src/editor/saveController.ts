@@ -338,9 +338,10 @@ export function buildSave(base: Page, draft: Draft, normalizedBase: () => string
 
 // --- comparing -----------------------------------------------------------------
 
-// What an action of the person's own changed in the header of a file on the server: the icon picker sets `icon` and
-// `color`; a rename of a field of the page's type gives the value under `from` the key `to`.
-export type HeaderChange = { kind: 'style' } | { kind: 'rename'; from: string; to: string }
+// What an action of the person's own changed in the header of a file on the server: a header-only save sets or
+// removes `keys` (the icon picker `icon` and `color`, the cover picker `cover`); a rename of a field of the page's type
+// gives the value under `from` the key `to`.
+export type HeaderChange = { kind: 'keys'; keys: readonly string[] } | { kind: 'rename'; from: string; to: string }
 
 // Whether `after` is `before` with `change` made and nothing else.
 export function headerChangedBy(before: PageMeta, after: PageMeta, change: HeaderChange): boolean {
@@ -349,7 +350,7 @@ export function headerChangedBy(before: PageMeta, after: PageMeta, change: Heade
     for (const k of drop) delete out[k]
     return out
   }
-  if (change.kind === 'style') return sameData(rest(before, ['icon', 'color']), rest(after, ['icon', 'color']))
+  if (change.kind === 'keys') return sameData(rest(before, [...change.keys]), rest(after, [...change.keys]))
   const { from, to } = change
   // A page without the key is not rewritten.
   if (!(from in before)) return sameData(before, after)
@@ -951,8 +952,8 @@ export class SaveController {
     this.noticeExternalSave(moved.rev)
   }
 
-  // An action of the person's own changed the header of the file on the server (the icon picker set the icon, a field
-  // of its type got another key), and the caller has made the same change to the header being edited: the new file
+  // An action of the person's own changed the header of the file on the server (the icon picker set the icon, the
+  // cover picker the cover, a field of its type got another key), and the caller has made the same change to the header being edited: the new file
   // becomes the base of the text, as if it had been read with it. The body being typed stays (the action changes no
   // body); a draft the server holds is on the old file now and is replaced by the next store. Without this the next
   // save meets a newer file, and keeping one's own text there would write the old header back.

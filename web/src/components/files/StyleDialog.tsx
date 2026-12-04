@@ -63,7 +63,7 @@ function PageStyle({ id, label, onClose }: { id: string; label: string; onClose:
         if (color) next.color = color
         else delete next.color
         const saved = await api.savePage(id, { baseRev: page.data.rev, meta: next, body: page.data.body })
-        announcePageSaved(space, saved)
+        announcePageSaved(space, saved, { kind: 'keys', keys: ['icon', 'color'] })
         await invalidateListings(qc, space)
         await qc.invalidateQueries({ queryKey: ['space', space, 'page'] })
       }}

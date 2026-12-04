@@ -6,6 +6,7 @@ import {
   cleanFields,
   fieldsOf,
   flushAllSaves,
+  headerChangedBy,
   SaveController,
   sameContent,
   waitForSaves,
@@ -1945,8 +1946,12 @@ describe('an action of the person changed the header on the server', () => {
       ...over,
     })
 
+  const withCover = (over: Partial<Page> = {}) =>
+    page({ rev: 'rev3', meta: { ...page().meta, cover: '/assets/01JD3K8Q7Z/sea-3f9a1c2b.jpg' }, ...over })
+
   for (const [name, saved, change] of [
-    ['the icon picker', withIcon, { kind: 'style' }],
+    ['the icon picker', withIcon, { kind: 'keys', keys: ['icon', 'color'] }],
+    ['the cover picker', withCover, { kind: 'keys', keys: ['cover'] }],
     ['a field rename', renamed, { kind: 'rename', from: 'series', to: 'season' }],
   ] as const) {
     describe(name, () => {
@@ -2040,6 +2045,194 @@ describe('an action of the person changed the header on the server', () => {
       to: 'season',
     })
     expect(t.c.state).toBe('conflict')
+  })
+})
+
+describe('headerChangedBy: the announced keys and nothing else', () => {
+  const before = { id: ID, title: '甲', icon: '🌷', cover: '/a.png' }
+  it('a change of only the announced keys, a key added or removed included', () => {
+    expect(headerChangedBy(before, { ...before, cover: '/b.png' }, { kind: 'keys', keys: ['cover'] })).toBe(true)
+    const { cover: _c, ...without } = before
+    void _c
+    expect(headerChangedBy(before, without, { kind: 'keys', keys: ['cover'] })).toBe(true)
+    expect(headerChangedBy(without, before, { kind: 'keys', keys: ['cover'] })).toBe(true)
+    expect(
+      headerChangedBy(before, { ...before, icon: '🌊', color: 'blue' }, { kind: 'keys', keys: ['icon', 'color'] }),
+    ).toBe(true)
+  })
+  it('any other key changed with them is not the action', () => {
+    expect(headerChangedBy(before, { ...before, cover: '/b.png', icon: '🌊' }, { kind: 'keys', keys: ['cover'] })).toBe(
+      false,
+    )
+    expect(
+      headerChangedBy(before, { ...before, icon: '🌊', cover: '/b.png' }, { kind: 'keys', keys: ['icon', 'color'] }),
+    ).toBe(false)
+    expect(
+      headerChangedBy(before, { ...before, title: '乙', cover: '/b.png' }, { kind: 'keys', keys: ['cover'] }),
+    ).toBe(false)
+  })
+})
+
+// A cover is set from its dialog with a save of the header alone, while the person may be typing: the typing is never
+// part of that save, and is neither lost nor shown again from the server. Only the announced keys count as the
+// person's action: any other key changed meanwhile is someone else's edit.
+describe('a cover set while the page is being edited', () => {
+  const cover = '/assets/01JD3K8Q7Z/sea-3f9a1c2b.jpg'
+  const coverChange = { kind: 'keys', keys: ['cover'] } as const
+  const withCover = (from: Page, over: Partial<Page> = {}): Page => ({
+    ...from,
+    rev: 'rev3',
+    meta: { ...from.meta, cover },
+    ...over,
+  })
+
+  it('while typing: no conflict, nothing shown afresh, and the typed text is stored on the new file', async () => {
+    const t = setup()
+    t.edit({ body: '我写的\n' })
+    expect(await t.c.rebaseOnto(withCover(page()), coverChange)).toBe(false)
+    expect(t.c.state).toBe('dirty')
+    expect(t.c.hasUnsaved()).toBe(true)
+    expect(t.c.page.meta.cover).toBe(cover)
+    await vi.advanceTimersByTimeAsync(1500)
+    expect(t.puts()).toHaveLength(1)
+    expect(t.puts()[0].input).toMatchObject({ baseRev: 'rev3', body: '我写的\n' })
+    expect(t.puts()[0].input.meta.cover).toBe(cover)
+    await t.answerPut()
+    expect(t.onConflict).not.toHaveBeenCalled()
+    expect(t.onExternalChange).not.toHaveBeenCalled()
+    expect(t.calls.some((x) => x.kind === 'get')).toBe(false)
+  })
+
+  it('a removed cover is removed the same way', async () => {
+    const t = setup({ page: withCover(page(), { rev: 'rev1' }) })
+    t.edit({ body: '我写的\n' })
+    await t.c.rebaseOnto(page({ rev: 'rev3' }), coverChange)
+    await vi.advanceTimersByTimeAsync(1500)
+    expect(t.puts()[0].input.baseRev).toBe('rev3')
+    expect('cover' in t.puts()[0].input.meta).toBe(false)
+    expect(t.onConflict).not.toHaveBeenCalled()
+  })
+
+  it('another header key changed elsewhere at the same time: a conflict, never an overwrite', async () => {
+    const t = setup()
+    t.edit({ body: '我写的\n' })
+    const theirs = withCover(page(), { meta: { ...page().meta, cover, icon: '🌊' } })
+    await t.c.rebaseOnto(theirs, coverChange)
+    await vi.advanceTimersByTimeAsync(1500)
+    for (const p of t.puts()) expect(p.input.baseRev).toBe('rev1')
+    await t.answerPut({ stale: true, version: 'verS' })
+    t.last('get').resolve(afterStore(t.puts()[0], 'verS', theirs))
+    await t.settle()
+    expect(t.c.state).toBe('conflict')
+    expect(t.onConflict).toHaveBeenCalledTimes(1)
+    expect(t.onConflict.mock.calls[0][0].theirs.meta.icon).toBe('🌊')
+  })
+
+  it('the cover key changed with a title elsewhere: not taken as the action either', async () => {
+    const t = setup()
+    t.edit({ body: '我写的\n' })
+    await t.c.rebaseOnto(withCover(page(), { meta: { ...page().meta, cover, title: '别人的标题' } }), coverChange)
+    await vi.advanceTimersByTimeAsync(1500)
+    for (const p of t.puts()) expect(p.input.baseRev).toBe('rev1')
+  })
+
+  it('a store in flight when the cover landed: settled on the new file, the typing kept, the cover not undone', async () => {
+    const t = setup()
+    t.edit({ body: '我写的\n' })
+    await vi.advanceTimersByTimeAsync(1500)
+    expect(t.puts()).toHaveLength(1)
+    // The cover is announced while the store is out.
+    const rebased = t.c.rebaseOnto(withCover(page()), coverChange)
+    await t.answerPut({ stale: true, version: 'verS' })
+    if (t.calls.some((x) => x.kind === 'get')) {
+      t.last('get').resolve(afterStore(t.puts()[0], 'verS', withCover(page())))
+      await t.settle()
+    }
+    await rebased
+    // Met as a conflict first or not, what is left is no conflict.
+    if (t.c.state === 'conflict') await t.c.rebaseOnto(afterStore(t.puts()[0], 'verS', withCover(page())), coverChange)
+    expect(t.c.state).not.toBe('conflict')
+    t.edit({ body: '我写的，又写了\n' })
+    await vi.advanceTimersByTimeAsync(1500)
+    const sent = t.puts().at(-1)!.input
+    expect(sent).toMatchObject({ baseRev: 'rev3', body: '我写的，又写了\n' })
+    expect(sent.meta.cover).toBe(cover)
+    expect(t.onExternalChange).not.toHaveBeenCalled()
+  })
+
+  it("a store in flight, its answer stale, then the cover announced: the conflict is settled as the person's own", async () => {
+    const t = setup()
+    t.edit({ body: '我写的\n' })
+    await vi.advanceTimersByTimeAsync(1500)
+    await t.answerPut({ stale: true, version: 'verS' })
+    t.last('get').resolve(afterStore(t.puts()[0], 'verS', withCover(page())))
+    await t.settle()
+    expect(t.c.state).toBe('conflict')
+    expect(await t.c.rebaseOnto(afterStore(t.puts()[0], 'verS', withCover(page())), coverChange)).toBe(true)
+    expect(t.c.state).not.toBe('conflict')
+    await vi.advanceTimersByTimeAsync(1500)
+    const sent = t.puts().at(-1)!.input
+    expect(sent).toMatchObject({ baseRev: 'rev3', prev: 'verS', body: '我写的\n' })
+    expect(sent.meta.cover).toBe(cover)
+  })
+
+  it('a commit in flight when the cover is announced: waits for it, then takes the cover on the committed file', async () => {
+    const t = setup()
+    t.edit({ body: '我写的\n' })
+    const done = t.c.commit()
+    await t.answerPut()
+    expect(t.c.state).toBe('committing')
+    const rebased = t.c.rebaseOnto(withCover(page({ body: '我写的\n' }), { rev: 'rev9' }), coverChange)
+    await t.answerCommit()
+    await done
+    await rebased
+    expect(t.c.state).toBe('saved')
+    expect(t.c.page.rev).toBe('rev9')
+    expect(t.c.page.meta.cover).toBe(cover)
+    expect(t.c.page.body).toBe('我写的\n')
+    expect(t.onConflict).not.toHaveBeenCalled()
+    expect(t.onExternalChange).not.toHaveBeenCalled()
+  })
+
+  it('a draft stored and not yet committed: it is stored again on the new file, with the cover', async () => {
+    const t = setup()
+    t.edit({ body: '我写的\n' })
+    await vi.advanceTimersByTimeAsync(1500)
+    await t.answerPut({ version: 'verD' })
+    expect(t.c.state).toBe('drafted')
+    // The header-only save made the stored draft stale: the server answers with it so.
+    const saved = afterStore(t.puts()[0], 'verD', withCover(page()))
+    await t.c.rebaseOnto(saved, coverChange)
+    expect(t.c.state).not.toBe('conflict')
+    await vi.advanceTimersByTimeAsync(1500)
+    const sent = t.puts().at(-1)!.input
+    expect(t.puts()).toHaveLength(2)
+    expect(sent).toMatchObject({ baseRev: 'rev3', prev: 'verD', body: '我写的\n' })
+    expect(sent.meta.cover).toBe(cover)
+    expect(t.onConflict).not.toHaveBeenCalled()
+  })
+
+  it('a page opened on a server draft: the draft moves onto the new file with the cover', async () => {
+    const draft = serverDraft()
+    const t = setup({ draft, draftFields: { title: '草稿标题' } })
+    const saved: Page = { ...withCover(page()), draft: { ...draft, stale: true } }
+    await t.c.rebaseOnto(saved, coverChange)
+    await vi.advanceTimersByTimeAsync(1500)
+    expect(t.c.state).not.toBe('conflict')
+    const sent = t.puts().at(-1)!.input
+    expect(sent).toMatchObject({ baseRev: 'rev3', prev: 'ver0', body: draft.body })
+    expect(sent.meta.cover).toBe(cover)
+    expect(sent.meta.title).toBe('草稿标题')
+  })
+
+  it('with nothing typed: the new file is taken quietly, and nothing is sent', async () => {
+    const t = setup()
+    await t.c.rebaseOnto(withCover(page()), coverChange)
+    await vi.advanceTimersByTimeAsync(1500)
+    expect(t.c.state).toBe('saved')
+    expect(t.c.page.meta.cover).toBe(cover)
+    expect(t.api.putDraft).not.toHaveBeenCalled()
+    expect(t.calls).toHaveLength(0)
   })
 })
 

@@ -611,24 +611,25 @@ export function EditorSession({
   // A key of the type was renamed from the panel: the server rewrote this page's header. The header being edited gets
   // the same change (the key keeps its place) and the rewritten file becomes the base of the text, so the next save is
   // not a conflict that "keep mine" would settle by writing the old key back. The body being typed stays.
-  // The icon picker saved this page: the header shows the saved icon at once, the header being edited takes the new
-  // icon and colour, and the saved file becomes the base of the text (as after a rename, below).
+  // A header-only save of this page (the icon picker, the cover picker): the header shows the saved keys at once, the
+  // header being edited takes exactly those keys (and nothing else of the saved file), and the saved file becomes the
+  // base of the text (as after a rename, below). What is typed is never part of that save, and stays as it is.
   // Only when the action is all that changed in the file (see rebaseOnto): a change made elsewhere meanwhile is met as
   // any other is, never written over.
   useEffect(
     () =>
-      onPageSaved((where, saved) => {
+      onPageSaved((where, saved, change) => {
         if (where !== space || saved.id !== initial.id) return
         const others = live.fields.others
-        if (others) {
+        if (others && change.kind === 'keys') {
           const next: PageMeta = { ...others }
-          for (const k of ['icon', 'color'] as const) {
+          for (const k of change.keys) {
             if (saved.meta[k] === undefined) delete next[k]
             else next[k] = saved.meta[k]
           }
           setFields(live.setOthers(next))
         }
-        void controller.rebaseOnto(saved, { kind: 'style' }).then((settled) => settled && closeConflict())
+        void controller.rebaseOnto(saved, change).then((settled) => settled && closeConflict())
       }),
     [space, initial.id, live, controller],
   )
