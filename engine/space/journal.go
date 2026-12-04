@@ -318,9 +318,11 @@ func (r jrec) author() Author { return Author{Name: r.AuthorName, Email: r.Autho
 type journal struct {
 	path string
 	mu   sync.Mutex
-	// f is the journal open for appending, or nil: a trim closes it, and the
-	// next append opens it again (see file).
-	f *os.File
+	// f is the journal open for appending, or nil: a trim or a failed
+	// append closes it, and the next append opens it again (see file).
+	// closed says close was called: nothing is appended after it.
+	f      *os.File
+	closed bool
 	// size is the length of the good frames in the file, and seq the number
 	// of the last one (0 when there is none). An append that fails is cut
 	// back to size; broken says that cut failed too, and the next append
@@ -405,9 +407,18 @@ func openJournal(path string, log *slog.Logger) (*journal, []jrec, error) {
 	return j, rd.recs, nil
 }
 
-// file is the journal open for appending, opened first if it is not.
+// file is the journal open for appending, opened first if it is not; the
+// folder of the journal is checked first (guard), as a trim checks it.
 func (j *journal) file() (*os.File, error) {
+	if j.closed {
+		return nil, os.ErrClosed
+	}
 	if j.f == nil {
+		if j.guard != nil {
+			if err := j.guard(); err != nil {
+				return nil, err
+			}
+		}
 		f, err := os.OpenFile(j.path, os.O_WRONLY|os.O_APPEND|os.O_CREATE, 0o644)
 		if err != nil {
 			return nil, err
@@ -931,6 +942,7 @@ func (j *journal) trim(upTo uint64, keep []jrec, retx ...retainedTx) error {
 func (j *journal) close() error {
 	j.mu.Lock()
 	defer j.mu.Unlock()
+	j.closed = true
 	if j.f == nil {
 		return nil
 	}
