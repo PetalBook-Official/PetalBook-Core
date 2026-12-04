@@ -386,6 +386,7 @@ export const en: Messages = {
     next: 'Next page',
     notFound: 'This page cannot be found.',
     label: 'Side peek',
+    loadFailed: 'This page could not be opened here. Try again, or close the side peek.',
     resize: 'Resize the side peek',
     openBeside: 'Open beside',
     clickTitle: 'A click on a page in a list opens',

@@ -1,10 +1,11 @@
 import {
-  lazy,
+  Component,
   Suspense,
   useCallback,
   useEffect,
   useRef,
   useState,
+  type ErrorInfo,
   type KeyboardEvent,
   type PointerEvent,
   type ReactNode,
@@ -15,8 +16,11 @@ import { TopBar } from '@/components/layout/TopBar'
 import type { PeekFrame } from '@/components/editor/editorFrame'
 import { MainWidthScope, useColumnWidth, useMainBelow, useMainWidth } from '@/hooks/use-main-width'
 import { useModalScope } from '@/hooks/use-modal-scope'
+import { touchHeight } from '@/lib/touch'
 import { t } from '@/i18n'
+import { Button } from '@/components/ui/button'
 import { PeekControls } from './PeekControls'
+import { lazyEditorHost, retryEditorChunk } from './editorChunk'
 import { usePeekContext } from './PeekProvider'
 import {
   clampPeekWidth,
@@ -27,9 +31,6 @@ import {
   LISTING_MIN_WIDTH,
   setPeekWidth,
 } from './usePeek'
-
-// The editor is its own chunk, as on the page route: a listing that never opens a peek does not download it.
-const EditorHost = lazy(() => import('@/components/editor/EditorHost').then((m) => ({ default: m.EditorHost })))
 
 // From this width of the main column the panel stands beside the listing; below it (a tablet) it covers the listing,
 // which would otherwise be left with less than a usable column.
@@ -205,21 +206,74 @@ function PeekPanel({ id, docked }: { id: string; docked: boolean }) {
             onDrag={setChosen}
           />
         )}
-        <Suspense
-          fallback={
+        <PeekBoundary
+          page={id}
+          fallback={(retry) => (
             <>
               <TopBar variant="panel">
                 <PeekControls frame={frame} id={id} />
               </TopBar>
-              <PageFallback />
+              <div data-slot="peek-error" className="flex flex-col items-center gap-3 px-5 py-24 text-center">
+                <p className="text-sm text-muted-foreground">{t.peek.loadFailed}</p>
+                <div className="flex gap-2">
+                  <Button variant="outline" onClick={retry} className={touchHeight}>
+                    {t.list.retry}
+                  </Button>
+                  <Button variant="outline" onClick={ctx.close} className={touchHeight}>
+                    {t.common.close}
+                  </Button>
+                </div>
+              </div>
             </>
-          }
+          )}
         >
-          <EditorHost space={space} id={id} frame={frame} />
-        </Suspense>
+          {() => {
+            // Read each time: Retry puts one in its place that asks for the chunk again.
+            const EditorHost = lazyEditorHost()
+            return (
+              <Suspense
+                fallback={
+                  <>
+                    <TopBar variant="panel">
+                      <PeekControls frame={frame} id={id} />
+                    </TopBar>
+                    <PageFallback />
+                  </>
+                }
+              >
+                <EditorHost space={space} id={id} frame={frame} />
+              </Suspense>
+            )
+          }}
+        </PeekBoundary>
       </div>
     </>
   )
+}
+
+// What fails inside the panel (above all the editor's chunk, which may not arrive) stays in the panel: it says so, and
+// can be closed or asked again; the listing beside it is untouched. Another page in the panel starts afresh.
+class PeekBoundary extends Component<
+  { page: string; fallback: (retry: () => void) => ReactNode; children: () => ReactNode },
+  { error: Error | null }
+> {
+  state: { error: Error | null } = { error: null }
+  static getDerivedStateFromError(error: Error) {
+    return { error }
+  }
+  componentDidCatch(error: Error, info: ErrorInfo) {
+    console.error(error, info.componentStack)
+  }
+  componentDidUpdate(prev: { page: string }) {
+    if (prev.page !== this.props.page && this.state.error) this.setState({ error: null })
+  }
+  retry = () => {
+    retryEditorChunk()
+    this.setState({ error: null })
+  }
+  render() {
+    return this.state.error ? this.props.fallback(this.retry) : this.props.children()
+  }
 }
 
 // The overlay's width: 560 px, less where the main column leaves less than 48 px of the listing beside it.

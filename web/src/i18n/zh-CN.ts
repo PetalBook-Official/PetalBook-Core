@@ -372,6 +372,7 @@ export const zhCN = {
     next: '下一页',
     notFound: '找不到这个页面。',
     label: '侧边预览',
+    loadFailed: '这个页面没能在这里打开。可以重试，或者关闭侧边预览。',
     resize: '调整侧边预览的宽度',
     openBeside: '在侧边打开',
     clickTitle: '在列表里点一个页面时',

@@ -23,6 +23,7 @@ import {
 } from '@/testing/harness'
 import { t } from '@/i18n'
 import { PEEK_CLICK_KEY, PEEK_WIDTH_KEY } from './usePeek'
+import { editorChunk, retryEditorChunk } from './editorChunk'
 import { draftRef, saveDraft } from '@/editor/draftStore'
 import { sharedSpace } from '@/api/fixtures/data/model'
 import { click as menuClick } from '@/components/editor/pageTestKit'
@@ -994,5 +995,49 @@ describe('the preference', () => {
     const { type } = await import('@/testing/harness')
     await type(select, 'peek')
     expect(localStorage.getItem(PEEK_CLICK_KEY)).toBe(JSON.stringify('peek'))
+  })
+})
+
+// The editor is a chunk of its own: when it does not arrive (the network dropped, a deploy replaced it), the panel says
+// so in itself, the listing stays, and the panel can be closed or asked again.
+describe('the editor that does not arrive', () => {
+  const failed = () => new Error('Failed to fetch dynamically imported module: /src/components/editor/EditorHost.tsx')
+  beforeEach(() => retryEditorChunk())
+  afterEach(() => retryEditorChunk())
+  const notice = () => panel()?.querySelector<HTMLElement>('[data-slot="peek-error"]') ?? null
+
+  it('the panel says so, the listing stays, and Close goes back to it', async () => {
+    vi.spyOn(editorChunk, 'load').mockRejectedValue(failed())
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    await openListing({ at: () => `/s/default/f/Peek?peek=${ids.a}`, width: 1280 })
+    await settle(() => notice() !== null, 'the notice in the panel')
+    expect(notice()!.textContent).toContain(t.peek.loadFailed)
+    expect(rows()).toHaveLength(3)
+    const close = [...notice()!.querySelectorAll('button')].find((b) => b.textContent?.trim() === t.common.close)
+    await click(close)
+    await settle(() => panel() === null, 'the peek closed')
+    expect(locationText()).toBe('/s/default/f/Peek')
+    expect(rows()).toHaveLength(3)
+  })
+
+  it('the bar’s own close works too', async () => {
+    vi.spyOn(editorChunk, 'load').mockRejectedValue(failed())
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    await openListing({ at: () => `/s/default/f/Peek?peek=${ids.a}`, width: 1280 })
+    await settle(() => notice() !== null, 'the notice in the panel')
+    await click(byLabel(t.peek.close))
+    await settle(() => panel() === null, 'the peek closed')
+  })
+
+  it('Retry asks for the chunk again, and the page opens', async () => {
+    const load = vi.spyOn(editorChunk, 'load').mockRejectedValueOnce(failed())
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    await openListing({ at: () => `/s/default/f/Peek?peek=${ids.a}`, width: 1280 })
+    await settle(() => notice() !== null, 'the notice in the panel')
+    const retry = [...notice()!.querySelectorAll('button')].find((b) => b.textContent?.trim() === t.list.retry)
+    await click(retry)
+    await settle(() => shownText().includes('甲的正文'), 'the page in the peek')
+    expect(load).toHaveBeenCalledTimes(2)
+    expect(notice()).toBeNull()
   })
 })
