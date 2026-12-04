@@ -44,7 +44,12 @@ type committer struct {
 	// revs are the pending paths that a transaction wrote, with the content
 	// it wrote: they are committed with that content, whatever the work tree
 	// has by then. The others are staged from the work tree.
-	revs  map[string]gitstore.Blob
+	revs map[string]gitstore.Blob
+	// moves are the pending paths that a page was moved or renamed to, with
+	// the path it had at the last commit: only for the commit message, which
+	// names a rename as one even when the content changed too much for the two
+	// files to be paired by it.
+	moves map[string]string
 	first time.Time // first uncommitted write
 	last  time.Time // latest write
 
@@ -63,6 +68,7 @@ type committer struct {
 	depth     int
 	heldPaths map[string]Author
 	heldRevs  map[string]gitstore.Blob
+	heldMoves map[string]string
 	txs       map[uint64]preparedTx // prepared, not applied or given up yet
 
 	// Packing (see maintain). A commit leaves its objects loose; after
@@ -108,7 +114,8 @@ type txFileRef struct {
 // committed with.
 func newCommitter(g *gitRepo, idle, max time.Duration, log *slog.Logger, j *journal, initial map[string]Author, revs map[string]gitstore.Blob) *committer {
 	c := &committer{git: g, idle: idle, max: max, log: log, j: j, paths: map[string]Author{}, active: map[uint64]int{},
-		revs: map[string]gitstore.Blob{}, heldPaths: map[string]Author{}, heldRevs: map[string]gitstore.Blob{}, txs: map[uint64]preparedTx{},
+		revs: map[string]gitstore.Blob{}, moves: map[string]string{}, heldPaths: map[string]Author{}, heldRevs: map[string]gitstore.Blob{},
+		heldMoves: map[string]string{}, txs: map[uint64]preparedTx{},
 		wake: make(chan struct{}, 1), stop: make(chan struct{}), done: make(chan struct{})}
 	if len(initial) > 0 {
 		now := time.Now()
@@ -310,6 +317,11 @@ func (c *committer) Applied(tx uint64) {
 			c.touchLocked(pt.by, f.path, &b)
 			if f.from != "" {
 				c.touchLocked(pt.by, f.from, &gitstore.Blob{}) // gone
+				moves := c.moves
+				if c.depth > 0 {
+					moves = c.heldMoves
+				}
+				addMove(moves, f.from, f.path)
 			}
 		}
 	}
@@ -418,9 +430,27 @@ func (c *committer) releaseLocked() bool {
 			delete(c.revs, p)
 		}
 	}
+	for to, from := range c.heldMoves {
+		addMove(c.moves, from, to)
+	}
 	c.last = now
-	c.heldPaths, c.heldRevs = map[string]Author{}, map[string]gitstore.Blob{}
+	c.heldPaths, c.heldRevs, c.heldMoves = map[string]Author{}, map[string]gitstore.Blob{}, map[string]string{}
 	return true
+}
+
+// addMove notes in moves that a page went from from to to. A page moved twice
+// before a commit went from where it was at the last commit; one moved back
+// there did not move.
+func addMove(moves map[string]string, from, to string) {
+	if first, ok := moves[from]; ok {
+		delete(moves, from)
+		from = first
+	}
+	if from == to {
+		delete(moves, to)
+		return
+	}
+	moves[to] = from
 }
 
 // touchLocked notes that by changed p (under mu): with b, to the content b
@@ -624,8 +654,8 @@ func (c *committer) commit() error {
 		c.mu.Unlock()
 		return nil
 	}
-	taken, takenRevs := c.paths, c.revs
-	c.paths, c.revs = map[string]Author{}, map[string]gitstore.Blob{}
+	taken, takenRevs, takenMoves := c.paths, c.revs, c.moves
+	c.paths, c.revs, c.moves = map[string]Author{}, map[string]gitstore.Blob{}, map[string]string{}
 	// The journal's records up to upTo are of the paths taken: what the
 	// changes before this point journaled, and handed over. A change still
 	// running may have journaled records without handing its paths over yet:
@@ -655,6 +685,7 @@ func (c *committer) commit() error {
 			continue
 		}
 		var known map[string]gitstore.Blob
+		var moves map[string]string
 		for _, p := range grp.paths {
 			if b, ok := takenRevs[p]; ok {
 				if known == nil {
@@ -662,8 +693,14 @@ func (c *committer) commit() error {
 				}
 				known[p] = b
 			}
+			if from, ok := takenMoves[p]; ok {
+				if moves == nil {
+					moves = map[string]string{}
+				}
+				moves[p] = from
+			}
 		}
-		made, err := c.git.commitPaths(grp.id, grp.via, grp.paths, known)
+		made, err := c.git.commitPaths(grp.id, grp.via, grp.paths, known, moves)
 		if made {
 			c.log.Info("committed changes", "files", len(grp.paths), "author", grp.id.Name)
 		}
@@ -706,6 +743,11 @@ func (c *committer) commit() error {
 				c.paths[p] = taken[p]
 				if b, ok := takenRevs[p]; ok {
 					c.revs[p] = b
+				}
+				if from, ok := takenMoves[p]; ok {
+					if _, moved := c.moves[p]; !moved {
+						c.moves[p] = from
+					}
 				}
 			}
 		}

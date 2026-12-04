@@ -279,7 +279,7 @@ func Open(opt Options) (*Space, error) {
 			},
 			commitNow: func(paths []string) error {
 				id, _ := g.identities(Author{})
-				_, err := g.commitPaths(id, "", paths, nil)
+				_, err := g.commitPaths(id, "", paths, nil, nil)
 				var skipped *gitstore.SkippedError
 				if errors.As(err, &skipped) {
 					err = nil
