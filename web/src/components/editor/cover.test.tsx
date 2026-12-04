@@ -95,7 +95,14 @@ function PeekHost() {
 }
 
 async function openPage(
-  opts: { body?: string; meta?: Record<string, unknown>; role?: 'editor' | 'viewer'; peek?: boolean } = {},
+  opts: {
+    body?: string
+    meta?: Record<string, unknown>
+    role?: 'editor' | 'viewer'
+    peek?: boolean
+    // A draft on the server, with these keys in its header besides the file's.
+    draftMeta?: Record<string, unknown>
+  } = {},
 ) {
   m = await mount(null, {
     signIn: true,
@@ -103,11 +110,19 @@ async function openPage(
     entries: (fx) => {
       space = sharedSpace(fx.data, opts.role ?? 'editor').info.id
       owner = fx.on(space) as Owner
-      pageId = owner('POST', '/pages', {
+      const created = owner('POST', '/pages', {
         folder: 'Notes',
         meta: { title: '有封面的页', ...opts.meta },
         body: opts.body ?? '正文\n',
-      }).body.id
+      }).body
+      pageId = created.id
+      if (opts.draftMeta)
+        owner('PUT', `/pages/${pageId}/draft`, {
+          baseRev: created.rev,
+          prev: '',
+          meta: { ...created.meta, ...opts.draftMeta },
+          body: created.body,
+        })
       return [opts.peek ? `/s/${space}/peek/${pageId}` : `/s/${space}/p/${pageId}`]
     },
     routes: [
@@ -416,6 +431,27 @@ describe('typing while the cover is set', () => {
     })
     await settle(() => fileOf().body.includes('已经存成草稿的'), 'the text in the file')
     expect(fileOf().meta.cover).toBe('/Notes/lake.jpg')
+    expect(document.body.textContent).not.toContain(t.conflict.title)
+  })
+
+  it('on a page opened on a draft with a header key of its own: the cover is still in what is saved', async () => {
+    // The header being edited holds keys of its own (the draft's), so the cover is copied into them: only the
+    // announced keys are, whatever they are.
+    await openPage({ body: '![湖](lake.jpg)\n\n开头\n', draftMeta: { mood: '晴' } })
+    const editor = editorOf()
+    await click(addCover())
+    await settle(() => dialog() !== null, 'the dialog')
+    await click(dialog()!.querySelector<HTMLButtonElement>('button[aria-pressed]'))
+    await settle(() => banner() !== null && fileOf().meta.cover === '/Notes/lake.jpg', 'the cover')
+    await act(async () => {
+      editor.commands.focus('end')
+      editor.commands.insertContent('，草稿上写的')
+    })
+    await act(async () => {
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 's', metaKey: true, bubbles: true, cancelable: true }))
+    })
+    await settle(() => fileOf().body.includes('草稿上写的'), 'the text in the file')
+    expect(fileOf().meta).toMatchObject({ cover: '/Notes/lake.jpg', mood: '晴' })
     expect(document.body.textContent).not.toContain(t.conflict.title)
   })
 
