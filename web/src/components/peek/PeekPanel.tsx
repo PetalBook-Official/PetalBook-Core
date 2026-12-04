@@ -1,10 +1,12 @@
-import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react'
+import { lazy, Suspense, useEffect, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react'
 import { useSpaceId, usePage } from '@/api/hooks'
-import { EditorHost } from '@/components/editor/EditorHost'
+import { PageFallback } from '@/components/common'
+import { TopBar } from '@/components/layout/TopBar'
 import type { PeekFrame } from '@/components/editor/editorFrame'
 import { MainWidthScope, useColumnWidth, useMainBelow, useMainWidth } from '@/hooks/use-main-width'
 import { useModalScope } from '@/hooks/use-modal-scope'
 import { t } from '@/i18n'
+import { PeekControls } from './PeekControls'
 import { usePeekContext } from './PeekProvider'
 import {
   clampPeekWidth,
@@ -15,6 +17,9 @@ import {
   LISTING_MIN_WIDTH,
   setPeekWidth,
 } from './usePeek'
+
+// The editor is its own chunk, as on the page route: a listing that never opens a peek does not download it.
+const EditorHost = lazy(() => import('@/components/editor/EditorHost').then((m) => ({ default: m.EditorHost })))
 
 // From this width of the main column the panel stands beside the listing; below it (a tablet) it covers the listing,
 // which would otherwise be left with less than a usable column.
@@ -179,7 +184,18 @@ function PeekPanel({ id, docked }: { id: string; docked: boolean }) {
             onDrag={setChosen}
           />
         )}
-        <EditorHost space={space} id={id} frame={frame} />
+        <Suspense
+          fallback={
+            <>
+              <TopBar variant="panel">
+                <PeekControls frame={frame} id={id} />
+              </TopBar>
+              <PageFallback />
+            </>
+          }
+        >
+          <EditorHost space={space} id={id} frame={frame} />
+        </Suspense>
       </div>
     </>
   )
