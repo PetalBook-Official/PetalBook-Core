@@ -291,12 +291,8 @@ func checkStyle(old, in page.Meta) error {
 	return nil
 }
 
-// maxCoverBytes is the longest cover address a write takes: an address, not a
-// place to keep data (a data: URL of an image).
-const maxCoverBytes = 2048
-
 // checkCover refuses a cover that is not the address of an image: text that,
-// trimmed, is one line of at most maxCoverBytes. Whether the file exists is
+// trimmed, is one line of at most page.MaxCoverBytes. Whether the file exists is
 // not looked at (the missing-attachment check lists a cover under assets/ that
 // is not there). Like checkStyle, it leaves a value the page already has as it
 // is, whatever it is, so a save is not refused for what the person did not
@@ -311,7 +307,7 @@ func checkCover(old, in page.Meta) error {
 		return nil
 	}
 	v, ok := f.Value.(string)
-	if v = strings.TrimSpace(v); !ok || len(v) > maxCoverBytes || strings.ContainsAny(v, "\r\n\u0085\u2028\u2029") {
+	if v = strings.TrimSpace(v); !ok || len(v) > page.MaxCoverBytes || strings.ContainsAny(v, "\r\n\u0085\u2028\u2029") {
 		return invalidf("meta.cover must be the address of an image.")
 	}
 	return nil

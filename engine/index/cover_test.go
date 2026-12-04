@@ -10,7 +10,9 @@ import (
 // path outside the space, nor a host outside it.
 func TestCoverIsAnImageOfTheSpace(t *testing.T) {
 	t.Parallel()
-	long := "/assets/01JD3K8Q7Z/" + strings.Repeat("a", 2049) + ".png"
+	// At the limit a write takes (checkCover) and one byte over it.
+	atLimit := "/assets/01JD3K8Q7Z/" + strings.Repeat("a", 2048-len("/assets/01JD3K8Q7Z/.png")) + ".png"
+	long := "/assets/01JD3K8Q7Z/" + strings.Repeat("a", 2049-len("/assets/01JD3K8Q7Z/.png")) + ".png"
 	for _, c := range []struct{ cover, want string }{
 		{"/assets/01JD3K8Q7Z/sea-3f9a1c2b.jpg", "assets/01JD3K8Q7Z/sea-3f9a1c2b.jpg"},
 		{"pics/sea.PNG", "n/m/pics/sea.PNG"},
@@ -39,7 +41,8 @@ func TestCoverIsAnImageOfTheSpace(t *testing.T) {
 		{"/assets/01JD3K8Q7Z/noext", ""},
 		{"/", ""},
 		{"..", ""},
-		{long, long[1:]},
+		{atLimit, atLimit[1:]},
+		{long, ""},
 	} {
 		yaml := "cover: '" + strings.ReplaceAll(c.cover, "'", "''") + "'\n"
 		e, p := BuildEntry("n/m/p.md", []byte(page8("01JD3K8Q7Z", "P", yaml, "b\n")), 1)
@@ -62,6 +65,24 @@ func TestCoverIsAnImageOfTheSpace(t *testing.T) {
 	e, _ = BuildEntry("p.md", []byte(page8("01JD3K8Q7Z", "P", "", "b\n")), 1)
 	if e.Cover != "" || e.refs != nil {
 		t.Errorf("no cover: %q %v", e.Cover, e.refs)
+	}
+}
+
+// A cover written by hand longer than a write takes is not indexed: it would
+// be in the column and in every listing row that carries the page.
+func TestALongCoverIsNotIndexed(t *testing.T) {
+	t.Parallel()
+	for _, cover := range []string{
+		"pics/" + strings.Repeat("a", 2_700_000) + ".png",
+		"/assets/01JD3K8Q7Z/" + strings.Repeat("b", 4096) + ".png",
+	} {
+		e, p := BuildEntry("n/p.md", []byte(page8("01JD3K8Q7Z", "P", "cover: "+cover+"\n", "b\n")), 1)
+		if p != nil {
+			t.Fatal(p)
+		}
+		if e.Cover != "" || len(e.refs) != 0 {
+			t.Errorf("a cover of %d bytes: %d bytes indexed, refs %d", len(cover), len(e.Cover), len(e.refs))
+		}
 	}
 }
 

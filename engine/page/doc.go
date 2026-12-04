@@ -608,6 +608,11 @@ func (m Meta) Icon() string { return icons.Of(strings.TrimSpace(m.String("icon")
 // Color returns the colour of the page (one of icons.Colors), or "".
 func (m Meta) Color() string { return icons.ColorOf(strings.TrimSpace(m.String("color"))) }
 
+// MaxCoverBytes is the longest cover address a write takes, and the longest
+// the index keeps: an address, not a place to keep data (a data: URL of an
+// image).
+const MaxCoverBytes = 2048
+
 // Cover returns the address of the page's cover image as written, trimmed, or
 // "". A value that is not text (a header written by hand) is no cover: a
 // number or a list is never read as an address.

@@ -141,6 +141,11 @@ var imageExt = map[string]bool{".png": true, ".jpg": true, ".jpeg": true, ".gif"
 // cards on screen. When the path is under assets/, the address is also
 // returned as a reference for the missing-attachment check.
 func coverOf(address, folder string) (string, assetRef) {
+	// Longer than a write takes (written by hand): not kept, as it would be in
+	// every listing row that carries the page.
+	if len(address) > page.MaxCoverBytes {
+		return "", assetRef{}
+	}
 	rel, ok := resolveSpacePath(address, folder)
 	if !ok || !imageExt[strings.ToLower(path.Ext(rel))] {
 		return "", assetRef{}
