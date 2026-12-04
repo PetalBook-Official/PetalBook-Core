@@ -4,7 +4,7 @@ import (
 	"net/http"
 	"strconv"
 
-	"petalbook.app/server/internal/page"
+	"petalbook.app/core/engine/page"
 )
 
 type HistoryItemResp struct {

@@ -8,8 +8,8 @@ import (
 	"strings"
 	"time"
 
-	"petalbook.app/server/internal/gitstore"
-	"petalbook.app/server/internal/page"
+	"petalbook.app/core/engine/gitstore"
+	"petalbook.app/core/engine/page"
 )
 
 // HistoryItem is one version of a page: a commit that changed its file.

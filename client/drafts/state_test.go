@@ -6,9 +6,9 @@ import (
 	"path/filepath"
 	"testing"
 
-	"petalbook.app/server/internal/localstate"
-	"petalbook.app/server/internal/space"
-	"petalbook.app/server/internal/userstate"
+	"petalbook.app/core/client/localstate"
+	"petalbook.app/core/client/userstate"
+	"petalbook.app/core/engine/space"
 )
 
 // eachState runs fn on the database the drafts are kept in: the engine's own
@@ -28,7 +28,7 @@ func eachState(t *testing.T, fn func(t *testing.T, st DB)) {
 }
 
 // oneSpace is the engine's one space as the service sees it (the engine's
-// own is in internal/localapi, which this package may not import).
+// own is in client/localapi, which this package may not import).
 type oneSpace struct{ sp *space.Space }
 
 func (o oneSpace) Acquire(_ context.Context, id string) (*space.Space, func(), error) {

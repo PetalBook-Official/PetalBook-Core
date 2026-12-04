@@ -10,7 +10,7 @@ import (
 	"strings"
 	"time"
 
-	"petalbook.app/server/internal/gitstore"
+	"petalbook.app/core/engine/gitstore"
 )
 
 // The server's own state is kept in the Git directory of the space. That is

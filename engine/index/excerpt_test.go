@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"petalbook.app/server/internal/page"
+	"petalbook.app/core/engine/page"
 )
 
 // The excerpt of a page is not in the table the index scans: it is read, for

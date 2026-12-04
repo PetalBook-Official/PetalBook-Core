@@ -8,7 +8,8 @@ package gitstore
 //     destructive, judged by a checker written independently of safegit.go;
 //  2. unit tests of the checker and of the runtime guard in safegit.go;
 //  3. static tests that keep the dangerous words, and every push command line,
-//     out of every other non-test source file of the application.
+//     out of every other non-test source file of Core. The server keeps the
+//     same static checks over its own source (its internal/boundary).
 
 import (
 	"context"
@@ -369,12 +370,12 @@ func TestRecorderSeesTheSuitesPushes(t *testing.T) {
 
 // Static checks --------------------------------------------------------------
 
-// nonTestSources lists the Go files under cmd and internal that are not tests.
+// nonTestSources lists the Go files of Core's packages that are not tests.
 func nonTestSources(t *testing.T) []string {
 	t.Helper()
 	root := repoRoot(t)
 	var files []string
-	for _, dir := range []string{"cmd", "internal"} {
+	for _, dir := range []string{"cmd", "engine", "client", "internal", "testguard"} {
 		err := filepath.WalkDir(filepath.Join(root, dir), func(p string, d fs.DirEntry, err error) error {
 			if err == nil && !d.IsDir() && strings.HasSuffix(p, ".go") && !strings.HasSuffix(p, "_test.go") {
 				files = append(files, p)

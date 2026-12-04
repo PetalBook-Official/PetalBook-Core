@@ -12,8 +12,8 @@ import (
 	"strings"
 	"time"
 
-	"petalbook.app/server/internal/langtag"
-	"petalbook.app/server/internal/space"
+	"petalbook.app/core/engine/langtag"
+	"petalbook.app/core/engine/space"
 )
 
 // getDailySettings tells where the daily text of the space comes from.

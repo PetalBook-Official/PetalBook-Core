@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"petalbook.app/server/internal/page"
+	"petalbook.app/core/engine/page"
 )
 
 // Templates and types are files a write creates or replaces like any other:

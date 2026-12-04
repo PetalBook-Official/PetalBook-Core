@@ -5,9 +5,9 @@ import (
 	"net/http"
 	"strconv"
 
-	"petalbook.app/server/internal/index"
-	"petalbook.app/server/internal/page"
-	"petalbook.app/server/internal/space"
+	"petalbook.app/core/engine/index"
+	"petalbook.app/core/engine/page"
+	"petalbook.app/core/engine/space"
 )
 
 // The resources as the API shows them (docs/api.md), shared by both hosts so

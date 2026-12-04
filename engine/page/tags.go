@@ -6,7 +6,7 @@ import (
 
 	"go.yaml.in/yaml/v4"
 
-	"petalbook.app/server/internal/yamlfile"
+	"petalbook.app/core/internal/yamlfile"
 )
 
 // ReplaceTag gives the tag from of a page header the name to, and reports

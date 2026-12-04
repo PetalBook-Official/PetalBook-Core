@@ -11,7 +11,7 @@ import (
 	"sync"
 	"time"
 
-	"petalbook.app/server/internal/space"
+	"petalbook.app/core/engine/space"
 )
 
 // A person's own preferences (docs/api.md, "Preferences"): the columns and

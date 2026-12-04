@@ -10,7 +10,7 @@ import (
 	"strings"
 	"testing"
 
-	"petalbook.app/server/internal/page"
+	"petalbook.app/core/engine/page"
 )
 
 // crashed is what a test's step hook panics with to stop a change where a

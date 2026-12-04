@@ -10,7 +10,7 @@ import (
 
 	"go.yaml.in/yaml/v4"
 
-	"petalbook.app/server/internal/page"
+	"petalbook.app/core/engine/page"
 )
 
 const anchoredSettings = `# my settings

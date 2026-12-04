@@ -17,9 +17,9 @@ import (
 	"sync"
 	"time"
 
-	"petalbook.app/server/internal/page"
-	"petalbook.app/server/internal/space"
-	"petalbook.app/server/internal/userstate"
+	"petalbook.app/core/client/userstate"
+	"petalbook.app/core/engine/page"
+	"petalbook.app/core/engine/space"
 )
 
 // Defaults of docs/api.md.
@@ -91,7 +91,7 @@ type Conflict struct {
 func (*Conflict) Error() string { return "the draft on the server is not the one expected" }
 
 // DB is where the drafts are kept: the server's state database, or the
-// engine's own file. Both run the statements of internal/userstate.
+// engine's own file. Both run the statements of client/userstate.
 type DB interface {
 	Q() userstate.Q
 }

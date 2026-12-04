@@ -20,7 +20,7 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"petalbook.app/server/internal/page"
+	"petalbook.app/core/engine/page"
 )
 
 // MaxEntries is the most entries a zip may have.

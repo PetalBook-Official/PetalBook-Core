@@ -7,8 +7,8 @@ import (
 
 	"go.yaml.in/yaml/v4"
 
-	"petalbook.app/server/internal/index"
-	"petalbook.app/server/internal/page"
+	"petalbook.app/core/engine/index"
+	"petalbook.app/core/engine/page"
 )
 
 // MaxFolderPins is the most pages a folder has pinned, the same as the most

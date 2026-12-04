@@ -10,8 +10,8 @@ import (
 	"sort"
 	"strings"
 
-	"petalbook.app/server/internal/index"
-	"petalbook.app/server/internal/page"
+	"petalbook.app/core/engine/index"
+	"petalbook.app/core/engine/page"
 )
 
 // The check page (docs/api.md, "Checks"). What is wrong with a page is

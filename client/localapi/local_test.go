@@ -9,8 +9,8 @@ import (
 	"testing"
 	"time"
 
-	"petalbook.app/server/internal/localstate"
-	"petalbook.app/server/internal/space"
+	"petalbook.app/core/client/localstate"
+	"petalbook.app/core/engine/space"
 )
 
 func openSpace(t *testing.T) *space.Space {

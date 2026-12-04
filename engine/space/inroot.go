@@ -15,7 +15,7 @@ import (
 	"sync/atomic"
 	"time"
 
-	"petalbook.app/server/internal/gitstore"
+	"petalbook.app/core/engine/gitstore"
 )
 
 // Every read and write under .petalbook goes through the functions here. A

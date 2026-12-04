@@ -12,8 +12,8 @@ import (
 
 	"golang.org/x/text/unicode/norm"
 
-	"petalbook.app/server/internal/index"
-	"petalbook.app/server/internal/page"
+	"petalbook.app/core/engine/index"
+	"petalbook.app/core/engine/page"
 )
 
 // --- 1. a name the file system treats as taken must not hang a create --------

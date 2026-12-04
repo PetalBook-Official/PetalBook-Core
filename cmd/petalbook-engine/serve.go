@@ -16,13 +16,13 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"petalbook.app/server/internal/cmdenv"
-	"petalbook.app/server/internal/drafts"
-	"petalbook.app/server/internal/localapi"
-	"petalbook.app/server/internal/localstate"
-	"petalbook.app/server/internal/space"
-	"petalbook.app/server/internal/webdist"
-	"petalbook.app/server/internal/webui"
+	"petalbook.app/core/client/cmdenv"
+	"petalbook.app/core/client/drafts"
+	"petalbook.app/core/client/localapi"
+	"petalbook.app/core/client/localstate"
+	"petalbook.app/core/client/webui"
+	"petalbook.app/core/engine/space"
+	"petalbook.app/core/internal/webdist"
 )
 
 type serveConfig struct {

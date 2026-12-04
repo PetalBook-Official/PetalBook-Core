@@ -11,7 +11,7 @@ import (
 	"path/filepath"
 	"strings"
 
-	"petalbook.app/server/internal/page"
+	"petalbook.app/core/engine/page"
 )
 
 // maxNameTries bounds every search for a free file name or id. A loop that

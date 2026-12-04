@@ -4,7 +4,7 @@ import (
 	"path"
 	"strings"
 
-	"petalbook.app/server/internal/page"
+	"petalbook.app/core/engine/page"
 )
 
 // What a person's favourites need of a space (the favourites themselves are in

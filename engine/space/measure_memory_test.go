@@ -16,7 +16,7 @@ import (
 	"testing"
 	"time"
 
-	"petalbook.app/server/internal/index"
+	"petalbook.app/core/engine/index"
 )
 
 // TestMeasureMemoryOfAnOpenSpace prints what one open space costs in memory,
@@ -28,7 +28,7 @@ import (
 //
 //	export PETALBOOK_MEASURE_DIR=$(mktemp -d) PETALBOOK_MEASURE_PAGES=50000
 //	for s in build open rebuild; do
-//		PETALBOOK_MEASURE_MEM=$s go test ./internal/space -run MeasureMemory -v -count=1
+//		PETALBOOK_MEASURE_MEM=$s go test ./engine/space -run MeasureMemory -v -count=1
 //	done
 //	rm -rf $PETALBOOK_MEASURE_DIR
 //

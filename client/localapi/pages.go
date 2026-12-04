@@ -11,9 +11,9 @@ import (
 	"strings"
 	"time"
 
-	"petalbook.app/server/internal/index"
-	"petalbook.app/server/internal/page"
-	"petalbook.app/server/internal/space"
+	"petalbook.app/core/engine/index"
+	"petalbook.app/core/engine/page"
+	"petalbook.app/core/engine/space"
 )
 
 // maxQueryTags is the most different tags a listing or a count may ask for:

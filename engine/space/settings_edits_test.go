@@ -12,7 +12,7 @@ import (
 
 	"go.yaml.in/yaml/v4"
 
-	"petalbook.app/server/internal/yamlfile"
+	"petalbook.app/core/internal/yamlfile"
 )
 
 // --- edits of very many entries ----------------------------------------------

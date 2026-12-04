@@ -5,8 +5,8 @@ import (
 	"net/url"
 	"strings"
 
-	"petalbook.app/server/internal/index"
-	"petalbook.app/server/internal/space"
+	"petalbook.app/core/engine/index"
+	"petalbook.app/core/engine/space"
 )
 
 // WantsPins reads pins=first: the pinned pages of the folder come ahead of its

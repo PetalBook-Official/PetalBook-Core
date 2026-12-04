@@ -7,9 +7,9 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	"petalbook.app/server/internal/index"
-	"petalbook.app/server/internal/links"
-	"petalbook.app/server/internal/page"
+	"petalbook.app/core/engine/index"
+	"petalbook.app/core/engine/page"
+	"petalbook.app/core/internal/links"
 )
 
 // BacklinksPageSize is how many pages one request of backlinks lists.

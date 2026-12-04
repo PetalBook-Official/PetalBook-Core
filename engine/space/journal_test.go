@@ -13,7 +13,7 @@ import (
 	"testing"
 	"time"
 
-	"petalbook.app/server/internal/index"
+	"petalbook.app/core/engine/index"
 )
 
 // crash stops a space the way kill -9 would: nothing is flushed or committed.

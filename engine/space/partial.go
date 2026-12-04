@@ -16,8 +16,8 @@ import (
 	"sync"
 	"time"
 
-	"petalbook.app/server/internal/gitstore"
-	"petalbook.app/server/internal/index"
+	"petalbook.app/core/engine/gitstore"
+	"petalbook.app/core/engine/index"
 )
 
 // FetchWait is how long a read that needs contents from the remote waits for

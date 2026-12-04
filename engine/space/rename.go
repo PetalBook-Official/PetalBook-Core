@@ -10,8 +10,8 @@ import (
 
 	"go.yaml.in/yaml/v4"
 
-	"petalbook.app/server/internal/index"
-	"petalbook.app/server/internal/page"
+	"petalbook.app/core/engine/index"
+	"petalbook.app/core/engine/page"
 )
 
 // FieldRename is what RenameTypeField did: the type as it is now, the number

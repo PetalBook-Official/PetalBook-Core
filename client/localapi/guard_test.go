@@ -12,7 +12,7 @@ import (
 	"strings"
 	"testing"
 
-	"petalbook.app/server/internal/space"
+	"petalbook.app/core/engine/space"
 )
 
 var quiet = slog.New(slog.NewTextHandler(io.Discard, nil))

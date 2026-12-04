@@ -12,8 +12,8 @@ import (
 	"strings"
 	"time"
 
-	"petalbook.app/server/internal/gitstore"
-	"petalbook.app/server/internal/page"
+	"petalbook.app/core/engine/gitstore"
+	"petalbook.app/core/engine/page"
 )
 
 // .petalbook holds the settings files and the types, and nothing else: it is

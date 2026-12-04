@@ -13,7 +13,7 @@ import (
 	"sync"
 	"time"
 
-	"petalbook.app/server/internal/page"
+	"petalbook.app/core/engine/page"
 )
 
 // FileInfo describes one page file as the file system reports it.

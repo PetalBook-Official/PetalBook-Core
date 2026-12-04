@@ -5,8 +5,8 @@ import (
 	"errors"
 	"net/http"
 
-	"petalbook.app/server/internal/space"
-	"petalbook.app/server/internal/userstate"
+	"petalbook.app/core/client/userstate"
+	"petalbook.app/core/engine/space"
 )
 
 // Call is a request after its host has decided it may proceed: who is asking

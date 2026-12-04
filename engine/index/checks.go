@@ -14,7 +14,7 @@ import (
 	"strings"
 	"time"
 
-	"petalbook.app/server/internal/page"
+	"petalbook.app/core/engine/page"
 )
 
 var bg = context.Background()

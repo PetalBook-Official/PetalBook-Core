@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"petalbook.app/server/internal/page"
+	"petalbook.app/core/engine/page"
 )
 
 // renameScene is a space with a type task (status, due), a folder Work bound

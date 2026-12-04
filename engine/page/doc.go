@@ -14,8 +14,8 @@ import (
 
 	"go.yaml.in/yaml/v4"
 
-	"petalbook.app/server/internal/icons"
-	"petalbook.app/server/internal/yamlfile"
+	"petalbook.app/core/internal/icons"
+	"petalbook.app/core/internal/yamlfile"
 )
 
 // bomText is the UTF-8 byte order mark some editors put at the start of a file.

@@ -8,7 +8,7 @@ import (
 	"strings"
 	"time"
 
-	"petalbook.app/server/internal/space"
+	"petalbook.app/core/engine/space"
 )
 
 // inlineTypes are the files a browser may show in place: the content type is

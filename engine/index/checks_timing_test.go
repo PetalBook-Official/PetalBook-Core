@@ -13,7 +13,7 @@ import (
 // in the middle of a long kind, and the cost of a full rebuild, which records
 // the problems as it goes. It runs only when asked for:
 //
-//	PETALBOOK_TIMING=1 go test -run TestCheckPageInALargeSpace -v ./internal/index/
+//	PETALBOOK_TIMING=1 go test -run TestCheckPageInALargeSpace -v ./engine/index/
 //
 // The listing is a few index queries (a page and the counts, whatever the
 // number of pages), so it must stay in the tens of milliseconds; a rebuild

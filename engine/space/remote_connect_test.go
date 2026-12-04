@@ -10,7 +10,7 @@ import (
 	"testing"
 	"time"
 
-	"petalbook.app/server/internal/index"
+	"petalbook.app/core/engine/index"
 )
 
 // localSpace is an ordinary space in a fresh directory, as a new account's

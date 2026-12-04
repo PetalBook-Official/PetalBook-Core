@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest'
-import cases from '../../../internal/page/testdata/excerpts.json'
+import cases from '../../../engine/page/testdata/excerpts.json'
 import { excerptOf } from './excerpt'
 
 describe('excerptOf', () => {
-  // The cases the server's excerpt builder is tested with (internal/page/testdata/excerpts.json).
+  // The cases the server's excerpt builder is tested with (engine/page/testdata/excerpts.json).
   it.each(cases)('matches the server: $name', ({ body, excerpt }) => {
     expect(excerptOf(body)).toBe(excerpt)
   })

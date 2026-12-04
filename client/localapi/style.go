@@ -3,7 +3,7 @@ package localapi
 import (
 	"net/http"
 
-	"petalbook.app/server/internal/space"
+	"petalbook.app/core/engine/space"
 )
 
 // getAppearance answers the icons and colours of the folders and the presets

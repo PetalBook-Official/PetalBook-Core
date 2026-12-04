@@ -14,7 +14,7 @@ import (
 // page of a sort by a property, a later page by cursor, and a filter with a
 // sort. It takes a while, so it runs only when asked for:
 //
-//	PETALBOOK_TIMING=1 go test -run TestPropQueriesInALargeFolder -v ./internal/index/
+//	PETALBOOK_TIMING=1 go test -run TestPropQueriesInALargeFolder -v ./engine/index/
 //
 // The numbers are logged, and each must stay in the tens of milliseconds: a
 // page of a listing must not cost more as the folder grows.
@@ -136,7 +136,7 @@ func sortDurations(ds []time.Duration) {
 // three kinds of column of a board (in, notIn, empty), and the counts of the
 // column heads. It runs only when asked for:
 //
-//	PETALBOOK_TIMING=1 go test -run TestOptionOrderAndBoardInALargeFolder -v ./internal/index/
+//	PETALBOOK_TIMING=1 go test -run TestOptionOrderAndBoardInALargeFolder -v ./engine/index/
 func TestOptionOrderAndBoardInALargeFolder(t *testing.T) {
 	if os.Getenv("PETALBOOK_TIMING") == "" {
 		t.Skip("set PETALBOOK_TIMING=1 to measure")
@@ -271,7 +271,7 @@ func TestOptionOrderAndBoardInALargeFolder(t *testing.T) {
 // out of it: every write to the index clears the cache, so this is what a board
 // costs after each save. It runs only when asked for:
 //
-//	PETALBOOK_TIMING=1 go test -run Large -v ./internal/index/
+//	PETALBOOK_TIMING=1 go test -run Large -v ./engine/index/
 func TestInAndGroupCostsInALargeSpace(t *testing.T) {
 	if os.Getenv("PETALBOOK_TIMING") == "" {
 		t.Skip("set PETALBOOK_TIMING=1 to measure")
@@ -372,7 +372,7 @@ func TestInAndGroupCostsInALargeSpace(t *testing.T) {
 // over the bound two more series are run after a pause and the fastest of all
 // is what is held (see measure). It runs only when asked for:
 //
-//	PETALBOOK_TIMING=1 go test -run Large -v ./internal/index/
+//	PETALBOOK_TIMING=1 go test -run Large -v ./engine/index/
 func TestEveryKindOfListingAndCountInALargeSpace(t *testing.T) {
 	if os.Getenv("PETALBOOK_TIMING") == "" {
 		t.Skip("set PETALBOOK_TIMING=1 to measure")

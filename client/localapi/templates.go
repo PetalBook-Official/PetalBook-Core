@@ -4,8 +4,8 @@ import (
 	"errors"
 	"net/http"
 
-	"petalbook.app/server/internal/page"
-	"petalbook.app/server/internal/space"
+	"petalbook.app/core/engine/page"
+	"petalbook.app/core/engine/space"
 )
 
 type TemplateDefaultsResp struct {

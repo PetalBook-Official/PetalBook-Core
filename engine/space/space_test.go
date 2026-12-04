@@ -12,8 +12,8 @@ import (
 	"testing"
 	"time"
 
-	"petalbook.app/server/internal/index"
-	"petalbook.app/server/internal/page"
+	"petalbook.app/core/engine/index"
+	"petalbook.app/core/engine/page"
 )
 
 func needGit(t *testing.T) {

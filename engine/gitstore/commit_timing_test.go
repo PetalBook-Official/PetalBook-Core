@@ -16,7 +16,7 @@ import (
 // `git commit <path>` it replaced. It takes a while, so it runs only when
 // asked for:
 //
-//	PETALBOOK_TIMING=1 go test -run TestCommitTimeInALargeSpace -v ./internal/gitstore/
+//	PETALBOOK_TIMING=1 go test -run TestCommitTimeInALargeSpace -v ./engine/gitstore/
 //
 // The two are compared, not held to a fixed number: a commit must not grow
 // with the space, and the old way did.

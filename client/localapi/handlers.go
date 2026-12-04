@@ -8,8 +8,8 @@ import (
 	"sync"
 	"time"
 
-	"petalbook.app/server/internal/drafts"
-	"petalbook.app/server/internal/page"
+	"petalbook.app/core/client/drafts"
+	"petalbook.app/core/engine/page"
 )
 
 // The limits a host passes on when it has none of its own.

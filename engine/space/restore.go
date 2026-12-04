@@ -20,7 +20,7 @@ import (
 
 	"go.yaml.in/yaml/v4"
 
-	"petalbook.app/server/internal/gitstore"
+	"petalbook.app/core/engine/gitstore"
 )
 
 // A settings file (space.yml, tags.yml) that cannot be used (it is not YAML

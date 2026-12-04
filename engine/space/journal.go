@@ -17,8 +17,8 @@ import (
 	"sync"
 	"unicode/utf8"
 
-	"petalbook.app/server/internal/gitstore"
-	"petalbook.app/server/internal/page"
+	"petalbook.app/core/engine/gitstore"
+	"petalbook.app/core/engine/page"
 )
 
 // A journal record says what the server is about to do to a file (or did),

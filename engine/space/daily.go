@@ -13,8 +13,8 @@ import (
 
 	"go.yaml.in/yaml/v4"
 
-	"petalbook.app/server/internal/index"
-	"petalbook.app/server/internal/langtag"
+	"petalbook.app/core/engine/index"
+	"petalbook.app/core/engine/langtag"
 )
 
 // The daily text of a space (milestone 2.3): one page a day, picked from the

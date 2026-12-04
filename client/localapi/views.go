@@ -7,8 +7,8 @@ import (
 	"fmt"
 	"net/http"
 
-	"petalbook.app/server/internal/index"
-	"petalbook.app/server/internal/space"
+	"petalbook.app/core/engine/index"
+	"petalbook.app/core/engine/space"
 )
 
 // getViews lists the views of a folder or a tag.

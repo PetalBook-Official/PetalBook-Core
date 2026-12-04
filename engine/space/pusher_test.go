@@ -11,7 +11,7 @@ import (
 	"testing"
 	"time"
 
-	"petalbook.app/server/internal/gitstore"
+	"petalbook.app/core/engine/gitstore"
 )
 
 // queued is a remote space with change A pushed and held right after its

@@ -8,7 +8,7 @@ import (
 	"strconv"
 	"strings"
 
-	"petalbook.app/server/internal/page"
+	"petalbook.app/core/engine/page"
 )
 
 // Limits on what one page puts into the index as properties. They bound the

@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"petalbook.app/server/internal/page"
+	"petalbook.app/core/engine/page"
 )
 
 func eventually(t *testing.T, what string, within time.Duration, cond func() bool) {

@@ -7,9 +7,9 @@ import (
 	"path"
 	"time"
 
-	"petalbook.app/server/internal/importer"
-	"petalbook.app/server/internal/page"
-	"petalbook.app/server/internal/space"
+	"petalbook.app/core/engine/page"
+	"petalbook.app/core/engine/space"
+	"petalbook.app/core/internal/importer"
 )
 
 // importMarkdown brings one Markdown file or a zip of them into the space

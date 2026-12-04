@@ -10,7 +10,7 @@ import (
 	"strings"
 	"testing"
 
-	"petalbook.app/server/internal/page"
+	"petalbook.app/core/engine/page"
 )
 
 func spaceYML(root string) string {

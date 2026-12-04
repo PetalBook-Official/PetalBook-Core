@@ -11,7 +11,7 @@ import (
 	"testing"
 	"time"
 
-	"petalbook.app/server/internal/page"
+	"petalbook.app/core/engine/page"
 )
 
 const tagsHand = `# the palette of this space

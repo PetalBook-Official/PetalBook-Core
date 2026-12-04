@@ -4,7 +4,7 @@ import (
 	"os"
 	"testing"
 
-	"petalbook.app/server/internal/testguard"
+	"petalbook.app/core/testguard"
 )
 
 // A test that runs away with memory fails here at a fixed size instead of

@@ -4,7 +4,7 @@ import (
 	"path"
 	"strings"
 
-	"petalbook.app/server/internal/page"
+	"petalbook.app/core/engine/page"
 )
 
 // ImportAsset is a file an imported page refers to. Token stands for its

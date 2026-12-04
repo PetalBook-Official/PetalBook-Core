@@ -24,7 +24,7 @@
 // Reading takes one document: a second one would not be written back, and
 // what is in it is someone's. Duplicate keys in a mapping are kept in the node
 // tree (the readers of the tree say which one counts); the limits of what a
-// settings file may hold are the readers' (see internal/space/anchors.go).
+// settings file may hold are the readers' (see engine/space/anchors.go).
 package yamlfile
 
 import (

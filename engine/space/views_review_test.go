@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"petalbook.app/server/internal/index"
+	"petalbook.app/core/engine/index"
 )
 
 func TestRemovingAViewThatCarriesAnAnchorKeepsWhatItsAliasesMean(t *testing.T) {

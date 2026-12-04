@@ -25,8 +25,8 @@ import (
 	"sync/atomic"
 	"time"
 
-	"petalbook.app/server/internal/gitstore"
-	"petalbook.app/server/internal/page"
+	"petalbook.app/core/engine/gitstore"
+	"petalbook.app/core/engine/page"
 )
 
 // States of a remote (the state field of the API).

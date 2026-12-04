@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"petalbook.app/server/internal/index"
+	"petalbook.app/core/engine/index"
 )
 
 func TestFolderStyleFollowsTheFolderInTheSameCommit(t *testing.T) {

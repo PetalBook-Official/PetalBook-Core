@@ -4,7 +4,7 @@ import (
 	"errors"
 	"net/http"
 
-	"petalbook.app/server/internal/space"
+	"petalbook.app/core/engine/space"
 )
 
 func (h *Handlers) GetTypes(c *Call) {

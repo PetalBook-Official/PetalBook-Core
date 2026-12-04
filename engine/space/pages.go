@@ -13,8 +13,8 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"petalbook.app/server/internal/index"
-	"petalbook.app/server/internal/page"
+	"petalbook.app/core/engine/index"
+	"petalbook.app/core/engine/page"
 )
 
 // Page is a page as the API returns it.

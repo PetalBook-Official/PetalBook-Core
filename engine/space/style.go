@@ -7,7 +7,7 @@ import (
 
 	"go.yaml.in/yaml/v4"
 
-	"petalbook.app/server/internal/icons"
+	"petalbook.app/core/internal/icons"
 )
 
 // IconColors are the colours an icon may have: eight, each with a light and a

@@ -21,8 +21,8 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"petalbook.app/server/internal/sentence"
-	"petalbook.app/server/internal/space"
+	"petalbook.app/core/engine/sentence"
+	"petalbook.app/core/engine/space"
 )
 
 // oneStop is a message with one full stop at its end: an error made of another

@@ -9,8 +9,8 @@ import (
 	"sync"
 	"time"
 
-	"petalbook.app/server/internal/space"
-	"petalbook.app/server/internal/userstate"
+	"petalbook.app/core/client/userstate"
+	"petalbook.app/core/engine/space"
 )
 
 // The favourites are a person's own, kept in the State; they follow what

@@ -1,6 +1,6 @@
 // Package localstate is the engine's own database: one SQLite file that keeps
 // what is a person's, not the space's (drafts, favourites, folder moves, the
-// marks of notifications). It runs the statements of internal/userstate, the
+// marks of notifications). It runs the statements of client/userstate, the
 // same ones the server's state database runs, so the two answer alike.
 //
 // It is a leaf of the client set (internal/boundary): it imports the engine's
@@ -21,7 +21,7 @@ import (
 
 	_ "modernc.org/sqlite"
 
-	"petalbook.app/server/internal/userstate"
+	"petalbook.app/core/client/userstate"
 )
 
 // Version is the schema this build writes and reads (PRAGMA user_version).

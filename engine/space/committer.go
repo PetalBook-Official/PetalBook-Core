@@ -11,7 +11,7 @@ import (
 	"sync/atomic"
 	"time"
 
-	"petalbook.app/server/internal/gitstore"
+	"petalbook.app/core/engine/gitstore"
 )
 
 // committer turns a stream of file writes into Git commits. Saving only

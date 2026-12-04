@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"petalbook.app/server/internal/page"
+	"petalbook.app/core/engine/page"
 )
 
 func checkKinds(t *testing.T, s *Space) map[string]int {

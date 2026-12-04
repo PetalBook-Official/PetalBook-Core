@@ -12,9 +12,9 @@ import (
 	"testing"
 	"time"
 
-	"petalbook.app/server/internal/page"
-	"petalbook.app/server/internal/space"
-	"petalbook.app/server/internal/userstate"
+	"petalbook.app/core/client/userstate"
+	"petalbook.app/core/engine/page"
+	"petalbook.app/core/engine/space"
 )
 
 var ctx = context.Background()

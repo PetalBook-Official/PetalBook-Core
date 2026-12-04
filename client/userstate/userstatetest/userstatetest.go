@@ -1,5 +1,5 @@
 // Package userstatetest is the conformance suite of the statements of
-// internal/userstate: whatever keeps a person's state (the server's state
+// client/userstate: whatever keeps a person's state (the server's state
 // database on SQLite and on PostgreSQL, the engine's own file) runs it, so the
 // hosts cannot answer differently.
 package userstatetest
@@ -11,7 +11,7 @@ import (
 	"testing"
 	"time"
 
-	"petalbook.app/server/internal/userstate"
+	"petalbook.app/core/client/userstate"
 )
 
 // Backend is a place that keeps the state, new and empty.

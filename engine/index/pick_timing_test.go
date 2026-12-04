@@ -14,7 +14,7 @@ import (
 // filter, a type bound to folders, a rare tag, and the whole space. It runs
 // only when asked for:
 //
-//	PETALBOOK_TIMING=1 go test -run TestDailyPickInALargeSpace -v ./internal/index/
+//	PETALBOOK_TIMING=1 go test -run TestDailyPickInALargeSpace -v ./engine/index/
 //
 // Each must stay in the tens of milliseconds: the pick is made once a day for
 // each source, and again only when the page it chose is gone.

@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"petalbook.app/server/internal/page"
+	"petalbook.app/core/engine/page"
 )
 
 // Update works on the file as it is: what edit gets is what is there, and a

@@ -7,10 +7,10 @@ import (
 	"net/http"
 	"strings"
 
-	"petalbook.app/server/internal/drafts"
-	"petalbook.app/server/internal/gitstore"
-	"petalbook.app/server/internal/index"
-	"petalbook.app/server/internal/space"
+	"petalbook.app/core/client/drafts"
+	"petalbook.app/core/engine/gitstore"
+	"petalbook.app/core/engine/index"
+	"petalbook.app/core/engine/space"
 )
 
 // BadQuery is a listing parameter that cannot be used: 400 invalid.

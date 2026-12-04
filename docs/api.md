@@ -122,7 +122,7 @@ tokens"); `/mcp` takes only tokens (see "MCP").
 `petalbook-engine` (`cmd/petalbook-engine`) is a second command that serves one
 local space to the web app on the same machine. It answers the routes of
 single-user mode, with the same JSON and the same errors, and no others: the
-handlers are the ones the server runs (`internal/localapi`), and the contract
+handlers are the ones the server runs (`client/localapi`), and the contract
 tests of single-user mode are run against it (`make contract-engine`). It has
 no accounts, no tokens, no organisations and no administration, and none of
 their code. Differences from `petalbook serve --space`:

@@ -10,9 +10,9 @@ import (
 
 	_ "modernc.org/sqlite"
 
-	"petalbook.app/server/internal/localstate"
-	"petalbook.app/server/internal/userstate"
-	"petalbook.app/server/internal/userstate/userstatetest"
+	"petalbook.app/core/client/localstate"
+	"petalbook.app/core/client/userstate"
+	"petalbook.app/core/client/userstate/userstatetest"
 )
 
 var ctx = context.Background()

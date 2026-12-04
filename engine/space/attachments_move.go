@@ -19,7 +19,7 @@ import (
 	"strings"
 	"time"
 
-	"petalbook.app/server/internal/gitstore"
+	"petalbook.app/core/engine/gitstore"
 )
 
 // SwitchMessage is the message of the commit that takes assets/ out of the

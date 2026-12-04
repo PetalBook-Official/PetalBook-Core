@@ -6,8 +6,8 @@ import (
 	"strings"
 	"testing"
 
-	"petalbook.app/server/internal/index"
-	"petalbook.app/server/internal/page"
+	"petalbook.app/core/engine/index"
+	"petalbook.app/core/engine/page"
 )
 
 // --- what an icon and a colour may be ------------------------------------------

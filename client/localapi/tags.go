@@ -4,7 +4,7 @@ import (
 	"net/http"
 	"strconv"
 
-	"petalbook.app/server/internal/space"
+	"petalbook.app/core/engine/space"
 )
 
 // deleteTag takes a tag from every page that has it, and its colour and saved

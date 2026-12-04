@@ -15,9 +15,9 @@ import (
 
 	"go.yaml.in/yaml/v4"
 
-	"petalbook.app/server/internal/index"
-	"petalbook.app/server/internal/page"
-	"petalbook.app/server/internal/yamlfile"
+	"petalbook.app/core/engine/index"
+	"petalbook.app/core/engine/page"
+	"petalbook.app/core/internal/yamlfile"
 )
 
 // A view is a saved way of looking at the pages of a folder or of a tag: a

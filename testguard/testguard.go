@@ -18,7 +18,7 @@ import (
 	"time"
 )
 
-// DefaultLimitMiB is well above what the largest package needs (internal/space
+// DefaultLimitMiB is well above what the largest package needs (engine/space
 // peaks under 1 GiB of RSS even with the race detector) and well below what a
 // shared development machine can give one process.
 const DefaultLimitMiB = 2048

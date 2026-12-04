@@ -16,10 +16,10 @@ import (
 	"testing"
 	"time"
 
-	"petalbook.app/server/internal/localstate"
-	"petalbook.app/server/internal/userstate"
-	"petalbook.app/server/internal/webdist"
-	"petalbook.app/server/internal/webui"
+	"petalbook.app/core/client/localstate"
+	"petalbook.app/core/client/userstate"
+	"petalbook.app/core/client/webui"
+	"petalbook.app/core/internal/webdist"
 )
 
 func run(t *testing.T, args ...string) (string, error) {

@@ -4,8 +4,8 @@ import (
 	"errors"
 	"testing"
 
-	"petalbook.app/server/internal/page"
-	"petalbook.app/server/internal/userstate"
+	"petalbook.app/core/client/userstate"
+	"petalbook.app/core/engine/page"
 )
 
 // A versioned delete that also names the file rev is refused once the file has

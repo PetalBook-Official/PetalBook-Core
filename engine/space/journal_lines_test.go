@@ -9,7 +9,7 @@ import (
 	"sync"
 	"testing"
 
-	"petalbook.app/server/internal/page"
+	"petalbook.app/core/engine/page"
 )
 
 // logBuffer collects what a space logs, for the tests to read.

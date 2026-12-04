@@ -4,7 +4,7 @@ import (
 	"testing"
 	"time"
 
-	"petalbook.app/server/internal/userstate"
+	"petalbook.app/core/client/userstate"
 )
 
 func TestUnavailableDelayGrowsAndIsBounded(t *testing.T) {

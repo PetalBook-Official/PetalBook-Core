@@ -14,7 +14,7 @@
 #
 # With PETALBOOK_CONTRACT_ACCOUNTS_ONLY set only the accounts-mode run is made,
 # and the servers (and "petalbook user add") take their state database from
-# PETALBOOK_DATABASE when that is set; scripts/contract-postgres.sh uses this to
+# PETALBOOK_DATABASE when that is set; the server's scripts/contract-postgres.sh uses this to
 # run against PostgreSQL.
 #
 # With PETALBOOK_CONTRACT_SINGLE_ONLY set only the single-user run is made: for
@@ -27,11 +27,16 @@
 # values) in web/src/api/fixtures/recorded/shapes.json. With PETALBOOK_RECORD=1
 # the file is made again from the answers of both runs instead of being checked.
 #
+# The suite and the web app are Core's (this script's directory's parent); the
+# binary may be anywhere: the server runs this script on its own binary.
+#
 # Usage: scripts/contract.sh [path-to-binary]
 set -euo pipefail
 
 bin="${1:-./petalbook}"
 [ -x "$bin" ] || { echo "no binary at $bin; run 'make build' first" >&2; exit 2; }
+bin="$(cd "$(dirname "$bin")" && pwd)/$(basename "$bin")"
+cd "$(dirname "$0")/.."
 if [ -n "${PETALBOOK_CONTRACT_SINGLE_ONLY:-}" ]; then
   if [ -n "${PETALBOOK_CONTRACT_ACCOUNTS_ONLY:-}" ]; then
     echo "PETALBOOK_CONTRACT_SINGLE_ONLY and PETALBOOK_CONTRACT_ACCOUNTS_ONLY together would run nothing; set one" >&2

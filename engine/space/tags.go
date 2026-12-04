@@ -7,7 +7,7 @@ import (
 
 	"go.yaml.in/yaml/v4"
 
-	"petalbook.app/server/internal/yamlfile"
+	"petalbook.app/core/internal/yamlfile"
 )
 
 // tagsFile holds what a space says about its tags (their colours). It is a

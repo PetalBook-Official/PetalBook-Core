@@ -10,9 +10,9 @@ import (
 	"strings"
 	"time"
 
-	"petalbook.app/server/internal/drafts"
-	"petalbook.app/server/internal/space"
-	"petalbook.app/server/internal/userstate"
+	"petalbook.app/core/client/drafts"
+	"petalbook.app/core/client/userstate"
+	"petalbook.app/core/engine/space"
 )
 
 // The engine's host: one space, one person, no roles and no accounts. It
@@ -79,7 +79,7 @@ func BearerToken(r *http.Request) (string, bool) {
 type LocalOptions struct {
 	// Space is the one space; required. The caller closes it after Close.
 	Space *space.Space
-	// State keeps the person's own state (internal/localstate); required. The
+	// State keeps the person's own state (client/localstate); required. The
 	// caller closes it after Close.
 	State State
 	// DraftIdle, DraftMax and DraftTick time the drafts (drafts.Config): a

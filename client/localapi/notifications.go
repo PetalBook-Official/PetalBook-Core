@@ -6,7 +6,7 @@ import (
 	"strings"
 	"time"
 
-	"petalbook.app/server/internal/userstate"
+	"petalbook.app/core/client/userstate"
 )
 
 // The notification centre (docs/api.md, "Notifications"). Everything here is

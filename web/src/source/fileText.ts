@@ -3,7 +3,7 @@
 // into what the rest of the editor works with (header fields, body) and puts
 // it together again.
 //
-// The rules for where the header ends are the server's (internal/page/doc.go):
+// The rules for where the header ends are the server's (engine/page/doc.go):
 // the first line is `---`, the header runs to the next line that is `---` or
 // `...` (trailing spaces allowed on both), and the body is everything after it.
 

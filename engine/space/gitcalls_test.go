@@ -7,7 +7,7 @@ import (
 	"sync"
 	"testing"
 
-	"petalbook.app/server/internal/gitstore"
+	"petalbook.app/core/engine/gitstore"
 )
 
 var (

@@ -9,8 +9,8 @@ import (
 	"strings"
 	"sync"
 
-	"petalbook.app/server/internal/links"
-	"petalbook.app/server/internal/page"
+	"petalbook.app/core/engine/page"
+	"petalbook.app/core/internal/links"
 )
 
 // --- rebasing what people wrote on top of the service's link rewrites ----------

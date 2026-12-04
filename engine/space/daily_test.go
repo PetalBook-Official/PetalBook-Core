@@ -11,7 +11,7 @@ import (
 	"testing"
 	"time"
 
-	"petalbook.app/server/internal/index"
+	"petalbook.app/core/engine/index"
 )
 
 func dailyFolder(s *Space, folder string, filter ...ViewFilter) *DailyConfig {

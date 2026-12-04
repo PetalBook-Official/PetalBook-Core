@@ -14,7 +14,7 @@ import (
 
 	"github.com/spf13/pflag"
 
-	"petalbook.app/server/internal/localapi"
+	"petalbook.app/core/client/localapi"
 )
 
 // ApplyEnv fills flags that were not given on the command line from

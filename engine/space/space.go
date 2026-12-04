@@ -18,11 +18,11 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"petalbook.app/server/internal/gitstore"
-	"petalbook.app/server/internal/index"
-	"petalbook.app/server/internal/page"
-	"petalbook.app/server/internal/sentence"
-	"petalbook.app/server/internal/yamlfile"
+	"petalbook.app/core/engine/gitstore"
+	"petalbook.app/core/engine/index"
+	"petalbook.app/core/engine/page"
+	"petalbook.app/core/engine/sentence"
+	"petalbook.app/core/internal/yamlfile"
 )
 
 // Defaults for the committer: a commit after a few quiet seconds, or ten

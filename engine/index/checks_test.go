@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"petalbook.app/server/internal/page"
+	"petalbook.app/core/engine/page"
 )
 
 // poemRules is one type, "poem", bound nowhere: a page has it when its header

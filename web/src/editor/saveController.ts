@@ -255,7 +255,7 @@ export function sameData(a: unknown, b: unknown): boolean {
   )
 }
 
-// Other keys as the server will have them once written (internal/space/pages.go):
+// Other keys as the server will have them once written (engine/space/pages.go):
 // `created` cannot be removed, and an emptied `type` is no key at all. Without
 // this a header typed that way would never compare equal to the file it became.
 function settleOthers(others: PageMeta, baseMeta: PageMeta): PageMeta {

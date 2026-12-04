@@ -9,7 +9,7 @@ import (
 
 	"go.yaml.in/yaml/v4"
 
-	"petalbook.app/server/internal/yamlfile"
+	"petalbook.app/core/internal/yamlfile"
 )
 
 // A settings file that cannot be used is mostly not wrong all over: thirty

@@ -3,8 +3,8 @@ package space
 import (
 	"strings"
 
-	"petalbook.app/server/internal/index"
-	"petalbook.app/server/internal/page"
+	"petalbook.app/core/engine/index"
+	"petalbook.app/core/engine/page"
 )
 
 // MaxBodies is the most pages a listing may be asked to give the body of: each

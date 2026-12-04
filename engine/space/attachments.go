@@ -16,7 +16,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	"petalbook.app/server/internal/gitstore"
+	"petalbook.app/core/engine/gitstore"
 )
 
 // AssetInfo is what is known of a file of the attachment repository: the id of

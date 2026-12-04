@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"petalbook.app/server/internal/page"
+	"petalbook.app/core/engine/page"
 )
 
 // retagOnDisk does what a tag rename does to one page, by hand: the file is

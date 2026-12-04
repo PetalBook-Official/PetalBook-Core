@@ -16,7 +16,7 @@ import (
 // writes have a connection of their own and never wait behind a read. It runs
 // for a while, so only when asked for:
 //
-//	PETALBOOK_TIMING=1 go test -run TestWALAndWritesUnderContinuousReaders -v ./internal/index/
+//	PETALBOOK_TIMING=1 go test -run TestWALAndWritesUnderContinuousReaders -v ./engine/index/
 func TestWALAndWritesUnderContinuousReaders(t *testing.T) {
 	if os.Getenv("PETALBOOK_TIMING") == "" {
 		t.Skip("set PETALBOOK_TIMING=1 to measure")
