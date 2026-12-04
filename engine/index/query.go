@@ -10,6 +10,8 @@ import (
 	"os"
 	"strings"
 	"time"
+
+	"petalbook.app/core/internal/sqlitefile"
 )
 
 // ErrInvalidQuery wraps problems with the parameters of a List call.
@@ -635,7 +637,11 @@ func CountFile(dbPath string) (n int, ok bool, err error) {
 		}
 		return 0, false, err
 	}
-	db, err := sql.Open("sqlite", dbPath+"?_pragma=busy_timeout(5000)&_pragma=query_only(1)")
+	uri, err := sqlitefile.URI(dbPath, "_pragma=busy_timeout(5000)&_pragma=query_only(1)")
+	if err != nil {
+		return 0, false, err
+	}
+	db, err := sql.Open("sqlite", uri)
 	if err != nil {
 		return 0, false, err
 	}

@@ -14,7 +14,6 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
-	"net/url"
 	"path/filepath"
 	"strconv"
 	"time"
@@ -22,6 +21,7 @@ import (
 	_ "modernc.org/sqlite"
 
 	"petalbook.app/core/client/userstate"
+	"petalbook.app/core/internal/sqlitefile"
 )
 
 // Version is the schema this build writes and reads (PRAGMA user_version).
@@ -115,17 +115,14 @@ func Open(ctx context.Context, path string) (*State, error) {
 	if err != nil {
 		return nil, err
 	}
-	// A file: URI keeps characters such as ? and # in the path from being read
-	// as options. One connection does everything: SQLite has one writer anyway,
-	// and this way a write never fails with SQLITE_BUSY inside the process.
-	// FULL: a draft answered with 200 must survive a power cut.
-	q := url.Values{}
-	q.Add("_pragma", "journal_mode(WAL)")
-	q.Add("_pragma", "synchronous(FULL)")
-	q.Add("_pragma", "busy_timeout(10000)")
-	q.Set("_txlock", "immediate")
-	u := url.URL{Scheme: "file", Path: filepath.ToSlash(abs), RawQuery: q.Encode()}
-	db, err := sql.Open("sqlite", u.String())
+	// One connection does everything: SQLite has one writer anyway, and this
+	// way a write never fails with SQLITE_BUSY inside the process. FULL: a
+	// draft answered with 200 must survive a power cut.
+	uri, err := sqlitefile.URI(abs, "_pragma=journal_mode(WAL)&_pragma=synchronous(FULL)&_pragma=busy_timeout(10000)&_txlock=immediate")
+	if err != nil {
+		return nil, err
+	}
+	db, err := sql.Open("sqlite", uri)
 	if err != nil {
 		return nil, err
 	}

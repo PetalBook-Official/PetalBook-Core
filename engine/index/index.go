@@ -13,12 +13,13 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
 
 	_ "modernc.org/sqlite" // pure-Go driver, keeps the binary static
+
+	"petalbook.app/core/internal/sqlitefile"
 )
 
 // schemaVersion changes whenever the tables or the way text is tokenised
@@ -197,9 +198,6 @@ type Index struct {
 // that is unreadable, has another schema version or belongs to another root
 // is deleted and created again empty; Sync then fills it.
 func Open(dbPath, root string) (*Index, error) {
-	if strings.ContainsAny(dbPath, "?#") {
-		return nil, fmt.Errorf("index path %q: '?' and '#' are not supported", dbPath)
-	}
 	if err := os.MkdirAll(filepath.Dir(dbPath), 0o755); err != nil {
 		return nil, err
 	}
@@ -225,9 +223,6 @@ var ErrUnusable = errors.New("the index is missing, of another version or of ano
 // file is left exactly as it was: it is looked at on a read-only connection
 // first, and never removed or created.
 func OpenExisting(dbPath, root string) (*Index, error) {
-	if strings.ContainsAny(dbPath, "?#") {
-		return nil, fmt.Errorf("index path %q: '?' and '#' are not supported", dbPath)
-	}
 	if err := usable(dbPath, root); err != nil {
 		return nil, fmt.Errorf("%w: %v", ErrUnusable, err)
 	}
@@ -244,7 +239,11 @@ func usable(dbPath, root string) error {
 	if _, err := os.Stat(dbPath); err != nil {
 		return err
 	}
-	db, err := sql.Open("sqlite", "file:"+dbPath+"?mode=ro&_pragma=busy_timeout(10000)")
+	uri, err := sqlitefile.URI(dbPath, "mode=ro&_pragma=busy_timeout(10000)")
+	if err != nil {
+		return err
+	}
+	db, err := sql.Open("sqlite", uri)
 	if err != nil {
 		return err
 	}
@@ -309,8 +308,11 @@ func open(dbPath, root string) (*Index, error) {
 	x.wcache.Store(writeCacheKiB)
 	x.template = root == templateRoot
 	x.copied = !x.template && copyTemplate(dbPath)
-	base := dbPath + "?_pragma=journal_mode(WAL)&_pragma=synchronous(NORMAL)&_pragma=busy_timeout(10000)" +
-		fmt.Sprintf("&_pragma=journal_size_limit(%d)", x.walMax)
+	base, err := sqlitefile.URI(dbPath, "_pragma=journal_mode(WAL)&_pragma=synchronous(NORMAL)&_pragma=busy_timeout(10000)"+
+		fmt.Sprintf("&_pragma=journal_size_limit(%d)", x.walMax))
+	if err != nil {
+		return nil, err
+	}
 	// Writes begin IMMEDIATE: a deferred transaction reads first and asks for
 	// the write lock at its first write, and when another connection holds
 	// that lock for a moment SQLite fails it with SQLITE_BUSY at once, without
@@ -320,7 +322,6 @@ func open(dbPath, root string) (*Index, error) {
 	// written by a commit; so may a tool that opens the file. BEGIN IMMEDIATE
 	// takes the lock first and waits for it like any other lock.
 	dsn := base + fmt.Sprintf("&_pragma=cache_size(%d)&_txlock=immediate", writeCacheKiB)
-	var err error
 	if x.wdb, err = sql.Open("sqlite", dsn); err != nil {
 		return nil, err
 	}
