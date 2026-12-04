@@ -3,9 +3,9 @@
 
 import type { FieldKind, FilterOp, FolderBinding, PageMeta, TypeField } from '../api/types.ts'
 
-// The header keys the app has fields of its own for, and the two the server
-// keeps back: neither is a property of a type, and a change of a property never
-// touches them.
+// The header keys the app has fields of its own for, and the ones the server
+// keeps back (publishing, a cover's focus): neither is a property of a type, and
+// a change of a property never touches them.
 export const BUILTIN_KEYS: ReadonlySet<string> = new Set([
   'id',
   'title',
@@ -16,8 +16,9 @@ export const BUILTIN_KEYS: ReadonlySet<string> = new Set([
   'type',
   'icon',
   'color',
+  'cover',
 ])
-export const RESERVED_KEYS: ReadonlySet<string> = new Set(['publish', 'slug'])
+export const RESERVED_KEYS: ReadonlySet<string> = new Set(['publish', 'slug', 'cover_position'])
 export const isPropertyKey = (key: string) => !BUILTIN_KEYS.has(key) && !RESERVED_KEYS.has(key)
 
 export const FIELD_KINDS: readonly FieldKind[] = [

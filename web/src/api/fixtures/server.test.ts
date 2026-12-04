@@ -16,6 +16,26 @@ describe('the fixture server', () => {
     expect(on('GET', `/pages/${id}`).status).toBe(404)
   })
 
+  it("lists a page's cover from the root when it is an image of the space, as the server does", () => {
+    const on = createFixtureServer({ empty: true }).on()
+    const coverOf = (cover: unknown) =>
+      on('POST', '/pages', { folder: 'a/b', meta: { title: String(cover), cover }, body: '' }).body.id as string
+    const want: [unknown, string | undefined][] = [
+      ['/assets/01JD3K8Q7Z/sea.jpg', '/assets/01JD3K8Q7Z/sea.jpg'],
+      ['../../../x.PNG?v=1', '/x.PNG'],
+      ['%2e%2e/c.webp ', '/a/c.webp'],
+      ['https://example.test/a.png', undefined],
+      ['//example.test/a.png', undefined],
+      ['/assets/a/b.pdf', undefined],
+      [3, undefined],
+    ]
+    const ids = want.map(([cover]) => coverOf(cover))
+    const items = on('GET', '/pages?limit=50').body.items as { id: string; cover?: string }[]
+    expect(ids.map((id) => items.find((i) => i.id === id)?.cover)).toEqual(want.map(([, c]) => c))
+    // No cover is no key, not an empty one.
+    expect(items.filter((i) => 'cover' in i && i.cover === undefined)).toEqual([])
+  })
+
   it('says a refusal or an exact answer when a test declares one, for as many requests as it says', () => {
     const fx = createFixtureServer()
     fx.fail('GET', '/api/spaces/:space/tree', 403, { code: 'forbidden', message: 'no' }, { times: 1 })

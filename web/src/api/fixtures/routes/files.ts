@@ -171,6 +171,30 @@ export const draftView = (s: SpaceData, p: StoredPage) => {
     : null
 }
 
+// The cover a listing shows, by the server's rule (docs/api.md, "Page summary"): the header's address resolved like
+// an image of the body, kept only when it is an image file of the space, written from the root.
+const SCHEME = /^[a-z][a-z0-9+.-]*:/i
+const IMAGE = /\.(png|jpe?g|gif|webp|avif|svg|bmp|ico)$/i
+function coverOf(p: StoredPage): string | undefined {
+  const address = typeof p.meta.cover === 'string' ? p.meta.cover.trim() : ''
+  if (address === '' || SCHEME.test(address) || address.startsWith('//') || address.startsWith('#')) return undefined
+  const segs = address.startsWith('/') ? [] : p.folder.split('/').filter(Boolean)
+  for (const raw of address.split(/[?#]/)[0].split('/')) {
+    let dec = raw
+    try {
+      dec = decodeURIComponent(raw)
+    } catch {
+      // Not valid percent-encoding: taken as written.
+    }
+    for (const seg of dec.split(/[/\\]/)) {
+      if (seg === '' || seg === '.') continue
+      if (seg === '..') segs.pop()
+      else segs.push(seg)
+    }
+  }
+  return segs.length && IMAGE.test(segs[segs.length - 1]) ? '/' + segs.join('/') : undefined
+}
+
 export function summary(s: SpaceData, p: StoredPage, withProps = false): PageSummary {
   const partial = partialPropsOf(p.meta)
   const tags = listOf(p.meta.tags)
@@ -183,6 +207,7 @@ export function summary(s: SpaceData, p: StoredPage, withProps = false): PageSum
     source: listOf(p.meta.source),
     ...(str(p.meta, 'icon') ? { icon: str(p.meta, 'icon') } : {}),
     ...(str(p.meta, 'color') ? { color: str(p.meta, 'color') } : {}),
+    ...(coverOf(p) ? { cover: coverOf(p) } : {}),
     label: labelOf(p),
     untitled: !str(p.meta, 'title'),
     tags,

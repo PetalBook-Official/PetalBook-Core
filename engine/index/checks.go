@@ -386,12 +386,14 @@ type assetRef struct{ written, rel string }
 
 var reScheme = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9+.-]*:`)
 
-// resolveAsset is the path from the root of the space an address written in a
-// page of folder points at, when that is a file under assets/ (the rules of
-// the client: a scheme, "//" or "#" is not a file of the space, a leading "/"
-// starts at the root, anything else at the folder of the page; "." and ".."
-// are resolved and never leave the root).
-func resolveAsset(address, folder string) (string, bool) {
+// resolveSpacePath is the path from the root of the space that an address
+// written in a page of folder points at (the rules of the client: a scheme,
+// "//" or "#" is not a file of the space, a query or fragment is dropped, a
+// leading "/" starts at the root, anything else at the folder of the page;
+// segments are percent-decoded, a backslash separates like a slash, and "."
+// and ".." are resolved and never leave the root). It is false for an address
+// that names no file of the space, the root itself included.
+func resolveSpacePath(address, folder string) (string, bool) {
 	if address == "" || reScheme.MatchString(address) || strings.HasPrefix(address, "//") || strings.HasPrefix(address, "#") {
 		return "", false
 	}
@@ -419,10 +421,20 @@ func resolveAsset(address, folder string) (string, bool) {
 			}
 		}
 	}
-	if len(segs) < 2 || segs[0] != "assets" {
+	if len(segs) == 0 {
 		return "", false
 	}
 	return strings.Join(segs, "/"), true
+}
+
+// resolveAsset is resolveSpacePath for a file under assets/: what the
+// missing-attachment check looks at.
+func resolveAsset(address, folder string) (string, bool) {
+	rel, ok := resolveSpacePath(address, folder)
+	if !ok || !strings.HasPrefix(rel, "assets/") {
+		return "", false
+	}
+	return rel, true
 }
 
 // assetRefs finds the images and links of a page body that point into assets/.
