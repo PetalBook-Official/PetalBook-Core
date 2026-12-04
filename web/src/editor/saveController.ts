@@ -383,6 +383,15 @@ export function flushAllSaves(): Promise<void> {
   return Promise.all([...live].map((c) => (c.hasUnsaved() ? c.flush() : undefined))).then(() => undefined)
 }
 
+// A save of a page's header alone is about to be made in this tab, beside the editors open on it (see hold): what they
+// have typed is stored now, and nothing more is sent until the returned function is called, after the save has been
+// announced to them. Requests of an editor that was left and is still finishing are waited for too.
+export async function holdSaves(scope: string, id: string): Promise<() => void> {
+  const releases = await Promise.all([...live].filter((c) => c.isFor(scope, id)).map((c) => c.hold()))
+  await waitForSaves(scope, id).catch(() => {})
+  return () => releases.forEach((r) => r())
+}
+
 type Step = 'none' | 'delete' | 'store' | 'commit'
 type StepResult = 'ok' | 'stop'
 
@@ -398,6 +407,8 @@ export class SaveController {
   private draftTimer: ReturnType<typeof setTimeout> | undefined
   private running = false
   private inflight: Promise<void> | null = null
+  // Saves of the header alone being made beside this editor (see hold): nothing is sent while there are any.
+  private holds = 0
   private editSeq = 0
   private storedSeq = 0
   // Every full content this controller has sent as a draft since it adopted the
@@ -725,6 +736,31 @@ export class SaveController {
     if (this.diverged({ file: page, draft: page.draft ?? null }, this.editSeq) === 'ok') void this.kick()
   }
 
+  isFor(scope: string, id: string): boolean {
+    return this.scope === scope && this.file.id === id
+  }
+
+  // A save of the header alone (the cover, the icon) is about to be made beside this editor. What is typed is stored
+  // now, without waiting for the pause, and a request that is out is answered; then nothing more is sent until the
+  // returned function is called. The save then reads the page with the person's text as the server holds it and
+  // writes on it, and its announcement (see rebaseOnto) carries what is true after it: the person's own action never
+  // looks like a change made elsewhere because one of their stores crossed it. What is typed meanwhile is kept, and
+  // goes out once the hold is let go.
+  async hold(): Promise<() => void> {
+    if (!this.closed && !this.conflict && (this.hasUnsaved() || this.forceStore)) await this.flush().catch(() => {})
+    // A store its pause started while that one was out.
+    while (this.inflight) await this.inflight.catch(() => {})
+    this.holds++
+    let done = false
+    return () => {
+      if (done) return
+      done = true
+      this.holds--
+      // What was asked for meanwhile goes out now, unless its pause is still running.
+      if (this.holds === 0 && this.timer === undefined) void this.kick()
+    }
+  }
+
   // --- requests ---
   // Store now (or queue behind the request that is out). Resolves when
   // nothing is left to do.
@@ -1037,6 +1073,8 @@ export class SaveController {
   private kick(): Promise<void> {
     if (this.conflict) return this.inflight ?? Promise.resolve()
     if (this.running) return this.inflight ?? Promise.resolve()
+    // A save of the header alone is being made beside this editor: it lets go of the hold when it is done.
+    if (this.holds > 0) return Promise.resolve()
     this.running = true
     const p = this.loop()
     // A loop with nothing to do has finished by now.

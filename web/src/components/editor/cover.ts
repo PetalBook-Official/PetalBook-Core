@@ -4,9 +4,8 @@
 import type { Node as PMNode } from '@tiptap/pm/model'
 import type { SpaceApi } from '@/api/client'
 import type { Page, PageMeta } from '@/api/types'
-import { sameData, waitForSaves } from '@/editor/saveController'
+import { saveHeaderKeys } from '@/editor/headerSave'
 import { resolveAddress } from '@/lib/fileAddress'
-import { announcePageSaved } from '@/lib/pageEvents'
 import { isImagePath } from './pageFiles'
 
 // The cover a header names, or '' for none. Anything but a string is no cover.
@@ -52,22 +51,11 @@ export function pageImages(doc: PMNode, folder: string): PageImage[] {
   return out
 }
 
-// Sets (or, with '', removes) the cover of a page by a save of its header alone, on the file as it is now: the saves
-// of an editor open on it are waited for and the file is read afresh, so nothing typed is part of it and nothing
-// saved elsewhere is written over. The editor open on the page is told which key changed (see onPageSaved), and takes
-// the new file as the base of what is being typed.
-export async function saveCover(client: SpaceApi, space: string, id: string, cover: string): Promise<Page> {
-  await waitForSaves(space, id)
-  const { draft, ...file } = await client.getPage(id)
-  const meta: PageMeta = { ...file.meta }
-  if (cover) meta.cover = cover
-  else delete meta.cover
-  const saved = await client.savePage(id, { baseRev: file.rev, meta, body: file.body })
-  // The answer to a save has no draft, and the server leaves the person's draft as it was (docs/api.md), unless it says
-  // exactly what was saved: the editor is told of it as it is now, on the new file. Without it the draft the editor
-  // knows would look gone, and the cover like someone else's change.
-  const kept = draft && !(draft.body === saved.body && sameData(draft.meta, saved.meta)) ? draft : undefined
-  const now: Page = kept ? { ...saved, draft: { ...kept, stale: kept.baseRev !== saved.rev } } : saved
-  announcePageSaved(space, now, { kind: 'keys', keys: ['cover'] })
-  return now
+// Sets (or, with '', removes) the cover of a page by a save of its header alone (see saveHeaderKeys): nothing typed
+// in an editor open on it is part of that save or lost by it, and nothing saved elsewhere is written over.
+export function saveCover(client: SpaceApi, space: string, id: string, cover: string): Promise<Page> {
+  return saveHeaderKeys(client, space, id, ['cover'], (meta) => {
+    if (cover) meta.cover = cover
+    else delete meta.cover
+  })
 }

@@ -2136,44 +2136,79 @@ describe('a cover set while the page is being edited', () => {
     for (const p of t.puts()) expect(p.input.baseRev).toBe('rev1')
   })
 
-  it('a store in flight when the cover landed: settled on the new file, the typing kept, the cover not undone', async () => {
+  // The order of events of a real header-only save (saveHeaderKeys): the editor is held, which stores what is typed
+  // and waits for a store that is out; the page is read (with that draft); the header is saved; the save is announced
+  // with the draft the read saw, now on the old file; the hold is let go.
+  it('a store in flight when the cover is chosen: it is answered first, and the cover is no conflict', async () => {
     const t = setup()
     t.edit({ body: '我写的\n' })
     await vi.advanceTimersByTimeAsync(1500)
     expect(t.puts()).toHaveLength(1)
-    // The cover is announced while the store is out.
-    const rebased = t.c.rebaseOnto(withCover(page()), coverChange)
-    await t.answerPut({ stale: true, version: 'verS' })
-    if (t.calls.some((x) => x.kind === 'get')) {
-      t.last('get').resolve(afterStore(t.puts()[0], 'verS', withCover(page())))
-      await t.settle()
-    }
-    await rebased
-    // Met as a conflict first or not, what is left is no conflict.
-    if (t.c.state === 'conflict') await t.c.rebaseOnto(afterStore(t.puts()[0], 'verS', withCover(page())), coverChange)
+    let held: (() => void) | undefined
+    const holding = t.c.hold().then((r) => (held = r))
+    await t.settle()
+    expect(held).toBeUndefined()
+    await t.answerPut({ version: 'verS' })
+    await holding
+    await t.c.rebaseOnto(afterStore(t.puts()[0], 'verS', withCover(page())), coverChange)
+    held!()
     expect(t.c.state).not.toBe('conflict')
     t.edit({ body: '我写的，又写了\n' })
     await vi.advanceTimersByTimeAsync(1500)
     const sent = t.puts().at(-1)!.input
-    expect(sent).toMatchObject({ baseRev: 'rev3', body: '我写的，又写了\n' })
+    expect(sent).toMatchObject({ baseRev: 'rev3', prev: 'verS', body: '我写的，又写了\n' })
     expect(sent.meta.cover).toBe(cover)
+    expect(t.onConflict).not.toHaveBeenCalled()
+    expect(t.onExternalChange).not.toHaveBeenCalled()
+    expect(t.calls.some((x) => x.kind === 'get')).toBe(false)
+  })
+
+  it('the cover chosen within the pause after typing: the text is stored at once, before the page is read', async () => {
+    const t = setup()
+    t.edit({ body: '我写的\n' })
+    const holding = t.c.hold()
+    await t.settle()
+    // Not after the pause: now.
+    expect(t.puts()).toHaveLength(1)
+    await t.answerPut({ version: 'verS' })
+    const release = await holding
+    // Typed while the header-only save is out: kept, and not sent until the hold is let go.
+    t.edit({ body: '我写的，又写了\n' })
+    await vi.advanceTimersByTimeAsync(3000)
+    expect(t.puts()).toHaveLength(1)
+    await t.c.rebaseOnto(afterStore(t.puts()[0], 'verS', withCover(page())), coverChange)
+    release()
+    await vi.advanceTimersByTimeAsync(1500)
+    expect(t.c.state).not.toBe('conflict')
+    const sent = t.puts().at(-1)!.input
+    expect(sent).toMatchObject({ baseRev: 'rev3', prev: 'verS', body: '我写的，又写了\n' })
+    expect(sent.meta.cover).toBe(cover)
+    expect(t.onConflict).not.toHaveBeenCalled()
     expect(t.onExternalChange).not.toHaveBeenCalled()
   })
 
-  it("a store in flight, its answer stale, then the cover announced: the conflict is settled as the person's own", async () => {
+  it('without the hold, a store that crossed the save is not guessed to be the person’s: met as a change elsewhere', async () => {
+    // What the save read had no draft; the editor's store reached the server after that read. The announcement cannot
+    // tell this from a draft stored on another device, so it is never taken as the person's own action.
     const t = setup()
     t.edit({ body: '我写的\n' })
     await vi.advanceTimersByTimeAsync(1500)
-    await t.answerPut({ stale: true, version: 'verS' })
-    t.last('get').resolve(afterStore(t.puts()[0], 'verS', withCover(page())))
+    await t.answerPut({ version: 'verS' })
+    expect(await t.c.rebaseOnto(withCover(page()), coverChange)).toBe(false)
+    expect(t.c.page.rev).toBe('rev1')
+  })
+
+  it('a draft another device stored is in the announcement: met as a change made elsewhere, never adopted', async () => {
+    const t = setup()
+    t.edit({ body: '我写的\n' })
+    const holding = t.c.hold()
     await t.settle()
-    expect(t.c.state).toBe('conflict')
-    expect(await t.c.rebaseOnto(afterStore(t.puts()[0], 'verS', withCover(page())), coverChange)).toBe(true)
-    expect(t.c.state).not.toBe('conflict')
-    await vi.advanceTimersByTimeAsync(1500)
-    const sent = t.puts().at(-1)!.input
-    expect(sent).toMatchObject({ baseRev: 'rev3', prev: 'verS', body: '我写的\n' })
-    expect(sent.meta.cover).toBe(cover)
+    await t.answerPut({ version: 'verS' })
+    const release = await holding
+    const theirs = serverDraft({ version: 'verX', body: '另一台设备写的\n', stale: true })
+    expect(await t.c.rebaseOnto({ ...withCover(page()), draft: theirs }, coverChange)).toBe(false)
+    release()
+    expect(t.c.page.rev).toBe('rev1')
   })
 
   it('a commit in flight when the cover is announced: waits for it, then takes the cover on the committed file', async () => {

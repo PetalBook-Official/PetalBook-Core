@@ -2,6 +2,7 @@
 import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { act } from 'react'
 import { EditorView } from '@codemirror/view'
+import type { Editor } from '@tiptap/core'
 import { sharedSpace } from '@/api/fixtures/data/model'
 import { FileOpsProvider } from '@/components/files/FileOps'
 import { QuickCaptureProvider } from '@/components/layout/QuickCapture'
@@ -39,7 +40,12 @@ beforeEach(() => {
   })) as typeof window.matchMedia
 })
 let m: FxMounted | undefined
+// Requests held back on their way to the server, and answers held back on their way from it (in ms).
+let slowRequest: (method: string, url: string) => number = () => 0
+let slowAnswer: (method: string, url: string) => number = () => 0
 afterEach(async () => {
+  slowRequest = () => 0
+  slowAnswer = () => 0
   await m?.unmount()
   m = undefined
   window.matchMedia = realMatchMedia
@@ -50,14 +56,15 @@ let pageId = ''
 type Owner = (method: string, path: string, body?: unknown) => { status: number; body: any }
 let owner: Owner
 
-type View = 'source with header' | 'split with header' | 'source'
+type View = 'source with header' | 'split with header' | 'source' | 'rich'
 
 async function openPage(view: View, meta: Record<string, unknown> = {}) {
-  localStorage.setItem('pb.editor.mode', view.startsWith('split') ? 'split' : 'source')
+  localStorage.setItem('pb.editor.mode', view === 'rich' ? 'rich' : view.startsWith('split') ? 'split' : 'source')
   wide = view.startsWith('split')
   m = await mount(null, {
     signIn: true,
     fixtures: { mode: 'accounts' },
+    delay: (method, url) => slowRequest(method, url),
     entries: (fx) => {
       space = sharedSpace(fx.data, 'owner').info.id
       owner = fx.on(space) as Owner
@@ -83,6 +90,18 @@ async function openPage(view: View, meta: Record<string, unknown> = {}) {
       },
     ],
   })
+  const inner = globalThis.fetch
+  globalThis.fetch = async (input, init) => {
+    const res = await inner(input, init)
+    const url = typeof input === 'string' ? input : input instanceof URL ? input.pathname + input.search : input.url
+    const ms = slowAnswer(init?.method ?? 'GET', url)
+    if (ms > 0) await new Promise((r) => setTimeout(r, ms))
+    return res
+  }
+  if (view === 'rich') {
+    await settle(() => document.querySelector('.pb-prose') !== null, 'the editor')
+    return
+  }
   await settle(() => document.querySelector('.cm-content') !== null, 'the source view')
   if (view.endsWith('with header')) {
     await click(document.querySelector('[data-slot="source-header-toggle"]'))
@@ -218,5 +237,94 @@ describe('one key changed two ways', () => {
     // Neither was written over the other.
     expect(fileOf().meta.icon).toBe('calendar')
     expect(sourceText()).toMatch(/^icon:\s*"?sun"?$/m)
+  })
+})
+
+const editorOf = () => (document.querySelector('.pb-prose') as unknown as { editor: Editor }).editor
+const typeInEditor = (text: string) =>
+  act(async () => {
+    const editor = editorOf()
+    editor.commands.focus('end')
+    editor.commands.insertContent(text)
+  })
+const path = (url: string) => url.split('?')[0]
+const isHeaderSave = (method: string, url: string) => method === 'PUT' && path(url).endsWith(`/pages/${pageId}`)
+const isStore = (method: string, url: string) => method === 'PUT' && path(url).endsWith(`/pages/${pageId}/draft`)
+const stores = () => m!.requests.filter((r) => isStore(r.method, r.url))
+const draftOnServer = () => m!.fx.data.spaces.find((x) => x.info.id === space)?.drafts[pageId]
+// Long enough for anything still on its way to have arrived (a store's pause is 1.5 s).
+const quiet = () => act(async () => void (await new Promise((r) => setTimeout(r, 1800))))
+
+// The person's own header-only save, made while they are typing, is never shown to them as someone else's change: the
+// text they typed is stored first and the save is made on it, in whatever order the requests would otherwise cross.
+describe.each(['cover', 'icon'] as const)('the %s saved while the person is typing', (which) => {
+  const a = actions[which]
+
+  it('with a draft already stored: no conflict, and the next save writes both', async () => {
+    await openPage('rich')
+    await typeInEditor('，已经存成草稿的')
+    await settle(() => draftOnServer() !== undefined, 'the draft on the server')
+    await a.set()
+    await quiet()
+    expect(conflictShown()).toBe(false)
+    await saveNow()
+    await settle(() => fileOf().body.includes('已经存成草稿的'), 'the text in the file')
+    expect(fileOf().meta[a.key]).toBe(a.value)
+    expect(conflictShown()).toBe(false)
+  })
+
+  it('within the pause after typing, the store landing between its read and its write: no conflict', async () => {
+    await openPage('rich')
+    await typeInEditor('，一')
+    await settle(() => draftOnServer() !== undefined, 'the first draft on the server')
+    await typeInEditor('，二')
+    // The header-only save reaches the server only after the pause would have sent the store.
+    slowRequest = (method, url) => (isHeaderSave(method, url) ? 1600 : 0)
+    await a.set()
+    slowRequest = () => 0
+    await quiet()
+    expect(conflictShown()).toBe(false)
+    // What was typed went out before the header-only save was read: it is in the draft it was made beside.
+    expect(stores().length).toBeGreaterThanOrEqual(2)
+    await saveNow()
+    await settle(() => fileOf().body.includes('一，二'), 'the text in the file')
+    expect(fileOf().meta[a.key]).toBe(a.value)
+    expect(conflictShown()).toBe(false)
+  })
+
+  it('a store sent before the header-only save and answered after it: no conflict', async () => {
+    await openPage('rich')
+    await typeInEditor('，一')
+    slowRequest = (method, url) => (isHeaderSave(method, url) ? 1600 : 0)
+    slowAnswer = (method, url) => (isStore(method, url) ? 2000 : 0)
+    await a.set()
+    slowRequest = () => 0
+    slowAnswer = () => 0
+    await quiet()
+    expect(conflictShown()).toBe(false)
+    await saveNow()
+    await settle(() => fileOf().body.includes('，一'), 'the text in the file')
+    expect(fileOf().meta[a.key]).toBe(a.value)
+    expect(conflictShown()).toBe(false)
+  })
+})
+
+describe('the cover removed right after typing', () => {
+  it('within the pause, the store landing between its read and its write: no conflict, the typing kept', async () => {
+    await openPage('rich', { cover: '/Notes/lake.jpg' })
+    await typeInEditor('，一')
+    await settle(() => draftOnServer() !== undefined, 'the first draft on the server')
+    await typeInEditor('，二')
+    slowRequest = (method, url) => (isHeaderSave(method, url) ? 1600 : 0)
+    await openMenu()
+    await click(menuItem(t.cover.removeCover))
+    await settle(() => !('cover' in fileOf().meta), 'the cover removed', 150)
+    slowRequest = () => 0
+    await quiet()
+    expect(conflictShown()).toBe(false)
+    await saveNow()
+    await settle(() => fileOf().body.includes('一，二'), 'the text in the file')
+    expect('cover' in fileOf().meta).toBe(false)
+    expect(conflictShown()).toBe(false)
   })
 })
