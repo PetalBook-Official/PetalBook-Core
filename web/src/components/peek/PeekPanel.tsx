@@ -10,7 +10,7 @@ import {
   type PointerEvent,
   type ReactNode,
 } from 'react'
-import { useSpaceId, usePage } from '@/api/hooks'
+import { useSpaceId } from '@/api/hooks'
 import { PageFallback } from '@/components/common'
 import { TopBar } from '@/components/layout/TopBar'
 import type { PeekFrame } from '@/components/editor/editorFrame'
@@ -73,11 +73,12 @@ function PeekPanel({ id, docked }: { id: string; docked: boolean }) {
   const backdropRef = useRef<HTMLDivElement>(null)
   // Over the listing it is a modal dialog: nothing else on the page can be reached until it closes.
   useModalScope(frameRef, [backdropRef], !docked)
-  // The page's name: as it is typed in the editor, or as it was read while the editor is not there yet.
-  const read = usePage(space, id).data?.meta.title
+  // The page's name, as its editor reports it (as it is typed, too); until the editor is there, the panel's own. The
+  // panel does not read the page for it: that read would be older than the session the editor starts, which would
+  // read again (a session starts from a read begun after it was asked for, see useFreshPage).
   const [typed, setTyped] = useState<{ id: string; title: string } | null>(null)
-  const title = typed?.id === id ? typed.title : read
-  const label = typeof title === 'string' && title.trim() ? title : t.peek.label
+  const title = typed?.id === id ? typed.title : ''
+  const label = title.trim() ? title : t.peek.label
   const onTitle = useCallback((title: string) => setTyped({ id, title }), [id])
 
   const order = ctx.order

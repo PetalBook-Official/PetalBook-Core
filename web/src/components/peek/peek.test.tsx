@@ -1041,3 +1041,47 @@ describe('the editor that does not arrive', () => {
     expect(notice()).toBeNull()
   })
 })
+
+// Each session starts from a read begun after it was asked for, and each costs one read of the page: the panel does
+// not read the page for its own name while the editor's chunk is on its way (that read would be older than the
+// session, which would then read again).
+describe('reads of the page', () => {
+  beforeEach(() => retryEditorChunk())
+  const gets = (id: string) =>
+    m!.requests.filter((r) => r.method === 'GET' && r.url.split('?')[0].endsWith(`/pages/${id}`)).length
+
+  it('the first peek after the listing loads reads the page once', async () => {
+    await openListing({ width: 1280 })
+    expect(gets(ids.a)).toBe(0)
+    await openBeside(ids.a)
+    await settle(() => panel()!.getAttribute('aria-label') === '甲', 'the panel named')
+    expect(gets(ids.a)).toBe(1)
+  })
+
+  it('a step to the next row, expand and back each read once', async () => {
+    await openListing({ width: 1280 })
+    const [first, second] = order()
+    await openBeside(first)
+    expect(gets(first)).toBe(1)
+    await click(byLabel(t.peek.next))
+    await settle(() => locationText().endsWith(`?peek=${second}`) && shownText().includes('的正文'), 'the next page')
+    await settle(() => prose()?.textContent !== '' && gets(second) > 0, 'the next page read')
+    expect(gets(second)).toBe(1)
+    expect(gets(first)).toBe(1)
+    await click(byLabel(t.peek.expand))
+    await settle(() => locationText() === `/s/default/p/${second}`, 'the full page')
+    await settle(() => panel() === null && document.querySelector('.pb-prose') !== null, 'the editor of the page')
+    expect(gets(second)).toBe(2)
+    await click(document.querySelector('[data-testid="back"]'))
+    await settle(() => locationText() === `/s/default/f/Peek?peek=${second}`, 'the peek again')
+    await settle(() => prose() !== null, 'the editor in the peek')
+    expect(gets(second)).toBe(3)
+  })
+
+  it('the panel is named by the page once its editor is there, and neutrally before', async () => {
+    await openListing({ width: 1280 })
+    await click(besideOf(ids.b))
+    expect([t.peek.label, '乙']).toContain(panel()!.getAttribute('aria-label'))
+    await settle(() => panel()!.getAttribute('aria-label') === '乙', 'the panel named')
+  })
+})
