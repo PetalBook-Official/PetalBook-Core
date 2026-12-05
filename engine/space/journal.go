@@ -917,7 +917,7 @@ func (j *journal) trim(upTo uint64, keep []jrec, retx ...retainedTx) error {
 		os.Remove(tmp)
 		return err
 	}
-	replace := os.Rename
+	replace := osfile.Rename
 	if j.replace != nil {
 		replace = j.replace
 	}

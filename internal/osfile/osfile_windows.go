@@ -81,7 +81,7 @@ func Rename(from, to string) error {
 	delay := time.Millisecond
 	for {
 		err := rename(from, to)
-		if err == nil || !transient(err) || time.Now().After(deadline) {
+		if err == nil || !transient(err, to) || time.Now().After(deadline) {
 			return err
 		}
 		time.Sleep(delay)
@@ -95,8 +95,23 @@ func Rename(from, to string) error {
 // handle that does not share the access asked for.
 const errSharingViolation = syscall.Errno(32)
 
-func transient(err error) bool {
-	return errors.Is(err, errSharingViolation) || errors.Is(err, syscall.ERROR_ACCESS_DENIED)
+// transient says whether a refused rename may succeed when tried again. A
+// sharing violation may: someone has the file open. A denied access may too
+// (a file being deleted, or open without delete sharing), but not when the
+// target is a folder or read-only: that stays so, and waiting on it would only
+// hold up, for the whole retry, every writer behind the caller's lock.
+func transient(err error, to string) bool {
+	if errors.Is(err, errSharingViolation) {
+		return true
+	}
+	if !errors.Is(err, syscall.ERROR_ACCESS_DENIED) {
+		return false
+	}
+	fi, serr := os.Lstat(to)
+	if serr != nil {
+		return true
+	}
+	return !fi.IsDir() && fi.Mode().Perm()&0o200 != 0
 }
 
 // rename goes through an os.Root opened at the folder that holds both names:

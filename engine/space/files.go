@@ -33,7 +33,7 @@ type fileOps struct {
 
 func osOps() fileOps {
 	return fileOps{
-		Lstat: os.Lstat, Rename: os.Rename, Link: linkNoClobber, Remove: os.Remove,
+		Lstat: os.Lstat, Rename: osfile.Rename, Link: linkNoClobber, Remove: os.Remove,
 		ReadDir: os.ReadDir, SameFile: os.SameFile,
 	}
 }
