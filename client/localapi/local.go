@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"petalbook.app/core/client/drafts"
+	"petalbook.app/core/client/spaces"
 	"petalbook.app/core/client/userstate"
 	"petalbook.app/core/engine/space"
 )
@@ -77,8 +78,13 @@ func BearerToken(r *http.Request) (string, bool) {
 
 // LocalOptions configures the engine's API.
 type LocalOptions struct {
-	// Space is the one space; required. The caller closes it after Close.
+	// Space is the one space of an engine that serves a single space (it is
+	// the space "default"); required unless Spaces is set. The caller closes it
+	// after Close.
 	Space *space.Space
+	// Spaces provides the spaces of an engine that serves several; it takes the
+	// place of Space. The caller closes what it opened after Close.
+	Spaces spaces.Provider
 	// State keeps the person's own state (client/localstate); required. The
 	// caller closes it after Close.
 	State State
@@ -109,6 +115,7 @@ type LocalOptions struct {
 // host and middleware.
 type Local struct {
 	opt     LocalOptions
+	spaces  spaces.Provider
 	h       *Handlers
 	drafts  *drafts.Service
 	handler http.Handler
@@ -251,7 +258,7 @@ func NewLocal(ctx context.Context, opt LocalOptions) (*Local, error) {
 }
 
 func newLocal(ctx context.Context, opt LocalOptions, routes []localRoute) (*Local, error) {
-	if opt.Space == nil {
+	if opt.Space == nil && opt.Spaces == nil {
 		panic("localapi: the engine needs its space")
 	}
 	if opt.State == nil {
@@ -269,7 +276,10 @@ func newLocal(ctx context.Context, opt LocalOptions, routes []localRoute) (*Loca
 	if opt.Created.IsZero() {
 		opt.Created = time.Now()
 	}
-	l := &Local{opt: opt}
+	l := &Local{opt: opt, spaces: opt.Spaces}
+	if l.spaces == nil {
+		l.spaces = spaces.NewFixed(LocalSpaceID, opt.Space, opt.Inbox)
+	}
 	drf, err := drafts.New(ctx, opt.State, localSpaces{l}, drafts.Config{Idle: opt.DraftIdle, Max: opt.DraftMax, Tick: opt.DraftTick}, opt.Logger)
 	if err != nil {
 		return nil, err
@@ -368,16 +378,38 @@ func (l *Local) handle(rt localRoute) http.HandlerFunc {
 		}
 		c := &Call{W: w, R: r, UserID: LocalUserID}
 		if rt.kind == localSpace {
-			if r.PathValue("space") != LocalSpaceID {
+			id := r.PathValue("space")
+			en, ok := l.spaces.Get(id)
+			if !ok {
 				WriteError(w, http.StatusNotFound, "not_found", "No such space.")
 				return
 			}
-			c.Space = &Opened{Space: l.opt.Space, ID: LocalSpaceID, Name: l.opt.Space.Name(), Inbox: l.opt.Inbox, CanManage: true}
+			sp, release, err := l.spaces.Acquire(r.Context(), id)
+			if err != nil {
+				l.acquireFailed(w, err)
+				return
+			}
+			defer release()
+			c.Space = &Opened{Space: sp, ID: id, Name: en.Name, Inbox: en.Inbox, CanManage: true}
 			// The limit of the code that writes without being handed an
 			// author (drafts).
 			c.R = r.WithContext(space.ContextWithMaxFile(r.Context(), l.opt.MaxUpload))
 		}
 		rt.h(l.h, c)
+	}
+}
+
+// acquireFailed answers a request whose space could not be had: one removed
+// since the request began is not there; a space that did not open, or an
+// engine that is stopping, is unavailable.
+func (l *Local) acquireFailed(w http.ResponseWriter, err error) {
+	switch {
+	case errors.Is(err, spaces.ErrNotFound):
+		WriteError(w, http.StatusNotFound, "not_found", "No such space.")
+	case errors.Is(err, spaces.ErrClosed):
+		WriteError(w, http.StatusServiceUnavailable, "unavailable", "The engine is shutting down; try again when it is back.")
+	default:
+		l.h.fail(w, err)
 	}
 }
 
@@ -402,14 +434,19 @@ type localSpaces struct{ l *Local }
 // errNoSpace: a draft names a space the engine does not have.
 var errNoSpace = errors.New("no such space")
 
-func (s localSpaces) Acquire(_ context.Context, id string) (*space.Space, func(), error) {
-	if id != LocalSpaceID {
+func (s localSpaces) Acquire(ctx context.Context, id string) (*space.Space, func(), error) {
+	sp, release, err := s.l.spaces.Acquire(ctx, id)
+	if errors.Is(err, spaces.ErrNotFound) {
 		return nil, nil, errNoSpace
 	}
-	return s.l.opt.Space, func() {}, nil
+	return sp, release, err
 }
 
-func (localSpaces) MayWrite(context.Context, string, string) (bool, error) { return true, nil }
+// MayWrite: the person may write in every space there is, as its owner.
+func (s localSpaces) MayWrite(_ context.Context, id, _ string) (bool, error) {
+	_, ok := s.l.spaces.Get(id)
+	return ok, nil
+}
 
 func (localSpaces) AuthorByID(context.Context, string) (space.Author, error) {
 	return space.Author{}, nil
@@ -433,24 +470,39 @@ func (h localHost) DailyOwn(*Call) (bool, error) { return true, nil }
 // Daily: the engine has no administrators, so only the space's own source is there.
 func (h localHost) Daily(*Call) (Daily, error) { return Daily{Own: true}, nil }
 
-// Problems are those of the one space; it is always the person's to write in.
-// A space whose problems cannot be counted has none to show.
+// Problems are those of the spaces that are open: counting a space's problems
+// must not open it, and the person's spaces are always theirs to write in. A
+// space whose problems cannot be counted has none to show.
 func (h localHost) Problems(*Call) ([]space.Problems, int, error) {
-	counts, err := h.l.opt.Space.CheckCounts()
-	if err != nil {
-		return nil, 0, nil
-	}
-	if p := space.ProblemsOf(LocalSpaceID, h.l.opt.Space.Name(), counts); p != nil {
-		return []space.Problems{*p}, 0, nil
-	}
-	return nil, 0, nil
+	var out []space.Problems
+	h.l.spaces.EachOpen(func(e spaces.Entry, sp *space.Space) {
+		counts, err := sp.CheckCounts()
+		if err != nil {
+			return
+		}
+		if p := space.ProblemsOf(e.ID, sp.Name(), counts); p != nil {
+			out = append(out, *p)
+		}
+	})
+	return out, 0, nil
 }
 
-// Personal is the one space, which holds the person's preferences, as in
-// single-user mode, with the space's own author.
-func (h localHost) Personal(context.Context, string) (*space.Space, func(context.Context) (space.Author, error), func(), error) {
+// Personal is the space that holds the person's preferences (the one space,
+// as in single-user mode), with the space's own author.
+func (h localHost) Personal(ctx context.Context, _ string) (*space.Space, func(context.Context) (space.Author, error), func(), error) {
+	e, ok := h.l.spaces.Personal()
+	if !ok {
+		return nil, nil, nil, ErrNoPersonalSpace
+	}
+	sp, release, err := h.l.spaces.Acquire(ctx, e.ID)
+	if err != nil {
+		if errors.Is(err, spaces.ErrNotFound) {
+			return nil, nil, nil, ErrNoPersonalSpace
+		}
+		return nil, nil, nil, err
+	}
 	by := func(context.Context) (space.Author, error) { return space.Author{}, nil }
-	return h.l.opt.Space, by, func() {}, nil
+	return sp, by, release, nil
 }
 
 // PermanentPrefsError: the engine has no policy that can refuse a write for good.
@@ -494,6 +546,11 @@ func (h localHost) Session(*Call) (any, error) {
 }
 
 func (h localHost) Spaces(*Call) ([]Space, error) {
-	return []Space{{ID: LocalSpaceID, Name: h.l.opt.Space.Name(), Role: "owner", Permissions: localSpacePermissions, Personal: true,
-		Sync: "local", Inbox: h.l.opt.Inbox, DirectRole: "owner"}}, nil
+	list := h.l.spaces.List()
+	out := make([]Space, len(list))
+	for i, e := range list {
+		out[i] = Space{ID: e.ID, Name: e.Name, Role: "owner", Permissions: localSpacePermissions, Personal: e.Personal,
+			Sync: e.Sync, Inbox: e.Inbox, DirectRole: "owner"}
+	}
+	return out, nil
 }

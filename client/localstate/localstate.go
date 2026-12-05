@@ -27,15 +27,33 @@ import (
 // Version is the schema this build writes and reads (PRAGMA user_version).
 // A file with another version is refused, never changed: a newer one was made
 // by a newer engine.
-const Version = 1
+const Version = 2
 
 // schema makes the tables. Text compares as bytes (SQLite's own default), as
 // the server's tables are made to.
 const schema = `
+-- meta holds single values: created (when the person came to be) and seeded
+-- (the first start made the first space; removing every space later does not
+-- make another).
 CREATE TABLE meta (
   key   TEXT PRIMARY KEY,
   value TEXT NOT NULL
 );
+
+-- spaces is the registry of the spaces the engine serves (client/spaces).
+-- name and inbox cache what the space says, so a listing never opens a space.
+CREATE TABLE spaces (
+  id       TEXT PRIMARY KEY,
+  path     TEXT NOT NULL DEFAULT '',
+  name     TEXT NOT NULL,
+  inbox    TEXT NOT NULL,
+  personal INTEGER NOT NULL DEFAULT 0,
+  position INTEGER NOT NULL,
+  created  INTEGER NOT NULL,
+  sync     TEXT NOT NULL DEFAULT 'local',
+  remote   TEXT NOT NULL DEFAULT '{}'
+);
+CREATE UNIQUE INDEX spaces_path ON spaces(path) WHERE path <> '';
 
 CREATE TABLE drafts (
   space_id TEXT NOT NULL,
@@ -228,4 +246,17 @@ func (s *State) Created(ctx context.Context, now time.Time) (time.Time, error) {
 		return nil
 	})
 	return created, err
+}
+
+// Seeded says whether the first start has made the first space.
+func (s *State) Seeded(ctx context.Context) (bool, error) {
+	var n int
+	err := s.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM meta WHERE key = 'seeded'`).Scan(&n)
+	return n > 0, err
+}
+
+// MarkSeeded records that the first space has been made, for good.
+func (s *State) MarkSeeded(ctx context.Context) error {
+	_, err := s.db.ExecContext(ctx, `INSERT INTO meta(key, value) VALUES ('seeded', '1') ON CONFLICT (key) DO NOTHING`)
+	return err
 }
