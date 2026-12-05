@@ -933,6 +933,25 @@ func TestSyncOfASpaceWithNoHistoryKeepsItsOwnFiles(t *testing.T) {
 
 func rawPage(id, title, body string) string { return pageText(id, title, body) }
 
+// pushElsewhere adds a file to the repository from another clone, by plumbing
+// only, as a machine whose file system keeps case would: on Windows and macOS
+// a work tree cannot hold two paths that differ only in case, so the clash
+// is made without one.
+func (f *syncFx) pushElsewhere(rel, text, msg string) {
+	t := f.t
+	t.Helper()
+	dir := filepath.Join(t.TempDir(), "elsewhere")
+	git(t, filepath.Dir(dir), "clone", "-q", f.remote, dir)
+	src := filepath.Join(t.TempDir(), "blob")
+	if err := os.WriteFile(src, []byte(text), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	sha := git(t, dir, "hash-object", "-w", src)
+	git(t, dir, "update-index", "--add", "--cacheinfo", "100644,"+sha+","+rel)
+	gitO(t, dir, "commit", "-qm", msg)
+	git(t, dir, "push", "-q", "origin", "HEAD")
+}
+
 // Two pages whose paths differ only in case may not both be written on a file
 // system that ignores case: the merge renumbers the later one and keeps both.
 func TestSyncMergeRenumbersAPathThatDiffersOnlyInCase(t *testing.T) {
@@ -943,9 +962,7 @@ func TestSyncMergeRenumbersAPathThatDiffersOnlyInCase(t *testing.T) {
 	mustSync(t, a)
 	b := f.clone("b")
 
-	writeRaw(t, a, "notes.md", rawPage("01JCASE0000000000000000001", "notes", "lower\n"))
-	commitRaw(t, a, "a lower-case page")
-	mustSync(t, a)
+	f.pushElsewhere("notes.md", rawPage("01JCASE0000000000000000001", "notes", "lower\n"), "a lower-case page")
 	// On b, Notes.md exists (unchanged by a) and notes.md comes in.
 	mustCreate(t, b, "", meta("title", "Other"), "b\n") // diverged
 	r := mustSync(t, b)
@@ -984,16 +1001,18 @@ func TestSyncRefusesACaseClashOnACaseInsensitiveFileSystem(t *testing.T) {
 	mustCreate(t, a, "", meta("title", "Notes"), "a\n")
 	mustSync(t, a)
 	b := f.clone("b")
-	writeRaw(t, a, "notes.md", rawPage("01JCASE0000000000000000001", "notes", "lower\n"))
-	commitRaw(t, a, "a lower-case page")
-	mustSync(t, a)
+	f.pushElsewhere("notes.md", rawPage("01JCASE0000000000000000001", "notes", "lower\n"), "a lower-case page")
 
+	realFolds := b.syn.Load().foldsCase(b)
 	folds := true
 	b.syn.Load().insensitive = func() bool { return folds }
 	head := git(t, b.Root(), "rev-parse", "HEAD")
 	expectSyncCode(t, b, SyncCase)
 	if git(t, b.Root(), "rev-parse", "HEAD") != head || exists(b, "notes.md") && !exists(b, "Notes.md") {
 		t.Fatal("something changed")
+	}
+	if realFolds {
+		return // this file system ignores case: the clash can only be refused here
 	}
 	folds = false
 	if r := mustSync(t, b); r.State != SyncPulled {
