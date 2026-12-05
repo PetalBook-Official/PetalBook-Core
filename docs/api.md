@@ -140,13 +140,18 @@ their code. Differences from `petalbook serve --space`:
   the flag or the environment says.
 
 `petalbook-engine serve --space DIR` serves the space in DIR, creating it if
-needed. Every flag can also be given as `PETALBOOK_<FLAG>`: the flag's name in
+needed. `petalbook-engine serve --data DIR` serves several spaces from a data
+directory (see "Several spaces" below); the two are exclusive. `--data` here is
+not the server's accounts mode: nobody signs in, and the person is still one. Every flag can also be given as `PETALBOOK_<FLAG>`: the flag's name in
 upper case with the dashes as underscores (`--state-dir` is
 `PETALBOOK_STATE_DIR`).
 
 | Flag | Default | |
 |---|---|---|
-| `--space` | none, required | The directory of the space, a Git repository. |
+| `--space` | none | The directory of the space, a Git repository. One of `--space` and `--data` is required. |
+| `--data` | none | The data directory of an engine that serves several spaces, created if missing. Exclusive with `--space`, `--state-dir` and `--name` (`serve` stops at start otherwise). |
+| `--max-open` | `8` | With `--data`: how many spaces stay open. Opening one more closes the one unused longest; when all are in use, one more is opened. |
+| `--space-idle` | `10m` | With `--data`: a space nobody has used for this long is closed (what is pending is committed). Its next request opens it again. |
 | `--listen` | `127.0.0.1:8080` | The address to listen on; loopback only. |
 | `--name` | `My notes` | The display name, used when the space is created; otherwise `space.yml` decides unless this is given. |
 | `--state-dir` | `<space>/.git/petalbook-state` | Where the index and `local.db` are kept. |
@@ -155,9 +160,49 @@ upper case with the dashes as underscores (`--state-dir` is
 | `--commit-max` | `10m` | A change is committed at most this long after the first one that is not. |
 | `--draft-idle` | `2m` | A draft is written to its page's file after this long without changes. |
 | `--draft-max` | `10m` | A draft is written at most this long after it was first stored; not shorter than `--draft-idle`. |
-| `--inbox` | `Inbox` | The folder quick notes go to. |
+| `--inbox` | `Inbox` | The folder quick notes go to; with `--data`, the inbox of a space made without one. |
 | `--allow-origin` | none | An origin besides the engine's own that may call the API (repeatable, or comma-separated), for a development server on another port that proxies to it. |
 | `--git` | none (PATH) | The absolute path of the git program to run instead of the one `PATH` finds. It must be an executable file that answers `git version`; anything else stops the start. The flag wins over `PETALBOOK_GIT`, which wins over `PATH`. Every command still passes the allow-list of `engine/gitstore/safegit.go`. |
+
+### Several spaces (`--data`)
+
+With `--data DIR` the engine serves any number of local spaces to the one
+person. Design and lifecycle: `docs/design/local-spaces.md`. Without the flag
+none of this exists: every route below answers as in `--space` mode (`404`),
+`GET /api/session` has no `local` field, and the Space has no `path`.
+
+- **Session.** `GET /api/session` is as in single-user mode (`mode` is
+  `"single"`) plus `"local": {"multiSpace": true}`. A client decides by this field.
+- **Space** gains `path` (engine only): the folder the space is kept in on
+  this machine, so the person can be told where files are.
+- **`GET /api/spaces`, `GET /api/meta`** answer from the engine's list of
+  spaces in memory and open no space. `sync` is the last known state (`local`
+  for now).
+- **`POST /api/spaces`** `{"name": "Tang", "inbox": "收件箱"}` makes a space in
+  its own folder in the data directory; `name` is 1–80 characters and `inbox`
+  optional, as in accounts mode. `201` with the space. With
+  `{"path": "/home/me/notes", "name"?, "inbox"?}` the engine adopts the existing
+  folder `path` instead: it is made a Git repository and given `.petalbook/` if
+  it has neither, and its own `name` is used unless one is given. `400 invalid`
+  for a path that is not absolute, does not exist or is a file, is a file system
+  root, is the person's home folder or holds it, is inside or holds another space
+  or the data directory; `409 exists` for a folder that is a space already
+  (compared as files, so a link or another spelling is the same folder).
+- **`PATCH /api/spaces/{space}`** `{"name"?, "inbox"?}`, at least one (`400
+  invalid` otherwise). The name is written to the space's `space.yml`, which
+  stays the truth. `200` with the space; `404 not_found` for an unknown space.
+- **`DELETE /api/spaces/{space}`** takes the space out of the engine: it is
+  closed (pending writes are committed), its drafts, favourites and folder
+  moves are forgotten, its index is deleted, and its folder is **kept**. `204`.
+  `?files=delete` deletes the folder too, but only for a space the engine made in
+  its data directory; for an adopted folder it answers `409 external_path` and
+  does nothing. `409 in_use` when the space still had requests after 30 seconds
+  (nothing changed; try again). When the personal space is removed, the oldest
+  remaining space becomes the personal one.
+  Removing every space leaves none: "My notes" is made once, on the first start.
+
+These routes take no token and no view as a person, like the others. Error codes
+of the engine: `in_use`, `external_path`.
 
 ### Started by a desktop shell (`--app-launch`)
 

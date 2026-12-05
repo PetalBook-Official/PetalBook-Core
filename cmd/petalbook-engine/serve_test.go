@@ -69,8 +69,9 @@ func TestServeChecksItsFlags(t *testing.T) {
 		{[]string{"--inbox", "../out"}, "--inbox"},
 		{[]string{"--draft-idle", "10m", "--draft-max", "1m"}, "--draft-max"},
 		{[]string{"--draft-idle", "-1s"}, "--draft-max"},
+		// --data is the engine's own and excludes what is of one space.
+		{[]string{"--data", dir}, "--data"},
 		// The server's flags that make no sense for a client are not there.
-		{[]string{"--data", dir}, "unknown flag"},
 		{[]string{"--insecure-no-auth"}, "unknown flag"},
 		{[]string{"--mcp=false"}, "unknown flag"},
 	} {
