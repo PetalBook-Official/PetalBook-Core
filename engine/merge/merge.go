@@ -37,7 +37,10 @@ const (
 	// holds theirs whole.
 	KindBody Kind = "body"
 	// KindHeader: both sides changed one header field to different values.
-	// Ours is kept; theirs is in Theirs.
+	// Ours is kept; theirs is in Theirs, and the page's conflict copy (CopyID,
+	// CopyPath) holds theirs whole, header included. One page gets one copy,
+	// however many of its fields and its body conflict: every such Conflict
+	// names the same copy.
 	KindHeader Kind = "header"
 	// KindPath: both sides moved the page to different paths. Ours is kept.
 	KindPath Kind = "path"
@@ -54,8 +57,8 @@ type Conflict struct {
 	Field    string // KindHeader: the field
 	Ours     string // KindHeader, KindPath: our value
 	Theirs   string // KindHeader, KindPath: their value
-	CopyID   string // KindBody: the conflict copy's id
-	CopyPath string // KindBody: the conflict copy's path
+	CopyID   string // KindBody, KindHeader: the conflict copy's id
+	CopyPath string // KindBody, KindHeader: the conflict copy's path
 }
 
 // Result is the merged set, sorted by path, and what could not be combined.
@@ -93,8 +96,8 @@ func Merge(base, ours, theirs []Page) Result {
 	var res Result
 	type copyJob struct {
 		theirs *entry
-		at     int // index into out
-		conf   int // index into res.Conflicts
+		at     int   // index into out
+		confs  []int // indexes into res.Conflicts that name the copy
 	}
 	var out []Page
 	var copies []copyJob
@@ -118,12 +121,22 @@ func Merge(base, ours, theirs []Page) Result {
 		case b != nil && b.same(o):
 			out = append(out, t.page())
 		default:
-			p, conf, wantCopy := mergeOne(b, o, t)
+			p, conf, bodyConflict := mergeOne(b, o, t)
 			out = append(out, p)
-			res.Conflicts = append(res.Conflicts, conf...)
-			if wantCopy {
-				res.Conflicts = append(res.Conflicts, Conflict{Kind: KindBody, ID: p.ID, Path: p.Path})
-				copies = append(copies, copyJob{t, len(out) - 1, len(res.Conflicts) - 1})
+			if bodyConflict {
+				conf = append(conf, Conflict{Kind: KindBody, ID: p.ID, Path: p.Path})
+			}
+			// Any conflict that drops a value of theirs from the page (a body
+			// or a header field) saves theirs whole as one copy.
+			var confs []int
+			for _, c := range conf {
+				if c.Kind == KindBody || c.Kind == KindHeader {
+					confs = append(confs, len(res.Conflicts))
+				}
+				res.Conflicts = append(res.Conflicts, c)
+			}
+			if len(confs) > 0 {
+				copies = append(copies, copyJob{t, len(out) - 1, confs})
 			}
 		}
 	}
@@ -140,8 +153,10 @@ func Merge(base, ours, theirs []Page) Result {
 		cp := conflictCopy(c.theirs, out[c.at], used)
 		cp.Path = freePath(cp.Path, taken, nil)
 		out = append(out, cp)
-		res.Conflicts[c.conf].CopyID = cp.ID
-		res.Conflicts[c.conf].CopyPath = cp.Path
+		for _, i := range c.confs {
+			res.Conflicts[i].CopyID = cp.ID
+			res.Conflicts[i].CopyPath = cp.Path
+		}
 	}
 	sort.SliceStable(out, func(i, j int) bool { return out[i].Path < out[j].Path })
 	res.Pages = out

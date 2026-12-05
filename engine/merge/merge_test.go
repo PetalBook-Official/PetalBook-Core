@@ -163,16 +163,43 @@ func TestHeaderMerge(t *testing.T) {
 			t.Errorf("%+v", r.Conflicts)
 		}
 	})
-	t.Run("different changes keep ours and record theirs", func(t *testing.T) {
+	t.Run("different changes keep ours and save theirs as a copy", func(t *testing.T) {
 		ours := pg(idA, "n.md", "T", "x\n", "icon: b", "color: red", "tags: [p]")
 		theirs := pg(idA, "n.md", "T", "x\n", "icon: c", "color: red", "tags: [p]")
 		r := Merge([]Page{base}, []Page{ours}, []Page{theirs})
-		if len(r.Pages) != 1 || page.Parse(r.Pages[0].Data).Meta().String("icon") != "b" {
-			t.Fatalf("%v", paths(r))
+		if len(r.Pages) != 2 || len(r.Conflicts) != 1 {
+			t.Fatalf("%v %+v", paths(r), r.Conflicts)
 		}
-		want := Conflict{Kind: KindHeader, ID: idA, Path: "n.md", Field: "icon", Ours: `"b"`, Theirs: `"c"`}
-		if len(r.Conflicts) != 1 || r.Conflicts[0] != want {
-			t.Errorf("%+v", r.Conflicts)
+		k := r.Conflicts[0]
+		want := Conflict{Kind: KindHeader, ID: idA, Path: "n.md", Field: "icon", Ours: `"b"`, Theirs: `"c"`, CopyID: k.CopyID, CopyPath: "T (conflict copy).md"}
+		if k != want || k.CopyID == "" {
+			t.Errorf("%+v", k)
+		}
+		if page.Parse(find(t, r, idA).Data).Meta().String("icon") != "b" ||
+			page.Parse(find(t, r, k.CopyID).Data).Meta().String("icon") != "c" {
+			t.Errorf("icon in the page or its copy")
+		}
+	})
+	t.Run("title and tags: theirs is in the copy", func(t *testing.T) {
+		ours := pg(idA, "n.md", "Ours", "x\n", "icon: a", "color: red", "tags: [p, o]")
+		theirs := pg(idA, "n.md", "Theirs", "x\n", "icon: a", "color: red", "tags: [p, t]")
+		r := Merge([]Page{base}, []Page{ours}, []Page{theirs})
+		if len(r.Pages) != 2 || len(r.Conflicts) != 2 || r.Conflicts[0].CopyID != r.Conflicts[1].CopyID {
+			t.Fatalf("%v %+v", paths(r), r.Conflicts)
+		}
+		m := page.Parse(find(t, r, r.Conflicts[0].CopyID).Data).Meta()
+		tg, _ := m.Get("tags")
+		if m.Title() != "Theirs (conflict copy)" || !reflect.DeepEqual(tg, []any{"p", "t"}) {
+			t.Errorf("%v", m)
+		}
+	})
+	t.Run("header and body conflicts share one copy", func(t *testing.T) {
+		b := pg(idA, "n.md", "T", base2(), "icon: a")
+		ours := pg(idA, "n.md", "T", "A\nb\nc\nd\ne\nf\ng\n", "icon: b")
+		theirs := pg(idA, "n.md", "T", "Z\nb\nc\nd\ne\nf\ng\n", "icon: c")
+		r := Merge([]Page{b}, []Page{ours}, []Page{theirs})
+		if len(r.Pages) != 2 || len(r.Conflicts) != 2 || r.Conflicts[0].CopyID == "" || r.Conflicts[0].CopyID != r.Conflicts[1].CopyID {
+			t.Errorf("%v %+v", paths(r), r.Conflicts)
 		}
 	})
 	t.Run("a field only theirs added or removed", func(t *testing.T) {
@@ -188,7 +215,7 @@ func TestHeaderMerge(t *testing.T) {
 		ours := pg(idA, "n.md", "T", "x\n", "color: red", "tags: [p]")
 		theirs := pg(idA, "n.md", "T", "x\n", "icon: c", "color: red", "tags: [p]")
 		r := Merge([]Page{base}, []Page{ours}, []Page{theirs})
-		if _, ok := page.Parse(r.Pages[0].Data).Meta().Get("icon"); ok || len(r.Conflicts) != 1 || r.Conflicts[0].Ours != "(removed)" {
+		if _, ok := page.Parse(find(t, r, idA).Data).Meta().Get("icon"); ok || len(r.Conflicts) != 1 || r.Conflicts[0].Ours != "(removed)" {
 			t.Errorf("%+v", r.Conflicts)
 		}
 	})
@@ -429,6 +456,7 @@ func TestNoLossProperty(t *testing.T) {
 		type pageState struct {
 			id, path string
 			lines    []string
+			icon     string
 		}
 		var base []pageState
 		for i, n := 0, 1+rng.Intn(5); i < n; i++ {
@@ -436,12 +464,12 @@ func TestNoLossProperty(t *testing.T) {
 			for j := range ls {
 				ls[j] = fresh("b")
 			}
-			base = append(base, pageState{fmt.Sprintf("P%09d", round*10+i), fmt.Sprintf("p%d.md", i), ls})
+			base = append(base, pageState{fmt.Sprintf("P%09d", round*10+i), fmt.Sprintf("p%d.md", i), ls, "b"})
 		}
 		render := func(ps []pageState) []Page {
 			var out []Page
 			for _, p := range ps {
-				out = append(out, pg(p.id, p.path, "T"+p.id, strings.Join(p.lines, "\n")+"\n"))
+				out = append(out, pg(p.id, p.path, "T"+p.id, strings.Join(p.lines, "\n")+"\n", "icon: "+p.icon, "tags: ["+p.icon+"-tag]"))
 			}
 			return out
 		}
@@ -469,10 +497,14 @@ func TestNoLossProperty(t *testing.T) {
 						ls = append(ls[:i], append([]string{fresh(side)}, ls[i:]...)...)
 					}
 				}
-				out = append(out, pageState{p.id, path, ls})
+				icon := p.icon
+				if rng.Intn(3) == 0 {
+					icon = fresh(side)
+				}
+				out = append(out, pageState{p.id, path, ls, icon})
 			}
 			if rng.Intn(4) == 0 { // a page created on this side
-				out = append(out, pageState{fmt.Sprintf("N%09d", round*10), side + "-new.md", []string{fresh(side), fresh(side)}})
+				out = append(out, pageState{fmt.Sprintf("N%09d", round*10), side + "-new.md", []string{fresh(side), fresh(side)}, "b"})
 			}
 			return out
 		}
@@ -501,6 +533,14 @@ func TestNoLossProperty(t *testing.T) {
 					if !strings.Contains(text, "\n"+l+"\n") {
 						t.Fatalf("round %d: line %s of %s lost", round, l, p.path)
 					}
+				}
+			}
+		}
+		// A header value either side wrote is in the page or in a copy.
+		for _, side := range [][]pageState{ours, theirs} {
+			for _, p := range side {
+				if p.icon != "b" && !strings.Contains(text, "icon: "+p.icon+"\n") {
+					t.Fatalf("round %d: icon %s of %s lost", round, p.icon, p.path)
 				}
 			}
 		}
