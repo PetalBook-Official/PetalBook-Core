@@ -59,7 +59,9 @@ func bareRepo(t *testing.T) string {
 	needGit(t)
 	dir := filepath.Join(t.TempDir(), "remote.git")
 	gitIn(t, t.TempDir(), "init", "--bare", "--quiet", "-b", "main", dir)
-	return dir
+	// A remote address has no backslashes: on Windows the path is given with
+	// forward slashes (C:/…), which git takes as the same path.
+	return filepath.ToSlash(dir)
 }
 
 // remoteEngine starts an engine that may be connected to a path.

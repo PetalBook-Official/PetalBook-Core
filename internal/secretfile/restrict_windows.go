@@ -14,6 +14,12 @@ import (
 // more). A folder's list is inherited by what is made in it afterwards, but
 // Write sets the list of each file itself as well, since a file moved in from
 // elsewhere keeps the list it had.
+// fileAllAccess is FILE_ALL_ACCESS: every right on a file or folder, given as
+// specific rights. A generic right (GENERIC_ALL) on a folder's inheritable
+// entry is split by Windows into two entries, one for the folder and one that
+// only its children inherit; specific rights keep it one entry.
+const fileAllAccess = 0x001F01FF
+
 func restrict(path string, dir bool) error {
 	user, err := windows.GetCurrentProcessToken().GetTokenUser()
 	if err != nil {
@@ -24,7 +30,7 @@ func restrict(path string, dir bool) error {
 		inherit = windows.SUB_CONTAINERS_AND_OBJECTS_INHERIT
 	}
 	acl, err := windows.ACLFromEntries([]windows.EXPLICIT_ACCESS{{
-		AccessPermissions: windows.GENERIC_ALL,
+		AccessPermissions: fileAllAccess,
 		AccessMode:        windows.SET_ACCESS,
 		Inheritance:       inherit,
 		Trustee: windows.TRUSTEE{
@@ -65,19 +71,26 @@ func protected(path string) (bool, error) {
 	if dacl == nil {
 		return false, nil // a null list grants everyone access
 	}
-	if dacl.AceCount != 1 {
-		return false, nil
-	}
-	var ace *windows.ACCESS_ALLOWED_ACE
-	if err := windows.GetAce(dacl, 0, &ace); err != nil {
-		return false, err
-	}
-	if ace.Header.AceType != windows.ACCESS_ALLOWED_ACE_TYPE {
-		return false, nil
+	if dacl.AceCount == 0 {
+		return false, nil // an empty list grants nobody, the owner included
 	}
 	user, err := windows.GetCurrentProcessToken().GetTokenUser()
 	if err != nil {
 		return false, errors.New("finding the account that runs the program")
 	}
-	return windows.EqualSid((*windows.SID)(unsafe.Pointer(&ace.SidStart)), user.User.Sid), nil
+	// Every entry allows, and allows only this account (a folder may hold an
+	// entry for itself and one its children inherit).
+	for i := uint32(0); i < uint32(dacl.AceCount); i++ {
+		var ace *windows.ACCESS_ALLOWED_ACE
+		if err := windows.GetAce(dacl, i, &ace); err != nil {
+			return false, err
+		}
+		if ace.Header.AceType != windows.ACCESS_ALLOWED_ACE_TYPE {
+			return false, nil
+		}
+		if !windows.EqualSid((*windows.SID)(unsafe.Pointer(&ace.SidStart)), user.User.Sid) {
+			return false, nil
+		}
+	}
+	return true, nil
 }
