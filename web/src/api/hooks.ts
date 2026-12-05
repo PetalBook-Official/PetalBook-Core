@@ -70,6 +70,7 @@ import type {
   ViewScope,
 } from './types'
 import { viewAsId } from '../lib/viewAs.ts'
+import { pageLabel } from './pageLabel.ts'
 
 // Everything of one space is under ['space', id, …], so switching space never
 // shows another space's data and one invalidation covers a space.
@@ -738,22 +739,17 @@ export function invalidateListings(qc: QueryClient, space: string) {
 }
 
 // What a person's own listings name a page by while they have a draft of it: the server puts the draft's label (its
-// title, else the first line of its body that has text) in place of the file's, for them alone. This is a key that
-// changes whenever that label may have, not the label itself: a line is compared as typed, before the server makes
-// plain text of it and cuts it.
+// title, else the first line of its body that has text, as plain text and cut) in place of the file's, for them alone.
+// This is a key that changes exactly when that label does, by the server's own rule (see pageLabel).
 export function draftLabelKey(meta: PageMeta, body: string): string {
   const raw = meta.title
   const title = typeof raw === 'string' || typeof raw === 'number' ? String(raw).trim() : ''
-  if (title) return `t:${title}`
-  for (const line of body.split('\n')) {
-    const l = line.trim()
-    if (l) return `b:${l.slice(0, 64)}`
-  }
-  return ''
+  return title ? `t:${title}` : `b:${pageLabel('', body)}`
 }
 
-// A stored or dropped draft changes only the label of its page in the person's listings, the pinned rows and the
-// favourites: they are read again (the ones on screen) when that label may have changed. Board counts are left alone.
+// A stored or dropped draft changes only the label of its page in the person's listings, the pinned rows, the
+// favourites, and the links and backlinks of pages (they sit under the pages key): they are read again (the ones on
+// screen) when that label may have changed. Board counts are left alone.
 export const invalidateDraftLabels = (qc: QueryClient, space: string) =>
   Promise.all([
     qc.invalidateQueries({ queryKey: keys.pages(space), predicate: (q) => q.queryKey[3] !== 'groups' }),
