@@ -330,6 +330,8 @@ describe('the page menu on a computer', () => {
     const line = foot.querySelector('button')!
     const [name, when] = Array.from(line.querySelectorAll('span'))
     expect(name.textContent).toBe(t.pageMenu.editedBy(long))
+    // The line takes the row's width, so a short name is never cut (sized to its content it fell a few pixels short).
+    expect(name.closest('dd')?.className).toContain('flex-1')
     expect(name.className).toContain('truncate')
     expect(name.className).toContain('min-w-0')
     expect(when.className).toContain('shrink-0') // the time is not what is cut
