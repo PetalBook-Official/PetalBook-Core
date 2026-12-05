@@ -221,7 +221,11 @@ export function PageMenu({
     const text = readText()
     setFacts({ words: countWords(text), characters: countCharacters(text), now: Date.now() })
   }
-  const edited = facts ? relativeTime(updated, facts.now) : ''
+  // Who last committed the page, when the server knows; the time then is the commit's. Otherwise only the time the
+  // file was written.
+  const editor = data?.lastEditor
+  const editedAt = editor?.at ?? updated
+  const edited = facts ? relativeTime(editedAt, facts.now) : ''
 
   return (
     <ActionMenu
@@ -245,18 +249,26 @@ export function PageMenu({
             {edited && (
               <div className="flex min-h-6 items-center">
                 <dt className="sr-only">{t.pageMenu.lastEdit}</dt>
-                <dd>
-                  {/* The history says who, and what changed: the menu does not ask for that. */}
+                <dd className="min-w-0">
+                  {/* The name is the index's, read with the page: the menu asks for nothing. The history says what changed. */}
                   <button
                     type="button"
-                    title={absoluteTime(updated)}
+                    title={absoluteTime(editedAt)}
                     onClick={() => {
                       close()
                       onHistory()
                     }}
-                    className="-mx-1 inline-flex min-h-6 items-center rounded px-1 underline-offset-4 outline-none hover:text-foreground hover:underline focus-visible:ring-3 focus-visible:ring-ring/50 max-md:min-h-11 pointer-coarse:min-h-11"
+                    className="-mx-1 inline-flex min-h-6 max-w-full items-center rounded px-1 underline-offset-4 outline-none hover:text-foreground hover:underline focus-visible:ring-3 focus-visible:ring-ring/50 max-md:min-h-11 pointer-coarse:min-h-11"
                   >
-                    {t.pageMenu.edited(edited)}
+                    {editor ? (
+                      <>
+                        {/* A long name is cut with an ellipsis; the time after it stays. */}
+                        <span className="min-w-0 truncate">{t.pageMenu.editedBy(editor.name)}</span>
+                        <span className="shrink-0 whitespace-pre"> · {edited}</span>
+                      </>
+                    ) : (
+                      t.pageMenu.edited(edited)
+                    )}
                   </button>
                 </dd>
               </div>

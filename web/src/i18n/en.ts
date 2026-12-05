@@ -423,6 +423,7 @@ export const en: Messages = {
     characters: (n: number) => `${n.toLocaleString('en')} ${n === 1 ? 'character' : 'characters'}`,
     lastEdit: 'Last edit',
     edited: (when: string) => `Edited ${when}`,
+    editedBy: (name: string) => `Last edited by ${name}`,
     createdLabel: 'Created',
     created: (when: string) => `Created ${when}`,
     // Found besides the label; the Chinese ones are in the other dictionary, and the menu searches both.

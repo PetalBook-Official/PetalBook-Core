@@ -407,6 +407,10 @@
    "folder": "string",
    "header": "string",
    "id": "string",
+   "lastEditor?": {
+    "at": "string",
+    "name": "string"
+   },
    "meta": {
     "created": "string",
     "id": "string",
@@ -563,6 +567,10 @@
    "folder": "string",
    "header": "string",
    "id": "string",
+   "lastEditor?": {
+    "at": "string",
+    "name": "string"
+   },
    "meta": {
     "created": "string",
     "id": "string",
@@ -3579,6 +3587,10 @@
   "folder": "string",
   "header": "string",
   "id": "string",
+  "lastEditor?": {
+   "at": "string",
+   "name": "string"
+  },
   "meta": {
    "author?": "string",
    "colour?": "string",
@@ -4254,6 +4266,10 @@
   "folder": "string",
   "header": "string",
   "id": "string",
+  "lastEditor?": {
+   "at": "string",
+   "name": "string"
+  },
   "meta": {
    "author?": "string",
    "colour?": "string",
@@ -4915,6 +4931,10 @@
   "folder": "string",
   "header": "string",
   "id": "string",
+  "lastEditor?": {
+   "at": "string",
+   "name": "string"
+  },
   "meta": {
    "created": "string",
    "id": "string",
@@ -4945,6 +4965,10 @@
    "folder": "string",
    "header": "string",
    "id": "string",
+   "lastEditor?": {
+    "at": "string",
+    "name": "string"
+   },
    "meta": {
     "created": "string",
     "id": "string",
@@ -5041,6 +5065,10 @@
   "folder": "string",
   "header": "string",
   "id": "string",
+  "lastEditor?": {
+   "at": "string",
+   "name": "string"
+  },
   "meta": {
    "created": "string",
    "id": "string",
@@ -5075,6 +5103,10 @@
    "folder": "string",
    "header": "string",
    "id": "string",
+   "lastEditor?": {
+    "at": "string",
+    "name": "string"
+   },
    "meta": {
     "created": "string",
     "id": "string",
@@ -6084,6 +6116,10 @@
   "folder": "string",
   "header": "string",
   "id": "string",
+  "lastEditor?": {
+   "at": "string",
+   "name": "string"
+  },
   "meta": {
    "created": "string",
    "id": "string",
@@ -6110,6 +6146,10 @@
    "folder": "string",
    "header": "string",
    "id": "string",
+   "lastEditor?": {
+    "at": "string",
+    "name": "string"
+   },
    "meta": {
     "colour?": "string",
     "created": "string",
@@ -6220,6 +6260,10 @@
   "folder": "string",
   "header": "string",
   "id": "string",
+  "lastEditor?": {
+   "at": "string",
+   "name": "string"
+  },
   "meta": {
    "color?": "string",
    "colour?": "string",
@@ -6329,6 +6373,10 @@
   "folder": "string",
   "header": "string",
   "id": "string",
+  "lastEditor?": {
+   "at": "string",
+   "name": "string"
+  },
   "meta": {
    "created": "string",
    "flag?": "boolean",
@@ -6379,6 +6427,10 @@
    "folder": "string",
    "header": "string",
    "id": "string",
+   "lastEditor?": {
+    "at": "string",
+    "name": "string"
+   },
    "meta": {
     "created": "string",
     "id": "string",
@@ -6414,6 +6466,10 @@
   "folder": "string",
   "header": "string",
   "id": "string",
+  "lastEditor?": {
+   "at": "string",
+   "name": "string"
+  },
   "meta": {
    "created": "string",
    "id": "string",
@@ -6523,6 +6579,10 @@
   "folder": "string",
   "header": "string",
   "id": "string",
+  "lastEditor?": {
+   "at": "string",
+   "name": "string"
+  },
   "meta": {
    "created": "string",
    "id": "string",
@@ -6549,6 +6609,10 @@
    "folder": "string",
    "header": "string",
    "id": "string",
+   "lastEditor?": {
+    "at": "string",
+    "name": "string"
+   },
    "meta": {
     "colour?": "string",
     "created": "string",
@@ -6742,6 +6806,10 @@
   "folder": "string",
   "header": "string",
   "id": "string",
+  "lastEditor?": {
+   "at": "string",
+   "name": "string"
+  },
   "meta": {
    "color?": "string",
    "colour?": "string",
@@ -6863,6 +6931,10 @@
   "folder": "string",
   "header": "string",
   "id": "string",
+  "lastEditor?": {
+   "at": "string",
+   "name": "string"
+  },
   "meta": {
    "created": "string",
    "flag?": "boolean",
@@ -6913,6 +6985,10 @@
    "folder": "string",
    "header": "string",
    "id": "string",
+   "lastEditor?": {
+    "at": "string",
+    "name": "string"
+   },
    "meta": {
     "created": "string",
     "id": "string",
@@ -6948,6 +7024,10 @@
   "folder": "string",
   "header": "string",
   "id": "string",
+  "lastEditor?": {
+   "at": "string",
+   "name": "string"
+  },
   "meta": {
    "created": "string",
    "id": "string",
@@ -7826,6 +7906,10 @@
   "folder": "string",
   "header": "string",
   "id": "string",
+  "lastEditor?": {
+   "at": "string",
+   "name": "string"
+  },
   "meta": {
    "created": "string",
    "flag?": "boolean",
@@ -7872,6 +7956,10 @@
    "folder": "string",
    "header": "string",
    "id": "string",
+   "lastEditor?": {
+    "at": "string",
+    "name": "string"
+   },
    "meta": {
     "created": "string",
     "id": "string",
@@ -7914,6 +8002,10 @@
    "folder": "string",
    "header": "string",
    "id": "string",
+   "lastEditor?": {
+    "at": "string",
+    "name": "string"
+   },
    "meta": {
     "created": "string",
     "id": "string",
@@ -8313,6 +8405,10 @@
   "folder": "string",
   "header": "string",
   "id": "string",
+  "lastEditor?": {
+   "at": "string",
+   "name": "string"
+  },
   "meta": {
    "created": "string",
    "flag?": "boolean",
@@ -8363,6 +8459,10 @@
    "folder": "string",
    "header": "string",
    "id": "string",
+   "lastEditor?": {
+    "at": "string",
+    "name": "string"
+   },
    "meta": {
     "created": "string",
     "id": "string",
@@ -8409,6 +8509,10 @@
    "folder": "string",
    "header": "string",
    "id": "string",
+   "lastEditor?": {
+    "at": "string",
+    "name": "string"
+   },
    "meta": {
     "created": "string",
     "id": "string",

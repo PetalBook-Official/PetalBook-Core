@@ -38,6 +38,8 @@ export interface StoredPage {
   body: string
   // Milliseconds; the answer says it as RFC 3339.
   updated: number
+  // Who last committed the page and when (milliseconds); absent for a page not committed yet.
+  editor?: { name: string; at: number }
 }
 
 export interface DraftRec {

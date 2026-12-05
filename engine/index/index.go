@@ -24,7 +24,7 @@ import (
 
 // schemaVersion changes whenever the tables or the way text is tokenised
 // change; an index with another version is thrown away and rebuilt.
-const schemaVersion = 16
+const schemaVersion = 17
 
 const schema = `
 CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
@@ -52,7 +52,12 @@ CREATE TABLE pages (
 	-- read with the listing's row, so cards need no file read.
 	cover       TEXT NOT NULL DEFAULT '',
 	props       TEXT NOT NULL DEFAULT '',
-	partial     TEXT NOT NULL DEFAULT ''
+	partial     TEXT NOT NULL DEFAULT '',
+	-- Who last changed the page in Git, as the commit records the author's name
+	-- (never the address), and when (Unix seconds); '' and 0 when no commit is
+	-- known (see editor.go). Not part of the file: a rewrite of the row keeps it.
+	editor      TEXT NOT NULL DEFAULT '',
+	edited_at   INTEGER NOT NULL DEFAULT 0
 );
 -- What a sync reads of every page to know which files changed, as an index of
 -- its own so that the scan does not walk the rows of pages (see loadKnown).

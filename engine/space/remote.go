@@ -712,6 +712,7 @@ func (s *Space) applyDelta(ctx context.Context, r *remote, from, to string) (ids
 			s.log.Error("could not update the index after a pull", "error", err)
 		}
 		s.syncTypes()
+		s.fillEditors()
 		return nil, true
 	}
 	var pages, dirs []string
@@ -728,7 +729,8 @@ func (s *Space) applyDelta(ctx context.Context, r *remote, from, to string) (ids
 	if err := s.idx.RetryDuplicates(s.src); err != nil {
 		s.log.Warn("could not re-check duplicate ids", "error", err)
 	}
-	s.syncTypes() // a pull may have brought other types or bindings
+	s.syncTypes()   // a pull may have brought other types or bindings
+	s.fillEditors() // and commits of others
 	if len(pages) > 0 {
 		if at, err := s.idx.PagesAt(pages); err == nil {
 			for _, id := range at {
@@ -771,6 +773,7 @@ func (s *Space) repairAfterPull(ctx context.Context, r *remote, ids []string, al
 	}
 	s.heal.committed(tx.paths)
 	if made {
+		s.noteEditor(author.Name, time.Now(), tx.paths)
 		s.log.Info("repaired the paths of links to pages that were moved outside", "files", len(tx.paths))
 	}
 	return made
@@ -1283,6 +1286,7 @@ func mutateIn[T any](rctx context.Context, s *Space, by Author, op func(*txn) (T
 		}
 		switch {
 		case pc.err == nil && !pc.retry:
+			s.noteEditor(author.Name, time.Now(), tx.paths) // pushed: committed for good
 			return res, nil
 		case pc.retry:
 			s.log.Info("push rejected, making the change again on the new tip", "attempt", attempt)
@@ -1755,6 +1759,7 @@ func (s *Space) undoLocked(ctx context.Context, r *remote, tx *txn, parent strin
 				if _, err := s.idx.Sync(s.src, true); err != nil {
 					s.log.Error("could not rebuild the index after undoing a change", "error", err)
 				}
+				s.fillEditors()
 				break
 			}
 		}
