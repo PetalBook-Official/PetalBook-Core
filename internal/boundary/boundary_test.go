@@ -1,5 +1,5 @@
-// Package boundary pins the engine/server import boundary described in the
-// server's docs/design/overview.md ("The boundary between the engine and the
+// Package boundary pins the engine/server import boundary described in
+// docs/design/boundary.md ("The boundary between the engine and the
 // server"), and the client set above the engine that the client-only engine
 // (cmd/petalbook-engine) is built from, and keeps role checks out of Core
 // (authz_scan_test.go). It holds only these tests.
@@ -209,7 +209,7 @@ func chain(parent map[string]string, to string) string {
 // drafts, the statements of a person's own state and the file that keeps it,
 // the import of Markdown, the web app (webui and its embedded build, webdist) and the command helpers.
 // The server imports them too; they import nothing of the server. Keep in step
-// with the design doc (overview.md §10, apps.md §5).
+// with the design doc (docs/design/boundary.md, apps.md §5).
 var clientPackages = []string{
 	"cmd/petalbook-engine", "client/localapi", "client/userstate", "client/localstate", "client/drafts", "internal/importer", "client/webui", "internal/webdist", "client/cmdenv",
 }

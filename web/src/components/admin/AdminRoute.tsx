@@ -30,7 +30,7 @@ import { PersonPage } from './users/PersonPage'
 // the older `/admin/manage`, `/admin/recycle`, `/admin/access` and `/admin/usage` open in their new place.
 //
 // A site administrator may manage one tenant as its administrator: the same console under `/admin/t/<id>/...`, in that
-// tenant's scope (docs/design/3-6-c.md section 5): the same pages a tenant's administrator has, every request carrying
+// tenant's scope (the server's docs/design/3-6-c.md section 5): the same pages a tenant's administrator has, every request carrying
 // the scope header, and a bar on top that says so and leads out. A tenant's own page for the site is
 // `/admin/tenants/<id>/<tab>`.
 export default function AdminRoute() {

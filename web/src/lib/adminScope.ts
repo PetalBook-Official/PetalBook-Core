@@ -1,5 +1,5 @@
 // The console's acting scope: the whole site, or one tenant. A site administrator managing a tenant acts as that
-// tenant's administrator (the request header PetalBook-Scope: tenant:<id>, docs/design/3-6-c.md section 5). The scope
+// tenant's administrator (the request header PetalBook-Scope: tenant:<id>, the server's docs/design/3-6-c.md section 5). The scope
 // is in the address, so it is per browser tab and survives a reload: `/admin/t/<id>/...` is the console in the tenant's
 // scope. The members, spaces and audit tabs of a tenant's own page read in the same scope.
 //

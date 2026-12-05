@@ -16,7 +16,7 @@ import { topBarTextButton } from '@/components/layout/topBarStyles'
 import { tt } from '@/i18n/tenants'
 import { useMainClient, useScope } from './TenantScope'
 
-// The console's scope selector (docs/design/3-6-c.md section 7): where the console acts, the whole site or one of the
+// The console's scope selector (the server's docs/design/3-6-c.md section 7): where the console acts, the whole site or one of the
 // tenants the person administers. A choice is an address (`/admin/...` or `/admin/t/<id>/...`), so a reload, a link and
 // the back button keep it, and the console in the new scope reads through that scope's own cache.
 
