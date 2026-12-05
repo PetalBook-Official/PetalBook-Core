@@ -1,12 +1,17 @@
 package space
 
 import (
+	"context"
 	"encoding/json"
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
+
+	"petalbook.app/core/engine/index"
 )
 
 // whoLast is the last editor the page names, "" when it names none.
@@ -102,12 +107,14 @@ func TestTheEditorIsReadFromGitOnARebuildAndOnAStart(t *testing.T) {
 	if _, err := s.Reindex(); err != nil {
 		t.Fatal(err)
 	}
+	s.waitEditors()
 	check("after a reindex", s)
 
 	// A restart keeps them, with no git log.
 	s.Close()
 	cmds := watchGit(mustEval(t, root))
 	s = openTwoAuthors(t, root)
+	s.waitEditors()
 	check("after a restart", s)
 	if n := countOf(cmds, "log"); n != 0 {
 		t.Fatalf("a restart of an unchanged space ran git log %d times", n)
@@ -120,6 +127,7 @@ func TestTheEditorIsReadFromGitOnARebuildAndOnAStart(t *testing.T) {
 	}
 	cmds = watchGit(mustEval(t, root))
 	s = openTwoAuthors(t, root)
+	s.waitEditors()
 	check("with a new index", s)
 	if n := countOf(cmds, "log"); n != 1 {
 		t.Fatalf("a new index read the history with %d git logs, not one", n)
@@ -134,6 +142,7 @@ func TestTheEditorIsReadFromGitOnARebuildAndOnAStart(t *testing.T) {
 	gitAs(t, root, "Cy Dunn", "commit", "-q", "-am", "outside")
 	cmds = watchGit(mustEval(t, root))
 	s = openTwoAuthors(t, root)
+	s.waitEditors()
 	if got := whoLast(t, s, b.ID); got != "Cy Dunn" {
 		t.Errorf("a commit made outside: Beta names %q", got)
 	}
@@ -203,5 +212,127 @@ func TestTheEditorsAddressIsNeverInThePage(t *testing.T) {
 	b, _ := json.Marshal(got.LastEditor)
 	if strings.Contains(string(b), "@") || strings.Contains(string(b), "example.test") {
 		t.Fatalf("the editor is %s", b)
+	}
+}
+
+// gate holds the background read of one space's editors until released, and
+// counts how many reads are in it at once and how many started.
+type gate struct {
+	root       string
+	release    chan struct{}
+	entered    chan struct{}
+	now, peak  atomic.Int32
+	started    atomic.Int32
+	releaseOne sync.Once
+}
+
+func holdEditors(t *testing.T, root string) *gate {
+	t.Helper()
+	g := &gate{root: root, release: make(chan struct{}), entered: make(chan struct{}, 16)}
+	f := func(r string, ctx context.Context) {
+		if r != g.root {
+			return
+		}
+		n := g.now.Add(1)
+		for {
+			p := g.peak.Load()
+			if n <= p || g.peak.CompareAndSwap(p, n) {
+				break
+			}
+		}
+		g.started.Add(1)
+		g.entered <- struct{}{}
+		select {
+		case <-g.release:
+		case <-ctx.Done():
+		}
+		g.now.Add(-1)
+	}
+	// One hook for the process: tests that use it do not run in parallel.
+	editorsHook.Store(&f)
+	t.Cleanup(func() { editorsHook.Store(nil); g.let() })
+	return g
+}
+
+func (g *gate) let() { g.releaseOne.Do(func() { close(g.release) }) }
+
+func TestOpeningASpaceDoesNotWaitForTheHistoryRead(t *testing.T) {
+	needGit(t)
+	root := mustEval(t, t.TempDir())
+	s := openTwoAuthors(t, root)
+	s.Flush()
+	mustCreateAs(t, s, ann, "Alpha")
+	if err := s.Flush(); err != nil {
+		t.Fatal(err)
+	}
+	s.Close()
+	if err := os.Remove(filepath.Join(s.stateDir, indexFile)); err != nil {
+		t.Fatal(err)
+	}
+	g := holdEditors(t, root)
+	s = openTwoAuthors(t, root) // returns although the read is held
+	<-g.entered
+	if _, err := s.Reindex(); err != nil { // so does a rebuild
+		t.Fatal(err)
+	}
+	g.let()
+	s.waitEditors()
+	if got := whoLast(t, s, s.mustFirstID(t)); got != "Ann Lee" {
+		t.Fatalf("after the read: %q", got)
+	}
+}
+
+func (s *Space) mustFirstID(t *testing.T) string {
+	t.Helper()
+	r, err := s.List(index.Query{Limit: 1})
+	if err != nil || len(r.Items) != 1 {
+		t.Fatalf("%v %v", r, err)
+	}
+	return r.Items[0].ID
+}
+
+func TestTwoRequestsInARowNeverRunTwoReadsAtOnce(t *testing.T) {
+	needGit(t)
+	root := mustEval(t, t.TempDir())
+	s := openTwoAuthors(t, root)
+	s.waitEditors()
+	g := holdEditors(t, root)
+	s.fillEditors()
+	<-g.entered
+	for i := 0; i < 5; i++ {
+		s.fillEditors() // while one runs
+	}
+	g.let()
+	s.waitEditors()
+	if g.peak.Load() != 1 {
+		t.Fatalf("%d reads at once", g.peak.Load())
+	}
+	if n := g.started.Load(); n != 2 {
+		t.Fatalf("%d reads, want the running one and one repeat", n)
+	}
+}
+
+func TestClosingWhileTheHistoryIsBeingReadReturnsCleanly(t *testing.T) {
+	needGit(t)
+	root := mustEval(t, t.TempDir())
+	s := openTwoAuthors(t, root)
+	s.waitEditors()
+	g := holdEditors(t, root)
+	s.fillEditors()
+	<-g.entered
+	done := make(chan error, 1)
+	go func() { done <- s.Close() }()
+	select {
+	case err := <-done:
+		if err != nil {
+			t.Fatal(err)
+		}
+	case <-time.After(30 * time.Second):
+		t.Fatal("Close waits for a read that was cancelled")
+	}
+	s.fillEditors() // a request after Close starts nothing
+	s.waitEditors()
+	if n := g.started.Load(); n != 1 {
+		t.Fatalf("%d reads", n)
 	}
 }

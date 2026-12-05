@@ -7,6 +7,8 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"time"
 
 	"petalbook.app/core/engine/gitstore"
@@ -49,14 +51,74 @@ func (s *Space) noteEditor(by string, at time.Time, paths []string) {
 	}
 }
 
-// fillEditors reads the last editors of the pages from the history, when the
+// editorsRun is the background read of the last editors: one at a time, and a
+// request that comes while one runs makes it run once more when it is done.
+type editorsRun struct {
+	mu      sync.Mutex
+	running bool
+	again   bool
+	wg      sync.WaitGroup
+}
+
+// wait returns when no read is running. The space's context has been cancelled
+// before Close calls it, which stops git, and a read is not started after.
+func (r *editorsRun) wait() { r.wg.Wait() }
+
+// editorsHook, a test's, is called with the root of a space at the start of
+// each read (in the background), before it asks git.
+var editorsHook atomic.Pointer[func(root string, ctx context.Context)]
+
+// waitEditors, for tests: returns when the read that is running, and the one
+// it was asked to repeat, are done.
+func (s *Space) waitEditors() { s.editors.wait() }
+
+// fillEditors asks for the last editors to be read from the history, in the
+// background (see readEditors). It never waits for the read, so it never delays
+// opening a space or a rebuild. Requests are coalesced: while a read runs, any
+// number of requests make it repeat once.
+func (s *Space) fillEditors() {
+	r := &s.editors
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if s.ctx.Err() != nil {
+		return // the space is closing
+	}
+	if r.running {
+		r.again = true
+		return
+	}
+	r.running = true
+	r.wg.Add(1)
+	go func() {
+		defer r.wg.Done()
+		for {
+			s.readEditors()
+			r.mu.Lock()
+			if r.again && s.ctx.Err() == nil {
+				r.again = false
+				r.mu.Unlock()
+				continue
+			}
+			r.running, r.again = false, false
+			r.mu.Unlock()
+			return
+		}
+	}()
+}
+
+// readEditors reads the last editors of the pages from the history, when the
 // history has moved since they were last read (what a rebuild of the index, a
 // pull and a commit made outside PetalBook leave to do). A new index reads the
 // whole history with one `git log`, which stops as soon as every page has been
-// seen; after that only the commits since the last read are looked at. It runs
-// at start-up, after a rebuild and after a pull, never when a page is opened.
-// An unchanged space costs two file reads and no git process.
-func (s *Space) fillEditors() {
+// seen; after that only the commits since the last read are looked at. An
+// unchanged space costs two file reads and no git process.
+func (s *Space) readEditors() {
+	if f := editorsHook.Load(); f != nil {
+		(*f)(s.root, s.ctx)
+	}
+	if s.ctx.Err() != nil {
+		return
+	}
 	dirs := s.cm.git.dirs
 	mark := logMark(dirs.git)
 	commit, seen, err := s.idx.EditorsMark()
