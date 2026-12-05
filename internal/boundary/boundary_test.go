@@ -207,11 +207,11 @@ func chain(parent map[string]string, to string) string {
 // clientPackages are the packages the client-only engine is built from above
 // the engine set: the command, the HTTP layer of one person's spaces, the
 // drafts, the statements of a person's own state and the file that keeps it,
-// the import of Markdown, the web app (webui and its embedded build, webdist) and the command helpers.
+// the import of Markdown, the data directory lock, the web app (webui and its embedded build, webdist) and the command helpers.
 // The server imports them too; they import nothing of the server. Keep in step
 // with the design doc (docs/design/boundary.md, apps.md §5).
 var clientPackages = []string{
-	"cmd/petalbook-engine", "client/localapi", "client/userstate", "client/localstate", "client/spaces", "client/drafts", "internal/importer", "client/webui", "internal/webdist", "client/cmdenv",
+	"cmd/petalbook-engine", "client/localapi", "client/userstate", "client/localstate", "client/spaces", "client/drafts", "internal/importer", "client/webui", "internal/webdist", "client/cmdenv", "internal/dirlock",
 }
 
 // clientForbiddenExternal are import paths the client set may not reach: the

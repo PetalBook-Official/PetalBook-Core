@@ -231,4 +231,6 @@ export const apiErrorsZhCN: ApiErrorTexts = {
   path_reveals_secret: (p) => `${p.field ? `“${p.field}”的` : ''}取值路径会把密钥显示出来，已被拒绝。`,
   link_uses_header: '链接不能用带请求头的接口。',
   skip_too_large: '要跳过的内容太多了。',
+  in_use: '这个空间还在使用中，请稍后再试。',
+  external_path: '这个空间存放在你自己的文件夹里，文件需要你自己删除。',
 }

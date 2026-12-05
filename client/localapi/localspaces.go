@@ -1,0 +1,117 @@
+package localapi
+
+import (
+	"errors"
+	"net/http"
+
+	"petalbook.app/core/client/spaces"
+)
+
+// The routes that make, rename and remove spaces: the engine's own, answered
+// only by an engine that serves a data directory with several spaces
+// (LocalOptions.Manage). They are not the server's routes of accounts mode,
+// though they take the same bodies where the server has a route of the name.
+
+// manageRoutes are the routes of a multi-space engine, which take the place
+// of the 404 absentRoutes gives POST /api/spaces.
+func (l *Local) manageRoutes() []localRoute {
+	return []localRoute{
+		{"POST", "/api/spaces", localPerson, false, false, false, func(_ *Handlers, c *Call) { l.createSpace(c) }},
+		{"PATCH", "/api/spaces/{space}", localPerson, false, false, false, func(_ *Handlers, c *Call) { l.patchSpace(c) }},
+		{"DELETE", "/api/spaces/{space}", localPerson, false, false, false, func(_ *Handlers, c *Call) { l.deleteSpace(c) }},
+	}
+}
+
+// spaceOf is the Space the API lists for a registry entry.
+func (l *Local) spaceOf(e spaces.Entry) Space {
+	s := Space{ID: e.ID, Name: e.Name, Role: "owner", Permissions: localSpacePermissions, Personal: e.Personal,
+		Sync: e.Sync, Inbox: e.Inbox, DirectRole: "owner"}
+	if l.opt.Manage != nil {
+		s.Path = l.opt.Manage.Root(e)
+	}
+	return s
+}
+
+// createSpace is POST /api/spaces: {name, inbox?} makes a space of its own in
+// the data directory; {path, name?, inbox?} makes an existing folder one.
+func (l *Local) createSpace(c *Call) {
+	var req struct {
+		Name  string `json:"name"`
+		Inbox string `json:"inbox"`
+		Path  string `json:"path"`
+	}
+	if !l.h.readJSON(c.W, c.R, &req, false) {
+		return
+	}
+	var e spaces.Entry
+	var err error
+	if req.Path != "" {
+		e, err = l.opt.Manage.Adopt(c.R.Context(), req.Path, req.Name, req.Inbox)
+	} else {
+		e, err = l.opt.Manage.Create(c.R.Context(), req.Name, req.Inbox)
+	}
+	if err != nil {
+		l.manageFailed(c.W, err)
+		return
+	}
+	WriteJSON(c.W, http.StatusCreated, l.spaceOf(e))
+}
+
+// patchSpace is PATCH /api/spaces/{space}: {name?, inbox?}, at least one.
+func (l *Local) patchSpace(c *Call) {
+	var req struct {
+		Name  *string `json:"name"`
+		Inbox *string `json:"inbox"`
+	}
+	if !l.h.readJSON(c.W, c.R, &req, false) {
+		return
+	}
+	if req.Name == nil && req.Inbox == nil {
+		WriteError(c.W, http.StatusBadRequest, "invalid", "Give a name, an inbox, or both.")
+		return
+	}
+	e, err := l.opt.Manage.Update(c.R.Context(), c.R.PathValue("space"), req.Name, req.Inbox)
+	if err != nil {
+		l.manageFailed(c.W, err)
+		return
+	}
+	WriteJSON(c.W, http.StatusOK, l.spaceOf(e))
+}
+
+// deleteSpace is DELETE /api/spaces/{space}: the space is forgotten and its
+// folder stays; ?files=delete deletes the folder too, for one the engine made.
+func (l *Local) deleteSpace(c *Call) {
+	deleteFiles := false
+	switch c.R.URL.Query().Get("files") {
+	case "":
+	case "delete":
+		deleteFiles = true
+	default:
+		WriteError(c.W, http.StatusBadRequest, "invalid", "files must be delete, or left out.")
+		return
+	}
+	if _, err := l.opt.Manage.Remove(c.R.Context(), c.R.PathValue("space"), deleteFiles); err != nil {
+		l.manageFailed(c.W, err)
+		return
+	}
+	c.W.WriteHeader(http.StatusNoContent)
+}
+
+// manageFailed answers an error of the space service.
+func (l *Local) manageFailed(w http.ResponseWriter, err error) {
+	var inv *spaces.InvalidError
+	switch {
+	case errors.As(err, &inv):
+		WriteError(w, http.StatusBadRequest, "invalid", inv.Msg)
+	case errors.Is(err, spaces.ErrNotFound):
+		WriteError(w, http.StatusNotFound, "not_found", "No such space.")
+	case errors.Is(err, spaces.ErrPathTaken):
+		WriteError(w, http.StatusConflict, "exists", "Another space is kept in that folder.")
+	case errors.Is(err, spaces.ErrInUse):
+		WriteError(w, http.StatusConflict, "in_use", "The space is in use; try again in a moment.")
+	case errors.Is(err, spaces.ErrExternalPath):
+		WriteError(w, http.StatusConflict, "external_path", "The space is kept in a folder of yours, not one the engine made; its files are left for you to delete.")
+	default:
+		l.acquireFailed(w, err)
+	}
+}

@@ -91,7 +91,10 @@ type Manager struct {
 
 	mu    sync.Mutex
 	slots map[string]*slot
-	shut  bool
+	// gone is the spaces being removed: they answer ErrNotFound to every new
+	// Acquire while Retire waits for the users they have.
+	gone map[string]bool
+	shut bool
 	// changed is closed and replaced whenever a ref is released or a slot is
 	// removed, for CloseAll to wait on.
 	changed chan struct{}
@@ -120,7 +123,7 @@ func New(opt Options) *Manager {
 	if opt.OpenLimit <= 0 {
 		opt.OpenLimit = DefaultOpenLimit
 	}
-	m := &Manager{opt: opt, reg: opt.Registry, now: opt.Now, log: opt.Logger, slots: map[string]*slot{}, changed: make(chan struct{})}
+	m := &Manager{opt: opt, reg: opt.Registry, now: opt.Now, log: opt.Logger, slots: map[string]*slot{}, gone: map[string]bool{}, changed: make(chan struct{})}
 	if m.now == nil {
 		m.now = time.Now
 	}
@@ -219,6 +222,9 @@ func (m *Manager) take(id string) (*slot, <-chan struct{}, error) {
 	defer m.mu.Unlock()
 	if m.shut {
 		return nil, nil, ErrClosed
+	}
+	if m.gone[id] {
+		return nil, nil, ErrNotFound
 	}
 	sl := m.slots[id]
 	switch {
@@ -440,4 +446,49 @@ func (m *Manager) startCloseAll(sl *slot, sem chan struct{}) {
 		defer func() { <-sem }()
 		m.doClose(sl)
 	}()
+}
+
+// ErrInUse: a space still had users when the wait for them ended.
+var ErrInUse = errors.New("the space is in use")
+
+// Retire is the first step of removing a space: from now on every Acquire of
+// the id is ErrNotFound, the call waits (until ctx ends) for the space's
+// users to be done, and closes it, which commits what is pending. It returns
+// ErrInUse when ctx ends first, and the space is then as it was. After a
+// successful Retire the caller removes the registry row and calls Restore, as it
+// does when it does not remove it.
+func (m *Manager) Retire(ctx context.Context, id string) error {
+	m.mu.Lock()
+	if m.shut {
+		m.mu.Unlock()
+		return ErrClosed
+	}
+	m.gone[id] = true
+	for {
+		sl := m.slots[id]
+		if sl == nil {
+			m.mu.Unlock()
+			return nil
+		}
+		if sl.state == open && sl.refs == 0 {
+			m.startClose(sl)
+		}
+		wait := m.changed
+		m.mu.Unlock()
+		select {
+		case <-wait:
+		case <-ctx.Done():
+			m.Restore(id)
+			return ErrInUse
+		}
+		m.mu.Lock()
+	}
+}
+
+// Restore undoes Retire: the space is served again (opened on the next
+// Acquire).
+func (m *Manager) Restore(id string) {
+	m.mu.Lock()
+	delete(m.gone, id)
+	m.mu.Unlock()
 }

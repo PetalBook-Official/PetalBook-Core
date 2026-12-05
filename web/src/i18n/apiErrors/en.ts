@@ -266,4 +266,6 @@ export const apiErrorsEn: ApiErrorTexts = {
   path_reveals_secret: (p) => `The path${p.field ? ` of "${p.field}"` : ''} would show a secret, so it was refused.`,
   link_uses_header: 'A link cannot use an interface with headers.',
   skip_too_large: 'There is too much to skip.',
+  in_use: 'The space is still being used. Try again in a moment.',
+  external_path: 'This space is kept in a folder of yours, so its files are left for you to delete.',
 }
