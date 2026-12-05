@@ -4,10 +4,21 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"sync"
 	"testing"
 )
+
+// samePath reports whether a and b name one place: git prints paths with
+// forward slashes on Windows, where names also compare without case.
+func samePath(a, b string) bool {
+	a, b = filepath.Clean(filepath.FromSlash(a)), filepath.Clean(filepath.FromSlash(b))
+	if runtime.GOOS == "windows" {
+		return strings.EqualFold(a, b)
+	}
+	return a == b
+}
 
 // counter is a Runner that records the arguments of every command and passes
 // it on, optionally letting a test change what git printed.
@@ -161,7 +172,7 @@ func TestGitDirIsKnownAfterInitAndAskedForOnce(t *testing.T) {
 	if n := len(k.revParses()); n != 0 {
 		t.Fatalf("%d rev-parse calls after Init", n)
 	}
-	if want := sh(t, dir, "rev-parse", "--absolute-git-dir"); l.GitDir != want {
+	if want := sh(t, dir, "rev-parse", "--absolute-git-dir"); !samePath(l.GitDir, want) {
 		t.Fatalf("%s, git says %s", l.GitDir, want)
 	}
 
@@ -179,6 +190,12 @@ func TestGitDirIsKnownAfterInitAndAskedForOnce(t *testing.T) {
 	}
 	if got := k2.revParses(); len(got) != 1 || !strings.HasSuffix(got[0], "rev-parse --is-inside-work-tree --absolute-git-dir --show-prefix") {
 		t.Fatalf("%q", got)
+	}
+	// What git printed is kept in this platform's form (backslashes on
+	// Windows), as the one Init worked out is.
+	l2, err := r2.Layout(ctx)
+	if err != nil || l2.GitDir != filepath.Clean(l2.GitDir) || !samePath(l2.GitDir, sh(t, dir2, "rev-parse", "--absolute-git-dir")) {
+		t.Fatalf("%+v %v", l2, err)
 	}
 }
 

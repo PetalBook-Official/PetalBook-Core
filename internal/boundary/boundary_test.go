@@ -40,6 +40,7 @@ var enginePackages = []string{
 	"internal/links",
 	// Leaf helpers the engine uses; they carry no server concept either.
 	"engine/langtag", "engine/sentence", "internal/icons", "internal/yamlfile", "internal/sqlitefile",
+	"internal/osfile",
 }
 
 // forbiddenExternal are import paths the engine may not reach: the server

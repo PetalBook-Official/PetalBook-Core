@@ -5,12 +5,12 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
-	"os"
 	"path/filepath"
 	"strings"
 	"time"
 
 	"petalbook.app/core/engine/gitstore"
+	"petalbook.app/core/internal/osfile"
 )
 
 // The server's own state is kept in the Git directory of the space. That is
@@ -82,7 +82,7 @@ func resolveGitDirs(repo *gitstore.Repo, root string) (gitDirs, error) {
 		return gitDirs{}, err
 	}
 	d := gitDirs{git: gd, common: gd}
-	if b, err := os.ReadFile(filepath.Join(gd, "commondir")); err == nil {
+	if b, err := osfile.ReadFile(filepath.Join(gd, "commondir")); err == nil {
 		c := strings.TrimSpace(string(b))
 		if c != "" {
 			if !filepath.IsAbs(c) {

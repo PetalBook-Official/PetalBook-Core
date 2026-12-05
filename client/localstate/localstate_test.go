@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -100,7 +101,12 @@ func TestAFileThatIsNotAnEnginesIsRefused(t *testing.T) {
 // The file is at the path given, whatever characters the path holds.
 func TestTheFileIsAtItsPathWhateverThePathHolds(t *testing.T) {
 	t.Parallel()
-	path := filepath.Join(t.TempDir(), "a b#c?d%41e 测试", "local.db")
+	// Windows forbids ? in a name; there the other characters are kept.
+	name := "a b#c?d%41e 测试"
+	if runtime.GOOS == "windows" {
+		name = strings.ReplaceAll(name, "?", "")
+	}
+	path := filepath.Join(t.TempDir(), name, "local.db")
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 		t.Fatal(err)
 	}

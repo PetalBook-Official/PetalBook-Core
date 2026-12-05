@@ -212,7 +212,9 @@ func (r *Repo) askLayout(ctx context.Context) (l Layout, inside bool, err error)
 	if len(lines) < 2 {
 		return Layout{}, false, fmt.Errorf("git rev-parse printed %q", out)
 	}
-	l.GitDir = lines[1]
+	// Git prints it with forward slashes on Windows; it is kept in the form
+	// the paths made here have, so the two compare and join alike.
+	l.GitDir = filepath.Clean(lines[1])
 	if len(lines) > 2 {
 		l.Prefix = lines[2]
 	}

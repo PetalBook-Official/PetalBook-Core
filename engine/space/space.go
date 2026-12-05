@@ -22,6 +22,7 @@ import (
 	"petalbook.app/core/engine/index"
 	"petalbook.app/core/engine/page"
 	"petalbook.app/core/engine/sentence"
+	"petalbook.app/core/internal/osfile"
 	"petalbook.app/core/internal/yamlfile"
 )
 
@@ -489,7 +490,7 @@ func Open(opt Options) (*Space, error) {
 		// transaction with what they hold.
 		files := make([]txFile, 0, len(ours))
 		for _, p := range ours {
-			data, err := os.ReadFile(filepath.Join(root, filepath.FromSlash(p)))
+			data, err := osfile.ReadFile(filepath.Join(root, filepath.FromSlash(p)))
 			if err != nil {
 				continue
 			}
@@ -636,7 +637,7 @@ func (s *Space) Problems() ([]index.Problem, error) { return s.idx.Problems() }
 
 // ensureLines appends the lines the file lacks and reports whether it changed.
 func ensureLines(file string, lines ...string) (bool, error) {
-	data, err := os.ReadFile(file)
+	data, err := osfile.ReadFile(file)
 	if err != nil && !errors.Is(err, fs.ErrNotExist) {
 		return false, err
 	}
@@ -879,7 +880,7 @@ func (d dirSource) DirExists(rel string) bool {
 }
 
 func (d dirSource) Read(rel string) ([]byte, error) {
-	return os.ReadFile(filepath.Join(d.root, filepath.FromSlash(rel)))
+	return osfile.ReadFile(filepath.Join(d.root, filepath.FromSlash(rel)))
 }
 
 // PageCount is the number of pages in the space's index: one COUNT of its pages

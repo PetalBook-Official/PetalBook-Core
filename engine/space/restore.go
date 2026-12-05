@@ -21,6 +21,7 @@ import (
 	"go.yaml.in/yaml/v4"
 
 	"petalbook.app/core/engine/gitstore"
+	"petalbook.app/core/internal/osfile"
 )
 
 // A settings file (space.yml, tags.yml) that cannot be used (it is not YAML
@@ -520,7 +521,7 @@ func (h *healer) keep(f settingsFile, record func(rel string, data []byte) (func
 	}
 	var data []byte
 	if fi.Mode().IsRegular() {
-		if data, err = os.ReadFile(filepath.Join(h.root, filepath.FromSlash(f.rel))); err != nil {
+		if data, err = osfile.ReadFile(filepath.Join(h.root, filepath.FromSlash(f.rel))); err != nil {
 			return "", err
 		}
 	}
@@ -579,7 +580,7 @@ func (h *healer) readRepairs() []SettingsNotice {
 	if h.stateDir == "" || !h.stateOK() {
 		return nil
 	}
-	data, err := os.ReadFile(h.noticesFile())
+	data, err := osfile.ReadFile(h.noticesFile())
 	if err != nil {
 		return nil
 	}
@@ -647,7 +648,7 @@ func (h *healer) noteRepairs(made []SettingsNotice, copy string) {
 	}
 	tmp := h.noticesFile() + ".tmp"
 	if err := os.WriteFile(tmp, data, 0o644); err == nil {
-		os.Rename(tmp, h.noticesFile())
+		osfile.Rename(tmp, h.noticesFile())
 	}
 }
 
@@ -680,7 +681,7 @@ func (h *healer) forgetRepairs(copy string) {
 	if data, err := json.Marshal(out); err == nil {
 		tmp := h.noticesFile() + ".tmp"
 		if err := os.WriteFile(tmp, data, 0o644); err == nil {
-			os.Rename(tmp, h.noticesFile())
+			osfile.Rename(tmp, h.noticesFile())
 		}
 	}
 }

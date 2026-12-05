@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"golang.org/x/crypto/ssh"
+	"petalbook.app/core/internal/osfile"
 )
 
 // Credential is what a command that talks to the remote runs with. Only the
@@ -207,7 +208,7 @@ func Fingerprint(publicLine string) (string, error) {
 // HostKeyFingerprint is the fingerprint of the host key trusted in a
 // known-hosts file ("" when there is none yet).
 func HostKeyFingerprint(knownHosts string) string {
-	data, err := os.ReadFile(knownHosts)
+	data, err := osfile.ReadFile(knownHosts)
 	if err != nil {
 		return ""
 	}

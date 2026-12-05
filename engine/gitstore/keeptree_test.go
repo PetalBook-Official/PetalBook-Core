@@ -274,16 +274,15 @@ func TestKeepTreeKeepsFilesWhateverTheirNames(t *testing.T) {
 	ctx := context.Background()
 	f := newKeepFixture(t, false)
 	f.like(t)
-	names := []string{"new\nline.md", `quo"te.md`, `back\slash.md`, "tab\there.md", "\"starts with a quote.md"}
-	// A file system that takes only UTF-8 names (APFS) cannot hold these two,
-	// from this test or from anyone: there they are left out.
-	for _, n := range []string{"caf\xe9.md", "d/\xff\xfe.md"} {
-		probe := filepath.Join(t.TempDir(), filepath.Base(n))
-		if err := os.WriteFile(probe, nil, 0o644); err != nil {
-			t.Logf("this file system refuses the name %q: %v", n, err)
-			continue
+	// A file system that cannot hold a name (Windows: the newline, quote, tab
+	// and backslash; APFS: the bytes that are not UTF-8) cannot have it from
+	// this test or from anyone: there it is left out. A name with a space and
+	// letters outside ASCII, which git quotes too, fits everywhere.
+	names := []string{"spaced and ünïcode 测试.md"}
+	for _, n := range []string{"new\nline.md", `quo"te.md`, `back\slash.md`, "tab\there.md", "\"starts with a quote.md", "caf\xe9.md", "d/\xff\xfe.md"} {
+		if nameFits(t, n) {
+			names = append(names, n)
 		}
-		names = append(names, n)
 	}
 	for i, n := range names {
 		write(t, f.src, n, fmt.Sprintf("file %d\n", i))

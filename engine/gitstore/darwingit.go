@@ -2,7 +2,7 @@ package gitstore
 
 import (
 	"os"
-	"path/filepath"
+	"path"
 	"strings"
 )
 
@@ -15,6 +15,8 @@ const darwinShim = "/usr/bin/git"
 // resolveDarwinGit is the decision: on darwin, when the git found is the
 // /usr/bin shim, the absolute, executable path xcrun reports replaces it. Any
 // failure keeps what was found. xcrun is only called when it can matter.
+// The paths are macOS paths, judged as such (path, not filepath) wherever
+// this runs.
 func resolveDarwinGit(goos, lookedUp string, xcrun func() (string, error), isExec func(string) bool) string {
 	if goos != "darwin" || lookedUp != darwinShim {
 		return lookedUp
@@ -24,7 +26,7 @@ func resolveDarwinGit(goos, lookedUp string, xcrun func() (string, error), isExe
 		return lookedUp
 	}
 	p = strings.TrimSpace(p)
-	if p == "" || !filepath.IsAbs(p) || !isExec(p) {
+	if p == "" || !path.IsAbs(p) || !isExec(p) {
 		return lookedUp
 	}
 	return p

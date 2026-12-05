@@ -222,8 +222,9 @@ func TestSSHKeyGeneration(t *testing.T) {
 
 func TestSSHCommandAndKeyFileLifetime(t *testing.T) {
 	t.Parallel()
-	want := "ssh -i '/tmp/k' -F /dev/null -o IdentitiesOnly=yes -o BatchMode=yes -o StrictHostKeyChecking=accept-new " +
-		"-o UserKnownHostsFile='/data/known hosts/it'\\''s' -o GlobalKnownHostsFile=/dev/null -o HashKnownHosts=no " +
+	// os.DevNull: /dev/null, or NUL on Windows, where ssh takes that name.
+	want := "ssh -i '/tmp/k' -F " + os.DevNull + " -o IdentitiesOnly=yes -o BatchMode=yes -o StrictHostKeyChecking=accept-new " +
+		"-o UserKnownHostsFile='/data/known hosts/it'\\''s' -o GlobalKnownHostsFile=" + os.DevNull + " -o HashKnownHosts=no " +
 		"-o PreferredAuthentications=publickey -o ClearAllForwardings=yes -o ConnectTimeout=20 -o ServerAliveInterval=15 -o ServerAliveCountMax=2"
 	if got := SSHCommand("", "/tmp/k", "/data/known hosts/it's"); got != want {
 		t.Fatalf("\n got %s\nwant %s", got, want)

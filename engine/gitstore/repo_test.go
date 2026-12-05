@@ -293,9 +293,14 @@ func TestPathsAreNotPatterns(t *testing.T) {
 	commit(t, r, "a.md", "b.md", "[ab].md")
 	write(t, r.Dir(), "a.md", "a2, not part of the change\n")
 	write(t, r.Dir(), "[ab].md", "brackets2\n")
-	write(t, r.Dir(), "*.md", "star\n")
-	commit(t, r, "[ab].md", "*.md")
-	if out := sh(t, r.Dir(), "show", "--name-only", "--format=", "HEAD"); out != "*.md\n[ab].md" {
+	// "*.md" would match every page; Windows cannot hold a file of that name.
+	named, want := []string{"[ab].md"}, "[ab].md"
+	if nameFits(t, "*.md") {
+		write(t, r.Dir(), "*.md", "star\n")
+		named, want = append(named, "*.md"), "*.md\n[ab].md"
+	}
+	commit(t, r, named...)
+	if out := sh(t, r.Dir(), "show", "--name-only", "--format=", "HEAD"); out != want {
 		t.Fatalf("the commit took files that were not named: %q", out)
 	}
 	if out := sh(t, r.Dir(), "status", "--porcelain"); out != "M a.md" {

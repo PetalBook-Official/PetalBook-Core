@@ -14,6 +14,7 @@ import (
 
 	"petalbook.app/core/engine/gitstore"
 	"petalbook.app/core/engine/page"
+	"petalbook.app/core/internal/osfile"
 )
 
 // .petalbook holds the settings files and the types, and nothing else: it is
@@ -247,7 +248,7 @@ func (h *healer) clearWay(rel, skip string, w wayWriter) (copy string, err error
 	copy = asideName(h.root, blocked)
 	var aside []byte // what was in the way, when it is a file
 	if fi, _, err := lstatIn(h.root, blocked); err == nil && fi.Mode().IsRegular() {
-		aside, _ = os.ReadFile(filepath.Join(h.root, filepath.FromSlash(blocked)))
+		aside, _ = osfile.ReadFile(filepath.Join(h.root, filepath.FromSlash(blocked)))
 	}
 	afterCopy, err := w.record(copy, false, aside)
 	if err != nil {

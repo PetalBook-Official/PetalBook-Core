@@ -12,6 +12,7 @@ import (
 	"strings"
 
 	"petalbook.app/core/engine/page"
+	"petalbook.app/core/internal/osfile"
 )
 
 // maxNameTries bounds every search for a free file name or id. A loop that
@@ -527,7 +528,7 @@ func writeAtomic(target string, data []byte) error {
 	if err != nil {
 		return err
 	}
-	if err := os.Rename(tmp, target); err != nil {
+	if err := osfile.Rename(tmp, target); err != nil {
 		os.Remove(tmp)
 		return err
 	}
@@ -545,7 +546,7 @@ func linkNoClobber(src, target string) error {
 	if _, serr := os.Lstat(target); serr == nil {
 		return fs.ErrExist
 	}
-	data, rerr := os.ReadFile(src)
+	data, rerr := osfile.ReadFile(src)
 	if rerr != nil {
 		return err
 	}

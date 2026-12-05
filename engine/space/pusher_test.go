@@ -314,6 +314,7 @@ func TestTheFirstChangeIsAnsweredWhileWritersKeepComing(t *testing.T) {
 	var stop atomic.Bool
 	var wg sync.WaitGroup
 	var made atomic.Int64
+	var failed atomic.Pointer[error]
 	for w := 1; w < 9; w++ {
 		wg.Add(1)
 		go func(p *Page) {
@@ -325,6 +326,8 @@ func TestTheFirstChangeIsAnsweredWhileWritersKeepComing(t *testing.T) {
 				}
 				if _, err := f.s.Save(Author{}, p.ID, cur.Rev, meta("title", p.Meta.Title()), fmt.Sprintf("v%d\n", i)); err == nil {
 					made.Add(1)
+				} else {
+					failed.CompareAndSwap(nil, &err)
 				}
 			}
 		}(pages[w])
@@ -342,7 +345,11 @@ func TestTheFirstChangeIsAnsweredWhileWritersKeepComing(t *testing.T) {
 	wg.Wait()
 	if took >= 3*time.Second {
 		<-done
-		t.Fatalf("the first change was not answered in %v while writers kept coming (%d of theirs made)", took, made.Load())
+		var first error
+		if e := failed.Load(); e != nil {
+			first = *e
+		}
+		t.Fatalf("the first change was not answered in %v while writers kept coming (%d of theirs made; the first that failed: %v)", took, made.Load(), first)
 	}
 	if err != nil {
 		t.Fatal(err)

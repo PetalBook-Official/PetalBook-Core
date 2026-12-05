@@ -172,7 +172,9 @@ func TestOpenFile(t *testing.T) {
 
 // A file being read (served) can be replaced and removed meanwhile, and the
 // reader reads on what it opened: OpenFile holds no lock, and on Windows it
-// opens the file so that others may rename over it and delete it.
+// opens the file so that others may rename over it and delete it. The file is
+// replaced as the space replaces files (writeAtomic): os.Rename cannot replace
+// an open file on Windows, however it was opened.
 func TestAFileBeingReadCanBeReplacedAndRemoved(t *testing.T) {
 	t.Parallel()
 	s := open(t)
@@ -187,10 +189,7 @@ func TestAFileBeingReadCanBeReplacedAndRemoved(t *testing.T) {
 	}
 	defer f.Close()
 	at := filepath.Join(s.Root(), filepath.FromSlash(a.Rel))
-	if err := os.WriteFile(at+".new", []byte("second"), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.Rename(at+".new", at); err != nil {
+	if err := writeAtomic(at, []byte("second")); err != nil {
 		t.Fatalf("replacing a file being read: %v", err)
 	}
 	if err := os.Remove(at); err != nil {

@@ -95,7 +95,9 @@ func TestACommitBuiltFromFoldersHandlesFoldersComingAndGoing(t *testing.T) {
 }
 
 // A new file that is executable on disk is committed executable, as git add
-// would commit it.
+// would commit it. Where files have no executable bit (Windows) a new file is
+// committed as a plain file, as git add commits it there: nothing on disk says
+// otherwise.
 func TestANewExecutableFileIsCommittedExecutable(t *testing.T) {
 	t.Parallel()
 	needGit(t)
@@ -107,8 +109,12 @@ func TestANewExecutableFileIsCommittedExecutable(t *testing.T) {
 		t.Fatal(err)
 	}
 	commit(t, r, "run.sh")
-	if got := sh(t, r.Dir(), "ls-tree", "HEAD", "run.sh"); !strings.HasPrefix(got, "100755 ") {
-		t.Errorf("committed as %q", got)
+	want := "100755 "
+	if !hasExecBit {
+		want = "100644 "
+	}
+	if got := sh(t, r.Dir(), "ls-tree", "HEAD", "run.sh"); !strings.HasPrefix(got, want) {
+		t.Errorf("committed as %q, want mode %s", got, want)
 	}
 }
 

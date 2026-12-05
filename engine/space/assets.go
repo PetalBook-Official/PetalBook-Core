@@ -14,6 +14,7 @@ import (
 	"unicode/utf8"
 
 	"petalbook.app/core/engine/page"
+	"petalbook.app/core/internal/osfile"
 )
 
 // AssetsDir is the folder at the root of a space that holds the files the
@@ -211,7 +212,7 @@ func sameAsset(target string, data []byte) (bool, error) {
 	if !fi.Mode().IsRegular() || fi.Size() != int64(len(data)) {
 		return false, ErrExists
 	}
-	have, err := os.ReadFile(target)
+	have, err := osfile.ReadFile(target)
 	if err != nil {
 		return false, err
 	}

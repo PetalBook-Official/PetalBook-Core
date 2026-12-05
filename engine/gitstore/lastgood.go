@@ -16,6 +16,8 @@ import (
 	"path/filepath"
 	"regexp"
 	"strings"
+
+	"petalbook.app/core/internal/osfile"
 )
 
 const lastGoodDir = "petalbook-last-good"
@@ -40,7 +42,7 @@ func (r *Repo) ReadLastGood(ctx context.Context, branch string) string {
 	if err != nil {
 		return ""
 	}
-	b, err := os.ReadFile(p)
+	b, err := osfile.ReadFile(p)
 	if err != nil {
 		return ""
 	}
@@ -86,7 +88,7 @@ func writeFileSync(path string, data []byte) error {
 		os.Remove(tmp)
 		return err
 	}
-	if err := os.Rename(tmp, path); err != nil {
+	if err := osfile.Rename(tmp, path); err != nil {
 		os.Remove(tmp)
 		return err
 	}

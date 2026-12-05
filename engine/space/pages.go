@@ -15,6 +15,7 @@ import (
 
 	"petalbook.app/core/engine/index"
 	"petalbook.app/core/engine/page"
+	"petalbook.app/core/internal/osfile"
 )
 
 // Page is a page as the API returns it.
@@ -70,7 +71,7 @@ func (s *Space) readFile(rel string) ([]byte, time.Time, error) {
 	if err != nil {
 		return nil, time.Time{}, err
 	}
-	f, err := os.Open(p)
+	f, err := osfile.Open(p)
 	if err != nil {
 		return nil, time.Time{}, err
 	}
