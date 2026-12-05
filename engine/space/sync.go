@@ -37,7 +37,9 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"os"
 	"path"
+	"path/filepath"
 	"sort"
 	"strings"
 	"sync"
@@ -75,6 +77,9 @@ const (
 	// SyncBusy: the repository is in the middle of an operation of someone
 	// else's (a merge or a rebase), or what is pending could not be committed.
 	SyncBusy = "busy"
+	// SyncCase: what comes in has two paths that differ only in case, and the
+	// space's files are on a file system that ignores case.
+	SyncCase = "case"
 	// SyncMoved: the repository kept moving under the push (four tries).
 	SyncMoved = "moved"
 	// SyncNoBranch: the repository has no branch any more that it had.
@@ -175,6 +180,11 @@ type syncer struct {
 	// hook, a test's (nil otherwise), is told the stage a round is at
 	// ("fetched", "before push").
 	hook func(stage string)
+	// foldOnce and folds: whether the space's files are on a file system that
+	// ignores case, found out once (insensitive, a test's, replaces the probe).
+	foldOnce    sync.Once
+	folds       bool
+	insensitive func() bool
 }
 
 func (y *syncer) at(stage string) {
@@ -448,7 +458,28 @@ func (s *Space) joinLocked(ctx context.Context, y *syncer, res *SyncResult) (ids
 		return nil, false, false, nil
 	}
 	if head == "" {
-		// A space with no history takes the repository's.
+		// A space with no history takes the repository's; files it holds that
+		// are not the repository's stay.
+		all, err := repo.TrackedFiles(ctx, tip)
+		if err != nil {
+			return nil, false, false, err
+		}
+		in := map[string]incomingFile{}
+		for _, p := range all {
+			if _, err := os.Lstat(filepath.Join(s.root, filepath.FromSlash(p))); err == nil {
+				_, id, err := repo.ReadBlob(ctx, tip, p)
+				if err != nil {
+					return nil, false, false, err
+				}
+				in[p] = incomingFile{id: id}
+			}
+		}
+		if err := s.refuseUntracked(ctx, repo, "", in); err != nil {
+			return nil, false, false, err
+		}
+		if err := s.refuseCaseClash(ctx, y, tip); err != nil {
+			return nil, false, false, err
+		}
 		if err := repo.ResetHard(ctx, tip); err != nil {
 			return nil, false, false, syncErr(SyncOther, err, "could not take the repository's files: %s", err.Error())
 		}
@@ -469,8 +500,33 @@ func (s *Space) joinLocked(ctx context.Context, y *syncer, res *SyncResult) (ids
 	case behind == 0:
 		return nil, false, false, nil // ahead or equal: nothing comes in
 	case ahead == 0:
-		changes, derr := repo.DiffNames(ctx, head, tip)
-		if err := repo.FastForward(ctx, y.branch); err != nil {
+		raw, derr := repo.DiffRaw(ctx, head, tip)
+		var changes []gitstore.Change
+		in := map[string]incomingFile{}
+		for _, c := range raw {
+			changes = append(changes, gitstore.Change{Status: c.Status, Old: c.Old, New: c.New})
+			if !zeroID(c.NewID) {
+				in[c.New] = incomingFile{id: c.NewID, mode: c.NewMode}
+			}
+		}
+		if derr == nil {
+			if err := s.refuseUntracked(ctx, repo, head, in); err != nil {
+				return nil, false, false, err
+			}
+			if err := s.refuseCaseClash(ctx, y, tip); err != nil {
+				return nil, false, false, err
+			}
+		}
+		// The fast-forward is a reset, which (unlike merge --ff-only) takes an
+		// untracked file that is already what comes in; so that no change that
+		// was not made through the space is lost, none may be there.
+		if mod, merr := repo.ModifiedTracked(ctx); merr != nil {
+			return nil, false, false, merr
+		} else if len(mod) > 0 {
+			sort.Strings(mod)
+			return nil, false, false, syncErr(SyncDirty, nil, "the space has changes that were not made through it (%s); commit or restore them first", strings.Join(firstN(mod, 3), ", "))
+		}
+		if err := repo.ResetHard(ctx, tip); err != nil {
 			return nil, false, false, syncErr(SyncDirty, err, "the space's files could not be moved to the repository's: %s", err.Error())
 		}
 		res.Pulled += behind
@@ -726,6 +782,15 @@ func (s *Space) mergeLocked(ctx context.Context, y *syncer, head, tip string, re
 	}
 	sort.Strings(remove)
 
+	s.fixCaseClashes(ctx, repo, head, put, remove, &mres, &res.Conflicts)
+	in := make(map[string]incomingFile, len(put))
+	for p, f := range put {
+		in[p] = incomingFile{id: f.ID, data: f.Data, mode: f.Mode}
+	}
+	if err := s.refuseUntracked(ctx, repo, head, in); err != nil {
+		return nil, false, err
+	}
+
 	// A merge that changes nothing here (theirs made what ours has) is still a
 	// commit, so that the repository sees both sides joined.
 	pages := len(put) + len(remove)
@@ -780,10 +845,189 @@ func conflictFilePath(p, id string) string {
 func conflictPages(r SyncResult) int {
 	seen := map[string]bool{}
 	for _, c := range r.Conflicts {
-		seen[c.ID] = true
+		if c.ID == "" {
+			seen[c.Path] = true
+		} else {
+			seen[c.ID] = true
+		}
 	}
 	for _, f := range r.FileConflicts {
 		seen[f.Path] = true
 	}
 	return len(seen)
+}
+
+// incomingFile is a file the work tree is about to get: its blob id (or its
+// content, when it has none yet) and mode.
+type incomingFile struct {
+	id, mode string
+	data     []byte
+}
+
+// refuseUntracked stops a sync that would overwrite a file of the work tree
+// that no commit has (head is the commit the work tree is at, "" for none): a
+// file the person dropped in the folder. The same content is fine. Nothing is
+// changed when it refuses.
+func (s *Space) refuseUntracked(ctx context.Context, repo gitstore.Store, head string, in map[string]incomingFile) error {
+	var hit []string
+	for p := range in {
+		if _, err := os.Lstat(filepath.Join(s.root, filepath.FromSlash(p))); err == nil {
+			hit = append(hit, p)
+		}
+	}
+	if len(hit) == 0 {
+		return nil
+	}
+	sort.Strings(hit)
+	tracked := map[string]bool{}
+	if head != "" {
+		var err error
+		if tracked, err = repo.ExistingPaths(ctx, head, hit); err != nil {
+			return err
+		}
+	}
+	var clash []string
+	for _, p := range hit {
+		if tracked[p] {
+			continue // a tracked file: its changes are looked at elsewhere
+		}
+		f := in[p]
+		abs := filepath.Join(s.root, filepath.FromSlash(p))
+		if fi, err := os.Lstat(abs); err == nil && fi.Mode().IsRegular() && f.mode != "120000" {
+			if data, err := os.ReadFile(abs); err == nil {
+				id := f.id
+				if id == "" {
+					id = gitstore.BlobID(f.data)
+				}
+				if gitstore.BlobID(data) == id {
+					continue
+				}
+			}
+		}
+		clash = append(clash, p)
+	}
+	if len(clash) > 0 {
+		return syncErr(SyncDirty, nil, "files in the space that no commit has would be overwritten (%s); move them away first", strings.Join(firstN(clash, 3), ", "))
+	}
+	return nil
+}
+
+// foldsCase reports whether the space's files are on a file system that
+// ignores case (found out once, with a file in the space's state folder).
+func (y *syncer) foldsCase(s *Space) bool {
+	if y.insensitive != nil {
+		return y.insensitive()
+	}
+	y.foldOnce.Do(func() {
+		f, err := os.CreateTemp(s.stateDir, "CaseProbe-")
+		if err != nil {
+			return
+		}
+		name := f.Name()
+		f.Close()
+		defer os.Remove(name)
+		low := filepath.Join(filepath.Dir(name), strings.ToLower(filepath.Base(name)))
+		_, err = os.Lstat(low)
+		y.folds = err == nil
+	})
+	return y.folds
+}
+
+// refuseCaseClash stops a move of the work tree to the commit when its tree has
+// two paths that differ only in case and the files are on a file system that
+// would make one overwrite the other.
+func (s *Space) refuseCaseClash(ctx context.Context, y *syncer, commit string) error {
+	if !y.foldsCase(s) {
+		return nil
+	}
+	all, err := y.repo.TrackedFiles(ctx, commit)
+	if err != nil {
+		return err
+	}
+	seen := make(map[string]string, len(all))
+	for _, p := range all {
+		k := page.NameKey(p)
+		if q, ok := seen[k]; ok && q != p {
+			return syncErr(SyncCase, nil, "the repository has %s and %s, which differ only in case, and this computer's files cannot hold both", q, p)
+		}
+		seen[k] = p
+	}
+	return nil
+}
+
+// fixCaseClashes renames a file the merge puts when its path differs only in
+// case from another path of the merged tree (a page of ours the merge did not
+// look at, or another file it puts): the later one gets a numbered name, as
+// the merge numbers two pages at one path, and a name conflict is noted. A
+// file system that ignores case would otherwise let one overwrite the other.
+func (s *Space) fixCaseClashes(ctx context.Context, repo gitstore.Store, head string, put map[string]gitstore.MergePut, remove []string, mres *merge.Result, conflicts *[]merge.Conflict) {
+	if len(put) == 0 {
+		return
+	}
+	ours, err := repo.TrackedFiles(ctx, head)
+	if err != nil {
+		s.log.Warn("could not list the files to look for names that differ only in case", "error", err)
+		return
+	}
+	gone := make(map[string]bool, len(remove))
+	for _, p := range remove {
+		gone[p] = true
+	}
+	fold := make(map[string]string, len(ours)+len(put))
+	for _, p := range ours {
+		if !gone[p] {
+			fold[page.NameKey(p)] = p
+		}
+	}
+	ids := map[string]string{}
+	for _, pg := range mres.Pages {
+		ids[pg.Path] = pg.ID
+	}
+	paths := make([]string, 0, len(put))
+	for p := range put {
+		paths = append(paths, p)
+	}
+	sort.Strings(paths)
+	renamed := map[string]string{}
+	for _, p := range paths {
+		if q, ok := fold[page.NameKey(p)]; !ok || q == p {
+			fold[page.NameKey(p)] = p
+			continue
+		}
+		dir, file := path.Split(p)
+		ext := path.Ext(file)
+		stem := strings.TrimSuffix(file, ext)
+		if stem == "" {
+			stem, ext = file, ""
+		}
+		np := p
+		for n := 2; ; n++ {
+			np = dir + page.NumberedStem(stem, n) + ext
+			if _, taken := fold[page.NameKey(np)]; !taken {
+				break
+			}
+		}
+		put[np] = put[p]
+		delete(put, p)
+		fold[page.NameKey(np)] = np
+		renamed[p] = np
+		*conflicts = append(*conflicts, merge.Conflict{Kind: merge.KindName, ID: ids[p], Path: np, Ours: p, Theirs: np})
+	}
+	if len(renamed) == 0 {
+		return
+	}
+	for i := range mres.Pages {
+		if q, ok := renamed[mres.Pages[i].Path]; ok {
+			mres.Pages[i].Path = q
+		}
+	}
+	for i := range mres.Conflicts {
+		c := &mres.Conflicts[i]
+		if q, ok := renamed[c.Path]; ok {
+			c.Path = q
+		}
+		if q, ok := renamed[c.CopyPath]; ok {
+			c.CopyPath = q
+		}
+	}
 }

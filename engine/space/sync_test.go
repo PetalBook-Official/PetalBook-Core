@@ -722,9 +722,13 @@ func TestSyncRandomEditsConverge(t *testing.T) {
 				ls = append(ls[:at], append([]string{"line " + tk + "\n"}, ls[at:]...)...)
 				return strings.Join(ls, "")
 			})
-		case kind == 7: // rename
+		case kind == 7: // rename, often to a name that differs from another only in case
 			id := have[rng.Intn(len(have))]
 			title := fmt.Sprintf("Renamed %d", rng.Intn(1000000))
+			if rng.Intn(2) == 0 {
+				pool := []string{"Notes", "notes", "NOTES", "Ideas", "ideas", "Ideas 2", "ideas 2"}
+				title = pool[rng.Intn(len(pool))]
+			}
 			if _, err := s.Update(Author{}, id, "", func(m page.Meta, body string) (page.Meta, string, error) {
 				m = m.Clone()
 				m[m.Index("title")].Value = title
@@ -802,5 +806,197 @@ func TestSyncRandomEditsConverge(t *testing.T) {
 		if got := strings.Join(args, " "); got != "push --quiet origin HEAD:refs/heads/main" {
 			t.Errorf("unexpected push: git %s", got)
 		}
+	}
+}
+
+// writeRaw puts a file in a space's folder without telling the space or git.
+func writeRaw(t *testing.T, s *Space, rel, text string) {
+	t.Helper()
+	p := filepath.Join(s.Root(), filepath.FromSlash(rel))
+	os.MkdirAll(filepath.Dir(p), 0o755)
+	if err := os.WriteFile(p, []byte(text), 0o644); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// commitRaw commits what is in a space's folder with plain git, as a person
+// using their own repository would.
+func commitRaw(t *testing.T, s *Space, msg string) {
+	t.Helper()
+	gitO(t, s.Root(), "add", "-A")
+	gitO(t, s.Root(), "commit", "-qm", msg)
+}
+
+func expectSyncCode(t *testing.T, s *Space, code string) {
+	t.Helper()
+	_, err := s.Sync(context.Background())
+	var se *SyncError
+	if !errors.As(err, &se) || se.Code != code {
+		t.Fatalf("sync: %v, want code %s", err, code)
+	}
+}
+
+// A file the person dropped in the folder is never overwritten by a sync, in
+// the fast-forward and the merge; one that is not in the way stays.
+func TestSyncNeverOverwritesAnUntrackedFile(t *testing.T) {
+	t.Parallel()
+	for _, merging := range []bool{false, true} {
+		name := "fast-forward"
+		if merging {
+			name = "merge"
+		}
+		t.Run(name, func(t *testing.T) {
+			f := newSyncFx(t)
+			a := f.first()
+			p := mustCreate(t, a, "", meta("title", "Alpha"), lines)
+			mustSync(t, a)
+			b := f.clone("b")
+
+			writeRaw(t, a, "data/new.txt", "from a\n")
+			writeRaw(t, a, "data/same.txt", "same\n")
+			commitRaw(t, a, "files")
+			mustSync(t, a)
+			if merging {
+				setBody(t, b, p.ID, func(s string) string { return s + "b\n" })
+			}
+			writeRaw(t, b, "data/new.txt", "mine\n")
+			writeRaw(t, b, "data/same.txt", "same\n")
+			writeRaw(t, b, "mine.txt", "not in the way\n")
+			head, tip := git(t, b.Root(), "rev-parse", "HEAD"), f.tip()
+			expectSyncCode(t, b, SyncDirty)
+			if got := files(t, b)["data/new.txt"]; got != "mine\n" {
+				t.Fatalf("the file is %q", got)
+			}
+			if merging {
+				b.Flush()
+				head = git(t, b.Root(), "rev-parse", "HEAD") // the edit was committed, nothing else
+			}
+			if git(t, b.Root(), "rev-parse", "HEAD") != head || f.tip() != tip {
+				t.Fatal("something changed")
+			}
+			// Moved away, it goes through, and the other stays.
+			os.Remove(filepath.Join(b.Root(), "data", "new.txt"))
+			mustSync(t, b)
+			if got := files(t, b); got["data/new.txt"] != "from a\n" || got["mine.txt"] != "not in the way\n" || got["data/same.txt"] != "same\n" {
+				t.Fatalf("files %v", keys(got))
+			}
+		})
+	}
+}
+
+// A space with no commits that holds files takes the repository's, but not
+// over a file of its own.
+func TestSyncOfASpaceWithNoHistoryKeepsItsOwnFiles(t *testing.T) {
+	t.Parallel()
+	f := newSyncFx(t)
+	a := f.first()
+	mustCreate(t, a, "", meta("title", "Alpha"), "a\n")
+	mustSync(t, a)
+
+	c := openAt(t, filepath.Join(realTempDir(t), "c"), func(o *Options) { o.Name = "Mine" })
+	f.enable(c)
+	y := c.syn.Load()
+	if c.syn.Load().repo.Head(context.Background()) != "" {
+		t.Skip("the space has a commit already")
+	}
+	if err := c.syncFetch(context.Background(), y); err != nil {
+		t.Fatal(err)
+	}
+	join := func() error {
+		c.mu.Lock()
+		defer c.mu.Unlock()
+		c.cm.runMu.Lock()
+		defer c.cm.runMu.Unlock()
+		_, _, _, err := c.joinLocked(context.Background(), y, &SyncResult{})
+		return err
+	}
+	// .petalbook/space.yml is there, uncommitted, with another name in it.
+	var se *SyncError
+	if err := join(); !errors.As(err, &se) || se.Code != SyncDirty {
+		t.Fatalf("err %v", err)
+	}
+	if !strings.Contains(readDisk(t, c, ".petalbook/space.yml"), "Mine") {
+		t.Fatal("the file was overwritten")
+	}
+	if c.syn.Load().repo.Head(context.Background()) != "" {
+		t.Fatal("the space moved")
+	}
+	os.Remove(filepath.Join(c.Root(), ".petalbook", "space.yml"))
+	writeRaw(t, c, "mine.txt", "stays\n")
+	if err := join(); err != nil {
+		t.Fatal(err)
+	}
+	if got := files(t, c); got["mine.txt"] != "stays\n" || len(pagesWith(t, c, "title: Alpha")) != 1 {
+		t.Fatalf("files %v", keys(got))
+	}
+}
+
+func rawPage(id, title, body string) string { return pageText(id, title, body) }
+
+// Two pages whose paths differ only in case may not both be written on a file
+// system that ignores case: the merge renumbers the later one and keeps both.
+func TestSyncMergeRenumbersAPathThatDiffersOnlyInCase(t *testing.T) {
+	t.Parallel()
+	f := newSyncFx(t)
+	a := f.first()
+	mustCreate(t, a, "", meta("title", "Notes"), lines)
+	mustSync(t, a)
+	b := f.clone("b")
+
+	writeRaw(t, a, "notes.md", rawPage("01JCASE0000000000000000001", "notes", "lower\n"))
+	commitRaw(t, a, "a lower-case page")
+	mustSync(t, a)
+	// On b, Notes.md exists (unchanged by a) and notes.md comes in.
+	mustCreate(t, b, "", meta("title", "Other"), "b\n") // diverged
+	r := mustSync(t, b)
+	if r.State != SyncMerged {
+		t.Fatalf("%+v", r)
+	}
+	var named bool
+	for _, c := range r.Conflicts {
+		named = named || c.Kind == merge.KindName
+	}
+	if !named {
+		t.Fatalf("no name conflict: %+v", r.Conflicts)
+	}
+	got := files(t, b)
+	if !strings.Contains(got["Notes.md"], "four") || len(pagesWith(t, b, "lower\n")) != 1 || strings.Contains(got["notes.md"], "lower") {
+		t.Fatalf("files %v", keys(got))
+	}
+	seen := map[string]string{}
+	for p := range got {
+		k := page.NameKey(p)
+		if q, ok := seen[k]; ok {
+			t.Fatalf("%s and %s differ only in case", q, p)
+		}
+		seen[k] = p
+	}
+	mustSync(t, a)
+	sameFiles(t, a, b)
+}
+
+// What comes in as a fast-forward with two paths that differ in case is
+// refused on a file system that ignores case, and taken on one that does not.
+func TestSyncRefusesACaseClashOnACaseInsensitiveFileSystem(t *testing.T) {
+	t.Parallel()
+	f := newSyncFx(t)
+	a := f.first()
+	mustCreate(t, a, "", meta("title", "Notes"), "a\n")
+	mustSync(t, a)
+	b := f.clone("b")
+	writeRaw(t, a, "notes.md", rawPage("01JCASE0000000000000000001", "notes", "lower\n"))
+	commitRaw(t, a, "a lower-case page")
+	mustSync(t, a)
+
+	folds := true
+	b.syn.Load().insensitive = func() bool { return folds }
+	head := git(t, b.Root(), "rev-parse", "HEAD")
+	expectSyncCode(t, b, SyncCase)
+	if git(t, b.Root(), "rev-parse", "HEAD") != head || exists(b, "notes.md") && !exists(b, "Notes.md") {
+		t.Fatal("something changed")
+	}
+	folds = false
+	if r := mustSync(t, b); r.State != SyncPulled {
+		t.Fatalf("%+v", r)
 	}
 }
