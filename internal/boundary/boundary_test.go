@@ -36,7 +36,7 @@ func readModule(t *testing.T) {
 // enginePackages are the packages a single-user offline client embeds: pages,
 // the index, git storage and one space. Keep in step with the design doc.
 var enginePackages = []string{
-	"engine/space", "engine/gitstore", "engine/index", "engine/page",
+	"engine/space", "engine/gitstore", "engine/index", "engine/page", "engine/merge",
 	"internal/links",
 	// Leaf helpers the engine uses; they carry no server concept either.
 	"engine/langtag", "engine/sentence", "internal/icons", "internal/yamlfile", "internal/sqlitefile",
