@@ -2,6 +2,7 @@ package gitstore
 
 import (
 	"errors"
+	"runtime"
 	"testing"
 )
 
@@ -45,6 +46,10 @@ func TestParseURL(t *testing.T) {
 		"https://[::1/a/b", "https://[zz::1]/a/b", "https://bad_host.com/a/b", "https://-x.com/a/b", "https://a..b/c/d",
 		"https://exämple.com/a/b", "ssh://git@github.com:kazuha/notes.git", "just-a-word",
 		"git@github.com:ext::sh", "git@github.com::x",
+		// A drive to git on Windows: a local path, not the host c.
+		"c:repo.git", "C:/srv/repo.git", "z:/a/b",
+		// The same, spelled so that the host is one letter once cleaned.
+		"c.:repo", "C.:/x/repo", "[c]:repo", "[C]:repo", "[Z]:/x",
 	}
 	for _, in := range invalid {
 		_, err := ParseURL(in, Policy{Hosts: []string{"*"}})
@@ -105,7 +110,13 @@ func TestParseURLHostPolicy(t *testing.T) {
 
 func TestParseURLUnsafeOnlyInTests(t *testing.T) {
 	t.Parallel()
-	for _, in := range []string{"/tmp/repo.git", "file:///tmp/repo.git", "http://127.0.0.1:8080/r.git"} {
+	// A local path is one that is absolute where the tests run; on Windows
+	// with forward slashes, as a backslash is refused in any address.
+	local := "/tmp/repo.git"
+	if runtime.GOOS == "windows" {
+		local = "C:/tmp/repo.git"
+	}
+	for _, in := range []string{local, "file:///tmp/repo.git", "http://127.0.0.1:8080/r.git"} {
 		if _, err := ParseURL(in, Policy{Hosts: []string{"*"}}); err == nil {
 			t.Errorf("%q accepted without the test option", in)
 		}

@@ -20,6 +20,7 @@ import (
 	"time"
 
 	"petalbook.app/core/engine/gitstore"
+	"petalbook.app/core/internal/osfile"
 )
 
 // SwitchMessage is the message of the commit that takes assets/ out of the
@@ -185,7 +186,7 @@ func (s *Space) AssetsSwitched(ctx context.Context) (bool, error) {
 	if err != nil || len(es) > 0 {
 		return false, err
 	}
-	b, err := os.ReadFile(filepath.Join(s.root, ".gitignore"))
+	b, err := osfile.ReadFile(filepath.Join(s.root, ".gitignore"))
 	if errors.Is(err, fs.ErrNotExist) {
 		return false, nil
 	}

@@ -254,10 +254,12 @@ func TestAFailedAppendLeavesTheJournalReadable(t *testing.T) {
 				t.Fatal(err)
 			}
 			j.close()
-			_, recs, err := openJournal(path, log)
+			j2, recs, err := openJournal(path, log)
 			if err != nil {
 				t.Fatal(err)
 			}
+			// Closed, or Windows cannot remove the journal at the cleanup.
+			j2.close()
 			var got []string
 			for _, r := range recs {
 				got = append(got, r.Op+" "+r.Path)

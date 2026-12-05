@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"path"
 	"path/filepath"
 	"strings"
 	"sync"
@@ -111,3 +112,27 @@ func (r *recorder) all() []Cmd {
 }
 
 var rec *recorder
+
+// nameFits reports whether this file system can hold a file named as the last
+// slash-separated element of name, and logs why not when it cannot: Windows
+// forbids * ? " < > | : and control characters in names and takes a backslash
+// for a separator; APFS takes only UTF-8.
+func nameFits(t testing.TB, name string) bool {
+	t.Helper()
+	base := path.Base(name)
+	if strings.ContainsRune(base, filepath.Separator) {
+		t.Logf("this platform takes %q in the name %q for a separator; it is left out", filepath.Separator, name)
+		return false
+	}
+	probe := filepath.Join(t.TempDir(), base)
+	if err := os.WriteFile(probe, nil, 0o644); err != nil {
+		t.Logf("this file system refuses the name %q; it is left out: %v", name, err)
+		return false
+	}
+	// The name must come back as it was given, not changed on the way.
+	if entries, err := os.ReadDir(filepath.Dir(probe)); err != nil || len(entries) != 1 || entries[0].Name() != base {
+		t.Logf("this file system does not keep the name %q as it is; it is left out", name)
+		return false
+	}
+	return true
+}

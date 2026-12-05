@@ -13,20 +13,30 @@ import (
 func TestTheChangeThatStartedAPushIsAnsweredUnderSteadyLoad(t *testing.T) {
 	t.Parallel()
 	f := newRemoteSpace(t)
+	bound := answerBound(t, f.s)
 	var pages []*Page
 	for i := 0; i < 9; i++ {
 		pages = append(pages, mustCreate(t, f.s, "", meta("title", fmt.Sprintf("P%d", i)), "v0\n"))
 	}
 	started := make(chan struct{})
-	var first sync.Once
+	var first, firstDone sync.Once
+	// When the first push started and ended, and the git commands run before
+	// the answer: what a missed bound is made of.
+	var pushAt, pushEnd atomic.Int64
+	start := time.Now()
 	f.net.mu.Lock()
-	f.net.beforePush = func() { first.Do(func() { close(started) }) }
+	ran := len(f.net.subs)
+	f.net.beforePush = func() {
+		first.Do(func() { pushAt.Store(int64(time.Since(start))); close(started) })
+	}
 	// Commits made while a push ends (after git read HEAD) wait for the
 	// next one.
-	f.net.afterPush = func() { time.Sleep(50 * time.Millisecond) }
+	f.net.afterPush = func() {
+		firstDone.Do(func() { pushEnd.Store(int64(time.Since(start))) })
+		time.Sleep(50 * time.Millisecond)
+	}
 	f.net.mu.Unlock()
 	// The change measured starts the push; the writers come while it runs.
-	start := time.Now()
 	done := make(chan error, 1)
 	go func() {
 		_, err := f.s.Save(Author{}, pages[0].ID, pages[0].Rev, meta("title", "P0"), "mine\n")
@@ -49,18 +59,22 @@ func TestTheChangeThatStartedAPushIsAnsweredUnderSteadyLoad(t *testing.T) {
 		}(pages[w])
 	}
 	var err error
-	var took time.Duration
+	answered := false
 	select {
 	case err = <-done:
-		took = time.Since(start)
-	case <-time.After(3 * time.Second):
-		took = time.Since(start)
+		answered = true
+	case <-time.After(bound - time.Since(start)):
 	}
+	took := time.Since(start)
 	stop.Store(true)
 	wg.Wait()
-	if took >= 3*time.Second {
-		<-done
-		t.Fatalf("the change was not answered in %v under steady load", took)
+	if !answered {
+		err = <-done
+		f.net.mu.Lock()
+		subs := f.net.subs[ran:]
+		f.net.mu.Unlock()
+		t.Fatalf("the change was not answered in %v under steady load (the first push started at %v and ended at %v; git ran %d commands: %v)",
+			took, time.Duration(pushAt.Load()), time.Duration(pushEnd.Load()), len(subs), subs)
 	}
 	if err != nil {
 		t.Fatal(err)
@@ -119,4 +133,28 @@ func TestDisconnectWaitsForAPushUnderWay(t *testing.T) {
 	if err := <-disconnected; err != nil {
 		t.Fatal(err)
 	}
+}
+
+// answerBound is how long a change may take to be answered while other
+// writers keep coming: three seconds, or ten times the slowest of three
+// changes made alone here, whichever is longer. A change goes through about
+// seventeen git commands (a fetch, the commit, the push), so it costs what
+// starting processes costs: tens of milliseconds on Linux, more than a
+// second on a Windows runner. The answer may wait for the writers already
+// queued for the space lock, one change each, but not for those that keep
+// coming after it: a change that waited for the writers to stop would never
+// be answered while they run, whatever the bound.
+func answerBound(t *testing.T, s *Space) time.Duration {
+	t.Helper()
+	p := mustCreate(t, s, "", meta("title", "Alone"), "0\n")
+	rev, slowest := p.Rev, time.Duration(0)
+	for i := 1; i <= 3; i++ {
+		start := time.Now()
+		n, err := s.Save(Author{}, p.ID, rev, meta("title", "Alone"), fmt.Sprintf("%d\n", i))
+		if err != nil {
+			t.Fatal(err)
+		}
+		rev, slowest = n.Rev, max(slowest, time.Since(start))
+	}
+	return max(3*time.Second, 10*slowest)
 }

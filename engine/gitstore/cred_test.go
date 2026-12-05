@@ -11,6 +11,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -222,8 +223,9 @@ func TestSSHKeyGeneration(t *testing.T) {
 
 func TestSSHCommandAndKeyFileLifetime(t *testing.T) {
 	t.Parallel()
-	want := "ssh -i '/tmp/k' -F /dev/null -o IdentitiesOnly=yes -o BatchMode=yes -o StrictHostKeyChecking=accept-new " +
-		"-o UserKnownHostsFile='/data/known hosts/it'\\''s' -o GlobalKnownHostsFile=/dev/null -o HashKnownHosts=no " +
+	// os.DevNull: /dev/null, or NUL on Windows, where ssh takes that name.
+	want := "ssh -i '/tmp/k' -F " + os.DevNull + " -o IdentitiesOnly=yes -o BatchMode=yes -o StrictHostKeyChecking=accept-new " +
+		"-o UserKnownHostsFile='/data/known hosts/it'\\''s' -o GlobalKnownHostsFile=" + os.DevNull + " -o HashKnownHosts=no " +
 		"-o PreferredAuthentications=publickey -o ClearAllForwardings=yes -o ConnectTimeout=20 -o ServerAliveInterval=15 -o ServerAliveCountMax=2"
 	if got := SSHCommand("", "/tmp/k", "/data/known hosts/it's"); got != want {
 		t.Fatalf("\n got %s\nwant %s", got, want)
@@ -247,16 +249,19 @@ func TestSSHCommandAndKeyFileLifetime(t *testing.T) {
 		t.Fatalf("command: %s", cmd)
 	}
 	// The key is a 0600 file in a 0700 directory while the command runs...
+	// Windows has no such modes (Go reports 0666 and 0777 there): the key is
+	// kept private by the access list of the user's own temporary folder.
+	modes := runtime.GOOS != "windows"
 	for _, s := range secrets {
 		if fi, err := os.Stat(s); err == nil && !fi.IsDir() {
 			seenFile = s
-			if fi.Mode().Perm() != 0o600 {
+			if modes && fi.Mode().Perm() != 0o600 {
 				t.Errorf("key file mode %v", fi.Mode())
 			}
 			if b, _ := os.ReadFile(s); !bytes.Equal(b, k.Private) {
 				t.Error("key file content")
 			}
-			if di, _ := os.Stat(filepath.Dir(s)); di.Mode().Perm() != 0o700 {
+			if di, _ := os.Stat(filepath.Dir(s)); modes && di.Mode().Perm() != 0o700 {
 				t.Errorf("key directory mode %v", di.Mode())
 			}
 		}

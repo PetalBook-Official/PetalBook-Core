@@ -8,6 +8,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"reflect"
+	"runtime"
 	"sort"
 	"strings"
 	"testing"
@@ -85,6 +86,43 @@ func typeNamesOf(t *testing.T, s *Space) []string {
 func isLink(root, rel string) bool {
 	fi, err := os.Lstat(filepath.Join(root, filepath.FromSlash(rel)))
 	return err == nil && fi.Mode()&fs.ModeSymlink != 0
+}
+
+// asCheckedOut reports whether rel, a symbolic link in HEAD, is in the work
+// tree as git checks such a link out: a link, or, where git makes links plain
+// files that hold their target (core.symlinks false, as Git for Windows has
+// it unless links were enabled), such a file. Either way it is what came, and
+// git sees no change in it.
+func asCheckedOut(t *testing.T, root, rel string) bool {
+	t.Helper()
+	if isLink(root, rel) {
+		return true
+	}
+	if symlinksCheckedOut(root) {
+		return false
+	}
+	if e := git(t, root, "ls-tree", "HEAD", "--", rel); !strings.HasPrefix(e, "120000 ") {
+		return false
+	}
+	p := filepath.Join(root, filepath.FromSlash(rel))
+	fi, err := os.Lstat(p)
+	if err != nil || !fi.Mode().IsRegular() {
+		return false
+	}
+	b, err := os.ReadFile(p)
+	return err == nil && string(b) == git(t, root, "cat-file", "blob", "HEAD:"+rel)
+}
+
+// symlinksCheckedOut reports whether git in root checks symbolic links out as
+// links: core.symlinks, true unless set, but false unless set on Windows.
+func symlinksCheckedOut(root string) bool {
+	cmd := exec.Command("git", "-C", root, "config", "--type=bool", "core.symlinks")
+	cmd.Env = append(os.Environ(), "GIT_CONFIG_GLOBAL="+os.DevNull, "GIT_CONFIG_SYSTEM="+os.DevNull)
+	out, err := cmd.Output()
+	if err != nil {
+		return runtime.GOOS != "windows"
+	}
+	return strings.TrimSpace(string(out)) == "true"
 }
 
 // copiesAt are the copies of rel kept next to it.
@@ -640,7 +678,7 @@ func TestALinkThatCameWhileTheServerWasDownIsPutRightAtTheStart(t *testing.T) {
 	untouched(t, out, before)
 	// A space that follows a remote writes nothing there by itself: the link
 	// stays until a change writes there, and the settings read as restored.
-	if !isLink(f.root, ".petalbook") {
+	if !asCheckedOut(t, f.root, ".petalbook") {
 		t.Fatal(".petalbook was changed at the start")
 	}
 	if m := bindingMap(s); !reflect.DeepEqual(m, map[string]string{"A": "wenan"}) {

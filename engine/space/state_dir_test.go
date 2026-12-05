@@ -59,7 +59,7 @@ func TestAPullThatPutsALinkForPetalbookLeavesTheIndexWhole(t *testing.T) {
 		t.Error(err)
 	}
 	// A pull leaves the link as it came: no commit of the server's own.
-	if git(t, f.root, "rev-parse", "HEAD") != f.tip() || !isLink(f.root, ".petalbook") {
+	if git(t, f.root, "rev-parse", "HEAD") != f.tip() || !asCheckedOut(t, f.root, ".petalbook") {
 		t.Error("the pull was followed by a commit of the server's own")
 	}
 	if st := git(t, f.root, "status", "--porcelain", "--untracked-files=all"); st != "" {
@@ -110,7 +110,7 @@ func TestARepairWhosePushIsRejectedIsMadeAgainOnTheNewTip(t *testing.T) {
 					t.Fatal("the change went through with the network down")
 				}
 				// Nothing of the repair is left in the clone: it is as the remote.
-				if git(t, f.root, "rev-parse", "HEAD") != f.tip() || !isLink(f.root, ".petalbook") {
+				if git(t, f.root, "rev-parse", "HEAD") != f.tip() || !asCheckedOut(t, f.root, ".petalbook") {
 					t.Fatal("the repair was left behind")
 				}
 				if st := git(t, f.root, "status", "--porcelain", "--untracked-files=all"); st != "" {

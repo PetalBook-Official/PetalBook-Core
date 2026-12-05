@@ -7,6 +7,7 @@ import (
 	"path"
 	"path/filepath"
 	"reflect"
+	"runtime"
 	"sort"
 	"strings"
 	"sync/atomic"
@@ -931,7 +932,12 @@ func TestPinnedKeepsOnlyPagesOfTheFolderInTheOrderGiven(t *testing.T) {
 // internal/sqlitefile), by any of the ways the file is opened.
 func TestAnIndexOpensAtAPathWithCharactersAURIGivesAMeaning(t *testing.T) {
 	t.Parallel()
-	db := filepath.Join(t.TempDir(), "a b#c?d%41e 测试", "index.db")
+	// Windows forbids ? in a name; there the other characters are kept.
+	name := "a b#c?d%41e 测试"
+	if runtime.GOOS == "windows" {
+		name = strings.ReplaceAll(name, "?", "")
+	}
+	db := filepath.Join(t.TempDir(), name, "index.db")
 	m := newMem()
 	m.put("a.md", pageFile("AAAAAAAAAA", "A", "", nil, "", "x"))
 	x, err := Open(db, "/space")

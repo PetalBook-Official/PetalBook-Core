@@ -166,6 +166,14 @@ func parseSCP(m []string) (Remote, error) {
 	if err != nil {
 		return Remote{}, err
 	}
+	// Git on Windows reads one letter and a colon at the start as a drive, so
+	// c:path is a local path there, not a host: refused wherever it is given,
+	// as the address may be used on Windows. The host is judged as it is
+	// written into the address git gets (c. and [c] become c). With a user
+	// (git@c:path), or as ssh://c/path, a one-letter host is a host.
+	if user == "" && len(host) == 1 && 'a' <= host[0] && host[0] <= 'z' {
+		return Remote{}, urlErr("A one-letter host before a colon is a drive on Windows: write the remote address as ssh://%s/path or git@%s:path.", host, host)
+	}
 	if path == "" || strings.HasPrefix(path, ":") {
 		return Remote{}, urlErr("The remote address has no repository path.")
 	}

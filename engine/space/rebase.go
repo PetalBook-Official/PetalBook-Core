@@ -11,6 +11,7 @@ import (
 
 	"petalbook.app/core/engine/page"
 	"petalbook.app/core/internal/links"
+	"petalbook.app/core/internal/osfile"
 )
 
 // --- rebasing what people wrote on top of the service's link rewrites ----------
@@ -75,7 +76,7 @@ func rebaseKey(id, rev string) string { return id + "\x00" + rev }
 // openRebaseLog reads the steps an earlier run kept.
 func openRebaseLog(path string) *rebaseLog {
 	l := &rebaseLog{path: path, steps: map[string]rebaseStep{}}
-	data, err := os.ReadFile(path)
+	data, err := osfile.ReadFile(path)
 	if err != nil {
 		return l
 	}
@@ -120,7 +121,7 @@ func (l *rebaseLog) compact() {
 	}
 	tmp := l.path + ".new"
 	if os.WriteFile(tmp, buf.Bytes(), 0o644) == nil {
-		os.Rename(tmp, l.path)
+		osfile.Rename(tmp, l.path)
 	}
 }
 

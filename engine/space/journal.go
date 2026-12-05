@@ -19,6 +19,7 @@ import (
 
 	"petalbook.app/core/engine/gitstore"
 	"petalbook.app/core/engine/page"
+	"petalbook.app/core/internal/osfile"
 )
 
 // A journal record says what the server is about to do to a file (or did),
@@ -356,7 +357,7 @@ type journal struct {
 // record appended is read back. Nothing is refused: a journal that cannot be
 // read at all is an empty one.
 func openJournal(path string, log *slog.Logger) (*journal, []jrec, error) {
-	data, err := os.ReadFile(path)
+	data, err := osfile.ReadFile(path)
 	if err != nil && !errors.Is(err, fs.ErrNotExist) {
 		return nil, nil, err
 	}
@@ -581,7 +582,7 @@ func (b *txBuild) commit(by Author, extra []jrec) (uint64, error) {
 			err = cerr
 		}
 		if err == nil {
-			err = os.Rename(b.blob.Name(), blob)
+			err = osfile.Rename(b.blob.Name(), blob)
 		}
 		if err == nil {
 			err = syncDir(filepath.Dir(blob))
@@ -633,7 +634,7 @@ func (b *txBuild) reader() (read func(r jrec) ([]byte, error), close func()) {
 		}
 		if f == nil {
 			var err error
-			if f, err = os.Open(r.blob); err != nil {
+			if f, err = osfile.Open(r.blob); err != nil {
 				return nil, err
 			}
 		}
@@ -663,7 +664,7 @@ func (j *journal) contentAt(seq uint64) ([]byte, error) {
 	if ok {
 		body = make([]byte, loc[1]-loc[0])
 		var f *os.File
-		if f, err = os.Open(j.path); err == nil {
+		if f, err = osfile.Open(j.path); err == nil {
 			_, err = f.ReadAt(body, loc[0])
 			f.Close()
 		}
@@ -709,7 +710,7 @@ func (r jrec) content() ([]byte, error) {
 	if r.blob == "" {
 		return nil, errors.New("the staged content of the record is not known")
 	}
-	f, err := os.Open(r.blob)
+	f, err := osfile.Open(r.blob)
 	if err != nil {
 		return nil, fmt.Errorf("the staged content of %s cannot be read: %w", r.Path, err)
 	}
@@ -841,7 +842,7 @@ func (j *journal) trim(upTo uint64, keep []jrec, retx ...retainedTx) error {
 			return err
 		}
 	}
-	data, err := os.ReadFile(j.path)
+	data, err := osfile.ReadFile(j.path)
 	if err != nil && !errors.Is(err, fs.ErrNotExist) {
 		return err
 	}
@@ -916,7 +917,7 @@ func (j *journal) trim(upTo uint64, keep []jrec, retx ...retainedTx) error {
 		os.Remove(tmp)
 		return err
 	}
-	replace := os.Rename
+	replace := osfile.Rename
 	if j.replace != nil {
 		replace = j.replace
 	}
@@ -1165,7 +1166,7 @@ func recoverJournal(h *healer, root string, recs []jrec) (set map[string]Author,
 func replay(root string, r jrec, write bool, log *slog.Logger) bool {
 	abs := filepath.Join(root, filepath.FromSlash(r.Path))
 	cur := ""
-	switch data, err := os.ReadFile(abs); {
+	switch data, err := osfile.ReadFile(abs); {
 	case err == nil:
 		cur = page.Rev(data)
 	case !errors.Is(err, fs.ErrNotExist):
@@ -1216,7 +1217,7 @@ func replay(root string, r jrec, write bool, log *slog.Logger) bool {
 
 // revOf is the blob id of the file at abs, "" when there is none.
 func revOf(abs string) string {
-	data, err := os.ReadFile(abs)
+	data, err := osfile.ReadFile(abs)
 	if err != nil {
 		return ""
 	}
@@ -1349,7 +1350,7 @@ func renameExact(from, to string) error {
 	fi, errF := os.Lstat(from)
 	ti, errT := os.Lstat(to)
 	if errF != nil || errT != nil || !os.SameFile(fi, ti) || filepath.Base(from) == filepath.Base(to) {
-		return os.Rename(from, to)
+		return osfile.Rename(from, to)
 	}
 	dir, base := filepath.Dir(to), filepath.Base(to)
 	for n := 1; n <= 100; n++ {
@@ -1357,10 +1358,10 @@ func renameExact(from, to string) error {
 		if _, err := os.Lstat(mid); !errors.Is(err, fs.ErrNotExist) {
 			continue
 		}
-		if err := os.Rename(from, mid); err != nil {
+		if err := osfile.Rename(from, mid); err != nil {
 			return err
 		}
-		return os.Rename(mid, to)
+		return osfile.Rename(mid, to)
 	}
 	return fmt.Errorf("no free name to rename %s through", base)
 }
@@ -1369,7 +1370,7 @@ func renameExact(from, to string) error {
 func (j *journal) records() ([]jrec, error) {
 	j.mu.Lock()
 	defer j.mu.Unlock()
-	data, err := os.ReadFile(j.path)
+	data, err := osfile.ReadFile(j.path)
 	if err != nil && !errors.Is(err, fs.ErrNotExist) {
 		return nil, err
 	}
@@ -1406,5 +1407,5 @@ func finishRespell(root, mid, to string) {
 	if _, err := os.Lstat(t); !errors.Is(err, fs.ErrNotExist) {
 		return
 	}
-	os.Rename(m, t)
+	osfile.Rename(m, t)
 }

@@ -16,6 +16,8 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
+
+	"petalbook.app/core/internal/osfile"
 )
 
 // TempMark is in the name of a file the server writes next to another before
@@ -321,7 +323,7 @@ func hashEntry(abs string, e keptEntry, sum func() hash.Hash) (string, error) {
 		fmt.Fprintf(h, "blob %d\x00%s", len(target), target)
 		return hex.EncodeToString(h.Sum(nil)), nil
 	}
-	f, err := os.Open(abs)
+	f, err := osfile.Open(abs)
 	if err != nil {
 		return "", err
 	}
@@ -379,7 +381,7 @@ func (r *Repo) writeEntries(ctx context.Context, src string, es []keptEntry) (ok
 			}
 		} else {
 			for _, i := range files {
-				b, rerr := os.ReadFile(filepath.Join(src, filepath.FromSlash(es[i].path)))
+				b, rerr := osfile.ReadFile(filepath.Join(src, filepath.FromSlash(es[i].path)))
 				id := ""
 				if rerr == nil {
 					id, rerr = r.gitIn(ctx, nil, b, "hash-object", "-w", "--no-filters", "--stdin")

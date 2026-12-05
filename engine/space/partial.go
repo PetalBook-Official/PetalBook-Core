@@ -18,6 +18,7 @@ import (
 
 	"petalbook.app/core/engine/gitstore"
 	"petalbook.app/core/engine/index"
+	"petalbook.app/core/internal/osfile"
 )
 
 // FetchWait is how long a read that needs contents from the remote waits for
@@ -202,7 +203,7 @@ func RestoreStamps(root, dbPath string, tree []gitstore.TreeEntry) (restored, kn
 // including the moves whose links were not all made right. It is "" when there
 // is nothing. A state directory that cannot be read is not clean.
 func StateClean(stateDir string) string {
-	data, err := os.ReadFile(filepath.Join(stateDir, "pending.journal"))
+	data, err := osfile.ReadFile(filepath.Join(stateDir, "pending.journal"))
 	switch {
 	case err == nil && len(bytesTrim(data)) > 0:
 		return "the journal of changes not yet committed is not empty"
@@ -223,7 +224,7 @@ func StateClean(stateDir string) string {
 // index is left alone.
 func ClearJournal(stateDir string) (records int, err error) {
 	path := filepath.Join(stateDir, "pending.journal")
-	data, err := os.ReadFile(path)
+	data, err := osfile.ReadFile(path)
 	switch {
 	case errors.Is(err, os.ErrNotExist):
 	case err != nil:
