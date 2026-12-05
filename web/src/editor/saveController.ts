@@ -169,8 +169,11 @@ export interface SaveControllerOptions {
   now?: () => number
   // The file was written (by us or, as far as we can tell, by the server).
   onCommitted?: (page: Page) => void
-  // A draft of the page was stored on the server: the person has written something that outlives this tab.
-  onStored?: (id: string) => void
+  // A draft of the page was stored on the server: the person has written something that outlives this tab. `stored`
+  // is what it holds (the person's own listings name the page by it).
+  onStored?: (id: string, stored: { meta: PageMeta; body: string }) => void
+  // The draft was dropped from the server (its text was the file's again): the listings show the file, `file`.
+  onDropped?: (file: Page) => void
   onConflict?: (info: ConflictInfo) => void
 }
 
@@ -1295,6 +1298,7 @@ export class SaveController {
       this.stale = false
     }
     this.pendingDelete = null
+    if (!this.serverDraft) this.opts.onDropped?.(this.file)
     this.announce(this.file.rev, this.serverDraft?.version ?? null)
     this.settle()
     return 'ok'
@@ -1525,7 +1529,7 @@ export class SaveController {
       return 'stop'
     }
     this.uncertain = false
-    this.opts.onStored?.(this.file.id)
+    this.opts.onStored?.(this.file.id, { meta: sent.meta, body: sent.body })
     const stored: ServerDraft = { version: receipt.version, ...sent, updated: receipt.updated }
     if (!receipt.stale) {
       // 200: the server checked `prev` was its draft and the file was still at baseRev.

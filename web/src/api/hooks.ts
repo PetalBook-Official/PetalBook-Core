@@ -48,6 +48,7 @@ import type {
   Member,
   Page,
   PageList,
+  PageMeta,
   PatchPropsInput,
   Permission,
   ProblemKind,
@@ -726,7 +727,8 @@ export function useBacklinks(id: string, enabled = true) {
 }
 
 // Pages move between listings, folder counts and tag counts when a file is
-// written. Storing a draft does not: lists show the file.
+// written. Storing a draft does not: lists show the file, but for the person's
+// own drafts with their labels (see invalidateDraftLabels).
 export function invalidateListings(qc: QueryClient, space: string) {
   return Promise.all([
     qc.invalidateQueries({ queryKey: keys.pages(space) }),
@@ -734,6 +736,29 @@ export function invalidateListings(qc: QueryClient, space: string) {
     qc.invalidateQueries({ queryKey: keys.tags(space) }),
   ])
 }
+
+// What a person's own listings name a page by while they have a draft of it: the server puts the draft's label (its
+// title, else the first line of its body that has text) in place of the file's, for them alone. This is a key that
+// changes whenever that label may have, not the label itself: a line is compared as typed, before the server makes
+// plain text of it and cuts it.
+export function draftLabelKey(meta: PageMeta, body: string): string {
+  const raw = meta.title
+  const title = typeof raw === 'string' || typeof raw === 'number' ? String(raw).trim() : ''
+  if (title) return `t:${title}`
+  for (const line of body.split('\n')) {
+    const l = line.trim()
+    if (l) return `b:${l.slice(0, 64)}`
+  }
+  return ''
+}
+
+// A stored or dropped draft changes only the label of its page in the person's listings, the pinned rows and the
+// favourites: they are read again (the ones on screen) when that label may have changed. Board counts are left alone.
+export const invalidateDraftLabels = (qc: QueryClient, space: string) =>
+  Promise.all([
+    qc.invalidateQueries({ queryKey: keys.pages(space), predicate: (q) => q.queryKey[3] !== 'groups' }),
+    invalidateFavorites(qc, space),
+  ])
 
 // A favourite names a page, a folder or a view: what moves or goes changes what they say (and whether they are gone).
 export const invalidateFavorites = (qc: QueryClient, space: string) =>

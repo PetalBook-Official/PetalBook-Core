@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ApiError } from '@/api/client'
-import type { DraftInput, DraftReceipt, Page, PageDraft, SavePageInput } from '@/api/types'
+import type { DraftInput, DraftReceipt, Page, PageDraft, PageMeta, SavePageInput } from '@/api/types'
 import {
   applyFields,
   cleanFields,
@@ -73,7 +73,7 @@ export function setup(
   const onConflict = vi.fn<(info: ConflictInfo) => void>()
   const onCommitted = vi.fn<(p: Page) => void>()
   const onExternalChange = vi.fn<(p: Page) => void>()
-  const onStored = vi.fn<(id: string) => void>()
+  const onStored = vi.fn<(id: string, stored: { meta: PageMeta; body: string }) => void>()
   const read = vi.fn(() => current)
   const c = new SaveController({
     page: start,
@@ -173,7 +173,10 @@ describe('autosave stores a draft, never the file', () => {
     expect(t.onStored).not.toHaveBeenCalled()
     await t.answerPut()
     expect(t.onStored).toHaveBeenCalledTimes(1)
-    expect(t.onStored).toHaveBeenCalledWith(t.c.page.id)
+    expect(t.onStored).toHaveBeenCalledWith(
+      t.c.page.id,
+      expect.objectContaining({ meta: expect.objectContaining({ title: '新' }) }),
+    )
   })
 
   it('never commits by itself: the file is for commit to write', async () => {

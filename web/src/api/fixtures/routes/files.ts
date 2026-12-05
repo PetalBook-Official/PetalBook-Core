@@ -65,11 +65,24 @@ const plain = (md: string) =>
     .replace(/[#>*_`~|-]+/g, ' ')
     .replace(/\s+/g, ' ')
     .trim()
-const labelOf = (p: StoredPage) =>
+const labelOf = (p: Pick<StoredPage, 'meta' | 'body'>) =>
   str(p.meta, 'title') ??
   Array.from(plain(p.body.split('\n').find((l) => plain(l)) ?? ''))
     .slice(0, 30)
     .join('')
+
+// A listing shows the caller's own draft of a page by its title, or its first line, in place of the file's (the
+// server does it for each caller; the fixture keeps one draft for each page). The rest of the summary is the file's.
+export function listed(s: SpaceData, p: StoredPage, withProps = false): PageSummary {
+  const sum = summary(s, p, withProps)
+  const d = s.drafts[p.id]
+  if (!d) return sum
+  const title = str(d.meta, 'title')
+  const out: PageSummary = { ...sum, label: labelOf(d), untitled: !title }
+  if (title) out.title = title
+  else delete out.title
+  return out
+}
 
 const tagPages = (s: SpaceData, tag: string) => s.pages.filter((p) => listOf(p.meta.tags).includes(tag))
 
@@ -396,7 +409,7 @@ const templateView = (name: string, meta: PageMeta, body: string): PageTemplate 
 function favoriteView(s: SpaceData, f: Favorite): Favorite {
   if (f.kind === 'page') {
     const p = s.pages.find((x) => x.id === f.target)
-    return p ? { ...f, name: labelOf(p), path: pathOf(p), missing: false } : { ...f, name: '', missing: true }
+    return p ? { ...f, name: listed(s, p).label, path: pathOf(p), missing: false } : { ...f, name: '', missing: true }
   }
   if (f.kind === 'folder')
     return { ...f, name: f.target.split('/').pop() ?? f.target, path: f.target, missing: !s.folders.includes(f.target) }
@@ -537,13 +550,13 @@ export const fileRoutes: Route[] = [
       const items = page.items
         .filter((p) => !pinned.includes(p))
         .map((p) => ({
-          ...summary(s, p, c.query.get('props') === '1'),
+          ...listed(s, p, c.query.get('props') === '1'),
           ...(withBody ? { body: p.body } : {}),
         }))
       return {
         items,
         next: first && page.next ? `${page.next}.${rev}` : page.next,
-        ...(first && !cursor ? { pinned: pinned.map((p) => summary(s, p)), pinsRev: rev } : {}),
+        ...(first && !cursor ? { pinned: pinned.map((p) => listed(s, p)), pinsRev: rev } : {}),
       }
     },
   ],

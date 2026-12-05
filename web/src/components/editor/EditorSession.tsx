@@ -6,6 +6,8 @@ import { Code, Columns2, History, ImagePlus, Link2, Lock, Save, Type } from 'luc
 import { toast } from 'sonner'
 import { isUnauthenticated, spaceApi, type SpaceApi } from '@/api/client'
 import {
+  draftLabelKey,
+  invalidateDraftLabels,
   invalidateListings,
   keys,
   usePageLinks,
@@ -318,6 +320,17 @@ export function EditorSession({
   // Called when another tab or device changed the server's copy and this one has
   // nothing unsaved.
   const [reload] = useState(() => new LateBound<[Page]>())
+  // What the person's listings name the page by now: the draft's label while there is one, else the file's. A listing
+  // is read again only when what is stored or dropped changes it.
+  const listedAs = useRef<string | null>(null)
+  const relabel = (meta: PageMeta, body: string, read: boolean) => {
+    const key = draftLabelKey(meta, body)
+    const opened = initial.draft ?? file
+    listedAs.current ??= draftLabelKey(opened.meta, opened.body)
+    if (key === listedAs.current) return
+    listedAs.current = key
+    if (read) void invalidateDraftLabels(qc, space)
+  }
   const [controller] = useState(
     () =>
       new SaveController({
@@ -342,11 +355,17 @@ export function EditorSession({
         normalizeBody: (md) => docToMarkdown(markdownToDoc(md)),
         drafts,
         readDraft: live.readStorable,
-        // The lists show the file, so they change only when the file does. This
-        // also runs when the commit lands after the editor was left.
-        onStored: (id) => noteWrote(wroteKey(userId, space), id),
+        // The lists show the file, but for the label of a page the person has a
+        // draft of: a store or a drop that changes it reads the listings again.
+        onStored: (id, stored) => {
+          noteWrote(wroteKey(userId, space), id)
+          relabel(stored.meta, stored.body, true)
+        },
+        onDropped: (page) => relabel(page.meta, page.body, true),
+        // This also runs when the commit lands after the editor was left.
         onCommitted: (page) => {
           noteWrote(wroteKey(userId, space), page.id)
+          relabel(page.meta, page.body, false)
           void invalidateListings(qc, space)
         },
         onConflict: (info) => {
