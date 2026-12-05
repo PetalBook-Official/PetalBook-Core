@@ -162,8 +162,7 @@ upper case with the dashes as underscores (`--state-dir` is
 ### Started by a desktop shell (`--app-launch`)
 
 A desktop shell runs the engine as its child with the hidden flag
-`--app-launch` (not in `--help`; design: `docs/design/apps.md` §6.3 and §6.4 in
-the server's repository). Without it nothing here applies.
+`--app-launch` (not in `--help`; design: `docs/design/apps.md` §6.3 and §6.4). Without it nothing here applies.
 
 - **Secret.** The first line of standard input is the launch secret: 32 random
   bytes in unpadded base64url (43 characters), then a line end. Anything else
@@ -1746,7 +1745,7 @@ id of a **space role** of the space's organisation ("Space roles", below);
 
 An organisation makes roles of its spaces beside `owner`, `editor` and `viewer`
 (`scope: "space"` in "Custom roles of an organisation"; design:
-`docs/design/custom-roles.md`, 3). A member or a group of a space holds either a
+the server's `docs/design/custom-roles.md`, 3). A member or a group of a space holds either a
 built-in role's name or the id of a space role of **that space's organisation** in
 `role`, one role for each member as before; a role of another organisation, an id
 nothing has, and any id in a space of the personal home (a shared space of the
@@ -7697,7 +7696,7 @@ not have the feature, the route is `403 feature_off` before its handler runs**
 
 ### Settings by layer
 
-The general rule of docs/design/milestones/phase-2.md ("Layered settings and locking") as an API. A **setting** has a
+The general rule of the server's docs/design/milestones/phase-2.md ("Layered settings and locking") as an API. A **setting** has a
 key, a kind and the layers it exists in. Each layer either sets a value or
 follows the layer above (`null`), and each layer above the last says what the
 layers below it may do (`lower`):
@@ -9620,11 +9619,11 @@ reason, and shows a banner "管理员查看，只读，已记录" while it lasts
 
 Regional or compliance refinements (telling the owner first, a second
 administrator's approval, a longer retention of these rows) are a later item
-(docs/design/milestones/phase-5.md, 5.14).
+(the server's docs/design/milestones/phase-5.md, 5.14).
 
 ### Viewing as a person
 
-3.6 (docs/design/3-6-c.md section 6). An administrator sees the app as one
+3.6 (the server's docs/design/3-6-c.md section 6). An administrator sees the app as one
 person sees it, **read only**, in a separate browser tab, for an hour at most,
 and every view is audited. It is a lens over what the administrator could
 already open with an audited view of a space, never a new reach.
@@ -10234,7 +10233,7 @@ merged). Accounts mode only. It finishes the administrators' permission model:
 - **A site administrator is the highest level**: they see and manage
   everything, in every tenant, and decide for every shared thing whether it is
   forced on all tenants or only a default.
-- docs/design/milestones/phase-3-tenants.md lists every administrator-configurable
+- the server's docs/design/milestones/phase-3-tenants.md lists every administrator-configurable
   thing and its class ("List of admin items"): **site-only** (a), **layered** (b: the site sets a value and
   whether it is forced, a minimum, or a default; tenants configure within it;
   spaces and people below where it makes sense), **tenant-owned** (c: each
@@ -13067,7 +13066,7 @@ exist, a `before` that is not a time, or a `dry_run` that is not a boolean.
 ## Several organisations per account
 
 Milestone 3.7 (contract, 2026-11-23; revised 2026-11-29 with the owner's final
-decisions; design in `docs/design/3-7.md`). Accounts mode only. Moved forward
+decisions; design in the server's `docs/design/3-7.md`). Accounts mode only. Moved forward
 from phase 5 by the owner, modelled on Notion: one account, a personal home, and
 membership in any number of organisations (tenants), with the app switching
 between them.
@@ -13905,7 +13904,7 @@ suspension is lifted.
 ### Custom roles of an organisation
 
 An organisation makes its own roles on top of the built-in `admin`, `member` and
-`viewer` (design: `docs/design/custom-roles.md`). A role is a named set of the
+`viewer` (design: the server's `docs/design/custom-roles.md`). A role is a named set of the
 organisation's keys (`tenant.*`), given to members or to groups; it only **adds**
 to what the built-in role holds and never takes away. This part is the
 organisation's own level (`scope: "tenant"`) and, with the same routes, the level of

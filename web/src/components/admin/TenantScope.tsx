@@ -11,7 +11,7 @@ import { adminPath, adminTenantPath, adminUserPath, type AdminSection } from '@/
 import { Button } from '@/components/ui/button'
 import { tt } from '@/i18n/tenants'
 
-// The console's acting scope (docs/design/3-6-c.md section 5): the whole site (null), or one tenant, in which a site
+// The console's acting scope (the server's docs/design/3-6-c.md section 5): the whole site (null), or one tenant, in which a site
 // administrator acts as that tenant's administrator. Everything under a TenantScope reads and writes through the
 // tenant's own QueryClient, whose queries and mutations carry the scope header (lib/adminScope), shows no site-only
 // page, builds its links inside the scope, and keeps its own copy of what the server answered, so a list read in one

@@ -227,7 +227,7 @@ jobs:
   # Not produced yet; each becomes a job here, and its file joins the release
   # below, once it exists:
   # - petalbook-bridge-<tag>.d.ts: the declaration of the bridge contract
-  #   between a shell and the web content (the server's docs/design/apps.md §7),
+  #   between a shell and the web content (docs/design/apps.md §7),
   #   whose major version a shell's build checks against.
   # - The phone engine library: the engine and client packages built as a
   #   library for iOS and Android (apps.md §9.4). Its form (gomobile bind or
