@@ -7247,13 +7247,15 @@ as `GET …/versions/{commit}`, with the body in pieces as `page_get`.
 
 ```json
 {"space": "…", "folder": "Tang", "title": "暮雪", "subtitle": "…", "source": "…", "tags": ["玉兰"], "type": "文案",
- "props": {"status": "draft"}, "body": "…", "template": "日记", "tz": 480, "requestId": "…"}
+ "cover": "images/snow.jpg", "props": {"status": "draft"}, "body": "…", "template": "日记", "tz": 480, "requestId": "…"}
 ```
 
 Everything but `space` optional; as `POST …/pages` (the server picks the id,
 `created` and the file name; templates and folder defaults apply the same way).
-`body` at most 1 MiB (`too_large`). `props` are header fields that are not
-built in, with the value rules of `PATCH …/props`. `requestId` (at most 100
+`body` at most 1 MiB (`too_large`). `cover` is the address of the cover
+image, one line: a path of the space (as an image in the body is written) or a
+web address. `props` are header fields that are not built in (so not `cover`),
+with the value rules of `PATCH …/props`. `requestId` (at most 100
 characters): a second call with the same `requestId` by the same credential
 within an hour returns the first result instead of making another page
 (remembered in memory, at most 10 000, not across a restart). Returns
@@ -7263,14 +7265,15 @@ within an hour returns the first result instead of making another page
 
 ```json
 {"space": "…", "id": "…", "baseRev": "3b18e5…",
- "title": "…", "subtitle": "…", "source": "…", "tags": ["…"], "type": "…",
+ "title": "…", "subtitle": "…", "source": "…", "tags": ["…"], "type": "…", "cover": "…",
  "set": {"status": "done"}, "unset": ["old"],
  "body": "…", "edits": [{"old": "黄昏", "new": "暮色"}]}
 ```
 
 `baseRev` is required (the `rev` from `page_get` or a page item); the rest
 says what changes, and what is not given stays as the file has it, byte for
-byte. Built-in fields are replaced when given (`""` or `[]` removes them);
+byte. Built-in fields, `cover` among them, are replaced when given (`""` or
+`[]` removes them; `cover` is not accepted in `set` or `unset`);
 `set`/`unset` change other header fields as `PATCH …/props` does; the body is
 either replaced whole (`body`, at most 1 MiB) or changed by `edits` (not both):
 at most 50, the `old` and `new` texts together at most 1 MiB (the page itself
