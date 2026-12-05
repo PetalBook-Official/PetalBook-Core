@@ -162,6 +162,13 @@ func parseSCP(m []string) (Remote, error) {
 	if user != "" && !userRe.MatchString(user) {
 		return Remote{}, urlErr("The user name in the remote address is not valid.")
 	}
+	// Git on Windows reads one letter and a colon at the start as a drive, so
+	// c:path is a local path there, not a host: refused wherever it is given,
+	// as the address may be used on Windows. With a user (git@c:path), or as
+	// ssh://c/path, a one-letter host is a host.
+	if user == "" && len(hostPart) == 1 && ('a' <= hostPart[0] && hostPart[0] <= 'z' || 'A' <= hostPart[0] && hostPart[0] <= 'Z') {
+		return Remote{}, urlErr("The remote address must look like https://host/path, git@host:path or ssh://git@host/path.")
+	}
 	host, err := canonHost(strings.Trim(hostPart, "[]"))
 	if err != nil {
 		return Remote{}, err

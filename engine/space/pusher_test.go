@@ -294,6 +294,7 @@ func TestCloseWithAChangeQueuedSettlesItFirst(t *testing.T) {
 func TestTheFirstChangeIsAnsweredWhileWritersKeepComing(t *testing.T) {
 	t.Parallel()
 	f := newRemoteSpace(t)
+	bound := answerBound(t, f.s)
 	var pages []*Page
 	for i := 0; i < 9; i++ {
 		pages = append(pages, mustCreate(t, f.s, "", meta("title", fmt.Sprintf("P%d", i)), "v0\n"))
@@ -336,14 +337,16 @@ func TestTheFirstChangeIsAnsweredWhileWritersKeepComing(t *testing.T) {
 	release()
 	start := time.Now()
 	var err error
+	answered := false
 	select {
 	case err = <-done:
-	case <-time.After(3 * time.Second):
+		answered = true
+	case <-time.After(bound):
 	}
 	took := time.Since(start)
 	stop.Store(true)
 	wg.Wait()
-	if took >= 3*time.Second {
+	if !answered {
 		<-done
 		var first error
 		if e := failed.Load(); e != nil {

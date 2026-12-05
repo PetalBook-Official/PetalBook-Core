@@ -46,6 +46,8 @@ func TestParseURL(t *testing.T) {
 		"https://[::1/a/b", "https://[zz::1]/a/b", "https://bad_host.com/a/b", "https://-x.com/a/b", "https://a..b/c/d",
 		"https://exämple.com/a/b", "ssh://git@github.com:kazuha/notes.git", "just-a-word",
 		"git@github.com:ext::sh", "git@github.com::x",
+		// A drive to git on Windows: a local path, not the host c.
+		"c:repo.git", "C:/srv/repo.git", "z:/a/b",
 	}
 	for _, in := range invalid {
 		_, err := ParseURL(in, Policy{Hosts: []string{"*"}})
