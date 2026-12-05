@@ -113,6 +113,9 @@ type Space struct {
 	// rem is set while the space follows a remote repository. It is switched
 	// under mu.
 	rem atomic.Pointer[remote]
+	// syn is set while the space syncs with a repository of its own (sync.go),
+	// the other mode: never together with rem. It is switched under mu.
+	syn atomic.Pointer[syncer]
 	// assets is the attachment repository (see attachments.go).
 	assets atomic.Pointer[AssetBackend]
 	// assetsOurs caches assetsDirIsOurs: a generation times 4, plus 0 not

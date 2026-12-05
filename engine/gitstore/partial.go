@@ -234,6 +234,9 @@ type RawChange struct {
 	Status       byte
 	Old, New     string // paths
 	OldID, NewID string // blob ids; all zeros for none
+	// OldMode and NewMode are the file modes as git prints them ("100644");
+	// all zeros for none.
+	OldMode, NewMode string
 }
 
 // DiffRaw lists what differs between two commits, with blob ids and without
@@ -264,7 +267,7 @@ func parseRaw(out string) []RawChange {
 		if len(f) != 5 || i+1 >= len(tok) {
 			return cs
 		}
-		c := RawChange{Status: f[4][0], OldID: f[2], NewID: f[3], Old: tok[i+1], New: tok[i+1]}
+		c := RawChange{Status: f[4][0], OldMode: f[0], NewMode: f[1], OldID: f[2], NewID: f[3], Old: tok[i+1], New: tok[i+1]}
 		i += 2
 		if c.Status == 'R' || c.Status == 'C' {
 			if i >= len(tok) {

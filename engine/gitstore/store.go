@@ -20,10 +20,13 @@ type Store interface {
 	CommitPaths(ctx context.Context, paths []string, message func([]Change) string, author, committer Identity) (bool, error)
 	CommitPathsAs(ctx context.Context, paths []string, known map[string]Blob, message func([]Change) string, author, committer Identity) (bool, error)
 	CommitSubject(ctx context.Context, commit string) string
+	CommitMerge(ctx context.Context, theirs string, put map[string]MergePut, remove []string, message string, author, committer Identity) (string, error)
 	CommitWithout(ctx context.Context, dir string, ignoreLine string, message string, author, committer Identity) (commit string, err error)
 	CountNotIn(ctx context.Context, other string) (int, error)
 	DiffNames(ctx context.Context, from, to string) ([]Change, error)
+	DiffRaw(ctx context.Context, from, to string) ([]RawChange, error)
 	Discard(ctx context.Context, parent string, paths []string) error
+	ExistingPaths(ctx context.Context, commit string, paths []string) (map[string]bool, error)
 	FastForward(ctx context.Context, branch string) error
 	Fetch(ctx context.Context, branch string, initial bool) error
 	FileHistory(ctx context.Context, q HistoryQuery) ([]Version, *Cursor, error)
@@ -37,10 +40,12 @@ type Store interface {
 	Layout(ctx context.Context) (Layout, error)
 	ListTreeUnder(ctx context.Context, commit, dir string) ([]TreeEntry, error)
 	Maintain(ctx context.Context) error
+	MergeBase(ctx context.Context, a, b string) (string, error)
 	ModifiedTracked(ctx context.Context) ([]string, error)
 	Predecessor(ctx context.Context, commit string, candidate func(path string) bool, accept func(path string, head []byte) bool) (parent, path string, err error)
 	Push(ctx context.Context, branch string) error
 	ReadBlob(ctx context.Context, commit, path string) ([]byte, string, error)
+	ReadBlobsByID(ctx context.Context, ids []string) (map[string][]byte, error)
 	ReadLastGood(ctx context.Context, branch string) string
 	RemoteTip(ctx context.Context, branch string) string
 	RemoteURL(ctx context.Context) string
