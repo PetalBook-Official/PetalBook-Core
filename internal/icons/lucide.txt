@@ -45,6 +45,9 @@ anvil
 aperture
 app-window
 app-window-mac
+app-window-mac-minus
+app-window-mac-plus
+app-window-minus
 app-window-plus
 apple
 archive
@@ -140,6 +143,7 @@ badge-swiss-franc
 badge-turkish-lira
 badge-x
 baggage-claim
+balcony
 ball-wave
 balloon
 ban
@@ -247,11 +251,14 @@ bot-plus
 bot-x
 bottle-wine
 bow-arrow
+bowl-chopsticks
 box
 box-dashed
 boxes
 boxes-linked
+boxing-glove
 braces
+braces-sigma
 brackets
 brain
 brain-circuit
@@ -397,6 +404,7 @@ chevron-right
 chevron-up
 chevrons-down
 chevrons-down-up
+chevrons-down-up-offset
 chevrons-from-axis-dashed-horizontal
 chevrons-from-axis-dashed-vertical
 chevrons-from-axis-horizontal
@@ -406,6 +414,7 @@ chevrons-left-right
 chevrons-left-right-ellipsis
 chevrons-right
 chevrons-right-left
+chevrons-right-left-offset
 chevrons-to-axis-dashed-horizontal
 chevrons-to-axis-dashed-vertical
 chevrons-to-axis-horizontal
@@ -568,6 +577,8 @@ coffee
 cog
 coins
 columns-2
+columns-2-plus-left
+columns-2-plus-right
 columns-3
 columns-3-cog
 columns-4
@@ -695,6 +706,7 @@ egg-off
 eighth-note
 eighth-notes
 eject
+elevator
 ellipse
 ellipsis
 ellipsis-vertical
@@ -777,6 +789,7 @@ file-stack
 file-symlink
 file-terminal
 file-text
+file-text-sparkles
 file-type
 file-type-corner
 file-up
@@ -895,6 +908,7 @@ glasses
 globe
 globe-ban
 globe-check
+globe-clock
 globe-code
 globe-lock
 globe-off
@@ -997,6 +1011,7 @@ image-minus
 image-off
 image-play
 image-plus
+image-sparkles
 image-up
 image-upscale
 images
@@ -1132,6 +1147,7 @@ list-todo
 list-tree
 list-video
 list-x
+list-xcorner
 loader
 loader-circle
 loader-pinwheel
@@ -1160,6 +1176,7 @@ mail-pen
 mail-plus
 mail-question-mark
 mail-search
+mail-send
 mail-x
 mailbox
 mails
@@ -1420,6 +1437,7 @@ pipette
 pizza
 plane
 plane-landing
+plane-off
 plane-takeoff
 plant-pot
 play
@@ -1478,7 +1496,8 @@ rectangle-circle
 rectangle-ellipsis
 rectangle-goggles
 rectangle-horizontal
-rectangle-landscape-play
+rectangle-horizontal-play
+rectangle-horizontal-plus
 rectangle-vertical
 recycle
 redo
@@ -1522,6 +1541,8 @@ route-arrow-right
 route-off
 router
 rows-2
+rows-2-plus-bottom
+rows-2-plus-top
 rows-3
 rows-4
 rss
@@ -1563,6 +1584,7 @@ scratch-blocks
 screen-share
 screen-share-off
 screw
+screwdriver
 scroll
 scroll-text
 search
@@ -1796,6 +1818,15 @@ square-star
 square-stop
 square-terminal
 square-text
+square-text-align-bottom-center
+square-text-align-bottom-left
+square-text-align-bottom-right
+square-text-align-middle-center
+square-text-align-middle-left
+square-text-align-middle-right
+square-text-align-top-center
+square-text-align-top-left
+square-text-align-top-right
 square-user
 square-user-round
 square-x
@@ -1806,6 +1837,8 @@ squares-unite
 squircle
 squircle-dashed
 squirrel
+stairs-arrow-down-left
+stairs-arrow-up-right
 stamp
 star
 star-check
@@ -1814,6 +1847,7 @@ star-minus
 star-off
 star-plus
 star-x
+steering-wheel
 step-back
 step-forward
 stethoscope
@@ -1936,10 +1970,12 @@ traffic-cone
 trailer
 train-front
 train-front-tunnel
+train-high-speed
 train-track
 tram-front
 transgender
 trash
+trash-leaf
 trash-off
 tree-deciduous
 tree-palm
