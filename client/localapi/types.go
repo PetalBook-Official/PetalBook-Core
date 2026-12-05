@@ -32,6 +32,16 @@ type PageResp struct {
 	// that was sent stands for, before the link rewrites the save made
 	// (docs/api.md, "Typing during a save"). Equal to Rev when there were none.
 	TextRev string `json:"textRev,omitempty"`
+	// LastEditor is who last changed the page in the history, and when; absent
+	// when no commit of it is known (docs/api.md, "Page").
+	LastEditor *EditorResp `json:"lastEditor,omitempty"`
+}
+
+// EditorResp is who last edited a page: the name the commit's author has, never
+// the address.
+type EditorResp struct {
+	Name string `json:"name"`
+	At   string `json:"at"`
 }
 
 // ToSaved is ToPage for the answer to a save or a commit, with textRev. A save
@@ -51,7 +61,11 @@ func ToPage(p *space.Page) PageResp {
 	if m == nil {
 		m = page.Meta{}
 	}
-	return PageResp{ID: p.ID, Path: p.Path, Folder: p.Folder, Rev: p.Rev, Updated: RFC3339(p.Updated), Meta: m, Header: p.Header, Body: p.Body, EffectiveType: p.EffectiveType, PartialProps: p.PartialProps}
+	r := PageResp{ID: p.ID, Path: p.Path, Folder: p.Folder, Rev: p.Rev, Updated: RFC3339(p.Updated), Meta: m, Header: p.Header, Body: p.Body, EffectiveType: p.EffectiveType, PartialProps: p.PartialProps}
+	if p.LastEditor != nil {
+		r.LastEditor = &EditorResp{Name: p.LastEditor.Name, At: RFC3339(p.LastEditor.At)}
+	}
+	return r
 }
 
 // SummaryResp is a page in a listing.

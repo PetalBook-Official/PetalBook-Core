@@ -25,15 +25,21 @@ export async function openEditorPage(
   body: string,
   role: 'editor' | 'viewer' = 'editor',
   meta: Record<string, unknown> = {},
+  // Who last committed the page and how long ago, as the server says; none: the page is not committed yet.
+  committed?: { name: string; agoMs: number },
 ) {
   mounted = await mount(null, {
     signIn: true,
     fixtures: { mode: 'accounts' },
     entries: (fx) => {
-      const space = sharedSpace(fx.data, role).info.id
+      const shared = sharedSpace(fx.data, role)
+      const space = shared.info.id
       const page = fx.on(space)('POST', '/pages', { folder: 'Notes', meta: { title: '当前页', ...meta }, body })
         .body as {
         id: string
+      }
+      if (committed) {
+        shared.pages.find((p) => p.id === page.id)!.editor = { name: committed.name, at: Date.now() - committed.agoMs }
       }
       return [`/s/${space}/p/${page.id}`]
     },

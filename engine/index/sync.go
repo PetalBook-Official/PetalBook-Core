@@ -544,6 +544,11 @@ type writer struct {
 	// fresh says the tables were emptied in this transaction (a full
 	// rebuild): there is nothing to replace.
 	fresh bool
+	// editors are the editors of the rows this transaction deleted, by page id:
+	// a page whose file changed is deleted and inserted again by a sync, and
+	// so is one that moved to another path, and what Git said of it stays
+	// (see Index.SetEditors).
+	editors map[string]Editor
 }
 
 func (x *Index) newWriter(ctx context.Context, tx *sql.Tx) *writer {
@@ -583,7 +588,7 @@ func (w *writer) queryRow(q string, args ...any) *sql.Row {
 }
 
 func (w *writer) clearAll() error {
-	for _, q := range []string{`DELETE FROM pages`, `DELETE FROM excerpts`, `DELETE FROM tags`, `DELETE FROM props`, `DELETE FROM links`, `DELETE FROM problems`, `DELETE FROM checks`, `INSERT INTO fts(fts) VALUES ('delete-all')`} {
+	for _, q := range []string{`DELETE FROM pages`, `DELETE FROM excerpts`, `DELETE FROM tags`, `DELETE FROM props`, `DELETE FROM links`, `DELETE FROM problems`, `DELETE FROM checks`, `DELETE FROM meta WHERE key IN ('editors_commit', 'editors_log')`, `INSERT INTO fts(fts) VALUES ('delete-all')`} {
 		if _, err := w.tx.ExecContext(w.ctx, q); err != nil {
 			return err
 		}
@@ -605,8 +610,15 @@ func (w *writer) removePath(rel string) error {
 }
 
 func (w *writer) deleteRow(rowid int64) error {
-	var id, p string
-	if err := w.queryRow(`SELECT id, path FROM pages WHERE rowid = ?`, rowid).Scan(&id, &p); err == nil {
+	var id, p, editor string
+	var editedAt int64
+	if err := w.queryRow(`SELECT id, path, editor, edited_at FROM pages WHERE rowid = ?`, rowid).Scan(&id, &p, &editor, &editedAt); err == nil {
+		if editedAt != 0 {
+			if w.editors == nil {
+				w.editors = map[string]Editor{}
+			}
+			w.editors[id] = Editor{Name: editor, At: time.Unix(editedAt, 0).UTC()}
+		}
 		if !w.allLinks {
 			// The links to the page are broken now.
 			w.markLinkTarget(id, p)
@@ -702,6 +714,9 @@ func (w *writer) upsert(e *Entry, onDisk func(string) bool) (conflict string, er
 			tags, created, created_key, mtime_ns, size, rev, props, partial, icon, color, cover) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`, args...)
 		if err == nil {
 			rowid, err = res.LastInsertId()
+		}
+		if ed, ok := w.editors[e.ID]; err == nil && ok {
+			_, err = w.exec(`UPDATE pages SET editor = ?, edited_at = ? WHERE rowid = ?`, ed.Name, ed.At.Unix(), rowid)
 		}
 	}
 	if err != nil {

@@ -187,6 +187,7 @@ export function pageView(s: SpaceData, p: StoredPage): Page {
       .join(''),
     body: p.body,
     effectiveType: typeOf(s, p),
+    ...(p.editor ? { lastEditor: { name: p.editor.name, at: rfc3339(p.editor.at) } } : {}),
     ...(partial.length ? { partialProps: partial } : {}),
   }
 }

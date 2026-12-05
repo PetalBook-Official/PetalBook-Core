@@ -469,15 +469,21 @@ func Open(opt Options) (*Space, error) {
 		}
 		s.cm = newCommitter(g, idle, max, log, jrn, nil, nil)
 		s.cm.setOnCommit(heal.committed)
+		s.cm.setOnEdited(s.noteEditor)
 		if err := s.initRemote(opt.Remote, recovered, rolledBack); err != nil {
 			s.cm.Close()
 			idx.Close()
 			return nil, err
 		}
+		s.fillEditors()
 		return s, nil
 	}
 	s.cm = newCommitter(g, idle, max, log, jrn, recovered, recoveredRevs)
 	s.cm.setOnCommit(heal.committed)
+	s.cm.setOnEdited(s.noteEditor)
+	// The last editors of the pages come from the history, for what was
+	// committed while this server was not running.
+	s.fillEditors()
 	// Pages renamed or moved outside PetalBook since it last ran: the links
 	// that carry their ids follow them.
 	if n, err := s.RepairLinks(); err != nil {

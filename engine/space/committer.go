@@ -81,6 +81,9 @@ type committer struct {
 
 	// onCommit is told the paths of each commit made (under mu).
 	onCommit func(paths []string)
+	// onEdited is told, for each commit made, who the author was and when it
+	// was made, with the paths (under mu).
+	onEdited func(by string, at time.Time, paths []string)
 
 	// Test hooks, nil otherwise: recorded runs after a Record has journaled
 	// its records, snapshotted after a commit has taken the pending paths.
@@ -201,6 +204,14 @@ func (c *committer) maintain(atClose bool) {
 func (c *committer) setOnCommit(f func(paths []string)) {
 	c.mu.Lock()
 	c.onCommit = f
+	c.mu.Unlock()
+}
+
+// setOnEdited sets what is told the author, the time and the paths of each
+// commit made, which is how the index learns the last editors with no git call.
+func (c *committer) setOnEdited(f func(by string, at time.Time, paths []string)) {
+	c.mu.Lock()
+	c.onEdited = f
 	c.mu.Unlock()
 }
 
@@ -724,10 +735,13 @@ func (c *committer) commit() error {
 			c.sinceMaintain.Add(1)
 		}
 		c.mu.Lock()
-		tell := c.onCommit
+		tell, edited := c.onCommit, c.onEdited
 		c.mu.Unlock()
 		if tell != nil {
 			tell(grp.paths)
+		}
+		if edited != nil && made {
+			edited(grp.id.Name, time.Now(), grp.paths)
 		}
 	}
 	if len(failed) > 0 {
