@@ -38,3 +38,20 @@ type Q interface {
 	Query(ctx context.Context, query string, args ...any) (*sql.Rows, error)
 	QueryRow(ctx context.Context, query string, args ...any) *sql.Row
 }
+
+// ForgetSpace deletes the rows a space has in a person's state: its drafts,
+// its favourites and the folder moves it still owes. Each statement is by a
+// key that leads its table's primary key or an index, so none scans the other
+// spaces' rows. Call it inside the transaction that removes the space.
+func ForgetSpace(ctx context.Context, q Q, spaceID string) error {
+	for _, stmt := range []string{
+		`DELETE FROM drafts WHERE space_id = ?`,
+		`DELETE FROM favorites WHERE space_id = ?`,
+		`DELETE FROM folder_moves WHERE space_id = ?`,
+	} {
+		if _, err := q.Exec(ctx, stmt, spaceID); err != nil {
+			return err
+		}
+	}
+	return nil
+}
