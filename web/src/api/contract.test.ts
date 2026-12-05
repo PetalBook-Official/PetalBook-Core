@@ -7219,7 +7219,7 @@ function suite(target: Target) {
     const store = (p: Page, over: Parameters<typeof draftOf>[1] = {}, prev = '') =>
       S.putDraft(p.id, { ...draftOf(p, over), prev })
 
-    it('a stored draft leaves the file, the lists and search alone; GET carries it, with its version', async () => {
+    it("a stored draft leaves the file and search alone, names the page in its author's lists; GET carries it, with its version", async () => {
       const p = await mk(`${root}/dr1`, { title: `草稿${run}`, tags: [`dt${run}`] }, '原文\n')
       const receipt = await store(p, { title: `草稿新题${run}`, body: `仅在草稿里的${run}\n` })
       expect(receipt.baseRev).toBe(p.rev)
@@ -7239,8 +7239,12 @@ function suite(target: Target) {
         updated: receipt.updated,
         stale: false,
       })
+      // The author's own listing names the page by the draft; the rest of the summary is the file's.
       const item = (await walk({ folder: `${root}/dr1` }))[0]
-      expect(item.title).toBe(`草稿${run}`)
+      expect(item.title).toBe(`草稿新题${run}`)
+      expect(item.label).toBe(`草稿新题${run}`)
+      expect(item.untitled).toBe(false)
+      expect(item.tags).toEqual([`dt${run}`])
       expect(item.updated).toBe(p.updated)
       expect(await walk({ q: `仅在草稿里的${run}`, folder: '', recursive: true })).toEqual([])
     })

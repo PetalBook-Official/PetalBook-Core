@@ -6,6 +6,7 @@ import (
 	"database/sql"
 	"encoding/base64"
 	"errors"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -70,6 +71,38 @@ func UserDrafts(ctx context.Context, q Q, spaceID, userID string, pageIDs []stri
 			return nil, err
 		}
 		out[d.PageID] = d
+	}
+	return out, rows.Err()
+}
+
+// DraftHead is what a listing needs of a draft: its page, its header, and the
+// start of its body.
+type DraftHead struct {
+	PageID string
+	Meta   string // JSON object, as Draft.Meta
+	// BodyStart is the body's first characters (see UserDraftHeads).
+	BodyStart string
+}
+
+// UserDraftHeads reads the heads of one user's drafts in a space, in one
+// query: the header of each and the first bodyRunes characters of its body,
+// never the rest. The query looks the user up by their own index (drafts_user)
+// and finds no row at all when they have no draft, which is the common case
+// and costs one index probe; a person's drafts are written to their files
+// within minutes, so there are few.
+func UserDraftHeads(ctx context.Context, q Q, spaceID, userID string, bodyRunes int) ([]DraftHead, error) {
+	rows, err := q.Query(ctx, `SELECT page_id, meta, substr(body, 1, `+strconv.Itoa(bodyRunes)+`) FROM drafts WHERE user_id = ? AND space_id = ?`, userID, spaceID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []DraftHead
+	for rows.Next() {
+		var h DraftHead
+		if err := rows.Scan(&h.PageID, &h.Meta, &h.BodyStart); err != nil {
+			return nil, err
+		}
+		out = append(out, h)
 	}
 	return out, rows.Err()
 }

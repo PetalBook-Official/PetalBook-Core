@@ -60,8 +60,15 @@ func (h *Handlers) favoritesOf(c *Call) (favoritesResp, error) {
 	if err != nil {
 		return out, err
 	}
+	mine, err := h.draftLabels(c, len(refs))
+	if err != nil {
+		return out, err
+	}
 	for i, f := range favs {
 		l := labels[i]
+		if d, ok := mine[f.Target]; ok && f.Kind == "page" && !l.Missing {
+			l.Name = d.Label
+		}
 		out.Items = append(out.Items, favoriteResp{Kind: f.Kind, Target: f.Target, Name: l.Name, Missing: l.Missing,
 			Path: l.Path, Of: l.Of, OfKind: l.OfKind, Created: RFC3339(f.Created)})
 	}

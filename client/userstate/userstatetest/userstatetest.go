@@ -54,6 +54,7 @@ func Run(t *testing.T, open func(t *testing.T) Backend) {
 		{"two writers of one draft cannot both win", draftsRace},
 		{"drafts fall due, are held and are delayed", draftsDue},
 		{"drafts are deleted", draftsDeleted},
+		{"the heads of a person's drafts", draftHeads},
 		{"favourites keep their order", favoritesOrder},
 		{"favourites are limited", favoritesLimit},
 		{"favourites follow a folder", favoritesFolder},
@@ -113,6 +114,34 @@ func draftsStored(t *testing.T, b Backend) {
 	}
 	if none, err := userstate.UserDrafts(ctx, b.Q, "S1", "A", nil); err != nil || len(none) != 0 {
 		t.Fatalf("no pages: %v %v", none, err)
+	}
+}
+
+func draftHeads(t *testing.T, b Backend) {
+	b.seed(t, []string{"A", "B"}, []string{"S1", "S2"})
+	none, err := userstate.UserDraftHeads(ctx, b.Q, "S1", "A", 5)
+	if err != nil || len(none) != 0 {
+		t.Fatalf("no drafts: %v %v", none, err)
+	}
+	// Characters, not bytes: the start of a body never ends inside one.
+	_, err = userstate.PutDraft(ctx, b.Q, newDraft("P1", "A", "r1", "暮雪落在玉兰上", at(0)), "", time.Minute, time.Hour)
+	must(t, err)
+	_, err = userstate.PutDraft(ctx, b.Q, newDraft("P2", "A", "r1", "ab", at(0)), "", time.Minute, time.Hour)
+	must(t, err)
+	_, err = userstate.PutDraft(ctx, b.Q, newDraft("P1", "B", "r1", "theirs", at(0)), "", time.Minute, time.Hour)
+	must(t, err)
+	other := newDraft("P3", "A", "r1", "elsewhere", at(0))
+	other.SpaceID = "S2"
+	_, err = userstate.PutDraft(ctx, b.Q, other, "", time.Minute, time.Hour)
+	must(t, err)
+	heads, err := userstate.UserDraftHeads(ctx, b.Q, "S1", "A", 5)
+	must(t, err)
+	got := map[string]userstate.DraftHead{}
+	for _, h := range heads {
+		got[h.PageID] = h
+	}
+	if len(heads) != 2 || got["P1"].BodyStart != "暮雪落在玉" || got["P1"].Meta != `{"title":"T"}` || got["P2"].BodyStart != "ab" {
+		t.Fatalf("heads: %+v", heads)
 	}
 }
 
