@@ -1141,7 +1141,20 @@ export function useDisconnectRemote(space: string) {
 }
 export function useSyncRemote(space: string) {
   const put = useRemoteCache(space)
-  return useMutation({ mutationFn: () => spaceApi(space).syncRemote(), onSuccess: put })
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: () => spaceApi(space).syncRemote(),
+    onSuccess: (remote) => {
+      put(remote)
+      // The engine's sync may have brought pages in (or conflict copies): the lists look again.
+      if (remote.result && remote.result.state !== 'equal') void invalidateListings(qc, space)
+    },
+    // A sync that failed has left the state it hit (offline, an error to fix) in the engine's list and its remote.
+    onError: () => {
+      void qc.invalidateQueries({ queryKey: keys.remote(space) })
+      void qc.invalidateQueries({ queryKey: keys.spaces })
+    },
+  })
 }
 export function useAcceptRemote(space: string) {
   const put = useRemoteCache(space)

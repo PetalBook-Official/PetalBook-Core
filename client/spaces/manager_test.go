@@ -525,3 +525,33 @@ func TestRetireGivesUpWithErrInUseAndTheSpaceIsServedAgain(t *testing.T) {
 	rel()
 	rel2()
 }
+
+func TestAcquireOpenOpensNothingAndDoesNotCountAsUse(t *testing.T) {
+	r := newRig(t, 2, spaces.Options{Idle: time.Minute})
+	if _, _, ok := r.m.AcquireOpen(id(0)); ok {
+		t.Fatal("a space that is not open was acquired")
+	}
+	if r.opened(id(0)) != 0 {
+		t.Fatal("AcquireOpen opened a space")
+	}
+	_, rel, err := r.m.Acquire(context.Background(), id(0))
+	if err != nil {
+		t.Fatal(err)
+	}
+	rel()
+	r.advance(50 * time.Second)
+	_, quiet, ok := r.m.AcquireOpen(id(0))
+	if !ok {
+		t.Fatal("an open space was not acquired")
+	}
+	// Held, it is not closed; released, it has not been used again.
+	r.advance(20 * time.Second)
+	r.m.Sweep()
+	if !r.isOpen(id(0)) {
+		t.Fatal("a space in use was closed")
+	}
+	quiet()
+	quiet() // once however often
+	r.m.Sweep()
+	settle(t, "a space only the engine held closes by its idle time", func() bool { return r.closed(id(0)) })
+}

@@ -42,7 +42,17 @@ type serveConfig struct {
 	spaceIdle time.Duration
 	spaceTick time.Duration
 	// openHook, a test's, is told the id of every space the manager opens.
-	openHook              func(id string)
+	openHook func(id string)
+	// syncEvery is how often open spaces that sync with a repository of their
+	// own do so (--sync-every; 0 turns the timer off); syncTick and syncFinal
+	// are tests' (how often the timer looks, and the deadline of the last sync
+	// before a space closes).
+	syncEvery, syncTick, syncFinal time.Duration
+	// closeHook, a test's, is told the id of every connected space that is closed.
+	closeHook func(id string)
+	// allowLocalRemote lets a repository be a path or a file:// address
+	// (hidden --allow-local-remote, for tests).
+	allowLocalRemote      bool
 	commitIdle, commitMax time.Duration
 	draftIdle, draftMax   time.Duration
 	// draftTick is how often due drafts are looked for (tests shorten it).
@@ -99,6 +109,9 @@ space and written to the page's file once it is left alone (--draft-idle,
 	f.StringVar(&c.data, "data", "", "data directory of an engine that serves several spaces (created if missing); exclusive with --space, --state-dir and --name")
 	f.IntVar(&c.maxOpen, "max-open", spaces.DefaultMaxOpen, "with --data: how many spaces stay open; opening another closes the one unused longest")
 	f.DurationVar(&c.spaceIdle, "space-idle", spaces.DefaultIdle, "with --data: close a space this long after it was last used")
+	f.DurationVar(&c.syncEvery, "sync-every", spaces.DefaultSyncEvery, "with --data: how often an open space that is connected to a repository of its own syncs with it; 0 syncs only at open, by hand and at close")
+	f.BoolVar(&c.allowLocalRemote, "allow-local-remote", false, "accept a path or file:// address as a repository (for tests)")
+	_ = f.MarkHidden("allow-local-remote")
 	f.StringVar(&c.listen, "listen", "127.0.0.1:8080", "loopback address to listen on")
 	f.StringVar(&c.name, "name", space.DefaultName, "display name; used when the space is created, otherwise space.yml decides unless this is given")
 	f.StringVar(&c.stateDir, "state-dir", "", "where the index and the engine's state are kept (default: <space>/.git/petalbook-state)")
@@ -154,6 +167,8 @@ func runServe(ctx context.Context, c serveConfig) error {
 		return errors.New("--max-open must be at least 1")
 	case c.data != "" && c.spaceIdle <= 0:
 		return errors.New("--space-idle must be longer than zero")
+	case c.syncEvery < 0:
+		return errors.New("--sync-every must not be negative")
 	}
 	var launchSecret string
 	if c.appLaunch {
@@ -362,8 +377,9 @@ func (c serveConfig) openData(ctx context.Context, log *slog.Logger) (*backend, 
 	// open makes the Space of an entry. A space that is already registered
 	// keeps the name its space.yml says (the registry only caches it); one
 	// being made is given its name.
+	var remote *spaces.RemoteService
 	open := func(named bool) spaces.Opener {
-		return func(_ context.Context, e spaces.Entry) (*space.Space, error) {
+		return func(ctx context.Context, e spaces.Entry) (*space.Space, error) {
 			if !named && c.openHook != nil {
 				c.openHook(e.ID)
 			}
@@ -375,11 +391,40 @@ func (c serveConfig) openData(ctx context.Context, log *slog.Logger) (*backend, 
 			if named {
 				o.Name = e.Name
 			}
-			return space.Open(o)
+			sp, err := space.Open(o)
+			if err != nil {
+				return nil, err
+			}
+			if !named && remote != nil {
+				// A space connected to a repository of its own syncs again; the
+				// first sync runs in the background and does not hold the open.
+				remote.Attach(ctx, e, sp)
+			}
+			return sp, nil
 		}
 	}
-	mgr = spaces.New(spaces.Options{Registry: reg, Open: open(false), MaxOpen: c.maxOpen, Idle: c.spaceIdle, Tick: c.spaceTick, Logger: log})
+	mgr = spaces.New(spaces.Options{Registry: reg, Open: open(false), MaxOpen: c.maxOpen, Idle: c.spaceIdle, Tick: c.spaceTick, Logger: log,
+		// A space is synced one last time, briefly, before it is closed.
+		Close: func(sp *space.Space) error { return remote.CloseSpace(sp) }})
 	svc := spaces.NewService(spaces.ServiceOptions{Layout: lay, Registry: reg, Manager: mgr, Make: open(true), Inbox: c.inbox, Logger: log})
+	syncEvery := c.syncEvery
+	if syncEvery == 0 {
+		syncEvery = -1 // the timer is off; the other syncs stay
+	}
+	remote = spaces.NewRemoteService(spaces.RemoteOptions{Registry: reg, Manager: mgr, Service: svc, Creds: spaces.NewFileCredentials(lay),
+		Interval: syncEvery, Tick: c.syncTick, FinalDeadline: c.syncFinal, AllowLocal: c.allowLocalRemote, Closed: c.closeHook, Logger: log})
+	timerCtx, stopTimer := context.WithCancel(context.Background())
+	timerDone := make(chan struct{})
+	go func() {
+		defer close(timerDone)
+		remote.Run(timerCtx)
+	}()
+	defer func() {
+		if !ok {
+			stopTimer()
+			<-timerDone
+		}
+	}()
 	if n, err := svc.CleanOrphans(); err != nil {
 		log.Warn("looking for the state of spaces that are gone", "error", err)
 	} else if n > 0 {
@@ -408,10 +453,12 @@ func (c serveConfig) openData(ctx context.Context, log *slog.Logger) (*backend, 
 	}
 	ok = true
 	return &backend{
-		opts:   localapi.LocalOptions{Spaces: mgr, Manage: svc, State: state, Inbox: c.inbox, Created: created},
+		opts:   localapi.LocalOptions{Spaces: mgr, Manage: svc, Remote: remote, State: state, Inbox: c.inbox, Created: created},
 		fields: []any{"data", dir, "spaces", reg.Len()},
 		shutdown: func(ctx context.Context) error {
 			var first error
+			stopTimer()
+			<-timerDone
 			if err := mgr.CloseAll(ctx); err != nil {
 				log.Error("closing the spaces", "error", err)
 				first = err

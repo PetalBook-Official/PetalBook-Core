@@ -91,6 +91,10 @@ type LocalOptions struct {
 	// so (local.multiSpace). Nil in an engine of one space, which answers
 	// exactly what the single-user server does.
 	Manage *spaces.Service
+	// Remote, with Manage, lets a space sync with the person's own repository:
+	// the remote routes are answered, and POST /api/spaces takes a `remote`.
+	// Nil in an engine of one space.
+	Remote *spaces.RemoteService
 	// State keeps the person's own state (client/localstate); required. The
 	// caller closes it after Close.
 	State State
@@ -267,6 +271,9 @@ func newLocal(ctx context.Context, opt LocalOptions, routes []localRoute) (*Loca
 	if opt.Manage != nil && opt.Spaces == nil {
 		panic("localapi: Manage needs Spaces")
 	}
+	if opt.Remote != nil && opt.Manage == nil {
+		panic("localapi: Remote needs Manage")
+	}
 	if opt.Space == nil && opt.Spaces == nil {
 		panic("localapi: the engine needs its space")
 	}
@@ -307,6 +314,12 @@ func newLocal(ctx context.Context, opt LocalOptions, routes []localRoute) (*Loca
 			uploads[rt.method+" "+rt.pattern] = true
 		}
 		endpoints[i] = Endpoint{Method: rt.method, Pattern: rt.pattern}
+	}
+	if opt.Manage != nil && opt.Remote != nil {
+		for _, rt := range l.remoteRoutes() {
+			mux.HandleFunc(rt.method+" "+rt.pattern, l.handle(rt))
+			endpoints = append(endpoints, Endpoint{Method: rt.method, Pattern: rt.pattern})
+		}
 	}
 	if opt.Manage != nil {
 		for _, rt := range l.manageRoutes() {

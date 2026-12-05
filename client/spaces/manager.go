@@ -246,6 +246,35 @@ func (m *Manager) take(id string) (*slot, <-chan struct{}, error) {
 	return sl, nil, nil
 }
 
+// AcquireOpen is Acquire for a space that is open now and no other: it opens
+// nothing and waits for nothing, and says false for a space that is closed,
+// opening, closing or being removed. It is for work the engine does by itself
+// (a timer's sync): holding the space does not count as the person using it,
+// so a space nobody uses still closes after the idle time.
+func (m *Manager) AcquireOpen(id string) (*space.Space, func(), bool) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	sl := m.slots[id]
+	if m.shut || m.gone[id] || sl == nil || sl.state != open {
+		return nil, nil, false
+	}
+	sl.refs++
+	return sl.sp, m.quietReleaser(sl), true
+}
+
+// quietReleaser is releaser without the mark that the space was used.
+func (m *Manager) quietReleaser(sl *slot) func() {
+	var once sync.Once
+	return func() {
+		once.Do(func() {
+			m.mu.Lock()
+			sl.refs--
+			m.wake()
+			m.mu.Unlock()
+		})
+	}
+}
+
 // releaser gives back one ref of a slot, once however often it is called.
 func (m *Manager) releaser(sl *slot) func() {
 	var once sync.Once

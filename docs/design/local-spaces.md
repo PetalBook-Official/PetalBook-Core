@@ -76,11 +76,63 @@ registry caches it.
    does not exist, a file system root, the person's home folder (and a folder
    holding it), anything inside or holding another registered space or the data
    directory, and a folder already registered (compared with `os.SameFile`).
-3. **Remote credentials are not part of this change.** Connecting a space to the
-   person's own repository comes later; its credentials will be files under
-   `state/<id>/`.
+3. **Credentials for the person's own repository are the engine's own files**
+   (default, owner may change): per space an ed25519 key the engine made and/or an
+   https access token, under `state/<id>/remote/`. The person's `ssh-agent` and
+   Git credential helpers are not used (see "Your own repository").
 
 ## Not in `--space` mode
 
 `--space` mode is unchanged: one fixed space with id `default`, no registry
 table, no space-management routes, the same route list and the same session.
+
+## Your own repository
+
+A space of a data directory can sync with a Git repository the person owns
+(`engine/space/sync.go` does the syncing; `client/spaces/remote.go` keeps it
+connected and decides when). The routes and errors are in `docs/api.md`, "Your
+own repository (`--data`)".
+
+- **The connection** is a small JSON document in the registry's `remote` column
+  (`{url, branch, credential: ssh|token}`), and the registry's `sync` column is
+  the last known state (`local`, `ok`, `offline`, `error`), so listing the spaces
+  still opens none. Opening a
+  connected space enables syncing again (no network) and starts one sync in the
+  background; the open does not wait.
+- **When it syncs**: on connect, on open, by hand, by a timer for open spaces, and
+  once more when a space closes. The timer (`--sync-every`, default 5 minutes,
+  each space a fifth earlier or later than the last so that they do not go
+  together) looks only at spaces that are open and does not count as using them,
+  so a space nobody uses still closes by `--space-idle`; a closed space is never
+  woken. The last sync has a 5 s deadline and is skipped when the repository could
+  not be reached a minute ago, so closing a laptop never waits on a dead network.
+  What a closed space still has stays committed in Git and goes at its next open.
+  Errors the person alone can fix (credential refused, changed host key,
+  unrelated histories, case clash, no such branch) pause the timer for that
+  space until a sync by hand works.
+- **Connecting** syncs once before it answers; if that fails the space is exactly
+  as it was (connected as before, or not connected), so a typing mistake in the
+  address does not leave a half-made connection. What a sync did to pages before
+  it failed is never undone, since nothing is lost by it.
+- **Joining** a repository (`POST /api/spaces` with `remote`) clones it with a
+  token into a folder of the data directory, which then opens as a space (the
+  engine writes `.petalbook/space.yml` only when the repository has none) and is
+  connected. A key cannot join: it has to be added to the repository first, which
+  needs a space to hold it.
+- **Credentials** (decision 3 above) are files made by `internal/secretfile`:
+  mode `0600` in a `0700` folder; on Windows, where mode bits mean nothing, the
+  folder and each file get an access list (DACL) that grants full control to the
+  account running the engine only and does not inherit from the parent folder.
+  A file is written to a temporary name that is protected before it holds the
+  secret, then renamed over the old one. They sit behind the
+  `spaces.CredentialStore` interface, so a keychain of the operating system can
+  replace the files without any other code changing. Git is not loosened: it
+  still runs with the sanitised environment of `engine/gitstore`, ignoring the
+  person's own Git and ssh configuration; the token goes in through the
+  environment, the key through a temporary file that lives for one command.
+  Error messages and logs are scrubbed of the token and the key.
+- **Not stored**: the result of the last sync (conflicts and their copies) is kept
+  in memory while the space is open, for the web app's notice; the copies
+  themselves are pages in the space.
+- **Not in this change**: a web form to join a repository (only the API), the
+  person's `ssh-agent` or credential helpers, a keychain.

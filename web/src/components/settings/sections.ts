@@ -46,6 +46,8 @@ export interface Visibility {
   // `undefined` until the session has been read.
   mode: 'single' | 'accounts' | undefined
   signedIn: boolean
+  // The engine of several local spaces (`serve --data`): its spaces sync with a repository of the person's own.
+  localMulti?: boolean
   // Whether there is a space to show settings of.
   hasSpace: boolean
   // Whether the person may read that space (the people of a space are for its
@@ -93,7 +95,7 @@ export function visibleSections(v: Visibility): SectionDef[] {
       case 'members':
         return v.mode === 'accounts' && v.hasSpace && (v.canRead || v.canMembers === true || v.disabled === true)
       case 'sync':
-        return v.mode === 'accounts' && v.hasSpace
+        return (v.mode === 'accounts' || v.localMulti === true) && v.hasSpace
     }
   })
 }

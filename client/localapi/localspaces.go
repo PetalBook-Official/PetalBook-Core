@@ -40,15 +40,30 @@ func (l *Local) createSpace(c *Call) {
 		Name  string `json:"name"`
 		Inbox string `json:"inbox"`
 		Path  string `json:"path"`
+		// Remote joins an existing repository: it is cloned into the new space.
+		Remote *RemoteRequest `json:"remote"`
 	}
 	if !l.h.readJSON(c.W, c.R, &req, false) {
 		return
 	}
 	var e spaces.Entry
 	var err error
-	if req.Path != "" {
+	switch {
+	case req.Remote != nil && req.Path != "":
+		WriteError(c.W, http.StatusBadRequest, "invalid", "A space is made of a folder or of a repository, not both.")
+		return
+	case req.Remote != nil && l.opt.Remote == nil:
+		WriteError(c.W, http.StatusBadRequest, "invalid", "This engine does not sync spaces with a repository.")
+		return
+	case req.Remote != nil:
+		e, err = l.opt.Remote.Join(c.R.Context(), req.Name, req.Inbox, req.Remote.connect())
+		if err != nil {
+			l.remoteFailed(c.W, err)
+			return
+		}
+	case req.Path != "":
 		e, err = l.opt.Manage.Adopt(c.R.Context(), req.Path, req.Name, req.Inbox)
-	} else {
+	default:
 		e, err = l.opt.Manage.Create(c.R.Context(), req.Name, req.Inbox)
 	}
 	if err != nil {

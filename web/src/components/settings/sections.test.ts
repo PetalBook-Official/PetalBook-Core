@@ -19,6 +19,19 @@ describe('which sections are shown', () => {
   it("single-user mode has only what applies: preferences, and the space's general, types, templates and import", () => {
     expect(ids(single)).toEqual(['preferences', 'general', 'types', 'templates', 'import'])
   })
+  it('the engine of several local spaces adds sync, which the engine of one space does not have', () => {
+    expect(ids({ ...single, localMulti: true })).toEqual([
+      'preferences',
+      'general',
+      'types',
+      'templates',
+      'sync',
+      'import',
+    ])
+    expect(ids(single)).not.toContain('sync')
+    // No space, nothing to sync.
+    expect(ids({ ...single, localMulti: true, hasSpace: false })).toEqual(['preferences'])
+  })
   it('a member has the account and the space, with its members and sync', () => {
     expect(ids(member)).toEqual([
       'profile',

@@ -22,6 +22,8 @@ import { SectionIcon } from './SettingsParts'
 import { groupsOf, resolveSection, settingsPath, visibleSections, type Visibility } from './sections'
 import type { SettingsState } from './useSettings'
 import { SyncPanel } from './SyncPanel'
+import { LocalSyncPanel } from './LocalRemote'
+import { isLocalMulti } from '@/lib/localSpaces'
 import { MembersPanel } from './MembersPanel'
 
 // The page types' editor is a chunk of its own, loaded when its section is opened.
@@ -52,6 +54,7 @@ export default function SettingsRoute() {
   const current = spaces.find((s) => s.id === space)
   const visibility: Visibility = {
     mode: session?.mode,
+    localMulti: isLocalMulti(session),
     signedIn: !!session?.user,
     hasSpace: !!space,
     canRead: can(current, 'read'),
@@ -150,7 +153,7 @@ export default function SettingsRoute() {
         body = <MembersPanel space={sp} />
         break
       case 'sync':
-        body = <SyncPanel space={sp} />
+        body = isLocalMulti(session) ? <LocalSyncPanel space={sp} /> : <SyncPanel space={sp} />
         break
       case 'import':
         body = <ImportPanel space={sp} />
