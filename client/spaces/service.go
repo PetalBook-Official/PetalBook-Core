@@ -442,7 +442,12 @@ func removeAll(path string) error {
 		return nil
 	}
 	filepath.WalkDir(path, func(p string, d fs.DirEntry, err error) error {
-		if d != nil && d.IsDir() {
+		// A link is never changed: Chmod would change what it points to,
+		// which may be outside the space. Deleting the link needs no bits.
+		if d == nil || d.Type()&fs.ModeSymlink != 0 {
+			return nil
+		}
+		if d.IsDir() {
 			os.Chmod(p, 0o700)
 		} else if err == nil {
 			os.Chmod(p, 0o600)
