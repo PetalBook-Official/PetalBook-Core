@@ -55,6 +55,7 @@ function add(c: Ctx, id: string, name: string, path: string, inbox: unknown): Sp
     id,
     name,
     path,
+    ...(managedPath(path) ? { managed: true } : {}),
     personal: c.data.spaces.length === 0,
     ...(typeof inbox === 'string' && inbox.trim() ? { inbox: inbox.trim() } : {}),
   })

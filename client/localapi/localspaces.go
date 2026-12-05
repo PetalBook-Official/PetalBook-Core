@@ -28,6 +28,7 @@ func (l *Local) spaceOf(e spaces.Entry) Space {
 		Sync: e.Sync, Inbox: e.Inbox, DirectRole: "owner"}
 	if l.opt.Manage != nil {
 		s.Path = l.opt.Manage.Root(e)
+		s.Managed = l.opt.Manage.Layout().Managed(e)
 	}
 	return s
 }

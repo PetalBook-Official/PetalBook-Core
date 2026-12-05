@@ -6,11 +6,6 @@ import type { SessionInfo, SpaceInfo } from '@/api/types'
 export const isLocalMulti = (session: SessionInfo | null | undefined): boolean =>
   session?.mode === 'single' && session.local?.multiSpace === true
 
-// Whether the engine made the space's folder, in its own data folder (`<data>/spaces/<id>`), as against a folder the
-// person chose. Only the first may be deleted with the space: the engine refuses the other (`external_path`). The
-// API gives no flag, only `path`, so this reads the folder's last two names; the engine's refusal is the guard.
-export function isEngineManaged(space: Pick<SpaceInfo, 'id' | 'path'>): boolean {
-  if (!space.path) return false
-  const parts = space.path.split(/[\\/]+/).filter(Boolean)
-  return parts.length >= 2 && parts[parts.length - 1] === space.id && parts[parts.length - 2] === 'spaces'
-}
+// Whether the engine made the space's folder, in its own data folder, as against a folder the person chose. Only the
+// first may be deleted with the space: the engine says so (`managed`) and refuses the other (`external_path`).
+export const isEngineManaged = (space: Pick<SpaceInfo, 'managed'>): boolean => space.managed === true

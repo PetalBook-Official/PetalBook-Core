@@ -279,7 +279,7 @@ export function createData(options: FixtureOptions = {}): FixtureData {
     name: DEMO_NAME,
     personal: accounts || options.local === true,
     inbox: options.inbox ?? 'Inbox',
-    ...(options.local ? { path: `${LOCAL_DATA_DIR}/spaces/default` } : {}),
+    ...(options.local ? { path: `${LOCAL_DATA_DIR}/spaces/default`, managed: true } : {}),
   })
   if (!options.empty) {
     space.tagColors = { ...DEMO_TAG_COLORS }

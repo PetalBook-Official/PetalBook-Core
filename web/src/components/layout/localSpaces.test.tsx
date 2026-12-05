@@ -123,11 +123,9 @@ describe('the gate', () => {
   })
 
   it('takes a space for engine-made by its folder in the data folder, never by the name', () => {
-    expect(isEngineManaged({ id: 'A1', path: '/data/spaces/A1' })).toBe(true)
-    expect(isEngineManaged({ id: 'A1', path: 'C:\\data\\spaces\\A1\\' })).toBe(true)
-    expect(isEngineManaged({ id: 'A1', path: '/home/me/notes' })).toBe(false)
-    expect(isEngineManaged({ id: 'A1', path: '/data/spaces/other' })).toBe(false)
-    expect(isEngineManaged({ id: 'A1' })).toBe(false)
+    expect(isEngineManaged({ managed: true })).toBe(true)
+    expect(isEngineManaged({ managed: false })).toBe(false)
+    expect(isEngineManaged({})).toBe(false)
   })
 })
 
@@ -260,7 +258,14 @@ describe('removing', () => {
   it('deletes the files of a space the engine made only when asked, and the name is typed', async () => {
     const fx = await boot({
       scene: (d) => {
-        d.spaces.push(emptySpace({ id: '01FSMADE001', name: 'Scratch', path: `${LOCAL_DATA_DIR}/spaces/01FSMADE001` }))
+        d.spaces.push(
+          emptySpace({
+            id: '01FSMADE001',
+            name: 'Scratch',
+            path: `${LOCAL_DATA_DIR}/spaces/01FSMADE001`,
+            managed: true,
+          }),
+        )
       },
       path: '/s/01FSMADE001',
     })
@@ -285,7 +290,14 @@ describe('removing', () => {
   it('removes a space of the engine without deleting when the box stays empty', async () => {
     const fx = await boot({
       scene: (d) => {
-        d.spaces.push(emptySpace({ id: '01FSMADE001', name: 'Scratch', path: `${LOCAL_DATA_DIR}/spaces/01FSMADE001` }))
+        d.spaces.push(
+          emptySpace({
+            id: '01FSMADE001',
+            name: 'Scratch',
+            path: `${LOCAL_DATA_DIR}/spaces/01FSMADE001`,
+            managed: true,
+          }),
+        )
       },
       path: '/s/01FSMADE001',
     })

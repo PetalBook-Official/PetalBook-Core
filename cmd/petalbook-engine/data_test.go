@@ -144,6 +144,9 @@ func (e *dataEngine) find(name string) spaceInfo {
 func (e *dataEngine) newSpace(name string) spaceInfo {
 	e.t.Helper()
 	m := e.call("POST", "/api/spaces", `{"name":`+quote(name)+`}`, 201)
+	if m["managed"] != true {
+		e.t.Fatalf("a space the engine made is not managed: %v", m)
+	}
 	return spaceInfo{ID: m["id"].(string), Name: m["name"].(string), Path: m["path"].(string)}
 }
 
@@ -403,6 +406,9 @@ func TestDataFilesDeleteIsRefusedForAnAdoptedFolder(t *testing.T) {
 	m := e.call("POST", "/api/spaces", `{"path":`+quote(folder)+`,"name":"Mine"}`, 201)
 	id := m["id"].(string)
 	real, _ := filepath.EvalSymlinks(folder)
+	if _, ok := m["managed"]; ok {
+		t.Fatalf("an adopted folder is managed: %v", m)
+	}
 	if m["path"] != real || m["name"] != "Mine" {
 		t.Fatalf("%v", m)
 	}

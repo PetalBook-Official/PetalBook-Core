@@ -33,6 +33,9 @@ export interface SpaceInfo {
   inbox: string
   // The folder the space is kept in on this computer. Only an engine that serves several spaces says it.
   path?: string
+  // The engine made the folder, in its own data folder, so removing the space may also delete its files. Only an
+  // engine that serves several spaces says it, and only when true.
+  managed?: boolean
   // On a space an administrator is not a member of: the audited view this session has open, null when there is none.
   view?: AdminViewState | null
   // From 3.2 `role` and `permissions` are the effective ones (the person's own
