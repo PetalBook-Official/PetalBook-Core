@@ -1,0 +1,453 @@
+package spaces
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"io/fs"
+	"log/slog"
+	"os"
+	"path/filepath"
+	"strings"
+	"sync"
+	"time"
+	"unicode/utf8"
+
+	"petalbook.app/core/engine/page"
+	"petalbook.app/core/engine/space"
+)
+
+// Errors of the service besides the registry's. Callers compare with
+// errors.Is or errors.As.
+var (
+	// ErrExternalPath: the files of a space kept in a folder the person owns
+	// are not the engine's to delete.
+	ErrExternalPath = errors.New("the space's folder is the person's own, not the engine's to delete")
+)
+
+// InvalidError is a request the engine refuses for what it asks, with the
+// reason in words for the person.
+type InvalidError struct{ Msg string }
+
+func (e *InvalidError) Error() string { return e.Msg }
+
+func invalid(format string, a ...any) error { return &InvalidError{Msg: fmt.Sprintf(format, a...)} }
+
+// Layout is where a data directory keeps things:
+//
+//	<dir>/engine.lock       held while an engine runs
+//	<dir>/local.db          the registry and the person's state
+//	<dir>/spaces/<id>/      spaces the engine made
+//	<dir>/state/<id>/       index and journal of a space, never inside its folder
+type Layout struct{ Dir string }
+
+// SpacesDir is the folder of the spaces the engine made.
+func (l Layout) SpacesDir() string { return filepath.Join(l.Dir, "spaces") }
+
+// StateRoot is the folder that holds the state folders.
+func (l Layout) StateRoot() string { return filepath.Join(l.Dir, "state") }
+
+// StateDir is where a space's index and journal are kept.
+func (l Layout) StateDir(id string) string { return filepath.Join(l.StateRoot(), id) }
+
+// Root is the folder of a space: its own place under the data directory, or
+// the folder that was adopted.
+func (l Layout) Root(e Entry) string {
+	if e.Path != "" {
+		return e.Path
+	}
+	return filepath.Join(l.SpacesDir(), e.ID)
+}
+
+// Managed says whether the engine made the folder of a space, and so may
+// delete it when asked to.
+func (l Layout) Managed(e Entry) bool { return e.Path == "" }
+
+// ServiceOptions configures a Service.
+type ServiceOptions struct {
+	Layout   Layout
+	Registry *Registry
+	Manager  *Manager
+	// Make opens a space for the first time: it makes the folder a space (the
+	// repository, space.yml) with the name of the entry when that is not "".
+	// The service closes it again at once.
+	Make Opener
+	// Inbox is the inbox of a space made without one (userstate's default when "").
+	Inbox string
+	// RemoveWait is how long removing a space waits for its users (30 s when 0).
+	RemoveWait time.Duration
+	// Now is the clock (time.Now when nil).
+	Now    func() time.Time
+	Logger *slog.Logger
+}
+
+// Service makes, renames and removes the spaces of a data directory. The
+// manager opens them; the registry says which there are. Changes are one at a
+// time. It is safe for concurrent use.
+type Service struct {
+	opt ServiceOptions
+	reg *Registry
+	mgr *Manager
+	now func() time.Time
+	log *slog.Logger
+	mu  sync.Mutex
+}
+
+// NewService returns the service of a data directory.
+func NewService(opt ServiceOptions) *Service {
+	if opt.Registry == nil || opt.Manager == nil || opt.Make == nil {
+		panic("spaces: a service needs a registry, a manager and an opener")
+	}
+	if opt.RemoveWait <= 0 {
+		opt.RemoveWait = 30 * time.Second
+	}
+	if opt.Inbox == "" {
+		opt.Inbox = "Inbox"
+	}
+	s := &Service{opt: opt, reg: opt.Registry, mgr: opt.Manager, now: opt.Now, log: opt.Logger}
+	if s.now == nil {
+		s.now = time.Now
+	}
+	if s.log == nil {
+		s.log = slog.Default()
+	}
+	return s
+}
+
+// Layout is where the data directory keeps things.
+func (s *Service) Layout() Layout { return s.opt.Layout }
+
+// Root is the folder of an entry.
+func (s *Service) Root(e Entry) string { return s.opt.Layout.Root(e) }
+
+// cleanName checks and trims a display name.
+func cleanName(name string) (string, error) {
+	name = strings.TrimSpace(name)
+	if name == "" {
+		return "", invalid("The name must not be empty.")
+	}
+	if utf8.RuneCountInString(name) > space.MaxNameRunes || strings.ContainsAny(name, "\r\n") {
+		return "", invalid("The name must be one line of at most %d characters.", space.MaxNameRunes)
+	}
+	return name, nil
+}
+
+func cleanInbox(inbox string) (string, error) {
+	if err := space.ValidInbox(inbox); err != nil {
+		return "", invalid("%s", strings.TrimSuffix(err.Error(), "."))
+	}
+	return inbox, nil
+}
+
+// newID makes an id no registered space and no folder of the engine has.
+// Called with mu held.
+func (s *Service) newID() string {
+	for {
+		id := page.NewID(s.now())
+		if _, taken := s.reg.Get(id); taken {
+			continue
+		}
+		if _, err := os.Lstat(s.opt.Layout.Root(Entry{ID: id})); err == nil {
+			continue // an orphan folder of an earlier run: never touched
+		}
+		return id
+	}
+}
+
+// Create makes a space in its own place under the data directory.
+func (s *Service) Create(ctx context.Context, name, inbox string) (Entry, error) {
+	name, err := cleanName(name)
+	if err != nil {
+		return Entry{}, err
+	}
+	if inbox == "" {
+		inbox = s.opt.Inbox
+	}
+	if inbox, err = cleanInbox(inbox); err != nil {
+		return Entry{}, err
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	e := Entry{ID: s.newID(), Name: name, Inbox: inbox, Created: s.now()}
+	id, root := e.ID, s.opt.Layout.Root(e)
+	undo := func() {
+		os.RemoveAll(s.opt.Layout.StateDir(id))
+		removeAll(root)
+	}
+	if err := os.MkdirAll(root, 0o755); err != nil {
+		undo()
+		return Entry{}, err
+	}
+	e, err = s.makeAndRegister(ctx, e)
+	if err != nil {
+		undo()
+		return Entry{}, err
+	}
+	return e, nil
+}
+
+// makeAndRegister opens the folder of e once, so that it is a space, closes it,
+// and enters it in the registry with the name the space has.
+func (s *Service) makeAndRegister(ctx context.Context, e Entry) (Entry, error) {
+	sp, err := s.opt.Make(ctx, e)
+	if err != nil {
+		return Entry{}, err
+	}
+	e.Name = sp.Name()
+	if err := sp.Close(); err != nil {
+		return Entry{}, err
+	}
+	return s.reg.Insert(ctx, e)
+}
+
+// Adopt makes the folder at path a space, as it is: the engine makes it a Git
+// repository and writes .petalbook/ in it if it has neither. name and inbox
+// are optional (the space's own name, else the default).
+func (s *Service) Adopt(ctx context.Context, path, name, inbox string) (Entry, error) {
+	if strings.TrimSpace(name) != "" {
+		var err error
+		if name, err = cleanName(name); err != nil {
+			return Entry{}, err
+		}
+	}
+	if inbox == "" {
+		inbox = s.opt.Inbox
+	}
+	inbox, err := cleanInbox(inbox)
+	if err != nil {
+		return Entry{}, err
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	resolved, err := s.checkAdoptPath(path)
+	if err != nil {
+		return Entry{}, err
+	}
+	e := Entry{ID: s.newID(), Path: resolved, Name: name, Inbox: inbox, Created: s.now()}
+	id := e.ID
+	e, err = s.makeAndRegister(ctx, e)
+	if err != nil {
+		os.RemoveAll(s.opt.Layout.StateDir(id))
+		return Entry{}, err
+	}
+	return e, nil
+}
+
+// checkAdoptPath says whether the folder at path may become a space and
+// returns its absolute path with links resolved.
+func (s *Service) checkAdoptPath(path string) (string, error) {
+	if strings.TrimSpace(path) == "" {
+		return "", invalid("Say which folder to use.")
+	}
+	if !filepath.IsAbs(path) {
+		return "", invalid("The folder must be given by its full path.")
+	}
+	resolved, err := filepath.EvalSymlinks(filepath.Clean(path))
+	if err != nil {
+		if errors.Is(err, fs.ErrNotExist) {
+			return "", invalid("There is no such folder.")
+		}
+		return "", invalid("The folder cannot be used: %s", errMessage(err))
+	}
+	fi, err := os.Stat(resolved)
+	if err != nil {
+		return "", invalid("The folder cannot be used: %s", errMessage(err))
+	}
+	if !fi.IsDir() {
+		return "", invalid("That is a file, not a folder.")
+	}
+	if filepath.Dir(resolved) == resolved {
+		return "", invalid("A whole drive or the root of the file system cannot be a space; choose a folder in it.")
+	}
+	if home, err := os.UserHomeDir(); err == nil && home != "" {
+		if sameFile(resolved, home) || within(home, resolved) {
+			return "", invalid("Your home folder cannot be a space; choose a folder in it.")
+		}
+	}
+	for _, e := range s.reg.List() {
+		if root := s.opt.Layout.Root(e); sameFile(resolved, root) {
+			return "", ErrPathTaken
+		}
+	}
+	for _, e := range s.reg.List() {
+		root := s.opt.Layout.Root(e)
+		if within(resolved, root) {
+			return "", invalid("That folder is inside the space %q.", e.Name)
+		}
+		if within(root, resolved) {
+			return "", invalid("That folder holds the space %q.", e.Name)
+		}
+	}
+	if dir := s.opt.Layout.Dir; sameFile(resolved, dir) || within(resolved, dir) || within(dir, resolved) {
+		return "", invalid("That folder is where the engine keeps its own data, or holds it.")
+	}
+	return resolved, nil
+}
+
+func errMessage(err error) string {
+	var pe *fs.PathError
+	if errors.As(err, &pe) {
+		return pe.Err.Error()
+	}
+	return err.Error()
+}
+
+func sameFile(a, b string) bool {
+	fa, err := os.Stat(a)
+	if err != nil {
+		return false
+	}
+	fb, err := os.Stat(b)
+	if err != nil {
+		return false
+	}
+	return os.SameFile(fa, fb)
+}
+
+// within says whether child is parent or below it, by what the two are in the
+// file system and not by how they are spelled: a file system that ignores case
+// and a path through a link are the same place.
+func within(child, parent string) bool {
+	pi, err := os.Stat(parent)
+	if err != nil {
+		return false
+	}
+	for cur := child; ; {
+		if ci, err := os.Stat(cur); err == nil && os.SameFile(ci, pi) {
+			return true
+		}
+		up := filepath.Dir(cur)
+		if up == cur {
+			return false
+		}
+		cur = up
+	}
+}
+
+// Update changes the name and the inbox of a space, each when not nil. The
+// name is written to the space's space.yml, which stays the truth; the
+// registry caches it. It returns the entry as it is after.
+func (s *Service) Update(ctx context.Context, id string, name, inbox *string) (Entry, error) {
+	var newName, newInbox string
+	var err error
+	if name != nil {
+		if newName, err = cleanName(*name); err != nil {
+			return Entry{}, err
+		}
+	}
+	if inbox != nil {
+		if newInbox, err = cleanInbox(*inbox); err != nil {
+			return Entry{}, err
+		}
+	}
+	e, ok := s.reg.Get(id)
+	if !ok {
+		return Entry{}, ErrNotFound
+	}
+	if name != nil && newName != e.Name {
+		sp, release, err := s.mgr.Acquire(ctx, id)
+		if err != nil {
+			return Entry{}, err
+		}
+		err = sp.SetName(space.Author{}, newName)
+		newName = sp.Name()
+		release()
+		if err != nil {
+			return Entry{}, err
+		}
+	} else {
+		newName = e.Name
+	}
+	if inbox == nil {
+		newInbox = e.Inbox
+	}
+	if newName != e.Name || newInbox != e.Inbox {
+		if err := s.reg.UpdateNameInbox(ctx, id, newName, newInbox); err != nil {
+			return Entry{}, err
+		}
+	}
+	e, _ = s.reg.Get(id)
+	return e, nil
+}
+
+// Remove takes a space out of the registry: the space is closed (what is
+// pending is committed), its rows in the person's state are deleted, and its
+// state folder goes. The folder of its pages stays, unless deleteFiles is
+// set, which only a folder the engine made allows (ErrExternalPath). It waits
+// for the space's users, and gives ErrInUse when they do not leave in time.
+// The returned id is the space that became the personal one when this was it
+// ("" when none did).
+func (s *Service) Remove(ctx context.Context, id string, deleteFiles bool) (promoted string, err error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	e, ok := s.reg.Get(id)
+	if !ok {
+		return "", ErrNotFound
+	}
+	if deleteFiles && !s.opt.Layout.Managed(e) {
+		return "", ErrExternalPath
+	}
+	wait, cancel := context.WithTimeout(ctx, s.opt.RemoveWait)
+	defer cancel()
+	if err := s.mgr.Retire(wait, id); err != nil {
+		return "", err
+	}
+	defer s.mgr.Restore(id)
+	if promoted, err = s.reg.Delete(ctx, id); err != nil {
+		return "", err
+	}
+	if err := os.RemoveAll(s.opt.Layout.StateDir(id)); err != nil {
+		// Derived data of a space that is gone: the next start removes it.
+		s.log.Warn("removing the state of a removed space", "space", id, "error", err)
+	}
+	if deleteFiles {
+		if err := removeAll(s.opt.Layout.Root(e)); err != nil {
+			return promoted, fmt.Errorf("the space is removed, but its files could not be deleted: %w", err)
+		}
+	}
+	return promoted, nil
+}
+
+// CleanOrphans deletes the state folders that belong to no registered space
+// (a crash between the registry change and the folder's removal leaves one).
+// Folders of pages are never touched. It returns how many it removed.
+func (s *Service) CleanOrphans() (int, error) {
+	list, err := os.ReadDir(s.opt.Layout.StateRoot())
+	if errors.Is(err, fs.ErrNotExist) {
+		return 0, nil
+	}
+	if err != nil {
+		return 0, err
+	}
+	n := 0
+	for _, d := range list {
+		if _, ok := s.reg.Get(d.Name()); ok {
+			continue
+		}
+		if err := os.RemoveAll(filepath.Join(s.opt.Layout.StateRoot(), d.Name())); err != nil {
+			s.log.Warn("removing the state of a space that is not registered", "folder", d.Name(), "error", err)
+			continue
+		}
+		n++
+	}
+	return n, nil
+}
+
+// removeAll deletes a folder tree. Git's pack files are read only, and
+// Windows refuses to delete a read-only file; a folder without write access
+// refuses on the other systems: the bits are cleared and it is tried again.
+func removeAll(path string) error {
+	err := os.RemoveAll(path)
+	if err == nil {
+		return nil
+	}
+	filepath.WalkDir(path, func(p string, d fs.DirEntry, err error) error {
+		if d != nil && d.IsDir() {
+			os.Chmod(p, 0o700)
+		} else if err == nil {
+			os.Chmod(p, 0o600)
+		}
+		return nil
+	})
+	return os.RemoveAll(path)
+}

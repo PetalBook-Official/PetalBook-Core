@@ -21,16 +21,30 @@ import (
 	"petalbook.app/core/client/drafts"
 	"petalbook.app/core/client/localapi"
 	"petalbook.app/core/client/localstate"
+	"petalbook.app/core/client/spaces"
 	"petalbook.app/core/client/webui"
 	"petalbook.app/core/engine/gitstore"
 	"petalbook.app/core/engine/space"
+	"petalbook.app/core/internal/dirlock"
 	"petalbook.app/core/internal/webdist"
 )
 
 type serveConfig struct {
 	space, listen, name, stateDir, committer string
-	commitIdle, commitMax                    time.Duration
-	draftIdle, draftMax                      time.Duration
+	// data is the data directory of an engine that serves several spaces
+	// (--data); exclusive with space, stateDir and name.
+	data string
+	// maxOpen and spaceIdle are how many spaces stay open and for how long
+	// after their last use (--max-open, --space-idle); spaceTick is how often
+	// the idle ones are looked for (the manager's default when 0; tests
+	// shorten it).
+	maxOpen   int
+	spaceIdle time.Duration
+	spaceTick time.Duration
+	// openHook, a test's, is told the id of every space the manager opens.
+	openHook              func(id string)
+	commitIdle, commitMax time.Duration
+	draftIdle, draftMax   time.Duration
 	// draftTick is how often due drafts are looked for (tests shorten it).
 	draftTick time.Duration
 	// inbox is the folder quick notes go to.
@@ -54,9 +68,16 @@ func newServe() *cobra.Command {
 	var c serveConfig
 	cmd := &cobra.Command{
 		Use:   "serve",
-		Short: "Serve one space over HTTP on this machine",
-		Long: `Serve the space in --space DIR over the HTTP API, with the web app, on a
-loopback address: nobody signs in, and nothing beyond this machine can reach it.
+		Short: "Serve one space, or the spaces of a data directory, over HTTP on this machine",
+		Long: `Serve the space in --space DIR, or the several spaces of the data directory
+--data DIR, over the HTTP API, with the web app, on a loopback address: nobody
+signs in, and nothing beyond this machine can reach it.
+
+With --data the engine keeps its spaces in DIR (spaces it makes in DIR/spaces,
+its state in DIR/state, the list of spaces and what is the person's own in
+DIR/local.db), opens a space when a request needs it and closes it after
+--space-idle, and makes a first space, "My notes", on the first start. Only
+one engine may use a data directory at a time.
 
 The space is a Git repository. A page written is committed a few seconds
 later by a background committer (--commit-idle, --commit-max), and when the
@@ -74,7 +95,10 @@ space and written to the page's file once it is left alone (--draft-idle,
 		},
 	}
 	f := cmd.Flags()
-	f.StringVar(&c.space, "space", "", "directory of the space (created if missing)")
+	f.StringVar(&c.space, "space", "", "directory of the space (created if missing); exclusive with --data")
+	f.StringVar(&c.data, "data", "", "data directory of an engine that serves several spaces (created if missing); exclusive with --space, --state-dir and --name")
+	f.IntVar(&c.maxOpen, "max-open", spaces.DefaultMaxOpen, "with --data: how many spaces stay open; opening another closes the one unused longest")
+	f.DurationVar(&c.spaceIdle, "space-idle", spaces.DefaultIdle, "with --data: close a space this long after it was last used")
 	f.StringVar(&c.listen, "listen", "127.0.0.1:8080", "loopback address to listen on")
 	f.StringVar(&c.name, "name", space.DefaultName, "display name; used when the space is created, otherwise space.yml decides unless this is given")
 	f.StringVar(&c.stateDir, "state-dir", "", "where the index and the engine's state are kept (default: <space>/.git/petalbook-state)")
@@ -83,7 +107,7 @@ space and written to the page's file once it is left alone (--draft-idle,
 	f.DurationVar(&c.commitMax, "commit-max", space.DefaultCommitMax, "commit at most this long after the first uncommitted write")
 	f.DurationVar(&c.draftIdle, "draft-idle", drafts.DefaultIdle, "write a draft to its file after this long without changes")
 	f.DurationVar(&c.draftMax, "draft-max", drafts.DefaultMax, "write a draft to its file at most this long after it was first stored")
-	f.StringVar(&c.inbox, "inbox", localapi.DefaultInbox, "the folder quick notes go to")
+	f.StringVar(&c.inbox, "inbox", localapi.DefaultInbox, "the folder quick notes go to (with --data: of the spaces made without one)")
 	f.StringVar(&c.git, "git", "", "absolute path of the git program to use instead of the one PATH finds")
 	f.BoolVar(&c.appLaunch, "app-launch", false, "run as the child of a desktop shell (see docs/api.md)")
 	_ = f.MarkHidden("app-launch")
@@ -91,10 +115,23 @@ space and written to the page's file once it is left alone (--draft-idle,
 	return cmd
 }
 
-// runServe runs until ctx is cancelled, then stops accepting requests, waits
-// for those in flight, stops the handlers' background work (the drafts'
-// sweeper among it), and closes the space, which commits what is pending: the
-// order of the single-user server (cmd/petalbook's runServe).
+// backend is what an engine serves from: one space or a data directory's
+// several, opened by openFixed or openData, and how to close it.
+type backend struct {
+	opts localapi.LocalOptions
+	// fields are what the start-up log line says of it.
+	fields []any
+	// shutdown closes what was opened, after the handlers' background work has
+	// stopped, and returns the first error. It is called once.
+	shutdown func(ctx context.Context) error
+}
+
+// runServe runs until ctx is cancelled, then shuts down in one order whatever
+// it serves: stop accepting requests and wait for those in flight; stop the
+// handlers' background work (the drafts' sweeper among it); close the spaces,
+// which commits what is pending; close the engine's state; release the data
+// directory. It is the order of the single-user server (cmd/petalbook's
+// runServe).
 func runServe(ctx context.Context, c serveConfig) error {
 	log := c.logger
 	if log == nil {
@@ -108,8 +145,15 @@ func runServe(ctx context.Context, c serveConfig) error {
 			return fmt.Errorf("--git: %w", err)
 		}
 	}
-	if c.space == "" {
-		return errors.New("give the space's directory with --space")
+	switch {
+	case c.data != "" && (c.space != "" || c.stateDir != "" || c.nameSet):
+		return errors.New("--data serves several spaces and takes none of --space, --state-dir and --name")
+	case c.data == "" && c.space == "":
+		return errors.New("give the space's directory with --space, or a data directory with --data")
+	case c.data != "" && c.maxOpen < 1:
+		return errors.New("--max-open must be at least 1")
+	case c.data != "" && c.spaceIdle <= 0:
+		return errors.New("--space-idle must be longer than zero")
 	}
 	var launchSecret string
 	if c.appLaunch {
@@ -154,36 +198,27 @@ func runServe(ctx context.Context, c serveConfig) error {
 		return fmt.Errorf("refusing to listen on %s: the engine has no sign-in and serves this machine only; listen on 127.0.0.1", ln.Addr())
 	}
 
-	sp, err := space.Open(space.Options{Root: c.space, Name: c.nameIfSet(), StateDir: c.stateDir, Committer: c.committer,
-		CommitIdle: c.commitIdle, CommitMax: c.commitMax, Logger: log})
+	var b *backend
+	if c.data != "" {
+		b, err = c.openData(ctx, log)
+	} else {
+		b, err = c.openFixed(ctx, log)
+	}
 	if err != nil {
 		return err
 	}
-	spClosed := false
-	defer func() {
-		if !spClosed {
-			sp.Close()
-		}
-	}()
-	// What is the person's own, not the space's, is kept in a file beside the
-	// space's index. It is opened after the space and closed before it.
-	state, err := localstate.Open(ctx, filepath.Join(sp.StateDir(), "local.db"))
-	if err != nil {
-		return err
+	closeBackend := func() error {
+		// Spaces still in use after this long are left as they are: what they
+		// stored is safe in the write journal, which the next start replays.
+		shutCtx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+		defer cancel()
+		return b.shutdown(shutCtx)
 	}
-	stateClosed := false
-	defer func() {
-		if !stateClosed {
-			state.Close()
-		}
-	}()
-	created, err := state.Created(ctx, time.Now())
+	b.opts.Version, b.opts.AllowOrigins, b.opts.Logger = version, origins, log
+	b.opts.DraftIdle, b.opts.DraftMax, b.opts.DraftTick = c.draftIdle, c.draftMax, c.draftTick
+	api, err := localapi.NewLocal(ctx, b.opts)
 	if err != nil {
-		return err
-	}
-	api, err := localapi.NewLocal(ctx, localapi.LocalOptions{Space: sp, State: state, Inbox: c.inbox, Version: version, AllowOrigins: origins, Logger: log, Created: created,
-		DraftIdle: c.draftIdle, DraftMax: c.draftMax, DraftTick: c.draftTick})
-	if err != nil {
+		closeBackend()
 		return err
 	}
 	webApp := webui.New(webdist.FS())
@@ -209,7 +244,7 @@ func runServe(ctx context.Context, c serveConfig) error {
 	if len(origins) > 0 {
 		browsers += ", plus " + strings.Join(origins, ", ")
 	}
-	log.Info("petalbook-engine serving", "version", version, "space", sp.Root(), "name", sp.Name(), "listen", ln.Addr().String(), "browser origins", browsers)
+	log.Info("petalbook-engine serving", append([]any{"version", version}, append(b.fields, "listen", ln.Addr().String(), "browser origins", browsers)...)...)
 
 	errc := make(chan error, 1)
 	go func() { errc <- srv.Serve(ln) }()
@@ -234,24 +269,168 @@ func runServe(ctx context.Context, c serveConfig) error {
 		}
 	}
 	// The handlers' own background work, the drafts' sweeper with it, ends
-	// before the state and the space it works on are closed; then the space
-	// commits what is pending. Drafts not yet due stay in the state.
+	// before the state and the spaces it works on are closed. Drafts not yet
+	// due stay in the state.
 	api.Close()
-	stateClosed = true
-	if err := state.Close(); err != nil {
-		log.Error("closing the engine's state", "error", err)
-		if serveErr == nil {
-			serveErr = err
-		}
-	}
-	spClosed = true
-	if err := sp.Close(); err != nil {
-		log.Error("closing the space", "error", err)
-		if serveErr == nil {
-			serveErr = err
-		}
+	if err := closeBackend(); err != nil && serveErr == nil {
+		serveErr = err
 	}
 	return serveErr
+}
+
+// openFixed opens the one space of --space, and the state file beside its
+// index.
+func (c serveConfig) openFixed(ctx context.Context, log *slog.Logger) (*backend, error) {
+	sp, err := space.Open(space.Options{Root: c.space, Name: c.nameIfSet(), StateDir: c.stateDir, Committer: c.committer,
+		CommitIdle: c.commitIdle, CommitMax: c.commitMax, Logger: log})
+	if err != nil {
+		return nil, err
+	}
+	// What is the person's own, not the space's, is kept in a file beside the
+	// space's index. It is opened after the space and closed before it.
+	state, err := localstate.Open(ctx, filepath.Join(sp.StateDir(), "local.db"))
+	if err != nil {
+		sp.Close()
+		return nil, err
+	}
+	created, err := state.Created(ctx, time.Now())
+	if err != nil {
+		state.Close()
+		sp.Close()
+		return nil, err
+	}
+	return &backend{
+		opts:   localapi.LocalOptions{Space: sp, State: state, Inbox: c.inbox, Created: created},
+		fields: []any{"space", sp.Root(), "name", sp.Name()},
+		shutdown: func(context.Context) error {
+			var first error
+			if err := state.Close(); err != nil {
+				log.Error("closing the engine's state", "error", err)
+				first = err
+			}
+			if err := sp.Close(); err != nil {
+				log.Error("closing the space", "error", err)
+				if first == nil {
+					first = err
+				}
+			}
+			return first
+		},
+	}, nil
+}
+
+// openData opens a data directory: it takes the directory's lock, opens the
+// state file, which holds the registry of spaces, and starts the manager that
+// opens the spaces when a request needs one. It opens no space itself, bar the
+// first start's "My notes" while it is made.
+func (c serveConfig) openData(ctx context.Context, log *slog.Logger) (*backend, error) {
+	dir, err := filepath.Abs(c.data)
+	if err != nil {
+		return nil, err
+	}
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return nil, err
+	}
+	lock, err := dirlock.Acquire(filepath.Join(dir, "engine.lock"))
+	if errors.Is(err, dirlock.ErrLocked) {
+		return nil, fmt.Errorf("another petalbook-engine is using the data directory %s; stop it first, or use another directory", dir)
+	}
+	if err != nil {
+		return nil, err
+	}
+	state, err := localstate.Open(ctx, filepath.Join(dir, "local.db"))
+	if err != nil {
+		lock.Release()
+		return nil, err
+	}
+	var mgr *spaces.Manager
+	ok := false
+	defer func() {
+		if !ok {
+			if mgr != nil {
+				mgr.CloseAll(context.Background())
+			}
+			state.Close()
+			lock.Release()
+		}
+	}()
+	reg, err := spaces.Load(ctx, state)
+	if err != nil {
+		return nil, err
+	}
+	lay := spaces.Layout{Dir: dir}
+	// open makes the Space of an entry. A space that is already registered
+	// keeps the name its space.yml says (the registry only caches it); one
+	// being made is given its name.
+	open := func(named bool) spaces.Opener {
+		return func(_ context.Context, e spaces.Entry) (*space.Space, error) {
+			if !named && c.openHook != nil {
+				c.openHook(e.ID)
+			}
+			o := space.Options{Root: lay.Root(e), Identity: &space.Identity{SpaceID: e.ID}, StateDir: lay.StateDir(e.ID),
+				Committer: c.committer, CommitIdle: c.commitIdle, CommitMax: c.commitMax, Logger: log,
+				// The data directory's lock says no other engine is here, so
+				// the locks Git left in a crash are stale.
+				ClearStaleGitLocks: true}
+			if named {
+				o.Name = e.Name
+			}
+			return space.Open(o)
+		}
+	}
+	mgr = spaces.New(spaces.Options{Registry: reg, Open: open(false), MaxOpen: c.maxOpen, Idle: c.spaceIdle, Tick: c.spaceTick, Logger: log})
+	svc := spaces.NewService(spaces.ServiceOptions{Layout: lay, Registry: reg, Manager: mgr, Make: open(true), Inbox: c.inbox, Logger: log})
+	if n, err := svc.CleanOrphans(); err != nil {
+		log.Warn("looking for the state of spaces that are gone", "error", err)
+	} else if n > 0 {
+		log.Info("removed the state of spaces that are no longer registered", "folders", n)
+	}
+	// The first start makes the first space, once: removing every space later
+	// does not make another. A start that stopped between making it and
+	// saying so finds a space and only says so.
+	seeded, err := state.Seeded(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if !seeded {
+		if reg.Len() == 0 {
+			if _, err := svc.Create(ctx, space.DefaultName, c.inbox); err != nil {
+				return nil, fmt.Errorf("making the first space: %w", err)
+			}
+		}
+		if err := state.MarkSeeded(ctx); err != nil {
+			return nil, err
+		}
+	}
+	created, err := state.Created(ctx, time.Now())
+	if err != nil {
+		return nil, err
+	}
+	ok = true
+	return &backend{
+		opts:   localapi.LocalOptions{Spaces: mgr, Manage: svc, State: state, Inbox: c.inbox, Created: created},
+		fields: []any{"data", dir, "spaces", reg.Len()},
+		shutdown: func(ctx context.Context) error {
+			var first error
+			if err := mgr.CloseAll(ctx); err != nil {
+				log.Error("closing the spaces", "error", err)
+				first = err
+			}
+			if err := state.Close(); err != nil {
+				log.Error("closing the engine's state", "error", err)
+				if first == nil {
+					first = err
+				}
+			}
+			if err := lock.Release(); err != nil {
+				log.Error("releasing the data directory", "error", err)
+				if first == nil {
+					first = err
+				}
+			}
+			return first
+		},
+	}, nil
 }
 
 // nameIfSet returns the name only when it was given, so a name already in

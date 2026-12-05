@@ -85,6 +85,12 @@ type LocalOptions struct {
 	// Spaces provides the spaces of an engine that serves several; it takes the
 	// place of Space. The caller closes what it opened after Close.
 	Spaces spaces.Provider
+	// Manage, with Spaces, makes the engine one that serves several spaces
+	// from a data directory: the routes that make, rename and remove them are
+	// answered, the space list tells where each is kept, and the session says
+	// so (local.multiSpace). Nil in an engine of one space, which answers
+	// exactly what the single-user server does.
+	Manage *spaces.Service
 	// State keeps the person's own state (client/localstate); required. The
 	// caller closes it after Close.
 	State State
@@ -258,6 +264,9 @@ func NewLocal(ctx context.Context, opt LocalOptions) (*Local, error) {
 }
 
 func newLocal(ctx context.Context, opt LocalOptions, routes []localRoute) (*Local, error) {
+	if opt.Manage != nil && opt.Spaces == nil {
+		panic("localapi: Manage needs Spaces")
+	}
 	if opt.Space == nil && opt.Spaces == nil {
 		panic("localapi: the engine needs its space")
 	}
@@ -299,7 +308,16 @@ func newLocal(ctx context.Context, opt LocalOptions, routes []localRoute) (*Loca
 		}
 		endpoints[i] = Endpoint{Method: rt.method, Pattern: rt.pattern}
 	}
+	if opt.Manage != nil {
+		for _, rt := range l.manageRoutes() {
+			mux.HandleFunc(rt.method+" "+rt.pattern, l.handle(rt))
+			endpoints = append(endpoints, Endpoint{Method: rt.method, Pattern: rt.pattern})
+		}
+	}
 	for _, rt := range absentRoutes {
+		if opt.Manage != nil && rt.method == "POST" && rt.pattern == "/api/spaces" {
+			continue // a route of this engine
+		}
 		mux.HandleFunc(rt.method+" "+rt.pattern, absent(rt))
 	}
 	mux.HandleFunc("/", NotFound(endpoints))
@@ -522,6 +540,9 @@ type localSession struct {
 	Setup bool      `json:"setup"`
 	Hold  *string   `json:"hold"`
 	Token *struct{} `json:"token"`
+	// Local is absent in an engine of one space, so its session stays the
+	// single-user server's, field for field.
+	Local *localInfo `json:"local,omitempty"`
 }
 
 type localUser struct {
@@ -540,17 +561,27 @@ type localUser struct {
 	Current         string     `json:"current"`
 }
 
+// localInfo is what only the engine says of itself, in the session's "local".
+type localInfo struct {
+	// MultiSpace: the engine serves several spaces from a data directory and
+	// answers the routes that make, rename and remove them.
+	MultiSpace bool `json:"multiSpace"`
+}
+
 func (h localHost) Session(*Call) (any, error) {
-	return localSession{Mode: "single", User: localUser{ID: LocalUserID, Username: "local", Name: "Local user", Role: "admin",
-		Created: RFC3339(h.l.opt.Created), SiteAdmin: true, Permissions: localPermissions, Tenants: []struct{}{}, Current: localTenant}}, nil
+	out := localSession{Mode: "single", User: localUser{ID: LocalUserID, Username: "local", Name: "Local user", Role: "admin",
+		Created: RFC3339(h.l.opt.Created), SiteAdmin: true, Permissions: localPermissions, Tenants: []struct{}{}, Current: localTenant}}
+	if h.l.opt.Manage != nil {
+		out.Local = &localInfo{MultiSpace: true}
+	}
+	return out, nil
 }
 
 func (h localHost) Spaces(*Call) ([]Space, error) {
 	list := h.l.spaces.List()
 	out := make([]Space, len(list))
 	for i, e := range list {
-		out[i] = Space{ID: e.ID, Name: e.Name, Role: "owner", Permissions: localSpacePermissions, Personal: e.Personal,
-			Sync: e.Sync, Inbox: e.Inbox, DirectRole: "owner"}
+		out[i] = h.l.spaceOf(e)
 	}
 	return out, nil
 }

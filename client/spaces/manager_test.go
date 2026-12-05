@@ -467,3 +467,61 @@ func TestEachOpenSeesOnlyOpenSpacesAndOpensNothing(t *testing.T) {
 		t.Fatal("listing opened a space")
 	}
 }
+
+func TestRetireWaitsForUsersThenClosesAndRefusesNewOnes(t *testing.T) {
+	r := newRig(t, 1, spaces.Options{})
+	_, rel, err := r.m.Acquire(context.Background(), id(0))
+	if err != nil {
+		t.Fatal(err)
+	}
+	done := make(chan error, 1)
+	go func() { done <- r.m.Retire(context.Background(), id(0)) }()
+	// While a user is there the space is not closed, but nobody new gets it.
+	settle(t, "new users refused", func() bool {
+		_, rel, err := r.m.Acquire(context.Background(), id(0))
+		if err == nil {
+			rel() // asked before Retire began
+		}
+		return errors.Is(err, spaces.ErrNotFound)
+	})
+	select {
+	case err := <-done:
+		t.Fatalf("Retire returned with the space in use: %v", err)
+	case <-time.After(30 * time.Millisecond):
+	}
+	rel()
+	if err := <-done; err != nil {
+		t.Fatal(err)
+	}
+	if !r.closed(id(0)) || r.isOpen(id(0)) {
+		t.Fatal("not closed")
+	}
+	r.m.Restore(id(0))
+	if _, rel, err := r.m.Acquire(context.Background(), id(0)); err != nil {
+		t.Fatal(err)
+	} else {
+		rel()
+	}
+	if r.opened(id(0)) != 2 {
+		t.Fatalf("opened %d times", r.opened(id(0)))
+	}
+}
+
+func TestRetireGivesUpWithErrInUseAndTheSpaceIsServedAgain(t *testing.T) {
+	r := newRig(t, 1, spaces.Options{})
+	sp, rel, err := r.m.Acquire(context.Background(), id(0))
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Millisecond)
+	defer cancel()
+	if err := r.m.Retire(ctx, id(0)); !errors.Is(err, spaces.ErrInUse) {
+		t.Fatalf("%v", err)
+	}
+	again, rel2, err := r.m.Acquire(context.Background(), id(0))
+	if err != nil || again != sp {
+		t.Fatalf("%v", err)
+	}
+	rel()
+	rel2()
+}

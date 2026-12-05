@@ -103,7 +103,7 @@ make cross-compile    # the engine builds for other systems without cgo
 | `web/` | 网页端 / the web app |
 | `cmd/petalbook-engine` | 引擎程序 / the engine command |
 | `scripts/` | 契约测试、大小写折叠测试和并行运行的脚本，以及图标生成 / the contract and case-folding test runners, the lanes `make check` runs in, and the icon generator |
-| `docs/` | [HTTP 接口 / The HTTP API](docs/api.md)；设计文档 / design documents in [`docs/design/`](docs/design/): [应用客户端 / app clients](docs/design/apps.md), [引擎与服务器的边界 / the engine and server boundary](docs/design/boundary.md), [存储与同步 / storage and sync](docs/design/storage-and-sync.md), [数据模型 / data model](docs/design/data-model.md), [编辑器与前端 / editor and frontend](docs/design/editor-and-frontend.md), [API 形状 / API shape](docs/design/api-shape.md) |
+| `docs/` | [HTTP 接口 / The HTTP API](docs/api.md)；设计文档 / design documents in [`docs/design/`](docs/design/): [应用客户端 / app clients](docs/design/apps.md), [引擎与服务器的边界 / the engine and server boundary](docs/design/boundary.md), [存储与同步 / storage and sync](docs/design/storage-and-sync.md), [数据模型 / data model](docs/design/data-model.md), [编辑器与前端 / editor and frontend](docs/design/editor-and-frontend.md), [API 形状 / API shape](docs/design/api-shape.md), [本地多空间 / several local spaces](docs/design/local-spaces.md) |
 | `spikes/` | 早期的验证，不构建也不维护 / early experiments, not built or maintained: [Markdown](spikes/markdown-roundtrip/README.md), [search scale](spikes/search-scale/README.md), [render parity](spikes/render-parity/README.md) |
 
 ## 稳定性 / Stability
