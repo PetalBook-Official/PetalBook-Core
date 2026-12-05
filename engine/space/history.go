@@ -100,7 +100,7 @@ func decodeCursor(s string) (histCursor, error) {
 // when the walk along one path ends in the commit that added it, the commit is
 // searched for a file it deleted that carried this page's id, and the walk
 // goes on along that path. Such a version is an edit, not the page's creation.
-func (s *Space) walk(ctx context.Context, repo *gitstore.Repo, id, rel string, limit int, cur *histCursor) ([]gitstore.Version, *histCursor, error) {
+func (s *Space) walk(ctx context.Context, repo gitstore.Store, id, rel string, limit int, cur *histCursor) ([]gitstore.Version, *histCursor, error) {
 	accept := belongs(id)
 	q := gitstore.HistoryQuery{Start: "HEAD", Path: rel, Accept: accept}
 	if cur != nil {

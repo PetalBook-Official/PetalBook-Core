@@ -444,26 +444,22 @@ func removeLeftTemps(root string, g *gitRepo, rels []string, log *slog.Logger) {
 func (g *gitRepo) trackedLower() (map[string]bool, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
 	defer cancel()
-	run := hookRunner{g}
 	out := map[string]bool{}
-	add := func(s string) {
-		for _, p := range strings.Split(s, "\x00") {
-			if p != "" {
-				out[strings.ToLower(p)] = true
-			}
+	add := func(paths []string) {
+		for _, p := range paths {
+			out[strings.ToLower(p)] = true
 		}
 	}
-	s, errOut, err := run.Run(ctx, gitstore.Cmd{Dir: g.dir, Args: []string{"ls-files", "-z"}})
+	paths, err := g.r().TrackedFiles(ctx, "")
 	if err != nil {
-		return nil, fmt.Errorf("%w: %s", err, gitstore.Scrub(errOut))
+		return nil, err
 	}
-	add(s)
+	add(paths)
 	if g.r().Head(ctx) != "" {
-		s, errOut, err = run.Run(ctx, gitstore.Cmd{Dir: g.dir, Args: []string{"ls-tree", "-r", "-z", "--name-only", "HEAD"}})
-		if err != nil {
-			return nil, fmt.Errorf("%w: %s", err, gitstore.Scrub(errOut))
+		if paths, err = g.r().TrackedFiles(ctx, "HEAD"); err != nil {
+			return nil, err
 		}
-		add(s)
+		add(paths)
 	}
 	return out, nil
 }

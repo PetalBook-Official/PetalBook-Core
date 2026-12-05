@@ -120,7 +120,7 @@ type healer struct {
 	root, stateDir string
 	// gitDir is the Git directory of the space (resolveGitDirs).
 	gitDir string
-	repo   func() *gitstore.Repo
+	repo   func() gitstore.Store
 	log    *slog.Logger
 
 	mu sync.Mutex
@@ -361,7 +361,7 @@ func (h *healer) search(f settingsFile, versions []gitstore.Version) (*restored,
 }
 
 // blockedIn reports whether a folder above rel is a file or a link in commit.
-func blockedIn(ctx context.Context, repo *gitstore.Repo, commit, rel string) (bool, error) {
+func blockedIn(ctx context.Context, repo gitstore.Store, commit, rel string) (bool, error) {
 	parts := strings.Split(rel, "/")
 	for i := 1; i < len(parts); i++ {
 		_, _, err := repo.ReadBlob(ctx, commit, strings.Join(parts[:i], "/"))

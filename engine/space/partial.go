@@ -64,12 +64,15 @@ func (s *Space) Partial() bool {
 
 // enterPartial puts the space in partial mode if its clone is one.
 func (s *Space) enterPartial(ctx context.Context, r *remote) {
-	if !r.repo.IsPartial(ctx) {
+	ps, ok := gitstore.Partial(r.repo)
+	if !ok || !ps.IsPartial(ctx) {
 		return
 	}
 	r.partial.Store(true)
-	r.repo.SetEnsure(s.blobFetcher(r))
-	s.cm.git.r().SetEnsure(s.blobFetcher(r))
+	ps.SetEnsure(s.blobFetcher(r))
+	if gp, ok := gitstore.Partial(s.cm.git.r()); ok {
+		gp.SetEnsure(s.blobFetcher(r))
+	}
 }
 
 // blobFetcher is the function the history reads call for the blobs they lack.
@@ -124,6 +127,10 @@ func (s *Space) startFetch(r *remote, ids []string) ([]*blobFlight, error) {
 		fresh = append(fresh, id)
 	}
 	if len(fresh) > 0 {
+		ps, ok := gitstore.Partial(r.repo)
+		if !ok {
+			return nil, errors.New("the repository backend has no partial clones")
+		}
 		f := &blobFlight{done: make(chan struct{})}
 		for _, id := range fresh {
 			p.flights[id] = f
@@ -131,7 +138,7 @@ func (s *Space) startFetch(r *remote, ids []string) ([]*blobFlight, error) {
 		fls = append(fls, f)
 		go func() {
 			// The space's own context: closing the space ends the fetch.
-			err := r.repo.FetchBlobs(s.ctx, fresh)
+			err := ps.FetchBlobs(s.ctx, fresh)
 			p.mu.Lock()
 			for _, id := range fresh {
 				delete(p.flights, id)
@@ -164,7 +171,11 @@ func (s *Space) prefetchMove(ctx context.Context, r *remote, from, to string) er
 	if !r.partial.Load() {
 		return nil
 	}
-	return r.repo.PrefetchMove(ctx, from, to)
+	ps, ok := gitstore.Partial(r.repo)
+	if !ok {
+		return errors.New("the repository backend has no partial clones")
+	}
+	return ps.PrefetchMove(ctx, from, to)
 }
 
 // RestoreStamps puts back the modification times of the files of a freshly
@@ -283,43 +294,49 @@ func (s *Space) MakeFull(ctx context.Context) error {
 	defer cancel()
 	stop := context.AfterFunc(s.ctx, cancel)
 	defer stop()
+	ps, ok := gitstore.Partial(r.repo)
+	if !ok {
+		return errors.New("the repository backend has no partial clones")
+	}
 	r.fetchMu.Lock()
-	err := r.repo.StopFilter(ctx)
+	err := ps.StopFilter(ctx)
 	r.fetchMu.Unlock()
 	if err != nil {
 		return err
 	}
-	ids, err := r.repo.MissingAll(ctx)
+	ids, err := ps.MissingAll(ctx)
 	if err != nil {
 		return err
 	}
 	if len(ids) > 0 {
-		if err := r.repo.FetchBlobs(ctx, ids); err != nil {
+		if err := ps.FetchBlobs(ctx, ids); err != nil {
 			return s.netFailure(r, err)
 		}
 		r.markOK()
 	}
 	r.fetchMu.Lock()
 	defer r.fetchMu.Unlock()
-	if ids, err = r.repo.MissingAll(ctx); err != nil {
+	if ids, err = ps.MissingAll(ctx); err != nil {
 		return err
 	}
 	if len(ids) > 0 {
-		if err := r.repo.FetchBlobs(ctx, ids); err != nil {
+		if err := ps.FetchBlobs(ctx, ids); err != nil {
 			return s.netFailure(r, err)
 		}
-		if ids, err = r.repo.MissingAll(ctx); err != nil {
+		if ids, err = ps.MissingAll(ctx); err != nil {
 			return err
 		}
 		if len(ids) > 0 {
 			return fmt.Errorf("%d objects of the clone could not be fetched", len(ids))
 		}
 	}
-	if err := r.repo.LeavePartial(ctx); err != nil {
+	if err := ps.LeavePartial(ctx); err != nil {
 		return err
 	}
 	r.partial.Store(false)
-	r.repo.SetEnsure(nil)
-	s.cm.git.r().SetEnsure(nil)
+	ps.SetEnsure(nil)
+	if gp, ok := gitstore.Partial(s.cm.git.r()); ok {
+		gp.SetEnsure(nil)
+	}
 	return nil
 }

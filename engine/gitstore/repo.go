@@ -284,6 +284,27 @@ func (r *Repo) TrackedUnder(ctx context.Context, dir string) ([]string, error) {
 	return paths, nil
 }
 
+// TrackedFiles lists every file path the repository has, slash-separated and
+// relative to the work tree. With commit "" it is the index; otherwise it is
+// the tree of that commit (a commit the repository lacks is an error).
+func (r *Repo) TrackedFiles(ctx context.Context, commit string) ([]string, error) {
+	args := []string{"ls-files", "-z"}
+	if commit != "" {
+		args = []string{"ls-tree", "-r", "-z", "--name-only", commit}
+	}
+	out, err := r.run(ctx, Cmd{Args: args})
+	if err != nil {
+		return nil, err
+	}
+	var paths []string
+	for _, p := range strings.Split(out, "\x00") {
+		if p != "" {
+			paths = append(paths, p)
+		}
+	}
+	return paths, nil
+}
+
 func remoteRef(branch string) string { return "refs/remotes/origin/" + branch }
 
 // RemoteTip is the commit the remote branch was at when it was last fetched,
