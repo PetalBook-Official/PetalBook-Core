@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"log/slog"
 	"net"
 	"net/http"
@@ -21,6 +22,7 @@ import (
 	"petalbook.app/core/client/localapi"
 	"petalbook.app/core/client/localstate"
 	"petalbook.app/core/client/webui"
+	"petalbook.app/core/engine/gitstore"
 	"petalbook.app/core/engine/space"
 	"petalbook.app/core/internal/webdist"
 )
@@ -36,6 +38,14 @@ type serveConfig struct {
 	nameSet      bool
 	allowOrigins []string
 	logger       *slog.Logger
+	// git is the git program to use instead of what PATH finds (--git).
+	git string
+	// appLaunch is the shell-child mode (--app-launch, launch.go); stdin and
+	// stdout are the shell's pipes, and gateClock is the gate's clock (tests).
+	appLaunch bool
+	stdin     io.Reader
+	stdout    io.Writer
+	gateClock func() time.Time
 	// onReady is told the address once the engine is accepting requests.
 	onReady func(addr net.Addr)
 }
@@ -57,6 +67,7 @@ space and written to the page's file once it is left alone (--draft-idle,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			c.nameSet = cmd.Flags().Changed("name")
 			c.logger = slog.New(slog.NewTextHandler(cmd.ErrOrStderr(), nil))
+			c.stdin, c.stdout = cmd.InOrStdin(), cmd.OutOrStdout()
 			ctx, stop := signal.NotifyContext(cmd.Context(), os.Interrupt, syscall.SIGTERM)
 			defer stop()
 			return runServe(ctx, c)
@@ -73,6 +84,9 @@ space and written to the page's file once it is left alone (--draft-idle,
 	f.DurationVar(&c.draftIdle, "draft-idle", drafts.DefaultIdle, "write a draft to its file after this long without changes")
 	f.DurationVar(&c.draftMax, "draft-max", drafts.DefaultMax, "write a draft to its file at most this long after it was first stored")
 	f.StringVar(&c.inbox, "inbox", localapi.DefaultInbox, "the folder quick notes go to")
+	f.StringVar(&c.git, "git", "", "absolute path of the git program to use instead of the one PATH finds")
+	f.BoolVar(&c.appLaunch, "app-launch", false, "run as the child of a desktop shell (see docs/api.md)")
+	_ = f.MarkHidden("app-launch")
 	f.StringSliceVar(&c.allowOrigins, "allow-origin", nil, "an origin besides the engine's own that may call the API, e.g. http://localhost:5173 for a dev server that proxies here (repeatable, or comma-separated)")
 	return cmd
 }
@@ -86,8 +100,36 @@ func runServe(ctx context.Context, c serveConfig) error {
 	if log == nil {
 		log = slog.Default()
 	}
+	if err := gitstore.SetProgram(c.git); err != nil {
+		return fmt.Errorf("--git: %w", err)
+	}
+	if c.git != "" {
+		if _, err := gitstore.CheckProgram(ctx); err != nil {
+			return fmt.Errorf("--git: %w", err)
+		}
+	}
 	if c.space == "" {
 		return errors.New("give the space's directory with --space")
+	}
+	var launchSecret string
+	if c.appLaunch {
+		if !cmdenv.IsLoopback(c.listen) {
+			return fmt.Errorf("--app-launch: refusing to listen on %s; listen on 127.0.0.1", c.listen)
+		}
+		var rest io.Reader
+		var err error
+		if launchSecret, rest, err = readLaunchSecret(c.stdin); err != nil {
+			return err
+		}
+		// The shell closing its end is the order to stop: the same path as a
+		// signal, so drafts are written and commits made.
+		var cancel context.CancelFunc
+		ctx, cancel = context.WithCancel(ctx)
+		defer cancel()
+		go func() {
+			io.Copy(io.Discard, rest)
+			cancel()
+		}()
 	}
 	origins, err := cmdenv.ParseOrigins(c.allowOrigins)
 	if err != nil {
@@ -148,8 +190,16 @@ func runServe(ctx context.Context, c serveConfig) error {
 	if !webui.Built(webdist.FS()) {
 		log.Warn("this binary has no web app built in; only the API is served")
 	}
+	var handler http.Handler = localapi.WithWebApp(api, webApp, localapi.HandlesPath)
+	if c.appLaunch {
+		g := newLaunchGate(launchSecret, handler)
+		if c.gateClock != nil {
+			g.now = c.gateClock
+		}
+		handler = g
+	}
 	srv := &http.Server{
-		Handler:           localapi.WithWebApp(api, webApp, localapi.HandlesPath),
+		Handler:           handler,
 		ReadHeaderTimeout: 10 * time.Second,
 		ReadTimeout:       30 * time.Second,
 		WriteTimeout:      5 * time.Minute, // a reindex of a large space is slow
@@ -163,6 +213,11 @@ func runServe(ctx context.Context, c serveConfig) error {
 
 	errc := make(chan error, 1)
 	go func() { errc <- srv.Serve(ln) }()
+	if c.appLaunch {
+		if err := writeReady(c.stdout, ln.Addr().String()); err != nil {
+			log.Error("telling the shell the engine is ready", "error", err)
+		}
+	}
 	if c.onReady != nil {
 		c.onReady(ln.Addr())
 	}
