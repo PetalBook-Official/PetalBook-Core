@@ -17,6 +17,7 @@ import type {
 } from '../../types.ts'
 import type { DraftRec, SpaceData, StoredPage } from '../data/model.ts'
 import { add, find, hash, newId, paged, Refusal, remove, reply, rfc3339, type Ctx, type Route } from '../kit.ts'
+import { createLocalSpace, patchLocalSpace } from './localSpaces.ts'
 import { actingTenant, HOME_ID, inOrganisations, membershipsOf, tenantOfSpace } from '../places.ts'
 import { matches, sortValue } from './query.ts'
 
@@ -49,7 +50,7 @@ function assetName(given: string, bytes: Uint8Array): string {
 }
 
 export const spaceOf = (c: Ctx): SpaceData =>
-  c.params.space === 'default'
+  c.params.space === 'default' && !c.data.auth.local
     ? c.data.spaces[0]
     : find([...c.data.spaces, ...c.data.admin.otherSpaces], (s) => s.info.id === c.params.space, 'the space')
 export const pageOf = (s: SpaceData, id: string): StoredPage => find(s.pages, (p) => p.id === id, 'the page')
@@ -448,6 +449,7 @@ export const fileRoutes: Route[] = [
     'POST',
     '/api/spaces',
     (c) => {
+      if (c.data.auth.local) return reply(201, createLocalSpace(c))
       const s = {
         ...structuredClone(c.data.spaces[0]),
         pages: [],
@@ -511,6 +513,7 @@ export const fileRoutes: Route[] = [
     'PATCH',
     '/api/spaces/:space',
     (c) => {
+      if (c.data.auth.local) return patchLocalSpace(c)
       const s = spaceOf(c)
       Object.assign(s.info, c.body)
       return { ...s.info, storage: { assets: 'local', cache: 'local', remote: null } }

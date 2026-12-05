@@ -13,6 +13,8 @@ import type { SessionInfo } from '@/api/types'
 import { AppShell } from '@/components/layout/AppShell'
 import { ErrorState, PageFallback } from '@/components/common'
 import { FolderList, RecentList, SearchList, TagList } from '@/pages/Lists'
+import { FirstSpace } from '@/components/layout/FirstSpace'
+import { isLocalMulti } from '@/lib/localSpaces'
 import { NotFoundPage } from '@/pages/NotFoundPage'
 import { RememberAccount } from '@/components/auth/RememberAccount'
 import { ReverifyHost } from '@/components/auth/ReverifyDialog'
@@ -170,6 +172,7 @@ function AuthGate() {
 // `/` goes to the space used last, or the first one.
 function ToLastSpace() {
   const spaces = useSpaces()
+  const session = useSession()
   const { search, hash } = useLocation()
   if (spaces.isPending) return <PageFallback />
   if (spaces.isError && !spaces.data)
@@ -177,7 +180,7 @@ function ToLastSpace() {
   const list = spaces.data.spaces
   const last = lastSpace()
   const space = list.find((s) => s.id === last) ?? list[0]
-  if (!space) return <NotFoundPage message={t.editor.spaceMissing} />
+  if (!space) return isLocalMulti(session.data) ? <FirstSpace /> : <NotFoundPage message={t.editor.spaceMissing} />
   return <Navigate to={`/s/${encodeURIComponent(space.id)}${search}${hash}`} replace />
 }
 

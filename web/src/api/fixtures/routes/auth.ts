@@ -60,6 +60,7 @@ export const authRoutes: Route[] = [
       const user = current(a)
       return {
         mode: a.mode,
+        ...(a.local ? { local: a.local } : {}),
         user: user ? sessionView(c.data, user, c.headers?.get('x-petalbook-tenant')) : null,
         setup: a.setup,
         hold: user ? a.hold : null,

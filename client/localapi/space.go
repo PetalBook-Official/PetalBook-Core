@@ -24,6 +24,9 @@ type Space struct {
 	// Path is the folder the space is kept in, on this machine. Only the engine
 	// of several spaces says it, so the person can be told where files are.
 	Path string `json:"path,omitempty"`
+	// Managed says the engine made the folder (under its data directory), so
+	// removing the space may also delete its files. Engine only.
+	Managed bool `json:"managed,omitempty"`
 	// Storage is what the space's copy on the server is and what the storage
 	// policy asks of it (see "Server storage"); absent in single-user mode.
 	Storage *SpaceStorage `json:"storage,omitempty"`
