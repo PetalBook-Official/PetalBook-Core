@@ -4053,9 +4053,20 @@ has one for the page (see Drafts); `meta` and `body` are always the file's.
   "meta": {"id": "01JD3K8Q7Z", "title": "暮雪", "tags": ["玉兰"], "created": "2025-12-03"},
   "header": "id: 01JD3K8Q7Z\ntitle: 暮雪\ntags: [玉兰]\ncreated: 2025-12-03\n",
   "body": "…\n",
-  "effectiveType": "文案"
+  "effectiveType": "文案",
+  "lastEditor": {"name": "暮雪", "at": "2026-11-21T08:30:00Z"}
 }
 ```
+
+`lastEditor` is who made the newest commit that changed the page's file, and
+when: `name` is the name the commit's author has in Git, and `at` is the time
+of the commit (RFC 3339, UTC). It is never the author's address. The server
+keeps it in its index, so a read costs no Git call, and a client can show it
+(the page's "…" menu does). It is left out when there is no such commit: a page
+that is not committed yet. It is in every response that returns a page, the
+same as `updated` is; unlike `updated`, which is when the file was last
+written, it names the commit, so it moves when a change is committed (a short
+while after the save) and when a pull brings the change of someone else.
 
 `effectiveType` is the type the page has: the header's `type`, else that of
 the nearest folder above it bound to a type, else `""` (see Page types). A

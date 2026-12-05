@@ -410,6 +410,7 @@ export const zhCN = {
     characters: (n: number) => `${n.toLocaleString('zh-CN')} 字符`,
     lastEdit: '最后编辑',
     edited: (when: string) => `编辑于${when}`,
+    editedBy: (name: string) => `最后编辑：${name}`,
     createdLabel: '创建时间',
     created: (when: string) => `创建于${when}`,
     // 标签之外还能搜到的词；英文的在另一本词典里，菜单两本都搜。

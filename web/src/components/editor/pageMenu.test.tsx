@@ -301,6 +301,42 @@ describe('the page menu on a computer', () => {
     fetched.mockRestore()
   })
 
+  it('names who last edited the page and when, from the page it already has, with no request', async () => {
+    await openEditorPage('正文', 'editor', {}, { name: '暮雪', agoMs: 3 * 3_600_000 })
+    const fetched = vi.spyOn(globalThis, 'fetch')
+    await open()
+    const foot = q('[data-slot="action-menu-footer"]')!
+    const line = foot.querySelector('button')!
+    expect(line.textContent!.startsWith(`${t.pageMenu.editedBy('暮雪')} · `)).toBe(true)
+    expect(line.textContent).not.toContain(t.pageMenu.edited(''))
+    expect(line.getAttribute('title')).toMatch(/\d/)
+    expect(fetched).not.toHaveBeenCalled()
+    fetched.mockRestore()
+  })
+
+  it('says only when it was written when no commit of the page is known', async () => {
+    await openEditorPage('正文')
+    await open()
+    const line = q('[data-slot="action-menu-footer"]')!.querySelector('button')!
+    expect(line.textContent).toMatch(new RegExp(`^${t.pageMenu.edited('.+')}$`))
+    expect(line.textContent).not.toContain(t.pageMenu.editedBy(''))
+  })
+
+  it('cuts a long name with an ellipsis and keeps the time and the line inside the menu', async () => {
+    const long = '很长的名字'.repeat(30)
+    await openEditorPage('正文', 'editor', {}, { name: long, agoMs: 60_000 })
+    await open()
+    const foot = q('[data-slot="action-menu-footer"]')!
+    const line = foot.querySelector('button')!
+    const [name, when] = Array.from(line.querySelectorAll('span'))
+    expect(name.textContent).toBe(t.pageMenu.editedBy(long))
+    expect(name.className).toContain('truncate')
+    expect(name.className).toContain('min-w-0')
+    expect(when.className).toContain('shrink-0') // the time is not what is cut
+    expect(line.className).toContain('max-w-full')
+    expect(line.parentElement!.className).toContain('min-w-0')
+  })
+
   it('counts what was typed and is not yet saved, and not the title', async () => {
     await openEditorPage('一')
     await act(async () => {

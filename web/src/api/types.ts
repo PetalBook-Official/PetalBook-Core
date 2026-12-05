@@ -168,6 +168,9 @@ export interface Page {
   committed?: CommittedDraft
   // The type the page has: its header's `type`, else its folder's, else "".
   effectiveType?: string
+  // Who made the newest commit that changed the page, and when (RFC 3339): the author's name as Git has it, never the
+  // address. Absent when no commit of the page is known, such as a page not committed yet.
+  lastEditor?: { name: string; at: string }
   // The keys of `meta` that a listing holds only in part (the summary's list, judged by the server from
   // the file); absent when none. A cell must not write such a key back.
   partialProps?: string[]

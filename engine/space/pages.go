@@ -43,13 +43,19 @@ type Page struct {
 	// TextRev: the rewrites are logged as steps from it, so a save of that text
 	// gets them again.
 	TextRev string
+	// LastEditor is who last changed the page in Git and when, as the index
+	// has it (no git call); nil when no commit of it is known, such as a page
+	// that is not committed yet.
+	LastEditor *index.Editor
 }
 
 func (s *Space) pageFrom(rel string, data []byte, mtime time.Time) *Page {
 	doc := page.Parse(data)
 	m := doc.Meta()
+	ed, _ := s.pageEditor(rel)
 	return &Page{
-		ID: m.ID(), Path: rel, Folder: folderOf(rel), Rev: page.Rev(data),
+		LastEditor: ed,
+		ID:         m.ID(), Path: rel, Folder: folderOf(rel), Rev: page.Rev(data),
 		Updated: mtime.UTC(), Meta: m, Header: doc.HeaderText(), Body: doc.Body,
 		EffectiveType: s.TypeResolver().For(folderOf(rel), m.Type()),
 		PartialProps:  index.PartialProps(doc),
@@ -944,7 +950,11 @@ func (s *Space) Reindex() (index.Stats, error) {
 	}
 	s.syncTypes() // the rules the rebuild checks against are the ones of now
 	s.forgetAssetsDir()
-	return s.idx.Sync(s.src, true)
+	st, err := s.idx.Sync(s.src, true)
+	if err == nil {
+		s.fillEditors() // a rebuild forgets them
+	}
+	return st, err
 }
 
 // MaxPatchProps is the most properties one PatchProps may set and unset.

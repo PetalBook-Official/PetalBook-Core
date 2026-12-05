@@ -85,6 +85,8 @@ type Options struct {
 
 // Space is safe for concurrent use.
 type Space struct {
+	// editors is the background read of the last editors (editor.go).
+	editors editorsRun
 	// step, a test hook (nil otherwise), is told each step of a change that
 	// a crash could come after; a test panics in it to stop the change
 	// there, or returns an error to fail the step.
@@ -469,15 +471,18 @@ func Open(opt Options) (*Space, error) {
 		}
 		s.cm = newCommitter(g, idle, max, log, jrn, nil, nil)
 		s.cm.setOnCommit(heal.committed)
+		s.cm.setOnEdited(s.noteEditor)
 		if err := s.initRemote(opt.Remote, recovered, rolledBack); err != nil {
 			s.cm.Close()
 			idx.Close()
 			return nil, err
 		}
+		s.fillEditors()
 		return s, nil
 	}
 	s.cm = newCommitter(g, idle, max, log, jrn, recovered, recoveredRevs)
 	s.cm.setOnCommit(heal.committed)
+	s.cm.setOnEdited(s.noteEditor)
 	// Pages renamed or moved outside PetalBook since it last ran: the links
 	// that carry their ids follow them.
 	if n, err := s.RepairLinks(); err != nil {
@@ -506,6 +511,10 @@ func Open(opt Options) (*Space, error) {
 			return nil, err
 		}
 	}
+	// The last editors of the pages come from the history, for what was
+	// committed while this server was not running: in the background, so the
+	// space is open at once and the pages name no editor until it is done.
+	s.fillEditors()
 	return s, nil
 }
 
@@ -543,6 +552,7 @@ func (s *Space) Close() error {
 		}
 	}
 	s.mu.Unlock()
+	s.editors.wait() // the read of the last editors ends (s.cancel stopped its git) before the index closes
 	var err error
 	if s.cm != nil {
 		err = s.cm.Close()
