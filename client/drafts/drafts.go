@@ -16,6 +16,7 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"unicode/utf8"
 
 	"petalbook.app/core/client/userstate"
 	"petalbook.app/core/engine/page"
@@ -376,6 +377,66 @@ func (s *Service) GetMany(ctx context.Context, sp *space.Space, spaceID, userID 
 		out[id] = o
 	}
 	return out, nil
+}
+
+// Label is what a listing shows for a page from its reader's own draft, by
+// the rule a file is labelled by (page.Label): the draft's title, else the
+// first line of its body; Untitled says which.
+type Label struct {
+	Title, Label string
+	Untitled     bool
+}
+
+// labelRunes is how much of a draft's body Labels reads (and one more
+// character, to tell a body that ends there from one that goes on). A label
+// is the first line that has text, cut to page.LabelRunes characters, so it is
+// nearly always within the first few lines; the rest of the body is never read.
+const labelRunes = 2000
+
+// Labels are the labels of the user's drafts of the given pages of a space, by
+// page id: one query that reads each draft's header and the start of its
+// body, and finds nothing when the user has no draft of them. A listing puts
+// them in place of the files' labels for that user alone. A draft that has no
+// label here (its header cannot be read, or its first line of text is longer
+// than what is read) is left out, and its page keeps the file's.
+func (s *Service) Labels(ctx context.Context, spaceID, userID string, pageIDs []string) (map[string]Label, error) {
+	heads, err := userstate.UserDraftHeads(ctx, s.db.Q(), spaceID, userID, pageIDs, labelRunes+1)
+	if err != nil || len(heads) == 0 {
+		return nil, err
+	}
+	out := make(map[string]Label, len(heads))
+	for _, h := range heads {
+		var meta page.Meta
+		if err := meta.UnmarshalJSON([]byte(h.Meta)); err != nil {
+			s.log.Warn("a draft's header could not be read for a listing; the page shows its file's label", "space", spaceID, "page", h.PageID, "error", err)
+			continue
+		}
+		if l, ok := labelOf(meta.Title(), h.BodyStart, utf8.RuneCountInString(h.BodyStart) > labelRunes); ok {
+			out[h.PageID] = l
+		}
+	}
+	return out, nil
+}
+
+// labelOf is page.Label of a draft whose body may be only its start (cut). The
+// text of a line depends only on the lines before it, so the whole lines of the
+// start give the label the whole body would. When they hold no text, the first
+// line of text is longer than the start and is not known whole: ok is false
+// and the caller keeps the file's label. A title needs no body.
+func labelOf(title, body string, cut bool) (l Label, ok bool) {
+	if cut {
+		i := strings.LastIndexByte(body, '\n')
+		if i < 0 {
+			body = ""
+		} else {
+			body = body[:i]
+		}
+	}
+	label, untitled := page.Label(title, body)
+	if label == "" && cut && strings.TrimSpace(title) == "" {
+		return Label{}, false
+	}
+	return Label{Title: title, Label: label, Untitled: untitled}, true
 }
 
 // Delete discards the user's draft of a page, if any. With a version it

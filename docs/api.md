@@ -3924,7 +3924,12 @@ the column of a board (`key=source`) like a list property. The sources are not
 among `props`.
 `label` is always present: the title, or for an untitled page the first line
 of the body cut to about 30 characters (`untitled` says which). It is an
-empty string for an untitled page with an empty body. `created` is absent
+empty string for an untitled page with an empty body. For a page the caller
+has a draft of, `title`, `label` and `untitled` are the draft's, worked out
+the same way from the draft's header and body (see "Drafts: in listings");
+everything else in the summary is the file's. The page the daily endpoint
+answers is the exception: its summary shows the file, whatever drafts the
+caller has. `created` is absent
 when the header has none. `updated` is when the file was last written.
 `icon` and `color` are the page's own, from its header, and are left out when it has none (see
 "Icons, colours and the presets of the sources"). `cover` is the page's cover
@@ -4073,7 +4078,9 @@ List again from the first page (no `cursor`). A cursor of a listing without
 
 `next` is an empty string when there are no more results. Sorting by title
 puts untitled pages last in both directions, ordered by `created`; titles
-compare by code point, case-insensitively. Search terms separated by spaces
+compare by code point, case-insensitively. The titles sorted by and the text
+searched are the files', also for a page the caller has a draft of, whose
+summary names it by the draft (see "Drafts: in listings"). Search terms separated by spaces
 must all match; a term matches as a run of adjacent characters and does not
 match across punctuation or a line break.
 
@@ -4348,7 +4355,9 @@ before it is answered.
 
 While someone edits, the app does not rewrite the page file on every pause. It
 stores a draft: one per page and user, kept in the server's database, not in
-the space. Nobody else sees it, and lists and search keep showing the file.
+the space. Nobody else sees it. Lists and search keep showing the file, except
+that the person's own listings name a page they have a draft of by the draft
+(see "In listings" below).
 A draft becomes the file's content, and a Git commit, when it is committed:
 
 - the app asks for it (the user leaves the page or chooses to save a version);
@@ -4359,6 +4368,53 @@ A draft becomes the file's content, and a Git commit, when it is committed:
   disabled in the meantime is not applied and not deleted. It stays in the
   database (`petalbook draft list|export` shows it), is looked at again after 10
   minutes, and is applied then if the person has the write permission again.
+
+#### In listings
+
+Every listing of pages answers the caller's own drafts' names in place of the
+files': `GET …/pages` (a folder, the pinned pages of `pins=first`, recent pages,
+a tag, a search, a board's column, the table), `GET …/favorites`,
+`GET …/pages/{id}/backlinks` and the `target` of `GET …/pages/{id}/links`. For a
+page the caller has a draft of, `title`, `label` and `untitled` (in favourites
+`name`; in links and backlinks `title` and `untitled`) are what they would be
+if the draft were the file: the draft's title, else the first line of its body
+that has text, cut as a file's is. So a title typed into a new page shows in
+the person's own listings as soon as its draft is stored, not only once the
+server writes it to the file minutes later. Nothing else changes:
+
+- Only the caller's own drafts, in that space. Another person, and an
+  administrator's view as a person, see the file.
+- The rest of a summary (`excerpt`, `tags`, `props`, `updated`, …) is the
+  file's. With `body=1` a row shows the draft's title over the file's body:
+  `body` is read from the file.
+- The summary of the daily page (`GET …/daily`) is the file's too: it shows
+  no draft's name.
+- The order is the file's. `sort=title` orders by the files' titles, so a page
+  can stand among the pages without a title while showing the title of its
+  draft; the cursors of a listing name places in that order and stay valid
+  however the caller's drafts change between pages of it.
+- A search matches the text of the files (the index): a page is found by what
+  its file says, and shown with its draft's name; a word only the draft has
+  does not find it.
+- The shape of the answers is the same; nothing says a name comes from a draft.
+
+The cost is one query of the state database for the listing: the caller's
+drafts of the pages it lists (by the table's primary key, so drafts of other
+pages, held ones among them, cost it nothing), each read for its header and
+the first 2000 characters of its body only. A listing is at most 200 pages and
+a folder's pinned ones (at most 20), favourites are at most 200, so it is one
+query; the links of a page, which have no limit, are asked in queries of 500
+pages. It finds nothing when the caller has no draft of them, which is the
+common case, and a listing without a page makes no query. A draft whose first
+line of text is longer than what is read, or whose header cannot be read, is
+left out: its page shows the file's name. Measured on a listing of 200 of a
+folder's 300 pages (before the query was by page): about 1.7 ms without it,
+0.03 to 0.05 ms more with no draft, 0.1 to 0.15 ms more with ten drafts of
+10 000 characters.
+
+The web app reads the listings on screen again after it stores or drops a
+draft that changes the page's name, and only then; with them the links and
+backlinks of pages on screen.
 
 #### `PUT /api/spaces/{space}/pages/{id}/draft`
 
@@ -4537,7 +4593,9 @@ The pages that link to this one, the most recently changed first, 20 at a time:
  "next": "", "total": 1}
 ```
 
-`excerpt` is the paragraph the link is in, as plain text, cut to about 240
+`title` and `untitled` are those of the linking page's summary (`label`), the
+caller's draft's when they have one (see "Drafts: in listings"); which pages
+link, and `excerpt`, are the files'. `excerpt` is the paragraph the link is in, as plain text, cut to about 240
 characters around the link (`""` when the file no longer has the link, and
 while the space is evicted: see "Eviction"). A page
 that links several times is listed once. `next` is `""` at the end, else the
@@ -4558,7 +4616,8 @@ for hover text:
 
 `path` is the file the link names, from the root of the space. The target is
 found by `id` when the link has one, else by `path`; `title` is the target's
-current title (or what stands for it, as in a page summary). `broken` is true,
+current title (or what stands for it, as in a page summary, and the caller's
+draft's when they have one: see "Drafts: in listings"). `broken` is true,
 and there is no `target`, when no page is there.
 
 ### `POST /api/spaces/{space}/pages/{id}/move`
@@ -5793,8 +5852,9 @@ any: `403 forbidden`.) Everything here needs `read` and works in both modes.
 ```
 
 `target` is a page id, a folder path as it is on disk, or a saved view as
-`folder:<path>#<view id>` or `tag:<tag>#<view id>`. `name` is a page's label, a
-folder's last name, a view's name; `missing` is true when the page, the folder
+`folder:<path>#<view id>` or `tag:<tag>#<view id>`. `name` is a page's label
+(that of the caller's draft of it, when they have one: see "Drafts: in
+listings"), a folder's last name, a view's name; `missing` is true when the page, the folder
 or the view is gone (the name is then `""` for a page or a view and the folder's
 name for a folder). The names and `missing` of the whole list are looked up in
 the index and the settings in one go: no page file is read.

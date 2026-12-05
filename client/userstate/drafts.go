@@ -6,6 +6,7 @@ import (
 	"database/sql"
 	"encoding/base64"
 	"errors"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -70,6 +71,73 @@ func UserDrafts(ctx context.Context, q Q, spaceID, userID string, pageIDs []stri
 			return nil, err
 		}
 		out[d.PageID] = d
+	}
+	return out, rows.Err()
+}
+
+// DraftHead is what a listing needs of a draft: its page, its header, and the
+// start of its body.
+type DraftHead struct {
+	PageID string
+	Meta   string // JSON object, as Draft.Meta
+	// BodyStart is the body's first characters (see UserDraftHeads).
+	BodyStart string
+}
+
+// draftHeadIDs is how many page ids one query of UserDraftHeads asks for. A
+// listing of pages is at most 200 rows and a folder's pinned pages, and a
+// person's favourites are at most 200, so a listing is one query; only the
+// links of a page, which have no limit, can be longer. It is well within the
+// 999 parameters of the oldest SQLite and the 65535 of PostgreSQL.
+const draftHeadIDs = 500
+
+// UserDraftHeads reads the heads of one user's drafts of the given pages of a
+// space: the header of each and the first bodyRunes characters of its body,
+// never the rest. It asks for those pages by the table's primary key (space,
+// page, user), so drafts left behind for other pages (held ones, those of
+// pages in other folders) cost a listing nothing, and it is one query for a
+// listing of up to draftHeadIDs distinct pages, none for an empty one. A page
+// without a draft of theirs is not in the answer.
+func UserDraftHeads(ctx context.Context, q Q, spaceID, userID string, pageIDs []string, bodyRunes int) ([]DraftHead, error) {
+	seen := make(map[string]bool, len(pageIDs))
+	ids := make([]string, 0, len(pageIDs))
+	for _, id := range pageIDs {
+		if !seen[id] {
+			seen[id] = true
+			ids = append(ids, id)
+		}
+	}
+	var out []DraftHead
+	for len(ids) > 0 {
+		n := min(len(ids), draftHeadIDs)
+		args := make([]any, 0, n+2)
+		args = append(args, spaceID, userID)
+		for _, id := range ids[:n] {
+			args = append(args, id)
+		}
+		heads, err := draftHeadsOf(ctx, q, bodyRunes, n, args)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, heads...)
+		ids = ids[n:]
+	}
+	return out, nil
+}
+
+func draftHeadsOf(ctx context.Context, q Q, bodyRunes, n int, args []any) ([]DraftHead, error) {
+	rows, err := q.Query(ctx, `SELECT page_id, meta, substr(body, 1, `+strconv.Itoa(bodyRunes)+`) FROM drafts WHERE space_id = ? AND user_id = ? AND page_id IN (`+strings.TrimSuffix(strings.Repeat("?,", n), ",")+`)`, args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []DraftHead
+	for rows.Next() {
+		var h DraftHead
+		if err := rows.Scan(&h.PageID, &h.Meta, &h.BodyStart); err != nil {
+			return nil, err
+		}
+		out = append(out, h)
 	}
 	return out, rows.Err()
 }

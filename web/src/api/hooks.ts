@@ -48,6 +48,7 @@ import type {
   Member,
   Page,
   PageList,
+  PageMeta,
   PatchPropsInput,
   Permission,
   ProblemKind,
@@ -69,6 +70,7 @@ import type {
   ViewScope,
 } from './types'
 import { viewAsId } from '../lib/viewAs.ts'
+import { pageLabel } from './pageLabel.ts'
 
 // Everything of one space is under ['space', id, …], so switching space never
 // shows another space's data and one invalidation covers a space.
@@ -726,7 +728,8 @@ export function useBacklinks(id: string, enabled = true) {
 }
 
 // Pages move between listings, folder counts and tag counts when a file is
-// written. Storing a draft does not: lists show the file.
+// written. Storing a draft does not: lists show the file, but for the person's
+// own drafts with their labels (see invalidateDraftLabels).
 export function invalidateListings(qc: QueryClient, space: string) {
   return Promise.all([
     qc.invalidateQueries({ queryKey: keys.pages(space) }),
@@ -734,6 +737,24 @@ export function invalidateListings(qc: QueryClient, space: string) {
     qc.invalidateQueries({ queryKey: keys.tags(space) }),
   ])
 }
+
+// What a person's own listings name a page by while they have a draft of it: the server puts the draft's label (its
+// title, else the first line of its body that has text, as plain text and cut) in place of the file's, for them alone.
+// This is a key that changes exactly when that label does, by the server's own rule (see pageLabel).
+export function draftLabelKey(meta: PageMeta, body: string): string {
+  const raw = meta.title
+  const title = typeof raw === 'string' || typeof raw === 'number' ? String(raw).trim() : ''
+  return title ? `t:${title}` : `b:${pageLabel('', body)}`
+}
+
+// A stored or dropped draft changes only the label of its page in the person's listings, the pinned rows, the
+// favourites, and the links and backlinks of pages (they sit under the pages key): they are read again (the ones on
+// screen) when that label may have changed. Board counts are left alone.
+export const invalidateDraftLabels = (qc: QueryClient, space: string) =>
+  Promise.all([
+    qc.invalidateQueries({ queryKey: keys.pages(space), predicate: (q) => q.queryKey[3] !== 'groups' }),
+    invalidateFavorites(qc, space),
+  ])
 
 // A favourite names a page, a folder or a view: what moves or goes changes what they say (and whether they are gone).
 export const invalidateFavorites = (qc: QueryClient, space: string) =>

@@ -205,6 +205,24 @@ func (h *Handlers) ListPages(c *Call) {
 		sm.Pinned = isPinned
 		items = append(items, sm)
 	}
+	ids := make([]string, 0, len(items))
+	for _, it := range items {
+		ids = append(ids, it.ID)
+	}
+	if pinned != nil {
+		for _, it := range *pinned {
+			ids = append(ids, it.ID)
+		}
+	}
+	labels, err := h.draftLabels(c, ids)
+	if err != nil {
+		h.fail(c.W, err)
+		return
+	}
+	withDraftLabels(items, labels)
+	if pinned != nil {
+		withDraftLabels(*pinned, labels)
+	}
 	if body {
 		bodies, err := c.Space.Space.Bodies(res.Items)
 		if err != nil {

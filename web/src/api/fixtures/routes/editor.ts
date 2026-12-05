@@ -5,7 +5,7 @@ import type { BacklinkList, FieldRename, PageLinkList } from '../../types.ts'
 import { Refusal, type Ctx, type Route } from '../kit.ts'
 import { excerptAround, linksOf, type FoundLink } from '../links.ts'
 import type { SpaceData, StoredPage } from '../data/model.ts'
-import { pageOf, pathOf, spaceOf, summary, typeOf, typeView, writePage } from './files.ts'
+import { listed, pageOf, pathOf, spaceOf, typeOf, typeView, writePage } from './files.ts'
 
 // The page a link names: by its id when it has one, else by the path of the file.
 const targetOf = (s: SpaceData, l: FoundLink): StoredPage | undefined =>
@@ -34,8 +34,8 @@ export const editorRoutes: Route[] = [
                   target: {
                     id: t.id,
                     path: pathOf(t),
-                    title: summary(s, t).label,
-                    untitled: summary(s, t).untitled,
+                    title: listed(s, t).label,
+                    untitled: listed(s, t).untitled,
                   },
                 }
               : {}),
@@ -60,7 +60,7 @@ export const editorRoutes: Route[] = [
       const end = from + slice.length
       return {
         items: slice.map(({ p, link }) => {
-          const sum = summary(s, p)
+          const sum = listed(s, p)
           return {
             id: p.id,
             path: pathOf(p),

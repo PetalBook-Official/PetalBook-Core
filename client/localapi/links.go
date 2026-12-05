@@ -23,9 +23,21 @@ func (h *Handlers) GetBacklinks(c *Call) {
 		h.fail(c.W, err)
 		return
 	}
+	ids := make([]string, len(items))
+	for i, b := range items {
+		ids[i] = b.ID
+	}
+	labels, err := h.draftLabels(c, ids)
+	if err != nil {
+		h.fail(c.W, err)
+		return
+	}
 	out := make([]backlinkResp, len(items))
 	for i, b := range items {
 		out[i] = backlinkResp{ID: b.ID, Path: b.Path, Title: b.Title, Untitled: b.Untitled, Excerpt: b.Excerpt}
+		if d, ok := labels[b.ID]; ok {
+			out[i].Title, out[i].Untitled = d.Label, d.Untitled
+		}
 	}
 	WriteJSON(c.W, http.StatusOK, struct {
 		Items []backlinkResp `json:"items"`
@@ -61,11 +73,25 @@ func (h *Handlers) GetLinks(c *Call) {
 		h.fail(c.W, err)
 		return
 	}
+	var ids []string
+	for _, l := range ls {
+		if l.Target != nil {
+			ids = append(ids, l.Target.ID)
+		}
+	}
+	labels, err := h.draftLabels(c, ids)
+	if err != nil {
+		h.fail(c.W, err)
+		return
+	}
 	out := make([]linkResp, len(ls))
 	for i, l := range ls {
 		out[i] = linkResp{Text: l.Text, Path: l.Path, ID: l.ID, Anchor: l.Anchor, Broken: l.Target == nil}
 		if t := l.Target; t != nil {
 			out[i].Target = &linkTargetResp{ID: t.ID, Path: t.Path, Title: t.Title, Untitled: t.Untitled}
+			if d, ok := labels[t.ID]; ok {
+				out[i].Target.Title, out[i].Target.Untitled = d.Label, d.Untitled
+			}
 		}
 	}
 	WriteJSON(c.W, http.StatusOK, struct {
