@@ -55,7 +55,7 @@ type gitDirs struct {
 // there is none, or when that directory is not the top of its work tree (a
 // .git that git does not take for one, and a repository further up is found
 // instead).
-func resolveGitDirs(repo *gitstore.Repo, root string) (gitDirs, error) {
+func resolveGitDirs(repo gitstore.Store, root string) (gitDirs, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 	l, err := repo.Layout(ctx)
@@ -109,7 +109,7 @@ func DefaultStateDir(root string) string {
 		if r, err := filepath.EvalSymlinks(abs); err == nil {
 			abs = r
 		}
-		if d, err := resolveGitDirs(gitstore.New(gitstore.Options{Dir: abs}), abs); err == nil {
+		if d, err := resolveGitDirs(gitstore.Open(gitstore.Options{Dir: abs}), abs); err == nil {
 			return stateDirIn(d.git)
 		}
 		root = abs

@@ -182,11 +182,11 @@ type gitRepo struct {
 	before func(args []string)
 
 	once sync.Once
-	repo *gitstore.Repo
+	repo gitstore.Store
 }
 
-func (g *gitRepo) r() *gitstore.Repo {
-	g.once.Do(func() { g.repo = gitstore.New(gitstore.Options{Dir: g.dir, Runner: hookRunner{g}}) })
+func (g *gitRepo) r() gitstore.Store {
+	g.once.Do(func() { g.repo = gitstore.Open(gitstore.Options{Dir: g.dir, Runner: hookRunner{g}}) })
 	return g.repo
 }
 

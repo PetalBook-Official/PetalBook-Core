@@ -136,7 +136,7 @@ type remote struct {
 	// rollbackDue says the change the journal holds still has to be taken
 	// back (the start could not): changes are refused until it is (under s.mu).
 	rollbackDue bool
-	repo        *gitstore.Repo
+	repo        gitstore.Store
 	url, branch string
 	freshFor    time.Duration
 	failFast    time.Duration
@@ -285,7 +285,7 @@ func (s *Space) newRemote(o *RemoteOptions) *remote {
 	if o.FailFast <= 0 {
 		o.FailFast = 3 * time.Second
 	}
-	repo := gitstore.New(gitstore.Options{Dir: s.root, Runner: o.Runner, Cred: o.Cred, NetTimeout: o.NetTimeout, AllowUnsafe: o.AllowUnsafe})
+	repo := gitstore.Open(gitstore.Options{Dir: s.root, Runner: o.Runner, Cred: o.Cred, NetTimeout: o.NetTimeout, AllowUnsafe: o.AllowUnsafe})
 	r := &remote{repo: repo, url: o.URL, branch: o.Branch, freshFor: o.FetchFresh, failFast: o.FailFast, onStatus: o.OnStatus, st: o.Status}
 	if r.st.State == "" {
 		r.st.State = RemoteOK
@@ -372,7 +372,7 @@ func (s *Space) initRemote(o *RemoteOptions, recovered map[string]Author, rollba
 // and the files the change named to what that commit has; a folder it
 // renamed goes back first. Nothing here reaches the network. A later sync
 // brings back a commit whose push did go through unseen.
-func rollbackRemote(ctx context.Context, repo *gitstore.Repo, branch, root string, recs []jrec, log *slog.Logger) (problem string) {
+func rollbackRemote(ctx context.Context, repo gitstore.Store, branch, root string, recs []jrec, log *slog.Logger) (problem string) {
 	if len(recs) == 0 {
 		return ""
 	}
@@ -1880,13 +1880,14 @@ func (s *Space) Connect(ctx context.Context, o RemoteOptions) error {
 		// version's files come over. A space with history of its own keeps its
 		// full clone.
 		partial := false
-		if o.Partial && prev == nil {
+		ps, canPartial := gitstore.Partial(repo)
+		if o.Partial && prev == nil && canPartial {
 			if p, err := s.pristineLocked(ctx, repo); err == nil && p {
 				partial = true
 			}
 		}
 		if partial {
-			if err := repo.FetchFiltered(ctx, o.Branch, true); err != nil {
+			if err := ps.FetchFiltered(ctx, o.Branch, true); err != nil {
 				return fail(err)
 			}
 		} else if err := repo.Fetch(ctx, o.Branch, true); err != nil {
@@ -1901,7 +1902,7 @@ func (s *Space) Connect(ctx context.Context, o RemoteOptions) error {
 			if !partial {
 				return nil
 			}
-			if err := repo.PrefetchMove(ctx, oldHead, tip); err != nil {
+			if err := ps.PrefetchMove(ctx, oldHead, tip); err != nil {
 				return fail(err)
 			}
 			return nil
@@ -1964,7 +1965,7 @@ func (s *Space) Connect(ctx context.Context, o RemoteOptions) error {
 // pristineLocked reports that nothing has ever been made in the space: no
 // page or folder in the index, nothing of the working tree, and no commit
 // that touched anything outside .petalbook.
-func (s *Space) pristineLocked(ctx context.Context, repo *gitstore.Repo) (bool, error) {
+func (s *Space) pristineLocked(ctx context.Context, repo gitstore.Store) (bool, error) {
 	tree, err := s.idx.Tree()
 	if err != nil {
 		return false, err
