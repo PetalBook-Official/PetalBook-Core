@@ -992,6 +992,32 @@ func TestSyncMergeRenumbersAPathThatDiffersOnlyInCase(t *testing.T) {
 	sameFiles(t, a, b)
 }
 
+// A page renamed elsewhere only in case (Notes.md to notes.md) comes in as a
+// rename: on a file system that ignores case the old name is the same file,
+// tracked, and not a file that no commit has.
+func TestSyncTakesARenameThatChangesOnlyCase(t *testing.T) {
+	t.Parallel()
+	f := newSyncFx(t)
+	a := f.first()
+	p := mustCreate(t, a, "", meta("title", "Notes"), "body\n")
+	mustSync(t, a)
+	b := f.clone("b")
+	dir := filepath.Join(t.TempDir(), "elsewhere")
+	git(t, filepath.Dir(dir), "clone", "-q", f.remote, dir)
+	sha := git(t, dir, "rev-parse", "HEAD:"+p.Path)
+	git(t, dir, "update-index", "--force-remove", p.Path)
+	lower := strings.ToLower(p.Path[:1]) + p.Path[1:]
+	git(t, dir, "update-index", "--add", "--cacheinfo", "100644,"+sha+","+lower)
+	gitO(t, dir, "commit", "-qm", "lower case")
+	git(t, dir, "push", "-q", "origin", "HEAD")
+	if r := mustSync(t, b); r.State != SyncPulled {
+		t.Fatalf("%+v", r)
+	}
+	if got := git(t, b.Root(), "ls-files"); !strings.Contains(got, lower) || strings.Contains(got, p.Path) {
+		t.Fatalf("tracked: %s", got)
+	}
+}
+
 // What comes in as a fast-forward with two paths that differ in case is
 // refused on a file system that ignores case, and taken on one that does not.
 func TestSyncRefusesACaseClashOnACaseInsensitiveFileSystem(t *testing.T) {

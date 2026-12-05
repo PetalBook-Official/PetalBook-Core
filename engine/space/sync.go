@@ -879,16 +879,28 @@ func (s *Space) refuseUntracked(ctx context.Context, repo gitstore.Store, head s
 		return nil
 	}
 	sort.Strings(hit)
+	// On a file system that ignores case, the file found may be another name
+	// of a tracked file (Notes.md for notes.md): look it up by the name it
+	// has on disk, so a rename that changes only case, or a clash the case
+	// check refuses, is not taken for a file that no commit has.
+	onDisk := make(map[string]string, len(hit))
+	look := make([]string, 0, len(hit))
+	dirs := map[string]map[string]string{}
+	for _, p := range hit {
+		d := diskName(s.root, p, dirs)
+		onDisk[p] = d
+		look = append(look, d)
+	}
 	tracked := map[string]bool{}
 	if head != "" {
 		var err error
-		if tracked, err = repo.ExistingPaths(ctx, head, hit); err != nil {
+		if tracked, err = repo.ExistingPaths(ctx, head, look); err != nil {
 			return err
 		}
 	}
 	var clash []string
 	for _, p := range hit {
-		if tracked[p] {
+		if tracked[onDisk[p]] {
 			continue // a tracked file: its changes are looked at elsewhere
 		}
 		f := in[p]
@@ -910,6 +922,33 @@ func (s *Space) refuseUntracked(ctx context.Context, repo gitstore.Store, head s
 		return syncErr(SyncDirty, nil, "files in the space that no commit has would be overwritten (%s); move them away first", strings.Join(firstN(clash, 3), ", "))
 	}
 	return nil
+}
+
+// diskName is rel with its last element spelled as the directory spells it,
+// when the two differ only in case; rel itself otherwise. dirs keeps, per
+// directory read, its names by their lower case form (an exact name maps to
+// itself), so each directory is read once per call and each look is a lookup.
+func diskName(root, rel string, dirs map[string]map[string]string) string {
+	dir, base := path.Split(rel)
+	names, ok := dirs[dir]
+	if !ok {
+		entries, _ := os.ReadDir(filepath.Join(root, filepath.FromSlash(dir)))
+		names = make(map[string]string, 2*len(entries))
+		for _, e := range entries {
+			names[e.Name()] = e.Name()
+			if k := strings.ToLower(e.Name()); names[k] == "" {
+				names[k] = e.Name()
+			}
+		}
+		dirs[dir] = names
+	}
+	if n, ok := names[base]; ok && n == base {
+		return rel
+	}
+	if n := names[strings.ToLower(base)]; n != "" {
+		return dir + n
+	}
+	return rel
 }
 
 // foldsCase reports whether the space's files are on a file system that
