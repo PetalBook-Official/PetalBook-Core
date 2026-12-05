@@ -94,6 +94,7 @@ function probes(fx: FixtureServer): Call[] {
     ['POST', '/api/spaces', { name: '另一个空间' }],
     ['PUT', '/api/session/tenant', { tenant: '0000000000' }],
     ['PATCH', '/api/spaces/default', { name: '我的笔记' }],
+    ['DELETE', '/api/spaces/default'],
     // pages
     ['GET', '/api/spaces/default/pages'],
     ['GET', '/api/spaces/default/pages?folder=%E5%B7%A5%E4%BD%9C&props=1'],
@@ -426,6 +427,7 @@ const UNRECORDED: Record<string, string> = {
 // is here with the reason the 404 is right.
 const NOT_FOUND: Record<string, string> = {
   'DELETE /api/spaces/default/pages/NOPE': 'a page that does not exist',
+  'DELETE /api/spaces/default': 'only the engine of several spaces (serve --data) has it; the server answers 404',
 }
 
 describe('the fixtures against the recorded shapes', () => {

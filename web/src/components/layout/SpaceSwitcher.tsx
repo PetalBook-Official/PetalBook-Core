@@ -20,21 +20,29 @@ import { settingsPath } from '@/components/settings/sections'
 import { ProblemDot } from '@/components/settings/ProblemDot'
 import { useOpenSettings, type SettingsState } from '@/components/settings/useSettings'
 import { NameDialog } from './NameDialog'
+import { isLocalMulti } from '@/lib/localSpaces'
+import type { SpaceInfo } from '@/api/types'
+import { NewLocalSpaceDialog } from './NewLocalSpaceDialog'
 import { NewSpaceDialog } from './NewSpaceDialog'
+import { RemoveSpaceDialog } from './RemoveSpaceDialog'
 import { SyncIndicator } from './SyncIndicator'
 import { viewAsId } from '@/lib/viewAs'
 
-// Accounts mode only: the space in use, the others to switch to, and making or
-// renaming one. The space is in the address, so switching is navigating.
+// Accounts mode, and the engine of several local spaces: the space in use, the others to switch to, and making,
+// renaming or (local only) removing one. The space is in the address, so switching is navigating.
 export function SpaceSwitcher() {
   const { id, spaces } = useActiveSpace()
   const navigate = useNavigate()
   const openSettings = useOpenSettings()
   const rename = useRenameSpace()
-  const [dialog, setDialog] = useState<'new' | 'rename' | null>(null)
+  const [dialog, setDialog] = useState<'new' | 'rename' | 'remove' | null>(null)
   const current = spaces.find((s) => s.id === id)
-  // A viewer, or anyone without the key, makes no space (the server refuses it).
-  const canCreate = canDo(useSession().data?.user, 'tenant.spaces.create')
+  const session = useSession().data
+  const local = isLocalMulti(session)
+  // A viewer, or anyone without the key, makes no space (the server refuses it). The one person of a local engine may.
+  const canCreate = local || canDo(session?.user, 'tenant.spaces.create')
+  // A finger needs more room than a pointer.
+  const row = local ? 'pointer-coarse:min-h-11' : undefined
 
   return (
     <>
@@ -58,7 +66,7 @@ export function SpaceSwitcher() {
           <DropdownMenuContent align="start" className="min-w-56">
             <DropdownMenuRadioGroup value={id ?? ''} onValueChange={(v) => navigate(spaceUrls(String(v)).home())}>
               {spaces.map((s) => (
-                <DropdownMenuRadioItem key={s.id} value={s.id}>
+                <DropdownMenuRadioItem key={s.id} value={s.id} className={row}>
                   <span className="truncate">{s.name}</span>
                   {s.personal && <span className="text-xs text-muted-foreground">{t.spaces.personal}</span>}
                   {s.disabled && (
@@ -73,13 +81,26 @@ export function SpaceSwitcher() {
             {viewAsId() === null && (
               <>
                 <DropdownMenuSeparator />
-                {canCreate && <DropdownMenuItem onClick={() => setDialog('new')}>{t.spaces.new}</DropdownMenuItem>}
+                {canCreate && (
+                  <DropdownMenuItem className={row} onClick={() => setDialog('new')}>
+                    {t.spaces.new}
+                  </DropdownMenuItem>
+                )}
                 {/* Renaming is for whoever may manage the space. */}
-                <DropdownMenuItem disabled={!can(current, 'manage')} onClick={() => setDialog('rename')}>
+                <DropdownMenuItem
+                  className={row}
+                  disabled={!can(current, 'manage')}
+                  onClick={() => setDialog('rename')}
+                >
                   {t.spaces.rename}
                 </DropdownMenuItem>
+                {local && (
+                  <DropdownMenuItem className={row} disabled={!current} onClick={() => setDialog('remove')}>
+                    {t.spaces.removeFromApp}
+                  </DropdownMenuItem>
+                )}
                 {/* Everyone sees the settings (the members, at least); what they may change there depends on the permissions. */}
-                <DropdownMenuItem disabled={!current} onClick={() => id && openSettings('general')}>
+                <DropdownMenuItem className={row} disabled={!current} onClick={() => id && openSettings('general')}>
                   {t.spaces.settings}
                   <ProblemDot className="ml-auto" />
                 </DropdownMenuItem>
@@ -89,15 +110,31 @@ export function SpaceSwitcher() {
         </DropdownMenu>
         {id && <SyncIndicator space={id} sync={syncOf(current)} />}
       </div>
-      <NewSpaceDialog
-        open={dialog === 'new'}
+      {local ? (
+        <NewLocalSpaceDialog
+          open={dialog === 'new'}
+          onOpenChange={(o) => !o && setDialog(null)}
+          onCreated={(space) => navigate(spaceUrls(space.id).home())}
+        />
+      ) : (
+        <NewSpaceDialog
+          open={dialog === 'new'}
+          onOpenChange={(o) => !o && setDialog(null)}
+          onCreated={(space, then) => {
+            const home = spaceUrls(space.id).home()
+            if (!then?.openSync) return navigate(home)
+            // Made on this server: the address is given in the new space's sync settings.
+            rememberSpace(space.id)
+            navigate(settingsPath('sync'), { state: { from: home } satisfies SettingsState })
+          }}
+        />
+      )}
+      <RemoveSpaceDialog
+        space={dialog === 'remove' && current ? current : null}
         onOpenChange={(o) => !o && setDialog(null)}
-        onCreated={(space, then) => {
-          const home = spaceUrls(space.id).home()
-          if (!then?.openSync) return navigate(home)
-          // Made on this server: the address is given in the new space's sync settings.
-          rememberSpace(space.id)
-          navigate(settingsPath('sync'), { state: { from: home } satisfies SettingsState })
+        onRemoved={(gone: SpaceInfo) => {
+          // The space in use is gone: `/` goes to the one left, or to the page that asks for a first one.
+          if (gone.id === id) navigate('/', { replace: true })
         }}
       />
       <NameDialog

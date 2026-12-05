@@ -14,7 +14,7 @@ const { optionsFromEnv } = (await import(/* @vite-ignore */ DEV_MOCK)) as { opti
 declare const process: { env: Record<string, string | undefined> }
 const env = process.env
 
-const KEYS = ['MOCK_MODE', 'MOCK_ORGS', 'MOCK_EMERGENCY', 'MOCK_SCOPED', 'MOCK_HOME']
+const KEYS = ['MOCK_NO_SPACES', 'MOCK_MODE', 'MOCK_ORGS', 'MOCK_EMERGENCY', 'MOCK_SCOPED', 'MOCK_HOME']
 afterEach(() => {
   for (const k of KEYS) delete env[k]
 })
@@ -153,5 +153,35 @@ describe('MOCK_HOME', () => {
     expect(clean.attention.items).toEqual([])
     expect(clean.capacity.people.count).toBe(0)
     expect(clean.sensitive.items).toEqual([])
+  })
+})
+
+describe('MOCK_MODE=local', () => {
+  it('plays the engine of several spaces: the flag in the session, a folder for each space, and none with MOCK_NO_SPACES', () => {
+    const fx = mock({ MOCK_MODE: 'local' })
+    const session = get(fx, '/api/session').body as { mode: string; local?: { multiSpace: boolean } }
+    expect(session).toMatchObject({ mode: 'single', local: { multiSpace: true } })
+    const spaces = (get(fx, '/api/spaces').body as { spaces: { name: string; path?: string }[] }).spaces
+    expect(spaces.map((s) => s.name)).toEqual(['My notes', 'Research'])
+    expect(spaces.every((s) => s.path)).toBe(true)
+    expect(
+      (get(mock({ MOCK_MODE: 'local', MOCK_NO_SPACES: '1' }), '/api/spaces').body as { spaces: [] }).spaces,
+    ).toEqual([])
+    delete env.MOCK_NO_SPACES
+  })
+
+  it('answers the refusals of the engine: a folder that is a space, files of a folder that is not the engine’s', () => {
+    const fx = mock({ MOCK_MODE: 'local' })
+    expect(
+      fx.handle('POST', '/api/spaces', JSON.stringify({ path: '/home/demo/Documents/research notes/' })).status,
+    ).toBe(409)
+    expect(fx.handle('POST', '/api/spaces', JSON.stringify({ path: 'relative' })).status).toBe(400)
+    expect(fx.handle('POST', '/api/spaces', JSON.stringify({ path: '/home/demo' })).status).toBe(400)
+    const made = fx.handle('POST', '/api/spaces', JSON.stringify({ name: 'Tang' }))
+    expect(made.status).toBe(201)
+    const id = (made.body as { id: string }).id
+    expect(fx.handle('DELETE', '/api/spaces/01FSRESEAR?files=delete').body).toMatchObject({ error: 'external_path' })
+    expect(fx.handle('DELETE', `/api/spaces/${id}?files=delete`).status).toBe(204)
+    expect(fx.handle('DELETE', `/api/spaces/${id}`).status).toBe(404)
   })
 })

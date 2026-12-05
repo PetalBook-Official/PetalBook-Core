@@ -174,7 +174,10 @@ none of this exists: every route below answers as in `--space` mode (`404`),
 - **Session.** `GET /api/session` is as in single-user mode (`mode` is
   `"single"`) plus `"local": {"multiSpace": true}`. A client decides by this field.
 - **Space** gains `path` (engine only): the folder the space is kept in on
-  this machine, so the person can be told where files are.
+  this machine, so the person can be told where files are; and `managed`
+  (engine only, `true` or absent): the engine made the folder under its data
+  directory, so `DELETE …?files=delete` may delete it. An adopted folder is
+  never `managed`.
 - **`GET /api/spaces`, `GET /api/meta`** answer from the engine's list of
   spaces in memory and open no space. `sync` is the last known state (`local`
   for now).

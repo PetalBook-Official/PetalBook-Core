@@ -963,6 +963,38 @@ export function useRenameSpace() {
   })
 }
 
+// The engine of several local spaces: a new space of its own, or an existing folder made one.
+export function useCreateLocalSpace() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (input: { name?: string; inbox?: string; path?: string }) => api.createLocalSpace(input),
+    onSuccess: (space) => {
+      qc.setQueryData<{ spaces: SpaceInfo[] }>(keys.spaces, (prev) => ({
+        spaces: [...(prev?.spaces ?? []), space].sort(
+          (a, b) => Number(b.personal) - Number(a.personal) || (a.name < b.name ? -1 : a.name > b.name ? 1 : 0),
+        ),
+      }))
+    },
+  })
+}
+
+// Takes a local space out of the engine. What the app holds of it is dropped, and the list is read again (the engine
+// may have made another space the personal one).
+export function useRemoveSpace() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: ({ id, deleteFiles }: { id: string; deleteFiles: boolean }) => api.removeSpace(id, deleteFiles),
+    onSuccess: (_none, { id }) => {
+      forgetSpace(id)
+      qc.removeQueries({ queryKey: keys.space(id) })
+      qc.setQueryData<{ spaces: SpaceInfo[] }>(keys.spaces, (prev) => ({
+        spaces: (prev?.spaces ?? []).filter((s) => s.id !== id),
+      }))
+      void qc.invalidateQueries({ queryKey: keys.spaces })
+    },
+  })
+}
+
 // Changes the name and/or the inbox folder of a space.
 export function useUpdateSpace() {
   const qc = useQueryClient()

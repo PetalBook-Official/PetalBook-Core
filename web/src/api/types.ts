@@ -31,6 +31,11 @@ export interface SpaceInfo {
   // The folder quick notes go to: a folder path, never empty. Only a name; the
   // folder exists once a page has been made in it.
   inbox: string
+  // The folder the space is kept in on this computer. Only an engine that serves several spaces says it.
+  path?: string
+  // The engine made the folder, in its own data folder, so removing the space may also delete its files. Only an
+  // engine that serves several spaces says it, and only when true.
+  managed?: boolean
   // On a space an administrator is not a member of: the audited view this session has open, null when there is none.
   view?: AdminViewState | null
   // From 3.2 `role` and `permissions` are the effective ones (the person's own
@@ -1059,6 +1064,8 @@ export type ErrorCode =
   | 'invalid'
   | 'conflict'
   | 'exists'
+  | 'in_use'
+  | 'external_path'
   | 'unauthenticated'
   | 'forbidden'
   // A view as a person (docs/api.md, "Viewing as a person"): a route it does not reach, and a view that is over.
@@ -1271,6 +1278,9 @@ export interface SessionInfo {
   token?: { id: string; name: string; access: TokenAccess; spaces: string[] } | null
   // In a tab that views the app as a person: the view (`user` is then the person, with no permissions).
   viewAs?: ViewAsInfo
+  // Only an engine that serves several spaces from a data folder (`serve --data`) says it: the person manages
+  // their own spaces here (docs/api.md, "Several spaces (--data)").
+  local?: { multiSpace: boolean }
 }
 
 // A view as a person (docs/api.md, "Viewing as a person"): who is looking, until when, and how many of the person's
