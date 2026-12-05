@@ -249,7 +249,9 @@ export function PageMenu({
             {edited && (
               <div className="flex min-h-6 items-center">
                 <dt className="sr-only">{t.pageMenu.lastEdit}</dt>
-                <dd className="min-w-0">
+                {/* flex-1: the line takes the menu's width. Sized to its content instead, the button's negative margin
+                    left it a few pixels short and even a short name was cut. */}
+                <dd className="min-w-0 flex-1">
                   {/* The name is the index's, read with the page: the menu asks for nothing. The history says what changed. */}
                   <button
                     type="button"
