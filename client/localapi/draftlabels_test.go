@@ -10,6 +10,7 @@ import (
 	"path"
 	"path/filepath"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -24,6 +25,23 @@ import (
 type countingState struct {
 	State
 	drafts atomic.Int64
+	mu     sync.Mutex
+	seen   []draftQuery
+}
+
+// draftQuery is one query that read the drafts, with its arguments.
+type draftQuery struct {
+	sql  string
+	args []any
+}
+
+// take returns the queries of the drafts since the last call.
+func (s *countingState) take() []draftQuery {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	out := s.seen
+	s.seen = nil
+	return out
 }
 
 func (s *countingState) Q() userstate.Q { return countingQ{s.State.Q(), s} }
@@ -33,19 +51,22 @@ type countingQ struct {
 	s *countingState
 }
 
-func (q countingQ) note(query string) {
+func (q countingQ) note(query string, args []any) {
 	if strings.Contains(query, "FROM drafts") {
 		q.s.drafts.Add(1)
+		q.s.mu.Lock()
+		q.s.seen = append(q.s.seen, draftQuery{query, args})
+		q.s.mu.Unlock()
 	}
 }
 
 func (q countingQ) Query(ctx context.Context, query string, args ...any) (*sql.Rows, error) {
-	q.note(query)
+	q.note(query, args)
 	return q.Q.Query(ctx, query, args...)
 }
 
 func (q countingQ) QueryRow(ctx context.Context, query string, args ...any) *sql.Row {
-	q.note(query)
+	q.note(query, args)
 	return q.Q.QueryRow(ctx, query, args...)
 }
 
@@ -315,4 +336,144 @@ func BenchmarkAListingWithDraftLabels(b *testing.B) {
 		w.draft(b, LocalUserID, p, "t "+p.ID, strings.Repeat("text ", 2000))
 	}
 	run("ten drafts", false)
+}
+
+// ids are the page ids among a query's arguments (the first two are the space
+// and the person).
+func queriedIDs(t testing.TB, qs []draftQuery) map[string]bool {
+	t.Helper()
+	if len(qs) != 1 {
+		t.Fatalf("%d queries of the drafts, want 1", len(qs))
+	}
+	if !strings.Contains(qs[0].sql, "space_id = ? AND user_id = ? AND page_id IN (") {
+		t.Fatalf("the query is not by the listed pages: %s", qs[0].sql)
+	}
+	got := map[string]bool{}
+	for _, a := range qs[0].args[2:] {
+		got[a.(string)] = true
+	}
+	return got
+}
+
+// A listing asks for the drafts of the pages it lists and no others, so
+// drafts left behind (of pages in other folders, held ones) cost it nothing.
+func TestAListingReadsTheDraftsOfItsPagesOnly(t *testing.T) {
+	t.Parallel()
+	w := newDraftWorld(t)
+	var listed, elsewhere []*space.Page
+	for i := range 6 {
+		listed = append(listed, w.create(t, "A", "", fmt.Sprintf("line %d\n", i)))
+		elsewhere = append(elsewhere, w.create(t, "B", "", fmt.Sprintf("other %d\n", i)))
+	}
+	for _, p := range elsewhere {
+		w.draft(t, LocalUserID, p, "stays", "")
+		if err := userstate.HoldDraft(context.Background(), w.state.Q(), LocalSpaceID, p.ID, LocalUserID, w.draftVersion(t, p)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	w.draft(t, LocalUserID, listed[0], "Listed", "")
+	w.state.take()
+
+	items, _ := w.list(t, LocalUserID, false, "folder=A&limit=200")
+	ids := queriedIDs(t, w.state.take())
+	if len(ids) != len(listed) {
+		t.Errorf("the query names %d pages, want %d", len(ids), len(listed))
+	}
+	for _, p := range listed {
+		if !ids[p.ID] {
+			t.Errorf("the query leaves out the listed page %s", p.ID)
+		}
+	}
+	for _, p := range elsewhere {
+		if ids[p.ID] {
+			t.Errorf("the query names a page that is not listed: %s", p.ID)
+		}
+	}
+	found := false
+	for _, it := range items {
+		if it.ID == listed[0].ID && it.Label == "Listed" {
+			found = true
+		}
+	}
+	if !found {
+		t.Errorf("the draft's title is not shown: %s", shown(items))
+	}
+
+	// The pinned section is listed too.
+	if _, err := w.sp.PinPage(space.Author{}, "B", elsewhere[0].ID, ""); err != nil {
+		t.Fatal(err)
+	}
+	w.state.take()
+	w.list(t, LocalUserID, false, "folder=B&pins=first")
+	if ids := queriedIDs(t, w.state.take()); len(ids) != len(elsewhere) || !ids[elsewhere[0].ID] {
+		t.Errorf("pins first: %v", ids)
+	}
+	// An empty listing asks for nothing.
+	w.list(t, LocalUserID, false, "folder=Nowhere")
+	if qs := w.state.take(); len(qs) != 0 {
+		t.Errorf("an empty listing: %d queries", len(qs))
+	}
+}
+
+// Favourites ask for the pages among them: not a folder, not a page that is gone.
+func TestFavouritesReadTheDraftsOfTheirPagesOnly(t *testing.T) {
+	t.Parallel()
+	w := newDraftWorld(t)
+	p := w.create(t, "A", "", "line\n")
+	other := w.create(t, "A", "", "other\n")
+	w.draft(t, LocalUserID, other, "Not a favourite", "")
+	add := func(f userstate.Favorite) {
+		t.Helper()
+		if _, err := userstate.AddFavorite(context.Background(), w.state.Q(), LocalUserID, LocalSpaceID, f, time.Now()); err != nil {
+			t.Fatal(err)
+		}
+	}
+	fav := func() favoritesResp {
+		var favs favoritesResp
+		if err := json.Unmarshal(w.call(t, LocalUserID, false, (*Handlers).GetFavorites, "/api/spaces/default/favorites"), &favs); err != nil {
+			t.Fatal(err)
+		}
+		return favs
+	}
+	add(userstate.Favorite{Kind: "folder", Target: "A"})
+	w.state.take()
+	fav()
+	if qs := w.state.take(); len(qs) != 0 {
+		t.Errorf("only a folder: %d queries", len(qs))
+	}
+	add(userstate.Favorite{Kind: "page", Target: p.ID})
+	w.state.take()
+	fav()
+	if ids := queriedIDs(t, w.state.take()); len(ids) != 1 || !ids[p.ID] {
+		t.Errorf("favourites: %v", ids)
+	}
+}
+
+// The links of a page and its backlinks ask for the pages they show.
+func TestLinksReadTheDraftsOfTheirPagesOnly(t *testing.T) {
+	t.Parallel()
+	w := newDraftWorld(t)
+	target := w.create(t, "A", "", "target\n")
+	unrelated := w.create(t, "A", "", "unrelated\n")
+	linker := w.create(t, "A", "", "[x]("+path.Base(target.Path)+" \""+target.ID+"\") and [gone](nowhere.md)\n")
+	w.draft(t, LocalUserID, unrelated, "Unrelated", "")
+	w.state.take()
+	w.call(t, LocalUserID, false, (*Handlers).GetLinks, "/api/spaces/default/pages/"+linker.ID+"/links", "id", linker.ID)
+	if ids := queriedIDs(t, w.state.take()); len(ids) != 1 || !ids[target.ID] {
+		t.Errorf("links: %v", ids)
+	}
+	w.call(t, LocalUserID, false, (*Handlers).GetBacklinks, "/api/spaces/default/pages/"+target.ID+"/backlinks", "id", target.ID)
+	if ids := queriedIDs(t, w.state.take()); len(ids) != 1 || !ids[linker.ID] {
+		t.Errorf("backlinks: %v", ids)
+	}
+}
+
+// draftVersion is the version of the local person's draft of a page.
+func (w *draftWorld) draftVersion(t testing.TB, p *space.Page) string {
+	t.Helper()
+	d, err := userstate.GetDraft(context.Background(), w.state.State.Q(), LocalSpaceID, p.ID, LocalUserID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return d.Version
 }

@@ -3927,7 +3927,9 @@ of the body cut to about 30 characters (`untitled` says which). It is an
 empty string for an untitled page with an empty body. For a page the caller
 has a draft of, `title`, `label` and `untitled` are the draft's, worked out
 the same way from the draft's header and body (see "Drafts: in listings");
-everything else in the summary is the file's. `created` is absent
+everything else in the summary is the file's. The page the daily endpoint
+answers is the exception: its summary shows the file, whatever drafts the
+caller has. `created` is absent
 when the header has none. `updated` is when the file was last written.
 `icon` and `color` are the page's own, from its header, and are left out when it has none (see
 "Icons, colours and the presets of the sources"). `cover` is the page's cover
@@ -4383,7 +4385,10 @@ server writes it to the file minutes later. Nothing else changes:
 - Only the caller's own drafts, in that space. Another person, and an
   administrator's view as a person, see the file.
 - The rest of a summary (`excerpt`, `tags`, `props`, `updated`, …) is the
-  file's.
+  file's. With `body=1` a row shows the draft's title over the file's body:
+  `body` is read from the file.
+- The summary of the daily page (`GET …/daily`) is the file's too: it shows
+  no draft's name.
 - The order is the file's. `sort=title` orders by the files' titles, so a page
   can stand among the pages without a title while showing the title of its
   draft; the cursors of a listing name places in that order and stay valid
@@ -4393,16 +4398,23 @@ server writes it to the file minutes later. Nothing else changes:
   does not find it.
 - The shape of the answers is the same; nothing says a name comes from a draft.
 
-The cost is one query of the state database for the listing, whatever its
-length: the caller's drafts in the space, each read for its header and the
-first 2000 characters of its body only. It finds nothing (one probe of an
-index) when the caller has no draft there, which is the common case, and an
-empty listing makes none. Measured on a listing of 200 of a folder's 300
-pages: about 1.7 ms without it, 0.03 to 0.05 ms more with no draft, 0.1 to
-0.15 ms more with ten drafts of 10 000 characters.
+The cost is one query of the state database for the listing: the caller's
+drafts of the pages it lists (by the table's primary key, so drafts of other
+pages, held ones among them, cost it nothing), each read for its header and
+the first 2000 characters of its body only. A listing is at most 200 pages and
+a folder's pinned ones (at most 20), favourites are at most 200, so it is one
+query; the links of a page, which have no limit, are asked in queries of 500
+pages. It finds nothing when the caller has no draft of them, which is the
+common case, and a listing without a page makes no query. A draft whose first
+line of text is longer than what is read, or whose header cannot be read, is
+left out: its page shows the file's name. Measured on a listing of 200 of a
+folder's 300 pages (before the query was by page): about 1.7 ms without it,
+0.03 to 0.05 ms more with no draft, 0.1 to 0.15 ms more with ten drafts of
+10 000 characters.
 
 The web app reads the listings on screen again after it stores or drops a
-draft that changes the page's name, and only then.
+draft that changes the page's name, and only then; with them the links and
+backlinks of pages on screen.
 
 #### `PUT /api/spaces/{space}/pages/{id}/draft`
 

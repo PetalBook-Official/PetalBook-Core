@@ -60,7 +60,13 @@ func (h *Handlers) favoritesOf(c *Call) (favoritesResp, error) {
 	if err != nil {
 		return out, err
 	}
-	mine, err := h.draftLabels(c, len(refs))
+	var pageIDs []string
+	for i, f := range favs {
+		if f.Kind == "page" && !labels[i].Missing {
+			pageIDs = append(pageIDs, f.Target)
+		}
+	}
+	mine, err := h.draftLabels(c, pageIDs)
 	if err != nil {
 		return out, err
 	}

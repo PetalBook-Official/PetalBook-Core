@@ -119,3 +119,31 @@ func TestTheFileIsAtItsPathWhateverThePathHolds(t *testing.T) {
 		t.Fatalf("the file is not at its path: %v", err)
 	}
 }
+
+// The heads of a listing's drafts are found by the primary key (space, page,
+// user), so no other index is needed for them.
+func TestTheDraftHeadsQueryUsesThePrimaryKey(t *testing.T) {
+	t.Parallel()
+	s, err := localstate.Open(ctx, filepath.Join(t.TempDir(), "local.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { s.Close() })
+	rows, err := s.Q().Query(ctx, `EXPLAIN QUERY PLAN SELECT page_id, meta, substr(body, 1, 10) FROM drafts WHERE space_id = ? AND user_id = ? AND page_id IN (?, ?)`, "default", "local", "a", "b")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer rows.Close()
+	var plan []string
+	for rows.Next() {
+		var id, parent, unused int
+		var detail string
+		if err := rows.Scan(&id, &parent, &unused, &detail); err != nil {
+			t.Fatal(err)
+		}
+		plan = append(plan, detail)
+	}
+	if got := strings.Join(plan, "; "); !strings.Contains(got, "PRIMARY KEY (space_id=? AND page_id=? AND user_id=?)") && !strings.Contains(got, "sqlite_autoindex_drafts_1 (space_id=? AND page_id=?") {
+		t.Errorf("the plan does not use the primary key: %s", got)
+	}
+}

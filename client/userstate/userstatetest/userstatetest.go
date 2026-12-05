@@ -6,8 +6,10 @@ package userstatetest
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"fmt"
+	"strconv"
 	"testing"
 	"time"
 
@@ -55,6 +57,7 @@ func Run(t *testing.T, open func(t *testing.T) Backend) {
 		{"drafts fall due, are held and are delayed", draftsDue},
 		{"drafts are deleted", draftsDeleted},
 		{"the heads of a person's drafts", draftHeads},
+		{"the heads of drafts are read in few queries", draftHeadsQueries},
 		{"favourites keep their order", favoritesOrder},
 		{"favourites are limited", favoritesLimit},
 		{"favourites follow a folder", favoritesFolder},
@@ -119,7 +122,7 @@ func draftsStored(t *testing.T, b Backend) {
 
 func draftHeads(t *testing.T, b Backend) {
 	b.seed(t, []string{"A", "B"}, []string{"S1", "S2"})
-	none, err := userstate.UserDraftHeads(ctx, b.Q, "S1", "A", 5)
+	none, err := userstate.UserDraftHeads(ctx, b.Q, "S1", "A", []string{"P1", "P2"}, 5)
 	if err != nil || len(none) != 0 {
 		t.Fatalf("no drafts: %v %v", none, err)
 	}
@@ -134,7 +137,11 @@ func draftHeads(t *testing.T, b Backend) {
 	other.SpaceID = "S2"
 	_, err = userstate.PutDraft(ctx, b.Q, other, "", time.Minute, time.Hour)
 	must(t, err)
-	heads, err := userstate.UserDraftHeads(ctx, b.Q, "S1", "A", 5)
+	// A draft of a page that is not asked for (left behind, held) is not read.
+	stale, err := userstate.PutDraft(ctx, b.Q, newDraft("P4", "A", "r1", "stale", at(0)), "", time.Minute, time.Hour)
+	must(t, err)
+	must(t, userstate.HoldDraft(ctx, b.Q, "S1", "P4", "A", stale.Version))
+	heads, err := userstate.UserDraftHeads(ctx, b.Q, "S1", "A", []string{"P1", "P2", "P2", "P5"}, 5)
 	must(t, err)
 	got := map[string]userstate.DraftHead{}
 	for _, h := range heads {
@@ -143,6 +150,50 @@ func draftHeads(t *testing.T, b Backend) {
 	if len(heads) != 2 || got["P1"].BodyStart != "暮雪落在玉" || got["P1"].Meta != `{"title":"T"}` || got["P2"].BodyStart != "ab" {
 		t.Fatalf("heads: %+v", heads)
 	}
+}
+
+// A listing costs one query, an empty one none, and a list longer than a
+// database takes parameters for is read in as few as will do.
+func draftHeadsQueries(t *testing.T, b Backend) {
+	b.seed(t, []string{"A"}, []string{"S1"})
+	_, err := userstate.PutDraft(ctx, b.Q, newDraft("P1", "A", "r1", "one", at(0)), "", time.Minute, time.Hour)
+	must(t, err)
+	c := &countQ{Q: b.Q}
+	if heads, err := userstate.UserDraftHeads(ctx, c, "S1", "A", nil, 5); err != nil || len(heads) != 0 || c.n != 0 {
+		t.Fatalf("an empty listing: %v %v, %d queries", heads, err, c.n)
+	}
+	// The largest listing there is: 200 pages and a folder's pinned ones.
+	ids := []string{"P1"}
+	for i := 0; i < 219; i++ {
+		ids = append(ids, "N"+strconv.Itoa(i))
+	}
+	heads, err := userstate.UserDraftHeads(ctx, c, "S1", "A", ids, 5)
+	if err != nil || len(heads) != 1 || c.n != 1 {
+		t.Fatalf("a listing: %v %v, %d queries", heads, err, c.n)
+	}
+	// A page with thousands of links: every id is asked for, in several queries.
+	for i := 0; i < 3000; i++ {
+		ids = append(ids, "M"+strconv.Itoa(i))
+	}
+	ids = append(ids, "P9")
+	_, err = userstate.PutDraft(ctx, b.Q, newDraft("P9", "A", "r1", "last", at(0)), "", time.Minute, time.Hour)
+	must(t, err)
+	c.n = 0
+	heads, err = userstate.UserDraftHeads(ctx, c, "S1", "A", ids, 5)
+	if err != nil || len(heads) != 2 || c.n < 2 || c.n > 8 {
+		t.Fatalf("a long list: %v %v, %d queries", heads, err, c.n)
+	}
+}
+
+// countQ counts the queries that run on it.
+type countQ struct {
+	userstate.Q
+	n int
+}
+
+func (c *countQ) Query(ctx context.Context, query string, args ...any) (*sql.Rows, error) {
+	c.n++
+	return c.Q.Query(ctx, query, args...)
 }
 
 func draftsVersions(t *testing.T, b Backend) {

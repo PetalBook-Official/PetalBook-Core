@@ -23,7 +23,11 @@ func (h *Handlers) GetBacklinks(c *Call) {
 		h.fail(c.W, err)
 		return
 	}
-	labels, err := h.draftLabels(c, len(items))
+	ids := make([]string, len(items))
+	for i, b := range items {
+		ids[i] = b.ID
+	}
+	labels, err := h.draftLabels(c, ids)
 	if err != nil {
 		h.fail(c.W, err)
 		return
@@ -69,7 +73,13 @@ func (h *Handlers) GetLinks(c *Call) {
 		h.fail(c.W, err)
 		return
 	}
-	labels, err := h.draftLabels(c, len(ls))
+	var ids []string
+	for _, l := range ls {
+		if l.Target != nil {
+			ids = append(ids, l.Target.ID)
+		}
+	}
+	labels, err := h.draftLabels(c, ids)
 	if err != nil {
 		h.fail(c.W, err)
 		return
