@@ -1096,6 +1096,14 @@ export const api = {
       },
     }),
 
+  // The engine of several local spaces (docs/api.md, "Several spaces (--data)"): a new space of its own, or the
+  // folder `path` made one. The name is optional only with a path (the folder's own name is then used).
+  createLocalSpace: (input: { name?: string; inbox?: string; path?: string }) =>
+    request<SpaceInfo>('/spaces', { method: 'POST', body: input }),
+  // Takes the space out of the engine; its folder stays unless `deleteFiles` (only for one the engine made).
+  removeSpace: (id: string, deleteFiles: boolean) =>
+    request<void>(`/spaces/${enc(id)}${deleteFiles ? '?files=delete' : ''}`, { method: 'DELETE' }),
+
   // --- repositories at a provider (accounts mode; docs/api.md, "Linked accounts") ---
   connections: (signal?: AbortSignal) => request<{ providers: Provider[] }>('/account/links', { signal }),
   // The address to send the browser to; the platform sends it back to `return` (a path of this site).

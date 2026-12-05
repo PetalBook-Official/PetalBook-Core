@@ -92,6 +92,8 @@ export interface ProviderRec {
 
 export interface AuthData {
   mode: 'single' | 'accounts'
+  // The engine of several local spaces (`serve --data`): the session says so, and the spaces say where they are kept.
+  local?: { multiSpace: true }
   // No account exists: the first-run page.
   setup: boolean
   setupToken: string
@@ -192,6 +194,8 @@ export interface FixtureData {
 export interface FixtureOptions {
   now?: () => number
   mode?: 'single' | 'accounts'
+  // Single-user mode as `serve --data` plays it: several spaces made, adopted, renamed and removed by the person.
+  local?: boolean
   // No demo pages.
   empty?: boolean
   // The folder quick notes go to.
@@ -262,6 +266,9 @@ export function sharedSpace(data: FixtureData, role: SpaceRole, name = '团队')
   return s
 }
 
+// Where the fixtures play that the engine keeps its data (spaces it makes live in `spaces/<id>` under it).
+export const LOCAL_DATA_DIR = '/home/demo/.petalbook'
+
 export function createData(options: FixtureOptions = {}): FixtureData {
   const now = (options.now ?? Date.now)()
   const accounts = options.mode === 'accounts'
@@ -270,8 +277,9 @@ export function createData(options: FixtureOptions = {}): FixtureData {
   const space = emptySpace({
     id: 'default',
     name: DEMO_NAME,
-    personal: accounts,
+    personal: accounts || options.local === true,
     inbox: options.inbox ?? 'Inbox',
+    ...(options.local ? { path: `${LOCAL_DATA_DIR}/spaces/default` } : {}),
   })
   if (!options.empty) {
     space.tagColors = { ...DEMO_TAG_COLORS }
@@ -299,6 +307,7 @@ export function createData(options: FixtureOptions = {}): FixtureData {
   const data: FixtureData = {
     auth: {
       mode: options.mode ?? 'single',
+      ...(options.local ? { local: { multiSpace: true as const } } : {}),
       setup: options.setup ?? false,
       setupToken: SETUP_TOKEN,
       users: options.setup ? [] : [structuredClone(user)],

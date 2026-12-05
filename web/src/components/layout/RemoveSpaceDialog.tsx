@@ -1,0 +1,135 @@
+import { useState, type FormEvent } from 'react'
+import { ApiError } from '@/api/client'
+import { useRemoveSpace } from '@/api/hooks'
+import type { SpaceInfo } from '@/api/types'
+import { Field } from '@/components/auth/Field'
+import { Button } from '@/components/ui/button'
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog'
+import { isEngineManaged } from '@/lib/localSpaces'
+import { t } from '@/i18n'
+
+// Takes a space out of PetalBook (the engine of several spaces). The files stay where they are; only a space the
+// engine made in its own folder may have them deleted too, and then only after its name is typed.
+export function RemoveSpaceDialog({
+  space,
+  onOpenChange,
+  onRemoved,
+}: {
+  // The space to remove; null while the dialog is closed.
+  space: SpaceInfo | null
+  onOpenChange: (open: boolean) => void
+  onRemoved: (space: SpaceInfo) => void
+}) {
+  return (
+    <Dialog open={space !== null} onOpenChange={onOpenChange}>
+      {space && <RemoveForm key={space.id} space={space} onClose={() => onOpenChange(false)} onRemoved={onRemoved} />}
+    </Dialog>
+  )
+}
+
+function RemoveForm({
+  space,
+  onClose,
+  onRemoved,
+}: {
+  space: SpaceInfo
+  onClose: () => void
+  onRemoved: (space: SpaceInfo) => void
+}) {
+  const remove = useRemoveSpace()
+  const managed = isEngineManaged(space)
+  const [deleteFiles, setDeleteFiles] = useState(false)
+  const [typed, setTyped] = useState('')
+  const [error, setError] = useState('')
+  const [busy, setBusy] = useState(false)
+  // Deleting is armed by the name, as written.
+  const armed = !deleteFiles || typed === space.name
+
+  const submit = async (e: FormEvent) => {
+    e.preventDefault()
+    if (busy || !armed) return
+    setBusy(true)
+    setError('')
+    try {
+      await remove.mutateAsync({ id: space.id, deleteFiles: managed && deleteFiles })
+      onRemoved(space)
+      onClose()
+    } catch (err) {
+      setBusy(false)
+      setError(err instanceof ApiError ? err.message : t.spaces.failed)
+    }
+  }
+
+  return (
+    <DialogContent className="max-h-[calc(100dvh-2rem)] grid-cols-[minmax(0,1fr)] overflow-y-auto">
+      <form className="grid min-w-0 grid-cols-1 gap-4" onSubmit={(e) => void submit(e)} noValidate>
+        <DialogHeader>
+          <DialogTitle className="leading-snug break-words">{t.spaces.removeTitle(space.name)}</DialogTitle>
+          <DialogDescription className="break-words">
+            {space.path ? (
+              <>
+                {t.spaces.removeKeeps}
+                <span className="block font-mono text-xs break-all" title={space.path} data-slot="space-path">
+                  {space.path}
+                </span>
+              </>
+            ) : (
+              t.spaces.removeKeepsHere
+            )}{' '}
+            {t.spaces.removeForgets}
+          </DialogDescription>
+        </DialogHeader>
+        {managed && (
+          <>
+            <label className="flex min-h-10 cursor-pointer items-start gap-2 text-sm pointer-coarse:min-h-11">
+              <input
+                type="checkbox"
+                className="mt-1 size-4 accent-[var(--brand)]"
+                checked={deleteFiles}
+                onChange={(e) => {
+                  setDeleteFiles(e.target.checked)
+                  setTyped('')
+                }}
+              />
+              <span className="min-w-0">
+                <span className="block font-medium">{t.spaces.deleteFiles}</span>
+                <span className="block text-xs text-muted-foreground">{t.spaces.deleteFilesHelp}</span>
+              </span>
+            </label>
+            {deleteFiles && (
+              <Field
+                label={t.spaces.typeToConfirm(space.name)}
+                value={typed}
+                onChange={(e) => setTyped(e.target.value)}
+                autoComplete="off"
+                autoCapitalize="none"
+                autoCorrect="off"
+                spellCheck={false}
+              />
+            )}
+          </>
+        )}
+        {error && (
+          <p role="alert" className="text-sm break-words text-destructive">
+            {error}
+          </p>
+        )}
+        <DialogFooter>
+          <Button type="button" variant="outline" className="pointer-coarse:min-h-11" onClick={onClose}>
+            {t.spaces.cancel}
+          </Button>
+          <Button type="submit" variant="destructive" className="pointer-coarse:min-h-11" disabled={busy || !armed}>
+            {t.spaces.remove}
+          </Button>
+        </DialogFooter>
+      </form>
+    </DialogContent>
+  )
+}

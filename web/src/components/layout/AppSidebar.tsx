@@ -53,6 +53,7 @@ import { SidebarFavorites } from '@/components/favorites/SidebarFavorites'
 import { HelpMenu } from '@/components/onboarding/HelpMenu'
 import { useQuickCapture } from './QuickCapture'
 import { SidebarToggle } from './SidebarToggle'
+import { isLocalMulti } from '@/lib/localSpaces'
 import { SpaceSwitcher } from './SpaceSwitcher'
 import { TenantSwitcher } from './TenantSwitcher'
 import { ThemeToggle } from './ThemeToggle'
@@ -446,6 +447,7 @@ export function AppSidebar() {
   const { write } = useSpacePermissions()
   const openSettings = useOpenSettings()
   const accounts = session?.mode === 'accounts'
+  const switcher = accounts || isLocalMulti(session)
   const activeFolder = pathAfter(pathname, `${urls.base}/f`)
   const activeTag = pathAfter(pathname, `${urls.base}/t`)
   const current = spaces.find((s) => s.id === id)
@@ -459,7 +461,7 @@ export function AppSidebar() {
         {accounts && <TenantSwitcher />}
         <div className="flex items-center gap-1">
           <div className="min-w-0 flex-1">
-            {accounts ? (
+            {switcher ? (
               <SpaceSwitcher />
             ) : (
               <NavLink to={urls.home()} className="flex items-center gap-2 px-1 pt-0.5">

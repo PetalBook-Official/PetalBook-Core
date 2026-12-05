@@ -8,7 +8,7 @@ import { seedAdminDemo } from '../src/api/fixtures/data/adminDemo.ts'
 import { homeClean } from '../src/api/fixtures/data/home.ts'
 import { addNotification, addProblems, approveApp, withAuthorizationServer } from '../src/api/fixtures/data/area.ts'
 import { githubInstallations, githubPendingClaims, githubProvider } from '../src/api/fixtures/data/connections.ts'
-import { sharedSpace, type FixtureData, type FixtureOptions } from '../src/api/fixtures/data/model.ts'
+import { emptySpace, sharedSpace, type FixtureData, type FixtureOptions } from '../src/api/fixtures/data/model.ts'
 import { INVITE_TOKEN, MEMBER_PERMISSIONS, MOCK_ADMIN, SETUP_TOKEN } from '../src/api/fixtures/data/people.ts'
 import { addGroup, addPerson } from '../src/api/fixtures/data/scenes.ts'
 import { reverifyData } from '../src/api/fixtures/routes/reverify.ts'
@@ -29,6 +29,10 @@ function readBody(req: IncomingMessage): Promise<Buffer> {
 //   single (default)  one space, no sign-in, as `serve --space`
 //   accounts          sign-in with the seeded administrator, an invite and two sign-in providers
 //   setup             accounts mode with no user yet: the first-run page
+//   local             single-user as `serve --data` plays it: several local spaces to switch between, make, make of an
+//                     existing folder (a path; "/missing/x" does not exist, the home folder "/home/demo" and
+//                     the engine's own folder are refused, a folder of an existing space is "exists"), rename and remove
+//                     (the files of an adopted folder are never deleted: external_path). MOCK_NO_SPACES=1: none yet
 // In accounts mode some more can be switched on, each by an environment variable:
 //   MOCK_REMOTE=ok|offline|rewritten|error  the first space follows a remote repository in that state
 //   MOCK_OAUTH=1     the server has an authorization server: a consent page to look at, and a connected app
@@ -63,8 +67,9 @@ function readBody(req: IncomingMessage): Promise<Buffer> {
 export function optionsFromEnv(): FixtureOptions {
   const mode = process.env.MOCK_MODE ?? 'single'
   if (mode === 'single') return {}
+  if (mode === 'local') return { local: true, data: seedLocal }
   if (mode !== 'accounts' && mode !== 'setup')
-    throw new Error(`MOCK_MODE must be single, accounts or setup, not ${mode}`)
+    throw new Error(`MOCK_MODE must be single, accounts, setup or local, not ${mode}`)
   return {
     mode: 'accounts',
     setup: mode === 'setup',
@@ -77,6 +82,16 @@ export function optionsFromEnv(): FixtureOptions {
     // The administration console has people, a group, a plan and a space to show; the settings have a shared space.
     data: mode === 'setup' ? undefined : seedAccounts,
   }
+}
+
+// Local mode has the space the engine made on the first start, and one made of a folder of the person's.
+function seedLocal(d: FixtureData) {
+  if (process.env.MOCK_NO_SPACES === '1') {
+    d.spaces.length = 0
+    return
+  }
+  d.spaces[0].info.name = 'My notes'
+  d.spaces.push(emptySpace({ id: '01FSRESEAR', name: 'Research', path: '/home/demo/Documents/research notes' }))
 }
 
 // MOCK_SSO_DOMAINS=1: two verified domains routed to an organisation's single sign-on, so the sign-in page asks for
