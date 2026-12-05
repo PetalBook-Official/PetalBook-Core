@@ -106,10 +106,11 @@ func TestParseURLHostPolicy(t *testing.T) {
 
 func TestParseURLUnsafeOnlyInTests(t *testing.T) {
 	t.Parallel()
-	// A local path is one that is absolute where the tests run.
+	// A local path is one that is absolute where the tests run; on Windows
+	// with forward slashes, as a backslash is refused in any address.
 	local := "/tmp/repo.git"
 	if runtime.GOOS == "windows" {
-		local = `C:\tmp\repo.git`
+		local = "C:/tmp/repo.git"
 	}
 	for _, in := range []string{local, "file:///tmp/repo.git", "http://127.0.0.1:8080/r.git"} {
 		if _, err := ParseURL(in, Policy{Hosts: []string{"*"}}); err == nil {

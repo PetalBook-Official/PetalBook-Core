@@ -11,6 +11,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -248,16 +249,19 @@ func TestSSHCommandAndKeyFileLifetime(t *testing.T) {
 		t.Fatalf("command: %s", cmd)
 	}
 	// The key is a 0600 file in a 0700 directory while the command runs...
+	// Windows has no such modes (Go reports 0666 and 0777 there): the key is
+	// kept private by the access list of the user's own temporary folder.
+	modes := runtime.GOOS != "windows"
 	for _, s := range secrets {
 		if fi, err := os.Stat(s); err == nil && !fi.IsDir() {
 			seenFile = s
-			if fi.Mode().Perm() != 0o600 {
+			if modes && fi.Mode().Perm() != 0o600 {
 				t.Errorf("key file mode %v", fi.Mode())
 			}
 			if b, _ := os.ReadFile(s); !bytes.Equal(b, k.Private) {
 				t.Error("key file content")
 			}
-			if di, _ := os.Stat(filepath.Dir(s)); di.Mode().Perm() != 0o700 {
+			if di, _ := os.Stat(filepath.Dir(s)); modes && di.Mode().Perm() != 0o700 {
 				t.Errorf("key directory mode %v", di.Mode())
 			}
 		}

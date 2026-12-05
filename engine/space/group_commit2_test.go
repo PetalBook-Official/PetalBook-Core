@@ -18,15 +18,24 @@ func TestTheChangeThatStartedAPushIsAnsweredUnderSteadyLoad(t *testing.T) {
 		pages = append(pages, mustCreate(t, f.s, "", meta("title", fmt.Sprintf("P%d", i)), "v0\n"))
 	}
 	started := make(chan struct{})
-	var first sync.Once
+	var first, firstDone sync.Once
+	// When the first push started and ended, and the git commands run before
+	// the answer: what a missed bound is made of.
+	var pushAt, pushEnd atomic.Int64
+	start := time.Now()
 	f.net.mu.Lock()
-	f.net.beforePush = func() { first.Do(func() { close(started) }) }
+	ran := len(f.net.subs)
+	f.net.beforePush = func() {
+		first.Do(func() { pushAt.Store(int64(time.Since(start))); close(started) })
+	}
 	// Commits made while a push ends (after git read HEAD) wait for the
 	// next one.
-	f.net.afterPush = func() { time.Sleep(50 * time.Millisecond) }
+	f.net.afterPush = func() {
+		firstDone.Do(func() { pushEnd.Store(int64(time.Since(start))) })
+		time.Sleep(50 * time.Millisecond)
+	}
 	f.net.mu.Unlock()
 	// The change measured starts the push; the writers come while it runs.
-	start := time.Now()
 	done := make(chan error, 1)
 	go func() {
 		_, err := f.s.Save(Author{}, pages[0].ID, pages[0].Rev, meta("title", "P0"), "mine\n")
@@ -60,7 +69,11 @@ func TestTheChangeThatStartedAPushIsAnsweredUnderSteadyLoad(t *testing.T) {
 	wg.Wait()
 	if took >= 3*time.Second {
 		<-done
-		t.Fatalf("the change was not answered in %v under steady load", took)
+		f.net.mu.Lock()
+		subs := f.net.subs[ran:]
+		f.net.mu.Unlock()
+		t.Fatalf("the change was not answered in %v under steady load (the first push started at %v and ended at %v; git ran %d commands: %v)",
+			took, time.Duration(pushAt.Load()), time.Duration(pushEnd.Load()), len(subs), subs)
 	}
 	if err != nil {
 		t.Fatal(err)
