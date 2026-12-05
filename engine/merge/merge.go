@@ -1,0 +1,381 @@
+// Package merge is the three-way merge of two versions of a set of pages
+// that both come from one base: the merge two devices on one repository need
+// when each has changed pages since they last agreed.
+//
+// It is pure: pages in, pages out, no Git, no files. Pages are paired by the
+// id in their header, not by path, so a rename on one side and an edit on the
+// other meet. Each pair is merged by part: the path, the header field by
+// field, the body line by line (diff3). What cannot be merged is never
+// dropped: the page keeps ours, and theirs is saved as a conflict copy, a new
+// page next to it. A change beats a deletion.
+package merge
+
+import (
+	"crypto/sha256"
+	"encoding/json"
+	"fmt"
+	"path"
+	"sort"
+	"strings"
+
+	"petalbook.app/core/engine/page"
+)
+
+// Page is one page file: where it is and what is in it.
+type Page struct {
+	ID   string // the id in the header; Merge fills it in
+	Path string // slash-separated, relative to the space
+	Data []byte // the file as it is, header and body
+}
+
+// Kind says what a conflict is about.
+type Kind string
+
+const (
+	// KindBody: both sides changed the same lines differently. The page keeps
+	// ours (with every part of theirs that did not overlap); a conflict copy
+	// holds theirs whole.
+	KindBody Kind = "body"
+	// KindHeader: both sides changed one header field to different values.
+	// Ours is kept; theirs is in Theirs.
+	KindHeader Kind = "header"
+	// KindPath: both sides moved the page to different paths. Ours is kept.
+	KindPath Kind = "path"
+	// KindName: two pages ended up at one path (compared as a file system
+	// does); the later one was given a numbered name.
+	KindName Kind = "name"
+)
+
+// Conflict is something both sides did that the merge could not combine.
+type Conflict struct {
+	Kind     Kind
+	ID       string // the page
+	Path     string // where the page is in the result
+	Field    string // KindHeader: the field
+	Ours     string // KindHeader, KindPath: our value
+	Theirs   string // KindHeader, KindPath: their value
+	CopyID   string // KindBody: the conflict copy's id
+	CopyPath string // KindBody: the conflict copy's path
+}
+
+// Result is the merged set, sorted by path, and what could not be combined.
+type Result struct {
+	Pages     []Page
+	Conflicts []Conflict
+}
+
+// CopySuffix follows the title of a conflict copy.
+const CopySuffix = " (conflict copy)"
+
+// Merge merges ours and theirs, both edits of base. The same input always
+// gives the same output, conflict copy ids included.
+func Merge(base, ours, theirs []Page) Result {
+	bm, om, tm := index(base), index(ours), index(theirs)
+	keys := make(map[string]struct{}, len(bm)+len(om)+len(tm))
+	for _, m := range []map[string]*entry{bm, om, tm} {
+		for k := range m {
+			keys[k] = struct{}{}
+		}
+	}
+	sorted := make([]string, 0, len(keys))
+	for k := range keys {
+		sorted = append(sorted, k)
+	}
+	sort.Strings(sorted)
+
+	used := map[string]bool{}
+	for _, m := range []map[string]*entry{bm, om, tm} {
+		for _, e := range m {
+			used[e.id] = true
+		}
+	}
+
+	var res Result
+	type copyJob struct {
+		theirs *entry
+		at     int // index into out
+		conf   int // index into res.Conflicts
+	}
+	var out []Page
+	var copies []copyJob
+	for _, k := range sorted {
+		b, o, t := bm[k], om[k], tm[k]
+		switch {
+		case o == nil && t == nil:
+			// deleted on both sides, or never there
+		case o == nil:
+			if b == nil || !b.same(t) {
+				out = append(out, t.page())
+			}
+		case t == nil:
+			if b == nil || !b.same(o) {
+				out = append(out, o.page())
+			}
+		case o.same(t):
+			out = append(out, o.page())
+		case b != nil && b.same(t):
+			out = append(out, o.page())
+		case b != nil && b.same(o):
+			out = append(out, t.page())
+		default:
+			p, conf, wantCopy := mergeOne(b, o, t)
+			out = append(out, p)
+			res.Conflicts = append(res.Conflicts, conf...)
+			if wantCopy {
+				res.Conflicts = append(res.Conflicts, Conflict{Kind: KindBody, ID: p.ID, Path: p.Path})
+				copies = append(copies, copyJob{t, len(out) - 1, len(res.Conflicts) - 1})
+			}
+		}
+	}
+
+	// Two pages at one path: the later one is numbered.
+	taken := map[string]bool{}
+	for i := range out {
+		out[i].Path = freePath(out[i].Path, taken, func(from, to string) {
+			res.Conflicts = append(res.Conflicts, Conflict{Kind: KindName, ID: out[i].ID, Path: to, Ours: from, Theirs: to})
+		})
+	}
+	// Conflict copies come after, so they never take a name a page has.
+	for _, c := range copies {
+		cp := conflictCopy(c.theirs, out[c.at], used)
+		cp.Path = freePath(cp.Path, taken, nil)
+		out = append(out, cp)
+		res.Conflicts[c.conf].CopyID = cp.ID
+		res.Conflicts[c.conf].CopyPath = cp.Path
+	}
+	sort.SliceStable(out, func(i, j int) bool { return out[i].Path < out[j].Path })
+	res.Pages = out
+	return res
+}
+
+// entry is a page parsed once.
+type entry struct {
+	id   string
+	path string
+	data []byte
+	doc  *page.Doc
+	norm string // data with LF line ends
+}
+
+func (e *entry) page() Page { return Page{ID: e.id, Path: e.path, Data: e.data} }
+
+// same: the same path and the same text (line ends aside).
+func (e *entry) same(o *entry) bool { return e.path == o.path && e.norm == o.norm }
+
+// index pairs pages by id; a page without one, or one whose id was already
+// seen, is paired by its path, so no file is ever left out.
+func index(pages []Page) map[string]*entry {
+	ps := append([]Page(nil), pages...)
+	sort.SliceStable(ps, func(i, j int) bool { return ps[i].Path < ps[j].Path })
+	m := make(map[string]*entry, len(ps))
+	for _, p := range ps {
+		doc := page.Parse(p.Data)
+		e := &entry{id: doc.Meta().ID(), path: p.Path, data: p.Data, doc: doc,
+			norm: strings.ReplaceAll(string(p.Data), "\r\n", "\n")}
+		key := e.id
+		if key == "" || m[key] != nil {
+			key = "path:" + p.Path
+		}
+		if m[key] != nil {
+			continue // the same path twice in one set: keep the first
+		}
+		m[key] = e
+	}
+	return m
+}
+
+// mergeOne merges a page present on both sides and changed on at least one,
+// in a way the shortcuts do not cover. b may be nil (created on both sides).
+func mergeOne(b, o, t *entry) (Page, []Conflict, bool) {
+	var conf []Conflict
+	if b == nil {
+		b = &entry{doc: page.Parse(nil)}
+	}
+
+	pth := o.path
+	switch {
+	case o.path == b.path:
+		pth = t.path
+	case t.path == b.path || t.path == o.path:
+	default:
+		conf = append(conf, Conflict{Kind: KindPath, ID: o.id, Path: o.path, Ours: o.path, Theirs: t.path})
+	}
+
+	meta, hc := mergeMeta(b.doc.Meta(), o.doc.Meta(), t.doc.Meta())
+	for i := range hc {
+		hc[i].ID, hc[i].Path = o.id, pth
+	}
+	conf = append(conf, hc...)
+
+	bl, bnl := splitLines(b.doc.Body)
+	ol, onl := splitLines(o.doc.Body)
+	tl, tnl := splitLines(t.doc.Body)
+	lines, bodyConflict := merge3(bl, ol, tl)
+	nl, _ := scalar3(bnl, onl, tnl)
+
+	doc := page.Parse(o.data)
+	doc.SetBody(joinLines(lines, nl))
+	if len(meta) > 0 || doc.HasHeader() {
+		if err := doc.SetMeta(meta); err != nil {
+			// Cannot happen for values that were read from a header; if it
+			// does, ours is the page and theirs a copy.
+			doc = page.Parse(o.data)
+			doc.SetBody(joinLines(lines, nl))
+			bodyConflict = true
+		}
+	}
+	data := doc.Bytes()
+	if strings.Contains(string(o.data), "\r\n") {
+		data = []byte(strings.ReplaceAll(string(data), "\n", "\r\n"))
+	}
+	return Page{ID: o.id, Path: pth, Data: data}, conf, bodyConflict
+}
+
+func scalar3(b, o, t bool) (bool, bool) {
+	switch {
+	case o == t, t == b:
+		return o, false
+	case o == b:
+		return t, false
+	}
+	return o, true
+}
+
+// splitLines cuts a body into lines without their ends; nl says whether the
+// last one had an end, so a missing final newline is a flag and not a
+// difference in a line.
+func splitLines(body string) ([]string, bool) {
+	if body == "" {
+		return nil, false
+	}
+	nl := strings.HasSuffix(body, "\n")
+	if nl {
+		body = body[:len(body)-1]
+	}
+	return strings.Split(body, "\n"), nl
+}
+
+func joinLines(lines []string, nl bool) string {
+	s := strings.Join(lines, "\n")
+	if nl && len(lines) > 0 {
+		s += "\n"
+	}
+	return s
+}
+
+// mergeMeta merges headers field by field. The order is ours, then fields
+// only theirs has. A field changed on one side takes that change; the same
+// change on both is one; different changes keep ours and report theirs.
+func mergeMeta(b, o, t page.Meta) (page.Meta, []Conflict) {
+	type val struct {
+		v  any
+		ok bool
+	}
+	get := func(m page.Meta, k string) val { v, ok := m.Get(k); return val{v, ok} }
+	eq := func(x, y val) bool { return x.ok == y.ok && (!x.ok || page.ValuesEqual(x.v, y.v)) }
+	show := func(x val) string {
+		if !x.ok {
+			return "(removed)"
+		}
+		if j, err := json.Marshal(x.v); err == nil {
+			return string(j)
+		}
+		return fmt.Sprint(x.v)
+	}
+	var keys []string
+	for _, f := range o {
+		keys = append(keys, f.Key)
+	}
+	for _, f := range t {
+		if o.Index(f.Key) < 0 {
+			keys = append(keys, f.Key)
+		}
+	}
+	var out page.Meta
+	var conf []Conflict
+	for _, k := range keys {
+		bv, ov, tv := get(b, k), get(o, k), get(t, k)
+		pick := ov
+		switch {
+		case eq(ov, tv), eq(tv, bv), k == "id":
+		case eq(ov, bv):
+			pick = tv
+		default:
+			conf = append(conf, Conflict{Kind: KindHeader, Field: k, Ours: show(ov), Theirs: show(tv)})
+		}
+		if pick.ok {
+			out = append(out, page.Field{Key: k, Value: pick.v})
+		}
+	}
+	return out, conf
+}
+
+// freePath returns p, or p with a number if a file system would see it as a
+// path in taken; the result is added to taken. renamed is told of a change.
+func freePath(p string, taken map[string]bool, renamed func(from, to string)) string {
+	dir, file := path.Split(p)
+	ext := path.Ext(file)
+	stem := strings.TrimSuffix(file, ext)
+	q := p
+	for n := 2; taken[page.NameKey(q)]; n++ {
+		q = dir + page.NumberedStem(stem, n) + ext
+	}
+	taken[page.NameKey(q)] = true
+	if q != p && renamed != nil {
+		renamed(p, q)
+	}
+	return q
+}
+
+// conflictCopy is theirs, whole, as a new page next to merged.
+func conflictCopy(t *entry, merged Page, used map[string]bool) Page {
+	doc := page.Parse(t.data)
+	meta := doc.Meta().Clone()
+	title := meta.Title()
+	if title == "" {
+		title = strings.TrimSuffix(path.Base(merged.Path), path.Ext(merged.Path))
+	}
+	title += CopySuffix
+	id := copyID(t, used)
+	set := func(k string, v any) {
+		if i := meta.Index(k); i >= 0 {
+			meta[i].Value = v
+		} else {
+			meta = append(meta, page.Field{Key: k, Value: v})
+		}
+	}
+	set("id", id)
+	set("title", title)
+	// The id first, as in every page.
+	sort.SliceStable(meta, func(i, j int) bool { return meta[i].Key == "id" && meta[j].Key != "id" })
+	_ = doc.SetMeta(meta)
+	data := doc.Bytes()
+	if strings.Contains(string(merged.Data), "\r\n") {
+		data = []byte(strings.ReplaceAll(string(data), "\n", "\r\n"))
+	}
+	ext := path.Ext(merged.Path)
+	stem := page.FileStem(title)
+	if stem == "" {
+		stem = "conflict copy"
+	}
+	return Page{ID: id, Path: path.Join(path.Dir(merged.Path), stem+ext), Data: data}
+}
+
+const idAlphabet = "0123456789ABCDEFGHJKMNPQRSTVWXYZ"
+
+// copyID derives an id from the page it copies, so the same merge always
+// makes the same copy; used ids are skipped.
+func copyID(t *entry, used map[string]bool) string {
+	for n := 0; ; n++ {
+		sum := sha256.Sum256([]byte(fmt.Sprintf("%s\x00%d\x00%s", t.id, n, t.data)))
+		var b [10]byte
+		for i := range b {
+			b[i] = idAlphabet[sum[i]&31]
+		}
+		id := string(b[:])
+		if !used[id] {
+			used[id] = true
+			return id
+		}
+	}
+}

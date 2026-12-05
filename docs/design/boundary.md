@@ -10,7 +10,7 @@ repository; they are named, not linked, where they are mentioned.
 
 ## The engine set (owner, 2026-11-23)
 
-Keep this from now on: the **engine packages** (`space`, `gitstore`, `index`,
+Keep this from now on: the **engine packages** (`space`, `gitstore`, `index`, `merge`,
 `page`, `links`, and the handling of Markdown: on the Go side it is currently
 goldmark inside `links`, on the web side it is `web/src/markdown`) **do not
 depend on packages that exist only on the server** (tenants, sign-in and
@@ -26,7 +26,7 @@ The rule is now guarded by a test, `internal/boundary/boundary_test.go`. It
 runs `go list -deps -json` on the engine set and fails, naming the import
 chain, if any engine package reaches a package outside the set:
 
-- **Engine packages:** `space`, `gitstore`, `index`, `page`, `links`, plus the
+- **Engine packages:** `space`, `gitstore`, `index`, `merge` (the three-way merge of pages), `page`, `links`, plus the
   leaf helpers they use, `langtag`, `sentence`, `icons` and `yamlfile` (how
   the YAML of page headers and settings files is read and written).
 - **Server-only packages:** every other package of the server (`api`,
