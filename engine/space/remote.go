@@ -644,7 +644,7 @@ func (s *Space) reconcileLocked(ctx context.Context, r *remote) error {
 			// belongs: nothing of the server's own is kept there (its state is
 			// in the Git directory), and the settings behind it are read as
 			// restored until a change writes there and puts it right.
-			ids, all := s.applyDelta(ctx, r, head, tip)
+			ids, all := s.applyDelta(ctx, r.repo, head, tip)
 			// Pages the pull moved or renamed: the links that carry their ids
 			// are put right as one commit of the service, pushed on the next
 			// pass (it is a commit that was never pushed).
@@ -675,7 +675,7 @@ func (s *Space) reconcileLocked(ctx context.Context, r *remote) error {
 			if err := repo.ResetHard(ctx, tip); err != nil {
 				return err
 			}
-			s.applyDelta(ctx, r, head, tip)
+			s.applyDelta(ctx, r.repo, head, tip)
 			msg := fmt.Sprintf("%d change(s) made here were never pushed and the remote has moved on; they are kept as %s in the server's clone, and the space now follows the remote", ahead, ref)
 			s.log.Error("diverged from the remote: unpushed commits set aside", "ref", ref, "commits", ahead)
 			r.set(func(st *RemoteStatus) { st.State, st.Kind, st.Error = RemoteError, KindRescued, msg })
@@ -698,12 +698,19 @@ func (s *Space) reconcileLocked(ctx context.Context, r *remote) error {
 // It returns the ids of the pages the pull changed, for the repair of the links
 // to them; all is true when the delta was too big to list (or could not be) and
 // every link has to be looked at.
-func (s *Space) applyDelta(ctx context.Context, r *remote, from, to string) (ids []string, all bool) {
-	defer s.forgetAssetsDir()
+func (s *Space) applyDelta(ctx context.Context, repo gitstore.Store, from, to string) (ids []string, all bool) {
 	if from == "" || from == to {
+		defer s.forgetAssetsDir()
 		return nil, false
 	}
-	changes, err := r.repo.DiffNames(ctx, from, to)
+	changes, err := repo.DiffNames(ctx, from, to)
+	return s.applyChanges(ctx, changes, err)
+}
+
+// applyChanges is applyDelta for the changes of the move, already listed (err
+// is the failure to list them).
+func (s *Space) applyChanges(ctx context.Context, changes []gitstore.Change, err error) (ids []string, all bool) {
+	defer s.forgetAssetsDir()
 	if err != nil || len(changes) > bigDelta {
 		if err != nil {
 			s.log.Warn("could not list what a pull changed; syncing the index by walking the files", "error", err)
@@ -917,7 +924,7 @@ func (s *Space) Accept(ctx context.Context, commit string) error {
 	if err := r.repo.ResetHard(ctx, tip); err != nil {
 		return err
 	}
-	s.applyDelta(ctx, r, old, tip)
+	s.applyDelta(ctx, r.repo, old, tip)
 	if err := r.repo.WriteLastGood(ctx, r.branch, tip); err != nil {
 		s.log.Warn("could not store the last good commit", "error", err)
 	}
@@ -1787,6 +1794,9 @@ func (s *Space) undoLocked(ctx context.Context, r *remote, tx *txn, parent strin
 func (s *Space) Connect(ctx context.Context, o RemoteOptions) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if s.syn.Load() != nil {
+		return ErrSyncMode
+	}
 	// The changes waiting for their push go to the remote they were made
 	// for, before it is replaced (and before fetchMu, which the pusher takes
 	// to push).
@@ -1839,7 +1849,7 @@ func (s *Space) Connect(ctx context.Context, o RemoteOptions) error {
 			if err := repo.ResetHard(ctx, oldHead); err != nil {
 				s.log.Error("could not put the clone back after a failed connection", "error", err)
 			}
-			s.applyDelta(ctx, nr, h, oldHead)
+			s.applyDelta(ctx, nr.repo, h, oldHead)
 		}
 		if oldURL != "" {
 			repo.SetRemote(ctx, oldURL)
@@ -1916,7 +1926,7 @@ func (s *Space) Connect(ctx context.Context, o RemoteOptions) error {
 			if err := repo.FastForward(ctx, o.Branch); err != nil {
 				return err
 			}
-			s.applyDelta(ctx, nr, oldHead, tip)
+			s.applyDelta(ctx, nr.repo, oldHead, tip)
 		case behind == 0: // the space contains the remote: the remote moves forward
 			if err := repo.Push(ctx, o.Branch); err != nil {
 				return fail(err)
@@ -1936,7 +1946,7 @@ func (s *Space) Connect(ctx context.Context, o RemoteOptions) error {
 			if err := repo.ResetHard(ctx, tip); err != nil {
 				return err
 			}
-			s.applyDelta(ctx, nr, oldHead, tip)
+			s.applyDelta(ctx, nr.repo, oldHead, tip)
 			if err := s.ensureConfigLocked(ctx, nr); err != nil {
 				return fail(err)
 			}

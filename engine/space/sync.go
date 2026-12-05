@@ -1,0 +1,789 @@
+package space
+
+// Two-way sync of a space with the person's own repository.
+//
+// This is the other way to follow a remote. In remote.go the remote is the
+// truth: every change is pushed before it is answered, and what the clone has
+// that the remote does not is set aside. Here the space is the person's own,
+// it works offline with the background committer as a local space does, and
+// Sync brings the two copies together when asked: fetch, then fast-forward,
+// push, or merge (page by page, see engine/merge) and push. Nothing is ever
+// forced, and nothing either side wrote is dropped: what cannot be combined
+// is kept twice. A space is in one mode or the other (EnableSync refuses a
+// space that follows a remote, Connect one that syncs).
+//
+// What is a conflict and how it is kept:
+//
+//   - Pages (*.md outside the dot folders and assets/) are paired by the id in
+//     their header and merged part by part by engine/merge: the path, each
+//     header field, the body line by line. Both changed the same part
+//     differently: the page keeps ours and theirs is saved as a conflict copy,
+//     a new page next to it. A change beats a deletion.
+//   - Every other file (attachments, .petalbook/*, anything else) is taken
+//     from the side that changed it. Both sides changed it differently: ours
+//     stays, and theirs is saved next to it as "<name> (conflict copy
+//     <first seven characters of its blob id>)<extension>". One side deleted
+//     it and the other changed it: the changed file stays.
+//
+// Locking. Syncs run one at a time (syncer.mu). The fetch and the push run
+// without s.mu, so writes go on meanwhile, but under the committer's run lock
+// so that no commit or packing of objects overlaps them. Deciding what to do
+// and changing the work tree, the index and the history happen under s.mu and
+// the run lock, after what is pending was committed: nothing writes then, so
+// a merge never sees a half-made change. The lock order is s.mu, then the
+// committer's run lock, as everywhere.
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"path"
+	"sort"
+	"strings"
+	"sync"
+	"time"
+
+	"petalbook.app/core/engine/gitstore"
+	"petalbook.app/core/engine/merge"
+	"petalbook.app/core/engine/page"
+)
+
+// Errors of sync mode the API maps.
+var (
+	// ErrRemoteMode: the space follows a remote as its truth, which is the
+	// other mode (Connect), so it does not sync.
+	ErrRemoteMode = errors.New("the space follows a remote repository as its truth; it does not sync")
+	// ErrSyncMode: the space syncs with a repository of its own, which is the
+	// other mode, so it cannot follow a remote.
+	ErrSyncMode = errors.New("the space syncs with a repository of its own; disconnect it first")
+)
+
+// Codes of a SyncError.
+const (
+	// SyncUnrelated: the repository's history and the space's share no
+	// commit. Nothing was changed.
+	SyncUnrelated = "unrelated"
+	// SyncOffline: the repository could not be reached.
+	SyncOffline = "offline"
+	// SyncAuth: the credential was refused, or the repository is not visible to it.
+	SyncAuth = "auth"
+	// SyncHostKey: the SSH host key is not the one trusted before.
+	SyncHostKey = "hostkey"
+	// SyncDirty: files of the space have changes that were not made through
+	// the space; a merge would overwrite them.
+	SyncDirty = "dirty"
+	// SyncBusy: the repository is in the middle of an operation of someone
+	// else's (a merge or a rebase), or what is pending could not be committed.
+	SyncBusy = "busy"
+	// SyncMoved: the repository kept moving under the push (four tries).
+	SyncMoved = "moved"
+	// SyncNoBranch: the repository has no branch any more that it had.
+	SyncNoBranch = "nobranch"
+	// SyncOther: any other failure.
+	SyncOther = "error"
+)
+
+// SyncError is why a sync did not finish. Msg is fit to show.
+type SyncError struct {
+	Code string
+	Msg  string
+	Err  error
+}
+
+func (e *SyncError) Error() string { return e.Msg }
+func (e *SyncError) Unwrap() error { return e.Err }
+
+func syncErr(code string, err error, format string, a ...any) error {
+	return &SyncError{Code: code, Msg: gitstore.Scrub(fmt.Sprintf(format, a...)), Err: err}
+}
+
+// syncNetError turns a failed network command into a SyncError.
+func syncNetError(err error) error {
+	msg := "could not reach the remote"
+	var ne *gitstore.NetError
+	if errors.As(err, &ne) {
+		msg = ne.Msg
+	}
+	code := SyncOther
+	switch gitstore.KindOf(err) {
+	case gitstore.KindOffline:
+		code = SyncOffline
+	case gitstore.KindAuth:
+		code = SyncAuth
+	case gitstore.KindHostKey:
+		code = SyncHostKey
+	case gitstore.KindRejected:
+		code = SyncMoved
+	}
+	return syncErr(code, err, "%s", msg)
+}
+
+// SyncOptions say which repository a space syncs with.
+type SyncOptions struct {
+	URL, Branch string
+	Cred        gitstore.Credential
+	// NetTimeout bounds each command that talks to the repository (default 60 s).
+	NetTimeout time.Duration
+	// Runner and AllowUnsafe are for tests (a recorder, local paths as remotes).
+	Runner      gitstore.Runner
+	AllowUnsafe bool
+}
+
+// SyncState is what a sync did.
+type SyncState string
+
+const (
+	// SyncEqual: the copies were the same; nothing moved.
+	SyncEqual SyncState = "equal"
+	// SyncPushed: the repository was behind and took what the space had.
+	SyncPushed SyncState = "pushed"
+	// SyncPulled: the space was behind and took what the repository had.
+	SyncPulled SyncState = "pulled"
+	// SyncMerged: changes moved both ways: both had new commits and the space
+	// took the merge of them (or a rejected push was followed by a pull).
+	SyncMerged SyncState = "merged"
+)
+
+// FileConflict is a file that is not a page that both sides changed
+// differently: Path keeps ours, CopyPath is theirs.
+type FileConflict struct {
+	Path     string
+	CopyPath string
+}
+
+// SyncResult is what a sync did.
+type SyncResult struct {
+	State SyncState
+	// Pushed and Pulled are commits sent and received; Changed is the files
+	// the space's work tree changed by what came in.
+	Pushed, Pulled, Changed int
+	// Conflicts are the pages that could not be combined (every conflict with
+	// the ids and paths of the conflict copies it made), FileConflicts the
+	// other files. ConflictPages is how many pages and files had one or more
+	// conflicts: "N pages changed on both sides; both versions kept".
+	Conflicts     []merge.Conflict
+	FileConflicts []FileConflict
+	ConflictPages int
+	// Attempts is how many rounds it took (the repository moved under a push).
+	Attempts int
+}
+
+type syncer struct {
+	repo        gitstore.Store
+	url, branch string
+	mu          sync.Mutex // one sync at a time
+	// hook, a test's (nil otherwise), is told the stage a round is at
+	// ("fetched", "before push").
+	hook func(stage string)
+}
+
+func (y *syncer) at(stage string) {
+	if y.hook != nil {
+		y.hook(stage)
+	}
+}
+
+// EnableSync makes the space sync with the repository: it sets origin, and
+// Sync works from then on. Nothing goes over the network.
+func (s *Space) EnableSync(ctx context.Context, o SyncOptions) error {
+	if o.URL == "" || strings.HasPrefix(o.URL, "-") {
+		return errors.New("a repository address is needed")
+	}
+	if err := gitstore.ValidBranch(o.Branch); err != nil {
+		return err
+	}
+	if prev := s.syn.Load(); prev != nil {
+		prev.mu.Lock() // not while a sync runs
+		defer prev.mu.Unlock()
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.closed {
+		return ErrClosed
+	}
+	if s.evicted {
+		return errors.New("the space is evicted")
+	}
+	if s.rem.Load() != nil {
+		return ErrRemoteMode
+	}
+	repo := gitstore.Open(gitstore.Options{Dir: s.root, Runner: o.Runner, Cred: o.Cred, NetTimeout: o.NetTimeout, AllowUnsafe: o.AllowUnsafe})
+	if repo.RemoteURL(ctx) != o.URL {
+		if err := repo.SetRemote(ctx, o.URL); err != nil {
+			return err
+		}
+	}
+	y := &syncer{repo: repo, url: o.URL, branch: o.Branch}
+	if prev := s.syn.Load(); prev != nil {
+		y.hook = prev.hook
+	}
+	s.syn.Store(y)
+	return nil
+}
+
+// DisableSync makes the space a plain local one again, with everything it has.
+// Nothing is changed in the repository.
+func (s *Space) DisableSync() error {
+	y := s.syn.Load()
+	if y == nil {
+		return nil
+	}
+	y.mu.Lock()
+	defer y.mu.Unlock()
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if err := y.repo.RemoveRemote(s.ctx); err != nil {
+		return err
+	}
+	s.syn.Store(nil)
+	return nil
+}
+
+// SyncInfo is the address and branch the space syncs with.
+func (s *Space) SyncInfo() (url, branch string, ok bool) {
+	y := s.syn.Load()
+	if y == nil {
+		return "", "", false
+	}
+	return y.url, y.branch, true
+}
+
+// Syncs reports whether the space syncs with a repository of its own.
+func (s *Space) Syncs() bool { return s.syn.Load() != nil }
+
+// Sync brings the space and the repository together. It flushes what is
+// pending, fetches once, and then, by what the two have: nothing, pushes,
+// fast-forwards, or merges and pushes. A push the repository refuses because
+// it moved meanwhile starts again from the fetch, four times at most. See the
+// top of this file for the locking and for what a conflict is.
+func (s *Space) Sync(ctx context.Context) (SyncResult, error) {
+	var res SyncResult
+	y := s.syn.Load()
+	if y == nil {
+		if s.rem.Load() != nil {
+			return res, ErrRemoteMode
+		}
+		return res, ErrNoRemote
+	}
+	y.mu.Lock()
+	defer y.mu.Unlock()
+	if s.syn.Load() != y {
+		return res, ErrNoRemote
+	}
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	defer context.AfterFunc(s.ctx, cancel)()
+
+	pushed, merged := false, false
+	done := false
+	for attempt := 1; attempt <= maxAttempts && !done; attempt++ {
+		res.Attempts = attempt
+		if err := s.syncFlush(); err != nil {
+			return res, err
+		}
+		if err := s.syncFetch(ctx, y); err != nil {
+			return res, s.syncStopped(err)
+		}
+		y.at("fetched")
+		joined, err := s.syncJoin(ctx, y, &res)
+		if err != nil {
+			return res, s.syncStopped(err)
+		}
+		merged = merged || joined
+		if err := s.syncFlush(); err != nil { // the repair of links after a join
+			return res, err
+		}
+		ahead, need, err := s.syncAhead(ctx, y)
+		if err != nil {
+			return res, err
+		}
+		if !need {
+			done = true
+			break
+		}
+		y.at("before push")
+		if err := s.syncPush(ctx, y); err != nil {
+			if gitstore.KindOf(err) == gitstore.KindRejected {
+				continue // the repository moved: look again
+			}
+			return res, s.syncStopped(syncNetError(err))
+		}
+		res.Pushed += ahead
+		pushed, done = true, true
+	}
+	if !done {
+		return res, syncErr(SyncMoved, nil, "the repository keeps changing; try again in a moment")
+	}
+	switch {
+	case merged || (pushed && res.Pulled > 0):
+		res.State = SyncMerged
+	case pushed:
+		res.State = SyncPushed
+	case res.Pulled > 0:
+		res.State = SyncPulled
+	default:
+		res.State = SyncEqual
+	}
+	res.ConflictPages = conflictPages(res)
+	return res, nil
+}
+
+// syncStopped is err, or ErrClosed when the space was closed under it.
+func (s *Space) syncStopped(err error) error {
+	if s.ctx.Err() != nil {
+		return ErrClosed
+	}
+	return err
+}
+
+// syncFlush commits what is pending.
+func (s *Space) syncFlush() error {
+	if s.evicted || s.cm == nil {
+		return errors.New("the space is evicted")
+	}
+	if err := s.cm.Flush(); err != nil {
+		var busy *gitstore.BusyError
+		if errors.As(err, &busy) {
+			return syncErr(SyncBusy, err, "%s", err.Error())
+		}
+		return syncErr(SyncOther, err, "could not commit the space's pending changes: %s", err.Error())
+	}
+	return nil
+}
+
+// syncFetch fetches the branch, once. A repository that has no such branch
+// yet (new and empty) is not a failure: what the space has is pushed to it.
+func (s *Space) syncFetch(ctx context.Context, y *syncer) error {
+	s.cm.runMu.Lock()
+	defer s.cm.runMu.Unlock()
+	if err := y.repo.Fetch(ctx, y.branch, false); err != nil {
+		if gitstore.IsNoBranch(err) {
+			if y.repo.RemoteTip(ctx, y.branch) != "" {
+				return syncErr(SyncNoBranch, err, "the repository has no branch %s any more", y.branch)
+			}
+			return nil
+		}
+		return syncNetError(err)
+	}
+	return nil
+}
+
+func (s *Space) syncPush(ctx context.Context, y *syncer) error {
+	s.cm.runMu.Lock()
+	defer s.cm.runMu.Unlock()
+	return y.repo.Push(ctx, y.branch)
+}
+
+// syncAhead says whether the space has commits the fetched branch lacks, and
+// how many.
+func (s *Space) syncAhead(ctx context.Context, y *syncer) (ahead int, need bool, err error) {
+	head, tip := y.repo.Head(ctx), y.repo.RemoteTip(ctx, y.branch)
+	switch {
+	case head == "":
+		return 0, false, nil
+	case tip == "":
+		return 0, true, nil
+	}
+	ahead, _, err = y.repo.AheadBehind(ctx, y.branch)
+	if err != nil {
+		return 0, false, err
+	}
+	return ahead, ahead > 0, nil
+}
+
+// syncJoin takes in what the fetch brought: nothing to do when the space is
+// ahead or equal, a fast-forward when it is behind, a merge when both moved.
+// It reports whether a merge commit was made.
+func (s *Space) syncJoin(ctx context.Context, y *syncer, res *SyncResult) (merged bool, err error) {
+	s.mu.Lock()
+	if s.closed {
+		s.mu.Unlock()
+		return false, ErrClosed
+	}
+	if s.rem.Load() != nil || s.syn.Load() != y {
+		s.mu.Unlock()
+		return false, ErrRemoteMode
+	}
+	// Nothing is pending and, with s.mu held, nothing arrives.
+	if err := s.syncFlush(); err != nil {
+		s.mu.Unlock()
+		return false, err
+	}
+	s.cm.runMu.Lock()
+	ids, all, merged, err := s.joinLocked(ctx, y, res)
+	s.cm.runMu.Unlock()
+	s.mu.Unlock()
+	if err != nil {
+		return false, err
+	}
+	if len(ids) > 0 || all {
+		s.repairLinksAfterSync(ids, all)
+	}
+	return merged, nil
+}
+
+// repairLinksAfterSync puts right the links to pages that came in at other
+// paths, as one change by the service; a failure is only logged, the next
+// start repairs them.
+func (s *Space) repairLinksAfterSync(ids []string, all bool) {
+	if all {
+		ids = nil
+	}
+	if _, err := mutate(s, Author{}, func(tx *txn) (struct{}, error) {
+		_, err := s.repairStale(tx, ids)
+		return struct{}{}, err
+	}); err != nil {
+		s.log.Warn("could not repair links after a sync", "error", err)
+	}
+}
+
+// joinLocked runs under s.mu and the committer's run lock.
+func (s *Space) joinLocked(ctx context.Context, y *syncer, res *SyncResult) (ids []string, all, merged bool, err error) {
+	repo := y.repo
+	if what, berr := repo.Busy(ctx); berr == nil && what != "" {
+		return nil, false, false, syncErr(SyncBusy, nil, "the repository is in the middle of a %s", what)
+	}
+	head, tip := repo.Head(ctx), repo.RemoteTip(ctx, y.branch)
+	if tip == "" || head == tip {
+		return nil, false, false, nil
+	}
+	if head == "" {
+		// A space with no history takes the repository's.
+		if err := repo.ResetHard(ctx, tip); err != nil {
+			return nil, false, false, syncErr(SyncOther, err, "could not take the repository's files: %s", err.Error())
+		}
+		res.Pulled++
+		if _, err := s.idx.Sync(s.src, false); err != nil {
+			s.log.Error("could not update the index after a sync", "error", err)
+		}
+		s.syncTypes()
+		s.fillEditors()
+		s.forgetAssetsDir()
+		return nil, true, false, nil
+	}
+	ahead, behind, err := repo.AheadBehind(ctx, y.branch)
+	if err != nil {
+		return nil, false, false, err
+	}
+	switch {
+	case behind == 0:
+		return nil, false, false, nil // ahead or equal: nothing comes in
+	case ahead == 0:
+		changes, derr := repo.DiffNames(ctx, head, tip)
+		if err := repo.FastForward(ctx, y.branch); err != nil {
+			return nil, false, false, syncErr(SyncDirty, err, "the space's files could not be moved to the repository's: %s", err.Error())
+		}
+		res.Pulled += behind
+		res.Changed += len(changes)
+		ids, all = s.applyChanges(ctx, changes, derr)
+		return ids, all, false, nil
+	}
+	ids, all, err = s.mergeLocked(ctx, y, head, tip, res)
+	if err != nil {
+		return nil, false, false, err
+	}
+	res.Pulled += behind
+	return ids, all, true, nil
+}
+
+// fstate is a path's blob and mode in one commit; id "" is no file.
+type fstate struct{ id, mode string }
+
+func zeroID(id string) bool { return strings.Trim(id, "0") == "" }
+
+// pathDelta is what a path was at the merge base and what it is on one side.
+type pathDelta struct{ base, now fstate }
+
+func deltasOf(cs []gitstore.RawChange) map[string]pathDelta {
+	m := make(map[string]pathDelta, len(cs))
+	for _, c := range cs {
+		var d pathDelta
+		if !zeroID(c.OldID) {
+			d.base = fstate{c.OldID, c.OldMode}
+		}
+		if !zeroID(c.NewID) {
+			d.now = fstate{c.NewID, c.NewMode}
+		}
+		m[c.New] = d
+	}
+	return m
+}
+
+// mergeLocked merges the fetched tip into HEAD: three trees (the merge base,
+// ours, theirs), of which only the files that differ are looked at, and no
+// file of the work tree is read. The merge is one commit with two parents; the
+// work tree and the index follow it for the files it changed.
+func (s *Space) mergeLocked(ctx context.Context, y *syncer, head, tip string, res *SyncResult) (ids []string, all bool, err error) {
+	repo := y.repo
+	base, err := repo.MergeBase(ctx, head, tip)
+	if err != nil {
+		return nil, false, err
+	}
+	if base == "" {
+		return nil, false, syncErr(SyncUnrelated, nil, "the repository and the space have no history in common")
+	}
+	// The files of the work tree change by the merge; changes that were not
+	// made through the space would be lost.
+	mod, err := repo.ModifiedTracked(ctx)
+	if err != nil {
+		return nil, false, err
+	}
+	if len(mod) > 0 {
+		sort.Strings(mod)
+		return nil, false, syncErr(SyncDirty, nil, "the space has changes that were not made through it (%s); commit or restore them first", strings.Join(firstN(mod, 3), ", "))
+	}
+	oc, err := repo.DiffRaw(ctx, base, head)
+	if err != nil {
+		return nil, false, err
+	}
+	tc, err := repo.DiffRaw(ctx, base, tip)
+	if err != nil {
+		return nil, false, err
+	}
+	ours, theirs := deltasOf(oc), deltasOf(tc)
+	paths := make([]string, 0, len(ours)+len(theirs))
+	for p := range ours {
+		paths = append(paths, p)
+	}
+	for p := range theirs {
+		if _, ok := ours[p]; !ok {
+			paths = append(paths, p)
+		}
+	}
+	sort.Strings(paths)
+
+	// states of a path on the three sides.
+	states := func(p string) (b, o, t fstate) {
+		od, ho := ours[p]
+		td, ht := theirs[p]
+		switch {
+		case ho:
+			b = od.base
+		case ht:
+			b = td.base
+		}
+		o, t = b, b
+		if ho {
+			o = od.now
+		}
+		if ht {
+			t = td.now
+		}
+		return
+	}
+
+	put := map[string]gitstore.MergePut{}
+	var remove []string
+	var fileConflicts []FileConflict
+	var pagePaths []string
+	for _, p := range paths {
+		_, o, t := states(p)
+		if isPagePath(p) {
+			pagePaths = append(pagePaths, p)
+			continue
+		}
+		_, ho := ours[p]
+		_, ht := theirs[p]
+		switch {
+		case o == t || !ht:
+			// the same, or only ours changed: ours stays
+		case !ho:
+			take(put, &remove, p, t)
+		case t.id == "":
+			// theirs deleted what ours changed: ours stays (a change beats a deletion)
+		case o.id == "":
+			take(put, &remove, p, t) // ours deleted what theirs changed
+		default:
+			cp := conflictFilePath(p, t.id)
+			take(put, &remove, cp, t)
+			fileConflicts = append(fileConflicts, FileConflict{Path: p, CopyPath: cp})
+		}
+	}
+
+	// The pages that differ, read by blob id in one command.
+	want := map[string]bool{}
+	for _, p := range pagePaths {
+		b, o, t := states(p)
+		for _, f := range []fstate{b, o, t} {
+			if f.id != "" {
+				want[f.id] = true
+			}
+		}
+	}
+	idList := make([]string, 0, len(want))
+	for id := range want {
+		idList = append(idList, id)
+	}
+	sort.Strings(idList)
+	blobs, err := repo.ReadBlobsByID(ctx, idList)
+	if err != nil {
+		return nil, false, fmt.Errorf("could not read the pages that differ: %w", err)
+	}
+	var bp, op, tp []merge.Page
+	for _, p := range pagePaths {
+		b, o, t := states(p)
+		if b.id != "" {
+			bp = append(bp, merge.Page{Path: p, Data: blobs[b.id]})
+		}
+		if o.id != "" {
+			op = append(op, merge.Page{Path: p, Data: blobs[o.id]})
+		}
+		if t.id != "" {
+			tp = append(tp, merge.Page{Path: p, Data: blobs[t.id]})
+		}
+	}
+	mres := merge.Merge(bp, op, tp)
+
+	// A path the merge made up (a conflict copy, a numbered name) may be one
+	// a page has that the merge did not look at.
+	affected := map[string]bool{}
+	for _, p := range paths {
+		affected[p] = true
+	}
+	taken := map[string]bool{}
+	for p := range put {
+		taken[page.NameKey(p)] = true
+	}
+	for _, pg := range mres.Pages {
+		taken[page.NameKey(pg.Path)] = true
+	}
+	renamed := map[string]string{}
+	for i := range mres.Pages {
+		pg := &mres.Pages[i]
+		if affected[pg.Path] {
+			continue
+		}
+		q := pg.Path
+		for n := 2; ; n++ {
+			ex1, err := repo.ExistingPaths(ctx, head, []string{q})
+			if err != nil {
+				return nil, false, err
+			}
+			ex2, err := repo.ExistingPaths(ctx, tip, []string{q})
+			if err != nil {
+				return nil, false, err
+			}
+			if !ex1[q] && !ex2[q] {
+				break
+			}
+			dir, file := path.Split(pg.Path)
+			ext := path.Ext(file)
+			cand := dir + page.NumberedStem(strings.TrimSuffix(file, ext), n) + ext
+			for taken[page.NameKey(cand)] {
+				n++
+				cand = dir + page.NumberedStem(strings.TrimSuffix(file, ext), n) + ext
+			}
+			q = cand
+		}
+		if q != pg.Path {
+			renamed[pg.Path] = q
+			taken[page.NameKey(q)] = true
+			pg.Path = q
+		}
+	}
+	for i := range mres.Conflicts {
+		c := &mres.Conflicts[i]
+		if q, ok := renamed[c.CopyPath]; ok && c.CopyPath != "" {
+			c.CopyPath = q
+		}
+		if q, ok := renamed[c.Path]; ok && c.Kind == merge.KindName {
+			c.Path = q
+		}
+	}
+
+	// What the merged pages are, against what ours has.
+	atPath := map[string]merge.Page{}
+	for _, pg := range mres.Pages {
+		atPath[pg.Path] = pg
+	}
+	for _, pg := range mres.Pages {
+		_, o, t := states(pg.Path)
+		if !affected[pg.Path] {
+			o, t = fstate{}, fstate{}
+		}
+		sum := gitstore.BlobID(pg.Data)
+		if o.id != "" && sum == o.id {
+			continue // ours has it as it is
+		}
+		mode := o.mode
+		if mode == "" {
+			mode = t.mode
+		}
+		f := gitstore.MergePut{Mode: validMode(mode)}
+		if want[sum] {
+			f.ID = sum // theirs, as it is: the blob is in the repository
+		} else {
+			f.Data = pg.Data
+		}
+		put[pg.Path] = f
+	}
+	for _, p := range pagePaths {
+		if _, o, _ := states(p); o.id != "" {
+			if _, ok := atPath[p]; !ok {
+				remove = append(remove, p)
+			}
+		}
+	}
+	sort.Strings(remove)
+
+	// A merge that changes nothing here (theirs made what ours has) is still a
+	// commit, so that the repository sees both sides joined.
+	pages := len(put) + len(remove)
+	author, committer := s.cm.git.identities(Author{})
+	msg := "Merge changes from the repository"
+	if n := len(mres.Conflicts) + len(fileConflicts); n > 0 {
+		msg += fmt.Sprintf(" (%d conflict(s) kept as copies)", n)
+	}
+	commit, err := repo.CommitMerge(ctx, tip, put, remove, msg, author, committer)
+	if err != nil {
+		return nil, false, syncErr(SyncOther, err, "could not make the merge: %s", err.Error())
+	}
+	res.Changed += pages
+	res.Conflicts = append(res.Conflicts, mres.Conflicts...)
+	res.FileConflicts = append(res.FileConflicts, fileConflicts...)
+	ids, all = s.applyDelta(ctx, repo, head, commit)
+	s.log.Info("merged the repository's changes", "pages", pages, "conflicts", len(mres.Conflicts)+len(fileConflicts))
+	return ids, all, nil
+}
+
+// take applies theirs state of a path: put it, or take it out.
+func take(put map[string]gitstore.MergePut, remove *[]string, p string, t fstate) {
+	if t.id == "" {
+		*remove = append(*remove, p)
+		return
+	}
+	put[p] = gitstore.MergePut{ID: t.id, Mode: validMode(t.mode)}
+}
+
+func validMode(m string) string {
+	switch m {
+	case "100755", "120000":
+		return m
+	}
+	return ""
+}
+
+// conflictFilePath is where theirs of a file that is not a page is kept next
+// to ours: its name, then " (conflict copy xxxxxxx)" with the start of its
+// blob id (so the same copy always has the same name), then its extension.
+func conflictFilePath(p, id string) string {
+	dir, file := path.Split(p)
+	ext := path.Ext(file)
+	stem := strings.TrimSuffix(file, ext)
+	if stem == "" {
+		stem, ext = file, ""
+	}
+	return dir + stem + " (conflict copy " + id[:min(7, len(id))] + ")" + ext
+}
+
+// conflictPages counts the pages and files that had a conflict.
+func conflictPages(r SyncResult) int {
+	seen := map[string]bool{}
+	for _, c := range r.Conflicts {
+		seen[c.ID] = true
+	}
+	for _, f := range r.FileConflicts {
+		seen[f.Path] = true
+	}
+	return len(seen)
+}

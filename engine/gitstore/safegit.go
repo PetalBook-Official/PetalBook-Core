@@ -84,15 +84,28 @@ func advanceHeadArgs(commit, old string) ([]string, error) {
 // with the commit before it as its only parent ("" for the first commit) and
 // the message on standard input.
 func commitTreeArgs(tree, parent string) ([]string, error) {
-	if !commitRe.MatchString(tree) || (parent != "" && !commitRe.MatchString(parent)) {
-		return nil, fmt.Errorf("refusing to make a commit of %q on %q", tree, parent)
+	if parent == "" {
+		return commitTreeArgsN(tree)
+	}
+	return commitTreeArgsN(tree, parent)
+}
+
+// commitTreeArgsN is commitTreeArgs for a commit with any number of parents
+// (up to two: a merge).
+// added: the commit that merges the other copy of a space into this one.
+func commitTreeArgsN(tree string, parents ...string) ([]string, error) {
+	if !commitRe.MatchString(tree) || len(parents) > 2 {
+		return nil, fmt.Errorf("refusing to make a commit of %q on %q", tree, parents)
 	}
 	// A repository's own configuration may ask for signed commits; there is
 	// no key here to sign with, and a commit that can never be made would
 	// hold every later one up.
 	args := []string{"-c", "commit.gpgsign=false", "commit-tree", tree}
-	if parent != "" {
-		args = append(args, "-p", parent)
+	for _, p := range parents {
+		if !commitRe.MatchString(p) {
+			return nil, fmt.Errorf("refusing to make a commit of %q on %q", tree, parents)
+		}
+		args = append(args, "-p", p)
 	}
 	return append(args, "-F", "-"), nil
 }
@@ -211,6 +224,12 @@ func subcommand(args []string) (string, []string) {
 //	             adds files to an attachment repository, or takes a space's attachments
 //	             out of its repository, is built without a work tree or an index.
 //	cat-file blob <id>: the contents of a file fetched by its id, copied to the cache.
+//
+//	merge-base <a> <b> (no options), ls-tree -z <commit> -- <paths>, commit-tree
+//	             with two -p parents, and diff --raw: the merge of a space's own
+//	             copy with the repository's (Repo.CommitMerge). The merge commit
+//	             is built from objects, and HEAD, the index and the work tree move
+//	             to it with a reset; the push of it is the plain one, as always.
 //
 //	repack -d -q --geometric=2, prune-packed -q, commit-graph write --reachable: Repo.Maintain
 //	             packs the loose objects commits leave behind. Exactly these three
@@ -376,14 +395,15 @@ func refuseDestructive(args []string) error {
 			return fmt.Errorf("%w: %s %s", errDestructive, sub, strings.Join(rest, " "))
 		}
 	case "commit-tree":
-		ok := (len(rest) == 3 || len(rest) == 5) && rest[len(rest)-2] == "-F" && rest[len(rest)-1] == "-"
+		// commit-tree <tree> [-p <commit>]... -F -, at most two parents.
+		ok := len(rest) >= 3 && (len(rest)-3)%2 == 0 && len(rest) <= 7 && rest[len(rest)-2] == "-F" && rest[len(rest)-1] == "-"
+		var parents []string
+		for i := 1; ok && i < len(rest)-2; i += 2 {
+			ok = rest[i] == "-p"
+			parents = append(parents, rest[i+1])
+		}
 		if ok {
-			parent := ""
-			if len(rest) == 5 {
-				ok = rest[1] == "-p"
-				parent = rest[2]
-			}
-			if _, err := commitTreeArgs(rest[0], parent); err != nil || (len(rest) == 5 && parent == "") {
+			if _, err := commitTreeArgsN(rest[0], parents...); err != nil {
 				ok = false
 			}
 		}

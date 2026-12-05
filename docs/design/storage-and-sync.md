@@ -249,6 +249,21 @@ When signing in is not used and your own repository is connected directly
 - The merge code is the same as the server's in 4.2 (in the engine packages, see
   the boundary in [boundary.md](boundary.md)); two copies are not written.
 
+**As built (`Space.Sync`, engine/space/sync.go).** A space is in this mode or
+in the remote-truth mode of §4.1, never both. A sync flushes what is pending,
+fetches once, and then: equal does nothing; ahead pushes; behind
+fast-forwards the work tree and the index for the files that differ; diverged
+merges from the three trees (merge base, ours, theirs) reading only the pages
+that differ, by blob id, writes one merge commit with two parents, moves the
+work tree and the index for the changed files, and pushes. A push the
+repository refuses starts again from the fetch, four times at most, and no
+push is ever forced. Unrelated histories are the error code `unrelated` and
+nothing is changed. Files that are not pages (attachments, `.petalbook/*`) are
+taken from the side that changed them; when both changed one differently, ours
+stays and theirs is saved next to it as `<name> (conflict copy <7 characters
+of its blob id>)<ext>`; deleted on one side and changed on the other, the
+changed file stays.
+
 ### 4.8 Packing Git objects (2026-11-24)
 
 Commits are built with plumbing (`commitChanges`), which never makes Git pack

@@ -24,8 +24,8 @@ func TestSpaceStaysBehindTheStore(t *testing.T) {
 	// to reach a repository: hookRunner in git.go wraps the real runner to
 	// count and hold git commands (it has to be a Runner, which takes a Cmd),
 	// and RemoteOptions.Runner in remote.go passes a test's recorder through
-	// to Options.Runner. A backend that does not run git ignores both.
-	allowed := map[string]bool{"git.go:Cmd": true, "remote.go:Runner": true}
+	// to Options.Runner (sync.go's SyncOptions does the same). A backend that does not run git ignores both.
+	allowed := map[string]bool{"git.go:Cmd": true, "remote.go:Runner": true, "sync.go:Runner": true}
 	fset := token.NewFileSet()
 	for _, f := range files {
 		if strings.HasSuffix(f, "_test.go") {
