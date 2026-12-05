@@ -1991,7 +1991,7 @@ func (s *Space) ensureConfigLocked(ctx context.Context, r *remote) error {
 	if _, blocked, err := lstatIn(s.root, spaceFile); err == nil || blocked != "" {
 		return nil // there (or behind what is put right with the next change)
 	}
-	if _, _, err := ensureSpaceConfig(s.root, s.name, nil); err != nil {
+	if _, _, err := ensureSpaceConfig(s.root, s.Name(), nil); err != nil {
 		return err
 	}
 	author, committer := s.cm.git.identities(Author{})

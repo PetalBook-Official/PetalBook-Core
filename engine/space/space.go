@@ -96,7 +96,8 @@ type Space struct {
 
 	root     string // absolute, symlinks resolved
 	stateDir string
-	name     string
+	name     string // guarded by nameMu: SetName changes it
+	nameMu   sync.RWMutex
 	idx      *index.Index
 	cm       *committer
 	log      *slog.Logger
@@ -523,7 +524,11 @@ type discard struct{}
 func (discard) Write(p []byte) (int, error) { return len(p), nil }
 
 // Name is the display name of the space.
-func (s *Space) Name() string { return s.name }
+func (s *Space) Name() string {
+	s.nameMu.RLock()
+	defer s.nameMu.RUnlock()
+	return s.name
+}
 
 // Root is the absolute directory of the space.
 func (s *Space) Root() string { return s.root }

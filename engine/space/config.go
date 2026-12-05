@@ -210,13 +210,57 @@ func (r TypeResolver) For(folder, headerType string) string {
 	}
 }
 
+// MaxNameRunes is the longest display name SetName accepts.
+const MaxNameRunes = 80
+
+// SetName changes the display name of the space. space.yml stays the truth: the
+// name is written there, in one commit, and what Name returns follows once the
+// change is made.
+func (s *Space) SetName(by Author, name string) error {
+	name = strings.TrimSpace(name)
+	if name == "" {
+		return invalidf("The name must not be empty")
+	}
+	if n := len([]rune(name)); n > MaxNameRunes || strings.ContainsAny(name, "\r\n") {
+		return invalidf("The name must be one line of at most %d characters", MaxNameRunes)
+	}
+	_, err := mutate(s, by, func(tx *txn) (struct{}, error) {
+		old := s.Name()
+		// A file that has to be made fresh says what Name says, so Name is
+		// changed first and put back if the write fails.
+		s.setName(name)
+		err := s.editSpaceFile(tx, func(top *yaml.Node) (bool, error) {
+			if len(top.Content) == 0 {
+				return true, nil
+			}
+			cur, at := mapValue(top, "name")
+			if at >= 0 && cur != nil && cur.Kind == yaml.ScalarNode && cur.Value == name {
+				return false, nil
+			}
+			setKey(top, "name", textNode(name))
+			return true, nil
+		})
+		if err != nil {
+			s.setName(old)
+		}
+		return struct{}{}, err
+	})
+	return err
+}
+
+func (s *Space) setName(name string) {
+	s.nameMu.Lock()
+	s.name = name
+	s.nameMu.Unlock()
+}
+
 // editSpaceFile reads the settings, lets edit change the document, and
 // writes it back if edit says it changed. It is for use inside a change (tx):
 // the write is journaled and part of the commit like any other file. A file
 // that cannot be used is put aside in the same change, and the settings
 // restored for it are written with the edit (see restore.go).
 func (s *Space) editSpaceFile(tx *txn, edit func(root *yaml.Node) (changed bool, err error)) error {
-	_, err := editSpaceYAML(s.heal, s.root, s.name, edit, s.keepIn(tx), func() (string, error) { return s.clearWayIn(tx, spaceFile, spaceFile) })
+	_, err := editSpaceYAML(s.heal, s.root, s.Name(), edit, s.keepIn(tx), func() (string, error) { return s.clearWayIn(tx, spaceFile, spaceFile) })
 	s.cfgMu.Lock()
 	s.cfg = configCache{}
 	s.cfgMu.Unlock()
@@ -626,7 +670,7 @@ func (s *Space) planSpaceInline(tx *txn, edit func(root *yaml.Node) (bool, error
 			return nil, false, nil, err
 		}
 	}
-	data, changed, rep, err := planSpaceYAMLWith(s.heal, s.root, s.name, edit)
+	data, changed, rep, err := planSpaceYAMLWith(s.heal, s.root, s.Name(), edit)
 	if err != nil || !changed {
 		return nil, false, nil, err
 	}
@@ -655,7 +699,7 @@ func (s *Space) planSpaceInline(tx *txn, edit func(root *yaml.Node) (bool, error
 // nothing done. A settings file that cannot be used is no reason: the edit is
 // made on the settings restored for it.
 func (s *Space) bindingsWouldFail(edit func(root *yaml.Node) (bool, error)) (reason string, fails bool) {
-	_, _, _, err := planSpaceYAMLWith(s.heal, s.root, s.name, edit)
+	_, _, _, err := planSpaceYAMLWith(s.heal, s.root, s.Name(), edit)
 	return settingsReason(err)
 }
 

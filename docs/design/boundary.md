@@ -66,7 +66,10 @@ set's own rule is unchanged: it may not import the client set, and not
 - `client/userstate`: the statements for a person's own state (drafts,
   favourites, moves of folders, the marks of notifications), written once and
   run by the server's database (SQLite and PostgreSQL) and by the engine's file.
-- `client/localstate`: the engine's file, `local.db`, which holds that state.
+- `client/localstate`: the engine's file, `local.db`, which holds that state
+  and the registry table of the spaces the engine serves.
+- `client/spaces`: that registry in memory, and the manager that opens a space
+  when a request needs it and closes it when none does.
 - `client/drafts`: the draft engine, which takes a database and the spaces it
   is given and knows nothing of tenants.
 - `internal/importer`, `client/webui`, `internal/webdist` and
