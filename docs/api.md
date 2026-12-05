@@ -152,6 +152,7 @@ upper case with the dashes as underscores (`--state-dir` is
 | `--data` | none | The data directory of an engine that serves several spaces, created if missing. Exclusive with `--space`, `--state-dir` and `--name` (`serve` stops at start otherwise). |
 | `--max-open` | `8` | With `--data`: how many spaces stay open. Opening one more closes the one unused longest; when all are in use, one more is opened. |
 | `--space-idle` | `10m` | With `--data`: a space nobody has used for this long is closed (what is pending is committed). Its next request opens it again. |
+| `--sync-every` | `5m` | With `--data`: how often an open space that is connected to a repository of its own syncs with it (a little earlier or later for each space). `0` turns the timer off; a space still syncs when it is opened, by hand and when it closes. |
 | `--listen` | `127.0.0.1:8080` | The address to listen on; loopback only. |
 | `--name` | `My notes` | The display name, used when the space is created; otherwise `space.yml` decides unless this is given. |
 | `--state-dir` | `<space>/.git/petalbook-state` | Where the index and `local.db` are kept. |
@@ -179,8 +180,9 @@ none of this exists: every route below answers as in `--space` mode (`404`),
   directory, so `DELETE …?files=delete` may delete it. An adopted folder is
   never `managed`.
 - **`GET /api/spaces`, `GET /api/meta`** answer from the engine's list of
-  spaces in memory and open no space. `sync` is the last known state (`local`
-  for now).
+  spaces in memory and open no space. `sync` is the last known state: `local`
+  (not connected to a repository), `ok`, `offline` or `error` (see "Your own
+  repository").
 - **`POST /api/spaces`** `{"name": "Tang", "inbox": "收件箱"}` makes a space in
   its own folder in the data directory; `name` is 1–80 characters and `inbox`
   optional, as in accounts mode. `201` with the space. With
@@ -206,6 +208,110 @@ none of this exists: every route below answers as in `--space` mode (`404`),
 
 These routes take no token and no view as a person, like the others. Error codes
 of the engine: `in_use`, `external_path`.
+
+### Your own repository (`--data`)
+
+A space of a data directory may sync with a Git repository the person owns, on
+any host (`https://…` with an access token, or `git@host:path` /
+`ssh://…` with a key the engine made for the space). The space stays the
+person's working copy: it works offline and nothing waits for the repository.
+Syncing brings the two together: what only one side has moves to the other, and
+when both changed, the two are merged page by page (the pages are paired by
+their id, the path and each header field and the body line by line are merged).
+What cannot be combined is kept twice, never dropped: the page keeps this
+side's version and the other side's is saved next to it as a *conflict copy*, a
+page of its own. A change beats a deletion. Nothing is ever forced or rewritten
+on the repository. The engine's `Space.Sync` is in `engine/space/sync.go`; the
+design is in `docs/design/local-spaces.md`.
+
+When a space syncs: at once when it is connected; in the background when it is
+opened with a connection (the open does not wait); every `--sync-every` for open
+spaces (never for a closed one: what it has waits in Git for the next open); by
+hand (`POST …/remote/sync`); and a last time, within a few seconds, when it is
+closed (idle, evicted, removed or at shutdown). Errors that only the person can
+fix (`sync_auth`, `sync_hostkey`, `sync_unrelated`, `sync_case`,
+`sync_nobranch`) are not repeated by the timer; syncing by hand tries again.
+
+**Credentials.** Per space the engine keeps, as files only the person's account
+can read under `<data>/state/<id>/remote/` (mode `0600` in a `0700` folder; on
+Windows an access list that grants that account alone), an ed25519 key it made
+(`ssh_key`, `ssh_key.pub`, `known_hosts`) and/or an https access token. They are
+passed to Git through its environment or a key file that exists only while one
+command runs; they are never returned by the API (but the public key), never
+logged, and scrubbed from the error messages. The person's own `ssh-agent`,
+`~/.ssh` and Git credential helpers are not used. The files are deleted when the
+space disconnects or is removed. Only `https` and `ssh` addresses are accepted
+(no `file://`, no local path, no `http://`, no password in the address), on any
+host.
+
+**Remote** is the server's shape (above, "Remote repository"), with
+`credential.type` of `ssh` (`publicKey`, `fingerprint`) or `token` (`username`)
+only, `provider` always `git`, `state` of `ok`, `offline` or `error`
+(`rewritten` is always `null`: the engine never pauses a space), and two fields
+only the engine has: `conflicts` (the number of pages and files the last sync
+that had conflicts kept in two versions; absent when none) and `result`:
+
+```json
+{"state": "merged", "at": "2026-12-05T09:30:00Z", "pushed": 1, "pulled": 2, "changed": 3,
+ "conflictPages": 1,
+ "conflicts": [{"kind": "body", "id": "01JD3K8Q7Z", "path": "Notes/Tang.md", "field": "",
+                "copyId": "01JD3K9A2M", "copyPath": "Notes/Tang (conflict copy).md"}],
+ "files": [{"path": "assets/a.png", "copyPath": "assets/a (conflict copy 3f2a9b1).png"}]}
+```
+
+`state` is `equal`, `pushed`, `pulled` or `merged`; a conflict's `kind` is `body`,
+`header` (with the `field`), `path` or `name`. In `GET …/remote` the `result`
+is the last sync since the space was opened that moved something or had a
+conflict (so the notice stays after a later sync that found nothing to do);
+`errorCode` is the code of the last failed sync (`auth`, `hostkey`,
+`unrelated`, `offline`, …, as `SyncError.Code`).
+
+- **`GET /api/spaces/{space}/remote`** `200` with the Remote, or `404 not_found`
+  for a space that is not connected. It goes over no network.
+- **`POST /api/spaces/{space}/remote/key`** `{"rotate"?: true}`. Makes the
+  space's key, or returns the one it has, `{"publicKey", "fingerprint"}`, to be
+  added to the repository as a deploy key with write access. `rotate` replaces
+  it; `409 conflict` while a connection uses it.
+- **`PUT /api/spaces/{space}/remote`**
+  `{"url", "branch"?: "main", "credential": {"type": "token", "username"?, "token"}}`
+  or `"credential": {"type": "ssh"}` (the key from `…/remote/key`; `400 invalid`
+  before one was made). A token left out keeps the one the space has. An `ssh`
+  credential goes with an `ssh` address and a `token` with an `https` one. It
+  connects (or, for a connected space, replaces the address or the credential)
+  and syncs once before it answers: `200` with the Remote, its `result` being
+  that first sync (`pushed` for a new empty repository, `merged` or `pulled` for
+  one with pages). Unlike the server, two histories that both have content are
+  merged, not refused. When the first sync fails nothing is changed: the space
+  is as it was, and the error is the sync's (below).
+- **`DELETE /api/spaces/{space}/remote`** `204`. The space is local again with
+  everything it has; the credentials are deleted; nothing is changed in the
+  repository. `404` when it was not connected.
+- **`POST /api/spaces/{space}/remote/sync`** syncs now. `200` with the Remote,
+  `result` being this sync's own (`equal` when there was nothing to do).
+- **`POST /api/spaces`** also takes `"remote": {"url", "branch"?, "credential": {"type": "token", "token", "username"?}}`
+  (with `name` and `inbox` optional): the repository is cloned into a new space
+  of the data directory and the space is connected to it. A repository that is
+  already a space keeps its own name; one that is empty or lacks the branch makes
+  a new space that pushes what it is given. `remote` and `path` together, or an
+  `ssh` credential (a key needs a space to belong to: make the space, then
+  connect it), are `400 invalid`. When anything fails the space is not left.
+  There is no `…/remote/accept`: the engine never rewrites or forces.
+
+Errors of a sync, with the text for each in the web app: `503 unavailable`
+(the repository cannot be reached; the message says why) and `409`
+`sync_unrelated` (the repository and the space share no history; nothing was
+changed), `sync_auth` (the credential was refused, or the repository is not
+visible to it), `sync_hostkey` (the SSH host key is not the one trusted before),
+`sync_dirty` (files of the space were changed outside the space; a merge would
+overwrite them), `sync_busy` (the repository is in the middle of a merge or a
+rebase of someone else's), `sync_case` (what comes in has two paths that differ
+only in case, on a file system that ignores case), `sync_moved` (the repository
+kept changing under the push), `sync_nobranch` (it has no such branch any
+more), and `502 sync_failed` (anything else). `400 invalid` for an address that
+is not accepted.
+
+A hidden flag, `--allow-local-remote`, accepts a path or `file://` address as a
+repository; it is for the engine's own tests.
 
 ### Started by a desktop shell (`--app-launch`)
 

@@ -621,6 +621,34 @@ export interface Remote {
   hostKey?: string
   // Set when `state` is `rewritten`.
   rewritten: { lastGood: string; remote: string } | null
+  // The engine of several local spaces only (docs/api.md, "Your own repository"): how many pages and files the last
+  // sync that had conflicts kept in two versions, and what the last sync that moved something did.
+  conflicts?: number
+  result?: SyncResult
+}
+
+// What a sync of the engine did (docs/api.md, "Your own repository").
+export type SyncResultState = 'equal' | 'pushed' | 'pulled' | 'merged'
+export interface SyncConflict {
+  kind: 'body' | 'header' | 'path' | 'name'
+  // The page's id and where it is; the conflict copy (another page) is where the other side's version was saved.
+  id: string
+  path: string
+  field?: string
+  copyId?: string
+  copyPath?: string
+}
+export interface SyncResult {
+  state: SyncResultState
+  at: string
+  pushed: number
+  pulled: number
+  changed: number
+  // How many pages and files were changed on both sides and kept in both versions.
+  conflictPages: number
+  conflicts: SyncConflict[]
+  // Files that are not pages, each with the path of its copy.
+  files: { path: string; copyPath: string }[]
 }
 
 // How far moving the attachments of a space into its attachment repository has come.
@@ -1066,6 +1094,16 @@ export type ErrorCode =
   | 'exists'
   | 'in_use'
   | 'external_path'
+  // The person's own repository (docs/api.md, "Your own repository"): what a sync can run into.
+  | 'sync_unrelated'
+  | 'sync_auth'
+  | 'sync_hostkey'
+  | 'sync_dirty'
+  | 'sync_busy'
+  | 'sync_case'
+  | 'sync_moved'
+  | 'sync_nobranch'
+  | 'sync_failed'
   | 'unauthenticated'
   | 'forbidden'
   // A view as a person (docs/api.md, "Viewing as a person"): a route it does not reach, and a view that is over.

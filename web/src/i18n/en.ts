@@ -596,6 +596,111 @@ export const en: Messages = {
     reserved: '“assets” is reserved for attachments and cannot be a top-level folder name',
   },
   time: { justNow: 'just now' },
+  localSync: {
+    title: 'Sync with your own repository',
+    intro:
+      'This space lives only on this computer. You can sync it with a Git repository of your own (GitHub, GitLab, your own server…). The space keeps working offline; when it syncs, what each side changed is merged page by page. Nothing is overwritten and nothing of the other side is deleted.',
+    url: 'Repository address',
+    urlHelp:
+      'Only https://host/path, or an SSH address (git@host:path, ssh://host/path), is accepted. The address cannot contain a password.',
+    urlPlaceholder: 'git@github.com:your-name/notes.git',
+    urlRequired: 'Enter the repository address',
+    branch: 'Branch',
+    branchHelp: 'Leave empty for main.',
+    credential: 'Connect with',
+    ssh: 'SSH deploy key',
+    token: 'HTTPS token',
+    mismatchSsh: 'An SSH deploy key needs an SSH address (git@… or ssh://…).',
+    mismatchToken: 'An HTTPS token needs an https:// address.',
+    sshHelp:
+      'This computer makes a key for this space; the private key stays here and never leaves it. Add the public key below to the repository’s deploy keys.',
+    makeKey: 'Generate deploy key',
+    makingKey: 'Generating…',
+    rotateKey: 'Generate again',
+    rotateTitle: 'Generate the deploy key again?',
+    rotateDescription:
+      'The old public key stops working. After generating a new one, add the new public key to the repository.',
+    rotateConfirm: 'Generate again',
+    keyFailed: 'Could not generate the key',
+    publicKey: 'Public key',
+    copyKey: 'Copy public key',
+    copied: 'Copied',
+    copyFailed: 'Could not copy. Select it and copy it yourself.',
+    fingerprint: 'Fingerprint',
+    addKeyTitle: 'Add this public key to the repository',
+    addKeyHow:
+      'In the repository’s settings find “Deploy keys”, add the public key above, and tick “Allow write access”. Without write access, changes cannot be pushed.',
+    keyNeeded: 'Generate a deploy key and add its public key to the repository first, then connect.',
+    username: 'Username',
+    usernameHelp: 'Leave empty for x-access-token (use this for GitHub tokens).',
+    tokenField: 'Token',
+    tokenHelp: 'The token is kept only on this computer; it is not shown again.',
+    tokenKeep: 'Saved, not shown. Leave empty to keep using it; enter a new one to replace it.',
+    tokenRequired: 'Enter the token',
+    connect: 'Connect and sync',
+    connecting: 'Connecting…',
+    saveChanges: 'Save and sync',
+    editConnection: 'Edit connection settings',
+    cancelEdit: 'Cancel',
+    connected: 'Connected. The first sync is done.',
+    updated: 'Connection settings updated',
+    failed: 'Could not connect',
+    nothingChanged: 'Nothing was changed.',
+    address: 'Address',
+    credentialLabel: 'Connected with',
+    sshKeyOf: 'Deploy key',
+    tokenOf: (name) => `HTTPS token (username ${name}, token saved)`,
+    lastSync: 'Last sync',
+    never: 'Not synced yet',
+    hostKey: 'Host key fingerprint',
+    hostKeyHelp:
+      'The host key trusted on first connection. Compare it with the fingerprint the host publishes to be sure you did not connect somewhere else.',
+    syncNow: 'Sync now',
+    syncing: 'Syncing…',
+    synced: 'Synced',
+    syncedNothing: 'Synced. Both sides were the same.',
+    syncFailed: 'Could not sync',
+    disconnect: 'Disconnect',
+    disconnectTitle: 'Stop syncing with the repository?',
+    disconnectDescription:
+      'The space goes back to living only on this computer. Pages and history are kept. The saved token or key is deleted. Nothing in the repository is touched.',
+    disconnectConfirm: 'Disconnect',
+    disconnectCancel: 'Cancel',
+    disconnected: 'Disconnected. This space is now only on this computer.',
+    disconnectFailed: 'Could not disconnect',
+    offlineTitle: 'The repository cannot be reached right now',
+    offlineBody:
+      'Your changes are saved on this computer and are not lost. They are sent when it can be reached again, or choose “Sync now”.',
+    errorTitle: 'Needs attention',
+    errorBody:
+      'Common causes: the token expired or lacks permission, the deploy key was deleted, or the host key changed. After fixing it, choose “Sync now”.',
+    codes: {
+      auth: 'The repository refused the key or token, or does not show this repository to it. Check the address and the access it has; syncing needs write access.',
+      hostkey:
+        'The repository’s host key is not the one trusted before. If the host really changed its key, disconnect and connect again.',
+      unrelated:
+        'The repository has a history that shares nothing with this space, so they cannot be joined. Use an empty repository.',
+      dirty:
+        'Some files of this space were changed outside PetalBook, and syncing would overwrite them. Commit them in Git first.',
+      busy: 'The repository is in the middle of a merge or a rebase started somewhere else. Finish or cancel it first.',
+      case: 'The repository has two files whose names differ only in capital letters, and this computer treats them as one. Rename one in the repository first.',
+      moved: 'The repository kept changing while syncing. It will try again shortly.',
+      nobranch: 'The repository no longer has the branch this space syncs with.',
+    } as Record<string, string>,
+    resultTitle: 'Last sync that changed something',
+    result: (pushed, pulled) =>
+      pushed > 0 && pulled > 0
+        ? `Sent ${plural(pushed, 'commit', 'commits')} and received ${plural(pulled, 'commit', 'commits')}.`
+        : pushed > 0
+          ? `Sent ${plural(pushed, 'commit', 'commits')} to the repository.`
+          : `Received ${plural(pulled, 'commit', 'commits')} from the repository.`,
+    conflictsNotice: (n) => `${plural(n, 'page', 'pages')} changed on both sides; both versions kept`,
+    conflictsHelp:
+      'The page keeps the version from this computer; the other side’s version is saved next to it as a “conflict copy” page. Compare them, keep what you want, then delete the copy.',
+    keptHere: 'Kept page',
+    otherVersion: 'Other version',
+    fileCopy: (path, copy) => `${path} (the other side’s version is saved as ${copy})`,
+  },
   spaces: {
     switcher: 'Switch space',
     current: 'Current space',

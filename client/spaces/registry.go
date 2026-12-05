@@ -245,6 +245,18 @@ func (r *Registry) SetSync(ctx context.Context, id, state string) error {
 	return r.update(ctx, id, `UPDATE spaces SET sync = ? WHERE id = ?`, []any{state, id}, func(e *Entry) { e.Sync = state })
 }
 
+// SetRemote records how a space is connected to the person's own repository
+// (the JSON of RemoteConfig, "{}" for none) and the sync state that goes with
+// it, in one change.
+func (r *Registry) SetRemote(ctx context.Context, id, remote, state string) error {
+	if remote == "" {
+		remote = "{}"
+	}
+	return r.update(ctx, id, `UPDATE spaces SET remote = ?, sync = ? WHERE id = ?`, []any{remote, state, id}, func(e *Entry) {
+		e.Remote, e.Sync = remote, state
+	})
+}
+
 func (r *Registry) update(ctx context.Context, id, stmt string, args []any, change func(*Entry)) error {
 	r.wmu.Lock()
 	defer r.wmu.Unlock()

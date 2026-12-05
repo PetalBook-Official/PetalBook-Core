@@ -156,9 +156,24 @@ func (s *Service) newID() string {
 
 // Create makes a space in its own place under the data directory.
 func (s *Service) Create(ctx context.Context, name, inbox string) (Entry, error) {
-	name, err := cleanName(name)
-	if err != nil {
-		return Entry{}, err
+	return s.create(ctx, name, inbox, nil)
+}
+
+// CreateFrom makes a space in its own place under the data directory out of
+// what fill puts in the folder before it is opened for the first time (a clone
+// of a repository). fill is given the id and the folder and returns the name
+// the space is to have ("" leaves it to what the folder says, or the default).
+// The name given here is optional.
+func (s *Service) CreateFrom(ctx context.Context, name, inbox string, fill func(ctx context.Context, id, root string) (string, error)) (Entry, error) {
+	return s.create(ctx, name, inbox, fill)
+}
+
+func (s *Service) create(ctx context.Context, name, inbox string, fill func(ctx context.Context, id, root string) (string, error)) (Entry, error) {
+	var err error
+	if fill == nil || strings.TrimSpace(name) != "" {
+		if name, err = cleanName(name); err != nil {
+			return Entry{}, err
+		}
 	}
 	if inbox == "" {
 		inbox = s.opt.Inbox
@@ -178,12 +193,31 @@ func (s *Service) Create(ctx context.Context, name, inbox string) (Entry, error)
 		undo()
 		return Entry{}, err
 	}
+	if fill != nil {
+		given, err := fill(ctx, id, root)
+		if err != nil {
+			undo()
+			return Entry{}, err
+		}
+		if e.Name, err = optionalName(given); err != nil {
+			undo()
+			return Entry{}, err
+		}
+	}
 	e, err = s.makeAndRegister(ctx, e)
 	if err != nil {
 		undo()
 		return Entry{}, err
 	}
 	return e, nil
+}
+
+// optionalName is cleanName for a name that may be empty.
+func optionalName(name string) (string, error) {
+	if strings.TrimSpace(name) == "" {
+		return "", nil
+	}
+	return cleanName(name)
 }
 
 // makeAndRegister opens the folder of e once, so that it is a space, closes it,

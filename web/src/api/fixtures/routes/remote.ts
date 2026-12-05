@@ -2,7 +2,7 @@
 // sent; nothing here reaches a remote, and the answer is always "in sync". A test that needs a failure or a move in
 // progress says so with `fx.fail`, `fx.reply` or by changing the record in `data.area.remotes`.
 
-import type { AssetsRemote, Remote, RemoteCredential } from '../../types.ts'
+import type { AssetsRemote, Remote, RemoteCredential, SyncResult } from '../../types.ts'
 import { Refusal, rfc3339, type Ctx, type Route } from '../kit.ts'
 import { spaceOf } from './files.ts'
 
@@ -40,6 +40,42 @@ function remoteFrom(c: Ctx): Remote {
   }
 }
 
+// The engine of several local spaces (`serve --data`) syncs with a repository of the person's own and says what the
+// sync did. The address plays the cases a page can reach: one that has "unrelated" in it shares no history with the
+// space (409 sync_unrelated), "denied" is refused its credential (409 sync_auth), "offline" cannot be reached (503
+// unavailable); a space connected to one with "conflict" in it finds two versions of a page on every sync.
+function localOutcome(c: Ctx, url: string): void {
+  if (!c.data.auth.local) return
+  if (/unrelated/.test(url)) throw new Refusal(409, 'sync_unrelated', 'the repository and the space share no history')
+  if (/denied/.test(url)) throw new Refusal(409, 'sync_auth', 'the repository refused the credential')
+  if (/offline/.test(url)) throw new Refusal(503, 'unavailable', 'could not reach the repository')
+}
+
+function localResult(c: Ctx, url: string, first: boolean): SyncResult {
+  const at = rfc3339(c.now())
+  const conflict = /conflict/.test(url) && !first
+  return {
+    state: conflict ? 'merged' : first ? 'pushed' : 'equal',
+    at,
+    pushed: first || conflict ? 1 : 0,
+    pulled: conflict ? 2 : 0,
+    changed: conflict ? 2 : 0,
+    conflictPages: conflict ? 1 : 0,
+    conflicts: conflict
+      ? [
+          {
+            kind: 'body',
+            id: '01FSPAGEONE',
+            path: 'Notes/Tang poems.md',
+            copyId: '01FSCOPYONE',
+            copyPath: 'Notes/Tang poems (conflict copy).md',
+          },
+        ]
+      : [],
+    files: [],
+  }
+}
+
 const recordOf = (c: Ctx) => (c.data.area.remotes[spaceOf(c).info.id] ??= { remote: null, assets: null })
 
 export const remoteRoutes: Route[] = [
@@ -57,7 +93,10 @@ export const remoteRoutes: Route[] = [
     '/api/spaces/:space/remote',
     (c): Remote => {
       const rec = recordOf(c)
-      rec.remote = remoteFrom(c)
+      const next = remoteFrom(c)
+      localOutcome(c, next.url)
+      if (c.data.auth.local) next.result = localResult(c, next.url, true)
+      rec.remote = next
       spaceOf(c).info.sync = 'ok'
       return rec.remote
     },
@@ -79,6 +118,25 @@ export const remoteRoutes: Route[] = [
     (c): Remote => {
       const r = recordOf(c).remote
       if (!r) throw new Refusal(404, 'not_found', 'the space follows no remote repository')
+      if (c.data.auth.local) {
+        try {
+          localOutcome(c, r.url)
+        } catch (e) {
+          r.state = 'offline'
+          r.error = 'could not reach the repository'
+          r.errorCode = 'offline'
+          spaceOf(c).info.sync = 'offline'
+          throw e
+        }
+        const res = localResult(c, r.url, false)
+        r.state = 'ok'
+        r.error = r.errorCode = ''
+        spaceOf(c).info.sync = 'ok'
+        if (res.state !== 'equal') r.result = res
+        r.conflicts = res.conflictPages || undefined
+        r.lastSync = rfc3339(c.now())
+        return { ...r, result: res }
+      }
       r.lastSync = rfc3339(c.now())
       return r
     },

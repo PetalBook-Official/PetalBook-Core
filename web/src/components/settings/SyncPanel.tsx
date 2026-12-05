@@ -180,7 +180,7 @@ const STATE_ICON: Record<RemoteState, typeof Cloud> = {
   error: CircleAlert,
 }
 
-function StateBadge({ state }: { state: RemoteState }) {
+export function StateBadge({ state }: { state: RemoteState }) {
   const Icon = STATE_ICON[state]
   return (
     <Badge
@@ -399,7 +399,7 @@ function ErrorNotice({ remote }: { remote: Remote }) {
   )
 }
 
-function Notice({
+export function Notice({
   icon: Icon,
   title,
   body,
@@ -502,7 +502,15 @@ function Commit({ label, commit }: { label: string; commit: string }) {
 
 // --- the public key ----------------------------------------------------------------
 
-function PublicKey({ publicKey, fingerprint, title }: { publicKey: string; fingerprint: string; title: string }) {
+export function PublicKey({
+  publicKey,
+  fingerprint,
+  title,
+}: {
+  publicKey: string
+  fingerprint: string
+  title: string
+}) {
   const area = useRef<HTMLTextAreaElement>(null)
   const [copied, setCopied] = useState(false)
   const [failed, setFailed] = useState(false)
@@ -530,7 +538,13 @@ function PublicKey({ publicKey, fingerprint, title }: { publicKey: string; finge
         onFocus={(e) => e.currentTarget.select()}
       />
       <div className="flex flex-wrap items-center gap-2">
-        <Button type="button" variant="outline" size="sm" onClick={() => void copy()}>
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          className="pointer-coarse:min-h-11"
+          onClick={() => void copy()}
+        >
           {copied ? <Check /> : <Copy />}
           {copied ? t.remote.copied : t.remote.copyKey}
         </Button>

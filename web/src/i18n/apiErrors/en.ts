@@ -268,4 +268,20 @@ export const apiErrorsEn: ApiErrorTexts = {
   skip_too_large: 'There is too much to skip.',
   in_use: 'The space is still being used. Try again in a moment.',
   external_path: 'This space is kept in a folder of yours, so its files are left for you to delete.',
+  sync_unrelated:
+    'That repository has a history of its own that shares nothing with this space, so they cannot be joined. Nothing was changed. Use an empty repository, or join it as a new space.',
+  sync_auth:
+    'The repository refused the key or token, or does not show this space’s repository to it. Check the address and the access it has (write access is needed to sync).',
+  sync_hostkey:
+    'The repository’s host key is not the one trusted before. Nothing was sent. If the host really changed its key, disconnect and connect again.',
+  sync_dirty:
+    'Some files of this space were changed outside PetalBook, and syncing would overwrite them. Let PetalBook save them first (open the space’s folder in Git and commit them), then sync again.',
+  sync_busy:
+    'The repository is in the middle of a merge or a rebase started somewhere else. Finish or cancel it, then sync again.',
+  sync_case:
+    'The repository has two files whose names differ only in capital letters, and this computer treats them as one. Rename one of them in the repository, then sync again.',
+  sync_moved: 'The repository kept changing while syncing. Try again in a moment.',
+  sync_nobranch:
+    'The repository no longer has the branch this space syncs with. Check the branch name, or connect it again.',
+  sync_failed: 'Syncing did not finish.',
 }
