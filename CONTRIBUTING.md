@@ -44,7 +44,9 @@ passes on a laptop passes on the runner.
   of the pull request's commits) always runs; `go` (`make test` in two groups,
   `engine/space` and the rest) when a change can affect Go; `web`
   (`make web-test`) when it changed the web app, the `Makefile` or
-  `.github/`; `contract` (`make contract`) when it changed Go or the web
+  `.github/`; `windows` (the Go tests without the race detector and the web
+  build, on Windows with Git's default line-end setting) when it changed Go or
+  the web app; `contract` (`make contract`) when it changed Go or the web
   client's API layer.
 - **Push to main:** all of those, plus `compat` (the tests on a case-folding
   file system, `make test-fullsize` and `make cross-compile`) and `release`
