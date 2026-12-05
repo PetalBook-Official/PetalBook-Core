@@ -1,0 +1,3 @@
+# A made-up launch secret in a test, in a commit that is already pushed; the
+# test now builds it instead (docs: Makefile "secrets").
+84c9c68950cb54d9411d18eb98dc5f9c6156f670:cmd/petalbook-engine/launch_test.go:generic-api-key:21

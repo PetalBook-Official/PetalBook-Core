@@ -16,9 +16,11 @@ import (
 	"io"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"runtime"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 )
 
@@ -53,6 +55,9 @@ func RunReal(ctx context.Context, c Cmd) (string, string, error) { return execRu
 // something else (a test server that serves repositories with it); the
 // application itself starts git only through a Runner.
 func Path() (string, error) {
+	if p := configured.Load(); p != nil {
+		return *p, nil
+	}
 	if _, err := exec.LookPath("git"); err != nil {
 		return "", err
 	}
@@ -74,10 +79,66 @@ func xcrunFindGit() (string, error) {
 	return string(out), err
 }
 
-// gitProgram is the git program to start: what PATH finds, replaced on macOS
+// configured is the git program named by the host (SetProgram); nil means
+// PATH decides. One atomic load per git command.
+var configured atomic.Pointer[string]
+
+// SetProgram names the git program to start instead of what PATH finds (the
+// engine's --git). The path must be absolute and name an executable file; ""
+// goes back to PATH. It does not look at what the program is: CheckProgram
+// does. The allow-list of safegit.go applies to every command run with it
+// all the same.
+func SetProgram(path string) error {
+	if path == "" {
+		configured.Store(nil)
+		return nil
+	}
+	if !filepath.IsAbs(path) {
+		return fmt.Errorf("git program %q: the path must be absolute", path)
+	}
+	fi, err := os.Stat(path)
+	if err != nil {
+		return fmt.Errorf("git program %q: %w", path, err)
+	}
+	if !fi.Mode().IsRegular() || !executableMode(path, fi.Mode()) {
+		return fmt.Errorf("git program %q: not an executable file", path)
+	}
+	configured.Store(&path)
+	return nil
+}
+
+// executableMode says whether a regular file can be run: an execute bit, or on
+// Windows, where there are none, a program's extension.
+func executableMode(path string, m os.FileMode) bool {
+	if runtime.GOOS == "windows" {
+		ext := strings.ToLower(filepath.Ext(path))
+		return ext == ".exe" || ext == ".com"
+	}
+	return m.Perm()&0o111 != 0
+}
+
+// CheckProgram runs "git version" with the program in use, through the
+// runner and so past the allow-list, and returns the version line. It fails
+// when the program does not start or does not say it is git.
+func CheckProgram(ctx context.Context) (string, error) {
+	out, _, err := RunReal(ctx, Cmd{Args: []string{"version"}})
+	if err != nil {
+		return "", fmt.Errorf("git program %q does not run: %w", gitProgram(), err)
+	}
+	line := strings.TrimSpace(out)
+	if !strings.HasPrefix(line, "git version ") {
+		return "", fmt.Errorf("git program %q is not git: %q", gitProgram(), line)
+	}
+	return line, nil
+}
+
+// gitProgram is the git program to start: the one SetProgram named, else what PATH finds, replaced on macOS
 // by the real git behind the shim. When git is not found it is "git", so the
 // start fails the way it always did.
 func gitProgram() string {
+	if p := configured.Load(); p != nil {
+		return *p
+	}
 	found, err := exec.LookPath("git")
 	if err != nil {
 		return "git"

@@ -157,6 +157,40 @@ upper case with the dashes as underscores (`--state-dir` is
 | `--draft-max` | `10m` | A draft is written at most this long after it was first stored; not shorter than `--draft-idle`. |
 | `--inbox` | `Inbox` | The folder quick notes go to. |
 | `--allow-origin` | none | An origin besides the engine's own that may call the API (repeatable, or comma-separated), for a development server on another port that proxies to it. |
+| `--git` | none (PATH) | The absolute path of the git program to run instead of the one `PATH` finds. It must be an executable file that answers `git version`; anything else stops the start. The flag wins over `PETALBOOK_GIT`, which wins over `PATH`. Every command still passes the allow-list of `engine/gitstore/safegit.go`. |
+
+### Started by a desktop shell (`--app-launch`)
+
+A desktop shell runs the engine as its child with the hidden flag
+`--app-launch` (not in `--help`; design: `docs/design/apps.md` §6.3 and §6.4 in
+the server's repository). Without it nothing here applies.
+
+- **Secret.** The first line of standard input is the launch secret: 32 random
+  bytes in unpadded base64url (43 characters), then a line end. Anything else
+  stops the start. It is never read from the command line or the environment.
+- **Listen.** `--listen` must be a loopback address (`127.0.0.1:<port>`); any
+  other is refused before the engine listens.
+- **Ready.** When the engine accepts requests it writes one line to standard
+  output, `{"ready":"127.0.0.1:49731","version":"…","api":1}`, and nothing
+  else on standard output afterwards. Logs go to standard error.
+- **Stop.** When standard input reaches its end, the engine stops as it does at
+  `SIGTERM`: requests in flight finish, drafts due are written, pending commits
+  are made. Closing the pipe is also the only clean stop on Windows.
+- **The cookie.** Every request must carry the secret in the cookie `pb_launch`
+  (compared in constant time), or it is answered `403 forbidden` before any
+  routing. The Host check stays. Two paths are the exception.
+- **`POST /app/ticket`.** The shell, which knows the secret, sends
+  `Authorization: Bearer <secret>` (constant-time compare; no body) and gets
+  `{"ticket":"…"}`: a second random value (43 characters), single use, valid
+  30 seconds. Without the header, or with a wrong one: `403`. At most 32
+  tickets wait at once (`429 busy` beyond that). This fills a gap in the
+  design, which says the window trades a ticket for the cookie but not how the
+  shell obtains one.
+- **`GET /app/enter?ticket=…`.** The window's first navigation. A good ticket
+  is spent, and the answer is `303` to `/` with `Set-Cookie: pb_launch=<secret>;
+  Path=/; HttpOnly; SameSite=Strict`. A ticket that is unknown, spent or older
+  than 30 seconds: `403`, no cookie. So the secret is never in a URL, and a
+  ticket found later in a history is dead.
 
 `petalbook-engine version` prints `petalbook-engine <version>`, the version of
 the server built from the same commit. At `SIGINT` or `SIGTERM` the engine stops
