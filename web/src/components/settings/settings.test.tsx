@@ -252,7 +252,7 @@ describe('the settings dialog, single-user mode', () => {
   it('general: the name and the inbox are shown, not editable', async () => {
     await open('/settings/general')
     await settle(() => panelText().includes(t.inboxSetting.title), 'general')
-    const inputs = [...dialog()!.querySelectorAll<HTMLInputElement>('input')]
+    const inputs = [...dialog()!.querySelectorAll<HTMLInputElement>('input:not([type="file"])')]
     expect(inputs).toHaveLength(2)
     expect(inputs.every((i) => i.readOnly)).toBe(true)
     expect(panelText()).toContain(t.inboxSetting.readOnly)

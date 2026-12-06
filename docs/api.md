@@ -1787,7 +1787,9 @@ is created in it, and changing the setting moves nothing. In single-user mode
 it is set with `--inbox` (default `Inbox`). `disabled` is true when an
 administrator has switched the space off (see "Administration"): it stays in
 its members' lists, with the permissions they would have, but every request
-that opens it answers `403 space_disabled`.
+that opens it answers `403 space_disabled`. `icon` is the space's icon (3.9, see
+"A space's icon"): `{"emoji": "🌸"}`, `{"icon": "book"}`, `{"url":
+"/api/avatars/spaces/01JD3K8Q7Z?v=3f9c1a0b2d4e"}` or `null`; it is always there.
 
 From milestone 3.1 a space also has `storage` (see "Server storage"):
 
@@ -6574,6 +6576,7 @@ Kinds:
 | `broken_link` | a link to a page that does not exist: its id is no page's, or, written with a path only, no page is at the path | `{"target": "…", "line": n}`: the path the link names, from the space root, and the line of the file it is on; at most 20 a page |
 | `missing_asset` | an image or attachment that does not exist | `{"target": "…"}` |
 | `duplicate_title` | two pages in one folder with the same title | `{"paths": […]}` |
+| `icon_invalid` | the image in the repository that is the space's icon (`.petalbook/icon.png` or `.webp`) is not one that can be shown (see "A space's icon"); the space has no icon meanwhile. At most one, `path` is the image, `rev` is `""`, `fix` is `null`; it comes last | |
 
 ### `POST /api/spaces/{space}/checks/fix`
 
@@ -14580,7 +14583,7 @@ Every image people give is handled the same way:
 
 | Code | Status | When |
 |---|---|---|
-| `image_too_large` | 413 | over 1 MB, or over 40 million pixels; with `limit` |
+| `image_too_large` | 413 | over 1 MB, or over 40 million pixels; with `limit` and `reason` (`bytes` or `pixels`) |
 | `image_type` | 415 | not PNG, JPEG, WebP or GIF (SVG included) |
 | `image_invalid` | 422 | the image does not decode |
 
@@ -14602,21 +14605,49 @@ Every image people give is handled the same way:
 ### A space's icon
 
 - Set by the space's managers (`manage`): `PUT /api/spaces/{space}/icon` with
-  `{"emoji": "🌸"}`, `{"icon": "book"}` (a name from the app's icon set), or the
-  image as the body; `DELETE` removes it. Each is a commit to the space by the
-  caller.
+  `{"emoji": "🌸"}`, `{"icon": "book"}` (a name from the app's icon set:
+  `internal/icons/lucide.txt`), or the image as the body (`Content-Type` of the
+  image; JSON is told from an image by it, and any other type is `415 invalid`);
+  `DELETE` removes it (`204`). Each is a commit to the space by the caller,
+  and setting one kind takes the others away in the same commit. `200` with
+  `{"icon": {…}}`, the Space's `icon` as it is now. An emoji is one emoji
+  (one grapheme cluster, at most 64 bytes, as for a folder's or a page's
+  icon), an icon name is one the app ships; otherwise `400 invalid`. Exactly one
+  of `emoji` and `icon`, or `400 invalid`. The image is handled as in "Images"
+  (`413 image_too_large` with `limit` and `reason` `bytes` or `pixels`, `415
+  image_type`, `422 image_invalid`); nothing changes when it is refused.
 - **Stored in the space's own repository**, so it travels with export, sync and
   moves: an image is `.petalbook/icon.png` or `.petalbook/icon.webp`; an emoji or
-  icon name is `icon` in `space.yml`.
+  icon name is `icon` in `space.yml`. What the API writes is a PNG (there is no
+  WebP encoder in the build); a `.webp` is what someone pushed. When a repository
+  has more than one, `icon` in `space.yml` wins, then the PNG, then the WebP.
 - A 64 px copy (at most 16 KB) is kept on the space's row of the state database
   (`spaces.icon_small`), so lists show it while the space is evicted or
   archived. It is updated when the icon changes, through the API or from the
-  remote.
+  remote. Core makes it: `images.Thumbnail` (see below).
 - **An image found in the repository** (pushed by anyone) is checked and
   re-encoded as above before it is shown; one that fails is treated as no icon
-  and reported on the checks page (`kind: "icon_invalid"`).
+  and reported on the checks page (`kind: "icon_invalid"`). Whether it fails is
+  decided again when the file changes, not when it is asked for.
 - The Space object gains `icon`: `{"emoji": "🌸"}`, `{"icon": "book"}`,
-  `{"url": "/api/avatars/spaces/{id}?v=…"}` or `null`.
+  `{"url": "/api/avatars/spaces/{id}?v=…"}` or `null`. `v` is a short hash of the
+  re-encoded image, so it changes with the image.
+- `GET /api/avatars/spaces/{id}?v={version}` serves the image (a PNG, 256 × 256,
+  as in "Images"), after checking it again. `404 not_found` for a space the
+  caller cannot read, for a space whose icon is not an image, and for an image
+  that fails. With the current `v` it is cached for a year (`immutable`); with
+  another it is `private, no-cache`, so an image is never kept under the address
+  of an earlier one. It has an `ETag` (the version).
+- **For the server** (Core's Go packages): `space.Space.Icon`, `SetIconEmoji`,
+  `SetIconName`, `SetIconImage` and `ClearIcon` (`engine/space/icon.go`);
+  `space.IconAt(root)` reads a space's icon from its files without opening it;
+  `images.Thumbnail` makes the 64 px copy of a normalized image (a PNG of at most
+  16 KB, with a palette when a picture of noise would not fit);
+  `localapi.SpaceIconOf` builds the Space's `icon`; a `Host` that also
+  implements `localapi.IconObserver` is told after each change (the kind for the
+  audit, and the small copy) by the shared `PutSpaceIcon` and `DeleteSpaceIcon`
+  handlers. The engine has no state database: its list of spaces reads each
+  space's icon from its files (without opening it), and nothing is kept.
 
 ### An organisation's logo
 

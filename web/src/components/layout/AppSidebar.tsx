@@ -54,6 +54,7 @@ import { HelpMenu } from '@/components/onboarding/HelpMenu'
 import { useQuickCapture } from './QuickCapture'
 import { SidebarToggle } from './SidebarToggle'
 import { isLocalMulti } from '@/lib/localSpaces'
+import { SpaceMark } from '@/components/spaces/SpaceMark'
 import { SpaceSwitcher } from './SpaceSwitcher'
 import { TenantSwitcher } from './TenantSwitcher'
 import { ThemeToggle } from './ThemeToggle'
@@ -466,6 +467,7 @@ export function AppSidebar() {
             ) : (
               <NavLink to={urls.home()} className="flex items-center gap-2 px-1 pt-0.5">
                 <Logo />
+                <SpaceMark icon={current?.icon} />
                 <span className="truncate text-sm font-semibold">{spaceName ?? t.appName}</span>
               </NavLink>
             )}

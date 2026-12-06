@@ -14,6 +14,9 @@ type Space struct {
 	Personal    bool     `json:"personal"`
 	Sync        string   `json:"sync"`
 	Inbox       string   `json:"inbox"`
+	// Icon is the space's icon: an emoji, the name of an icon, or an image's
+	// address; null when it has none (see "A space's icon").
+	Icon *SpaceIcon `json:"icon"`
 	// Disabled: an administrator switched the space off; it is listed but cannot be opened.
 	Disabled bool `json:"disabled"`
 	// DirectRole is the caller's own role, "" when they reach the space only

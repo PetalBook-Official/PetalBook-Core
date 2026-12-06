@@ -110,6 +110,7 @@ type configCache struct {
 	pinned     map[pinKey]struct{}    // the same as a set, for the flag of a row
 	presets    []string               // the presets of the sources, when the file says
 	presetsSet bool
+	icon       string // the space's icon (an emoji or a Lucide name), when the file says one
 	blocked    string // what is in the way of the file, when something is
 }
 
@@ -145,6 +146,7 @@ func (s *Space) config() configCache {
 		c.daily = dailyOf(doc)
 		c.templates = templatesOf(doc)
 		c.styles = stylesOf(doc)
+		c.icon = iconOf(doc)
 		c.pins, c.pinned = pinsOf(doc)
 		c.presets, c.presetsSet = sourcesOf(doc)
 		s.heal.setOdd(spaceSettings, oddEntries(doc, spaceSettings))

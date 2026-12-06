@@ -13,6 +13,7 @@ import { spaceUrls } from '@/lib/urls'
 import { t } from '@/i18n'
 import { SettingsNote, SettingsSection } from './SettingsParts'
 import { InboxSection } from './SyncPanel'
+import { SpaceIconSection } from './SpaceIconSection'
 
 // The space's own name and its inbox folder. In single-user mode both are set
 // when the server starts, so they are shown and not changed here; without the
@@ -30,6 +31,8 @@ export function GeneralPanel({ space }: { space: string }) {
   return (
     <div className="space-y-8">
       <NameSection space={current} readOnly={readOnly} why={why} />
+      {/* The icon is the space's own, in single-user mode too: its one person manages it. */}
+      <SpaceIconSection space={current} readOnly={!can(current, 'manage')} />
       <InboxSection space={current} readOnly={readOnly} why={why} />
       <CheckSection space={current.id} />
     </div>

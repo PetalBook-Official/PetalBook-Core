@@ -61,6 +61,7 @@ export const notifyZhCN = {
         broken_link: (n: number) => `${n} 个链接断了`,
         missing_asset: (n: number) => `${n} 个附件找不到`,
         duplicate_title: (n: number) => `${n} 个标题重复了`,
+        icon_invalid: () => '空间图标的图片不能显示',
       },
       join: '，',
     },

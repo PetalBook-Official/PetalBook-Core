@@ -478,6 +478,7 @@ export const securityZhCN = {
       space_archived: '归档空间',
       space_unarchived: '从归档中恢复空间',
       space_storage_moved: '空间迁移了存放位置',
+      space_icon_changed: '更换了空间的图标',
       space_viewed: '查看空间',
       page_viewed: '查看页面',
       view_as_started: '以他人身份查看',

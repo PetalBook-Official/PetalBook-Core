@@ -61,6 +61,7 @@ export const notifyEn: NotifyMessages = {
         broken_link: (n: number) => (n === 1 ? '1 link is broken' : `${n} links are broken`),
         missing_asset: (n: number) => (n === 1 ? '1 attachment is missing' : `${n} attachments are missing`),
         duplicate_title: (n: number) => (n === 1 ? '1 title is repeated' : `${n} titles are repeated`),
+        icon_invalid: () => 'the space icon image cannot be shown',
       },
       join: ', ',
     },

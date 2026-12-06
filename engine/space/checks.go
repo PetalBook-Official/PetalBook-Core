@@ -3,6 +3,7 @@ package space
 import (
 	"bytes"
 	"crypto/sha1"
+	"encoding/base64"
 	"encoding/hex"
 	"errors"
 	"io/fs"
@@ -28,13 +29,69 @@ func notFixable(kind string) error {
 	return &FixError{"not_fixable", "problems of the kind " + quote(kind) + " cannot be fixed here; open the page and fix it by hand"}
 }
 
-// Checks lists the problems of the space (see index.Checks).
+// Checks lists the problems of the space (see index.Checks), and, last, the
+// image in the repository that cannot be shown as the space's icon
+// (icon_invalid): that is a file of the space that is no page, so it is judged
+// here and not by the index.
 func (s *Space) Checks(kind, cursor string) (map[string]int, []index.Check, string, error) {
-	return s.idx.Checks(kind, cursor)
+	rel, bad := s.iconProblem()
+	item := index.Check{Kind: IconInvalidKind, Path: rel,
+		Message: "The image is not a picture that can be shown as the space's icon; remove it or give another."}
+	if kind == IconInvalidKind || iconCursor(cursor) {
+		counts, err := s.CheckCounts()
+		if err != nil {
+			return nil, nil, "", err
+		}
+		items := []index.Check{}
+		if bad {
+			items = append(items, item)
+		}
+		return counts, items, "", nil
+	}
+	counts, items, next, err := s.idx.Checks(kind, cursor)
+	if err != nil {
+		return nil, nil, "", err
+	}
+	counts[IconInvalidKind] = 0
+	if bad {
+		counts[IconInvalidKind] = 1
+		if kind == "" && next == "" {
+			if len(items) < index.CheckPage {
+				items = append(items, item)
+			} else {
+				next = iconCursorOf(rel)
+			}
+		}
+	}
+	return counts, items, next, nil
+}
+
+func iconCursorOf(rel string) string {
+	return base64.RawURLEncoding.EncodeToString([]byte(IconInvalidKind + "|0|" + rel))
+}
+
+// iconCursor reports whether cursor is the one Checks gives for the page that
+// holds the icon problem.
+func iconCursor(cursor string) bool {
+	if cursor == "" {
+		return false
+	}
+	b, err := base64.RawURLEncoding.DecodeString(cursor)
+	return err == nil && strings.HasPrefix(string(b), IconInvalidKind+"|")
 }
 
 // CheckCounts is how many problems of each kind the space has (see index.CheckCounts).
-func (s *Space) CheckCounts() (map[string]int, error) { return s.idx.CheckCounts() }
+func (s *Space) CheckCounts() (map[string]int, error) {
+	counts, err := s.idx.CheckCounts()
+	if err != nil {
+		return nil, err
+	}
+	counts[IconInvalidKind] = 0
+	if _, bad := s.iconProblem(); bad {
+		counts[IconInvalidKind] = 1
+	}
+	return counts, nil
+}
 
 // PageIDByPath is the id of the page whose file is at rel, from the index.
 func (s *Space) PageIDByPath(rel string) (string, bool) { return s.idx.IDByPath(rel) }

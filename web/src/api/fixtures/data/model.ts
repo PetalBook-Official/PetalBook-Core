@@ -223,6 +223,7 @@ export function emptySpace(info: Partial<SpaceInfo> & Pick<SpaceInfo, 'id' | 'na
       personal: false,
       sync: 'local',
       inbox: 'Inbox',
+      icon: null,
       directRole: 'owner',
       viaGroups: false,
       disabled: false,

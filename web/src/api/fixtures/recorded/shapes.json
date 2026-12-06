@@ -3096,6 +3096,14 @@
   "error": "string",
   "message": "string"
  },
+ "GET /api/avatars/spaces/default 404": {
+  "error": "string",
+  "message": "string"
+ },
+ "GET /api/avatars/spaces/{} 404": {
+  "error": "string",
+  "message": "string"
+ },
  "GET /api/avatars/users/{} 404": {
   "error": "string",
   "message": "string"
@@ -3149,6 +3157,16 @@
    {
     "directRole": "string",
     "disabled": "boolean",
+    "icon": {
+     "$or": [
+      "null",
+      {
+       "emoji?": "string",
+       "icon?": "string",
+       "url?": "string"
+      }
+     ]
+    },
     "id": "string",
     "inbox": "string",
     "name": "string",
@@ -3368,6 +3386,16 @@
     "directRole": "string",
     "directRoleName?": "string",
     "disabled": "boolean",
+    "icon": {
+     "$or": [
+      "null",
+      {
+       "emoji?": "string",
+       "icon?": "string",
+       "url?": "string"
+      }
+     ]
+    },
     "id": "string",
     "inbox": "string",
     "name": "string",
@@ -3426,6 +3454,7 @@
    "broken_link": "number",
    "duplicate_id": "number",
    "duplicate_title": "number",
+   "icon_invalid": "number",
    "missing_asset": "number",
    "no_id": "number",
    "not_in_type": "number",
@@ -4001,6 +4030,7 @@
    "broken_link": "number",
    "duplicate_id": "number",
    "duplicate_title": "number",
+   "icon_invalid": "number",
    "missing_asset": "number",
    "no_id": "number",
    "not_in_type": "number",
@@ -5133,6 +5163,16 @@
  "PATCH /api/spaces/{} 200": {
   "directRole": "string",
   "disabled": "boolean",
+  "icon": {
+   "$or": [
+    "null",
+    {
+     "emoji?": "string",
+     "icon?": "string",
+     "url?": "string"
+    }
+   ]
+  },
   "id": "string",
   "inbox": "string",
   "name": "string",
@@ -6353,6 +6393,16 @@
  "POST /api/spaces 201": {
   "directRole": "string",
   "disabled": "boolean",
+  "icon": {
+   "$or": [
+    "null",
+    {
+     "emoji?": "string",
+     "icon?": "string",
+     "url?": "string"
+    }
+   ]
+  },
   "id": "string",
   "inbox": "string",
   "name": "string",
@@ -8228,6 +8278,31 @@
   "error": "string",
   "message": "string"
  },
+ "PUT /api/spaces/default/icon 200": {
+  "icon": {
+   "emoji?": "string",
+   "icon?": "string",
+   "url?": "string"
+  }
+ },
+ "PUT /api/spaces/default/icon 400": {
+  "error": "string",
+  "message": "string"
+ },
+ "PUT /api/spaces/default/icon 413": {
+  "error": "string",
+  "limit": "number",
+  "message": "string",
+  "reason": "string"
+ },
+ "PUT /api/spaces/default/icon 415": {
+  "error": "string",
+  "message": "string"
+ },
+ "PUT /api/spaces/default/icon 422": {
+  "error": "string",
+  "message": "string"
+ },
  "PUT /api/spaces/default/pages/{} 200": {
   "body": "string",
   "effectiveType": "string",
@@ -8724,6 +8799,31 @@
   "message": "string"
  },
  "PUT /api/spaces/{}/folders/type 404": {
+  "error": "string",
+  "message": "string"
+ },
+ "PUT /api/spaces/{}/icon 200": {
+  "icon": {
+   "emoji?": "string",
+   "icon?": "string",
+   "url?": "string"
+  }
+ },
+ "PUT /api/spaces/{}/icon 400": {
+  "error": "string",
+  "message": "string"
+ },
+ "PUT /api/spaces/{}/icon 413": {
+  "error": "string",
+  "limit": "number",
+  "message": "string",
+  "reason": "string"
+ },
+ "PUT /api/spaces/{}/icon 415": {
+  "error": "string",
+  "message": "string"
+ },
+ "PUT /api/spaces/{}/icon 422": {
   "error": "string",
   "message": "string"
  },

@@ -19,6 +19,7 @@ import { t } from '@/i18n'
 import { ts } from '@/i18n/storage'
 import { settingsPath } from '@/components/settings/sections'
 import { ProblemDot } from '@/components/settings/ProblemDot'
+import { SpaceMark } from '@/components/spaces/SpaceMark'
 import { useOpenSettings, type SettingsState } from '@/components/settings/useSettings'
 import { NameDialog } from './NameDialog'
 import { isLocalMulti } from '@/lib/localSpaces'
@@ -60,6 +61,7 @@ export function SpaceSwitcher() {
             aria-label={t.fmt.labelled(t.spaces.switcher, current?.name ?? '')}
             className="flex min-w-0 flex-1 items-center gap-1 rounded-md px-1.5 py-1 text-left text-sm font-semibold outline-none hover:bg-sidebar-accent focus-visible:ring-2 focus-visible:ring-ring/50"
           >
+            <SpaceMark icon={current?.icon} />
             <span className="truncate">{current?.name ?? t.appName}</span>
             <ProblemDot />
             <ChevronsUpDown className="ml-auto size-3.5 shrink-0 text-muted-foreground" />
@@ -68,6 +70,7 @@ export function SpaceSwitcher() {
             <DropdownMenuRadioGroup value={id ?? ''} onValueChange={(v) => navigate(spaceUrls(String(v)).home())}>
               {spaces.map((s) => (
                 <DropdownMenuRadioItem key={s.id} value={s.id} className={row}>
+                  <SpaceMark icon={s.icon} className="size-4" />
                   <span className="truncate">{s.name}</span>
                   {s.personal && <span className="text-xs text-muted-foreground">{t.spaces.personal}</span>}
                   {(s.storage?.cache === 'archived' || s.storage?.cache === 'restoring') && (

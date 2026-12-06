@@ -142,6 +142,9 @@ const (
 	localPerson
 	// localSpace is a route on the {space} of its path.
 	localSpace
+	// localSpaceID is a route on a space named {id} in its path (the images
+	// of the spaces, which the app asks for as it does a person's).
+	localSpaceID
 )
 
 // localRoute is a route of the engine. token and viewable are what the
@@ -226,6 +229,9 @@ var localRoutes = []localRoute{
 	{"POST", "/api/spaces/{space}/reindex", localSpace, false, false, false, (*Handlers).Reindex},
 	{"POST", "/api/spaces/{space}/pages/{id}/assets", localSpace, true, false, true, (*Handlers).PutAsset},
 	{"POST", "/api/spaces/{space}/import", localSpace, true, false, true, (*Handlers).ImportMarkdown},
+	{"PUT", "/api/spaces/{space}/icon", localSpace, false, false, false, (*Handlers).PutSpaceIcon},
+	{"DELETE", "/api/spaces/{space}/icon", localSpace, false, false, false, (*Handlers).DeleteSpaceIcon},
+	{"GET", "/api/avatars/spaces/{id}", localSpaceID, false, true, false, (*Handlers).GetSpaceAvatar},
 }
 
 // absentRoutes are routes of accounts mode at paths where the engine answers
@@ -346,7 +352,12 @@ func newLocal(ctx context.Context, opt LocalOptions, routes []localRoute) (*Loca
 	// is always on: it stops a page on another site from reaching it through
 	// DNS rebinding.
 	l.handler = Wrap(mux, GuardOptions{Log: opt.Logger, RestrictHost: true, Origins: origins, OriginHosts: hosts,
-		BodyType: BodyTypeOf(mux, uploads, nil)})
+		BodyType: BodyTypeOf(mux, uploads, nil),
+		// The icon of a space is JSON or an image, and its handler judges which.
+		RawBody: func(r *http.Request) bool {
+			_, pattern := mux.Handler(r)
+			return pattern == "PUT /api/spaces/{space}/icon"
+		}})
 	// The sweeper is background work of the handlers: Close stops it, after
 	// the requests and before the space is closed, as the single-user server
 	// stops its own. Drafts not yet due stay in the file for the next run.
@@ -408,8 +419,11 @@ func (l *Local) handle(rt localRoute) http.HandlerFunc {
 			return
 		}
 		c := &Call{W: w, R: r, UserID: LocalUserID}
-		if rt.kind == localSpace {
+		if rt.kind == localSpace || rt.kind == localSpaceID {
 			id := r.PathValue("space")
+			if rt.kind == localSpaceID {
+				id = r.PathValue("id")
+			}
 			en, ok := l.spaces.Get(id)
 			if !ok {
 				WriteError(w, http.StatusNotFound, "not_found", "No such space.")

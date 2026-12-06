@@ -5,6 +5,7 @@ import (
 	"net/http"
 
 	"petalbook.app/core/client/spaces"
+	"petalbook.app/core/engine/space"
 )
 
 // The routes that make, rename and remove spaces: the engine's own, answered
@@ -29,6 +30,9 @@ func (l *Local) spaceOf(e spaces.Entry) Space {
 	if l.opt.Manage != nil {
 		s.Path = l.opt.Manage.Root(e)
 		s.Managed = l.opt.Manage.Layout().Managed(e)
+		s.Icon = SpaceIconOf(e.ID, space.IconAt(s.Path))
+	} else if l.opt.Space != nil && e.ID == LocalSpaceID {
+		s.Icon = SpaceIconOf(e.ID, l.opt.Space.Icon())
 	}
 	return s
 }

@@ -28,7 +28,7 @@ const store = (d: FixtureData) => {
   return m
 }
 
-export type Owner = 'users' | 'tenants'
+export type Owner = 'users' | 'tenants' | 'spaces'
 const key = (owner: Owner, id: string) => `${owner}/${id}`
 export const pictureUrl = (owner: Owner, id: string, v: number) => `/api/avatars/${owner}/${id}?v=${v}`
 const versionOf = (url: string) => Number(/[?&]v=(\d+)/.exec(url)?.[1] ?? 0)
@@ -70,4 +70,13 @@ export function settleAvatars(d: FixtureData): void {
       u.avatar = { initials: initialsOf(u.name ?? '', u.username ?? ''), colour: colourOf(u.id) }
   }
   for (const t of d.admin.tenants) if (t.logo === undefined) t.logo = null
+  // A space has no icon until one is set (docs/api.md, "A space's icon"): the server says null, never leaves it out.
+  for (const s of [...d.spaces, ...d.admin.otherSpaces]) if (s.info.icon === undefined) s.info.icon = null
+}
+
+// Gives a space an icon: an emoji or a Lucide name as text, or a picture (the mock's stand-in).
+export function giveSpaceIcon(d: FixtureData, spaceId: string, icon: { emoji: string } | { icon: string } | 'picture') {
+  const s = d.spaces.find((x) => x.info.id === spaceId)
+  if (!s) return
+  s.info.icon = icon === 'picture' ? { url: setPicture(d, 'spaces', s.info.id, undefined) } : icon
 }

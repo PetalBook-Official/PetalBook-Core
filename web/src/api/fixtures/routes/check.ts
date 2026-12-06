@@ -15,6 +15,7 @@ const KINDS: ProblemKind[] = [
   'broken_link',
   'missing_asset',
   'duplicate_title',
+  'icon_invalid',
 ]
 
 export const checkRoutes: Route[] = [
