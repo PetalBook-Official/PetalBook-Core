@@ -48,6 +48,7 @@ import { DAILY_PROVIDERS } from '../data/dailyRegistry.ts'
 import { isBand, pressureOf } from '../data/pressure.ts'
 import { restoreNote, settleRestore, startRestore } from '../data/archive.ts'
 import { arrive, effectiveStorage, isMoving, modeOfSpace, MOVE_STEPS } from '../data/moves.ts'
+import { HELD_INSTALLATION, PERSONAL_INSTALLATION, REBUILD_STEPS, siteTarget, siteUsable } from '../data/siteStorage.ts'
 import {
   changeProvider,
   makeProvider,
@@ -133,7 +134,7 @@ function adminSpace(c: Ctx, id: string): AdminSpace {
     sizeBytes: null,
     sizeAt: null,
     sync: s.info.sync ?? 'local',
-    location: 'server',
+    location: modeOfSpace(c.data, id).mode === 'site' ? 'site' : 'server',
     counted: true,
     view: A(c).views[id] ?? null,
     ...({ tenant: DEFAULT_TENANT } as object),
@@ -311,6 +312,15 @@ function tenantMailOf(c: Ctx): TenantMail {
   const useSite = A(c).tenantRules[c.params.id]?.['mail.useSite']
   const lent = (useSite?.rules?.[0]?.value ?? useSite?.value) !== false
   return { ...base, sender: base.enabled ? 'tenant' : lent && A(c).mail.enabled ? 'site' : '' }
+}
+
+// The site's storage organisation as the server shows it: the one in use (none: null) and the earlier ones.
+function siteTargetsOf(c: Ctx) {
+  const s = A(c).siteStorage
+  return { target: s.target, old: [...s.old] }
+}
+function siteOnly(c: Ctx): void {
+  if (!signedIn(c.data).siteAdmin) throw new Refusal(403, 'forbidden', 'site administrators only')
 }
 
 // A tenant's storage target as the server shows it: the one in use (none: null) and the earlier ones with spaces on them.
@@ -592,6 +602,23 @@ function confirmPlan(c: Ctx): ConfirmResult {
       blockers: p.blockers,
     }
   }
+  if (b.action === 'rebuild_site') {
+    if (!signedIn(c.data).siteAdmin) throw new Refusal(404, 'not_found', 'Not found.')
+    const target = A(c).siteStorage.target
+    if (!target || target.state === 'broken')
+      throw new Refusal(409, 'no_site_storage' as never, 'The site has no usable storage organisation.')
+    A(c).confirms[token] = { action: 'rebuild_site', spaces: [], users: [], items: [] }
+    const line = { action: 'rebuild_site', target: target.id, owner: target.owner, installation: target.installation }
+    return {
+      confirm: token,
+      expires: rfc3339(c.now() + 600_000),
+      count: 1,
+      plan: [line] as unknown as ConfirmResult['plan'],
+      bytes: 0,
+      needsHeir: [],
+      blockers: [],
+    }
+  }
   if (b.action === 'domain_join_off') {
     const { tenant = '', domain = '' } = c.body as { tenant?: string; domain?: string }
     const line: JoinOffPlanLine = { tenant, domain, requests: waitingJoins(c, tenant, domain).length }
@@ -715,8 +742,8 @@ function applyBulk(
 
 // Why a space cannot be moved to the mode now, as the server's planning says (null: it can).
 function moveRefusal(c: Ctx, id: string, to: StorageMode | undefined): { code: string; message: string } | null {
-  if (to !== 'tenant' && to !== 'server' && to !== 'own')
-    return { code: 'invalid', message: 'Mode is server, own or tenant.' }
+  if (to !== 'tenant' && to !== 'server' && to !== 'own' && to !== 'site')
+    return { code: 'invalid', message: 'Mode is server, own, tenant or site.' }
   if (isMoving(c.data, id))
     return { code: 'busy', message: 'it is being moved to another storage place; wait for the move to end' }
   const at = modeOfSpace(c.data, id)
@@ -727,10 +754,15 @@ function moveRefusal(c: Ctx, id: string, to: StorageMode | undefined): { code: s
     if (at.mode === 'tenant' && at.target === eff.target)
       return { code: 'conflict', message: "it is stored at the organization's storage target already" }
   }
+  if (to === 'site') {
+    if (!siteUsable(c.data))
+      return { code: 'no_site_storage', message: 'The site has no storage organization to make a space in.' }
+    if (at.mode === 'site') return { code: 'conflict', message: 'it is stored in the site’s storage already' }
+  }
   if (to === 'server' && at.mode === 'server')
     return { code: 'conflict', message: 'it is stored on the server already' }
   if (to === 'own' && at.mode === 'own') return { code: 'conflict', message: 'it follows a remote of its own already' }
-  if (to === 'own' && at.mode === 'tenant')
+  if (to === 'own' && (at.mode === 'tenant' || at.mode === 'site'))
     return {
       code: 'conflict',
       message:
@@ -2249,6 +2281,79 @@ export const adminRoutes: Route[] = [
       cur.target = { ...cur.target, checkedAt: now(c) }
       A(c).storageTarget[c.params.id] = cur
       return cur
+    },
+  ],
+
+  // --- the site's storage organisation (3.6): the GitHub organisation that is the storage of every tenant ---
+  ['GET', '/api/admin/storage/site-target', (c) => siteTargetsOf(c)],
+  [
+    'PUT',
+    '/api/admin/storage/site-target',
+    (c) => {
+      siteOnly(c)
+      const id = Number(c.body.installation)
+      if (c.body.kind !== 'github' || !Number.isInteger(id) || id <= 0)
+        throw new Refusal(400, 'invalid', 'Installation is the id of the site’s GitHub installation.')
+      if (id === HELD_INSTALLATION)
+        throw new Refusal(400, 'invalid', 'That installation is held by another owner.', { reason: 'not_site' })
+      if (id === PERSONAL_INSTALLATION)
+        throw new Refusal(400, 'invalid', 'That installation is on a user account.', { reason: 'not_organization' })
+      const s = A(c).siteStorage
+      const at = now(c)
+      if (s.target && s.target.installation === id) s.target = { ...s.target, state: 'ok', reason: '', checkedAt: at }
+      else {
+        if (s.target && s.target.spaces > 0) s.old.unshift({ ...s.target, inUse: false })
+        s.target = siteTarget(`org-${id}`, id, {
+          checkedAt: at,
+          updated: at,
+          updatedBy: c.data.auth.users[0]?.id ?? '',
+        })
+      }
+      return siteTargetsOf(c)
+    },
+  ],
+  [
+    'DELETE',
+    '/api/admin/storage/site-target',
+    (c) => {
+      siteOnly(c)
+      const s = A(c).siteStorage
+      if (!s.target) throw new Refusal(404, 'not_found', 'The site has no storage organization.')
+      if (s.target.spaces > 0)
+        throw new Refusal(409, 'conflict', 'Spaces are stored in this organization.', { spaces: s.target.spaces })
+      s.target = null
+    },
+  ],
+  [
+    'POST',
+    '/api/admin/storage/site-target/check',
+    (c) => {
+      siteOnly(c)
+      const s = A(c).siteStorage
+      if (!s.target) throw new Refusal(404, 'not_found', 'The site has no storage organization.')
+      s.target = { ...s.target, checkedAt: now(c) }
+      return siteTargetsOf(c)
+    },
+  ],
+  [
+    'POST',
+    '/api/admin/storage/site-target/rebuild',
+    (c) => {
+      siteOnly(c)
+      const s = A(c).siteStorage
+      if (!s.target || s.target.state === 'broken')
+        throw new Refusal(409, 'no_site_storage' as never, 'The site has no usable storage organization.')
+      const token = String(c.body.confirm ?? c.query.get('confirm') ?? '')
+      if (!token) throw new Refusal(400, 'invalid', 'The rebuild needs the confirmation of POST /api/admin/confirm.')
+      const plan = A(c).confirms[token]
+      if (!plan || plan.action !== 'rebuild_site')
+        throw new Refusal(404, 'not_found', 'No such confirmation, or it was used or expired.')
+      if (Object.keys(s.rebuilds).length > 0)
+        throw new Refusal(409, 'busy', 'A rebuild of the site’s storage organization is running.')
+      delete A(c).confirms[token]
+      const job = jobOf(c, { kind: 'storage.rebuild', state: 'queued', total: REBUILD_STEPS, done: 0 })
+      s.rebuilds[job.id] = { since: c.now() }
+      return reply(202, { job })
     },
   ],
 

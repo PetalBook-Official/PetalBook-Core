@@ -236,6 +236,15 @@
   "error": "string",
   "message": "string"
  },
+ "DELETE /api/admin/storage/site-target 403": {
+  "error": "string",
+  "message": "string",
+  "permission": "string"
+ },
+ "DELETE /api/admin/storage/site-target 404": {
+  "error": "string",
+  "message": "string"
+ },
  "DELETE /api/admin/tenants/{} 409": {
   "error": "string",
   "message": "string"
@@ -2343,6 +2352,15 @@
  "GET /api/admin/storage/people/{} 404": {
   "error": "string",
   "message": "string"
+ },
+ "GET /api/admin/storage/site-target 200": {
+  "old": [],
+  "target": "null"
+ },
+ "GET /api/admin/storage/site-target 403": {
+  "error": "string",
+  "message": "string",
+  "permission": "string"
  },
  "GET /api/admin/tenants 200": {
   "count": "number",
@@ -5381,6 +5399,10 @@
   "error": "string",
   "message": "string"
  },
+ "POST /api/admin/confirm 409": {
+  "error": "string",
+  "message": "string"
+ },
  "POST /api/admin/daily/lines/preview 200": {
   "lines": [
    {
@@ -5690,6 +5712,24 @@
  "POST /api/admin/spaces/{}/view 400": {
   "error": "string",
   "message": "string"
+ },
+ "POST /api/admin/storage/site-target/check 403": {
+  "error": "string",
+  "message": "string",
+  "permission": "string"
+ },
+ "POST /api/admin/storage/site-target/check 404": {
+  "error": "string",
+  "message": "string"
+ },
+ "POST /api/admin/storage/site-target/rebuild 400": {
+  "error": "string",
+  "message": "string"
+ },
+ "POST /api/admin/storage/site-target/rebuild 403": {
+  "error": "string",
+  "message": "string",
+  "permission": "string"
  },
  "POST /api/admin/tenants 201": {
   "created": "string",
@@ -7518,6 +7558,15 @@
  "PUT /api/admin/storage 405": {
   "error": "string",
   "message": "string"
+ },
+ "PUT /api/admin/storage/site-target 400": {
+  "error": "string",
+  "message": "string"
+ },
+ "PUT /api/admin/storage/site-target 403": {
+  "error": "string",
+  "message": "string",
+  "permission": "string"
  },
  "PUT /api/admin/tenants/{}/captcha 200": {
   "enabled": "boolean",

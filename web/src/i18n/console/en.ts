@@ -217,6 +217,7 @@ export const consoleEn: ConsoleMessages = {
       connections: 'Connections',
       github: 'GitHub',
       target: 'Storage target',
+      siteTarget: 'Site storage organisation',
     },
     security: { signin: 'Sign-in', providers: 'Providers', access: 'Machine access' },
     tenants: { tenants: 'Tenants', plans: 'Plans' },

@@ -44,6 +44,9 @@ export const githubZhCN: GitHubMessages = {
     addressNeedsServer: '管理员要求空间一开始就同步到远端，所以不能先建空间再填地址：请选择一个平台。',
     noPlatform: '管理员要求空间一开始就同步到远端，而这台服务器上还没有设置可以同步的平台。',
     noPlace: '管理员目前没有给你留下可以存放新空间的位置。',
+    whereSite: '站点存储',
+    whereSiteHelp: '服务器会在站点提供的存储里为这个空间建一个仓库。',
+    whereSiteMissing: '站点还没有设置存储组织。',
     whereTenantMissing: '你的组织还没有设置存储目标。',
     whereOtherHelp: '先在这台服务器上建好空间，再到它的同步设置里填写同步的地址。',
     errors: {
@@ -147,6 +150,7 @@ export const githubZhCN: GitHubMessages = {
     mismatchGitHub: '请填同步位置在 GitHub 上的地址（https://github.com/所有者/名称），或者 所有者/名称。',
     viaAppOf: (account: string) => `GitHub App（${account}）`,
     viaTenantOf: (account: string) => `组织在 ${account} 的仓库`,
+    viaSiteOf: (account: string) => `站点存储组织 ${account} 中的仓库`,
     atTargetNote: '这个空间建在组织的存储位置上，会一直留在那里：它的仓库不能更换或断开。删除空间不会动这个仓库。',
     viaUserOf: (username: string, login: string) => `${username} 的 GitHub 连接${login ? `（${login}）` : ''}`,
     reconnect: '重新连接 GitHub',

@@ -19,6 +19,7 @@ import type { DraftRec, SpaceData, StoredPage } from '../data/model.ts'
 import { add, find, hash, newId, paged, Refusal, remove, reply, rfc3339, type Ctx, type Route } from '../kit.ts'
 import { createLocalSpace, patchLocalSpace } from './localSpaces.ts'
 import { memberInfo } from '../data/archive.ts'
+import { siteUsable } from '../data/siteStorage.ts'
 import { pausedByStorage } from './pressure.ts'
 import { actingTenant, HOME_ID, inOrganisations, membershipsOf, tenantOfSpace } from '../places.ts'
 import { matches, sortValue } from './query.ts'
@@ -453,6 +454,9 @@ export const fileRoutes: Route[] = [
     (c) => {
       pausedByStorage(c, 'create_space')
       if (c.data.auth.local) return reply(201, createLocalSpace(c))
+      const wantsSite = (c.body as { storage?: { mode?: string } }).storage?.mode === 'site'
+      if (wantsSite && !siteUsable(c.data))
+        throw new Refusal(409, 'no_site_storage' as never, 'The site has no storage organization to make a space in.')
       const s = {
         ...structuredClone(c.data.spaces[0]),
         pages: [],
@@ -478,7 +482,7 @@ export const fileRoutes: Route[] = [
       }
       c.data.spaces.push(s)
       // At the organisation's storage target: the repository is the organisation's, named from the space.
-      if ((c.body as { storage?: { mode?: string } }).storage?.mode === 'tenant') {
+      if (wantsSite || (c.body as { storage?: { mode?: string } }).storage?.mode === 'tenant') {
         const repo = `${
           String(c.body.name)
             .toLowerCase()
@@ -488,7 +492,7 @@ export const fileRoutes: Route[] = [
         s.info.sync = 'ok'
         c.data.area.remotes[s.info.id] = {
           remote: {
-            url: `https://github.com/acme-gh/${repo}.git`,
+            url: `https://github.com/${wantsSite ? (c.data.admin.siteStorage.target?.owner ?? 'acme-gh') : 'acme-gh'}/${repo}.git`,
             branch: 'main',
             provider: 'github',
             credential: {

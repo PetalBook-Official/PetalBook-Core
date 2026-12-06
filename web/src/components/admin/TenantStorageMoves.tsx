@@ -25,7 +25,7 @@ export function TenantStorageMoves() {
   const scope = useScope()
   const own = ownTenantOf(useSession().data?.user)?.id ?? null
   const moves = useTenantStorageMoves(scope ?? own)
-  const [bulk, setBulk] = useState<{ ids: string[]; mode: 'tenant' | 'server' } | null>(null)
+  const [bulk, setBulk] = useState<{ ids: string[]; mode: 'tenant' | 'server' | 'site' } | null>(null)
   if (moves.isPending) return <PageFallback />
   if (moves.isError)
     return <ErrorState message={`${tm.loadFailed}: ${moves.error.message}`} onRetry={() => void moves.refetch()} />
@@ -54,7 +54,7 @@ export function TenantStorageMoves() {
               className={FINGER}
               data-slot="moves-all"
               onClick={() =>
-                setBulk({ ids: movable.map((i) => i.space.id), mode: movable[0].to as 'tenant' | 'server' })
+                setBulk({ ids: movable.map((i) => i.space.id), mode: movable[0].to as 'tenant' | 'server' | 'site' })
               }
             >
               <ArrowRightLeft aria-hidden="true" />

@@ -1147,7 +1147,7 @@ export function useEffectiveStorageMode(enabled = true) {
       const found = (await api.settings(undefined, signal)).settings.find((x) => x.key === 'storage.mode')
       if (!found) return null
       const mode = found.effective
-      if (mode !== 'server' && mode !== 'own' && mode !== 'tenant') return null
+      if (mode !== 'server' && mode !== 'own' && mode !== 'tenant' && mode !== 'site') return null
       return { mode, usable: !found.missing?.includes(mode) && !!found.allowed?.includes(mode) }
     },
   })

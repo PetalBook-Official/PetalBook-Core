@@ -1103,7 +1103,7 @@ export const api = {
   spaceTenant: (space: string, signal?: AbortSignal) =>
     request<{ tenant: string }>(`/spaces/${enc(space)}/tenant`, { signal }),
   // `sync` makes the space's repository on a provider too (docs/api.md, "Spaces and remotes").
-  createSpace: (name: string, inbox?: string, sync?: NewSync, mode?: 'server' | 'own' | 'tenant') =>
+  createSpace: (name: string, inbox?: string, sync?: NewSync, mode?: 'server' | 'own' | 'tenant' | 'site') =>
     request<SpaceInfo>('/spaces', {
       method: 'POST',
       body: {

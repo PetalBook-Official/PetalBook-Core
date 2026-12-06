@@ -218,6 +218,7 @@ export const consoleZhCN = {
       connections: '连接',
       github: 'GitHub',
       target: '存储目标',
+      siteTarget: '站点存储组织',
     },
     security: { signin: '登录', providers: '登录方式', access: '机器访问' },
     tenants: { tenants: '租户', plans: '套餐' },

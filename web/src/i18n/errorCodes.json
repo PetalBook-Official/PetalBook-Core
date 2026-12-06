@@ -99,6 +99,7 @@
   "no_passkey",
   "no_password",
   "no_permission",
+  "no_site_storage",
   "no_storage_target",
   "no_text",
   "no_verified_email",

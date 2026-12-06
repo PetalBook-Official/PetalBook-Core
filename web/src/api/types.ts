@@ -595,7 +595,8 @@ export type RemoteCredential =
   | {
       type: 'connection'
       provider: string
-      via: 'tenant'
+      // `site`: the site's storage organisation; `tenant`: the organisation's own storage target.
+      via: 'tenant' | 'site'
       target: string
       installationId: number
       account: string
@@ -881,7 +882,7 @@ export interface CreateSpaceInput {
   inbox?: string
   sync?: NewSync
   // Where the space is stored (`storage.mode`); left out, the default in effect (or "own" for a space with a remote).
-  mode?: 'server' | 'own' | 'tenant'
+  mode?: 'server' | 'own' | 'tenant' | 'site'
 }
 
 // The settings of the server's one GitHub App as an administrator sees them: never a secret.
@@ -1004,6 +1005,31 @@ export interface StorageTargetInput {
   kind: 'github'
   installation: number
   prefix: string
+}
+// The site's storage organisation (docs/api.md, "The site's storage organisation"): the same target without a prefix or
+// leftovers, and the old ones that spaces (the recycle bin's among them) are still on.
+export type SiteStorageTarget = Omit<StorageTarget, 'prefix' | 'leftovers'>
+export interface SiteStorageTargets {
+  target: SiteStorageTarget | null
+  old: SiteStorageTarget[]
+}
+export interface SiteStorageTargetInput {
+  kind: 'github'
+  installation: number
+}
+// What the job of kind `storage.rebuild` made again from the organisation's repositories: `wanted` is the tenant the
+// repository names when the space went to another (it is gone, or the administrator is not in it), `known` how many repositories belonged to spaces
+// the server already had.
+export interface SiteRebuildResult {
+  made: {
+    space: string
+    name: string
+    tenant: string
+    wanted?: string
+    repository: string
+    assetsRepository?: string
+  }[]
+  known: number
 }
 
 export interface PutAdminGitHubInput {
@@ -1128,6 +1154,7 @@ export type ErrorCode =
   | 'remote_required'
   | 'partial_unsupported'
   | 'no_storage_target'
+  | 'no_site_storage'
   | 'not_implemented'
   | 'not_cached'
   | 'restoring'
@@ -2015,8 +2042,8 @@ export interface AdminViewState {
 // `server`: only on this server; `own`: the person's own remote; `tenant`: the organisation's own storage target;
 // `site`: the site's storage organisation. The first and the last count toward quotas, the other two do not.
 export type SpaceLocation = 'server' | 'own' | 'tenant' | 'site'
-// The modes a space can be stored in that the moves know (the site's own is not built yet).
-export type StorageMode = 'server' | 'own' | 'tenant'
+// The modes a space can be stored in that the moves know: `site` is the site's storage organisation.
+export type StorageMode = 'server' | 'own' | 'tenant' | 'site'
 export interface AdminSpaceStorage {
   cache: CacheState
   pinned: boolean
@@ -3136,8 +3163,9 @@ export type ConfirmAction =
   | 'move_storage'
 export interface ConfirmRequest {
   // change_capabilities is not a bulk action: switching a feature off that is in use, `key` the feature, `tenant` a
-  // site rule's tenant (none: the site's value); its token goes with the setting's change.
-  action: ConfirmAction | 'change_capabilities' | 'domain_join_off' | 'set_emergency'
+  // site rule's tenant (none: the site's value); its token goes with the setting's change. rebuild_site (no ids, site
+  // administrators) is the confirmation of POST /api/admin/storage/site-target/rebuild.
+  action: ConfirmAction | 'change_capabilities' | 'domain_join_off' | 'set_emergency' | 'rebuild_site'
   spaces?: string[]
   users?: string[]
   items?: string[]
@@ -3208,7 +3236,14 @@ export interface ConfirmResult {
 // `expires` is when an export's file goes.
 export type JobState = 'queued' | 'running' | 'done' | 'interrupted' | 'failed' | 'cancelled'
 export type JobKind =
-  'bulk' | 'export' | 'recycle.move' | 'recycle.restore' | 'recycle.purge' | 'audit.purge' | 'storage.move'
+  | 'bulk'
+  | 'export'
+  | 'recycle.move'
+  | 'recycle.restore'
+  | 'recycle.purge'
+  | 'audit.purge'
+  | 'storage.move'
+  | 'storage.rebuild'
 export interface Job {
   id: string
   kind: JobKind
@@ -3221,6 +3256,8 @@ export interface Job {
   bytesDone: number
   failed: { id: string; error: string; code?: string }[]
   error: string
+  // A `storage.rebuild` job's, once it has made what it made.
+  result?: SiteRebuildResult
   created: string
   updated: string
   expires: string | null

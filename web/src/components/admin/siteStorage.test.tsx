@@ -1,0 +1,387 @@
+// @vitest-environment jsdom
+import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
+import { act, useState } from 'react'
+import { Route, Routes } from 'react-router'
+import { toast } from 'sonner'
+import { ApiError } from '@/api/client'
+import { emptySpace } from '@/api/fixtures/data/model'
+import { REBUILD_SECONDS, siteTarget } from '@/api/fixtures/data/siteStorage'
+import type { FixtureServer } from '@/api/fixtures/server'
+import type { SpaceInfo } from '@/api/types'
+import { pollMs } from '@/api/manage'
+import { SidebarProvider } from '@/components/ui/sidebar'
+import { NewSpaceDialog } from '@/components/layout/NewSpaceDialog'
+import { t } from '@/i18n'
+import { tc } from '@/i18n/console'
+import { tg as tgh } from '@/i18n/github'
+import { tm } from '@/i18n/moves'
+import { tss } from '@/i18n/siteStorage'
+import { tst } from '@/i18n/storageTarget'
+import { moveError } from '@/lib/moveError'
+import { addTenant, tenancyOn } from '@/testing/adminScene'
+import { click, installDomShims, mount, settle, type, type FxMounted } from '@/testing/harness'
+import { AdminGate } from './AdminGate'
+
+// The site's storage organisation, in the site console under "存储与同步": the target with its state, the earlier ones,
+// the checks, removing it, setting it (and what the server refuses), the note on GitHub's terms, and the rebuild of spaces
+// from its repositories. And mode `site` wherever storage modes are chosen or shown.
+
+beforeAll(installDomShims)
+beforeEach(() => {
+  localStorage.clear()
+  pollMs.value = 20
+})
+
+let m: FxMounted | undefined
+afterEach(async () => {
+  toast.dismiss()
+  await m?.unmount()
+  m = undefined
+  pollMs.value = 1000
+})
+
+const routes = (
+  <SidebarProvider>
+    <Routes>
+      <Route path="/admin/*" element={<AdminGate />} />
+    </Routes>
+  </SidebarProvider>
+)
+const text = () => document.body.textContent ?? ''
+const slot = (s: string) => document.querySelector<HTMLElement>(`[data-slot="${s}"]`)
+const button = (label: string, root: ParentNode = document) =>
+  [...root.querySelectorAll<HTMLButtonElement>('button')].find((b) => b.textContent?.trim() === label)
+const alert = () => document.querySelector<HTMLElement>('[role="alertdialog"]')
+const input = () => document.querySelector<HTMLInputElement>('[data-slot="site-storage-target"] form input')!
+const rebuildDialog = () => slot('rebuild-dialog')
+
+async function open(scene: (d: FixtureServer['data']) => void = () => {}, path = 'site') {
+  m = await mount(routes, {
+    signIn: true,
+    fixtures: { mode: 'accounts', data: (d) => scene(d) },
+    entries: [`/admin/storage/${path}`],
+  })
+  await settle(() => slot('site-storage-target') !== null, 'the site storage part')
+}
+const withTarget = (d: FixtureServer['data'], extra: Parameters<typeof siteTarget>[2] = {}) => {
+  d.admin.siteStorage.target = siteTarget('petalbook-store', 5001, extra)
+}
+
+describe("the site's storage organisation part", () => {
+  it('is a tab of the site console, and not of an organisation’s', async () => {
+    m = await mount(routes, {
+      signIn: true,
+      fixtures: { mode: 'accounts', data: (d) => void tenancyOn(d) },
+      entries: ['/admin/storage/manage'],
+    })
+    await settle(() => text().includes(tc.tabs.storage.manage), 'the console')
+    await settle(() => text().includes(tc.tabs.storage.siteTarget), 'the tab')
+    await m.unmount()
+    let tenant = ''
+    m = await mount(routes, {
+      signIn: true,
+      fixtures: {
+        mode: 'accounts',
+        data: (d) => {
+          tenancyOn(d)
+          tenant = addTenant(d, 'acme', 'Acme').id
+        },
+      },
+      entries: () => [`/admin/t/${tenant}/storage/manage`],
+    })
+    await settle(() => text().includes(tc.tabs.storage.manage), 'the organisation console')
+    expect(text()).not.toContain(tc.tabs.storage.siteTarget)
+  })
+
+  it('has none to begin with: says so, shows the note on GitHub’s terms, and asks for the installation id', async () => {
+    await open()
+    expect(text()).toContain(tss.none)
+    expect(slot('site-tos')!.textContent).toBe(tss.tos)
+    expect(text()).toContain(tss.installationHelp)
+    expect(slot('current-target')).toBeNull()
+    expect(slot('site-rebuild')).toBeNull()
+    expect(button(tss.save)!.disabled).toBe(true)
+  })
+
+  it('shows the target: organisation, state, spaces, when it was checked; and the earlier ones', async () => {
+    await open((d) => {
+      withTarget(d, { spaces: 12 })
+      d.admin.siteStorage.old = [siteTarget('earlier-org', 4001, { id: 'old-1', inUse: false, spaces: 2 })]
+    })
+    const cur = slot('current-target')!
+    expect(cur.textContent).toContain('petalbook-store')
+    expect(cur.textContent).toContain(tst.states.ok)
+    expect(cur.textContent).toContain(tst.spaces(12))
+    expect(cur.getAttribute('data-state')).toBe('ok')
+    const old = slot('old-targets')!
+    expect(old.textContent).toContain('earlier-org')
+    expect(old.textContent).toContain(tst.spaces(2))
+    expect(text()).toContain(tss.oldHelp)
+  })
+
+  it('says why a broken target is broken, and offers no rebuild from it', async () => {
+    await open((d) => withTarget(d, { state: 'broken', reason: 'not_installed' }))
+    expect(slot('current-target')!.textContent).toContain(tss.notInstalled)
+    expect(slot('current-target')!.getAttribute('data-state')).toBe('broken')
+    expect(slot('site-rebuild')).toBeNull()
+  })
+
+  it('checks the target again', async () => {
+    await open((d) => withTarget(d, { checkedAt: null }))
+    expect(slot('current-target')!.textContent).toContain(tst.neverChecked)
+    await click(button(tst.check))
+    await settle(() => !slot('current-target')!.textContent!.includes(tst.neverChecked), 'the check time')
+    expect(m!.requests.some((r) => r.method === 'POST' && r.url === '/api/admin/storage/site-target/check')).toBe(true)
+  })
+
+  it('removes a target no space is on', async () => {
+    await open((d) => withTarget(d))
+    await click(button(tst.remove))
+    await settle(() => alert() !== null, 'the dialog')
+    expect(alert()!.textContent).toContain(tss.removeBody)
+    await click(button(tst.removeConfirm, alert()!))
+    await settle(() => slot('current-target') === null, 'the target gone')
+    expect(text()).toContain(tss.none)
+    expect(m!.fx.data.admin.siteStorage.target).toBeNull()
+  })
+
+  it('refuses to remove a target with spaces on it (409), and shows how many the server counts', async () => {
+    await open((d) => withTarget(d, { spaces: 3 }))
+    await click(button(tst.remove))
+    await settle(() => alert() !== null, 'the dialog')
+    expect(alert()!.textContent).toContain(tss.removeInUse(3))
+    // More spaces were put there (the recycle bin's among them) since the page was read.
+    m!.fx.data.admin.siteStorage.target!.spaces = 5
+    await click(button(tst.removeConfirm, alert()!))
+    await settle(() => alert()!.textContent!.includes(tss.removeInUse(5)), 'the count of the 409')
+    expect(alert()!.textContent).toContain(tss.removeFailed)
+    expect(m!.fx.data.admin.siteStorage.target).not.toBeNull()
+  })
+
+  it('sets an installation nobody holds: the id goes to the server, which claims it', async () => {
+    await open()
+    await type(input(), '5001')
+    await click(button(tss.save))
+    await settle(() => slot('current-target') !== null, 'the target')
+    expect(slot('current-target')!.textContent).toContain('org-5001')
+    const put = m!.requests.find((r) => r.method === 'PUT' && r.url === '/api/admin/storage/site-target')!
+    expect(JSON.parse(put.body!)).toEqual({ kind: 'github', installation: 5001 })
+    expect(slot('site-rebuild')).not.toBeNull()
+  })
+
+  it('changes to another installation, and keeps the old target while spaces are on it', async () => {
+    await open((d) => withTarget(d, { spaces: 4 }))
+    await type(input(), '5002')
+    expect(button(tss.change)).toBeDefined()
+    await click(button(tss.change))
+    await settle(() => slot('current-target')!.textContent!.includes('org-5002'), 'the new target')
+    expect(slot('old-targets')!.textContent).toContain('petalbook-store')
+  })
+
+  it('says in plain words that an installation a tenant or a person holds is refused', async () => {
+    await open()
+    await type(input(), '7001')
+    await click(button(tss.save))
+    await settle(() => text().includes(tss.errors.not_site), 'the refusal')
+    expect(text()).toContain(tss.saveFailed)
+    expect(slot('current-target')).toBeNull()
+  })
+
+  it('says in plain words that an installation on a user account is refused', async () => {
+    await open()
+    await type(input(), '7002')
+    await click(button(tss.save))
+    await settle(() => text().includes(tss.errors.not_organization), 'the refusal')
+  })
+
+  it('does not send something that is not an installation id', async () => {
+    await open()
+    await type(input(), 'abc')
+    expect(text()).toContain(tss.installationInvalid)
+    expect(button(tss.save)!.disabled).toBe(true)
+  })
+
+  describe('the rebuild', () => {
+    const jobAt = () => Object.values(m!.fx.data.admin.siteStorage.rebuilds)[0]
+    it('asks for the confirmation, starts the job, shows its progress and then what it made', async () => {
+      await open((d) => {
+        withTarget(d)
+        d.admin.siteStorage.failed = [{ id: 'petalbook-store/broken-one', error: 'no space.yml' }]
+      })
+      await click(button(tss.rebuild.button))
+      await settle(() => rebuildDialog()?.querySelector('[data-slot="plan-line"]') != null, 'the plan')
+      const confirm = m!.requests.find((r) => r.method === 'POST' && r.url === '/api/admin/confirm')!
+      expect(JSON.parse(confirm.body!)).toEqual({ action: 'rebuild_site' })
+      expect(rebuildDialog()!.textContent).toContain(tss.rebuild.planLine('petalbook-store', 5001))
+      // The count is typed, as in the other confirmations.
+      expect(button(tss.rebuild.start)!.disabled).toBe(true)
+      await type(rebuildDialog()!.querySelector('input')!, '1')
+      await click(button(tss.rebuild.start))
+      await settle(() => slot('rebuild-job') !== null, 'the job')
+      const start = m!.requests.find((r) => r.method === 'POST' && r.url === '/api/admin/storage/site-target/rebuild')!
+      expect(JSON.parse(start.body!).confirm).toMatch(/^c_/)
+      expect(rebuildDialog()).toBeNull()
+      await settle(() => slot('rebuild-job')!.querySelector('[role="progressbar"]') !== null, 'the progress')
+      expect(slot('rebuild-result')).toBeNull()
+      // The job runs its time on the mock clock.
+      jobAt().since = Date.now() - (REBUILD_SECONDS * 1000) / 2
+      await settle(
+        () => slot('rebuild-job')!.querySelector('[role="progressbar"]')?.getAttribute('aria-valuenow') === '2',
+        'half way',
+      )
+      jobAt().since = Date.now() - REBUILD_SECONDS * 1000 - 1
+      await settle(() => slot('rebuild-made') !== null, 'the made list')
+      const made = [...slot('rebuild-made')!.querySelectorAll('li')]
+      expect(made).toHaveLength(2)
+      expect(made[0].textContent).toContain('Field notes')
+      expect(made[0].textContent).toContain('01JTENANT01')
+      expect(made[0].textContent).toContain('petalbook-store/acme-field-notes')
+      expect(made[0].textContent).toContain('petalbook-store/acme-field-notes-assets')
+      expect(made[0].querySelector('[data-slot="rebuild-wanted"]')).toBeNull()
+      // A space whose tenant was gone says which one its repository wanted.
+      expect(made[1].querySelector('[data-slot="rebuild-wanted"]')!.textContent).toBe(tss.rebuild.wanted('01JGONE0001'))
+      expect(slot('rebuild-known')!.textContent).toBe(tss.rebuild.known(3))
+      expect(slot('rebuild-failed')!.textContent).toContain('petalbook-store/broken-one')
+      expect(slot('rebuild-failed')!.textContent).toContain('no space.yml')
+      expect(text()).toContain(tss.rebuild.madeTitle(2))
+    })
+
+    it('says so when there was nothing to make again', async () => {
+      await open((d) => {
+        withTarget(d)
+        d.admin.siteStorage.result = { made: [], known: 7 }
+      })
+      await click(button(tss.rebuild.button))
+      await settle(() => rebuildDialog()?.querySelector('[data-slot="plan-line"]') != null, 'the plan')
+      await type(rebuildDialog()!.querySelector('input')!, '1')
+      await click(button(tss.rebuild.start))
+      await settle(() => jobAt() !== undefined, 'the job')
+      jobAt().since = Date.now() - REBUILD_SECONDS * 1000 - 1
+      await settle(() => slot('rebuild-none') !== null, 'the result')
+      expect(slot('rebuild-known')!.textContent).toBe(tss.rebuild.known(7))
+    })
+
+    it('does not start with a confirmation that went stale', async () => {
+      await open((d) => withTarget(d))
+      await click(button(tss.rebuild.button))
+      await settle(() => rebuildDialog()?.querySelector('[data-slot="plan-line"]') != null, 'the plan')
+      m!.fx.reply(
+        'POST',
+        '/api/admin/storage/site-target/rebuild',
+        { error: 'confirm_stale', message: 'changed' },
+        {
+          status: 409,
+        },
+      )
+      await type(rebuildDialog()!.querySelector('input')!, '1')
+      await click(button(tss.rebuild.start))
+      await settle(() => slot('stale') !== null, 'the stale note')
+      expect(button(tss.rebuild.start)!.disabled).toBe(true)
+    })
+  })
+})
+
+describe('mode site', () => {
+  function Harness({ onCreated }: { onCreated: (s: SpaceInfo) => void }) {
+    const [open, setOpen] = useState(true)
+    return <NewSpaceDialog open={open} onOpenChange={setOpen} onCreated={onCreated} />
+  }
+  async function openNewSpace(scene: (d: FixtureServer['data']) => void = () => {}) {
+    const created: SpaceInfo[] = []
+    m = await mount(<Harness onCreated={(s) => created.push(s)} />, {
+      signIn: true,
+      fixtures: { mode: 'accounts', data: scene },
+      entries: ['/'],
+    })
+    await settle(() => document.querySelector('[role="dialog"]') !== null, 'the dialog')
+    return created
+  }
+  const radio = (label: string) =>
+    [...document.querySelectorAll('label')]
+      .find((l) => l.textContent?.includes(label))
+      ?.querySelector<HTMLInputElement>('input[type="radio"]')
+
+  it('is a place to make a space while the site has a target that works', async () => {
+    const created = await openNewSpace((d) => withTarget(d))
+    await settle(() => radio(tgh.newSpace.whereSite) != null, 'the site choice')
+    await click(radio(tgh.newSpace.whereSite))
+    const field = document.querySelector<HTMLInputElement>('input[autocomplete="off"]')!
+    await type(field, '站点里的空间')
+    await click(button(t.spaces.create))
+    await settle(() => created.length === 1, 'the space')
+    const post = m!.requests.find((r) => r.method === 'POST' && r.url === '/api/spaces')!
+    expect(JSON.parse(post.body!).storage).toEqual({ mode: 'site' })
+  })
+
+  // The dialog has read the settings: the mock has answered /api/settings and the places are drawn.
+  const loaded = async () => {
+    await settle(() => m!.requests.some((r) => r.url === '/api/settings'), 'the settings')
+    await settle(() => document.querySelector('input[autocomplete="off"]') !== null, 'the form')
+    await act(async () => new Promise((r) => setTimeout(r, 100)))
+  }
+
+  it('is left out while the settings say it is missing (no target, or a broken one)', async () => {
+    await openNewSpace()
+    await loaded()
+    expect(document.body.textContent).not.toContain(tgh.newSpace.whereSite)
+    await m!.unmount()
+    await openNewSpace((d) => withTarget(d, { state: 'broken', reason: 'suspended' }))
+    await loaded()
+    expect(document.body.textContent).not.toContain(tgh.newSpace.whereSite)
+  })
+
+  it('is named “站点存储” where the moves name places', () => {
+    expect(tm.to.site).toBe('站点存储')
+    expect(tm.where.site).toBeTruthy()
+  })
+
+  it('has a message for no_site_storage, in the moves and in the answer to a new space', async () => {
+    const err = new ApiError(409, 'no_site_storage', 'x')
+    expect(moveError(err)).toBe(tm.errors.no_site_storage)
+    expect(tm.errors.no_site_storage).toBeTruthy()
+    // The mock answers a space made in `site` while the site has no target as the server does.
+    await openNewSpace()
+    const res = await fetch('/api/spaces', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ name: 'x', storage: { mode: 'site' } }),
+    })
+    expect(res.status).toBe(409)
+    expect(((await res.json()) as { error: string }).error).toBe('no_site_storage')
+  })
+})
+
+describe('mode site in the moves', () => {
+  it('lists the spaces that are not in the site’s storage, and moves one there', async () => {
+    let tenant = ''
+    m = await mount(routes, {
+      signIn: true,
+      fixtures: {
+        mode: 'accounts',
+        data: (d) => {
+          tenancyOn(d)
+          tenant = addTenant(d, 'acme', 'Acme').id
+          withTarget(d)
+          d.admin.storageEffective = { mode: 'site', target: 'site-5001', usable: true }
+          const s = emptySpace({ id: '01STSPACE1', name: '读书笔记' })
+          s.tenant = tenant
+          d.spaces.push(s)
+        },
+      },
+      entries: () => [`/admin/t/${tenant}/storage/moves`],
+    })
+    await settle(() => slot('tenant-storage-moves') !== null, 'the moves part')
+    await settle(() => document.querySelectorAll('[data-slot="move-row"]').length === 1, 'the space')
+    expect(slot('moves-effective')!.textContent).toBe(tm.effective(tm.where.site))
+    const row = document.querySelector<HTMLElement>('[data-slot="move-row"]')!
+    expect(row.textContent).toContain(tm.row(tm.to.server, tm.to.site))
+    await click(button(tm.move, row))
+    await settle(() => m!.fx.data.admin.storageMoves['01STSPACE1'] !== undefined, 'the move')
+    const post = m!.requests.find((r) => r.method === 'POST' && r.url === '/api/spaces/01STSPACE1/storage/move')!
+    expect(JSON.parse(post.body!)).toEqual({ mode: 'site' })
+  })
+
+  it('labels the tab of the part in Chinese', () => {
+    expect(tc.tabs.storage.siteTarget).toBe('站点存储组织')
+  })
+})

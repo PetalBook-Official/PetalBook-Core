@@ -7,6 +7,7 @@ import { memberInfo } from '../data/archive.ts'
 import { actingTenant, currentTenantOf, HOME_ID, membershipsOf, tenantOfId } from '../places.ts'
 import { DEMO_ADMIN, DEMO_MEMBER, DEMO_VIEWER, type UserRec } from '../data/people.ts'
 import { add, newId, Refusal, reply, rfc3339, type Ctx, type Route } from '../kit.ts'
+import { siteUsable } from '../data/siteStorage.ts'
 
 export const view = ({ password: _p, passkeys: _k, ...user }: UserRec): SessionUser => (void _p, void _k, user)
 // The person as a session and a sign-in say them: with the memberships and the organization a request acts in.
@@ -411,11 +412,16 @@ export const authRoutes: Route[] = [
         {
           key: 'storage.mode',
           effective: c.data.admin.storageEffective?.mode ?? 'server',
-          allowed: ['server', 'own', 'tenant'],
+          allowed: ['server', 'own', 'tenant', 'site'],
           locked: false,
           // The organisation's storage target is there only once a scene says so.
-          missing:
-            c.data.admin.storageEffective?.mode === 'tenant' && c.data.admin.storageEffective.usable ? [] : ['tenant'],
+          missing: [
+            ...(c.data.admin.storageEffective?.mode === 'tenant' && c.data.admin.storageEffective.usable
+              ? []
+              : ['tenant']),
+            // The site's own is there while the site has a target that is not broken.
+            ...(siteUsable(c.data) ? [] : ['site']),
+          ],
         },
       ],
     }),

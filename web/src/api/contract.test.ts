@@ -2045,6 +2045,34 @@ function suite(target: Target) {
           }
         })
 
+        it("the site's storage organisation: is empty until a site administrator sets one, which needs the GitHub App, and is for site administrators only", async () => {
+          const path = '/api/admin/storage/site-target'
+          expect((await call(admin, 'GET', path)).json).toEqual({ target: null, old: [] })
+          // What is wrong with the request is refused before GitHub is asked.
+          for (const body of [
+            { kind: 'gitlab', installation: 1 },
+            { kind: 'github' },
+            { kind: 'github', installation: 1, prefix: 'n-' },
+          ])
+            expect((await call(admin, 'PUT', path, body)).json.error, JSON.stringify(body)).toBe('invalid')
+          expect((await call(admin, 'POST', `${path}/check`)).status).toBe(404)
+          expect((await call(admin, 'DELETE', path)).status).toBe(404)
+          // Nothing to rebuild from: the plan is not made, and the rebuild is not started.
+          expect((await call(admin, 'POST', '/api/admin/confirm', { action: 'rebuild_site' })).json.error).toBe(
+            'no_site_storage',
+          )
+          expect((await call(admin, 'POST', `${path}/rebuild`, {})).status).toBeGreaterThanOrEqual(400)
+          const m = await newMember(uniq('ss'))
+          for (const [method, p] of [
+            ['GET', path],
+            ['PUT', path],
+            ['DELETE', path],
+            ['POST', `${path}/check`],
+            ['POST', `${path}/rebuild`],
+          ] as const)
+            expect((await call(m.browser, method, p, method === 'GET' ? undefined : {})).status, p).toBe(403)
+        })
+
         it("a tenant's own daily text interfaces: keeps its keys to itself, switches built-in ones on for itself only, and goes with its tenant", async () => {
           const was = await siteValue(admin, 'features.tenancy')
           await putSite(admin, 'features.tenancy', true)
