@@ -1,0 +1,20 @@
+PetalBook Core
+Licensed under the GNU Affero General Public License v3 (see LICENSE).
+
+Brand names and marks
+---------------------
+GitHub, GitLab, Gitea, Forgejo, Codeberg, Google, Microsoft and Apple, and their
+logos, are trademarks of their respective owners. They stay the brands'. The
+web app draws them only to name the service a person signs in with or a space
+is stored on; PetalBook is not affiliated with, endorsed by or sponsored by any
+of them.
+
+The icons are bundled with the web app (web/src/components/brand/BrandIcon.tsx)
+and nothing is fetched from another site to draw them:
+
+- GitHub, GitLab, Gitea, Forgejo, Codeberg, Google and Apple: the monochrome
+  paths of Simple Icons 16.36.0 (https://simpleicons.org), released under CC0
+  1.0 Universal. Google's multicolour "G" on its sign-in button is Google's own
+  published mark.
+- Microsoft: Simple Icons does not carry it, so the brand's own published mark
+  (the four squares) is drawn.

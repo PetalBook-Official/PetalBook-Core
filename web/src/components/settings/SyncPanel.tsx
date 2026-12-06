@@ -76,6 +76,7 @@ import { useSpaceMove } from '@/api/manage'
 import { tm } from '@/i18n/moves'
 import { moveError } from '@/lib/moveError'
 import { tg } from '@/i18n/github'
+import { BrandIcon } from '@/components/brand/BrandIcon'
 
 // What a space owner sees under Sync: the remote repository, connected,
 // followed and disconnected as before. Moved from the old space settings page.
@@ -342,6 +343,12 @@ function Following({ space, remote }: { space: string; remote: Remote }) {
   const disconnect = useDisconnectRemote(space)
   const [editing, setEditing] = useState(false)
   const [confirmDisconnect, setConfirmDisconnect] = useState(false)
+  // The platform a connection goes through: the icon is picked by the provider's type.
+  const platform = useProvider(
+    remote.credential.type === 'connection' ? remote.credential.provider : '',
+    remote.credential.type === 'connection',
+  )
+  const providerType = platform.data?.type
   const atTarget =
     remote.credential.type === 'connection' && (remote.credential.via === 'tenant' || remote.credential.via === 'site')
 
@@ -391,7 +398,12 @@ function Following({ space, remote }: { space: string; remote: Remote }) {
         <dt className="text-muted-foreground">{t.remote.branch}</dt>
         <dd>{remote.branch}</dd>
         <dt className="text-muted-foreground">{t.remote.credentialLabel}</dt>
-        <dd className="break-words">{credentialText(remote)}</dd>
+        <dd className="flex min-w-0 items-center gap-1.5 break-words">
+          {remote.credential.type === 'connection' && (
+            <BrandIcon type={providerType ?? remote.credential.provider} className="size-4 shrink-0" />
+          )}
+          <span className="min-w-0">{credentialText(remote)}</span>
+        </dd>
         {remote.hostKey && (
           <>
             <dt className="text-muted-foreground">{t.remote.hostKey}</dt>

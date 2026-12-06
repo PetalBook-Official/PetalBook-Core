@@ -314,7 +314,7 @@ export function SignInMethods({ account, onPassword }: { account: AccountInfo; o
                 key={`${p.kind}/${p.slug}`}
                 type="button"
                 variant="outline"
-                className="w-full min-w-0 justify-start gap-2"
+                className="h-11 w-full min-w-0 justify-start gap-2"
                 onClick={() => void link(p)}
               >
                 <ProviderIcon icon={p.icon} />

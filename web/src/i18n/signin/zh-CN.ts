@@ -2,6 +2,8 @@ export const signinZhCN = {
   login: {
     orSignInWith: '或使用以下方式登录',
     withProvider: (name: string) => `使用 ${name} 登录`,
+    // 各品牌要求的按钮用语。
+    withBrand: { google: '使用 Google 账号登录', microsoft: '使用 Microsoft 登录', apple: '通过 Apple 登录' },
     goingTo: (name: string) => `正在前往 ${name}…`,
     usePassword: '改用密码登录',
     passkeyButton: '使用 passkey 登录',

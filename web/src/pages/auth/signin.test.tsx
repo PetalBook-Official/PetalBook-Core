@@ -94,7 +94,7 @@ describe('the sign-in page, in each mode', () => {
     ])
     // The icon is a drawn mark, never an address.
     expect(document.querySelector('img[src^="http"]')).toBeNull()
-    expect(links()[0].querySelector('svg[data-icon="microsoft"]')).not.toBeNull()
+    expect(links()[0].querySelector('svg[data-brand="microsoft"]')).not.toBeNull()
   })
 
   it('the buttons carry the path to come back to', async () => {
