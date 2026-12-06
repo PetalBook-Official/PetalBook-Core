@@ -2118,7 +2118,8 @@ export interface StorageStatus {
   cloneBytes: number
   indexBytes: number
   assetCacheBytes: number
-  clonesBudget: number | null
+  // The site storage budget as set; null: 80% of the disk (docs/api.md, "Storage pressure").
+  siteBudget: number | null
   assetsBudget: number | null
   restoresWaiting: number
   remotes: { inGrace: number; overdue: number }

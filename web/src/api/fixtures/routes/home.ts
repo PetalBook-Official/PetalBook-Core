@@ -151,8 +151,8 @@ export const homeRoutes: Route[] = [
             {
               key: 'heldBytes',
               used: home.siteHeldBytes,
-              limit: home.clonesBudget,
-              state: state(home.siteHeldBytes, home.clonesBudget),
+              limit: home.heldLimit,
+              state: state(home.siteHeldBytes, home.heldLimit),
             },
             { key: 'assetCache', used: home.assetCacheBytes, limit: 5 * 1024 ** 3, state: 'ok' },
           )

@@ -41,7 +41,9 @@ export interface HomeData {
   projection: { key: string; reachOn: string; basisDays: number } | null
   siteHeldBytes: number
   assetCacheBytes: number
-  clonesBudget: number | null
+  // The limit the server answers for heldBytes: none since the site budget (3.5b)
+  // covers everything; tests set one to exercise the meter.
+  heldLimit: number | null
 }
 
 const days = (f: (i: number) => number | null) => Array.from({ length: HOME_DAYS }, (_, i) => f(i))
@@ -59,7 +61,7 @@ export function emptyHome(): HomeData {
     projection: null,
     siteHeldBytes: 0,
     assetCacheBytes: 0,
-    clonesBudget: null,
+    heldLimit: null,
   }
 }
 
@@ -77,7 +79,7 @@ export function homeHistory(d: FixtureData) {
   d.admin.home.mcp7d = 212
   d.admin.home.siteHeldBytes = 6.4e9
   d.admin.home.assetCacheBytes = 1.2e9
-  d.admin.home.clonesBudget = 20e9
+  d.admin.home.heldLimit = 20e9
 }
 
 const AT = '2026-12-01T09:30:00Z'

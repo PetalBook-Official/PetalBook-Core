@@ -2155,13 +2155,13 @@
    "assetCacheBytes": "number",
    "assetsBudget": "number",
    "cloneBytes": "number",
-   "clonesBudget": "null",
    "indexBytes": "number",
    "remotes": {
     "inGrace": "number",
     "overdue": "number"
    },
    "restoresWaiting": "number",
+   "siteBudget": "null",
    "spaces": {
     "evicted": "number",
     "full": "number",

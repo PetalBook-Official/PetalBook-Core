@@ -141,8 +141,8 @@ export const storageEn = {
     indexes: 'Indexes',
     assetCache: 'Attachment cache',
     assetCacheValue: (used: string, budget: string) => `${used} of ${budget}`,
-    budget: 'Budget for clones',
-    noBudget: 'None',
+    budget: 'Site storage budget',
+    noBudget: '80% of the disk',
     restoresWaiting: 'Restores waiting',
     remotes: 'Remote requirement',
     remotesValue: (inGrace: number, overdue: number) =>

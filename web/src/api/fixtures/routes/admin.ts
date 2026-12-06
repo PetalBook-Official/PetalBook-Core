@@ -1098,7 +1098,7 @@ export const adminRoutes: Route[] = [
         cloneBytes: 0,
         indexBytes: 0,
         assetCacheBytes: 0,
-        clonesBudget: null,
+        siteBudget: null,
         assetsBudget: 5 * 1024 ** 3,
         restoresWaiting: 0,
         remotes: { inGrace: 0, overdue: 0 },
