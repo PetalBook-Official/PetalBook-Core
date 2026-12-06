@@ -367,6 +367,14 @@ func (r *RemoteService) syncAndNote(ctx context.Context, id string, sp *space.Sp
 // note records the outcome of a sync: what the service remembers, the state the
 // registry lists, the log.
 func (r *RemoteService) note(ctx context.Context, id string, sp *space.Space, res space.SyncResult, err error) {
+	if err != nil && ctx.Err() != nil {
+		// Cancelled by its caller (the engine shutting down, a request that
+		// went away): nothing was learnt about the repository. Counted as a
+		// failure it would skip the last sync before the space is closed, and
+		// what was written last would wait for the next open.
+		r.log.Debug("a sync was cancelled", "space", id, "error", err)
+		return
+	}
 	rec := r.track(id, sp)
 	r.mu.Lock()
 	now := r.now()
