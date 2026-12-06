@@ -6262,8 +6262,54 @@ other bytes); `413 invalid` when the file is larger than
 
 The file is committed like a page is: at once and pushed in a space that
 follows a remote, otherwise by the next background commit. It is stored
-whether or not the page ends up referring to it; nothing removes files that
-no page refers to (a later milestone).
+whether or not the page ends up referring to it; nothing removes it by itself.
+Files no page refers to are listed and removed by hand (see "Attachments no
+page refers to").
+
+### Attachments no page refers to
+
+A file under `assets/` that no page's text refers to (an image dropped and
+then deleted from the text, the files of a deleted page) is listed, and those
+who manage the space remove it after looking. **Nothing is ever removed on its
+own**, and a removal can be undone for 30 days.
+
+- **What counts as a reference**: an image or link of a page's current text
+  that points into `assets/` (the addresses the `missing_asset` check reads),
+  of any page of the space, and of every saved draft of the space (a draft may
+  name a file it uploaded before it is saved; in accounts mode the server adds
+  the drafts it keeps). The index keeps each page's references (one row per
+  page and address), so "is this file referred to" is one lookup and listing
+  is one pass over `assets/` against that table: no page is read for it. The
+  index version goes up, so each space rebuilds its index once.
+- **The checks page** lists them as `unreferenced_attachment` with
+  `{"path": "assets/…", "bytes": 12345, "since": "2026-11-20T…"}` (`since`: when
+  the file came into the space, its first commit), only files at least **7 days**
+  old (an upload not yet referred to by a page being written is left alone), at
+  most 1000 (with `more`). `GET /api/spaces/{space}/check` counts them as other
+  kinds.
+- `POST /api/spaces/{space}/attachments/cleanup` `{"paths": ["assets/…", …]}`
+  (at most 1000) or `{"all": true}`, and `"dryRun": true` to see what would go:
+  needs `manage`. Each path is looked at again when it is removed (a page or a
+  draft may have come to refer to it since): one that is referred to now, does
+  not exist, is younger than 7 days or is not under `assets/` is kept, with a
+  reason. The rest are removed in **one commit** by the caller (in the
+  attachment repository too when the space has one). `200` with
+  `{"removed": [{"path", "bytes"}], "kept": [{"path", "reason": "referenced" |
+  "missing" | "recent" | "invalid"}], "commit": "…" | null}`; `dryRun` answers
+  the same with `commit: null` and removes nothing. Audited
+  (`attachments_removed`: count, bytes, commit).
+- **Undo, 30 days**: `GET /api/spaces/{space}/attachments/removed` lists the
+  files removed by this route in the last 30 days (`path`, `bytes`, `removedAt`,
+  `removedBy`, `commit`), newest first, from the space's history (no table);
+  `POST /api/spaces/{space}/attachments/restore` `{"paths": [...]}` puts each back
+  as it was before its removal, in one commit by the caller (`409 exists` for a
+  path that has a file again). After 30 days the files stay in the history but
+  are no longer offered.
+- The local engine answers the same (its drafts are its own).
+- **Cost** (50 000 pages, 20 000 files in `assets/`): the reference table is
+  about 20 000 rows; listing is one directory walk of `assets/` and one indexed
+  lookup per file, under a second warm; a cleanup of 1000 files is one commit.
+
 
 ### `GET /api/spaces/{space}/files/{path}`
 
