@@ -35,6 +35,14 @@ preferences), and the last known sync state. **Listing never opens a space and
 never touches the disk**; `space.yml` stays the truth for the name, and the
 registry caches it.
 
+The person's own view of each space is in the same row: `pinned_at` (when the
+space was pinned, which is the pin order; at most 20) and `visited_at`. A pin is
+written at once. A visit (any request on the space except the avatars) is noted
+in memory at most once every 10 minutes per space and written in one
+transaction every minute and at shutdown, so a read costs no write; a kill may
+lose the last minute of visits, which only changes the order of "recent". An
+engine of one space (`--space`) has no registry row and nothing to pin.
+
 ## Lifecycle
 
 - **Open** is lazy: the first request that needs a space opens it. Concurrent

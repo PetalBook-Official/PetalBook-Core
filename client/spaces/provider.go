@@ -23,7 +23,23 @@ type Provider interface {
 	EachOpen(fn func(e Entry, sp *space.Space))
 }
 
-var _ Provider = (*Manager)(nil)
+// Pinner is what a provider of several spaces adds: the person's pins and
+// visits, kept with the list. Fixed has none (one space has nothing to pin).
+type Pinner interface {
+	// Pin and Unpin: ErrNotFound for an id there is none of; Pin is ErrPinLimit
+	// at MaxPinned.
+	Pin(ctx context.Context, id string) error
+	Unpin(ctx context.Context, id string) error
+	// Visit notes that the space was opened (at most once every VisitEvery,
+	// from memory); FlushVisits writes what was noted.
+	Visit(id string)
+	FlushVisits(ctx context.Context) error
+}
+
+var (
+	_ Provider = (*Manager)(nil)
+	_ Pinner   = (*Manager)(nil)
+)
 
 // fixed is the one space of a --space engine: always open, never closed by
 // this package, the caller closes it.

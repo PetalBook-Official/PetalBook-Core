@@ -1,8 +1,10 @@
 package localapi
 
 import (
+	"context"
 	"errors"
 	"net/http"
+	"time"
 
 	"petalbook.app/core/client/spaces"
 	"petalbook.app/core/engine/space"
@@ -27,6 +29,15 @@ func (l *Local) manageRoutes() []localRoute {
 func (l *Local) spaceOf(e spaces.Entry) Space {
 	s := Space{ID: e.ID, Name: e.Name, Role: "owner", Permissions: localSpacePermissions, Personal: e.Personal,
 		Sync: e.Sync, Inbox: e.Inbox, DirectRole: "owner"}
+	if e.PinnedAt != 0 {
+		// Milliseconds: the order of pins made in one second.
+		at := time.UnixMilli(e.PinnedAt).UTC().Format("2006-01-02T15:04:05.000Z")
+		s.Pinned, s.PinnedAt = true, &at
+	}
+	if !e.VisitedAt.IsZero() {
+		at := RFC3339(e.VisitedAt)
+		s.VisitedAt = &at
+	}
 	if l.opt.Manage != nil {
 		s.Path = l.opt.Manage.Root(e)
 		s.Managed = l.opt.Manage.Layout().Managed(e)
@@ -36,6 +47,77 @@ func (l *Local) spaceOf(e spaces.Entry) Space {
 	}
 	return s
 }
+
+// pinRouteTable are the routes that pin and unpin a space for the person. A
+// space of the engine is not opened for them: they read nothing of it.
+var pinRouteTable = []localRoute{
+	{"PUT", "/api/spaces/{space}/pin", localSpaceEntry, false, false, false, nil},
+	{"DELETE", "/api/spaces/{space}/pin", localSpaceEntry, false, false, false, nil},
+}
+
+// pinRoutes are pinRouteTable with their handlers. An engine of one space
+// (--space) has nothing to pin: it answers them as a route it does not have.
+func (l *Local) pinRoutes() []localRoute {
+	out := make([]localRoute, len(pinRouteTable))
+	for i, rt := range pinRouteTable {
+		pin := rt.method == "PUT"
+		rt.h = func(_ *Handlers, c *Call) { l.pinSpace(c, pin) }
+		out[i] = rt
+	}
+	return out
+}
+
+// pinSpace is PUT and DELETE /api/spaces/{space}/pin.
+func (l *Local) pinSpace(c *Call, pin bool) {
+	p, ok := l.spaces.(spaces.Pinner)
+	if !ok {
+		WriteError(c.W, http.StatusNotFound, "not_found", "No such endpoint.")
+		return
+	}
+	id := c.R.PathValue("space")
+	var err error
+	if pin {
+		err = p.Pin(c.R.Context(), id)
+	} else {
+		err = p.Unpin(c.R.Context(), id)
+	}
+	switch {
+	case err == nil:
+		c.W.WriteHeader(http.StatusNoContent)
+	case errors.Is(err, spaces.ErrPinLimit):
+		WriteJSON(c.W, http.StatusConflict, ErrorBody{Error: "pin_limit", Message: "As many spaces are pinned as may be; unpin one first.",
+			Current: map[string]int{"max": spaces.MaxPinned}})
+	default:
+		l.manageFailed(c.W, err)
+	}
+}
+
+// flushVisits writes the visits noted in memory, every minute and once more
+// when the engine stops.
+func (l *Local) flushVisits(ctx context.Context) {
+	p, ok := l.spaces.(spaces.Pinner)
+	if !ok {
+		return
+	}
+	t := time.NewTicker(visitFlushEvery)
+	defer t.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			if err := p.FlushVisits(context.WithoutCancel(ctx)); err != nil {
+				l.opt.Logger.Warn("writing the visits of the spaces", "err", err)
+			}
+			return
+		case <-t.C:
+			if err := p.FlushVisits(ctx); err != nil && ctx.Err() == nil {
+				l.opt.Logger.Warn("writing the visits of the spaces", "err", err)
+			}
+		}
+	}
+}
+
+// visitFlushEvery is how often the visits noted in memory are written.
+const visitFlushEvery = time.Minute
 
 // createSpace is POST /api/spaces: {name, inbox?} makes a space of its own in
 // the data directory; {path, name?, inbox?} makes an existing folder one.

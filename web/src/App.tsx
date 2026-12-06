@@ -60,6 +60,7 @@ const SettingsRoute = lazy(() => import('@/components/settings/SettingsRoute'))
 const ImportPage = lazy(() => import('@/pages/ImportPage'))
 const CheckPage = lazy(() => import('@/pages/CheckPage'))
 const TagsPage = lazy(() => import('@/pages/TagsPage'))
+const AllSpacesPage = lazy(() => import('@/components/spaces/AllSpacesPage'))
 const NotificationsPage = lazy(() => import('@/components/notifications/NotificationsPage'))
 // The home page of a space: the default landing, in a chunk of its own so the lists do not carry it.
 const HomePage = lazy(() => import('@/components/home/HomePage'))
@@ -232,6 +233,8 @@ const router = createOrgRouter([
           { path: 'settings/:section?', element: later(<SettingsRoute />) },
           // The full page of the notification centre; on a phone it is where the bell goes.
           { path: 'notifications', element: later(<NotificationsPage />) },
+          // Every space of the person, to find one and to pin it.
+          { path: 'spaces', element: later(<AllSpacesPage />) },
           { path: 'admin/*', element: <AdminGate /> },
           {
             path: 's/:space',

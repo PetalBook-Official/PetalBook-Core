@@ -145,6 +145,9 @@ const (
 	// localSpaceID is a route on a space named {id} in its path (the images
 	// of the spaces, which the app asks for as it does a person's).
 	localSpaceID
+	// localSpaceEntry is a route on {space} that reads nothing of it: the space
+	// must be there, and is not opened.
+	localSpaceEntry
 )
 
 // localRoute is a route of the engine. token and viewable are what the
@@ -258,7 +261,10 @@ type LocalRoute struct {
 func LocalRoutes() []LocalRoute {
 	var out []LocalRoute
 	for _, rt := range localRoutes {
-		out = append(out, LocalRoute{Method: rt.method, Pattern: rt.pattern, Space: rt.kind == localSpace, Token: rt.token, Viewable: rt.viewable, Upload: rt.upload})
+		out = append(out, LocalRoute{Method: rt.method, Pattern: rt.pattern, Space: rt.kind == localSpace || rt.kind == localSpaceEntry, Token: rt.token, Viewable: rt.viewable, Upload: rt.upload})
+	}
+	for _, rt := range pinRouteTable {
+		out = append(out, LocalRoute{Method: rt.method, Pattern: rt.pattern, Space: true})
 	}
 	for _, rt := range absentRoutes {
 		out = append(out, LocalRoute{Method: rt.method, Pattern: rt.pattern, Viewable: rt.viewable, Absent: true})
@@ -327,6 +333,10 @@ func newLocal(ctx context.Context, opt LocalOptions, routes []localRoute) (*Loca
 			endpoints = append(endpoints, Endpoint{Method: rt.method, Pattern: rt.pattern})
 		}
 	}
+	for _, rt := range l.pinRoutes() {
+		mux.HandleFunc(rt.method+" "+rt.pattern, l.handle(rt))
+		endpoints = append(endpoints, Endpoint{Method: rt.method, Pattern: rt.pattern})
+	}
 	if opt.Manage != nil {
 		for _, rt := range l.manageRoutes() {
 			mux.HandleFunc(rt.method+" "+rt.pattern, l.handle(rt))
@@ -362,6 +372,7 @@ func newLocal(ctx context.Context, opt LocalOptions, routes []localRoute) (*Loca
 	// the requests and before the space is closed, as the single-user server
 	// stops its own. Drafts not yet due stay in the file for the next run.
 	l.h.goBg(drf.Run)
+	l.h.goBg(l.flushVisits)
 	return l, nil
 }
 
@@ -419,6 +430,12 @@ func (l *Local) handle(rt localRoute) http.HandlerFunc {
 			return
 		}
 		c := &Call{W: w, R: r, UserID: LocalUserID}
+		if rt.kind == localSpaceEntry {
+			if _, ok := l.spaces.Get(r.PathValue("space")); !ok {
+				WriteError(w, http.StatusNotFound, "not_found", "No such space.")
+				return
+			}
+		}
 		if rt.kind == localSpace || rt.kind == localSpaceID {
 			id := r.PathValue("space")
 			if rt.kind == localSpaceID {
@@ -436,6 +453,11 @@ func (l *Local) handle(rt localRoute) http.HandlerFunc {
 			}
 			defer release()
 			c.Space = &Opened{Space: sp, ID: id, Name: en.Name, Inbox: en.Inbox, CanManage: true}
+			// Opening a space is a visit (not the avatars, which a list loads
+			// for every space): noted in memory, written in batches.
+			if p, ok := l.spaces.(spaces.Pinner); ok && rt.kind == localSpace {
+				p.Visit(id)
+			}
 			// The limit of the code that writes without being handed an
 			// author (drafts).
 			c.R = r.WithContext(space.ContextWithMaxFile(r.Context(), l.opt.MaxUpload))

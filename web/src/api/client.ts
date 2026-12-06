@@ -1181,6 +1181,9 @@ export const api = {
     if (cursor) q.set('cursor', cursor)
     return request<CursorPage<ConnectionRepo>>(`/account/links/${enc(provider)}/repos?${q.toString()}`, { signal })
   },
+  // Pins a space for the caller, or unpins it (docs/api.md, "Pinned and recent spaces"). 409 pin_limit at 20 pins.
+  pinSpace: (id: string) => request<void>(`/spaces/${enc(id)}/pin`, { method: 'PUT' }),
+  unpinSpace: (id: string) => request<void>(`/spaces/${enc(id)}/pin`, { method: 'DELETE' }),
   renameSpace: (id: string, name: string) =>
     request<SpaceInfo>(`/spaces/${enc(id)}`, { method: 'PATCH', body: { name } }),
   // Either field or both; the server refuses a body with neither.

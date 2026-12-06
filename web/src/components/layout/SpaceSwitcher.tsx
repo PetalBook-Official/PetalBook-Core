@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { Logo } from '@/components/brand/Logo'
 import { NavLink, useNavigate } from 'react-router'
-import { ChevronsUpDown } from 'lucide-react'
+import { ChevronsUpDown, Pin } from 'lucide-react'
 import { rememberSpace, syncOf, useActiveSpace, useRenameSpace, useSession } from '@/api/hooks'
 import { can as canDo } from '@/lib/access'
 import { can } from '@/lib/permissions'
@@ -14,7 +14,10 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
-import { spaceUrls } from '@/lib/urls'
+import { ALL_SPACES_PATH, spaceUrls } from '@/lib/urls'
+import { LIST_ALL_UP_TO, SEARCH_SHOWN, searchSpaces, switcherSpaces } from '@/lib/spaceList'
+import { usePinToggle } from '@/components/spaces/usePinToggle'
+import { cn } from 'cn'
 import { t } from '@/i18n'
 import { ts } from '@/i18n/storage'
 import { settingsPath } from '@/components/settings/sections'
@@ -45,6 +48,17 @@ export function SpaceSwitcher() {
   const canCreate = local || canDo(session?.user, 'tenant.spaces.create')
   // A finger needs more room than a pointer.
   const row = 'max-md:min-h-11 pointer-coarse:min-h-11'
+  const togglePin = usePinToggle()
+  // With many spaces the list is the pinned ones and the last visited, and a search box finds the rest; the page of
+  // all of them is one choice away. Up to LIST_ALL_UP_TO the list is every space, as it always was.
+  const many = spaces.length > LIST_ALL_UP_TO
+  const [query, setQuery] = useState('')
+  const searching = many && query.trim() !== ''
+  const shown = !many
+    ? spaces
+    : searching
+      ? searchSpaces(spaces, query).slice(0, SEARCH_SHOWN)
+      : switcherSpaces(spaces, id)
 
   return (
     <>
@@ -56,7 +70,7 @@ export function SpaceSwitcher() {
         >
           <Logo />
         </NavLink>
-        <DropdownMenu>
+        <DropdownMenu onOpenChange={(open) => !open && setQuery('')}>
           <DropdownMenuTrigger
             aria-label={t.fmt.labelled(t.spaces.switcher, current?.name ?? '')}
             className="flex min-w-0 flex-1 items-center gap-1 rounded-md px-1.5 py-1 text-left text-sm font-semibold outline-none hover:bg-sidebar-accent focus-visible:ring-2 focus-visible:ring-ring/50"
@@ -66,26 +80,64 @@ export function SpaceSwitcher() {
             <ProblemDot />
             <ChevronsUpDown className="ml-auto size-3.5 shrink-0 text-muted-foreground" />
           </DropdownMenuTrigger>
-          <DropdownMenuContent align="start" className="min-w-56">
-            <DropdownMenuRadioGroup value={id ?? ''} onValueChange={(v) => navigate(spaceUrls(String(v)).home())}>
-              {spaces.map((s) => (
-                <DropdownMenuRadioItem key={s.id} value={s.id} className={row}>
-                  <SpaceMark icon={s.icon} className="size-4" />
-                  <span className="truncate">{s.name}</span>
-                  {s.personal && <span className="text-xs text-muted-foreground">{t.spaces.personal}</span>}
-                  {(s.storage?.cache === 'archived' || s.storage?.cache === 'restoring') && (
-                    <span className="rounded border px-1 text-[0.65rem] leading-4 text-muted-foreground">
-                      {ts.restoring.archivedHint}
-                    </span>
-                  )}
-                  {s.disabled && (
-                    <span className="rounded border px-1 text-[0.65rem] leading-4 text-muted-foreground">
-                      {t.spaces.disabledMark}
-                    </span>
-                  )}
-                </DropdownMenuRadioItem>
-              ))}
-            </DropdownMenuRadioGroup>
+          <DropdownMenuContent align="start" className="max-w-[min(24rem,calc(100vw-1rem))] min-w-56">
+            {many && (
+              <input
+                type="search"
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                // The menu finds an item by the letters typed; here they are the search's.
+                onKeyDown={(e) => {
+                  if (e.key !== 'Escape' && e.key !== 'ArrowDown' && e.key !== 'Tab') e.stopPropagation()
+                }}
+                placeholder={t.spaces.searchSpaces}
+                aria-label={t.spaces.searchSpaces}
+                data-slot="space-search"
+                className="mb-1 h-9 w-full rounded-md border border-input bg-background px-2.5 text-base outline-none placeholder:text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring/50 max-md:h-11 pointer-coarse:h-11 md:text-sm"
+              />
+            )}
+            <div className="max-h-[min(26rem,60dvh)] overflow-y-auto">
+              <DropdownMenuRadioGroup value={id ?? ''} onValueChange={(v) => navigate(spaceUrls(String(v)).home())}>
+                {shown.map((s) => (
+                  <div key={s.id} className="flex items-center" data-slot="space-row">
+                    <DropdownMenuRadioItem value={s.id} className={cn(row, 'min-w-0 flex-1')}>
+                      <SpaceMark icon={s.icon} className="size-4" />
+                      <span className="truncate">{s.name}</span>
+                      {s.personal && <span className="text-xs text-muted-foreground">{t.spaces.personal}</span>}
+                      {(s.storage?.cache === 'archived' || s.storage?.cache === 'restoring') && (
+                        <span className="rounded border px-1 text-[0.65rem] leading-4 text-muted-foreground">
+                          {ts.restoring.archivedHint}
+                        </span>
+                      )}
+                      {s.disabled && (
+                        <span className="rounded border px-1 text-[0.65rem] leading-4 text-muted-foreground">
+                          {t.spaces.disabledMark}
+                        </span>
+                      )}
+                    </DropdownMenuRadioItem>
+                    {/* A separate item, so the arrow keys reach it; it keeps the menu open. */}
+                    <DropdownMenuItem
+                      closeOnClick={false}
+                      aria-label={s.pinned ? t.spaces.unpin(s.name) : t.spaces.pin(s.name)}
+                      title={s.pinned ? t.spaces.unpin(s.name) : t.spaces.pin(s.name)}
+                      data-slot="space-pin"
+                      className={cn(row, 'size-8 shrink-0 justify-center p-0 max-md:size-11 pointer-coarse:size-11')}
+                      onClick={() => togglePin(s)}
+                    >
+                      {s.pinned ? <Pin className="fill-current" /> : <Pin className="text-muted-foreground" />}
+                    </DropdownMenuItem>
+                  </div>
+                ))}
+              </DropdownMenuRadioGroup>
+              {searching && shown.length === 0 && (
+                <p className="px-2 py-3 text-sm text-muted-foreground">{t.spaces.noMatchSpaces}</p>
+              )}
+            </div>
+            {many && (
+              <DropdownMenuItem className={row} onClick={() => navigate(ALL_SPACES_PATH)}>
+                {t.spaces.allSpaces}
+              </DropdownMenuItem>
+            )}
             {/* A view as a person makes nothing, and its settings are not the person's to show (lib/viewAs). */}
             {viewAsId() === null && (
               <>

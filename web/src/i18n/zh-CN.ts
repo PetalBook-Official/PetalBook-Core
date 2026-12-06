@@ -732,6 +732,20 @@ export const zhCN = {
     emptyTitle: '创建你的第一个空间',
     emptyBody: '空间就是这台电脑上的一个笔记文件夹。可以新建一个，也可以使用你已有的文件夹。',
     emptyAction: '创建空间',
+    // 置顶和最近的空间：切换器和“全部空间”页。
+    allSpaces: '全部空间',
+    allSpacesSummary: (n: number) => `${n} 个空间`,
+    allSpacesOf: (org: string) => `${org}的空间`,
+    searchSpaces: '搜索空间',
+    noMatchSpaces: '没有匹配的空间。',
+    showMoreSpaces: (n: number) => `再显示 ${n} 个`,
+    pinnedMark: '已置顶',
+    pin: (name: string) => `置顶“${name}”`,
+    unpin: (name: string) => `取消置顶“${name}”`,
+    pinFailed: '没能置顶这个空间',
+    unpinFailed: '没能取消置顶',
+    pinLimit: (max: number) => `最多可以置顶 ${max} 个空间，请先取消一个。`,
+    pinnedNote: '置顶的空间会排在切换器的最前面。',
   },
   // The switcher of the organization the app acts in (the top of the sidebar).
   tenantSwitcher: {

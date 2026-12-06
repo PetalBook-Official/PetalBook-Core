@@ -3175,6 +3175,8 @@
      "string"
     ],
     "personal": "boolean",
+    "pinned": "boolean",
+    "pinnedAt": "null|string",
     "role": "string",
     "storage?": {
      "assets": "string",
@@ -3182,7 +3184,8 @@
      "remote": "null"
     },
     "sync": "string",
-    "viaGroups": "boolean"
+    "viaGroups": "boolean",
+    "visitedAt": "null|string"
    }
   ],
   "version": "string"
@@ -3404,6 +3407,8 @@
      "string"
     ],
     "personal": "boolean",
+    "pinned": "boolean",
+    "pinnedAt": "null|string",
     "role": "string",
     "roleName?": "string",
     "storage?": {
@@ -3412,7 +3417,8 @@
      "remote": "null"
     },
     "sync": "string",
-    "viaGroups": "boolean"
+    "viaGroups": "boolean",
+    "visitedAt": "null|string"
    }
   ]
  },
@@ -5181,6 +5187,8 @@
    "string"
   ],
   "personal": "boolean",
+  "pinned": "boolean",
+  "pinnedAt": "null|string",
   "role": "string",
   "storage": {
    "assets": "string",
@@ -5188,7 +5196,8 @@
    "remote": "null"
   },
   "sync": "string",
-  "viaGroups": "boolean"
+  "viaGroups": "boolean",
+  "visitedAt": "null|string"
  },
  "PATCH /api/spaces/{} 400": {
   "error": "string",
@@ -6411,9 +6420,12 @@
    "string"
   ],
   "personal": "boolean",
+  "pinned": "boolean",
+  "pinnedAt": "null|string",
   "role": "string",
   "sync": "string",
-  "viaGroups": "boolean"
+  "viaGroups": "boolean",
+  "visitedAt": "null|string"
  },
  "POST /api/spaces 400": {
   "error": "string",

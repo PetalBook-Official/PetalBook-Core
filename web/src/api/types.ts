@@ -53,6 +53,12 @@ export interface SpaceInfo {
   // What the space's copy on the server is and what the storage policy asks of
   // it (docs/api.md, "Server storage"). Absent in single-user mode.
   storage?: SpaceStorage
+  // The caller's own view of the space (docs/api.md, "Pinned and recent spaces"): pinned, when (RFC 3339, the order the
+  // pinned spaces are shown in), and when it was last opened (null: not since this was kept). Absent from a server that
+  // does not say.
+  pinned?: boolean
+  pinnedAt?: string | null
+  visitedAt?: string | null
 }
 
 // What a space's copy on the server is.
