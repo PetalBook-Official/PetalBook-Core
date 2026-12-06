@@ -43,6 +43,10 @@ func IsName(icon string) bool {
 	return ok
 }
 
+// IsNameLike reports whether icon is written as a Lucide name (whether or not
+// the web app ships it).
+func IsNameLike(icon string) bool { return nameLike.MatchString(icon) }
+
 // Valid reports whether icon can be an icon: a Lucide name the web app ships,
 // or one grapheme cluster of at most MaxBytes with no control character, space
 // or markup. "" is not an icon.

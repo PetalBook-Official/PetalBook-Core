@@ -58,6 +58,10 @@ export const checksEn: ChecksMessages = {
       title: 'Duplicate titles',
       help: 'Several pages in one folder have the same title, so a list cannot tell them apart. Rename one of them.',
     },
+    icon_invalid: {
+      title: 'The space icon image cannot be shown',
+      help: "The space's repository has an icon image that is not a picture that can be shown (wrong format, damaged or too large), so the space shows no icon. Choose another image in the space settings, or remove the icon.",
+    },
   },
   fix: {
     addId: 'Add an id',

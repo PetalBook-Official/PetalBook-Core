@@ -6168,6 +6168,59 @@ function suite(target: Target) {
       expect((await S.appearance()).sourcePresets).toBeNull()
     })
 
+    it("a space's icon: an emoji, an icon's name or an image, each replacing the other; DELETE goes back to none (3.9)", async () => {
+      const path = `/api/spaces/${spaceId}/icon`
+      const iconOf = async () => (await api.spaces()).spaces.find((s) => s.id === spaceId)!.icon
+      const bytes = Uint8Array.from(atob(TINY_PNG), (c) => c.charCodeAt(0))
+      const put = (body: BodyInit, type: string) =>
+        admin.fetch(path, { method: 'PUT', headers: { 'Content-Type': type }, body })
+      const errorOf = async (r: Response) => [r.status, ((await r.json()) as { error: string }).error]
+      try {
+        expect(await iconOf()).toBeNull()
+        expect((await call(admin, 'PUT', path, { emoji: '🌸' })).json).toEqual({ icon: { emoji: '🌸' } })
+        expect(await iconOf()).toEqual({ emoji: '🌸' })
+        expect((await call(admin, 'PUT', path, { icon: 'book-open' })).json).toEqual({ icon: { icon: 'book-open' } })
+        expect(await iconOf()).toEqual({ icon: 'book-open' })
+        // Both, neither, a name that is no icon, text that is no emoji.
+        for (const body of [
+          {},
+          { emoji: '🌸', icon: 'book' },
+          { icon: 'not-an-icon' },
+          { emoji: 'flower' },
+          { emoji: '🌸🌸' },
+        ])
+          expect((await call(admin, 'PUT', path, body)).status, JSON.stringify(body)).toBe(400)
+        expect(await iconOf()).toEqual({ icon: 'book-open' })
+        // An image: its address is in the space, and it is served as the server re-encoded it.
+        const set = await put(bytes, 'image/png')
+        expect(set.status).toBe(200)
+        const url = ((await set.json()) as { icon: { url: string } }).icon.url
+        expect(url).toMatch(new RegExp(`^/api/avatars/spaces/${spaceId}\\?v=[0-9a-f]+$`))
+        expect(await iconOf()).toEqual({ url })
+        const got = await admin.fetch(url)
+        expect(got.status).toBe(200)
+        expect(got.headers.get('Content-Type')).toBe('image/png')
+        expect(got.headers.get('X-Content-Type-Options')).toBe('nosniff')
+        expect(got.headers.get('Cache-Control')).toContain('immutable')
+        expect(new Uint8Array(await got.arrayBuffer()).slice(0, 4)).toEqual(Uint8Array.from([0x89, 0x50, 0x4e, 0x47]))
+        // The server's words for what it refuses, and nothing changes.
+        expect(await errorOf(await put('<svg xmlns="http://www.w3.org/2000/svg"/>', 'image/svg+xml'))).toEqual([
+          415,
+          'image_type',
+        ])
+        expect(await errorOf(await put(new Uint8Array((1 << 20) + 1), 'image/png'))).toEqual([413, 'image_too_large'])
+        expect(await errorOf(await put(bytes.slice(0, 40), 'image/png'))).toEqual([422, 'image_invalid'])
+        expect(await iconOf()).toEqual({ url })
+        // A text icon takes the image away.
+        await call(admin, 'PUT', path, { emoji: '📚' })
+        expect(await iconOf()).toEqual({ emoji: '📚' })
+        expect((await admin.fetch(url)).status).toBe(404)
+      } finally {
+        expect((await call(admin, 'DELETE', path)).status).toBe(204)
+      }
+      expect(await iconOf()).toBeNull()
+    })
+
     it('renames the key of a field of a type in the type and in the pages that have it', async () => {
       const name = `rn${run}`
       const rf = `${root}/rn-fields`
@@ -7054,6 +7107,7 @@ function suite(target: Target) {
         'broken_link',
         'duplicate_id',
         'duplicate_title',
+        'icon_invalid',
         'missing_asset',
         'no_id',
         'not_in_type',

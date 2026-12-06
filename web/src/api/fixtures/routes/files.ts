@@ -371,6 +371,7 @@ const newSpace = (c: Ctx, name: string): SpaceInfo => ({
   personal: false,
   sync: 'local',
   inbox: 'Inbox',
+  icon: null,
   directRole: 'owner',
   viaGroups: false,
   disabled: false,

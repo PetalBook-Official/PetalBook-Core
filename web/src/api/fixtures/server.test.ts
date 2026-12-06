@@ -126,4 +126,28 @@ describe('the fixture server and binary bodies', () => {
     expect(upload('a:b?.png', new Uint8Array([1])).body.name).toMatch(/^a-b--[0-9a-f]{8}\.png$/)
     expect(upload('...', new Uint8Array([1])).body.name).toMatch(/^file-[0-9a-f]{8}$/)
   })
+
+  it("keeps a space's icon as the server does: one kind at a time, text checked, an image with a new address each time, managers only", () => {
+    const fx = createFixtureServer({ mode: 'single' })
+    const on = fx.on()
+    const icon = () => fx.data.spaces[0].info.icon
+    expect(icon()).toBeNull()
+    expect(on('PUT', '/icon', { emoji: '🌸' }).body).toEqual({ icon: { emoji: '🌸' } })
+    expect(on('PUT', '/icon', { icon: 'book-open' }).body).toEqual({ icon: { icon: 'book-open' } })
+    for (const body of [{ emoji: '🌸', icon: 'book' }, { emoji: 'book-open' }, { emoji: 'ab' }])
+      expect(on('PUT', '/icon', body).status, JSON.stringify(body)).toBe(400)
+    expect(icon()).toEqual({ icon: 'book-open' })
+    const first = (on('PUT', '/icon').body as { icon: { url: string } }).icon.url
+    expect(first).toMatch(/\?v=1$/)
+    expect(fx.call('GET', `/api/avatars/spaces/${fx.data.spaces[0].info.id}`).status).toBe(200)
+    expect((on('PUT', '/icon').body as { icon: { url: string } }).icon.url).toMatch(/\?v=2$/)
+    // A text icon takes the image away.
+    on('PUT', '/icon', { emoji: '📚' })
+    expect(fx.call('GET', `/api/avatars/spaces/${fx.data.spaces[0].info.id}`).status).toBe(404)
+    expect(on('DELETE', '/icon').status).toBe(204)
+    expect(icon()).toBeNull()
+    fx.data.spaces[0].info.permissions = ['read', 'write']
+    expect(on('PUT', '/icon', { emoji: '🌸' }).status).toBe(403)
+    expect(on('DELETE', '/icon').status).toBe(403)
+  })
 })

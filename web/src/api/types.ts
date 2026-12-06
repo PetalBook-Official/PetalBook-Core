@@ -10,9 +10,15 @@ export type SpaceRole = 'owner' | 'editor' | 'viewer'
 // say what it gives, whatever the name; the name of a custom one is read from the role list (GET /api/spaces/{space}/roles).
 export type RoleRef = string
 
+// A space's icon (docs/api.md, "A space's icon"): one emoji, the name of a Lucide icon, or an image at an address that
+// changes with it.
+export type SpaceIcon = { emoji: string } | { icon: string } | { url: string }
+
 export interface SpaceInfo {
   id: string
   name: string
+  // null (or absent, from a server that does not say) when the space has none: the app draws nothing.
+  icon?: SpaceIcon | null
   // For showing ("Owner", "Viewer"); never for deciding what is allowed. The id of a space role of the organisation
   // when a custom role holds exactly the permissions.
   role: RoleRef
@@ -363,6 +369,7 @@ export type ProblemKind =
   | 'broken_link'
   | 'missing_asset'
   | 'duplicate_title'
+  | 'icon_invalid'
 export type ProblemFix = 'add_id' | 'remove_fields'
 export interface Problem {
   kind: ProblemKind
@@ -374,7 +381,8 @@ export interface Problem {
   // (a file without an id has no page to read it from).
   rev: string
   // bad_header: {line}; duplicate_id and duplicate_title: {paths}; type_mismatch and
-  // not_in_type: {fields}; broken_link: {target, line}; missing_asset: {target}.
+  // not_in_type: {fields}; broken_link: {target, line}; missing_asset: {target}; icon_invalid: none (its path is the
+  // image of the space's icon).
   detail?: Record<string, unknown>
   fix: ProblemFix | null
 }

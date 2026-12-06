@@ -8,7 +8,7 @@ import { seedAdminDemo } from '../src/api/fixtures/data/adminDemo.ts'
 import { homeClean } from '../src/api/fixtures/data/home.ts'
 import { isBand } from '../src/api/fixtures/data/pressure.ts'
 import { addNotification, addProblems, approveApp, withAuthorizationServer } from '../src/api/fixtures/data/area.ts'
-import { giveLogo, givePicture } from '../src/api/fixtures/data/avatars.ts'
+import { giveLogo, givePicture, giveSpaceIcon } from '../src/api/fixtures/data/avatars.ts'
 import { githubInstallations, githubPendingClaims, githubProvider } from '../src/api/fixtures/data/connections.ts'
 import { emptySpace, sharedSpace, type FixtureData, type FixtureOptions } from '../src/api/fixtures/data/model.ts'
 import { INVITE_TOKEN, MEMBER_PERMISSIONS, MOCK_ADMIN, SETUP_TOKEN } from '../src/api/fixtures/data/people.ts'
@@ -102,6 +102,7 @@ function seedLocal(d: FixtureData) {
   }
   d.spaces[0].info.name = 'My notes'
   d.spaces.push(emptySpace({ id: '01FSRESEAR', name: 'Research', path: '/home/demo/Documents/research notes' }))
+  giveSpaceIcon(d, '01FSRESEAR', { emoji: '🔬' })
 }
 
 // MOCK_SSO_DOMAINS=1: two verified domains routed to an organisation's single sign-on, so the sign-in page asks for
@@ -143,6 +144,9 @@ function seedAccounts(d: FixtureData) {
   const olive = addPerson(d, 'olive')
   // Some people have a picture, the others the default one (initials on a colour).
   givePicture(d, olive.id)
+  // Spaces with an icon of each kind (the rest have none).
+  if (d.spaces[0]) giveSpaceIcon(d, d.spaces[0].info.id, { icon: 'book-open' })
+  if (d.spaces[1]) giveSpaceIcon(d, d.spaces[1].info.id, 'picture')
   givePicture(d, '01FXMEMBR2')
   const team = sharedSpace(d, 'editor', '团队')
   d.area.members[team.info.id] = [

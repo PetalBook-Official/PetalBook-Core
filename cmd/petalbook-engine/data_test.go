@@ -1,9 +1,12 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"encoding/base64"
 	"encoding/json"
+	"image"
+	"image/png"
 	"io"
 	"net"
 	"net/http"
@@ -650,4 +653,57 @@ func TestDataFlagsAreChecked(t *testing.T) {
 	if _, err := run(t, "serve", "--data", d, "--listen", "127.0.0.1:0"); err == nil || !strings.Contains(err.Error(), "--max-open") {
 		t.Errorf("PETALBOOK_MAX_OPEN: %v", err)
 	}
+}
+
+// A space's icon is in its repository: the list shows it after a restart
+// without opening the space, and the image is served from the space's folder.
+func TestDataSpaceIconsAreListedWithoutOpeningSpaces(t *testing.T) {
+	dir := dataDir(t)
+	e := startData(t, dir)
+	a, b := e.newSpace("Flowers"), e.newSpace("Pictures")
+	e.call("PUT", "/api/spaces/"+a.ID+"/icon", `{"emoji":"🌸"}`, 200)
+	var pic bytes.Buffer
+	m := image.NewNRGBA(image.Rect(0, 0, 32, 32))
+	for i := range m.Pix {
+		m.Pix[i] = 0xff
+	}
+	png.Encode(&pic, m)
+	req, _ := http.NewRequest("PUT", e.base+"/api/spaces/"+b.ID+"/icon", &pic)
+	req.Header.Set("Content-Type", "image/png")
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil || resp.StatusCode != 200 {
+		t.Fatalf("PUT image: %v %v", resp, err)
+	}
+	resp.Body.Close()
+	if err := e.stop(); err != nil {
+		t.Fatal(err)
+	}
+
+	e = startData(t, dir)
+	_, raw := e.do("GET", "/api/spaces", "")
+	var out struct {
+		Spaces []struct {
+			ID   string
+			Name string
+			Icon map[string]string
+		}
+	}
+	if err := json.Unmarshal([]byte(raw), &out); err != nil {
+		t.Fatal(err)
+	}
+	icons := map[string]map[string]string{}
+	for _, s := range out.Spaces {
+		icons[s.Name] = s.Icon
+	}
+	if icons["Flowers"]["emoji"] != "🌸" || !strings.HasPrefix(icons["Pictures"]["url"], "/api/avatars/spaces/"+b.ID+"?v=") || icons["My notes"] != nil {
+		t.Fatalf("icons %v\n%s", icons, raw)
+	}
+	if e.opens.Load() != 0 {
+		t.Fatalf("listing opened %d spaces", e.opens.Load())
+	}
+	r, err := http.Get(e.base + icons["Pictures"]["url"])
+	if err != nil || r.StatusCode != 200 || r.Header.Get("Content-Type") != "image/png" {
+		t.Fatalf("image: %v %v", r, err)
+	}
+	r.Body.Close()
 }

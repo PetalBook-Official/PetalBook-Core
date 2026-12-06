@@ -35,6 +35,7 @@ const KINDS: readonly ProblemKind[] = [
   'broken_link',
   'missing_asset',
   'duplicate_title',
+  'icon_invalid',
 ]
 const PAGE = 50
 const isKind = (v: unknown): v is ProblemKind => KINDS.some((k) => k === v)
@@ -314,6 +315,7 @@ function Detail({
   const code = 'rounded bg-muted px-1.5 py-0.5 font-mono text-xs break-all'
   switch (p.kind) {
     case 'no_id':
+    case 'icon_invalid':
       return null
     case 'bad_header': {
       const line = lineOf(d.line)

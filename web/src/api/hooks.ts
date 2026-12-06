@@ -29,6 +29,7 @@ import { can as holds } from '../lib/access.ts'
 import { propsOfMeta } from '../lib/pageTypes.ts'
 import type {
   Avatar,
+  SpaceIcon,
   UserTenant,
   AccountInfo,
   AssetsRemote,
@@ -1030,6 +1031,34 @@ export function useUpdateSpace() {
     mutationFn: ({ id, ...patch }: { id: string; name?: string; inbox?: string }) => api.updateSpace(id, patch),
     onSuccess: (space) => spaceChanged(qc, space),
   })
+}
+
+// The icon of a space: an emoji or an icon's name, an image, or none (removing). The list takes the new icon at once, so
+// the switcher and the settings show it without asking again.
+export function useSpaceIcon(id: string) {
+  const qc = useQueryClient()
+  const applied = (icon: SpaceIcon | null) => applySpaceIcon(qc, id, icon)
+  return {
+    set: useMutation({
+      mutationFn: (input: { emoji: string } | { icon: string }) => api.setSpaceIcon(id, input),
+      onSuccess: (r) => applied(r.icon),
+    }),
+    upload: useMutation({
+      mutationFn: (file: Blob) => api.setSpaceIconImage(id, file),
+      onSuccess: (r) => applied(r.icon),
+    }),
+    remove: useMutation({
+      mutationFn: () => api.removeSpaceIcon(id),
+      onSuccess: () => applied(null),
+    }),
+  }
+}
+
+function applySpaceIcon(qc: QueryClient, id: string, icon: SpaceIcon | null) {
+  qc.setQueryData<{ spaces: SpaceInfo[] }>(keys.spaces, (prev) => ({
+    spaces: (prev?.spaces ?? []).map((s) => (s.id === id ? { ...s, icon } : s)),
+  }))
+  qc.setQueryData<SpaceInfo | null | undefined>(keys.viewedSpace(id), (prev) => (prev ? { ...prev, icon } : prev))
 }
 
 // A space that changed (name, inbox) in the list, and in the cache of the one an

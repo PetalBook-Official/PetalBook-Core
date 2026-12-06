@@ -29,9 +29,15 @@ export function IconPicker({
   color,
   fallback,
   onSave,
+  title = t.icons.title,
+  colors = true,
 }: {
   open: boolean
   onOpenChange: (open: boolean) => void
+  // The dialog's title, "Icon and colour" unless the thing has no colour.
+  title?: string
+  // Whether a colour is chosen too (a space's icon has none: it is an emoji, an icon in the text colour, or an image).
+  colors?: boolean
   description: string
   icon: string
   color: string
@@ -44,6 +50,8 @@ export function IconPicker({
       <DialogContent className="flex max-h-[min(40rem,calc(100dvh-2rem))] w-full flex-col sm:max-w-lg max-sm:inset-0 max-sm:h-dvh max-sm:max-h-none max-sm:max-w-none max-sm:translate-x-0 max-sm:translate-y-0 max-sm:rounded-none">
         {open && (
           <PickerForm
+            title={title}
+            colors={colors}
             description={description}
             icon={icon}
             color={isIconColor(color) ? color : ''}
@@ -58,6 +66,8 @@ export function IconPicker({
 }
 
 function PickerForm({
+  title,
+  colors,
   description,
   icon: first,
   color: firstColor,
@@ -65,6 +75,8 @@ function PickerForm({
   onSave,
   onClose,
 }: {
+  title: string
+  colors: boolean
   description: string
   icon: string
   color: IconColor | ''
@@ -92,12 +104,12 @@ function PickerForm({
       <DialogHeader>
         <DialogTitle className="flex items-center gap-2">
           <PageIcon icon={draft.icon} color={draft.color} fallback={fallback} className="size-5" />
-          {t.icons.title}
+          {title}
         </DialogTitle>
         <DialogDescription>{description}</DialogDescription>
       </DialogHeader>
       <Suspense fallback={<p className="py-10 text-center text-sm text-muted-foreground">{t.icons.loading}</p>}>
-        <IconPickerBody icon={draft.icon} color={draft.color} onChange={setDraft} />
+        <IconPickerBody icon={draft.icon} color={draft.color} colors={colors} onChange={setDraft} />
       </Suspense>
       <label className="flex items-center gap-2 text-sm">
         <span className="shrink-0 text-muted-foreground">{t.icons.emoji}</span>

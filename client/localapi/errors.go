@@ -9,6 +9,7 @@ import (
 
 	"petalbook.app/core/client/drafts"
 	"petalbook.app/core/engine/gitstore"
+	"petalbook.app/core/engine/images"
 	"petalbook.app/core/engine/index"
 	"petalbook.app/core/engine/space"
 )
@@ -52,6 +53,7 @@ func Fail(w http.ResponseWriter, err error, log *slog.Logger) {
 		nc    *space.NotCachedError
 		coded *CodedError
 		dc    *drafts.Conflict
+		itl   images.ErrTooLarge
 	)
 	switch {
 	case errors.As(err, &dc):
@@ -61,6 +63,17 @@ func Fail(w http.ResponseWriter, err error, log *slog.Logger) {
 		}
 		WriteJSON(w, http.StatusConflict, DraftConflictBody{Error: "conflict",
 			Message: "The draft on the server is not the one you meant; here is what there is.", Draft: draft, Current: ToPage(dc.Current), Committed: ToCommittedResp(dc.Committed)})
+	case errors.As(err, &itl):
+		what, reason := "The image is larger than "+SizeText(itl.Limit)+", the most an image may be.", "bytes"
+		if itl.Pixels {
+			what, reason = "The image has more than 40 million pixels, the most one may have.", "pixels"
+		}
+		limit := itl.Limit
+		WriteJSON(w, http.StatusRequestEntityTooLarge, ErrorBody{Error: "image_too_large", Message: what, Limit: &limit, Reason: reason})
+	case errors.Is(err, images.ErrType):
+		WriteError(w, http.StatusUnsupportedMediaType, "image_type", "The image must be a PNG, JPEG, WebP or GIF.")
+	case errors.Is(err, images.ErrInvalid):
+		WriteError(w, http.StatusUnprocessableEntity, "image_invalid", "The image could not be read.")
 	case errors.As(err, &ftl):
 		var size int64
 		if ftl.Size > 0 {

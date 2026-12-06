@@ -28,6 +28,7 @@ const PROBLEM_ORDER = [
   'broken_link',
   'missing_asset',
   'duplicate_title',
+  'icon_invalid',
 ] as const
 
 export function describeNotification(n: NotificationItem): Described {

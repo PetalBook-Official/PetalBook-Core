@@ -520,6 +520,7 @@ export const securityEn: SecurityMessages = {
       space_archived: 'Space archived',
       space_unarchived: 'Space restored from the archive',
       space_storage_moved: 'Space moved to another storage place',
+      space_icon_changed: 'Space icon changed',
       space_viewed: 'Space viewed',
       page_viewed: 'Page viewed',
       view_as_started: 'Viewed as a person',

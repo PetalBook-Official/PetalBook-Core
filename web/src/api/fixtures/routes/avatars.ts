@@ -6,6 +6,8 @@
 import { Refusal, reply, type Ctx, type Route } from '../kit.ts'
 import { colourOf, dropPicture, initialsOf, picture, setPicture } from '../data/avatars.ts'
 import { current } from './auth.ts'
+import { spaceOf } from './files.ts'
+import { isIconName, isTextIcon } from '../../../lib/icons/check.ts'
 
 const me = (c: Ctx) => {
   const u = current(c.data.auth)
@@ -31,18 +33,60 @@ function body(c: Ctx, from: boolean): { bytes?: Uint8Array; type?: string } {
   return { bytes: c.raw, type: contentType(c) }
 }
 
-const image = (owner: 'users' | 'tenants') => (c: Ctx) => {
+const image = (owner: 'users' | 'tenants' | 'spaces') => (c: Ctx) => {
   const p = picture(c.data, owner, c.params.id)
   if (!p) throw new Refusal(404, 'not_found', 'No picture.')
   return Object.assign(reply(200), {
     bytes: p.bytes,
-    headers: { 'Content-Type': p.type, 'Cache-Control': 'public, max-age=31536000, immutable' },
+    // A space may be private: its icon is not for shared caches.
+    headers: {
+      'Content-Type': p.type,
+      'Cache-Control': `${owner === 'spaces' ? 'private' : 'public'}, max-age=31536000, immutable`,
+    },
   })
+}
+
+// A space's icon: JSON naming an emoji or a Lucide icon, or an image. Managers only, as the server has it.
+function putIcon(c: Ctx) {
+  const s = spaceOf(c)
+  if (!s.info.permissions.includes('manage'))
+    throw new Refusal(403, 'forbidden', 'You need the manage permission for this.', { permission: 'manage' })
+  // A call made without headers (a test calling the server) that carries a body is JSON; none is the stand-in image.
+  const json = /json/i.test(contentType(c)) || (!c.headers && !c.raw && Object.keys(c.body ?? {}).length > 0)
+  if (json) {
+    const { emoji, icon } = (c.body ?? {}) as { emoji?: unknown; icon?: unknown }
+    if ((typeof emoji === 'string') === (typeof icon === 'string'))
+      throw new Refusal(400, 'invalid', 'Give an emoji or an icon, one of them.')
+    if (typeof emoji === 'string' && (isIconName(emoji) || !isTextIcon(emoji)))
+      throw new Refusal(400, 'invalid', 'An emoji is one emoji of at most 64 bytes.')
+    if (typeof icon === 'string' && !isIconName(icon))
+      throw new Refusal(400, 'invalid', 'An icon is the name of a Lucide icon the web app ships.')
+    dropPicture(c.data, 'spaces', s.info.id)
+    s.info.icon = typeof emoji === 'string' ? { emoji } : { icon: icon as string }
+    return { icon: s.info.icon }
+  }
+  const b = body(c, false)
+  const before = s.info.icon && 'url' in s.info.icon ? s.info.icon.url : undefined
+  s.info.icon = { url: setPicture(c.data, 'spaces', s.info.id, before, b.bytes, b.type) }
+  return { icon: s.info.icon }
 }
 
 export const avatarRoutes: Route[] = [
   ['GET', '/api/avatars/users/:id', image('users')],
   ['GET', '/api/avatars/tenants/:id', image('tenants')],
+  ['GET', '/api/avatars/spaces/:id', image('spaces')],
+  ['PUT', '/api/spaces/:space/icon', putIcon],
+  [
+    'DELETE',
+    '/api/spaces/:space/icon',
+    (c) => {
+      const s = spaceOf(c)
+      if (!s.info.permissions.includes('manage'))
+        throw new Refusal(403, 'forbidden', 'You need the manage permission for this.', { permission: 'manage' })
+      dropPicture(c.data, 'spaces', s.info.id)
+      s.info.icon = null
+    },
+  ],
   [
     'PUT',
     '/api/account/avatar',

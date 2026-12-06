@@ -13,6 +13,7 @@ import { keepMadeFor, tenantHeaderFor, tenantOfRequest } from '@/lib/currentTena
 import { ENDED_REASONS } from './types'
 import type {
   Avatar,
+  SpaceIcon,
   StorageMode,
   StorageMoveAnswer,
   Job,
@@ -1185,6 +1186,18 @@ export const api = {
   // Either field or both; the server refuses a body with neither.
   updateSpace: (id: string, patch: { name?: string; inbox?: string }) =>
     request<SpaceInfo>(`/spaces/${enc(id)}`, { method: 'PATCH', body: patch }),
+
+  // A space's icon (docs/api.md, "A space's icon"): an emoji or an icon's name as JSON, or the image as the body; the
+  // answer is the icon the space has now (an image's address changes with it). Removing goes back to the default.
+  setSpaceIcon: (id: string, icon: { emoji: string } | { icon: string }) =>
+    request<{ icon: SpaceIcon | null }>(`/spaces/${enc(id)}/icon`, { method: 'PUT', body: icon }),
+  setSpaceIconImage: (id: string, file: Blob) =>
+    request<{ icon: SpaceIcon | null }>(`/spaces/${enc(id)}/icon`, {
+      method: 'PUT',
+      blob: file,
+      contentType: file.type,
+    }),
+  removeSpaceIcon: (id: string) => request<void>(`/spaces/${enc(id)}/icon`, { method: 'DELETE' }),
 
   // --- administration (administrators, accounts mode) ---
   // One space as the list has it; 404 for an id that is no space.
