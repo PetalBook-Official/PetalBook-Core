@@ -67,6 +67,7 @@
 {"Method":"PUT","Pattern":"/api/spaces/{space}/icon","Space":true,"Token":false,"Viewable":false,"Upload":false,"Absent":false},
 {"Method":"DELETE","Pattern":"/api/spaces/{space}/icon","Space":true,"Token":false,"Viewable":false,"Upload":false,"Absent":false},
 {"Method":"GET","Pattern":"/api/avatars/spaces/{id}","Space":false,"Token":false,"Viewable":true,"Upload":false,"Absent":false},
+{"Method":"GET","Pattern":"/api/search","Space":false,"Token":true,"Viewable":false,"Upload":false,"Absent":false},
 {"Method":"PUT","Pattern":"/api/spaces/{space}/pin","Space":true,"Token":false,"Viewable":false,"Upload":false,"Absent":false},
 {"Method":"DELETE","Pattern":"/api/spaces/{space}/pin","Space":true,"Token":false,"Viewable":false,"Upload":false,"Absent":false},
 {"Method":"POST","Pattern":"/api/spaces","Space":false,"Token":false,"Viewable":false,"Upload":false,"Absent":true}

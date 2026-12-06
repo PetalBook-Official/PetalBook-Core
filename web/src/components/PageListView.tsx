@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useMemo, useState } from 'react'
+import { lazy, Suspense, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { useLocation, useNavigate, useSearchParams } from 'react-router'
 import {
   BookOpen,
@@ -286,11 +286,11 @@ const normSort = (s: string) => s || '-updated'
 // What is in a folder is shown like a file manager: its subfolders first, then
 // its pages. The other listings (recent, a tag, a search) hold pages only.
 // Remounted when the listing changes, so a selection never carries over.
-export function PageListView({ source }: { source: ListSource }) {
-  return <Listing key={sourceKey(source)} source={source} />
+export function PageListView({ source, above }: { source: ListSource; above?: ReactNode }) {
+  return <Listing key={sourceKey(source)} source={source} above={above} />
 }
 
-function Listing({ source }: { source: ListSource }) {
+function Listing({ source, above }: { source: ListSource; above?: ReactNode }) {
   const [params, setParams] = useSearchParams()
   // The listing's own changes to its address keep what the entry carries (a side peek's, see usePeek).
   const { state: entryState } = useLocation()
@@ -698,6 +698,7 @@ function Listing({ source }: { source: ListSource }) {
           <div
             className={`mx-auto w-full flex-1 px-2 py-4 max-md:pb-20 @xl/main:px-4 ${mode === 'cards' ? 'max-w-7xl' : isTable || filesTable || mode === 'board' ? 'max-w-[96rem]' : 'max-w-3xl'}`}
           >
+            {above && <div className="mb-2">{above}</div>}
             {/* The view tabs (or just the button for a new view) and the Sort and filter button share one row, which
               wraps when there is no room, so a phone does not spend a row on a lone "+". */}
             <div className="mb-2 flex flex-wrap items-center gap-x-3 gap-y-2 empty:hidden [&>[data-slot=filter-bar]]:mb-0 [&>[data-slot=view-bar]]:mb-0">

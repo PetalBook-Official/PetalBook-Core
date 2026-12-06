@@ -3274,6 +3274,67 @@
    "open": "boolean"
   }
  },
+ "GET /api/search 200": {
+  "groups": [
+   {
+    "items": [
+     {
+      "color?": "string",
+      "cover?": "string",
+      "created": "string",
+      "effectiveType": "string",
+      "excerpt": "string",
+      "folder": "string",
+      "icon?": "string",
+      "id": "string",
+      "label": "string",
+      "partialProps?": [
+       "string"
+      ],
+      "path": "string",
+      "pinned?": "boolean",
+      "source": [
+       "string"
+      ],
+      "subtitle?": "string",
+      "tags": [
+       "string"
+      ],
+      "title?": "string",
+      "type": "string",
+      "untitled": "boolean",
+      "updated": "string"
+     }
+    ],
+    "more": "boolean",
+    "space": {
+     "icon": {
+      "$or": [
+       "null",
+       {
+        "emoji?": "string",
+        "icon?": "string",
+        "url?": "string"
+       }
+      ]
+     },
+     "id": "string",
+     "name": "string"
+    }
+   }
+  ],
+  "next": "string",
+  "searched": "number",
+  "skipped": {
+   "archived": "number",
+   "disabled": "number"
+  },
+  "total": "number"
+ },
+ "GET /api/search 400": {
+  "error": "string",
+  "message": "string"
+ },
  "GET /api/session 200": {
   "hold": "null|string",
   "methods?": {

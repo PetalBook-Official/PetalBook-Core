@@ -5873,6 +5873,21 @@ function suite(target: Target) {
       if (first.next) expect((await S.listPages({ folder, limit: 7, cursor: first.next })).items).toHaveLength(0)
     })
 
+    it('a search over every space answers by space, bounds a group at five, and refuses a bad text or cursor', async () => {
+      const word = `allsearch${run}`
+      for (let i = 0; i < 6; i++) await mk(`${root}/${word}`, { title: `${word} ${i}` })
+      const hit = await api.searchAll(word)
+      expect(hit.total).toBeGreaterThanOrEqual(1)
+      expect(hit.searched).toBeLessThanOrEqual(hit.total)
+      const mine = hit.groups.find((g) => g.space.id === spaceId)
+      expect(mine?.items).toHaveLength(5)
+      expect(mine?.more).toBe(true)
+      expect(mine?.items.every((i) => i.title?.startsWith(word))).toBe(true)
+      expect((await failure(api.searchAll('a'))).status).toBe(400)
+      expect((await failure(api.searchAll(word, 'not-a-cursor'))).status).toBe(400)
+      if (hit.next) expect((await failure(api.searchAll(`${word}x`, hit.next))).status).toBe(400)
+    })
+
     it('folder is direct children only unless recursive', async () => {
       expect((await walk({ folder })).every((p) => p.folder === folder)).toBe(true)
       const deep = await walk({ folder, recursive: true })

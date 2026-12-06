@@ -1876,7 +1876,9 @@ never merged into one ranked list.
 - **Bounded cost**: the server searches up to 4 spaces at a time and stops
   starting new ones after 1.5 seconds; `searched` is how many it searched of
   `total`, and `next` continues with the spaces it did not reach (`""` when
-  none are left). The client shows what came and offers "search more spaces".
+  none are left). `searched` counts the spaces of the earlier requests of the
+  cursor too, so it always reads "`searched` of `total`". The client shows what
+  came and offers "search more spaces".
   A cursor is bound to the caller and `q`: another is `400 invalid`.
 - **Only the index is read.** A space is never opened, restored or fetched for
   a search: an evicted space keeps its index on the server and is searched; an
