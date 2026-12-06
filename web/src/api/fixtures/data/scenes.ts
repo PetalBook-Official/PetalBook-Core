@@ -125,3 +125,20 @@ export function addSpaces(
     d.spaces.push(s)
   }
 }
+
+// `n` more top-level folders in the first space, named "Area 01"…, for a sidebar and a page that must be bounded. Each
+// has `each` subfolders "Sub 01"… (2 when not given; `kids[i]` for the i-th instead), and the one named by `names[i]` takes
+// that name instead.
+export function addFolders(
+  d: FixtureData,
+  n: number,
+  opts: { each?: number; kids?: number[]; names?: string[] } = {},
+): void {
+  const s = d.spaces[0]
+  for (let i = 0; i < n; i++) {
+    const top = opts.names?.[i] ?? `Area ${String(i + 1).padStart(2, '0')}`
+    s.folders.push(top)
+    for (let k = 0; k < (opts.kids?.[i] ?? opts.each ?? 2); k++)
+      s.folders.push(`${top}/Sub ${String(k + 1).padStart(2, '0')}`)
+  }
+}

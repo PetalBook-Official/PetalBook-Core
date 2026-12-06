@@ -12,7 +12,7 @@ import { giveLogo, givePicture, giveSpaceIcon } from '../src/api/fixtures/data/a
 import { githubInstallations, githubPendingClaims, githubProvider } from '../src/api/fixtures/data/connections.ts'
 import { emptySpace, sharedSpace, type FixtureData, type FixtureOptions } from '../src/api/fixtures/data/model.ts'
 import { INVITE_TOKEN, MEMBER_PERMISSIONS, MOCK_ADMIN, SETUP_TOKEN } from '../src/api/fixtures/data/people.ts'
-import { addGroup, addPerson, addSpaces } from '../src/api/fixtures/data/scenes.ts'
+import { addFolders, addGroup, addPerson, addSpaces } from '../src/api/fixtures/data/scenes.ts'
 import { reverifyData } from '../src/api/fixtures/routes/reverify.ts'
 import { createFixtureServer } from '../src/api/fixtures/server.ts'
 import type { ReverifyMethod } from '../src/api/types.ts'
@@ -38,6 +38,8 @@ function readBody(req: IncomingMessage): Promise<Buffer> {
 // In accounts mode some more can be switched on, each by an environment variable:
 //   MOCK_MANY_SPACES=1  the administrator has 24 more spaces of their own (some pinned, some visited, a few with accents in
 //                    the name): the switcher has a search box, the pinned and the recent ones, and "All spaces"
+//   MOCK_MANY_FOLDERS=1  the first space has 40 more folders (the first with 15 subfolders, a few with accents in the name):
+//                    the sidebar lists twelve and "All folders", a page with a search
 //   MOCK_REMOTE=ok|offline|rewritten|error  the first space follows a remote repository in that state
 //   MOCK_GITHUB=connected  the administrator has connected their GitHub account (Settings, Profile offers its picture)
 //   MOCK_OAUTH=1     the server has an authorization server: a consent page to look at, and a connected app
@@ -155,6 +157,11 @@ function seedAccounts(d: FixtureData) {
       pinned: [3, 0, 7],
       visits: [5, null, 60, null, 120, 30, null, null, 1500, 2000, 300, 90, null, 10, 4000],
       names: ['Café notes', 'Résumé drafts', 'Zürich trip', 'Reading list', 'Garden', 'Recipes', 'Travel', 'Work log'],
+    })
+  if (process.env.MOCK_MANY_FOLDERS === '1')
+    addFolders(d, 40, {
+      kids: [15],
+      names: ['Café notes', 'Résumé drafts', 'Zürich trip', 'A rather long folder name that goes on and on'],
     })
   const team = sharedSpace(d, 'editor', '团队')
   d.area.members[team.info.id] = [

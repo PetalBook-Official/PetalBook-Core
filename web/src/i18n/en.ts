@@ -32,6 +32,8 @@ export const en: Messages = {
     settings: 'Settings',
     allTags: 'Show all',
     allTagsLink: (n) => `All tags (${n})`,
+    allFoldersLink: (n) => `All folders (${n})`,
+    moreFolders: 'More…',
     fewerTags: 'Show fewer',
     expand: 'Expand',
     collapse: 'Collapse',
@@ -1013,6 +1015,17 @@ export const en: Messages = {
     unpinned: 'Unpinned',
   },
   // Managing the tags of a space: the page of all tags, and renaming, merging and deleting one.
+  // The page of all folders of a space.
+  allFolders: {
+    title: 'All folders',
+    summary: (n) => plural(n, 'folder', 'folders'),
+    search: 'Search folders',
+    pages: (n) => plural(n, 'page', 'pages'),
+    empty: 'This space has no folders yet.',
+    noMatch: 'No matching folders.',
+    showMore: (n) => `Show ${n} more`,
+    loadFailed: 'The folders did not load.',
+  },
   tags: {
     title: 'Tags',
     summary: (n) => plural(n, 'tag', 'tags'),
