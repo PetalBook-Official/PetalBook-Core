@@ -76,6 +76,34 @@ export const manageZhCN: ManageMessages = {
     notMeasured: '还没有量过',
     loadFailed: '没能读取存储汇总',
   },
+  visuals: {
+    title: '存储概览',
+    help: '图中数字都来自已保存的测量值，不会重新统计文件。',
+    loadFailed: '读取失败。',
+    retry: '重试',
+    tenant: (name) => `组织：${name}`,
+    spaces: {
+      title: '最大的空间',
+      help: '按最近一次测得的大小，列出最大的十个空间。',
+      empty: '还没有测过任何空间。',
+      viewAll: '按大小查看全部空间',
+    },
+    people: {
+      title: '谁占得最多',
+      help: '服务器为其保存字节最多的十个人。',
+      empty: '服务器上还没有为任何人保存内容。',
+    },
+    where: {
+      title: '空间在哪里',
+      help: '各种服务器副本状态下的空间数量。',
+      empty: '还没有空间。',
+      label: (total) => `${total} 个空间，按服务器副本的状态分类`,
+      item: (name, n, pct) => `${name}：${n}（${pct}%）`,
+    },
+    trend: {
+      title: '30 天内的存储量',
+    },
+  },
   people: {
     title: '人和他们占的地方',
     help: '每个人的空间数、算入配额的用量和服务器上为他们留的副本。点一个人看他的空间。',

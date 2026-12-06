@@ -127,7 +127,17 @@ export function SpacesPanel() {
   const [filter, setFilter] = useState(() => (seed.get('filter') === 'overdue' ? 'overdue' : ''))
   const site = useIsSite()
   const prefs = useTablePrefs('admin-spaces')
-  const [sort, setSort] = useState<{ key: SpaceSort; order: 'asc' | 'desc' }>({ key: 'created', order: 'asc' })
+  const [sort, setSort] = useState<{ key: SpaceSort; order: 'asc' | 'desc' }>(() => {
+    // The address can say it too (the storage page's "View all": ?sort=bytes&order=desc).
+    const key = seed.get('sort') ?? ''
+    const order = seed.get('order')
+    return isSort(key)
+      ? {
+          key,
+          order: order === 'asc' || order === 'desc' ? order : key === 'created' || key === 'name' ? 'asc' : 'desc',
+        }
+      : { key: 'created', order: 'asc' }
+  })
   const [remote, setRemote] = useState(() => {
     const r = seed.get('remote') ?? ''
     return (REMOTE_FILTERS as readonly string[]).includes(r) ? r : ''

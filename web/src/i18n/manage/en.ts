@@ -75,6 +75,34 @@ export const manageEn = {
     notMeasured: 'Not measured yet',
     loadFailed: 'Could not read the storage summary',
   },
+  visuals: {
+    title: 'Storage at a glance',
+    help: 'Drawn from the stored measurements: nothing here counts files.',
+    loadFailed: 'Could not read this.',
+    retry: 'Try again',
+    tenant: (name: string) => `Organisation: ${name}`,
+    spaces: {
+      title: 'Largest spaces',
+      help: 'The ten biggest spaces by their last measured size.',
+      empty: 'No space has been measured yet.',
+      viewAll: 'View all spaces by size',
+    },
+    people: {
+      title: 'Who holds the most',
+      help: 'The ten people with the most bytes kept on the server for them.',
+      empty: 'Nobody has anything held on the server yet.',
+    },
+    where: {
+      title: 'Where spaces are',
+      help: 'How many spaces are in each state of their copy on the server.',
+      empty: 'There are no spaces yet.',
+      label: (total: number) => `${total} spaces by the state of their copy on the server`,
+      item: (name: string, n: number, pct: number) => `${name}: ${n} (${pct}%)`,
+    },
+    trend: {
+      title: 'Stored over 30 days',
+    },
+  },
   people: {
     title: 'People and what they hold',
     help: "Each person's spaces, what counts toward their quota, and the copies the server keeps for them. Open a person to see their spaces.",
