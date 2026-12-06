@@ -1029,7 +1029,6 @@
     "storage.remotes.graceDays",
     "storage.localSpaces.maxBytes",
     "storage.hosts",
-    "cache.partial",
     "storage.siteBudget",
     "storage.advanced",
     "storage.advanced.evictDays",

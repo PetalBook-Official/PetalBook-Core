@@ -187,7 +187,7 @@ describe('the storage page', () => {
       'cache.assetsBytes',
     ])
       expect(keys).not.toContain(gone)
-    expect(keys).toEqual(expect.arrayContaining(['cache.partial', 'storage.siteBudget', 'storage.advanced']))
+    expect(keys).toEqual(expect.arrayContaining(['storage.siteBudget', 'storage.advanced']))
   })
 
   it('switches the exemption of spaces on their own storage, with its own save', async () => {

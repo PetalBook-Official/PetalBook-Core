@@ -45,9 +45,7 @@ export const storageZhCN: StorageMessages = {
     cache: {
       title: '跟随远端的空间',
       help: '服务器只留这些空间当前的文字和索引；旧版本有人看时才去取。磁盘紧张时清什么，由存储预算决定。',
-      partial: '部分克隆',
-      partialHelp: '新的克隆只带当前版本的文件，旧版本有人打开时才从远端取。',
-      partialOff: '需要 Git 2.44 以上。',
+      automatic: '是否做部分克隆由服务器按主机自动决定，这里不用设置。预算页的主机列表里能看到每个主机怎么同步。',
       invalid: '请检查数字：要是整数，并在所示范围内。',
     },
     assets: {
