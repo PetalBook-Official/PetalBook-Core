@@ -203,3 +203,34 @@ func TestPutTemplateHealsTheWay(t *testing.T) {
 		})
 	}
 }
+
+// TestMergeTemplateEmptyRequestFields: a field the request sends empty (null,
+// blank text, an empty list or an empty object) is not given, whatever the
+// field: the template's value is kept, as for title, tags and the rest. A
+// number or a false is a value.
+func TestMergeTemplateEmptyRequestFields(t *testing.T) {
+	t.Parallel()
+	local := time.Date(2026, 11, 23, 9, 5, 0, 0, time.UTC)
+	tpl := Template{Meta: page.Meta{
+		{Key: "title", Value: "t"}, {Key: "status", Value: "draft"}, {Key: "owners", Value: []any{"a"}},
+		{Key: "extra", Value: page.Meta{{Key: "k", Value: "v"}}}, {Key: "note", Value: "n"},
+		{Key: "count", Value: int64(3)}, {Key: "flag", Value: true}, {Key: "later", Value: "x"},
+	}}
+	req := page.Meta{
+		{Key: "title", Value: " "}, {Key: "status", Value: ""}, {Key: "owners", Value: []any{}},
+		{Key: "extra", Value: page.Meta{}}, {Key: "note", Value: nil},
+		{Key: "count", Value: int64(0)}, {Key: "flag", Value: false}, {Key: "later", Value: "  "},
+	}
+	meta, _ := mergeTemplate(tpl, req, "", local)
+	for k, want := range map[string]any{"title": "t", "status": "draft", "note": "n", "later": "x", "count": int64(0), "flag": false} {
+		if v, _ := meta.Get(k); v != want {
+			t.Errorf("%s = %#v, want %#v", k, v, want)
+		}
+	}
+	if v, _ := meta.Get("owners"); len(v.([]any)) != 1 {
+		t.Errorf("owners = %v", v)
+	}
+	if v, _ := meta.Get("extra"); len(v.(page.Meta)) != 1 {
+		t.Errorf("extra = %v", v)
+	}
+}
