@@ -52,13 +52,18 @@ export function settleMoves(d: FixtureData, at: number): void {
 
 // The space is in its new mode, and its remote says so.
 export function arrive(d: FixtureData, id: string, to: StorageMode): void {
-  const target = to === 'tenant' ? effectiveStorage(d).target || MOCK_TARGET : ''
+  const target =
+    to === 'tenant'
+      ? effectiveStorage(d).target || MOCK_TARGET
+      : to === 'site'
+        ? (d.admin.siteStorage.target?.id ?? '')
+        : ''
   d.admin.spaceModes[id] = { mode: to, target }
   const rec = (d.area.remotes[id] ??= { remote: null, assets: null })
   if (to === 'server') rec.remote = null
-  else if (to === 'tenant')
+  else if (to === 'tenant' || to === 'site')
     rec.remote = {
-      url: `https://github.com/acme/${id.toLowerCase()}.git`,
+      url: `https://github.com/${to === 'site' ? (d.admin.siteStorage.target?.owner ?? 'acme') : 'acme'}/${id.toLowerCase()}.git`,
       branch: 'main',
       provider: 'github',
       credential: {
@@ -67,7 +72,7 @@ export function arrive(d: FixtureData, id: string, to: StorageMode): void {
         via: 'tenant',
         target,
         installationId: 1,
-        account: 'acme',
+        account: to === 'site' ? (d.admin.siteStorage.target?.owner ?? 'acme') : 'acme',
         repoId: 1,
       },
       state: 'ok',

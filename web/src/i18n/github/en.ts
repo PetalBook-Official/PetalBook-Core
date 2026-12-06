@@ -45,6 +45,9 @@ export const githubEn = {
     noPlatform:
       'Your administrators require a space to follow a remote from the start, and no platform is set up on this server to follow one.',
     noPlace: 'The administrators allow no place to store a new space for you right now.',
+    whereSite: 'Site storage',
+    whereSiteHelp: 'The server makes a repository for the space in the storage the site provides.',
+    whereSiteMissing: 'The site has no storage organisation yet.',
     whereTenantMissing: 'Your organisation has no storage target yet.',
     whereOtherHelp:
       'The space is made on this server first; you then give the address to sync with in its sync settings.',

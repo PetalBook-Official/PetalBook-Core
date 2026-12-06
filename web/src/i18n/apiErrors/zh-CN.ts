@@ -86,6 +86,7 @@ export const apiErrorsZhCN: ApiErrorTexts = {
   storage_target_error: '组织的存储位置没能建出仓库，什么也没有保留。请再试，或联系组织管理员。',
   repo_in_use: '这个仓库已经是另一个空间的远程仓库，请换一个专用的仓库。',
   no_storage_target: '你的组织还没有存储目标。请让组织管理员先设置，或选择别的存放位置。',
+  no_site_storage: '站点还没有可用的存储组织。请让站点管理员先设置，或选择别的存放位置。',
   not_implemented: '这台服务器暂时还不支持这个功能。',
   confirm_stale: '确认之后情况有变化，请重新确认。',
   confirm_required: '这个功能正在使用中。请先看会停止什么，再确认。',

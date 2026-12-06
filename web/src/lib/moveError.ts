@@ -8,6 +8,8 @@ export function moveError(e: unknown, fallback: string = tm.moveFailed): string 
   switch (e.code) {
     case 'no_storage_target':
       return tm.errors.no_storage_target
+    case 'no_site_storage':
+      return tm.errors.no_site_storage
     case 'setting_restricted':
       return tm.errors.setting_restricted
     case 'space_full':

@@ -245,6 +245,7 @@ export const tenantsZhCN = {
     atMost: (n: number) => `至多 ${n}`,
     fromFlag: '由命令行参数设定，这里只读',
     choices: {
+      'storage.mode': { server: '这台服务器', own: '本人自己的远端', tenant: '组织自己的存储', site: '站点存储' },
       'storage.assets': { space: '放在空间自己的仓库里', repository: '放在单独的附件仓库里' },
       'storage.partial.unsupported': {
         allow: '允许：完整克隆',

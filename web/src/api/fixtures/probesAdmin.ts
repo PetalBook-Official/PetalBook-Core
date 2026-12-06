@@ -28,6 +28,9 @@ export const ADMIN_UNRECORDED: Record<string, string> = {
   'POST /api/admin/tenants/{}/mail/test 200': 'needs a mail server',
   'POST /api/admin/tenants/{}/captcha/test 200': 'needs a captcha provider',
   'PUT /api/admin/tenants/{}/storage/target 200': 'needs a GitHub installation',
+  'POST /api/admin/storage/site-target/rebuild 202': 'needs a GitHub installation',
+  'PUT /api/admin/storage/site-target 200': 'needs a GitHub installation',
+  'POST /api/admin/storage/site-target/check 200': 'needs a GitHub installation',
   'POST /api/admin/tenants/{}/storage/target/check 200': 'needs a GitHub installation',
   'DELETE /api/admin/tenants/{}/storage/target 204': 'needs a GitHub installation',
   'POST /api/admin/tenants/{}/daily/try 200': 'needs an interface to ask',
@@ -437,6 +440,22 @@ export function adminProbes(fx: FixtureServer): Call[] {
     ['GET', '/api/admin/storage/pressure'],
     ['GET', '/api/admin/tenants/0000000000/storage/usage'],
     ['GET', '/api/admin/tenants/0000000000/storage/moves'],
+    ['GET', '/api/admin/storage/site-target'],
+    ['PUT', '/api/admin/storage/site-target', { kind: 'github', installation: 5001 }],
+    ['POST', '/api/admin/storage/site-target/check'],
+    // The rebuild goes with the token of its own plan.
+    [
+      'POST',
+      '/api/admin/storage/site-target/rebuild',
+      () => ({
+        confirm: (
+          fx.handle('POST', '/api/admin/confirm', JSON.stringify({ action: 'rebuild_site' })).body as {
+            confirm: string
+          }
+        ).confirm,
+      }),
+    ],
+    ['DELETE', '/api/admin/storage/site-target'],
     ['POST', '/api/spaces/default/storage/move', { mode: 'own' }],
     ['GET', '/api/spaces/default/storage/move'],
     ['PUT', '/api/_mock/pressure', { band: 'elevated' }],

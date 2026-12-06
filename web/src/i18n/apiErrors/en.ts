@@ -98,6 +98,8 @@ export const apiErrorsEn: ApiErrorTexts = {
     `${p.host ?? 'This host'} cannot sync a part of a repository, and the administrators do not allow a space on a host that cannot.`,
   no_storage_target:
     'Your organisation has no storage target yet. Ask its administrators to set one up, or pick another place.',
+  no_site_storage:
+    'The site has no usable storage organisation yet. Ask a site administrator to set one up, or pick another place.',
   storage_target_error:
     'Your organisation’s storage could not make the repository, so nothing was kept. Try again, or ask its administrators.',
   repo_in_use: 'That repository is already the remote of another space. Use a repository of its own.',

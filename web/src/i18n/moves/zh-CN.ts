@@ -13,12 +13,14 @@ export const movesZhCN = {
     server: '这台服务器上',
     own: '本人自己的远端',
     tenant: '组织自己的存储',
+    site: '站点存储',
   },
   // Short names, for “迁移到…”.
   to: {
     server: '这台服务器',
     own: '你自己的远端',
     tenant: '组织的存储',
+    site: '站点存储',
   },
   nowAt: '现在在',
   goesTo: '迁到',
@@ -39,6 +41,7 @@ export const movesZhCN = {
     busy: '正在迁移，或有别的任务在改它的存放位置。',
     conflict: '现在不能迁到那里。',
     no_storage_target: '组织还没有可用的存储目标。',
+    no_site_storage: '站点还没有可用的存储组织。',
     setting_restricted: '管理员不允许这种存放位置。',
     space_full: '服务器放不下它。',
     quota_exceeded: '迁过去会超出配额。',
@@ -66,6 +69,7 @@ export const movesZhCN = {
   },
   errors: {
     no_storage_target: '组织还没有可用的存储目标。请让组织管理员先设置。',
+    no_site_storage: '站点还没有可用的存储组织。请让站点管理员先设置。',
     setting_restricted: '管理员不允许把空间存放在那里。',
     space_full: '服务器放不下这个空间。请先腾出地方，或者换一个存放位置。',
     quota_exceeded: '迁过去会超出配额，没有迁。',

@@ -9478,8 +9478,8 @@ Their username stays taken while they are in the recycle bin.
 
 `action` is one of `delete_spaces`, `delete_users`, `purge`, `restore`,
 `evict`, `pin`, `unpin`, `disable_spaces`, `enable_spaces`, `disable_users`,
-`enable_users`, `export` (3.6 adds `change_capabilities`, `domain_join_off`
-and `move_storage`,
+`enable_users`, `export` (3.6 adds `change_capabilities`, `domain_join_off`,
+`move_storage` and `rebuild_site`,
 3.7 `manage_accounts`); with `spaces`, `users` or `items` (recycle items), at
 most 500, all in the caller's scope (`404` for any that is not: nothing is
 confirmed). For `delete_users`, also `heir` and `transfers` as above.
@@ -12331,10 +12331,19 @@ these differences:
  "old": []}
 ```
 
-- The installation is the site's App's on a GitHub organisation, installed for
-  the site (`{"tenants": "all"}`, "Installations"); a tenant's own
-  installation is refused (`400 invalid`, `reason: "not_site"`). There is no
-  `prefix`: names follow the rule below.
+- The installation is the site's App's on a GitHub organisation. `PUT` from a
+  site administrator may name any installation of the site's App on a GitHub
+  organisation that no tenant or person has claimed; it is claimed for the
+  site (`{"tenants": "all"}`, "Installations") in the same transaction as the
+  target is set. One that a tenant or a person holds, or that is not the
+  App's, is refused (`400 invalid`, `reason: "not_site"`); one on a user
+  account, `400 invalid`, `reason: "not_organization"`. There is no `prefix`:
+  names follow the rule below.
+- An installation that is deleted or uninstalled at GitHub breaks the target
+  (`state: "broken"`, `reason: "not_installed"`) and marks its spaces
+  `access_lost`.
+- `old[]` and the `spaces` count of `409 conflict` include spaces in the
+  recycle bin and repositories left behind by a move out of `site`.
 - `site` is among the modes only while a site target exists and is not
   `broken`; otherwise it is in `missing` ("Storage modes") and `POST
   /api/spaces` with `"storage": {"mode": "site"}` answers `409
@@ -12366,8 +12375,8 @@ these differences:
 can be recognised without the server's data.
 
 - `POST /api/admin/storage/site-target/rebuild` (site administrators, with
-  3.5's confirmation; `202` with a job): lists the organisation's
-  repositories with the topic `petalbook`, and for each one whose space id the
+  3.5's confirmation; `202` with a job of kind `storage.rebuild`): lists the
+  organisation's repositories with the topic `petalbook`, and for each one whose space id the
   server does not know, makes the space again from the repository (pages and
   history; its attachment repository when there is one) in the tenant its
   `space.yml` names, or the default tenant when that tenant is gone. Members,
@@ -12376,6 +12385,19 @@ can be recognised without the server's data.
   every space it made so they can be handed over (3.5's transfer). A space id
   the server knows is left alone. *(Who owns a rebuilt space is decided here,
   2026-12-06; it can change.)*
+
+  The confirmation is `POST /api/admin/confirm` with `{"action":
+  "rebuild_site"}` (no ids; site administrators only, `404` for others); the
+  plan is one line `{"action", "target", "owner", "installation"}`. The
+  rebuild goes with `{"confirm": "c_…"}` (or `?confirm=`). Without a token
+  `400 invalid`; a token whose plan changed `409 confirm_stale`; a rebuild
+  already running `409 busy`; no target `409 no_site_storage`. The job's
+  `result` is `{"made": [{"space", "name", "tenant", "wanted"?, "repository",
+  "assetsRepository"?}], "known": n}` (`wanted` is the tenant the repository
+  names when the space went to another (it is gone, or the administrator is
+  not in it); `known` the repositories
+  whose space the server already had); `failed[]` lists the repositories that
+  could not be rebuilt, `{"id": "<full name>", "error"}`.
 
 **Deleting.** Unlike `own` and `tenant`, where the server never touches a
 repository, the site's organisation is the server's to manage:

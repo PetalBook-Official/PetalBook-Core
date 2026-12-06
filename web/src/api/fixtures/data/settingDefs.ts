@@ -178,7 +178,7 @@ const DEFS: SiteSetting[] = [
     key: 'storage.mode',
     kind: 'choice',
     layers: ['site', 'tenant'],
-    choices: ['server', 'own', 'tenant'],
+    choices: ['server', 'own', 'tenant', 'site'],
     site: { value: 'server', lower: { mode: 'allow' } },
   },
   { key: 'storage.pinnedBytes', kind: 'limit', layers: ['site'], site: { value: 0, lower: { mode: 'allow' } } },

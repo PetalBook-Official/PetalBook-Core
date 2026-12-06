@@ -260,6 +260,12 @@ export const tenantsEn: TenantsMessages = {
     atMost: (n: number) => `At most ${n}`,
     fromFlag: 'Set by a command-line flag; read only here',
     choices: {
+      'storage.mode': {
+        server: 'This server',
+        own: 'Their own remote',
+        tenant: "The organisation's own storage",
+        site: 'Site storage',
+      },
       'storage.assets': { space: "In the space's own repository", repository: 'In a separate attachments repository' },
       'storage.partial.unsupported': {
         allow: 'Allow: clone it in full',

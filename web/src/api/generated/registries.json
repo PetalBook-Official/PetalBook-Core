@@ -546,6 +546,10 @@
           "site": false
         },
         {
+          "name": "site_storage_target_changed",
+          "site": true
+        },
+        {
           "name": "storage_target_changed",
           "site": false
         },
@@ -767,6 +771,10 @@
         },
         {
           "name": "space_group_removed",
+          "site": false
+        },
+        {
+          "name": "space_repo_deleted",
           "site": false
         },
         {

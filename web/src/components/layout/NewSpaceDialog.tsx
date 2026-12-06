@@ -49,6 +49,7 @@ export interface NewSpaceThen {
 // The "where" of the option "other (by address)" and of the organisation's own storage target.
 const OTHER = '*address'
 const TENANT = '*tenant'
+const SITE = '*site'
 
 interface Left {
   fullName: string
@@ -124,6 +125,8 @@ function NewSpaceForm({
   const canOwn = !modes || modes.allowed.includes('own')
   const canTenant = !!modes?.allowed.includes('tenant')
   const tenantMissing = !!modes?.missing.includes('tenant')
+  const canSite = !!modes?.allowed.includes('site')
+  const siteMissing = !!modes?.missing.includes('site')
   const shownProviders = canOwn ? providers : []
   // The default's place, then the first place left when it is not one.
   const places = [
@@ -132,9 +135,17 @@ function NewSpaceForm({
     // A plain address is given after the space exists, so it is no way in where the server is not allowed.
     ...(canOwn && canServer && providers.length > 0 ? [OTHER] : []),
     ...(canTenant && !tenantMissing ? [TENANT] : []),
+    ...(canSite && !siteMissing ? [SITE] : []),
   ]
   const defaultWhere = (() => {
-    const want = modes?.default === 'own' ? (shownProviders[0]?.id ?? OTHER) : modes?.default === 'tenant' ? TENANT : ''
+    const want =
+      modes?.default === 'own'
+        ? (shownProviders[0]?.id ?? OTHER)
+        : modes?.default === 'tenant'
+          ? TENANT
+          : modes?.default === 'site'
+            ? SITE
+            : ''
     return places.includes(want) ? want : (places[0] ?? '')
   })()
   const where = picked !== null && places.includes(picked) ? picked : defaultWhere
@@ -201,7 +212,14 @@ function NewSpaceForm({
     setLeft(null)
     setTaken(false)
     try {
-      const mode = where === '' ? ('server' as const) : where === TENANT ? ('tenant' as const) : ('own' as const)
+      const mode =
+        where === ''
+          ? ('server' as const)
+          : where === TENANT
+            ? ('tenant' as const)
+            : where === SITE
+              ? ('site' as const)
+              : ('own' as const)
       // A Chinese-language app names the inbox folder in Chinese.
       const space = await create.mutateAsync({
         name: trimmed,
@@ -354,6 +372,21 @@ function NewSpaceForm({
               <p className="text-xs break-words text-muted-foreground">
                 {shownProviders.length > 0 ? tg.newSpace.addressNeedsServer : tg.newSpace.noPlatform}
               </p>
+            )}
+            {places.includes(SITE) && (
+              <label className="flex cursor-pointer items-start gap-2 text-sm">
+                <input
+                  type="radio"
+                  name="new-space-where"
+                  className="mt-1 accent-[var(--brand)]"
+                  checked={where === SITE}
+                  onChange={() => setWhere(SITE)}
+                />
+                <span className="min-w-0">
+                  <span className="block font-medium">{tg.newSpace.whereSite}</span>
+                  <span className="block text-xs text-muted-foreground">{tg.newSpace.whereSiteHelp}</span>
+                </span>
+              </label>
             )}
             {places.includes(TENANT) && (
               <label className="flex cursor-pointer items-start gap-2 text-sm">
@@ -535,7 +568,11 @@ function NewSpaceForm({
 
         {places.length === 0 && (
           <p role="alert" className="rounded-md border border-warning/50 bg-warning/5 px-3 py-2 text-sm break-words">
-            {tenantMissing ? tg.newSpace.whereTenantMissing : tg.newSpace.noPlace}
+            {tenantMissing
+              ? tg.newSpace.whereTenantMissing
+              : siteMissing
+                ? tg.newSpace.whereSiteMissing
+                : tg.newSpace.noPlace}
           </p>
         )}
         {left && (

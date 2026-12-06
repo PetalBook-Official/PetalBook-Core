@@ -45,6 +45,7 @@ const StorageRules = lazyNamed(() => import('./StorageRules'), 'StorageRules')
 const StorageBudget = lazyNamed(() => import('./StorageBudget'), 'StorageBudget')
 const ConnectionsSection = lazyNamed(() => import('./ConnectionsSection'), 'ConnectionsSection')
 const OrgGitHub = lazyNamed(() => import('./OrgGitHub'), 'OrgGitHub')
+const SiteStorageTarget = lazyNamed(() => import('./SiteStorageTarget'), 'SiteStorageTarget')
 const OrgStorageTarget = lazyNamed(() => import('./OrgStorageTarget'), 'OrgStorageTarget')
 const MailPanel = lazyNamed(() => import('./MailPanel'), 'MailPanel')
 const OrgMail = lazyNamed(() => import('./TenantMail'), 'OrgMail')
@@ -183,6 +184,13 @@ export const NAV: readonly NavSection[] = [
       { key: 'moves', label: tc.tabs.storage.moves, orgOnly: true, render: () => later(<TenantStorageMoves />) },
       { key: 'rules', label: tc.tabs.storage.rules, siteOnly: true, render: () => later(<StorageRules />) },
       { key: 'budget', label: tc.tabs.storage.budget, siteOnly: true, render: () => later(<StorageBudget />) },
+      // The GitHub organisation that is the storage the site provides to every tenant (mode `site`).
+      {
+        key: 'site',
+        label: tc.tabs.storage.siteTarget,
+        siteOnly: true,
+        render: () => later(<SiteStorageTarget />),
+      },
       {
         key: 'connections',
         label: tc.tabs.storage.connections,
