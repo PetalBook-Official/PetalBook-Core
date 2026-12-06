@@ -3719,10 +3719,7 @@ function suite(target: Target) {
             'storage.remotes.scope': 'new',
             'storage.remotes.graceDays': 30,
             'storage.localSpaces.maxBytes': null,
-            'cache.evictAfterDays': 14,
-            'cache.minIdleHours': 24,
-            'cache.clonesBytes': null,
-            'cache.minFreeBytes': 10 * 1024 ** 3,
+            'storage.siteBudget': null,
           })
         afterAll(async () => {
           await reset()
@@ -3745,40 +3742,39 @@ function suite(target: Target) {
           expect(await siteValue(admin, 'storage.remotes.scope')).toBe('new')
           expect(await siteValue(admin, 'storage.remotes.graceDays')).toBe(30)
           expect(await siteValue(admin, 'storage.localSpaces.maxBytes')).toBeNull()
-          expect(await siteValue(admin, 'cache.evictAfterDays')).toBe(14)
-          expect(await siteValue(admin, 'cache.minFreeBytes')).toBe(10 * 1024 ** 3)
+          expect(await siteValue(admin, 'storage.siteBudget')).toBeNull()
           expect(Array.isArray(await siteValue(admin, 'storage.hosts'))).toBe(true)
           expect(typeof (await siteValue(admin, 'cache.partial'))).toBe('boolean')
-          const put = await putSite(admin, 'cache.minIdleHours', 48)
+          const put = await putSite(admin, 'storage.siteBudget', 2 * 1024 ** 3)
           expect(put.status).toBe(200)
-          expect(put.json.site.value).toBe(48)
+          expect(put.json.site.value).toBe(2 * 1024 ** 3)
           expect((await putSite(admin, 'storage.localSpaces.maxBytes', 5 * 1024 ** 2)).json.site.value).toBe(
             5 * 1024 ** 2,
           )
-          expect(await siteValue(admin, 'cache.evictAfterDays')).toBe(14)
           for (const [key, value] of [
             ['storage.remotes.graceDays', 400],
             ['storage.remotes.require', 'gitlab'],
             ['storage.remotes.scope', 'most'],
             ['storage.localSpaces.maxBytes', 1000],
-            ['cache.evictAfterDays', 0],
-            ['cache.minIdleHours', 0],
-            ['cache.clonesBytes', 1024 ** 2],
+            ['storage.siteBudget', 1024 ** 2],
           ] as const) {
             const r = await putSite(admin, key, value)
             expect([r.status, r.json.error], key).toEqual([400, 'invalid'])
           }
         })
 
-        it('has the attachment cache among the settings', async () => {
-          await reset()
-          expect(typeof (await siteValue(admin, 'cache.assetsBytes'))).toBe('number')
-          const put = await putSite(admin, 'cache.assetsBytes', 64 * 1024 ** 2)
-          expect(put.status).toBe(200)
-          expect(put.json.site.value).toBe(64 * 1024 ** 2)
-          const r = await putSite(admin, 'cache.assetsBytes', 1024 ** 2)
-          expect([r.status, r.json.error]).toEqual([400, 'invalid'])
-          await putSite(admin, 'cache.assetsBytes', 5 * 1024 ** 3)
+        it('has dropped the settings the storage budget replaced', async () => {
+          // docs/api.md, "Settings: storage.siteBudget, storage.advanced": a PUT of the old keys answers 400 invalid.
+          for (const key of [
+            'cache.evictAfterDays',
+            'cache.minIdleHours',
+            'cache.clonesBytes',
+            'cache.minFreeBytes',
+            'cache.assetsBytes',
+          ]) {
+            const r = await putSite(admin, key, 1)
+            expect([r.status, r.json.error], key).toEqual([400, 'invalid'])
+          }
         })
 
         it('has an attachment repository only for a space that follows a remote', async () => {

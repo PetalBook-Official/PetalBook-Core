@@ -16,6 +16,7 @@ import type {
   SecurityBody,
   SecuritySettings,
   SiteSetting,
+  StorageAdvancedDoc,
 } from './types'
 
 export const K = {
@@ -43,11 +44,8 @@ export const K = {
   localMaxBytes: 'storage.localSpaces.maxBytes',
   hosts: 'storage.hosts',
   cachePartial: 'cache.partial',
-  cacheEvictAfterDays: 'cache.evictAfterDays',
-  cacheMinIdleHours: 'cache.minIdleHours',
-  cacheClonesBytes: 'cache.clonesBytes',
-  cacheMinFreeBytes: 'cache.minFreeBytes',
-  cacheAssetsBytes: 'cache.assetsBytes',
+  siteBudget: 'storage.siteBudget',
+  storageAdvanced: 'storage.advanced',
   dailyDefault: 'daily.default',
   dailyLanguages: 'daily.languages',
   dailyOwn: 'daily.own',
@@ -146,14 +144,7 @@ export function storageOf(list: readonly SiteSetting[], b: AdminStorageBody): Ad
       ...(l.flag(K.hosts) ? { fromFlag: true } : {}),
     },
     localSpaces: { maxBytes: asNullable(l.value(K.localMaxBytes)) },
-    cache: {
-      partial: l.value(K.cachePartial) !== false,
-      evictAfterDays: asNullable(l.value(K.cacheEvictAfterDays)),
-      minIdleHours: asNumber(l.value(K.cacheMinIdleHours), 24),
-      clonesBytes: asNullable(l.value(K.cacheClonesBytes)),
-      minFreeBytes: asNullable(l.value(K.cacheMinFreeBytes)),
-      assetsBytes: asNumber(l.value(K.cacheAssetsBytes), 0),
-    },
+    cache: { partial: l.value(K.cachePartial) !== false },
     git: b.git,
     affected: b.affected,
   }
@@ -174,12 +165,32 @@ export function storageWrites(p: PutAdminStorage): SettingStep[] {
   const c = p.cache
   if (c) {
     if ('partial' in c) put(K.cachePartial, c.partial)
-    if ('evictAfterDays' in c) put(K.cacheEvictAfterDays, c.evictAfterDays)
-    if ('minIdleHours' in c) put(K.cacheMinIdleHours, c.minIdleHours)
-    if ('clonesBytes' in c) put(K.cacheClonesBytes, c.clonesBytes)
-    if ('minFreeBytes' in c) put(K.cacheMinFreeBytes, c.minFreeBytes)
-    if ('assetsBytes' in c) put(K.cacheAssetsBytes, c.assetsBytes)
   }
+  return out
+}
+
+// --- the storage budget (docs/api.md, "Settings: storage.siteBudget, storage.advanced") ---
+
+// The budget in bytes (null: 80% of the disk) and the advanced document as stored.
+export function pressureSettingsOf(list: readonly SiteSetting[]): {
+  siteBudget: number | null
+  advanced: StorageAdvancedDoc
+} {
+  const l = lookup(list)
+  const adv = l.value(K.storageAdvanced)
+  return {
+    siteBudget: asNullable(l.value(K.siteBudget)),
+    advanced: adv && typeof adv === 'object' && !Array.isArray(adv) ? (adv as StorageAdvancedDoc) : {},
+  }
+}
+
+// The writes of a change: the budget is a number or null; the advanced document goes as ONE value holding only the
+// fields that change (the contract: fields left out keep their values, null restores a field's default). That reading
+// of a PUT of an object is the one place to change if the server reads it otherwise.
+export function pressureWrites(p: { siteBudget?: number | null; advanced?: StorageAdvancedDoc }): SettingStep[] {
+  const out: SettingStep[] = []
+  if ('siteBudget' in p) out.push({ key: K.siteBudget, value: p.siteBudget ?? null })
+  if (p.advanced && Object.keys(p.advanced).length > 0) out.push({ key: K.storageAdvanced, value: p.advanced })
   return out
 }
 

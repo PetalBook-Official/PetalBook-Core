@@ -211,6 +211,7 @@ export const consoleZhCN = {
       manage: '存储管理',
       usage: '用量',
       rules: '规则',
+      budget: '预算',
       connections: '连接',
       github: 'GitHub',
       target: '存储目标',

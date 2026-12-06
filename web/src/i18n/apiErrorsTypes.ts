@@ -20,6 +20,10 @@ export interface ErrorParams {
   feature?: string
   spaces?: string
   accounts?: string
+  // 503 temporarily_unavailable: what was refused (`upload_attachment`, `create_space`), and whether the site's
+  // administrators were told ("1").
+  action?: string
+  notified?: string
   // How long to wait before asking again (Retry-After), as a phrase.
   wait?: string
 }

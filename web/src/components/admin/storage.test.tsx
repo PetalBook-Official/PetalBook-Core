@@ -97,10 +97,6 @@ describe('the storage page', () => {
     expect(document.querySelector('nav [aria-current="page"]')?.textContent).toBe(tc.sections.storage)
     const input = (label: string) => byLabel(label) as HTMLInputElement
     expect(input(ts.admin.remotes.graceDays).value).toBe('30')
-    expect(input(ts.admin.cache.evictAfter).value).toBe('14')
-    expect(input(ts.admin.cache.minIdle).value).toBe('24')
-    expect(input(ts.admin.cache.clones).value).toBe('')
-    expect(input(ts.admin.cache.minFree).value).toBe('10')
     expect(input(ts.admin.local.maxBytes).value).toBe('')
     expect((byLabel(ts.admin.remotes.require) as HTMLSelectElement).value).toBe('')
     expect(text()).toContain(ts.admin.git('2.53.0', true))
@@ -112,7 +108,7 @@ describe('the storage page', () => {
     await type(byLabel(ts.admin.remotes.require) as HTMLSelectElement, 'any')
     await type(byLabel(ts.admin.remotes.scope) as HTMLSelectElement, 'all')
     await type(byLabel(ts.admin.remotes.graceDays) as HTMLInputElement, '10')
-    await type(byLabel(ts.admin.cache.evictAfter) as HTMLInputElement, '')
+    await type(byLabel(ts.admin.local.maxBytes) as HTMLInputElement, '5')
     // How many spaces the requirement asks something of is the server's to count.
     const stored = m.fx.call('GET', '/api/admin/storage').body
     m.fx.reply('GET', '/api/admin/storage', { ...stored, affected: { inGrace: 1, overdue: 0, exempt: 0 } })
@@ -122,10 +118,10 @@ describe('the storage page', () => {
       ['storage.remotes.require', 'any'],
       ['storage.remotes.scope', 'all'],
       ['storage.remotes.graceDays', 10],
-      ['cache.evictAfterDays', null],
+      ['storage.localSpaces.maxBytes', 5 * 1024 ** 2],
     ])
     await settle(() => text().includes(ts.admin.remotes.affected(1, 0, 0)), 'the count of spaces in their grace period')
-    expect((byLabel(ts.admin.cache.evictAfter) as HTMLInputElement).value).toBe('')
+    expect((byLabel(ts.admin.local.maxBytes) as HTMLInputElement).value).toBe('5')
     // Saving again with nothing changed sends nothing.
     await click(buttonIn(document, ts.admin.save))
     expect(puts()).toHaveLength(4)
@@ -156,18 +152,42 @@ describe('the storage page', () => {
     expect((byLabel(ts.admin.remotes.require) as HTMLSelectElement).value).toBe('github')
   })
 
-  it('sets the attachment cache', async () => {
+  it('no longer edits the settings the storage budget replaced', async () => {
     m = await storagePage()
-    await settle(() => byLabel(ts.admin.cache.assetsBytes) !== null, 'the form')
-    expect((byLabel(ts.admin.cache.assetsBytes) as HTMLInputElement).value).toBe('5120')
-    await type(byLabel(ts.admin.cache.assetsBytes) as HTMLInputElement, '2048')
+    await settle(() => byLabel(ts.admin.remotes.graceDays) !== null, 'the form')
+    // The five keys are gone from the page, and from what the page writes.
+    for (const label of [
+      'Evict after (days)',
+      'Budget for clones (GiB)',
+      'Keep free on the disk (GiB)',
+      'Attachment cache (MiB)',
+      '多少天没用就清掉',
+      '磁盘至少留多少（GiB）',
+      '附件缓存（MiB）',
+    ])
+      expect(byLabel(label), label).toBeNull()
     await click(buttonIn(document, ts.admin.save))
-    await settle(() => puts().length === 1, 'the save')
-    expect(puts()).toEqual([['cache.assetsBytes', 2048 * 1024 ** 2]])
-    await type(byLabel(ts.admin.cache.assetsBytes) as HTMLInputElement, '10')
-    await click(buttonIn(document, ts.admin.save))
-    await settle(() => text().includes(ts.admin.cache.invalid), 'the message')
-    expect(puts()).toHaveLength(1)
+    expect(puts().map(([k]) => k)).not.toContain('cache.assetsBytes')
+    for (const [key] of puts())
+      expect([
+        'cache.evictAfterDays',
+        'cache.minIdleHours',
+        'cache.clonesBytes',
+        'cache.minFreeBytes',
+        'cache.assetsBytes',
+      ]).not.toContain(key)
+    const keys = (m.fx.call('GET', '/api/admin/settings').body as { settings: { key: string }[] }).settings.map(
+      (x) => x.key,
+    )
+    for (const gone of [
+      'cache.evictAfterDays',
+      'cache.minIdleHours',
+      'cache.clonesBytes',
+      'cache.minFreeBytes',
+      'cache.assetsBytes',
+    ])
+      expect(keys).not.toContain(gone)
+    expect(keys).toEqual(expect.arrayContaining(['cache.partial', 'storage.siteBudget', 'storage.advanced']))
   })
 
   it('switches the exemption of spaces on their own storage, with its own save', async () => {

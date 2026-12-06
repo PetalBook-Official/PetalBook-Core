@@ -42,6 +42,7 @@ import type { SpaceData } from './model.ts'
 import { DAILY_LANGUAGES, DAILY_PROVIDERS } from './dailyRegistry.ts'
 import { SETTING_DEFS } from './settingDefs.ts'
 import { emptyHome, type HomeData } from './home.ts'
+import type { PressureBand } from '../../types.ts'
 
 export const DEFAULT_TENANT = '0000000000'
 
@@ -90,6 +91,8 @@ export interface AdminData {
   home: HomeData
   // The site's settings with the site's value of each; what a tenant sets of its own is in `tenantRules`.
   settings: SiteSetting[]
+  // The band of the storage pressure the mock plays (data/pressure.ts).
+  pressureBand: PressureBand
   tenants: Tenant[]
   // Each organization's memberships, by tenant id (the default tenant, the personal home, has none).
   members: Record<string, OrgMemberRec[]>
@@ -179,6 +182,7 @@ export function createAdminData(now: number, admin: { id: string; username: stri
   }
   return {
     settings: structuredClone(SETTING_DEFS),
+    pressureBand: 'elevated',
     tenants: [tenant],
     members: {},
     scopeTenants: [],

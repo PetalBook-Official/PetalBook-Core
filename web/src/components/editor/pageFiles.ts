@@ -19,6 +19,7 @@ import { Extension, type Editor } from '@tiptap/core'
 import { Fragment, type ResolvedPos } from '@tiptap/pm/model'
 import { Plugin, PluginKey } from '@tiptap/pm/state'
 import { Decoration, DecorationSet } from '@tiptap/pm/view'
+import { ApiError } from '@/api/client'
 import type { UploadedAsset } from '@/api/types'
 import { addressToUrl } from '@/lib/fileAddress'
 import { failureText } from '@/lib/failure'
@@ -37,7 +38,8 @@ export interface PageFilesOptions {
   upload: (file: Blob, name: string) => Promise<UploadedAsset>
   // The "upload originals" preference, read for every file.
   getOriginal: () => boolean
-  notify: (message: string) => void
+  // `error` is what refused the upload, for a message that offers more than text (a link for a site administrator).
+  notify: (message: string, error?: unknown) => void
   // Called right before an uploaded file is put into the document, so the
   // document can first be brought up to date with text typed elsewhere (the
   // source view): the file must land in that text, not replace it.
@@ -174,7 +176,12 @@ async function runBatch(editor: Editor, files: File[], items: Pending[], mode: U
     } catch (e) {
       if (editor.isDestroyed) return
       editor.view.dispatch(editor.state.tr.setMeta(key, { remove: items[i].id }))
-      o.notify(t.files.failed(file.name, failureText(e)))
+      o.notify(
+        e instanceof ApiError && e.code === 'temporarily_unavailable'
+          ? e.message
+          : t.files.failed(file.name, failureText(e)),
+        e,
+      )
     }
   }
 }

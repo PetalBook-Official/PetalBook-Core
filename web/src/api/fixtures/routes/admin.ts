@@ -44,6 +44,7 @@ import registries from '../../generated/registries.json' with { type: 'json' }
 import { isLooser } from '../../strictness.ts'
 import { TENANT_KEYS } from '../data/settingDefs.ts'
 import { DAILY_PROVIDERS } from '../data/dailyRegistry.ts'
+import { isBand, pressureOf } from '../data/pressure.ts'
 import {
   changeProvider,
   makeProvider,
@@ -62,6 +63,24 @@ import { forgeCheck, forgeCreate, forgeDelete, forgeGet, forgePatch, isForge, re
 const now = (c: Ctx) => rfc3339(c.now())
 type ProviderInputLike = ProviderInput & { slug?: string }
 const A = (c: Ctx) => c.data.admin
+
+// PUT of storage.advanced keeps the fields left out and a null puts a field back to its preset (docs/api.md): one level
+// down for `bands` and `prefetch`, which are documents of their own.
+function mergedAdvanced(stored: unknown, put: unknown): Record<string, unknown> {
+  const out: Record<string, unknown> = { ...(stored as Record<string, unknown>) }
+  for (const [k, v] of Object.entries((put ?? {}) as Record<string, unknown>)) {
+    if (v === null) delete out[k]
+    else if (k === 'prefetch' && typeof v === 'object') {
+      const inner: Record<string, unknown> = { ...((out.prefetch as Record<string, unknown> | undefined) ?? {}) }
+      for (const [ik, iv] of Object.entries(v)) {
+        if (iv === null) delete inner[ik]
+        else inner[ik] = iv
+      }
+      out.prefetch = inner
+    } else out[k] = v
+  }
+  return out
+}
 // Every space of the server: the ones the signed-in person belongs to, and the ones they only administer.
 const spacesOf = (c: Ctx) => [...c.data.spaces, ...A(c).otherSpaces]
 const signedIn = (d: FixtureData) => d.auth.users.find((u) => u.id === d.auth.signedIn) ?? d.auth.users[0]
@@ -1146,6 +1165,25 @@ export const adminRoutes: Route[] = [
   ],
   [
     'GET',
+    '/api/admin/storage/pressure',
+    (c) => {
+      if (!signedIn(c.data).siteAdmin) throw new Refusal(403, 'forbidden', 'site administrators only')
+      const budget = A(c).settings.find((s) => s.key === 'storage.siteBudget')?.site.value
+      return pressureOf(A(c).pressureBand, typeof budget === 'number' ? budget : null, c.now())
+    },
+  ],
+  // The mock's own: which band the pressure is in (MOCK_PRESSURE does the same at the start).
+  [
+    'PUT',
+    '/api/_mock/pressure',
+    (c) => {
+      if (!isBand(c.body.band)) throw new Refusal(400, 'invalid', 'band must be normal, elevated, high or critical')
+      A(c).pressureBand = c.body.band
+      return { band: A(c).pressureBand }
+    },
+  ],
+  [
+    'GET',
     '/api/admin/storage/people',
     (c) => {
       const rows = c.data.auth.users
@@ -1665,7 +1703,8 @@ export const adminRoutes: Route[] = [
     (c) => {
       capabilityRefusal(c)
       const s = siteOf(c, c.params.key)
-      if ('value' in c.body) s.site.value = c.body.value
+      if ('value' in c.body)
+        s.site.value = s.key === 'storage.advanced' ? mergedAdvanced(s.site.value, c.body.value) : c.body.value
       if ('lower' in c.body) {
         if (s.ownPeopleOnly && c.body.lower && c.body.lower.mode !== 'allow')
           throw new Refusal(400, 'invalid', `${s.key} governs the site's own people only: set a rule for the tenant`)

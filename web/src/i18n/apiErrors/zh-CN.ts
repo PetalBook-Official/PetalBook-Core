@@ -23,6 +23,14 @@ export const apiErrorsZhCN: ApiErrorTexts = {
   not_cached: (p) =>
     p.wait ? `这个空间的内容还不在服务器上，请 ${p.wait}后再试。` : '这个空间的内容还不在服务器上，请稍后再试。',
   restoring: '这个空间正在恢复，请稍后再试。',
+  temporarily_unavailable: (p) =>
+    `${
+      p.action === 'upload_attachment'
+        ? '暂时无法上传附件。请稍后再试。你正在写的内容会照常保存，也可以先插入图片链接。'
+        : p.action === 'create_space'
+          ? '暂时无法新建空间。请稍后再试。你已有的空间都可以正常使用。'
+          : '暂时无法完成。请稍后再试。'
+    }${p.notified ? '已通知全站管理员。' : ''}`,
 
   // Files and sizes.
   file_too_large: (p) =>

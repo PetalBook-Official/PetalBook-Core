@@ -104,6 +104,8 @@ import { SourcesEditor } from '@/components/editor/SourceEditor'
 import { DEFAULT_SOURCES } from '@/lib/sources'
 import { useMaxUpload } from '@/components/editor/useMaxUpload'
 import { failureText } from '@/lib/failure'
+import { isStorageCause, STORAGE_BUDGET_PATH } from '@/lib/storageCause'
+import { tp } from '@/i18n/pressure'
 import { addressToUrl, resolveAddress } from '@/lib/fileAddress'
 import { noteWrote, wroteKey } from '@/lib/homePrefs'
 import { useDocumentTitle } from '@/lib/useDocumentTitle'
@@ -467,7 +469,13 @@ export function EditorSession({
         getMaxUpload,
         upload: (file, name) => client.uploadAsset(initial.id, file, name),
         getOriginal: getUploadOriginal,
-        notify: (message) => void toast.error(message),
+        notify: (message, error) =>
+          void toast.error(
+            message,
+            isStorageCause(error)
+              ? { action: { label: tp.refused.storageLink, onClick: () => void navigate(STORAGE_BUDGET_PATH) } }
+              : undefined,
+          ),
         beforeInsert: settleRich.call,
         afterInsert: uploadLanded.call,
       },

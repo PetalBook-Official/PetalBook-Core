@@ -192,6 +192,7 @@
   "template_not_found",
   "template_too_large",
   "template_unknown",
+  "temporarily_unavailable",
   "tenant_disabled",
   "tenant_limit",
   "tenant_not_empty",

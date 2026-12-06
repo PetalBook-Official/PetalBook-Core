@@ -1019,6 +1019,7 @@ export interface ReasonCode {
 }
 
 export type ErrorCode =
+  | 'temporarily_unavailable'
   | 'tag_changed'
   | 'views_full'
   | 'pin_limit'
@@ -2016,7 +2017,7 @@ export interface AdminSpaceStorage {
   assets: 'space' | 'repository'
   remote: RemoteNotice | null
 }
-// What GET /api/admin/storage answers: only what is measured or derived. The policy is the storage.* and cache.*
+// What GET /api/admin/storage answers: only what is measured or derived. The policy is the storage.* and cache.partial
 // settings (AdminStorage puts them together).
 // `git.version` and the summary's `spaces.restoring` are the site's: a tenant administrator is not told them.
 export interface AdminStorageBody {
@@ -2034,16 +2035,59 @@ export interface AdminStorage {
   // `fromFlag` is the site's: read only here.
   hosts: { allowed: string[]; fromFlag?: boolean }
   localSpaces: { maxBytes: number | null }
-  cache: {
-    partial: boolean
-    evictAfterDays: number | null
-    minIdleHours: number
-    clonesBytes: number | null
-    minFreeBytes: number | null
-    assetsBytes: number
-  }
+  cache: { partial: boolean }
   git: AdminStorageBody['git']
   affected: AdminStorageBody['affected']
+}
+// The pressure controller's band (docs/api.md, "Storage pressure").
+export type PressureBand = 'normal' | 'elevated' | 'high' | 'critical'
+// One thing the controller reclaimed, or would reclaim next.
+export interface PressureSpace {
+  id: string
+  name: string
+}
+// What GET /api/admin/storage/pressure answers (site administrators only).
+export interface StoragePressure {
+  band: PressureBand
+  pressure: number
+  since: string
+  budget: { bytes: number; fromDisk: boolean }
+  allocatedBytes: number
+  overcommitted: boolean
+  usedBytes: number
+  used: { clones: number; indexes: number; attachmentCache: number; recycle: number; exports: number; temp: number }
+  diskFreeBytes: number
+  reserveBytes: number
+  attachmentCacheCapBytes: number
+  mode: 'auto' | 'manual'
+  slowed: boolean
+  recent: { at: string; step: string; space?: PressureSpace; bytes: number }[]
+  next: { step: string; space?: PressureSpace; bytes: number; score?: number }[]
+  waits?: { restoreShare: number; restoreP95Seconds: number; opens: number }
+  partialSync?: { host: string; partial: 'yes' | 'no' | string; checked: string }[]
+  // The biggest tenants and spaces by bytes, which the critical notice names. The contract says the page shows them but
+  // does not give their shape here; read as optional lists.
+  top?: {
+    tenants?: { id?: string; name: string; bytes: number }[]
+    spaces?: { id?: string; name: string; bytes: number }[]
+  }
+}
+// The value of `storage.advanced`: a document whose fields may be left out or null (null: the preset's value).
+export type PresetName = 'conservative' | 'balanced' | 'aggressive'
+export interface StorageAdvancedDoc {
+  preset?: PresetName | null
+  mode?: 'auto' | 'manual' | null
+  bands?: { elevated: number; high: number; critical: number } | null
+  hysteresis?: number | null
+  reserveBytes?: number | null
+  attachmentCacheBytes?: number | null
+  evictDays?: number | null
+  evictDaysElevated?: number | null
+  archiveDays?: number | null
+  archiveDaysHigh?: number | null
+  protectHours?: number | null
+  minArchiveBytes?: number | null
+  prefetch?: { enabled?: boolean | null; activeDays?: number | null; concurrency?: number | null } | null
 }
 export interface StorageSummary {
   // null for the whole server.

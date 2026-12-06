@@ -210,6 +210,7 @@ export const consoleEn: ConsoleMessages = {
       manage: 'Storage management',
       usage: 'Usage',
       rules: 'Rules',
+      budget: 'Budget',
       connections: 'Connections',
       github: 'GitHub',
       target: 'Storage target',

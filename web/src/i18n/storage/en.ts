@@ -51,25 +51,11 @@ export const storageEn = {
     },
     cache: {
       title: 'Spaces that follow a remote',
-      help: 'The server keeps the current text and the index of these spaces; old versions are fetched when someone asks for them, and a space nobody uses is evicted down to its index.',
+      help: 'The server keeps the current text and the index of these spaces; old versions are fetched when someone asks for them. What is reclaimed when the disk fills is set by the storage budget.',
       partial: 'Clone partially',
       partialHelp:
         'New clones keep only the current version’s files. Old versions are fetched from the remote when someone opens them.',
       partialOff: 'Needs Git 2.44 or later.',
-      evictAfter: 'Evict after (days)',
-      evictAfterHelp:
-        'A space not used for this long is evicted: its files are removed, its index and records stay, and the next use restores it. Leave empty to never evict by age.',
-      minIdle: 'Never evict a space used within (hours)',
-      minIdleHelp: 'Also when the disk is short.',
-      clones: 'Budget for clones (GiB)',
-      clonesHelp:
-        'The most the clones of these spaces may take together; the least recently used are evicted above it. Leave empty for none; at least 1 GiB.',
-      minFree: 'Keep free on the disk (GiB)',
-      minFreeHelp:
-        'When the disk has less room than this, spaces are evicted as for an exceeded budget. Leave empty for none.',
-      assetsBytes: 'Attachment cache (MiB)',
-      assetsBytesHelp:
-        'The contents of attachments that live in attachment repositories are kept here, shared by all spaces; the least recently read go first. At least 64 MiB.',
       invalid: 'Check the numbers: whole numbers, within the ranges shown.',
     },
     assets: {

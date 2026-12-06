@@ -25,6 +25,8 @@ import {
   securityOf,
   storageOf,
   storageWrites,
+  pressureSettingsOf,
+  pressureWrites,
   type SettingStep,
 } from './settingsFold'
 import type {
@@ -38,8 +40,10 @@ import type {
   PatchAdminForgeInput,
   AdminStorage,
   AdminStorageBody,
+  StorageAdvancedDoc,
   AdminSpace,
   PutAdminStorage,
+  StoragePressure,
   MailPatch,
   MailSettings,
   MailTestResult,
@@ -269,6 +273,8 @@ export const adminApi = {
   },
   // The site's storage policy (docs/api.md, "Server storage").
   adminStorage: (signal?: AbortSignal) => request<AdminStorageBody>('/admin/storage', { signal }),
+  // The pressure controller's state: site administrators only, computed once a minute by the server.
+  storagePressure: (signal?: AbortSignal) => request<StoragePressure>('/admin/storage/pressure', { signal }),
   // Keeps a space's files on the server (pin), or leaves it out of the requirement of a remote (exempt).
   putSpaceStorage: (id: string, input: { pin?: boolean; exempt?: boolean }) =>
     request<AdminSpace>(`/admin/spaces/${enc(id)}/storage`, { method: 'PUT', body: input }),
@@ -1841,6 +1847,38 @@ export function useSaveAdminStorage() {
     ...write,
     mutate: (input: PutAdminStorage, o?: Parameters<typeof write.mutate>[1]) => write.mutate(storageWrites(input), o),
     mutateAsync: (input: PutAdminStorage) => write.mutateAsync(storageWrites(input)),
+  }
+}
+// The pressure controller's state, read again every minute while the page is visible (the server computes it once a
+// minute). A change of the settings invalidates it (it is under keys.adminStorage).
+export function useStoragePressure(enabled = true) {
+  return useQuery({
+    queryKey: [...keys.adminStorage, 'pressure'],
+    queryFn: ({ signal }) => adminApi.storagePressure(signal),
+    enabled,
+    staleTime: 30_000,
+    refetchInterval: 60_000,
+    refetchIntervalInBackground: false,
+  })
+}
+// The site budget and the advanced document, as the settings hold them.
+export function usePressureSettings(enabled = true) {
+  return useQuery({
+    queryKey: keys.siteSettings,
+    queryFn: ({ signal }) => adminApi.siteSettings(signal),
+    enabled,
+    staleTime: 10_000,
+    select: (d) => pressureSettingsOf(d.settings),
+  })
+}
+// Writes the budget and/or the advanced document, one setting each (PUT /api/admin/settings/{key}). `advanced` is a
+// partial document: the server keeps the fields left out and a null puts a field back to its preset.
+export function useSavePressureSettings() {
+  const write = useWriteSettings()
+  return {
+    ...write,
+    mutateAsync: (input: { siteBudget?: number | null; advanced?: StorageAdvancedDoc }) =>
+      write.mutateAsync(pressureWrites(input)),
   }
 }
 export function usePutSpaceStorage() {

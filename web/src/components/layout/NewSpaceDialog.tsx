@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { ExternalLink } from 'lucide-react'
+import { Link } from 'react-router'
 import { ApiError, api } from '@/api/client'
 import { useQuery } from '@tanstack/react-query'
 import { useConnectionOwners, useConnections, useCreateSpace, useRecheckOwners } from '@/api/hooks'
@@ -21,6 +22,8 @@ import { Textarea } from '@/components/ui/textarea'
 import { t } from '@/i18n'
 import { BrandIcon } from '@/components/brand/BrandIcon'
 import { tg } from '@/i18n/github'
+import { tp } from '@/i18n/pressure'
+import { isStorageCause, STORAGE_BUDGET_PATH } from '@/lib/storageCause'
 import { ts } from '@/i18n/storage'
 
 // A name for a repository from the name of a space: letters, digits and the few
@@ -146,6 +149,8 @@ function NewSpaceForm({
   const [priv, setPriv] = useState(true)
   const [description, setDescription] = useState('')
   const [error, setError] = useState('')
+  // The refusal says storage is full and the person administers the site: where to look.
+  const [storageFull, setStorageFull] = useState(false)
   const [fieldError, setFieldError] = useState<{ name?: string; repo?: string; description?: string }>({})
   // A repository the server made and could not use yet, or one that was there already: the retry connects to it.
   const [left, setLeft] = useState<Left | null>(null)
@@ -192,6 +197,7 @@ function NewSpaceForm({
     if (Object.keys(problems).length > 0) return
     setBusy(true)
     setError('')
+    setStorageFull(false)
     setLeft(null)
     setTaken(false)
     try {
@@ -253,6 +259,9 @@ function NewSpaceForm({
         return setError(tg.newSpace.errors.targetError((err.body as { reason?: string } | undefined)?.reason ?? ''))
       case 'unavailable':
         return setError(tg.newSpace.errors.unavailable)
+      case 'temporarily_unavailable':
+        setStorageFull(isStorageCause(err))
+        return setError(err.message)
       default:
         return setError(err.message || t.spaces.failed)
     }
@@ -566,6 +575,15 @@ function NewSpaceForm({
           >
             {error}
           </p>
+        )}
+        {storageFull && (
+          <Link
+            to={STORAGE_BUDGET_PATH}
+            onClick={onClose}
+            className="-mt-2 inline-flex min-h-11 items-center text-sm font-medium text-primary underline-offset-4 hover:underline"
+          >
+            {tp.refused.storageLink}
+          </Link>
         )}
         <DialogFooter>
           <Button type="button" variant="outline" onClick={onClose}>
