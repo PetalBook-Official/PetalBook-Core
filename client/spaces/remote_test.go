@@ -153,3 +153,22 @@ func TestSyncErrorsAreScrubbedOfSecrets(t *testing.T) {
 		t.Fatalf("%v", plain)
 	}
 }
+
+// A sync cancelled by its caller (the engine shutting down, a request that went
+// away) says nothing about the repository: it is not a failure, so the last
+// sync before the space is closed still runs and pushes what was written.
+func TestASyncCancelledByItsCallerIsNoFailure(t *testing.T) {
+	reg, _ := newReg(t)
+	m := spaces.New(spaces.Options{Registry: reg, Tick: -1, Open: func(context.Context, spaces.Entry) (*space.Space, error) { return nil, errors.New("not here") }})
+	t.Cleanup(func() { m.CloseAll(context.Background()) })
+	c, _ := newCreds(t)
+	rs := spaces.NewRemoteService(spaces.RemoteOptions{Registry: reg, Manager: m, Creds: c})
+	cancelled, cancel := context.WithCancel(context.Background())
+	cancel()
+	if spaces.NoteForTest(rs, cancelled, "SPACE00001", &space.SyncError{Code: space.SyncOther, Msg: "the request was cancelled"}) {
+		t.Fatal("a sync cancelled by the shutdown counted as a failure: the last sync before closing would be skipped")
+	}
+	if !spaces.NoteForTest(rs, context.Background(), "SPACE00002", &space.SyncError{Code: space.SyncOffline, Msg: "could not reach the remote"}) {
+		t.Fatal("a real failure was not recorded")
+	}
+}
