@@ -31,6 +31,8 @@ export const zhCN = {
     settings: '设置',
     allTags: '显示全部',
     allTagsLink: (n: number) => `全部标签（${n}）`,
+    allFoldersLink: (n: number) => `全部文件夹（${n}）`,
+    moreFolders: '更多…',
     fewerTags: '收起',
     expand: '展开',
     collapse: '折叠',
@@ -991,6 +993,17 @@ export const zhCN = {
     unpinned: '已取消置顶',
   },
   // Managing the tags of a space: the page of all tags, and renaming, merging and deleting one.
+  // 全部文件夹页。
+  allFolders: {
+    title: '全部文件夹',
+    summary: (n: number) => `${n} 个文件夹`,
+    search: '搜索文件夹',
+    pages: (n: number) => `${n} 页`,
+    empty: '这个空间还没有文件夹。',
+    noMatch: '没有匹配的文件夹。',
+    showMore: (n: number) => `再显示 ${n} 个`,
+    loadFailed: '文件夹没有加载出来。',
+  },
   tags: {
     title: '标签',
     summary: (n: number) => `${n} 个标签`,

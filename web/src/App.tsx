@@ -60,6 +60,7 @@ const SettingsRoute = lazy(() => import('@/components/settings/SettingsRoute'))
 const ImportPage = lazy(() => import('@/pages/ImportPage'))
 const CheckPage = lazy(() => import('@/pages/CheckPage'))
 const TagsPage = lazy(() => import('@/pages/TagsPage'))
+const AllFoldersPage = lazy(() => import('@/pages/AllFoldersPage'))
 const AllSpacesPage = lazy(() => import('@/components/spaces/AllSpacesPage'))
 const NotificationsPage = lazy(() => import('@/components/notifications/NotificationsPage'))
 // The home page of a space: the default landing, in a chunk of its own so the lists do not carry it.
@@ -245,6 +246,8 @@ const router = createOrgRouter([
               { path: 'f/*', element: <FolderList /> },
               { path: 't/*', element: <TagList /> },
               { path: 'tags', element: later(<TagsPage />) },
+              // Every folder of the space, searchable: the sidebar lists only the first few.
+              { path: 'folders', element: later(<AllFoldersPage />) },
               { path: 'search', element: <SearchList /> },
               { path: 'import', element: later(<ImportPage />) },
               { path: 'check', element: later(<CheckPage />) },

@@ -47,6 +47,7 @@ import {
   useSidebar,
 } from '@/components/ui/sidebar'
 import { Skeleton } from '@/components/ui/skeleton'
+import { boundedNodes } from '@/lib/folderList'
 import { buildFolderTree, ancestorsOf, isSameOrUnder, pathAfter, type FileItem, type FolderNode } from '@/lib/folders'
 import { t } from '@/i18n'
 import { SidebarFavorites } from '@/components/favorites/SidebarFavorites'
@@ -185,7 +186,8 @@ function FolderRow({
   )
   const row = useRef<HTMLLIElement>(null)
   const active = activeFolder === node.path
-  // The tree scrolls by itself, so the folder being viewed is brought into view.
+  const kids = useMemo(() => boundedNodes(node.children, activeFolder), [node.children, activeFolder])
+  // The folder being viewed is brought into view.
   useEffect(() => {
     if (active) row.current?.scrollIntoView?.({ block: 'nearest' })
   }, [active])
@@ -227,7 +229,7 @@ function FolderRow({
         <SidebarMenuBadge>{node.total}</SidebarMenuBadge>
       </SidebarMenuItem>
       {open &&
-        node.children.map((c) => (
+        kids.shown.map((c) => (
           <FolderRow
             key={c.path}
             node={c}
@@ -238,6 +240,18 @@ function FolderRow({
             expand={expand}
           />
         ))}
+      {/* Past twelve subfolders the rest are on the folder's own page. */}
+      {open && kids.cut && (
+        <SidebarMenuItem>
+          <SidebarMenuButton
+            render={<NavLink to={urls.folder(node.path)} />}
+            className="text-xs text-muted-foreground"
+            style={{ paddingLeft: 24 + (depth + 1) * 12 }}
+          >
+            <span className="truncate">{t.nav.moreFolders}</span>
+          </SidebarMenuButton>
+        </SidebarMenuItem>
+      )}
     </>
   )
 }
@@ -246,6 +260,7 @@ function FolderRow({
 // under the "Folders" heading, which is the link to the space's own listing.
 // The inbox has its own entry above, so it is left out here.
 function FolderTree({ activeFolder, inbox }: { activeFolder: string | null; inbox: string | undefined }) {
+  const urls = useUrls()
   const { data, isPending, isError } = useTree()
   const [explicit, setExplicit] = useState<Record<string, boolean>>(loadOpen)
   const tree = useMemo(
@@ -265,6 +280,7 @@ function FolderTree({ activeFolder, inbox }: { activeFolder: string | null; inbo
       }
       return next
     })
+  const top = useMemo(() => boundedNodes(tree.nodes, activeFolder), [tree, activeFolder])
   const toggle = (path: string) => remember((prev) => ({ ...prev, [path]: !(prev[path] ?? revealed.has(path)) }))
   const expand = (path: string) => remember((prev) => (prev[path] === true ? prev : { ...prev, [path]: true }))
 
@@ -278,25 +294,36 @@ function FolderTree({ activeFolder, inbox }: { activeFolder: string | null; inbo
     )
   if (isError) return null
   return (
-    <FileContextMenu
-      resolve={(key): FileItem[] | null => (key.startsWith('f:') ? [{ kind: 'folder', path: key.slice(2) }] : null)}
-    >
-      <SidebarMenu>
-        {/* The top of the tree has a row of its own: it is where the pages that are in no folder are found. */}
-        <RootRow activeFolder={activeFolder} pages={(data?.folders ?? []).find((f) => f.path === '')?.pages ?? 0} />
-        {tree.nodes.map((n) => (
-          <FolderRow
-            key={n.path}
-            node={n}
-            depth={1}
-            activeFolder={activeFolder}
-            isOpen={isOpen}
-            toggle={toggle}
-            expand={expand}
-          />
-        ))}
-      </SidebarMenu>
-    </FileContextMenu>
+    <>
+      <FileContextMenu
+        resolve={(key): FileItem[] | null => (key.startsWith('f:') ? [{ kind: 'folder', path: key.slice(2) }] : null)}
+      >
+        <SidebarMenu>
+          {/* The top of the tree has a row of its own: it is where the pages that are in no folder are found. */}
+          <RootRow activeFolder={activeFolder} pages={(data?.folders ?? []).find((f) => f.path === '')?.pages ?? 0} />
+          {top.shown.map((n) => (
+            <FolderRow
+              key={n.path}
+              node={n}
+              depth={1}
+              activeFolder={activeFolder}
+              isOpen={isOpen}
+              toggle={toggle}
+              expand={expand}
+            />
+          ))}
+        </SidebarMenu>
+      </FileContextMenu>
+      {/* The sidebar lists the first few; the page of all of them has a search. */}
+      {top.cut && (
+        <NavLink
+          to={urls.allFolders()}
+          className="mx-2 flex min-h-8 items-center rounded-md px-1 text-xs text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50 max-lg:min-h-11 pointer-coarse:min-h-11"
+        >
+          {t.nav.allFoldersLink((data?.folders ?? []).filter((f) => f.path !== '').length)}
+        </NavLink>
+      )}
+    </>
   )
 }
 
@@ -523,8 +550,8 @@ export function AppSidebar() {
               </SidebarGroupAction>
             </>
           )}
-          {/* Scrolls by itself, so a hundred folders do not push the tags out of reach. */}
-          <SidebarGroupContent className="max-h-[min(24rem,45vh)] overflow-y-auto overscroll-contain">
+          {/* No scroll of its own: the sidebar has one, and the list here is bounded. */}
+          <SidebarGroupContent>
             <FolderTree activeFolder={activeFolder} inbox={current?.inbox} />
           </SidebarGroupContent>
         </SidebarGroup>
