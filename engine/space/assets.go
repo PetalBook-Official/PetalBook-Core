@@ -13,7 +13,6 @@ import (
 	"syscall"
 	"unicode/utf8"
 
-	"petalbook.app/core/engine/page"
 	"petalbook.app/core/internal/osfile"
 )
 
@@ -41,6 +40,11 @@ type Asset struct {
 // the SHA-256 of the content; then the extension in lower case, kept only when
 // it is 1 to 10 letters and digits.
 func AssetName(given string, data []byte) string {
+	return assetName(given, sha256.Sum256(data))
+}
+
+// assetName is AssetName for content whose SHA-256 is sum.
+func assetName(given string, sum [32]byte) string {
 	base := strings.ToValidUTF8(given, "-")
 	if i := strings.LastIndexAny(base, `/\`); i >= 0 {
 		base = base[i+1:]
@@ -72,7 +76,6 @@ func AssetName(given string, data []byte) string {
 	if stem == "" {
 		stem = "file"
 	}
-	sum := sha256.Sum256(data)
 	return stem + "-" + hex.EncodeToString(sum[:4]) + ext
 }
 
@@ -83,21 +86,7 @@ func AssetName(given string, data []byte) string {
 // changes nothing. ErrNotFound when the page does not exist; ErrExists when
 // another file already has the name.
 func (s *Space) PutAsset(by Author, id, name string, data []byte) (Asset, error) {
-	if !page.ValidID(id) {
-		return Asset{}, ErrNotFound
-	}
-	if strings.TrimSpace(name) == "" {
-		return Asset{}, invalidf("The file has no name.")
-	}
-	if len(data) == 0 {
-		return Asset{}, invalidf("The file is empty.")
-	}
-	if err := by.checkFileSize(name, int64(len(data)), 0); err != nil {
-		return Asset{}, err
-	}
-	stored := AssetName(name, data)
-	s.refresh(id)
-	return mutate(s, by, func(tx *txn) (Asset, error) { return s.putAssetLocked(tx, id, stored, data) })
+	return s.PutAssetFrom(by, id, name, bytes.NewReader(data), 0, nil)
 }
 
 func (s *Space) putAssetLocked(tx *txn, id, name string, data []byte) (Asset, error) {

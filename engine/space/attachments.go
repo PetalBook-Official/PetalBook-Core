@@ -30,6 +30,11 @@ type AssetInfo struct {
 type AssetFile struct {
 	Rel  string // below assets/: <page id>/<name>
 	Data []byte
+	// Path, when Data is nil, is a file that holds the contents, Size bytes:
+	// an upload too large to hold in memory. Put reads it and does not keep
+	// or remove it; the space removes it once the change is done.
+	Path string
+	Size int64
 }
 
 // AssetBackend is a space's attachment repository.
@@ -99,6 +104,8 @@ func (s *Space) AssetsAppeared(rels []string) {
 type pendingAsset struct {
 	rel  string
 	data []byte
+	file string // the contents, when they are in a file (data is nil)
+	size int64
 }
 
 // pushAssets puts the attachments a change made into the attachment
@@ -115,7 +122,7 @@ func (s *Space) pushAssets(ctx context.Context, tx *txn) error {
 	files := make([]AssetFile, len(tx.assets))
 	rels := make([]string, len(tx.assets))
 	for i, a := range tx.assets {
-		files[i] = AssetFile{Rel: a.rel, Data: a.data}
+		files[i] = AssetFile{Rel: a.rel, Data: a.data, Path: a.file, Size: a.size}
 		rels[i] = a.rel
 	}
 	author, committer := s.cm.git.identities(tx.by)

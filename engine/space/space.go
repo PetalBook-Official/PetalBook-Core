@@ -343,6 +343,10 @@ func Open(opt Options) (*Space, error) {
 	if stateDir, err = filepath.EvalSymlinks(stateDir); err != nil {
 		return nil, err
 	}
+	// An upload that an earlier run did not finish is not wanted.
+	if err := os.RemoveAll(filepath.Join(stateDir, uploadsDir)); err != nil {
+		return nil, err
+	}
 	inTree := func(dir string) (string, bool) {
 		rel, err := filepath.Rel(root, dir)
 		return filepath.ToSlash(rel), err == nil && filepath.IsLocal(rel) && !within(dirs.git, dir)
