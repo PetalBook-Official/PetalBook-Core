@@ -118,6 +118,10 @@ type Space struct {
 	syn atomic.Pointer[syncer]
 	// assets is the attachment repository (see attachments.go).
 	assets atomic.Pointer[AssetBackend]
+	// refSource says which files drafts name (SetAssetRefSource); unref is the
+	// last listing of the files no page refers to (cleanup.go).
+	refSource atomic.Pointer[func(context.Context) ([]string, error)]
+	unref     unrefMemo
 	// assetsOurs caches assetsDirIsOurs: a generation times 4, plus 0 not
 	// known, 1 yes, 2 no. A change of the space, a pull, a walk and a switch of
 	// the attachments forget it (the next generation), so that an answer looked
@@ -286,7 +290,7 @@ func Open(opt Options) (*Space, error) {
 			},
 			commitNow: func(paths []string) error {
 				id, _ := g.identities(Author{})
-				_, err := g.commitPaths(id, "", paths, nil, nil)
+				_, err := g.commitPaths(id, "", paths, nil, nil, nil)
 				var skipped *gitstore.SkippedError
 				if errors.As(err, &skipped) {
 					err = nil
@@ -477,7 +481,7 @@ func Open(opt Options) (*Space, error) {
 				recovered[p] = Author{}
 			}
 		}
-		s.cm = newCommitter(g, idle, max, log, jrn, nil, nil)
+		s.cm = newCommitter(g, idle, max, log, jrn, nil, nil, nil)
 		s.cm.setOnCommit(heal.committed)
 		s.cm.setOnEdited(s.noteEditor)
 		if err := s.initRemote(opt.Remote, recovered, rolledBack); err != nil {
@@ -488,7 +492,7 @@ func Open(opt Options) (*Space, error) {
 		s.fillEditors()
 		return s, nil
 	}
-	s.cm = newCommitter(g, idle, max, log, jrn, recovered, recoveredRevs)
+	s.cm = newCommitter(g, idle, max, log, jrn, recovered, recoveredRevs, recoverMessages(recs))
 	s.cm.setOnCommit(heal.committed)
 	s.cm.setOnEdited(s.noteEditor)
 	// Pages renamed or moved outside PetalBook since it last ran: the links

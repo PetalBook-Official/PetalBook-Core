@@ -16,6 +16,8 @@ import type {
   PageTemplate,
   Problem,
   Permission,
+  KeptReason,
+  RemovedAttachment,
   SpaceRole,
   SavedView,
   SettingsNotice,
@@ -79,6 +81,10 @@ export interface SpaceData {
   swept: Record<string, { version: string; rev: string }>
   // What the server found wrong in the space (the check page lists them).
   checks: Problem[]
+  // Files a cleanup was removed in the last 30 days (newest first), and, by path, why a file the checks list would be
+  // kept when a cleanup comes to it (a scene says it: the server works it out when the file is looked at again).
+  removedAttachments: RemovedAttachment[]
+  attachmentKeeps: Record<string, KeptReason>
 }
 
 export interface ProviderRec {
@@ -248,6 +254,8 @@ export function emptySpace(info: Partial<SpaceInfo> & Pick<SpaceInfo, 'id' | 'na
     drafts: {},
     swept: {},
     checks: [],
+    removedAttachments: [],
+    attachmentKeeps: {},
   }
 }
 

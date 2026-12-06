@@ -607,7 +607,7 @@ func (w *writer) queryRow(q string, args ...any) *sql.Row {
 }
 
 func (w *writer) clearAll() error {
-	for _, q := range []string{`DELETE FROM pages`, `DELETE FROM excerpts`, `DELETE FROM tags`, `DELETE FROM props`, `DELETE FROM links`, `DELETE FROM problems`, `DELETE FROM checks`, `DELETE FROM meta WHERE key IN ('editors_commit', 'editors_log')`, `INSERT INTO fts(fts) VALUES ('delete-all')`} {
+	for _, q := range []string{`DELETE FROM pages`, `DELETE FROM excerpts`, `DELETE FROM tags`, `DELETE FROM props`, `DELETE FROM asset_refs`, `DELETE FROM links`, `DELETE FROM problems`, `DELETE FROM checks`, `DELETE FROM meta WHERE key IN ('editors_commit', 'editors_log')`, `INSERT INTO fts(fts) VALUES ('delete-all')`} {
 		if _, err := w.tx.ExecContext(w.ctx, q); err != nil {
 			return err
 		}
@@ -645,7 +645,7 @@ func (w *writer) deleteRow(rowid int64) error {
 	} else if !errors.Is(err, sql.ErrNoRows) {
 		return err
 	}
-	for _, q := range []string{`DELETE FROM tags WHERE page = ?`, `DELETE FROM props WHERE page = ?`, `DELETE FROM links WHERE src = ?`, `DELETE FROM fts WHERE rowid = ?`, `DELETE FROM excerpts WHERE rowid = ?`, `DELETE FROM pages WHERE rowid = ?`} {
+	for _, q := range []string{`DELETE FROM tags WHERE page = ?`, `DELETE FROM props WHERE page = ?`, `DELETE FROM asset_refs WHERE page = ?`, `DELETE FROM links WHERE src = ?`, `DELETE FROM fts WHERE rowid = ?`, `DELETE FROM excerpts WHERE rowid = ?`, `DELETE FROM pages WHERE rowid = ?`} {
 		if _, err := w.exec(q, rowid); err != nil {
 			return err
 		}
@@ -751,6 +751,12 @@ func (w *writer) upsert(e *Entry, onDisk func(string) bool) (conflict string, er
 			return "", err
 		}
 	}
+	for _, rel := range e.allRefs {
+		// One row per file: two spellings of one address are one reference.
+		if _, err := w.exec(`INSERT OR IGNORE INTO asset_refs(path, page) VALUES (?,?)`, RefKey(rel), rowid); err != nil {
+			return "", err
+		}
+	}
 	for i, l := range e.links {
 		line := 0
 		if i < len(e.linkLines) {
@@ -804,7 +810,7 @@ func (w *writer) upsert(e *Entry, onDisk func(string) bool) (conflict string, er
 
 // deleteRowKeepPage clears the dependent rows of a page that is about to be rewritten.
 func (w *writer) deleteRowKeepPage(rowid int64) error {
-	for _, q := range []string{`DELETE FROM tags WHERE page = ?`, `DELETE FROM props WHERE page = ?`, `DELETE FROM links WHERE src = ?`, `DELETE FROM fts WHERE rowid = ?`, `DELETE FROM excerpts WHERE rowid = ?`} {
+	for _, q := range []string{`DELETE FROM tags WHERE page = ?`, `DELETE FROM props WHERE page = ?`, `DELETE FROM asset_refs WHERE page = ?`, `DELETE FROM links WHERE src = ?`, `DELETE FROM fts WHERE rowid = ?`, `DELETE FROM excerpts WHERE rowid = ?`} {
 		if _, err := w.exec(q, rowid); err != nil {
 			return err
 		}

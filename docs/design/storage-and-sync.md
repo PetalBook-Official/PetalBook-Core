@@ -813,3 +813,50 @@ rollback of an unpushed change.
   - `landedAt` can delay Close by up to `NetTimeout`.
   - Single-space mode (`petalbook serve --space`) has no `serve.lock` and removes no
     stale lock: an administrator still deletes it.
+
+### 4.12 Removing attachments no page refers to
+
+The contract is `docs/api.md`, "Attachments no page refers to"; this is how it is built
+and what a host (the server) has to give it. It deletes users' files, so each rule is
+checked again at the moment it matters.
+
+- **References.** The index keeps `asset_refs(path, page)`: every file under `assets/`
+  a page's text names (the images and links of the body, the cover, and any mention of
+  a path that starts with `assets/`, in code blocks, HTML and reference definitions
+  too), by `index.RefKey` (case folded, composed Unicode). It is written and cleared
+  with the page's other rows (a rebuild, an edit, a rename, a move, a delete). It is not
+  capped (`missing_asset` rows are). The files of `.petalbook/` and the files the index
+  could not take for pages (no id, a bad header) are read for mentions at removal, and
+  a host passes the drafts' references (below).
+- **What may be removed.** `engine/space/cleanup.go` lists and removes only a regular
+  file under `assets/`, committed and unchanged since, whose newest adding commit is at
+  least 7 days old: one `git log --diff-filter=A` over `assets/` (names and times, run
+  only when some file is unreferenced), one `ls-tree` and one `git status`. The walk
+  never follows a link; a path that goes through one, a folder, a dot name and anything
+  outside `assets/` is `invalid`.
+- **The removal** runs under the space's lock: the index is looked at again for files
+  changed on disk, every path is judged again (invalid, missing, referenced now by a
+  page, a draft or a setting, younger than 7 days), the files go as one journaled
+  transaction, and one commit holds them (`FlushChangeAs`: what was pending is
+  committed first, by its own authors, so the commit has nothing else), with the line
+  `PetalBook-Removed-Attachments: <n>` in its message. A space that follows a remote
+  commits and pushes it like any change (`txn.message`). A crash leaves the files all
+  removed (and committed by the next start's recovery with the same message and line, because
+  the journal holds the message of the transaction, record `m`) or none. The list of removals is `git log --grep` for that line over the history, the
+  last 30 days of it; a restore reads the contents from the parent of the removal
+  commit and puts the files back as one journaled transaction and one commit
+  (`PetalBook-Restored-Attachments`).
+- **What the server gives.**
+  - Drafts: `Space.SetAssetRefSource(func(ctx) ([]string, error))`, called for every
+    listing and cleanup (a cleanup asks twice, the second time just before the files
+    go), and `CleanupInput.Referenced` for the paths a caller adds itself.
+    `client/drafts.Service.AssetRefs(ctx, spaceID)` is what both the engine and the
+    server read from their draft tables. An error from the source stops a cleanup.
+  - Audit: `localapi.AttachmentsObserver` and `AttachmentsRestorer`, optional
+    interfaces of the `Host`, called after a removal and a restore.
+  - An attachment repository: a backend that also implements `space.AssetCleaner`
+    (`Files`, `Added`, `Remove`, `Removals`, `Restore`) takes part; one that does not
+    lists and removes nothing. `space.RemovalMessage` and `RestoreMessage` make the
+    messages, and `gitstore.Repo.AddedTimes`, `Removals`, `BlobSizes` and `BlobIDAt` do
+    the reading of the history. The space calls them with its lock held and does the
+    7-day and reference judging itself.

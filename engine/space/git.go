@@ -280,9 +280,12 @@ var parseNameStatus = gitstore.ParseNameStatus
 // author (already resolved, see identities). It reports whether a commit was
 // made. moves are the paths of the change that a page was moved or renamed
 // to, with the path it had before (for the message).
-func (g *gitRepo) commitPaths(author gitstore.Identity, via string, paths []string, known map[string]gitstore.Blob, moves map[string]string) (bool, error) {
+func (g *gitRepo) commitPaths(author gitstore.Identity, via string, paths []string, known map[string]gitstore.Blob, moves map[string]string, message func([]gitstore.Change) string) (bool, error) {
 	_, committer := g.identities(Author{})
-	return g.r().CommitPathsAs(context.Background(), paths, known, messageVia(via, moves), author, committer)
+	if message == nil {
+		message = messageVia(via, moves)
+	}
+	return g.r().CommitPathsAs(context.Background(), paths, known, message, author, committer)
 }
 
 // messageVia is commitMessage of the changes with moves made renames (see

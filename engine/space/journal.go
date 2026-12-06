@@ -13,6 +13,7 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync"
 	"unicode/utf8"
@@ -51,6 +52,9 @@ import (
 //	   recovery a file at Rev is left as it is, a file at Old gets the new
 //	   content, and a file at anything else was changed outside PetalBook and
 //	   is left alone: nothing is planned again
+//	m  the commit of transaction To (a number, as text) is to have the message
+//	   Text: a change that is one commit of its own (a cleanup of attachments)
+//	   journals it, so a commit made after a crash has it too
 //	a  transaction Tx is applied (not synced: the replay does not need it)
 //	k  transaction Tx was given up before it was applied: it is not replayed
 //
@@ -1039,7 +1043,7 @@ func recoverJournal(h *healer, root string, recs []jrec) (set map[string]Author,
 	var takeBack []later
 	for i, r := range recs {
 		switch r.Op {
-		case "x", "a", "k", "p", "mr", "md", "mdd", "c":
+		case "x", "a", "k", "p", "mr", "md", "mdd", "c", "m":
 		default:
 			// Any other record of a path leaves it to the work tree.
 			delete(revs, r.Path)
@@ -1408,4 +1412,29 @@ func finishRespell(root, mid, to string) {
 		return
 	}
 	osfile.Rename(m, t)
+}
+
+// recoverMessages gives, for the paths of the transactions that have a
+// message journaled ("m") and were not given up, that message: what a commit
+// made after a crash is to say.
+func recoverMessages(recs []jrec) map[string]string {
+	msg := map[uint64]string{}
+	given := map[uint64]bool{}
+	for _, r := range recs {
+		switch r.Op {
+		case "m":
+			if tx, err := strconv.ParseUint(r.To, 10, 64); err == nil {
+				msg[tx] = r.Text
+			}
+		case "k":
+			given[r.Tx] = true
+		}
+	}
+	out := map[string]string{}
+	for _, r := range recs {
+		if m, ok := msg[r.Tx]; ok && r.Op == "p" && !given[r.Tx] && r.Path != "" && fs.ValidPath(r.Path) {
+			out[r.Path] = m
+		}
+	}
+	return out
 }

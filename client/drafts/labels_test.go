@@ -120,3 +120,49 @@ func TestALongFirstLineKeepsTheFilesLabel(t *testing.T) {
 		}
 	})
 }
+
+// The files the drafts of a space name, everyone's, in the text or the header,
+// across more than one batch.
+func TestAssetRefsOfTheDraftsOfASpace(t *testing.T) {
+	eachState(t, func(t *testing.T, st DB) {
+		f := newFixture(t, st, Config{})
+		a, b := f.page("a", "x\n"), f.page("b", "x\n")
+		put := func(user string, p *space.Page, meta page.Meta, body string) {
+			t.Helper()
+			if _, err := f.svc.Put(ctx, f.sp, userstate.LocalSpaceID, user, p.ID, "", p.Rev, meta, body); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if got, err := f.svc.AssetRefs(ctx, userstate.LocalSpaceID); err != nil || len(got) != 0 {
+			t.Fatalf("no drafts: %v %v", got, err)
+		}
+		put(userstate.LocalUserID, a, page.Meta{{Key: "cover", Value: "../assets/c/cover.png"}}, "![x](assets/p/one.png)\n")
+		put("U2", a, nil, "see [f](<assets/p/two words.pdf>)\n")
+		put("U3", b, nil, "no file here\n")
+		got, err := f.svc.AssetRefs(ctx, userstate.LocalSpaceID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		have := map[string]bool{}
+		for _, g := range got {
+			have[g] = true
+		}
+		for _, want := range []string{"assets/p/one.png", "assets/p/two words.pdf", "assets/c/cover.png"} {
+			if !have[want] {
+				t.Errorf("%s missing from %v", want, got)
+			}
+		}
+		if other, err := f.svc.AssetRefs(ctx, "another space"); err != nil || len(other) != 0 {
+			t.Fatalf("another space: %v %v", other, err)
+		}
+		// Past one batch.
+		for i := 0; i < draftTextBatch+5; i++ {
+			p := f.page("p"+strings.Repeat("x", i%3), "x\n")
+			put("U"+strings.Repeat("y", i), p, nil, "![x](assets/n/f"+strings.Repeat("z", i)+".png)\n")
+		}
+		got, err = f.svc.AssetRefs(ctx, userstate.LocalSpaceID)
+		if err != nil || len(got) < draftTextBatch+5+3 {
+			t.Fatalf("%d refs, %v", len(got), err)
+		}
+	})
+}

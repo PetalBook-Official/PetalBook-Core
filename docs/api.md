@@ -6274,41 +6274,73 @@ who manage the space remove it after looking. **Nothing is ever removed on its
 own**, and a removal can be undone for 30 days.
 
 - **What counts as a reference**: an image or link of a page's current text
-  that points into `assets/` (the addresses the `missing_asset` check reads),
-  of any page of the space, and of every saved draft of the space (a draft may
-  name a file it uploaded before it is saved; in accounts mode the server adds
-  the drafts it keeps). The index keeps each page's references (one row per
-  page and address), so "is this file referred to" is one lookup and listing
-  is one pass over `assets/` against that table: no page is read for it. The
-  index version goes up, so each space rebuilds its index once.
+  that points into `assets/` (the addresses the `missing_asset` check reads,
+  without its limit of rows), the page's cover, and **any mention of a path
+  that starts with `assets/`** anywhere in the text (code blocks, HTML
+  attributes and reference-style definitions included, a name with spaces too),
+  of any page of the space; also the same in every saved draft of the space (a
+  draft may name a file it uploaded before it is saved; in accounts mode the
+  server adds the drafts it keeps), and in the text files of `.petalbook/`
+  (templates, types, settings). A path is compared in its Unicode composed form
+  and without regard to case, so a file system that stores the name in another
+  form or case does not make a referred-to file look unreferenced. The index
+  keeps each page's references (one row per page and file), so "is this file
+  referred to" is one lookup and listing is one pass over `assets/` against that
+  table: no page is read for it. The index version goes up, so each space
+  rebuilds its index once.
+- **Which files are looked at**: regular files under `assets/` only. A symbolic
+  link, a path that goes through one, a folder, a name that starts with a dot and
+  anything outside `assets/` is never listed, followed or removed (a path to one
+  is kept as `invalid`). "Added" is the commit that added the file (the newest
+  one, for a file removed and added again); a file that is not committed as it
+  is on disk (new, or changed since the last commit) is as young as that.
 - **The checks page** lists them as `unreferenced_attachment` with
   `{"path": "assets/…", "bytes": 12345, "since": "2026-11-20T…"}` (`since`: when
-  the file came into the space, its first commit), only files at least **7 days**
-  old (an upload not yet referred to by a page being written is left alone), at
-  most 1000 (with `more`). `GET /api/spaces/{space}/checks` counts them as other
-  kinds.
+  the file came into the space, its adding commit), only files at least **7
+  days** old (an upload not yet referred to by a page being written is left
+  alone), by path, at most 1000. `GET /api/spaces/{space}/checks` counts them as
+  other kinds, after those of the index and before `icon_invalid`; `fix` is
+  `null`. (The count is not part of the notification centre's `problems`: they
+  are not something to be told of.) The list is kept for 30 seconds, and dropped
+  at once by any change of the space.
 - `POST /api/spaces/{space}/attachments/cleanup` `{"paths": ["assets/…", …]}`
-  (at most 1000) or `{"all": true}`, and `"dryRun": true` to see what would go:
-  needs `manage`. Each path is looked at again when it is removed (a page or a
-  draft may have come to refer to it since): one that is referred to now, does
-  not exist, is younger than 7 days or is not under `assets/` is kept, with a
-  reason. The rest are removed in **one commit** by the caller (in the
-  attachment repository too when the space has one). `200` with
+  (at most 1000) or `{"all": true}` (the files the checks list now, at most 1000
+  of them: `more: true` says there are others, and the call can be made again),
+  and `"dryRun": true` to see what would go: needs `manage`. Each path is looked
+  at again when it is removed, under the space's write lock, after the index has
+  looked at the files again (a page or a draft may have come to refer to it
+  since): one that is referred to now, does not exist, is younger than 7 days or
+  is not a regular file under `assets/` is kept, with a reason. The rest are
+  removed in **one commit** by the caller (in the attachment repository too when
+  the space has one), through the space's journal like any change: a crash
+  leaves all of the files removed and committed (with the same message, so they are listed as removed), or none. `200` with
   `{"removed": [{"path", "bytes"}], "kept": [{"path", "reason": "referenced" |
-  "missing" | "recent" | "invalid"}], "commit": "…" | null}`; `dryRun` answers
-  the same with `commit: null` and removes nothing. Audited
-  (`attachments_removed`: count, bytes, commit).
+  "missing" | "recent" | "invalid"}], "commit": "…" | null, "more": true?}`;
+  `dryRun` answers the same with `commit: null` and removes nothing. Audited
+  (`attachments_removed`: count, bytes, commit). `400 invalid` for neither or
+  both of `paths` and `all`, or more than 1000 paths.
 - **Undo, 30 days**: `GET /api/spaces/{space}/attachments/removed` lists the
-  files removed by this route in the last 30 days (`path`, `bytes`, `removedAt`,
-  `removedBy`, `commit`), newest first, from the space's history (no table);
-  `POST /api/spaces/{space}/attachments/restore` `{"paths": [...]}` puts each back
-  as it was before its removal, in one commit by the caller (`409 exists` for a
-  path that has a file again). After 30 days the files stay in the history but
-  are no longer offered.
+  files removed by this route in the last 30 days, `{"items": [{"path", "bytes",
+  "removedAt", "removedBy", "commit"}]}`, newest first, from the space's history
+  (no table): the commits made by the route have the line
+  `PetalBook-Removed-Attachments: <n>` in their message. A file that is there
+  again is not listed. `POST /api/spaces/{space}/attachments/restore`
+  `{"paths": [...]}` (1 to 1000, needs `manage`) puts each back as it was before
+  its removal, in one commit by the caller (`PetalBook-Restored-Attachments:
+  <n>`), and answers `{"restored": [{"path", "bytes"}]}`; `409 exists` when a
+  path has something at it again (nothing is restored), `404 not_found` for a
+  path that was not removed by this route in the last 30 days. After 30 days the
+  files stay in the history but are no longer offered.
 - The local engine answers the same (its drafts are its own).
 - **Cost** (50 000 pages, 20 000 files in `assets/`): the reference table is
   about 20 000 rows; listing is one directory walk of `assets/` and one indexed
-  lookup per file, under a second warm; a cleanup of 1000 files is one commit.
+  lookup per file, and, only when some file is not referred to, one `git log`
+  over the history of `assets/` (names and times, no contents), one `git ls-tree`
+  and one `git status`: under a second warm, and the checks reuse the answer for
+  30 seconds. A cleanup of 1000 files is one commit; the journal reads each file
+  once to note what it was before (the cost of a delete, as any change), and the
+  list of removals is one `git log` over the history with the messages that carry
+  the marker line.
 
 
 ### `GET /api/spaces/{space}/files/{path}`
@@ -6717,6 +6749,7 @@ Kinds:
 | `broken_link` | a link to a page that does not exist: its id is no page's, or, written with a path only, no page is at the path | `{"target": "…", "line": n}`: the path the link names, from the space root, and the line of the file it is on; at most 20 a page |
 | `missing_asset` | an image or attachment that does not exist | `{"target": "…"}` |
 | `duplicate_title` | two pages in one folder with the same title | `{"paths": […]}` |
+| `unreferenced_attachment` | a file under `assets/` that no page refers to, at least 7 days old (see "Attachments no page refers to"); `path` is the file, `rev` is `""`, `fix` is `null` | `{"path": "assets/…", "bytes": n, "since": "…"}` |
 | `icon_invalid` | the image in the repository that is the space's icon (`.petalbook/icon.png` or `.webp`) is not one that can be shown (see "A space's icon"); the space has no icon meanwhile. At most one, `path` is the image, `rev` is `""`, `fix` is `null`; it comes last | |
 
 ### `POST /api/spaces/{space}/checks/fix`

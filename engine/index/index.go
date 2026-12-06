@@ -24,7 +24,7 @@ import (
 
 // schemaVersion changes whenever the tables or the way text is tokenised
 // change; an index with another version is thrown away and rebuilt.
-const schemaVersion = 17
+const schemaVersion = 18
 
 const schema = `
 CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
@@ -93,6 +93,11 @@ CREATE INDEX props_skey ON props(key, skey, page);
 CREATE TABLE links (src INTEGER NOT NULL, dst_id TEXT NOT NULL, dst_path TEXT NOT NULL, anchor TEXT NOT NULL, text TEXT NOT NULL, pos INTEGER NOT NULL, line INTEGER NOT NULL, PRIMARY KEY (src, pos)) WITHOUT ROWID;
 CREATE INDEX links_dst_id ON links(dst_id, src);
 CREATE INDEX links_dst_path ON links(dst_path, src);
+-- The files under assets/ that the pages refer to (Entry.refs, resolved to a
+-- path from the root of the space): one row per page and file. "Is this file
+-- referred to" is a lookup by path; the rows of a page are cleared by page.
+CREATE TABLE asset_refs (path TEXT NOT NULL, page INTEGER NOT NULL, PRIMARY KEY (path, page)) WITHOUT ROWID;
+CREATE INDEX asset_refs_page ON asset_refs(page);
 CREATE TABLE folders (path TEXT PRIMARY KEY);
 -- Files that are not pages (no usable id). They are remembered with their size
 -- and mtime so that start-up does not read them again.

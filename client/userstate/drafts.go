@@ -293,3 +293,31 @@ func RescheduleDrafts(ctx context.Context, q Q, idle, max time.Duration) error {
 		max.Milliseconds(), idle.Milliseconds(), max.Milliseconds(), idle.Milliseconds())
 	return err
 }
+
+// DraftText is the text of a draft: what the files it names are read from.
+type DraftText struct {
+	PageID, UserID string
+	Meta, Body     string
+}
+
+// SpaceDraftTexts reads the texts of the drafts of a space, every person's,
+// held ones included, in the order of (page, user), limit at a time: the ones
+// after (afterPage, afterUser), "" and "" for the first. The primary key
+// serves it, so it reads no row of another space.
+func SpaceDraftTexts(ctx context.Context, q Q, spaceID, afterPage, afterUser string, limit int) ([]DraftText, error) {
+	rows, err := q.Query(ctx, `SELECT page_id, user_id, meta, body FROM drafts WHERE space_id = ? AND (page_id > ? OR (page_id = ? AND user_id > ?)) ORDER BY page_id, user_id LIMIT ?`,
+		spaceID, afterPage, afterPage, afterUser, limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []DraftText
+	for rows.Next() {
+		var d DraftText
+		if err := rows.Scan(&d.PageID, &d.UserID, &d.Meta, &d.Body); err != nil {
+			return nil, err
+		}
+		out = append(out, d)
+	}
+	return out, rows.Err()
+}

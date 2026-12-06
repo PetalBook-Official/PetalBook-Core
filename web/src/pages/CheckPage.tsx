@@ -3,10 +3,13 @@
 
 import { useState } from 'react'
 import { Link, useSearchParams } from 'react-router'
-import { CheckCircle2 } from 'lucide-react'
+import { CheckCircle2, History } from 'lucide-react'
 import { toast } from 'sonner'
 import { ApiError } from '@/api/client'
 import { errorMessage, useActiveSpace, useChecks, useFixCheck, useSpacePermissions, useUrls } from '@/api/hooks'
+import { fileUrl } from '@/api/client'
+import { formatBytes } from '@/lib/bytes'
+import { daysSince } from '@/lib/time'
 import type { Problem, ProblemKind } from '@/api/types'
 import { ErrorState, PageFallback, Spinner } from '@/components/common'
 import { TopBar } from '@/components/layout/TopBar'
@@ -20,6 +23,7 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog'
+import { CleanupDialog, RemovedDialog } from '@/components/checks/AttachmentCleanup'
 import { Button } from '@/components/ui/button'
 import { useDocumentTitle } from '@/lib/useDocumentTitle'
 import { ct } from '@/i18n/checks'
@@ -35,6 +39,7 @@ const KINDS: readonly ProblemKind[] = [
   'broken_link',
   'missing_asset',
   'duplicate_title',
+  'unreferenced_attachment',
   'icon_invalid',
 ]
 const PAGE = 50
@@ -48,7 +53,7 @@ const folderOf = (path: string) => (path.includes('/') ? path.slice(0, path.last
 export default function CheckPage() {
   const urls = useUrls()
   const { id: space, spaces } = useActiveSpace()
-  const { write } = useSpacePermissions()
+  const { write, manage } = useSpacePermissions()
   const [params, setParams] = useSearchParams()
   const asked = params.get('kind')
   const kind: ProblemKind | '' = isKind(asked) ? asked : ''
@@ -56,6 +61,9 @@ export default function CheckPage() {
   const fix = useFixCheck()
   // The problem whose fields are about to be removed, waiting for a yes.
   const [asking, setAsking] = useState<Problem | null>(null)
+  // The two dialogs of the files no page refers to: the review that removes them, and the list that puts them back.
+  const [reviewing, setReviewing] = useState(false)
+  const [removed, setRemoved] = useState(false)
   useDocumentTitle(`${ct.pageTitle(spaces.find((s) => s.id === space)?.name ?? space ?? '')} · ${t.appName}`)
 
   const pick = (next: ProblemKind | '') => setParams(next ? { kind: next } : {}, { replace: true })
@@ -99,6 +107,18 @@ export default function CheckPage() {
       else groups.push({ kind: p.kind, items: [p] })
     }
     const busy = fix.isPending
+    const review =
+      manage && (counts.unreferenced_attachment ?? 0) > 0 ? (
+        <Button
+          variant="outline"
+          size="sm"
+          className="max-sm:min-h-11 pointer-coarse:min-h-11"
+          data-review-attachments
+          onClick={() => setReviewing(true)}
+        >
+          {ct.attachments.review}
+        </Button>
+      ) : null
     body =
       total === 0 ? (
         <div className="flex flex-col items-center gap-2 py-16 text-center" data-testid="check-empty">
@@ -134,7 +154,12 @@ export default function CheckPage() {
             </div>
           )}
           {groups.map((g) => (
-            <Group key={g.kind} kind={g.kind} count={counts[g.kind] ?? g.items.length}>
+            <Group
+              key={g.kind}
+              kind={g.kind}
+              count={counts[g.kind] ?? g.items.length}
+              action={g.kind === 'unreferenced_attachment' ? review : null}
+            >
               {g.items.map((p, i) => (
                 <Row
                   key={`${p.kind}:${p.path}:${i}`}
@@ -142,6 +167,7 @@ export default function CheckPage() {
                   pageUrl={urls.page}
                   folderUrl={urls.folder}
                   canFix={write}
+                  space={space ?? ''}
                   working={busy && fix.variables?.path === p.path}
                   disabled={busy}
                   onFix={(x) => (x.fix === 'remove_fields' ? setAsking(x) : run(x))}
@@ -181,11 +207,38 @@ export default function CheckPage() {
         <h1 className="truncate text-sm font-medium">{ct.title}</h1>
         {checks.data && (
           <span className="shrink-0 text-xs text-muted-foreground">
-            {ct.summary(KINDS.reduce((n, k) => n + (checks.data.pages[0].counts[k] ?? 0), 0))}
+            {ct.summary(
+              KINDS.reduce(
+                (n, k) => (k === 'unreferenced_attachment' ? n : n + (checks.data.pages[0].counts[k] ?? 0)),
+                0,
+              ),
+            )}
           </span>
         )}
       </TopBar>
-      <div className="mx-auto w-full max-w-[760px] min-w-0 flex-1 space-y-5 px-4 py-6 @xl:px-5">{body}</div>
+      <div className="mx-auto w-full max-w-[760px] min-w-0 flex-1 space-y-5 px-4 py-6 @xl:px-5">
+        {manage && (
+          <div className="flex justify-end">
+            <Button
+              variant="ghost"
+              size="sm"
+              className="max-sm:min-h-11 pointer-coarse:min-h-11"
+              data-removed-attachments
+              onClick={() => setRemoved(true)}
+            >
+              <History />
+              {ct.attachments.removedButton}
+            </Button>
+          </div>
+        )}
+        {body}
+      </div>
+      {manage && (
+        <>
+          <CleanupDialog open={reviewing} onOpenChange={setReviewing} />
+          <RemovedDialog open={removed} onOpenChange={setRemoved} />
+        </>
+      )}
       <AlertDialog open={asking !== null} onOpenChange={(open) => !open && setAsking(null)}>
         <AlertDialogContent>
           <AlertDialogHeader>
@@ -238,16 +291,29 @@ function Chip({
   )
 }
 
-function Group({ kind, count, children }: { kind: ProblemKind; count: number; children: React.ReactNode }) {
+function Group({
+  kind,
+  count,
+  action,
+  children,
+}: {
+  kind: ProblemKind
+  count: number
+  action?: React.ReactNode
+  children: React.ReactNode
+}) {
   const id = `check-${kind}`
   return (
     <section aria-labelledby={id} data-kind={kind} className="grid gap-2">
-      <div className="grid gap-0.5">
-        <h2 id={id} className="flex items-baseline gap-2 text-sm font-semibold">
-          <span>{ct.kinds[kind].title}</span>
-          <span className="text-xs font-normal tabular-nums text-muted-foreground">{count}</span>
-        </h2>
-        <p className="text-xs text-muted-foreground">{ct.kinds[kind].help}</p>
+      <div className="flex min-w-0 flex-wrap items-start justify-between gap-x-3 gap-y-2">
+        <div className="grid min-w-0 flex-1 basis-60 gap-0.5">
+          <h2 id={id} className="flex items-baseline gap-2 text-sm font-semibold">
+            <span>{ct.kinds[kind].title}</span>
+            <span className="text-xs font-normal tabular-nums text-muted-foreground">{count}</span>
+          </h2>
+          <p className="text-xs text-muted-foreground">{ct.kinds[kind].help}</p>
+        </div>
+        {action}
       </div>
       <ul className="divide-y divide-border/60 rounded-lg border">{children}</ul>
     </section>
@@ -261,6 +327,7 @@ function Row({
   pageUrl,
   folderUrl,
   canFix,
+  space,
   working,
   disabled,
   onFix,
@@ -269,6 +336,7 @@ function Row({
   pageUrl: (id: string) => string
   folderUrl: (path: string) => string
   canFix: boolean
+  space: string
   working: boolean
   disabled: boolean
   onFix: (p: Problem) => void
@@ -281,13 +349,25 @@ function Row({
   return (
     <li data-problem={p.kind} data-path={p.path} className="grid min-w-0 gap-1.5 px-3 py-2.5">
       <div className="flex min-w-0 flex-wrap items-start justify-between gap-x-3 gap-y-1.5">
-        <Link
-          to={to}
-          title={isPage ? ct.openPage : ct.openFolder}
-          className={`min-w-0 text-sm font-medium ${linkClass}`}
-        >
-          {p.path}
-        </Link>
+        {p.kind === 'unreferenced_attachment' ? (
+          // A file, not a page or a folder of pages: it opens as the file, to be looked at before it goes.
+          <a
+            href={fileUrl(space, p.path)}
+            target="_blank"
+            rel="noreferrer"
+            className={`min-w-0 text-sm font-medium ${linkClass}`}
+          >
+            {p.path}
+          </a>
+        ) : (
+          <Link
+            to={to}
+            title={isPage ? ct.openPage : ct.openFolder}
+            className={`min-w-0 text-sm font-medium ${linkClass}`}
+          >
+            {p.path}
+          </Link>
+        )}
         {canFix && p.fix && (
           <Button variant="outline" size="sm" disabled={disabled} data-fix={p.fix} onClick={() => onFix(p)}>
             {working && <Spinner />}
@@ -355,6 +435,15 @@ function Detail({
         <p className={`${muted} break-words`}>
           {ct.target} <code className={code}>{target || p.message}</code>
           {line > 0 && <> · {ct.line(line)}</>}
+        </p>
+      )
+    }
+    case 'unreferenced_attachment': {
+      const days = typeof d.since === 'string' ? daysSince(d.since) : 0
+      const bytes = typeof d.bytes === 'number' ? d.bytes : 0
+      return (
+        <p className={muted}>
+          {formatBytes(bytes)} · {ct.attachments.age(days)}
         </p>
       )
     }

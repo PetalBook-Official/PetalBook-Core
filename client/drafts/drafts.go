@@ -19,6 +19,7 @@ import (
 	"unicode/utf8"
 
 	"petalbook.app/core/client/userstate"
+	"petalbook.app/core/engine/index"
 	"petalbook.app/core/engine/page"
 	"petalbook.app/core/engine/space"
 )
@@ -943,4 +944,36 @@ func (s *Service) authorOf(ctx context.Context, userID string) (space.Author, er
 		}
 	}
 	return by, nil
+}
+
+// draftTextBatch is how many drafts AssetRefs reads at a time.
+const draftTextBatch = 200
+
+// AssetRefs are the files under assets/ (paths from the root of the space)
+// that the drafts of a space, everyone's, name in their text or header: files
+// an editor uploaded before the page was saved. The removal of attachments
+// that no page refers to keeps them (space.CleanupInput.Referenced).
+func (s *Service) AssetRefs(ctx context.Context, spaceID string) ([]string, error) {
+	var out []string
+	seen := map[string]bool{}
+	afterPage, afterUser := "", ""
+	for {
+		batch, err := userstate.SpaceDraftTexts(ctx, s.db.Q(), spaceID, afterPage, afterUser, draftTextBatch)
+		if err != nil {
+			return nil, err
+		}
+		for _, d := range batch {
+			for _, rel := range index.AssetRefs(d.Meta+"\n"+d.Body, "", "") {
+				if !seen[rel] {
+					seen[rel] = true
+					out = append(out, rel)
+				}
+			}
+		}
+		if len(batch) < draftTextBatch {
+			return out, nil
+		}
+		last := batch[len(batch)-1]
+		afterPage, afterUser = last.PageID, last.UserID
+	}
 }

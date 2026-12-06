@@ -392,6 +392,7 @@ export type ProblemKind =
   | 'broken_link'
   | 'missing_asset'
   | 'duplicate_title'
+  | 'unreferenced_attachment'
   | 'icon_invalid'
 export type ProblemFix = 'add_id' | 'remove_fields'
 export interface Problem {
@@ -404,8 +405,8 @@ export interface Problem {
   // (a file without an id has no page to read it from).
   rev: string
   // bad_header: {line}; duplicate_id and duplicate_title: {paths}; type_mismatch and
-  // not_in_type: {fields}; broken_link: {target, line}; missing_asset: {target}; icon_invalid: none (its path is the
-  // image of the space's icon).
+  // not_in_type: {fields}; broken_link: {target, line}; missing_asset: {target}; unreferenced_attachment: {path, bytes,
+  // since}; icon_invalid: none (its path is the image of the space's icon).
   detail?: Record<string, unknown>
   fix: ProblemFix | null
 }
@@ -418,6 +419,33 @@ export interface ChecksResponse {
   counts: Record<ProblemKind, number>
   items: Problem[]
   next: string
+}
+// Attachments no page refers to (docs/api.md, "Attachments no page refers to"): removed by hand after a look, and put
+// back for 30 days.
+export interface CleanupAttachmentsInput {
+  // Up to 1000 paths, or `all` (the files the checks list now, up to 1000: `more` says there are others).
+  paths?: string[]
+  all?: boolean
+  dryRun?: boolean
+}
+export type KeptReason = 'referenced' | 'missing' | 'recent' | 'invalid'
+export interface AttachmentFile {
+  path: string
+  bytes: number
+}
+export interface CleanupAttachmentsResult {
+  removed: AttachmentFile[]
+  kept: { path: string; reason: KeptReason }[]
+  // The commit that removed them; null for a dry run, or when nothing was removed.
+  commit: string | null
+  more?: boolean
+}
+export interface RemovedAttachment {
+  path: string
+  bytes: number
+  removedAt: string
+  removedBy: string
+  commit: string
 }
 export interface FixCheckInput {
   kind: 'no_id' | 'not_in_type'

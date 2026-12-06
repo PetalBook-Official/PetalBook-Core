@@ -51,3 +51,9 @@ export const zonedTime = (iso: string) => {
   const when = d.toLocaleString(lang, { dateStyle: 'long', timeStyle: 'short', hourCycle: 'h23' })
   return `${when} (${Intl.DateTimeFormat().resolvedOptions().timeZone})`
 }
+
+// Whole days since a moment (0 for one in the future or one that is not a date).
+export function daysSince(iso: string, now: number = Date.now()): number {
+  const then = Date.parse(iso)
+  return Number.isNaN(then) ? 0 : Math.max(0, Math.floor((now - then) / 86_400_000))
+}

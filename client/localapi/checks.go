@@ -20,6 +20,7 @@ type problemResp struct {
 // getChecks lists what is wrong in the space, from the index (docs/api.md,
 // "Checks").
 func (h *Handlers) GetChecks(c *Call) {
+	h.bindDrafts(c)
 	q := c.R.URL.Query()
 	counts, items, next, err := c.Space.Space.Checks(q.Get("kind"), q.Get("cursor"))
 	if err != nil {

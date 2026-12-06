@@ -970,6 +970,11 @@ type txn struct {
 	// journaled are files a transaction of the change already holds: their
 	// writes are not journaled again.
 	journaled map[string]bool
+	// message, when set, is the message of the change's commit in place of the
+	// usual one (a change that is one commit of its own, with a trailer), and
+	// commit is that commit's id once it is made (a space that follows a remote).
+	message func([]gitstore.Change) string
+	commit  string
 	// undoFailed is set by a step that could not do its part: what is wrong,
 	// for the administrator.
 	undoFailed string
@@ -1175,6 +1180,7 @@ func mutateIn[T any](rctx context.Context, s *Space, by Author, op func(*txn) (T
 	}
 	// A change may make or take away a folder at the root.
 	defer s.forgetAssetsDir()
+	defer s.forgetUnreferenced()
 	// A change to the types or to the folders they are bound to changes which
 	// pages have problems with their type (see checks.go).
 	defer func() {
@@ -1270,7 +1276,11 @@ func mutateIn[T any](rctx context.Context, s *Space, by Author, op func(*txn) (T
 			return res, nil
 		}
 		author, committer := s.cm.git.identities(by)
-		made, err := r.repo.CommitPaths(ctx, tx.paths, messageVia(by.Via, nil), author, committer)
+		message := tx.message
+		if message == nil {
+			message = messageVia(by.Via, nil)
+		}
+		made, err := r.repo.CommitPaths(ctx, tx.paths, message, author, committer)
 		if err == nil {
 			err = s.stepped("remote committed")
 		}
@@ -1285,7 +1295,8 @@ func mutateIn[T any](rctx context.Context, s *Space, by Author, op func(*txn) (T
 		}
 		// Queued for the pusher, which pushes it with the changes committed
 		// meanwhile (group commit); the answer waits for that push only.
-		pc := &pendingChange{tx: tx, commit: r.repo.Head(ctx), mark: s.cm.j.lastSeq(), done: make(chan struct{})}
+		tx.commit = r.repo.Head(ctx)
+		pc := &pendingChange{tx: tx, commit: tx.commit, mark: s.cm.j.lastSeq(), done: make(chan struct{})}
 		r.pending = append(r.pending, pc)
 		r.workCond(&s.mu).Signal()
 		s.mu.Unlock()
