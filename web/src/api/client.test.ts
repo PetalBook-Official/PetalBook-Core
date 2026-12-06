@@ -258,6 +258,14 @@ describe('403 forbidden', () => {
       limit: 10485760,
     })
     expect((await api.createPage({}).catch((e) => e)).message).toBe('“a.png”（12 MB）超过了单个文件的上限 10 MB。')
+    globalThis.fetch = answer(413, { error: 'image_too_large', message: 'x', limit: 1048576, reason: 'bytes' })
+    expect((await api.setAvatar(new Blob(['x'])).catch((e) => e)).message).toBe(
+      '图片太大了（上限 1 MB）：最大 1 MB，且不超过 4000 万像素。',
+    )
+    globalThis.fetch = answer(413, { error: 'image_too_large', message: 'x', limit: 40000000, reason: 'pixels' })
+    expect((await api.setAvatar(new Blob(['x'])).catch((e) => e)).message).toBe(
+      '图片太大了：最大 1 MB，且不超过 4000 万像素。',
+    )
     globalThis.fetch = answer(403, { error: 'quota_exceeded', message: 'x', quota: 'spaces', limit: 3, used: 3 })
     expect((await api.createPage({}).catch((e) => e)).message).toBe('空间数量已达上限（最多 3 个，已有 3 个）。（x）')
     globalThis.fetch = answer(503, { error: 'not_cached', message: 'x' }, { 'Retry-After': '5' })

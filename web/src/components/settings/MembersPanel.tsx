@@ -11,6 +11,7 @@ import {
   useSession,
   useSetMemberRole,
 } from '@/api/hooks'
+import { Avatar } from '@/components/people/Avatar'
 import type { Member, RoleRef, SpaceInfo } from '@/api/types'
 import { peopleApi, usePickRunner } from '@/api/people'
 import { FormMessage } from '@/components/auth/Field'
@@ -154,6 +155,8 @@ function DisabledSpace({ space }: { space: SpaceInfo }) {
 
 function MemberList({ space, members, manage }: { space: SpaceInfo; members: Member[]; manage: boolean }) {
   const qc = useQueryClient()
+  // The list carries no pictures yet; the caller's own is in the session.
+  const mine = useSession().data?.user?.avatar
   const picker = useSpaceRoleChoices(space.id, manage && !space.personal)
   const setRole = useSetMemberRole(space.id)
   const remove = useRemoveMember(space.id)
@@ -202,20 +205,23 @@ function MemberList({ space, members, manage }: { space: SpaceInfo; members: Mem
       <ul className="divide-y rounded-lg border">
         {members.map((m) => (
           <li key={m.userId} className="flex flex-wrap items-center gap-x-4 gap-y-2 px-3 py-2.5">
-            <div className="min-w-0 flex-1 basis-48">
-              <div className="flex items-center gap-2">
-                <span className="truncate text-sm font-medium">{m.name}</span>
-                {m.you && <span className="text-xs text-muted-foreground">{t.members.you}</span>}
-                {m.viaGroups && (
-                  <span className="text-xs text-muted-foreground">
-                    {tg.space.viaGroups}
-                    {m.effectiveRole && m.effectiveRole !== m.role
-                      ? ` · ${tg.space.effective(spaceRoleName(m.effectiveRole, m.effectivePermissions, picker.names, m.effectiveRoleName))}`
-                      : ''}
-                  </span>
-                )}
+            <div className="flex min-w-0 flex-1 basis-48 items-center gap-3">
+              <Avatar id={m.userId} name={m.name} username={m.username} avatar={m.you ? mine : undefined} />
+              <div className="min-w-0 flex-1">
+                <div className="flex items-center gap-2">
+                  <span className="truncate text-sm font-medium">{m.name}</span>
+                  {m.you && <span className="text-xs text-muted-foreground">{t.members.you}</span>}
+                  {m.viaGroups && (
+                    <span className="text-xs text-muted-foreground">
+                      {tg.space.viaGroups}
+                      {m.effectiveRole && m.effectiveRole !== m.role
+                        ? ` · ${tg.space.effective(spaceRoleName(m.effectiveRole, m.effectivePermissions, picker.names, m.effectiveRoleName))}`
+                        : ''}
+                    </span>
+                  )}
+                </div>
+                <div className="truncate text-xs text-muted-foreground">{m.username}</div>
               </div>
-              <div className="truncate text-xs text-muted-foreground">{m.username}</div>
             </div>
             <div className="w-40 max-w-full min-w-0">
               {manage ? (

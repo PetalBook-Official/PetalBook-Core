@@ -38,6 +38,8 @@ export interface Place {
   home: boolean
   // What the organisation asks of this session before it is entered (a lock in the switcher); absent when nothing.
   verify?: TenantVerify
+  // The organisation's logo; absent when it has none (and for the personal home).
+  logo?: { url: string }
 }
 
 interface TenantState {
@@ -130,6 +132,7 @@ function Provider({ children }: { children: ReactNode }) {
         name: o.name,
         home: false,
         ...(o.verify ? { verify: o.verify } : {}),
+        ...(o.logo ? { logo: o.logo } : {}),
       }))
       .sort((a, b) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id))
     return [{ id: HOME_TENANT, slug: '', name: t.tenantSwitcher.home, home: true }, ...orgs]

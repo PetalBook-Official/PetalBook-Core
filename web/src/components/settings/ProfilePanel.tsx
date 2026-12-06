@@ -3,7 +3,7 @@ import { MailCheck, Pencil } from 'lucide-react'
 import { api, ApiError } from '@/api/client'
 import { useAccount, useAuthProviders, useSession } from '@/api/hooks'
 import type { AccountInfo } from '@/api/types'
-import { Avatar } from '@/components/admin/users/Avatar'
+import { Avatar } from '@/components/people/Avatar'
 import { FormMessage } from '@/components/auth/Field'
 import { ErrorState, PageFallback } from '@/components/common'
 import { SettingsSection } from './SettingsParts'
@@ -17,6 +17,7 @@ import { tm } from '@/i18n/mail'
 import { mailLang } from '@/pages/auth/MailPages'
 import { useFeature } from '@/lib/features'
 import { EmailsSection } from './EmailsSection'
+import { PictureSection } from './PictureSection'
 
 // Profile: name and email (accounts mode only). The password and the linked
 // sign-ins are on the Security panel.
@@ -44,6 +45,7 @@ function Sections({ account }: { account: AccountInfo }) {
   return (
     <>
       <Profile account={account} multiple={multiple} />
+      <PictureSection user={account.user} />
       {multiple && <EmailsSection account={account} />}
       <MyGroups account={account} />
     </>
@@ -82,7 +84,7 @@ function Profile({ account, multiple }: { account: AccountInfo; multiple: boolea
   return (
     <SettingsSection title={t.settings.profile}>
       <div className="flex flex-wrap items-center gap-3">
-        <Avatar name={user.name} size="lg" />
+        <Avatar id={user.id} name={user.name} username={user.username} avatar={user.avatar} size={64} />
         <div className="min-w-0 flex-1">
           <div className="truncate text-base font-medium">{user.name}</div>
           <div className="truncate text-sm text-muted-foreground">{user.username}</div>

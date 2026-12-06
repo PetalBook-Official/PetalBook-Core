@@ -292,6 +292,12 @@ function probes(fx: FixtureServer): Call[] {
     // the person's own account (as the administrator, who the probes above may have signed out)
     ['POST', '/api/login', { identifier: 'admin', password: 'x' }],
     ['PATCH', '/api/account', { name: '新名字' }],
+    ['PUT', '/api/account/avatar', { from: { provider: 'github' } }],
+    ['GET', `/api/avatars/users/${fx.data.auth.users[0].id}`],
+    ['DELETE', '/api/account/avatar'],
+    ['PUT', `/api/admin/tenants/${fx.data.admin.tenants[0].id}/logo`],
+    ['GET', `/api/avatars/tenants/${fx.data.admin.tenants[0].id}`],
+    ['DELETE', `/api/admin/tenants/${fx.data.admin.tenants[0].id}/logo`],
     ['POST', '/api/account/password', { current: 'x', new: 'a-long-password' }],
     ['DELETE', '/api/account/links/id1'],
     ['POST', '/api/account/links/company/start', { purpose: 'signin', return: '/settings' }],

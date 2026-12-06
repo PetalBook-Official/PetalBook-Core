@@ -12,6 +12,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
+import { Avatar } from '@/components/people/Avatar'
 import { useOpenSettings } from '@/components/settings/useSettings'
 import { flushAllSaves } from '@/editor/saveController'
 import { syncedPrefs } from '@/lib/syncedPrefs'
@@ -52,12 +53,7 @@ export function UserMenu() {
         aria-label={t.fmt.labelled(t.userMenu.label, user.name)}
         className="flex min-w-0 flex-1 items-center gap-2 rounded-md px-1.5 py-1 text-left text-sm outline-none hover:bg-sidebar-accent focus-visible:ring-2 focus-visible:ring-ring/50"
       >
-        <span
-          aria-hidden="true"
-          className="flex size-6 shrink-0 items-center justify-center rounded-full bg-brand/15 text-xs font-medium text-brand"
-        >
-          {Array.from(user.name)[0]?.toUpperCase() ?? '?'}
-        </span>
+        <Avatar id={user.id} name={user.name} username={user.username} avatar={user.avatar} size={24} />
         <span className="truncate">{user.name}</span>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="start" side="top" className="min-w-48">

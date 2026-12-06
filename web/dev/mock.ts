@@ -8,6 +8,7 @@ import { seedAdminDemo } from '../src/api/fixtures/data/adminDemo.ts'
 import { homeClean } from '../src/api/fixtures/data/home.ts'
 import { isBand } from '../src/api/fixtures/data/pressure.ts'
 import { addNotification, addProblems, approveApp, withAuthorizationServer } from '../src/api/fixtures/data/area.ts'
+import { giveLogo, givePicture } from '../src/api/fixtures/data/avatars.ts'
 import { githubInstallations, githubPendingClaims, githubProvider } from '../src/api/fixtures/data/connections.ts'
 import { emptySpace, sharedSpace, type FixtureData, type FixtureOptions } from '../src/api/fixtures/data/model.ts'
 import { INVITE_TOKEN, MEMBER_PERMISSIONS, MOCK_ADMIN, SETUP_TOKEN } from '../src/api/fixtures/data/people.ts'
@@ -36,6 +37,7 @@ function readBody(req: IncomingMessage): Promise<Buffer> {
 //                     (the files of an adopted folder are never deleted: external_path). MOCK_NO_SPACES=1: none yet
 // In accounts mode some more can be switched on, each by an environment variable:
 //   MOCK_REMOTE=ok|offline|rewritten|error  the first space follows a remote repository in that state
+//   MOCK_GITHUB=connected  the administrator has connected their GitHub account (Settings, Profile offers its picture)
 //   MOCK_OAUTH=1     the server has an authorization server: a consent page to look at, and a connected app
 //   MOCK_EMAILS=1    mail is on, an account may have several addresses, and the administrator has two
 //   MOCK_ORGS=1      mail, tenants, registration and creating one's own organization are on; the administrator
@@ -139,6 +141,9 @@ function seedAccounts(d: FixtureData) {
     d.admin.pressureBand = band
   }
   const olive = addPerson(d, 'olive')
+  // Some people have a picture, the others the default one (initials on a colour).
+  givePicture(d, olive.id)
+  givePicture(d, '01FXMEMBR2')
   const team = sharedSpace(d, 'editor', '团队')
   d.area.members[team.info.id] = [
     { userId: olive.id, role: 'owner' },
@@ -147,7 +152,7 @@ function seedAccounts(d: FixtureData) {
   addNotification(d, 'invite', team.info.id, { space: '团队', role: 'editor', by: olive.name })
   addProblems(d, d.spaces[0].info, { no_id: 1 })
   addGroup(d, 'Engineering', [d.auth.users[0].id, olive.id])
-  githubProvider(d, 'app')
+  githubProvider(d, process.env.MOCK_GITHUB === 'connected' ? 'connected' : 'app')
   // The App installed on the administrator's own account, and on two GitHub organisations of an organisation.
   githubInstallations(d)
   githubPendingClaims(d)
@@ -248,6 +253,8 @@ function seedAccounts(d: FixtureData) {
     for (const [slug, name] of orgs) {
       const id = `01TN${slug.toUpperCase().padEnd(6, 'X').slice(0, 6)}`
       d.admin.tenants.push({ ...d.admin.tenants[0], id, slug, name, default: false, origin: 'admin' })
+      // Acme has a logo; the others show the organisation's icon.
+      if (slug === 'acme') giveLogo(d, id)
       d.admin.scopeTenants.push(id)
       // The organization's people are memberships of accounts of the personal home (3.7): an administrator first,
       // then a member who came in by an invitation, a viewer who is suspended, and so on.

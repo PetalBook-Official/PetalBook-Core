@@ -20,6 +20,7 @@ import { absoluteTime } from '@/lib/time'
 import { tu } from '@/i18n/usage'
 import { OwnLimits } from './OwnLimits'
 import { ownTenantOf } from '@/lib/access'
+import { Avatar } from '@/components/people/Avatar'
 
 // Usage, for administrators: what each tenant uses (a site administrator sees them all) and what each person uses, the
 // most disk first. A tenant's row narrows the people to it. Every number is a stored measurement: nothing here measures.
@@ -217,16 +218,19 @@ function PeopleUsage({
 function PersonRow({ person: p, onEdit }: { person: PersonUsage; onEdit: () => void }) {
   return (
     <li className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-1.5 px-3 py-2.5" data-person={p.user.id}>
-      <div className="min-w-0 flex-1 basis-48">
-        <div className="flex flex-wrap items-center gap-2">
-          <span className="truncate text-sm font-medium">{p.user.name}</span>
-          {p.over.length > 0 && (
-            <Badge variant="destructive" data-slot="over">
-              {tu.admin.overFor(p.over.map((k) => tu.quotas[k]).join('、'))}
-            </Badge>
-          )}
+      <div className="flex min-w-0 flex-1 basis-48 items-center gap-3">
+        <Avatar id={p.user.id} name={p.user.name} username={p.user.username} />
+        <div className="min-w-0 flex-1">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="truncate text-sm font-medium">{p.user.name}</span>
+            {p.over.length > 0 && (
+              <Badge variant="destructive" data-slot="over">
+                {tu.admin.overFor(p.over.map((k) => tu.quotas[k]).join('、'))}
+              </Badge>
+            )}
+          </div>
+          <div className="truncate text-xs text-muted-foreground">{p.user.username}</div>
         </div>
-        <div className="truncate text-xs text-muted-foreground">{p.user.username}</div>
       </div>
       <dl className="grid min-w-0 grid-cols-1 gap-x-4 gap-y-0.5 text-xs @xl:grid-cols-3" data-slot="person-numbers">
         {(['spaces', 'bytes', 'pages'] as const).map((k) => {

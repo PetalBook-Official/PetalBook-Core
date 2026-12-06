@@ -32,7 +32,7 @@ import { t } from '@/i18n'
 import { tc } from '@/i18n/console'
 import { tg } from '@/i18n/manage'
 import { AdminPageActions } from '../AdminPageHeader'
-import { Avatar } from './Avatar'
+import { Avatar } from '@/components/people/Avatar'
 import { CreateAccountDialog } from './CreateAccountDialog'
 import { MembersList } from './MembersList'
 import { useUserChange } from './useUserChange'
@@ -99,7 +99,7 @@ function AccountsList() {
         sortKey: 'name',
         cell: (u) => (
           <div className="flex min-w-0 items-center gap-3">
-            <Avatar name={u.name} />
+            <Avatar id={u.id} name={u.name} username={u.username} avatar={u.avatar} />
             <div className="min-w-0">
               <div className="flex min-w-0 items-center gap-1.5">
                 <Link

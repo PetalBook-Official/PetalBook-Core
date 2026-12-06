@@ -17,6 +17,7 @@ import { scrollFadeClass, useScrollFade } from '@/components/ui/scroll-fade'
 import { Switch } from '@/components/ui/switch'
 import { Textarea } from '@/components/ui/textarea'
 import { tt } from '@/i18n/tenants'
+import { TenantLogo } from './TenantLogo'
 import { SecretsSection } from './SecretsSection'
 import { needsCapabilityConfirm, useCapabilityConfirm } from './CapabilityConfirm'
 import { isLooser } from '@/api/strictness'
@@ -798,6 +799,7 @@ export function SettingsPanel() {
         </div>
       )}
       {tenantId && <TenantLayer tenant={tenantId} name={tenantName ?? ''} isSite={isSite} />}
+      {tenantId && <TenantLogo tenant={tenantId} name={tenantName ?? ''} />}
       {tenantId && <SecretsSection tenant={tenantId} name={tenantName ?? ''} />}
     </div>
   )

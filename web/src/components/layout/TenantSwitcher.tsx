@@ -9,6 +9,7 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
+import { OrgLogo } from '@/components/people/Avatar'
 import { useIsMobile } from '@/hooks/use-mobile'
 import { t } from '@/i18n'
 import { cn } from 'cn'
@@ -17,8 +18,15 @@ import { useTenant, type Place } from './TenantProvider'
 // Past this many places the list has a search box.
 export const SEARCH_FROM = 8
 
+// The organisation's logo, else the organisation's icon; the personal home keeps its house.
 const Mark = ({ place }: { place: Place }) =>
-  place.home ? <House className="size-4 shrink-0" /> : <Building2 className="size-4 shrink-0" />
+  place.home ? (
+    <House className="size-4 shrink-0" />
+  ) : place.logo ? (
+    <OrgLogo logo={place.logo} name={place.name} size={20} />
+  ) : (
+    <Building2 className="size-4 shrink-0" />
+  )
 
 // An organization that asks more of the session than it has proved (its single sign-on, a passkey): a lock, and
 // "Verification needed". Choosing it opens the verification step (TenantProvider), not the organization.

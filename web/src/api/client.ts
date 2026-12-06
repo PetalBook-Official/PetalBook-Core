@@ -12,6 +12,7 @@ import { keepMadeFor, tenantHeaderFor, tenantOfRequest } from '@/lib/currentTena
 
 import { ENDED_REASONS } from './types'
 import type {
+  Avatar,
   StorageMode,
   StorageMoveAnswer,
   Job,
@@ -204,8 +205,17 @@ export function errorParams(code: string, body: unknown, retryAfter: number | un
   const b = (body ?? {}) as Record<string, unknown>
   const bytes = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) && v > 0 ? formatBytes(v) : undefined)
   const size = code === 'file_too_large'
+  // An image is refused over 1 MB or over 40 million pixels (`reason`): only the first limit is a size to show.
+  const limit =
+    code === 'image_too_large'
+      ? b.reason === 'pixels'
+        ? undefined
+        : bytes(b.limit)
+      : size
+        ? bytes(b.limit)
+        : count(b.limit)
   return {
-    limit: size ? bytes(b.limit) : count(b.limit),
+    limit,
     used: count(b.used),
     size: bytes(b.size),
     name: str(b.name),
@@ -376,6 +386,8 @@ interface RequestOptions {
   signal?: AbortSignal
   // A file's bytes, sent as they are (the one request that is not JSON).
   blob?: Blob
+  // The Content-Type of that file when it is an image (the server judges the bytes, not this).
+  contentType?: string
 }
 
 // Called off for taking too long (AbortSignal.timeout), as opposed to called off on purpose.
@@ -450,7 +462,7 @@ export async function request<T>(path: string, opts: RequestOptions = {}): Promi
 
 async function send<T>(
   path: string,
-  { method = 'GET', body, keepalive, signal, blob }: RequestOptions,
+  { method = 'GET', body, keepalive, signal, blob, contentType }: RequestOptions,
   tenant: string | null,
 ): Promise<T> {
   // The scope is the caller's, decided now, before the first await (lib/adminScope).
@@ -486,7 +498,9 @@ async function send<T>(
         // The organisation the request was made for (lib/currentTenant), on every call.
         ...tenantHeaderFor(tenant),
         ...viewAsHeaders(),
-        ...(payload === undefined ? {} : { 'Content-Type': blob ? 'application/octet-stream' : 'application/json' }),
+        ...(payload === undefined
+          ? {}
+          : { 'Content-Type': blob ? contentType || 'application/octet-stream' : 'application/json' }),
       },
       body: payload,
       keepalive: keepalive && typeof payload === 'string' && byteLength(payload) < KEEPALIVE_LIMIT ? true : undefined,
@@ -951,6 +965,13 @@ export const api = {
   // `current` is left out when the account has no password yet.
   changePassword: (input: { current?: string; new: string }) =>
     request<void>('/account/password', { method: 'POST', body: input }),
+  // The person's picture (docs/api.md, "A person's avatar"): the image as the body, or the one their GitHub account has
+  // (fetched once by the server); removing it goes back to the initials.
+  setAvatar: (file: Blob) =>
+    request<{ avatar: Avatar }>('/account/avatar', { method: 'PUT', blob: file, contentType: file.type }),
+  takeAvatarFrom: (provider: string) =>
+    request<{ avatar: Avatar }>('/account/avatar', { method: 'PUT', body: { from: { provider } } }),
+  removeAvatar: () => request<void>('/account/avatar', { method: 'DELETE' }),
   // The person's accounts at providers (one per provider: a sign-in, repositories, or both), and the providers they may
   // connect repositories at. `provider` is the provider's id (its slug, for a site provider).
   accountLinks: (signal?: AbortSignal) =>

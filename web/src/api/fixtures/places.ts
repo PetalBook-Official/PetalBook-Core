@@ -30,6 +30,7 @@ export function membershipsOf(d: FixtureData, userId: string): UserTenant[] {
         name: tenant.name,
         role: m.role,
         state: m.state,
+        ...(tenant.logo ? { logo: tenant.logo } : {}),
         ...(verify ? { verify } : {}),
       })
   }
