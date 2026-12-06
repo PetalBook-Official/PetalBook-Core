@@ -12047,6 +12047,7 @@ Option A (owner, 2026-11-23). A space is stored in one of three modes:
 | `server` | is a repository on the server's disk only |
 | `own` | follows a remote that a person connects for it (`storage.sync` through a provider, 2.7b; or `remote`, a plain address with a key or token, 3.1) |
 | `tenant` | follows its own repository, which the server makes for it at the tenant's storage target |
+| `site` | follows its own repository, which the server makes for it in the site's storage organisation (see "The site's storage organisation") |
 
 - **The site decides which modes exist**: `storage.modes.available` (site only;
   default all three).
@@ -12307,6 +12308,97 @@ ones that spaces are still on:
 - Deleting or purging a space never deletes or archives its repositories at the
   target.
 
+#### The site's storage organisation
+
+Owner, 2026-11-23 ("to be supported, the risk is known"). A site
+administrator can make one GitHub organisation the storage the site provides
+to every tenant: mode `site`. Each space still gets a repository of its own
+there. It is one optional mode, never the only copy the design relies on:
+GitHub's terms do not welcome a service using it as general storage, and at
+volume it may be rate limited or suspended; attachments belong on the server
+or in object storage where they can.
+
+`GET`, `PUT`, `DELETE /api/admin/storage/site-target` and `POST
+…/site-target/check`: site administrators (key `site.storage.manage`). The body
+and the checks are the tenant's target's ("The tenant's storage target"), with
+these differences:
+
+```json
+{"target": {"id": "…", "kind": "github", "app": "site", "installation": 51234567,
+            "owner": "petalbook-store", "accountId": "9876",
+            "state": "ok", "reason": "", "checkedAt": "2026-12-06T09:00:00Z",
+            "spaces": 1204, "inUse": true, "updatedBy": "…", "updated": "…"},
+ "old": []}
+```
+
+- The installation is the site's App's on a GitHub organisation, installed for
+  the site (`{"tenants": "all"}`, "Installations"); a tenant's own
+  installation is refused (`400 invalid`, `reason: "not_site"`). There is no
+  `prefix`: names follow the rule below.
+- `site` is among the modes only while a site target exists and is not
+  `broken`; otherwise it is in `missing` ("Storage modes") and `POST
+  /api/spaces` with `"storage": {"mode": "site"}` answers `409
+  no_site_storage`. The layered `storage.mode` lists it like the other modes,
+  so the site may make it a default, force it, or leave it out for a tenant.
+- `DELETE` of the target in use answers `409 conflict` with `spaces: n` while
+  any space is on it, as for a tenant's; a new target can be set meanwhile, and
+  the old one stays in `old` until no space is on it.
+
+**Names.** The content repository of a space is
+`<tenant identifier>-<space identifier>`, and of a personal space
+`<username>-<space identifier>`; its attachment repository adds `-assets`.
+
+- The identifiers are the tenant's slug and the space's slug: lowercase
+  letters, digits and `-`. A name that is not ASCII is folded (NFKD, marks
+  dropped, letters lowered); what is left empty, or a part that still has
+  other characters, becomes the space id. The whole is at most 100
+  characters (GitHub's limit), cut at a dash where it can be.
+- A name that is taken gets the last 6 characters of the space id appended;
+  if that is taken too, the space id alone.
+- Always private. The description is `PetalBook space "<name>" (<space id>,
+  tenant <tenant id>)` and the topic `petalbook` is set.
+- Renaming a space or a tenant renames nothing at GitHub: the server finds a
+  repository by the repository id it recorded, never by its name.
+
+**The repository knows its space.** `.petalbook/space.yml` holds `id` and
+`tenant` (written when the space is made, filled in when a space moves into
+`site`), and the description and the topic say it again, so the repositories
+can be recognised without the server's data.
+
+- `POST /api/admin/storage/site-target/rebuild` (site administrators, with
+  3.5's confirmation; `202` with a job): lists the organisation's
+  repositories with the topic `petalbook`, and for each one whose space id the
+  server does not know, makes the space again from the repository (pages and
+  history; its attachment repository when there is one) in the tenant its
+  `space.yml` names, or the default tenant when that tenant is gone. Members,
+  roles, favourites and settings are not in a repository: a rebuilt space has
+  the administrator who ran the rebuild as its only owner, and the job lists
+  every space it made so they can be handed over (3.5's transfer). A space id
+  the server knows is left alone. *(Who owns a rebuilt space is decided here,
+  2026-12-06; it can change.)*
+
+**Deleting.** Unlike `own` and `tenant`, where the server never touches a
+repository, the site's organisation is the server's to manage:
+
+- deleting a `site` space puts it in the recycle bin (3.5) and leaves its
+  repositories; **purging it deletes them** (both, at GitHub), audited
+  `space_repo_deleted`;
+- a repository left behind by a move out of `site` (below) is kept for
+  `recycle.days`, then deleted once no space points to it.
+
+**Quota.** A `site` space's location is `site`: counted, with the size GitHub
+reports for its repositories (text and attachments), read in the background a
+repository at a time, at most every few hours; the repository is never
+downloaded to measure it.
+
+**Moves** (see "When the mode changes"): `{"mode": "site"}` moves a space into
+the organisation: the quota is checked first (`409 quota_exceeded`, only what
+is stored with us counts), and the site must allow `site` for the space's
+tenant (`409 setting_restricted`). Moving a space out of `site` (to `tenant`,
+`server` or `own`) leaves its repositories in the organisation for
+`recycle.days` as above. Moves keep the space id, drafts, links and
+favourites.
+
 #### When the mode changes
 
 When the tenant changes its default, the site or a rule for the tenant
@@ -12322,7 +12414,7 @@ removes a mode, or the tenant changes its target:
 - `GET /api/admin/tenants/{tenant}/storage/moves?mode=&cursor=&limit=`: the
   spaces whose mode or target is not the effective one; one query over the index
   `(tenant_id, storage_mode, storage_target, id)`.
-- `POST /api/spaces/{space}/storage/move` with `{"mode": "tenant" | "server" | "own"}`
+- `POST /api/spaces/{space}/storage/move` with `{"mode": "tenant" | "site" | "server" | "own"}`
   (the space's owners, the tenant's administrators, site administrators). `202`
   with a job (`GET /api/admin/jobs/{id}`, 3.5):
   - to `tenant`: the whole history is fetched (an evicted or partial space is
@@ -12334,7 +12426,10 @@ removes a mode, or the tenant changes its target:
     and the quotas (`409 quota_exceeded`, `507 space_full`);
   - to `own`: answers 3.1's connect flow for the owner; nothing moves until they
     connect.
-  - The old remote repositories are never touched. One move per space, one per
+  - to `site`: as to `tenant`, at the site's organisation, after the quota
+    check of "The site's storage organisation".
+  - The old remote repositories are never touched, except a repository in the
+    site's organisation, which is deleted `recycle.days` after the move. One move per space, one per
     tenant at a time and two on the server; a move survives nothing (after a
     restart it reads `interrupted` and the space is still on its old remote).
     Several spaces at once: 3.5's bulk with `action: "move_storage"` and a
@@ -13132,6 +13227,8 @@ SQLite and PostgreSQL.
 | `storage_target_changed` | a tenant's storage target made, changed or removed | `tenant`, `kind`, `owner` or `host` and `namespace`, secrets as `"changed"` |
 | `storage_repository_created` | a repository made at a tenant's target for a space | `space`, `repository` |
 | `space_storage_moved` | a space moved between modes or targets | `space`, `from`, `to`, `job` |
+| `site_storage_target_changed` | the site's storage organisation set, changed, checked or removed | `action`, `target`, `installation`, `owner`, `state`, `reason` |
+| `space_repo_deleted` | a repository in the site's organisation deleted (a purge, or a move out after `recycle.days`) | `space`, `repository`, `why` |
 | `audit_downloaded` | someone downloaded audit rows as CSV (category `data`) | the filter used (`category`, `kind`, `user`, `actor`, `capacity`, `from`, `to`), `rows`, `truncated` |
 | `space_taken_over`, `space_transferred` | an administrator took a space over, or transferred it | `space`, `to`, `previous`, `ownerGroups`, `reason` |
 | `space_refetched` | a space whose repository was lost on the server was fetched again from its remote | `space`, `ref` (the kept ref, `""` for none), `refs`, `files`, `journalRecords`, `unkept` (entries that could not be kept), `unkeptPaths` (the first five), `asides` (one `{name, ref, files, unkept}` for each left-over directory told about) |
@@ -13212,6 +13309,7 @@ exist, a `before` that is not a time, or a `dry_run` that is not a boolean.
 | `partial_unsupported` | 409 | connecting a space to a host that cannot sync partially while `storage.partial.unsupported` is `refuse`; with `host` and `provider` |
 | `repo_in_use` | 409 | connecting a space (or making one) with a repository that another space already follows, in either role (found by the provider's repository id, else by its address), or that was made at a storage target for another space; a space's attachment repository is not its own content repository either; the same space connecting the repository it has again is fine |
 | `no_storage_target` | 409 | making a space in `tenant` mode when the organisation has no usable storage target |
+| `no_site_storage` | 409 | making a space in, or moving one to, `site` mode when the site has no usable storage organisation |
 | `not_implemented` | 501 | an organisation's own GitHub App as the target's App |
 | `storage_target_error` | 502 | the storage target could not make a space's repository (the name was taken twice, the platform refused); with `reason` |
 | `rate_limited` | 429 | as today, also a domain check within its cooldown, with `Retry-After` |
