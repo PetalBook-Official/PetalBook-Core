@@ -1808,6 +1808,48 @@ policy requires something of this space that it does not have yet.
 `{"spaces": [{…}]}`: the caller's spaces, the personal one first, then by
 name.
 
+### Pinned and recent spaces
+
+A person may reach hundreds of spaces (their own, their groups', several
+organisations'), so the space switcher shows a search box, the person's
+**pinned** spaces and the ones they **visited** most recently, and links to an
+**All spaces** page (searchable, a page of 50 at a time) instead of listing
+everything. Both are the person's own: another member's pins and visits are
+never shown.
+
+- The Space gains `pinned` (boolean, always there) and `visitedAt` (RFC 3339, or
+  `null` when the person has not opened it since this was added). Both are of
+  the caller.
+- `PUT /api/spaces/{space}/pin`: pins the space for the caller. `204`. Pinning a
+  pinned space changes nothing. `409 pin_limit` with `current: {"max": 20}` at
+  20 pinned spaces. Needs `read`; a disabled space can be pinned and unpinned.
+  `DELETE /api/spaces/{space}/pin`: unpins it, `204` (also when it was not
+  pinned). Neither is audited (it is the person's own view).
+- A visit is recorded when the person opens a page or a listing of the space
+  through the API (any request that opens the space, not `GET /api/spaces`
+  itself), **at most once every 10 minutes** per person and space: the time is
+  kept in memory and written in batches, so reading never costs a write. A
+  server that stops may lose the last few minutes of visits, which only changes
+  the order of "recent".
+- A pin or visit of a space the person can no longer reach (they left it, or a
+  group that gave it to them did) is not shown, and counts toward no limit; it
+  is removed when the space or the account is deleted, and the pin is removed
+  when they unpin it. It is not looked for on every change of membership.
+- In accounts mode both are kept in the state database
+  (`space_prefs(user_id, space_id, pinned_at, visited_at)`, one row per person
+  and space only once they pin or visit it). The local engine (`--data`) keeps
+  them in its list of spaces; with `--space` (one space) there is nothing to
+  pin and the routes answer `404`.
+- The switcher shows: the search box (matching the name, case and accents
+  ignored, as the client already has the list); the pinned spaces in the order
+  they were pinned; then up to 8 most recently visited that are not pinned;
+  then "All spaces". With several organisations the rows carry the
+  organisation's logo, as the 3.7 switcher does. With 10 spaces or fewer the
+  switcher lists them all as before, with no search box.
+- **Reserved:** when lists reach the thousands, `GET /api/spaces` takes `q`,
+  `limit` and `after` and pages on the server; the shape of a Space does not
+  change. Until then the whole list is sent and the client searches it.
+
 ### `GET /api/spaces/{space}/tenant`
 
 `{"tenant": "<id>"}`: the organisation the space is in (the personal home's id for a
