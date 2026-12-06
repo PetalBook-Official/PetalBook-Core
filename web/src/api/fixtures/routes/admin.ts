@@ -1214,7 +1214,32 @@ export const adminRoutes: Route[] = [
       if (!signedIn(c.data).siteAdmin) throw new Refusal(403, 'forbidden', 'site administrators only')
       const budget = A(c).settings.find((s) => s.key === 'storage.siteBudget')?.site.value
       const p = pressureOf(A(c).pressureBand, typeof budget === 'number' ? budget : null, c.now())
-      return A(c).pressureWaits ? { ...p, waits: A(c).pressureWaits } : p
+      const waits = A(c).pressureWaits
+      const slowed = A(c).pressureSlowed
+      return { ...p, ...(waits ? { waits } : {}), ...(slowed === undefined ? {} : { slowed }) }
+    },
+  ],
+  // A tenant's own usage and waits: no band, nothing of the site. A tenant's administrator reads their own tenant only
+  // (another's is 404, as on the server).
+  [
+    'GET',
+    '/api/admin/tenants/:tenant/storage/usage',
+    (c) => {
+      const me = signedIn(c.data)
+      const own = me.tenant?.id ?? DEFAULT_TENANT
+      const t = A(c).tenants.find((x) => x.id === c.params.tenant)
+      if (!t || (!me.siteAdmin && own !== t.id)) throw new Refusal(404, 'not_found', 'no such tenant')
+      const set = A(c).tenantUsage?.[t.id]
+      const usedBytes = set?.usedBytes ?? 3 * 1024 ** 3
+      const allocatedBytes = set ? set.allocatedBytes : null
+      const p = pressureOf(A(c).pressureBand, null, c.now())
+      return {
+        usedBytes,
+        allocatedBytes,
+        overAllocation: allocatedBytes !== null && usedBytes > allocatedBytes,
+        waits: set?.waits ?? A(c).pressureWaits ?? p.waits,
+        next: p.next.map((n) => ({ ...n, space: n.space!, score: n.score ?? 0 })),
+      }
     },
   ],
   // The mock's own: which band the pressure is in (MOCK_PRESSURE does the same at the start).
@@ -1224,6 +1249,7 @@ export const adminRoutes: Route[] = [
     (c) => {
       if (!isBand(c.body.band)) throw new Refusal(400, 'invalid', 'band must be normal, elevated, high or critical')
       A(c).pressureBand = c.body.band
+      if (typeof c.body.slowed === 'boolean') A(c).pressureSlowed = c.body.slowed
       return { band: A(c).pressureBand }
     },
   ],

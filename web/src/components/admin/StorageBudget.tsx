@@ -28,6 +28,7 @@ import {
 } from '@/lib/storagePressure'
 import { absoluteTime, relativeTime } from '@/lib/time'
 import { useAcrossSite } from './TenantScope'
+import { Fact, Line, Meter, NextList, Notice, stepName, Waits } from './storageParts'
 
 // The site's storage budget and the pressure controller (docs/api.md, "Storage pressure"): where the server stands, the
 // one number that sets how much disk it may use, what it reclaimed and will reclaim next, and, folded away, the
@@ -75,9 +76,9 @@ function Budget() {
       />
       <div className="grid min-w-0 gap-8 @3xl:grid-cols-2">
         <Recent p={p} />
-        <Next p={p} />
+        <NextList next={p.next} />
       </div>
-      {p.waits && <Waits p={p} />}
+      {p.waits && <Waits waits={p.waits} />}
       {p.partialSync && p.partialSync.length > 0 && <PartialSync p={p} />}
       {adv && <Advanced doc={adv} />}
     </div>
@@ -95,6 +96,7 @@ function Status({ p }: { p: StoragePressure }) {
   return (
     <SettingsSection title={tp.title} description={tp.intro}>
       {p.band === 'critical' && <CriticalNotice p={p} />}
+      {p.slowed && <Notice slot="storage-slowed">{tp.slowed}</Notice>}
       <div className="grid gap-3 rounded-lg border p-4" data-slot="storage-pressure">
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
           <span
@@ -115,7 +117,6 @@ function Status({ p }: { p: StoragePressure }) {
           )}
         </p>
         {p.mode === 'manual' && <p className="text-xs text-muted-foreground">{tp.manualMode}</p>}
-        {p.slowed && <p className="text-xs text-muted-foreground">{tp.slowed}</p>}
         <h4 className="pt-1 text-xs font-medium text-muted-foreground">{tp.usedTitle}</h4>
         <dl className="grid grid-cols-2 gap-x-4 gap-y-2 @xl:grid-cols-3" data-slot="storage-used">
           {used.map(({ k, bytes }) => (
@@ -132,33 +133,6 @@ function Status({ p }: { p: StoragePressure }) {
   )
 }
 
-function Fact({ label, value }: { label: string; value: string }) {
-  return (
-    <div className="min-w-0">
-      <dt className="text-xs text-muted-foreground">{label}</dt>
-      <dd className="text-sm font-medium break-words">{value}</dd>
-    </div>
-  )
-}
-
-// The bar of what is used against what counts as the budget.
-function Meter({ share, fill }: { share: number; fill: string }) {
-  const pct = Math.min(100, Math.max(0, share * 100))
-  return (
-    <div
-      role="meter"
-      aria-label={tp.meterLabel}
-      aria-valuemin={0}
-      aria-valuemax={100}
-      aria-valuenow={Math.round(pct)}
-      className="h-3 w-full overflow-hidden rounded-full bg-muted"
-    >
-      <div className={`h-full rounded-full ${fill}`} style={{ width: `${pct}%` }} />
-    </div>
-  )
-}
-
-// What a site administrator is told when the band is critical: the real cause the others never see.
 function CriticalNotice({ p }: { p: StoragePressure }) {
   const tenants = p.top?.tenants ?? []
   const spaces = p.top?.spaces ?? []
@@ -286,25 +260,15 @@ function BudgetForm({ p, saved, ready }: { p: StoragePressure; saved: number | n
         <Fact label={b.allocated} value={formatBytes(p.allocatedBytes)} />
       </dl>
       {p.overcommitted && (
-        <p
-          role="status"
-          data-slot="storage-overcommit"
-          className="flex items-start gap-2 rounded-lg border border-amber-500/40 bg-amber-500/10 p-3 text-sm text-amber-900 dark:text-amber-200"
-        >
-          <TriangleAlert className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
-          <span className="min-w-0 break-words">
-            {b.overcommit(formatBytes(p.allocatedBytes), formatBytes(p.budget.bytes))}
-          </span>
-        </p>
+        <Notice slot="storage-overcommit">
+          {b.overcommit(formatBytes(p.allocatedBytes), formatBytes(p.budget.bytes))}
+        </Notice>
       )}
     </SettingsSection>
   )
 }
 
 // --- what was reclaimed, and what is next ---
-
-const stepName = (step: string): string =>
-  Object.hasOwn(tp.steps, step) ? (tp.steps as Record<string, string>)[step] : step
 
 function Recent({ p }: { p: StoragePressure }) {
   return (
@@ -323,67 +287,6 @@ function Recent({ p }: { p: StoragePressure }) {
           ))}
         </ul>
       )}
-    </SettingsSection>
-  )
-}
-
-function Next({ p }: { p: StoragePressure }) {
-  return (
-    <SettingsSection title={tp.next.title}>
-      {p.next.length === 0 ? (
-        <p className="text-sm text-muted-foreground">{tp.next.empty}</p>
-      ) : (
-        <ul className="divide-y overflow-hidden rounded-lg border" data-slot="storage-next">
-          {p.next.map((n, i) => (
-            <Line
-              key={`${n.space?.id ?? ''}${i}`}
-              name={n.space?.name ?? stepName(n.step)}
-              detail={`${stepName(n.step)}${n.score === undefined ? '' : ` · ${tp.score(n.score.toFixed(1))}`}`}
-              bytes={n.bytes}
-            />
-          ))}
-        </ul>
-      )}
-    </SettingsSection>
-  )
-}
-
-// One row of a list: the space's name and what happened to it, the bytes at the end; they wrap under each other on a
-// narrow screen.
-function Line({ name, detail, bytes }: { name: string; detail: string; bytes: number }) {
-  return (
-    <li className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5 px-3 py-2">
-      <div className="min-w-0 flex-1 basis-40">
-        <div className="text-sm font-medium break-words">{name}</div>
-        <div className="text-xs text-muted-foreground">{detail}</div>
-      </div>
-      <span className="shrink-0 text-sm tabular-nums">{formatBytes(bytes)}</span>
-    </li>
-  )
-}
-
-function Waits({ p }: { p: StoragePressure }) {
-  const w = p.waits!
-  const over = w.restoreShare > 0.05 || w.restoreP95Seconds > 30
-  // No opens yet (a new server, or before any space was opened in 30 days): a share and a percentile of nothing
-  // would read as "0%, 0 s", which says something that was not measured.
-  if (w.opens === 0) {
-    return (
-      <SettingsSection title={tp.waits.title}>
-        <p className="text-sm text-muted-foreground" data-slot="storage-waits-empty">
-          {tp.waits.none}
-        </p>
-      </SettingsSection>
-    )
-  }
-  return (
-    <SettingsSection title={tp.waits.title}>
-      <dl className="grid grid-cols-2 gap-x-4 gap-y-2 @xl:grid-cols-3" data-slot="storage-waits">
-        <Fact label={tp.waits.restoreShare} value={`${(w.restoreShare * 100).toFixed(1)}%`} />
-        <Fact label={tp.waits.p95} value={tp.waits.seconds(String(Math.round(w.restoreP95Seconds * 10) / 10))} />
-      </dl>
-      <p className="text-xs text-muted-foreground">{tp.waits.opens(w.opens.toLocaleString())}</p>
-      {over && <p className="text-xs text-muted-foreground">{tp.waits.overTarget}</p>}
     </SettingsSection>
   )
 }

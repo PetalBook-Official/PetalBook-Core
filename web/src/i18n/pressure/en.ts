@@ -21,7 +21,7 @@ export const pressureEn = {
   pressure: (pct: string) => `${pct} of the budget in use`,
   since: (when: string) => `since ${when}`,
   manualMode: 'Manual mode: the controller only lists what it would do.',
-  slowed: 'Reclaiming is slowed because restores take longer than the target.',
+  slowed: 'Reclaiming has slowed because people waited too long for restores. Raising the budget helps.',
   meterLabel: 'Storage used against the budget',
   usedOf: (used: string, of: string) => `${used} of ${of}`,
   diskLimits: (effective: string) => `The disk has less room than the budget, so ${effective} counts.`,
@@ -84,6 +84,20 @@ export const pressureEn = {
     seconds: (n: string) => `${n} s`,
     overTarget: 'Over the target (5% and 30 seconds). Raise the budget.',
     none: 'No space has been opened in the last 30 days, so there are no waits to measure yet.',
+  },
+  // A tenant's own page, "Usage and waits": its figures only, no band and nothing of the site.
+  usage: {
+    title: 'Usage and waits',
+    loadFailed: 'Could not load the usage',
+    used: 'Used',
+    noLimit: 'No limit',
+    meterLabel: 'Storage used against the allocation',
+    usedOf: (used: string, of: string) => `${used} of ${of}`,
+    over: (used: string, of: string) =>
+      `Your spaces hold ${used}, more than the allocation of ${of}. Free some space, or ask the site's administrators for more.`,
+    waitsOver: "Over the target (5% and 30 seconds). Ask the site's administrators for more storage.",
+    nextTitle: 'Likely next',
+    nextHelp: 'The spaces of this organization the server will probably reclaim from next, if it needs room.',
   },
   partialSync: {
     title: 'Partial sync by host',

@@ -2087,6 +2087,14 @@ export interface StoragePressure {
     spaces?: { id?: string; name: string; bytes: number }[]
   }
 }
+// What GET /api/admin/tenants/{tenant}/storage/usage answers: a tenant's own figures, with no band and nothing of the site.
+export interface TenantStorageUsage {
+  usedBytes: number
+  allocatedBytes: number | null
+  overAllocation: boolean
+  waits: { restoreShare: number; restoreP95Seconds: number; opens: number }
+  next: { step: string; space: PressureSpace; bytes: number; score: number }[]
+}
 // The value of `storage.advanced`: a document whose fields may be left out or null (null: the preset's value).
 export type PresetName = 'conservative' | 'balanced' | 'aggressive'
 export interface StorageAdvancedDoc {

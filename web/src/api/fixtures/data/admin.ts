@@ -94,6 +94,17 @@ export interface AdminData {
   // The band of the storage pressure the mock plays (data/pressure.ts).
   pressureBand: PressureBand
   // When set, the waits the pressure answers instead of the band's (a server where nothing was opened yet).
+  // When set, whether the pressure says reclaiming is slowed (else the band's: high).
+  pressureSlowed?: boolean
+  // A tenant's usage by tenant id; a tenant with none has 3 GiB held, no allocation and the waits of the site.
+  tenantUsage?: Record<
+    string,
+    {
+      usedBytes: number
+      allocatedBytes: number | null
+      waits?: { restoreShare: number; restoreP95Seconds: number; opens: number }
+    }
+  >
   pressureWaits?: { restoreShare: number; restoreP95Seconds: number; opens: number }
   tenants: Tenant[]
   // Each organization's memberships, by tenant id (the default tenant, the personal home, has none).

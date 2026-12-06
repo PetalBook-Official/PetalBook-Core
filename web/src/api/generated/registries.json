@@ -786,6 +786,10 @@
           "site": true
         },
         {
+          "name": "storage_waits_high",
+          "site": true
+        },
+        {
           "name": "tenant_changed",
           "site": false
         },
