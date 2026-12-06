@@ -6586,7 +6586,10 @@ unknown template.
 Without `template`, the folder's default template applies (send
 `"template": ""` to create a blank page); quick notes use the quick-note
 default. The request's `meta` and `body` win over the template's per field;
-the template's `type` is kept. `400 invalid` with `error:
+the template's `type` is kept. A field the request sends empty (`null`, blank
+text, an empty list or an empty object) is not given, for every field and the
+properties of the type too: the template's value stays. To start without the
+template's fields, send `"template": ""`. `400 invalid` with `error:
 "template_not_found"` for an unknown name.
 
 ## Checks

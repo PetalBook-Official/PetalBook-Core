@@ -455,8 +455,8 @@ func mergeTemplate(t Template, req page.Meta, body string, local time.Time) (pag
 			continue
 		}
 		v := fillValue(f.Value, fill)
-		if f.Key != "type" || cleared(page.Field{Key: "type", Value: v}) {
-			if r := req.Index(f.Key); r >= 0 && !cleared(req[r]) {
+		if f.Key != "type" || emptyValue(v) {
+			if r := req.Index(f.Key); r >= 0 && !emptyValue(req[r].Value) {
 				v = req[r].Value
 			}
 		}
@@ -471,6 +471,23 @@ func mergeTemplate(t Template, req page.Meta, body string, local time.Time) (pag
 		body = fill(t.Body)
 	}
 	return out, body
+}
+
+// emptyValue reports a value that carries nothing: null, blank text, an empty
+// list or an empty object. In a create from a template such a field of the
+// request is not given, for every field, and the template's value stays.
+func emptyValue(v any) bool {
+	switch x := v.(type) {
+	case nil:
+		return true
+	case string:
+		return strings.TrimSpace(x) == ""
+	case []any:
+		return len(x) == 0
+	case page.Meta:
+		return len(x) == 0
+	}
+	return false
 }
 
 // variables returns the function that fills in {{date}}, {{time}} and
