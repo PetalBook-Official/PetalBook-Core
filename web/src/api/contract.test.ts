@@ -7087,6 +7087,8 @@ function suite(target: Target) {
     const folder = `${root}/checks`
     const typeName = `chk${run}`
     const mine = (items: Problem[]) => items.filter((p) => p.path.startsWith(`${folder}/`))
+    const bytesOf = (s: string) => new TextEncoder().encode(s)
+    const blobOf = (data: Uint8Array) => new Response(data as BodyInit).blob()
     const walkChecks = async (kind?: ProblemKind) => {
       const items: Problem[] = []
       let cursor = ''
@@ -7127,6 +7129,7 @@ function suite(target: Target) {
         'no_id',
         'not_in_type',
         'type_mismatch',
+        'unreferenced_attachment',
       ])
       for (const n of Object.values(r.counts)) expect(Number.isInteger(n)).toBe(true)
       const order = [
@@ -7302,6 +7305,79 @@ function suite(target: Target) {
     it('needs write to fix and read to list: a real server answers 400 invalid for a fix with no path or rev', async () => {
       const r = await call(admin, 'POST', `/api/spaces/${spaceId}/checks/fix`, { kind: 'no_id' })
       expect([r.status, r.json.error]).toEqual([400, 'invalid'])
+    })
+
+    it('lists files no page refers to only once they are 7 days old, and counts them like the other kinds', async () => {
+      const r = await S.checks()
+      expect(typeof r.counts.unreferenced_attachment).toBe('number')
+      // A file uploaded now is far younger than that: it is not listed (nothing here can make it 7 days old).
+      await S.createFolder(`${folder}/files`)
+      const p = await mk(`${folder}/files`, { title: `附件${run}` }, 'x\n')
+      const a = await S.uploadAsset(p.id, await blobOf(bytesOf(`unref-${run}`)), `unref${run}.txt`)
+      const listed = (await walkChecks('unreferenced_attachment')).filter((x) => x.path === a.path.slice(1))
+      expect(listed).toEqual([])
+    })
+
+    it('keeps what it must at removal, with a reason, in a dry run or not, and removes nothing it must not', async () => {
+      const p = await mk(`${folder}/files`, { title: `留${run}` }, 'x\n')
+      const young = await S.uploadAsset(p.id, await blobOf(bytesOf(`young-${run}`)), `young${run}.txt`)
+      const used = await S.uploadAsset(p.id, await blobOf(bytesOf(`used-${run}`)), `used${run}.txt`)
+      const page = await S.getPage(p.id)
+      await S.savePage(p.id, { baseRev: page.rev, meta: page.meta, body: `[f](${used.path})\n` })
+      const paths = [
+        young.path.slice(1),
+        used.path.slice(1),
+        `assets/${p.id}/nothere${run}.txt`,
+        '../outside.txt',
+        `${folder}/page.md`,
+      ]
+      for (const dryRun of [true, false]) {
+        const r = await S.cleanupAttachments({ paths, dryRun })
+        expect(r.removed).toEqual([])
+        expect(r.commit).toBeNull()
+        expect(Object.fromEntries(r.kept.map((k) => [k.path, k.reason]))).toEqual({
+          [young.path.slice(1)]: 'recent',
+          [used.path.slice(1)]: 'referenced',
+          [`assets/${p.id}/nothere${run}.txt`]: 'missing',
+          '../outside.txt': 'invalid',
+          [`${folder}/page.md`]: 'invalid',
+        })
+      }
+      const all = await S.cleanupAttachments({ all: true })
+      expect(all.commit).toBeNull()
+      // Both files are still served.
+      for (const f of [young, used])
+        expect((await call(admin, 'GET', `/api/spaces/${spaceId}/files${f.path}`)).status).toBe(200)
+    })
+
+    it('answers 400 invalid for neither or both of paths and all, for too many paths, and for a body that is not JSON', async () => {
+      const url = `/api/spaces/${spaceId}/attachments/cleanup`
+      for (const body of [
+        {},
+        { paths: [] },
+        { all: true, paths: ['assets/x/y.txt'] },
+        { paths: Array.from({ length: 1001 }, (_, i) => `assets/x/${i}.txt`) },
+        'not json',
+      ]) {
+        const r = await call(admin, 'POST', url, body)
+        expect([r.status, r.json.error], JSON.stringify(body).slice(0, 40)).toEqual([400, 'invalid'])
+      }
+    })
+
+    it('lists no removed file when none was, restores nothing that was not removed (404), and not over a file (409)', async () => {
+      const removed = await S.removedAttachments()
+      expect(removed.items).toEqual([])
+      const p = await mk(`${folder}/files`, { title: `复${run}` }, 'x\n')
+      const there = await S.uploadAsset(p.id, await blobOf(bytesOf(`there-${run}`)), `there${run}.txt`)
+      const url = `/api/spaces/${spaceId}/attachments/restore`
+      const never = await call(admin, 'POST', url, { paths: [`assets/${p.id}/never${run}.txt`] })
+      expect([never.status, never.json.error]).toEqual([404, 'not_found'])
+      const over = await call(admin, 'POST', url, { paths: [there.path.slice(1)] })
+      expect([over.status, over.json.error]).toEqual([409, 'exists'])
+      for (const body of [{}, { paths: [] }, { paths: ['page.md'] }, 'not json']) {
+        const r = await call(admin, 'POST', url, body)
+        expect([r.status, r.json.error], JSON.stringify(body)).toEqual([400, 'invalid'])
+      }
     })
   })
 

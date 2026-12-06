@@ -42,8 +42,11 @@ type Entry struct {
 	props []propRow
 	// refs are the addresses of the body that point into assets/, checks the
 	// problems of the page (see annotate).
-	refs   []assetRef
-	checks []checkRow
+	refs []assetRef
+	// allRefs are every file under assets/ the page refers to, without the limit
+	// of refs (see allAssetRefs): the rows of asset_refs.
+	allRefs []string
+	checks  []checkRow
 	// links are the links to other pages (see internal/links), without the
 	// ones to the page itself.
 	links []links.Link
@@ -94,7 +97,8 @@ func BuildEntry(rel string, data []byte, mtimeNs int64) (*Entry, *page.Problem) 
 		b, _ := json.Marshal(partial)
 		e.PartialJSON = string(b)
 	}
-	e.refs = assetRefs(doc.Body, e.Folder)
+	e.refs = assetRefsMax(doc.Body, e.Folder, maxRowsPerKind)
+	e.allRefs = allAssetRefs(doc.Body, m.Cover(), e.Folder)
 	var coverRef assetRef
 	e.Cover, coverRef = coverOf(m.Cover(), e.Folder)
 	if coverRef.rel != "" && !slices.ContainsFunc(e.refs, func(r assetRef) bool { return r.rel == coverRef.rel }) {

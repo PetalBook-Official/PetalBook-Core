@@ -235,6 +235,9 @@ var localRoutes = []localRoute{
 	{"POST", "/api/spaces/{space}/import", localSpace, true, false, true, (*Handlers).ImportMarkdown},
 	{"PUT", "/api/spaces/{space}/icon", localSpace, false, false, false, (*Handlers).PutSpaceIcon},
 	{"DELETE", "/api/spaces/{space}/icon", localSpace, false, false, false, (*Handlers).DeleteSpaceIcon},
+	{"POST", "/api/spaces/{space}/attachments/cleanup", localSpace, false, false, false, (*Handlers).CleanupAttachments},
+	{"GET", "/api/spaces/{space}/attachments/removed", localSpace, false, false, false, (*Handlers).GetRemovedAttachments},
+	{"POST", "/api/spaces/{space}/attachments/restore", localSpace, false, false, false, (*Handlers).RestoreAttachments},
 	{"GET", "/api/avatars/spaces/{id}", localSpaceID, false, true, false, (*Handlers).GetSpaceAvatar},
 }
 

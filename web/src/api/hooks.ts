@@ -39,6 +39,7 @@ import type {
   BatchPagesInput,
   ChecksResponse,
   FixCheckInput,
+  CleanupAttachmentsInput,
   NotificationList,
   ConnectRemoteInput,
   DailyPrefs,
@@ -2066,7 +2067,11 @@ export function useProblemCount() {
     queryKey: ['space', id, 'checks', 'count'] as const,
     queryFn: async ({ signal }) => {
       const r = await spaceApi(id).checks({}, signal)
-      return Object.values(r.counts).reduce((n, c) => n + (c ?? 0), 0)
+      // Files no page refers to are listed for tidying up, not a problem to be told of.
+      return Object.entries(r.counts).reduce(
+        (n, [kind, c]) => (kind === 'unreferenced_attachment' ? n : n + (c ?? 0)),
+        0,
+      )
     },
     staleTime: 60_000,
     enabled: id !== '' && read,
@@ -2085,6 +2090,53 @@ export function useFixCheck() {
     onSuccess: changed,
     onError: (e) =>
       e instanceof ApiError && (e.code === 'conflict' || e.code === 'not_found') ? void changed() : undefined,
+  })
+}
+
+// The files nobody refers to, removed by hand: the lists of the checks and of the removed change, and a removal
+// writes files, so the listings and the tree are read again too.
+export function useCleanupAttachments() {
+  const qc = useQueryClient()
+  const space = useSpaceId()
+  return useMutation({
+    mutationFn: (input: CleanupAttachmentsInput) => spaceApi(space).cleanupAttachments(input),
+    onSuccess: (_r, input) =>
+      input.dryRun
+        ? undefined
+        : Promise.all([
+            qc.invalidateQueries({ queryKey: ['space', space, 'checks'] }),
+            qc.invalidateQueries({ queryKey: ['space', space, 'attachments'] }),
+          ]),
+  })
+}
+
+// What a cleanup removed in the last 30 days, newest first; read when the list is opened.
+export function useRemovedAttachments(enabled: boolean) {
+  const space = useSpaceId()
+  const { manage } = useSpacePermissions()
+  return useQuery({
+    queryKey: ['space', space, 'attachments', 'removed'] as const,
+    queryFn: async ({ signal }) => (await spaceApi(space).removedAttachments(signal)).items,
+    staleTime: 0,
+    gcTime: 0,
+    enabled: enabled && space !== '' && manage,
+  })
+}
+
+export function useRestoreAttachments() {
+  const qc = useQueryClient()
+  const space = useSpaceId()
+  const changed = () =>
+    Promise.all([
+      qc.invalidateQueries({ queryKey: ['space', space, 'checks'] }),
+      qc.invalidateQueries({ queryKey: ['space', space, 'attachments'] }),
+    ])
+  return useMutation({
+    mutationFn: (paths: string[]) => spaceApi(space).restoreAttachments(paths),
+    onSuccess: changed,
+    // A 409 says a file is there again, a 404 that one is not offered any more: read the list again.
+    onError: (e) =>
+      e instanceof ApiError && (e.code === 'exists' || e.code === 'not_found') ? void changed() : undefined,
   })
 }
 

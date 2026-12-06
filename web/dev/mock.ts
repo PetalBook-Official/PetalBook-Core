@@ -79,9 +79,39 @@ function readBody(req: IncomingMessage): Promise<Buffer> {
 //                    and "slow" is a cool-down
 //   MOCK_JOIN=1      Acme's registration mode is invite, and acme.example joins people to Acme at sign-up (3.6 d5); the waiting page
 //                    of a request is /register/waiting#demo-join
+// The first space has some files no page refers to (the check page lists them, and a clean-up removes them) and one
+// that was removed a day ago (the list of removed files).
+function seedAttachments(d: FixtureData) {
+  const space = d.spaces[0]
+  const day = 86_400_000
+  const file = (path: string, bytes: number, days: number) => ({
+    kind: 'unreferenced_attachment' as const,
+    path,
+    message: 'No page refers to this file.',
+    rev: '',
+    detail: { path, bytes, since: new Date(Date.now() - days * day).toISOString() },
+    fix: null,
+  })
+  space.checks.push(
+    file('assets/01FX00000A/photo-3f9a1c2b.png', 184_320, 41),
+    file('assets/01FX00000A/scan of the contract, signed copy-77d0e1aa.pdf', 5_242_880, 12),
+    file('assets/01FX00000B/diagram-a1b2c3d4.svg', 2_048, 9),
+    file('assets/01FX00000C/recording-9c8b7a6d.mp3', 31_457_280, 95),
+    file('assets/01FX00000C/一张很长很长很长的图片文件名用来看看换行是否正常-12ab34cd.jpg', 912_384, 30),
+  )
+  space.removedAttachments.push({
+    path: 'assets/01FX00000D/old-draft-image-5e6f7a8b.png',
+    bytes: 65_536,
+    removedAt: new Date(Date.now() - day).toISOString(),
+    removedBy: 'Tang',
+    commit: '3f2a9c0d1b7e4a5f6c8d9e0a1b2c3d4e5f60718a',
+  })
+  space.attachmentKeeps = { 'assets/01FX00000B/diagram-a1b2c3d4.svg': 'referenced' }
+}
+
 export function optionsFromEnv(): FixtureOptions {
   const mode = process.env.MOCK_MODE ?? 'single'
-  if (mode === 'single') return {}
+  if (mode === 'single') return { data: seedAttachments }
   if (mode === 'local') return { local: true, data: seedLocal }
   if (mode !== 'accounts' && mode !== 'setup')
     throw new Error(`MOCK_MODE must be single, accounts, setup or local, not ${mode}`)
@@ -105,6 +135,7 @@ function seedLocal(d: FixtureData) {
     d.spaces.length = 0
     return
   }
+  seedAttachments(d)
   d.spaces[0].info.name = 'My notes'
   d.spaces.push(emptySpace({ id: '01FSRESEAR', name: 'Research', path: '/home/demo/Documents/research notes' }))
   giveSpaceIcon(d, '01FSRESEAR', { emoji: '🔬' })
@@ -140,6 +171,7 @@ const REMOTE_STATES = ['ok', 'offline', 'rewritten', 'error'] as const
 // administrator (and the notification of it), a group, GitHub set up on the server, and a space with a problem.
 function seedAccounts(d: FixtureData) {
   seedAdminDemo(d)
+  seedAttachments(d)
   if (process.env.MOCK_HOME === 'clean') homeClean(d)
   const band = process.env.MOCK_PRESSURE
   if (band !== undefined) {

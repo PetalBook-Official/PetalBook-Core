@@ -70,6 +70,10 @@ type committer struct {
 	heldRevs  map[string]gitstore.Blob
 	heldMoves map[string]string
 	txs       map[uint64]preparedTx // prepared, not applied or given up yet
+	// recMsg are the commit messages recovered paths are to be committed with
+	// (a change that is one commit of its own, journaled with its message): by
+	// path, until the commit is made (under mu).
+	recMsg map[string]string
 
 	// Packing (see maintain). A commit leaves its objects loose; after
 	// maintainEvery commits the loop packs them, under runMu so that it never
@@ -115,16 +119,21 @@ type txFileRef struct {
 // newCommitter starts the committer. initial are paths recovered from an
 // earlier run's journal, and revs the content some of them are to be
 // committed with.
-func newCommitter(g *gitRepo, idle, max time.Duration, log *slog.Logger, j *journal, initial map[string]Author, revs map[string]gitstore.Blob) *committer {
+func newCommitter(g *gitRepo, idle, max time.Duration, log *slog.Logger, j *journal, initial map[string]Author, revs map[string]gitstore.Blob, msgs map[string]string) *committer {
 	c := &committer{git: g, idle: idle, max: max, log: log, j: j, paths: map[string]Author{}, active: map[uint64]int{},
 		revs: map[string]gitstore.Blob{}, moves: map[string]string{}, heldPaths: map[string]Author{}, heldRevs: map[string]gitstore.Blob{},
-		heldMoves: map[string]string{}, txs: map[uint64]preparedTx{},
+		heldMoves: map[string]string{}, txs: map[uint64]preparedTx{}, recMsg: map[string]string{},
 		wake: make(chan struct{}, 1), stop: make(chan struct{}), done: make(chan struct{})}
 	if len(initial) > 0 {
 		now := time.Now()
 		c.first, c.last = now, now
 		for p, by := range initial {
 			c.paths[p] = by
+		}
+		for p, m := range msgs {
+			if _, ok := initial[p]; ok {
+				c.recMsg[p] = m
+			}
 		}
 		for p, b := range revs {
 			if _, ok := initial[p]; ok {
@@ -538,6 +547,17 @@ func (c *committer) FlushChange() error {
 	return c.commit()
 }
 
+// FlushChangeAs is FlushChange for a change that is one commit of its own with
+// a message of its own, made at its end: what the change did is committed with
+// message, and what was pending before it must have been committed already
+// (FlushChange at its start), or it would be part of this commit.
+func (c *committer) FlushChangeAs(message func([]gitstore.Change) string) error {
+	c.mu.Lock()
+	c.releaseLocked()
+	c.mu.Unlock()
+	return c.commitWith(message)
+}
+
 // Touch records that by changed these files (relative, slash-separated). A
 // moved file is two paths: the old and the new. It also drops the content a
 // transaction recorded for them: a path with recorded content is committed
@@ -657,7 +677,11 @@ func (c *committer) loop() {
 // pending, to be tried again after another quiet period; the other authors'
 // commits are not held back by it. Writes that arrive while git runs are not
 // lost: they are pending again and go into the next commit.
-func (c *committer) commit() error {
+func (c *committer) commit() error { return c.commitWith(nil) }
+
+// commitWith is commit with the message of the commits it makes (nil: the
+// usual one, from what changed).
+func (c *committer) commitWith(message func([]gitstore.Change) string) error {
 	c.runMu.Lock()
 	defer c.runMu.Unlock()
 	c.mu.Lock()
@@ -679,6 +703,12 @@ func (c *committer) commit() error {
 		}
 	}
 	hook := c.snapshotted
+	recMsg := map[string]string{}
+	for p := range taken {
+		if m, ok := c.recMsg[p]; ok {
+			recMsg[p] = m
+		}
+	}
 	c.mu.Unlock()
 	if hook != nil {
 		hook()
@@ -688,7 +718,35 @@ func (c *committer) commit() error {
 	var failed []string
 	committed := 0
 	repoBusy := false
+	type batch struct {
+		authorGroup
+		msg func([]gitstore.Change) string
+	}
+	var batches []batch
 	for _, grp := range c.git.groupByAuthor(taken) {
+		// Paths a crash left with a message of their own (a cleanup's) are one
+		// commit per message, as the change would have made it.
+		byMsg := map[string][]string{}
+		var rest []string
+		for _, p := range grp.paths {
+			if m, ok := recMsg[p]; ok {
+				byMsg[m] = append(byMsg[m], p)
+			} else {
+				rest = append(rest, p)
+			}
+		}
+		for m, ps := range byMsg {
+			g := grp
+			g.paths = ps
+			batches = append(batches, batch{g, messageOf(m)})
+		}
+		if len(rest) > 0 {
+			g := grp
+			g.paths = rest
+			batches = append(batches, batch{g, message})
+		}
+	}
+	for _, grp := range batches {
 		if repoBusy {
 			// The repository is mid-merge or mid-rebase for everyone: do not
 			// ask git again for each author.
@@ -711,7 +769,7 @@ func (c *committer) commit() error {
 				moves[p] = from
 			}
 		}
-		made, err := c.git.commitPaths(grp.id, grp.via, grp.paths, known, moves)
+		made, err := c.git.commitPaths(grp.id, grp.via, grp.paths, known, moves, grp.msg)
 		if made {
 			c.log.Info("committed changes", "files", len(grp.paths), "author", grp.id.Name)
 		}
@@ -735,6 +793,9 @@ func (c *committer) commit() error {
 			c.sinceMaintain.Add(1)
 		}
 		c.mu.Lock()
+		for _, p := range grp.paths {
+			delete(c.recMsg, p)
+		}
 		tell, edited := c.onCommit, c.onEdited
 		c.mu.Unlock()
 		if tell != nil {

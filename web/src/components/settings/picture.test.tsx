@@ -114,7 +114,7 @@ describe('the picture of the account', () => {
     expect(buttons()).toContain(w.remove)
     await click(button(w.remove))
     await settle(() => sessionAvatar() !== undefined && 'initials' in sessionAvatar()!, 'back to initials')
-    expect(buttons()).not.toContain(w.remove)
+    await settle(() => !buttons().includes(w.remove), 'no Remove button')
     expect(m!.requests.some((r) => r.method === 'DELETE' && r.url === '/api/account/avatar')).toBe(true)
   })
 

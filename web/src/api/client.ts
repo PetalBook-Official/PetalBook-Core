@@ -88,6 +88,10 @@ import type {
   ChecksParams,
   ChecksResponse,
   FixCheckInput,
+  CleanupAttachmentsInput,
+  CleanupAttachmentsResult,
+  RemovedAttachment,
+  AttachmentFile,
   NotificationList,
   NotificationsParams,
   PrefsAnswer,
@@ -739,6 +743,14 @@ export function spaceApi(space: string) {
       return request<ChecksResponse>(base(`/checks${s ? `?${s}` : ''}`), { signal })
     },
     fixCheck: (input: FixCheckInput) => request<Page>(base('/checks/fix'), { method: 'POST', body: input }),
+    // Attachments no page refers to. All three need `manage`.
+    cleanupAttachments: (input: CleanupAttachmentsInput) =>
+      request<CleanupAttachmentsResult>(base('/attachments/cleanup'), { method: 'POST', body: input }),
+    removedAttachments: (signal?: AbortSignal) =>
+      request<{ items: RemovedAttachment[] }>(base('/attachments/removed'), { signal }),
+    // 409 `exists` when a path has a file again (nothing is restored), 404 `not_found` for one not removed lately.
+    restoreAttachments: (paths: string[]) =>
+      request<{ restored: AttachmentFile[] }>(base('/attachments/restore'), { method: 'POST', body: { paths } }),
     // Templates (docs/api.md, "Templates"). Writing needs `manage`.
     templates: (signal?: AbortSignal) => request<TemplatesResponse>(base('/templates'), { signal }),
     template: (name: string, signal?: AbortSignal) =>

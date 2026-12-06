@@ -2,8 +2,16 @@
 // kind in pages. What counts as a problem is the server's to work out; a scene puts the ones it needs. A fix names the
 // rev the problem was listed with, and a stale one is the same 409 as a stale page save.
 
-import type { ChecksResponse, Page, Problem, ProblemKind } from '../../types.ts'
-import { paged, Refusal, remove, type Route } from '../kit.ts'
+import type {
+  AttachmentFile,
+  ChecksResponse,
+  CleanupAttachmentsResult,
+  Page,
+  Problem,
+  ProblemKind,
+  RemovedAttachment,
+} from '../../types.ts'
+import { paged, Refusal, remove, type Ctx, type Route } from '../kit.ts'
 import { pageView, spaceOf } from './files.ts'
 
 const KINDS: ProblemKind[] = [
@@ -15,8 +23,16 @@ const KINDS: ProblemKind[] = [
   'broken_link',
   'missing_asset',
   'duplicate_title',
+  'unreferenced_attachment',
   'icon_invalid',
 ]
+
+const needManage = (c: Ctx) => {
+  if (!spaceOf(c).info.permissions.includes('manage'))
+    throw new Refusal(403, 'forbidden', 'You need the manage permission for this.', { permission: 'manage' })
+}
+const bytesOf = (p: Problem): number => (typeof p.detail?.bytes === 'number' ? p.detail.bytes : 0)
+const DAY = 86_400_000
 
 export const checkRoutes: Route[] = [
   [
@@ -59,6 +75,87 @@ export const checkRoutes: Route[] = [
         body: '',
         effectiveType: '',
       } as Page
+    },
+  ],
+  [
+    'POST',
+    '/api/spaces/:space/attachments/cleanup',
+    (c): CleanupAttachmentsResult => {
+      needManage(c)
+      const s = spaceOf(c)
+      const listed = s.checks.filter((p) => p.kind === 'unreferenced_attachment')
+      const asked: unknown = c.body.paths
+      const all = c.body.all === true
+      if (all === (Array.isArray(asked) && asked.length > 0))
+        throw new Refusal(400, 'invalid', 'paths or all, not both')
+      const paths = all ? listed.slice(0, 1000).map((p) => p.path) : (asked as string[])
+      if (paths.length > 1000) throw new Refusal(400, 'invalid', 'at most 1000 files')
+      const removed: AttachmentFile[] = []
+      const kept: CleanupAttachmentsResult['kept'] = []
+      for (const path of new Set(paths)) {
+        const p = listed.find((x) => x.path === path)
+        if (!path.startsWith('assets/') || path.includes('..')) kept.push({ path, reason: 'invalid' })
+        else if (!p) kept.push({ path, reason: 'missing' })
+        else if (s.attachmentKeeps[path]) kept.push({ path, reason: s.attachmentKeeps[path] })
+        else removed.push({ path, bytes: bytesOf(p) })
+      }
+      const commit =
+        c.body.dryRun === true || removed.length === 0 ? null : `c${Date.now().toString(16).padStart(39, '0')}`
+      if (commit) {
+        for (const r of removed) {
+          remove(
+            s.checks,
+            s.checks.find((p) => p.kind === 'unreferenced_attachment' && p.path === r.path)!,
+          )
+          s.removedAttachments.unshift({
+            path: r.path,
+            bytes: r.bytes,
+            removedAt: new Date(Date.now()).toISOString(),
+            removedBy: 'Olive',
+            commit,
+          })
+        }
+      }
+      return { removed, kept, commit, ...(all && listed.length > 1000 ? { more: true } : {}) }
+    },
+  ],
+  [
+    'GET',
+    '/api/spaces/:space/attachments/removed',
+    (c): { items: RemovedAttachment[] } => {
+      needManage(c)
+      const s = spaceOf(c)
+      const from = Date.now() - 30 * DAY
+      return { items: structuredClone(s.removedAttachments.filter((r) => Date.parse(r.removedAt) >= from)) }
+    },
+  ],
+  [
+    'POST',
+    '/api/spaces/:space/attachments/restore',
+    (c): { restored: AttachmentFile[] } => {
+      needManage(c)
+      const s = spaceOf(c)
+      const paths = c.body.paths
+      if (!Array.isArray(paths) || paths.length === 0 || paths.length > 1000)
+        throw new Refusal(400, 'invalid', 'give between 1 and 1000 paths')
+      const there = (p: string) => s.checks.some((x) => x.kind === 'unreferenced_attachment' && x.path === p)
+      if (paths.some(there)) throw new Refusal(409, 'exists', 'a file is there again; nothing was restored')
+      const rows = paths.map((p) => s.removedAttachments.find((r) => r.path === p))
+      if (rows.some((r) => !r)) throw new Refusal(404, 'not_found', 'not removed in the last 30 days')
+      const out: AttachmentFile[] = []
+      for (const r of rows as RemovedAttachment[]) {
+        remove(s.removedAttachments, r)
+        s.checks.push({
+          kind: 'unreferenced_attachment',
+          path: r.path,
+          message: 'No page refers to this file.',
+          rev: '',
+          detail: { path: r.path, bytes: r.bytes, since: new Date(Date.now() - 40 * DAY).toISOString() },
+          fix: null,
+        })
+        out.push({ path: r.path, bytes: r.bytes })
+      }
+      return { restored: out }
     },
   ],
   ['POST', '/api/spaces/:space/reindex', (c) => ({ pages: spaceOf(c).pages.length, ms: 0 })],

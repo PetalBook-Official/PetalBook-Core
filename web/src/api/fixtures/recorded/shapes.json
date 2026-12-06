@@ -3516,6 +3516,17 @@
    ]
   }
  },
+ "GET /api/spaces/default/attachments/removed 200": {
+  "items": [
+   {
+    "bytes": "number",
+    "commit": "string",
+    "path": "string",
+    "removedAt": "string",
+    "removedBy": "string"
+   }
+  ]
+ },
  "GET /api/spaces/default/checks 200": {
   "counts": {
    "bad_header": "number",
@@ -3526,18 +3537,22 @@
    "missing_asset": "number",
    "no_id": "number",
    "not_in_type": "number",
-   "type_mismatch": "number"
+   "type_mismatch": "number",
+   "unreferenced_attachment": "number"
   },
   "items": [
    {
     "detail": {
+     "bytes?": "number",
      "fields?": [
       "string"
      ],
      "line?": "number",
+     "path?": "string",
      "paths?": [
       "string"
      ],
+     "since?": "string",
      "target?": "string"
     },
     "fix": "null|string",
@@ -4092,6 +4107,17 @@
    ]
   }
  },
+ "GET /api/spaces/{}/attachments/removed 200": {
+  "items": [
+   {
+    "bytes": "number",
+    "commit": "string",
+    "path": "string",
+    "removedAt": "string",
+    "removedBy": "string"
+   }
+  ]
+ },
  "GET /api/spaces/{}/checks 200": {
   "counts": {
    "bad_header": "number",
@@ -4102,18 +4128,22 @@
    "missing_asset": "number",
    "no_id": "number",
    "not_in_type": "number",
-   "type_mismatch": "number"
+   "type_mismatch": "number",
+   "unreferenced_attachment": "number"
   },
   "items": [
    {
     "detail": {
+     "bytes?": "number",
      "fields?": [
       "string"
      ],
      "line?": "number",
+     "path?": "string",
      "paths?": [
       "string"
      ],
+     "since?": "string",
      "target?": "string"
     },
     "fix": "null|string",
@@ -6508,6 +6538,46 @@
   "message": "string",
   "require": "string"
  },
+ "POST /api/spaces/default/attachments/cleanup 200": {
+  "commit": "null|string",
+  "kept": [
+   {
+    "path": "string",
+    "reason": "string"
+   }
+  ],
+  "more?": "boolean",
+  "removed": [
+   {
+    "bytes": "number",
+    "path": "string"
+   }
+  ]
+ },
+ "POST /api/spaces/default/attachments/cleanup 400": {
+  "error": "string",
+  "message": "string"
+ },
+ "POST /api/spaces/default/attachments/restore 200": {
+  "restored": [
+   {
+    "bytes": "number",
+    "path": "string"
+   }
+  ]
+ },
+ "POST /api/spaces/default/attachments/restore 400": {
+  "error": "string",
+  "message": "string"
+ },
+ "POST /api/spaces/default/attachments/restore 404": {
+  "error": "string",
+  "message": "string"
+ },
+ "POST /api/spaces/default/attachments/restore 409": {
+  "error": "string",
+  "message": "string"
+ },
  "POST /api/spaces/default/checks/fix 200": {
   "body": "string",
   "effectiveType": "string",
@@ -6968,6 +7038,46 @@
    "rev": "string",
    "title": "string"
   },
+  "error": "string",
+  "message": "string"
+ },
+ "POST /api/spaces/{}/attachments/cleanup 200": {
+  "commit": "null|string",
+  "kept": [
+   {
+    "path": "string",
+    "reason": "string"
+   }
+  ],
+  "more?": "boolean",
+  "removed": [
+   {
+    "bytes": "number",
+    "path": "string"
+   }
+  ]
+ },
+ "POST /api/spaces/{}/attachments/cleanup 400": {
+  "error": "string",
+  "message": "string"
+ },
+ "POST /api/spaces/{}/attachments/restore 200": {
+  "restored": [
+   {
+    "bytes": "number",
+    "path": "string"
+   }
+  ]
+ },
+ "POST /api/spaces/{}/attachments/restore 400": {
+  "error": "string",
+  "message": "string"
+ },
+ "POST /api/spaces/{}/attachments/restore 404": {
+  "error": "string",
+  "message": "string"
+ },
+ "POST /api/spaces/{}/attachments/restore 409": {
   "error": "string",
   "message": "string"
  },

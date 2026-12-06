@@ -5,11 +5,14 @@ import (
 	"crypto/sha1"
 	"encoding/base64"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"io/fs"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
+	"time"
 
 	"petalbook.app/core/engine/index"
 	"petalbook.app/core/engine/page"
@@ -29,55 +32,130 @@ func notFixable(kind string) error {
 	return &FixError{"not_fixable", "problems of the kind " + quote(kind) + " cannot be fixed here; open the page and fix it by hand"}
 }
 
-// Checks lists the problems of the space (see index.Checks), and, last, the
+// Checks lists the problems of the space (see index.Checks), and, after them,
+// the two kinds that are judged here and not by the index: the files of
+// assets/ no page refers to (unreferenced_attachment, see cleanup.go) and the
 // image in the repository that cannot be shown as the space's icon
-// (icon_invalid): that is a file of the space that is no page, so it is judged
-// here and not by the index.
+// (icon_invalid). Both are files of the space that are no page.
 func (s *Space) Checks(kind, cursor string) (map[string]int, []index.Check, string, error) {
-	rel, bad := s.iconProblem()
-	item := index.Check{Kind: IconInvalidKind, Path: rel,
-		Message: "The image is not a picture that can be shown as the space's icon; remove it or give another."}
-	if kind == IconInvalidKind || iconCursor(cursor) {
-		counts, err := s.CheckCounts()
+	vkind, after := virtualCursor(cursor)
+	if kind == IconInvalidKind || kind == UnreferencedKind || vkind != "" {
+		counts, err := s.idx.CheckCounts()
 		if err != nil {
 			return nil, nil, "", err
 		}
-		items := []index.Check{}
-		if bad {
-			items = append(items, item)
+		s.addVirtualCounts(counts)
+		order := virtualKinds
+		if kind != "" {
+			order = []string{kind}
 		}
-		return counts, items, "", nil
+		items, next := s.virtualItems(order, vkind, after)
+		return counts, items, next, nil
 	}
 	counts, items, next, err := s.idx.Checks(kind, cursor)
 	if err != nil {
 		return nil, nil, "", err
 	}
-	counts[IconInvalidKind] = 0
-	if bad {
-		counts[IconInvalidKind] = 1
-		if kind == "" && next == "" {
-			if len(items) < index.CheckPage {
-				items = append(items, item)
-			} else {
-				next = iconCursorOf(rel)
-			}
+	s.addVirtualCounts(counts)
+	if kind == "" && next == "" {
+		// The index has no more: the virtual kinds follow, as many as fit on
+		// this page, and the cursor continues after the last that did.
+		more, vnext := s.virtualItems(virtualKinds, "", "")
+		room := index.CheckPage - len(items)
+		switch {
+		case len(more) <= room:
+			items, next = append(items, more...), vnext
+		case room > 0:
+			items = append(items, more[:room]...)
+			next = virtualCursorOf(more[room-1])
+		default:
+			next = base64.RawURLEncoding.EncodeToString([]byte(virtualKinds[0] + "|0|"))
 		}
 	}
 	return counts, items, next, nil
 }
 
-func iconCursorOf(rel string) string {
-	return base64.RawURLEncoding.EncodeToString([]byte(IconInvalidKind + "|0|" + rel))
+// virtualKinds are the kinds Checks judges itself, in the order they come after
+// those of the index.
+var virtualKinds = []string{UnreferencedKind, IconInvalidKind}
+
+// addVirtualCounts adds the counts of the virtual kinds.
+func (s *Space) addVirtualCounts(counts map[string]int) {
+	items, _ := s.unreferencedForChecks()
+	counts[UnreferencedKind] = len(items)
+	counts[IconInvalidKind] = 0
+	if _, bad := s.iconProblem(); bad {
+		counts[IconInvalidKind] = 1
+	}
 }
 
-// iconCursor reports whether cursor is the one Checks gives for the page that
-// holds the icon problem.
-func iconCursor(cursor string) bool {
+// virtualItems is the problems of the virtual kinds in order, from after the
+// item of kind vkind at path after ("" for the start), one page of them at
+// most; next is the cursor of what follows.
+func (s *Space) virtualItems(order []string, vkind, after string) (items []index.Check, next string) {
+	var all []index.Check
+	for _, k := range order {
+		switch k {
+		case UnreferencedKind:
+			us, _ := s.unreferencedForChecks()
+			for _, u := range us {
+				all = append(all, index.Check{Kind: UnreferencedKind, Path: u.Path,
+					Message: "No page refers to this file.",
+					Detail:  jsonObjOf("path", u.Path, "bytes", u.Bytes, "since", u.Since.UTC().Format(time.RFC3339))})
+			}
+		case IconInvalidKind:
+			if rel, bad := s.iconProblem(); bad {
+				all = append(all, index.Check{Kind: IconInvalidKind, Path: rel,
+					Message: "The image is not a picture that can be shown as the space's icon; remove it or give another."})
+			}
+		}
+	}
+	if vkind != "" {
+		for i, c := range all {
+			if c.Kind == vkind && c.Path == after {
+				all = all[i+1:]
+				break
+			}
+		}
+	}
+	if len(all) > index.CheckPage {
+		next = virtualCursorOf(all[index.CheckPage-1])
+		all = all[:index.CheckPage]
+	}
+	if all == nil {
+		all = []index.Check{}
+	}
+	return all, next
+}
+
+func jsonObjOf(kv ...any) json.RawMessage {
+	m := map[string]any{}
+	for i := 0; i+1 < len(kv); i += 2 {
+		m[kv[i].(string)] = kv[i+1]
+	}
+	b, _ := json.Marshal(m)
+	return b
+}
+
+func virtualCursorOf(c index.Check) string {
+	return base64.RawURLEncoding.EncodeToString([]byte(c.Kind + "|0|" + c.Path))
+}
+
+// virtualCursor reads a cursor Checks gave for a page of the virtual kinds:
+// the kind and the path after which the page continues.
+func virtualCursor(cursor string) (kind, path string) {
 	if cursor == "" {
-		return false
+		return "", ""
 	}
 	b, err := base64.RawURLEncoding.DecodeString(cursor)
-	return err == nil && strings.HasPrefix(string(b), IconInvalidKind+"|")
+	if err != nil {
+		return "", ""
+	}
+	parts := strings.SplitN(string(b), "|", 3)
+	if len(parts) != 3 || !slices.Contains(virtualKinds, parts[0]) {
+		return "", ""
+	}
+	return parts[0], parts[2]
 }
 
 // CheckCounts is how many problems of each kind the space has (see index.CheckCounts).
@@ -90,6 +168,10 @@ func (s *Space) CheckCounts() (map[string]int, error) {
 	if _, bad := s.iconProblem(); bad {
 		counts[IconInvalidKind] = 1
 	}
+	// The files no page refers to are not counted here: Checks lists and counts
+	// them. This is what the notices read often, and they are not a problem
+	// to be told of.
+	counts[UnreferencedKind] = 0
 	return counts, nil
 }
 

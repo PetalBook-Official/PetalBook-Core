@@ -437,11 +437,12 @@ func resolveAsset(address, folder string) (string, bool) {
 	return rel, true
 }
 
-// assetRefs finds the images and links of a page body that point into assets/.
+// assetRefsMax finds the images and links of a page body that point into assets/.
 // Code blocks are left out. It is not a Markdown parser: it reads "](address)"
 // the way an inline link or image is written, with an address in angle
 // brackets or with balanced parentheses, and ignores a title after it.
-func assetRefs(body, folder string) []assetRef {
+// With max not negative, at most max addresses are kept.
+func assetRefsMax(body, folder string, max int) []assetRef {
 	if !strings.Contains(body, "](") {
 		return nil
 	}
@@ -470,7 +471,7 @@ func assetRefs(body, folder string) []assetRef {
 			rest = rest[i+2:]
 			addr, n := linkAddress(rest)
 			rest = rest[n:]
-			if rel, ok := resolveAsset(addr, folder); ok && !seen[rel] && len(out) < maxRowsPerKind {
+			if rel, ok := resolveAsset(addr, folder); ok && !seen[rel] && (max < 0 || len(out) < max) {
 				seen[rel] = true
 				out = append(out, assetRef{addr, rel})
 			}

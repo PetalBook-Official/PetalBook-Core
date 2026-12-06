@@ -12,7 +12,10 @@ import (
 // test in this package keeps engine/space from naming Repo, Runner or Cmd.
 type Store interface {
 	AcceptTip(ctx context.Context, branch, lastGood, commit string) (string, error)
+	AddedTimes(ctx context.Context, dir string) (map[string]time.Time, error)
 	AheadBehind(ctx context.Context, branch string) (ahead, behind int, err error)
+	BlobIDAt(ctx context.Context, commit, path string) (string, error)
+	BlobSizes(ctx context.Context, ids []string) (map[string]int64, error)
 	Busy(ctx context.Context) (string, error)
 	CatBlob(ctx context.Context, id string, w io.Writer) error
 	CheckRemote(ctx context.Context, branch, lastGood string) (string, error)
@@ -48,6 +51,7 @@ type Store interface {
 	ReadBlob(ctx context.Context, commit, path string) ([]byte, string, error)
 	ReadBlobsByID(ctx context.Context, ids []string) (map[string][]byte, error)
 	ReadLastGood(ctx context.Context, branch string) string
+	Removals(ctx context.Context, dir, marker string) ([]Removal, error)
 	RemoteTip(ctx context.Context, branch string) string
 	RemoteURL(ctx context.Context) string
 	RemoveRemote(ctx context.Context) error

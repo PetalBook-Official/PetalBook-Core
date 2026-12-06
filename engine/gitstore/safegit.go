@@ -210,6 +210,9 @@ func subcommand(args []string) (string, []string) {
 //	             contents a partial clone lacks can be named; log -M100%: only
 //	             exact renames, which need no content (--follow would otherwise
 //	             read the files to compare them).
+//	log          --diff-filter=*, --name-only, --grep=*: when a file came into
+//	             the space (its first commit), and which commits removed attachments on
+//	             purpose (their message carries a marker line).
 //	status       --untracked-files=normal: files in the work tree that no commit has.
 //	status       --porcelain, -z, --untracked-files=no: modified tracked files when a space opens.
 //
@@ -240,8 +243,8 @@ func subcommand(args []string) (string, []string) {
 //	             could remove an object a commit in flight has written but not yet
 //	             referenced, stay refused.
 //
-// Dropped from RackBook's list because nothing here needs them: --grep and
-// --fixed-strings (trailer search), merge-base's use for pull requests.
+// Dropped from RackBook's list because nothing here needs them: --fixed-strings,
+// merge-base's use for pull requests.
 var allowedOptions = map[string][]string{
 	"add":          {"--", "-A", "--pathspec-from-file=-", "--pathspec-file-nul"},
 	"update-index": {"--add", "--replace", "-z", "--stdin", "--index-info"},
@@ -256,7 +259,7 @@ var allowedOptions = map[string][]string{
 	"diff":         {"--cached", "--name-status", "-z", "-M", "--no-renames", "--raw", "--no-abbrev", "--"},
 	"fetch":        {"--quiet", "--no-tags", "--filter=blob:none", "--stdin", "--no-write-fetch-head"},
 	"init":         {"--quiet", "-q", "--initial-branch=*"},
-	"log":          {"-n", "--format=*", "--follow", "--name-status", "-z", "--no-color", "-M100%", "--no-renames", "--raw", "--no-abbrev", "--"},
+	"log":          {"-n", "--format=*", "--follow", "--name-status", "-z", "--no-color", "-M100%", "--no-renames", "--raw", "--no-abbrev", "--diff-filter=*", "--name-only", "--grep=*", "--"},
 	"ls-remote":    {"--heads"},
 	"ls-tree":      {"-r", "-z", "--name-only", "--"},
 	"merge":        {"--quiet", "--ff-only"},

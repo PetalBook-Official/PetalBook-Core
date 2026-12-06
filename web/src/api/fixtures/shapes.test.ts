@@ -85,6 +85,14 @@ function probes(fx: FixtureServer): Call[] {
     ['GET', '/api/prefs'],
     ['GET', '/api/spaces/default/daily'],
     ['GET', '/api/spaces/default/checks'],
+    [
+      'POST',
+      '/api/spaces/default/attachments/cleanup',
+      { paths: ['assets/a/old.png', 'assets/a/none.png'], dryRun: true },
+    ],
+    ['POST', '/api/spaces/default/attachments/cleanup', { all: true }],
+    ['GET', '/api/spaces/default/attachments/removed'],
+    ['POST', '/api/spaces/default/attachments/restore', { paths: ['assets/a/old.png'] }],
     ['GET', '/api/auth/providers'],
     ['POST', '/api/auth/discover', { email: 'tang@nowhere.example' }],
     ['GET', '/api/captcha'],
@@ -485,6 +493,14 @@ describe('the fixtures against the recorded shapes', () => {
       addPerson(d, 'pam')
       d.area.daily.site.default = { kind: 'list' }
       addGroup(d, 'Engineering')
+      d.spaces[0].checks.push({
+        kind: 'unreferenced_attachment',
+        path: 'assets/a/old.png',
+        message: 'No page refers to this file.',
+        rev: '',
+        detail: { path: 'assets/a/old.png', bytes: 2048, since: '2026-01-01T00:00:00Z' },
+        fix: null,
+      })
       d.spaces[0].templates.push({ name: 'diary', path: '.petalbook/templates/diary.md', rev: 'r', meta: {}, body: '' })
       d.area.account.passkeys.push({ id: 'pk1', name: 'Key', created: '2026-01-01T00:00:00Z', synced: false })
       d.area.account.links.push({
