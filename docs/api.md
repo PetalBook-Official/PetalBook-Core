@@ -1889,7 +1889,7 @@ never merged into one ranked list.
   starting plus the slowest running search, and never more than 4 at a time
   per request; requests by one person are not run in parallel (a second waits
   for the first).
-- Tokens: `pages:read` over the spaces the token reaches; MCP gets
+- Tokens: the `read` scope, over the spaces the token reaches (a token bound to one space searches that one); MCP gets
   `pages_search_all` with the same arguments and answer.
 - The local engine (`--data`) answers the same over its spaces (none is ever
   evicted or archived there); with `--space` it is the one space's search in
