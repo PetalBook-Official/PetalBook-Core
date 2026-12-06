@@ -365,6 +365,17 @@ function Line({ name, detail, bytes }: { name: string; detail: string; bytes: nu
 function Waits({ p }: { p: StoragePressure }) {
   const w = p.waits!
   const over = w.restoreShare > 0.05 || w.restoreP95Seconds > 30
+  // No opens yet (a new server, or before any space was opened in 30 days): a share and a percentile of nothing
+  // would read as "0%, 0 s", which says something that was not measured.
+  if (w.opens === 0) {
+    return (
+      <SettingsSection title={tp.waits.title}>
+        <p className="text-sm text-muted-foreground" data-slot="storage-waits-empty">
+          {tp.waits.none}
+        </p>
+      </SettingsSection>
+    )
+  }
   return (
     <SettingsSection title={tp.waits.title}>
       <dl className="grid grid-cols-2 gap-x-4 gap-y-2 @xl:grid-cols-3" data-slot="storage-waits">

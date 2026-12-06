@@ -1213,7 +1213,8 @@ export const adminRoutes: Route[] = [
     (c) => {
       if (!signedIn(c.data).siteAdmin) throw new Refusal(403, 'forbidden', 'site administrators only')
       const budget = A(c).settings.find((s) => s.key === 'storage.siteBudget')?.site.value
-      return pressureOf(A(c).pressureBand, typeof budget === 'number' ? budget : null, c.now())
+      const p = pressureOf(A(c).pressureBand, typeof budget === 'number' ? budget : null, c.now())
+      return A(c).pressureWaits ? { ...p, waits: A(c).pressureWaits } : p
     },
   ],
   // The mock's own: which band the pressure is in (MOCK_PRESSURE does the same at the start).

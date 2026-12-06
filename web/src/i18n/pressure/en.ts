@@ -83,6 +83,7 @@ export const pressureEn = {
     opens: (n: string) => `of ${n} opens in the last 30 days`,
     seconds: (n: string) => `${n} s`,
     overTarget: 'Over the target (5% and 30 seconds). Raise the budget.',
+    none: 'No space has been opened in the last 30 days, so there are no waits to measure yet.',
   },
   partialSync: {
     title: 'Partial sync by host',

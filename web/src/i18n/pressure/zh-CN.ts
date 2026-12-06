@@ -83,6 +83,7 @@ export const pressureZhCN: PressureMessages = {
     opens: (n) => `近 30 天共打开 ${n} 次`,
     seconds: (n) => `${n} 秒`,
     overTarget: '超过目标（5% 和 30 秒）。请提高预算。',
+    none: '近 30 天还没有人打开过空间，还没有可以统计的等待。',
   },
   partialSync: {
     title: '各主机的部分同步',
