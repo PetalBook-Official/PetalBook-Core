@@ -27,7 +27,7 @@ import (
 // Version is the schema this build writes and reads (PRAGMA user_version).
 // A file with another version is refused, never changed: a newer one was made
 // by a newer engine.
-const Version = 2
+const Version = 3
 
 // schema makes the tables. Text compares as bytes (SQLite's own default), as
 // the server's tables are made to.
@@ -42,6 +42,8 @@ CREATE TABLE meta (
 
 -- spaces is the registry of the spaces the engine serves (client/spaces).
 -- name and inbox cache what the space says, so a listing never opens a space.
+-- pinned_at (milliseconds, the pin order) and visited_at are the person's own
+-- view of the space; NULL for a space never pinned or visited.
 CREATE TABLE spaces (
   id       TEXT PRIMARY KEY,
   path     TEXT NOT NULL DEFAULT '',
@@ -51,7 +53,9 @@ CREATE TABLE spaces (
   position INTEGER NOT NULL,
   created  INTEGER NOT NULL,
   sync     TEXT NOT NULL DEFAULT 'local',
-  remote   TEXT NOT NULL DEFAULT '{}'
+  remote   TEXT NOT NULL DEFAULT '{}',
+  pinned_at  INTEGER,
+  visited_at INTEGER
 );
 CREATE UNIQUE INDEX spaces_path ON spaces(path) WHERE path <> '';
 
@@ -164,6 +168,16 @@ func (s *State) prepare(ctx context.Context) error {
 		switch {
 		case v == Version:
 			return nil
+		case v == 2:
+			// Version 3 adds the person's pins and visits to the spaces.
+			if _, err := q.Exec(ctx, `ALTER TABLE spaces ADD COLUMN pinned_at INTEGER`); err != nil {
+				return err
+			}
+			if _, err := q.Exec(ctx, `ALTER TABLE spaces ADD COLUMN visited_at INTEGER`); err != nil {
+				return err
+			}
+			_, err := q.Exec(ctx, `PRAGMA user_version = `+strconv.Itoa(Version))
+			return err
 		case v != 0:
 			return fmt.Errorf("the file is of schema version %d; this engine reads version %d", v, Version)
 		}

@@ -375,6 +375,9 @@ const newSpace = (c: Ctx, name: string): SpaceInfo => ({
   directRole: 'owner',
   viaGroups: false,
   disabled: false,
+  pinned: false,
+  pinnedAt: null,
+  visitedAt: null,
 })
 
 const schemaOf = (f: { title?: string; kind: FieldKind; options?: string[] }) => {
@@ -431,6 +434,22 @@ function favoriteView(s: SpaceData, f: Favorite): Favorite {
   }
 }
 const favoriteList = (s: SpaceData) => ({ items: s.favorites.map((f) => favoriteView(s, f)), limit: 50 })
+
+// PUT and DELETE /api/spaces/{space}/pin: the caller's own pin. The engine of one space (serve --space) has nothing to
+// pin, and answers as for a route it does not have. At most 20 pinned; one more is 409 pin_limit.
+const MAX_PINNED = 20
+function setPin(c: Ctx, pinned: boolean) {
+  if (c.data.auth.mode === 'single' && !c.data.auth.local) throw new Refusal(404, 'not_found', 'No such endpoint.')
+  const s = spaceOf(c)
+  if (s.info.role === '') throw new Refusal(404, 'not_found', 'No such space.')
+  if (pinned && !s.info.pinned && c.data.spaces.filter((x) => x.info.pinned).length >= MAX_PINNED)
+    throw new Refusal(409, 'pin_limit', 'As many spaces are pinned as may be.', { current: { max: MAX_PINNED } })
+  if (pinned === !!s.info.pinned) return reply(204, undefined)
+  s.info.pinned = pinned
+  // Milliseconds: pins made in one second keep their order.
+  s.info.pinnedAt = pinned ? new Date(c.now()).toISOString() : null
+  return reply(204, undefined)
+}
 
 export const fileRoutes: Route[] = [
   // The spaces the person is in (an administrator reaches the others through the administration).
@@ -728,6 +747,9 @@ export const fileRoutes: Route[] = [
       return { tenant }
     },
   ],
+
+  ['PUT', '/api/spaces/:space/pin', (c) => setPin(c, true)],
+  ['DELETE', '/api/spaces/:space/pin', (c) => setPin(c, false)],
 
   // folders, tags, appearance
   [

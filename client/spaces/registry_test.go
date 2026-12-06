@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"path/filepath"
+	"slices"
+	"sort"
 	"testing"
 	"time"
 
@@ -158,4 +160,138 @@ func TestDeletingASpaceForgetsItsRowsInTheSameStep(t *testing.T) {
 	if f, _ := userstate.ListFavorites(ctx, st.Q(), "local", "BBBBBBBBBB"); len(f) != 1 {
 		t.Fatalf("favourites of the other space: %v", f)
 	}
+}
+
+func TestRegistryPinsKeepTheirOrderAndAreLimited(t *testing.T) {
+	ctx := context.Background()
+	r, st := newReg(t)
+	var ids []string
+	for i := 0; i < spaces.MaxPinned+2; i++ {
+		id := string(rune('A'+i)) + "AAAAAAAAA"
+		ids = append(ids, id)
+		ins(t, r, id, "Space "+id, "", t0.Add(time.Duration(i)*time.Minute))
+	}
+	// Pinned in an order that is not the list's order.
+	order := []string{ids[5], ids[2], ids[9]}
+	for _, id := range order {
+		if err := r.Pin(ctx, id); err != nil {
+			t.Fatal(err)
+		}
+	}
+	pinned := func(rr *spaces.Registry) []string {
+		var l []spaces.Entry
+		for _, e := range rr.List() {
+			if e.PinnedAt != 0 {
+				l = append(l, e)
+			}
+		}
+		sort.Slice(l, func(i, j int) bool { return l[i].PinnedAt < l[j].PinnedAt })
+		var out []string
+		for _, e := range l {
+			out = append(out, e.ID)
+		}
+		return out
+	}
+	if got := pinned(r); !slices.Equal(got, order) {
+		t.Fatalf("pin order %v, want %v", got, order)
+	}
+	// Pinning a pinned space changes nothing, not even its place.
+	if err := r.Pin(ctx, ids[5]); err != nil {
+		t.Fatal(err)
+	}
+	if got := pinned(r); !slices.Equal(got, order) {
+		t.Fatalf("pin order after a repeat %v", got)
+	}
+	// The order is in the file.
+	r2, err := spaces.Load(ctx, st)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := pinned(r2); !slices.Equal(got, order) {
+		t.Fatalf("pin order after a reload %v", got)
+	}
+	// Up to the limit, then ErrPinLimit; a pinned one still pins, an unpin makes room.
+	n := 3
+	for _, id := range ids {
+		if n == spaces.MaxPinned {
+			break
+		}
+		if slices.Contains(order, id) {
+			continue
+		}
+		if err := r.Pin(ctx, id); err != nil {
+			t.Fatal(err)
+		}
+		n++
+	}
+	extra := ids[len(ids)-1]
+	if err := r.Pin(ctx, extra); !errors.Is(err, spaces.ErrPinLimit) {
+		t.Fatalf("at the limit: %v", err)
+	}
+	if err := r.Pin(ctx, ids[5]); err != nil {
+		t.Fatalf("a pinned space pins again at the limit: %v", err)
+	}
+	if err := r.Unpin(ctx, ids[2]); err != nil {
+		t.Fatal(err)
+	}
+	if err := r.Unpin(ctx, ids[2]); err != nil {
+		t.Fatalf("unpinning an unpinned space: %v", err)
+	}
+	if err := r.Pin(ctx, extra); err != nil {
+		t.Fatalf("after an unpin: %v", err)
+	}
+	if err := r.Pin(ctx, "ZZZZZZZZZZ"); !errors.Is(err, spaces.ErrNotFound) {
+		t.Fatalf("unknown: %v", err)
+	}
+}
+
+func TestRegistryVisitsAreNotedOncePerTenMinutesAndWrittenInBatches(t *testing.T) {
+	ctx := context.Background()
+	r, st := newReg(t)
+	a := ins(t, r, "AAAAAAAAAA", "A", "", t0)
+	b := ins(t, r, "BBBBBBBBBB", "B", "", t0)
+	if !a.VisitedAt.IsZero() {
+		t.Fatalf("never visited: %v", a.VisitedAt)
+	}
+	r.VisitAt(a.ID, t0)
+	r.VisitAt(a.ID, t0.Add(9*time.Minute)) // too soon: not noted
+	if e, _ := r.Get(a.ID); !e.VisitedAt.Equal(t0) {
+		t.Fatalf("a visit within ten minutes is not noted: %v", e.VisitedAt)
+	}
+	r.VisitAt(a.ID, t0.Add(10*time.Minute))
+	if e, _ := r.Get(a.ID); !e.VisitedAt.Equal(t0.Add(10 * time.Minute)) {
+		t.Fatalf("a visit after ten minutes is noted: %v", e.VisitedAt)
+	}
+	r.VisitAt(b.ID, t0.Add(time.Hour))
+	r.VisitAt("ZZZZZZZZZZ", t0) // unknown: nothing
+	// Nothing is in the file yet: a visit is memory only until it is flushed.
+	if r2, _ := spaces.Load(ctx, st); !entryOf(t, r2, a.ID).VisitedAt.IsZero() {
+		t.Fatal("a visit was written before the flush")
+	}
+	if err := r.FlushVisits(ctx); err != nil {
+		t.Fatal(err)
+	}
+	r2, err := spaces.Load(ctx, st)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := entryOf(t, r2, a.ID).VisitedAt; !got.Equal(t0.Add(10 * time.Minute)) {
+		t.Fatalf("after a reload: %v", got)
+	}
+	if got := entryOf(t, r2, b.ID).VisitedAt; !got.Equal(t0.Add(time.Hour)) {
+		t.Fatalf("after a reload: %v", got)
+	}
+	// A second flush with nothing noted writes nothing and does not fail.
+	if err := r.FlushVisits(ctx); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func entryOf(t *testing.T, r *spaces.Registry, id string) spaces.Entry {
+	t.Helper()
+	e, ok := r.Get(id)
+	if !ok {
+		t.Fatalf("no space %s", id)
+	}
+	return e
 }

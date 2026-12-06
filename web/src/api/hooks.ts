@@ -992,6 +992,27 @@ export function useRenameSpace() {
   })
 }
 
+// Pins or unpins a space for the caller. The list is read again afterwards (the order of the pins is the server's); at
+// once the list shows the change, so the star does not wait for the answer.
+export function usePinSpace() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: ({ id, pinned }: { id: string; pinned: boolean }) => (pinned ? api.pinSpace(id) : api.unpinSpace(id)),
+    onMutate: ({ id, pinned }) => {
+      qc.setQueryData<{ spaces: SpaceInfo[] }>(keys.spaces, (prev) =>
+        prev
+          ? {
+              spaces: prev.spaces.map((s) =>
+                s.id === id ? { ...s, pinned, pinnedAt: pinned ? new Date().toISOString() : null } : s,
+              ),
+            }
+          : prev,
+      )
+    },
+    onSettled: () => void qc.invalidateQueries({ queryKey: keys.spaces }),
+  })
+}
+
 // The engine of several local spaces: a new space of its own, or an existing folder made one.
 export function useCreateLocalSpace() {
   const qc = useQueryClient()

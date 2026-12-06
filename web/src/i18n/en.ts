@@ -748,6 +748,20 @@ export const en: Messages = {
     emptyTitle: 'Create your first space',
     emptyBody: 'A space is a folder of notes on this computer. Make a new one, or use a folder you already have.',
     emptyAction: 'Create a space',
+    // Pinned and recent spaces: the switcher and the All spaces page.
+    allSpaces: 'All spaces',
+    allSpacesSummary: (n: number) => plural(n, 'space', 'spaces'),
+    allSpacesOf: (org: string) => `Spaces in ${org}`,
+    searchSpaces: 'Search spaces',
+    noMatchSpaces: 'No space matches.',
+    showMoreSpaces: (n: number) => `Show ${n} more`,
+    pinnedMark: 'Pinned',
+    pin: (name: string) => `Pin “${name}”`,
+    unpin: (name: string) => `Unpin “${name}”`,
+    pinFailed: 'Could not pin the space',
+    unpinFailed: 'Could not unpin the space',
+    pinLimit: (max: number) => `You can pin at most ${max} spaces. Unpin one first.`,
+    pinnedNote: 'Pinned spaces come first in the switcher.',
   },
   // The switcher of the organization the app acts in (the top of the sidebar).
   tenantSwitcher: {

@@ -24,6 +24,9 @@ export function spaceUrls(space: string) {
 }
 export type SpaceUrls = ReturnType<typeof spaceUrls>
 
+// The page that lists every space of the person, to find one and to pin it.
+export const ALL_SPACES_PATH = '/spaces'
+
 // The administration (administrators only, accounts mode): its own pages, kept apart from the personal settings. The
 // address is `/admin/<section>/<tab>`: a section is an item of the sidebar and a tab one of its pages. A person has a
 // page of their own, `/admin/user/<id>/<tab>`.

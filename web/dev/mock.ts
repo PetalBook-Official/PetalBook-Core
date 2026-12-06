@@ -12,7 +12,7 @@ import { giveLogo, givePicture, giveSpaceIcon } from '../src/api/fixtures/data/a
 import { githubInstallations, githubPendingClaims, githubProvider } from '../src/api/fixtures/data/connections.ts'
 import { emptySpace, sharedSpace, type FixtureData, type FixtureOptions } from '../src/api/fixtures/data/model.ts'
 import { INVITE_TOKEN, MEMBER_PERMISSIONS, MOCK_ADMIN, SETUP_TOKEN } from '../src/api/fixtures/data/people.ts'
-import { addGroup, addPerson } from '../src/api/fixtures/data/scenes.ts'
+import { addGroup, addPerson, addSpaces } from '../src/api/fixtures/data/scenes.ts'
 import { reverifyData } from '../src/api/fixtures/routes/reverify.ts'
 import { createFixtureServer } from '../src/api/fixtures/server.ts'
 import type { ReverifyMethod } from '../src/api/types.ts'
@@ -36,6 +36,8 @@ function readBody(req: IncomingMessage): Promise<Buffer> {
 //                     the engine's own folder are refused, a folder of an existing space is "exists"), rename and remove
 //                     (the files of an adopted folder are never deleted: external_path). MOCK_NO_SPACES=1: none yet
 // In accounts mode some more can be switched on, each by an environment variable:
+//   MOCK_MANY_SPACES=1  the administrator has 24 more spaces of their own (some pinned, some visited, a few with accents in
+//                    the name): the switcher has a search box, the pinned and the recent ones, and "All spaces"
 //   MOCK_REMOTE=ok|offline|rewritten|error  the first space follows a remote repository in that state
 //   MOCK_GITHUB=connected  the administrator has connected their GitHub account (Settings, Profile offers its picture)
 //   MOCK_OAUTH=1     the server has an authorization server: a consent page to look at, and a connected app
@@ -148,6 +150,12 @@ function seedAccounts(d: FixtureData) {
   if (d.spaces[0]) giveSpaceIcon(d, d.spaces[0].info.id, { icon: 'book-open' })
   if (d.spaces[1]) giveSpaceIcon(d, d.spaces[1].info.id, 'picture')
   givePicture(d, '01FXMEMBR2')
+  if (process.env.MOCK_MANY_SPACES === '1')
+    addSpaces(d, 24, {
+      pinned: [3, 0, 7],
+      visits: [5, null, 60, null, 120, 30, null, null, 1500, 2000, 300, 90, null, 10, 4000],
+      names: ['Café notes', 'Résumé drafts', 'Zürich trip', 'Reading list', 'Garden', 'Recipes', 'Travel', 'Work log'],
+    })
   const team = sharedSpace(d, 'editor', '团队')
   d.area.members[team.info.id] = [
     { userId: olive.id, role: 'owner' },

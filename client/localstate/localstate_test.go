@@ -147,3 +147,43 @@ func TestTheDraftHeadsQueryUsesThePrimaryKey(t *testing.T) {
 		t.Errorf("the plan does not use the primary key: %s", got)
 	}
 }
+
+// A file of version 2, which had no pins or visits of spaces, gains them and
+// keeps its spaces.
+func TestAVersion2FileGainsThePinsAndVisitsOfSpaces(t *testing.T) {
+	t.Parallel()
+	path := filepath.Join(t.TempDir(), "local.db")
+	db, err := sql.Open("sqlite", path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, stmt := range []string{
+		`CREATE TABLE spaces (id TEXT PRIMARY KEY, path TEXT NOT NULL DEFAULT '', name TEXT NOT NULL, inbox TEXT NOT NULL,
+		  personal INTEGER NOT NULL DEFAULT 0, position INTEGER NOT NULL, created INTEGER NOT NULL,
+		  sync TEXT NOT NULL DEFAULT 'local', remote TEXT NOT NULL DEFAULT '{}')`,
+		`INSERT INTO spaces(id, name, inbox, personal, position, created) VALUES ('A', 'Notes', 'Inbox', 1, 0, 0)`,
+		`PRAGMA user_version = 2`,
+	} {
+		if _, err := db.Exec(stmt); err != nil {
+			t.Fatal(err)
+		}
+	}
+	db.Close()
+	s, err := localstate.Open(ctx, path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	var name string
+	var pinned, visited sql.NullInt64
+	if err := s.Q().QueryRow(ctx, `SELECT name, pinned_at, visited_at FROM spaces WHERE id = 'A'`).Scan(&name, &pinned, &visited); err != nil {
+		t.Fatal(err)
+	}
+	if name != "Notes" || pinned.Valid || visited.Valid {
+		t.Fatalf("%q %v %v", name, pinned, visited)
+	}
+	var v int
+	if err := s.Q().QueryRow(ctx, `PRAGMA user_version`).Scan(&v); err != nil || v != localstate.Version {
+		t.Fatalf("user_version %d %v", v, err)
+	}
+}

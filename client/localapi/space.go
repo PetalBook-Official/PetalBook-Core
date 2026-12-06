@@ -33,6 +33,13 @@ type Space struct {
 	// Storage is what the space's copy on the server is and what the storage
 	// policy asks of it (see "Server storage"); absent in single-user mode.
 	Storage *SpaceStorage `json:"storage,omitempty"`
+	// Pinned says the caller pinned the space; PinnedAt is when (RFC 3339, null
+	// when not pinned), which is the order the pinned spaces are shown in.
+	// VisitedAt is when the caller last opened it (null when not since this
+	// was kept). All three are of the caller (see "Pinned and recent spaces").
+	Pinned    bool    `json:"pinned"`
+	PinnedAt  *string `json:"pinnedAt"`
+	VisitedAt *string `json:"visitedAt"`
 }
 
 // SpaceStorage is the storage block of a Space.

@@ -99,3 +99,29 @@ export function invitedBy(fx: FixtureServer, who = 'sharer', role: SpaceRole = '
   addNotification(fx.data, 'invite', shared.space, { space: name, role, by: `名 ${who}` }, at)
   return shared
 }
+
+// `n` more spaces of the person's own, named "Space 01"…, for a list that needs a search box and a page of all of
+// them. Each has the visit time `visits[i]` (minutes ago, when given) and is pinned when `pinned` holds its index.
+// The first is not the personal one: that stays the demo's.
+export function addSpaces(
+  d: FixtureData,
+  n: number,
+  opts: { pinned?: number[]; visits?: (number | null)[]; names?: string[]; now?: number } = {},
+): void {
+  const now = opts.now ?? Date.now()
+  for (let i = 0; i < n; i++) {
+    const s = emptySpace({
+      id: `01FMANY${String(i + 1).padStart(3, '0')}`,
+      name: opts.names?.[i] ?? `Space ${String(i + 1).padStart(2, '0')}`,
+    })
+    const visited = opts.visits?.[i]
+    if (visited != null) s.info.visitedAt = new Date(now - visited * 60_000).toISOString().replace(/\.\d{3}Z$/, 'Z')
+    const pin = opts.pinned?.indexOf(i) ?? -1
+    if (pin >= 0) {
+      s.info.pinned = true
+      // In the order of the list given, one minute apart.
+      s.info.pinnedAt = new Date(now - (n + 10 - pin) * 60_000).toISOString()
+    }
+    d.spaces.push(s)
+  }
+}

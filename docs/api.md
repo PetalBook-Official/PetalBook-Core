@@ -1817,9 +1817,11 @@ organisations'), so the space switcher shows a search box, the person's
 everything. Both are the person's own: another member's pins and visits are
 never shown.
 
-- The Space gains `pinned` (boolean, always there) and `visitedAt` (RFC 3339, or
-  `null` when the person has not opened it since this was added). Both are of
-  the caller.
+- The Space gains `pinned` (boolean, always there), `pinnedAt` (RFC 3339 with
+  milliseconds, or `null` when it is not pinned: the order the pinned spaces are
+  shown in, as pins made in one second are told apart) and `visitedAt` (RFC
+  3339, or `null` when the person has not opened it since this was added). All
+  three are of the caller.
 - `PUT /api/spaces/{space}/pin`: pins the space for the caller. `204`. Pinning a
   pinned space changes nothing. `409 pin_limit` with `current: {"max": 20}` at
   20 pinned spaces. Needs `read`; a disabled space can be pinned and unpinned.

@@ -147,6 +147,13 @@ func (m *Manager) Get(id string) (Entry, bool) { return m.reg.Get(id) }
 func (m *Manager) List() []Entry               { return m.reg.List() }
 func (m *Manager) Personal() (Entry, bool)     { return m.reg.Personal() }
 
+// Pin, Unpin, Visit and FlushVisits are the person's own view of the spaces
+// (see Pinner).
+func (m *Manager) Pin(ctx context.Context, id string) error   { return m.reg.Pin(ctx, id) }
+func (m *Manager) Unpin(ctx context.Context, id string) error { return m.reg.Unpin(ctx, id) }
+func (m *Manager) Visit(id string)                            { m.reg.Visit(id) }
+func (m *Manager) FlushVisits(ctx context.Context) error      { return m.reg.FlushVisits(ctx) }
+
 func (m *Manager) janitor(tick time.Duration) {
 	t := time.NewTicker(tick)
 	defer t.Stop()

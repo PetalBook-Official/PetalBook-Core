@@ -57,7 +57,24 @@ type Entry struct {
 	Sync string
 	// Remote is reserved JSON for later sync features.
 	Remote string
+	// PinnedAt is when the person pinned the space (milliseconds; the pin
+	// order), 0 when it is not pinned.
+	PinnedAt int64
+	// VisitedAt is when the person last opened the space, as far as the
+	// registry has noted (it notes a visit at most once every VisitEvery); the
+	// zero time when never.
+	VisitedAt time.Time
 }
+
+// MaxPinned is how many spaces the person may pin.
+const MaxPinned = 20
+
+// VisitEvery is the least time between two visits the registry notes of one
+// space: a visit is kept in memory and written with FlushVisits.
+const VisitEvery = 10 * time.Minute
+
+// ErrPinLimit: MaxPinned spaces are pinned already.
+var ErrPinLimit = errors.New("as many spaces are pinned as may be")
 
 // DB is the state file as the registry needs it. *localstate.State is one.
 type DB interface {
@@ -78,27 +95,38 @@ type Registry struct {
 	// list is the entries in listing order: the personal space first, then by
 	// name. It is replaced, never changed, so a reader keeps what it was given.
 	list []Entry
+	// dirty is the spaces whose visit is in memory and not yet in the file.
+	dirty map[string]bool
+	// lastPin is the PinnedAt last given, so two pins never share one.
+	lastPin int64
 }
 
 const entryCols = `id, path, name, inbox, personal, position, created, sync, remote`
 
 // Load reads the registry from the state file.
 func Load(ctx context.Context, db DB) (*Registry, error) {
-	rows, err := db.Q().Query(ctx, `SELECT `+entryCols+` FROM spaces`)
+	rows, err := db.Q().Query(ctx, `SELECT `+entryCols+`, pinned_at, visited_at FROM spaces`)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	r := &Registry{db: db, byID: map[string]Entry{}}
+	r := &Registry{db: db, byID: map[string]Entry{}, dirty: map[string]bool{}}
 	for rows.Next() {
 		var (
 			e        Entry
 			personal int
 			created  int64
+			pinned   sql.NullInt64
+			visited  sql.NullInt64
 		)
-		if err := rows.Scan(&e.ID, &e.Path, &e.Name, &e.Inbox, &personal, &e.Position, &created, &e.Sync, &e.Remote); err != nil {
+		if err := rows.Scan(&e.ID, &e.Path, &e.Name, &e.Inbox, &personal, &e.Position, &created, &e.Sync, &e.Remote, &pinned, &visited); err != nil {
 			return nil, err
 		}
+		e.PinnedAt = pinned.Int64
+		if visited.Valid {
+			e.VisitedAt = time.UnixMilli(visited.Int64).UTC()
+		}
+		r.lastPin = max(r.lastPin, e.PinnedAt)
 		e.Personal = personal != 0
 		e.Created = time.UnixMilli(created).UTC()
 		r.byID[e.ID] = e
@@ -324,4 +352,127 @@ func (r *Registry) Delete(ctx context.Context, id string) (promoted string, err 
 	r.rebuild()
 	r.mu.Unlock()
 	return promoted, nil
+}
+
+// Pin pins a space for the person, as the last of the pinned ones; pinning a
+// pinned space changes nothing. ErrPinLimit at MaxPinned pinned spaces.
+func (r *Registry) Pin(ctx context.Context, id string) error {
+	r.wmu.Lock()
+	defer r.wmu.Unlock()
+	e, ok := r.Get(id)
+	if !ok {
+		return ErrNotFound
+	}
+	if e.PinnedAt != 0 {
+		return nil
+	}
+	n := 0
+	for _, o := range r.List() {
+		if o.PinnedAt != 0 {
+			n++
+		}
+	}
+	if n >= MaxPinned {
+		return ErrPinLimit
+	}
+	at := max(time.Now().UnixMilli(), r.lastPin+1)
+	if _, err := r.db.Q().Exec(ctx, `UPDATE spaces SET pinned_at = ? WHERE id = ?`, at, id); err != nil {
+		return err
+	}
+	r.lastPin = at
+	e.PinnedAt = at
+	r.put(e)
+	return nil
+}
+
+// Unpin unpins a space; one that is not pinned stays as it is.
+func (r *Registry) Unpin(ctx context.Context, id string) error {
+	r.wmu.Lock()
+	defer r.wmu.Unlock()
+	e, ok := r.Get(id)
+	if !ok {
+		return ErrNotFound
+	}
+	if e.PinnedAt == 0 {
+		return nil
+	}
+	if _, err := r.db.Q().Exec(ctx, `UPDATE spaces SET pinned_at = NULL WHERE id = ?`, id); err != nil {
+		return err
+	}
+	e.PinnedAt = 0
+	r.put(e)
+	return nil
+}
+
+// Visit notes that the person opened the space, unless a visit was noted less
+// than VisitEvery ago. It only changes memory (and says so with a flag for
+// FlushVisits), so a read never costs a write.
+func (r *Registry) Visit(id string) {
+	r.VisitAt(id, time.Now())
+}
+
+// VisitAt is Visit at a time of the caller's choosing.
+func (r *Registry) VisitAt(id string, now time.Time) {
+	now = time.UnixMilli(now.UnixMilli()).UTC()
+	r.mu.RLock()
+	e, ok := r.byID[id]
+	r.mu.RUnlock()
+	if !ok || (!e.VisitedAt.IsZero() && now.Sub(e.VisitedAt) < VisitEvery) {
+		return
+	}
+	r.mu.Lock()
+	// Look again under the lock: another request may have noted it.
+	e, ok = r.byID[id]
+	if !ok || (!e.VisitedAt.IsZero() && now.Sub(e.VisitedAt) < VisitEvery) {
+		r.mu.Unlock()
+		return
+	}
+	e.VisitedAt = now
+	r.byID[id] = e
+	for i := range r.list {
+		if r.list[i].ID == id {
+			// The listing is replaced, never changed, so a reader keeps what it was given.
+			l := slices.Clone(r.list)
+			l[i] = e
+			r.list = l
+			break
+		}
+	}
+	r.dirty[id] = true
+	r.mu.Unlock()
+}
+
+// FlushVisits writes the visits noted since the last call, in one
+// transaction. A visit of a space removed since is dropped.
+func (r *Registry) FlushVisits(ctx context.Context) error {
+	r.mu.Lock()
+	if len(r.dirty) == 0 {
+		r.mu.Unlock()
+		return nil
+	}
+	batch := make(map[string]int64, len(r.dirty))
+	for id := range r.dirty {
+		if e, ok := r.byID[id]; ok {
+			batch[id] = e.VisitedAt.UnixMilli()
+		}
+	}
+	r.dirty = map[string]bool{}
+	r.mu.Unlock()
+	err := r.db.Tx(ctx, "", func(q userstate.Q) error {
+		for id, at := range batch {
+			if _, err := q.Exec(ctx, `UPDATE spaces SET visited_at = ? WHERE id = ?`, at, id); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		// Keep them for the next try.
+		r.mu.Lock()
+		for id := range batch {
+			r.dirty[id] = true
+		}
+		r.mu.Unlock()
+	}
+	return err
 }
