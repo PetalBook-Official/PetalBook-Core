@@ -39,7 +39,10 @@ const image = (owner: 'users' | 'tenants' | 'spaces') => (c: Ctx) => {
   return Object.assign(reply(200), {
     bytes: p.bytes,
     // A space may be private: its icon is not for shared caches.
-    headers: { 'Content-Type': p.type, 'Cache-Control': `${owner === 'spaces' ? 'private' : 'public'}, max-age=31536000, immutable` },
+    headers: {
+      'Content-Type': p.type,
+      'Cache-Control': `${owner === 'spaces' ? 'private' : 'public'}, max-age=31536000, immutable`,
+    },
   })
 }
 
