@@ -256,7 +256,7 @@ var allowedOptions = map[string][]string{
 	"diff":         {"--cached", "--name-status", "-z", "-M", "--no-renames", "--raw", "--no-abbrev", "--"},
 	"fetch":        {"--quiet", "--no-tags", "--filter=blob:none", "--stdin", "--no-write-fetch-head"},
 	"init":         {"--quiet", "-q", "--initial-branch=*"},
-	"log":          {"-n", "--format=*", "--follow", "--name-status", "-z", "--no-color", "-M100%", "--raw", "--no-abbrev", "--"},
+	"log":          {"-n", "--format=*", "--follow", "--name-status", "-z", "--no-color", "-M100%", "--no-renames", "--raw", "--no-abbrev", "--"},
 	"ls-remote":    {"--heads"},
 	"ls-tree":      {"-r", "-z", "--name-only", "--"},
 	"merge":        {"--quiet", "--ff-only"},

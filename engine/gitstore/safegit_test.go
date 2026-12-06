@@ -179,6 +179,7 @@ func TestCheckerCatchesDestructiveCommands(t *testing.T) {
 		{"remote", "add", "origin", "https://github.com/a/b.git"},
 		{"remote", "remove", "origin"},
 		{"log", "--follow", "--name-status", "-z", "-n", "5", "HEAD", "--", "a.md"},
+		{"log", "--no-renames", "--raw", "--no-abbrev", "-z", "--no-color", "-n", "300", "--format=%H%x00%ct", strings.Repeat("a", 40)},
 	}
 	for _, a := range good {
 		if p := problems(Cmd{Args: a}); len(p) > 0 {

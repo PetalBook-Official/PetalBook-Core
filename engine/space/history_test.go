@@ -408,3 +408,146 @@ func TestHistoryFollowsARenameThatRewroteTheText(t *testing.T) {
 		t.Fatalf("%+v %v", items, err)
 	}
 }
+
+// Two folders swap places in one commit: every file is then a modification of
+// a path that held the other page, which Git's own following cannot tell from
+// an edit. Each page keeps its whole history.
+func TestHistoryFollowsPagesThroughAFolderSwap(t *testing.T) {
+	t.Parallel()
+	s := localSpace(t)
+	ctx := context.Background()
+	a := mustCreate(t, s, "f1", meta("title", "x"), "a1\n")
+	flushed(t, s)
+	b := mustCreate(t, s, "f2", meta("title", "x"), "b1\n")
+	flushed(t, s)
+	a2, err := s.Save(Author{}, a.ID, a.Rev, meta("title", "x"), "a2\n")
+	if err != nil {
+		t.Fatal(err)
+	}
+	flushed(t, s)
+	b2, err := s.Save(Author{}, b.ID, b.Rev, meta("title", "x"), "b2\n")
+	if err != nil {
+		t.Fatal(err)
+	}
+	flushed(t, s)
+	for _, mv := range [][2]string{{"f1", "tmp"}, {"f2", "f1"}, {"tmp", "f2"}} {
+		if _, err := s.MoveFolder(Author{}, mv[0], mv[1]); err != nil {
+			t.Fatal(err)
+		}
+	}
+	flushed(t, s)
+	a3, err := s.Save(Author{}, a.ID, a2.Rev, meta("title", "x"), "a3\n")
+	if err != nil {
+		t.Fatal(err)
+	}
+	flushed(t, s)
+	_ = b2
+	items, next, err := s.History(ctx, a.ID, 30, "")
+	if err != nil || next != "" {
+		t.Fatalf("%v %q", err, next)
+	}
+	if len(items) != 4 || items[0].Rev != a3.Rev || items[3].Change != "add" || items[3].Rev != a.Rev {
+		t.Fatalf("a: %+v", items)
+	}
+	for size := 1; size <= 4; size++ {
+		var n int
+		cur := ""
+		for i := 0; i < 10; i++ {
+			its, nx, err := s.History(ctx, a.ID, size, cur)
+			if err != nil {
+				t.Fatal(err)
+			}
+			n += len(its)
+			if nx == "" {
+				break
+			}
+			cur = nx
+		}
+		if n != 4 {
+			t.Fatalf("page size %d: %d versions", size, n)
+		}
+	}
+	bi, _, err := s.History(ctx, b.ID, 30, "")
+	if err != nil || len(bi) != 3 || bi[2].Change != "add" {
+		t.Fatalf("b: %+v %v", bi, err)
+	}
+}
+
+// A page deleted in one commit and added again, at another path, in a later
+// one (a space that follows a repository can get that from anyone): no commit
+// shows a rename, but the id in the file does.
+func TestHistoryFollowsAPageDeletedAndAddedAgainLater(t *testing.T) {
+	t.Parallel()
+	s := localSpace(t)
+	ctx := context.Background()
+	root := s.Root()
+	put := func(rel, text, msg string) string {
+		t.Helper()
+		if err := os.WriteFile(filepath.Join(root, rel), []byte(text), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		git(t, root, "add", "-A")
+		git(t, root, "-c", "user.name=X", "-c", "user.email=x@x", "commit", "-qm", msg)
+		return git(t, root, "rev-parse", "HEAD")
+	}
+	drop := func(rel, msg string) {
+		t.Helper()
+		git(t, root, "rm", "-q", rel)
+		git(t, root, "-c", "user.name=X", "-c", "user.email=x@x", "commit", "-qm", msg)
+	}
+	text := func(id, body string) string {
+		return "---\nid: " + id + "\ntitle: T\ncreated: 2020-01-01\n---\n" + body
+	}
+	const id = "01DEAD0001"
+	put("old.md", text(id, "one\n"), "add")
+	put("old.md", text(id, "two\n"), "edit")
+	// Unrelated pages come and go in between.
+	put("noise.md", text("0N0ZE00001", "n\n"), "noise")
+	drop("old.md", "delete")
+	drop("noise.md", "delete the noise")
+	put("new.md", text(id, "three\n"), "add again")
+	put("new.md", text(id, "four\n"), "edit again")
+	s.Reindex()
+
+	items, next, err := s.History(ctx, id, 30, "")
+	if err != nil || next != "" {
+		t.Fatalf("%v %q", err, next)
+	}
+	var got []string
+	for _, it := range items {
+		got = append(got, it.Change+" "+it.Path)
+	}
+	want := "edit new.md | edit new.md | delete old.md | edit old.md | add old.md"
+	if strings.Join(got, " | ") != want {
+		t.Fatalf("history\n got %v\nwant %s", got, want)
+	}
+	for size := 1; size <= 5; size++ {
+		var paged []string
+		cur := ""
+		for i := 0; i < 10; i++ {
+			its, n, err := s.History(ctx, id, size, cur)
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, it := range its {
+				paged = append(paged, it.Change+" "+it.Path)
+			}
+			if n == "" {
+				break
+			}
+			cur = n
+		}
+		if strings.Join(paged, " | ") != want {
+			t.Fatalf("page size %d\n got %v\nwant %s", size, paged, want)
+		}
+	}
+	// The old versions can be read through the page.
+	for _, it := range items {
+		if it.Change == "delete" {
+			continue
+		}
+		if v, err := s.Version(ctx, id, it.Commit); err != nil || v.Rev != it.Rev {
+			t.Fatalf("%s: %v", it.Commit, err)
+		}
+	}
+}

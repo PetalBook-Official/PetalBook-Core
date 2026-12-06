@@ -27,6 +27,7 @@ type Store interface {
 	DiffRaw(ctx context.Context, from, to string) ([]RawChange, error)
 	Discard(ctx context.Context, parent string, paths []string) error
 	ExistingPaths(ctx context.Context, commit string, paths []string) (map[string]bool, error)
+	EarlierName(ctx context.Context, commit string, candidate func(path string) bool, accept func(path string, head []byte) bool) (deleted, path string, err error)
 	FastForward(ctx context.Context, branch string) error
 	Fetch(ctx context.Context, branch string, initial bool) error
 	FileHistory(ctx context.Context, q HistoryQuery) ([]Version, *Cursor, error)

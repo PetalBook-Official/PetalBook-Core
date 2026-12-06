@@ -145,12 +145,22 @@ func (s *Space) walk(ctx context.Context, repo gitstore.Store, id, rel string, l
 				first = &one[0]
 			}
 		}
-		if first == nil || (first.Status != 'A' && first.Status != 'C') {
+		if first == nil || (first.Status != 'A' && first.Status != 'C' && !first.Orphan) {
 			return out, nil, nil
 		}
 		parent, old, err := repo.Predecessor(ctx, first.Commit, isPagePath, accept)
 		if err != nil {
 			return nil, nil, err
+		}
+		if old == first.Path {
+			old = "" // the same file: the walk was cut short, not ended
+		}
+		if old == "" && s.olderThan(ctx, repo, first) {
+			// Deleted at one path and added at another by a later commit.
+			parent, old, err = repo.EarlierName(ctx, first.Commit, isPagePath, accept) // parent: the commit that deleted it, where the walk starts
+			if err != nil {
+				return nil, nil, err
+			}
 		}
 		if old == "" {
 			return out, nil, nil
@@ -164,6 +174,19 @@ func (s *Space) walk(ctx context.Context, repo gitstore.Store, id, rel string, l
 		q = gitstore.HistoryQuery{Start: parent, Path: old, Accept: accept}
 	}
 	return out, nil, nil
+}
+
+// olderThan is true when the page was made well before the commit that
+// added it at this path (its `created` date is days older), the sign of a page
+// that came from elsewhere: only then is the history before searched for a
+// file that was deleted. A page made where it is needs no search.
+func (s *Space) olderThan(ctx context.Context, repo gitstore.Store, v *gitstore.Version) bool {
+	data, _, err := repo.ReadBlob(ctx, v.Commit, v.Path)
+	if err != nil {
+		return false
+	}
+	created, err := time.Parse("2006-01-02", page.Parse(data).Meta().Created())
+	return err == nil && created.Before(v.Time.UTC().AddDate(0, 0, -2))
 }
 
 // belongs is the test every version has to pass: the file, as it was then,
