@@ -7,6 +7,8 @@ import { newDomain } from './routes/admin.ts'
 
 // What the contract suite does not record, and why.
 export const ADMIN_UNRECORDED: Record<string, string> = {
+  'POST /api/spaces/default/storage/move 200':
+    'the contract suite has no space whose storage mode allows a move to be answered with 200 (the Go API tests do)',
   'GET /api/admin/storage/pressure 200':
     "the contract server's pressure controller is not recorded yet; the answer follows docs/api.md",
   'PUT /api/{}/pressure 200': "the mock's own route, to change the band; the server has none",
@@ -415,6 +417,8 @@ export function adminProbes(fx: FixtureServer): Call[] {
     ['GET', '/api/admin/storage'],
     ['GET', '/api/admin/storage/pressure'],
     ['GET', '/api/admin/tenants/0000000000/storage/usage'],
+    ['GET', '/api/admin/tenants/0000000000/storage/moves'],
+    ['POST', '/api/spaces/default/storage/move', { mode: 'own' }],
     ['PUT', '/api/_mock/pressure', { band: 'elevated' }],
     ['GET', '/api/admin/storage/people'],
     ['GET', '/api/admin/storage/people/01FXDAVE01'],

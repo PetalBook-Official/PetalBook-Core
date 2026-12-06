@@ -12,6 +12,8 @@ import { keepMadeFor, tenantHeaderFor, tenantOfRequest } from '@/lib/currentTena
 
 import { ENDED_REASONS } from './types'
 import type {
+  StorageMode,
+  StorageMoveAnswer,
   SignInAnswer,
   RegisterInfo,
   JoinStatus,
@@ -770,6 +772,10 @@ export function spaceApi(space: string) {
     connectRemote: (input: ConnectRemoteInput) => request<Remote>(base('/remote'), { method: 'PUT', body: input }),
     disconnectRemote: () => request<void>(base('/remote'), { method: 'DELETE' }),
     syncRemote: () => request<Remote>(base('/remote/sync'), { method: 'POST' }),
+    // Moves the space to another storage mode (docs/api.md, "When the mode changes"): its owners, its organisation's
+    // administrators. 202 with the job for `tenant` and `server`; for `own`, 200 with where the owner connects.
+    moveStorage: (mode: StorageMode) =>
+      request<StorageMoveAnswer>(base('/storage/move'), { method: 'POST', body: { mode } }),
     // The attachment repository (docs/api.md, "Server storage"); 404 when the space has none.
     getAssetsRemote: (signal?: AbortSignal) => request<AssetsRemote>(base('/remote/assets'), { signal }),
     connectAssets: (input: ConnectAssetsInput) =>

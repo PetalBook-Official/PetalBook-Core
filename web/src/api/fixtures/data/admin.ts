@@ -42,7 +42,8 @@ import type { SpaceData } from './model.ts'
 import { DAILY_LANGUAGES, DAILY_PROVIDERS } from './dailyRegistry.ts'
 import { SETTING_DEFS } from './settingDefs.ts'
 import { emptyHome, type HomeData } from './home.ts'
-import type { PressureBand } from '../../types.ts'
+import type { PressureBand, StorageMode } from '../../types.ts'
+import type { MoveRun } from './moves.ts'
 
 export const DEFAULT_TENANT = '0000000000'
 
@@ -156,6 +157,11 @@ export interface AdminData {
   invites: (Invite & { tenant: string })[]
   // What a space has for the console beyond what a person's list of spaces says (its owner, its size, its storage).
   spaceExtra: Record<string, Partial<AdminSpace>>
+  // Where new spaces go (the effective storage mode of the organisations; the server when a scene sets none), the mode
+  // a space was set to by a scene or a move, and the moves that run, by space (data/moves.ts).
+  storageEffective?: { mode: StorageMode; target: string; usable: boolean }
+  spaceModes: Record<string, { mode: StorageMode; target: string }>
+  storageMoves: Record<string, MoveRun>
   // The restores that run, by space (data/archive.ts).
   restores: Record<string, { since: number; eta: number }>
   people: Record<string, PersonRec>
@@ -164,7 +170,7 @@ export interface AdminData {
   // The plan a confirmation was asked for, by token.
   // A test sign-in's result, kept until it is read once.
   providerTests: Record<string, ProviderTestResult>
-  confirms: Record<string, { action: string; spaces: string[]; users: string[]; items: string[] }>
+  confirms: Record<string, { action: string; spaces: string[]; users: string[]; items: string[]; mode?: StorageMode }>
 }
 
 const stamp = (now: number) => new Date(now).toISOString().replace(/\.\d{3}Z$/, 'Z')
@@ -294,6 +300,8 @@ export function createAdminData(now: number, admin: { id: string; username: stri
     invites: [],
     spaceExtra: {},
     restores: {},
+    spaceModes: {},
+    storageMoves: {},
     people: {},
     views: {},
     providerTests: {},

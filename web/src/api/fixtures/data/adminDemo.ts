@@ -21,6 +21,8 @@ const demoStorage = {
   assetCacheBytes: 0,
   assets: 'space' as const,
   remote: null,
+  mode: 'server' as const,
+  target: '',
 }
 
 export function seedAdminDemo(d: FixtureData) {

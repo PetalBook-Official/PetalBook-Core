@@ -26,10 +26,13 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { formatBytes } from '@/lib/bytes'
 import { tg } from '@/i18n/manage'
+import { tm } from '@/i18n/moves'
 import { manageError, UserPicker, tapTarget, fitScreen } from './shared'
 
 const isSpacePreview = (l: unknown): l is SpaceDeletionPreview =>
   !!l && typeof l === 'object' && 'heldBytes' in l && 'recycleDays' in l
+const isMoveLine = (l: unknown): l is { space: { id: string; name: string }; from: string; to: string } =>
+  !!l && typeof l === 'object' && (l as { action?: unknown }).action === 'move_storage' && 'from' in l && 'to' in l
 const isUserPlan = (l: unknown): l is UserDeletionPlan =>
   !!l && typeof l === 'object' && 'revoke' in l && 'recycle' in l
 
@@ -41,6 +44,17 @@ function PlanLine({ line }: { line: ConfirmResult['plan'][number] }) {
         <span className="font-medium">{line.space.name}</span>{' '}
         <span className="text-muted-foreground">
           {formatBytes(line.heldBytes)} · {tg.del.space.people(line.members, line.groups, line.drafts)}
+        </span>
+      </li>
+    )
+  }
+  if (isMoveLine(line)) {
+    const places = tm.to as Record<string, string>
+    return (
+      <li data-slot="plan-line">
+        <span className="font-medium">{line.space.name}</span>{' '}
+        <span className="text-muted-foreground">
+          {tm.planLine(places[line.from] ?? line.from, places[line.to] ?? line.to)}
         </span>
       </li>
     )
@@ -199,7 +213,9 @@ export function BulkDialog({
   const days = first && 'recycleDays' in first && typeof first.recycleDays === 'number' ? first.recycleDays : null
   const blockers = plan?.blockers ?? []
   const needs = plan?.needsHeir ?? []
-  const blocked = blockers.length > 0 || (needs.length > 0 && !heir) || planHeir !== (heir?.id ?? '')
+  // A move that cannot start for some of the spaces still goes ahead for the rest: those are listed as failed.
+  const blocked =
+    (blockers.length > 0 && action !== 'move_storage') || (needs.length > 0 && !heir) || planHeir !== (heir?.id ?? '')
   const matches = plan !== null && typed.trim() === String(plan.count)
 
   const go = () => {
@@ -248,7 +264,26 @@ export function BulkDialog({
             {plan.bytes > 0 && (
               <p className="text-xs text-muted-foreground">{tg.bulk.bytes(formatBytes(plan.bytes))}</p>
             )}
-            {blockers.length > 0 && (
+            {blockers.length > 0 && action === 'move_storage' && (
+              <div
+                role="alert"
+                className="grid gap-1 rounded-lg border border-warning/50 bg-warning/5 p-3 text-sm"
+                data-slot="blockers"
+              >
+                <p className="font-medium">{tm.planWillNot}</p>
+                <ul className="list-disc pl-5 text-xs">
+                  {blockers.map((b, i) => (
+                    <li key={i}>
+                      {plan.plan
+                        .map((l) => (isMoveLine(l) && l.space.id === b.space ? l.space.name : null))
+                        .find(Boolean) ?? b.space}
+                      : {(tm.blockers as Record<string, string>)[b.reason] ?? b.message ?? b.reason}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
+            {blockers.length > 0 && action !== 'move_storage' && (
               <ul role="alert" className="grid gap-1 text-sm text-destructive" data-slot="blockers">
                 {blockers.map((b, i) => (
                   <li key={i}>{(tg.bulk.blockers as Record<string, string>)[b.reason] ?? b.reason}</li>

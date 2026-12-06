@@ -2030,7 +2030,9 @@
      "pinned": "boolean",
      "remote": "null",
      "kept": "boolean",
-     "archivedAt": "null|string"
+     "archivedAt": "null|string",
+     "mode": "string",
+     "target": "string"
     },
     "sync": "string",
     "tenant": "string",
@@ -2092,7 +2094,9 @@
    "pinned": "boolean",
    "remote": "null",
    "kept": "boolean",
-   "archivedAt": "null|string"
+   "archivedAt": "null|string",
+   "mode": "string",
+   "target": "string"
   },
   "sync": "string",
   "tenant": "string",
@@ -2312,7 +2316,9 @@
      "pinned": "boolean",
      "remote": "null",
      "kept": "boolean",
-     "archivedAt": "null|string"
+     "archivedAt": "null|string",
+     "mode": "string",
+     "target": "string"
     },
     "sync": "string",
     "tenant": "string",
@@ -2860,6 +2866,20 @@
   ]
  },
  "GET /api/admin/tenants/{}/settings 403": {
+  "error": "string",
+  "message": "string",
+  "permission": "string"
+ },
+ "GET /api/admin/tenants/{}/storage/moves 200": {
+  "effective": {
+   "mode": "string",
+   "target": "string",
+   "usable": "boolean"
+  },
+  "items": [],
+  "next": "string"
+ },
+ "GET /api/admin/tenants/{}/storage/moves 403": {
   "error": "string",
   "message": "string",
   "permission": "string"
@@ -7118,6 +7138,14 @@
   "fingerprint": "string",
   "publicKey": "string"
  },
+ "POST /api/spaces/{}/storage/move 400": {
+  "error": "string",
+  "message": "string"
+ },
+ "POST /api/spaces/{}/storage/move 404": {
+  "error": "string",
+  "message": "string"
+ },
  "POST /api/spaces/{}/tags/rename 200": {
   "color?": "string",
   "from": "string",
@@ -7474,7 +7502,9 @@
    "pinned": "boolean",
    "remote": "null",
    "kept": "boolean",
-   "archivedAt": "null|string"
+   "archivedAt": "null|string",
+   "mode": "string",
+   "target": "string"
   },
   "sync": "string",
   "tenant": "string",

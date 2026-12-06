@@ -1,0 +1,81 @@
+// Moving spaces between storage modes (3.6): the list of what is to move in the administration, and the offer in a
+// space's own settings.
+
+import type { MovesMessages } from '../movesTypes.ts'
+
+export const movesEn: MovesMessages = {
+  title: 'To move',
+  intro:
+    "New spaces are already stored as the organisation's rules say now; spaces that exist do not move by themselves. Move them here when you want. A move leaves the old repositories alone, and pages, drafts, links and favourites stay as they are.",
+  loadFailed: 'Could not load the spaces to move',
+  empty: 'Nothing to move: every space is where new ones go.',
+  effective: (where: string) => `New spaces are stored ${where}`,
+  unusable:
+    "The target isn't usable yet: the organisation's storage target is missing or broken. Set it up under Storage target first; nothing can be moved until then.",
+  where: {
+    server: 'on this server',
+    own: 'on a remote of their own',
+    tenant: "at the organisation's own storage",
+  },
+  to: {
+    server: 'this server',
+    own: 'a remote of your own',
+    tenant: "the organisation's storage",
+  },
+  nowAt: 'Now',
+  goesTo: 'Moves to',
+  row: (from: string, to: string) => `Now ${from} → moves to ${to}`,
+  move: 'Move',
+  moveFor: (name: string) => `Move “${name}”`,
+  moveAll: 'Move all',
+  moveShown: (n: number) => `Move the ${n} shown`,
+  moveAllNote: (n: number) => `${n} spaces`,
+  loadMore: 'Show more',
+  disabledSpace: 'Disabled, cannot be moved',
+  ownByOwner: "To follow a remote of their own, the space's owner connects it in the space's settings.",
+  moving: 'Moving…',
+  started: 'The move has started',
+  moveFailed: 'Could not start the move',
+  bulkLabel: 'Move',
+  blockers: {
+    busy: 'It is being moved, or another job is changing where it is kept.',
+    conflict: 'It cannot move there now.',
+    no_storage_target: 'The organisation has no usable storage target.',
+    setting_restricted: 'The administrators do not allow that place.',
+    space_full: 'The server has no room for it.',
+    quota_exceeded: 'Moving it would go over a quota.',
+    forbidden: 'You may not move it.',
+    not_found: 'No such space.',
+  },
+  planWillNot: 'These cannot move now and will be skipped',
+  planLine: (from: string, to: string) => `${from} → ${to}`,
+  offer: {
+    title: 'Where it is stored',
+    text: (to: string) => `This space can move to ${to}`,
+    help: (from: string, to: string) =>
+      `It is ${from} now, and the organisation stores new spaces ${to}. A move leaves the old repositories alone, and pages, drafts, links and favourites stay as they are.`,
+    move: 'Move',
+    moveTo: (to: string) => `Move to ${to}`,
+    ownNext: 'To follow a remote of your own, connect your repository below. Nothing moves until you have.',
+    moving: 'Moving; saving pauses briefly at the end',
+    step: (done: number, total: number) => `Step ${done} of ${total}`,
+    progressLabel: 'Progress of the move',
+    done: 'The move is done',
+    failed: (why: string) =>
+      why
+        ? `The move did not finish: ${why}. The space is where it was.`
+        : 'The move did not finish. The space is where it was.',
+    interrupted: 'The server stopped and the move did not finish. The space is where it was.',
+    cancelled: 'The move was cancelled. The space is where it was.',
+  },
+  errors: {
+    no_storage_target: 'The organisation has no usable storage target. Ask its administrators to set one up.',
+    setting_restricted: 'The administrators do not allow a space to be stored there.',
+    space_full: 'The server has no room for this space. Free some room, or pick another place.',
+    quota_exceeded: 'Moving it would go over a quota, so it was not moved.',
+    busy: (why: string) => `This space cannot move right now${why ? `: ${why}` : ''}. Try again in a moment.`,
+    conflict: (why: string) => `This space cannot move there${why ? `: ${why}` : ''}.`,
+    forbidden: "Only a space's owners and the organisation's administrators can move it.",
+    not_found: 'No such space.',
+  },
+}

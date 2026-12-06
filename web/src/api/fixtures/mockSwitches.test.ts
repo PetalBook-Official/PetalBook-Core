@@ -14,7 +14,7 @@ const { optionsFromEnv } = (await import(/* @vite-ignore */ DEV_MOCK)) as { opti
 declare const process: { env: Record<string, string | undefined> }
 const env = process.env
 
-const KEYS = ['MOCK_NO_SPACES', 'MOCK_MODE', 'MOCK_ORGS', 'MOCK_EMERGENCY', 'MOCK_SCOPED', 'MOCK_HOME']
+const KEYS = ['MOCK_NO_SPACES', 'MOCK_MODE', 'MOCK_ORGS', 'MOCK_EMERGENCY', 'MOCK_SCOPED', 'MOCK_HOME', 'MOCK_MOVES']
 afterEach(() => {
   for (const k of KEYS) delete env[k]
 })
@@ -64,6 +64,25 @@ describe('MOCK_EMERGENCY', () => {
     const other = members.filter((m) => !m.emergency && m.role === 'admin')
     expect(other).toHaveLength(1)
     expect(other[0].ready).toBe(false)
+  })
+})
+
+describe('MOCK_MOVES', () => {
+  const moves = (value: string) => {
+    const fx = mock({ MOCK_ORGS: '1', MOCK_MOVES: value })
+    fx.handle('POST', '/api/login', JSON.stringify({ username: 'admin', password: 'petalbook-admin' }))
+    const acme = (fx.handle('GET', '/api/admin/tenants').body as { items: { id: string; slug: string }[] }).items.find(
+      (t) => t.slug === 'acme',
+    )!
+    return get(fx, `/api/admin/tenants/${acme.id}/storage/moves`).body as {
+      effective: { usable: boolean }
+      items: unknown[]
+    }
+  }
+  it("lists three of Acme's spaces to move, or none while its target is missing", () => {
+    expect(moves('1').items).toHaveLength(3)
+    const none = moves('unusable')
+    expect([none.effective.usable, none.items.length]).toEqual([false, 0])
   })
 })
 

@@ -27,6 +27,7 @@ import { StatusPanel } from './StatusPanel'
 import { TenantsPanel } from './TenantsPanel'
 import { UsagePanel } from './UsagePanel'
 import { TenantStorageUsage } from './TenantStorageUsage'
+import { TenantStorageMoves } from './TenantStorageMoves'
 import { HomePanel } from './home/HomePanel'
 import { InvitesPanel } from './users/InvitesPanel'
 import { UsersList } from './users/UsersList'
@@ -178,6 +179,8 @@ export const NAV: readonly NavSection[] = [
         orgOnly: true,
         render: () => later(<TenantStorageUsage />),
       },
+      // The spaces that are not where the organisation's new ones go, and their move.
+      { key: 'moves', label: tc.tabs.storage.moves, orgOnly: true, render: () => later(<TenantStorageMoves />) },
       { key: 'rules', label: tc.tabs.storage.rules, siteOnly: true, render: () => later(<StorageRules />) },
       { key: 'budget', label: tc.tabs.storage.budget, siteOnly: true, render: () => later(<StorageBudget />) },
       {

@@ -68,6 +68,7 @@ import type {
   User,
   ViewList,
   ViewScope,
+  StorageMode,
 } from './types'
 import { viewAsId } from '../lib/viewAs.ts'
 import { pageLabel } from './pageLabel.ts'
@@ -1132,6 +1133,33 @@ export function useConnectRemote(space: string) {
       put(remote)
       // A space that had nothing takes the remote's pages; one that was behind moves forward.
       void invalidateListings(qc, space)
+    },
+  })
+}
+// Where this person's organisation stores new spaces now (the effective `storage.mode`), and whether that place can be
+// used: what a space's owner is offered a move to. Null while it is read, or when the server says nothing.
+export function useEffectiveStorageMode(enabled = true) {
+  return useQuery({
+    queryKey: ['settings', 'effective-storage-mode'],
+    enabled,
+    staleTime: 30_000,
+    queryFn: async ({ signal }): Promise<{ mode: StorageMode; usable: boolean } | null> => {
+      const found = (await api.settings(undefined, signal)).settings.find((x) => x.key === 'storage.mode')
+      if (!found) return null
+      const mode = found.effective
+      if (mode !== 'server' && mode !== 'own' && mode !== 'tenant') return null
+      return { mode, usable: !found.missing?.includes(mode) && !!found.allowed?.includes(mode) }
+    },
+  })
+}
+// Moving the space: the answer is a job, or the owner's way into connecting; the lists that show where it is look again.
+export function useMoveStorage(space: string) {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (mode: StorageMode) => spaceApi(space).moveStorage(mode),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: keys.adminSpaces })
+      void qc.invalidateQueries({ queryKey: keys.adminStorage })
     },
   })
 }

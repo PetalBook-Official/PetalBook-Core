@@ -770,6 +770,10 @@
           "site": false
         },
         {
+          "name": "space_storage_moved",
+          "site": false
+        },
+        {
           "name": "space_unarchived",
           "site": false
         },

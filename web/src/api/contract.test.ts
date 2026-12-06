@@ -3999,6 +3999,27 @@ function suite(target: Target) {
           expect((await call(member.browser, 'GET', '/api/admin/tenants/0000000000/storage/usage')).status).toBe(403)
         })
 
+        it("lists a tenant's spaces to move, and refuses a member the list and a space's move it does not own", async () => {
+          const r = await call(admin, 'GET', '/api/admin/tenants/0000000000/storage/moves')
+          expect(r.status).toBe(200)
+          expect(r.json).toMatchObject({
+            effective: { mode: expect.any(String), target: expect.any(String), usable: expect.any(Boolean) },
+            items: expect.any(Array),
+            next: expect.any(String),
+          })
+          const member = await newMember(uniq('mvm'))
+          expect((await call(member.browser, 'GET', '/api/admin/tenants/0000000000/storage/moves')).status).toBe(403)
+          const made = await call(admin, 'POST', '/api/spaces', { name: 'Moves' })
+          expect(made.status).toBe(201)
+          // A person who is no member is told there is no such space, a member who is no owner is refused.
+          expect(
+            (await call(member.browser, 'POST', `/api/spaces/${made.json.id}/storage/move`, { mode: 'server' })).status,
+          ).toBe(404)
+          expect(
+            (await call(admin, 'POST', `/api/spaces/${made.json.id}/storage/move`, { mode: 'bogus' })).status,
+          ).toBe(400)
+        })
+
         it('says what deleting a space would do, deletes it into the bin, restores it, and keeps its people', async () => {
           const owner = await newMember(uniq('bin'))
           const guest = await newMember(uniq('bing'))

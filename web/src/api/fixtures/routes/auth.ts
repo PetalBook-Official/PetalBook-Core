@@ -410,10 +410,12 @@ export const authRoutes: Route[] = [
       settings: [
         {
           key: 'storage.mode',
-          effective: 'server',
+          effective: c.data.admin.storageEffective?.mode ?? 'server',
           allowed: ['server', 'own', 'tenant'],
           locked: false,
-          missing: ['tenant'],
+          // The organisation's storage target is there only once a scene says so.
+          missing:
+            c.data.admin.storageEffective?.mode === 'tenant' && c.data.admin.storageEffective.usable ? [] : ['tenant'],
         },
       ],
     }),

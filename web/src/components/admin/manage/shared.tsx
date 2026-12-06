@@ -35,10 +35,32 @@ export const daysLeft = (iso: string, now = Date.now()): number =>
   Math.max(0, Math.ceil((Date.parse(iso) - now) / 86_400_000))
 
 // Where the bytes of a space live, and whether they count toward quotas, in plain words.
-export function LocationBadge({ location, counted }: { location: SpaceLocation; counted: boolean }) {
+export function LocationBadge({
+  location,
+  counted,
+  mode,
+  target,
+}: {
+  location: SpaceLocation
+  counted: boolean
+  // The mode the space is stored in and, for the organisation's, the storage target it is at.
+  mode?: string
+  target?: string
+}) {
   return (
-    <div className="grid gap-0.5" data-slot="space-location" data-location={location} data-counted={counted}>
+    <div
+      className="grid gap-0.5"
+      data-slot="space-location"
+      data-location={location}
+      data-counted={counted}
+      data-mode={mode}
+    >
       <span title={tg.where.help[location]}>{tg.where.names[location]}</span>
+      {mode === 'tenant' && target && (
+        <span className="truncate font-mono text-xs text-muted-foreground" data-slot="space-target" title={target}>
+          {target}
+        </span>
+      )}
       <Badge
         variant={counted ? 'secondary' : 'outline'}
         className="w-fit"

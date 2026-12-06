@@ -1,4 +1,16 @@
-import { Ban, CircleCheck, Download, HardDrive, Pin, PinOff, RotateCcw, Trash2, X, type LucideIcon } from 'lucide-react'
+import {
+  ArrowRightLeft,
+  Ban,
+  CircleCheck,
+  Download,
+  HardDrive,
+  Pin,
+  PinOff,
+  RotateCcw,
+  Trash2,
+  X,
+  type LucideIcon,
+} from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import type { ConfirmAction } from '@/api/types'
 import { tg } from '@/i18n/manage'
@@ -17,6 +29,7 @@ const ICONS: Record<ConfirmAction, LucideIcon> = {
   disable_users: Ban,
   enable_users: CircleCheck,
   export: Download,
+  move_storage: ArrowRightLeft,
 }
 
 // The actions on what is ticked in a list.

@@ -20,6 +20,7 @@ import type {
   TenantDaily,
   Group,
   GroupPerson,
+  StorageMode,
   PermissionKey,
   Job,
   PersonUsage,
@@ -46,6 +47,7 @@ import { TENANT_KEYS } from '../data/settingDefs.ts'
 import { DAILY_PROVIDERS } from '../data/dailyRegistry.ts'
 import { isBand, pressureOf } from '../data/pressure.ts'
 import { restoreNote, settleRestore, startRestore } from '../data/archive.ts'
+import { arrive, effectiveStorage, isMoving, modeOfSpace, MOVE_STEPS } from '../data/moves.ts'
 import {
   changeProvider,
   makeProvider,
@@ -149,6 +151,7 @@ function adminSpace(c: Ctx, id: string): AdminSpace {
       assets: 'space',
       remote: null,
       ...extra.storage,
+      ...modeOfSpace(c.data, id),
       ...(restore ? { restore } : {}),
     },
   }
@@ -614,14 +617,25 @@ function confirmPlan(c: Ctx): ConfirmResult {
       blockers: [],
     }
   }
-  A(c).confirms[token] = { action: b.action, spaces: b.spaces ?? [], users: b.users ?? [], items: b.items ?? [] }
+  const mode = (c.body as { mode?: StorageMode }).mode
+  A(c).confirms[token] = { action: b.action, spaces: b.spaces ?? [], users: b.users ?? [], items: b.items ?? [], mode }
   const spaces = (b.spaces ?? []).map((id) => {
     const s = spacesOf(c).find((x) => x.info.id === id)
     if (s && b.action === 'delete_spaces') return spacePreview(c, s)
+    if (s && b.action === 'move_storage') {
+      const at = modeOfSpace(c.data, id)
+      return { space: { id, name: s.info.name }, action: b.action, from: at.mode, target: at.target, to: mode }
+    }
     return { space: { id, name: s?.info.name ?? id }, action: b.action }
   })
   const needsHeir: ConfirmResult['needsHeir'] = []
   const blockers: ConfirmResult['blockers'] = []
+  // The spaces a move could not start for now: the bulk job lists them as failed, and the rest move.
+  if (b.action === 'move_storage')
+    for (const id of b.spaces ?? []) {
+      const why = moveRefusal(c, id, mode)
+      if (why) blockers.push({ space: id, reason: why.code, message: why.message })
+    }
   const users = (b.users ?? []).map((id) => {
     const u = c.data.auth.users.find((x) => x.id === id)
     if (u && b.action === 'delete_users') {
@@ -656,10 +670,21 @@ function confirmPlan(c: Ctx): ConfirmResult {
 }
 
 // What a confirmed action does to the things it named: the job is done at once, and the records show the result.
-function applyBulk(c: Ctx, plan: { action: string; spaces: string[]; users: string[]; items: string[] }) {
+function applyBulk(
+  c: Ctx,
+  plan: { action: string; spaces: string[]; users: string[]; items: string[]; mode?: StorageMode },
+): Job['failed'] {
+  const failed: Job['failed'] = []
   for (const id of plan.spaces) {
     const s = spacesOf(c).find((x) => x.info.id === id)
     if (!s) continue
+    if (plan.action === 'move_storage') {
+      // The mock's bulk jobs are done at once: a space that can be moved is in its new mode, the others are failures.
+      const why = moveRefusal(c, id, plan.mode)
+      if (why) failed.push({ id, error: why.message, code: why.code })
+      else if (plan.mode) arrive(c.data, id, plan.mode)
+      continue
+    }
     const extra = A(c).spaceExtra[id] ?? {}
     const storage = (patch: object) =>
       (A(c).spaceExtra[id] = { ...extra, storage: { ...adminSpace(c, id).storage, ...patch } })
@@ -685,6 +710,33 @@ function applyBulk(c: Ctx, plan: { action: string; spaces: string[]; users: stri
   }
   if (plan.action === 'restore' || plan.action === 'purge')
     A(c).recycle = A(c).recycle.filter((r) => !plan.items.includes(r.id))
+  return failed
+}
+
+// Why a space cannot be moved to the mode now, as the server's planning says (null: it can).
+function moveRefusal(c: Ctx, id: string, to: StorageMode | undefined): { code: string; message: string } | null {
+  if (to !== 'tenant' && to !== 'server' && to !== 'own')
+    return { code: 'invalid', message: 'Mode is server, own or tenant.' }
+  if (isMoving(c.data, id))
+    return { code: 'busy', message: 'it is being moved to another storage place; wait for the move to end' }
+  const at = modeOfSpace(c.data, id)
+  if (to === 'tenant') {
+    const eff = effectiveStorage(c.data)
+    if (!eff.usable || eff.mode !== 'tenant')
+      return { code: 'no_storage_target', message: 'This organization has no storage target to make a space at.' }
+    if (at.mode === 'tenant' && at.target === eff.target)
+      return { code: 'conflict', message: "it is stored at the organization's storage target already" }
+  }
+  if (to === 'server' && at.mode === 'server')
+    return { code: 'conflict', message: 'it is stored on the server already' }
+  if (to === 'own' && at.mode === 'own') return { code: 'conflict', message: 'it follows a remote of its own already' }
+  if (to === 'own' && at.mode === 'tenant')
+    return {
+      code: 'conflict',
+      message:
+        'a space made at the organization’s storage target stays at it; move it to the server first, then connect a remote of its own',
+    }
+  return null
 }
 
 // An organization's memberships as the members list shows them: the name and address of the account and nothing else.
@@ -1242,6 +1294,62 @@ export const adminRoutes: Route[] = [
       }
     },
   ],
+  // The spaces of a tenant that are not where its new spaces go (docs/api.md, "When the mode changes").
+  [
+    'GET',
+    '/api/admin/tenants/:tenant/storage/moves',
+    (c) => {
+      const me = signedIn(c.data)
+      const own = me.tenant?.id ?? DEFAULT_TENANT
+      const t = A(c).tenants.find((x) => x.id === c.params.tenant)
+      if (!t || (!me.siteAdmin && own !== t.id)) throw new Refusal(404, 'not_found', 'no such tenant')
+      const eff = effectiveStorage(c.data)
+      const from = c.query.get('mode')
+      const rows = !eff.usable
+        ? []
+        : spacesOf(c)
+            .filter((s) => !s.info.personal && (s.tenant ?? DEFAULT_TENANT) === t.id)
+            .map((s) => ({ s, at: modeOfSpace(c.data, s.info.id) }))
+            .filter(({ at }) => at.mode !== eff.mode || (eff.mode === 'tenant' && at.target !== eff.target))
+            .filter(({ at }) => !from || at.mode === from)
+            .map(({ s, at }) => ({
+              space: { id: s.info.id, name: s.info.name },
+              mode: at.mode,
+              target: at.target,
+              to: eff.mode,
+              disabled: !!s.info.disabled,
+            }))
+      return { effective: eff, ...page(c, rows) }
+    },
+  ],
+  // A move of a space: a job for `tenant` and `server`, a pointer to the connect flow for `own`.
+  [
+    'POST',
+    '/api/spaces/:id/storage/move',
+    (c) => {
+      const s = find(spacesOf(c), (x) => x.info.id === c.params.id, 'the space')
+      const to = (c.body as { mode?: StorageMode }).mode
+      const why = moveRefusal(c, s.info.id, to)
+      if (why) throw new Refusal(why.code === 'invalid' ? 400 : 409, why.code as never, why.message)
+      if (to === 'own')
+        return {
+          space: s.info.id,
+          mode: 'own',
+          moved: false,
+          by: 'owner',
+          connect: `/api/spaces/${s.info.id}/remote`,
+        }
+      const job = jobOf(c, {
+        kind: 'storage.move',
+        subject: s.info.id,
+        state: 'queued',
+        total: MOVE_STEPS,
+        done: 0,
+      })
+      A(c).storageMoves[s.info.id] = { job: job.id, space: s.info.id, to: to!, since: c.now() }
+      return reply(202, { job })
+    },
+  ],
   // The mock's own: which band the pressure is in (MOCK_PRESSURE does the same at the start).
   [
     'PUT',
@@ -1349,8 +1457,8 @@ export const adminRoutes: Route[] = [
     (c) => {
       const plan = find(Object.entries(A(c).confirms), ([k]) => k === c.body.confirm, 'the confirmation')[1]
       const total = plan.spaces.length + plan.users.length + plan.items.length
-      applyBulk(c, plan)
-      const job = jobOf(c, { kind: 'bulk', action: plan.action as never, total, done: total })
+      const failed = applyBulk(c, plan)
+      const job = jobOf(c, { kind: 'bulk', action: plan.action as never, total, done: total - failed.length, failed })
       return reply(202, { job })
     },
   ],
