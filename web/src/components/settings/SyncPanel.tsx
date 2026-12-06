@@ -47,7 +47,6 @@ import type {
   SpaceInfo,
   StorageMode,
 } from '@/api/types'
-import { pollMs, useJob } from '@/api/manage'
 import { Field, FormMessage } from '@/components/auth/Field'
 import { ErrorState, PageFallback, Spinner } from '@/components/common'
 import { can } from '@/lib/permissions'
@@ -73,6 +72,7 @@ import { absoluteTime, relativeTime } from '@/lib/time'
 import { spaceUrls } from '@/lib/urls'
 import { settingsPath } from '@/components/settings/sections'
 import { t } from '@/i18n'
+import { useSpaceMove } from '@/api/manage'
 import { tm } from '@/i18n/moves'
 import { moveError } from '@/lib/moveError'
 import { tg } from '@/i18n/github'
@@ -182,26 +182,18 @@ function MoveOffer({ space }: { space: string }) {
   const [job, setJob] = useState<Job | null>(null)
   const [error, setError] = useState('')
   const [connect, setConnect] = useState(false)
-  const [movedTo, setMovedTo] = useState<StorageMode | null>(null)
-  const polled = useJob(job?.id ?? null)
+  // The space's own view of its move (its owners cannot read the administration's jobs): how far it came, and why it
+  // failed when it did.
+  const followed = useSpaceMove(space, job !== null)
   const refetchRemote = remote.refetch
-  // An owner may not read jobs (the administration's): the move is followed through the space, whose remote changes at
-  // the very end of it.
-  const blind = polled.isError
-  useEffect(() => {
-    if (!job || !blind) return
-    const timer = setInterval(() => void refetchRemote(), pollMs.value * 2)
-    return () => clearInterval(timer)
-  }, [job, blind, refetchRemote])
-  const ended = polled.data?.state === 'done'
+  const ended = followed.data?.state === 'done'
   useEffect(() => {
     if (ended) void refetchRemote()
   }, [ended, refetchRemote])
   if (remote.isPending || remote.isError || !effective.data) return null
   const from = modeOf(remote.data)
   const to = effective.data.mode
-  const arrived = blind && job !== null && modeOf(remote.data) === movedTo
-  const shown: Job | null = arrived ? { ...job, state: 'done', done: job.total } : (polled.data ?? job)
+  const shown: Job | null = followed.data ?? job
   if (!shown && (!effective.data.usable || from === to)) return null
   const places = tm.to as Record<string, string>
   const running = shown !== null && (shown.state === 'queued' || shown.state === 'running')
@@ -209,7 +201,6 @@ function MoveOffer({ space }: { space: string }) {
     setError('')
     move.mutate(to, {
       onSuccess: (r) => {
-        setMovedTo(to)
         if ('job' in r) setJob(r.job)
         else setConnect(true)
       },

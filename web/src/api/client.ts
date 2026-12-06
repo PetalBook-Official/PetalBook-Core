@@ -14,6 +14,7 @@ import { ENDED_REASONS } from './types'
 import type {
   StorageMode,
   StorageMoveAnswer,
+  Job,
   SignInAnswer,
   RegisterInfo,
   JoinStatus,
@@ -776,6 +777,9 @@ export function spaceApi(space: string) {
     // administrators. 202 with the job for `tenant` and `server`; for `own`, 200 with where the owner connects.
     moveStorage: (mode: StorageMode) =>
       request<StorageMoveAnswer>(base('/storage/move'), { method: 'POST', body: { mode } }),
+    // The latest move of the space, for those who may move it (its owners cannot read the administration's jobs);
+    // 404 no_move when there is none since the server started.
+    storageMove: (signal?: AbortSignal) => request<{ job: Job }>(base('/storage/move'), { signal }),
     // The attachment repository (docs/api.md, "Server storage"); 404 when the space has none.
     getAssetsRemote: (signal?: AbortSignal) => request<AssetsRemote>(base('/remote/assets'), { signal }),
     connectAssets: (input: ConnectAssetsInput) =>

@@ -24,6 +24,7 @@ export const apiErrorsEn: ApiErrorTexts = {
     p.wait
       ? `This space is not on the server yet. Try again in ${p.wait}.`
       : 'This space is not on the server yet. Try again in a moment.',
+  no_move: 'This space has not been moved since the server started.',
   restoring: (p) =>
     p.eta
       ? `This space is being restored, about ${p.eta} s. Try again in a moment.`

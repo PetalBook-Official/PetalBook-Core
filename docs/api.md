@@ -12429,7 +12429,11 @@ removes a mode, or the tenant changes its target:
   - to `site`: as to `tenant`, at the site's organisation, after the quota
     check of "The site's storage organisation".
   - The old remote repositories are never touched, except a repository in the
-    site's organisation, which is deleted `recycle.days` after the move. One move per space, one per
+    site's organisation, which is deleted `recycle.days` after the move.
+  - `GET /api/spaces/{space}/storage/move` (the same people): the space's
+    latest move since the server started, `{"job": …}` as above, so its owners,
+    who cannot read the administration's jobs, can follow it and see why it
+    failed; `404 no_move` when there is none. One move per space, one per
     tenant at a time and two on the server; a move survives nothing (after a
     restart it reads `interrupted` and the space is still on its old remote).
     Several spaces at once: 3.5's bulk with `action: "move_storage"` and a
@@ -13310,6 +13314,7 @@ exist, a `before` that is not a time, or a `dry_run` that is not a boolean.
 | `repo_in_use` | 409 | connecting a space (or making one) with a repository that another space already follows, in either role (found by the provider's repository id, else by its address), or that was made at a storage target for another space; a space's attachment repository is not its own content repository either; the same space connecting the repository it has again is fine |
 | `no_storage_target` | 409 | making a space in `tenant` mode when the organisation has no usable storage target |
 | `no_site_storage` | 409 | making a space in, or moving one to, `site` mode when the site has no usable storage organisation |
+| `no_move` | 404 | following a space's move when it has had none since the server started |
 | `not_implemented` | 501 | an organisation's own GitHub App as the target's App |
 | `storage_target_error` | 502 | the storage target could not make a space's repository (the name was taken twice, the platform refused); with `reason` |
 | `rate_limited` | 429 | as today, also a domain check within its cooldown, with `Retry-After` |

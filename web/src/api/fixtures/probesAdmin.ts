@@ -9,6 +9,8 @@ import { newDomain } from './routes/admin.ts'
 export const ADMIN_UNRECORDED: Record<string, string> = {
   'POST /api/spaces/default/storage/move 200':
     'the contract suite has no space whose storage mode allows a move to be answered with 200 (the Go API tests do)',
+  'GET /api/spaces/default/storage/move 200':
+    'the contract suite makes no move that runs, so it has none to follow (the Go API tests do); the answer is the job',
   'GET /api/admin/storage/pressure 200':
     "the contract server's pressure controller is not recorded yet; the answer follows docs/api.md",
   'PUT /api/{}/pressure 200': "the mock's own route, to change the band; the server has none",
@@ -239,6 +241,23 @@ export function adminProbes(fx: FixtureServer): Call[] {
     expires: null,
     madeBy: me,
   })
+  // A move of the default space that has ended, for its owners' view of it.
+  d.admin.jobs.push({
+    id: 'JBMOVE',
+    kind: 'storage.move',
+    subject: 'default',
+    state: 'done',
+    total: 5,
+    done: 5,
+    bytesTotal: 0,
+    bytesDone: 0,
+    failed: [],
+    error: '',
+    created: at,
+    updated: at,
+    expires: null,
+    madeBy: me,
+  })
   d.spaces[0].checks.push({
     kind: 'no_id',
     path: 'Notes/x.md',
@@ -419,6 +438,7 @@ export function adminProbes(fx: FixtureServer): Call[] {
     ['GET', '/api/admin/tenants/0000000000/storage/usage'],
     ['GET', '/api/admin/tenants/0000000000/storage/moves'],
     ['POST', '/api/spaces/default/storage/move', { mode: 'own' }],
+    ['GET', '/api/spaces/default/storage/move'],
     ['PUT', '/api/_mock/pressure', { band: 'elevated' }],
     ['GET', '/api/admin/storage/people'],
     ['GET', '/api/admin/storage/people/01FXDAVE01'],

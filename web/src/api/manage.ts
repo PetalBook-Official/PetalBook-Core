@@ -3,7 +3,7 @@
 // Kept apart from admin.ts, which is the older half of the administration's calls.
 
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { ApiError, enc, request } from './client'
+import { ApiError, enc, request, spaceApi } from './client'
 import { keys } from './hooks'
 import type {
   ConfirmRequest,
@@ -270,6 +270,28 @@ export function useJob(id: string | null) {
   })
 }
 
+// Follows the space's latest move while it runs (docs/api.md, "When the mode changes"): read every poll interval
+// until it ends; when it is done the remote and the lists are read again.
+export function useSpaceMove(space: string, enabled: boolean) {
+  const qc = useQueryClient()
+  return useQuery({
+    queryKey: ['space', space, 'storage-move'],
+    enabled,
+    queryFn: async ({ signal }) => {
+      const { job } = await spaceApi(space).storageMove(signal)
+      if (job.state === 'done') {
+        void qc.invalidateQueries({ queryKey: keys.adminSpaces })
+        void qc.invalidateQueries({ queryKey: keys.adminStorage })
+      }
+      return job
+    },
+    refetchInterval: (q) => {
+      const j = q.state.data
+      return q.state.error || (j && j.state !== 'queued' && j.state !== 'running') ? false : pollMs.value
+    },
+    staleTime: 0,
+  })
+}
 // A page of jobs (newest first), read again only while one on it is queued or running.
 export function useJobs(params: Omit<JobsParams, 'cursor' | 'limit'>, enabled = true) {
   return useInfiniteQuery({

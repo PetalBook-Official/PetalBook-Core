@@ -1350,6 +1350,18 @@ export const adminRoutes: Route[] = [
       return reply(202, { job })
     },
   ],
+  [
+    'GET',
+    '/api/spaces/:id/storage/move',
+    (c) => {
+      // The latest move of the space (a finished one leaves storageMoves, its job stays).
+      const job = A(c)
+        .jobs.filter((j) => j.kind === 'storage.move' && j.subject === c.params.id)
+        .at(-1)
+      if (!job) throw new Refusal(404, 'no_move' as never, 'The space has not been moved since the server started.')
+      return { job }
+    },
+  ],
   // The mock's own: which band the pressure is in (MOCK_PRESSURE does the same at the start).
   [
     'PUT',

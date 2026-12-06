@@ -95,6 +95,7 @@
   "name_taken",
   "needs_mail",
   "needs_tenancy",
+  "no_move",
   "no_passkey",
   "no_password",
   "no_permission",
