@@ -3,6 +3,7 @@
 
 import type { ConsentInfo, SessionInfo, SessionUser, SignInAnswer } from '../../types.ts'
 import type { AuthData, FixtureData } from '../data/model.ts'
+import { memberInfo } from '../data/archive.ts'
 import { actingTenant, currentTenantOf, HOME_ID, membershipsOf, tenantOfId } from '../places.ts'
 import { DEMO_ADMIN, DEMO_MEMBER, DEMO_VIEWER, type UserRec } from '../data/people.ts'
 import { add, newId, Refusal, reply, rfc3339, type Ctx, type Route } from '../kit.ts'
@@ -394,7 +395,9 @@ export const authRoutes: Route[] = [
       maxUpload: 10 << 20,
       maxImport: 100 << 20,
       // Nothing of an organization the session has not proved itself to.
-      spaces: c.data.spaces.filter((s) => !c.data.auth.gates?.[s.tenant ?? HOME_ID]).map((s) => s.info),
+      spaces: c.data.spaces
+        .filter((s) => !c.data.auth.gates?.[s.tenant ?? HOME_ID])
+        .map((s) => memberInfo(c.data, s.info, c.now())),
     }),
   ],
   [

@@ -4,9 +4,24 @@
 
 import type { TenantDomain } from '../../types.ts'
 import { DEFAULT_TENANT, makeProvider } from './admin.ts'
+import { startRestore } from './archive.ts'
 import { emptySpace, type FixtureData } from './model.ts'
 import { homeWithProblems } from './home.ts'
 import { DEMO_MEMBER } from './people.ts'
+
+const demoStorage = {
+  cache: 'full' as const,
+  pinned: false,
+  exempt: false,
+  kept: false,
+  archivedAt: null,
+  lastUsed: null,
+  cloneBytes: 0,
+  indexBytes: 0,
+  assetCacheBytes: 0,
+  assets: 'space' as const,
+  remote: null,
+}
 
 export function seedAdminDemo(d: FixtureData) {
   // The home has something wrong everywhere to look at (MOCK_HOME=clean in dev/mock.ts takes it away).
@@ -77,6 +92,19 @@ export function seedAdminDemo(d: FixtureData) {
     owner: { id: carol.id, username: carol.username, name: carol.name },
     members: 3,
   }
+  // A space that is archived, and one that is being restored (opening the first one starts its restore).
+  const archived = emptySpace({ id: '01SPARCH01', name: '2023 研究资料', sync: 'ok' })
+  const restoring = emptySpace({ id: '01SPREST01', name: '旅行相册（正在恢复）', sync: 'ok' })
+  d.spaces.push(archived, restoring)
+  d.admin.spaceExtra[archived.info.id] = {
+    owner: { id: me.id, username: me.username, name: me.name },
+    storage: { ...demoStorage, cache: 'archived', archivedAt: '2026-10-02T08:00:00Z' },
+  }
+  d.admin.spaceExtra[restoring.info.id] = {
+    owner: { id: me.id, username: me.username, name: me.name },
+    storage: { ...demoStorage, cache: 'archived', archivedAt: '2026-09-12T08:00:00Z' },
+  }
+  startRestore(d, restoring.info.id, Date.now(), 90)
   d.admin.tokens.push({
     id: '01TKDEMO01',
     needsRemake: false,

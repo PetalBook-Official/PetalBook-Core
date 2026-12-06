@@ -22,7 +22,8 @@ export const apiErrorsZhCN: ApiErrorTexts = {
   answer_reveals_secret: '对方的回答里带着密钥，已被拒绝。',
   not_cached: (p) =>
     p.wait ? `这个空间的内容还不在服务器上，请 ${p.wait}后再试。` : '这个空间的内容还不在服务器上，请稍后再试。',
-  restoring: '这个空间正在恢复，请稍后再试。',
+  restoring: (p) => (p.eta ? `这个空间正在恢复，约 ${p.eta} 秒，请稍后再试。` : '这个空间正在恢复，请稍后再试。'),
+  archive_needs_remote: '没有远端仓库的空间是自己页面的唯一一份，不能归档。请先给它连上远端仓库。',
   temporarily_unavailable: (p) =>
     `${
       p.action === 'upload_attachment'

@@ -2028,7 +2028,9 @@
      "indexBytes": "number",
      "lastUsed": "string",
      "pinned": "boolean",
-     "remote": "null"
+     "remote": "null",
+     "kept": "boolean",
+     "archivedAt": "null|string"
     },
     "sync": "string",
     "tenant": "string",
@@ -2088,7 +2090,9 @@
    "indexBytes": "number",
    "lastUsed": "string",
    "pinned": "boolean",
-   "remote": "null"
+   "remote": "null",
+   "kept": "boolean",
+   "archivedAt": "null|string"
   },
   "sync": "string",
   "tenant": "string",
@@ -2167,7 +2171,8 @@
     "full": "number",
     "local": "number",
     "partial": "number",
-    "restoring": "number"
+    "restoring": "number",
+    "archived": "number"
    }
   },
   "uptimeSeconds": "number",
@@ -2305,7 +2310,9 @@
      "indexBytes": "number",
      "lastUsed": "string",
      "pinned": "boolean",
-     "remote": "null"
+     "remote": "null",
+     "kept": "boolean",
+     "archivedAt": "null|string"
     },
     "sync": "string",
     "tenant": "string",
@@ -5540,6 +5547,23 @@
   "error": "string",
   "message": "string"
  },
+ "POST /api/admin/spaces/{}/archive 202": {
+  "cache": "string",
+  "space": "string"
+ },
+ "POST /api/admin/spaces/{}/archive 403": {
+  "error": "string",
+  "message": "string",
+  "permission": "string"
+ },
+ "POST /api/admin/spaces/{}/archive 404": {
+  "error": "string",
+  "message": "string"
+ },
+ "POST /api/admin/spaces/{}/archive 409": {
+  "error": "string",
+  "message": "string"
+ },
  "POST /api/admin/spaces/{}/disable 403": {
   "error": "string",
   "message": "string",
@@ -5564,6 +5588,23 @@
   "permission": "string"
  },
  "POST /api/admin/spaces/{}/evict 409": {
+  "error": "string",
+  "message": "string"
+ },
+ "POST /api/admin/spaces/{}/restore 202": {
+  "cache": "string",
+  "space": "string"
+ },
+ "POST /api/admin/spaces/{}/restore 403": {
+  "error": "string",
+  "message": "string",
+  "permission": "string"
+ },
+ "POST /api/admin/spaces/{}/restore 404": {
+  "error": "string",
+  "message": "string"
+ },
+ "POST /api/admin/spaces/{}/restore 409": {
   "error": "string",
   "message": "string"
  },
@@ -7415,7 +7456,9 @@
    "indexBytes": "number",
    "lastUsed": "string",
    "pinned": "boolean",
-   "remote": "null"
+   "remote": "null",
+   "kept": "boolean",
+   "archivedAt": "null|string"
   },
   "sync": "string",
   "tenant": "string",

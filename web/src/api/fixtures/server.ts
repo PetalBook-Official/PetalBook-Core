@@ -16,6 +16,7 @@ import type { ErrorCode } from '../types.ts'
 import { createData, type FixtureData, type FixtureOptions } from './data/model.ts'
 import { isReply, match, Refusal, type Route } from './kit.ts'
 import { gateOfRequest } from './places.ts'
+import { restoreGate } from './data/archive.ts'
 import type { Reply } from './kit.ts'
 import { adminRoutes } from './routes/admin.ts'
 import { authRoutes } from './routes/auth.ts'
@@ -117,6 +118,9 @@ export function createFixtureServer(options: FixtureOptions = {}): FixtureServer
     // An organization the session has not proved itself to answers its own refusal, whatever the route.
     const gate = gateOfRequest(data, path, headers?.get('x-petalbook-tenant'))
     if (gate) return fail(gate.status, gate.code, gate.message, gate.extra)
+    // A space that is archived is restored when someone asks for it, and answers restoring until it is back.
+    const away = restoreGate(data, path, now())
+    if (away) return { status: away.status, body: away.body, headers: away.headers }
     for (const [m, pattern, handler] of routes) {
       if (m !== method) continue
       const params = match(pattern, path)

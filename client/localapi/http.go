@@ -132,10 +132,12 @@ type ErrorBody struct {
 	// the requirement and, for an existing space, its deadline; not_cached says
 	// whether a fetch goes on; restoring says how far the restore is; an
 	// unavailable restore carries the remote's errorCode.
-	Require   string `json:"require,omitempty"`
-	Deadline  string `json:"deadline,omitempty"`
-	Fetching  *bool  `json:"fetching,omitempty"`
-	Phase     string `json:"phase,omitempty"`
+	Require  string `json:"require,omitempty"`
+	Deadline string `json:"deadline,omitempty"`
+	Fetching *bool  `json:"fetching,omitempty"`
+	Phase    string `json:"phase,omitempty"`
+	// ETA is the seconds a restore is estimated to need (restoring).
+	ETA       int    `json:"eta,omitempty"`
 	ErrorCode string `json:"errorCode,omitempty"`
 }
 

@@ -516,6 +516,8 @@ export const securityEn: SecurityMessages = {
       space_purged: 'Space purged',
       space_taken_over: 'Space taken over',
       space_transferred: 'Space transferred',
+      space_archived: 'Space archived',
+      space_unarchived: 'Space restored from the archive',
       space_viewed: 'Space viewed',
       page_viewed: 'Page viewed',
       view_as_started: 'Viewed as a person',

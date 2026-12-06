@@ -26,6 +26,8 @@ export interface ErrorParams {
   notified?: string
   // How long to wait before asking again (Retry-After), as a phrase.
   wait?: string
+  // The seconds a restore is estimated to need (a restoring answer).
+  eta?: string
 }
 
 export type ErrorText = string | ((p: ErrorParams) => string)

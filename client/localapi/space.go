@@ -37,6 +37,17 @@ type SpaceStorage struct {
 	Cache  string      `json:"cache"`
 	Assets string      `json:"assets"`
 	Remote *RemoteNote `json:"remote"`
+	// ArchivedAt is when the space was archived (cache "archived" or "restoring").
+	ArchivedAt *string `json:"archivedAt,omitempty"`
+	// Restore is where a restore that runs for the space stands.
+	Restore *RestoreNote `json:"restore,omitempty"`
+}
+
+// RestoreNote is where the restore of a space stands: its phase and the
+// seconds it is estimated to need.
+type RestoreNote struct {
+	Phase string `json:"phase"`
+	ETA   int    `json:"eta"`
 }
 
 // RemoteNote is a requirement a space does not meet yet.

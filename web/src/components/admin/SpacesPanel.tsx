@@ -1,11 +1,15 @@
 import { useMemo, useState } from 'react'
 import { Link, useSearchParams } from 'react-router'
 import {
+  Archive,
+  ArchiveRestore,
   Ban,
   CircleCheck,
   Download,
   Eye,
   HardDrive,
+  Lock,
+  LockOpen,
   MoreHorizontal,
   ExternalLink,
   Pin,
@@ -21,9 +25,11 @@ import { toast } from 'sonner'
 import { ApiError } from '@/api/client'
 import {
   useAdminSpacesPage,
+  useArchiveSpace,
   useEvictSpace,
   usePutSpaceStorage,
   useResizeSpace,
+  useRestoreSpace,
   useSetSpaceDisabled,
   useTransferSpace,
   useUserSearch,
@@ -84,7 +90,7 @@ import { ts } from '@/i18n/storage'
 
 const isSort = (v: string): v is SpaceSort => v === 'created' || v === 'name' || v === 'bytes' || v === 'lastUsed'
 
-type Action = { kind: 'transfer' | 'disable' | 'delete' | 'evict' | 'view' | 'export'; space: AdminSpace }
+type Action = { kind: 'transfer' | 'disable' | 'delete' | 'evict' | 'archive' | 'view' | 'export'; space: AdminSpace }
 
 // What a refusal of an administration call means, in plain words.
 function actionError(e: unknown): string {
@@ -147,6 +153,7 @@ export function SpacesPanel() {
   const spaces = useAdminSpacesPage({ ...params, cursor: pages.cursor || undefined })
   const setDisabled = useSetSpaceDisabled()
   const putStorage = usePutSpaceStorage()
+  const restoreSpace = useRestoreSpace()
   const [action, setAction] = useState<Action | null>(null)
 
   const items = spaces.data?.items ?? []
@@ -160,12 +167,25 @@ export function SpacesPanel() {
     }
   }
 
-  const changeStorage = async (s: AdminSpace, input: { pin?: boolean; exempt?: boolean }, done: string) => {
+  const changeStorage = async (
+    s: AdminSpace,
+    input: { pin?: boolean; exempt?: boolean; keep?: boolean },
+    done: string,
+  ) => {
     try {
       await putStorage.mutateAsync({ id: s.id, ...input })
       toast.success(done)
     } catch (e) {
       toast.error(e instanceof ApiError && e.message ? e.message : ts.spaces.changeFailed)
+    }
+  }
+
+  const restore = async (s: AdminSpace) => {
+    try {
+      await restoreSpace.mutateAsync(s.id)
+      toast.success(ts.spaces.restoreDone)
+    } catch (e) {
+      toast.error(e instanceof ApiError && e.message ? e.message : ts.spaces.restoreFailed)
     }
   }
 
@@ -400,6 +420,14 @@ export function SpacesPanel() {
               )
             }
             onExempt={() => void changeStorage(s, { exempt: !s.storage.exempt }, ts.spaces.exemptDone)}
+            onKeep={() =>
+              void changeStorage(
+                s,
+                { keep: !s.storage.kept },
+                s.storage.kept ? ts.spaces.unkeepDone : ts.spaces.keepDone,
+              )
+            }
+            onRestore={() => void restore(s)}
           />
         )}
       />
@@ -436,6 +464,7 @@ export function SpacesPanel() {
         />
       )}
       {action?.kind === 'evict' && <EvictDialog space={action.space} onClose={() => setAction(null)} />}
+      {action?.kind === 'archive' && <ArchiveDialog space={action.space} onClose={() => setAction(null)} />}
     </SettingsSection>
   )
 }
@@ -447,6 +476,8 @@ function RowActions({
   onEnable,
   onPin,
   onExempt,
+  onKeep,
+  onRestore,
 }: {
   space: AdminSpace
   site: boolean
@@ -454,6 +485,8 @@ function RowActions({
   onEnable: () => void
   onPin: () => void
   onExempt: () => void
+  onKeep: () => void
+  onRestore: () => void
 }) {
   const sp = ta.spaces
   const viewing = useFeature('features.adminView')
@@ -508,7 +541,14 @@ function RowActions({
                 {s.storage.exempt ? ts.spaces.exemptOff : ts.spaces.exemptOn}
               </DropdownMenuItem>
               <DropdownMenuItem
-                disabled={s.storage.cache === 'local' || s.storage.cache === 'evicted' || s.storage.pinned}
+                disabled={
+                  s.storage.cache === 'local' ||
+                  s.storage.cache === 'evicted' ||
+                  s.storage.cache === 'archived' ||
+                  s.storage.cache === 'restoring' ||
+                  s.storage.pinned ||
+                  s.storage.exempt
+                }
                 onClick={() => onAction('evict')}
               >
                 <HardDrive />
@@ -516,6 +556,32 @@ function RowActions({
               </DropdownMenuItem>
             </>
           )}
+          <DropdownMenuSeparator />
+          {/* Keeping a space from archiving is the tenant's own: its administrators and the site's alike. */}
+          <DropdownMenuItem onClick={onKeep}>
+            {s.storage.kept ? <LockOpen /> : <Lock />}
+            {s.storage.kept ? ts.spaces.unkeep : ts.spaces.keep}
+          </DropdownMenuItem>
+          <DropdownMenuItem
+            disabled={
+              s.storage.cache === 'archived' ||
+              s.storage.cache === 'restoring' ||
+              s.storage.pinned ||
+              s.storage.exempt ||
+              s.storage.kept === true
+            }
+            onClick={() => onAction('archive')}
+          >
+            <Archive />
+            {ts.spaces.archive}
+          </DropdownMenuItem>
+          <DropdownMenuItem
+            disabled={s.storage.cache !== 'archived' && s.storage.cache !== 'evicted'}
+            onClick={onRestore}
+          >
+            <ArchiveRestore />
+            {ts.spaces.restore}
+          </DropdownMenuItem>
           <DropdownMenuSeparator />
           <DropdownMenuItem variant="destructive" onClick={() => onAction('delete')}>
             <Trash2 />
@@ -538,7 +604,14 @@ function CacheCell({ space: s }: { space: AdminSpace }) {
         <span title={c.cacheHelp[st.cache]}>{c.caches[st.cache]}</span>
         {st.pinned && <Badge variant="secondary">{c.pinned}</Badge>}
         {st.exempt && <Badge variant="outline">{c.exempt}</Badge>}
+        {st.kept && <Badge variant="secondary">{c.kept}</Badge>}
+        {st.cache === 'restoring' && st.restore && (
+          <span className="text-xs text-muted-foreground">{c.restoreEta(st.restore.eta)}</span>
+        )}
       </div>
+      {st.archivedAt && (st.cache === 'archived' || st.cache === 'restoring') && (
+        <span className="text-xs text-muted-foreground">{c.archivedAt(absoluteTime(st.archivedAt))}</span>
+      )}
       <span className="text-xs text-muted-foreground">
         {st.lastUsed ? c.lastUsed(absoluteTime(st.lastUsed)) : c.neverUsed}
       </span>
@@ -591,6 +664,45 @@ function EvictDialog({ space, onClose }: { space: AdminSpace; onClose: () => voi
           <Button type="button" variant="destructive" disabled={evict.isPending} onClick={() => void confirm()}>
             {evict.isPending && <Spinner />}
             {c.evictConfirm}
+          </Button>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
+  )
+}
+
+function ArchiveDialog({ space, onClose }: { space: AdminSpace; onClose: () => void }) {
+  const c = ts.spaces
+  const archive = useArchiveSpace()
+  const [error, setError] = useState('')
+  const confirm = async () => {
+    setError('')
+    try {
+      await archive.mutateAsync(space.id)
+      toast.success(c.archivedDone)
+      onClose()
+    } catch (e) {
+      if (!(e instanceof ApiError)) return setError(c.changeFailed)
+      // busy says what keeps the space, in the server's words (`reason`); archive_needs_remote has its own text.
+      const reason = (e.body as { reason?: unknown } | undefined)?.reason
+      if (e.code === 'busy')
+        setError(typeof reason === 'string' && reason ? `${c.errors.archiveBusy} ${reason}` : c.errors.archiveBusyPlain)
+      else setError(e.message || c.changeFailed)
+    }
+  }
+  return (
+    <AlertDialog open onOpenChange={(o) => !o && onClose()}>
+      <AlertDialogContent>
+        <AlertDialogHeader>
+          <AlertDialogTitle>{c.archiveTitle(space.name)}</AlertDialogTitle>
+          <AlertDialogDescription>{c.archiveHelp}</AlertDialogDescription>
+        </AlertDialogHeader>
+        <FormMessage>{error}</FormMessage>
+        <AlertDialogFooter>
+          <AlertDialogCancel>{ta.spaces.cancel}</AlertDialogCancel>
+          <Button type="button" variant="destructive" disabled={archive.isPending} onClick={() => void confirm()}>
+            {archive.isPending && <Spinner />}
+            {c.archiveConfirm}
           </Button>
         </AlertDialogFooter>
       </AlertDialogContent>

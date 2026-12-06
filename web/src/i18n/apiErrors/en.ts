@@ -24,7 +24,12 @@ export const apiErrorsEn: ApiErrorTexts = {
     p.wait
       ? `This space is not on the server yet. Try again in ${p.wait}.`
       : 'This space is not on the server yet. Try again in a moment.',
-  restoring: 'This space is being restored. Try again in a moment.',
+  restoring: (p) =>
+    p.eta
+      ? `This space is being restored, about ${p.eta} s. Try again in a moment.`
+      : 'This space is being restored. Try again in a moment.',
+  archive_needs_remote:
+    'A space with no remote repository is the only copy of its pages, so it cannot be archived. Connect it to a remote first.',
   temporarily_unavailable: (p) =>
     `${
       p.action === 'upload_attachment'

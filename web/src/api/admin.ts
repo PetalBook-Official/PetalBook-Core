@@ -42,6 +42,7 @@ import type {
   AdminStorageBody,
   StorageAdvancedDoc,
   AdminSpace,
+  CacheState,
   PutAdminStorage,
   StoragePressure,
   MailPatch,
@@ -275,11 +276,18 @@ export const adminApi = {
   adminStorage: (signal?: AbortSignal) => request<AdminStorageBody>('/admin/storage', { signal }),
   // The pressure controller's state: site administrators only, computed once a minute by the server.
   storagePressure: (signal?: AbortSignal) => request<StoragePressure>('/admin/storage/pressure', { signal }),
-  // Keeps a space's files on the server (pin), or leaves it out of the requirement of a remote (exempt).
-  putSpaceStorage: (id: string, input: { pin?: boolean; exempt?: boolean }) =>
+  // Keeps a space's files on the server (pin), leaves it out of the requirement of a remote (exempt), or keeps it from
+  // being archived (keep).
+  putSpaceStorage: (id: string, input: { pin?: boolean; exempt?: boolean; keep?: boolean }) =>
     request<AdminSpace>(`/admin/spaces/${enc(id)}/storage`, { method: 'PUT', body: input }),
   // Evicts the space now, if it may be.
   evictSpace: (id: string) => request<void>(`/admin/spaces/${enc(id)}/evict`, { method: 'POST' }),
+  // Archives the space now, if it may be (202; 409 archive_needs_remote, 409 busy with a reason).
+  archiveSpace: (id: string) =>
+    request<{ space: string; cache: CacheState }>(`/admin/spaces/${enc(id)}/archive`, { method: 'POST' }),
+  // Starts the restore of an evicted or archived space (202).
+  restoreSpace: (id: string) =>
+    request<{ space: string; cache: CacheState }>(`/admin/spaces/${enc(id)}/restore`, { method: 'POST' }),
   // Measures the space's directory now.
   adminResizeSpace: (id: string) => request<SpaceSize>(`/admin/spaces/${enc(id)}/size`, { method: 'POST' }),
   adminTransferSpace: (id: string, userId: string) =>
@@ -1885,7 +1893,7 @@ export function usePutSpaceStorage() {
   const changed = useAdminSpaceChanged()
   const qc = useQueryClient()
   return useMutation({
-    mutationFn: ({ id, ...input }: { id: string; pin?: boolean; exempt?: boolean }) =>
+    mutationFn: ({ id, ...input }: { id: string; pin?: boolean; exempt?: boolean; keep?: boolean }) =>
       adminApi.putSpaceStorage(id, input),
     onSuccess: (_r, { id }) => Promise.all([changed(id), qc.invalidateQueries({ queryKey: keys.adminStorage })]),
   })
@@ -1915,6 +1923,22 @@ export function useConsoleAccess(): { open: boolean; pending: boolean } {
   return { open: own || (q.data?.length ?? 0) > 0, pending: !own && q.isPending && q.fetchStatus !== 'idle' }
 }
 
+export function useArchiveSpace() {
+  const changed = useAdminSpaceChanged()
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (id: string) => adminApi.archiveSpace(id),
+    onSuccess: (_r, id) => Promise.all([changed(id), qc.invalidateQueries({ queryKey: keys.adminStorage })]),
+  })
+}
+export function useRestoreSpace() {
+  const changed = useAdminSpaceChanged()
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (id: string) => adminApi.restoreSpace(id),
+    onSuccess: (_r, id) => Promise.all([changed(id), qc.invalidateQueries({ queryKey: keys.adminStorage })]),
+  })
+}
 export function useEvictSpace() {
   const changed = useAdminSpaceChanged()
   return useMutation({ mutationFn: (id: string) => adminApi.evictSpace(id), onSuccess: (_r, id) => changed(id) })

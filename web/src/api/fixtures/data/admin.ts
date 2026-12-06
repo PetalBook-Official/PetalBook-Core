@@ -143,6 +143,8 @@ export interface AdminData {
   invites: (Invite & { tenant: string })[]
   // What a space has for the console beyond what a person's list of spaces says (its owner, its size, its storage).
   spaceExtra: Record<string, Partial<AdminSpace>>
+  // The restores that run, by space (data/archive.ts).
+  restores: Record<string, { since: number; eta: number }>
   people: Record<string, PersonRec>
   // Whose view of a space or a person this session has open.
   views: Record<string, { since: string; until: string }>
@@ -278,6 +280,7 @@ export function createAdminData(now: number, admin: { id: string; username: stri
     home: emptyHome(),
     invites: [],
     spaceExtra: {},
+    restores: {},
     people: {},
     views: {},
     providerTests: {},

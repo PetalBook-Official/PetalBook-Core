@@ -108,6 +108,24 @@ export const storageEn = {
     pinHelp: 'A pinned space is never evicted and its clone is made whole.',
     exemptOn: 'Leave out of the remote requirement',
     exemptOff: 'Apply the remote requirement',
+    kept: 'Kept',
+    keep: 'Keep from archiving',
+    unkeep: 'Allow archiving',
+    keepHelp:
+      'A kept space is never archived by the storage pressure controller; its index counts toward the tenant’s storage allocation.',
+    keepDone: 'Kept from archiving.',
+    unkeepDone: 'Archiving is allowed.',
+    archive: 'Archive now',
+    archiveTitle: (name: string) => `Archive “${name}”?`,
+    archiveHelp:
+      'Its files and index are removed from the server after checking that its remote has everything; only its record stays. Members, permissions, favourites and drafts are untouched, and nothing is changed on the remote. The next time someone opens it, or when you choose Restore now, it is fetched again; until then it cannot be searched and opening it takes a while.',
+    archiveConfirm: 'Archive',
+    archivedDone: 'Archived.',
+    archivedAt: (when: string) => `Archived ${when}`,
+    restore: 'Restore now',
+    restoreDone: 'Restore started.',
+    restoreFailed: 'Could not start the restore.',
+    restoreEta: (eta: number) => `about ${eta} s`,
     evict: 'Evict now',
     evictTitle: (name: string) => `Evict “${name}”?`,
     evictHelp:
@@ -124,6 +142,8 @@ export const storageEn = {
         'It cannot be evicted: a space without a remote is the only copy of its pages, and a pinned one is kept.',
       unavailable:
         'The remote cannot be reached, and a space is not evicted without checking that the remote has everything.',
+      archiveBusy: 'It was not archived:',
+      archiveBusyPlain: 'This space cannot be archived right now.',
     },
     deadline: (when: string, overdue: boolean) => (overdue ? `Read only since ${when}` : `Needs a remote by ${when}`),
   },
@@ -135,8 +155,8 @@ export const storageEn = {
   status: {
     title: 'Storage',
     spaces: 'Spaces by copy',
-    spacesValue: (local: number, full: number, partial: number, evicted: number, restoring: number) =>
-      `${local} local, ${full} full, ${partial} partial, ${evicted} evicted${restoring > 0 ? `, ${restoring} restoring` : ''}`,
+    spacesValue: (local: number, full: number, partial: number, evicted: number, archived: number, restoring: number) =>
+      `${local} local, ${full} full, ${partial} partial, ${evicted} evicted${archived > 0 ? `, ${archived} archived` : ''}${restoring > 0 ? `, ${restoring} restoring` : ''}`,
     clones: 'Clones',
     indexes: 'Indexes',
     assetCache: 'Attachment cache',
@@ -203,6 +223,16 @@ export const storageEn = {
     dismiss: 'Put this away',
     personalConnect: 'Connect your account, then make a private place for your notes.',
   },
+  // The space a member opens while it is archived or being restored.
+  restoring: {
+    title: 'Restoring this space',
+    eta: (eta: number) => `Restoring, about ${eta} s`,
+    unknown: 'Restoring…',
+    help: 'This space was not used for a while and its content is being fetched from the remote. It opens by itself when it is ready.',
+    archivedHint: 'Archived',
+    failed: 'Could not open this space.',
+    retry: 'Try again',
+  },
   // What the server answers that needs a sentence of its own.
   errors: {
     remoteRequired: (deadline?: string) =>
@@ -218,6 +248,7 @@ export const storageEn = {
       waiting: 'waiting for its turn',
       fetching: 'fetching',
       checkout: 'checking out',
+      light: 'reading titles and folders',
       indexing: 'reading the files',
     },
     // A space waiting for its turn (a restore, or a rebuild of its index) or whose index is being rebuilt.

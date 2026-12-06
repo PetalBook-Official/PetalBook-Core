@@ -7,6 +7,7 @@ import { formatBytes } from '@/lib/bytes'
 import { forgetLastAccount } from '@/lib/lastAccount'
 import { scopeHeaderFor, scopeOfRequest } from '@/lib/adminScope'
 import { viewAsHeaders, viewAsId } from '@/lib/viewAs'
+import { noteRestoring } from '@/lib/restoring'
 import { keepMadeFor, tenantHeaderFor, tenantOfRequest } from '@/lib/currentTenant'
 
 import { ENDED_REASONS } from './types'
@@ -217,6 +218,7 @@ export function errorParams(code: string, body: unknown, retryAfter: number | un
     action: str(b.action),
     notified: b.notified === true ? '1' : undefined,
     wait: retryAfter ? t.auth.wait(retryAfter) : undefined,
+    eta: code === 'restoring' ? count(b.eta) : undefined,
   }
 }
 
@@ -545,6 +547,11 @@ async function send<T>(
     }
     const retry = Number(res.headers.get('Retry-After'))
     const wait = Number.isFinite(retry) && retry > 0 ? retry : undefined
+    // A space that is being restored: its gate shows how long it takes and asks again (lib/restoring).
+    if (res.status === 503 && err.error === 'restoring') {
+      const space = /^\/spaces\/([^/]+)/.exec(barePath)?.[1]
+      if (space) noteRestoring(decodeURIComponent(space), json, wait)
+    }
     // The text for people is by code; only a code the client has no text for shows what the server said.
     const text = err.error ? apiErrorText(err.error, errorParams(err.error, json, wait), err.message) : undefined
     throw new ApiError(
@@ -553,7 +560,7 @@ async function send<T>(
       text || err.message || t.errors.requestFailed(res.status),
       // What the server did with the draft that is gone travels with the page it made.
       err.current && err.committed ? { ...err.current, committed: err.committed } : err.current,
-      res.status === 429 && wait ? wait : undefined,
+      (res.status === 429 || err.error === 'restoring') && wait ? wait : undefined,
       err.draft,
       typeof err.error === 'string' && DAILY_CODES.has(err.error)
         ? reasonOf(err as { error: string; header?: unknown; field?: unknown })
