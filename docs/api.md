@@ -4432,7 +4432,11 @@ pins") and left out otherwise.
 All fields optional. The server assigns `id` and `created`, picks the file
 name (from the title, or from the date and id when there is no title), creates
 missing folders, and returns `201` with the page. A client-supplied `id` or
-`created` in `meta` is ignored.
+`created` in `meta` is ignored. `tz` (minutes east of UTC, -840 to 840) is
+where the person is: `created` is their day, and so is the date in an untitled
+page's file name (in the evening in the Americas the UTC date is already
+tomorrow); without it the day is UTC's. It is also the time zone of a
+template's variables (see "Templates").
 
 ### `PUT /api/spaces/{space}/pages/{id}`
 

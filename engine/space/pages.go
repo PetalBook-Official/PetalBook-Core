@@ -185,6 +185,10 @@ type CreateInput struct {
 	Folder string
 	Meta   page.Meta
 	Body   string
+	// TZ is the maker's offset in minutes east of UTC, when their client says
+	// it: the page is dated by their day (in the evening in the Americas the
+	// UTC date is already tomorrow). Without it the day is UTC's.
+	TZ *int
 
 	// For an import (see Import): the creation date the page came with, and
 	// the body once the page's id is known (attachments are addressed by it).
@@ -364,6 +368,9 @@ func (s *Space) createLocked(tx *txn, in CreateInput, meta page.Meta) (*Page, er
 		}
 	}
 	created := now.Format("2006-01-02")
+	if in.TZ != nil {
+		created = now.Add(time.Duration(*in.TZ) * time.Minute).Format("2006-01-02")
+	}
 	if in.created != "" {
 		created = in.created
 	}

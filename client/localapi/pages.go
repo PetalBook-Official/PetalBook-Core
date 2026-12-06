@@ -346,7 +346,8 @@ func (h *Handlers) CreatePage(c *Call) {
 		// Template is the template to make the page from: absent for the
 		// folder's (or the quick-note) default, "" for none.
 		Template *string `json:"template"`
-		// TZ is the client's offset in minutes east of UTC, for the variables.
+		// TZ is the client's offset in minutes east of UTC: the page is dated by
+		// the person's day, and the template's variables use it.
 		TZ *int `json:"tz"`
 	}
 	if !h.readJSON(c.W, c.R, &req, true) {
@@ -360,6 +361,7 @@ func (h *Handlers) CreatePage(c *Call) {
 			return
 		}
 		tz = *req.TZ
+		in.TZ = &tz
 	}
 	// A page made in the inbox is a quick note.
 	if err := c.Space.Space.ApplyTemplate(&in, req.Template, req.Folder != "" && page.NameKey(strings.Trim(req.Folder, "/")) == page.NameKey(c.Space.Inbox), tz); err != nil {
