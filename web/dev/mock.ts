@@ -6,6 +6,7 @@ import type { IncomingMessage, ServerResponse } from 'node:http'
 import type { Plugin } from 'vite'
 import { seedAdminDemo } from '../src/api/fixtures/data/adminDemo.ts'
 import { homeClean } from '../src/api/fixtures/data/home.ts'
+import { isBand } from '../src/api/fixtures/data/pressure.ts'
 import { addNotification, addProblems, approveApp, withAuthorizationServer } from '../src/api/fixtures/data/area.ts'
 import { githubInstallations, githubPendingClaims, githubProvider } from '../src/api/fixtures/data/connections.ts'
 import { emptySpace, sharedSpace, type FixtureData, type FixtureOptions } from '../src/api/fixtures/data/model.ts'
@@ -51,6 +52,10 @@ function readBody(req: IncomingMessage): Promise<Buffer> {
 //   MOCK_SCOPED=1    with MOCK_ORGS: the session is for Acme alone, as after a sign-in through its single sign-on (the
 //                    scoped-session bar on top, and the rest of the account answering session_scoped); the page opens
 //                    signed in, and "Sign in with your password" in the bar ends it for the full sign-in
+//   MOCK_PRESSURE=normal|elevated|high|critical  the storage pressure the budget part shows (elevated by default);
+//                    in critical an upload and a new space answer 503 temporarily_unavailable (as the site administrator, with
+//                    the cause; MOCK_TENANT_ADMIN=1 as a tenant administrator, told the site's was notified). Change it while
+//                    the mock runs: curl -X PUT -H 'content-type: application/json' -d '{"band":"critical"}' <origin>/api/_mock/pressure
 //   MOCK_HOME=clean  the administration's home (/admin, and /admin/t/<id> in an organisation) has nothing wrong: no problem to
 //                    act on, nobody near a limit, no sensitive action; without it the home has something wrong in every place
 //   MOCK_TENANT_ADMIN=1  the administrator is a tenant administrator, not a site administrator
@@ -125,6 +130,11 @@ const REMOTE_STATES = ['ok', 'offline', 'rewritten', 'error'] as const
 function seedAccounts(d: FixtureData) {
   seedAdminDemo(d)
   if (process.env.MOCK_HOME === 'clean') homeClean(d)
+  const band = process.env.MOCK_PRESSURE
+  if (band !== undefined) {
+    if (!isBand(band)) throw new Error(`MOCK_PRESSURE must be normal, elevated, high or critical, not ${band}`)
+    d.admin.pressureBand = band
+  }
   const olive = addPerson(d, 'olive')
   const team = sharedSpace(d, 'editor', '团队')
   d.area.members[team.info.id] = [

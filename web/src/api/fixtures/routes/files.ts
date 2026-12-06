@@ -18,6 +18,7 @@ import type {
 import type { DraftRec, SpaceData, StoredPage } from '../data/model.ts'
 import { add, find, hash, newId, paged, Refusal, remove, reply, rfc3339, type Ctx, type Route } from '../kit.ts'
 import { createLocalSpace, patchLocalSpace } from './localSpaces.ts'
+import { pausedByStorage } from './pressure.ts'
 import { actingTenant, HOME_ID, inOrganisations, membershipsOf, tenantOfSpace } from '../places.ts'
 import { matches, sortValue } from './query.ts'
 
@@ -449,6 +450,7 @@ export const fileRoutes: Route[] = [
     'POST',
     '/api/spaces',
     (c) => {
+      pausedByStorage(c, 'create_space')
       if (c.data.auth.local) return reply(201, createLocalSpace(c))
       const s = {
         ...structuredClone(c.data.spaces[0]),
@@ -693,6 +695,7 @@ export const fileRoutes: Route[] = [
     'POST',
     '/api/spaces/:space/pages/:id/assets',
     (c) => {
+      pausedByStorage(c, 'upload_attachment')
       const s = spaceOf(c)
       const p = pageOf(s, c.params.id)
       const bytes = c.raw ?? new Uint8Array()

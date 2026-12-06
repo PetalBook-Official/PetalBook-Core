@@ -214,6 +214,8 @@ export function errorParams(code: string, body: unknown, retryAfter: number | un
     feature: featureName(str(b.feature)),
     spaces: count(b.spaces),
     accounts: count(b.accounts),
+    action: str(b.action),
+    notified: b.notified === true ? '1' : undefined,
     wait: retryAfter ? t.auth.wait(retryAfter) : undefined,
   }
 }

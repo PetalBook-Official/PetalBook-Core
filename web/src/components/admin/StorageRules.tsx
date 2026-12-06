@@ -20,11 +20,11 @@ import { t } from '@/i18n'
 import { ts } from '@/i18n/storage'
 
 const MIB = 1024 ** 2
-const GIB = 1024 ** 3
 
 // The site's storage policy (docs/api.md, "Server storage"): whether spaces must
 // follow a remote, the hosts they may be on, the limit on spaces that have none,
-// and when the copy of an idle space is removed from the disk. It is the top part
+// and whether clones are partial. How much disk the server may use and what it reclaims is the budget part
+// (StorageBudget). It is the top part
 // of the page "存储与同步" (StoragePanel), above the connections.
 export function StorageRules() {
   const storage = useStoragePolicy()
@@ -57,11 +57,6 @@ interface Values {
   hosts: string
   maxMiB: string
   partial: boolean
-  evictDays: string
-  idle: string
-  clones: string
-  free: string
-  assetCache: string
 }
 interface Failure {
   id: number
@@ -136,15 +131,10 @@ function StorageForm({
         hosts: data.hosts.allowed.join('\n'),
         maxMiB: text(data.localSpaces.maxBytes, MIB),
         partial: data.cache.partial,
-        evictDays: text(data.cache.evictAfterDays, 1),
-        idle: String(data.cache.minIdleHours),
-        clones: text(data.cache.clonesBytes, GIB),
-        free: text(data.cache.minFreeBytes, GIB),
-        assetCache: text(data.cache.assetsBytes, MIB),
       },
   )
   const set = (p: Partial<Values>) => setV((x) => ({ ...x, ...p }))
-  const { require, scope, grace, hosts, maxMiB, partial, evictDays, idle, clones, free, assetCache } = v
+  const { require, scope, grace, hosts, maxMiB, partial } = v
   const [error, setError] = useState(failure?.message ?? '')
   const messageRef = useRef<HTMLParagraphElement>(null)
   useEffect(() => {
@@ -158,27 +148,8 @@ function StorageForm({
     onFailure(null)
     const body: PutAdminStorage = {}
     const g = parse(grace, 1, 0, false)
-    const days = parse(evictDays, 1, 1, true)
-    const idleH = parse(idle, 1, 1, false)
     const max = parse(maxMiB, MIB, MIB, true)
-    const budget = parse(clones, GIB, GIB, true)
-    const floor = parse(free, GIB, 0, true)
-    const assetsBudget = parse(assetCache, MIB, 64 * MIB, false)
-    if (
-      g === undefined ||
-      g === null ||
-      g > 365 ||
-      idleH === undefined ||
-      idleH === null ||
-      idleH > 720 ||
-      days === undefined ||
-      (days !== null && days > 365) ||
-      max === undefined ||
-      budget === undefined ||
-      floor === undefined ||
-      assetsBudget === undefined ||
-      assetsBudget === null
-    ) {
+    if (g === undefined || g === null || g > 365 || max === undefined) {
       return setError(a.cache.invalid)
     }
     const list = hosts
@@ -197,11 +168,6 @@ function StorageForm({
     if (data.localSpaces.maxBytes !== max) body.localSpaces = { maxBytes: max }
     const cache: NonNullable<PutAdminStorage['cache']> = {}
     if (data.cache.partial !== partial) cache.partial = partial
-    if (data.cache.evictAfterDays !== days) cache.evictAfterDays = days
-    if (data.cache.minIdleHours !== idleH) cache.minIdleHours = idleH
-    if (data.cache.clonesBytes !== budget) cache.clonesBytes = budget
-    if (data.cache.minFreeBytes !== floor) cache.minFreeBytes = floor
-    if (data.cache.assetsBytes !== assetsBudget) cache.assetsBytes = assetsBudget
     if (Object.keys(cache).length > 0) body.cache = cache
     if (Object.keys(body).length === 0) return toast(a.unchanged)
     try {
@@ -309,57 +275,10 @@ function StorageForm({
               onCheckedChange={(on) => set({ partial: on })}
             />
           </SettingsRow>
-          <SettingsRow title={a.cache.evictAfter} help={a.cache.evictAfterHelp}>
-            <Input
-              aria-label={a.cache.evictAfter}
-              inputMode="numeric"
-              value={evictDays}
-              onChange={(e) => set({ evictDays: e.target.value })}
-              className="w-28"
-            />
-          </SettingsRow>
-          <SettingsRow title={a.cache.minIdle} help={a.cache.minIdleHelp}>
-            <Input
-              aria-label={a.cache.minIdle}
-              inputMode="numeric"
-              value={idle}
-              onChange={(e) => set({ idle: e.target.value })}
-              className="w-28"
-            />
-          </SettingsRow>
-          <SettingsRow title={a.cache.clones} help={a.cache.clonesHelp}>
-            <Input
-              aria-label={a.cache.clones}
-              inputMode="numeric"
-              value={clones}
-              onChange={(e) => set({ clones: e.target.value })}
-              className="w-28"
-            />
-          </SettingsRow>
-          <SettingsRow title={a.cache.minFree} help={a.cache.minFreeHelp}>
-            <Input
-              aria-label={a.cache.minFree}
-              inputMode="numeric"
-              value={free}
-              onChange={(e) => set({ free: e.target.value })}
-              className="w-28"
-            />
-          </SettingsRow>
         </SettingsRows>
       </SettingsSection>
 
       <SettingsSection title={a.assets.title} description={a.assets.help}>
-        <SettingsRows>
-          <SettingsRow title={a.cache.assetsBytes} help={a.cache.assetsBytesHelp}>
-            <Input
-              aria-label={a.cache.assetsBytes}
-              inputMode="numeric"
-              value={assetCache}
-              onChange={(e) => set({ assetCache: e.target.value })}
-              className="w-28"
-            />
-          </SettingsRow>
-        </SettingsRows>
         <OwnExemptRow />
       </SettingsSection>
 

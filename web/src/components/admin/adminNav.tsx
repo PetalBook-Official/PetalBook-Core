@@ -40,6 +40,7 @@ const DeletedPeople = lazy(() => import('./manage/RecyclePanel').then((m) => ({ 
 const DeletedSpaces = lazy(() => import('./manage/RecyclePanel').then((m) => ({ default: m.DeletedSpaces })))
 const AccessPanel = lazyNamed(() => import('./AccessPanel'), 'AccessPanel')
 const StorageRules = lazyNamed(() => import('./StorageRules'), 'StorageRules')
+const StorageBudget = lazyNamed(() => import('./StorageBudget'), 'StorageBudget')
 const ConnectionsSection = lazyNamed(() => import('./ConnectionsSection'), 'ConnectionsSection')
 const OrgGitHub = lazyNamed(() => import('./OrgGitHub'), 'OrgGitHub')
 const OrgStorageTarget = lazyNamed(() => import('./OrgStorageTarget'), 'OrgStorageTarget')
@@ -170,6 +171,7 @@ export const NAV: readonly NavSection[] = [
       { key: 'manage', label: tc.tabs.storage.manage, render: () => later(<ManagePanel />) },
       { key: 'usage', label: tc.tabs.storage.usage, render: () => <UsagePanel /> },
       { key: 'rules', label: tc.tabs.storage.rules, siteOnly: true, render: () => later(<StorageRules />) },
+      { key: 'budget', label: tc.tabs.storage.budget, siteOnly: true, render: () => later(<StorageBudget />) },
       {
         key: 'connections',
         label: tc.tabs.storage.connections,

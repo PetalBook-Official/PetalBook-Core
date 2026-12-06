@@ -766,6 +766,18 @@
           "site": false
         },
         {
+          "name": "storage_band_changed",
+          "site": true
+        },
+        {
+          "name": "storage_reclaimed",
+          "site": true
+        },
+        {
+          "name": "storage_settings_changed",
+          "site": true
+        },
+        {
           "name": "tenant_changed",
           "site": false
         },
@@ -1006,11 +1018,8 @@
     "storage.localSpaces.maxBytes",
     "storage.hosts",
     "cache.partial",
-    "cache.evictAfterDays",
-    "cache.minIdleHours",
-    "cache.clonesBytes",
-    "cache.minFreeBytes",
-    "cache.assetsBytes",
+    "storage.siteBudget",
+    "storage.advanced",
     "daily.languages",
     "mail.useSite",
     "daily.useSiteApis",

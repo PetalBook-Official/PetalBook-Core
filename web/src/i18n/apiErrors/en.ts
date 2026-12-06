@@ -25,6 +25,14 @@ export const apiErrorsEn: ApiErrorTexts = {
       ? `This space is not on the server yet. Try again in ${p.wait}.`
       : 'This space is not on the server yet. Try again in a moment.',
   restoring: 'This space is being restored. Try again in a moment.',
+  temporarily_unavailable: (p) =>
+    `${
+      p.action === 'upload_attachment'
+        ? 'Can’t upload attachments right now. Please try again later. Everything you write is still saved; you can insert an image link instead.'
+        : p.action === 'create_space'
+          ? 'Can’t create a space right now. Please try again later. Your existing spaces work as usual.'
+          : 'This can’t be done right now. Please try again later.'
+    }${p.notified ? ' The site administrators have been notified.' : ''}`,
 
   // Files and sizes.
   file_too_large: (p) =>
