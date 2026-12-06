@@ -1852,6 +1852,52 @@ never shown.
   `limit` and `after` and pages on the server; the shape of a Space does not
   change. Until then the whole list is sent and the client searches it.
 
+### Searching every space: `GET /api/search`
+
+`GET /api/search?q={text}&cursor={cursor}`: the full-text search of
+`GET …/pages?q=` (the same matching: every term, as adjacent characters, over
+title, subtitle, source and body) over every space the caller may read, **by
+space**: relevance is only comparable inside one space's index, so results are
+never merged into one ranked list.
+
+```json
+{"groups": [{"space": {"id": "…", "name": "…", "icon": null},
+             "items": [/* page summaries, by relevance, at most 5 */],
+             "more": true}],
+ "searched": 12, "total": 40, "next": "opaque-or-empty",
+ "skipped": {"archived": 2, "disabled": 1}}
+```
+
+- `q` is 2 to 200 characters (`400 invalid` otherwise). A space with no match
+  has no group. `more` says the space has more matches: the client links to
+  that space's own search (`GET /api/spaces/{space}/pages?q=`).
+- **Order of the spaces**: those the caller visited, the most recent first; then
+  their pinned ones (see "Pinned and recent spaces"); then the rest by name.
+- **Bounded cost**: the server searches up to 4 spaces at a time and stops
+  starting new ones after 1.5 seconds; `searched` is how many it searched of
+  `total`, and `next` continues with the spaces it did not reach (`""` when
+  none are left). The client shows what came and offers "search more spaces".
+  A cursor is bound to the caller and `q`: another is `400 invalid`.
+- **Only the index is read.** A space is never opened, restored or fetched for
+  a search: an evicted space keeps its index on the server and is searched; an
+  archived one has none and is counted in `skipped.archived`; a disabled one
+  is counted in `skipped.disabled`. A space whose index is being rebuilt is
+  searched as it is (it may miss recent pages).
+- **Cost** (50 000 pages in one space, see "What a space costs on disk"): one
+  space's search is what `…/pages?q=` costs, a few tens of milliseconds warm;
+  opening a cold index adds one SQLite open. A request costs at most 1.5 s of
+  starting plus the slowest running search, and never more than 4 at a time
+  per request; requests by one person are not run in parallel (a second waits
+  for the first).
+- Tokens: `pages:read` over the spaces the token reaches; MCP gets
+  `pages_search_all` with the same arguments and answer.
+- The local engine (`--data`) answers the same over its spaces (none is ever
+  evicted or archived there); with `--space` it is the one space's search in
+  this shape.
+- The web: the search box offers "in this space" (as now) and "in all spaces";
+  the second shows the groups with each space's icon and name, and "search more
+  spaces" while `next` is not empty.
+
 ### `GET /api/spaces/{space}/tenant`
 
 `{"tenant": "<id>"}`: the organisation the space is in (the personal home's id for a
