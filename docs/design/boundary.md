@@ -28,7 +28,9 @@ chain, if any engine package reaches a package outside the set:
 
 - **Engine packages:** `space`, `gitstore`, `index`, `merge` (the three-way merge of pages), `page`, `links`, plus the
   leaf helpers they use, `langtag`, `sentence`, `icons` and `yamlfile` (how
-  the YAML of page headers and settings files is read and written).
+  the YAML of page headers and settings files is read and written), and
+  `images` (an image a person gives, judged by its bytes and re-encoded; the
+  server's avatars and a space's icon use it).
 - **Server-only packages:** every other package of the server (`api`,
   `spaces`, `store`, `settings`, `auth`, `perm`, `mail`, `quota`, `tokens`,
   `oauth`, `connections`, and so on). A new package is server-only until it is

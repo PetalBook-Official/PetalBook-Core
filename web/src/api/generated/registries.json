@@ -598,6 +598,10 @@
       "default": true,
       "kinds": [
         {
+          "name": "avatar_changed",
+          "site": false
+        },
+        {
           "name": "bulk_finished",
           "site": false
         },
@@ -815,6 +819,10 @@
         },
         {
           "name": "tenant_deleted",
+          "site": false
+        },
+        {
+          "name": "tenant_logo_changed",
           "site": false
         },
         {

@@ -39,6 +39,9 @@ export const apiErrorsZhCN: ApiErrorTexts = {
     p.name && p.size
       ? `“${p.name}”（${p.size}）超过了单个文件的上限${p.limit ? ` ${p.limit}` : ''}。`
       : `文件超过了单个文件的上限${p.limit ? ` ${p.limit}` : ''}。`,
+  image_too_large: (p) => `图片太大了${p.limit ? `（上限 ${p.limit}）` : ''}：最大 1 MB，且不超过 4000 万像素。`,
+  image_type: '只能用 PNG、JPEG、WebP 或 GIF 图片（不支持 SVG）。',
+  image_invalid: '这张图片读不出来，可能已经损坏。请换一张。',
   space_full: '这个空间已满，放不下更多了。',
   exports_full: '导出文件占满了可用的空间，请先删除一些，或等它们过期。',
 

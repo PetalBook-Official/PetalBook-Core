@@ -45,6 +45,10 @@ export const apiErrorsEn: ApiErrorTexts = {
     p.name && p.size
       ? `"${p.name}" (${p.size}) is over the limit for one file${p.limit ? ` of ${p.limit}` : ''}.`
       : `The file is over the limit for one file${p.limit ? ` of ${p.limit}` : ''}.`,
+  image_too_large: (p) =>
+    `The image is too large${p.limit ? ` (the limit is ${p.limit})` : ''}: at most 1 MB and 40 million pixels.`,
+  image_type: 'Only PNG, JPEG, WebP or GIF images can be used (not SVG).',
+  image_invalid: 'This image cannot be read; it may be damaged. Please choose another.',
   space_full: 'This space is full and cannot hold more.',
   exports_full: 'The exports already take all the room they may. Delete some, or wait for them to expire.',
 

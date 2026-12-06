@@ -41,6 +41,9 @@ var enginePackages = []string{
 	// Leaf helpers the engine uses; they carry no server concept either.
 	"engine/langtag", "engine/sentence", "internal/icons", "internal/yamlfile", "internal/sqlitefile",
 	"internal/osfile",
+	// Images people give (avatars, a space's icon), re-encoded: the standard
+	// library and golang.org/x/image only.
+	"engine/images",
 }
 
 // forbiddenExternal are import paths the engine may not reach: the server

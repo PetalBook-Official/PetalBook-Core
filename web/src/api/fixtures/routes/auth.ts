@@ -1,6 +1,7 @@
 // Who is signed in, and the pages around signing in: sessions, login, logout, setup, invites, providers, captcha,
 // passkeys, registration, password reset, OAuth consent; and the few reads every page makes at start (meta, settings). A login signs in the person named, whatever password came; a refusal is for `fx.fail`.
 
+import { settleAvatars } from '../data/avatars.ts'
 import type { ConsentInfo, SessionInfo, SessionUser, SignInAnswer } from '../../types.ts'
 import type { AuthData, FixtureData } from '../data/model.ts'
 import { memberInfo } from '../data/archive.ts'
@@ -124,7 +125,9 @@ export const authRoutes: Route[] = [
     '/api/invites/accept',
     (c) => {
       const a = c.data.auth
-      return reply(201, signIn(c.data, add(a.users, accountFrom(c, c.data.auth.invite?.role ?? 'member'))))
+      const u = add(a.users, accountFrom(c, c.data.auth.invite?.role ?? 'member'))
+      settleAvatars(c.data) // the new account's default avatar, in this very answer
+      return reply(201, signIn(c.data, u))
     },
   ],
   [
