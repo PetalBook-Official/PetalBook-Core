@@ -113,5 +113,12 @@ describe('the list of spaces', () => {
     await settle(() => document.querySelectorAll('[role="menuitemradio"]').length >= 2, 'the spaces')
     const items = [...document.querySelectorAll('[role="menuitemradio"]')]
     expect(items.filter((e) => e.textContent!.includes(ts.restoring.archivedHint))).toHaveLength(2)
+    // A finger needs room on a server's switcher too, not only on a local engine's: every row, the spaces and the actions.
+    const rows = [...document.querySelectorAll('[role="menuitemradio"], [role="menuitem"]')]
+    expect(rows.length).toBeGreaterThan(items.length)
+    for (const r of rows) {
+      expect(r.className).toContain('pointer-coarse:min-h-11')
+      expect(r.className).toContain('max-md:min-h-11')
+    }
   })
 })
