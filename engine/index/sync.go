@@ -182,9 +182,28 @@ func (x *Index) SyncContext(slotCtx context.Context, src Source, full bool) (Sta
 	}
 	// Phase 2. The walk ran without the lock, so a path it did not see may
 	// have been written since; check before deleting its row.
+	// On a file system that ignores case (Windows, macOS) the old name of a
+	// file renamed by case only (note.md to Note.md, as a pull does) still
+	// finds the file: that is the walk's file under another name, not one
+	// written since, and its row goes.
+	var folded map[string]string
 	for _, p := range removed {
-		if _, err := src.Stat(p); err == nil {
-			continue
+		if fi, err := src.Stat(p); err == nil {
+			if folded == nil {
+				folded = make(map[string]string, len(disk))
+				for q := range disk {
+					folded[page.NameKey(q)] = q
+				}
+			}
+			// Asked now under both names, a file system that ignores case
+			// answers with the one file; one that does not, with two.
+			q, alias := folded[page.NameKey(p)]
+			if !alias || q == p {
+				continue
+			}
+			if qi, err := src.Stat(q); err != nil || qi.Size != fi.Size || qi.MtimeNs != fi.MtimeNs {
+				continue
+			}
 		}
 		if err := w.removePath(p); err != nil {
 			return Stats{}, err
