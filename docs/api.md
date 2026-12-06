@@ -4717,7 +4717,12 @@ Deleting a page deletes its drafts.
 ### History
 
 A version of a page is a commit that changed its file. The history follows
-the page through renames and moves.
+the page through renames and moves, by the id in the file rather than by what
+Git takes for a rename: a rename with a rewritten text, two pages that swap
+places in one commit, and a page deleted in one commit and added again at
+another path later (searched within the 300 commits before the addition, and
+only for a page whose `created` date is days older than that commit) all keep
+their earlier versions.
 
 #### `GET /api/spaces/{space}/pages/{id}/history`
 

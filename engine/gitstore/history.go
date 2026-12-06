@@ -31,6 +31,12 @@ type Version struct {
 	// OldID and NewID are the ids of the file's contents before and after this
 	// commit, known only to a read of a partial clone (see logFollowRaw).
 	OldID, NewID string
+	// Orphan is set on a modification whose file, in the parent commit, was not
+	// the wanted one (Accept refused it): the file came to this path in this
+	// commit from somewhere else, which Git's following does not see (two
+	// files swapped places, for one). The walk ends with such a version, and
+	// Predecessor says where it came from.
+	Orphan bool
 }
 
 // HistoryQuery selects a page of versions.
@@ -116,18 +122,33 @@ func (r *Repo) FileHistory(ctx context.Context, q HistoryQuery) ([]Version, *Cur
 					need = append(need, v.OldID)
 				} else {
 					need = append(need, v.NewID)
+					if (v.Status == 'M' || v.Status == 'T') && q.Accept != nil {
+						need = append(need, v.OldID) // usually the next version's: fetched once
+					}
 				}
 			}
 			if err := r.EnsureBlobs(ctx, need, ens); err != nil {
 				return nil, nil, err
 			}
 		}
-		specs := make([]string, len(raw))
+		specs := make([]string, len(raw), 2*len(raw))
 		for i, v := range raw {
 			if v.Status == 'D' {
 				specs[i] = v.Commit + "^:" + v.Path
 			} else {
 				specs[i] = v.Commit + ":" + v.Path
+			}
+		}
+		// A modification is checked against the file it modified: the head of
+		// the path in the parent commit, in the same request.
+		parentAt := make([]int, len(raw))
+		if q.Accept != nil {
+			for i, v := range raw {
+				parentAt[i] = -1
+				if v.Status == 'M' || v.Status == 'T' {
+					parentAt[i] = len(specs)
+					specs = append(specs, v.Commit+"^:"+v.Path)
+				}
 			}
 		}
 		heads, err := r.readHeads(ctx, specs, HeadWindow)
@@ -142,6 +163,20 @@ func (r *Repo) FileHistory(ctx context.Context, q HistoryQuery) ([]Version, *Cur
 			}
 			if v.Status != 'D' {
 				v.Rev = h.oid
+			}
+			if parentAt[i] > 0 {
+				ph := heads[parentAt[i]]
+				v.Orphan = !ph.found || !q.Accept(v.Path, ph.head)
+			}
+			if v.Orphan {
+				// The history of this path ends here; the caller looks for where
+				// the page came from.
+				out = append(out, v)
+				if len(out) > q.Limit {
+					last := out[q.Limit-1]
+					return out[:q.Limit], &Cursor{Commit: last.Commit, Path: last.Path}, nil
+				}
+				return out, nil, nil
 			}
 			out = append(out, v)
 			if len(out) == q.Limit+1 {
@@ -361,8 +396,9 @@ var ErrNoSuchFile = errors.New("no such file in that commit")
 // looked at when searching for a file's earlier name.
 const maxPredecessorCandidates = 500
 
-// Predecessor looks, in the commit that added a file, for the file it was
-// before: one that the same commit deleted and that accept recognises (by the
+// Predecessor looks, in the commit that added a file (or, for an Orphan
+// version, modified it), for the file it was before: one that the same commit
+// deleted (or modified: files that swapped places) and that accept recognises (by the
 // start of its content as it was in the parent). Git's own rename detection
 // gives up when most of the content changed in the same commit, which is what
 // happens when a title is changed together with the text; an identity kept
@@ -392,7 +428,7 @@ func (r *Repo) Predecessor(ctx context.Context, commit string, candidate func(pa
 	}
 	var paths, specs, want []string
 	for i, c := range changes {
-		if c.Status != 'D' || (candidate != nil && !candidate(c.New)) {
+		if (c.Status != 'D' && c.Status != 'M') || (candidate != nil && !candidate(c.New)) {
 			continue
 		}
 		paths = append(paths, c.New)
@@ -423,4 +459,101 @@ func (r *Repo) Predecessor(ctx context.Context, commit string, candidate func(pa
 		}
 	}
 	return "", "", nil
+}
+
+const (
+	// maxDeleteScan bounds how many commits are read when searching for a file
+	// that was deleted before the page appeared under its present name.
+	maxDeleteScan = 300
+	// maxDeleteCandidates bounds the files of those commits that are looked at
+	// (in a partial clone fewer, since each is a blob to fetch).
+	maxDeleteCandidates        = 500
+	maxDeleteCandidatesPartial = 64
+)
+
+// EarlierName looks, in the commits just before one, for a file that was
+// deleted and that accept recognises: the page was deleted at one path and
+// added at another by a later commit, so that no commit shows a rename. It
+// reads at most maxDeleteScan commits (one `git log`) and the heads of at most
+// maxDeleteCandidates deleted files (one request). It returns the commit that
+// deleted the file (the newest such one) and its path, or "" when there is none.
+func (r *Repo) EarlierName(ctx context.Context, commit string, candidate func(path string) bool, accept func(path string, head []byte) bool) (deleted, path string, err error) {
+	if !commitRe.MatchString(commit) {
+		return "", "", errors.New("not a commit id")
+	}
+	parent := r.CommitOf(ctx, commit+"^")
+	if parent == "" {
+		return "", "", nil
+	}
+	out, err := r.run(ctx, Cmd{Args: []string{"log", "--no-renames", "--raw", "--no-abbrev", "-z", "--no-color", "-n", strconv.Itoa(maxDeleteScan),
+		"--format=%H%x00%ct%x00%an%x00%(trailers:key=Changed-via,valueonly=true,unfold=true,separator=%x2c)", parent}})
+	if err != nil {
+		return "", "", err
+	}
+	ens := r.ensure()
+	limit := maxDeleteCandidates
+	if ens != nil {
+		limit = maxDeleteCandidatesPartial
+	}
+	var specs, paths, commits, ids []string
+	for _, v := range parseLogChanges(out) {
+		if v.Status != 'D' || (candidate != nil && !candidate(v.Path)) {
+			continue
+		}
+		specs = append(specs, v.Commit+"^:"+v.Path)
+		paths = append(paths, v.Path)
+		commits = append(commits, v.Commit)
+		ids = append(ids, v.OldID)
+		if len(specs) == limit {
+			break
+		}
+	}
+	if len(specs) == 0 {
+		return "", "", nil
+	}
+	if ens != nil {
+		if err := r.EnsureBlobs(ctx, ids, ens); err != nil {
+			return "", "", err
+		}
+	}
+	heads, err := r.readHeads(ctx, specs, HeadWindow)
+	if err != nil {
+		return "", "", err
+	}
+	for i, h := range heads {
+		if h.found && accept(paths[i], h.head) {
+			return commits[i], paths[i], nil
+		}
+	}
+	return "", "", nil
+}
+
+// parseLogChanges reads `git log --raw -z --no-renames` with the format of
+// logFollow: one Version per changed file of each commit (so a commit comes
+// out once for every file it changed).
+func parseLogChanges(out string) []Version {
+	tok := strings.Split(out, "\x00")
+	var vs []Version
+	for i := 0; i < len(tok); {
+		h := strings.TrimLeft(tok[i], "\n")
+		if !hexRe.MatchString(h) || i+4 > len(tok) {
+			i++
+			continue
+		}
+		t, an, via := logHeader(tok[i+1], tok[i+2], tok[i+3])
+		i += 4
+		for i < len(tok) {
+			e := strings.TrimLeft(tok[i], "\n")
+			if !strings.HasPrefix(e, ":") {
+				break
+			}
+			f := strings.Fields(e[1:])
+			if len(f) != 5 || i+1 >= len(tok) {
+				return vs
+			}
+			vs = append(vs, Version{Commit: h, Time: t, Author: an, Via: via, Status: f[4][0], OldID: f[2], NewID: f[3], Path: tok[i+1]})
+			i += 2
+		}
+	}
+	return vs
 }

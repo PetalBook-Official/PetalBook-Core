@@ -171,3 +171,43 @@ func TestParseLogSurvivesStrangeNamesAndPaths(t *testing.T) {
 		t.Fatalf("%+v", vs)
 	}
 }
+
+func TestEarlierNameFindsADeletedFileOfThePageWithinTheScanBound(t *testing.T) {
+	t.Parallel()
+	needGit(t)
+	ctx := context.Background()
+	r := newClone(t, bareRemote(t), nil)
+	write(t, r.Dir(), "gone.md", "id: AAAA\nbody\n")
+	write(t, r.Dir(), "other.md", "id: BBBB\nbody\n")
+	commit(t, r, "gone.md", "other.md")
+	os.Remove(filepath.Join(r.Dir(), "other.md"))
+	commit(t, r, "other.md")
+	os.Remove(filepath.Join(r.Dir(), "gone.md"))
+	commit(t, r, "gone.md")
+	deleted := r.Head(ctx)
+	write(t, r.Dir(), "back.md", "id: AAAA\nbody\n")
+	commit(t, r, "back.md")
+	added := r.Head(ctx)
+
+	c, p, err := r.EarlierName(ctx, added, nil, accept("AAAA"))
+	if err != nil || c != deleted || p != "gone.md" {
+		t.Fatalf("%q %q %v", c, p, err)
+	}
+	// Another page's id, or a candidate filter that refuses the file: nothing.
+	if c, p, err = r.EarlierName(ctx, added, nil, accept("CCCC")); err != nil || c != "" || p != "" {
+		t.Fatalf("%q %q %v", c, p, err)
+	}
+	if c, p, err = r.EarlierName(ctx, added, func(string) bool { return false }, accept("AAAA")); err != nil || c != "" || p != "" {
+		t.Fatalf("%q %q %v", c, p, err)
+	}
+	// Past the bound, the deletion is not looked for.
+	for i := 0; i < maxDeleteScan; i++ {
+		write(t, r.Dir(), "n.md", fmt.Sprintf("id: NNNN\nn%d\n", i))
+		commit(t, r, "n.md")
+	}
+	write(t, r.Dir(), "later.md", "id: AAAA\nbody\n")
+	commit(t, r, "later.md")
+	if c, p, err = r.EarlierName(ctx, r.Head(ctx), nil, accept("AAAA")); err != nil || c != "" || p != "" {
+		t.Fatalf("beyond the bound: %q %q %v", c, p, err)
+	}
+}
