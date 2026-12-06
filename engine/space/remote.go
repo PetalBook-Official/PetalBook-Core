@@ -707,6 +707,69 @@ func (s *Space) applyDelta(ctx context.Context, repo gitstore.Store, from, to st
 	return s.applyChanges(ctx, changes, err)
 }
 
+// caseRenames lists what the index has to look at for the changes of a pull:
+// the page files and directories that exist now (pages, dirs), and the old
+// spellings of names that only changed case (oldPages, oldDirs), which are to
+// be forgotten. On a file system that ignores case the old spelling of a
+// renamed file or folder still finds the file, so it cannot be left to
+// Refresh, which would take the stale name for a file that is still there and
+// keep it, or find the page twice. The tree of the pull is the authority: a
+// deleted name that another change adds under another case is gone, and so is
+// a folder whose files all moved under another case. Cost: a map of the
+// changed names; the directory listing is read only for a folder whose case
+// changed.
+func (s *Space) caseRenames(changes []gitstore.Change) (pages, dirs, oldPages, oldDirs []string) {
+	added := map[string]string{} // NameKey to spelling, of what the pull adds
+	addedDirs := map[string]string{}
+	for _, c := range changes {
+		if c.Status == 'D' {
+			continue
+		}
+		added[page.NameKey(c.New)] = c.New
+		for d := path.Dir(c.New); d != "" && d != "."; d = path.Dir(d) {
+			addedDirs[page.NameKey(d)] = d
+		}
+	}
+	forgotten := map[string]bool{}
+	for _, c := range changes {
+		if c.Status == 'D' {
+			if now, ok := added[page.NameKey(c.New)]; ok && now != c.New {
+				if isPagePath(c.New) {
+					oldPages = append(oldPages, c.New)
+				}
+				for d := path.Dir(c.New); d != "" && d != "."; d = path.Dir(d) {
+					if now, ok := addedDirs[page.NameKey(d)]; ok && now != d && !forgotten[d] && !s.listed(d) {
+						forgotten[d] = true
+						oldDirs = append(oldDirs, d)
+					}
+				}
+				continue
+			}
+		}
+		if isPagePath(c.New) {
+			pages = append(pages, c.New)
+		}
+		dirs = append(dirs, path.Dir(c.New))
+	}
+	return
+}
+
+// listed reports whether the directory that lists the folder rel (as a name
+// of its own, in this case) has an entry spelled exactly so.
+func (s *Space) listed(rel string) bool {
+	ents, err := os.ReadDir(filepath.Join(s.root, filepath.FromSlash(path.Dir(rel))))
+	if err != nil {
+		return false
+	}
+	base := path.Base(rel)
+	for _, e := range ents {
+		if e.Name() == base {
+			return true
+		}
+	}
+	return false
+}
+
 // applyChanges is applyDelta for the changes of the move, already listed (err
 // is the failure to list them).
 func (s *Space) applyChanges(ctx context.Context, changes []gitstore.Change, err error) (ids []string, all bool) {
@@ -722,14 +785,8 @@ func (s *Space) applyChanges(ctx context.Context, changes []gitstore.Change, err
 		s.fillEditors()
 		return nil, true
 	}
-	var pages, dirs []string
-	for _, c := range changes {
-		if isPagePath(c.New) {
-			pages = append(pages, c.New)
-		}
-		dirs = append(dirs, path.Dir(c.New))
-	}
-	if _, err := s.idx.Refresh(s.src, pages, visibleDirs(dirs)); err != nil {
+	pages, dirs, oldPages, oldDirs := s.caseRenames(changes)
+	if _, err := s.idx.Move(s.src, oldPages, oldDirs, pages, visibleDirs(dirs)); err != nil {
 		s.log.Error("could not update the index after a pull", "error", err)
 		return nil, true
 	}
