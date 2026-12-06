@@ -44,7 +44,7 @@ export function SpaceSwitcher() {
   // A viewer, or anyone without the key, makes no space (the server refuses it). The one person of a local engine may.
   const canCreate = local || canDo(session?.user, 'tenant.spaces.create')
   // A finger needs more room than a pointer.
-  const row = local ? 'pointer-coarse:min-h-11' : undefined
+  const row = 'max-md:min-h-11 pointer-coarse:min-h-11'
 
   return (
     <>
