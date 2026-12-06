@@ -169,15 +169,15 @@ func TestADeletionAndAMoveWhoseCommitFailedAreCommittedAfterACrash(t *testing.T)
 		t.Fatal(err)
 	}
 	os.Remove(lock)
-	s.cm.git.before = func(args []string) {
+	s.cm.git.setBefore(func(args []string) {
 		if args[0] == "update-ref" { // Ann's commit is made: Bo's fails
 			os.WriteFile(lock, nil, 0o644)
 		}
-	}
+	})
 	if err := s.Flush(); err == nil {
 		t.Fatal("Bo's commit should have failed")
 	}
-	s.cm.git.before = nil
+	s.cm.git.setBefore(nil)
 	crash(s)
 	os.Remove(lock)
 	s2 := openTwoAuthors(t, root)

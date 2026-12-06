@@ -10,7 +10,7 @@ import (
 func TestRemoteSpaceIsNotPackedByTheCommitterUntilDisconnected(t *testing.T) {
 	f := newRemoteSpace(t)
 	l := &gitLog{}
-	f.s.cm.git.before = l.hook
+	f.s.cm.git.setBefore(l.hook)
 	f.s.cm.maintainEvery.Store(1)
 	// A count that would trigger a packing at once, were it not paused.
 	f.s.cm.sinceMaintain.Store(5)
