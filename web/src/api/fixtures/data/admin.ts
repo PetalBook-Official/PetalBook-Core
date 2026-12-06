@@ -76,6 +76,8 @@ export interface PersonRec {
   // What the person holds, as measured, and the totals they are over.
   usage?: Partial<Pick<PersonUsage, 'spaces' | 'bytes' | 'pages' | 'measuredAt' | 'over' | 'near'>>
   quota?: { spaces: number | null; bytes: number | null; pages: number | null }
+  // What the server holds for the person (the storage lists' `heldBytes`); none is 0.
+  held?: number
 }
 
 // One person's place in one organization (3.7): the memberships an organization's administrators manage.

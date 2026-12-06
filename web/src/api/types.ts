@@ -2045,6 +2045,8 @@ export interface AdminSpace {
   // The first owner; null when there is none.
   owner: { id: string; username: string; name: string } | null
   members: number
+  // The tenant the space is in (an id), as the invites have it (docs/api.md, "GET /api/admin/spaces").
+  tenant?: string
   // The last stored measurement; null until the space has been measured.
   sizeBytes: number | null
   sizeAt: string | null

@@ -107,6 +107,38 @@ export function seedAdminDemo(d: FixtureData) {
     storage: { ...demoStorage, cache: 'archived', archivedAt: '2026-09-12T08:00:00Z' },
   }
   startRestore(d, restoring.info.id, Date.now(), 90)
+  // Sizes as measured, in more states, so the storage page's charts have something to draw: the spaces above, and a few
+  // more, and what the server holds for each person.
+  const GB = 1024 ** 3
+  const MB = 1024 ** 2
+  const mine = { id: me.id, username: me.username, name: me.name }
+  d.admin.spaceExtra[shared.info.id] = { ...d.admin.spaceExtra[shared.info.id], sizeBytes: 1.8 * GB, sizeAt: at }
+  d.admin.spaceExtra[archived.info.id] = { ...d.admin.spaceExtra[archived.info.id], sizeBytes: 3.2 * GB, sizeAt: at }
+  d.admin.spaceExtra[restoring.info.id] = { ...d.admin.spaceExtra[restoring.info.id], sizeBytes: 640 * MB, sizeAt: at }
+  for (const [i, [name, bytes, cache]] of (
+    [
+      ['产品路线图', 2.4 * GB, 'full'],
+      ['设计素材库', 5.6 * GB, 'partial'],
+      ['Acme roadmap with a rather long name that has to be cut short on a phone', 910 * MB, 'partial'],
+      ['读书笔记', 120 * MB, 'local'],
+      ['会议记录 2024', 2.9 * GB, 'evicted'],
+    ] as const
+  ).entries()) {
+    const sp = emptySpace({ id: `01SPSIZE0${i}`, name, sync: cache === 'local' ? 'local' : 'ok' })
+    d.spaces.push(sp)
+    d.admin.spaceExtra[sp.info.id] = {
+      owner: mine,
+      sizeBytes: bytes,
+      sizeAt: at,
+      storage: { ...demoStorage, cache },
+    }
+  }
+  d.admin.people[me.id] = { ...(d.admin.people[me.id] ?? { sessions: [], links: [], passkeys: [] }), held: 9.1 * GB }
+  d.admin.people[carol.id] = {
+    ...(d.admin.people[carol.id] ?? { sessions: [], links: [], passkeys: [] }),
+    held: 2.3 * GB,
+  }
+  d.admin.people[dave.id] = { ...d.admin.people[dave.id], held: 480 * MB }
   d.admin.tokens.push({
     id: '01TKDEMO01',
     needsRemake: false,

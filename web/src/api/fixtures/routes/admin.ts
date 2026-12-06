@@ -1084,6 +1084,18 @@ export const adminRoutes: Route[] = [
         .filter((s) => !q.get('overdue') || s.storage.remote?.overdue)
         .filter((s) => !q.get('pinned') || s.storage.pinned)
         .filter((s) => !q.get('exempt') || s.storage.exempt)
+      // Sorted only when asked for, as the server does; a space never measured or never used goes last.
+      const sort = q.get('sort')
+      if (sort === 'bytes' || sort === 'name') {
+        const dir = (q.get('order') ?? (sort === 'name' ? 'asc' : 'desc')) === 'asc' ? 1 : -1
+        const key = (s: AdminSpace) => (sort === 'name' ? s.name : s.sizeBytes)
+        rows.sort((a, b) => {
+          const x = key(a)
+          const y = key(b)
+          if (x === null || y === null) return x === y ? 0 : x === null ? 1 : -1
+          return (x < y ? -1 : x > y ? 1 : 0) * dir
+        })
+      }
       return page(c, rows)
     },
   ],
@@ -1413,6 +1425,8 @@ export const adminRoutes: Route[] = [
       const rows = c.data.auth.users
         .filter((u) => has(`${u.username} ${u.name}`, c.query.get('q')))
         .map((u): StoragePerson => storagePerson(c, u))
+      // Largest held first, as the server's default; only a measured person differs from the rest.
+      if (c.query.get('sort') === 'held') rows.sort((a, b) => b.heldBytes - a.heldBytes)
       return page(c, rows)
     },
   ],
@@ -2841,7 +2855,7 @@ function storagePerson(c: Ctx, u: UserRec): StoragePerson {
     graceSpaces: 0,
     overdueSpaces: 0,
     usageBytes: 0,
-    heldBytes: 0,
+    heldBytes: person(c, u.id).held ?? 0,
     measuredAt: null,
   }
 }
