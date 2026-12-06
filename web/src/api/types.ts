@@ -2015,6 +2015,8 @@ export interface AdminViewState {
 // `server`: only on this server; `own`: the person's own remote; `tenant`: the organisation's own storage target;
 // `site`: the site's storage organisation. The first and the last count toward quotas, the other two do not.
 export type SpaceLocation = 'server' | 'own' | 'tenant' | 'site'
+// The modes a space can be stored in that the moves know (the site's own is not built yet).
+export type StorageMode = 'server' | 'own' | 'tenant'
 export interface AdminSpaceStorage {
   cache: CacheState
   pinned: boolean
@@ -2031,6 +2033,10 @@ export interface AdminSpaceStorage {
   assetCacheBytes: number
   assets: 'space' | 'repository'
   remote: RemoteNotice | null
+  // Where the space is stored (docs/api.md, "Storage modes") and, for `tenant`, the storage target it is at ('' for the
+  // others).
+  mode: StorageMode
+  target: string
 }
 // What GET /api/admin/storage answers: only what is measured or derived. The policy is the storage.*
 // settings (AdminStorage puts them together).
@@ -2053,6 +2059,26 @@ export interface AdminStorage {
   git: AdminStorageBody['git']
   affected: AdminStorageBody['affected']
 }
+// What GET /api/admin/tenants/{tenant}/storage/moves answers (docs/api.md, "When the mode changes"): the spaces whose mode
+// or target is not the effective one, with where they are and where the organisation would put them. While the
+// effective mode cannot be used (`usable` false: the organisation's default is its target and it has none that works)
+// nothing is offered.
+export interface StorageMoveItem {
+  space: { id: string; name: string }
+  mode: StorageMode
+  target: string
+  to: StorageMode
+  disabled: boolean
+}
+export interface StorageMoves {
+  effective: { mode: StorageMode; target: string; usable: boolean }
+  items: StorageMoveItem[]
+  next: string
+}
+// What POST /api/spaces/{space}/storage/move answers: a job (202) for `tenant` and `server`, or, for `own`, where the
+// owner goes on (200: nothing moved).
+export type StorageMoveAnswer =
+  { job: Job } | { space: string; mode: 'own'; moved: false; by: 'owner'; connect: string }
 // The pressure controller's band (docs/api.md, "Storage pressure").
 export type PressureBand = 'normal' | 'elevated' | 'high' | 'critical'
 // One thing the controller reclaimed, or would reclaim next.
@@ -3107,6 +3133,7 @@ export type ConfirmAction =
   | 'disable_users'
   | 'enable_users'
   | 'export'
+  | 'move_storage'
 export interface ConfirmRequest {
   // change_capabilities is not a bulk action: switching a feature off that is in use, `key` the feature, `tenant` a
   // site rule's tenant (none: the site's value); its token goes with the setting's change.
@@ -3115,6 +3142,8 @@ export interface ConfirmRequest {
   users?: string[]
   items?: string[]
   heir?: string
+  // move_storage: where the spaces move to (`tenant` or `server`).
+  mode?: Exclude<StorageMode, 'own'>
   transfers?: Record<string, string>
   key?: string
   tenant?: string
@@ -3172,13 +3201,14 @@ export interface ConfirmResult {
   // The people (ids) whose shared spaces have nobody to inherit them, with those spaces.
   needsHeir: { user: string; spaces: PlanSpace[] }[]
   // Why something cannot be done: `user` or `space` is an id.
-  blockers: { user?: string; space?: string; reason: string }[]
+  blockers: { user?: string; space?: string; reason: string; message?: string }[]
 }
 // A background action: one shape for every kind (docs/api.md, "Jobs"). `total` and `done` count the items (the spaces of
 // an export), `bytesDone` the bytes written; `subject` is what a recycle job works on; `action` is a bulk job's;
 // `expires` is when an export's file goes.
 export type JobState = 'queued' | 'running' | 'done' | 'interrupted' | 'failed' | 'cancelled'
-export type JobKind = 'bulk' | 'export' | 'recycle.move' | 'recycle.restore' | 'recycle.purge' | 'audit.purge'
+export type JobKind =
+  'bulk' | 'export' | 'recycle.move' | 'recycle.restore' | 'recycle.purge' | 'audit.purge' | 'storage.move'
 export interface Job {
   id: string
   kind: JobKind

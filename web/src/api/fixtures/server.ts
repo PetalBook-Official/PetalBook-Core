@@ -19,6 +19,7 @@ import { gateOfRequest } from './places.ts'
 import { restoreGate } from './data/archive.ts'
 import type { Reply } from './kit.ts'
 import { adminRoutes } from './routes/admin.ts'
+import { settleMoves } from './data/moves.ts'
 import { authRoutes } from './routes/auth.ts'
 import { draftRoutes } from './routes/drafts.ts'
 import { fileRoutes } from './routes/files.ts'
@@ -99,6 +100,7 @@ export function createFixtureServer(options: FixtureOptions = {}): FixtureServer
     raw?: Uint8Array,
   ): Reply {
     method = method.toUpperCase()
+    settleMoves(data, now())
     const [path, search = ''] = target.split('?')
     requests.push({
       method,

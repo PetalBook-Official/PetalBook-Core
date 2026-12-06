@@ -46,6 +46,7 @@ import type {
   PutAdminStorage,
   StoragePressure,
   TenantStorageUsage,
+  StorageMoves,
   MailPatch,
   MailSettings,
   MailTestResult,
@@ -280,6 +281,21 @@ export const adminApi = {
   // A tenant's own storage usage and waits (docs/api.md, "Waits people see"): its administrators and site administrators.
   tenantStorageUsage: (tenant: string, signal?: AbortSignal) =>
     request<TenantStorageUsage>(`/admin/tenants/${encodeURIComponent(tenant)}/storage/usage`, { signal }),
+  // The spaces of a tenant that are not where its new spaces go (docs/api.md, "When the mode changes").
+  tenantStorageMoves: (
+    tenant: string,
+    p: { mode?: string; cursor?: string; limit?: number } = {},
+    signal?: AbortSignal,
+  ) => {
+    const q = new URLSearchParams()
+    if (p.mode) q.set('mode', p.mode)
+    if (p.cursor) q.set('cursor', p.cursor)
+    if (p.limit) q.set('limit', String(p.limit))
+    const qs = q.toString()
+    return request<StorageMoves>(`/admin/tenants/${encodeURIComponent(tenant)}/storage/moves${qs ? `?${qs}` : ''}`, {
+      signal,
+    })
+  },
   // Keeps a space's files on the server (pin), leaves it out of the requirement of a remote (exempt), or keeps it from
   // being archived (keep).
   putSpaceStorage: (id: string, input: { pin?: boolean; exempt?: boolean; keep?: boolean }) =>
@@ -1882,6 +1898,18 @@ export function useTenantStorageUsage(tenant: string | null) {
     staleTime: 30_000,
     refetchInterval: 60_000,
     refetchIntervalInBackground: false,
+  })
+}
+// The spaces to move, page after page.
+export function useTenantStorageMoves(tenant: string | null) {
+  return useInfiniteQuery({
+    queryKey: [...keys.adminStorage, 'moves', tenant],
+    initialPageParam: '',
+    queryFn: ({ pageParam, signal }) =>
+      adminApi.tenantStorageMoves(tenant!, { cursor: pageParam || undefined, limit: 50 }, signal),
+    getNextPageParam: (last) => last.next || undefined,
+    enabled: tenant !== null,
+    staleTime: 10_000,
   })
 }
 // The site budget and the advanced document, as the settings hold them.

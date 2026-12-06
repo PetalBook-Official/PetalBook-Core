@@ -182,6 +182,7 @@ export const manageZhCN: ManageMessages = {
       pin: '设为常驻',
       unpin: '取消常驻',
       export: '导出',
+      move_storage: '迁移',
     },
     title: (action, n) => `${action} ${n} 项`,
     checking: '正在算会发生什么…',

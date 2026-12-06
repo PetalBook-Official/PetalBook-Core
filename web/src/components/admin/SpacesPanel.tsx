@@ -245,7 +245,9 @@ export function SpacesPanel() {
         min: 130,
         weight: 1.5,
         priority: 6,
-        cell: (s) => <LocationBadge location={s.location} counted={s.counted} />,
+        cell: (s) => (
+          <LocationBadge location={s.location} counted={s.counted} mode={s.storage.mode} target={s.storage.target} />
+        ),
       },
       {
         id: 'sync',

@@ -1,0 +1,77 @@
+// Moving spaces between storage modes (3.6): the list of what is to move in the administration, and the offer in a
+// space's own settings.
+
+export const movesZhCN = {
+  title: '待迁移',
+  intro:
+    '新空间已经按组织现在的规则存放；已有的空间不会自己搬走，需要时在这里迁移。迁移不动旧的仓库，页面、草稿、链接和收藏都保持原样。',
+  loadFailed: '没能读到待迁移的空间',
+  empty: '没有要迁移的空间：所有空间都在现在的存放位置。',
+  effective: (where: string) => `新空间现在存放在：${where}`,
+  unusable: '目标还不能用：组织的存储目标不存在或出了问题。先在“存储目标”里设置好，才能迁移。',
+  where: {
+    server: '这台服务器上',
+    own: '本人自己的远端',
+    tenant: '组织自己的存储',
+  },
+  // Short names, for “迁移到…”.
+  to: {
+    server: '这台服务器',
+    own: '你自己的远端',
+    tenant: '组织的存储',
+  },
+  nowAt: '现在在',
+  goesTo: '迁到',
+  row: (from: string, to: string) => `现在在${from} → 迁到${to}`,
+  move: '迁移',
+  moveFor: (name: string) => `迁移“${name}”`,
+  moveAll: '全部迁移',
+  moveShown: (n: number) => `迁移已显示的 ${n} 个`,
+  moveAllNote: (n: number) => `${n} 个空间`,
+  loadMore: '显示更多',
+  disabledSpace: '已停用，不能迁移',
+  ownByOwner: '要换成自己的远端，由空间所有者在空间设置里连接。',
+  moving: '迁移中…',
+  started: '已开始迁移',
+  moveFailed: '没能开始迁移',
+  bulkLabel: '迁移',
+  blockers: {
+    busy: '正在迁移，或有别的任务在改它的存放位置。',
+    conflict: '现在不能迁到那里。',
+    no_storage_target: '组织还没有可用的存储目标。',
+    setting_restricted: '管理员不允许这种存放位置。',
+    space_full: '服务器放不下它。',
+    quota_exceeded: '迁过去会超出配额。',
+    forbidden: '没有权限迁移它。',
+    not_found: '找不到这个空间。',
+  },
+  planWillNot: '这些现在迁不了，会被跳过',
+  planLine: (from: string, to: string) => `${from} → ${to}`,
+  // The offer in a space's settings.
+  offer: {
+    title: '存放位置',
+    text: (to: string) => `这个空间可以迁移到${to}`,
+    help: (from: string, to: string) =>
+      `它现在在${from}，组织现在把新空间存放在${to}。迁移不动旧的仓库，页面、草稿、链接和收藏都保持原样。`,
+    move: '迁移',
+    moveTo: (to: string) => `迁移到${to}`,
+    ownNext: '要换成自己的远端，请在下面连接你自己的仓库；连好之前，空间不会动。',
+    moving: '迁移中，写入会短暂暂停',
+    step: (done: number, total: number) => `第 ${done} 步，共 ${total} 步`,
+    progressLabel: '迁移进度',
+    done: '迁移完成',
+    failed: (why: string) => (why ? `迁移没做完：${why}。空间还在原来的位置。` : '迁移没做完，空间还在原来的位置。'),
+    interrupted: '服务器停止了，迁移没做完。空间还在原来的位置。',
+    cancelled: '迁移已取消，空间还在原来的位置。',
+  },
+  errors: {
+    no_storage_target: '组织还没有可用的存储目标。请让组织管理员先设置。',
+    setting_restricted: '管理员不允许把空间存放在那里。',
+    space_full: '服务器放不下这个空间。请先腾出地方，或者换一个存放位置。',
+    quota_exceeded: '迁过去会超出配额，没有迁。',
+    busy: (why: string) => `这个空间现在不能迁移，请稍后再试${why ? `（${why}）` : ''}。`,
+    conflict: (why: string) => `这个空间不能迁到那里${why ? `（${why}）` : ''}。`,
+    forbidden: '只有空间的所有者和组织管理员能迁移空间。',
+    not_found: '找不到这个空间。',
+  },
+}

@@ -1,0 +1,296 @@
+// @vitest-environment jsdom
+import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
+import { act } from 'react'
+import { Route, Routes } from 'react-router'
+import type { FixtureData } from '@/api/fixtures/data/model'
+import { emptySpace } from '@/api/fixtures/data/model'
+import { MOVE_SECONDS } from '@/api/fixtures/data/moves'
+import { pollMs } from '@/api/manage'
+import { tg } from '@/i18n/manage'
+import { tm } from '@/i18n/moves'
+import { addTenant, asTenantAdmin, tenancyOn } from '@/testing/adminScene'
+import { click, installDomShims, mount, settle, type, type FxMounted } from '@/testing/harness'
+import { SidebarProvider } from '@/components/ui/sidebar'
+import { tc } from '@/i18n/console'
+import { AdminGate } from './AdminGate'
+import { LocationBadge } from './manage/shared'
+
+// A tenant's "To move" on 存储与同步: the spaces that are not where its new ones go, a move for each with its progress,
+// and all of them at once through the bulk confirmation; the refusals in plain words, and the target that is not usable.
+
+beforeAll(installDomShims)
+beforeEach(() => {
+  localStorage.clear()
+  pollMs.value = 20
+})
+
+let m: FxMounted | undefined
+afterEach(async () => {
+  await m?.unmount()
+  m = undefined
+  pollMs.value = 1000
+})
+
+const routes = (
+  <SidebarProvider>
+    <Routes>
+      <Route path="/admin/*" element={<AdminGate />} />
+    </Routes>
+  </SidebarProvider>
+)
+const text = () => document.body.textContent ?? ''
+const slot = (s: string) => document.querySelector<HTMLElement>(`[data-slot="${s}"]`)
+const rows = () => [...document.querySelectorAll<HTMLElement>('[data-slot="move-row"]')]
+const row = (name: string) => rows().find((r) => r.textContent?.includes(name))!
+const buttonIn = (root: ParentNode | null | undefined, label: string) =>
+  [...(root?.querySelectorAll('button') ?? [])].find((b) => b.textContent?.trim() === label) as
+    HTMLButtonElement | undefined
+const dialog = () => document.querySelector<HTMLElement>('[data-slot="bulk-dialog"]')
+
+describe("a tenant's spaces to move", () => {
+  let tenant = ''
+  const space = (d: FixtureData, id: string, name: string, extra: { disabled?: boolean } = {}) => {
+    const s = emptySpace({ id, name, ...extra })
+    s.tenant = tenant
+    d.spaces.push(s)
+    return s
+  }
+  async function open(
+    scene: (d: FixtureData) => void = () => {},
+    effective: { mode: 'tenant' | 'server' | 'own'; target: string; usable: boolean } = {
+      mode: 'tenant',
+      target: 'tgt-acme',
+      usable: true,
+    },
+    own = false,
+  ) {
+    m = await mount(routes, {
+      signIn: true,
+      fixtures: {
+        mode: 'accounts',
+        data: (d) => {
+          tenancyOn(d)
+          tenant = addTenant(d, 'acme', 'Acme').id
+          if (own) {
+            asTenantAdmin(d)
+            d.auth.users[0].tenant = { id: tenant, slug: 'acme', name: 'Acme' }
+          }
+          d.admin.storageEffective = effective
+          space(d, '01MVSPACE1', '读书笔记')
+          space(d, '01MVSPACE2', '旅行计划')
+          // Already where new spaces go: not listed.
+          space(d, '01MVSPACE3', '项目文档')
+          d.admin.spaceModes['01MVSPACE3'] = { mode: 'tenant', target: 'tgt-acme' }
+          scene(d)
+        },
+      },
+      entries: () => [own ? '/admin/storage/moves' : `/admin/t/${tenant}/storage/moves`],
+    })
+    await settle(() => slot('tenant-storage-moves') !== null, 'the moves part')
+  }
+
+  it('lists the spaces that are not where new ones go, with where each is and where it would move', async () => {
+    await open()
+    await settle(() => rows().length === 2, 'two spaces')
+    expect(rows().map((r) => r.getAttribute('data-space'))).toEqual(['01MVSPACE1', '01MVSPACE2'])
+    expect(text()).not.toContain('项目文档')
+    expect(row('读书笔记').textContent).toContain(tm.row(tm.to.server, tm.to.tenant))
+    expect(slot('moves-effective')!.textContent).toBe(tm.effective(tm.where.tenant))
+    expect(text()).toContain(tc.tabs.storage.moves)
+    expect(
+      m!.requests.some((r) => r.url.startsWith(`/api/admin/tenants/${tenant}/storage/moves`) && r.method === 'GET'),
+    ).toBe(true)
+  })
+
+  it("is the tenant's own page for its administrator", async () => {
+    await open(undefined, undefined, true)
+    await settle(() => rows().length === 2, 'two spaces')
+    expect(rows()).toHaveLength(2)
+  })
+
+  it('says nothing is to move when every space is where new ones go', async () => {
+    await open((d) => {
+      d.admin.spaceModes['01MVSPACE1'] = { mode: 'tenant', target: 'tgt-acme' }
+      d.admin.spaceModes['01MVSPACE2'] = { mode: 'tenant', target: 'tgt-acme' }
+    })
+    await settle(() => slot('moves-empty') !== null, 'the empty state')
+    expect(slot('moves-empty')!.textContent).toBe(tm.empty)
+    expect(slot('moves-all')).toBeNull()
+  })
+
+  it('moves a space with its steps shown, and the list loses it when the move ends', async () => {
+    await open()
+    await settle(() => rows().length === 2, 'two spaces')
+    await click(buttonIn(row('读书笔记'), tm.move))
+    await settle(() => row('读书笔记').querySelector('[role="progressbar"]') !== null, 'the progress')
+    expect(m!.requests.find((r) => r.method === 'POST' && r.url === '/api/spaces/01MVSPACE1/storage/move')!.body).toBe(
+      JSON.stringify({ mode: 'tenant' }),
+    )
+    // Half the time has gone on the mock clock.
+    m!.fx.data.admin.storageMoves['01MVSPACE1'].since = Date.now() - (MOVE_SECONDS * 1000) / 2
+    await settle(
+      () => row('读书笔记').querySelector('[role="progressbar"]')?.getAttribute('aria-valuenow') === '2',
+      'step 2',
+    )
+    expect(row('读书笔记').querySelector('[data-state="running"]')).not.toBeNull()
+    m!.fx.data.admin.storageMoves['01MVSPACE1'].since = Date.now() - MOVE_SECONDS * 1000 - 1
+    await settle(() => rows().length === 1, 'the list without the moved space')
+    expect(m!.fx.data.admin.spaceModes['01MVSPACE1']).toEqual({ mode: 'tenant', target: 'tgt-acme' })
+    expect(rows()[0].getAttribute('data-space')).toBe('01MVSPACE2')
+  })
+
+  it('moves them all through the bulk confirmation: the plan, the count typed, and the job', async () => {
+    await open((d) => {
+      // One of them is being moved already: it is listed as one that cannot move now, and the rest go.
+      d.admin.jobs.push({
+        id: 'JBBUSY',
+        kind: 'storage.move',
+        subject: '01MVSPACE2',
+        state: 'running',
+        total: 5,
+        done: 1,
+        bytesTotal: 0,
+        bytesDone: 0,
+        failed: [],
+        error: '',
+        created: '',
+        updated: '',
+        expires: null,
+        madeBy: { id: '', username: '' },
+      })
+      d.admin.storageMoves['01MVSPACE2'] = { job: 'JBBUSY', space: '01MVSPACE2', to: 'tenant', since: Date.now() }
+    })
+    await settle(() => rows().length === 2, 'two spaces')
+    await click(slot('moves-all'))
+    await settle(() => dialog()?.querySelector('[data-slot="plan"]') !== null && dialog() !== null, 'the plan')
+    const plan = dialog()!
+    expect(plan.querySelectorAll('[data-slot="plan-line"]')).toHaveLength(2)
+    expect(plan.textContent).toContain(tm.planLine(tm.to.server, tm.to.tenant))
+    expect(plan.querySelector('[data-slot="blockers"]')!.textContent).toContain(tm.planWillNot)
+    expect(plan.querySelector('[data-slot="blockers"]')!.textContent).toContain('旅行计划')
+    expect(plan.querySelector('[data-slot="blockers"]')!.textContent).toContain(tm.blockers.busy)
+    expect(m!.requests.find((r) => r.url === '/api/admin/confirm')!.body).toContain('"action":"move_storage"')
+    expect(m!.requests.find((r) => r.url === '/api/admin/confirm')!.body).toContain('"mode":"tenant"')
+    const confirm = buttonIn(plan, tg.bulk.confirm)!
+    expect(confirm.disabled).toBe(true)
+    await type(plan.querySelector<HTMLInputElement>('#bulk-count')!, '2')
+    expect(confirm.disabled).toBe(false)
+    await click(confirm)
+    await settle(() => dialog()?.querySelector('[data-slot="job"][data-state="done"]') !== null, 'the job')
+    // It went for the one that could, and listed the other as one that did not work.
+    expect(dialog()!.querySelector('[data-slot="job-failed"]')).not.toBeNull()
+    expect(m!.fx.data.admin.spaceModes['01MVSPACE1']).toEqual({ mode: 'tenant', target: 'tgt-acme' })
+    expect(m!.fx.data.admin.spaceModes['01MVSPACE2']).toBeUndefined()
+    await click(buttonIn(dialog(), tg.bulk.close))
+    await settle(() => rows().length === 1, 'the list after the bulk move')
+  })
+
+  it('says the target is not usable yet, lists nothing and offers no move', async () => {
+    await open(undefined, { mode: 'tenant', target: '', usable: false })
+    await settle(() => slot('moves-unusable') !== null, 'the note')
+    expect(slot('moves-unusable')!.textContent).toContain(tm.unusable)
+    expect(rows()).toHaveLength(0)
+    expect(slot('moves-all')).toBeNull()
+  })
+
+  it('leaves a move to a remote of their own to the space owners', async () => {
+    await open(undefined, { mode: 'own', target: '', usable: true })
+    await settle(() => rows().length === 3, 'every space')
+    expect(row('读书笔记').textContent).toContain(tm.ownByOwner)
+    expect(buttonIn(row('读书笔记'), tm.move)).toBeUndefined()
+    expect(slot('moves-all')).toBeNull()
+  })
+
+  it('does not offer a move for a disabled space, and moves the others', async () => {
+    await open((d) => {
+      d.spaces.find((s) => s.info.id === '01MVSPACE2')!.info.disabled = true
+    })
+    await settle(() => rows().length === 2, 'two spaces')
+    expect(buttonIn(row('旅行计划'), tm.move)).toBeUndefined()
+    expect(row('旅行计划').textContent).toContain(tm.disabledSpace)
+    expect(buttonIn(row('读书笔记'), tm.move)).toBeDefined()
+  })
+
+  const refusals: [string, number, Record<string, unknown>, string][] = [
+    ['no_storage_target', 409, { message: 'x' }, tm.errors.no_storage_target],
+    ['setting_restricted', 409, { message: 'x' }, tm.errors.setting_restricted],
+    ['space_full', 507, { message: 'x' }, tm.errors.space_full],
+    ['quota_exceeded', 409, { message: 'x', quota: 'bytes' }, tm.errors.quota_exceeded],
+    [
+      'busy',
+      409,
+      { message: 'another job is changing where the space’s files are kept' },
+      tm.errors.busy('another job is changing where the space’s files are kept'),
+    ],
+    [
+      'conflict',
+      409,
+      { message: 'it is stored on the server already' },
+      tm.errors.conflict('it is stored on the server already'),
+    ],
+    ['forbidden', 403, { message: 'x' }, tm.errors.forbidden],
+    ['not_found', 404, { message: 'x' }, tm.errors.not_found],
+  ]
+  for (const [code, status, extra, words] of refusals)
+    it(`says ${code} in plain words, with the reason where there is one`, async () => {
+      await open()
+      await settle(() => rows().length === 2, 'two spaces')
+      m!.fx.fail('POST', '/api/spaces/:id/storage/move', status, { code, ...extra })
+      await click(buttonIn(row('读书笔记'), tm.move))
+      await settle(() => row('读书笔记').querySelector('[data-slot="move-error"]') !== null, 'the refusal')
+      expect(row('读书笔记').querySelector('[data-slot="move-error"]')!.textContent).toBe(words)
+      // The button is there again for another try.
+      expect(buttonIn(row('读书笔记'), tm.move)).toBeDefined()
+    })
+
+  it('moves a space the real way once more after a refusal', async () => {
+    await open()
+    await settle(() => rows().length === 2, 'two spaces')
+    m!.fx.fail('POST', '/api/spaces/:id/storage/move', 409, { code: 'busy', message: 'later' }, { times: 1 })
+    await click(buttonIn(row('读书笔记'), tm.move))
+    await settle(() => row('读书笔记').querySelector('[data-slot="move-error"]') !== null, 'the refusal')
+    await click(buttonIn(row('读书笔记'), tm.move))
+    await settle(() => row('读书笔记').querySelector('[data-slot="move-error"]') === null, 'the error gone')
+    await act(async () => {})
+    expect(m!.fx.data.admin.storageMoves['01MVSPACE1']).toBeDefined()
+  })
+})
+
+describe('the mode in the list of spaces', () => {
+  it("names the target of a space at the organisation's storage, and nothing for the others", async () => {
+    m = await mount(
+      <>
+        <LocationBadge location="tenant" counted={false} mode="tenant" target="tgt-acme" />
+        <LocationBadge location="server" counted mode="server" target="" />
+      </>,
+      { fixtures: true },
+    )
+    const badges = [...document.querySelectorAll<HTMLElement>('[data-slot="space-location"]')]
+    expect(badges.map((b) => b.getAttribute('data-mode'))).toEqual(['tenant', 'server'])
+    expect(badges[0].querySelector('[data-slot="space-target"]')!.textContent).toBe('tgt-acme')
+    expect(badges[1].querySelector('[data-slot="space-target"]')).toBeNull()
+  })
+})
+
+describe('the mode in the console items', () => {
+  it('has mode and target on every space and follows a move', async () => {
+    m = await mount(<div />, {
+      fixtures: {
+        mode: 'accounts',
+        data: (d) => void (d.admin.storageEffective = { mode: 'tenant', target: 'tgt-acme', usable: true }),
+      },
+    })
+    const items = () =>
+      m!.fx.call('GET', '/api/admin/spaces').body.items as { id: string; storage: { mode: string; target: string } }[]
+    expect(items().every((s) => s.storage.mode === 'server' && s.storage.target === '')).toBe(true)
+    const id = items()[0].id
+    expect(m.fx.call('POST', `/api/spaces/${id}/storage/move`, { mode: 'tenant' }).status).toBe(202)
+    // A second one while it runs is busy; one to its own mode is a conflict.
+    expect(m.fx.call('POST', `/api/spaces/${id}/storage/move`, { mode: 'tenant' }).body.error).toBe('busy')
+    m.fx.data.admin.storageMoves[id].since = Date.now() - MOVE_SECONDS * 1000 - 1
+    expect(items().find((s) => s.id === id)!.storage).toMatchObject({ mode: 'tenant', target: 'tgt-acme' })
+    expect(m.fx.call('POST', `/api/spaces/${id}/storage/move`, { mode: 'tenant' }).body.error).toBe('conflict')
+    const own = m.fx.call('POST', `/api/spaces/${id}/storage/move`, { mode: 'own' })
+    expect(own.status).toBe(409)
+  })
+})

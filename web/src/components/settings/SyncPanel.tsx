@@ -3,10 +3,11 @@
 // space either lives on the server only, or follows a remote repository; the
 // sync section connects it, shows how the connection is doing and disconnects it.
 
-import { useRef, useState, type FormEvent } from 'react'
+import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { Link } from 'react-router'
 import {
   AlertTriangle,
+  ArrowRightLeft,
   Check,
   CircleAlert,
   CirclePause,
@@ -29,12 +30,23 @@ import {
   useProvider,
   useConnectionOwners,
   useConnectionRepos,
+  useEffectiveStorageMode,
+  useMoveStorage,
   useRemote,
   useSession,
   useSyncRemote,
   useUpdateSpace,
 } from '@/api/hooks'
-import type { ConnectRemoteInput, ConnectionVia, Remote, RemoteKey, RemoteState, SpaceInfo } from '@/api/types'
+import type {
+  ConnectRemoteInput,
+  ConnectionVia,
+  Job,
+  Remote,
+  RemoteKey,
+  RemoteState,
+  SpaceInfo,
+  StorageMode,
+} from '@/api/types'
 import { Field, FormMessage } from '@/components/auth/Field'
 import { ErrorState, PageFallback, Spinner } from '@/components/common'
 import { can } from '@/lib/permissions'
@@ -60,6 +72,9 @@ import { absoluteTime, relativeTime } from '@/lib/time'
 import { spaceUrls } from '@/lib/urls'
 import { settingsPath } from '@/components/settings/sections'
 import { t } from '@/i18n'
+import { useSpaceMove } from '@/api/manage'
+import { tm } from '@/i18n/moves'
+import { moveError } from '@/lib/moveError'
 import { tg } from '@/i18n/github'
 
 // What a space owner sees under Sync: the remote repository, connected,
@@ -73,6 +88,7 @@ export function SyncPanel({ space }: { space: string }) {
   if (!can(current, 'manage')) return <SettingsNote>{t.remote.ownerOnly}</SettingsNote>
   return (
     <div className="space-y-8">
+      <MoveOffer space={space} />
       <RemoteSection space={space} />
       <AssetsSection space={space} />
     </div>
@@ -145,6 +161,133 @@ export function InboxSection({ space, readOnly = false, why }: { space: SpaceInf
         )}
       </form>
     </SettingsSection>
+  )
+}
+
+// Where the space is stored, from what its remote says: no remote, the server; a repository made at the organisation's
+// storage target, that target; any other remote, one of its own.
+function modeOf(remote: Remote | null): StorageMode {
+  if (!remote) return 'server'
+  const c = remote.credential
+  return c.type === 'connection' && c.via === 'tenant' ? 'tenant' : 'own'
+}
+
+// An owner's offer to move the space to where the organisation now stores new ones (docs/api.md, "When the mode
+// changes"): shown while the space is somewhere else and that place can be used. `own` has nothing to move: the owner
+// connects their repository below. A move runs as a job; saving pauses briefly at its end.
+function MoveOffer({ space }: { space: string }) {
+  const remote = useRemote(space)
+  const effective = useEffectiveStorageMode()
+  const move = useMoveStorage(space)
+  const [job, setJob] = useState<Job | null>(null)
+  const [error, setError] = useState('')
+  const [connect, setConnect] = useState(false)
+  // The space's own view of its move (its owners cannot read the administration's jobs): how far it came, and why it
+  // failed when it did.
+  const followed = useSpaceMove(space, job !== null)
+  const refetchRemote = remote.refetch
+  const ended = followed.data?.state === 'done'
+  useEffect(() => {
+    if (ended) void refetchRemote()
+  }, [ended, refetchRemote])
+  if (remote.isPending || remote.isError || !effective.data) return null
+  const from = modeOf(remote.data)
+  const to = effective.data.mode
+  const shown: Job | null = followed.data ?? job
+  if (!shown && (!effective.data.usable || from === to)) return null
+  const places = tm.to as Record<string, string>
+  const running = shown !== null && (shown.state === 'queued' || shown.state === 'running')
+  const go = () => {
+    setError('')
+    move.mutate(to, {
+      onSuccess: (r) => {
+        if ('job' in r) setJob(r.job)
+        else setConnect(true)
+      },
+      onError: (e) => setError(moveError(e)),
+    })
+  }
+  return (
+    <SettingsSection title={tm.offer.title} id="move-title">
+      <div className="grid gap-3" data-slot="move-offer">
+        {shown ? (
+          <MoveProgress job={shown} />
+        ) : (
+          <>
+            <p className="text-sm font-medium">{tm.offer.text(places[to] ?? to)}</p>
+            <p className="text-sm text-muted-foreground">{tm.offer.help(places[from] ?? from, places[to] ?? to)}</p>
+            {connect && (
+              <p className="text-sm" role="status" data-slot="move-connect">
+                {tm.offer.ownNext}
+              </p>
+            )}
+            {error && (
+              <p role="alert" className="text-sm text-destructive" data-slot="move-error">
+                {error}
+              </p>
+            )}
+            <div>
+              <Button type="button" className="min-h-11" disabled={move.isPending || running} onClick={go}>
+                {move.isPending ? <Spinner /> : <ArrowRightLeft aria-hidden="true" />}
+                {tm.offer.moveTo(places[to] ?? to)}
+              </Button>
+            </div>
+          </>
+        )}
+      </div>
+    </SettingsSection>
+  )
+}
+
+// How the move stands: the bar of its steps and, while it runs, what to expect.
+function MoveProgress({ job }: { job: Job }) {
+  const active = job.state === 'queued' || job.state === 'running'
+  const bad = job.state === 'failed' || job.state === 'interrupted' || job.state === 'cancelled'
+  const pct = job.total > 0 ? Math.min(100, Math.round((job.done / job.total) * 100)) : job.state === 'done' ? 100 : 0
+  return (
+    <div className="grid gap-2" data-slot="move-progress" data-state={job.state}>
+      <div
+        className="h-2 overflow-hidden rounded-full bg-muted"
+        role="progressbar"
+        aria-label={tm.offer.progressLabel}
+        aria-valuemin={0}
+        aria-valuemax={Math.max(job.total, 1)}
+        aria-valuenow={job.done}
+      >
+        <div
+          className={`h-full transition-all ${bad ? 'bg-destructive' : 'bg-primary'}`}
+          style={{ width: `${pct}%` }}
+        />
+      </div>
+      {active && (
+        <>
+          <p className="text-sm" role="status">
+            {tm.offer.moving}
+          </p>
+          <p className="text-xs text-muted-foreground tabular-nums">{tm.offer.step(job.done, job.total)}</p>
+        </>
+      )}
+      {job.state === 'done' && (
+        <p className="text-sm" role="status">
+          {tm.offer.done}
+        </p>
+      )}
+      {job.state === 'failed' && (
+        <p className="text-sm text-destructive" role="alert">
+          {tm.offer.failed(job.error || job.failed[0]?.error || '')}
+        </p>
+      )}
+      {job.state === 'interrupted' && (
+        <p className="text-sm text-destructive" role="alert">
+          {tm.offer.interrupted}
+        </p>
+      )}
+      {job.state === 'cancelled' && (
+        <p className="text-sm text-destructive" role="alert">
+          {tm.offer.cancelled}
+        </p>
+      )}
+    </div>
   )
 }
 

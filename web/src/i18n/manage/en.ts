@@ -185,6 +185,7 @@ export const manageEn = {
       pin: 'Pin',
       unpin: 'Unpin',
       export: 'Export',
+      move_storage: 'Move',
     },
     title: (action: string, n: number) => `${action} ${n} items`,
     checking: 'Working out what will happen…',

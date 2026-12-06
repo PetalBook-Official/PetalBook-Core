@@ -56,6 +56,9 @@ function readBody(req: IncomingMessage): Promise<Buffer> {
 //                    in critical an upload and a new space answer 503 temporarily_unavailable (as the site administrator, with
 //                    the cause; MOCK_TENANT_ADMIN=1 as a tenant administrator, told the site's was notified). Change it while
 //                    the mock runs: curl -X PUT -H 'content-type: application/json' -d '{"band":"critical"}' <origin>/api/_mock/pressure
+//   MOCK_MOVES=1     with MOCK_ORGS: Acme stores new spaces at its own storage target, and three of its spaces are still on the
+//                    server: the "To move" part (存储与同步 → 待迁移) lists them, and a space's sync settings offer the move; a move
+//                    lasts five seconds. MOCK_MOVES=unusable: the target is missing, so nothing can be moved
 //   MOCK_HOME=clean  the administration's home (/admin, and /admin/t/<id> in an organisation) has nothing wrong: no problem to
 //                    act on, nobody near a limit, no sensitive action; without it the home has something wrong in every place
 //   MOCK_TENANT_ADMIN=1  the administrator is a tenant administrator, not a site administrator
@@ -273,6 +276,10 @@ function seedAccounts(d: FixtureData) {
           { userId: d.auth.users[2]!.id, role: '01JRACME03' },
         ]
       if (slug === 'acme' || slug === 'northwind') deepLinks[slug] = own.info.id
+      if (slug === 'acme' && (process.env.MOCK_MOVES === '1' || process.env.MOCK_MOVES === 'unusable')) {
+        d.admin.storageEffective = { mode: 'tenant', target: 'tgt-acme', usable: process.env.MOCK_MOVES === '1' }
+        for (const extra of ['Acme 研究笔记', 'Acme 会议记录']) sharedSpace(d, 'owner', extra).tenant = id
+      }
       // Acme has custom roles (the Roles page): two of its own and two of its spaces, one held by a member of its space.
       if (slug === 'acme') {
         d.features['features.customRoles'] = true
