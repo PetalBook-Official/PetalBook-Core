@@ -178,8 +178,10 @@ type gitRepo struct {
 	amu                     sync.RWMutex
 	authorName, authorEmail string
 	// before, if set, is called with the subcommand and arguments of every git
-	// command before it runs. Tests use it to hold a commit in progress.
-	before func(args []string)
+	// command before it runs. Tests use it to hold a commit in progress; it is
+	// set while background work (the read of the last editors) runs git, so it
+	// is held atomically.
+	before atomic.Pointer[func(args []string)]
 
 	once sync.Once
 	repo gitstore.Store
@@ -194,6 +196,15 @@ func (g *gitRepo) r() gitstore.Store {
 // command of every space before it runs. Tests use it to count commands.
 var gitObserver atomic.Pointer[func(dir string, args []string)]
 
+// setBefore sets the test hook (nil takes it away).
+func (g *gitRepo) setBefore(f func(args []string)) {
+	if f == nil {
+		g.before.Store(nil)
+		return
+	}
+	g.before.Store(&f)
+}
+
 // hookRunner calls the test hook and then the real runner.
 type hookRunner struct{ g *gitRepo }
 
@@ -201,9 +212,9 @@ func (h hookRunner) Run(ctx context.Context, c gitstore.Cmd) (string, string, er
 	if f := gitObserver.Load(); f != nil {
 		(*f)(c.Dir, c.Args)
 	}
-	if h.g.before != nil {
+	if f := h.g.before.Load(); f != nil {
 		sub, rest := gitstore.Subcommand(c.Args)
-		h.g.before(append([]string{sub}, rest...))
+		(*f)(append([]string{sub}, rest...))
 	}
 	return gitstore.RunReal(ctx, c)
 }

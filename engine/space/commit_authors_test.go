@@ -78,13 +78,13 @@ func TestOneAuthorIsOneCommitAndOneGitRun(t *testing.T) {
 	}
 	var mu sync.Mutex
 	commitsMade := 0
-	s.cm.git.before = func(args []string) {
+	s.cm.git.setBefore(func(args []string) {
 		if args[0] == "commit-tree" || args[0] == "commit" {
 			mu.Lock()
 			commitsMade++
 			mu.Unlock()
 		}
-	}
+	})
 	before := len(commitLog(t, root))
 	if err := s.Flush(); err != nil {
 		t.Fatal(err)
@@ -167,7 +167,7 @@ func TestJournalAfterACommitKeepsTheAuthorsOfWhatIsStillPending(t *testing.T) {
 	// A change that arrives while git runs is pending again, as theirs.
 	var once sync.Once
 	var late *Page
-	s.cm.git.before = func(args []string) {
+	s.cm.git.setBefore(func(args []string) {
 		if args[0] == "add" || args[0] == "hash-object" { // staging the commit
 			once.Do(func() {
 				var err error
@@ -176,7 +176,7 @@ func TestJournalAfterACommitKeepsTheAuthorsOfWhatIsStillPending(t *testing.T) {
 				}
 			})
 		}
-	}
+	})
 	mustCreate(t, s, "", meta("title", "Early"), "e\n")
 	if err := s.Flush(); err != nil {
 		t.Fatal(err)

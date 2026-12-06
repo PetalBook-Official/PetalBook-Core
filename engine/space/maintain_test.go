@@ -72,7 +72,7 @@ func TestPackingStartsAtTheThresholdAndNeverOverlapsACommit(t *testing.T) {
 		t.Fatal(err)
 	}
 	l := &gitLog{holding: make(chan struct{}), inside: make(chan struct{})}
-	s.cm.git.before = l.hook
+	s.cm.git.setBefore(l.hook)
 	s.cm.maintainEvery.Store(3)
 
 	mustCreate(t, s, "", meta("title", "One"), "1\n")
@@ -138,7 +138,7 @@ func TestCloseRunsThePackingOnlyAfterEnoughCommits(t *testing.T) {
 	root := t.TempDir()
 	s := openTwoAuthors(t, root)
 	l := &gitLog{}
-	s.cm.git.before = l.hook
+	s.cm.git.setBefore(l.hook)
 	mustCreate(t, s, "", meta("title", "One"), "1\n")
 	if err := s.Close(); err != nil { // one commit: not worth a pack
 		t.Fatal(err)
@@ -148,7 +148,7 @@ func TestCloseRunsThePackingOnlyAfterEnoughCommits(t *testing.T) {
 	}
 	s2 := openTwoAuthors(t, root)
 	l2 := &gitLog{}
-	s2.cm.git.before = l2.hook
+	s2.cm.git.setBefore(l2.hook)
 	s2.cm.sinceMaintain.Store(closeMaintainMin)
 	if err := s2.Close(); err != nil {
 		t.Fatal(err)

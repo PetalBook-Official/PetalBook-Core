@@ -537,12 +537,12 @@ func TestSavesDoNotWaitForGit(t *testing.T) {
 	}
 	entered, release := make(chan struct{}), make(chan struct{})
 	var once sync.Once
-	s.cm.git.before = func(args []string) {
+	s.cm.git.setBefore(func(args []string) {
 		if args[0] == "commit-tree" {
 			once.Do(func() { close(entered) })
 			<-release
 		}
-	}
+	})
 	n, err := s.Save(Author{}, p.ID, p.Rev, meta("title", "并发"), "v2\n")
 	if err != nil {
 		t.Fatal(err)
@@ -579,7 +579,7 @@ func TestSavesDoNotWaitForGit(t *testing.T) {
 	if err := <-flushed; err != nil {
 		t.Fatal(err)
 	}
-	s.cm.git.before = nil
+	s.cm.git.setBefore(nil)
 	// What landed during the commit is picked up by the next one, and by Close.
 	if err := s.Close(); err != nil {
 		t.Fatal(err)
