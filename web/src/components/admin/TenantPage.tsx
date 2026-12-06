@@ -4,6 +4,7 @@ import { ArrowLeft } from 'lucide-react'
 import { useTenantOverview } from '@/api/admin'
 import type { TenantOverview } from '@/api/types'
 import { ErrorState, PageFallback } from '@/components/common'
+import { OrgLogo } from '@/components/people/Avatar'
 import { Badge } from '@/components/ui/badge'
 import { featureName } from '@/i18n/featureNames'
 import { tsec } from '@/i18n/security'
@@ -18,6 +19,7 @@ import { AdminTabs } from './AdminTabs'
 import { TenantSignin } from './OrgDomains'
 import { TenantCaptcha } from './TenantCaptcha'
 import { TenantDaily } from './TenantDaily'
+import { TenantLogo } from './TenantLogo'
 import { TenantMail } from './TenantMail'
 import { SecretsSection } from './SecretsSection'
 import { TenantLayer } from './SettingsPanel'
@@ -69,6 +71,7 @@ export function TenantPage({ id, tab }: { id: string; tab?: string }) {
     settings: () => (
       <div className="grid gap-8">
         <p className="text-sm text-muted-foreground">{td.settingsHelp}</p>
+        <TenantLogo tenant={tenant.id} name={tenant.name} />
         <TenantLayer tenant={tenant.id} name={tenant.name} isSite />
         <SecretsSection tenant={tenant.id} name={tenant.name} />
       </div>
@@ -106,6 +109,7 @@ export function TenantPage({ id, tab }: { id: string; tab?: string }) {
       <AdminPageHeader
         title={tenant.name}
         description={tenant.slug}
+        leading={<OrgLogo logo={tenant.logo} name={tenant.name} size={64} letter />}
         meta={
           <>
             {tenant.default && <Badge variant="secondary">{tt.list.default}</Badge>}

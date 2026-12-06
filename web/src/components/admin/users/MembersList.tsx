@@ -43,7 +43,7 @@ import { t } from '@/i18n'
 import { tc } from '@/i18n/console'
 import { AdminPageActions } from '../AdminPageHeader'
 import { useAdminPaths } from '../TenantScope'
-import { Avatar } from './Avatar'
+import { Avatar } from '@/components/people/Avatar'
 import { EmergencyDialog } from './EmergencyDialog'
 import { PersonRolesDialog } from '../roles/SubjectRoles'
 import { useRolesAccess } from '../roles/useRolesAccess'
@@ -132,7 +132,7 @@ export function MembersList({ tenant }: { tenant: string }) {
         weight: 3,
         cell: (m) => (
           <div className="flex min-w-0 items-center gap-3">
-            <Avatar name={m.name} />
+            <Avatar id={m.userId} name={m.name} username={m.username} avatar={m.you ? me?.avatar : undefined} />
             <div className="min-w-0">
               <div className="flex min-w-0 items-center gap-1.5">
                 <span className="truncate font-medium">{m.name}</span>
@@ -218,7 +218,7 @@ export function MembersList({ tenant }: { tenant: string }) {
       },
     ],
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [canManage, busy, tenant],
+    [canManage, busy, tenant, me?.avatar],
   )
 
   return (

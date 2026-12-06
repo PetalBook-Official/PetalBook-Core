@@ -372,6 +372,14 @@ export const adminApi = {
     request<{ sent: boolean }>(`/users/${enc(id)}/password-reset`, { method: 'POST', body: lang ? { lang } : {} }),
 
   // --- tenants (3.3) ---
+  // The organisation's logo (docs/api.md, "An organisation's logo"): the image as the body; removing it goes back to none.
+  setTenantLogo: (tenant: string, file: Blob) =>
+    request<{ logo: { url: string } | null }>(`/admin/tenants/${enc(tenant)}/logo`, {
+      method: 'PUT',
+      blob: file,
+      contentType: file.type,
+    }),
+  removeTenantLogo: (tenant: string) => request<void>(`/admin/tenants/${enc(tenant)}/logo`, { method: 'DELETE' }),
   tenants: (
     params: { q?: string; origin?: TenantOrigin; cursor?: string; limit?: number } = {},
     signal?: AbortSignal,

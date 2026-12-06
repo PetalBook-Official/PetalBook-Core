@@ -782,8 +782,15 @@
   "passkeys": [],
   "user": {
    "avatar": {
-    "colour": "number",
-    "initials": "string"
+    "$or": [
+     {
+      "colour": "number",
+      "initials": "string"
+     },
+     {
+      "url": "string"
+     }
+    ]
    },
    "created": "string",
    "disabled": "boolean",
@@ -2375,7 +2382,14 @@
     "default": "boolean",
     "disabled": "boolean",
     "id": "string",
-    "logo": "null",
+    "logo": {
+     "$or": [
+      "null",
+      {
+       "url": "string"
+      }
+     ]
+    },
     "name": "string",
     "origin": "string",
     "plan": "null",
@@ -2418,7 +2432,14 @@
   "disabled": "boolean",
   "emergencyWarning": "boolean",
   "id": "string",
-  "logo": "null",
+  "logo": {
+   "$or": [
+    "null",
+    {
+     "url": "string"
+    }
+   ]
+  },
   "name": "string",
   "origin": "string",
   "plan": {
@@ -3075,6 +3096,10 @@
   "error": "string",
   "message": "string"
  },
+ "GET /api/avatars/users/{} 404": {
+  "error": "string",
+  "message": "string"
+ },
  "GET /api/captcha 404": {
   "error": "string",
   "message": "string"
@@ -3240,8 +3265,15 @@
     "null",
     {
      "avatar?": {
-      "colour": "number",
-      "initials": "string"
+      "$or": [
+       {
+        "colour": "number",
+        "initials": "string"
+       },
+       {
+        "url": "string"
+       }
+      ]
      },
      "created?": "string",
      "current?": "string",
@@ -4681,8 +4713,15 @@
   "users": [
    {
     "avatar": {
-     "colour": "number",
-     "initials": "string"
+     "$or": [
+      {
+       "colour": "number",
+       "initials": "string"
+      },
+      {
+       "url": "string"
+      }
+     ]
     },
     "created": "string",
     "disabled": "boolean",
@@ -4730,8 +4769,15 @@
  "GET /api/users/{} 200": {
   "user": {
    "avatar": {
-    "colour": "number",
-    "initials": "string"
+    "$or": [
+     {
+      "colour": "number",
+      "initials": "string"
+     },
+     {
+      "url": "string"
+     }
+    ]
    },
    "created": "string",
    "disabled": "boolean",
@@ -4814,8 +4860,15 @@
  "PATCH /api/account 200": {
   "user": {
    "avatar": {
-    "colour": "number",
-    "initials": "string"
+    "$or": [
+     {
+      "colour": "number",
+      "initials": "string"
+     },
+     {
+      "url": "string"
+     }
+    ]
    },
    "created": "string",
    "disabled": "boolean",
@@ -4897,7 +4950,14 @@
   "default": "boolean",
   "disabled": "boolean",
   "id": "string",
-  "logo": "null",
+  "logo": {
+   "$or": [
+    "null",
+    {
+     "url": "string"
+    }
+   ]
+  },
   "name": "string",
   "origin": "string",
   "plan": "null",
@@ -5211,8 +5271,15 @@
  "PATCH /api/users/{} 200": {
   "user": {
    "avatar": {
-    "colour": "number",
-    "initials": "string"
+    "$or": [
+     {
+      "colour": "number",
+      "initials": "string"
+     },
+     {
+      "url": "string"
+     }
+    ]
    },
    "created": "string",
    "disabled": "boolean",
@@ -5266,8 +5333,15 @@
  "POST /api/account/emails/primary 200": {
   "user": {
    "avatar": {
-    "colour": "number",
-    "initials": "string"
+    "$or": [
+     {
+      "colour": "number",
+      "initials": "string"
+     },
+     {
+      "url": "string"
+     }
+    ]
    },
    "created": "string",
    "disabled": "boolean",
@@ -5590,8 +5664,15 @@
    ],
    "user?": {
     "avatar": {
-     "colour": "number",
-     "initials": "string"
+     "$or": [
+      {
+       "colour": "number",
+       "initials": "string"
+      },
+      {
+       "url": "string"
+      }
+     ]
     },
     "created": "string",
     "disabled": "boolean",
@@ -5784,7 +5865,14 @@
    "token": "string",
    "username": "string"
   },
-  "logo": "null",
+  "logo": {
+   "$or": [
+    "null",
+    {
+     "url": "string"
+    }
+   ]
+  },
   "name": "string",
   "origin": "string",
   "plan": "null",
@@ -5991,8 +6079,15 @@
   "signIn": "string",
   "user": {
    "avatar": {
-    "colour": "number",
-    "initials": "string"
+    "$or": [
+     {
+      "colour": "number",
+      "initials": "string"
+     },
+     {
+      "url": "string"
+     }
+    ]
    },
    "created": "string",
    "disabled": "boolean",
@@ -6073,8 +6168,15 @@
   "hold": "null",
   "user": {
    "avatar": {
-    "colour": "number",
-    "initials": "string"
+    "$or": [
+     {
+      "colour": "number",
+      "initials": "string"
+     },
+     {
+      "url": "string"
+     }
+    ]
    },
    "created": "string",
    "current": "string",
@@ -6143,8 +6245,15 @@
   "hold": "null|string",
   "user": {
    "avatar": {
-    "colour": "number",
-    "initials": "string"
+    "$or": [
+     {
+      "colour": "number",
+      "initials": "string"
+     },
+     {
+      "url": "string"
+     }
+    ]
    },
    "created": "string",
    "current": "string",
@@ -7320,6 +7429,25 @@
   "error": "string",
   "message": "string"
  },
+ "PUT /api/account/avatar 200": {
+  "avatar": {
+   "url": "string"
+  }
+ },
+ "PUT /api/account/avatar 413": {
+  "error": "string",
+  "limit": "number",
+  "message": "string",
+  "reason": "string"
+ },
+ "PUT /api/account/avatar 415": {
+  "error": "string",
+  "message": "string"
+ },
+ "PUT /api/account/avatar 422": {
+  "error": "string",
+  "message": "string"
+ },
  "PUT /api/admin/daily 405": {
   "error": "string",
   "message": "string"
@@ -7795,6 +7923,20 @@
   "error": "string",
   "message": "string",
   "permission": "string"
+ },
+ "PUT /api/admin/tenants/{}/logo 200": {
+  "logo": {
+   "url": "string"
+  }
+ },
+ "PUT /api/admin/tenants/{}/logo 403": {
+  "error": "string",
+  "message": "string",
+  "permission": "string"
+ },
+ "PUT /api/admin/tenants/{}/logo 415": {
+  "error": "string",
+  "message": "string"
  },
  "PUT /api/admin/tenants/{}/mail 200": {
   "enabled": "boolean",

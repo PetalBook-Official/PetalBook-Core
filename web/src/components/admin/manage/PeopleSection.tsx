@@ -18,7 +18,7 @@ import { useTablePrefs } from '@/lib/tablePrefs'
 import { t } from '@/i18n'
 import { tc } from '@/i18n/console'
 import { tg } from '@/i18n/manage'
-import { Avatar } from '../users/Avatar'
+import { Avatar } from '@/components/people/Avatar'
 import { BulkBar } from './BulkBar'
 import { BulkDialog } from './BulkDialog'
 import { DeletePersonDialog } from './DeletePersonDialog'
@@ -81,7 +81,7 @@ export function PeopleSection() {
         weight: 3,
         cell: (p) => (
           <div className="flex min-w-0 items-center gap-3">
-            <Avatar name={p.user.name} />
+            <Avatar id={p.user.id} name={p.user.name} username={p.user.username} />
             <div className="min-w-0">
               <div className="truncate font-medium">{p.user.name}</div>
               <div className="truncate text-xs text-muted-foreground">{p.user.username}</div>

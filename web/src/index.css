@@ -1423,3 +1423,61 @@ html[data-keyboard-shell] {
     overflow: hidden;
     overscroll-behavior: none;
 }
+
+/* ---- default avatars ----
+   Twelve colours for the initials of a person who has no picture (docs/api.md, "A person's avatar"), the hues 30
+   degrees apart. Each has a background and the colour of its initials, the pair kept at 4.5:1 or more (7:1 here) in
+   the light theme and in the dark one; avatar.test.ts reads them from here and checks it. The server chooses the
+   number from the person's id (lib/avatar.ts mirrors it). */
+:root {
+    --avatar-1-bg: #fecdcb;
+    --avatar-1-fg: #6b1d24;
+    --avatar-2-bg: #ffcfb6;
+    --avatar-2-fg: #632a00;
+    --avatar-3-bg: #f3d6a7;
+    --avatar-3-fg: #513801;
+    --avatar-4-bg: #dddfaa;
+    --avatar-4-fg: #404001;
+    --avatar-5-bg: #c3e7bb;
+    --avatar-5-fg: #154a06;
+    --avatar-6-bg: #adead4;
+    --avatar-6-fg: #004937;
+    --avatar-7-bg: #a3e9ed;
+    --avatar-7-fg: #034649;
+    --avatar-8-bg: #aee4fe;
+    --avatar-8-fg: #00435b;
+    --avatar-9-bg: #c7dcfe;
+    --avatar-9-fg: #173a76;
+    --avatar-10-bg: #d9d5fe;
+    --avatar-10-fg: #3e2f72;
+    --avatar-11-bg: #f0ccf8;
+    --avatar-11-fg: #552660;
+    --avatar-12-bg: #ffc9e1;
+    --avatar-12-fg: #651e45;
+}
+.dark {
+    --avatar-1-bg: #642629;
+    --avatar-1-fg: #fedbda;
+    --avatar-2-bg: #612c06;
+    --avatar-2-fg: #feddcb;
+    --avatar-3-bg: #513801;
+    --avatar-3-fg: #fae1b8;
+    --avatar-4-bg: #404001;
+    --avatar-4-fg: #e6e9bb;
+    --avatar-5-bg: #204817;
+    --avatar-5-fg: #d0efc9;
+    --avatar-6-bg: #004937;
+    --avatar-6-fg: #bef2de;
+    --avatar-7-bg: #034649;
+    --avatar-7-fg: #b6f1f4;
+    --avatar-8-bg: #00435b;
+    --avatar-8-fg: #c5ebff;
+    --avatar-9-bg: #1f3c6c;
+    --avatar-9-fg: #d6e6ff;
+    --avatar-10-bg: #3d3368;
+    --avatar-10-fg: #e4e1fe;
+    --avatar-11-bg: #512b5a;
+    --avatar-11-fg: #f7d8fe;
+    --avatar-12-bg: #5f2644;
+    --avatar-12-fg: #ffd8e9;
+}

@@ -17,6 +17,7 @@ import type { CreatedTenant, Tenant } from '@/api/types'
 import { Field, FormMessage } from '@/components/auth/Field'
 import { ErrorState, PageFallback } from '@/components/common'
 import { AdminPageActions } from './AdminPageHeader'
+import { OrgLogo } from '@/components/people/Avatar'
 import { SettingsSection } from '@/components/settings/SettingsParts'
 import { TenantRulesBlock, lowerText, showValue, windowText } from './TenantRules'
 import { nameOf } from './RuleDialog'
@@ -159,20 +160,23 @@ function TenantList({ enabled }: { enabled: boolean }) {
           {shown.map((tn) => (
             <li key={tn.id} className="px-3 py-2.5 transition-colors has-[a[data-row-link]:hover]:bg-muted/40">
               <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-                <div className="min-w-0 flex-1 basis-48">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <Link
-                      data-row-link=""
-                      to={adminTenantPath(tn.id)}
-                      className="truncate rounded-sm text-sm font-medium outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring/50"
-                    >
-                      {tn.name}
-                    </Link>
-                    {tn.default && <Badge variant="secondary">{tl.default}</Badge>}
-                    {tn.disabled && <Badge variant="secondary">{tl.disabled}</Badge>}
-                    {tn.origin === 'self' && <Badge variant="outline">{tl.originSelf}</Badge>}
+                <div className="flex min-w-0 flex-1 basis-48 items-center gap-3">
+                  <OrgLogo logo={tn.logo} name={tn.name} size={32} letter />
+                  <div className="min-w-0 flex-1">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <Link
+                        data-row-link=""
+                        to={adminTenantPath(tn.id)}
+                        className="truncate rounded-sm text-sm font-medium outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring/50"
+                      >
+                        {tn.name}
+                      </Link>
+                      {tn.default && <Badge variant="secondary">{tl.default}</Badge>}
+                      {tn.disabled && <Badge variant="secondary">{tl.disabled}</Badge>}
+                      {tn.origin === 'self' && <Badge variant="outline">{tl.originSelf}</Badge>}
+                    </div>
+                    <div className="truncate text-xs text-muted-foreground">{tn.slug}</div>
                   </div>
-                  <div className="truncate text-xs text-muted-foreground">{tn.slug}</div>
                 </div>
                 <div className="flex shrink-0 flex-wrap items-center gap-2">
                   <Button

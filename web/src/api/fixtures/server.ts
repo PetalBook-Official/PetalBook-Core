@@ -19,6 +19,7 @@ import { gateOfRequest } from './places.ts'
 import { restoreGate } from './data/archive.ts'
 import type { Reply } from './kit.ts'
 import { adminRoutes } from './routes/admin.ts'
+import { avatarRoutes } from './routes/avatars.ts'
 import { settleMoves } from './data/moves.ts'
 import { settleAvatars } from './data/avatars.ts'
 import { settleRebuilds } from './data/siteStorage.ts'
@@ -81,6 +82,7 @@ export function createFixtureServer(options: FixtureOptions = {}): FixtureServer
   const overrides: Override[] = []
   const routes: Route[] = [
     ...authRoutes,
+    ...avatarRoutes,
     ...reverifyRoutes,
     ...fileRoutes,
     ...draftRoutes,

@@ -18,7 +18,7 @@ import { useDocumentTitle } from '@/lib/useDocumentTitle'
 import { t } from '@/i18n'
 import { tc } from '@/i18n/console'
 import { AdminPageHeader } from '../AdminPageHeader'
-import { Avatar } from './Avatar'
+import { Avatar } from '@/components/people/Avatar'
 import { PersonAudit } from './PersonAudit'
 import { PersonProfile } from './PersonProfile'
 import { PersonSecurity } from './PersonSecurity'
@@ -103,7 +103,7 @@ export function PersonPage({ id, tab }: { id: string; tab?: string }) {
       <AdminPageHeader
         title={u.name}
         description={tc.person.summary(u.username, u.email, tenant, roleText)}
-        leading={<Avatar name={u.name} size="lg" />}
+        leading={<Avatar id={u.id} name={u.name} username={u.username} avatar={u.avatar} size={64} />}
         meta={
           <>
             {self && <span className="text-xs text-muted-foreground">{tc.users.you}</span>}

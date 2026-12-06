@@ -15,6 +15,7 @@ import { useDebounced } from '@/lib/useDebounced'
 import { t } from '@/i18n'
 import { tr } from '@/i18n/roles'
 import { roleError } from './useRolesAccess'
+import { Avatar } from '@/components/people/Avatar'
 
 // Who holds an organisation role directly: people and groups, with a way to give it to more of them (a search of the
 // organisation's members and groups) and to take it back. (It is the body of the holders tab of the role editor.) (A role held through a group is the group's; everyone in the
@@ -128,11 +129,14 @@ function HolderList({
               data-holder={h.id}
               className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 px-3 py-1.5"
             >
-              <div className="min-w-0 flex-1 basis-40">
-                <div className="truncate text-sm font-medium" title={h.name}>
-                  {h.name}
+              <div className="flex min-w-0 flex-1 basis-40 items-center gap-2.5">
+                {kind === 'user' && <Avatar id={h.id} name={h.name} username={h.username} size={24} />}
+                <div className="min-w-0 flex-1">
+                  <div className="truncate text-sm font-medium" title={h.name}>
+                    {h.name}
+                  </div>
+                  {h.username && <div className="truncate text-xs text-muted-foreground">{h.username}</div>}
                 </div>
-                {h.username && <div className="truncate text-xs text-muted-foreground">{h.username}</div>}
               </div>
               {canManage && (
                 <RowMenu

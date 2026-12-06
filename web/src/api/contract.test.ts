@@ -112,6 +112,10 @@ const target: Target =
 
 const JSON_HEADERS = { 'Content-Type': 'application/json' }
 
+// A 16 x 16 PNG, for the cases that send a picture.
+const TINY_PNG =
+  'iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAIAAACQkWg2AAACRElEQVR42gXBQafsMBQA4P7ELqurrKqLLKKrwyU6hKkwHEq0hFYohxItoVFKGEaHy+X9ovd92V3CzX7uSt78cTfqhuct9a1et8Yb+9uY2463szdNt3d3WLJU/iQmU/VIXKXmmUAn+UoKk+4TmmTGZG1yUyKX/JICZbGUkT1ipSJ/xkZHeEWJUfVRm4hjNDbaKToXaYmeYlizrXxsTG3Vc+N6a14b4Cb7TZlNjxvazUybdZtbNqLNr1vwGZWK2JMqTfxFDRL0JA2pkbQlnMg4sgs5IlrJewp7NpfPmem5es0c56afwcxynJWd9TSjm80yW5rdOpOf/T6HkA2lHthrqHDg/dCYAcZB2kFNg3YDLoOhwa6D8wPtgw9DODIsX8gQqx65wWZEsCgnVA71gkhoVrQe3Y4U0B8YzqwrsWN9V5mOj11jO5g66Tq1dJo6XDvjO7t3LnR0dP7swpW1Zd8y01Zjy23bTC24Vi6tolavLfrW7K0NrTtaOlt/tSFlUBpgI1QW+ASNA1hAEqgVtAfcwQSwB7gT6AKfILwzUY6CWVFNgjvRLAJIyFUoL/QuMAhzCHsKdwlKwr9F+GR1aWs21ZWr+VI3VMNaS1+rvdahxqM2Z22v2qWa3rX/1OGbsXJizLFqYZxYszLwTO5MBaYPhiczF7OJuTejD/NfFn6zonQFW4qKCr4WjS9gL2Qo1FHos8CrMKmw78J9CvoW/rcIf1leLjmjvFpz7vNmzyHk8sjVmesrx5Sbd24/ufvm9Jv7vzz8+w/rDbgQA3ZVdgAAAABJRU5ErkJggg=='
+
 // A browser: its own cookies, carried by hand, so the same code works against
 // the mock and against a real server over HTTP.
 interface Browser {
@@ -615,6 +619,39 @@ function suite(target: Target) {
           const b = await call(m.browser, 'PATCH', '/api/account', { email: 'x@example.com' })
           expect(b.json.user).toMatchObject({ name: '新名字', email: 'x@example.com' })
           expect((await call(m.browser, 'GET', '/api/account')).json.user.email).toBe('x@example.com')
+        })
+
+        it('a picture: PUT takes an image, the user names its address, DELETE goes back to the initials (3.9)', async () => {
+          const m = await newMember(uniq('av'))
+          const first = (await call(m.browser, 'GET', '/api/account')).json.user.avatar
+          expect(first).toEqual({ initials: expect.any(String), colour: expect.any(Number) })
+          expect(first.colour).toBeGreaterThanOrEqual(0)
+          expect(first.colour).toBeLessThan(12)
+          const bytes = Uint8Array.from(atob(TINY_PNG), (c) => c.charCodeAt(0))
+          const send = (body: BodyInit, type: string) =>
+            m.browser.fetch('/api/account/avatar', { method: 'PUT', headers: { 'Content-Type': type }, body })
+          const put = await send(bytes, 'image/png')
+          expect(put.status).toBe(200)
+          const url = ((await put.json()) as { avatar: { url: string } }).avatar.url
+          expect(url).toMatch(/^\/api\/avatars\/users\/[^/?]+\?v=\d+$/)
+          expect((await call(m.browser, 'GET', '/api/account')).json.user.avatar).toEqual({ url })
+          const got = await m.browser.fetch(url)
+          expect(got.status).toBe(200)
+          expect(got.headers.get('Content-Type')).toMatch(/^image\//)
+          expect(got.headers.get('X-Content-Type-Options')).toBe('nosniff')
+          expect(got.headers.get('Cache-Control')).toContain('immutable')
+          // The server's words for what it refuses.
+          const svg = await send('<svg xmlns="http://www.w3.org/2000/svg"/>', 'image/svg+xml')
+          expect([svg.status, ((await svg.json()) as { error: string }).error]).toEqual([415, 'image_type'])
+          const big = await send(new Uint8Array((1 << 20) + 1), 'image/png')
+          expect([big.status, ((await big.json()) as { error: string }).error]).toEqual([413, 'image_too_large'])
+          // A PNG that stops after its header: the bytes say PNG, and it does not decode.
+          const broken = await send(bytes.slice(0, 40), 'image/png')
+          expect([broken.status, ((await broken.json()) as { error: string }).error]).toEqual([422, 'image_invalid'])
+          // Back to the initials; the picture is gone.
+          expect((await call(m.browser, 'DELETE', '/api/account/avatar')).status).toBe(204)
+          expect((await call(m.browser, 'GET', '/api/account')).json.user.avatar).toEqual(first)
+          expect((await m.browser.fetch(url)).status).toBe(404)
         })
 
         it('an address belongs to one account: another spelling of a taken one is 409 email_taken; outside ASCII is 400 email_not_ascii by default', async () => {
@@ -1879,6 +1916,43 @@ function suite(target: Target) {
             expect((await mail()).set).toBe(false)
             const m = await newMember(uniq('sec'))
             expect((await call(m.browser, 'GET', '/api/admin/secrets')).status).toBe(403)
+          } finally {
+            await call(admin, 'DELETE', `/api/admin/tenants/${t.id}`)
+            await putSite(admin, 'features.tenancy', was)
+          }
+        })
+
+        it("an organisation's logo: PUT and DELETE by an administrator, the tenant says its address, others are refused (3.9)", async () => {
+          const was = await siteValue(admin, 'features.tenancy')
+          await putSite(admin, 'features.tenancy', true)
+          const t = (await call(admin, 'POST', '/api/admin/tenants', { slug: slugOf('lg'), name: 'Logo' })).json as {
+            id: string
+            logo: unknown
+          }
+          try {
+            expect(t.logo ?? null).toBeNull()
+            const own = `/api/admin/tenants/${t.id}/logo`
+            const bytes = Uint8Array.from(atob(TINY_PNG), (c) => c.charCodeAt(0))
+            const put = await admin.fetch(own, { method: 'PUT', headers: { 'Content-Type': 'image/png' }, body: bytes })
+            expect(put.status).toBe(200)
+            const url = ((await put.json()) as { logo: { url: string } }).logo.url
+            expect(url).toMatch(/^\/api\/avatars\/tenants\/[^/?]+\?v=\d+$/)
+            expect((await call(admin, 'GET', `/api/admin/tenants/${t.id}`)).json.logo).toEqual({ url })
+            const svg = await admin.fetch(own, {
+              method: 'PUT',
+              headers: { 'Content-Type': 'image/svg+xml' },
+              body: '<svg/>',
+            })
+            expect(svg.status).toBe(415)
+            const m = await newMember(uniq('lgm'))
+            const refused = await m.browser.fetch(own, {
+              method: 'PUT',
+              headers: { 'Content-Type': 'image/png' },
+              body: bytes,
+            })
+            expect(refused.status).toBe(403)
+            expect((await call(admin, 'DELETE', own)).status).toBe(204)
+            expect((await call(admin, 'GET', `/api/admin/tenants/${t.id}`)).json.logo ?? null).toBeNull()
           } finally {
             await call(admin, 'DELETE', `/api/admin/tenants/${t.id}`)
             await putSite(admin, 'features.tenancy', was)

@@ -4,7 +4,7 @@ import { api, ApiError } from '@/api/client'
 import { keys, useAuthProviders } from '@/api/hooks'
 import type { AccountInfo, SessionInfo, User } from '@/api/types'
 import { Field, FormMessage } from '@/components/auth/Field'
-import { Avatar } from '@/components/admin/users/Avatar'
+import { Avatar } from '@/components/people/Avatar'
 import { Button } from '@/components/ui/button'
 import { Label } from '@/components/ui/label'
 import { NativeSelect } from '@/components/ui/native-select'
@@ -83,7 +83,13 @@ function EditProfileInner({
     >
       <form id="edit-profile-form" className="grid gap-4 py-1" onSubmit={(e) => void submit(e)} noValidate>
         <div className="flex items-center gap-3">
-          <Avatar name={name} size="lg" />
+          <Avatar
+            id={user.id}
+            name={name}
+            username={username}
+            avatar={user.avatar && 'url' in user.avatar ? user.avatar : undefined}
+            size={64}
+          />
           <div className="min-w-0">
             <div className="text-sm font-medium">{tp.profile.avatar}</div>
             <p className="text-xs text-muted-foreground">{tp.profile.avatarNote}</p>

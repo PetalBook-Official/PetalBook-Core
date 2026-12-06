@@ -28,6 +28,9 @@ import { can, permissionsOf, type SpacePermissions } from '../lib/permissions.ts
 import { can as holds } from '../lib/access.ts'
 import { propsOfMeta } from '../lib/pageTypes.ts'
 import type {
+  Avatar,
+  UserTenant,
+  AccountInfo,
   AssetsRemote,
   ConnectAssetsInput,
   MembersResponse,
@@ -422,6 +425,30 @@ function startOverEverywhere(qc: QueryClient) {
   forgetTenantClients()
   adoptCurrentTenantId(null)
   return main
+}
+
+// A new picture of the person (or the default again): every place that shows them takes it at once, the session's
+// user, their account, and the lists of people, which are read again.
+export function applyAvatar(qc: QueryClient, avatar: Avatar) {
+  for (const c of new Set([qc, mainClientOf(qc)])) {
+    c.setQueryData<AccountInfo>(keys.account, (prev) => prev && { ...prev, user: { ...prev.user, avatar } })
+    c.setQueryData<SessionInfo>(keys.session, (prev) =>
+      prev?.user ? { ...prev, user: { ...prev.user, avatar } } : prev,
+    )
+    void c.invalidateQueries({ queryKey: keys.users })
+  }
+}
+
+// A new logo of an organisation (or none): the session's list of the person's organisations, the switcher's, takes it
+// at once, and the organisation's own pages are read again.
+export function applyLogo(qc: QueryClient, tenant: string, logo: { url: string } | null) {
+  const put = (t: UserTenant) => (t.id === tenant ? { ...t, logo } : t)
+  for (const c of new Set([qc, mainClientOf(qc)])) {
+    c.setQueryData<SessionInfo>(keys.session, (prev) =>
+      prev?.user?.tenants ? { ...prev, user: { ...prev.user, tenants: prev.user.tenants.map(put) } } : prev,
+    )
+    void c.invalidateQueries({ queryKey: keys.tenants })
+  }
 }
 
 export function applySession(qc: QueryClient, user: User | null) {

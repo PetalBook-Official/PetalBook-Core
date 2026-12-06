@@ -1062,6 +1062,9 @@ export type ErrorCode =
   | 'template_limit'
   | 'template_too_large'
   | 'file_too_large'
+  | 'image_too_large'
+  | 'image_type'
+  | 'image_invalid'
   | 'heir_required'
   | 'owner_required'
   | 'viewer_cannot_own'
@@ -3337,6 +3340,8 @@ export interface UserTenant {
   name: string
   role: Role
   state: 'active' | 'suspended'
+  // The organisation's logo (docs/api.md, "An organisation's logo"); absent when it has none.
+  logo?: { url: string } | null
   // What the organization asks of this session before it is entered (docs/api.md, "Security rules per
   // organisation"); absent when the session may act there.
   verify?: TenantVerify
