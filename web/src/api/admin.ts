@@ -45,6 +45,7 @@ import type {
   CacheState,
   PutAdminStorage,
   StoragePressure,
+  TenantStorageUsage,
   MailPatch,
   MailSettings,
   MailTestResult,
@@ -276,6 +277,9 @@ export const adminApi = {
   adminStorage: (signal?: AbortSignal) => request<AdminStorageBody>('/admin/storage', { signal }),
   // The pressure controller's state: site administrators only, computed once a minute by the server.
   storagePressure: (signal?: AbortSignal) => request<StoragePressure>('/admin/storage/pressure', { signal }),
+  // A tenant's own storage usage and waits (docs/api.md, "Waits people see"): its administrators and site administrators.
+  tenantStorageUsage: (tenant: string, signal?: AbortSignal) =>
+    request<TenantStorageUsage>(`/admin/tenants/${encodeURIComponent(tenant)}/storage/usage`, { signal }),
   // Keeps a space's files on the server (pin), leaves it out of the requirement of a remote (exempt), or keeps it from
   // being archived (keep).
   putSpaceStorage: (id: string, input: { pin?: boolean; exempt?: boolean; keep?: boolean }) =>
@@ -1864,6 +1868,17 @@ export function useStoragePressure(enabled = true) {
     queryKey: [...keys.adminStorage, 'pressure'],
     queryFn: ({ signal }) => adminApi.storagePressure(signal),
     enabled,
+    staleTime: 30_000,
+    refetchInterval: 60_000,
+    refetchIntervalInBackground: false,
+  })
+}
+// A tenant's usage and waits, read again every minute while the page is visible.
+export function useTenantStorageUsage(tenant: string | null) {
+  return useQuery({
+    queryKey: [...keys.adminStorage, 'usage', tenant],
+    queryFn: ({ signal }) => adminApi.tenantStorageUsage(tenant!, signal),
+    enabled: tenant !== null,
     staleTime: 30_000,
     refetchInterval: 60_000,
     refetchIntervalInBackground: false,

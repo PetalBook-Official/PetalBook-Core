@@ -2873,6 +2873,22 @@
   "message": "string",
   "permission": "string"
  },
+ "GET /api/admin/tenants/{}/storage/usage 200": {
+  "allocatedBytes": "null|number",
+  "next": [],
+  "overAllocation": "boolean",
+  "usedBytes": "number",
+  "waits": {
+   "opens": "number",
+   "restoreP95Seconds": "number",
+   "restoreShare": "number"
+  }
+ },
+ "GET /api/admin/tenants/{}/storage/usage 403": {
+  "error": "string",
+  "message": "string",
+  "permission": "string"
+ },
  "GET /api/admin/tokens 200": {
   "items": [
    {

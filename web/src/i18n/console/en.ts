@@ -209,6 +209,7 @@ export const consoleEn: ConsoleMessages = {
     storage: {
       manage: 'Storage management',
       usage: 'Usage',
+      usageWaits: 'Usage and waits',
       rules: 'Rules',
       budget: 'Budget',
       connections: 'Connections',

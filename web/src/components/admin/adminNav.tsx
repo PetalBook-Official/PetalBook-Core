@@ -26,6 +26,7 @@ import { SpacesPanel } from './SpacesPanel'
 import { StatusPanel } from './StatusPanel'
 import { TenantsPanel } from './TenantsPanel'
 import { UsagePanel } from './UsagePanel'
+import { TenantStorageUsage } from './TenantStorageUsage'
 import { HomePanel } from './home/HomePanel'
 import { InvitesPanel } from './users/InvitesPanel'
 import { UsersList } from './users/UsersList'
@@ -170,6 +171,13 @@ export const NAV: readonly NavSection[] = [
     tabs: [
       { key: 'manage', label: tc.tabs.storage.manage, render: () => later(<ManagePanel />) },
       { key: 'usage', label: tc.tabs.storage.usage, render: () => <UsagePanel /> },
+      // A tenant's own usage and waits, in an organisation's console; the site's page is the budget.
+      {
+        key: 'waits',
+        label: tc.tabs.storage.usageWaits,
+        orgOnly: true,
+        render: () => later(<TenantStorageUsage />),
+      },
       { key: 'rules', label: tc.tabs.storage.rules, siteOnly: true, render: () => later(<StorageRules />) },
       { key: 'budget', label: tc.tabs.storage.budget, siteOnly: true, render: () => later(<StorageBudget />) },
       {

@@ -3980,6 +3980,25 @@ function suite(target: Target) {
           expect((await call(admin, 'GET', '/api/admin/storage/people/01ZZZZZZZZ')).status).toBe(404)
         })
 
+        it("reads a tenant's usage and waits, with no band and no site figure, and refuses a member", async () => {
+          const r = await call(admin, 'GET', '/api/admin/tenants/0000000000/storage/usage')
+          expect(r.status).toBe(200)
+          expect(r.json).toMatchObject({
+            usedBytes: expect.any(Number),
+            overAllocation: expect.any(Boolean),
+            waits: {
+              restoreShare: expect.any(Number),
+              restoreP95Seconds: expect.any(Number),
+              opens: expect.any(Number),
+            },
+            next: expect.any(Array),
+          })
+          expect(r.json.allocatedBytes === null || typeof r.json.allocatedBytes === 'number').toBe(true)
+          for (const k of ['band', 'pressure', 'budget', 'diskFreeBytes']) expect(r.json, k).not.toHaveProperty(k)
+          const member = await newMember(uniq('usg'))
+          expect((await call(member.browser, 'GET', '/api/admin/tenants/0000000000/storage/usage')).status).toBe(403)
+        })
+
         it('says what deleting a space would do, deletes it into the bin, restores it, and keeps its people', async () => {
           const owner = await newMember(uniq('bin'))
           const guest = await newMember(uniq('bing'))

@@ -414,6 +414,7 @@ export function adminProbes(fx: FixtureServer): Call[] {
     ['GET', '/api/admin/scopes'],
     ['GET', '/api/admin/storage'],
     ['GET', '/api/admin/storage/pressure'],
+    ['GET', '/api/admin/tenants/0000000000/storage/usage'],
     ['PUT', '/api/_mock/pressure', { band: 'elevated' }],
     ['GET', '/api/admin/storage/people'],
     ['GET', '/api/admin/storage/people/01FXDAVE01'],

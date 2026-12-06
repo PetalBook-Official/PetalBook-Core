@@ -210,6 +210,7 @@ export const consoleZhCN = {
     storage: {
       manage: '存储管理',
       usage: '用量',
+      usageWaits: '用量与等待',
       rules: '规则',
       budget: '预算',
       connections: '连接',
