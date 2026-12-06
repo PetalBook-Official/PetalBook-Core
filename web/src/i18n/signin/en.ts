@@ -4,6 +4,8 @@ export const signinEn: SigninMessages = {
   login: {
     orSignInWith: 'or sign in with',
     withProvider: (name: string) => `Sign in with ${name}`,
+    // The wording the brands ask for on their own button.
+    withBrand: { google: 'Sign in with Google', microsoft: 'Sign in with Microsoft', apple: 'Sign in with Apple' },
     goingTo: (name: string) => `Going to ${name}…`,
     usePassword: 'Use a password instead',
     passkeyButton: 'Sign in with a passkey',

@@ -9,10 +9,10 @@ import { AuthLayout, OrDivider } from '@/components/auth/AuthLayout'
 import { CaptchaField, useCaptcha } from '@/components/auth/Captcha'
 import { Field, FormMessage } from '@/components/auth/Field'
 import { PasskeyButton } from '@/components/auth/PasskeyButton'
-import { ProviderLinks, WIDE } from '@/components/auth/ProviderButtons'
+import { ProviderLinks, providerButtonClass } from '@/components/auth/ProviderButtons'
 import { ProviderIcon } from '@/components/auth/ProviderIcon'
 import { PageFallback, ErrorState } from '@/components/common'
-import { Button, buttonVariants } from '@/components/ui/button'
+import { Button } from '@/components/ui/button'
 import { safeReturn } from '@/lib/auth'
 import { lastAccount, rememberAccount, setPendingMethod, type LastAccount, type LastMethod } from '@/lib/lastAccount'
 import { t } from '@/i18n'
@@ -406,9 +406,9 @@ function LoginForm({
           <a
             href={providerStartUrl(provider.kind, provider.slug, ret, returning.email)}
             onClick={() => note(provider)}
-            className={`${buttonVariants({ variant: 'outline' })} ${WIDE}`}
+            className={providerButtonClass(provider.icon)}
           >
-            <ProviderIcon icon={provider.icon} />
+            <ProviderIcon icon={provider.icon} colour />
             <span className="min-w-0 truncate">{ts.ended.continueWith(provider.name)}</span>
           </a>
         )}
@@ -483,10 +483,10 @@ function LoginForm({
               <a
                 href={providerStartUrl(found.kind, found.slug, ret, username.trim())}
                 onClick={() => note(found)}
-                className={`${buttonVariants({ variant: step === 'sso' ? 'default' : 'outline' })} ${WIDE}`}
+                className={providerButtonClass(found.icon, step === 'sso' ? 'default' : 'outline')}
                 ref={ssoLinkRef}
               >
-                <ProviderIcon icon={found.icon} />
+                <ProviderIcon icon={found.icon} colour />
                 <span className="min-w-0 truncate">{ts.ended.continueWith(found.name)}</span>
               </a>
             </div>

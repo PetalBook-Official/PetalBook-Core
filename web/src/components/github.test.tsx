@@ -15,7 +15,6 @@ import SettingsRoute from '@/components/settings/SettingsRoute'
 import { AdminGate } from '@/components/admin/AdminGate'
 import { SidebarProvider } from '@/components/ui/sidebar'
 import { NewSpaceDialog } from '@/components/layout/NewSpaceDialog'
-import { BrandIcon } from '@/components/brand/BrandIcon'
 
 // What the app shows of GitHub, against the fixture server: the new-space dialog, the account's
 // connection, a space's remote settings and the administrators' App.
@@ -1067,23 +1066,13 @@ describe('Storage & sync', () => {
     )
   })
 
-  it('draws the GitHub mark from the page, and a plain mark for a platform without one', async () => {
-    m = await mount(
-      <>
-        <BrandIcon type="github" />
-        <BrandIcon type="gitlab" />
-      </>,
-      { entries: ['/'], fixtures: true },
-    )
-    expect(document.querySelectorAll('svg[data-brand="github"] path')).toHaveLength(1)
-    expect(document.querySelectorAll('svg[data-brand]')).toHaveLength(1)
-  })
-
   it('says where a new space is stored, this server or a platform, and never says Git or repository to a person', async () => {
     await openNewSpace('connected')
     await settle(() => text().includes(tg.newSpace.legend), 'the place choice')
     expect(text()).toContain(tg.newSpace.whereServer)
     expect(text()).toContain(tg.newSpace.whereSync('GitHub'))
+    // The platform's own mark beside the choice, drawn by the provider's type and hidden from readers.
+    expect(dialog()!.querySelector('svg[data-brand="github"][aria-hidden="true"]')).not.toBeNull()
     await click(checkbox(tg.newSpace.whereSync('GitHub')))
     await settle(() => text().includes(tg.newSpace.repoName), 'the name on GitHub')
     for (const word of [/\bGit\b/, /repositor/i, /仓库/]) expect(dialog()!.textContent).not.toMatch(word)

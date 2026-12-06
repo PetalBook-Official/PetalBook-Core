@@ -490,8 +490,8 @@ memory, without a database query.
 
 - `providers` are the enabled ones, in the administrators' order. `kind` is
   `oidc`, `saml` or `github`. `icon` is `""` (none) or `preset:<name>`, one of
-  the icons the web app ships (`google`, `microsoft`, `github`, `gitlab`,
-  `okta`, `keycloak`, `authentik`, `key`); never an address, so the sign-in page
+  the icons the web app ships (`google`, `microsoft`, `apple`, `github`, `gitlab`,
+  `gitea`, `forgejo`, `codeberg`, `okta`, `keycloak`, `authentik`, `key`); never an address, so the sign-in page
   never makes the browser ask another site for anything.
 - `loginMode` is the mode in effect: `dual`, `sso_first`, `sso_redirect` or
   `local_only`. With no enabled provider it is `local_only`, whatever is stored.
