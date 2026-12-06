@@ -106,7 +106,7 @@ export function invitedBy(fx: FixtureServer, who = 'sharer', role: SpaceRole = '
 export function addSpaces(
   d: FixtureData,
   n: number,
-  opts: { pinned?: number[]; visits?: (number | null)[]; names?: string[]; now?: number } = {},
+  opts: { pinned?: number[]; visits?: (number | null)[]; names?: string[]; now?: number; pages?: boolean } = {},
 ): void {
   const now = opts.now ?? Date.now()
   for (let i = 0; i < n; i++) {
@@ -121,6 +121,22 @@ export function addSpaces(
       s.info.pinned = true
       // In the order of the list given, one minute apart.
       s.info.pinnedAt = new Date(now - (n + 10 - pin) * 60_000).toISOString()
+    }
+    // With `pages`, two spaces in three have pages that say "notes" (one to seven; the sixth and seventh make a search
+    // of every space say there is more in it), for the search over every space to find.
+    if (opts.pages && i % 3 !== 2) {
+      const count = (i % 7) + 1
+      for (let k = 1; k <= count; k++) {
+        const id = `01FMANY${String(i + 1).padStart(3, '0')}P${String(k).padStart(2, '0')}`
+        s.pages.push({
+          id,
+          folder: '',
+          file: `${s.info.name} ${k}.md`,
+          meta: { id, title: `${s.info.name}: notes ${k}`, created: '2026-11-20' },
+          body: `Some notes about ${s.info.name.toLowerCase()}, number ${k}.\n`,
+          updated: now - (i * 7 + k) * 3_600_000,
+        })
+      }
     }
     d.spaces.push(s)
   }

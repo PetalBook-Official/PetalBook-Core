@@ -13,7 +13,7 @@ import { useNavigate } from 'react-router'
 import { Dialog as DialogPrimitive } from '@base-ui/react/dialog'
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { ArrowRight, FileText, Folder, Loader2, Search, X } from 'lucide-react'
-import { keys, useSpaceId, useUrls } from '@/api/hooks'
+import { keys, useSpaceId, useSpaces, useUrls } from '@/api/hooks'
 import { spaceApi } from '@/api/client'
 import type { PageSummary } from '@/api/types'
 import { TagChip, TagColorsScope } from '@/components/TagChip'
@@ -22,8 +22,18 @@ import { DialogOverlay, DialogPortal, DialogTitle } from '@/components/ui/dialog
 import { NativeSelect } from '@/components/ui/native-select'
 import { ExcerptText } from '@/components/files/ExcerptText'
 import { absoluteTime, relativeTime } from '@/lib/time'
+import { spaceUrls } from '@/lib/urls'
 import { useDebounced } from '@/lib/useDebounced'
 import { t } from '@/i18n'
+import {
+  AllSpacesEmpty,
+  AllSpacesFooter,
+  GroupHeading,
+  MoreInSpace,
+  ScopeSwitch,
+  useAllSpacesSearch,
+  type SearchScope,
+} from './AllSpaces'
 import { FilterChips } from './FilterChips'
 import {
   buildSearchParams,
@@ -120,12 +130,17 @@ export function SearchDialog({ onClose }: { onClose: () => void }) {
   const [text, setText] = useState('')
   const [filters, setFilters] = useState<SearchFilters>(emptyFilters)
   const [sort, setSort] = useState<SearchSort>('relevance')
+  // Where to search: the space the person is in, or every space they may read.
+  const [chosen, setChosen] = useState<SearchScope>('here')
+  const spaces = useSpaces()
+  const several = (spaces.data?.spaces.length ?? 0) > 1
+  const scope: SearchScope = several ? chosen : 'here'
   const [activeId, setActiveId] = useState<string | null>(null)
   // The reader's clock when the dialog opened; the date presets and the time
   // groups are worked out from it.
   const [now] = useState(() => new Date())
   const input = useRef<HTMLInputElement>(null)
-  const list = useRef<HTMLUListElement>(null)
+  const list = useRef<HTMLDivElement>(null)
 
   // The request follows the text a moment after typing stops. A request that is
   // still on its way when the text changes again is cancelled: the query layer
@@ -135,44 +150,63 @@ export function SearchDialog({ onClose }: { onClose: () => void }) {
   const query = useQuery({
     queryKey: [...keys.pages(space), 'search', params],
     queryFn: ({ signal }) => spaceApi(space).listPages({ ...params, limit: LIMIT }, signal),
-    enabled: space !== '',
+    enabled: space !== '' && scope === 'here',
     placeholderData: keepPreviousData,
     staleTime: 5_000,
   })
-  const items = useMemo(() => query.data?.items ?? [], [query.data])
+  const all = useAllSpacesSearch(debounced, scope === 'all')
+  // What can be chosen and opened, in the order shown: a page of this space, or of any group.
+  const rows = useMemo(
+    () =>
+      scope === 'all'
+        ? all.groups.flatMap((g) => g.items.map((p) => ({ key: `${g.space.id}/${p.id}`, space: g.space.id, page: p })))
+        : (query.data?.items ?? []).map((p) => ({ key: p.id, space, page: p })),
+    [scope, all.groups, query.data, space],
+  )
+  const items = useMemo(() => rows.map((r) => r.page), [rows])
   const typing = debounced !== text
-  const refreshing = query.isFetching || typing
+  const failed = scope === 'all' ? all.query.isError : query.isError
+  const pending = scope === 'all' ? all.on && all.query.isPending : query.isPending
+  const refreshing = (scope === 'all' ? all.query.isFetching : query.isFetching) || typing
   const byTime = effectiveSort(debounced, sort) === 'updated'
-  const groups = useMemo(() => (byTime ? groupByTime(items, now) : [{ group: null, items }]), [byTime, items, now])
+  const groups = useMemo(
+    () => (byTime && scope === 'here' ? groupByTime(items, now) : [{ group: null, items }]),
+    [byTime, scope, items, now],
+  )
 
   const activeIndex = Math.max(
     0,
-    items.findIndex((p) => p.id === activeId),
+    rows.findIndex((r) => r.key === activeId),
   )
-  const active: PageSummary | undefined = items[activeIndex]
+  const activeRow = rows[activeIndex]
+  const active: PageSummary | undefined = activeRow?.page
 
   useEffect(() => {
-    if (active) list.current?.querySelector(`[id="${optionId(active.id)}"]`)?.scrollIntoView?.({ block: 'nearest' })
-  }, [active])
+    if (activeRow)
+      list.current?.querySelector(`[id="${optionId(activeRow.key)}"]`)?.scrollIntoView?.({ block: 'nearest' })
+  }, [activeRow])
 
-  const open = (page: PageSummary, newTab: boolean) => {
+  const open = (row: { space: string; page: PageSummary }, newTab: boolean) => {
+    const to = spaceUrls(row.space).page(row.page.id)
     if (newTab) {
-      window.open(urls.page(page.id), '_blank', 'noopener')
+      window.open(to, '_blank', 'noopener')
       return
     }
     onClose()
-    navigate(urls.page(page.id))
+    navigate(to)
   }
 
   const seeAll = () => {
     onClose()
-    navigate(`${urls.base}/search?${filtersToQuery(text, filters, now).toString()}`)
+    const q =
+      scope === 'all' ? new URLSearchParams({ q: text.trim(), scope: 'all' }) : filtersToQuery(text, filters, now)
+    navigate(`${urls.base}/search?${q.toString()}`)
   }
 
   const move = (delta: number) => {
-    if (items.length === 0) return
-    const next = (activeIndex + delta + items.length) % items.length
-    setActiveId(items[next].id)
+    if (rows.length === 0) return
+    const next = (activeIndex + delta + rows.length) % rows.length
+    setActiveId(rows[next].key)
   }
 
   const onKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
@@ -186,13 +220,13 @@ export function SearchDialog({ onClose }: { onClose: () => void }) {
       move(-1)
     } else if (e.key === 'Enter') {
       e.preventDefault()
-      if (active) open(active, e.metaKey || e.ctrlKey)
+      if (activeRow) open(activeRow, e.metaKey || e.ctrlKey)
       else if (text.trim()) seeAll()
     }
   }
 
   const filtered = text.trim() !== '' || hasFilters(filters)
-  const showSort = text.trim() !== ''
+  const showSort = text.trim() !== '' && scope === 'here'
 
   return (
     <DialogPrimitive.Root open onOpenChange={(o) => !o && onClose()}>
@@ -213,7 +247,7 @@ export function SearchDialog({ onClose }: { onClose: () => void }) {
               role="combobox"
               aria-expanded="true"
               aria-controls="search-results"
-              aria-activedescendant={active ? optionId(active.id) : undefined}
+              aria-activedescendant={activeRow ? optionId(activeRow.key) : undefined}
               aria-autocomplete="list"
               autoComplete="off"
               spellCheck={false}
@@ -233,7 +267,8 @@ export function SearchDialog({ onClose }: { onClose: () => void }) {
             </DialogPrimitive.Close>
           </div>
           <div className="flex flex-wrap items-center justify-between gap-2 border-b px-3 py-2">
-            <FilterChips filters={filters} onChange={setFilters} />
+            {several && <ScopeSwitch value={scope} onChange={setChosen} className="max-md:w-full" />}
+            {scope === 'here' && <FilterChips filters={filters} onChange={setFilters} />}
             {showSort && (
               <div className="w-36">
                 <NativeSelect
@@ -249,18 +284,53 @@ export function SearchDialog({ onClose }: { onClose: () => void }) {
             )}
           </div>
           <div className="flex min-h-0 flex-1">
-            <div className="min-w-0 flex-1 overflow-y-auto overscroll-contain" aria-busy={refreshing}>
-              {query.isError ? (
+            <div ref={list} className="min-w-0 flex-1 overflow-y-auto overscroll-contain" aria-busy={refreshing}>
+              {failed ? (
                 <div className="flex flex-col items-center gap-3 px-4 py-12 text-center">
                   <p className="text-sm text-muted-foreground">
-                    {t.fmt.labelled(t.search.failed, query.error.message)}
+                    {t.fmt.labelled(t.search.failed, (scope === 'all' ? all.query.error : query.error)?.message ?? '')}
                   </p>
-                  <Button variant="outline" size="sm" onClick={() => void query.refetch()}>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => void (scope === 'all' ? all.query.refetch() : query.refetch())}
+                  >
                     {t.list.retry}
                   </Button>
                 </div>
-              ) : query.isPending ? (
+              ) : pending ? (
                 <p className="px-4 py-10 text-center text-sm text-muted-foreground">{t.search.loading}</p>
+              ) : scope === 'all' ? (
+                <div id="search-results" aria-label={t.search.all.groups}>
+                  {all.groups.map((g) => (
+                    <section key={g.space.id} aria-label={g.space.name} data-slot="search-group">
+                      <GroupHeading group={g} />
+                      <ul role="listbox" aria-label={g.space.name}>
+                        {g.items.map((p) => {
+                          const key = `${g.space.id}/${p.id}`
+                          return (
+                            <Result
+                              key={key}
+                              rowKey={key}
+                              page={p}
+                              query={debounced}
+                              selected={key === activeRow?.key}
+                              onHover={() => setActiveId(key)}
+                              onOpen={(newTab) => open({ space: g.space.id, page: p }, newTab)}
+                            />
+                          )
+                        })}
+                      </ul>
+                      <MoreInSpace group={g} q={debounced.trim()} onNavigate={onClose} />
+                    </section>
+                  ))}
+                  {all.groups.length === 0 && (
+                    <p className="px-4 py-12 text-center text-sm text-muted-foreground">
+                      <AllSpacesEmpty state={all} />
+                    </p>
+                  )}
+                  <AllSpacesFooter state={all} />
+                </div>
               ) : items.length === 0 ? (
                 <p className="px-4 py-12 text-center text-sm text-muted-foreground">
                   {filtered ? t.search.empty : t.search.emptyRecent}
@@ -268,7 +338,6 @@ export function SearchDialog({ onClose }: { onClose: () => void }) {
               ) : (
                 <ul
                   id="search-results"
-                  ref={list}
                   role="listbox"
                   aria-label={filtered ? t.search.results : t.search.recent}
                   className="py-1"
@@ -282,11 +351,12 @@ export function SearchDialog({ onClose }: { onClose: () => void }) {
                         {g.items.map((p) => (
                           <Result
                             key={p.id}
+                            rowKey={p.id}
                             page={p}
                             query={debounced}
                             selected={p.id === active?.id}
                             onHover={() => setActiveId(p.id)}
-                            onOpen={(newTab) => open(p, newTab)}
+                            onOpen={(newTab) => open({ space, page: p }, newTab)}
                           />
                         ))}
                       </ul>
@@ -323,28 +393,40 @@ export function SearchDialog({ onClose }: { onClose: () => void }) {
 }
 
 function Result({
+  rowKey,
   page,
   query,
   selected,
   onHover,
   onOpen,
 }: {
+  // What the option is told apart by: the page's id, in a search over every space with the space's before it.
+  rowKey: string
   page: PageSummary
   query: string
   selected: boolean
   onHover: () => void
   onOpen: (newTab: boolean) => void
 }) {
-  const name = page.label || t.list.blankPage
   return (
     <li
-      id={optionId(page.id)}
+      id={optionId(rowKey)}
       role="option"
       aria-selected={selected}
       onMouseMove={onHover}
       onClick={(e) => onOpen(e.metaKey || e.ctrlKey)}
       className={`mx-1.5 flex cursor-default items-start gap-3 rounded-lg px-2.5 py-2 ${selected ? 'bg-accent text-accent-foreground' : ''}`}
     >
+      <ResultBody page={page} query={query} />
+    </li>
+  )
+}
+
+// What a result shows: the page's name and time, its folder, a snippet with the matches marked, and its tags.
+export function ResultBody({ page, query }: { page: PageSummary; query: string }) {
+  const name = page.label || t.list.blankPage
+  return (
+    <>
       <FileText className="mt-0.5 size-[18px] shrink-0 text-muted-foreground" />
       <div className="min-w-0 flex-1">
         <div className="flex items-baseline gap-2">
@@ -376,7 +458,7 @@ function Result({
           </div>
         )}
       </div>
-    </li>
+    </>
   )
 }
 

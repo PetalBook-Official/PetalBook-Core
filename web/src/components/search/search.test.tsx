@@ -18,6 +18,8 @@ import {
   type,
   type FxMounted,
 } from '@/testing/harness'
+import { addSpaces } from '@/api/fixtures/data/scenes'
+import { SearchList } from '@/pages/Lists'
 import { SearchDialogProvider } from './SearchDialog'
 import { TIME_GROUPS } from './searchModel'
 
@@ -379,5 +381,188 @@ describe('where the dialog is opened from', () => {
     expect(dialog()).toBeNull()
     await click(byLabel(t.nav.search))
     await settle(() => dialog() !== null && options().length > 0, 'opened')
+  })
+})
+
+describe('the scope switch: in this space, in all spaces', () => {
+  const allRequests = () => m!.requests.filter((r) => r.method === 'GET' && r.url.startsWith('/api/search?'))
+  const switchButton = (label: string) =>
+    [...dialog()!.querySelectorAll<HTMLButtonElement>('[data-slot="search-scope"] button')].find(
+      (b) => b.textContent === label,
+    )!
+  const groupNames = () => [...dialog()!.querySelectorAll('[data-slot="search-group-name"]')].map((n) => n.textContent)
+  const footer = () => dialog()!.querySelector('[data-slot="search-all-footer"]')
+
+  async function openMany(spaces = 24) {
+    m = await mount(app, {
+      entries: ['/s/default/recent'],
+      fixtures: {
+        mode: 'accounts',
+        signedIn: true,
+        data: (d) => addSpaces(d, spaces, { pages: true, visits: [5, null, 60], pinned: [1] }),
+      },
+    })
+    await act(async () => {
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'k', metaKey: true, bubbles: true, cancelable: true }))
+    })
+    await settle(() => dialog() !== null && options().length > 0, 'dialog with results')
+  }
+
+  async function searchAll(text: string) {
+    await click(switchButton(t.search.scope.all))
+    await type(input(), text)
+    await settle(() => allRequests().length > 0, 'the search over every space')
+    await settle(() => dialog()!.querySelector('[data-slot="search-group"]') !== null || footer() !== null, 'answered')
+  }
+
+  it('is not offered to a person with one space', async () => {
+    await openSearch()
+    expect(dialog()!.querySelector('[data-slot="search-scope"]')).toBeNull()
+  })
+
+  it('starts in this space, asks nothing of the other spaces, and switches to all of them', async () => {
+    await openMany()
+    expect(switchButton(t.search.scope.here).getAttribute('aria-pressed')).toBe('true')
+    expect(allRequests()).toHaveLength(0)
+    await click(switchButton(t.search.scope.all))
+    expect(switchButton(t.search.scope.all).getAttribute('aria-pressed')).toBe('true')
+    // The filters are of one space: they are not there.
+    expect(dialog()!.querySelector('[aria-label="' + t.search.filters + '"]')).toBeNull()
+    // Nothing to ask for yet: no text.
+    expect(allRequests()).toHaveLength(0)
+    expect(dialog()!.textContent).toContain(t.search.all.prompt)
+  })
+
+  it('shows the groups of the spaces with their names, five results at most, and the next step', async () => {
+    await openMany()
+    await searchAll('notes')
+    const [first] = [...dialog()!.querySelectorAll('[data-slot="search-group"]')]
+    expect(groupNames().length).toBeGreaterThan(1)
+    expect(first.querySelectorAll('[role="option"]').length).toBeLessThanOrEqual(5)
+    // The request is the text alone, with no cursor, and every result carries the usual excerpt.
+    expect(new URL(allRequests()[0].url, 'http://x').searchParams.get('q')).toBe('notes')
+    expect(new URL(allRequests()[0].url, 'http://x').searchParams.has('cursor')).toBe(false)
+    expect(dialog()!.textContent).toMatch(/notes/i)
+    expect(footer()!.textContent).toContain(t.search.all.progress(12, 25))
+  })
+
+  it('links a space that has more to its own search with the same text', async () => {
+    await openMany()
+    await searchAll('notes')
+    const more = [...dialog()!.querySelectorAll<HTMLAnchorElement>('a')].filter((a) =>
+      a.textContent?.includes(t.search.all.moreInSpaceCount),
+    )
+    expect(more.length).toBeGreaterThan(0)
+    expect(more[0].getAttribute('href')).toMatch(/^\/s\/[^/]+\/search\?q=notes$/)
+    // A space with five or fewer matches has no such link: one link for each group that was cut.
+    const cut = [...dialog()!.querySelectorAll('[data-slot="search-group"]')].filter((g) =>
+      g.querySelector('a')?.textContent?.includes(t.search.all.moreInSpaceCount),
+    )
+    expect(cut.length).toBe(more.length)
+    await click(more[0])
+    await settle(() => dialog() === null, 'the dialog closes')
+    expect(locationText()).toContain('/search')
+  })
+
+  it('searches more spaces with the cursor while there are some left, and the groups pile up', async () => {
+    await openMany()
+    await searchAll('notes')
+    const before = groupNames()
+    const button = () =>
+      [...footer()!.querySelectorAll('button')].find((b) => b.textContent === t.search.all.searchMore)!
+    await click(button())
+    await settle(() => groupNames().length > before.length, 'more groups')
+    expect(groupNames().slice(0, before.length)).toEqual(before)
+    expect(allRequests()).toHaveLength(2)
+    expect(new URL(allRequests()[1].url, 'http://x').searchParams.get('cursor')).toBeTruthy()
+    expect(footer()!.textContent).toContain(t.search.all.progress(24, 25))
+    await click(button())
+    await settle(() => footer()!.textContent!.includes(t.search.all.progress(25, 25)), 'all searched')
+    // Nothing left: no button.
+    expect([...footer()!.querySelectorAll('button')].some((b) => b.textContent === t.search.all.searchMore)).toBe(false)
+  })
+
+  it('says so when no space has a match', async () => {
+    await openMany(3)
+    await searchAll('zzzzqqqq')
+    expect(dialog()!.querySelector('[data-slot="search-group"]')).toBeNull()
+    expect(dialog()!.textContent).toContain(t.search.all.none)
+  })
+
+  it('opens a result in its own space', async () => {
+    await openMany(3)
+    await searchAll('notes')
+    const row = dialog()!.querySelector<HTMLElement>('[data-slot="search-group"] [role="option"]')!
+    const group = row.closest('[data-slot="search-group"]')!
+    expect(group.getAttribute('aria-label')).toBeTruthy()
+    await click(row)
+    await settle(() => dialog() === null, 'closed')
+    expect(locationText()).toMatch(/\/s\/01FMANY\d+\/p\//)
+  })
+
+  it('goes back to this space with the switch', async () => {
+    await openMany()
+    await searchAll('notes')
+    await click(switchButton(t.search.scope.here))
+    await settle(() => dialog()!.querySelector('[data-slot="search-group"]') === null, 'groups gone')
+    await settle(() => options().length > 0, 'this space again')
+    expect(dialog()!.querySelector('[aria-label="' + t.search.filters + '"]')).not.toBeNull()
+  })
+
+  it('keeps the switch and the buttons at 44px on a phone', async () => {
+    await openMany()
+    await searchAll('notes')
+    const sheet = document.querySelector('[data-slot="search-dialog"]')!.outerHTML
+    expect(sheet).toContain('max-md:min-h-11')
+    expect(footer()!.querySelector('button')!.className).toMatch(/max-lg:h-11/)
+  })
+})
+
+describe('the results page', () => {
+  const page = (
+    <SidebarProvider>
+      <QuickCaptureProvider>
+        <FileOpsProvider>
+          <Routes>
+            <Route path="/s/:space/search" element={<SearchList />} />
+          </Routes>
+        </FileOpsProvider>
+      </QuickCaptureProvider>
+    </SidebarProvider>
+  )
+  const fixtures = {
+    mode: 'accounts' as const,
+    signedIn: true,
+    data: (d: Parameters<typeof addSpaces>[0]) => addSpaces(d, 14, { pages: true }),
+  }
+  const groups = () => [...document.querySelectorAll('[data-slot="search-group"]')]
+  const scopeButton = (label: string) =>
+    [...document.querySelectorAll<HTMLButtonElement>('[data-slot="search-scope"] button')].find(
+      (b) => b.textContent === label,
+    )!
+
+  it('with scope=all lists the groups, each result a link to its page, and searches on', async () => {
+    m = await mount(page, { entries: ['/s/default/search?q=notes&scope=all'], fixtures })
+    await settle(() => groups().length > 0, 'groups')
+    expect(scopeButton(t.search.scope.all).getAttribute('aria-pressed')).toBe('true')
+    const link = groups()[0].querySelector<HTMLAnchorElement>('ul a')!
+    expect(link.getAttribute('href')).toMatch(/^\/s\/[^/]+\/p\//)
+    const more = [...document.querySelectorAll<HTMLButtonElement>('[data-slot="search-all-footer"] button')].find(
+      (b) => b.textContent === t.search.all.searchMore,
+    )!
+    const before = groups().length
+    await click(more)
+    await settle(() => groups().length > before, 'more groups')
+  })
+
+  it('switches between this space and all spaces, in the address', async () => {
+    m = await mount(page, { entries: ['/s/default/search?q=notes'], fixtures })
+    await settle(() => scopeButton(t.search.scope.all) !== undefined, 'switch')
+    expect(scopeButton(t.search.scope.here).getAttribute('aria-pressed')).toBe('true')
+    await click(scopeButton(t.search.scope.all))
+    await settle(() => groups().length > 0, 'groups')
+    expect(locationText()).toContain('scope=all')
+    await click(scopeButton(t.search.scope.here))
+    await settle(() => groups().length === 0 && !locationText().includes('scope=all'), 'back')
   })
 })

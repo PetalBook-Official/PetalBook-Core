@@ -984,6 +984,27 @@ export const en: Messages = {
     failed: 'Search failed',
     empty: 'No matching pages',
     emptyRecent: 'No pages yet.',
+    // Where to search: the space the person is in, or every space they may read (by space, never one ranked list).
+    scope: {
+      label: 'Where to search',
+      here: 'In this space',
+      all: 'In all spaces',
+    },
+    all: {
+      moreInSpace: (name: string) => `More in ${name}`,
+      moreInSpaceCount: 'More in this space',
+      searchMore: 'Search more spaces',
+      searchingMore: 'Searching…',
+      progress: (searched: number, total: number) => `Searched ${searched} of ${total} spaces`,
+      notSearched: (archived: number, disabled: number) =>
+        [archived > 0 ? `${archived} archived` : '', disabled > 0 ? `${disabled} disabled` : '']
+          .filter(Boolean)
+          .join(' and ') + ' (not searched)',
+      prompt: 'Type at least 2 characters to search every space.',
+      noneYet: 'No matches in the spaces searched so far.',
+      none: 'No matching pages in any space',
+      groups: 'Results by space',
+    },
     seeAll: 'See all results',
     hintMove: 'move',
     hintOpen: 'open',

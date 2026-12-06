@@ -83,6 +83,7 @@ import type {
   PageDraft,
   PageLinkList,
   PageList,
+  SearchAll,
   FolderPins,
   ChecksParams,
   ChecksResponse,
@@ -1120,6 +1121,13 @@ export const api = {
 
   // --- spaces ---
   spaces: (signal?: AbortSignal) => request<{ spaces: SpaceInfo[] }>('/spaces', { signal }),
+  // The text searched over every space the person may read, by space (docs/api.md, "Searching every space"). `cursor`
+  // is the `next` of the answer before: it goes on with the spaces that one did not reach.
+  searchAll: (q: string, cursor?: string, signal?: AbortSignal) => {
+    const p = new URLSearchParams({ q })
+    if (cursor) p.set('cursor', cursor)
+    return request<SearchAll>(`/search?${p.toString()}`, { signal })
+  },
   // The organization a space is in, for a link to a space of another organization of the person's (docs/api.md,
   // "GET /api/spaces/{space}/tenant"); a space they cannot read, or whose organization they are not in, is a 404.
   spaceTenant: (space: string, signal?: AbortSignal) =>

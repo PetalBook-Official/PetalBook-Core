@@ -140,6 +140,8 @@ export const keys = {
   tree: (space: string) => ['space', space, 'tree'] as const,
   tags: (space: string) => ['space', space, 'tags'] as const,
   pages: (space: string) => ['space', space, 'pages'] as const,
+  // The search over every space, for a text.
+  searchAll: (q: string) => ['search', 'all', q] as const,
   types: (space: string) => ['space', space, 'types'] as const,
   // The templates of the space with its default templates; one template (with its body) is under it.
   templates: (space: string) => ['space', space, 'templates'] as const,

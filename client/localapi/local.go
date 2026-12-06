@@ -124,11 +124,12 @@ type LocalOptions struct {
 // Local is the engine's API: the shared handlers behind the engine's own
 // host and middleware.
 type Local struct {
-	opt     LocalOptions
-	spaces  spaces.Provider
-	h       *Handlers
-	drafts  *drafts.Service
-	handler http.Handler
+	opt      LocalOptions
+	spaces   spaces.Provider
+	h        *Handlers
+	searches *searchState
+	drafts   *drafts.Service
+	handler  http.Handler
 }
 
 // localKind is who may call a route of the engine.
@@ -263,6 +264,7 @@ func LocalRoutes() []LocalRoute {
 	for _, rt := range localRoutes {
 		out = append(out, LocalRoute{Method: rt.method, Pattern: rt.pattern, Space: rt.kind == localSpace || rt.kind == localSpaceEntry, Token: rt.token, Viewable: rt.viewable, Upload: rt.upload})
 	}
+	out = append(out, LocalRoute{Method: searchRoute.method, Pattern: searchRoute.pattern, Token: searchRoute.token})
 	for _, rt := range pinRouteTable {
 		out = append(out, LocalRoute{Method: rt.method, Pattern: rt.pattern, Space: true})
 	}
@@ -304,7 +306,7 @@ func newLocal(ctx context.Context, opt LocalOptions, routes []localRoute) (*Loca
 	if opt.Created.IsZero() {
 		opt.Created = time.Now()
 	}
-	l := &Local{opt: opt, spaces: opt.Spaces}
+	l := &Local{opt: opt, spaces: opt.Spaces, searches: newSearchState()}
 	if l.spaces == nil {
 		l.spaces = spaces.NewFixed(LocalSpaceID, opt.Space, opt.Inbox)
 	}
@@ -333,6 +335,10 @@ func newLocal(ctx context.Context, opt LocalOptions, routes []localRoute) (*Loca
 			endpoints = append(endpoints, Endpoint{Method: rt.method, Pattern: rt.pattern})
 		}
 	}
+	rt := searchRoute
+	rt.h = func(_ *Handlers, c *Call) { l.search(c) }
+	mux.HandleFunc(rt.method+" "+rt.pattern, l.handle(rt))
+	endpoints = append(endpoints, Endpoint{Method: rt.method, Pattern: rt.pattern})
 	for _, rt := range l.pinRoutes() {
 		mux.HandleFunc(rt.method+" "+rt.pattern, l.handle(rt))
 		endpoints = append(endpoints, Endpoint{Method: rt.method, Pattern: rt.pattern})

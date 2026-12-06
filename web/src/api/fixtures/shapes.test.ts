@@ -96,6 +96,7 @@ function probes(fx: FixtureServer): Call[] {
     ['PATCH', '/api/spaces/default', { name: '我的笔记' }],
     ['DELETE', '/api/spaces/default'],
     // pages
+    ['GET', `/api/search?q=${encodeURIComponent(page.meta.title as string)}`],
     ['GET', '/api/spaces/default/pages'],
     ['GET', '/api/spaces/default/pages?folder=%E5%B7%A5%E4%BD%9C&props=1'],
     ['GET', '/api/spaces/default/pages?body=1&limit=3&sort=title'],

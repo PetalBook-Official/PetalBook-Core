@@ -37,7 +37,8 @@ function readBody(req: IncomingMessage): Promise<Buffer> {
 //                     (the files of an adopted folder are never deleted: external_path). MOCK_NO_SPACES=1: none yet
 // In accounts mode some more can be switched on, each by an environment variable:
 //   MOCK_MANY_SPACES=1  the administrator has 24 more spaces of their own (some pinned, some visited, a few with accents in
-//                    the name): the switcher has a search box, the pinned and the recent ones, and "All spaces"
+//                    the name): the switcher has a search box, the pinned and the recent ones, and "All spaces"; most have pages that say
+//                    "notes", so a search of every space has several groups and goes on ("Search more spaces")
 //   MOCK_MANY_FOLDERS=1  the first space has 40 more folders (the first with 15 subfolders, a few with accents in the name):
 //                    the sidebar lists twelve and "All folders", a page with a search
 //   MOCK_REMOTE=ok|offline|rewritten|error  the first space follows a remote repository in that state
@@ -154,6 +155,7 @@ function seedAccounts(d: FixtureData) {
   givePicture(d, '01FXMEMBR2')
   if (process.env.MOCK_MANY_SPACES === '1')
     addSpaces(d, 24, {
+      pages: true,
       pinned: [3, 0, 7],
       visits: [5, null, 60, null, 120, 30, null, null, 1500, 2000, 300, 90, null, 10, 4000],
       names: ['Café notes', 'Résumé drafts', 'Zürich trip', 'Reading list', 'Garden', 'Recipes', 'Travel', 'Work log'],

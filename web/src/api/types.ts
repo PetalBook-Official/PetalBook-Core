@@ -251,6 +251,23 @@ export interface ListParams {
   // carry no `props` or `rev`.
   pins?: 'first'
 }
+// One space's best matches of a search over every space (`GET /api/search`): at most 5, by relevance.
+export interface SearchGroup {
+  space: { id: string; name: string; icon: SpaceIcon | null }
+  items: PageSummary[]
+  // The space has more matches: its own search lists them.
+  more: boolean
+}
+// `GET /api/search`: results by space (relevance is only comparable inside one space). `searched` of `total` spaces
+// are done, counting the earlier requests of the cursor; `next` goes on with the rest ('' when none is left).
+export interface SearchAll {
+  groups: SearchGroup[]
+  searched: number
+  total: number
+  next: string
+  skipped: { archived: number; disabled: number }
+}
+
 export interface PageList {
   // With `pins: 'first'` the rows leave the pinned pages out (on every page).
   items: PageSummary[]

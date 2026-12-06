@@ -58,7 +58,7 @@ export const spaceOf = (c: Ctx): SpaceData =>
     : find([...c.data.spaces, ...c.data.admin.otherSpaces], (s) => s.info.id === c.params.space, 'the space')
 export const pageOf = (s: SpaceData, id: string): StoredPage => find(s.pages, (p) => p.id === id, 'the page')
 
-const str = (m: PageMeta, key: string): string | undefined =>
+export const str = (m: PageMeta, key: string): string | undefined =>
   typeof m[key] === 'string' && m[key] !== '' ? (m[key] as string) : undefined
 export const listOf = (v: unknown): string[] =>
   (typeof v === 'string' ? [v] : Array.isArray(v) ? v : [])
@@ -301,7 +301,7 @@ const dropSame = (s: SpaceData, p: StoredPage) => {
 
 // --- lists ----------------------------------------------------------------------------------------------------------
 
-function select(s: SpaceData, q: URLSearchParams): StoredPage[] {
+export function select(s: SpaceData, q: URLSearchParams): StoredPage[] {
   const folder = q.get('folder')
   const recursive = q.get('recursive') === 'true'
   const tags = q.getAll('tag')

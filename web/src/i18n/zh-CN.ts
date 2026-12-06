@@ -962,6 +962,27 @@ export const zhCN = {
     failed: '搜索没有成功',
     empty: '没有找到匹配的页面',
     emptyRecent: '还没有页面。',
+    // 搜索的范围：当前空间，或你能读的所有空间（按空间分组，不混成一个排名）。
+    scope: {
+      label: '搜索范围',
+      here: '当前空间',
+      all: '所有空间',
+    },
+    all: {
+      moreInSpace: (name: string) => `在“${name}”中查看更多`,
+      moreInSpaceCount: '在这个空间里看更多',
+      searchMore: '再搜索更多空间',
+      searchingMore: '正在搜索…',
+      progress: (searched: number, total: number) => `已搜索 ${searched} / ${total} 个空间`,
+      notSearched: (archived: number, disabled: number) =>
+        [archived > 0 ? `${archived} 个已归档` : '', disabled > 0 ? `${disabled} 个已停用` : '']
+          .filter(Boolean)
+          .join('、') + '（没有搜索）',
+      prompt: '至少输入 2 个字，就能搜索所有空间。',
+      noneYet: '已搜索的空间里没有匹配的页面。',
+      none: '所有空间里都没有匹配的页面',
+      groups: '按空间分组的结果',
+    },
     seeAll: '查看全部结果',
     hintMove: '移动',
     hintOpen: '打开',
