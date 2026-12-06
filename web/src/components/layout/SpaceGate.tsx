@@ -10,6 +10,7 @@ import { t } from '@/i18n'
 import { SettingsNoticeBanner } from './SettingsNoticeBanner'
 import { StorageNoticeBanner } from './StorageNoticeBanner'
 import { SpaceDisabled } from './SpaceDisabled'
+import { RestoreGate } from './RestoreGate'
 import { AdminViewBanner, AdminViewGate } from './AdminView'
 import { useTenant } from './TenantProvider'
 import { useOtherTenantOfSpace } from './useSpaceTenant'
@@ -67,7 +68,10 @@ export function SpaceGate() {
       <SettingsNoticeBanner key={`notice:${space}`} />
       {/* The tags' colours once for every chip of the space's pages (a list of hundreds of them among them). */}
       <TagColorsScope key={`tags:${space}`}>
-        <Outlet key={space} />
+        {/* A space that is archived or being restored waits here for its restore (RestoreGate). */}
+        <RestoreGate key={`restore:${space}`} space={current}>
+          <Outlet key={space} />
+        </RestoreGate>
       </TagColorsScope>
     </>
   )

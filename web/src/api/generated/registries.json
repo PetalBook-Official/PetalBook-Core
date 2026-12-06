@@ -754,6 +754,10 @@
           "site": false
         },
         {
+          "name": "space_archived",
+          "site": false
+        },
+        {
           "name": "space_group_added",
           "site": false
         },
@@ -763,6 +767,10 @@
         },
         {
           "name": "space_group_removed",
+          "site": false
+        },
+        {
+          "name": "space_unarchived",
           "site": false
         },
         {
@@ -1020,6 +1028,12 @@
     "cache.partial",
     "storage.siteBudget",
     "storage.advanced",
+    "storage.advanced.evictDays",
+    "storage.advanced.evictDaysElevated",
+    "storage.advanced.archiveDays",
+    "storage.advanced.archiveDaysHigh",
+    "storage.advanced.prefetch.enabled",
+    "storage.advanced.prefetch.activeDays",
     "daily.languages",
     "mail.useSite",
     "daily.useSiteApis",
@@ -1081,6 +1095,12 @@
     "signin.perMinute": "lower",
     "signin.social": "subset",
     "signin.ssoOnly": "higher",
+    "storage.advanced.archiveDays": "lower",
+    "storage.advanced.archiveDaysHigh": "lower",
+    "storage.advanced.evictDays": "lower",
+    "storage.advanced.evictDaysElevated": "lower",
+    "storage.advanced.prefetch.activeDays": "lower",
+    "storage.advanced.prefetch.enabled": "lower",
     "storage.hosts": "subset",
     "storage.localSpaces.maxBytes": "lower",
     "storage.partial.unsupported": "order",

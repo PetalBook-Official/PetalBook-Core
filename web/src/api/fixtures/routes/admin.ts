@@ -45,6 +45,7 @@ import { isLooser } from '../../strictness.ts'
 import { TENANT_KEYS } from '../data/settingDefs.ts'
 import { DAILY_PROVIDERS } from '../data/dailyRegistry.ts'
 import { isBand, pressureOf } from '../data/pressure.ts'
+import { restoreNote, settleRestore, startRestore } from '../data/archive.ts'
 import {
   changeProvider,
   makeProvider,
@@ -114,6 +115,8 @@ function userView(c: Ctx, u: UserRec, shown: 'list' | 'one' | 'change' = 'list')
 
 function adminSpace(c: Ctx, id: string): AdminSpace {
   const s = find(spacesOf(c), (x) => x.info.id === id, 'the space')
+  settleRestore(c.data, id, c.now())
+  const restore = restoreNote(c.data, id, c.now())
   const owner = who(c.data.auth.users.find((u) => u.id === c.data.auth.signedIn) ?? c.data.auth.users[0] ?? DEAD)
   const extra = A(c).spaceExtra[id] ?? {}
   return {
@@ -137,6 +140,8 @@ function adminSpace(c: Ctx, id: string): AdminSpace {
       cache: 'local',
       pinned: false,
       exempt: false,
+      kept: false,
+      archivedAt: null,
       lastUsed: now(c),
       cloneBytes: 0,
       indexBytes: 0,
@@ -144,8 +149,15 @@ function adminSpace(c: Ctx, id: string): AdminSpace {
       assets: 'space',
       remote: null,
       ...extra.storage,
+      ...(restore ? { restore } : {}),
     },
   }
+}
+// How many spaces are in each cache state, as the status and the storage summary say.
+function cacheCounts(c: Ctx) {
+  const out = { local: 0, full: 0, partial: 0, evicted: 0, archived: 0, restoring: 0 }
+  for (const s of spacesOf(c)) out[adminSpace(c, s.info.id).storage.cache]++
+  return out
 }
 const DEAD = { id: '', username: '', name: '' }
 
@@ -999,6 +1011,7 @@ export const adminRoutes: Route[] = [
       const storage = { ...cur.storage }
       if ('pin' in c.body) storage.pinned = !!c.body.pin
       if ('exempt' in c.body) storage.exempt = !!c.body.exempt
+      if ('keep' in c.body) storage.kept = !!c.body.keep
       A(c).spaceExtra[c.params.id] = { ...A(c).spaceExtra[c.params.id], storage }
       return adminSpace(c, c.params.id)
     },
@@ -1009,6 +1022,37 @@ export const adminRoutes: Route[] = [
     (c) => {
       const cur = adminSpace(c, c.params.id)
       A(c).spaceExtra[c.params.id] = { ...A(c).spaceExtra[c.params.id], storage: { ...cur.storage, cache: 'evicted' } }
+    },
+  ],
+  [
+    'POST',
+    '/api/admin/spaces/:id/archive',
+    (c) => {
+      const cur = adminSpace(c, c.params.id)
+      if (cur.sync === 'local') throw new Refusal(409, 'archive_needs_remote', 'The space has no remote.')
+      if (cur.storage.pinned || cur.storage.kept)
+        throw new Refusal(409, 'busy', 'The space is not archived: it is pinned or kept.', {
+          reason: cur.storage.pinned ? 'it is pinned' : 'it is kept',
+        })
+      const { restore: _r, ...storage } = cur.storage
+      void _r
+      A(c).spaceExtra[c.params.id] = {
+        ...A(c).spaceExtra[c.params.id],
+        storage: { ...storage, cache: 'archived', archivedAt: now(c), cloneBytes: 0, indexBytes: 0 },
+      }
+      return reply(202, { space: c.params.id, cache: 'archived' })
+    },
+  ],
+  [
+    'POST',
+    '/api/admin/spaces/:id/restore',
+    (c) => {
+      const cur = adminSpace(c, c.params.id)
+      if (cur.storage.cache === 'restoring') return reply(202, { space: c.params.id, cache: 'restoring' })
+      if (cur.storage.cache !== 'archived' && cur.storage.cache !== 'evicted')
+        throw new Refusal(409, 'conflict', 'The space is not evicted or archived.')
+      startRestore(c.data, c.params.id, c.now())
+      return reply(202, { space: c.params.id, cache: 'restoring' })
     },
   ],
   [
@@ -1094,7 +1138,7 @@ export const adminRoutes: Route[] = [
       goVersion: 'go1.27.4',
       build: { commit: '3f9c2ab', time: '2026-11-25T22:48:00Z', timeKind: 'commit', modified: false },
       storage: {
-        spaces: { local: spacesOf(c).length, full: 0, partial: 0, evicted: 0, restoring: 0 },
+        spaces: cacheCounts(c),
         cloneBytes: 0,
         indexBytes: 0,
         assetCacheBytes: 0,
@@ -1148,7 +1192,7 @@ export const adminRoutes: Route[] = [
       affected: { inGrace: 0, overdue: 0, exempt: 0 },
       summary: {
         tenant: null,
-        spaces: { local: spacesOf(c).length, full: 0, partial: 0, evicted: 0, archived: 0, restoring: 0 },
+        spaces: cacheCounts(c),
         people: c.data.auth.users.length,
         dormant: 0,
         heldBytes: 0,

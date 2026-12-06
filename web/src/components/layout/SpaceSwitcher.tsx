@@ -16,6 +16,7 @@ import {
 } from '@/components/ui/dropdown-menu'
 import { spaceUrls } from '@/lib/urls'
 import { t } from '@/i18n'
+import { ts } from '@/i18n/storage'
 import { settingsPath } from '@/components/settings/sections'
 import { ProblemDot } from '@/components/settings/ProblemDot'
 import { useOpenSettings, type SettingsState } from '@/components/settings/useSettings'
@@ -69,6 +70,11 @@ export function SpaceSwitcher() {
                 <DropdownMenuRadioItem key={s.id} value={s.id} className={row}>
                   <span className="truncate">{s.name}</span>
                   {s.personal && <span className="text-xs text-muted-foreground">{t.spaces.personal}</span>}
+                  {(s.storage?.cache === 'archived' || s.storage?.cache === 'restoring') && (
+                    <span className="rounded border px-1 text-[0.65rem] leading-4 text-muted-foreground">
+                      {ts.restoring.archivedHint}
+                    </span>
+                  )}
                   {s.disabled && (
                     <span className="rounded border px-1 text-[0.65rem] leading-4 text-muted-foreground">
                       {t.spaces.disabledMark}

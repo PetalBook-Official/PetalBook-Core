@@ -246,6 +246,7 @@ export function adminProbes(fx: FixtureServer): Call[] {
     detail: {},
     fix: 'add_id',
   })
+  d.spaces.find((s) => s.info.id === extra)!.info.sync = 'ok'
   const S = `/api/admin/spaces/${extra}`
   const U = '/api/users/01FXDAVE01'
   const T = '/api/admin/tenants/01TNTWO001'
@@ -395,10 +396,13 @@ export function adminProbes(fx: FixtureServer): Call[] {
     ['DELETE', '/api/admin/users/01FXDAVE01/view-as'],
     ['GET', '/api/admin/spaces'],
     ['GET', `${S}`],
+    // A space that follows a remote is archived, and restored.
+    ['POST', `${S}/archive`],
     ['PUT', `${S}/storage`, { pin: true }],
     ['POST', `${S}/transfer`, { userId: '01FXDAVE01' }],
     ['POST', `${S}/takeover`, { reason: 'a report' }],
     ['POST', `${S}/evict`],
+    ['POST', `${S}/restore`],
     ['POST', `${S}/disable`],
     ['POST', `${S}/enable`],
     ['GET', `${S}/deletion`],

@@ -43,6 +43,7 @@ export function StatusPanel() {
         s.storage.spaces.full,
         s.storage.spaces.partial,
         s.storage.spaces.evicted,
+        s.storage.spaces.archived,
         s.storage.spaces.restoring,
       ),
     ],

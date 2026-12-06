@@ -18,6 +18,7 @@ import type {
 import type { DraftRec, SpaceData, StoredPage } from '../data/model.ts'
 import { add, find, hash, newId, paged, Refusal, remove, reply, rfc3339, type Ctx, type Route } from '../kit.ts'
 import { createLocalSpace, patchLocalSpace } from './localSpaces.ts'
+import { memberInfo } from '../data/archive.ts'
 import { pausedByStorage } from './pressure.ts'
 import { actingTenant, HOME_ID, inOrganisations, membershipsOf, tenantOfSpace } from '../places.ts'
 import { matches, sortValue } from './query.ts'
@@ -441,7 +442,7 @@ export const fileRoutes: Route[] = [
       return {
         spaces: c.data.spaces
           .filter((s) => !cut || tenantOfSpace(s) === here)
-          .map((s) => s.info)
+          .map((s) => memberInfo(c.data, s.info, c.now()))
           .filter((i) => i.role !== ''),
       }
     },

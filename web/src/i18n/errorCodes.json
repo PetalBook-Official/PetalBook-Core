@@ -9,6 +9,7 @@
   "app_not_installed",
   "app_rejected",
   "apple_key_invalid",
+  "archive_needs_remote",
   "bad_language",
   "builtin",
   "busy",

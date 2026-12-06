@@ -3800,6 +3800,8 @@ function suite(target: Target) {
             ['GET', '/api/admin/secrets', undefined],
             ['PUT', '/api/admin/spaces/01ZZZZZZZZ/storage', {}],
             ['POST', '/api/admin/spaces/01ZZZZZZZZ/evict', {}],
+            ['POST', '/api/admin/spaces/01ZZZZZZZZ/archive', {}],
+            ['POST', '/api/admin/spaces/01ZZZZZZZZ/restore', {}],
           ] as [string, string, unknown][]) {
             const r = await call(m.browser, method, path, body)
             expect([r.status, r.json?.error], `${method} ${path}`).toEqual([403, 'forbidden'])
@@ -3823,6 +3825,20 @@ function suite(target: Target) {
           expect(mine.storage).toMatchObject({ cache: 'local', remote: null })
           const evict = await call(admin, 'POST', `/api/admin/spaces/${sp.id}/evict`)
           expect([evict.status, evict.json.error]).toEqual([409, 'conflict'])
+          // Nor is it archived, and there is nothing to restore; a space that is not there is not found.
+          const archive = await call(admin, 'POST', `/api/admin/spaces/${sp.id}/archive`)
+          expect([archive.status, archive.json.error]).toEqual([409, 'archive_needs_remote'])
+          const restore = await call(admin, 'POST', `/api/admin/spaces/${sp.id}/restore`)
+          expect([restore.status, restore.json.error]).toEqual([409, 'conflict'])
+          for (const verb of ['archive', 'restore']) {
+            const gone = await call(admin, 'POST', `/api/admin/spaces/01ZZZZZZZZ/${verb}`)
+            expect([gone.status, gone.json.error], verb).toEqual([404, 'not_found'])
+          }
+          const kept = await call(admin, 'PUT', `/api/admin/spaces/${sp.id}/storage`, { keep: true })
+          expect(kept.json.storage).toMatchObject({ kept: true, archivedAt: null })
+          expect(
+            (await call(admin, 'PUT', `/api/admin/spaces/${sp.id}/storage`, { keep: false })).json.storage.kept,
+          ).toBe(false)
           const pinned = await call(admin, 'PUT', `/api/admin/spaces/${sp.id}/storage`, { pin: true, exempt: true })
           expect(pinned.status).toBe(200)
           expect(pinned.json.storage).toMatchObject({ pinned: true, exempt: true })
@@ -3840,6 +3856,7 @@ function suite(target: Target) {
               full: expect.any(Number),
               partial: expect.any(Number),
               evicted: expect.any(Number),
+              archived: expect.any(Number),
               restoring: expect.any(Number),
             },
             remotes: { inGrace: expect.any(Number), overdue: expect.any(Number) },

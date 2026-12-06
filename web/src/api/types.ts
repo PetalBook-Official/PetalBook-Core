@@ -63,6 +63,14 @@ export interface SpaceStorage {
   assets: 'space' | 'repository'
   // null unless the policy asks something of this space that it does not have yet.
   remote: RemoteNotice | null
+  // While the space is archived or restoring: when it was archived, and how far a restore that runs for it stands.
+  archivedAt?: string | null
+  restore?: RestoreNote
+}
+// Where the restore of a space stands: its phase and the seconds it is estimated to need.
+export interface RestoreNote {
+  phase: string
+  eta: number
 }
 export interface MetaResponse {
   version: string
@@ -1123,6 +1131,7 @@ export type ErrorCode =
   | 'not_implemented'
   | 'not_cached'
   | 'restoring'
+  | 'archive_needs_remote'
   | 'space_full'
   | 'provider_not_configured'
   | 'not_connected'
@@ -2010,6 +2019,12 @@ export interface AdminSpaceStorage {
   cache: CacheState
   pinned: boolean
   exempt: boolean
+  // A tenant's administrators keep a space from being archived.
+  kept: boolean
+  // When the space was archived (cache `archived` or `restoring`), else null.
+  archivedAt: string | null
+  // Only while a restore runs for the space.
+  restore?: RestoreNote
   lastUsed: string | null
   cloneBytes: number
   indexBytes: number
@@ -2114,7 +2129,7 @@ export interface PutAdminStorage {
   cache?: Partial<AdminStorage['cache']>
 }
 export interface StorageStatus {
-  spaces: { local: number; full: number; partial: number; evicted: number; restoring: number }
+  spaces: { local: number; full: number; partial: number; evicted: number; archived: number; restoring: number }
   cloneBytes: number
   indexBytes: number
   assetCacheBytes: number

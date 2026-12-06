@@ -1796,7 +1796,7 @@ From milestone 3.1 a space also has `storage` (see "Server storage"):
             "remote": {"required": "github", "deadline": "2026-12-31T00:00:00Z", "overdue": false}}
 ```
 
-`cache` is `local`, `full`, `partial`, `evicted` or `restoring`; `assets` is
+`cache` is `local`, `full`, `partial`, `evicted`, `archived` or `restoring`; while it is `archived` or `restoring` the block also has `archivedAt` (RFC 3339) and, while a restore runs, `restore: {"phase", "eta"}`; `assets` is
 `space` (attachments are files of the space's repository) or `repository`
 (they are in an attachment repository). `remote` is `null` unless the storage
 policy requires something of this space that it does not have yet.
@@ -3729,11 +3729,13 @@ At most two restores run at a time; others wait their turn. Requests that are
 still waiting after 10 seconds answer:
 
 ```json
-{"error": "restoring", "message": "…", "phase": "fetching"}
+{"error": "restoring", "message": "…", "phase": "fetching", "eta": 12}
 ```
 
-`503` with `Retry-After: 5`; the restore goes on. `phase` is `waiting`,
-`fetching`, `checkout` or `indexing`. The space's `storage.cache` is
+`503` with `Retry-After` (5 seconds, or a quarter of `eta` for a long restore,
+at most 30); the restore goes on. `eta` is the seconds the restore is
+estimated to need (at least 1). `phase` is `waiting`, `fetching`, `checkout`,
+`light` or `indexing`. The space's `storage.cache` is
 `restoring` meanwhile. When the remote cannot be reached or the credential
 does not work, the restore fails at once: `503 unavailable` with the remote's
 `errorCode` where there is one (a connection that expired is fixed as in
@@ -4082,7 +4084,7 @@ case.
 |---|---|---|
 | `remote_required` | 409 | the policy requires a remote this request would not have: a new space without one, removing one, a credential the policy does not accept, a change to an overdue space; an attachment repository for a space without a remote. The body has `require` and, for an existing space, `deadline` |
 | `not_cached` | 503 | an old version or an attachment is not on the server and cannot be fetched now; `fetching` says whether a fetch is still running; `Retry-After` |
-| `restoring` | 503 | an evicted space is still being restored, or a space's index rebuilt, after the request's wait; `phase` (`waiting`, `fetching`, `checkout`, `indexing`, `rebuilding`); `Retry-After` |
+| `restoring` | 503 | an evicted space is still being restored, or a space's index rebuilt, after the request's wait; `phase` (`waiting`, `fetching`, `checkout`, `light`, `indexing`, `rebuilding`), `eta` (seconds); `Retry-After` |
 | `space_full` | 507 | an upload or import would take a local space over `localSpaces.maxBytes` |
 | `unavailable` | 503 | as everywhere: the remote cannot be reached or refuses the credential; for an evicted space, it cannot be restored now (`Retry-After` while a failed restore is not tried again) |
 | `busy` | 409 | an eviction asked for while the space is in use or holds what its remote does not |
