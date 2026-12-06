@@ -722,3 +722,32 @@ func (s *Space) editBindings(tx *txn, edit func(root *yaml.Node) (bool, error)) 
 	}
 	return "", err
 }
+
+// SetIdentity writes who the space is (its id and its tenant) into
+// space.yml, in one commit, for a space whose file was made without them: a
+// space moved into storage the server manages, whose repository must be
+// recognisable without the server's data. Fields already holding the same
+// value are left alone; an empty field is not written.
+func (s *Space) SetIdentity(by Author, id Identity) error {
+	if id.SpaceID == "" && id.TenantID == "" {
+		return nil
+	}
+	_, err := mutate(s, by, func(tx *txn) (struct{}, error) {
+		return struct{}{}, s.editSpaceFile(tx, func(top *yaml.Node) (bool, error) {
+			changed := false
+			for _, kv := range [][2]string{{"id", id.SpaceID}, {"tenant", id.TenantID}} {
+				if kv[1] == "" {
+					continue
+				}
+				cur, at := mapValue(top, kv[0])
+				if at >= 0 && cur != nil && cur.Kind == yaml.ScalarNode && cur.Value == kv[1] {
+					continue
+				}
+				setKey(top, kv[0], textNode(kv[1]))
+				changed = true
+			}
+			return changed, nil
+		})
+	})
+	return err
+}
