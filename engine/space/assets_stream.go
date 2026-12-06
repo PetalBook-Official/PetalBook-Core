@@ -356,7 +356,7 @@ func (s *Space) putAssetRepoFile(tx *txn, b AssetBackend, id, name, tmp string, 
 			return out, true, nil
 		}
 	}
-	tx.assets = append(tx.assets, pendingAsset{rel: rel, file: tmp, size: size})
+	tx.assets = append(tx.assets, pendingAsset{rel: rel, file: tmp, id: rev, size: size})
 	out.Created = true
 	return out, true, nil
 }

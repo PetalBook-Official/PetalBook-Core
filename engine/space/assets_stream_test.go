@@ -2,12 +2,14 @@ package space
 
 import (
 	"bytes"
+	"context"
 	"errors"
 	"io"
 	"io/fs"
 	"net/http"
 	"os"
 	"path/filepath"
+	"petalbook.app/core/engine/gitstore"
 	"runtime"
 	"strings"
 	"syscall"
@@ -361,6 +363,68 @@ func TestPutAssetFromAcrossFileSystems(t *testing.T) {
 	entries, _ := os.ReadDir(filepath.Dir(filepath.Join(root, filepath.FromSlash(a.Rel))))
 	if len(entries) != 1 {
 		t.Errorf("the folder has %d entries", len(entries))
+	}
+	if left := uploadsLeft(t, s); len(left) != 0 {
+		t.Errorf("left behind: %v", left)
+	}
+}
+
+// fakeRepo is an attachment repository that keeps what it is given, and reads
+// a file it is handed by path while Put runs, as a real one does.
+type fakeRepo struct {
+	got map[string][]byte
+	via map[string]AssetFile
+}
+
+func (f *fakeRepo) Lookup(rel string) (AssetInfo, bool) { return AssetInfo{}, false }
+func (f *fakeRepo) Open(context.Context, string) (*os.File, AssetInfo, error) {
+	return nil, AssetInfo{}, ErrNotFound
+}
+func (f *fakeRepo) Direct() bool { return true }
+func (f *fakeRepo) Put(_ context.Context, files []AssetFile, _, _ gitstore.Identity) error {
+	for _, a := range files {
+		data := a.Data
+		if a.Path != "" {
+			var err error
+			if data, err = os.ReadFile(a.Path); err != nil {
+				return err
+			}
+		}
+		f.got[a.Rel] = data
+		f.via[a.Rel] = a
+	}
+	return nil
+}
+
+// An upload to the attachment repository is handed over as a file when it is
+// large, with its id and size, and the temporary file is gone afterwards.
+func TestPutAssetFromToTheAttachmentRepository(t *testing.T) {
+	f := newRemoteSpace(t)
+	s := f.s
+	repo := &fakeRepo{got: map[string][]byte{}, via: map[string]AssetFile{}}
+	s.SetAssets(repo)
+	p := mustCreate(t, s, "", meta("title", "Doc"), "x\n")
+	for _, size := range []int{100, 3 << 20} {
+		body := &streamBody{n: int64(size)}
+		data := body.bytes()
+		a, err := s.PutAssetFrom(Author{}, p.ID, "r.bin", body, 0, nil)
+		if err != nil || !a.Created {
+			t.Fatalf("%d: %v %+v", size, err, a)
+		}
+		rel := strings.TrimPrefix(a.Rel, AssetsDir+"/")
+		if !bytes.Equal(repo.got[rel], data) {
+			t.Fatalf("%d: the repository got other bytes", size)
+		}
+		via := repo.via[rel]
+		if (size > txInline) != (via.Path != "" && via.Data == nil) {
+			t.Errorf("%d: handed over as %+v", size, via)
+		}
+		if via.Path != "" && (via.ID != gitstore.BlobID(data) || via.Size != int64(size)) {
+			t.Errorf("%d: id %s size %d", size, via.ID, via.Size)
+		}
+		if _, err := os.Stat(filepath.Join(f.root, filepath.FromSlash(a.Rel))); err == nil {
+			t.Errorf("%d: the file is in the work tree too", size)
+		}
 	}
 	if left := uploadsLeft(t, s); len(left) != 0 {
 		t.Errorf("left behind: %v", left)

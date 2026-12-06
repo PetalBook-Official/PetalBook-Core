@@ -32,8 +32,10 @@ type AssetFile struct {
 	Data []byte
 	// Path, when Data is nil, is a file that holds the contents, Size bytes:
 	// an upload too large to hold in memory. Put reads it and does not keep
-	// or remove it; the space removes it once the change is done.
+	// or remove it; the space removes it once the change is done. ID is the
+	// id of its contents (Git's) and Size their length.
 	Path string
+	ID   string
 	Size int64
 }
 
@@ -105,6 +107,7 @@ type pendingAsset struct {
 	rel  string
 	data []byte
 	file string // the contents, when they are in a file (data is nil)
+	id   string // their id, then
 	size int64
 }
 
@@ -122,7 +125,7 @@ func (s *Space) pushAssets(ctx context.Context, tx *txn) error {
 	files := make([]AssetFile, len(tx.assets))
 	rels := make([]string, len(tx.assets))
 	for i, a := range tx.assets {
-		files[i] = AssetFile{Rel: a.rel, Data: a.data, Path: a.file, Size: a.size}
+		files[i] = AssetFile{Rel: a.rel, Data: a.data, Path: a.file, ID: a.id, Size: a.size}
 		rels[i] = a.rel
 	}
 	author, committer := s.cm.git.identities(tx.by)
