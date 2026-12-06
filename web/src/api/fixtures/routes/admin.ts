@@ -3,6 +3,7 @@
 // records in data/admin.ts. None checks who asks, what a value may be, a quota or a name's form: a test that needs the
 // server's refusal says it with `fx.fail`.
 
+import { settleAvatars } from '../data/avatars.ts'
 import type {
   DomainJoinMode,
   EmergencyPlanLine,
@@ -1598,6 +1599,7 @@ export const adminRoutes: Route[] = [
         created: at,
         updated: at,
       })
+      settleAvatars(c.data) // no logo yet, in this very answer
       // A first administrator named: the invite they accept (the token is shown once).
       if (admin) {
         const inv = {

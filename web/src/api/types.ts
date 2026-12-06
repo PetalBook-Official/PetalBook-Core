@@ -1251,10 +1251,15 @@ export type ErrorCode =
 
 export type Role = 'admin' | 'member' | 'viewer'
 
+// A person's picture (docs/api.md, "A person's avatar"): an uploaded one, or the default made of initials and one of
+// twelve colours chosen by the id.
+export type Avatar = { url: string } | { initials: string; colour: number }
 export interface User {
   id: string
   username: string
   name: string
+  // Absent in single-user mode.
+  avatar?: Avatar
   email: string
   emailVerified: boolean
   role: Role
@@ -2738,6 +2743,8 @@ export interface TenantRef {
   id: string
   slug: string
   name: string
+  // The organisation's logo (docs/api.md, "An organisation's logo"); null when it has none.
+  logo?: { url: string } | null
 }
 export type TenantQuotaKey = 'people' | 'spaces' | 'bytes' | 'pages'
 // What a tenant uses, as measured (docs/api.md, "Quotas"); `over` lists the totals it is over.
