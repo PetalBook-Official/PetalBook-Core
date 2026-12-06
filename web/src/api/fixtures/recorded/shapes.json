@@ -1033,6 +1033,7 @@
      "keys?": [
       "string"
      ],
+     "kind?": "string",
      "layer?": "string",
      "limit?": "number",
      "method?": "string",
