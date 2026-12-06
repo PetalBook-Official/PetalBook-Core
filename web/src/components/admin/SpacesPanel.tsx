@@ -541,7 +541,14 @@ function RowActions({
                 {s.storage.exempt ? ts.spaces.exemptOff : ts.spaces.exemptOn}
               </DropdownMenuItem>
               <DropdownMenuItem
-                disabled={s.storage.cache === 'local' || s.storage.cache === 'evicted' || s.storage.pinned}
+                disabled={
+                  s.storage.cache === 'local' ||
+                  s.storage.cache === 'evicted' ||
+                  s.storage.cache === 'archived' ||
+                  s.storage.cache === 'restoring' ||
+                  s.storage.pinned ||
+                  s.storage.exempt
+                }
                 onClick={() => onAction('evict')}
               >
                 <HardDrive />
@@ -556,7 +563,13 @@ function RowActions({
             {s.storage.kept ? ts.spaces.unkeep : ts.spaces.keep}
           </DropdownMenuItem>
           <DropdownMenuItem
-            disabled={s.storage.cache === 'archived' || s.storage.cache === 'restoring' || s.storage.pinned}
+            disabled={
+              s.storage.cache === 'archived' ||
+              s.storage.cache === 'restoring' ||
+              s.storage.pinned ||
+              s.storage.exempt ||
+              s.storage.kept === true
+            }
             onClick={() => onAction('archive')}
           >
             <Archive />

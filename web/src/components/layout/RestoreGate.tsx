@@ -93,7 +93,9 @@ function RestoringScreen({
         ) : (
           <>
             <p className="text-sm font-medium">{wait ? c.eta(secondsLeft(wait, now)) : c.unknown}</p>
-            {wait && phases[wait.phase] && <p className="text-xs text-muted-foreground">{phases[wait.phase]}</p>}
+            {wait && phases[wait.phase] && (
+              <p className="text-xs text-muted-foreground first-letter:uppercase">{phases[wait.phase]}</p>
+            )}
           </>
         )}
         <p className="text-sm text-muted-foreground">{c.help}</p>
