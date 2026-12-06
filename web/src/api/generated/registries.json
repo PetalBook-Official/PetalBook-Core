@@ -766,6 +766,18 @@
           "site": false
         },
         {
+          "name": "storage_band_changed",
+          "site": true
+        },
+        {
+          "name": "storage_reclaimed",
+          "site": true
+        },
+        {
+          "name": "storage_settings_changed",
+          "site": true
+        },
+        {
           "name": "tenant_changed",
           "site": false
         },
@@ -1005,9 +1017,9 @@
     "storage.remotes.graceDays",
     "storage.localSpaces.maxBytes",
     "storage.hosts",
+    "cache.partial",
     "storage.siteBudget",
     "storage.advanced",
-    "cache.partial",
     "daily.languages",
     "mail.useSite",
     "daily.useSiteApis",
