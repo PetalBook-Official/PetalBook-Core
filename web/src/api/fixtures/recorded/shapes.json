@@ -2161,7 +2161,7 @@
     "overdue": "number"
    },
    "restoresWaiting": "number",
-   "siteBudget": "null",
+   "siteBudget": "null|number",
    "spaces": {
     "evicted": "number",
     "full": "number",
