@@ -1010,6 +1010,11 @@ type fileWrite struct {
 	data   []byte
 	del    bool
 	create bool // the file is new: made only where nothing is (Old "")
+	// ref says the content is not journaled but is the file itself, whose
+	// blob id is rev (an upload too large for a record): at the next start a
+	// file that has it is committed, and none is made.
+	ref bool
+	rev string
 }
 
 // writeTx is a transaction journaled by journalFiles: applied once its
@@ -1032,7 +1037,10 @@ func (t *txn) journalFiles(ws ...fileWrite) (*writeTx, error) {
 		if !w.create {
 			f.old = revOf(filepath.Join(t.s.root, filepath.FromSlash(w.rel)))
 		}
-		if !w.del {
+		switch {
+		case w.ref:
+			f.rev, f.ref = w.rev, true
+		case !w.del:
 			f.rev, f.data = page.Rev(w.data), w.data
 		}
 		files[i] = f

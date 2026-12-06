@@ -217,6 +217,21 @@ func (r *Repo) HashFiles(ctx context.Context, files []string) ([]string, error) 
 // BlobID is the id Git gives data as a file's contents.
 func BlobID(data []byte) string { return blobSum(data) }
 
+// BlobIDFrom is BlobID for size bytes read from r, in a fixed amount of
+// memory. It fails when r has not that many bytes.
+func BlobIDFrom(r io.Reader, size int64) (string, error) {
+	h := sha1.New()
+	fmt.Fprintf(h, "blob %d\x00", size)
+	n, err := io.Copy(h, io.LimitReader(r, size))
+	if err != nil {
+		return "", err
+	}
+	if n != size {
+		return "", io.ErrUnexpectedEOF
+	}
+	return hex.EncodeToString(h.Sum(nil)), nil
+}
+
 // CommitTree makes a commit of the tree on top of parent ("" for the first),
 // and moves HEAD to it from parent (a compare-and-swap).
 func (r *Repo) CommitTree(ctx context.Context, tree, parent, message string, author, committer Identity) (string, error) {

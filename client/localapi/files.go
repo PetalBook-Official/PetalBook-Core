@@ -2,7 +2,6 @@ package localapi
 
 import (
 	"errors"
-	"io"
 	"net/http"
 	"path"
 	"strings"
@@ -133,26 +132,21 @@ func (h *Handlers) PutAsset(c *Call) {
 	rc := http.NewResponseController(c.W)
 	_ = rc.SetReadDeadline(time.Now().Add(uploadTimeout))
 	_ = rc.SetWriteDeadline(time.Now().Add(uploadTimeout + time.Minute))
-	data, err := io.ReadAll(http.MaxBytesReader(c.W, c.R.Body, max))
+	// The body goes to the space as a stream: what is held of it at a time
+	// is a buffer, whatever its size.
+	a, err := c.Space.Space.PutAssetFrom(h.host.Author(c), id, name, http.MaxBytesReader(c.W, c.R.Body, max), max,
+		func(size int64) error { return h.host.Room(c, size) })
 	if err != nil {
-		var tooBig *http.MaxBytesError
-		if errors.As(err, &tooBig) {
-			TooLarge(c.W, max, 0, name)
-		} else {
-			WriteError(c.W, http.StatusBadRequest, "invalid", "Could not read the file.")
+		var re *space.UploadReadError
+		if errors.As(err, &re) {
+			var tooBig *http.MaxBytesError
+			if errors.As(err, &tooBig) {
+				TooLarge(c.W, max, 0, name)
+			} else {
+				WriteError(c.W, http.StatusBadRequest, "invalid", "Could not read the file.")
+			}
+			return
 		}
-		return
-	}
-	if len(data) == 0 {
-		WriteError(c.W, http.StatusBadRequest, "invalid", "The file is empty.")
-		return
-	}
-	if err := h.host.Room(c, int64(len(data))); err != nil {
-		h.fail(c.W, err)
-		return
-	}
-	a, err := c.Space.Space.PutAsset(h.host.Author(c), id, name, data)
-	if err != nil {
 		h.fail(c.W, err)
 		return
 	}
