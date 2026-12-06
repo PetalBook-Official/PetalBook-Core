@@ -150,6 +150,7 @@ export const githubZhCN: GitHubMessages = {
     mismatchGitHub: '请填同步位置在 GitHub 上的地址（https://github.com/所有者/名称），或者 所有者/名称。',
     viaAppOf: (account: string) => `GitHub App（${account}）`,
     viaTenantOf: (account: string) => `组织在 ${account} 的仓库`,
+    viaSiteOf: (account: string) => `站点存储组织 ${account} 中的仓库`,
     atTargetNote: '这个空间建在组织的存储位置上，会一直留在那里：它的仓库不能更换或断开。删除空间不会动这个仓库。',
     viaUserOf: (username: string, login: string) => `${username} 的 GitHub 连接${login ? `（${login}）` : ''}`,
     reconnect: '重新连接 GitHub',

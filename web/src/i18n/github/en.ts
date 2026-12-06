@@ -164,6 +164,7 @@ export const githubEn = {
     mismatchGitHub: 'Use the sync location’s address on GitHub (https://github.com/owner/name), or owner/name.',
     viaAppOf: (account: string) => `GitHub App (${account})`,
     viaTenantOf: (account: string) => `Your organisation’s repository on ${account}`,
+    viaSiteOf: (account: string) => `A repository in the site’s storage organisation, ${account}`,
     atTargetNote:
       'This space was made at your organisation’s storage and stays there: its repository cannot be changed or disconnected. Deleting the space leaves the repository as it is.',
     viaUserOf: (username: string, login: string) => `GitHub connection of ${username}${login ? ` (${login})` : ''}`,

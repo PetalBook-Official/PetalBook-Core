@@ -30,7 +30,7 @@ export function modeOfSpace(d: FixtureData, id: string): { mode: StorageMode; ta
   const remote = d.area.remotes[id]?.remote
   if (!remote) return { mode: 'server', target: '' }
   const c = remote.credential
-  if (c.type === 'connection' && c.via === 'tenant') return { mode: 'tenant', target: c.target }
+  if (c.type === 'connection' && (c.via === 'tenant' || c.via === 'site')) return { mode: c.via, target: c.target }
   return { mode: 'own', target: '' }
 }
 
@@ -69,7 +69,7 @@ export function arrive(d: FixtureData, id: string, to: StorageMode): void {
       credential: {
         type: 'connection',
         provider: 'github',
-        via: 'tenant',
+        via: to,
         target,
         installationId: 1,
         account: to === 'site' ? (d.admin.siteStorage.target?.owner ?? 'acme') : 'acme',

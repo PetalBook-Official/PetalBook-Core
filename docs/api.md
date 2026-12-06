@@ -12228,7 +12228,8 @@ ones that spaces are still on:
   - **Credentials and view.** The remote syncs through the target's
     installation (`cred_user_id` is empty); its `credential` is
     `{"type": "connection", "provider": "github", "via": "tenant", "target":
-    "…", "installationId": …, "account": "acme-notes", "repoId": …}`.
+    "…", "installationId": …, "account": "acme-notes", "repoId": …}`; a space
+    in the site's storage organisation has `"via": "site"` instead.
   - **No repository is leaked.** Each repository is written to a list
     (`storage_target_repos`) the moment the platform has made it, and the
     transaction that records the space marks it used. If the creation fails
@@ -12387,7 +12388,7 @@ can be recognised without the server's data.
   2026-12-06; it can change.)*
 
   The confirmation is `POST /api/admin/confirm` with `{"action":
-  "rebuild_site"}` (no ids; site administrators only, `404` for others); the
+  "rebuild_site"}` (no ids; site administrators only, `403 forbidden` for others); the
   plan is one line `{"action", "target", "owner", "installation"}`. The
   rebuild goes with `{"confirm": "c_…"}` (or `?confirm=`). Without a token
   `400 invalid`; a token whose plan changed `409 confirm_stale`; a rebuild

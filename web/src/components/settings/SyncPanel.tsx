@@ -169,7 +169,8 @@ export function InboxSection({ space, readOnly = false, why }: { space: SpaceInf
 function modeOf(remote: Remote | null): StorageMode {
   if (!remote) return 'server'
   const c = remote.credential
-  return c.type === 'connection' && c.via === 'tenant' ? 'tenant' : 'own'
+  if (c.type !== 'connection') return 'own'
+  return c.via === 'tenant' || c.via === 'site' ? c.via : 'own'
 }
 
 // An owner's offer to move the space to where the organisation now stores new ones (docs/api.md, "When the mode
@@ -341,7 +342,8 @@ function Following({ space, remote }: { space: string; remote: Remote }) {
   const disconnect = useDisconnectRemote(space)
   const [editing, setEditing] = useState(false)
   const [confirmDisconnect, setConfirmDisconnect] = useState(false)
-  const atTarget = remote.credential.type === 'connection' && remote.credential.via === 'tenant'
+  const atTarget =
+    remote.credential.type === 'connection' && (remote.credential.via === 'tenant' || remote.credential.via === 'site')
 
   const syncNow = async () => {
     try {
@@ -465,8 +467,16 @@ function credentialText(remote: Remote): string {
   const c = remote.credential
   if (c.type === 'ssh') return t.remote.ssh
   if (c.type === 'token') return t.remote.tokenOf(c.username)
-  if (c.via === 'tenant') return tg.sync.viaTenantOf(c.account)
-  return c.via === 'app' ? tg.sync.viaAppOf(c.account) : tg.sync.viaUserOf(c.user.username, c.login)
+  switch (c.via) {
+    case 'app':
+      return tg.sync.viaAppOf(c.account)
+    case 'user':
+      return tg.sync.viaUserOf(c.user.username, c.login)
+    case 'site':
+      return tg.sync.viaSiteOf(c.account)
+    default:
+      return tg.sync.viaTenantOf(c.account)
+  }
 }
 
 // An error state that has a code of its own says what to do about it: the GitHub ones are fixed by
@@ -773,7 +783,8 @@ function ConnectForm({ space, existing, onDone }: { space: string; existing: Rem
   const github = useProvider('github')
   const githubOffered = !!github.data?.app || existing?.credential.type === 'connection'
   const [via, setVia] = useState<ConnectionVia>(
-    existing?.credential.type === 'connection' && existing.credential.via !== 'tenant'
+    existing?.credential.type === 'connection' &&
+      (existing.credential.via === 'app' || existing.credential.via === 'user')
       ? existing.credential.via
       : 'app',
   )

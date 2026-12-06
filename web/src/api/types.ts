@@ -595,7 +595,8 @@ export type RemoteCredential =
   | {
       type: 'connection'
       provider: string
-      via: 'tenant'
+      // `site`: the site's storage organisation; `tenant`: the organisation's own storage target.
+      via: 'tenant' | 'site'
       target: string
       installationId: number
       account: string
