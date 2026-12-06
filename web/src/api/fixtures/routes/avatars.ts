@@ -38,7 +38,8 @@ const image = (owner: 'users' | 'tenants' | 'spaces') => (c: Ctx) => {
   if (!p) throw new Refusal(404, 'not_found', 'No picture.')
   return Object.assign(reply(200), {
     bytes: p.bytes,
-    headers: { 'Content-Type': p.type, 'Cache-Control': 'public, max-age=31536000, immutable' },
+    // A space may be private: its icon is not for shared caches.
+    headers: { 'Content-Type': p.type, 'Cache-Control': `${owner === 'spaces' ? 'private' : 'public'}, max-age=31536000, immutable` },
   })
 }
 

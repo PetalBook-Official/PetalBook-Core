@@ -14635,7 +14635,8 @@ Every image people give is handled the same way:
 - `GET /api/avatars/spaces/{id}?v={version}` serves the image (a PNG, 256 × 256,
   as in "Images"), after checking it again. `404 not_found` for a space the
   caller cannot read, for a space whose icon is not an image, and for an image
-  that fails. With the current `v` it is cached for a year (`immutable`); with
+  that fails. With the current `v` it is cached for a year, by the browser only
+  (`private, max-age=31536000, immutable`: the space may be private); with
   another it is `private, no-cache`, so an image is never kept under the address
   of an earlier one. It has an `ETag` (the version).
 - **For the server** (Core's Go packages): `space.Space.Icon`, `SetIconEmoji`,

@@ -95,7 +95,7 @@ func TestSpaceIconRoutes(t *testing.T) {
 	}
 	got := send(t, l, "GET", ic.URL, "", nil)
 	if got.Code != 200 || got.Header().Get("Content-Type") != "image/png" ||
-		got.Header().Get("Cache-Control") != "public, max-age=31536000, immutable" ||
+		got.Header().Get("Cache-Control") != "private, max-age=31536000, immutable" ||
 		got.Header().Get("X-Content-Type-Options") != "nosniff" ||
 		got.Header().Get("Content-Security-Policy") != "default-src 'none'" {
 		t.Fatalf("image: %d %v", got.Code, got.Header())

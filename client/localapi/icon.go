@@ -154,7 +154,8 @@ func (h *Handlers) GetSpaceAvatar(c *Call) {
 	hdr.Set("Content-Security-Policy", "default-src 'none'")
 	hdr.Set("ETag", `"`+version+`"`)
 	if v := c.R.URL.Query().Get("v"); v == version {
-		hdr.Set("Cache-Control", "public, max-age=31536000, immutable")
+		// private: the space may be, and a shared cache must not keep its icon.
+		hdr.Set("Cache-Control", "private, max-age=31536000, immutable")
 	} else {
 		// The address is of an image the space had; what is sent is the one it
 		// has, which must not be kept under the old address.
