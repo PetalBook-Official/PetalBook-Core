@@ -55,7 +55,7 @@ export function StatusPanel() {
         s.storage.assetsBudget === null ? ts.status.noBudget : formatBytes(s.storage.assetsBudget),
       ),
     ],
-    [ts.status.budget, s.storage.clonesBudget === null ? ts.status.noBudget : formatBytes(s.storage.clonesBudget)],
+    [ts.status.budget, s.storage.siteBudget === null ? ts.status.noBudget : formatBytes(s.storage.siteBudget)],
     [ts.status.restoresWaiting, String(s.storage.restoresWaiting)],
     [ts.status.remotes, ts.status.remotesValue(s.storage.remotes.inGrace, s.storage.remotes.overdue)],
   ]

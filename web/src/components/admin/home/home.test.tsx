@@ -149,7 +149,7 @@ describe("the site's home", () => {
   it('prints a meter as used of limit with its state in words, near and over', async () => {
     await open('/admin', (d) => {
       homeWithProblems(d)
-      d.admin.home.clonesBudget = 7e9 // 6.4 GB held is 91 %
+      d.admin.home.heldLimit = 7e9 // 6.4 GB held is 91 %
     })
     const held = q('[data-meter="heldBytes"]')!
     expect(held.getAttribute('data-state')).toBe('near')
@@ -336,7 +336,7 @@ describe('a limit of 0', () => {
   it('is a limit: used of 0, not "no limit"', async () => {
     await open('/admin', (d) => {
       homeWithProblems(d)
-      d.admin.home.clonesBudget = 0
+      d.admin.home.heldLimit = 0
     })
     const held = q('[data-meter="heldBytes"] [data-slot="meter-reading"]')!
     expect(held.textContent).toBe(tc.dashboard.capacity.readingOfNone(formatBytes(6.4e9), formatBytes(0)))
