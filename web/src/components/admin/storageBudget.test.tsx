@@ -81,6 +81,15 @@ describe('the storage budget part', () => {
     },
   )
 
+  it('says there is nothing to measure yet instead of 0% and 0 s when nothing was opened', async () => {
+    m = await page('normal', (d) => {
+      d.admin.pressureWaits = { restoreShare: 0, restoreP95Seconds: 0, opens: 0 }
+    })
+    await ready()
+    expect(document.querySelector('[data-slot="storage-waits"]')).toBeNull()
+    expect(document.querySelector('[data-slot="storage-waits-empty"]')!.textContent).toBe(tp.waits.none)
+  })
+
   it('says in the critical band what the contract says, with the biggest users', async () => {
     m = await page('critical')
     await ready()

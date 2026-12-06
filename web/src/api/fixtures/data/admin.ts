@@ -93,6 +93,8 @@ export interface AdminData {
   settings: SiteSetting[]
   // The band of the storage pressure the mock plays (data/pressure.ts).
   pressureBand: PressureBand
+  // When set, the waits the pressure answers instead of the band's (a server where nothing was opened yet).
+  pressureWaits?: { restoreShare: number; restoreP95Seconds: number; opens: number }
   tenants: Tenant[]
   // Each organization's memberships, by tenant id (the default tenant, the personal home, has none).
   members: Record<string, OrgMemberRec[]>
