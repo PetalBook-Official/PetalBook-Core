@@ -12,7 +12,6 @@ import { SettingsRow, SettingsRows, SettingsSection } from '@/components/setting
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { NativeSelect } from '@/components/ui/native-select'
-import { Switch } from '@/components/ui/switch'
 import { Textarea } from '@/components/ui/textarea'
 import { absoluteTime } from '@/lib/time'
 import { SiteRow } from './SettingsPanel'
@@ -23,7 +22,7 @@ const MIB = 1024 ** 2
 
 // The site's storage policy (docs/api.md, "Server storage"): whether spaces must
 // follow a remote, the hosts they may be on, the limit on spaces that have none,
-// and whether clones are partial. How much disk the server may use and what it reclaims is the budget part
+// and how much disk the server may use and what it reclaims is the budget part
 // (StorageBudget). It is the top part
 // of the page "存储与同步" (StoragePanel), above the connections.
 export function StorageRules() {
@@ -56,7 +55,6 @@ interface Values {
   grace: string
   hosts: string
   maxMiB: string
-  partial: boolean
 }
 interface Failure {
   id: number
@@ -130,11 +128,10 @@ function StorageForm({
         grace: String(data.remotes.graceDays),
         hosts: data.hosts.allowed.join('\n'),
         maxMiB: text(data.localSpaces.maxBytes, MIB),
-        partial: data.cache.partial,
       },
   )
   const set = (p: Partial<Values>) => setV((x) => ({ ...x, ...p }))
-  const { require, scope, grace, hosts, maxMiB, partial } = v
+  const { require, scope, grace, hosts, maxMiB } = v
   const [error, setError] = useState(failure?.message ?? '')
   const messageRef = useRef<HTMLParagraphElement>(null)
   useEffect(() => {
@@ -166,9 +163,6 @@ function StorageForm({
     if (Object.keys(remotes).length > 0) body.remotes = remotes
     if (!data.hosts.fromFlag && list.join('\n') !== data.hosts.allowed.join('\n')) body.hosts = { allowed: list }
     if (data.localSpaces.maxBytes !== max) body.localSpaces = { maxBytes: max }
-    const cache: NonNullable<PutAdminStorage['cache']> = {}
-    if (data.cache.partial !== partial) cache.partial = partial
-    if (Object.keys(cache).length > 0) body.cache = cache
     if (Object.keys(body).length === 0) return toast(a.unchanged)
     try {
       await save.mutateAsync(body)
@@ -263,19 +257,9 @@ function StorageForm({
       </SettingsSection>
 
       <SettingsSection title={a.cache.title} description={a.cache.help}>
-        <SettingsRows>
-          <SettingsRow
-            title={a.cache.partial}
-            help={data.git.partialClone ? a.cache.partialHelp : `${a.cache.partialHelp} ${a.cache.partialOff}`}
-          >
-            <Switch
-              aria-label={a.cache.partial}
-              checked={partial}
-              disabled={!data.git.partialClone}
-              onCheckedChange={(on) => set({ partial: on })}
-            />
-          </SettingsRow>
-        </SettingsRows>
+        <p className="text-xs text-muted-foreground" data-slot="partial-automatic">
+          {a.cache.automatic}
+        </p>
       </SettingsSection>
 
       <SettingsSection title={a.assets.title} description={a.assets.help}>

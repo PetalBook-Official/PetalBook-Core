@@ -418,7 +418,6 @@ export const tenantsZhCN = {
       'storage.advanced.archiveDaysHigh': '服务器压力高时，多少天没打开就归档',
       'storage.advanced.prefetch.enabled': '人们登录时提前取回已归档和已清掉的空间',
       'storage.advanced.prefetch.activeDays': '只为最近多少天内活跃的人取回',
-      'cache.partial': '使用部分克隆',
       'daily.languages': '每日文案设置页的语言',
     } as Record<string, string>,
     helps: {
@@ -441,7 +440,6 @@ export const tenantsZhCN = {
         '默认关闭：服务器只有默认租户。关掉不会动已有的租户，只是不能再新建。租户之间靠同一个进程、同一个数据库里的查询条件隔开。',
       'storage.remotes.require': '留空、"any"，或某个连接的 id（如 "github"）。每个空间都要跟随的那一类远端。',
       'storage.hosts': '一行一个主机；* 表示任何主机。服务器用 --remote-host 启动时这里只读。',
-      'cache.partial': '需要支持部分克隆的 Git。',
       'daily.languages': '规范的语言标签，如 zh-Hans 和 en。',
       'registration.mode':
         '默认凭邀请。全站的值管不属于任何组织的人；每个组织有自己的值，不受全站的限制。关闭会连邀请链接和邮箱域名加入也停掉。密码注册需要发信。',

@@ -2032,7 +2032,7 @@ export interface AdminSpaceStorage {
   assets: 'space' | 'repository'
   remote: RemoteNotice | null
 }
-// What GET /api/admin/storage answers: only what is measured or derived. The policy is the storage.* and cache.partial
+// What GET /api/admin/storage answers: only what is measured or derived. The policy is the storage.*
 // settings (AdminStorage puts them together).
 // `git.version` and the summary's `spaces.restoring` are the site's: a tenant administrator is not told them.
 export interface AdminStorageBody {
@@ -2050,7 +2050,6 @@ export interface AdminStorage {
   // `fromFlag` is the site's: read only here.
   hosts: { allowed: string[]; fromFlag?: boolean }
   localSpaces: { maxBytes: number | null }
-  cache: { partial: boolean }
   git: AdminStorageBody['git']
   affected: AdminStorageBody['affected']
 }
@@ -2134,7 +2133,6 @@ export interface PutAdminStorage {
   remotes?: Partial<Omit<AdminStorage['remotes'], 'since'>>
   hosts?: { allowed?: string[] }
   localSpaces?: { maxBytes?: number | null }
-  cache?: Partial<AdminStorage['cache']>
 }
 export interface StorageStatus {
   spaces: { local: number; full: number; partial: number; evicted: number; archived: number; restoring: number }

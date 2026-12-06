@@ -443,13 +443,6 @@ const DEFS: SiteSetting[] = [
     site: { value: null, lower: { mode: 'allow' } },
   },
   {
-    key: 'cache.partial',
-    kind: 'boolean',
-    layers: ['site'],
-    serverWide: "the cache is on the server's own disk",
-    site: { value: true, lower: { mode: 'allow' } },
-  },
-  {
     key: 'daily.languages',
     kind: 'list',
     layers: ['site'],

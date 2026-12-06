@@ -230,8 +230,8 @@ describe('the site settings', () => {
     )
     expect(groups.slice(0, 3)).toEqual(['features', 'quota', 'rate'])
     // Each row is in the group of its key's prefix.
-    const row = document.querySelector('[data-slot="setting-row"][data-key="cache.partial"]')!
-    expect(row.closest('[data-slot="setting-group"]')!.getAttribute('data-group')).toBe('cache')
+    const row = document.querySelector('[data-slot="setting-row"][data-key="daily.languages"]')!
+    expect(row.closest('[data-slot="setting-group"]')!.getAttribute('data-group')).toBe('daily')
     // A button of the strip for each group.
     const strip = [...document.querySelectorAll('[data-slot="setting-groups"] button')].map((b) =>
       b.getAttribute('data-group'),

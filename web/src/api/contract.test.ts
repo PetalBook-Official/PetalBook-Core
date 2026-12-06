@@ -3744,7 +3744,6 @@ function suite(target: Target) {
           expect(await siteValue(admin, 'storage.localSpaces.maxBytes')).toBeNull()
           expect(await siteValue(admin, 'storage.siteBudget')).toBeNull()
           expect(Array.isArray(await siteValue(admin, 'storage.hosts'))).toBe(true)
-          expect(typeof (await siteValue(admin, 'cache.partial'))).toBe('boolean')
           const put = await putSite(admin, 'storage.siteBudget', 2 * 1024 ** 3)
           expect(put.status).toBe(200)
           expect(put.json.site.value).toBe(2 * 1024 ** 3)
@@ -3771,6 +3770,7 @@ function suite(target: Target) {
             'cache.clonesBytes',
             'cache.minFreeBytes',
             'cache.assetsBytes',
+            'cache.partial',
           ]) {
             const r = await putSite(admin, key, 1)
             expect([r.status, r.json.error], key).toEqual([400, 'invalid'])
@@ -3796,7 +3796,7 @@ function suite(target: Target) {
           const m = await newMember(uniq('stad'))
           for (const [method, path, body] of [
             ['GET', '/api/admin/storage', undefined],
-            ['PUT', '/api/admin/settings/cache.partial', { value: true }],
+            ['PUT', '/api/admin/settings/storage.siteBudget', { value: true }],
             ['GET', '/api/admin/secrets', undefined],
             ['PUT', '/api/admin/spaces/01ZZZZZZZZ/storage', {}],
             ['POST', '/api/admin/spaces/01ZZZZZZZZ/evict', {}],

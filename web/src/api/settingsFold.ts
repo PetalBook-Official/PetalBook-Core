@@ -43,7 +43,6 @@ export const K = {
   remotesGraceDays: 'storage.remotes.graceDays',
   localMaxBytes: 'storage.localSpaces.maxBytes',
   hosts: 'storage.hosts',
-  cachePartial: 'cache.partial',
   siteBudget: 'storage.siteBudget',
   storageAdvanced: 'storage.advanced',
   dailyDefault: 'daily.default',
@@ -144,7 +143,6 @@ export function storageOf(list: readonly SiteSetting[], b: AdminStorageBody): Ad
       ...(l.flag(K.hosts) ? { fromFlag: true } : {}),
     },
     localSpaces: { maxBytes: asNullable(l.value(K.localMaxBytes)) },
-    cache: { partial: l.value(K.cachePartial) !== false },
     git: b.git,
     affected: b.affected,
   }
@@ -162,10 +160,6 @@ export function storageWrites(p: PutAdminStorage): SettingStep[] {
   }
   if (p.hosts && 'allowed' in p.hosts) put(K.hosts, p.hosts.allowed)
   if (p.localSpaces && 'maxBytes' in p.localSpaces) put(K.localMaxBytes, p.localSpaces.maxBytes)
-  const c = p.cache
-  if (c) {
-    if ('partial' in c) put(K.cachePartial, c.partial)
-  }
   return out
 }
 

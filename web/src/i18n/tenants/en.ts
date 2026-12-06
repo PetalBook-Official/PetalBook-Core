@@ -439,7 +439,6 @@ export const tenantsEn: TenantsMessages = {
       'storage.advanced.archiveDaysHigh': 'The same when the server is under high pressure (days)',
       'storage.advanced.prefetch.enabled': 'Fetch archived and evicted spaces back when people sign in',
       'storage.advanced.prefetch.activeDays': 'Only for people active in the last days',
-      'cache.partial': 'Use partial clones',
       'daily.languages': 'Languages of the daily text settings',
     },
     helps: {
@@ -464,7 +463,6 @@ export const tenantsEn: TenantsMessages = {
       'storage.remotes.require':
         'Empty, "any", or the id of a connection such as "github". The sort of remote every space must follow.',
       'storage.hosts': 'One host per line; * allows any. Read only when the server was started with --remote-host.',
-      'cache.partial': 'Needs a Git that supports partial clones.',
       'daily.languages': 'Canonical language tags, such as zh-Hans and en.',
       'registration.mode':
         "By invitation by default. For the site this governs people who belong to no organization; each organization has its own, which the site's does not bound. Closed also stops invite links and email-domain joins. Password sign-up needs mail.",
