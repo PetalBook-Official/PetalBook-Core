@@ -6285,7 +6285,7 @@ own**, and a removal can be undone for 30 days.
   `{"path": "assets/…", "bytes": 12345, "since": "2026-11-20T…"}` (`since`: when
   the file came into the space, its first commit), only files at least **7 days**
   old (an upload not yet referred to by a page being written is left alone), at
-  most 1000 (with `more`). `GET /api/spaces/{space}/check` counts them as other
+  most 1000 (with `more`). `GET /api/spaces/{space}/checks` counts them as other
   kinds.
 - `POST /api/spaces/{space}/attachments/cleanup` `{"paths": ["assets/…", …]}`
   (at most 1000) or `{"all": true}`, and `"dryRun": true` to see what would go:
