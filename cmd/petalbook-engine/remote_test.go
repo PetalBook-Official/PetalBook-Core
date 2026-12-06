@@ -476,7 +476,10 @@ func TestRemoteTimerSyncsOpenSpacesAndNotClosedOnes(t *testing.T) {
 	e := remoteEngine(t, dataDir(t), nil, func(c *serveConfig) {
 		c.closeHook = func(id string) { closed <- id }
 		c.syncEvery, c.syncTick = 150*time.Millisecond, 20*time.Millisecond
-		c.spaceIdle, c.spaceTick = 500*time.Millisecond, 50*time.Millisecond
+		// Idle well above the gap between the reads below: on a slow runner
+		// (Windows) a read that waits for a sync took more than half a second,
+		// and the space in use was closed between two of them.
+		c.spaceIdle, c.spaceTick = 3*time.Second, 50*time.Millisecond
 	})
 	open, shut := e.newSpace("Open"), e.newSpace("Shut")
 	e.call("PUT", "/api/spaces/"+open.ID+"/remote", putBody(bare1), 200)
