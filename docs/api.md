@@ -11186,6 +11186,56 @@ Notes:
   a space when it connects a remote; an existing space keeps its attachments
   where they are and is shown the one-step move. Nothing is moved on its own.
 
+#### Attachments in an S3-compatible bucket (`storage.assets: "bucket"`)
+
+Phase 5.5 (owner, 2026-12-07). A third place for a space's attachments, beside
+`space` (files of the space's repository) and `repository` (an attachment
+repository): an S3-compatible bucket the site's administrators set up.
+
+- **The site's bucket**: `GET`, `PUT`, `DELETE /api/admin/storage/bucket` and
+  `POST …/bucket/check`, site administrators (`site.storage.manage`). `PUT`
+  `{"endpoint": "https://s3.example.com", "region": "eu-1", "bucket": "petalbook",
+  "prefix": "pb/", "accessKey": "…", "secretKey": "…", "pathStyle": true}`.
+  The keys go to the secret box (see "Secrets") and are never answered back:
+  `GET` answers `{"bucket": {"endpoint", "region", "bucket", "prefix",
+  "pathStyle", "keySet": true, "state": "ok" | "failing", "reason",
+  "checkedAt", "spaces": 12, "bytes": 123}}` or `{"bucket": null}`. `endpoint`
+  is `https` (plain `http` only for a loopback address, for tests); the
+  address check of outbound calls (3.6) applies. The check writes, reads and
+  deletes a probe object under the prefix; `PUT` runs it and refuses a bucket
+  that fails it (`422 bucket_check_failed` with `reason`). `DELETE` is
+  `409 in_use` while a space keeps attachments there. Audited
+  (`storage_bucket_changed`). A tenant's own bucket is reserved (`501`).
+- **Choosing it**: `storage.assets` takes `bucket` beside `space` and
+  `repository`, with the same layers, locks and `lower` options; `bucket` is
+  available only while the site has a bucket (otherwise a request for it is
+  `409 setting_restricted`, and the default falls back as for `repository`).
+- **Layout**: an attachment is one object, `<prefix><space id>/<path under
+  assets/>`, written once (a new version is a new name, as uploads already
+  are); the space's repository keeps `/assets/` in `.gitignore` as with an
+  attachment repository. Objects are written with a content hash check
+  (`Content-MD5` or the checksum header the endpoint supports) and read back
+  by size.
+- **Reading** is always through the server, after the permission check, and
+  through the same size-limited attachment cache as an attachment repository;
+  no bucket address is ever handed out. A bucket that does not answer gives
+  `503 unavailable` for the attachments not in the cache; the space's pages
+  are not affected.
+- **Measured** from what the server recorded when it wrote each object (one
+  row per attachment: space, path, bytes), never by listing the bucket. The
+  bytes count toward the space and its owner as an attachment repository's do
+  on the site's storage (see "Measurements this adds").
+- **Moving**: `POST …/remote/assets/move` takes `{"to": "bucket"}` and
+  `…/move-back` brings them back from the bucket, the same jobs, steps,
+  failure rules and `direction`; moving between a repository and the bucket
+  goes through the space (back, then in).
+- **Deleting**: the attachment cleanup (above) and a purge of the space delete
+  their objects (a purge deletes the whole `<prefix><space id>/`); the recycle
+  bin keeps them until the purge, as it keeps a repository. Deletes are
+  retried until they succeed and recorded until then.
+- **Cost**: an upload is one PUT; a read not in the cache one GET; nothing
+  lists the bucket except a purge (one LIST per 1000 objects of that space).
+
 #### Where attachments go (`storage.assets`)
 
 Attachments are separate by default: a new space made with a repository on a
