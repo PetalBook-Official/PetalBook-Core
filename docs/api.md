@@ -5501,7 +5501,14 @@ Every key is always there when the server answers (`sort` and `group` as `""`,
 `filter` and `hidden` as `[]` when empty). `id` is made by the server: six
 lower-case letters and digits, unique in the space (folders and tags together).
 `name` is one line of 1 to 200 bytes. `layout` is `list`, `cards`, `table`,
-`board` or `read`. `sort` is `""` (the default order of the listing), `updated`,
+`board`, `read`, `calendar` or `timeline` (5.8). A `calendar` places each page
+on the day of its `date` field (a key of the view: a property holding a date,
+or `created`, default `created`); a `timeline` draws each page from its
+`start` field to its `end` field (keys of the view; a page without an end is
+one day long, one without a start is left out and counted). Both read the
+listing with `range` filters on those fields for the month or the weeks on
+screen, so they cost what a filtered listing costs; `date`, `start` and `end`
+are at most 256 bytes and kept whatever the layout, as `group` is. `sort` is `""` (the default order of the listing), `updated`,
 `created`, `title` or `prop:{key}`, each with an optional leading `-`, as for a
 listing. `filter` is written as the `filter` of a listing (at most 10, each
 checked the same way, `notIn` included). `group` is the field a board is
