@@ -32,6 +32,7 @@ import type {
   SpaceIcon,
   UserTenant,
   AccountInfo,
+  AssetsPlace,
   AssetsRemote,
   ConnectAssetsInput,
   MembersResponse,
@@ -1337,7 +1338,7 @@ export function useMoveAssetsBack(space: string) {
 export function useMoveAssets(space: string) {
   const qc = useQueryClient()
   return useMutation({
-    mutationFn: () => spaceApi(space).moveAssets(),
+    mutationFn: (to?: AssetsPlace) => spaceApi(space).moveAssets(to),
     onSuccess: (v) => qc.setQueryData(keys.assetsRemote(space), v),
   })
 }

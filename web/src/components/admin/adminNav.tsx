@@ -45,6 +45,7 @@ const StorageRules = lazyNamed(() => import('./StorageRules'), 'StorageRules')
 const StorageBudget = lazyNamed(() => import('./StorageBudget'), 'StorageBudget')
 const ConnectionsSection = lazyNamed(() => import('./ConnectionsSection'), 'ConnectionsSection')
 const OrgGitHub = lazyNamed(() => import('./OrgGitHub'), 'OrgGitHub')
+const SiteBucket = lazyNamed(() => import('./SiteBucket'), 'SiteBucket')
 const SiteStorageTarget = lazyNamed(() => import('./SiteStorageTarget'), 'SiteStorageTarget')
 const OrgStorageTarget = lazyNamed(() => import('./OrgStorageTarget'), 'OrgStorageTarget')
 const MailPanel = lazyNamed(() => import('./MailPanel'), 'MailPanel')
@@ -191,6 +192,8 @@ export const NAV: readonly NavSection[] = [
         siteOnly: true,
         render: () => later(<SiteStorageTarget />),
       },
+      // The S3-compatible bucket where spaces may keep their attachments.
+      { key: 'bucket', label: tc.tabs.storage.bucket, siteOnly: true, render: () => later(<SiteBucket />) },
       {
         key: 'connections',
         label: tc.tabs.storage.connections,

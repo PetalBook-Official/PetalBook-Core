@@ -208,6 +208,36 @@ export const storageZhCN: StorageMessages = {
     locked: '由管理员定的。',
     newSpaceHelp: '在旁边再建一个，叫 <名字>-assets，空间本身就小而快。',
     placeholder: '这个附件不在服务器上，现在取不到。',
+    bucket: {
+      badge: '在站点的存储桶里',
+      help: '站点把附件放在一个兼容 S3 的存储桶里。附件经服务器读取，先过权限检查，放进有大小上限的缓存；页面里的链接不变。',
+      move: '把附件搬到站点的存储桶',
+      moveHelp:
+        '把 assets/ 里的文件复制到存储桶，确认它们都在那里之后，再把 assets/ 从空间的仓库里去掉（历史里仍有）。搬的时候空间照常能用。',
+      moveStart: '搬到存储桶',
+      moveTitle: '把附件搬到站点的存储桶？',
+      moveConfirmHelp: '之后新的附件也放进存储桶。以后可以再搬回空间，空间的仓库会增大附件那么多，和搬走之前一样。',
+      moveStarted: '正在把附件搬到存储桶。',
+      moveFailed: '没能开始搬',
+      moveNothing: '空间里没有要搬的附件。',
+      states: {
+        copying: '正在复制到存储桶',
+        switching: '正在把附件从空间的仓库里拿出来',
+        done: '已搬完',
+        failed: '搬到一半停了',
+      },
+      statesBack: {
+        copying: '正在复制到空间的仓库',
+        switching: '正在切换到空间的仓库',
+        done: '已搬回',
+        failed: '搬回到一半停了',
+      },
+      backHelp:
+        '把存储桶里的文件复制到空间仓库的 assets/ 里，之后空间再从那里读附件。存储桶保持原样不动。搬的时候空间照常能用。',
+      backConfirmHelp: '空间的仓库会增大附件那么多，和搬走之前一样。存储桶里不会删除任何东西。',
+      backDone: '附件已经回到空间里了。可以再搬到存储桶。',
+      offline: '存储桶没有响应：不在缓存里的附件显示占位，上传要等它恢复。',
+    },
   },
   notice: {
     graceTitle: '这个空间需要连上远端仓库',

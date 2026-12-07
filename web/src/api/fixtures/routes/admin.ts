@@ -2373,6 +2373,83 @@ export const adminRoutes: Route[] = [
     },
   ],
 
+  // --- the site's bucket for attachments (5.5): an S3-compatible bucket where spaces may keep them ---
+  [
+    'GET',
+    '/api/admin/storage/bucket',
+    (c) => {
+      siteOnly(c)
+      return { bucket: A(c).siteBucket.bucket }
+    },
+  ],
+  [
+    'PUT',
+    '/api/admin/storage/bucket',
+    (c) => {
+      siteOnly(c)
+      const s = A(c).siteBucket
+      const b = c.body as Record<string, unknown>
+      const text = (k: string) => (typeof b[k] === 'string' ? (b[k] as string).trim() : '')
+      const endpoint = text('endpoint')
+      if (!/^https:\/\//.test(endpoint)) throw new Refusal(400, 'invalid', 'endpoint is an https address.')
+      if (!/^[a-z0-9][a-z0-9.-]{2,62}$/.test(text('bucket')))
+        throw new Refusal(400, 'invalid', 'bucket is the bucket’s name.')
+      if (text('region') === '') throw new Refusal(400, 'invalid', 'region is not usable.')
+      const accessKey = text('accessKey')
+      const secretKey = typeof b.secretKey === 'string' ? b.secretKey : ''
+      if ((accessKey === '') !== (secretKey === ''))
+        throw new Refusal(400, 'invalid', 'accessKey and secretKey are given together.')
+      if (!s.bucket && accessKey === '') throw new Refusal(400, 'invalid', 'accessKey and secretKey are required.')
+      const prefix = text('prefix')
+      if (prefix !== '' && !prefix.endsWith('/')) throw new Refusal(400, 'invalid', 'prefix ends in /.')
+      const old = s.bucket
+      if (
+        old &&
+        old.spaces > 0 &&
+        (old.endpoint !== endpoint || old.bucket !== text('bucket') || old.prefix !== prefix)
+      )
+        throw new Refusal(409, 'in_use', 'Spaces keep attachments in the bucket.')
+      if (s.fails)
+        throw new Refusal(422, 'bucket_check_failed', 'The bucket did not pass its check.', { reason: s.fails })
+      s.bucket = {
+        endpoint,
+        region: text('region'),
+        bucket: text('bucket'),
+        prefix,
+        pathStyle: b.pathStyle === true,
+        keySet: true,
+        state: 'ok',
+        reason: '',
+        checkedAt: now(c),
+        spaces: old?.spaces ?? 0,
+        bytes: old?.bytes ?? 0,
+      }
+      return { bucket: s.bucket }
+    },
+  ],
+  [
+    'DELETE',
+    '/api/admin/storage/bucket',
+    (c) => {
+      siteOnly(c)
+      const s = A(c).siteBucket
+      if (!s.bucket) throw new Refusal(404, 'not_found', 'The site has no bucket for attachments.')
+      if (s.bucket.spaces > 0) throw new Refusal(409, 'in_use', 'Spaces keep attachments in the bucket.')
+      s.bucket = null
+    },
+  ],
+  [
+    'POST',
+    '/api/admin/storage/bucket/check',
+    (c) => {
+      siteOnly(c)
+      const s = A(c).siteBucket
+      if (!s.bucket) throw new Refusal(404, 'not_found', 'The site has no bucket for attachments.')
+      s.bucket = { ...s.bucket, state: s.fails ? 'failing' : 'ok', reason: s.fails, checkedAt: now(c) }
+      return { bucket: s.bucket }
+    },
+  ],
+
   // --- a tenant's own daily text interfaces (3.6) ---
   ['GET', '/api/admin/tenants/:id/daily', (c) => tenantDailyBody(c)],
   [

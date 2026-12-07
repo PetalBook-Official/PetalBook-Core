@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from 'react'
 import { toast } from 'sonner'
-import { CircleAlert, CirclePause, Cloud, CloudOff, Link2, RefreshCw, Undo2, Unlink } from 'lucide-react'
+import { Archive, CircleAlert, CirclePause, Cloud, CloudOff, Link2, RefreshCw, Undo2, Unlink } from 'lucide-react'
 import {
   useAssetsRemote,
   useConnectAssets,
@@ -9,6 +9,7 @@ import {
   useMoveAssetsBack,
   useRemote,
 } from '@/api/hooks'
+import { useBucketAllowed } from '@/api/siteBucket'
 import type { AssetMove, AssetsRemote, RemoteState } from '@/api/types'
 import { Field, FormMessage } from '@/components/auth/Field'
 import { ErrorState, PageFallback, Spinner } from '@/components/common'
@@ -41,9 +42,13 @@ const STATE_ICON: Record<RemoteState, typeof Cloud> = {
 // in the space already. Shown for a space that follows a remote.
 export function AssetsSection({ space }: { space: string }) {
   const remote = useRemote(space)
-  const assets = useAssetsRemote(space, remote.data !== null && remote.data !== undefined)
+  // A space with no remote keeps its attachments in the space, so neither a repository nor the bucket is offered for it.
+  const offered = useBucketAllowed(remote.data !== null && remote.data !== undefined)
+  const followed = remote.data !== null && remote.data !== undefined
+  const assets = useAssetsRemote(space, followed)
   const a = ts.assets
-  if (!remote.data) return null
+  const inBucket = assets.data?.provider === 'bucket'
+  if (!followed) return null
   return (
     <SettingsSection title={a.title} id="assets-title">
       {assets.isPending ? (
@@ -55,13 +60,72 @@ export function AssetsSection({ space }: { space: string }) {
         />
       ) : assets.data === null ? (
         <>
-          <p className="text-sm text-muted-foreground">{a.intro}</p>
-          <ConnectAssets space={space} />
+          {followed && (
+            <>
+              <p className="text-sm text-muted-foreground">{a.intro}</p>
+              <ConnectAssets space={space} />
+            </>
+          )}
+          {offered && <BucketOffer space={space} />}
         </>
+      ) : inBucket ? (
+        <InBucket space={space} v={assets.data} />
       ) : (
         <Connected space={space} v={assets.data} />
       )}
     </SettingsSection>
+  )
+}
+
+// The site has a bucket and the settings let this space use it: the way in.
+function BucketOffer({ space }: { space: string }) {
+  const b = ts.assets.bucket
+  return (
+    <div className="grid gap-2 rounded-lg border p-3" data-slot="bucket-offer">
+      <h3 className="text-sm font-medium">{b.move}</h3>
+      <p className="text-xs text-muted-foreground">{b.moveHelp}</p>
+      <MoveToBucketButton space={space} running={false} failed={false} />
+    </div>
+  )
+}
+
+// The space keeps its attachments in the site's bucket: where they are, the move under way or done, and the way back.
+function InBucket({ space, v }: { space: string; v: AssetsRemote }) {
+  const a = ts.assets
+  const b = a.bucket
+  const moving = v.move?.state === 'copying' || v.move?.state === 'switching'
+  const back = v.move?.direction === 'back'
+  const movedBack = back && v.move?.state === 'done'
+  const movedIn = v.move?.direction === 'in' && v.move.state === 'done'
+  const failed = v.move?.state === 'failed'
+  return (
+    <div className="space-y-4" data-slot="in-bucket">
+      <div className="flex flex-wrap items-center gap-2">
+        <Badge variant={v.state === 'ok' ? 'secondary' : 'outline'} className="gap-1">
+          <Archive className="size-3.5" aria-hidden />
+          {b.badge}
+        </Badge>
+      </div>
+      <p className="text-sm text-muted-foreground">{b.help}</p>
+      {v.state !== 'ok' && <p className="text-sm text-muted-foreground">{v.error || b.offline}</p>}
+      <div className="grid gap-2 rounded-lg border p-3">
+        <h3 className="text-sm font-medium">
+          {movedBack || (v.move?.direction === 'in' && !movedIn) ? b.move : a.moveBack}
+        </h3>
+        <p className="text-xs text-muted-foreground">
+          {movedBack ? b.backDone : v.move?.direction === 'in' && !movedIn ? b.moveHelp : b.backHelp}
+        </p>
+        {v.move && !movedIn && !movedBack && <Progress move={v.move} bucket />}
+        {failed && <FormMessage>{v.move?.error}</FormMessage>}
+        {movedBack && <MoveToBucketButton space={space} running={false} failed={false} />}
+        {v.move?.direction === 'in' && !movedIn && (
+          <MoveToBucketButton space={space} running={moving} failed={failed} />
+        )}
+        {(!v.move || movedIn || (back && !movedBack)) && (
+          <MoveBackButton space={space} running={moving} failed={failed} bucket />
+        )}
+      </div>
+    </div>
   )
 }
 
@@ -195,9 +259,10 @@ function Connected({ space, v }: { space: string; v: AssetsRemote }) {
   )
 }
 
-function Progress({ move }: { move: AssetMove }) {
+function Progress({ move, bucket = false }: { move: AssetMove; bucket?: boolean }) {
   const a = ts.assets
-  const label = (move.direction === 'back' ? a.statesBack : a.states)[move.state]
+  const words = bucket ? a.bucket : a
+  const label = (move.direction === 'back' ? words.statesBack : words.states)[move.state]
   const pct =
     move.bytes > 0
       ? Math.min(100, Math.round((move.bytesDone / move.bytes) * 100))
@@ -220,7 +285,7 @@ function MoveButton({ space, running, failed }: { space: string; running: boolea
   const a = ts.assets
   const start = async () => {
     try {
-      const r = await move.mutateAsync()
+      const r = await move.mutateAsync(undefined)
       if (!r.move) toast(a.moveNothing)
       else toast(a.moveStarted)
     } catch (e) {
@@ -238,8 +303,57 @@ function MoveButton({ space, running, failed }: { space: string; running: boolea
   )
 }
 
+// Moving the attachments into the site's bucket: confirmed first, as the new attachments go there from then on. A move that
+// stopped is tried again with no question.
+function MoveToBucketButton({ space, running, failed }: { space: string; running: boolean; failed: boolean }) {
+  const move = useMoveAssets(space)
+  const b = ts.assets.bucket
+  const [confirm, setConfirm] = useState(false)
+  const start = async () => {
+    setConfirm(false)
+    try {
+      const r = await move.mutateAsync('bucket')
+      toast(r.move ? b.moveStarted : b.moveNothing)
+    } catch (e) {
+      toast.error(t.fmt.labelled(b.moveFailed, e instanceof Error ? e.message : ''))
+    }
+  }
+  const busy = running || move.isPending
+  return (
+    <div>
+      <Button variant="outline" disabled={busy} onClick={() => (failed ? void start() : setConfirm(true))}>
+        <RefreshCw aria-hidden="true" />
+        {busy && <Spinner />}
+        {failed ? ts.assets.retry : b.moveStart}
+      </Button>
+      <AlertDialog open={confirm} onOpenChange={setConfirm}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>{b.moveTitle}</AlertDialogTitle>
+            <AlertDialogDescription>{b.moveConfirmHelp}</AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>{ts.assets.moveBackCancel}</AlertDialogCancel>
+            <AlertDialogAction onClick={() => void start()}>{b.moveStart}</AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+    </div>
+  )
+}
+
 // Moving the attachments back into the space: confirmed first, as it makes the space's repository as large as it was.
-function MoveBackButton({ space, running, failed }: { space: string; running: boolean; failed: boolean }) {
+function MoveBackButton({
+  space,
+  running,
+  failed,
+  bucket = false,
+}: {
+  space: string
+  running: boolean
+  failed: boolean
+  bucket?: boolean
+}) {
   const move = useMoveAssetsBack(space)
   const a = ts.assets
   const [confirm, setConfirm] = useState(false)
@@ -265,7 +379,7 @@ function MoveBackButton({ space, running, failed }: { space: string; running: bo
         <AlertDialogContent>
           <AlertDialogHeader>
             <AlertDialogTitle>{a.moveBackTitle}</AlertDialogTitle>
-            <AlertDialogDescription>{a.moveBackConfirmHelp}</AlertDialogDescription>
+            <AlertDialogDescription>{bucket ? a.bucket.backConfirmHelp : a.moveBackConfirmHelp}</AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel>{a.moveBackCancel}</AlertDialogCancel>

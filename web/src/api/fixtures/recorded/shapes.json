@@ -236,6 +236,15 @@
   "error": "string",
   "message": "string"
  },
+ "DELETE /api/admin/storage/bucket 403": {
+  "error": "string",
+  "message": "string",
+  "permission": "string"
+ },
+ "DELETE /api/admin/storage/bucket 404": {
+  "error": "string",
+  "message": "string"
+ },
  "DELETE /api/admin/storage/site-target 403": {
   "error": "string",
   "message": "string",
@@ -2259,6 +2268,14 @@
   }
  },
  "GET /api/admin/storage 403": {
+  "error": "string",
+  "message": "string",
+  "permission": "string"
+ },
+ "GET /api/admin/storage/bucket 200": {
+  "bucket": "null"
+ },
+ "GET /api/admin/storage/bucket 403": {
   "error": "string",
   "message": "string",
   "permission": "string"
@@ -5970,6 +5987,15 @@
   "error": "string",
   "message": "string"
  },
+ "POST /api/admin/storage/bucket/check 403": {
+  "error": "string",
+  "message": "string",
+  "permission": "string"
+ },
+ "POST /api/admin/storage/bucket/check 404": {
+  "error": "string",
+  "message": "string"
+ },
  "POST /api/admin/storage/site-target/check 403": {
   "error": "string",
   "message": "string",
@@ -7972,6 +7998,15 @@
  "PUT /api/admin/storage 405": {
   "error": "string",
   "message": "string"
+ },
+ "PUT /api/admin/storage/bucket 400": {
+  "error": "string",
+  "message": "string"
+ },
+ "PUT /api/admin/storage/bucket 403": {
+  "error": "string",
+  "message": "string",
+  "permission": "string"
  },
  "PUT /api/admin/storage/site-target 400": {
   "error": "string",

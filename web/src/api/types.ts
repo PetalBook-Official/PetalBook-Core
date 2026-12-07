@@ -1079,6 +1079,33 @@ export interface SiteStorageTargetInput {
   kind: 'github'
   installation: number
 }
+// The site's bucket for attachments (docs/api.md, "Attachments in an S3-compatible bucket"). The keys are never answered:
+// `keySet` says there are some. `state` is what the last check found; `spaces` and `bytes` what the spaces keep there.
+export interface SiteBucket {
+  endpoint: string
+  region: string
+  bucket: string
+  prefix: string
+  pathStyle: boolean
+  keySet: boolean
+  state: 'ok' | 'failing'
+  reason: string
+  checkedAt: string | null
+  spaces: number
+  bytes: number
+}
+// What PUT takes. The keys go together, and are left out to keep the ones in use.
+export interface SiteBucketInput {
+  endpoint: string
+  region: string
+  bucket: string
+  prefix: string
+  pathStyle: boolean
+  accessKey?: string
+  secretKey?: string
+}
+// Where a move of a space's attachments goes.
+export type AssetsPlace = 'repository' | 'bucket'
 // What the job of kind `storage.rebuild` made again from the organisation's repositories: `wanted` is the tenant the
 // repository names when the space went to another (it is gone, or the administrator is not in it), `known` how many repositories belonged to spaces
 // the server already had.
@@ -1178,6 +1205,7 @@ export type ErrorCode =
   | 'sso_provider_required'
   | 'sso_required'
   | 'bad_language'
+  | 'bucket_check_failed'
   | 'api_not_found'
   | 'builtin'
   | 'header_reenter'

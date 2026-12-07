@@ -225,6 +225,39 @@ export const storageEn = {
     locked: 'Set by the administrators.',
     newSpaceHelp: 'Makes a second one, <name>-assets, next to it, so the space itself stays small and quick.',
     placeholder: 'This attachment is not on the server and cannot be fetched right now.',
+    bucket: {
+      badge: 'In the site’s bucket',
+      help: 'The site keeps attachments in an S3-compatible bucket. They are read through the server, after the permission check, and kept in a cache of limited size; links in pages do not change.',
+      move: 'Move the attachments to the site’s bucket',
+      moveHelp:
+        'Copies the files of assets/ to the bucket, checks that they are all there, then takes assets/ out of the space’s repository (the history keeps them). The space works as usual while this runs.',
+      moveStart: 'Move to the bucket',
+      moveTitle: 'Move the attachments to the site’s bucket?',
+      moveConfirmHelp:
+        'New attachments go to the bucket from now on. You can move them back into the space later, which makes the space’s repository as large as it was.',
+      moveStarted: 'Moving the attachments to the bucket.',
+      moveFailed: 'Could not start the move',
+      moveNothing: 'The space has no attachments to move.',
+      states: {
+        copying: 'Copying to the bucket',
+        switching: 'Taking the attachments out of the space’s repository',
+        done: 'Moved',
+        failed: 'The move stopped part way',
+      },
+      statesBack: {
+        copying: 'Copying into the space’s repository',
+        switching: 'Switching to the space’s repository',
+        done: 'Moved back',
+        failed: 'Moving back stopped part way',
+      },
+      backHelp:
+        'Copies the files from the bucket into assets/ of the space’s repository, after which the space reads them from there. The bucket is left as it is. The space works as usual while this runs.',
+      backConfirmHelp:
+        'The space’s repository grows by the size of the attachments, as it was before they moved. Nothing is deleted from the bucket.',
+      backDone: 'The attachments are back in the space. You can move them to the bucket again.',
+      offline:
+        'The bucket does not answer: attachments that are not in the cache show a placeholder, and uploads wait.',
+    },
   },
   // What the people who use a space see.
   notice: {
