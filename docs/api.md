@@ -4079,7 +4079,41 @@ while the server is stopping: nothing is added.
 
 Needs `manage`. `204` while no attachment has gone to it (nothing was uploaded
 or moved): the space keeps its attachments in `assets/`. Otherwise
-`409 conflict`: moving the attachments back into the space is not part of 3.1.
+`409 conflict`: move them back first (`POST …/remote/assets/move-back`), then
+disconnect.
+
+#### `POST /api/spaces/{space}/remote/assets/move-back`
+
+Needs `manage`. Moves the attachments of the attachment repository back into
+`assets/` of the space, the mirror of `…/move`. `202` with the Remote object,
+whose `move` has `"direction": "back"` and the same `state`, files and bytes:
+
+1. **Copying.** The files of the attachment repository at its current commit
+   are fetched (into the server's cache, then into a scratch tree, never
+   whole in memory) and committed to the space's repository in commits of at
+   most 500 MB, each pushed; `/assets/` is taken out of `.gitignore` in the
+   first. The space stays writable; uploads still go to the attachment
+   repository meanwhile.
+2. **Switching.** With the space's writes held for a moment, whatever the
+   attachment repository gained since the copy started is committed too; then
+   the space stops using the attachment repository (it stays connected and
+   untouched until `DELETE …/remote/assets`, so nothing is lost if the switch
+   is taken back), and attachments are read from `assets/` again.
+3. The attachment cache of the space is dropped once the switch is pushed.
+
+A failure before the switch changes nothing in how the space reads its
+attachments (`failed`, `error` says why); commits already pushed to the space
+stay, and the next `POST …/move-back` goes on from them (a file already in
+`assets/` with the same content is not committed again). The same one-at-a-
+time rule as `…/move` (`409 conflict`), the same job kind (`assets.move`, with
+`direction`) and turn, and `503 unavailable` while the server is stopping.
+`409 conflict` when the space has no attachment repository, and when the
+policy locks attachments to a repository (`storage.assets` locked to
+`repository`; `current: {"setting": "storage.assets"}`). Like `…/move`, it is
+recorded as a job, not in the audit log. Cost: the attachments come through the
+server's disk once (the scratch tree is removed after each commit); the space's
+repository grows by their size, as it was before the move.
+
 
 #### With a new space
 
