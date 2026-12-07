@@ -874,6 +874,14 @@
       "default": true,
       "kinds": [
         {
+          "name": "attachments_removed",
+          "site": false
+        },
+        {
+          "name": "attachments_restored",
+          "site": false
+        },
+        {
           "name": "audit_downloaded",
           "site": false
         },

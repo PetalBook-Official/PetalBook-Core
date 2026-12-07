@@ -6329,7 +6329,8 @@ own**, and a removal can be undone for 30 days.
   its removal, in one commit by the caller (`PetalBook-Restored-Attachments:
   <n>`), and answers `{"restored": [{"path", "bytes"}]}`; `409 exists` when a
   path has something at it again (nothing is restored), `404 not_found` for a
-  path that was not removed by this route in the last 30 days. After 30 days the
+  path that was not removed by this route in the last 30 days. Audited
+  (`attachments_restored`: count, bytes, commit). After 30 days the
   files stay in the history but are no longer offered.
 - The local engine answers the same (its drafts are its own).
 - **Cost** (50 000 pages, 20 000 files in `assets/`): the reference table is
