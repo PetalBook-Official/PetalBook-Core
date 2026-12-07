@@ -59,6 +59,8 @@ export const notifyEn: NotifyMessages = {
         type_mismatch: (n: number) => (n === 1 ? '1 field does not fit its type' : `${n} fields do not fit their type`),
         not_in_type: (n: number) => (n === 1 ? '1 field is not in the type' : `${n} fields are not in the type`),
         broken_link: (n: number) => (n === 1 ? '1 link is broken' : `${n} links are broken`),
+        broken_anchor: (n: number) =>
+          n === 1 ? '1 link to a heading is broken' : `${n} links to a heading are broken`,
         missing_asset: (n: number) => (n === 1 ? '1 attachment is missing' : `${n} attachments are missing`),
         duplicate_title: (n: number) => (n === 1 ? '1 title is repeated' : `${n} titles are repeated`),
         icon_invalid: () => 'the space icon image cannot be shown',

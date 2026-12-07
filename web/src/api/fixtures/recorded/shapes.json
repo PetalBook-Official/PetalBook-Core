@@ -3549,6 +3549,7 @@
  "GET /api/spaces/default/checks 200": {
   "counts": {
    "bad_header": "number",
+   "broken_anchor": "number",
    "broken_link": "number",
    "duplicate_id": "number",
    "duplicate_title": "number",
@@ -3891,6 +3892,15 @@
   "error": "string",
   "message": "string"
  },
+ "GET /api/spaces/default/pages/{}/headings 200": {
+  "items": [
+   {
+    "anchor": "string",
+    "level": "number",
+    "text": "string"
+   }
+  ]
+ },
  "GET /api/spaces/default/pages/{}/history 200": {
   "items": [
    {
@@ -3915,6 +3925,7 @@
  "GET /api/spaces/default/pages/{}/links 200": {
   "items": [
    {
+    "anchorBroken?": "boolean",
     "broken": "boolean",
     "id?": "string",
     "path": "string",
@@ -4143,6 +4154,7 @@
  "GET /api/spaces/{}/checks 200": {
   "counts": {
    "bad_header": "number",
+   "broken_anchor": "number",
    "broken_link": "number",
    "duplicate_id": "number",
    "duplicate_title": "number",
@@ -4597,6 +4609,15 @@
   "error": "string",
   "message": "string"
  },
+ "GET /api/spaces/{}/pages/{}/headings 200": {
+  "items": [
+   {
+    "anchor": "string",
+    "level": "number",
+    "text": "string"
+   }
+  ]
+ },
  "GET /api/spaces/{}/pages/{}/history 200": {
   "items": [
    {
@@ -4621,6 +4642,7 @@
  "GET /api/spaces/{}/pages/{}/links 200": {
   "items": [
    {
+    "anchorBroken?": "boolean",
     "broken": "boolean",
     "id?": "string",
     "path": "string",

@@ -118,12 +118,13 @@ export const pickerOf = (editor: Editor): PickerStorage =>
   (editor.storage as unknown as { pageLinkPicker: PickerStorage }).pageLinkPicker
 
 // Replaces what was typed (`[[` and the query) with a link to the page: the title as the
-// text, the file as a path relative to the folder of this page, the id as the link's title.
+// text, the file as a path relative to the folder of this page (and the heading's anchor after a #, for a link to
+// a heading), the id as the link's title.
 export function insertPageLink(
   editor: Editor,
   at: { from: number; to: number },
   fromFolder: string,
-  page: { id: string; path: string; label: string },
+  page: { id: string; path: string; label: string; anchor?: string },
 ) {
   const text = page.label
   editor
@@ -134,7 +135,12 @@ export function insertPageLink(
       {
         type: 'text',
         text,
-        marks: [{ type: 'link', attrs: { href: linkDest(fromFolder, page.path), title: page.id } }],
+        marks: [
+          {
+            type: 'link',
+            attrs: { href: linkDest(fromFolder, page.path) + (page.anchor ? `#${page.anchor}` : ''), title: page.id },
+          },
+        ],
       },
     )
     // What is typed next is not part of the link.

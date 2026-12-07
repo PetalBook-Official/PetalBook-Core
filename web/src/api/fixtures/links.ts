@@ -3,6 +3,7 @@
 // reading is a simple one (the server's is goldmark's, and the shared cases in
 // markdown/__fixtures__/links.json are asserted on the editor's own parser).
 
+import { AnchorMaker } from '../../lib/anchors.ts'
 import { isPageId, resolveHref } from '../../lib/pageLinks.ts'
 
 export interface FoundLink {
@@ -67,4 +68,29 @@ export function excerptAround(body: string, link: FoundLink): string {
   return Array.from(plain)
     .slice(at, at + 240)
     .join('')
+}
+
+export interface FoundHeading {
+  level: number
+  text: string
+  anchor: string
+}
+
+// The headings of a body, ATX only (the server's reading also has setext ones, and is held to the shared cases in
+// markdown/__fixtures__/headings.json): code blocks are blanked out first. The anchors are made by the one rule.
+export function headingsOf(body: string): FoundHeading[] {
+  const maker = new AnchorMaker()
+  const out: FoundHeading[] = []
+  for (const line of withoutCode(body).split('\n')) {
+    const m = /^ {0,3}(#{1,6})[ \t]+(.*?)(?:[ \t]+#+)?[ \t]*$/.exec(line)
+    if (!m) continue
+    const text = m[2]
+      .replace(/!\[[^\]]*\]\([^)]*\)/g, '')
+      .replace(/\[([^\]]*)\]\([^)]*\)/g, '$1')
+      .replace(/[*_`~]/g, (c) => (c === '_' ? c : ''))
+      .trim()
+    const anchor = maker.next(text)
+    if (anchor) out.push({ level: m[1].length, text, anchor })
+  }
+  return out
 }

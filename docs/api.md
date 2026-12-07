@@ -4972,6 +4972,34 @@ found by `id` when the link has one, else by `path`; `title` is the target's
 current title (or what stands for it, as in a page summary, and the caller's
 draft's when they have one: see "Drafts: in listings"). `broken` is true,
 and there is no `target`, when no page is there.
+A link with an `anchor` whose target has no heading of that anchor has
+`"anchorBroken": true` (5.8); the link still opens the page, at its top.
+
+#### `GET /api/spaces/{space}/pages/{id}/headings`
+
+Needs `read`. The page's headings in the order of the text, for picking one
+when making a link and for jumping to it (5.8):
+
+```json
+{"items": [{"level": 2, "text": "小节", "anchor": "小节"},
+           {"level": 3, "text": "Notes & ideas", "anchor": "notes--ideas"}]}
+```
+
+`anchor` is what a link's `#` names: the heading's text in lower case, with
+spaces as `-` and the characters other than letters, digits, `-` and `_`
+taken out (letters of every script are kept); a repeated anchor gets `-1`,
+`-2`… in order, as GitHub makes them. At most 500 headings. `404` for an
+unknown page. The index keeps each page's anchors (one row per page and
+anchor), so `anchorBroken` and the check below cost one lookup per link.
+
+- **The check** `broken_anchor` (`{"target": "…#…"}`) lists links whose
+  anchor no heading of the target has. A heading that is renamed does not
+  rewrite the links to it (a rename of a heading cannot be told apart from a
+  new heading); the check is how they are found.
+- **The web**: after a page is chosen in the link picker, its headings are
+  offered; opening a link with an anchor scrolls to the heading (and the
+  address carries `#anchor`); a broken anchor is marked as a broken link is,
+  more lightly.
 
 ### `POST /api/spaces/{space}/pages/{id}/move`
 
@@ -6837,6 +6865,7 @@ Kinds:
 | `type_mismatch` | type fields that do not fit the type's schema | `{"fields": […]}` |
 | `not_in_type` | header fields that are not in the page's type | `{"fields": […]}` |
 | `broken_link` | a link to a page that does not exist: its id is no page's, or, written with a path only, no page is at the path | `{"target": "…", "line": n}`: the path the link names, from the space root, and the line of the file it is on; at most 20 a page |
+| `broken_anchor` | a link with an `#anchor` to a page that exists but has no heading of that anchor (see "Links between pages"); at most 20 a page | `{"target": "…#…"}`: the path the link names and its anchor |
 | `missing_asset` | an image or attachment that does not exist | `{"target": "…"}` |
 | `duplicate_title` | two pages in one folder with the same title | `{"paths": […]}` |
 | `unreferenced_attachment` | a file under `assets/` that no page refers to, at least 7 days old (see "Attachments no page refers to"); `path` is the file, `rev` is `""`, `fix` is `null` | `{"path": "assets/…", "bytes": n, "since": "…"}` |

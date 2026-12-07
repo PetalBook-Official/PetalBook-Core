@@ -26,6 +26,7 @@ const PROBLEM_ORDER = [
   'type_mismatch',
   'not_in_type',
   'broken_link',
+  'broken_anchor',
   'missing_asset',
   'duplicate_title',
   'icon_invalid',

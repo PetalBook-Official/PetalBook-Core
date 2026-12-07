@@ -20,6 +20,7 @@
 {"Method":"PATCH","Pattern":"/api/spaces/{space}/pages/{id}/props","Space":true,"Token":true,"Viewable":false,"Upload":false,"Absent":false},
 {"Method":"GET","Pattern":"/api/spaces/{space}/pages/{id}/backlinks","Space":true,"Token":true,"Viewable":true,"Upload":false,"Absent":false},
 {"Method":"GET","Pattern":"/api/spaces/{space}/pages/{id}/links","Space":true,"Token":true,"Viewable":true,"Upload":false,"Absent":false},
+{"Method":"GET","Pattern":"/api/spaces/{space}/pages/{id}/headings","Space":true,"Token":true,"Viewable":true,"Upload":false,"Absent":false},
 {"Method":"GET","Pattern":"/api/spaces/{space}/tree","Space":true,"Token":true,"Viewable":true,"Upload":false,"Absent":false},
 {"Method":"GET","Pattern":"/api/spaces/{space}/tenant","Space":true,"Token":true,"Viewable":false,"Upload":false,"Absent":false},
 {"Method":"GET","Pattern":"/api/spaces/{space}/tags","Space":true,"Token":true,"Viewable":true,"Upload":false,"Absent":false},

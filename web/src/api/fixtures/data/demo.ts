@@ -165,7 +165,7 @@ export const DEMO_PAGES: DemoPage[] = [
     tags: ['菜谱', '面食'],
     created: '2026-04-08',
     ago: 20160,
-    body: '## 材料\n',
+    body: '## 材料\n\n## 步骤\n\n## 小贴士\n',
   },
   {
     folder: '菜谱',

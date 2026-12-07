@@ -11,6 +11,7 @@ import { Plugin, PluginKey, type Transaction } from '@tiptap/pm/state'
 import { AddMarkStep } from '@tiptap/pm/transform'
 import { Decoration, DecorationSet } from '@tiptap/pm/view'
 import type { PageLink } from '@/api/types'
+import { anchorOfHash } from '@/lib/anchors'
 import { isPageId, resolveHref } from '@/lib/pageLinks'
 import { t } from '@/i18n'
 
@@ -55,6 +56,9 @@ export class LinkReport {
 
 const key = new PluginKey<DecorationSet>('pageLinks')
 
+// The anchor of a link as the server's report has it (percent-encoding undone).
+const anchorOf = (anchor: string) => anchorOfHash(anchor)
+
 // The server's report on one link of the text: by the id it carries, else by the file it names.
 export function findLink(links: PageLink[], id: string | undefined, path: string): PageLink | undefined {
   return indexOf(links).find(id, path)
@@ -68,8 +72,11 @@ export class LinkIndex {
   private byPath = new Map<string, PageLink>()
   // The id of the page a path names, where the report knows it (a target that is there).
   private pages = new Map<string, string>()
+  // The links whose target is there but lacks the heading, by id (or path) and anchor.
+  private lost = new Set<string>()
   constructor(links: PageLink[]) {
     for (const l of links) {
+      if (l.anchorBroken && l.anchor) this.lost.add(lostKey(l.id, l.path, l.anchor))
       if (l.id && !this.byId.has(l.id)) this.byId.set(l.id, l)
       if (!l.id && !this.byPathNoId.has(l.path)) this.byPathNoId.set(l.path, l)
       if (!this.byPath.has(l.path)) this.byPath.set(l.path, l)
@@ -85,7 +92,15 @@ export class LinkIndex {
   pageAt(path: string): string | undefined {
     return this.pages.get(path)
   }
+  // Whether the report says the page this link names has no heading of its anchor.
+  anchorLost(id: string | undefined, path: string, anchor: string): boolean {
+    return (
+      anchor !== '' && (this.lost.has(lostKey(id, path, anchor)) || this.lost.has(lostKey(undefined, path, anchor)))
+    )
+  }
 }
+
+const lostKey = (id: string | undefined, path: string, anchor: string) => `${id ? `i${id}` : `p${path}`}#${anchor}`
 
 const indexes = new WeakMap<PageLink[], LinkIndex>()
 // The index of a report; one report is indexed once.
@@ -179,16 +194,24 @@ export const PageLinks = Extension.create<PageLinksOptions, PageLinksStorage>({
         const title = mark.attrs.title as string | null
         const found = index?.find(isPageId(title) ? title : undefined, r.path)
         const broken = found?.broken === true
+        // The page is there but has no such heading: marked more lightly, the link still opens the page.
+        const lost = !broken && !!index?.anchorLost(isPageId(title) ? title : undefined, r.path, anchorOf(r.anchor))
         out.push(
           Decoration.inline(pos, pos + node.nodeSize, {
-            class: broken ? 'pb-page-link pb-page-link-broken' : 'pb-page-link',
-            'data-page-link': broken ? 'broken' : '',
+            class: broken
+              ? 'pb-page-link pb-page-link-broken'
+              : lost
+                ? 'pb-page-link pb-page-link-anchor-broken'
+                : 'pb-page-link',
+            'data-page-link': broken ? 'broken' : lost ? 'anchor-broken' : '',
             // The native tooltip: what the link leads to now, or that it leads nowhere.
             ...(broken
               ? { title: t.pageLinks.broken }
-              : found?.target
-                ? { title: t.pageLinks.hover(found.target.title || t.editor.untitled) }
-                : {}),
+              : lost
+                ? { title: t.pageLinks.anchorBroken }
+                : found?.target
+                  ? { title: t.pageLinks.hover(found.target.title || t.editor.untitled) }
+                  : {}),
           }),
         )
       })

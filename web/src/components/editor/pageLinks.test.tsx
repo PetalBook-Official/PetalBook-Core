@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act } from 'react'
 import type { Editor } from '@tiptap/core'
 import { docToMarkdown, type DocJSON } from '@/markdown'
@@ -769,5 +769,224 @@ describe('the backlinks panel on a narrow screen', () => {
     await openPage('editor', build, '正文')
     await settle(() => panel() !== null, 'the panel')
     expect(backdrop()).toBeNull()
+  })
+})
+
+describe('links to a heading', () => {
+  const POEM = '正文\n\n## 小节\n\n正文二\n\n## 小节\n\n### Notes & ideas\n'
+  const rowKinds = () => options().map((o) => o.getAttribute('data-row'))
+  const rowTexts = () => options().map((o) => o.querySelector('span')?.textContent)
+  const hint = () => picker()!.lastElementChild!.textContent
+
+  it('→ on a page lists its headings under the page as a whole, and Enter on one links to it', async () => {
+    let id = ''
+    await openPage('editor', ({ make }) => {
+      id = make('暮雪', 'Tang', POEM).id
+    })
+    await typeAtEnd('[[')
+    await pickerOptions(1)
+    expect(hint()).toBe(t.pageLinks.pickerHint)
+    const right = await key('ArrowRight')
+    expect(right.defaultPrevented).toBe(true)
+    await settle(() => options().length === 4, 'the headings')
+    expect(rowKinds()).toEqual(['whole', 'heading', 'heading', 'heading'])
+    expect(rowTexts()).toEqual([t.pageLinks.headingsWhole('暮雪'), '小节', '小节', 'Notes & ideas'])
+    expect(picker()!.querySelector('[role="listbox"]')!.getAttribute('aria-label')).toBe(
+      t.pageLinks.headingsLabel('暮雪'),
+    )
+    expect(hint()).toBe(t.pageLinks.headingsHint)
+    expect(selected()).toBe(0)
+    await key('ArrowDown')
+    await key('ArrowDown')
+    await key('Enter')
+    expect(picker()).toBeNull()
+    // The second heading of that text is the one that was chosen: its anchor has the number.
+    expect(markdown()).toBe(`正文[暮雪 › 小节](../Tang/暮雪.md#小节-1 "${id}")`)
+  })
+
+  it('the page as a whole is the first row of the headings, and links to the page alone', async () => {
+    let id = ''
+    await openPage('editor', ({ make }) => {
+      id = make('暮雪', 'Tang', POEM).id
+    })
+    await typeAtEnd('[[')
+    await pickerOptions(1)
+    await key('ArrowRight')
+    await settle(() => options().length === 4, 'the headings')
+    await key('Enter')
+    expect(markdown()).toBe(`正文[暮雪](../Tang/暮雪.md "${id}")`)
+  })
+
+  it('← and Esc go back to the pages, and a second Esc closes', async () => {
+    await openPage('editor', ({ make }) => {
+      make('暮雪', 'Tang', POEM)
+    })
+    await typeAtEnd('[[')
+    await pickerOptions(1)
+    await key('ArrowRight')
+    await settle(() => rowKinds()[0] === 'whole', 'the headings')
+    const left = await key('ArrowLeft')
+    expect(left.defaultPrevented).toBe(true)
+    await settle(() => rowKinds().join() === 'page', 'the pages again')
+    await key('ArrowRight')
+    await settle(() => rowKinds()[0] === 'whole', 'the headings again')
+    await key('Escape')
+    await settle(() => rowKinds().join() === 'page', 'back by Esc')
+    expect(picker()).not.toBeNull()
+    await key('Escape')
+    expect(picker()).toBeNull()
+  })
+
+  it('→ is left to the editor when the chosen row is not a page', async () => {
+    await openPage('editor', () => undefined)
+    await typeAtEnd('[[不存在的页面')
+    await settle(() => picker()!.textContent!.includes(t.pageLinks.pickerEmpty), 'nothing found')
+    const right = await key('ArrowRight')
+    expect(right.defaultPrevented).toBe(false)
+  })
+
+  it('a # after the title filters the headings of the first page found, with the keyboard only', async () => {
+    let id = ''
+    await openPage('editor', ({ make }) => {
+      id = make('暮雪', 'Tang', POEM).id
+    })
+    await typeAtEnd('[[暮雪#')
+    await settle(() => rowKinds().join() === 'whole,heading,heading,heading', 'the headings')
+    await typeAtEnd('ideas')
+    await settle(() => rowTexts().join() === `${t.pageLinks.headingsWhole('暮雪')},Notes & ideas`, 'the filter')
+    await key('ArrowDown')
+    await key('Enter')
+    expect(markdown()).toBe(`正文[暮雪 › Notes & ideas](../Tang/暮雪.md#notes--ideas "${id}")`)
+  })
+
+  it('says so when nothing matches, and when the page has no headings', async () => {
+    await openPage('editor', ({ make }) => {
+      make('暮雪', 'Tang', POEM)
+      make('无标题', 'Tang', '只有正文')
+    })
+    await typeAtEnd('[[暮雪#没有这个')
+    await settle(() => picker()!.textContent!.includes(t.pageLinks.headingsNoMatch), 'no match')
+  })
+
+  it('says when a page has no headings', async () => {
+    await openPage('editor', ({ make }) => {
+      make('无标题', 'Tang', '只有正文')
+    })
+    await typeAtEnd('[[无标题')
+    await pickerOptions(1)
+    await key('ArrowRight')
+    await settle(() => picker()!.textContent!.includes(t.pageLinks.headingsEmpty), 'the note')
+    expect(rowKinds()).toEqual(['whole'])
+  })
+
+  it('the button on a row (for the pointer) shows the headings of that page', async () => {
+    await openPage('editor', ({ make }) => {
+      make('暮雪', 'Tang', POEM)
+    })
+    await typeAtEnd('[[')
+    await pickerOptions(1)
+    const button = picker()!.querySelector<HTMLElement>('[data-testid="page-link-headings"]')!
+    expect(button.getAttribute('title')).toBe(t.pageLinks.headingsOpen('暮雪'))
+    await click(button)
+    await settle(() => rowKinds()[0] === 'whole' && options().length === 4, 'the headings')
+    // A click on a heading row inserts it.
+    await click(options()[3])
+    expect(markdown()).toMatch(/^正文\[暮雪 › Notes & ideas\]\(\.\.\/Tang\/暮雪\.md#notes--ideas "/)
+  })
+
+  it('the headings of the page carry their anchors as ids', async () => {
+    await openPage('editor', ({ make }) => make('当前', 'Notes', POEM).id, '正文二')
+    await settle(() => body().querySelector('h2') !== null, 'the headings')
+    expect([...body().querySelectorAll('h2, h3')].map((h) => h.id)).toEqual(['小节', '小节-1', 'notes--ideas'])
+    // A new heading is given its id, and a changed one its new id.
+    await act(async () => {
+      editorOf().commands.focus('end')
+      editorOf()
+        .chain()
+        .insertContent({ type: 'heading', attrs: { level: 2 }, content: [{ type: 'text', text: 'New one' }] })
+        .run()
+    })
+    expect(body().querySelector('h2:last-of-type')!.id).toBe('new-one')
+  })
+
+  describe('a link with an anchor', () => {
+    let ids = { target: '', home: '' }
+    const home = (role: Role = 'editor') =>
+      openPage(
+        role,
+        ({ make }) => {
+          const target = make('暮雪', 'Tang', POEM)
+          const page = make(
+            '主页',
+            'Notes',
+            `[好的](../Tang/暮雪.md#小节-1 "${target.id}")、[缺的](../Tang/暮雪.md#不存在 "${target.id}")、[编码](../Tang/暮雪.md#%E5%B0%8F%E8%8A%82 "${target.id}")、[整页](../Tang/暮雪.md "${target.id}")。`,
+          )
+          ids = { target: target.id, home: page.id }
+          return page.id
+        },
+        '好的',
+      )
+
+    it('is marked more lightly when the heading is not there, and the others are not', async () => {
+      await home()
+      await settle(() => body().querySelector('.pb-page-link-anchor-broken') !== null, 'the links are known')
+      expect(pageLink('缺的')!.classList.contains('pb-page-link-anchor-broken')).toBe(true)
+      expect(pageLink('缺的')!.classList.contains('pb-page-link-broken')).toBe(false)
+      expect(pageLink('缺的')!.getAttribute('title')).toBe(t.pageLinks.anchorBroken)
+      for (const text of ['好的', '编码', '整页']) {
+        expect(pageLink(text)!.classList.contains('pb-page-link-anchor-broken'), text).toBe(false)
+      }
+      expect(pageLink('好的')!.getAttribute('title')).toBe(t.pageLinks.hover('暮雪'))
+    })
+
+    it('opens the page with the anchor in the address, and the page scrolls to the heading', async () => {
+      await home()
+      await settle(() => body().querySelector('.pb-page-link') !== null, 'page links')
+      const scrolled: string[] = []
+      const spy = vi.spyOn(Element.prototype, 'scrollIntoView').mockImplementation(function (this: Element) {
+        scrolled.push(this.id)
+      })
+      try {
+        await act(async () => {
+          linkNamed('好的').dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, ctrlKey: true }))
+        })
+        await settle(
+          () => locationText().endsWith(`/p/${ids.target}#%E5%B0%8F%E8%8A%82-1`),
+          'the address carries the anchor',
+        )
+        await settle(() => scrolled.includes('小节-1'), 'the heading scrolled into view')
+      } finally {
+        spy.mockRestore()
+      }
+    })
+
+    it('opens a link to a heading that is not there at the top of the page', async () => {
+      await home()
+      await settle(() => body().querySelector('.pb-page-link') !== null, 'page links')
+      const spy = vi.spyOn(Element.prototype, 'scrollIntoView').mockImplementation(() => {})
+      try {
+        await act(async () => {
+          linkNamed('缺的').dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, ctrlKey: true }))
+        })
+        await settle(() => locationText().includes(`/p/${ids.target}`), 'the page opened')
+        await settle(
+          () => document.querySelector('.pb-prose')?.textContent?.includes('正文二') === true,
+          'the target page',
+        )
+        await new Promise((r) => setTimeout(r, 50))
+        expect(spy).not.toHaveBeenCalled()
+      } finally {
+        spy.mockRestore()
+      }
+    })
+
+    it('a link without an anchor has none in the address', async () => {
+      await home()
+      await settle(() => body().querySelector('.pb-page-link') !== null, 'page links')
+      await act(async () => {
+        linkNamed('整页').dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, ctrlKey: true }))
+      })
+      await settle(() => locationText().endsWith(`/p/${ids.target}`), 'the page opened')
+    })
   })
 })

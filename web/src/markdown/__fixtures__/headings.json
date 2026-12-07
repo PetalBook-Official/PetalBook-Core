@@ -1,0 +1,313 @@
+{
+ "about": "Cases for the headings of a page and their anchors: the Go parser (internal/headings) and the editor's TypeScript port (web/src/lib/anchors.ts, through the editor's Markdown converter, web/src/markdown/headings.test.ts) must give the same headings, in order, with the same text and anchor.",
+ "cases": [
+  {
+   "name": "atx levels",
+   "markdown": "# One\n\n## Two\n\n### Three\n\n#### Four\n\n##### Five\n\n###### Six",
+   "headings": [
+    {
+     "level": 1,
+     "text": "One",
+     "anchor": "one"
+    },
+    {
+     "level": 2,
+     "text": "Two",
+     "anchor": "two"
+    },
+    {
+     "level": 3,
+     "text": "Three",
+     "anchor": "three"
+    },
+    {
+     "level": 4,
+     "text": "Four",
+     "anchor": "four"
+    },
+    {
+     "level": 5,
+     "text": "Five",
+     "anchor": "five"
+    },
+    {
+     "level": 6,
+     "text": "Six",
+     "anchor": "six"
+    }
+   ]
+  },
+  {
+   "name": "setext",
+   "markdown": "Title\n=====\n\nSub title\n---------\n\ntext",
+   "headings": [
+    {
+     "level": 1,
+     "text": "Title",
+     "anchor": "title"
+    },
+    {
+     "level": 2,
+     "text": "Sub title",
+     "anchor": "sub-title"
+    }
+   ]
+  },
+  {
+   "name": "cjk and repeats",
+   "markdown": "## 小节\n\n正文\n\n## 小节\n\n## 小节",
+   "headings": [
+    {
+     "level": 2,
+     "text": "小节",
+     "anchor": "小节"
+    },
+    {
+     "level": 2,
+     "text": "小节",
+     "anchor": "小节-1"
+    },
+    {
+     "level": 2,
+     "text": "小节",
+     "anchor": "小节-2"
+    }
+   ]
+  },
+  {
+   "name": "cjk with digits and spaces",
+   "markdown": "# 2026 年 计划",
+   "headings": [
+    {
+     "level": 1,
+     "text": "2026 年 计划",
+     "anchor": "2026-年-计划"
+    }
+   ]
+  },
+  {
+   "name": "punctuation",
+   "markdown": "### Notes & ideas\n\n## What's new? (v2.0)\n\n## 你好，世界！",
+   "headings": [
+    {
+     "level": 3,
+     "text": "Notes & ideas",
+     "anchor": "notes--ideas"
+    },
+    {
+     "level": 2,
+     "text": "What's new? (v2.0)",
+     "anchor": "whats-new-v20"
+    },
+    {
+     "level": 2,
+     "text": "你好，世界！",
+     "anchor": "你好世界"
+    }
+   ]
+  },
+  {
+   "name": "hyphen and underscore",
+   "markdown": "## snake_case and kebab-case\n\n## -dash-",
+   "headings": [
+    {
+     "level": 2,
+     "text": "snake_case and kebab-case",
+     "anchor": "snake_case-and-kebab-case"
+    },
+    {
+     "level": 2,
+     "text": "-dash-",
+     "anchor": "-dash-"
+    }
+   ]
+  },
+  {
+   "name": "case",
+   "markdown": "## Hello WORLD",
+   "headings": [
+    {
+     "level": 2,
+     "text": "Hello WORLD",
+     "anchor": "hello-world"
+    }
+   ]
+  },
+  {
+   "name": "repeats and a taken number",
+   "markdown": "# A\n\n# A\n\n# A-1\n\n# A",
+   "headings": [
+    {
+     "level": 1,
+     "text": "A",
+     "anchor": "a"
+    },
+    {
+     "level": 1,
+     "text": "A",
+     "anchor": "a-1"
+    },
+    {
+     "level": 1,
+     "text": "A-1",
+     "anchor": "a-1-1"
+    },
+    {
+     "level": 1,
+     "text": "A",
+     "anchor": "a-2"
+    }
+   ]
+  },
+  {
+   "name": "fenced code is not a heading",
+   "markdown": "# Real\n\n```\n# not a heading\n```\n\n~~~md\n## nor this\n~~~\n\n## After",
+   "headings": [
+    {
+     "level": 1,
+     "text": "Real",
+     "anchor": "real"
+    },
+    {
+     "level": 2,
+     "text": "After",
+     "anchor": "after"
+    }
+   ]
+  },
+  {
+   "name": "indented code is not a heading",
+   "markdown": "# Real\n\n    # indented code\n\n## After",
+   "headings": [
+    {
+     "level": 1,
+     "text": "Real",
+     "anchor": "real"
+    },
+    {
+     "level": 2,
+     "text": "After",
+     "anchor": "after"
+    }
+   ]
+  },
+  {
+   "name": "formatting",
+   "markdown": "## *Emphasis* and **strong** and `code` and [a link](b.md)",
+   "headings": [
+    {
+     "level": 2,
+     "text": "Emphasis and strong and code and a link",
+     "anchor": "emphasis-and-strong-and-code-and-a-link"
+    }
+   ]
+  },
+  {
+   "name": "image and html are not text",
+   "markdown": "## ![alt text](i.png) Picture <b>bold</b>",
+   "headings": [
+    {
+     "level": 2,
+     "text": "Picture bold",
+     "anchor": "picture-bold"
+    }
+   ]
+  },
+  {
+   "name": "escapes and entities",
+   "markdown": "## a \\* b &amp; c",
+   "headings": [
+    {
+     "level": 2,
+     "text": "a * b & c",
+     "anchor": "a--b--c"
+    }
+   ]
+  },
+  {
+   "name": "greek and dotted capital i",
+   "markdown": "## ΟΔΟΣ\n\n## İstanbul",
+   "headings": [
+    {
+     "level": 2,
+     "text": "ΟΔΟΣ",
+     "anchor": "οδοσ"
+    },
+    {
+     "level": 2,
+     "text": "İstanbul",
+     "anchor": "istanbul"
+    }
+   ]
+  },
+  {
+   "name": "marks are kept",
+   "markdown": "## हिन्दी भाषा\n\n## Café",
+   "headings": [
+    {
+     "level": 2,
+     "text": "हिन्दी भाषा",
+     "anchor": "हिन्दी-भाषा"
+    },
+    {
+     "level": 2,
+     "text": "Café",
+     "anchor": "café"
+    }
+   ]
+  },
+  {
+   "name": "closing hashes",
+   "markdown": "## Closed ##",
+   "headings": [
+    {
+     "level": 2,
+     "text": "Closed",
+     "anchor": "closed"
+    }
+   ]
+  },
+  {
+   "name": "not headings",
+   "markdown": "#hashtag\n\n####### seven\n\ntext",
+   "headings": []
+  },
+  {
+   "name": "no letters or digits has no anchor",
+   "markdown": "## ???\n\n## Real\n\n## !!!",
+   "headings": [
+    {
+     "level": 2,
+     "text": "Real",
+     "anchor": "real"
+    }
+   ]
+  },
+  {
+   "name": "quote and list",
+   "markdown": "> ## Quoted\n\n- # In a list\n\n## Plain",
+   "headings": [
+    {
+     "level": 2,
+     "text": "Quoted",
+     "anchor": "quoted"
+    },
+    {
+     "level": 1,
+     "text": "In a list",
+     "anchor": "in-a-list"
+    },
+    {
+     "level": 2,
+     "text": "Plain",
+     "anchor": "plain"
+    }
+   ]
+  },
+  {
+   "name": "no headings",
+   "markdown": "just text\n\n- a\n- b\n\n---\n\nmore",
+   "headings": []
+  }
+ ]
+}

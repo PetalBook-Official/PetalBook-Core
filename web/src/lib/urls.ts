@@ -16,7 +16,9 @@ export function spaceUrls(space: string) {
     allFolders: () => `${base}/folders`,
     // Every tag of the space, to find, sort and manage.
     tags: (sort = '') => (sort === '' ? `${base}/tags` : `${base}/tags?sort=${encodeURIComponent(sort)}`),
-    page: (id: string) => `${base}/p/${encodeURIComponent(id)}`,
+    // With an anchor, the heading of the page the address scrolls to.
+    page: (id: string, anchor = '') =>
+      `${base}/p/${encodeURIComponent(id)}${anchor ? `#${encodeURIComponent(anchor)}` : ''}`,
     settings: () => `${base}/settings`,
     // The check page: what is wrong with the files of the space.
     check: (kind = '') => (kind === '' ? `${base}/check` : `${base}/check?kind=${encodeURIComponent(kind)}`),

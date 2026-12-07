@@ -67,7 +67,7 @@ export function LocationProbe() {
   const l = useLocation()
   return (
     <div data-testid="location" data-state={JSON.stringify(l.state ?? null)}>
-      {l.pathname + l.search}
+      {l.pathname + l.search + l.hash}
     </div>
   )
 }

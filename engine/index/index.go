@@ -24,7 +24,7 @@ import (
 
 // schemaVersion changes whenever the tables or the way text is tokenised
 // change; an index with another version is thrown away and rebuilt.
-const schemaVersion = 18
+const schemaVersion = 19
 
 const schema = `
 CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
@@ -93,6 +93,10 @@ CREATE INDEX props_skey ON props(key, skey, page);
 CREATE TABLE links (src INTEGER NOT NULL, dst_id TEXT NOT NULL, dst_path TEXT NOT NULL, anchor TEXT NOT NULL, text TEXT NOT NULL, pos INTEGER NOT NULL, line INTEGER NOT NULL, PRIMARY KEY (src, pos)) WITHOUT ROWID;
 CREATE INDEX links_dst_id ON links(dst_id, src);
 CREATE INDEX links_dst_path ON links(dst_path, src);
+-- The anchors of the headings of a page (see internal/headings): one row per
+-- page and anchor, so that "does this page have the heading a link names" is
+-- one lookup, for anchorBroken and the broken_anchor check.
+CREATE TABLE anchors (page INTEGER NOT NULL, anchor TEXT NOT NULL, PRIMARY KEY (page, anchor)) WITHOUT ROWID;
 -- The files under assets/ that the pages refer to (Entry.refs, resolved to a
 -- path from the root of the space): one row per page and file. "Is this file
 -- referred to" is a lookup by path; the rows of a page are cleared by page.

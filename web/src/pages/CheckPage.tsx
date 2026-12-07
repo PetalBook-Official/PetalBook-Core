@@ -37,6 +37,7 @@ const KINDS: readonly ProblemKind[] = [
   'type_mismatch',
   'not_in_type',
   'broken_link',
+  'broken_anchor',
   'missing_asset',
   'duplicate_title',
   'unreferenced_attachment',
@@ -447,6 +448,7 @@ function Detail({
         </p>
       )
     }
+    case 'broken_anchor':
     case 'missing_asset': {
       const target = text(d.target)
       return (

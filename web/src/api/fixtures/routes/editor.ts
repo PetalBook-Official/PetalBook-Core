@@ -1,9 +1,9 @@
 // What the page editor and its panels read beyond the page itself: the links of a page and the pages that link to it,
 // a field of a type given another key, and the presets of the sources.
 
-import type { BacklinkList, FieldRename, PageLinkList } from '../../types.ts'
+import type { BacklinkList, FieldRename, PageHeadingList, PageLinkList } from '../../types.ts'
 import { Refusal, type Ctx, type Route } from '../kit.ts'
-import { excerptAround, linksOf, type FoundLink } from '../links.ts'
+import { excerptAround, headingsOf, linksOf, type FoundLink } from '../links.ts'
 import type { SpaceData, StoredPage } from '../data/model.ts'
 import { listed, pageOf, pathOf, spaceOf, typeOf, typeView, writePage } from './files.ts'
 
@@ -12,6 +12,15 @@ const targetOf = (s: SpaceData, l: FoundLink): StoredPage | undefined =>
   (l.id && s.pages.find((p) => p.id === l.id)) || s.pages.find((p) => pathOf(p) === l.path)
 
 const PAGE = 20
+
+// An anchor as the server keeps it: percent-encoding undone.
+function decoded(anchor: string): string {
+  try {
+    return decodeURIComponent(anchor)
+  } catch {
+    return anchor
+  }
+}
 
 export const editorRoutes: Route[] = [
   [
@@ -23,12 +32,14 @@ export const editorRoutes: Route[] = [
       return {
         items: linksOf(p.folder, p.body).map((l) => {
           const t = targetOf(s, l)
+          const anchor = decoded(l.anchor)
           return {
             text: l.text,
             path: l.path,
             ...(l.id ? { id: l.id } : {}),
-            ...(l.anchor ? { anchor: l.anchor } : {}),
+            ...(anchor ? { anchor } : {}),
             broken: !t,
+            ...(t && anchor && !headingsOf(t.body).some((h) => h.anchor === anchor) ? { anchorBroken: true } : {}),
             ...(t
               ? {
                   target: {
@@ -43,6 +54,11 @@ export const editorRoutes: Route[] = [
         }),
       }
     },
+  ],
+  [
+    'GET',
+    '/api/spaces/:space/pages/:id/headings',
+    (c): PageHeadingList => ({ items: headingsOf(pageOf(spaceOf(c), c.params.id).body).slice(0, 500) }),
   ],
   [
     'GET',

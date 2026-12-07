@@ -9,6 +9,7 @@ import (
 
 	"petalbook.app/core/engine/index"
 	"petalbook.app/core/engine/page"
+	"petalbook.app/core/internal/headings"
 	"petalbook.app/core/internal/links"
 )
 
@@ -115,6 +116,9 @@ type OutLink struct {
 	// Target is the page it leads to now (by id when the link has one, else by
 	// its path), nil for a broken link.
 	Target *LinkTarget
+	// AnchorBroken is true when the link has an anchor and its target has no
+	// heading of that anchor.
+	AnchorBroken bool
 }
 
 // Links lists the links of page id to other pages, in the order of the text.
@@ -131,13 +135,37 @@ func (s *Space) Links(id string) ([]OutLink, error) {
 	}
 	out := make([]OutLink, len(rows))
 	for i, r := range rows {
-		out[i] = OutLink{Text: r.Text, Path: r.Path, ID: r.ID, Anchor: r.Anchor}
+		out[i] = OutLink{Text: r.Text, Path: r.Path, ID: r.ID, Anchor: r.Anchor, AnchorBroken: r.AnchorBroken}
 		if r.Target != nil {
 			out[i].Target = &LinkTarget{ID: r.Target.ID, Path: r.Target.Path, Title: r.Target.Label, Untitled: r.Target.Untitled}
 		}
 	}
 	return out, nil
 }
+
+// Headings lists the headings of page id, in the order of the text, at most
+// MaxHeadings. An evicted space has no file to read: none.
+func (s *Space) Headings(id string) ([]headings.Heading, error) {
+	rel, err := s.locate(id)
+	if err != nil {
+		return nil, err
+	}
+	if s.evicted {
+		return nil, nil
+	}
+	data, _, err := s.readFile(rel)
+	if err != nil {
+		return nil, err
+	}
+	hs := headings.Of(page.Parse(data).Body)
+	if len(hs) > MaxHeadings {
+		hs = hs[:MaxHeadings]
+	}
+	return hs, nil
+}
+
+// MaxHeadings is the most headings the headings of a page lists.
+const MaxHeadings = 500
 
 // locate is the path of page id, checked against its file as load does. An
 // evicted space has no file to check: the index's path is the answer.

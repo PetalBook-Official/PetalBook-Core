@@ -131,6 +131,18 @@ describe('the check page', () => {
     ])
   })
 
+  it('lists the links to a heading that is not there, with the page and the heading they name', async () => {
+    await open((d) =>
+      checks(d, problem('broken_anchor', 'Notes/断标题.md', { id: PAGE('8') }, { target: 'Notes/暮雪.md#小节' })),
+    )
+    expect(chip('broken_anchor')?.textContent).toContain('1')
+    expect(group('broken_anchor')?.textContent).toContain(ct.kinds.broken_anchor.title)
+    expect(group('broken_anchor')?.textContent).toContain(ct.kinds.broken_anchor.help)
+    const r = rows('broken_anchor')[0]
+    expect(r.querySelector('code')?.textContent).toBe('Notes/暮雪.md#小节')
+    expect(r.querySelector('a')?.getAttribute('href')).toBe(`/s/default/p/${PAGE('8')}`)
+  })
+
   it('hides a kind that has no problems', async () => {
     await open((d) =>
       checks(

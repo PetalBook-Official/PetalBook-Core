@@ -7177,6 +7177,7 @@ function suite(target: Target) {
       const r = await S.checks()
       expect(Object.keys(r.counts).sort()).toEqual([
         'bad_header',
+        'broken_anchor',
         'broken_link',
         'duplicate_id',
         'duplicate_title',
@@ -7195,6 +7196,7 @@ function suite(target: Target) {
         'type_mismatch',
         'not_in_type',
         'broken_link',
+        'broken_anchor',
         'missing_asset',
         'duplicate_title',
       ]

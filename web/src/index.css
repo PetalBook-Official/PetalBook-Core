@@ -248,6 +248,8 @@
     font-weight: 650;
     line-height: 1.45;
     letter-spacing: 0;
+    /* A link to the heading scrolls it into view: clear of the bar above the page. */
+    scroll-margin-top: 5rem;
 }
 .pb-prose h1 {
     font-size: 1.75rem;
@@ -367,6 +369,14 @@
     color: var(--destructive);
     text-decoration-style: wavy;
     text-decoration-color: var(--destructive);
+}
+/* The page is there but not the heading: the link still opens it, so it is marked more lightly (dotted, in
+   the muted warning tone, not the red of a link that leads nowhere). */
+.pb-prose .pb-page-link-anchor-broken,
+.pb-prose a:has(.pb-page-link-anchor-broken) {
+    text-decoration-style: dotted;
+    text-decoration-color: var(--destructive);
+    text-decoration-thickness: 2px;
 }
 /* A picture is shown where Markdown has it: in the line of its paragraph, so
    one alone in its paragraph stands on its own and one next to text sits with

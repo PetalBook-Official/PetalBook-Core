@@ -13,6 +13,7 @@ import { PageFiles, type PageFilesOptions } from './pageFiles'
 import { TableTools } from './table/TableTools'
 import { PageLinks, type PageLinksOptions } from './pageLinks'
 import { PageLinkPicker } from './pageLinkTrigger'
+import { HeadingAnchors } from './headingAnchors'
 import { BlockHandle } from './block/BlockHandle'
 import { SlashMenuTrigger } from './slash/slashTrigger'
 
@@ -28,6 +29,7 @@ export function createPageExtensions(files: PageFilesOptions, links?: PageLinksO
     // Keeps tables writable as Markdown while they are edited (header row, column alignment).
     TableTools,
     PlainTextPaste,
+    HeadingAnchors,
     PageFiles.configure(files),
     ...(links ? [PageLinks.configure(links), PageLinkPicker] : []),
     SlashMenuTrigger,
