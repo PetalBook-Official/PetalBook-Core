@@ -5006,6 +5006,36 @@ twice, a `move` without `folder` (`""` is the top level), or a `folder` that
 cannot be one: in both cases nothing is changed. Deleting a page also removes the drafts of it, as deleting one page
 does.
 
+**Changing a field of several pages (5.8).** Two more `op`s, the same one
+commit (or nothing), the same `ids` rules:
+
+```json
+{"op": "set", "ids": ["01JD3K8Q7Z", "01JD3K8Q80"], "key": "status", "value": "定稿"}
+{"op": "tags", "ids": ["01JD3K8Q7Z"], "add": ["冬季"], "remove": ["草稿"]}
+```
+
+- `set` writes `key` in each page's header to `value` (any JSON value a header
+  holds; `null` takes the key away). `key` is a property, or `title`,
+  `subtitle`, `source`, `created`, `icon` or `color` (not `id`, `type`, `tags`:
+  `type` and `tags` have their own ways). Each page is checked as a save of it
+  would be: its type's schema, the size limits; when any page would be
+  refused, nothing is changed and the answer is `422 invalid` with
+  `{"pages": [{"id", "reason"}]}` (at most 50 named). Other header keys,
+  their order and comments stay as they are, as a save keeps them.
+- `tags` adds the tags in `add` that a page lacks and removes those in
+  `remove` that it has (each list 0 to 20 tags, at least one tag in all, no tag
+  in both), keeping the page's other tags and its form (a single tag written
+  as text stays text while it is the only one).
+- A page that already has the value, or all the tags asked for, counts and is
+  left as it is. `200` with `{"pages": n, "changed": m}`.
+- Someone's draft of a page is kept: when they come back, it is based on the
+  version before this change, as after anyone else's save (see "Drafts").
+- The web: select pages in a list, table or board, then "Set a field" (the
+  folder's type's properties and the header fields above, with the same inputs
+  as the page's properties panel) or "Tags"; the result says how many changed.
+  Needs `write`. The commit message names the field and the count.
+
+
 ## Page types
 
 A page type says which properties the pages of a kind have. It is a file of
