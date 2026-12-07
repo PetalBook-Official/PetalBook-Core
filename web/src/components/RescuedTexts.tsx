@@ -1,0 +1,60 @@
+import { useState } from 'react'
+import { Copy } from 'lucide-react'
+import { Button } from '@/components/ui/button'
+import { dismissRescued, useRescuedTexts, type RescuedText } from '@/lib/rescuedText'
+import { t } from '@/i18n'
+
+// Text that could not be kept anywhere when the session ended (lib/rescuedText): shown above everything, also on the
+// sign-in page, until the person has copied it and let it go. The text is in a box that can be selected by hand,
+// for a browser that refuses the clipboard.
+export function RescuedTexts() {
+  const items = useRescuedTexts()
+  if (!items.length) return null
+  return (
+    <div className="fixed inset-x-0 bottom-0 z-[60] flex max-h-[80dvh] flex-col gap-2 overflow-y-auto p-2 sm:inset-x-auto sm:right-4 sm:bottom-4 sm:w-[28rem] sm:p-0">
+      {items.map((item) => (
+        <Rescued key={`${item.ref}\n${item.at}`} item={item} />
+      ))}
+    </div>
+  )
+}
+
+function Rescued({ item }: { item: RescuedText }) {
+  const r = t.modes.rescued
+  const [note, setNote] = useState('')
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(item.text)
+      setNote(r.copied)
+    } catch {
+      setNote(r.copyFailed)
+    }
+  }
+  return (
+    <section role="alert" className="rounded-lg border bg-popover p-3 text-popover-foreground shadow-lg">
+      <h2 className="text-sm font-medium">{r.title}</h2>
+      {item.title && <p className="mt-0.5 truncate text-xs text-muted-foreground">{r.forPage(item.title)}</p>}
+      <p className="mt-1 text-xs text-muted-foreground">{r.help}</p>
+      <textarea
+        readOnly
+        value={item.text}
+        onFocus={(e) => e.currentTarget.select()}
+        className="mt-2 h-32 w-full resize-y rounded-md border bg-background p-2 font-mono text-xs"
+      />
+      <div className="mt-2 flex flex-wrap items-center gap-2">
+        <Button size="sm" onClick={() => void copy()}>
+          <Copy />
+          {r.copy}
+        </Button>
+        <Button size="sm" variant="outline" onClick={() => dismissRescued(item)}>
+          {r.dismiss}
+        </Button>
+        {note && (
+          <span role="status" className="text-xs text-muted-foreground">
+            {note}
+          </span>
+        )}
+      </div>
+    </section>
+  )
+}

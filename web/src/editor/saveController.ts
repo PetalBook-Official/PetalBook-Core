@@ -630,6 +630,7 @@ export class SaveController {
       drafts.write({
         baseRev: this.lineageRev(),
         fields,
+        header: othersOf(this.file.meta),
         bodyJson,
         ...(bodyText === undefined ? {} : { bodyText }),
         savedAt: at,

@@ -9,6 +9,7 @@
 // private window, full), and none of those failures may reach the editor.
 
 import type { DocJSON } from '@/markdown'
+import type { PageMeta } from '@/api/types'
 import type { Fields } from './saveController'
 
 // What is kept. The body is the editor document, not Markdown: reading it is
@@ -17,6 +18,10 @@ export interface DraftContent {
   // The server revision this was typed on top of.
   baseRev: string
   fields: Fields
+  // The rest of the file's header as it was when this was written (every key
+  // but `id` and the four in `fields`), so a page recovered from this draft after
+  // it was deleted has the whole header. `fields.others`, when present, wins.
+  header?: PageMeta
   // Absent when the body was never edited.
   bodyJson?: DocJSON
   // The body as Markdown, when it was last written in the source view: that
@@ -139,6 +144,7 @@ export function loadDraft(
       typeof d.baseRev === 'string' &&
       typeof d.token === 'string' &&
       isFields(d.fields) &&
+      (d.header === undefined || (typeof d.header === 'object' && d.header !== null && !Array.isArray(d.header))) &&
       (d.bodyText === undefined || typeof d.bodyText === 'string') &&
       typeof d.savedAt === 'number' &&
       (d.confirmed === undefined || typeof d.confirmed === 'string') &&

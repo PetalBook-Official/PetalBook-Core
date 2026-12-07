@@ -3,6 +3,7 @@ import { Navigate, Outlet, RouterProvider, useLocation } from 'react-router'
 import { MutationCache, QueryCache, QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { ThemeProvider } from '@/providers/theme'
 import { Toaster } from '@/components/ui/sonner'
+import { RescuedTexts } from '@/components/RescuedTexts'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { toast } from 'sonner'
 import { ApiError, onForbidden, onHold, onSignedOut, onSpaceAccess, onUnavailable, onViewAsEnded } from '@/api/client'
@@ -315,6 +316,7 @@ export default function App() {
           <RememberAccount />
           <ReverifyHost />
           {viewEnded ? <ViewAsEnded /> : <RouterProvider router={router} />}
+          <RescuedTexts />
           <Toaster position="bottom-right" />
         </TooltipProvider>
       </QueryClientProvider>

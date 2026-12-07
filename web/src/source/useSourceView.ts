@@ -12,6 +12,8 @@ import { markdownToDoc } from '@/markdown'
 import { replaceDoc } from './replaceDoc'
 import type { LiveDraft } from '@/editor/liveDraft'
 import type { PageMeta } from '@/api/types'
+import { onSignedOut } from '@/api/client'
+import { rescueText } from '@/lib/rescuedText'
 import { buildSave, othersOf, sameData, type Fields, type SaveController } from '@/editor/saveController'
 import { composeFile, headerText, parseHeader, splitFile, type HeaderProblem } from './fileText'
 import type { SourceHandle } from './SourceEditor'
@@ -213,6 +215,8 @@ export function useSourceView({
   const rawRev = useRef<string | null>(null)
   // The text this view last put under the page's key.
   const kept = useRef<string | null>(null)
+  // The text that does not read, as last reported (what the view holds, for the moment the session ends).
+  const unreadable = useRef<string | null>(null)
   // Text left on an older file that the person asked to take up again.
   const takeStale = useRef<RawSource | null>(null)
   // Set while rendering, not in an effect: the source view (a child) reads its first text in its own effect, which
@@ -231,6 +235,7 @@ export function useSourceView({
       problemNow.current = p
       clearTimeout(problemTimer.current)
       setBroken(p !== null)
+      unreadable.current = p !== null && text !== undefined ? text : p === null ? null : unreadable.current
       if (p === null) {
         setProblem(null)
         // Only text this view itself kept: it must not remove what another tab
@@ -599,6 +604,18 @@ export function useSourceView({
   }, [editor, richScroller])
 
   const hasProblem = useCallback(() => problemNow.current !== null, [])
+  // The session ends (the sign-in page then replaces the editor): text that does not read is in no draft and on no
+  // server. The browser keeps it when it can; when it cannot, it is held in memory for the sign-in page to offer.
+  useEffect(
+    () =>
+      onSignedOut(() => {
+        const text = unreadable.current
+        if (text === null) return
+        const raw = { rev: rawRev.current ?? controller.page.rev, text }
+        if (!setAsideSource(draftRef, raw).stored) rescueText({ ref: draftRef, title: live.fields.title, text })
+      }),
+    [controller, draftRef, live],
+  )
   // The source text as it stands while it does not read, with the file it is about.
   const brokenText = useCallback((): RawSource | null => {
     const s = source.current

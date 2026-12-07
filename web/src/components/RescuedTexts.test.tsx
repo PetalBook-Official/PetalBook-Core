@@ -1,0 +1,52 @@
+// @vitest-environment jsdom
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { act } from 'react'
+import { createRoot, type Root } from 'react-dom/client'
+import { dismissRescued, rescuedTexts, rescueText } from '@/lib/rescuedText'
+import { t } from '@/i18n'
+import { RescuedTexts } from './RescuedTexts'
+
+;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
+let root: Root | undefined
+let el: HTMLElement
+afterEach(async () => {
+  await act(async () => root?.unmount())
+  root = undefined
+  rescuedTexts().forEach(dismissRescued)
+  vi.unstubAllGlobals()
+})
+const button = (label: string) => [...el.querySelectorAll('button')].find((b) => b.textContent === label)!
+async function show() {
+  el = document.createElement('div')
+  document.body.append(el)
+  root = createRoot(el)
+  await act(async () => root!.render(<RescuedTexts />))
+}
+
+describe('text kept in memory when the session ended', () => {
+  it('shows nothing when there is none', async () => {
+    await show()
+    expect(el.textContent).toBe('')
+  })
+  it('shows the text, copies it, and lets it go; the same text is kept once', async () => {
+    const writeText = vi.fn(async () => undefined)
+    vi.stubGlobal('navigator', { clipboard: { writeText } })
+    rescueText({ ref: 'u/s/p', title: '标题', text: 'raw text' })
+    rescueText({ ref: 'u/s/p', title: '标题', text: 'raw text' })
+    await show()
+    expect(el.querySelectorAll('textarea')).toHaveLength(1)
+    expect(el.querySelector('textarea')!.value).toBe('raw text')
+    await act(async () => button(t.modes.rescued.copy).click())
+    expect(writeText).toHaveBeenCalledWith('raw text')
+    expect(el.textContent).toContain(t.modes.rescued.copied)
+    await act(async () => button(t.modes.rescued.dismiss).click())
+    expect(el.textContent).toBe('')
+  })
+  it('says so when the clipboard is refused', async () => {
+    vi.stubGlobal('navigator', { clipboard: { writeText: async () => Promise.reject(new Error('no')) } })
+    rescueText({ ref: 'u/s/q', title: '', text: 'x' })
+    await show()
+    await act(async () => button(t.modes.rescued.copy).click())
+    expect(el.textContent).toContain(t.modes.rescued.copyFailed)
+  })
+})

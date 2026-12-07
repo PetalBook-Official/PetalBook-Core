@@ -920,6 +920,22 @@ describe('a page that is gone', () => {
     ).toEqual({ folder: '', meta: {}, body: '' })
   })
 
+  it('header fields the person never changed are kept in the draft and come back with the new page', async () => {
+    const storage = new FakeStorage()
+    const start = page({
+      meta: { id: ID, title: '原标题', created: '2026-01-01', status: 'open', rating: 4, extra: { a: 1 } },
+    })
+    const s = session({ page: start, storage })
+    s.type({ title: '原标题', body: '新的一行' })
+    await vi.advanceTimersByTimeAsync(800)
+    const stored = loadDraft(ID, storage)!
+    const input = draftToCreateInput(stored, toMd)
+    expect(input.meta).toEqual({ title: '原标题', status: 'open', rating: 4, extra: { a: 1 } })
+    // The draft's own changed header wins over the file's.
+    const changed = { ...stored, fields: { ...stored.fields, others: { status: 'done' } } }
+    expect(draftToCreateInput(changed, toMd).meta).toEqual({ title: '原标题', status: 'done' })
+  })
+
   it('recovering creates the page first and removes the draft only afterwards', async () => {
     const storage = new FakeStorage()
     saveDraft(ID, draft, storage)
