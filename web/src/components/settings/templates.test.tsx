@@ -182,10 +182,11 @@ describe('the templates section: someone who manages the space', () => {
     expect(listed().templates.find((x) => x.name === '日记')!.rev).not.toBe(rev)
   })
 
-  it('does not save over a change someone else made meanwhile: it says so, and the template is read again', async () => {
+  it('does not save over a change someone else made meanwhile: what was typed stays, beside the other version', async () => {
     await openSingle()
     await click(row('日记')!.querySelector('button'))
     await settle(() => field('template-body') !== null && field('template-body').value !== '', 'the body')
+    await type(field('template-title'), '我的标题')
     await type(field('template-body'), '我的正文')
     const rev = listed().templates.find((x) => x.name === '日记')!.rev
     expect(
@@ -200,13 +201,112 @@ describe('the templates section: someone who manages the space', () => {
       { times: 1 },
     )
     await click(button(tt.settings.save))
-    await settle(() => document.body.textContent!.includes(tt.settings.changedMeanwhile), 'the message')
-    // The form is made again from the template as it is now, not from what was typed.
-    await settle(
-      () => field('template-title')?.value === '别人的标题' && field('template-body').value === '别人的正文',
-      'the template read again',
-    )
+    await settle(() => panelText().includes(tt.settings.conflict.title), 'the conflict')
+    await settle(() => panelText().includes('别人的正文'), 'their version')
+    expect(field('template-title').value).toBe('我的标题')
+    expect(field('template-body').value).toBe('我的正文')
+    // The other version is shown, with its changes.
+    expect(panelText()).toContain('别人的标题')
+    expect(panelText()).toContain('别人的正文')
     expect(listed().templates.find((x) => x.name === '日记')!.meta.title).toBe('别人的标题')
+  })
+
+  // The other person's save has happened; the next save from the old rev is refused with the template as it is now.
+  async function openInConflict() {
+    await openSingle()
+    await click(row('日记')!.querySelector('button'))
+    await settle(() => field('template-body') !== null && field('template-body').value !== '', 'the body')
+    await type(field('template-title'), '我的标题')
+    await type(field('template-body'), '我的正文')
+    const rev = listed().templates.find((x) => x.name === '日记')!.rev
+    send(m!.fx, 'PUT', '/templates/日记', {
+      baseRev: rev,
+      meta: { title: '别人的标题', status: 'draft' },
+      body: '别人的正文',
+    })
+    m!.fx.fail(
+      'PUT',
+      '/api/spaces/default/templates/:name',
+      409,
+      { code: 'conflict', current: listed().templates.find((x) => x.name === '日记') },
+      { times: 1 },
+    )
+    await click(button(tt.settings.save))
+    await settle(() => panelText().includes('别人的正文'), 'their version')
+    return rev
+  }
+
+  it('a conflict: taking their version replaces the form with it and forgets the text kept in the browser', async () => {
+    await openInConflict()
+    expect(localStorage.length).toBe(1)
+    expect(dialog().querySelector('[data-conflict]')!.textContent).toContain(tt.settings.conflict.changed)
+    await click(button(tt.settings.conflict.useTheirs))
+    expect(field('template-title').value).toBe('别人的标题')
+    expect(field('template-body').value).toBe('别人的正文')
+    expect(dialog().querySelector('[data-conflict]')).toBeNull()
+    expect(localStorage.length).toBe(0)
+    expect(puts()).toHaveLength(1)
+  })
+
+  it('a conflict: saving over theirs sends what was typed from their rev', async () => {
+    await openInConflict()
+    expect(button(tt.settings.save)!.disabled).toBe(true)
+    const theirRev = listed().templates.find((x) => x.name === '日记')!.rev
+    await click(button(tt.settings.conflict.overwrite))
+    await settle(() => puts().length === 2, 'the second request')
+    expect(lastPut()).toEqual({
+      baseRev: theirRev,
+      meta: { status: 'draft', title: '我的标题', tags: ['日记'] },
+      body: '我的正文',
+    })
+    await settle(() => dialog().querySelector('[data-conflict]') === null, 'resolved')
+    expect(listed().templates.find((x) => x.name === '日记')!.meta.title).toBe('我的标题')
+    expect(field('template-body').value).toBe('我的正文')
+    expect(localStorage.length).toBe(0)
+  })
+
+  it('a conflict: my version can be copied', async () => {
+    const writeText = vi.fn(() => Promise.resolve())
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true })
+    await openInConflict()
+    await click(button(tt.settings.conflict.copyMine))
+    expect(writeText).toHaveBeenCalledTimes(1)
+    const text = (writeText.mock.calls[0] as unknown as [string])[0]
+    expect(text).toContain('我的标题')
+    expect(text).toContain('我的正文')
+  })
+
+  it('a conflict: the text is still there after the page is loaded again', async () => {
+    await openInConflict()
+    await m!.unmount()
+    m = undefined
+    // The same browser storage; the server has their version.
+    await openSingle((s) =>
+      send(s, 'PUT', '/templates/日记', { baseRev: '', meta: { title: '别人的标题' }, body: '别人的正文' }),
+    )
+    await click(row('日记')!.querySelector('button'))
+    await settle(() => field('template-body') !== null, 'the form')
+    expect(field('template-title').value).toBe('我的标题')
+    expect(field('template-body').value).toBe('我的正文')
+    await settle(() => panelText().includes('别人的正文'), 'their version')
+    expect(panelText()).toContain(tt.settings.conflict.title)
+  })
+
+  it('keeps a header title that is not text, as it is, when other fields are changed', async () => {
+    await openSingle((s) => {
+      send(s, 'PUT', '/templates/数字', {
+        baseRev: '',
+        meta: { title: 42, subtitle: ['a', 'b'], tags: ['x', 7] },
+        body: 'b',
+      })
+    })
+    await click(row('数字')!.querySelector('button'))
+    await settle(() => field('template-body') !== null && field('template-body').value !== '', 'the body')
+    expect(button(tt.settings.save)!.disabled).toBe(true)
+    await type(field('template-body'), 'c')
+    await click(button(tt.settings.save))
+    await settle(() => puts().length === 1, 'the request')
+    expect(lastPut().meta).toEqual({ title: 42, subtitle: ['a', 'b'], tags: ['x', 7] })
   })
 
   it('deletes a template only after a question that says what goes with it', async () => {

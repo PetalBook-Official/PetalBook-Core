@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { Plus, Save, Trash2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { ApiError } from '@/api/client'
@@ -6,6 +6,8 @@ import {
   errorMessage,
   useDeleteTemplate,
   useSaveTemplate,
+  useSession,
+  useSpaceId,
   useSetFolderTemplate,
   useSetQuickNoteTemplate,
   useTemplate,
@@ -13,7 +15,7 @@ import {
   useTree,
   useTypes,
 } from '@/api/hooks'
-import type { PageTemplate, PutTemplateInput, TemplateDefaults } from '@/api/types'
+import type { PageMeta, PageTemplate, PutTemplateInput, TemplateDefaults } from '@/api/types'
 import { ErrorState, PageFallback, Spinner } from '@/components/common'
 import {
   AlertDialog,
@@ -32,6 +34,7 @@ import { NativeSelect } from '@/components/ui/native-select'
 import { Textarea } from '@/components/ui/textarea'
 import {
   draftOf,
+  FORM_KEYS,
   metaOf,
   otherKeys,
   tagList,
@@ -144,12 +147,12 @@ function OneTemplate({
   // The list leaves the body out; it is read when the template is opened.
   const one = useTemplate(template.name)
   if (one.isPending) return <PageFallback />
-  if (one.isError) return <ErrorState message={tt.settings.loadOne} onRetry={() => void one.refetch()} />
-  // Made again from what the server has when it has changed (someone else's save, or a conflict).
+  // A failed read again (after a conflict) leaves the form as it is: what was typed is not thrown away.
+  if (one.isError && !one.data) return <ErrorState message={tt.settings.loadOne} onRetry={() => void one.refetch()} />
   if (!canManage) return <TemplateView template={one.data} />
+  // Not keyed by the rev: when the server has another version, the editor shows it beside what was typed.
   return (
     <TemplateEditor
-      key={one.data.rev}
       template={one.data}
       body={one.data.body ?? ''}
       others={others}
@@ -258,6 +261,54 @@ const nameText = {
   exists: tt.settings.nameExists,
 }
 
+// What is kept of a template that was typed on and met a conflict, until the person decides: in this browser, per
+// person, space and template, like the draft of a page.
+interface TemplateDraft {
+  base: { rev: string; meta: PageMeta; body: string }
+  header: HeaderDraft
+  body: string
+  savedAt: number
+}
+const DRAFT_MAX_AGE_MS = 30 * 24 * 60 * 60 * 1000
+const readDraft = (key: string): TemplateDraft | null => {
+  try {
+    const raw = localStorage.getItem(key)
+    if (raw === null) return null
+    const d = JSON.parse(raw) as TemplateDraft
+    if (typeof d?.base?.rev !== 'string' || typeof d.body !== 'string' || typeof d.header?.title !== 'string') {
+      localStorage.removeItem(key)
+      return null
+    }
+    if (Date.now() - d.savedAt > DRAFT_MAX_AGE_MS) {
+      localStorage.removeItem(key)
+      return null
+    }
+    return d
+  } catch {
+    return null
+  }
+}
+const writeDraft = (key: string, d: TemplateDraft) => {
+  try {
+    localStorage.setItem(key, JSON.stringify(d))
+  } catch {
+    // Storage blocked or full: the form still has the text.
+  }
+}
+const dropDraft = (key: string) => {
+  try {
+    localStorage.removeItem(key)
+  } catch {
+    // Nothing to remove.
+  }
+}
+
+// My version as text, for the clipboard.
+function textOf(meta: PageMeta, body: string): string {
+  const head = Object.keys(meta).length > 0 ? `${JSON.stringify(meta, null, 2)}\n\n` : ''
+  return head + body
+}
+
 function TemplateEditor({
   template,
   body: savedBody,
@@ -266,6 +317,7 @@ function TemplateEditor({
   onClose,
   onCreated,
 }: {
+  // The template as the server has it now; null for a new one. It can move on while the form is open.
   template: PageTemplate | null
   body: string
   others: string[]
@@ -275,39 +327,85 @@ function TemplateEditor({
 }) {
   const save = useSaveTemplate()
   const types = useTypes()
+  const space = useSpaceId()
+  const userId = useSession().data?.user?.id ?? 'local'
   const isNew = template === null
+  const draftKey = isNew ? '' : `pb.template-draft.${[userId, space, template.name].map(encodeURIComponent).join('/')}`
+  // What was typed on a version the server has left, kept from before a reload.
+  const [kept] = useState(() => (isNew ? null : readDraft(draftKey)))
   const [name, setName] = useState('')
-  const [header, setHeader] = useState<HeaderDraft>(() => draftOf(template?.meta))
-  const [body, setBody] = useState(savedBody)
-  const [error, setError] = useState('')
-
-  const before = useMemo(
-    () => JSON.stringify([metaOf(template?.meta, draftOf(template?.meta)), savedBody]),
-    [template, savedBody],
+  // The version the form was opened on (or last saved, or taken): what "changed" and the rev of a save are made from.
+  const [base, setBase] = useState(
+    () => kept?.base ?? { rev: template?.rev ?? '', meta: template?.meta ?? {}, body: savedBody },
   )
-  const meta = metaOf(template?.meta, header)
+  const [header, setHeader] = useState<HeaderDraft>(() => kept?.header ?? draftOf(template?.meta))
+  const [body, setBody] = useState(kept?.body ?? savedBody)
+  const [error, setError] = useState('')
+  // A save was refused because the template changed meanwhile (or the text comes back from such a refusal).
+  const [conflict, setConflict] = useState(kept !== null && template !== null && template.rev !== kept.base.rev)
+
+  const before = useMemo(() => JSON.stringify([metaOf(base.meta, draftOf(base.meta)), base.body]), [base])
+  const meta = metaOf(base.meta, header)
   const dirty = isNew || JSON.stringify([meta, body]) !== before
   const nameProblem = isNew ? templateNameProblem(name.trim(), others) : null
   const invalid = isNew && nameProblem !== null
   const set = (patch: Partial<HeaderDraft>) => setHeader((h) => ({ ...h, ...patch }))
   const typeList = (types.data?.types ?? []).filter((x) => !x.error)
-  const extra = otherKeys(template?.meta).length
+  const extra = otherKeys(base.meta).length
+  // The server's version when it is not the one the form is on.
+  const theirs = template !== null && template.rev !== base.rev ? template : null
 
-  const submit = async () => {
+  const adopt = (t: PageTemplate) => {
+    setBase({ rev: t.rev, meta: t.meta, body: t.body ?? '' })
+    setHeader(draftOf(t.meta))
+    setBody(t.body ?? '')
+    setConflict(false)
+    setError('')
+    if (draftKey !== '') dropDraft(draftKey)
+  }
+
+  // Someone else's save while nothing was typed: the form takes it. While something was typed it is kept, and the
+  // save says so with a conflict.
+  if (theirs !== null && !conflict && !dirty) adopt(theirs)
+
+  // While a conflict is open the text is kept in this browser, so a reload does not lose it.
+  useEffect(() => {
+    if (conflict && draftKey !== '') writeDraft(draftKey, { base, header, body, savedAt: Date.now() })
+  }, [conflict, draftKey, base, header, body])
+
+  const submit = async (overwrite = false) => {
     if (invalid || save.isPending) return
     setError('')
-    // Made from the rev the form was opened at: someone else's change in between is a 409, not lost.
-    const input: PutTemplateInput = { baseRev: template?.rev ?? '', meta, body }
+    // From the rev the form was opened at: someone else's change in between is a 409, not lost. Overwriting is
+    // made from the rev of their version, which the person has seen.
+    const baseRev = overwrite && theirs !== null ? theirs.rev : base.rev
+    const input: PutTemplateInput = { baseRev, meta, body }
     try {
       const saved = await save.mutateAsync({ name: isNew ? name.trim() : template.name, input })
       toast.success(tt.settings.saved)
       if (isNew) onCreated?.(saved.name)
+      else adopt(saved)
     } catch (e) {
-      // The template is read again by the hook, and the form is made again from it (it is keyed by its rev), so
-      // what was typed is not kept: the message says so, where it outlives the form.
-      if (e instanceof ApiError && e.code === 'conflict') toast.error(tt.settings.changedMeanwhile, { duration: 12000 })
-      else setError(templateMessage(e, errorMessage(e, tt.settings.saveFailed)))
+      if (e instanceof ApiError && e.code === 'conflict') {
+        // The template is read again by the hook; the form keeps what was typed, and shows their version beside it.
+        if (isNew) setError(tt.settings.nameExists)
+        else setConflict(true)
+      } else setError(templateMessage(e, errorMessage(e, tt.settings.saveFailed)))
     }
+  }
+
+  const copyMine = async () => {
+    try {
+      await navigator.clipboard.writeText(textOf(meta, body))
+      toast.success(tt.settings.conflict.copied)
+    } catch {
+      toast.error(tt.settings.conflict.copyFailed)
+    }
+  }
+
+  const cancel = () => {
+    if (draftKey !== '') dropDraft(draftKey)
+    onClose()
   }
 
   return (
@@ -416,19 +514,132 @@ function TemplateEditor({
           {error}
         </p>
       )}
+      {conflict && !isNew && (
+        <ConflictPanel
+          mine={base}
+          theirs={theirs}
+          busy={save.isPending}
+          onUseTheirs={() => theirs !== null && adopt(theirs)}
+          onOverwrite={() => void submit(true)}
+          onCopy={() => void copyMine()}
+        />
+      )}
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>{template && <DeleteTemplate template={template} defaults={defaults} onGone={onClose} />}</div>
         <div className="flex gap-2">
-          <Button type="button" variant="outline" onClick={onClose}>
+          <Button type="button" variant="outline" onClick={cancel}>
             {isNew || dirty ? tt.cancel : tt.close}
           </Button>
-          <Button type="submit" disabled={!dirty || invalid || save.isPending}>
+          <Button type="submit" disabled={!dirty || invalid || save.isPending || conflict}>
             {save.isPending ? <Spinner /> : <Save aria-hidden="true" />}
             {isNew ? tt.settings.create : tt.settings.save}
           </Button>
         </div>
       </div>
     </form>
+  )
+}
+
+// The other version beside what was typed: the fields it changed since the version the form was opened on, and
+// what the person can do about it.
+function ConflictPanel({
+  mine,
+  theirs,
+  busy,
+  onUseTheirs,
+  onOverwrite,
+  onCopy,
+}: {
+  mine: { meta: PageMeta; body: string }
+  theirs: PageTemplate | null
+  busy: boolean
+  onUseTheirs: () => void
+  onOverwrite: () => void
+  onCopy: () => void
+}) {
+  const c = tt.settings.conflict
+  const was = draftOf(mine.meta)
+  const now = theirs ? draftOf(theirs.meta) : was
+  const rows: [string, string, boolean][] = [
+    [tt.settings.pageTitle, now.title, now.title !== was.title],
+    [tt.settings.subtitle, now.subtitle, now.subtitle !== was.subtitle],
+    [tt.settings.pageType, now.type, now.type !== was.type],
+    [tt.settings.tags, now.tags, now.tags !== was.tags],
+  ]
+  const otherChanged = theirs
+    ? JSON.stringify(Object.entries(theirs.meta).filter(([k]) => !(FORM_KEYS as readonly string[]).includes(k))) !==
+      JSON.stringify(Object.entries(mine.meta).filter(([k]) => !(FORM_KEYS as readonly string[]).includes(k)))
+    : false
+  const bodyChanged = theirs !== null && (theirs.body ?? '') !== mine.body
+  return (
+    <section
+      role="region"
+      aria-label={c.title}
+      data-conflict
+      className="grid gap-3 rounded-lg border border-destructive/40 bg-destructive/5 p-3"
+    >
+      <div className="grid gap-1">
+        <h4 className="text-sm font-medium text-destructive">{c.title}</h4>
+        <p className="text-xs text-muted-foreground">{c.help}</p>
+      </div>
+      {theirs === null ? (
+        <p className="text-xs text-muted-foreground">{c.reading}</p>
+      ) : (
+        <div className="grid min-w-0 gap-2 rounded-md border bg-background p-2.5 text-sm">
+          <h5 className="text-xs font-medium text-muted-foreground">{c.theirs}</h5>
+          <dl className="grid grid-cols-[max-content_1fr] gap-x-3 gap-y-1">
+            {rows.map(([k, v, changed]) => (
+              <div key={k} className="contents">
+                <dt className="text-xs text-muted-foreground">{k}</dt>
+                <dd className="min-w-0 break-words">
+                  {v === '' ? <span className="text-muted-foreground">{c.noValue}</span> : v}
+                  {changed && <span className="ml-2 text-xs text-destructive">{c.changed}</span>}
+                </dd>
+              </div>
+            ))}
+            {otherChanged && (
+              <div className="contents">
+                <dt className="text-xs text-muted-foreground">{tt.settings.view}</dt>
+                <dd className="text-xs text-destructive">
+                  {c.otherFields(otherKeys(theirs.meta).length)} · {c.changed}
+                </dd>
+              </div>
+            )}
+          </dl>
+          <div className="text-xs text-muted-foreground">
+            {tt.settings.body}
+            {bodyChanged && <span className="ml-2 text-destructive">{c.changed}</span>}
+          </div>
+          <pre className="max-h-48 overflow-auto rounded-md bg-muted/40 p-2 font-mono text-xs whitespace-pre-wrap break-words">
+            {theirs.body ? theirs.body : tt.settings.emptyBody}
+          </pre>
+        </div>
+      )}
+      <div className="flex flex-wrap gap-2">
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          disabled={theirs === null || busy}
+          onClick={onUseTheirs}
+          title={c.useTheirsHint}
+        >
+          {c.useTheirs}
+        </Button>
+        <Button type="button" variant="outline" size="sm" onClick={onCopy}>
+          {c.copyMine}
+        </Button>
+        <Button
+          type="button"
+          size="sm"
+          disabled={theirs === null || busy}
+          onClick={onOverwrite}
+          title={c.overwriteHint}
+        >
+          {c.overwrite}
+        </Button>
+      </div>
+    </section>
   )
 }
 

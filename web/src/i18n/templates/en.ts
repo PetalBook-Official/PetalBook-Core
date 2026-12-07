@@ -46,8 +46,6 @@ export const templatesEn: TemplatesMessages = {
     save: 'Save',
     saved: 'Template saved',
     saveFailed: 'Could not save the template',
-    changedMeanwhile:
-      'Someone else changed this template just now. It has been read again and your changes were not saved. Have a look and make them again.',
     delete: 'Delete',
     deleteTitle: (name: string) => `Delete the template "${name}"?`,
     deleteHelp: (n: number, quick: boolean) => {
@@ -67,6 +65,23 @@ export const templatesEn: TemplatesMessages = {
     deleteChanged: 'Someone else changed this template just now. It has been read again and was not deleted.',
     view: 'Header and body',
     emptyBody: '(the body is empty)',
+    conflict: {
+      title: 'Someone else changed this template',
+      help: 'What you typed is kept in the form above, as you typed it. Below is the version they saved: use theirs, save yours over it, or copy yours first.',
+      reading: 'Reading their version…',
+      theirs: 'Their version',
+      changed: 'changed',
+      noValue: '(empty)',
+      otherFields: (n: number) => `Other header fields: ${n}`,
+      useTheirs: 'Use their version',
+      useTheirsHint: 'Drop what you typed and take the version they saved.',
+      overwrite: 'Save mine over theirs',
+      overwriteHint: 'Save your version on top of theirs. Their changes are replaced.',
+      copyMine: 'Copy my version',
+      copied: 'Your version is copied',
+      copyFailed: 'Could not copy. Select the text in the form and copy it there.',
+      saveFailed: 'Could not save. What you typed is still in the form.',
+    },
   },
   defaults: {
     title: 'Default templates',

@@ -66,4 +66,16 @@ describe('the template a folder starts from', () => {
     expect(templateLabel(list[0])).toBe('日记 · 日')
     expect(templateLabel(list[1])).toBe('会议')
   })
+
+  it('keeps a title, subtitle, type or tag that is not text until something is typed over it', () => {
+    const base = { title: 42, subtitle: ['a'], type: { x: 1 }, tags: ['a', 7] }
+    expect(metaOf(base, draftOf(base))).toEqual({ title: 42, subtitle: ['a'], type: { x: 1 }, tags: ['a', 7] })
+    expect(metaOf(base, { ...draftOf(base), title: 'T', tags: 'b' })).toEqual({
+      title: 'T',
+      subtitle: ['a'],
+      type: { x: 1 },
+      tags: ['b', 7],
+    })
+    expect(metaOf({ tags: 5 }, draftOf({ tags: 5 }))).toEqual({ tags: 5 })
+  })
 })
