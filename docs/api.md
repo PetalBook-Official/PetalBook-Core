@@ -5599,7 +5599,10 @@ so paging works as for any sort; at 50 000 pages it is an indexed lookup
 of at most 1000 ids and then the listing by `created` of the rest. Dragging a page in a list, or within
 a board's column, sends the view with its new `order` (a `PUT` of the views, with
 their `rev`, as any change of a view); a column of a board shows its pages in
-the view's order. With more than 1000 pages a view cannot be ordered by hand:
+the view's order. A drag changes only the `order` of the view as it was last read: what
+the person changed on screen and did not save (filters, sort, hidden columns)
+stays unsaved. The list, cards, board and read layouts follow the order; the
+table keeps the listing's default order. With more than 1000 pages a view cannot be ordered by hand:
 the web turns dragging off and says to use pins or a sort. `order` does not
 count toward the 16 KiB of a view (it is checked on its own: ids only).
 

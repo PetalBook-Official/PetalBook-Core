@@ -49,7 +49,7 @@ async function open(view: (ids: Ids) => Record<string, unknown>, scene?: (send: 
       return ['/s/default/f/Work']
     },
   })
-  await settle(() => items().length > 0 || document.querySelector('[data-slot="board-view"]') !== null, 'the listing')
+  await settle(() => document.querySelector('[role="tab"]') !== null, 'the listing')
   return m
 }
 
@@ -329,5 +329,48 @@ describe('a board sorted by hand', () => {
     await settle(() => puts().length === 1, 'the write')
     await settle(() => cardsIn('o:todo').join('') === 'BZY', 'the order')
     expect(tb.board.label).toBeTruthy()
+  })
+})
+
+describe('a move changes only the order of the view', () => {
+  it('leaves what the person changed without saving unsaved, and saves the order', async () => {
+    // The view is sorted by created; "manual" is chosen on screen without saving, then a page is moved.
+    await open((ids) => ({ name: '手动', layout: 'list', sort: 'created', order: [ids.C.id, ids.A.id] }))
+    const select = byLabel(t.list.sort) as HTMLSelectElement
+    await act(async () => {
+      select.value = 'manual'
+      select.dispatchEvent(new Event('change', { bubbles: true }))
+    })
+    await settle(() => titles().join('') === 'CABD', 'the manual order')
+    await click(byLabel(t.list.manual.down('C')))
+    await settle(() => puts().length === 1, 'the write')
+    const sent = JSON.parse(puts()[0].body!).views[0]
+    expect(sent.sort).toBe('created')
+    const ids = m!.fx.data.spaces[0].pages.reduce<Record<string, string>>(
+      (a, p) => ({ ...a, [String(p.meta.title)]: p.id }),
+      {},
+    )
+    expect(sent.order).toEqual([ids.A, ids.C, ids.B, ids.D])
+    await settle(() => titles().join('') === 'ACBD', 'the new order')
+    // As stored: the sort is not saved; on screen it is still manual and the view is marked as changed.
+    const stored = viewsOf(sender(m!.fx), 'folder=Work').views[0]
+    expect(stored.sort).toBe('created')
+    expect(stored.order).toEqual([ids.A, ids.C, ids.B, ids.D])
+    expect((byLabel(t.list.sort) as HTMLSelectElement).value).toBe('manual')
+    expect(document.querySelector('[data-slot="modified"]')).not.toBeNull()
+  })
+})
+
+describe('the reading layout', () => {
+  it('follows the manual order', async () => {
+    await open((ids) => ({ name: '读', layout: 'read', sort: 'manual', order: [ids.C.id, ids.A.id] }))
+    await settle(() => listQueries().some((s) => s.get('sort') === 'manual' && !!s.get('view')), 'the reading listing')
+    await settle(() => document.querySelectorAll('[data-reading-id]').length === 4, 'the pages')
+    const ids = m!.fx.data.spaces[0].pages.reduce<Record<string, string>>(
+      (a, p) => ({ ...a, [String(p.meta.title)]: p.id }),
+      {},
+    )
+    const shown = [...document.querySelectorAll('[data-reading-id]')].map((e) => e.getAttribute('data-reading-id'))
+    expect(shown).toEqual([ids.C, ids.A, ids.B, ids.D])
   })
 })

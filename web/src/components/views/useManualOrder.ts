@@ -4,7 +4,7 @@ import { ApiError } from '@/api/client'
 import { keys, useSaveViews, useSpaceId } from '@/api/hooks'
 import type { SavedView, ViewList, ViewScope } from '@/api/types'
 import { isManual, mergeOrder, orderable, orderOf } from '@/lib/manualOrder'
-import { withState, type ViewState } from '@/lib/savedViews'
+import type { ViewState } from '@/lib/savedViews'
 import type { Written } from '@/lib/workingCopy'
 import { t } from '@/i18n'
 
@@ -15,7 +15,7 @@ import { t } from '@/i18n'
 
 interface Args {
   scope: ViewScope | null
-  // The view shown, and what is shown of it now (its working copy: a move saves the view as it is on screen).
+  // The view shown, and what is shown of it now (its working copy: whether it is sorted by hand).
   active: SavedView | null
   state: ViewState
   list: ViewList | null
@@ -70,7 +70,9 @@ export function useManualOrder({ scope, active, state, list, write, busy, begin,
           toast.error(t.list.manual.tooMany(1000))
           return false
         }
-        const sent = views.map((v) => (v.id === active.id ? { ...(mine ? withState(v, state) : v), order: next } : v))
+        // Only the order changes, in the view as it was last read: what the person changed on screen and has not saved
+        // stays unsaved.
+        const sent = views.map((v) => (v.id === active.id ? { ...v, order: next } : v))
         try {
           const done = await save.mutateAsync({ baseRev: rev, views: sent })
           written = { op: 'save', on: active.id, sent, got: done.list.views }
