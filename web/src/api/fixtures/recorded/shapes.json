@@ -7565,6 +7565,10 @@
   "error": "string",
   "message": "string"
  },
+ "POST /api/spaces/{}/remote/assets/move-back 409": {
+  "error": "string",
+  "message": "string"
+ },
  "POST /api/spaces/{}/remote/key 200": {
   "fingerprint": "string",
   "publicKey": "string"

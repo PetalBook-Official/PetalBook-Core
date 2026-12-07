@@ -1327,6 +1327,13 @@ export function useDisconnectAssets(space: string) {
   const put = useAssetsCache(space)
   return useMutation({ mutationFn: () => spaceApi(space).disconnectAssets(), onSuccess: () => put(null) })
 }
+export function useMoveAssetsBack(space: string) {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: () => spaceApi(space).moveAssetsBack(),
+    onSuccess: (v) => qc.setQueryData(keys.assetsRemote(space), v),
+  })
+}
 export function useMoveAssets(space: string) {
   const qc = useQueryClient()
   return useMutation({
