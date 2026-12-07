@@ -266,7 +266,11 @@ export const tenantsEn: TenantsMessages = {
         tenant: "The organisation's own storage",
         site: 'Site storage',
       },
-      'storage.assets': { space: "In the space's own repository", repository: 'In a separate attachments repository' },
+      'storage.assets': {
+        space: "In the space's own repository",
+        repository: 'In a separate attachments repository',
+        bucket: "In the site's bucket",
+      },
       'storage.partial.unsupported': {
         allow: 'Allow: clone it in full',
         refuse: 'Refuse: do not connect it',
@@ -535,7 +539,7 @@ export const tenantsEn: TenantsMessages = {
       'users.emailNonAscii':
         'Off by default: an address with characters outside ASCII (a Unicode name before the @, an internationalised domain) is refused. On: it is accepted and compared in one form (the domain as punycode, the name normalised and case folded), so it stays unique. Mail to such an address needs a mail relay that supports SMTPUTF8. Site administrators only.',
       'storage.assets':
-        "Whether a new space synced to a platform keeps its attachments in its own repository or in a separate attachments repository (<name>-assets). Separate is the default. Order: the site's lock, the site's lock for one tenant, the site's default, the tenant's default, then the space's owner. A space with no remote keeps attachments in the space. When a tenant's limits table turns the attachments repository off, only the space is possible.",
+        "Whether a new space synced to a platform keeps its attachments in its own repository or in a separate attachments repository (<name>-assets). Separate is the default. Order: the site's lock, the site's lock for one tenant, the site's default, the tenant's default, then the space's owner. A space with no remote keeps attachments in the space. “In the site's bucket” is offered only while the site has a bucket (Storage, Bucket). When a tenant's limits table turns the attachments repository off, only the space is possible.",
       'storage.assets.ownStorageExempt':
         "On (the default): a space whose owner stores it on their own storage is exempt from the site's rule for where attachments go, so its owner decides. Off: the site's default or lock applies to those spaces too. Storage targets of their own arrive with 3.6; until then the switch is only stored.",
       'storage.partial.unsupported':

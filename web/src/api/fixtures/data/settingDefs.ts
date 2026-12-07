@@ -69,7 +69,7 @@ const DEFS: SiteSetting[] = [
     key: 'storage.assets',
     kind: 'choice',
     layers: ['site', 'tenant'],
-    choices: ['space', 'repository'],
+    choices: ['space', 'repository', 'bucket'],
     site: { value: 'repository', lower: { mode: 'allow' } },
   },
   {

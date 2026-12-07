@@ -550,6 +550,10 @@
           "site": true
         },
         {
+          "name": "storage_bucket_changed",
+          "site": true
+        },
+        {
           "name": "storage_target_changed",
           "site": false
         },

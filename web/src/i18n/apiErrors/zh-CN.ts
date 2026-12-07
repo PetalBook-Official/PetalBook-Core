@@ -236,6 +236,7 @@ export const apiErrorsZhCN: ApiErrorTexts = {
   // The daily text.
   bad_language: '这不是有效的语言标记。',
   api_not_found: '没有这个接口。',
+  bucket_check_failed: '存储桶没有通过检查，所以没有保存。',
   builtin: '内置接口的这一项是固定的，不能改。',
   header_reenter: (p) => `请重新填写请求头${p.header ? ` ${p.header}` : ''}的值：地址变了，旧的值不会被带过去。`,
   header_missing: (p) => `请求头${p.header ? ` ${p.header}` : ''}还没有值。`,

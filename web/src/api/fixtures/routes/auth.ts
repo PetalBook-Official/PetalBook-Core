@@ -426,6 +426,18 @@ export const authRoutes: Route[] = [
             ...(siteUsable(c.data) ? [] : ['site']),
           ],
         },
+        // Where attachments may go: the bucket only while the site has one (docs/api.md, "Attachments in an S3-compatible
+        // bucket"). Without one the mock says nothing, as before.
+        ...(c.data.admin.siteBucket.bucket
+          ? [
+              {
+                key: 'storage.assets',
+                effective: 'space',
+                allowed: ['space', 'repository', 'bucket'],
+                locked: false,
+              },
+            ]
+          : []),
       ],
     }),
   ],

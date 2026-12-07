@@ -2147,6 +2147,28 @@ function suite(target: Target) {
             expect((await call(m.browser, method, p, method === 'GET' ? undefined : {})).status, p).toBe(403)
         })
 
+        it("the site's bucket for attachments: is empty until a site administrator sets one, which needs an S3 endpoint, and is for site administrators only", async () => {
+          const path = '/api/admin/storage/bucket'
+          expect((await call(admin, 'GET', path)).json).toEqual({ bucket: null })
+          // What is wrong with the request is refused before the endpoint is asked.
+          for (const body of [
+            { endpoint: 'http://s3.example.com', region: 'eu-1', bucket: 'bucket-x', accessKey: 'a', secretKey: 'b' },
+            { endpoint: 'https://s3.example.com', region: 'eu-1', bucket: 'X', accessKey: 'a', secretKey: 'b' },
+            { endpoint: 'https://s3.example.com', region: 'eu-1', bucket: 'bucket-x', accessKey: 'a' },
+          ])
+            expect((await call(admin, 'PUT', path, body)).json.error, JSON.stringify(body)).toBe('invalid')
+          expect((await call(admin, 'POST', `${path}/check`)).status).toBe(404)
+          expect((await call(admin, 'DELETE', path)).status).toBe(404)
+          const m = await newMember(uniq('sbk'))
+          for (const [method, p] of [
+            ['GET', path],
+            ['PUT', path],
+            ['DELETE', path],
+            ['POST', `${path}/check`],
+          ] as const)
+            expect((await call(m.browser, method, p, method === 'GET' ? undefined : {})).status, p).toBe(403)
+        })
+
         it("a tenant's own daily text interfaces: keeps its keys to itself, switches built-in ones on for itself only, and goes with its tenant", async () => {
           const was = await siteValue(admin, 'features.tenancy')
           await putSite(admin, 'features.tenancy', true)
@@ -2274,7 +2296,7 @@ function suite(target: Target) {
             const first = await view()
             expect([first.effective, first.choices, first.tenant.siteLocked]).toEqual([
               'repository',
-              ['space', 'repository'],
+              ['space', 'repository', 'bucket'],
               false,
             ])
             expect((await mine({ value: 'nowhere' })).json.error).toBe('invalid')

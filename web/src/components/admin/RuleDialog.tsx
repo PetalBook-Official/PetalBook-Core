@@ -16,6 +16,7 @@ import { Input } from '@/components/ui/input'
 import { NativeSelect } from '@/components/ui/native-select'
 import { Switch } from '@/components/ui/switch'
 import { tt } from '@/i18n/tenants'
+import { useAssetsChoices } from './assetsChoices'
 import { RuleEditor } from './SettingsPanel'
 
 const tx = tt.rules
@@ -116,6 +117,7 @@ export function RuleDialog({
   onClose: () => void
 }) {
   const s = setting
+  const offered = useAssetsChoices(s.key, s.choices)
   const first = rule && rule.value != null ? rule.value : start
   const capped = capRequired && s.kind === 'limit' && !!s.tenantSets
   const [giveValue, setGiveValue] = useState(rule ? rule.value != null : true)
@@ -215,7 +217,7 @@ export function RuleDialog({
                     value={choice}
                     onChange={(e) => setChoice(e.target.value)}
                   >
-                    {(s.choices ?? []).map((c) => (
+                    {(offered ?? []).map((c) => (
                       <option key={c} value={c}>
                         {tt.settings.choices[s.key]?.[c] ?? c}
                       </option>
@@ -230,7 +232,7 @@ export function RuleDialog({
                 lower={lower}
                 disabled={false}
                 label={tx.lowerLabel}
-                choices={s.choices}
+                choices={offered}
                 words={tt.settings.choices[s.key]}
                 strictness={s.strictness}
                 noteLabel={tx.noteLabel}

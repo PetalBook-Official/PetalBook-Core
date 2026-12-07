@@ -76,6 +76,22 @@ function localResult(c: Ctx, url: string, first: boolean): SyncResult {
   }
 }
 
+// What a space whose attachments are in the site's bucket answers for its attachment place: no address, always in sync.
+function bucketPlace(c: Ctx): AssetsRemote {
+  return {
+    url: '',
+    branch: '',
+    provider: 'bucket',
+    credential: { type: 'token', username: '' },
+    state: 'ok',
+    lastSync: rfc3339(c.now()),
+    error: '',
+    errorCode: '',
+    rewritten: null,
+    move: null,
+  }
+}
+
 const recordOf = (c: Ctx) => (c.data.area.remotes[spaceOf(c).info.id] ??= { remote: null, assets: null })
 
 export const remoteRoutes: Route[] = [
@@ -183,8 +199,25 @@ export const remoteRoutes: Route[] = [
     'POST',
     '/api/spaces/:space/remote/assets/move',
     (c): AssetsRemote => {
-      const a = recordOf(c).assets
+      // {"to": "repository" | "bucket"}: where the attachments go; the attachment repository when it says nothing.
+      const to = (c.body as { to?: unknown } | undefined)?.to ?? 'repository'
+      const rec = recordOf(c)
+      if (to === 'bucket') {
+        if (!c.data.admin.siteBucket.bucket)
+          throw new Refusal(409, 'setting_restricted', 'The site has no bucket for attachments.')
+        if (rec.assets && rec.assets.provider !== 'bucket')
+          throw new Refusal(409, 'conflict', 'The space has an attachment repository.')
+        rec.assets = {
+          ...(rec.assets ?? bucketPlace(c)),
+          move: { direction: 'in', state: 'copying', files: 1, filesDone: 0, bytes: 3, bytesDone: 0, error: '' },
+        }
+        return rec.assets
+      }
+      if (to !== 'repository') throw new Refusal(400, 'invalid', 'to is "repository" or "bucket".')
+      const a = rec.assets
       if (!a) throw new Refusal(404, 'not_found', 'the space has no attachment repository')
+      if (a.provider === 'bucket')
+        throw new Refusal(409, 'conflict', 'The attachments are in the bucket; move them back into the space first.')
       a.move = { direction: 'in', state: 'copying', files: 1, filesDone: 0, bytes: 3, bytesDone: 0, error: '' }
       return a
     },

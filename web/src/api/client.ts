@@ -49,6 +49,7 @@ import type {
   DraftInput,
   DraftReceipt,
   BatchPagesInput,
+  AssetsPlace,
   AssetsRemote,
   ConnectAssetsInput,
   ConnectRemoteInput,
@@ -813,7 +814,8 @@ export function spaceApi(space: string) {
     connectAssets: (input: ConnectAssetsInput) =>
       request<AssetsRemote>(base('/remote/assets'), { method: 'PUT', body: input }),
     disconnectAssets: () => request<void>(base('/remote/assets'), { method: 'DELETE' }),
-    moveAssets: () => request<AssetsRemote>(base('/remote/assets/move'), { method: 'POST' }),
+    moveAssets: (to?: AssetsPlace) =>
+      request<AssetsRemote>(base('/remote/assets/move'), { method: 'POST', ...(to ? { body: { to } } : {}) }),
     // 409 `conflict` without an attachment repository, while a move runs, or when the settings lock attachments to one.
     moveAssetsBack: () => request<AssetsRemote>(base('/remote/assets/move-back'), { method: 'POST' }),
     acceptRemote: (commit: string) => request<Remote>(base('/remote/accept'), { method: 'POST', body: { commit } }),

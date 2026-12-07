@@ -276,6 +276,7 @@ export const apiErrorsEn: ApiErrorTexts = {
   // The daily text.
   bad_language: 'That is not a valid language tag.',
   api_not_found: 'There is no such interface.',
+  bucket_check_failed: 'The bucket did not pass its check, so nothing was saved.',
   builtin: 'This part of a built-in interface is fixed and cannot be changed.',
   header_reenter: (p) =>
     `Enter the value of the header${p.header ? ` ${p.header}` : ''} again: the address changed, so the old value is not sent.`,

@@ -3,6 +3,7 @@ import { Save } from 'lucide-react'
 import { ApiError } from '@/api/client'
 import { useSession } from '@/api/hooks'
 import { useAcrossSite, useScope } from './TenantScope'
+import { useAssetsChoices } from './assetsChoices'
 import { usePutSetting, useSiteSettings, useTenancy, useTenant, useTenants, useTenantSettings } from '@/api/admin'
 import type { SettingKind, SettingLower, SiteSetting, Strictness, TenantSetting } from '@/api/types'
 import { FormMessage } from '@/components/auth/Field'
@@ -361,6 +362,7 @@ export function SiteRow({
   const [message, setMessage] = useState<{ tone: 'error' | 'info'; text: string } | null>(null)
   const id = useId()
   const name = title ?? nameOf(s.key)
+  const choices = useAssetsChoices(s.key, s.choices, s.site.value)
   const changeValue = (v: unknown) => {
     setValue(v)
     if (!lockWhenOff || s.kind !== 'boolean' || ruleChosen) return
@@ -414,7 +416,7 @@ export function SiteRow({
               value={value}
               disabled={!!s.site.fromFlag || put.isPending}
               label={label ?? name}
-              choices={s.choices}
+              choices={choices}
               words={ts.choices[s.key]}
               entries={LIST_ENTRIES[s.key]}
               onChange={changeValue}
@@ -432,7 +434,7 @@ export function SiteRow({
               lower={lower}
               disabled={put.isPending}
               label={`${name}: ${ts.rule}`}
-              choices={s.choices}
+              choices={choices}
               words={ts.choices[s.key]}
               strictness={s.layers.includes('tenant') ? s.strictness : undefined}
               onChange={changeLower}
@@ -480,6 +482,7 @@ function TenantRow({ tenant, s, isSite }: { tenant: string; s: TenantSetting; is
   const [siteLock, setSiteLock] = useState(mine?.siteLocked === true)
   const [message, setMessage] = useState<{ tone: 'error' | 'info'; text: string } | null>(null)
   const name = nameOf(s.key)
+  const choices = useAssetsChoices(s.key, s.choices, mine?.value)
   const doc = s.kind === 'doc' && !DOC_EDITORS.has(s.key)
   // The site's lock over everyone, or its lock for this tenant when the person is the tenant's own administrator.
   const forcedForTenant = mine?.siteLocked === true
@@ -575,7 +578,7 @@ function TenantRow({ tenant, s, isSite }: { tenant: string; s: TenantSetting; is
                   value={value}
                   disabled={locked || frozen || put.isPending}
                   label={name}
-                  choices={s.choices}
+                  choices={choices}
                   words={ts.choices[s.key]}
                   entries={LIST_ENTRIES[s.key]}
                   looser={looser}
@@ -606,7 +609,7 @@ function TenantRow({ tenant, s, isSite }: { tenant: string; s: TenantSetting; is
             lower={lower}
             disabled={put.isPending || frozen}
             label={`${name}: ${ts.rule}`}
-            choices={s.choices}
+            choices={choices}
             words={ts.choices[s.key]}
             strictness={s.strictness}
             onChange={setLower}

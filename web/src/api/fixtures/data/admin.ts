@@ -44,6 +44,7 @@ import { SETTING_DEFS } from './settingDefs.ts'
 import { emptyHome, type HomeData } from './home.ts'
 import type { PressureBand, StorageMode } from '../../types.ts'
 import type { MoveRun } from './moves.ts'
+import { newSiteBucket, type SiteBucketState } from './bucket.ts'
 import { newSiteStorage, type SiteStorageState } from './siteStorage.ts'
 
 export const DEFAULT_TENANT = '0000000000'
@@ -142,6 +143,8 @@ export interface AdminData {
   storageTarget: Record<string, StorageTargets>
   // The site's storage organisation, its earlier ones, and the rebuilds that run (data/siteStorage.ts).
   siteStorage: SiteStorageState
+  // The site's bucket for attachments (data/bucket.ts).
+  siteBucket: SiteBucketState
   // Each tenant's own daily text interfaces and built-in providers (3.6), by tenant id; none is the defaults.
   tenantDaily: Record<string, Pick<AdminDailyBody, 'apis' | 'providers'>>
   captcha: { siteKey: string; hasSecret: boolean }
@@ -250,6 +253,7 @@ export function createAdminData(now: number, admin: { id: string; username: stri
     tenantCaptcha: {},
     storageTarget: {},
     siteStorage: newSiteStorage(),
+    siteBucket: newSiteBucket(),
     tenantDaily: {},
     roles: {},
     captcha: { siteKey: '', hasSecret: false },
