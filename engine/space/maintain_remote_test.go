@@ -23,13 +23,14 @@ func TestRemoteSpaceIsNotPackedByTheCommitterUntilDisconnected(t *testing.T) {
 		t.Fatal(err)
 	}
 	f.s.cm.maintain(false)
+	f.s.cm.mt.wait()
 	if n := l.count("repack"); n != 1 {
 		t.Fatalf("%d packings after disconnecting, want 1", n)
 	}
 }
 
-// A remote space is packed from inside its changes, under the space lock that
-// its fetches and pushes take, after the push of every N-th change.
+// A remote space is packed after the push of every N-th change, in the
+// background.
 func TestRemoteSpaceIsPackedEveryNChangesAfterThePush(t *testing.T) {
 	f := newRemoteSpace(t)
 	f.s.rem.Load().packEvery = 3
@@ -40,6 +41,7 @@ func TestRemoteSpaceIsPackedEveryNChangesAfterThePush(t *testing.T) {
 	}
 	pushes := f.net.count("push")
 	mustCreate(t, f.s, "", meta("title", "Three"), "3\n")
+	f.s.cm.mt.wait()
 	if n := f.net.count("repack"); n != 1 {
 		t.Fatalf("%d packings after 3 changes, want 1", n)
 	}
@@ -66,6 +68,7 @@ func TestRemoteSpaceIsPackedEveryNChangesAfterThePush(t *testing.T) {
 	for _, title := range []string{"Four", "Five", "Six"} {
 		mustCreate(t, f.s, "", meta("title", title), "x\n")
 	}
+	f.s.cm.mt.wait()
 	if n := f.net.count("repack"); n != 2 {
 		t.Fatalf("%d packings after 6 changes, want 2", n)
 	}

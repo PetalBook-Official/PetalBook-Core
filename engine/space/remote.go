@@ -1638,7 +1638,7 @@ func (s *Space) pushGroupLocked(ctx context.Context, r *remote) {
 	s.pushedUpToLocked(local, r, pushed, done[len(done)-1].mark)
 	for _, pc := range done {
 		close(pc.done)
-		s.packLocked(ctx, r)
+		s.packLocked(r)
 	}
 }
 
@@ -1738,13 +1738,15 @@ func (s *Space) pushedLocked(ctx context.Context, r *remote) {
 	}
 }
 
-// packLocked packs the Git objects after every packEvery-th change that was
-// pushed (50 by default): the committer does not commit for a remote space, so
-// this is where its loose objects are dealt with. It runs under s.mu, as the
-// change did, and under fetchMu, so that it is never alongside a fetch or a
-// push of this clone; the change is already on the remote. A failure is a
-// warning only.
-func (s *Space) packLocked(ctx context.Context, r *remote) {
+// packLocked counts a pushed change and, after every packEvery-th one (50 by
+// default), starts the packing of the Git objects in the background: the
+// committer does not commit for a remote space, so this is where its loose
+// objects are dealt with. It does not wait: the packing runs outside the space
+// lock and fetchMu, one at a time (a run that is going makes this do nothing,
+// and the next change tries again). Packing writes objects only, never a ref
+// or the index, so it cannot race a fetch, a commit or a push of this clone.
+// A failure is a warning only.
+func (s *Space) packLocked(r *remote) {
 	r.sincePack++
 	every := r.packEvery
 	if every <= 0 {
@@ -1753,14 +1755,8 @@ func (s *Space) packLocked(ctx context.Context, r *remote) {
 	if r.sincePack < every {
 		return
 	}
-	r.sincePack = 0
-	ctx, cancel := context.WithTimeout(ctx, 10*time.Minute)
-	defer cancel()
-	r.fetchMu.Lock()
-	err := r.repo.Maintain(ctx)
-	r.fetchMu.Unlock()
-	if err != nil {
-		s.log.Warn("could not pack the Git objects; will try again later", "error", err)
+	if s.cm.mt.start(r.repo.Maintain, int64(r.sincePack)) {
+		r.sincePack = 0
 	}
 }
 

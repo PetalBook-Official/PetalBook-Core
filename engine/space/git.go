@@ -182,6 +182,9 @@ type gitRepo struct {
 	// set while background work (the read of the last editors) runs git, so it
 	// is held atomically.
 	before atomic.Pointer[func(args []string)]
+	// beforeCtx is before with the context of the command, for a test that
+	// holds a command until the context ends.
+	beforeCtx atomic.Pointer[func(ctx context.Context, args []string)]
 
 	once sync.Once
 	repo gitstore.Store
@@ -215,6 +218,10 @@ func (h hookRunner) Run(ctx context.Context, c gitstore.Cmd) (string, string, er
 	if f := h.g.before.Load(); f != nil {
 		sub, rest := gitstore.Subcommand(c.Args)
 		(*f)(append([]string{sub}, rest...))
+	}
+	if f := h.g.beforeCtx.Load(); f != nil {
+		sub, rest := gitstore.Subcommand(c.Args)
+		(*f)(ctx, append([]string{sub}, rest...))
 	}
 	return gitstore.RunReal(ctx, c)
 }

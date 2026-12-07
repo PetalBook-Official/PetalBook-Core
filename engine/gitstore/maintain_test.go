@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 // looseObjects counts the objects stored one per file.
@@ -99,7 +100,7 @@ func TestMaintainCommandFormsAreExact(t *testing.T) {
 	for _, args := range [][]string{
 		{"repack", "-d", "-q", "--geometric=2"},
 		{"prune-packed", "-q"},
-		{"commit-graph", "write", "--reachable"},
+		{"commit-graph", "write", "--reachable", "--split"},
 	} {
 		if err := refuseDestructive(args); err != nil {
 			t.Errorf("%v refused: %v", args, err)
@@ -133,6 +134,8 @@ func TestMaintainCommandFormsAreExact(t *testing.T) {
 		{"prune-packed", "-n"},
 		{"prune-packed", "-q", "x"},
 		{"commit-graph", "write"},
+		{"commit-graph", "write", "--reachable"},
+		{"commit-graph", "write", "--reachable", "--split", "--max-commits=1"},
 		{"commit-graph", "write", "--stdin-commits"},
 		{"commit-graph", "write", "--reachable", "--object-dir=/tmp/x"},
 		{"commit-graph", "verify"},
@@ -177,4 +180,94 @@ func TestMaintainKeepsThePackCountSmall(t *testing.T) {
 	if got := sh(t, dir, "rev-list", "--count", "HEAD"); got != fmt.Sprint(runs*3) {
 		t.Fatalf("%s commits", got)
 	}
+}
+
+// The commit graph is written in layers: a run after a few more commits adds a
+// layer for them (it does not rewrite the whole graph), and every layer
+// verifies. Git merges layers by its own size rule, so the chain stays short.
+func TestMaintainWritesASplitCommitGraph(t *testing.T) {
+	needGit(t)
+	ctx := context.Background()
+	dir := t.TempDir()
+	r := New(Options{Dir: dir})
+	if err := r.Init(ctx, "main"); err != nil {
+		t.Fatal(err)
+	}
+	commit := func(n int) {
+		for i := 0; i < n; i++ {
+			write(t, dir, "p.md", fmt.Sprintf("v%d %d\n", i, len(sh(t, dir, "rev-list", "--all"))))
+			if _, err := r.CommitPaths(ctx, []string{"p.md"}, msg, person, svc); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	layers := func() []string {
+		b, err := os.ReadFile(filepath.Join(dir, ".git", "objects", "info", "commit-graphs", "commit-graph-chain"))
+		if err != nil {
+			t.Fatalf("no commit graph chain: %v", err)
+		}
+		return strings.Fields(string(b))
+	}
+	commit(20)
+	if err := r.Maintain(ctx); err != nil {
+		t.Fatal(err)
+	}
+	first := layers()
+	if len(first) != 1 {
+		t.Fatalf("%d layers after the first run, want 1", len(first))
+	}
+	commit(2)
+	if err := r.Maintain(ctx); err != nil {
+		t.Fatal(err)
+	}
+	second := layers()
+	if len(second) != 2 || second[0] != first[0] {
+		t.Fatalf("layers %v after the second run: the first layer %v should be kept below a new one", second, first)
+	}
+	sh(t, dir, "commit-graph", "verify")
+	sh(t, dir, "fsck", "--strict")
+	if got := sh(t, dir, "rev-list", "--count", "HEAD"); got != "22" {
+		t.Fatalf("%s commits", got)
+	}
+}
+
+// A Maintain that is cancelled at any moment leaves a repository that passes
+// fsck, with every commit still there; once the lock a killed git may leave is
+// gone, the next run goes through.
+func TestMaintainCancelledAtAnyMomentLeavesASoundRepository(t *testing.T) {
+	needGit(t)
+	ctx := context.Background()
+	dir := t.TempDir()
+	r := New(Options{Dir: dir})
+	if err := r.Init(ctx, "main"); err != nil {
+		t.Fatal(err)
+	}
+	const commits = 60
+	for i := 0; i < commits; i++ {
+		write(t, dir, fmt.Sprintf("p%d.md", i%7), strings.Repeat(fmt.Sprintf("version %d\n", i), 200))
+		if _, err := r.CommitPaths(ctx, []string{fmt.Sprintf("p%d.md", i%7)}, msg, person, svc); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, d := range []time.Duration{0, 2 * time.Millisecond, 6 * time.Millisecond, 12 * time.Millisecond, 25 * time.Millisecond, 50 * time.Millisecond} {
+		cctx, cancel := context.WithTimeout(ctx, d)
+		r.Maintain(cctx) // the result does not matter: it may have finished or been killed
+		cancel()
+		sh(t, dir, "fsck", "--strict")
+		if got := sh(t, dir, "rev-list", "--count", "HEAD"); got != fmt.Sprint(commits) {
+			t.Fatalf("after cancelling at %v: %s commits, want %d", d, got, commits)
+		}
+		for i := 0; i < 7; i++ {
+			if got := sh(t, dir, "cat-file", "-t", fmt.Sprintf("HEAD:p%d.md", i)); got != "blob" {
+				t.Fatalf("p%d.md unreadable after cancelling at %v", i, d)
+			}
+		}
+		if _, err := RemoveStaleLocks(filepath.Join(dir, ".git"), 0, time.Now()); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := r.Maintain(ctx); err != nil {
+		t.Fatalf("the run after the cancelled ones: %v", err)
+	}
+	sh(t, dir, "fsck", "--strict")
 }

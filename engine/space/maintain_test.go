@@ -61,10 +61,11 @@ func looseCount(t *testing.T, root string) int {
 	return 0
 }
 
-// After the threshold's worth of commits the loop packs the Git objects, not
-// the commit that reached it; and the packing is not run alongside a commit:
-// a commit that starts while it runs waits for it.
-func TestPackingStartsAtTheThresholdAndNeverOverlapsACommit(t *testing.T) {
+// After the threshold's worth of commits the loop starts the packing in the
+// background, not the commit that reached it; and nothing waits for it: a
+// commit asked for while it runs is made at once, and the packing, when it is
+// let go, runs its three commands and leaves the repository sound.
+func TestPackingStartsAtTheThresholdAndNeverHoldsACommitBack(t *testing.T) {
 	needGit(t)
 	root := t.TempDir()
 	s := openTwoAuthors(t, root)
@@ -92,33 +93,32 @@ func TestPackingStartsAtTheThresholdAndNeverOverlapsACommit(t *testing.T) {
 	case <-time.After(10 * time.Second):
 		t.Fatal("the packing did not start")
 	}
-	// A commit asked for now waits for the packing to end.
+	// A commit asked for now does not wait for the packing to end.
 	mustCreate(t, s, "", meta("title", "Three"), "3\n")
 	done := make(chan error, 1)
-	commitTreesBefore := l.count("commit-tree")
 	go func() { done <- s.Flush() }()
 	select {
 	case err := <-done:
-		t.Fatalf("a commit ran while the packing was running: %v", err)
-	case <-time.After(300 * time.Millisecond):
+		if err != nil {
+			t.Fatal(err)
+		}
+	case <-time.After(10 * time.Second):
+		t.Fatal("a commit waited for the packing")
 	}
-	if n := l.count("commit-tree"); n != commitTreesBefore {
-		t.Fatalf("commit-tree ran during the packing")
+	if l.count("commit-tree") < 3 {
+		t.Fatal("the commit was not made while the packing was held")
 	}
 	close(l.holding)
-	if err := <-done; err != nil {
-		t.Fatal(err)
-	}
-	seen := l.snapshot()
+	s.cm.mt.wait()
 	var packing []string
-	for _, a := range seen {
+	for _, a := range l.snapshot() {
 		switch a {
 		case "repack", "prune-packed", "commit-graph":
 			packing = append(packing, a)
 		}
 	}
 	if strings.Join(packing, ",") != "repack,prune-packed,commit-graph" {
-		t.Fatalf("packing ran as %v (all: %v)", packing, seen)
+		t.Fatalf("packing ran as %v (all: %v)", packing, l.snapshot())
 	}
 	// Everything still reads, and the objects are packed.
 	if got := git(t, root, "rev-list", "--count", "HEAD"); got != "4" {

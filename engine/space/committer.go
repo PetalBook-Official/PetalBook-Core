@@ -76,12 +76,13 @@ type committer struct {
 	recMsg map[string]string
 
 	// Packing (see maintain). A commit leaves its objects loose; after
-	// maintainEvery commits the loop packs them, under runMu so that it never
-	// runs at the same time as a commit.
+	// maintainEvery commits the loop starts the packing in the background
+	// (mt), under no lock: it writes objects only, so it cannot race a commit.
 	maintainEvery atomic.Int64 // commits between two packings; 0 means DefaultMaintainEvery
 	sinceMaintain atomic.Int64 // commits made since the last packing
-	maintainOff   bool         // under runMu: the space follows a remote, whose fetches and pushes are not under runMu
+	maintainOff   atomic.Bool  // the space follows a remote, which counts its own pushed changes (packLocked)
 	remote        atomic.Bool  // the space follows a remote (pauseMaintenance)
+	mt            *maintainer  // the background packing, shared with a remote space's pusher
 
 	// onCommit is told the paths of each commit made (under mu).
 	onCommit func(paths []string)
@@ -123,7 +124,7 @@ func newCommitter(g *gitRepo, idle, max time.Duration, log *slog.Logger, j *jour
 	c := &committer{git: g, idle: idle, max: max, log: log, j: j, paths: map[string]Author{}, active: map[uint64]int{},
 		revs: map[string]gitstore.Blob{}, moves: map[string]string{}, heldPaths: map[string]Author{}, heldRevs: map[string]gitstore.Blob{},
 		heldMoves: map[string]string{}, txs: map[uint64]preparedTx{}, recMsg: map[string]string{},
-		wake: make(chan struct{}, 1), stop: make(chan struct{}), done: make(chan struct{})}
+		mt: &maintainer{log: log}, wake: make(chan struct{}, 1), stop: make(chan struct{}), done: make(chan struct{})}
 	if len(initial) > 0 {
 		now := time.Now()
 		c.first, c.last = now, now
@@ -154,25 +155,21 @@ const DefaultMaintainEvery = 50
 // not add a pack every time.
 const closeMaintainMin = 10
 
-// pauseMaintenance stops packing, for good until resumeMaintenance: a space
-// that follows a remote does its fetches, commits and pushes under the space
-// lock, not under runMu, so packing here could overlap a fetch of its own.
-// It waits for a packing that is running.
+// pauseMaintenance stops the committer's own trigger of the packing, until
+// resumeMaintenance: a space that follows a remote commits and pushes itself,
+// and the remote counts the changes it pushes (packLocked). The packing is
+// the same one (mt), so the two never run together.
 //
 // It also marks the space as one that follows a remote: from then on a
 // transaction applied is not handed to the background committer (the change
 // commits and pushes it itself), until resumeMaintenance.
 func (c *committer) pauseMaintenance() {
-	c.runMu.Lock()
-	c.maintainOff = true
-	c.runMu.Unlock()
+	c.maintainOff.Store(true)
 	c.remote.Store(true)
 }
 
 func (c *committer) resumeMaintenance() {
-	c.runMu.Lock()
-	c.maintainOff = false
-	c.runMu.Unlock()
+	c.maintainOff.Store(false)
 	c.remote.Store(false)
 }
 
@@ -183,30 +180,22 @@ func (c *committer) every() int64 {
 	return DefaultMaintainEvery
 }
 
-// maintain packs the loose objects now, if enough commits have been made
-// since the last time (at Close: at least closeMaintainMin). Under
-// runMu, so never alongside a commit. A failure is only a warning: the commits
-// it follows are done.
+// maintain starts the packing of the loose objects in the background, if
+// enough commits have been made since the last time. It never waits: not for
+// the packing, and not for a commit; a run that is going already makes it do
+// nothing (the count stays, so the next pass tries again). At Close, with at
+// least closeMaintainMin commits since the last packing, it packs before
+// returning (see Close). A failure is only a warning: the commits it follows
+// are done.
 func (c *committer) maintain(atClose bool) {
 	n := c.sinceMaintain.Load()
-	if n == 0 || (!atClose && n < c.every()) || (atClose && n < closeMaintainMin) {
+	if n == 0 || (!atClose && n < c.every()) || (atClose && n < closeMaintainMin) || c.maintainOff.Load() {
 		return
 	}
-	c.runMu.Lock()
-	defer c.runMu.Unlock()
-	if c.maintainOff || c.sinceMaintain.Load() == 0 {
-		return
+	if c.mt.start(c.git.r().Maintain, n) {
+		// Reset once started: a failure is retried after another batch, not on every pass.
+		c.sinceMaintain.Add(-n)
 	}
-	// Reset first: a failure is retried after another batch, not on every pass.
-	c.sinceMaintain.Store(0)
-	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Minute)
-	defer cancel()
-	start := time.Now()
-	if err := c.git.r().Maintain(ctx); err != nil {
-		c.log.Warn("could not pack the Git objects; will try again later", "error", err)
-		return
-	}
-	c.log.Debug("packed the Git objects", "commits", n, "took", time.Since(start))
 }
 
 // setOnCommit sets what is told the paths of each commit made.
@@ -927,7 +916,19 @@ func (c *committer) Close() error {
 	c.once.Do(func() { close(c.stop) })
 	<-c.done
 	err := c.commit()
-	c.maintain(true)
+	// The space is going away: a run that is going is cancelled and waited
+	// for, so no git process outlives it. Enough commits since the last
+	// packing make one more run, here, since a space that is closed and
+	// opened again often would otherwise never be packed.
+	c.mt.stop()
+	if n := c.sinceMaintain.Load(); n >= closeMaintainMin && !c.maintainOff.Load() {
+		ctx, cancel := context.WithTimeout(context.Background(), maintenanceTimeout)
+		if err := c.git.r().Maintain(ctx); err != nil {
+			c.log.Warn("could not pack the Git objects; will try again later", "error", err)
+		}
+		cancel()
+	}
+	c.mt.close()
 	if c.j != nil {
 		c.j.close()
 	}

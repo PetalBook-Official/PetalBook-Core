@@ -28,6 +28,7 @@ type netRunner struct {
 	beforePush func() // runs before every push
 	afterPush  func() // runs after every push that went through
 	beforeNet  func(sub string)
+	onRepack   func(ctx context.Context) // runs before every repack, with the command's context
 	subs       []string
 	pushes     [][]string // the arguments of every push
 }
@@ -53,8 +54,11 @@ func (n *netRunner) Run(ctx context.Context, c gitstore.Cmd) (string, string, er
 	if sub == "push" {
 		n.pushes = append(n.pushes, append([]string{}, c.Args...))
 	}
-	down, lose, bp, bn := n.down, n.losePush, n.beforePush, n.beforeNet
+	down, lose, bp, bn, rp := n.down, n.losePush, n.beforePush, n.beforeNet, n.onRepack
 	n.mu.Unlock()
+	if sub == "repack" && rp != nil {
+		rp(ctx)
+	}
 	net := sub == "fetch" || sub == "push" || sub == "ls-remote"
 	if net && bn != nil {
 		bn(sub)
