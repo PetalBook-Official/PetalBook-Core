@@ -345,13 +345,12 @@ func TestPutAssetFromAcrossFileSystems(t *testing.T) {
 	root := t.TempDir()
 	s := openAt(t, root)
 	p := mustCreate(t, s, "", meta("title", "Doc"), "x\n")
-	real := s.ops.Link
-	s.ops.Link = func(from, to string) error {
+	s.ops.Link = linkNoClobberWith(func(from, to string) error {
 		if strings.Contains(from, uploadsDir) {
 			return &os.LinkError{Op: "link", Old: from, New: to, Err: syscall.EXDEV}
 		}
-		return real(from, to)
-	}
+		return os.Link(from, to)
+	}, nil)
 	data := (&streamBody{n: 2 << 20}).bytes()
 	a, err := s.PutAssetFrom(Author{}, p.ID, "x.bin", &streamBody{n: 2 << 20}, 0, nil)
 	if err != nil || !a.Created {

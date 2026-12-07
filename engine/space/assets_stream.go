@@ -222,24 +222,15 @@ func sameAssetFile(target, tmp string, size int64) (bool, error) {
 
 // linkUpload gives target, a name in dir, the contents of tmp: a hard link, so
 // that the file is whole the moment it has its name. Where tmp cannot be
-// linked (another file system, or none that links), the contents are first
-// copied to a file beside target and that is linked. fs.ErrExist when target
+// linked (another file system, or none that links), s.ops.Link copies it (see
+// copyNoClobber), so that the file is whole then too. fs.ErrExist when target
 // exists.
 func (s *Space) linkUpload(dir, tmp, target string) error {
-	err := s.ops.Link(tmp, target)
-	if err == nil || errors.Is(err, fs.ErrExist) {
-		return err
-	}
-	cp, cerr := copyTempIn(dir, tmp, 0o644)
-	if cerr != nil {
-		return err
-	}
-	defer os.Remove(cp)
-	return s.ops.Link(cp, target)
+	return s.ops.Link(tmp, target)
 }
 
 // copyTempIn is newTempIn for contents that are in a file.
-func copyTempIn(dir, from string, mode os.FileMode) (string, error) {
+func copyTempIn(dir, from string, mode os.FileMode, wrap func(io.Writer) io.Writer) (string, error) {
 	src, err := os.Open(from)
 	if err != nil {
 		return "", err
@@ -261,7 +252,11 @@ func copyTempIn(dir, from string, mode os.FileMode) (string, error) {
 		os.Remove(name)
 		return "", err
 	}
-	if _, err := io.CopyBuffer(f, struct{ io.Reader }{src}, make([]byte, 64<<10)); err != nil {
+	var w io.Writer = f
+	if wrap != nil {
+		w = wrap(f)
+	}
+	if _, err := io.CopyBuffer(struct{ io.Writer }{w}, struct{ io.Reader }{src}, make([]byte, 64<<10)); err != nil {
 		return fail(err)
 	}
 	if err := f.Sync(); err != nil {
