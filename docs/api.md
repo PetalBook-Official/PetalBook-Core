@@ -5497,8 +5497,8 @@ tag's views to another name.
  "filter": [{"key": "series", "op": "in", "values": ["冬季"]}], "hidden": []}
 ```
 
-Every key is always there when the server answers (`sort` and `group` as `""`,
-`filter` and `hidden` as `[]` when empty). `id` is made by the server: six
+Every key is always there when the server answers (`sort`, `group`, `date`,
+`start` and `end` as `""`, `filter` and `hidden` as `[]` when empty). `id` is made by the server: six
 lower-case letters and digits, unique in the space (folders and tags together).
 `name` is one line of 1 to 200 bytes. `layout` is `list`, `cards`, `table`,
 `board`, `read`, `calendar` or `timeline` (5.8). A `calendar` places each page

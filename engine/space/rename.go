@@ -308,7 +308,8 @@ func renameKey(doc *page.Doc, from, to string) (data []byte, ok bool, err error)
 
 // renameFieldInViews gives the key from the name to in the saved views of the
 // folders whose pages have the type typeName (by the bindings of the same
-// settings): their sort (`prop:from`), the field a board is grouped by, the
+// settings): their sort (`prop:from`), the field a board is grouped by, the fields of a calendar and a
+// timeline, the
 // keys of their filters, their hidden columns and the fields of their cards.
 func renameFieldInViews(root *yaml.Node, typeName, from, to string) (bool, error) {
 	folders, err := foldersNode(root, false)
@@ -371,6 +372,7 @@ func renamedView(v View, from, to string) (View, bool) {
 		changed = true
 	}
 	v.Group = swap(v.Group)
+	v.Date, v.Start, v.End = swap(v.Date), swap(v.Start), swap(v.End)
 	if len(v.Filter) > 0 {
 		fs := make([]ViewFilter, len(v.Filter))
 		for i, f := range v.Filter {

@@ -28,7 +28,7 @@ export const viewRoutes: Route[] = [
       if (c.body.baseRev !== current.rev) throw new Refusal(409, 'conflict', 'the views were changed', { current })
       const next = (c.body.views as Partial<SavedView>[]).map((v): SavedView => {
         const id = v.id && !v.id.startsWith('@') ? v.id : hash(`view ${(c.data.counter += 1)}`).slice(0, 6)
-        return { filter: [], hidden: [], sort: '', group: '', ...v, id } as SavedView
+        return { filter: [], hidden: [], sort: '', group: '', date: '', start: '', end: '', ...v, id } as SavedView
       })
       const out = listOf(next)
       if (next.length) s.views[scope] = { rev: out.rev, views: next }

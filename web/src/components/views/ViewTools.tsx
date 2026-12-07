@@ -7,9 +7,11 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { NativeSelect } from '@/components/ui/native-select'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
+import { CREATED, dateFieldsOf } from '@/lib/dateViews'
 import { groupFieldsOf, MAX_CARD_FIELDS, type ViewState } from '@/lib/savedViews'
 import { t } from '@/i18n'
 import { tb } from '@/i18n/boards'
+import { tcal } from '@/i18n/calendar'
 
 // What a view can be adjusted by, above the listing: its filters, and a menu of the settings of its layout (the field a
 // board is grouped by, the fields on its cards, the columns a table shows). Loaded on demand: a listing with none of
@@ -29,7 +31,11 @@ interface Props {
 export default function ViewTools({ isTag, type, state, group, onChange, disabled }: Props) {
   const fields = type?.fields ?? []
   const groupFields = groupFieldsOf(type, t.ftable.columns.source)
-  const wantsGroup = state.layout === 'board' || isTag
+  const dated = state.layout === 'calendar' || state.layout === 'timeline'
+  const wantsGroup = state.layout === 'board' || (isTag && !dated)
+  const dateFields = dateFieldsOf(type)
+  const wantsDate = state.layout === 'calendar'
+  const wantsSpan = state.layout === 'timeline'
   const wantsColumns = state.layout === 'table' && fields.length > 0
   const wantsCard = state.layout === 'board' && fields.length > 0
 
@@ -41,7 +47,7 @@ export default function ViewTools({ isTag, type, state, group, onChange, disable
       data-slot="view-tools"
     >
       <TableFilters fields={fields} filters={state.filter} onChange={(filter: PropFilter[]) => onChange({ filter })} />
-      {(wantsGroup || wantsColumns || wantsCard) && (
+      {(wantsGroup || wantsColumns || wantsCard || wantsDate || wantsSpan) && (
         <Popover>
           <PopoverTrigger render={<Button variant="outline" size="sm" aria-label={tb.tools.settings} />}>
             <SlidersHorizontal />
@@ -66,6 +72,44 @@ export default function ViewTools({ isTag, type, state, group, onChange, disable
                 )}
                 {isTag && <p className="text-xs text-muted-foreground">{tb.tools.groupKeyHelp}</p>}
               </div>
+            )}
+            {wantsDate && (
+              <FieldChoice
+                id="view-date"
+                label={tcal.tools.date}
+                help={tcal.tools.dateHelp}
+                keyHelp={tcal.tools.tagKeyHelp}
+                value={state.date}
+                fields={dateFields}
+                typed={type !== undefined && dateFields.length > 0}
+                none={null}
+                onChange={(date) => onChange({ date })}
+              />
+            )}
+            {wantsSpan && (
+              <>
+                <FieldChoice
+                  id="view-start"
+                  label={tcal.tools.start}
+                  keyHelp={tcal.tools.tagStartHelp}
+                  value={state.start}
+                  fields={dateFields}
+                  typed={type !== undefined && dateFields.length > 0}
+                  none={null}
+                  defaultKey={dateFields[0]?.key ?? CREATED}
+                  onChange={(start) => onChange({ start })}
+                />
+                <FieldChoice
+                  id="view-end"
+                  label={tcal.tools.end}
+                  keyHelp={tcal.tools.tagStartHelp}
+                  value={state.end}
+                  fields={dateFields}
+                  typed={type !== undefined && dateFields.length > 0}
+                  none={tcal.tools.noEnd}
+                  onChange={(end) => onChange({ end })}
+                />
+              </>
             )}
             {wantsCard && (
               <fieldset className="grid gap-1" aria-label={tb.tools.cardFields}>
@@ -148,8 +192,72 @@ export default function ViewTools({ isTag, type, state, group, onChange, disable
   )
 }
 
+// One of the date fields of a view (the day a calendar places a page on, where a timeline starts or ends): a choice
+// among the date properties of the folder's type and `created`; without a type (a tag's pages) the name of a property,
+// written. `none` is the label of "no field" where a field may be left out (the end of a timeline); `created` is the
+// answer of an empty value otherwise (or `defaultKey`).
+function FieldChoice({
+  id,
+  label,
+  help,
+  keyHelp,
+  value,
+  fields,
+  typed,
+  none,
+  defaultKey = CREATED,
+  onChange,
+}: {
+  id: string
+  label: string
+  help?: string
+  keyHelp: string
+  value: string
+  fields: { key: string; title: string }[]
+  typed: boolean
+  none: string | null
+  defaultKey?: string
+  onChange: (v: string) => void
+}) {
+  const current = value === '' && none === null ? defaultKey : value
+  const known = current === '' || current === CREATED || fields.some((f) => f.key === current)
+  return (
+    <div className="grid gap-1.5">
+      <label className="text-xs font-medium" htmlFor={id}>
+        {label}
+      </label>
+      {typed ? (
+        <NativeSelect id={id} value={current} onChange={(e) => onChange(e.target.value)}>
+          {none !== null && <option value="">{none}</option>}
+          {fields.map((f) => (
+            <option key={f.key} value={f.key}>
+              {f.title || f.key}
+            </option>
+          ))}
+          <option value={CREATED}>{tcal.tools.created}</option>
+          {!known && <option value={current}>{current}</option>}
+        </NativeSelect>
+      ) : (
+        <GroupKey id={id} label={tcal.tools.fieldKey} value={value} onCommit={onChange} />
+      )}
+      {help && typed && <p className="text-xs text-muted-foreground">{help}</p>}
+      {!typed && <p className="text-xs text-muted-foreground">{keyHelp}</p>}
+    </div>
+  )
+}
+
 // The name of the property a tag's board is grouped by: written, and taken when the person leaves the field or presses Enter.
-function GroupKey({ value, onCommit }: { value: string; onCommit: (v: string) => void }) {
+function GroupKey({
+  value,
+  onCommit,
+  id = 'view-group',
+  label = tb.tools.groupKey,
+}: {
+  value: string
+  onCommit: (v: string) => void
+  id?: string
+  label?: string
+}) {
   const [text, setText] = useState(value)
   const commit = () => {
     const v = text.trim()
@@ -157,9 +265,9 @@ function GroupKey({ value, onCommit }: { value: string; onCommit: (v: string) =>
   }
   return (
     <Input
-      id="view-group"
-      aria-label={tb.tools.groupKey}
-      placeholder={tb.tools.groupKey}
+      id={id}
+      aria-label={label}
+      placeholder={label}
       value={text}
       onChange={(e) => setText(e.target.value)}
       onBlur={commit}

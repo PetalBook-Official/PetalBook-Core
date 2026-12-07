@@ -819,7 +819,16 @@ export const en: Messages = {
       provider_unavailable: 'The provider cannot be reached right now. Try again later.',
     },
   },
-  view: { label: 'View', list: 'List', cards: 'Cards', table: 'Table', board: 'Board', read: 'Reading' },
+  view: {
+    label: 'View',
+    list: 'List',
+    cards: 'Cards',
+    table: 'Table',
+    board: 'Board',
+    read: 'Reading',
+    calendar: 'Calendar',
+    timeline: 'Timeline',
+  },
   // The saved views of a folder or a tag: the tabs above the listing.
   views: {
     label: 'Views',

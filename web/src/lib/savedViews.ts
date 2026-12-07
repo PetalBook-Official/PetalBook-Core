@@ -5,7 +5,7 @@
 import type { PageType, PropFilter, SavedView, TypeField, ViewLayout } from '../api/types.ts'
 
 export const MAX_VIEWS = 20
-export const VIEW_LAYOUTS: readonly ViewLayout[] = ['list', 'cards', 'table', 'board', 'read']
+export const VIEW_LAYOUTS: readonly ViewLayout[] = ['list', 'cards', 'table', 'board', 'read', 'calendar', 'timeline']
 export const isLayout = (v: unknown): v is ViewLayout =>
   typeof v === 'string' && (VIEW_LAYOUTS as readonly string[]).includes(v)
 
@@ -17,6 +17,10 @@ export interface ViewState {
   layout: ViewLayout
   sort: string
   group: string
+  // The field a calendar places pages by, and the fields a timeline runs from and to ("": the default).
+  date: string
+  start: string
+  end: string
   filter: PropFilter[]
   hidden: string[]
   // The fields a card of a board shows (at most three). Absent: the first fields of the type.
@@ -34,6 +38,9 @@ export function stateOfView(v: SavedView): ViewState {
     layout: isLayout(v.layout) ? v.layout : 'list',
     sort: v.sort ?? '',
     group: v.group ?? '',
+    date: typeof v.date === 'string' ? v.date : '',
+    start: typeof v.start === 'string' ? v.start : '',
+    end: typeof v.end === 'string' ? v.end : '',
     filter: v.filter ?? [],
     hidden: v.hidden ?? [],
     ...(card ? { cardFields: card } : {}),
@@ -50,6 +57,9 @@ export function withState(
     layout: s.layout,
     sort: s.sort,
     group: s.group,
+    date: s.date,
+    start: s.start,
+    end: s.end,
     filter: s.filter,
     hidden: s.hidden,
   }
@@ -65,13 +75,25 @@ const norm = (s: ViewState) =>
     s.layout,
     s.sort || '-updated',
     s.group,
+    s.date,
+    s.start,
+    s.end,
     s.filter.map((f) => [f.key, f.op, f.values ?? []]),
     s.hidden,
     s.cardFields ?? null,
   ])
 export const sameState = (a: ViewState, b: ViewState): boolean => norm(a) === norm(b)
 
-export const DEFAULT_STATE: ViewState = { layout: 'list', sort: '', group: '', filter: [], hidden: [] }
+export const DEFAULT_STATE: ViewState = {
+  layout: 'list',
+  sort: '',
+  group: '',
+  date: '',
+  start: '',
+  end: '',
+  filter: [],
+  hidden: [],
+}
 
 // The server limits a view's name to 200 bytes of UTF-8 (a CJK character is 3), not to a number of characters.
 export const MAX_NAME_BYTES = 200

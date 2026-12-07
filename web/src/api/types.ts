@@ -502,7 +502,7 @@ export interface PatchPropsInput {
 
 // --- saved views (docs/api.md, "Saved views") -------------------------------------------
 
-export type ViewLayout = 'list' | 'cards' | 'table' | 'board' | 'read'
+export type ViewLayout = 'list' | 'cards' | 'table' | 'board' | 'read' | 'calendar' | 'timeline'
 // One saved view. The server always answers with every key; keys it does not know come back as they were
 // sent (the app keeps `cardFields` there: the fields a board's card shows).
 export interface SavedView {
@@ -513,6 +513,11 @@ export interface SavedView {
   sort: string
   // The field a board is grouped by.
   group: string
+  // The field a calendar places a page by (a property that holds a date, or `created`; "" is `created`), and the
+  // fields a timeline draws a page from and to. Kept whatever the layout.
+  date: string
+  start: string
+  end: string
   filter: PropFilter[]
   // The keys of the columns a table hides.
   hidden: string[]

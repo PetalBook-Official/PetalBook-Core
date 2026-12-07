@@ -12,6 +12,7 @@ import { giveLogo, givePicture, giveSpaceIcon } from '../src/api/fixtures/data/a
 import { githubInstallations, githubPendingClaims, githubProvider } from '../src/api/fixtures/data/connections.ts'
 import { emptySpace, sharedSpace, type FixtureData, type FixtureOptions } from '../src/api/fixtures/data/model.ts'
 import { INVITE_TOKEN, MEMBER_PERMISSIONS, MOCK_ADMIN, SETUP_TOKEN } from '../src/api/fixtures/data/people.ts'
+import { seedSchedule } from '../src/api/fixtures/data/schedule.ts'
 import { addFolders, addGroup, addPerson, addSpaces } from '../src/api/fixtures/data/scenes.ts'
 import { reverifyData } from '../src/api/fixtures/routes/reverify.ts'
 import { createFixtureServer } from '../src/api/fixtures/server.ts'
@@ -111,7 +112,7 @@ function seedAttachments(d: FixtureData) {
 
 export function optionsFromEnv(): FixtureOptions {
   const mode = process.env.MOCK_MODE ?? 'single'
-  if (mode === 'single') return { data: seedAttachments }
+  if (mode === 'single') return { data: (d) => (seedAttachments(d), seedSchedule(d)) }
   if (mode === 'local') return { local: true, data: seedLocal }
   if (mode !== 'accounts' && mode !== 'setup')
     throw new Error(`MOCK_MODE must be single, accounts, setup or local, not ${mode}`)
@@ -172,6 +173,7 @@ const REMOTE_STATES = ['ok', 'offline', 'rewritten', 'error'] as const
 function seedAccounts(d: FixtureData) {
   seedAdminDemo(d)
   seedAttachments(d)
+  seedSchedule(d)
   if (process.env.MOCK_HOME === 'clean') homeClean(d)
   const band = process.env.MOCK_PRESSURE
   if (band !== undefined) {

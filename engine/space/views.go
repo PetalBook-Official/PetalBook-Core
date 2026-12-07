@@ -72,7 +72,7 @@ const (
 )
 
 // ViewLayouts are the layouts a view may have.
-var ViewLayouts = []string{"list", "cards", "table", "board", "read"}
+var ViewLayouts = []string{"list", "cards", "table", "board", "read", "calendar", "timeline"}
 
 // ViewFilter is one condition of a view, written as in a listing's `filter`.
 type ViewFilter struct {
@@ -88,6 +88,11 @@ type View struct {
 	Layout string
 	Sort   string
 	Group  string
+	// Date is the field a calendar places pages by; Start and End the fields a
+	// timeline draws them from and to. Kept whatever the layout, as Group is.
+	Date   string
+	Start  string
+	End    string
 	Filter []ViewFilter
 	Hidden []string
 	// Extra are the keys the server does not know, as the file has them.
@@ -115,12 +120,12 @@ type ViewsConflictError struct{ Current ViewList }
 
 func (e *ViewsConflictError) Error() string { return "the views were changed by someone else" }
 
-var viewKnown = map[string]bool{"id": true, "name": true, "layout": true, "sort": true, "group": true, "filter": true, "hidden": true}
+var viewKnown = map[string]bool{"id": true, "name": true, "layout": true, "sort": true, "group": true, "date": true, "start": true, "end": true, "filter": true, "hidden": true}
 
 // MarshalJSON writes a view with every key it knows (empty ones as "" or []),
 // and the keys it does not know alongside.
 func (v View) MarshalJSON() ([]byte, error) {
-	o := make(map[string]any, len(v.Extra)+7)
+	o := make(map[string]any, len(v.Extra)+10)
 	for k, e := range v.Extra {
 		o[k] = e
 	}
@@ -137,6 +142,7 @@ func (v View) MarshalJSON() ([]byte, error) {
 		hidden = []string{}
 	}
 	o["id"], o["name"], o["layout"], o["sort"], o["group"], o["filter"], o["hidden"] = v.ID, v.Name, v.Layout, v.Sort, v.Group, filter, hidden
+	o["date"], o["start"], o["end"] = v.Date, v.Start, v.End
 	return json.Marshal(o)
 }
 
@@ -161,7 +167,7 @@ func (v *View) UnmarshalJSON(data []byte) error {
 	for _, f := range []struct {
 		key  string
 		into *string
-	}{{"id", &v.ID}, {"name", &v.Name}, {"layout", &v.Layout}, {"sort", &v.Sort}, {"group", &v.Group}} {
+	}{{"id", &v.ID}, {"name", &v.Name}, {"layout", &v.Layout}, {"sort", &v.Sort}, {"group", &v.Group}, {"date", &v.Date}, {"start", &v.Start}, {"end", &v.End}} {
 		if err := text(f.key, f.into); err != nil {
 			return err
 		}
@@ -382,6 +388,9 @@ func viewOf(n *yaml.Node) View {
 	v.Layout, _ = scalarText(first(mapValue(n, "layout")))
 	v.Sort, _ = scalarText(first(mapValue(n, "sort")))
 	v.Group, _ = scalarText(first(mapValue(n, "group")))
+	v.Date, _ = scalarText(first(mapValue(n, "date")))
+	v.Start, _ = scalarText(first(mapValue(n, "start")))
+	v.End, _ = scalarText(first(mapValue(n, "end")))
 	if f, _ := mapValue(n, "filter"); f != nil && f.Kind == yaml.SequenceNode {
 		for _, c := range f.Content {
 			if c = deref(c); c == nil || c.Kind != yaml.MappingNode {
@@ -695,6 +704,11 @@ func checkViews(vs []View, stored map[string]View) error {
 		}
 		if err := checkViewText(at+": the group", v.Group, maxViewKey); err != nil {
 			return err
+		}
+		for _, f := range []struct{ name, val string }{{"date", v.Date}, {"start", v.Start}, {"end", v.End}} {
+			if err := checkViewText(at+": the "+f.name, f.val, maxViewKey); err != nil {
+				return err
+			}
 		}
 		fs := make([]index.Filter, len(v.Filter))
 		for j, f := range v.Filter {
@@ -1166,7 +1180,7 @@ func applyView(n *yaml.Node, v View) {
 	// belongs) reads as empty, and must not be taken for a request to remove
 	// it; and what is written as an alias and still means the same stays one.
 	old := viewOf(n)
-	for _, f := range []struct{ key, val, was string }{{"group", v.Group, old.Group}, {"sort", v.Sort, old.Sort}} {
+	for _, f := range []struct{ key, val, was string }{{"group", v.Group, old.Group}, {"date", v.Date, old.Date}, {"start", v.Start, old.Start}, {"end", v.End, old.End}, {"sort", v.Sort, old.Sort}} {
 		switch {
 		case f.val == f.was:
 		case f.val == "":
