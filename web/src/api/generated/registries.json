@@ -614,6 +614,10 @@
           "site": false
         },
         {
+          "name": "grant_created",
+          "site": false
+        },
+        {
           "name": "grant_revoked",
           "site": false
         },
@@ -1101,6 +1105,7 @@
     "quota.pages",
     "rate.apiPerMinute",
     "rate.mcpPerMinute",
+    "limits.credentialPerMinute",
     "rate.mailPerDay",
     "rate.outboundPerMinute",
     "audit.signins",
@@ -1123,6 +1128,7 @@
   "settingStrictness": {
     "captcha.contexts": "document",
     "files.maxBytes": "lower",
+    "limits.credentialPerMinute": "lower",
     "registration.mode": "order",
     "registration.perHour": "lower",
     "sessions.idleDays": "lower",

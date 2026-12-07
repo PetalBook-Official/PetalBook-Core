@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -162,6 +163,50 @@ func TestBacklinksPagingAndExcerpt(t *testing.T) {
 	}
 	if _, _, _, err := s.Backlinks("01JD3K8Q7Z", ""); err != ErrNotFound {
 		t.Fatalf("%v", err)
+	}
+}
+
+// A page of another size has the same order and the same cursor: walking it at
+// any size gives the pages Backlinks gives at its own.
+func TestBacklinksLimitWalksTheSameList(t *testing.T) {
+	t.Parallel()
+	s := open(t)
+	target := mustCreate(t, s, "", meta("title", "目标"), "x\n")
+	for i := range 23 {
+		mustCreate(t, s, "R", meta("title", fmt.Sprintf("r%02d", i)), fmt.Sprintf("提到 [目标](../目标.md) 第%d 次\n", i))
+	}
+	var want []string
+	for cursor := ""; ; {
+		items, next, _, err := s.Backlinks(target.ID, cursor)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, b := range items {
+			want = append(want, b.ID)
+		}
+		if next == "" {
+			break
+		}
+		cursor = next
+	}
+	for _, size := range []int{1, 7, 23, 200} {
+		var got []string
+		for cursor, rounds := "", 0; ; rounds++ {
+			items, next, total, err := s.BacklinksLimit(target.ID, cursor, size)
+			if err != nil || total != 23 || len(items) > size || rounds > 30 {
+				t.Fatalf("size %d: %d items, total %d, %v", size, len(items), total, err)
+			}
+			for _, b := range items {
+				got = append(got, b.ID)
+			}
+			if next == "" {
+				break
+			}
+			cursor = next
+		}
+		if !slices.Equal(got, want) {
+			t.Fatalf("size %d: %v, want %v", size, got, want)
+		}
 	}
 }
 

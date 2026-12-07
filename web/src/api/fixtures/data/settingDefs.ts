@@ -188,6 +188,12 @@ const DEFS: SiteSetting[] = [
   { key: 'quota.pages', kind: 'limit', layers: ['site'], site: { value: null, lower: { mode: 'allow' } } },
   { key: 'rate.apiPerMinute', kind: 'limit', layers: ['site'], site: { value: null, lower: { mode: 'allow' } } },
   { key: 'rate.mcpPerMinute', kind: 'limit', layers: ['site'], site: { value: null, lower: { mode: 'allow' } } },
+  {
+    key: 'limits.credentialPerMinute',
+    kind: 'limit',
+    layers: ['site', 'tenant'],
+    site: { value: 600, lower: { mode: 'restrict', max: 600 } },
+  },
   { key: 'rate.mailPerDay', kind: 'limit', layers: ['site'], site: { value: null, lower: { mode: 'allow' } } },
   { key: 'rate.outboundPerMinute', kind: 'limit', layers: ['site'], site: { value: null, lower: { mode: 'allow' } } },
   {
@@ -517,6 +523,7 @@ export const TENANT_KEYS: string[] = [
   'quota.pages',
   'rate.apiPerMinute',
   'rate.mcpPerMinute',
+  'limits.credentialPerMinute',
   'rate.mailPerDay',
   'rate.outboundPerMinute',
   'features.tokens',

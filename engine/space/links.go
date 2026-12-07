@@ -35,11 +35,17 @@ type Backlink struct {
 // it; next is "" at the end. An evicted space has no files: its backlinks come
 // from the index alone, without excerpts.
 func (s *Space) Backlinks(id, cursor string) (items []Backlink, next string, total int, err error) {
+	return s.BacklinksLimit(id, cursor, BacklinksPageSize)
+}
+
+// BacklinksLimit is Backlinks with a page of limit pages (1 or more) instead
+// of BacklinksPageSize; the cursor is the same.
+func (s *Space) BacklinksLimit(id, cursor string, limit int) (items []Backlink, next string, total int, err error) {
 	rel, err := s.locate(id)
 	if err != nil {
 		return nil, "", 0, err
 	}
-	rows, next, total, err := s.idx.Backlinks(id, cursor, BacklinksPageSize)
+	rows, next, total, err := s.idx.Backlinks(id, cursor, max(limit, 1))
 	if err != nil {
 		if errors.Is(err, index.ErrBadCursor) {
 			return nil, "", 0, invalidf("Bad cursor.")

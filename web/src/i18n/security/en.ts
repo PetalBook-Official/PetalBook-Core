@@ -493,6 +493,7 @@ export const securityEn: SecurityMessages = {
       user_purged: 'User purged',
       token_created: 'API token created',
       token_revoked: 'API token revoked',
+      grant_created: 'OAuth grant created',
       grant_revoked: 'OAuth grant revoked',
       group_created: 'Group made',
       group_changed: 'Group changed',

@@ -451,6 +451,7 @@ export const securityZhCN = {
       user_purged: '彻底删除用户',
       token_created: '创建 API 令牌',
       token_revoked: '撤销 API 令牌',
+      grant_created: '授权应用',
       grant_revoked: '断开应用授权',
       group_created: '创建组',
       group_changed: '修改组',

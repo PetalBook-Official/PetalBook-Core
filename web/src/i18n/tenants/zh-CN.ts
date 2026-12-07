@@ -384,6 +384,7 @@ export const tenantsZhCN = {
       'quota.pages': '租户里的页面数',
       'rate.apiPerMinute': '每分钟的 API 令牌请求',
       'rate.mcpPerMinute': '每分钟的 MCP 请求',
+      'limits.credentialPerMinute': '一个 API 令牌或授权每分钟的请求',
       'rate.mailPerDay': '每天发出的邮件',
       'rate.outboundPerMinute': '每分钟的对外调用',
       'features.tokens': '允许创建和使用 API 令牌',
