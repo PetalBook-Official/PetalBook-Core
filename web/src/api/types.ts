@@ -214,6 +214,8 @@ export interface DraftReceipt {
 }
 
 export type SortKey = 'updated' | 'created' | 'title' | '-updated' | '-created' | '-title'
+// The order people dragged (docs/api.md, "Manual order"): with `view`, the id of the view whose `order` it follows.
+export type ManualSort = 'manual'
 // Sorting by a property of the header: `prop:status`, `-prop:status`.
 export type PropSort = `prop:${string}` | `-prop:${string}`
 
@@ -240,7 +242,9 @@ export interface ListParams {
   updatedTo?: string
   createdFrom?: string
   createdTo?: string
-  sort?: SortKey | PropSort
+  sort?: SortKey | PropSort | ManualSort
+  // With `sort: 'manual'` (and only then): the view of the folder or tag listed whose order is followed.
+  view?: string
   // Conditions on properties; all must hold.
   filter?: PropFilter[]
   // Put `props` and `rev` in the summaries (the table view does).
@@ -533,6 +537,8 @@ export interface SavedView {
   filter: PropFilter[]
   // The keys of the columns a table hides.
   hidden: string[]
+  // The page ids in the order people dragged them (sort `manual`), at most 1000.
+  order?: string[]
   [extra: string]: unknown
 }
 export interface ViewList {

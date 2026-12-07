@@ -4403,7 +4403,8 @@ Query parameters, all optional:
 
 A date that is not a day written `YYYY-MM-DD`, or lies outside the years 1970
 to 2261, is `400 invalid`.
-| `sort` | `updated` (default), `created`, `title`, or `prop:{key}` for a property of the header; prefix `-` for descending. Default is `-updated`. With `q` and no `sort`, results are ordered by relevance |
+| `sort` | `updated` (default), `created`, `title`, or `prop:{key}` for a property of the header; prefix `-` for descending. Default is `-updated`. With `q` and no `sort`, results are ordered by relevance. `manual` follows the `order` of a saved view (see "Manual order (5.8)" under Saved views) and needs `view`; it has no `-` |
+| `view` | with `sort=manual` only: the `id` of the view of the `folder` (alone) or of the one `tag` (alone) being listed, whose `order` is followed; a view the folder or tag does not have, `view` without `sort=manual`, `sort=manual` without `view`, or any other scope is `400 invalid` |
 | `filter` | a JSON array of conditions on properties, all of which must hold (see below), at most 11 (a saved view has at most 10: a board's column adds its own condition), at most 128 KiB (room for a board's "other values" column on a field with the most options a type may give) |
 | `props` | `1` to put `props` and `rev` in the summaries (see Page summary); default `0` |
 | `body` | `1` to put the Markdown `body` of each page in the summaries (see below); default `0` |
@@ -5563,11 +5564,11 @@ tag's views to another name.
 
 ```json
 {"id": "k3f9a1", "name": "按状态", "layout": "board", "sort": "-prop:written", "group": "status",
- "filter": [{"key": "series", "op": "in", "values": ["冬季"]}], "hidden": []}
+ "filter": [{"key": "series", "op": "in", "values": ["冬季"]}], "hidden": [], "order": []}
 ```
 
 Every key is always there when the server answers (`sort`, `group`, `date`,
-`start` and `end` as `""`, `filter` and `hidden` as `[]` when empty). `id` is made by the server: six
+`start` and `end` as `""`, `filter`, `hidden` and `order` as `[]` when empty). `id` is made by the server: six
 lower-case letters and digits, unique in the space (folders and tags together).
 `name` is one line of 1 to 200 bytes. `layout` is `list`, `cards`, `table`,
 `board`, `read`, `calendar` or `timeline` (5.8). A `calendar` places each page
@@ -5579,7 +5580,7 @@ listing with `range` filters on those fields for the month or the weeks on
 screen, so they cost what a filtered listing costs; `date`, `start` and `end`
 are at most 256 bytes and kept whatever the layout, as `group` is. `sort` is `""` (the default order of the listing), `updated`,
 `created`, `title` or `prop:{key}`, each with an optional leading `-`, as for a
-listing. `filter` is written as the `filter` of a listing (at most 10, each
+listing, or `manual` (see below). `filter` is written as the `filter` of a listing (at most 10, each
 checked the same way, `notIn` included). `group` is the field a board is
 grouped by, at most 256 bytes; it is kept whatever the layout. `hidden` are the
 keys of the columns a table hides, each once, at most 200. A key that is not
@@ -5594,8 +5595,8 @@ the page ids in the order people dragged them (at most 1000; each a page id
 once). A listing with `view={id}` (the view of the folder or tag being listed)
 and `sort=manual` answers the pages in that order, the ones not in `order`
 after them by `created` (and an id that is no page any more is passed over),
-so paging works as for any sort; at 50 000 pages it is one indexed query with
-the order as a `CASE` of at most 1000 ids. Dragging a page in a list, or within
+so paging works as for any sort; at 50 000 pages it is an indexed lookup
+of at most 1000 ids and then the listing by `created` of the rest. Dragging a page in a list, or within
 a board's column, sends the view with its new `order` (a `PUT` of the views, with
 their `rev`, as any change of a view); a column of a board shows its pages in
 the view's order. With more than 1000 pages a view cannot be ordered by hand:

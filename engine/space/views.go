@@ -44,6 +44,9 @@ const (
 	// MaxViews is the most views a folder or a tag has.
 	MaxViews = 20
 
+	// MaxViewOrder is the most page ids the order of a view holds.
+	MaxViewOrder = 1000
+
 	maxViewName   = 200
 	maxViewHidden = 200
 	maxViewKey    = 256
@@ -59,7 +62,7 @@ const (
 	maxViewsBytes = 128 << 10
 	// MaxViewsBody is the most a request that replaces the views may be: every
 	// view at its largest, and room for the rest of the request.
-	MaxViewsBody      = MaxViews*maxViewBytes + 512<<10
+	MaxViewsBody      = MaxViews*maxViewBytes + MaxViews*MaxViewOrder*14 + 512<<10
 	maxViewExtraKeys  = 16
 	maxViewExtraBytes = 4 << 10
 
@@ -95,6 +98,9 @@ type View struct {
 	End    string
 	Filter []ViewFilter
 	Hidden []string
+	// Order is the page ids in the order people dragged them (sort "manual"):
+	// at most MaxViewOrder, each once. It is not part of the size of a view.
+	Order []string
 	// Extra are the keys the server does not know, as the file has them.
 	Extra map[string]any
 }
@@ -120,7 +126,7 @@ type ViewsConflictError struct{ Current ViewList }
 
 func (e *ViewsConflictError) Error() string { return "the views were changed by someone else" }
 
-var viewKnown = map[string]bool{"id": true, "name": true, "layout": true, "sort": true, "group": true, "date": true, "start": true, "end": true, "filter": true, "hidden": true}
+var viewKnown = map[string]bool{"id": true, "name": true, "layout": true, "sort": true, "group": true, "date": true, "start": true, "end": true, "filter": true, "hidden": true, "order": true}
 
 // MarshalJSON writes a view with every key it knows (empty ones as "" or []),
 // and the keys it does not know alongside.
@@ -129,7 +135,7 @@ func (v View) MarshalJSON() ([]byte, error) {
 	for k, e := range v.Extra {
 		o[k] = e
 	}
-	filter, hidden := v.Filter, v.Hidden
+	filter, hidden, order := v.Filter, v.Hidden, v.Order
 	if filter == nil {
 		filter = []ViewFilter{}
 	}
@@ -141,6 +147,10 @@ func (v View) MarshalJSON() ([]byte, error) {
 	if hidden == nil {
 		hidden = []string{}
 	}
+	if order == nil {
+		order = []string{}
+	}
+	o["order"] = order
 	o["id"], o["name"], o["layout"], o["sort"], o["group"], o["filter"], o["hidden"] = v.ID, v.Name, v.Layout, v.Sort, v.Group, filter, hidden
 	o["date"], o["start"], o["end"] = v.Date, v.Start, v.End
 	return json.Marshal(o)
@@ -188,6 +198,11 @@ func (v *View) UnmarshalJSON(data []byte) error {
 	if r, ok := raw["hidden"]; ok && string(r) != "null" {
 		if err := json.Unmarshal(r, &v.Hidden); err != nil {
 			return invalidf("The hidden columns of a view must be a list of keys.")
+		}
+	}
+	if r, ok := raw["order"]; ok && string(r) != "null" {
+		if err := json.Unmarshal(r, &v.Order); err != nil {
+			return invalidf("The order of a view must be a list of page ids.")
 		}
 	}
 	for k, r := range raw {
@@ -411,6 +426,13 @@ func viewOf(n *yaml.Node) View {
 		for _, c := range h.Content {
 			if t, ok := scalarText(deref(c)); ok {
 				v.Hidden = append(v.Hidden, t)
+			}
+		}
+	}
+	if o, _ := mapValue(n, "order"); o != nil && o.Kind == yaml.SequenceNode {
+		for _, c := range o.Content {
+			if t, ok := scalarText(deref(c)); ok && len(v.Order) < MaxViewOrder {
+				v.Order = append(v.Order, t)
 			}
 		}
 	}
@@ -730,6 +752,16 @@ func checkViews(vs []View, stored map[string]View) error {
 				return err
 			}
 		}
+		if len(v.Order) > MaxViewOrder {
+			return invalidf("%s: the order holds at most %d pages.", at, MaxViewOrder)
+		}
+		inOrder := make(map[string]bool, len(v.Order))
+		for _, id := range v.Order {
+			if !page.ValidID(id) || inOrder[id] {
+				return invalidf("%s: the order must be page ids, each once.", at)
+			}
+			inOrder[id] = true
+		}
 		if len(v.Extra) > maxViewExtraKeys {
 			return invalidf("%s: at most %d keys the server does not know.", at, maxViewExtraKeys)
 		}
@@ -741,7 +773,10 @@ func checkViews(vs []View, stored map[string]View) error {
 				return invalidf("%s: the value of %q is larger than %d bytes.", at, k, maxViewExtraBytes)
 			}
 		}
-		b, err := json.Marshal(v)
+		// The order has a limit of its own and is not part of the size.
+		sized := v
+		sized.Order = nil
+		b, err := json.Marshal(sized)
 		if err != nil || len(b) > maxViewBytes {
 			return invalidf("%s is larger than %d bytes.", at, maxViewBytes)
 		}
@@ -1168,6 +1203,16 @@ func hiddenNode(hs []string) *yaml.Node {
 	return seq
 }
 
+// orderNode is the order of a view as a list of its own, a line to each id: it
+// can be a thousand long.
+func orderNode(ids []string) *yaml.Node {
+	seq := &yaml.Node{Kind: yaml.SequenceNode, Tag: "!!seq"}
+	for _, id := range ids {
+		seq.Content = append(seq.Content, textNode(id))
+	}
+	return seq
+}
+
 // applyView writes v into the mapping node n of a view, which is the writer's
 // own (see owned): keys are set in place, and a new node gets them in the
 // order id, name, layout, group, sort, filter, hidden, the rest.
@@ -1201,6 +1246,13 @@ func applyView(n *yaml.Node, v View) {
 			removeKey(n, "hidden")
 		} else {
 			setKey(n, "hidden", hiddenNode(v.Hidden))
+		}
+	}
+	if !reflect.DeepEqual(old.Order, v.Order) && !(len(old.Order) == 0 && len(v.Order) == 0) {
+		if len(v.Order) == 0 {
+			removeKey(n, "order")
+		} else {
+			setKey(n, "order", orderNode(v.Order))
 		}
 	}
 	keys := make([]string, 0, len(v.Extra))

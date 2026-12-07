@@ -610,6 +610,7 @@ export function listParamsToQuery(p: ListParams): string {
   if (p.createdFrom) q.set('createdFrom', p.createdFrom)
   if (p.createdTo) q.set('createdTo', p.createdTo)
   if (p.sort) q.set('sort', p.sort)
+  if (p.view) q.set('view', p.view)
   if (p.filter?.length) q.set('filter', JSON.stringify(p.filter))
   if (p.props) q.set('props', '1')
   if (p.body) q.set('body', '1')

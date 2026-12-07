@@ -32,6 +32,8 @@ import {
   useCreatePage,
   usePageList,
   useSpacePermissions,
+  useTags,
+  useTree,
   useTypes,
   useUrls,
   useViews,
@@ -47,6 +49,9 @@ import { topBarButton, topBarGroup, topBarGroupItem } from '@/components/layout/
 import { FOLD, hideBefore, hideFrom } from '@/components/layout/topBarFold'
 import { TopBar, useBarFold } from '@/components/layout/TopBar'
 import { ViewBar } from '@/components/views/ViewBar'
+import { ManualList } from '@/components/views/ManualList'
+import { useManualOrder } from '@/components/views/useManualOrder'
+import { MANUAL, MAX_ORDER } from '@/lib/manualOrder'
 import { useWorkingCopy } from '@/components/views/useWorkingCopy'
 import { Breadcrumbs } from '@/components/files/Breadcrumbs'
 import {
@@ -366,6 +371,27 @@ function Listing({ source, above }: { source: ListSource; above?: ReactNode }) {
   const patch = scope && mine ? wc.patch : {}
   const state: ViewState = scope ? { ...base, ...patch } : { ...base, sort: urlSort ?? base.sort }
   const modified = active !== null && !sameState(state, base)
+  // A view sorted by hand (the pages it keeps in `order`), and how many pages the folder or tag has: over the most an
+  // order holds, it cannot be ordered by hand.
+  const tree = useTree()
+  const tagList = useTags()
+  const scopeCount =
+    source.kind === 'folder'
+      ? (tree.data?.folders.find((f) => f.path === source.folder)?.pages ?? null)
+      : source.kind === 'tag'
+        ? (tagList.data?.tags.find((x) => x.tag === source.tag)?.pages ?? null)
+        : null
+  const manual = useManualOrder({
+    scope,
+    active,
+    state,
+    list: working.list,
+    write: write && working.list !== null,
+    busy,
+    begin: working.begin,
+    end: working.end,
+    count: scopeCount,
+  })
 
   const setPatch = (p: Partial<ViewState>) => {
     if (mine) working.edit(p, base)
@@ -431,7 +457,17 @@ function Listing({ source, above }: { source: ListSource; above?: ReactNode }) {
   const ranged = mode === 'calendar' || mode === 'timeline'
   const listLike = mode === 'list' || mode === 'cards'
   // Which parts of the sort are sent: the listing's own default needs no word.
-  const sortQ = source.kind === 'search' ? state.sort : normSort(state.sort) === '-updated' ? '' : state.sort
+  // `manual` needs the view that keeps the order: without one (the implicit view) it is the listing's own.
+  const sortQ =
+    source.kind === 'search'
+      ? state.sort
+      : state.sort === MANUAL
+        ? manual.on
+          ? MANUAL
+          : ''
+        : normSort(state.sort) === '-updated'
+          ? ''
+          : state.sort
   const filters: PropFilter[] = state.filter
   const capture = useQuickCapture()
   const isInbox = source.kind === 'folder' && source.folder === spaces.find((s) => s.id === spaceId)?.inbox
@@ -466,23 +502,28 @@ function Listing({ source, above }: { source: ListSource; above?: ReactNode }) {
     setMixedState(v)
   }
   const isFolder = source.kind === 'folder'
-  const filesTable = isFolder && mode === 'list' && !mobile
-  const filesPhone = isFolder && mode === 'list' && mobile
+  // A view sorted by hand shows its pages as plain rows (or cards) whatever the width: the rows of a table or a phone
+  // have their own order and their own actions.
+  const filesTable = isFolder && mode === 'list' && !mobile && !manual.on
+  const filesPhone = isFolder && mode === 'list' && mobile && !manual.on
   // The sort select and, in a narrow bar, the same choices in the view menu. Search defaults to relevance; everything
   // else to newest first; a view can sort by a property, which the plain choices do not name.
   const sortValue = isSearch ? state.sort : normSort(state.sort) === '-updated' ? '' : state.sort
   const onSort = (v: string) => setSort(isSearch ? v : v || '-updated')
+  // "Manual" is for a view that is saved (the order is kept in it), in a folder or a tag.
+  const manualOffered = active !== null || state.sort === MANUAL
   const sortChoices: (readonly [string, string])[] = [
     ['', isSearch ? t.list.sorts.relevance : t.list.sorts['-updated']],
     ...SORTS.filter((k) => isSearch || k !== '-updated').map((k) => [k, t.list.sorts[k]] as const),
-    ...(state.sort !== '' && !SORTS.includes(state.sort as SortKey)
+    ...(manualOffered ? [[MANUAL, t.list.sorts.manual] as const] : []),
+    ...(state.sort !== '' && !SORTS.includes(state.sort as SortKey) && state.sort !== MANUAL
       ? [[state.sort, t.views.customSort(state.sort.replace(/^-?(prop:)?/, ''))] as const]
       : []),
   ]
   const extra = isFolder ? filterParams(tableFilters) : {}
   const filtered = filterCount(tableFilters) > 0
   // A folder's own listing, in rows or cards, with nothing narrowing it, shows the folder's pinned pages first.
-  const pinsOn = isFolder && listLike && filters.length === 0 && !filtered
+  const pinsOn = isFolder && listLike && filters.length === 0 && !filtered && !manual.on
 
   const query = usePageList(
     {
@@ -492,6 +533,7 @@ function Listing({ source, above }: { source: ListSource; above?: ReactNode }) {
       ...(source.kind === 'tag' ? { tag: [source.tag] } : {}),
       ...(source.kind === 'search' ? { ...source.filters, q: source.q } : {}),
       ...(sortQ ? { sort: sortQ as ListParams['sort'] } : {}),
+      ...(manual.on && active ? { view: active.id } : {}),
       ...(filters.length || extra.filter ? { filter: [...filters, ...(extra.filter ?? [])] } : {}),
       ...(extra.tag ? { tag: extra.tag } : {}),
       ...(extra.createdFrom ? { createdFrom: extra.createdFrom } : {}),
@@ -688,7 +730,8 @@ function Listing({ source, above }: { source: ListSource; above?: ReactNode }) {
                       </option>
                     ))}
                     {/* A view can sort by a property, which the plain choices do not name. */}
-                    {state.sort !== '' && !SORTS.includes(state.sort as SortKey) && (
+                    {manualOffered && <option value={MANUAL}>{t.list.sorts.manual}</option>}
+                    {state.sort !== '' && !SORTS.includes(state.sort as SortKey) && state.sort !== MANUAL && (
                       <option value={state.sort}>{t.views.customSort(state.sort.replace(/^-?(prop:)?/, ''))}</option>
                     )}
                   </NativeSelect>
@@ -794,6 +837,7 @@ function Listing({ source, above }: { source: ListSource; above?: ReactNode }) {
                   sortDisabled={busy}
                   mobile={mobile}
                   headerSort={filesTable}
+                  manual={manualOffered}
                   folders={filesTable ? { mixed, onToggle: () => setMixed(!mixed) } : undefined}
                 />
               )}
@@ -850,7 +894,7 @@ function Listing({ source, above }: { source: ListSource; above?: ReactNode }) {
                     folder={source.folder}
                     typeName={typeName}
                     type={type}
-                    sort={sortQ || undefined}
+                    sort={sortQ === MANUAL ? undefined : sortQ || undefined}
                     onSort={setSort}
                     sortDisabled={busy}
                     filters={filters}
@@ -860,6 +904,15 @@ function Listing({ source, above }: { source: ListSource; above?: ReactNode }) {
               )
             ) : mode === 'board' && scope ? (
               <Suspense fallback={<Skeleton className="h-40 w-full" />}>
+                {manual.tooMany && (
+                  <p
+                    role="note"
+                    data-slot="manual-note"
+                    className="mb-3 rounded-lg border bg-muted/40 px-3 py-2 text-sm"
+                  >
+                    {t.list.manual.tooMany(MAX_ORDER)}
+                  </p>
+                )}
                 <BoardView
                   bulk={bulk}
                   scope={scope}
@@ -868,6 +921,7 @@ function Listing({ source, above }: { source: ListSource; above?: ReactNode }) {
                   sort={sortQ || undefined}
                   filters={filters}
                   cardFields={state.cardFields}
+                  manual={manual.on && active ? { ...manual, view: active.id } : null}
                 />
               </Suspense>
             ) : mode === 'calendar' && scope ? (
@@ -897,6 +951,7 @@ function Listing({ source, above }: { source: ListSource; above?: ReactNode }) {
                   params={{
                     ...('folder' in scope ? { folder: scope.folder } : { tag: [scope.tag] }),
                     ...(sortQ ? { sort: sortQ as ListParams['sort'] } : {}),
+                    ...(manual.on && active ? { view: active.id } : {}),
                     ...(filters.length ? { filter: filters } : {}),
                   }}
                 />
@@ -990,7 +1045,26 @@ function Listing({ source, above }: { source: ListSource; above?: ReactNode }) {
               </>
             ) : items.length > 0 ? (
               <>
-                {mode === 'cards' ? (
+                {manual.tooMany && (
+                  <p
+                    role="note"
+                    data-slot="manual-note"
+                    className="mb-3 rounded-lg border bg-muted/40 px-3 py-2 text-sm"
+                  >
+                    {t.list.manual.tooMany(MAX_ORDER)}
+                  </p>
+                )}
+                {manual.on ? (
+                  <ManualList
+                    items={items}
+                    cards={mode === 'cards'}
+                    enabled={manual.enabled}
+                    locked={manual.locked}
+                    commit={manual.commit}
+                    urls={urls}
+                    showFolder={source.kind !== 'folder'}
+                  />
+                ) : mode === 'cards' ? (
                   // Columns flow top to bottom, so short and long pieces pack together.
                   <ul className="columns-1 gap-3 @xl/main:columns-2 @min-[62rem]/main:columns-3 @min-[78rem]/main:columns-4">
                     {items.map((p) => (

@@ -376,6 +376,7 @@ export function select(s: SpaceData, q: URLSearchParams): StoredPage[] {
     return filters.every((f: Parameters<typeof matches>[1]) => matches(p.meta, f))
   })
   const sort = q.get('sort') ?? '-updated'
+  if (sort === 'manual') return inManualOrder(s, q, items)
   const desc = sort.startsWith('-')
   const key = desc ? sort.slice(1) : sort
   const dir = desc ? -1 : 1
@@ -395,6 +396,29 @@ export function select(s: SpaceData, q: URLSearchParams): StoredPage[] {
     return dir * (x < y ? -1 : x > y ? 1 : 0)
   })
   return items
+}
+
+// A manual order: the pages of the view's `order` first, in that order (an id that is no page, or is not listed, is
+// passed over), the others after them by the date created.
+function inManualOrder(s: SpaceData, q: URLSearchParams, items: StoredPage[]): StoredPage[] {
+  const folder = q.get('folder')
+  const tags = q.getAll('tag')
+  const scope =
+    folder !== null && tags.length === 0
+      ? `folder=${folder}`
+      : tags.length === 1 && folder === null
+        ? `tag=${tags[0]}`
+        : ''
+  const view = s.views[scope]?.views.find((v) => v.id === q.get('view'))
+  if (!view) throw new Refusal(400, 'invalid', 'sort=manual needs the view of the folder or the tag: view={id}.')
+  const rank = new Map((view.order ?? []).map((id, i) => [id, i]))
+  const created = (p: StoredPage) => str(p.meta, 'created') ?? ''
+  return [...items].sort((a, b) => {
+    const x = rank.get(a.id)
+    const y = rank.get(b.id)
+    if (x !== undefined || y !== undefined) return x === undefined ? 1 : y === undefined ? -1 : x - y
+    return created(a) < created(b) ? -1 : created(a) > created(b) ? 1 : 0
+  })
 }
 
 // The pages pinned in a folder, in order: a pin counts while its page is in that folder.
