@@ -8,7 +8,7 @@ How `petalbook-engine serve --data DIR` keeps and serves more than one space
 
 ```
 <data>/
-  engine.lock      held for the life of the process
+  .petalbook-lock  held for the life of the process (client/datalock)
   local.db         the registry of spaces and the person's own state
   spaces/<id>/     spaces the engine made (Git repositories)
   state/<id>/      a space's index and write journal; never inside its folder
@@ -52,7 +52,7 @@ engine of one space (`--space`) has no registry row and nothing to pin.
   shutdown. A space with a request in it is never closed. Closing commits.
 - **Shutdown** order: stop accepting requests, stop the handlers' background
   work (drafts sweeper), close every open space (four at a time, 15 s budget),
-  close `local.db`, release `engine.lock`. A kill loses nothing stored: the write
+  close `local.db`, release `.petalbook-lock`. A kill loses nothing stored: the write
   journal replays at the next open.
 - **First start** makes one personal space "My notes" and records `seeded`;
   removing every space later does not make another.
@@ -69,10 +69,11 @@ engine of one space (`--space`) has no registry row and nothing to pin.
 - **Orphans**: at start, `state/<id>/` folders not in the registry are removed.
   A `spaces/<id>/` folder that is not in the registry is never deleted and never
   adopted by itself.
-- **One engine per data directory**: `engine.lock` is `flock` on Unix and a
-  file opened with no sharing on Windows. The system releases it when the
-  process ends, so no stale lock remains. A second engine stops with "another
-  petalbook-engine is using the data directory".
+- **One engine per directory**: `.petalbook-lock` is `flock` on Unix and
+  `LockFileEx` on Windows (package `client/datalock`, shared with the server).
+  The system releases it when the process ends, so no stale lock remains. A
+  second engine waits up to `--lock-wait` (60 s) for the first to stop, then
+  exits saying another PetalBook process is using the directory.
 
 ## Decisions taken as defaults (owner may change)
 

@@ -146,10 +146,18 @@ not the server's accounts mode: nobody signs in, and the person is still one. Ev
 upper case with the dashes as underscores (`--state-dir` is
 `PETALBOOK_STATE_DIR`).
 
+One process per directory: `serve` locks the data directory (`--data`), or the
+space's `.git` folder (`--space`, never the work tree), for as long as it runs.
+A second process on the same directory waits up to `--lock-wait` (default `60s`;
+for example a restart whose old process is still shutting down), then exits
+with a message that another PetalBook process is using the directory. The
+system drops the lock when a process dies, so a crash never leaves it stuck.
+
 | Flag | Default | |
 |---|---|---|
 | `--space` | none | The directory of the space, a Git repository. One of `--space` and `--data` is required. |
 | `--data` | none | The data directory of an engine that serves several spaces, created if missing. Exclusive with `--space`, `--state-dir` and `--name` (`serve` stops at start otherwise). |
+| `--lock-wait` | `60s` | How long to wait for another process that is using the directory to stop, before exiting. `0` does not wait. |
 | `--max-open` | `8` | With `--data`: how many spaces stay open. Opening one more closes the one unused longest; when all are in use, one more is opened. |
 | `--space-idle` | `10m` | With `--data`: a space nobody has used for this long is closed (what is pending is committed). Its next request opens it again. |
 | `--sync-every` | `5m` | With `--data`: how often an open space that is connected to a repository of its own syncs with it (a little earlier or later for each space). `0` turns the timer off; a space still syncs when it is opened, by hand and when it closes. |

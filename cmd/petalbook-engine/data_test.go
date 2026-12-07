@@ -190,7 +190,7 @@ func TestDataFirstStartSeedsOneSpaceAndNeverAgain(t *testing.T) {
 	if loc, _ := sess["local"].(map[string]any); loc["multiSpace"] != true || sess["mode"] != "single" {
 		t.Fatalf("%v", sess)
 	}
-	for _, p := range []string{"engine.lock", "local.db", filepath.Join("state", list[0].ID), filepath.Join("spaces", list[0].ID, ".git")} {
+	for _, p := range []string{".petalbook-lock", "local.db", filepath.Join("state", list[0].ID), filepath.Join("spaces", list[0].ID, ".git")} {
 		if _, err := os.Stat(filepath.Join(dir, p)); err != nil {
 			t.Errorf("%s: %v", p, err)
 		}
@@ -497,7 +497,7 @@ func TestDataSecondEngineOnTheSameDirectoryFails(t *testing.T) {
 	dir := dataDir(t)
 	first := startData(t, dir)
 	err := runServe(context.Background(), serveConfig{data: dir, listen: "127.0.0.1:0", maxOpen: 8, spaceIdle: time.Minute})
-	if err == nil || !strings.Contains(err.Error(), "another petalbook-engine is using the data directory") {
+	if err == nil || !strings.Contains(err.Error(), "another PetalBook process is using the directory") {
 		t.Fatalf("%v", err)
 	}
 	// The first is unharmed, and the lock is let go when it stops.
@@ -706,4 +706,61 @@ func TestDataSpaceIconsAreListedWithoutOpeningSpaces(t *testing.T) {
 		t.Fatalf("image: %v %v", r, err)
 	}
 	r.Body.Close()
+}
+
+func TestSecondEngineOnTheSameSpaceFailsAndALaterOneWaits(t *testing.T) {
+	needGit(t)
+	dir := t.TempDir()
+	// A repository already exists, so the lock is in its .git.
+	startSpace := func() (stop func() error) {
+		ctx, cancel := context.WithCancel(context.Background())
+		done := make(chan error, 1)
+		ready := make(chan struct{})
+		go func() {
+			done <- runServe(ctx, serveConfig{space: dir, listen: "127.0.0.1:0", committer: "Test <t@example.com>", onReady: func(net.Addr) { close(ready) }})
+		}()
+		select {
+		case <-ready:
+		case err := <-done:
+			t.Fatalf("serve: %v", err)
+		case <-time.After(30 * time.Second):
+			t.Fatal("serve did not start")
+		}
+		return func() error { cancel(); return <-done }
+	}
+	stop := startSpace()
+	err := runServe(context.Background(), serveConfig{space: dir, listen: "127.0.0.1:0"})
+	if err == nil || !strings.Contains(err.Error(), "another PetalBook process is using the directory") {
+		t.Fatalf("%v", err)
+	}
+	if _, err := os.Stat(filepath.Join(dir, ".git", ".petalbook-lock")); err != nil {
+		t.Fatal(err)
+	}
+	// The work tree holds none of it.
+	if _, err := os.Stat(filepath.Join(dir, ".petalbook-lock")); err == nil {
+		t.Fatal("lock file in the work tree")
+	}
+	// One that waits gets in once the first has stopped.
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	ready := make(chan struct{})
+	done := make(chan error, 1)
+	go func() {
+		done <- runServe(ctx, serveConfig{space: dir, listen: "127.0.0.1:0", committer: "Test <t@example.com>", lockWait: 30 * time.Second, onReady: func(net.Addr) { close(ready) }})
+	}()
+	time.Sleep(500 * time.Millisecond)
+	if err := stop(); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case <-ready:
+	case err := <-done:
+		t.Fatalf("the waiting engine: %v", err)
+	case <-time.After(30 * time.Second):
+		t.Fatal("the waiting engine did not start")
+	}
+	cancel()
+	if err := <-done; err != nil {
+		t.Fatal(err)
+	}
 }
