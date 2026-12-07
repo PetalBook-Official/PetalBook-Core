@@ -7743,6 +7743,41 @@ here (`folder_pin` and `folder_unpin` are idempotent too).
 There is no tool to delete pages or folders, to delete a tag, move folders, or
 change types, templates, settings or members.
 
+### Machine access additions (5.9)
+
+Phase 5.9 (2026-12-07). MCPHub stays reserved (it needs the owner's choice of
+an external service).
+
+- **`page_backlinks`** `{"space", "id", "cursor", "limit"}`: the pages that link
+  to the page, as `GET …/pages/{id}/backlinks` answers them (page items, the
+  same order and cursor), `limit` 1–200, default 50. Read only, idempotent.
+  `not_found` for a page the credential cannot read.
+- **Resources.** `resources/templates/list` answers one template,
+  `petalbook://spaces/{space}/pages/{id}` (`text/markdown`); `resources/read` of
+  such an address answers the page as `page_get` does (header and body, the
+  same size limits), and `not_found` as it does. `resources/list` answers the
+  credential's 20 most recently updated pages across the spaces it reaches (no
+  cursor: the templates are how a client reaches the rest). No subscriptions.
+- **Prompts.** `prompts/list` and `prompts/get` offer two prompts, each a short
+  instruction that names the tools to use, in the credential's language when
+  the person has one (else English): `summarize_page` `{"space", "id"}` (read
+  the page and its backlinks, then summarise) and `daily_note` `{"space"}`
+  (find today's page in the space's inbox, or say how to make one with
+  `page_create`). Prompts call nothing themselves.
+- **Lists page in the database.** `folders_list` and `tags_list` answer as
+  before, but each page is one indexed query with `limit`+1 rows from the
+  cursor, never the whole table sliced in memory (cost: O(limit) per page at
+  50 000 pages and 10 000 tags).
+- **Per-credential rate limit.** Each API token and each OAuth grant has its own
+  allowance, `limits.credentialPerMinute` (a layered limit, site → tenant;
+  default 600), on top of the tenant's `apiRequests`/`mcpRequests` limits:
+  over it, `429 rate_limited` with `Retry-After` (on `/mcp`, the JSON-RPC
+  error the server already uses for rate limits). Counted in memory per
+  credential (a token bucket), never written per request.
+- **Audit `grant_created`** (`grant`, `client` (its name), `scopes`, `spaces`
+  (ids)), when a person approves an OAuth client on the consent page; never a
+  token. The pair of `grant_revoked`.
+
 ## Maintenance
 
 ### `POST /api/spaces/{space}/reindex`
