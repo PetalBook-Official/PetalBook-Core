@@ -204,6 +204,29 @@ describe('upload flow', () => {
     // The image went where the cursor was, after the text typed in front of it.
     expect(md()).toBe('前面的字\n\n![a](/assets/01TESTPAGE/a.png)\n\n后面')
   })
+  it('the placeholder stays at its place when the whole content is replaced (updated elsewhere, a version restored)', async () => {
+    const h = setup({}, { type: 'doc', content: [p(t0('第一段')), p(t0('第二段')), p(t0('第三段'))] })
+    editor.commands.setTextSelection(7) // inside the second paragraph, after its first character
+    uploadFiles(editor, [file('a.png', 'image/png')], { mode: 'image' })
+    await tick()
+    // The same text, replaced as a whole.
+    editor.commands.setContent({ type: 'doc', content: [p(t0('第一段')), p(t0('第二段')), p(t0('第三段'))] })
+    await tick()
+    h.finish(0)
+    await tick()
+    expect(md()).toBe('第一段\n\n第\n\n![a](/assets/01TESTPAGE/a.png)\n\n二段\n\n第三段')
+  })
+  it('the placeholder follows the text when the replaced content has a new paragraph in front of it', async () => {
+    const h = setup({}, { type: 'doc', content: [p(t0('第一段')), p(t0('第二段'))] })
+    editor.commands.setTextSelection(7)
+    uploadFiles(editor, [file('a.png', 'image/png')], { mode: 'image' })
+    await tick()
+    editor.commands.setContent({ type: 'doc', content: [p(t0('新的')), p(t0('第一段')), p(t0('第二段'))] })
+    await tick()
+    h.finish(0)
+    await tick()
+    expect(md()).toBe('新的\n\n第一段\n\n第\n\n![a](/assets/01TESTPAGE/a.png)\n\n二段')
+  })
   it('refuses a file over the limit before sending, naming the limit', async () => {
     const h = setup({ getMaxUpload: () => 5 * 1024 * 1024 })
     uploadFiles(editor, [file('big.png', 'image/png', 6 * 1024 * 1024)])

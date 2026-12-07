@@ -13,9 +13,10 @@ export function draftToCreateInput(draft: StoredDraft, toMarkdown: (doc: DocJSON
   if (f.subtitle) meta.subtitle = f.subtitle
   if (f.source.length) meta.source = f.source
   if (f.tags.length) meta.tags = f.tags
-  // Header keys written in the source view come along; the server gives the
-  // new page its own id and creation date.
-  for (const [k, v] of Object.entries(f.others ?? {})) if (!(k in meta) && k !== 'id' && k !== 'created') meta[k] = v
+  // The server gives the new page its own id and creation date. Then the rest of the header, the draft's own when it changed it, else the
+  // file's as it was when the draft was written.
+  for (const [k, v] of Object.entries(f.others ?? draft.header ?? {}))
+    if (!(k in meta) && k !== 'id' && k !== 'created') meta[k] = v
   // The draft does not remember a folder: the new page goes to the root.
   return { folder: '', meta, body: draft.bodyText ?? (draft.bodyJson ? toMarkdown(draft.bodyJson) : '') }
 }

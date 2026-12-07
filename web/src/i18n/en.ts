@@ -1657,6 +1657,15 @@ export const en: Messages = {
       'The source with the unfixed header is not saved, and the browser has no room to keep it. If you leave now this text is gone. Leave anyway?',
     cannotSetAside:
       'The browser’s storage is full, so this unfinished source cannot be set aside now. Fix it or discard it first, then continue with the other one.',
+    rescued: {
+      title: 'Text that could not be saved',
+      help: 'You were signed out while this was being typed, and the browser could not keep it. It is held here only until you close or reload this page. Copy it, sign in again (this page does not reload), then paste it back.',
+      copy: 'Copy',
+      copied: 'Copied',
+      copyFailed: 'Could not copy: select the text and copy it by hand',
+      dismiss: 'Discard',
+      forPage: (title: string) => `From “${title}”`,
+    },
     problem: {
       no_header: 'The first line must be ---',
       unterminated: 'The header starts with --- but does not end with ---',

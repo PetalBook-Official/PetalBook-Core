@@ -17,7 +17,7 @@
 
 import { Extension, type Editor } from '@tiptap/core'
 import { Fragment, type ResolvedPos } from '@tiptap/pm/model'
-import { Plugin, PluginKey } from '@tiptap/pm/state'
+import { Plugin, PluginKey, type Transaction } from '@tiptap/pm/state'
 import { Decoration, DecorationSet } from '@tiptap/pm/view'
 import { ApiError } from '@/api/client'
 import type { UploadedAsset } from '@/api/types'
@@ -242,6 +242,26 @@ function ownParagraph($pos: ResolvedPos): boolean {
   )
 }
 
+// Where a place in the document is after a change. A place inside a range the
+// change replaced (the whole content put in anew: updated elsewhere, a version
+// restored) has no place of its own to map to, and would land at the end of it;
+// it goes where the same text is now, as far as the old and new documents agree
+// at the start and at the end.
+function mapPlace(tr: Transaction, pos: number): number {
+  const mapped = tr.mapping.mapResult(pos, 1)
+  if (!mapped.deleted) return mapped.pos
+  const before = tr.before.content
+  const after = tr.doc.content
+  const start = before.findDiffStart(after)
+  const end = before.findDiffEnd(after)
+  // Nothing differs: the same content, put in anew.
+  if (start === null || !end) return Math.min(pos, after.size)
+  if (pos <= start) return Math.min(pos, after.size)
+  if (pos >= end.a) return Math.max(0, pos + end.b - end.a)
+  // Inside what changed: at the same distance from its start, not past its end.
+  return Math.max(start, Math.min(start + (pos - start), end.b))
+}
+
 interface UploadsMeta {
   add?: Pending[]
   remove?: number
@@ -283,7 +303,7 @@ export const PageFiles = Extension.create<PageFilesOptions>({
           init: () => [],
           apply(tr, items) {
             const meta = tr.getMeta(key) as UploadsMeta | undefined
-            let next = tr.docChanged ? items.map((p) => ({ ...p, pos: tr.mapping.map(p.pos, 1) })) : items
+            let next = tr.docChanged ? items.map((p) => ({ ...p, pos: mapPlace(tr, p.pos) })) : items
             if (meta?.add) next = [...next, ...meta.add]
             if (meta?.remove !== undefined) next = next.filter((p) => p.id !== meta.remove)
             const move = meta?.move
