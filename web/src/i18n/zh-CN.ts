@@ -802,7 +802,16 @@ export const zhCN = {
       provider_unavailable: '现在连不上登录服务，请稍后再试。',
     },
   },
-  view: { label: '显示方式', list: '列表', cards: '卡片', table: '表格', board: '看板', read: '连读' },
+  view: {
+    label: '显示方式',
+    list: '列表',
+    cards: '卡片',
+    table: '表格',
+    board: '看板',
+    read: '连读',
+    calendar: '日历',
+    timeline: '时间线',
+  },
   // The saved views of a folder or a tag: the tabs above the listing.
   views: {
     label: '视图',

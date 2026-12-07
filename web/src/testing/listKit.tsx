@@ -92,6 +92,16 @@ export const peekDraft = (fx: FixtureServer, id: string) =>
 export function handWrittenViews(fx: FixtureServer, folder: string, views: Record<string, unknown>[]) {
   fx.data.spaces[0].views[`folder=${folder}`] = {
     rev: '',
-    views: views.map((v, i) => ({ filter: [], hidden: [], group: '', sort: '', ...v, id: `@${i}` })) as never,
+    views: views.map((v, i) => ({
+      filter: [],
+      hidden: [],
+      group: '',
+      date: '',
+      start: '',
+      end: '',
+      sort: '',
+      ...v,
+      id: `@${i}`,
+    })) as never,
   }
 }

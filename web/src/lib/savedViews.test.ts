@@ -10,6 +10,7 @@ import {
   DEFAULT_STATE,
   freshName,
   groupFieldsOf,
+  isLayout,
   loadViewId,
   moveView,
   sameState,
@@ -26,6 +27,9 @@ const view = (id: string, extra: Partial<SavedView> = {}): SavedView => ({
   layout: 'list',
   sort: '',
   group: '',
+  date: '',
+  start: '',
+  end: '',
   filter: [],
   hidden: [],
   ...extra,
@@ -46,6 +50,9 @@ describe('the state of a view', () => {
     expect(s).toEqual({
       layout: 'board',
       group: 'status',
+      date: '',
+      start: '',
+      end: '',
       sort: '-prop:written',
       filter: [{ key: 'series', op: 'in', values: ['冬季'] }],
       hidden: ['note'],
@@ -282,5 +289,28 @@ describe('what a board needs of a type', () => {
     expect(cardMovable({ status: 'todo' }, ['status'], 'status')).toBe(false)
     expect(cardMovable({ status: 'todo' }, ['other'], 'status')).toBe(true)
     expect(cardMovable({ status: ['a', 'b'] }, undefined, 'status')).toBe(false)
+  })
+})
+
+describe('the fields of a calendar and a timeline', () => {
+  it('are read from the view, written back, and part of what makes a view modified', () => {
+    const v = view('a', { layout: 'timeline', date: 'due', start: 'from', end: 'to' })
+    const s = stateOfView(v)
+    expect(s).toMatchObject({ layout: 'timeline', date: 'due', start: 'from', end: 'to' })
+    expect(withState(v, s)).toMatchObject({ date: 'due', start: 'from', end: 'to' })
+    expect(sameState(s, { ...s, end: 'other' })).toBe(false)
+    expect(sameState(s, { ...s, date: 'x' })).toBe(false)
+    // A view the server answers without them (an older one) reads as empty.
+    expect(stateOfView({ ...view('b'), date: undefined as never, start: 5 as never })).toMatchObject({
+      date: '',
+      start: '',
+      end: '',
+    })
+  })
+
+  it('are two layouts the app knows', () => {
+    expect(isLayout('calendar')).toBe(true)
+    expect(isLayout('timeline')).toBe(true)
+    expect(isLayout('gantt')).toBe(false)
   })
 })

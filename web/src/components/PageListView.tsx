@@ -2,6 +2,8 @@ import { lazy, Suspense, useEffect, useMemo, useState, type ReactNode } from 're
 import { useLocation, useNavigate, useSearchParams } from 'react-router'
 import {
   BookOpen,
+  CalendarDays,
+  ChartGantt,
   Columns3,
   FilePlus2,
   FolderPlus,
@@ -61,6 +63,7 @@ import { PinnedSection } from '@/components/files/PinnedSection'
 import { useFileOps } from '@/components/files/FileOps'
 import { SelectionBar } from '@/components/files/SelectionBar'
 import { childFolders, itemKey, type FileItem } from '@/lib/folders'
+import { CREATED, type Day } from '@/lib/dateViews'
 import { loadView, saveView, viewKey, type ListViewMode } from '@/lib/listView'
 import {
   arrangeRows,
@@ -99,6 +102,8 @@ const TableView = lazy(() => import('@/components/table/TableView'))
 // So are the board, continuous reading and the tools of a view: each is fetched when first shown.
 const BoardView = lazy(() => import('@/components/board/BoardView'))
 const ReadingView = lazy(() => import('@/components/reading/ReadingView'))
+const CalendarView = lazy(() => import('@/components/calendar/CalendarView'))
+const TimelineView = lazy(() => import('@/components/calendar/TimelineView'))
 const ViewTools = lazy(() => import('@/components/views/ViewTools'))
 
 export type ListSource =
@@ -169,6 +174,7 @@ export function ViewSwitch({
   table,
   board,
   read,
+  dated = false,
   disabled,
   sort,
   create,
@@ -178,6 +184,8 @@ export function ViewSwitch({
   table: boolean
   board: boolean
   read: boolean
+  // The calendar and the timeline: for a folder or a tag.
+  dated?: boolean
   disabled?: boolean
   // The sort choices, for the menu of a bar too narrow for the sort select (which is then hidden).
   sort?: { value: string; onChange: (v: string) => void; choices: (readonly [string, string])[] }
@@ -206,6 +214,8 @@ export function ViewSwitch({
       ['table', t.view.table, Table2, table],
       ['board', t.view.board, Columns3, board],
       ['read', t.view.read, BookOpen, read],
+      ['calendar', t.view.calendar, CalendarDays, dated],
+      ['timeline', t.view.timeline, ChartGantt, dated],
     ] as const
   ).filter(([, , , on]) => on)
   const Current = modes.find(([m]) => m === mode)?.[2] ?? ListIcon
@@ -408,7 +418,7 @@ function Listing({ source, above }: { source: ListSource; above?: ReactNode }) {
       ? 'list'
       : state.layout === 'board' && !boardOk && !typesPending
         ? 'list'
-        : state.layout === 'read' && !readOk
+        : (state.layout === 'read' || state.layout === 'calendar' || state.layout === 'timeline') && !readOk
           ? 'list'
           : state.layout
   const setMode = (m: ListViewMode) => {
@@ -416,6 +426,8 @@ function Listing({ source, above }: { source: ListSource; above?: ReactNode }) {
     else setImplicit(m)
   }
   const isTable = mode === 'table'
+  // The calendar and the timeline have their own order, and their own range of days: no sort.
+  const ranged = mode === 'calendar' || mode === 'timeline'
   const listLike = mode === 'list' || mode === 'cards'
   // Which parts of the sort are sent: the listing's own default needs no word.
   const sortQ = source.kind === 'search' ? state.sort : normSort(state.sort) === '-updated' ? '' : state.sort
@@ -558,10 +570,11 @@ function Listing({ source, above }: { source: ListSource; above?: ReactNode }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selection, ops, write])
 
-  const newPage = async () => {
+  const newPage = async (extra?: Record<string, unknown>) => {
     setCreating(true)
     const folder = source.kind === 'folder' ? source.folder : ''
-    const meta = source.kind === 'tag' ? { tags: [source.tag] } : undefined
+    const base = source.kind === 'tag' ? { tags: [source.tag] } : undefined
+    const meta = extra ? { ...base, ...extra } : base
     // With the file operations the person may be asked for a template first; they open the page (and tell a failure).
     if (ops) {
       try {
@@ -580,6 +593,13 @@ function Listing({ source, above }: { source: ListSource; above?: ReactNode }) {
     }
   }
 
+  // The fields of the calendar and the timeline: a view's own, else the type's first date (the calendar's default is the
+  // day a page was created, a timeline's end is none). A page made from a day of a calendar gets that day in the field.
+  const dateKey = state.date
+  const createOnDay =
+    write && scope && dateKey !== '' && dateKey !== CREATED && !creating
+      ? (day: Day) => void newPage({ [dateKey]: day })
+      : undefined
   const Icon = source.kind === 'tag' ? TagIcon : null
   const empty = emptyText(source, write)
   const treeReady = source.kind !== 'folder' || !ops || ops.ready
@@ -607,7 +627,7 @@ function Listing({ source, above }: { source: ListSource; above?: ReactNode }) {
             <>
               {/* In a table the headers of the columns sort. As wide as its longest choice (a select sizes itself so
                   when its width is auto), so no choice is cut; from the first fold of the bar it is in the menu. */}
-              {!isTable && !filesPhone && (
+              {!isTable && !filesPhone && !ranged && (
                 <div className={`relative ${hideFrom[FOLD.sort]}`}>
                   <NativeSelect
                     wrapperClassName="w-auto"
@@ -637,9 +657,12 @@ function Listing({ source, above }: { source: ListSource; above?: ReactNode }) {
                 table={tableOk}
                 board={boardOk || typesPending}
                 read={readOk}
+                dated={readOk}
                 disabled={busy}
                 sort={
-                  !isTable && !filesPhone ? { value: sortValue, onChange: onSort, choices: sortChoices } : undefined
+                  !isTable && !filesPhone && !ranged
+                    ? { value: sortValue, onChange: onSort, choices: sortChoices }
+                    : undefined
                 }
                 create={
                   write && source.kind === 'folder' && ops
@@ -661,7 +684,7 @@ function Listing({ source, above }: { source: ListSource; above?: ReactNode }) {
               {write && (
                 <Button
                   size="lg"
-                  onClick={newPage}
+                  onClick={() => void newPage()}
                   disabled={creating}
                   aria-label={t.list.newPage}
                   className="h-9 pointer-coarse:h-10 fold-4:w-9 fold-4:px-0 fold-4:pointer-coarse:w-10"
@@ -696,7 +719,7 @@ function Listing({ source, above }: { source: ListSource; above?: ReactNode }) {
           afterAction={clear}
         >
           <div
-            className={`mx-auto w-full flex-1 px-2 py-4 max-md:pb-20 @xl/main:px-4 ${mode === 'cards' ? 'max-w-7xl' : isTable || filesTable || mode === 'board' ? 'max-w-[96rem]' : 'max-w-3xl'}`}
+            className={`mx-auto w-full flex-1 px-2 py-4 max-md:pb-20 @xl/main:px-4 ${mode === 'cards' ? 'max-w-7xl' : isTable || filesTable || mode === 'board' || ranged ? 'max-w-[96rem]' : 'max-w-3xl'}`}
           >
             {above && <div className="mb-2">{above}</div>}
             {/* The view tabs (or just the button for a new view) and the Sort and filter button share one row, which
@@ -733,7 +756,7 @@ function Listing({ source, above }: { source: ListSource; above?: ReactNode }) {
               )}
             </div>
             {views.isError && <p className="mb-2 text-xs text-muted-foreground">{t.views.loadFailed}</p>}
-            {scope && !viewsPending && (typeName !== '' || source.kind === 'tag' || filters.length > 0) && (
+            {scope && !viewsPending && (typeName !== '' || source.kind === 'tag' || filters.length > 0 || ranged) && (
               <Suspense fallback={null}>
                 <ViewTools
                   isTag={source.kind === 'tag'}
@@ -802,6 +825,27 @@ function Listing({ source, above }: { source: ListSource; above?: ReactNode }) {
                   cardFields={state.cardFields}
                 />
               </Suspense>
+            ) : mode === 'calendar' && scope ? (
+              <Suspense fallback={<Skeleton className="h-40 w-full" />}>
+                <CalendarView
+                  scope={scope}
+                  field={state.date}
+                  filters={filters}
+                  compact={mobile}
+                  onCreate={createOnDay}
+                />
+              </Suspense>
+            ) : mode === 'timeline' && scope ? (
+              <Suspense fallback={<Skeleton className="h-40 w-full" />}>
+                <TimelineView
+                  scope={scope}
+                  type={type}
+                  start={state.start}
+                  end={state.end}
+                  filters={filters}
+                  compact={mobile}
+                />
+              </Suspense>
             ) : mode === 'read' && scope ? (
               <Suspense fallback={<Skeleton className="h-40 w-full" />}>
                 <ReadingView
@@ -842,7 +886,7 @@ function Listing({ source, above }: { source: ListSource; above?: ReactNode }) {
                 )}
                 {write && source.kind === 'folder' && !isInbox && ops && (
                   <div className="flex flex-wrap justify-center gap-2">
-                    <Button variant="outline" size="sm" onClick={newPage} disabled={creating}>
+                    <Button variant="outline" size="sm" onClick={() => void newPage()} disabled={creating}>
                       <FilePlus2 />
                       {t.manage.newPage}
                     </Button>
@@ -853,7 +897,7 @@ function Listing({ source, above }: { source: ListSource; above?: ReactNode }) {
                   </div>
                 )}
                 {write && source.kind !== 'search' && source.kind !== 'folder' && !isInbox && (
-                  <Button variant="outline" size="sm" onClick={newPage} disabled={creating}>
+                  <Button variant="outline" size="sm" onClick={() => void newPage()} disabled={creating}>
                     <FilePlus2 />
                     {t.list.newPage}
                   </Button>

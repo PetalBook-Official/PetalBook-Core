@@ -162,6 +162,8 @@ export const keys = {
   // A board's counts and the cards of one of its columns; under `pages`, so a write of a page reads them again.
   groups: (space: string, params: GroupsParams) => ['space', space, 'pages', 'groups', params] as const,
   column: (space: string, params: ListParams) => ['space', space, 'pages', 'board', params] as const,
+  // The pages of a calendar's or a timeline's window.
+  range: (space: string, params: ListParams) => ['space', space, 'pages', 'range', params] as const,
   // Continuous reading: outside `pages`, since reading again every batch loaded (they hold whole texts) for each
   // change somewhere would be heavy; it is a snapshot that is taken afresh when the reading is opened.
   reading: (space: string, params: ListParams) => ['space', space, 'reading', params] as const,
@@ -1862,6 +1864,39 @@ export function useBoardColumn(params: Omit<ListParams, 'cursor' | 'limit' | 'pr
     getNextPageParam: (last) => last.next || undefined,
     staleTime: 10_000,
   })
+}
+
+// The pages a calendar or a timeline shows: one window of the listing (its `range` filters are in `params`), read page
+// after page until it is all here or `cap` pages are. `capped` says the window held more than that.
+export function useRangePages(params: Omit<ListParams, 'cursor' | 'limit' | 'props'>, enabled = true, cap = 500) {
+  const space = useSpaceId()
+  const full = { ...params, props: true }
+  const on = enabled && space !== ''
+  const query = useInfiniteQuery({
+    enabled: on,
+    queryKey: keys.range(space, full),
+    initialPageParam: '',
+    queryFn: ({ pageParam, signal }) =>
+      spaceApi(space).listPages({ ...full, limit: TABLE_PAGE_SIZE, cursor: pageParam || undefined }, signal),
+    getNextPageParam: (last) => last.next || undefined,
+    staleTime: 10_000,
+    placeholderData: keepPreviousData,
+  })
+  const pages = query.data?.pages
+  const items = useMemo(() => pages?.flatMap((p) => p.items) ?? [], [pages])
+  const { hasNextPage, isFetching, isFetchNextPageError, fetchNextPage } = query
+  const more = on && hasNextPage && items.length < cap
+  useEffect(() => {
+    if (more && !isFetching && !isFetchNextPageError) void fetchNextPage()
+  }, [more, isFetching, isFetchNextPageError, fetchNextPage])
+  return {
+    items: items.length > cap ? items.slice(0, cap) : items,
+    // Nothing yet, or still reading the rest of the window.
+    loading: on && (query.isPending || (more && !isFetchNextPageError)) && !query.isError,
+    capped: hasNextPage && items.length >= cap,
+    error: query.isError ? query.error : null,
+    refetch: () => void query.refetch(),
+  }
 }
 
 // The pages of continuous reading, with their texts, a batch at a time.

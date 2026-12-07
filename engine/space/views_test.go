@@ -152,6 +152,9 @@ func TestViewsAreCheckedAndTheFolderMustExist(t *testing.T) {
 		"a line break":     {[]View{{Name: "a\nb", Layout: "list"}}, "name"},
 		"no layout":        {[]View{{Name: "v"}}, "layout"},
 		"an unknown one":   {[]View{{Name: "v", Layout: "gantt"}}, "layout"},
+		"a long date":      {[]View{{Name: "v", Layout: "calendar", Date: strings.Repeat("d", 257)}}, "date"},
+		"a long start":     {[]View{{Name: "v", Layout: "timeline", Start: strings.Repeat("s", 257)}}, "start"},
+		"a broken end":     {[]View{{Name: "v", Layout: "timeline", End: "a\nb"}}, "end"},
 		"a bad sort":       {[]View{{Name: "v", Layout: "list", Sort: "size"}}, "unknown sort"},
 		"a sort of a prop": {[]View{{Name: "v", Layout: "list", Sort: "prop:"}}, "property"},
 		"a bad filter op":  {[]View{{Name: "v", Layout: "list", Filter: []ViewFilter{{Key: "a", Op: "like"}}}}, "unknown filter op"},
@@ -695,7 +698,7 @@ func TestViewJSON(t *testing.T) {
 		t.Errorf("%+v", v)
 	}
 	out, _ := json.Marshal(View{Name: "n", Layout: "list"})
-	if string(out) != `{"filter":[],"group":"","hidden":[],"id":"","layout":"list","name":"n","sort":""}` {
+	if string(out) != `{"date":"","end":"","filter":[],"group":"","hidden":[],"id":"","layout":"list","name":"n","sort":"","start":""}` {
 		t.Errorf("%s", out)
 	}
 	for _, bad := range []string{`[]`, `5`, `{"name":5}`, `{"filter":{}}`, `{"filter":[{"key":"k","extra":1}]}`, `{"hidden":"x"}`, `{"id":[1]}`} {
@@ -1096,5 +1099,53 @@ func TestNestedAliasesInAViewAreNotExpanded(t *testing.T) {
 	}
 	if d := time.Since(start); d > 2*time.Second {
 		t.Errorf("reading the file took %v", d)
+	}
+}
+
+func TestCalendarAndTimelineViewsKeepTheirFields(t *testing.T) {
+	t.Parallel()
+	s := open(t)
+	mustCreate(t, s, "F", meta("title", "x"), "x\n")
+	got := mustPutViews(t, s, folderScope("F"),
+		View{Name: "月历", Layout: "calendar", Date: "due"},
+		View{Name: "时间线", Layout: "timeline", Start: "from", End: "to"},
+		// The fields are kept whatever the layout, as group is; 256 bytes fit.
+		View{Name: "表", Layout: "table", Date: strings.Repeat("d", 256), Start: "from"})
+	if got.Views[0].Layout != "calendar" || got.Views[0].Date != "due" || got.Views[1].Layout != "timeline" ||
+		got.Views[1].Start != "from" || got.Views[1].End != "to" || got.Views[2].Layout != "table" || got.Views[2].Start != "from" {
+		t.Fatalf("%+v", got.Views)
+	}
+	y := spaceYML(s.Root())
+	for _, want := range []string{"layout: calendar", "date: due", "layout: timeline", "start: from", "end: to"} {
+		if !strings.Contains(y, want) {
+			t.Errorf("space.yml does not say %q:\n%s", want, y)
+		}
+	}
+	again, _ := s.Views(folderScope("F"))
+	if !reflect.DeepEqual(again, got) {
+		t.Errorf("read back:\n%+v\nsaved:\n%+v", again, got)
+	}
+	// A field that is cleared leaves the file, and a view is changed in place.
+	got.Views[1].End = ""
+	got.Views[0].Layout = "list"
+	l, err := s.PutViews(Author{}, folderScope("F"), got.Rev, got.Views)
+	if err != nil || l.Views[1].End != "" || l.Views[1].Start != "from" || l.Views[0].Date != "due" {
+		t.Fatalf("%+v %v", l, err)
+	}
+	if y := spaceYML(s.Root()); strings.Contains(y, "end: to") {
+		t.Errorf("the end stays:\n%s", y)
+	}
+	// By hand: a layout the server knows is read as it is, and the JSON has every key.
+	b, _ := json.Marshal(l.Views[1])
+	if !strings.Contains(string(b), `"date":""`) || !strings.Contains(string(b), `"start":"from"`) || !strings.Contains(string(b), `"end":""`) {
+		t.Errorf("%s", b)
+	}
+}
+
+func TestRenamingAFieldFollowsTheFieldsOfCalendarAndTimeline(t *testing.T) {
+	t.Parallel()
+	v, ch := renamedView(View{Name: "v", Layout: "timeline", Date: "due", Start: "due", End: "later"}, "due", "deadline")
+	if !ch || v.Date != "deadline" || v.Start != "deadline" || v.End != "later" {
+		t.Errorf("%+v", v)
 	}
 }

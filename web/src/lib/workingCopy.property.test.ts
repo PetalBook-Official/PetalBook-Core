@@ -105,6 +105,9 @@ const toSaved = (v: ServerView): SavedView => ({
   layout: v.layout,
   sort: v.sort,
   group: '',
+  date: '',
+  start: '',
+  end: '',
   filter: [],
   hidden: [],
 })

@@ -6796,6 +6796,38 @@ function suite(target: Target) {
       expect((await S.groups({ tag: [tag], key: 'status' })).groups).toEqual([])
     })
 
+    it('keeps the fields of a calendar and a timeline, whatever the layout, and refuses one of more than 256 bytes', async () => {
+      const place = `${root}/dated${run}`
+      await S.createFolder(place)
+      const none = await S.views({ folder: place })
+      const base = { sort: '', group: '', filter: [], hidden: [], date: '', start: '', end: '' }
+      const saved = await S.putViews(
+        { folder: place },
+        {
+          baseRev: none.rev,
+          views: [
+            { ...base, name: '月历', layout: 'calendar', date: 'due' },
+            { ...base, name: '时间线', layout: 'timeline', start: 'from', end: 'to' },
+            { ...base, name: '表', layout: 'table', date: 'due', start: 'from', end: 'to' },
+          ],
+        },
+      )
+      expect(saved.views.map((v) => [v.layout, v.date, v.start, v.end])).toEqual([
+        ['calendar', 'due', '', ''],
+        ['timeline', '', 'from', 'to'],
+        ['table', 'due', 'from', 'to'],
+      ])
+      expect(await S.views({ folder: place })).toEqual(saved)
+      const long = await S.putViews(
+        { folder: place },
+        { baseRev: saved.rev, views: [{ ...base, name: 'x', layout: 'calendar', date: 'd'.repeat(257) }] },
+      ).then(
+        () => null,
+        (e: unknown) => e as ApiError,
+      )
+      expect([long?.status, long?.code]).toEqual([400, 'invalid'])
+    })
+
     describe('a board over a select field', () => {
       const pages: Record<string, Page> = {}
       const filter = (f: unknown[]) => `filter=${enc(JSON.stringify(f))}`
