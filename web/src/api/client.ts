@@ -49,6 +49,7 @@ import type {
   DraftInput,
   DraftReceipt,
   BatchPagesInput,
+  BatchAnswer,
   AssetsPlace,
   AssetsRemote,
   ConnectAssetsInput,
@@ -665,9 +666,8 @@ export function spaceApi(space: string) {
     movePage: (id: string, folder: string) =>
       request<Page>(pageBase(id, '/move'), { method: 'POST', body: { folder } }),
     deletePage: (id: string) => request<void>(pageBase(id), { method: 'DELETE' }),
-    // Several pages as one change. Resolves to how many were moved or deleted.
-    batchPages: (input: BatchPagesInput) =>
-      request<{ pages: number }>(base('/pages/batch'), { method: 'POST', body: input }),
+    // Several pages as one change. Resolves to how many were moved or deleted, or asked about and changed.
+    batchPages: (input: BatchPagesInput) => request<BatchAnswer>(base('/pages/batch'), { method: 'POST', body: input }),
 
     // Drafts: what autosave writes. The file changes only on commit.
     putDraft: (id: string, input: DraftInput, opts: { keepalive?: boolean } = {}) =>

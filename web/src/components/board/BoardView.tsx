@@ -33,6 +33,7 @@ import { hasValue, showValue } from '@/lib/pageTypes'
 import { t } from '@/i18n'
 import { tb } from '@/i18n/boards'
 import { ExcerptText } from '@/components/files/ExcerptText'
+import { RowCheck, usePublishRows, type BulkSelect } from '@/components/files/BulkSelection'
 import { peekClick, useEntryPeek, usePeekOrder } from '@/components/peek/PeekProvider'
 
 // The board of a folder or a tag: a column per value of one property, the pages as cards in them. Every column is
@@ -55,6 +56,8 @@ interface Props {
   sort?: string
   filters: PropFilter[]
   cardFields?: string[]
+  // What selects pages (the listing's); null where they cannot be.
+  bulk?: BulkSelect | null
 }
 
 // How close to the bottom of a column (in pixels) the next cards are asked for.
@@ -81,7 +84,7 @@ function useSeenIn(root: RefObject<HTMLElement | null>, el: RefObject<HTMLElemen
   return seen
 }
 
-export default function BoardView({ scope, type, group, sort, filters, cardFields }: Props) {
+export default function BoardView({ scope, type, group, sort, filters, cardFields, bulk = null }: Props) {
   const { write } = useSpacePermissions()
   const field = type?.fields.find((f) => f.key === group)
   // A select field has its options, in the order of the file; any other property has the values the pages have.
@@ -166,9 +169,11 @@ export default function BoardView({ scope, type, group, sort, filters, cardField
         role="group"
         aria-label={tb.board.label}
       >
-        {columns.map((c) => (
+        {columns.map((c, i) => (
           <Column
             key={c.id}
+            order={i}
+            bulk={bulk}
             column={c}
             scroller={scroller}
             title={label(c)}
@@ -232,6 +237,8 @@ function Column({
   targets,
   onMove,
   onRows,
+  order,
+  bulk,
 }: {
   column: BoardColumn
   scroller: RefObject<HTMLElement | null>
@@ -253,12 +260,17 @@ function Column({
   targets: { column: BoardColumn; title: string }[]
   onMove: (row: PageSummary, to: BoardColumn) => void
   onRows: (column: string, ids: string[]) => void
+  // The place of the column from the left.
+  order: number
+  bulk: BulkSelect | null
 }) {
   const box = useRef<HTMLElement>(null)
   const near = useSeenIn(scroller, box, COLUMN_AHEAD_PX)
   const asked = enabled && near
   const query = useBoardColumn(params, asked)
   const rows = useMemo(() => query.data?.pages.flatMap((p) => p.items) ?? [], [query.data])
+  // The pages of the columns are selected as in the list; the listing is told which they are, column by column.
+  usePublishRows(bulk, `${String(order).padStart(3, '0')}${column.id}`, rows)
   useEffect(
     () =>
       onRows(
@@ -334,6 +346,7 @@ function Column({
               write={write}
               busy={busy.has(row.id)}
               columnId={column.id}
+              bulk={bulk}
               onDragStart={onDragStart}
               onDragEnd={onDragEnd}
               targets={targets.filter((x) => x.column.id !== column.id)}
@@ -393,6 +406,7 @@ function Card({
   write,
   busy,
   columnId,
+  bulk,
   onDragStart,
   onDragEnd,
   targets,
@@ -404,6 +418,7 @@ function Card({
   write: boolean
   busy: boolean
   columnId: string
+  bulk: BulkSelect | null
   onDragStart: (row: PageSummary) => void
   onDragEnd: () => void
   targets: { column: BoardColumn; title: string }[]
@@ -436,8 +451,17 @@ function Card({
         if (e.dataTransfer) e.dataTransfer.effectAllowed = 'move'
       }}
       onDragEnd={onDragEnd}
-      className={`relative rounded-lg border bg-background p-3 text-sm shadow-xs outline-none focus-visible:ring-2 focus-visible:ring-ring/50 ${movable ? 'cursor-grab active:cursor-grabbing' : ''} ${busy ? 'opacity-60' : ''}`}
+      aria-selected={bulk?.selected.has(row.id) || undefined}
+      className={`relative rounded-lg border p-3 text-sm shadow-xs outline-none focus-visible:ring-2 focus-visible:ring-ring/50 ${bulk?.selected.has(row.id) ? 'border-primary/60 bg-primary/10' : 'bg-background'} ${movable ? 'cursor-grab active:cursor-grabbing' : ''} ${busy ? 'opacity-60' : ''}`}
     >
+      {bulk && (
+        <RowCheck
+          checked={bulk.selected.has(row.id)}
+          label={t.manage.selectRow(name)}
+          onPick={(mods) => bulk.pick(row.id, mods)}
+          className="float-left -mt-2 -ml-2.5"
+        />
+      )}
       {movable && targets.length > 0 && (
         <DropdownMenu>
           <DropdownMenuTrigger

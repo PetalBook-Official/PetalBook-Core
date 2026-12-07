@@ -3,7 +3,7 @@
 // that names another rev than the page has is the one conflict the editor's save controller needs (see drafts.ts).
 
 import { excerptOf } from '../../../lib/excerpt.ts'
-import { folderTypeName, partialPropsOf, propsOfMeta } from '../../../lib/pageTypes.ts'
+import { fits, folderTypeName, partialPropsOf, propsOfMeta } from '../../../lib/pageTypes.ts'
 import type {
   Favorite,
   FieldKind,
@@ -297,6 +297,57 @@ const sortKeys = (m: PageMeta) => Object.fromEntries(Object.entries(m).sort(([a]
 const dropSame = (s: SpaceData, p: StoredPage) => {
   const d = s.drafts[p.id]
   if (d && sameParsed(p, d)) delete s.drafts[p.id]
+}
+
+// The header fields a batch `set` may change besides the properties (docs/api.md, "Changing a field of several pages").
+const SETTABLE = ['title', 'subtitle', 'source', 'created', 'icon', 'color']
+
+// A batch `set` or `tags`: every page is looked at first, and when any would be refused none is changed.
+function changeFields(c: Ctx, s: SpaceData, ids: string[]) {
+  const pages = ids.map((id) => pageOf(s, id))
+  const body = c.body as { op: string; key?: string; value?: unknown; add?: string[]; remove?: string[] }
+  const next = new Map<string, PageMeta>()
+  const refused: { id: string; reason: string }[] = []
+  if (body.op === 'set') {
+    const key = body.key ?? ''
+    if (key === '' || ['id', 'type', 'tags', 'cover'].includes(key))
+      throw new Refusal(400, 'invalid', `${key} cannot be set here.`)
+    const builtin = SETTABLE.includes(key)
+    const none = body.value === null || body.value === '' || (Array.isArray(body.value) && body.value.length === 0)
+    for (const p of pages) {
+      const meta = { ...p.meta }
+      if (none) delete meta[key]
+      else meta[key] = body.value as never
+      const field = s.types.find((t) => t.name === typeOf(s, p))?.fields.find((f) => f.key === key)
+      if (!builtin && !none && field && !fits(field, body.value))
+        refused.push({ id: p.id, reason: `${key} does not fit the field of that name in the type ${typeOf(s, p)}.` })
+      else next.set(p.id, meta)
+    }
+  } else {
+    const add = (body.add ?? []).map((t) => t.trim())
+    const drop = (body.remove ?? []).map((t) => t.trim())
+    if (add.length + drop.length === 0 || add.length > 20 || drop.length > 20 || add.some((t) => drop.includes(t)))
+      throw new Refusal(400, 'invalid', 'Give tags to add or to remove, each list at most 20, none in both.')
+    for (const p of pages) {
+      const had = listOf(p.meta.tags)
+      const tags = [...had.filter((t) => !drop.includes(t)), ...add.filter((t) => !had.includes(t))]
+      const meta = { ...p.meta }
+      if (tags.length === 0) delete meta.tags
+      else meta.tags = tags.length === 1 && typeof p.meta.tags === 'string' ? tags[0] : tags
+      next.set(p.id, meta)
+    }
+  }
+  if (refused.length > 0)
+    throw new Refusal(422, 'invalid', `${refused.length} pages would be refused the change, so nothing was changed.`, {
+      pages: refused.slice(0, 50),
+    })
+  let changed = 0
+  for (const p of pages) {
+    const before = p.updated
+    writePage(c.now(), s, p, next.get(p.id)!, p.body)
+    if (p.updated !== before) changed++
+  }
+  return { pages: pages.length, changed }
 }
 
 // --- lists ----------------------------------------------------------------------------------------------------------
@@ -636,6 +687,7 @@ export const fileRoutes: Route[] = [
     (c) => {
       const s = spaceOf(c)
       const ids: string[] = c.body.ids
+      if (c.body.op === 'set' || c.body.op === 'tags') return changeFields(c, s, ids)
       for (const id of ids) {
         const p = pageOf(s, id)
         if (c.body.op === 'delete') remove(s.pages, p)

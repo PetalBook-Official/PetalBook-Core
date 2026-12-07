@@ -9,6 +9,8 @@ import { consoleZhCN } from './console/zh-CN'
 import { propsEn } from './props/en'
 import { propsZhCN } from './props/zh-CN'
 import { boardsEn } from './boards/en'
+import { bulkEn } from './bulk/en'
+import { bulkZhCN } from './bulk/zh-CN'
 import { boardsZhCN } from './boards/zh-CN'
 import { calendarEn } from './calendar/en'
 import { calendarZhCN } from './calendar/zh-CN'
@@ -142,6 +144,7 @@ describe('dictionaries', () => {
     walk(consoleZhCN, consoleEn, 'console', problems)
     walk(propsZhCN, propsEn, 'props', problems)
     walk(boardsZhCN, boardsEn, 'boards', problems)
+    walk(bulkZhCN, bulkEn, 'bulk', problems)
     walk(calendarZhCN, calendarEn, 'calendar', problems)
     walk(githubZhCN, githubEn, 'github', problems)
     walk(forgeZhCN, forgeEn, 'forge', problems)
@@ -171,6 +174,7 @@ describe('dictionaries', () => {
     scan(consoleEn, 'console')
     scan(propsEn, 'props')
     scan(boardsEn, 'boards')
+    scan(bulkEn, 'bulk')
     scan(calendarEn, 'calendar')
     scan(githubEn, 'github')
     scan(forgeEn, 'forge')

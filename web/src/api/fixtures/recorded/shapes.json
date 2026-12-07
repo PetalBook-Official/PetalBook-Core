@@ -6831,6 +6831,7 @@
   "message": "string"
  },
  "POST /api/spaces/default/pages/batch 200": {
+  "changed?": "number",
   "pages": "number"
  },
  "POST /api/spaces/default/pages/batch 400": {
@@ -6840,6 +6841,16 @@
  "POST /api/spaces/default/pages/batch 404": {
   "error": "string",
   "message": "string"
+ },
+ "POST /api/spaces/default/pages/batch 422": {
+  "error": "string",
+  "message": "string",
+  "pages": [
+   {
+    "id": "string",
+    "reason": "string"
+   }
+  ]
  },
  "POST /api/spaces/default/pages/{}/assets 200": {
   "name": "string",
@@ -7425,6 +7436,7 @@
   "message": "string"
  },
  "POST /api/spaces/{}/pages/batch 200": {
+  "changed?": "number",
   "pages": "number"
  },
  "POST /api/spaces/{}/pages/batch 400": {
@@ -7438,6 +7450,16 @@
  "POST /api/spaces/{}/pages/batch 404": {
   "error": "string",
   "message": "string"
+ },
+ "POST /api/spaces/{}/pages/batch 422": {
+  "error": "string",
+  "message": "string",
+  "pages": [
+   {
+    "id": "string",
+    "reason": "string"
+   }
+  ]
  },
  "POST /api/spaces/{}/pages/{}/assets 200": {
   "name": "string",

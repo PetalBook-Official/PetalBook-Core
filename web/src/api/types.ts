@@ -1914,7 +1914,24 @@ export interface OrganizationMade {
 export type OidcIntent = 'login' | 'setup' | 'invite'
 export type ProviderIntent = OidcIntent
 
-export type BatchPagesInput = { op: 'move'; ids: string[]; folder: string } | { op: 'delete'; ids: string[] }
+export type BatchPagesInput =
+  | { op: 'move'; ids: string[]; folder: string }
+  | { op: 'delete'; ids: string[] }
+  // A header field (a property, or title, subtitle, source, created, icon, color) to a value; null takes it away.
+  | { op: 'set'; ids: string[]; key: string; value: unknown }
+  | { op: 'tags'; ids: string[]; add?: string[]; remove?: string[] }
+
+// What a batch answers: the pages it was asked about, and (set, tags) how many it changed.
+export interface BatchAnswer {
+  pages: number
+  changed?: number
+}
+
+// A page a set or tags batch was refused for (422): nothing was changed.
+export interface RefusedPage {
+  id: string
+  reason: string
+}
 
 // --- members (docs/api.md, "Members") -----------------------------------------------
 

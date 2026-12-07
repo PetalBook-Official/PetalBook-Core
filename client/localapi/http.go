@@ -59,6 +59,12 @@ func WriteError(w http.ResponseWriter, status int, code, msg string) {
 	WriteJSON(w, status, ErrorBody{Error: code, Message: sentence.End(msg)})
 }
 
+// RefusedPage is a page a batch change was refused for.
+type RefusedPage struct {
+	ID     string `json:"id"`
+	Reason string `json:"reason"`
+}
+
 // ErrorBody is the body of every error the API answers (docs/api.md, "Errors").
 // It holds every field any refusal carries, the server's own included, so that
 // both hosts answer one shape. A field whose type belongs to a server package
@@ -67,6 +73,8 @@ func WriteError(w http.ResponseWriter, status int, code, msg string) {
 type ErrorBody struct {
 	Error   string `json:"error"`
 	Message string `json:"message"`
+	// Pages are the pages a batch change was refused for (at most 50), and why.
+	Pages []RefusedPage `json:"pages,omitempty"`
 	// Via and Owned: how a person owns the spaces an owns_spaces answer names, and which.
 	Via     string   `json:"via,omitempty"`
 	Owned   []string `json:"owned,omitempty"`

@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useMemo, useState, type ReactNode } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { useLocation, useNavigate, useSearchParams } from 'react-router'
 import {
   BookOpen,
@@ -37,7 +37,7 @@ import {
   useViews,
   useViewsBusy,
 } from '@/api/hooks'
-import type { ListParams, PropFilter, SortKey, ViewScope } from '@/api/types'
+import type { ListParams, PageSummary, PropFilter, SortKey, ViewScope } from '@/api/types'
 import { Button } from '@/components/ui/button'
 import { NativeSelect } from '@/components/ui/native-select'
 import { Skeleton } from '@/components/ui/skeleton'
@@ -62,6 +62,7 @@ import { FileContextMenu } from '@/components/files/FileContextMenu'
 import { PinnedSection } from '@/components/files/PinnedSection'
 import { useFileOps } from '@/components/files/FileOps'
 import { SelectionBar } from '@/components/files/SelectionBar'
+import { type BulkSelect } from '@/components/files/BulkSelection'
 import { childFolders, itemKey, type FileItem } from '@/lib/folders'
 import { CREATED, type Day } from '@/lib/dateViews'
 import { loadView, saveView, viewKey, type ListViewMode } from '@/lib/listView'
@@ -435,6 +436,17 @@ function Listing({ source, above }: { source: ListSource; above?: ReactNode }) {
   const capture = useQuickCapture()
   const isInbox = source.kind === 'folder' && source.folder === spaces.find((s) => s.id === spaceId)?.inbox
   const [rawSelection, setSelection] = useState<Selection>(emptySelection)
+  const [viewRows, setViewRows] = useState<Record<string, PageSummary[]>>({})
+  const publishRows = useCallback((part: string, rows: PageSummary[]) => {
+    setViewRows((prev) => {
+      const names = (l: PageSummary[]) => l.map((p) => `${p.id}\t${p.label}`).join('\n')
+      if (names(prev[part] ?? []) === names(rows)) return prev
+      const next = { ...prev }
+      if (rows.length === 0) delete next[part]
+      else next[part] = rows
+      return next
+    })
+  }, [])
 
   const isSearch = source.kind === 'search'
   // A phone, or a page too narrow for a table beside the sidebar: the rows of a phone, and no sort select.
@@ -521,18 +533,46 @@ function Listing({ source, above }: { source: ListSource; above?: ReactNode }) {
   for (const f of folders) lookup.set(itemKey(folderItem(f)), folderItem(f))
   for (const p of pinned) lookup.set(itemKey(pageItem(p)), pageItem(p))
   for (const p of items) lookup.set(itemKey(pageItem(p)), pageItem(p))
+  // The table and the board draw their own rows: they say which pages they show (in the order they show them).
+  const viewPages =
+    isTable || mode === 'board'
+      ? Object.keys(viewRows)
+          .sort()
+          .flatMap((k) => viewRows[k])
+      : []
+  for (const p of viewPages) lookup.set(itemKey(pageItem(p)), pageItem(p))
   // Ranges (shift-click) follow what is on the screen, the pinned pages first.
   const order = [
     ...pinned.map((p) => itemKey(pageItem(p))),
     ...(filesTable || filesPhone
       ? tableRows.map(rowKey)
-      : [...lookup.keys()].filter((k) => !pinned.some((p) => itemKey(pageItem(p)) === k))),
+      : isTable || mode === 'board'
+        ? viewPages.map((p) => itemKey(pageItem(p)))
+        : [...lookup.keys()].filter((k) => !pinned.some((p) => itemKey(pageItem(p)) === k))),
   ]
   // The pages in the order shown, for the side peek's previous and next.
   const peekOrder = order.filter((k) => k.startsWith('p:')).map((k) => k.slice(2))
   const selection = prune(rawSelection, order)
   const selected = [...selection.keys].map((k) => lookup.get(k)).filter((i): i is FileItem => !!i)
   const clear = () => setSelection(emptySelection())
+
+  // What the table and the board need to select pages: nothing without `write` (or without the file operations).
+  const bulk: BulkSelect | null =
+    ops && write
+      ? {
+          selected: new Set([...selection.keys].filter((k) => k.startsWith('p:')).map((k) => k.slice(2))),
+          pick: (id, mods) => setSelection(applyClick(order, selection, `p:${id}`, mods)),
+          setMany: (ids, on) => {
+            const keys = new Set(selection.keys)
+            for (const id of ids) {
+              if (on) keys.add(`p:${id}`)
+              else keys.delete(`p:${id}`)
+            }
+            setSelection({ keys, anchor: selection.anchor })
+          },
+          publish: publishRows,
+        }
+      : null
 
   const stateOfRow = (r: TableRow): EntryState => stateOf(r.kind === 'page' ? pageItem(r.page) : folderItem(r.folder))
   const stateOf = (item: FileItem): EntryState => {
@@ -619,6 +659,9 @@ function Listing({ source, above }: { source: ListSource; above?: ReactNode }) {
           selection.keys.size > 0 && ops && write ? (
             <SelectionBar
               count={selection.keys.size}
+              pagesOnly={selected.every((i) => i.kind === 'page')}
+              onSetField={() => ops.chooseSetField(selected, type, clear)}
+              onTags={() => ops.chooseTags(selected, clear)}
               onMove={() => ops.chooseMove(selected, clear)}
               onDelete={() => ops.confirmDelete(selected, clear)}
               onClear={clear}
@@ -803,6 +846,7 @@ function Listing({ source, above }: { source: ListSource; above?: ReactNode }) {
               ) : (
                 <Suspense fallback={<Skeleton className="h-40 w-full" />}>
                   <TableView
+                    bulk={bulk}
                     folder={source.folder}
                     typeName={typeName}
                     type={type}
@@ -817,6 +861,7 @@ function Listing({ source, above }: { source: ListSource; above?: ReactNode }) {
             ) : mode === 'board' && scope ? (
               <Suspense fallback={<Skeleton className="h-40 w-full" />}>
                 <BoardView
+                  bulk={bulk}
                   scope={scope}
                   type={type}
                   group={source.kind === 'folder' ? group : state.group}

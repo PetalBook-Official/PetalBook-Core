@@ -827,7 +827,7 @@ export function useDeletePage() {
   })
 }
 
-// Several pages at once (docs/api.md, `pages/batch`): move or delete.
+// Several pages at once (docs/api.md, `pages/batch`): move, delete, set a field, change tags.
 export function useBatchPages() {
   const qc = useQueryClient()
   const space = useSpaceId()

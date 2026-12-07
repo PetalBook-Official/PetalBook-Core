@@ -111,7 +111,11 @@ const showTable = async () => {
   )
 }
 
-const headers = () => [...document.querySelectorAll('[role="columnheader"]')].map((h) => h.textContent?.trim())
+// The column of check boxes has no name.
+const headers = () =>
+  [...document.querySelectorAll('[role="columnheader"]')]
+    .filter((h) => !h.querySelector('[data-slot="row-check"]'))
+    .map((h) => h.textContent?.trim())
 const rowEls = () => [...document.querySelectorAll<HTMLElement>('[data-row]')]
 const titlesInOrder = () => rowEls().map((r) => r.querySelector('[data-col="title"]')!.textContent)
 const rowOf = (title: string) => rowEls().find((r) => r.querySelector('[data-col="title"]')!.textContent === title)!
