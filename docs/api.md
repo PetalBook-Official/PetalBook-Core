@@ -5589,6 +5589,19 @@ most 16 such keys, each value at most 4 KiB as JSON, and a view at most 16 KiB
 as JSON (the views a request changes, 128 KiB together). A view that a request
 gives back exactly as it is stored is not checked again.
 
+**Manual order (5.8).** `sort` may also be `manual`: the view keeps `order`,
+the page ids in the order people dragged them (at most 1000; each a page id
+once). A listing with `view={id}` (the view of the folder or tag being listed)
+and `sort=manual` answers the pages in that order, the ones not in `order`
+after them by `created` (and an id that is no page any more is passed over),
+so paging works as for any sort; at 50 000 pages it is one indexed query with
+the order as a `CASE` of at most 1000 ids. Dragging a page in a list, or within
+a board's column, sends the view with its new `order` (a `PUT` of the views, with
+their `rev`, as any change of a view); a column of a board shows its pages in
+the view's order. With more than 1000 pages a view cannot be ordered by hand:
+the web turns dragging off and says to use pins or a sort. `order` does not
+count toward the 16 KiB of a view (it is checked on its own: ids only).
+
 Views written by hand are read so that a client can work with them: a view
 whose `id` is missing, malformed or repeated has the id `@{n}`, `n` its
 position (from 0) in the folder's list, and a missing or unknown `layout` reads
