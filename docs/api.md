@@ -4342,6 +4342,15 @@ ending in `\n`), for showing the file as it was written; it is always the
 file's, and what a save writes is decided by `meta` alone. `GET` adds `draft` when the caller
 has one for the page (see Drafts); `meta` and `body` are always the file's.
 
+Math in a `body` is written as `$…$` inside a line and `$$…$$` for a formula of
+its own (the `$$` on lines of their own around it, or inline), and the server
+keeps it exactly as written: the text between the dollar signs is not changed,
+escaped or interpreted, whatever characters it holds. The clients draw it
+(KaTeX in the web app). A single `$` opens a formula only before a character
+that is not a space, and closes it only after one and before anything but a
+digit, so prices such as `$5 and $6` are text; `\$` is a dollar sign. The
+excerpt and the text that is searched leave formulas as written too.
+
 ```json
 {
   "id": "01JD3K8Q7Z",

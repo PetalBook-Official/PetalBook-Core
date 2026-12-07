@@ -14,6 +14,7 @@ import { closeGroup } from '../closeGroup'
 import { canInsertFootnote, insertFootnote } from '../footnote'
 import { isList } from '../block/blockOps'
 import { insertTable, inTableCell } from '../table/tableOps'
+import { canInsertMathInline, insertMathBlock, insertMathInline } from '../math/mathCommands'
 
 export type CommandId = keyof typeof zhCN.slash.items
 export interface Range {
@@ -177,6 +178,21 @@ export const COMMANDS: SlashCommand[] = [
     keywords: ['jiaozhu', 'jz', 'footnote', 'note', 'fn', '[^'],
     allowed: (editor) => canInsertFootnote(editor.state),
     run: (editor, range) => insertFootnote(editor, range),
+  },
+  {
+    id: 'math',
+    group: 'insert',
+    inline: true,
+    keywords: ['gongshi', 'gs', 'shuxue', 'sx', 'math', 'formula', 'latex', 'tex', 'equation', '$'],
+    allowed: (editor) => canInsertMathInline(editor),
+    run: (editor, range) => insertMathInline(editor, range),
+  },
+  {
+    id: 'mathBlock',
+    group: 'insert',
+    inline: false,
+    keywords: ['gongshikuai', 'gsk', 'gongshi', 'gs', 'shuxue', 'sx', 'math', 'formula', 'latex', 'tex', 'block', '$$'],
+    run: (editor, range) => insertMathBlock(editor, range),
   },
   {
     id: 'date',

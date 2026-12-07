@@ -305,6 +305,22 @@
    ]
   },
   {
+   "name": "math in a heading",
+   "markdown": "## About $\\pi r^2$\n\n## Price \\$5 and $x_1$",
+   "headings": [
+    {
+     "level": 2,
+     "text": "About $\\pi r^2$",
+     "anchor": "about-pi-r2"
+    },
+    {
+     "level": 2,
+     "text": "Price $5 and $x_1$",
+     "anchor": "price-5-and-x_1"
+    }
+   ]
+  },
+  {
    "name": "no headings",
    "markdown": "just text\n\n- a\n- b\n\n---\n\nmore",
    "headings": []

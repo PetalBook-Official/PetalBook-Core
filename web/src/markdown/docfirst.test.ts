@@ -77,7 +77,7 @@ export const cases: Record<string, DocJSON> = {
   'lit/尖括号与and': doc(p('a < b 且 c > d，A&B，&amp;，<div>，<不是标签>')),
   'lit/反斜杠': doc(p('路径 C:\\Users\\me，结尾反斜杠\\')),
   'lit/反引号': doc(p('一个 ` 和三个 ``` 反引号')),
-  'lit/美元符号': doc(p('价格 $5 到 $8，$E=mc^2$')),
+  'lit/美元符号': doc(p('价格 $5 到 $8，还有 $ 符号')),
   'lit/网址': doc(p('访问 https://example.com/a_b?x=1&y=2 看看')),
   'lit/脚注样式': doc(p('这不是脚注[^1]')),
   'lit/行首井号': doc(p('# 这不是标题')),

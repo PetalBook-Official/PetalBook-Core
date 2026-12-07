@@ -8,6 +8,7 @@ import { highlightWord, languageLabel } from '@/components/editor/code/languages
 import { MAX_HIGHLIGHTED_CHARS } from '@/components/editor/code/highlightPlugin'
 import { useDarkTheme, useDiagram } from '@/components/editor/code/useDiagram'
 import { tb } from '@/i18n/boards'
+import { MathRender } from '@/components/editor/math/MathRender'
 
 // A page's text drawn as a read-only layout, for continuous reading. The Markdown is parsed to the document the
 // editor would hold (the same parser, so the same reading of every construct) and drawn straight from that, with
@@ -224,6 +225,24 @@ function render(node: Node, ctx: Ctx, key: number): ReactNode {
         <code key={key} data-raw-inline="">
           {String(node.attrs?.value ?? '')}
         </code>
+      )
+    case 'mathInline': {
+      const display = node.attrs?.display === true
+      return (
+        <span key={key} className="pb-math-inline" data-display={display ? '' : undefined}>
+          <span className="pb-math-view">
+            <MathRender value={String(node.attrs?.value ?? '')} display={display} />
+          </span>
+        </span>
+      )
+    }
+    case 'mathBlock':
+      return (
+        <div key={key} className="pb-math-block">
+          <div className="pb-math-view">
+            <MathRender value={String(node.attrs?.value ?? '')} display block />
+          </div>
+        </div>
       )
     case 'footnoteRef':
       return (

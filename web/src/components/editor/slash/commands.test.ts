@@ -73,7 +73,7 @@ describe('what is offered where', () => {
   it('in a table cell offers only inline items', () => {
     const editor = pageEditor('| 甲 | 乙 |\n| - | - |\n| 1 | 2 |\n')
     cursorIn(editor, '1')
-    expect(ids(availableCommands(editor)).sort()).toEqual(['date', 'file', 'footnote', 'image', 'page'])
+    expect(ids(availableCommands(editor)).sort()).toEqual(['date', 'file', 'footnote', 'image', 'math', 'page'])
   })
 
   it('in a list item does not offer headings, nor the list it already is in', () => {

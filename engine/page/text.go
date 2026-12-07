@@ -57,8 +57,25 @@ func plainText(body string, tasks bool) string {
 	var out []string
 	inFence := false
 	var fenceChar byte
+	mathFence := 0 // the length of the `$$` fence of a block formula being read, or 0
 	for _, raw := range strings.Split(body, "\n") {
 		t := strings.TrimSpace(raw)
+		if mathFence > 0 || !inFence {
+			// A block formula keeps its lines as written, and its fence lines.
+			core := strings.TrimSpace(reQuote.ReplaceAllString(t, ""))
+			if mathFence > 0 {
+				if n := dollarRun(core); n >= mathFence && n == len(core) {
+					mathFence = 0
+				}
+				out = append(out, strings.TrimRight(reQuote.ReplaceAllString(raw, ""), " \t"))
+				continue
+			}
+			if n := mathFenceOpen(reList.ReplaceAllString(core, "")); n > 0 {
+				mathFence = n
+				out = append(out, reList.ReplaceAllString(core, ""))
+				continue
+			}
+		}
 		if c, n := fenceRun(t); n >= 3 {
 			if !inFence {
 				inFence, fenceChar = true, c
@@ -143,6 +160,8 @@ func plainLine(t string, tasks bool) string {
 		t = t[len(m):]
 	}
 	t = reFootDef.ReplaceAllString(t, "")
+	// Formulas are kept as written: hidden from the stripping below.
+	t, formulas := protectMath(t)
 	if strings.HasPrefix(t, "|") {
 		t = strings.ReplaceAll(strings.Trim(t, "|"), "|", " ")
 	}
@@ -169,11 +188,157 @@ func plainLine(t string, tasks bool) string {
 			t = html.UnescapeString(t)
 		}
 	}
+	t = restoreMath(t, formulas)
 	t = collapseSpaces(t)
 	if t == "" {
 		return ""
 	}
 	return mark + t
+}
+
+// Math notation, `$...$` and `$$...$$` inside a line, and a block of lines
+// between two `$$` lines, is kept as written, because the clients draw it.
+// The rules are the editor's (web/src/markdown/math.ts): a single `$` opens
+// only before a non-space, closes only after a non-space and before a
+// non-digit, so prices stay text; `\$` is a dollar sign.
+const mathBase = 0x100000
+
+func dollarRun(s string) int {
+	n := 0
+	for n < len(s) && s[n] == '$' {
+		n++
+	}
+	return n
+}
+
+// mathFenceOpen is the length of the fence when t opens a block formula (two or
+// more dollar signs, then at most a word without any), else 0.
+func mathFenceOpen(t string) int {
+	n := dollarRun(t)
+	if n < 2 || strings.Contains(t[n:], "$") {
+		return 0
+	}
+	return n
+}
+
+// mathEnd is where the formula starting at r[from] ends (the index after its
+// closing dollar signs), or -1.
+func mathEnd(r []rune, from int) int {
+	open := 0
+	for from+open < len(r) && r[from+open] == '$' {
+		open++
+	}
+	if open > 2 || from+open >= len(r) {
+		return -1
+	}
+	start := from + open
+	if open == 1 && unicode.IsSpace(r[start]) {
+		return -1
+	}
+	for i := start; i < len(r); i++ {
+		switch r[i] {
+		case '\\':
+			if i+1 < len(r) && (r[i+1] == '$' || r[i+1] == '\\') {
+				i++
+			}
+		case '$':
+			run := 0
+			for i+run < len(r) && r[i+run] == '$' {
+				run++
+			}
+			if open == 2 {
+				if run == 2 {
+					return i + 2
+				}
+				i += run - 1
+				continue
+			}
+			if run == 1 && !unicode.IsSpace(r[i-1]) && (i+1 >= len(r) || r[i+1] < '0' || r[i+1] > '9') {
+				return i + 1
+			}
+			return -1
+		}
+	}
+	return -1
+}
+
+// protectMath swaps each formula of the line for one private-use character and
+// returns what they stood for. Code spans and escaped characters are passed
+// over.
+func protectMath(t string) (string, []string) {
+	if !strings.Contains(t, "$") {
+		return t, nil
+	}
+	r := []rune(t)
+	var out []rune
+	var saved []string
+	for i := 0; i < len(r); {
+		switch r[i] {
+		case '\\':
+			out = append(out, r[i])
+			i++
+			if i < len(r) {
+				out = append(out, r[i])
+				i++
+			}
+		case '`':
+			n := 0
+			for i+n < len(r) && r[i+n] == '`' {
+				n++
+			}
+			j := i + n
+			for j < len(r) {
+				m := 0
+				for j+m < len(r) && r[j+m] == '`' {
+					m++
+				}
+				if m == n {
+					break
+				}
+				j += max(m, 1)
+			}
+			if j >= len(r) {
+				j = i + n // no closing run: the backticks are text
+			} else {
+				j += n
+			}
+			out = append(out, r[i:j]...)
+			i = j
+		case '$':
+			// Not in the middle of a run of dollar signs.
+			end := -1
+			if len(out) == 0 || out[len(out)-1] != '$' {
+				end = mathEnd(r, i)
+			}
+			if end < 0 || len(saved) >= 0x1000 {
+				out = append(out, r[i])
+				i++
+				continue
+			}
+			out = append(out, rune(mathBase+len(saved)))
+			saved = append(saved, string(r[i:end]))
+			i = end
+		default:
+			out = append(out, r[i])
+			i++
+		}
+	}
+	return string(out), saved
+}
+
+func restoreMath(t string, saved []string) string {
+	if len(saved) == 0 {
+		return t
+	}
+	var b strings.Builder
+	for _, r := range t {
+		if k := int(r) - mathBase; k >= 0 && k < len(saved) {
+			b.WriteString(saved[k])
+		} else {
+			b.WriteRune(r)
+		}
+	}
+	return b.String()
 }
 
 // stripEmphasis drops *, ** and ~~ markers, and _ markers where they open or

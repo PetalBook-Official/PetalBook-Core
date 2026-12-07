@@ -115,6 +115,7 @@ const BLOCKS = [
   'tableCell',
   'tableHeader',
   'rawBlock',
+  'mathBlock',
   'footnoteDef',
 ]
 

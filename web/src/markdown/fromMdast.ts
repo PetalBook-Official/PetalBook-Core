@@ -79,6 +79,12 @@ function inlineFromMdast(
           })
         break
       }
+      case 'inlineMath':
+        push({ type: 'mathInline', attrs: { value: node.value, display: Boolean(node.display) } })
+        break
+      case 'escapedDollar':
+        push({ type: 'text', text: '$', marks: [{ type: 'escapedDollar' }] })
+        break
       case 'html':
         if (inCell && /^<br\s*\/?>$/i.test(node.value)) out.push({ type: 'hardBreak' })
         else out.push({ type: 'rawInline', attrs: { value: node.value } })
@@ -167,6 +173,9 @@ export function blocksFromMdast(nodes: MdNode[] = [], defs: Definitions): DocJSO
         })
         break
       }
+      case 'math':
+        out.push({ type: 'mathBlock', attrs: { value: node.value, meta: node.meta ?? '' } })
+        break
       case 'html':
         if (node.value === EMPTY_PARAGRAPH) out.push({ type: 'paragraph' })
         else out.push({ type: 'rawBlock', attrs: { value: node.value } })
