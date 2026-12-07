@@ -34,8 +34,11 @@ const pageExtensions = (where: Where) => [
 
 // A run of changes next to each other (a deletion and the insertion that
 // replaces it) is one place to jump to.
-export function changeStops(root: HTMLElement): HTMLElement[][] {
-  const els = Array.from(root.querySelectorAll<HTMLElement>('[data-diff]'))
+// With `editor`, only the changes that editor made (the numbers of src/diff/attribute.ts).
+export function changeStops(root: HTMLElement, editor: number | null = null): HTMLElement[][] {
+  const els = Array.from(root.querySelectorAll<HTMLElement>('[data-diff]')).filter(
+    (el) => editor === null || el.dataset.editor === String(editor),
+  )
   const groups: HTMLElement[][] = []
   for (const el of els) {
     const last = groups[groups.length - 1]
@@ -52,12 +55,18 @@ export function DiffView({
   doc,
   label,
   onRendered,
+  onSpan,
+  editor: only = null,
   space = '',
   folder = '',
 }: {
   doc: DocJSON
   label: string
   onRendered: (root: HTMLElement | null) => void
+  // A change was clicked or tapped (null: somewhere else), for the line that says who made it.
+  onSpan?: (el: HTMLElement | null) => void
+  // Only this editor's changes are drawn in full (the others quietly).
+  editor?: number | null
   space?: string
   folder?: string
 }) {
@@ -67,7 +76,7 @@ export function DiffView({
   const [extensions] = useState(() => pageExtensions(where))
   const root = useRef<HTMLDivElement>(null)
   const shown = useRef<DocJSON>(doc)
-  const editor = useEditor({
+  const ed = useEditor({
     extensions,
     content: doc,
     editable: false,
@@ -77,13 +86,29 @@ export function DiffView({
   })
 
   useEffect(() => {
-    if (!editor || editor.isDestroyed) return
+    if (!ed || ed.isDestroyed) return
     if (shown.current !== doc) {
       shown.current = doc
-      editor.commands.setContent(doc, { emitUpdate: false })
+      ed.commands.setContent(doc, { emitUpdate: false })
     }
     onRendered(root.current)
-  }, [editor, doc, onRendered])
+  }, [ed, doc, onRendered])
 
-  return <div ref={root}>{editor && <EditorContent editor={editor} />}</div>
+  useEffect(() => {
+    const el = root.current
+    if (!el) return
+    for (const x of el.querySelectorAll<HTMLElement>('.pb-ed'))
+      x.toggleAttribute('data-dim', only !== null && x.dataset.editor !== String(only))
+  }, [only, doc, ed])
+
+  useEffect(() => {
+    const el = root.current
+    if (!el || !onSpan) return
+    const click = (e: MouseEvent) =>
+      onSpan((e.target as HTMLElement | null)?.closest<HTMLElement>('[data-who]') ?? null)
+    el.addEventListener('click', click)
+    return () => el.removeEventListener('click', click)
+  }, [onSpan])
+
+  return <div ref={root}>{ed && <EditorContent editor={ed} />}</div>
 }

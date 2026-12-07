@@ -45,7 +45,9 @@ function projectBlock(n: Node, side: Side): Node | null {
   if (diff === 'del' && side === 'new') return null
   let type = n.type
   let attrs: Record<string, unknown> = Object.fromEntries(
-    Object.entries(n.attrs ?? {}).filter(([k]) => k !== 'diff' && k !== 'diffOld' && k !== 'diffMove'),
+    Object.entries(n.attrs ?? {}).filter(
+      ([k]) => k !== 'diff' && k !== 'diffOld' && k !== 'diffMove' && k !== 'diffBy',
+    ),
   )
   if (side === 'old' && typeof n.attrs?.diffOld === 'string') {
     const old = JSON.parse(n.attrs.diffOld) as { type: string; attrs: Record<string, unknown> }

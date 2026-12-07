@@ -327,7 +327,28 @@ know Markdown can see at a glance what was changed.
   be chosen. It can be switched to a line-by-line comparison of the raw Markdown,
   for people used to reading text.
 - **Restoring** to a version produces a new commit and does not rewrite history.
-- In shared spaces, a different color per editor (phase 3).
+- **In shared spaces, a different color per editor.** When the versions from the
+  earlier one (exclusive) up to the later one (inclusive) were made by more than
+  one person, the versions in between are read (at most 30, three requests at a
+  time, cancelled when the selection changes; each is parsed once while the panel
+  is open) and compared one after another on the document tree. Each character is
+  followed through the steps, so every inserted span is attributed to the editor
+  of the version that inserted it and every deleted span to the editor who
+  deleted it; a span changed several times keeps its last editor, and one that was
+  added and removed again in between does not appear. The A to B comparison itself
+  is unchanged: its added and deleted spans only gain a tint of the editor's
+  colour (the green underline and the strike-through stay, and so does a
+  formatting change, which is not attributed). The colours are the twelve of the
+  default avatars, chosen from the person's id when the space's member list gives
+  it (the history carries only the name on the commit, so the name stands in
+  otherwise), and two editors of one comparison never share one. A legend lists
+  the editors with what each added and removed; pressing one shows only that
+  editor's changes and limits the jump between changes to them. Hovering a span,
+  tapping it or jumping to it says who and when, and a screen reader hears it.
+  Over 30 versions, or when a version cannot be read, the comparison is shown
+  without colours and the panel says so; a range by one person looks as before.
+  The comparison across versions is worked out one step per idle moment, so typing
+  stays smooth.
 
 In implementation, the Markdown of the two versions is each converted into an
 editor document, the comparison is done on the document tree, and the result is

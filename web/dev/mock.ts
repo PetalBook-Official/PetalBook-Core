@@ -12,6 +12,7 @@ import { giveLogo, givePicture, giveSpaceIcon } from '../src/api/fixtures/data/a
 import { githubInstallations, githubPendingClaims, githubProvider } from '../src/api/fixtures/data/connections.ts'
 import { emptySpace, sharedSpace, type FixtureData, type FixtureOptions } from '../src/api/fixtures/data/model.ts'
 import { INVITE_TOKEN, MEMBER_PERMISSIONS, MOCK_ADMIN, SETUP_TOKEN } from '../src/api/fixtures/data/people.ts'
+import { seedSharedPage } from '../src/api/fixtures/data/history.ts'
 import { seedSchedule } from '../src/api/fixtures/data/schedule.ts'
 import { addFolders, addGroup, addPerson, addSpaces } from '../src/api/fixtures/data/scenes.ts'
 import { reverifyData } from '../src/api/fixtures/routes/reverify.ts'
@@ -204,6 +205,7 @@ function seedAccounts(d: FixtureData) {
     { userId: olive.id, role: 'owner' },
     { userId: d.auth.users[0].id, role: 'editor' },
   ]
+  seedSharedPage(team, Date.now(), [olive.name, d.auth.users[0].name, 'Tang'])
   addNotification(d, 'invite', team.info.id, { space: '团队', role: 'editor', by: olive.name })
   addProblems(d, d.spaces[0].info, { no_id: 1 })
   addGroup(d, 'Engineering', [d.auth.users[0].id, olive.id])
