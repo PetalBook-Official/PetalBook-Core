@@ -1809,7 +1809,11 @@ From milestone 3.1 a space also has `storage` (see "Server storage"):
 `cache` is `local`, `full`, `partial`, `evicted`, `archived` or `restoring`; while it is `archived` or `restoring` the block also has `archivedAt` (RFC 3339) and, while a restore runs, `restore: {"phase", "eta"}`; `assets` is
 `space` (attachments are files of the space's repository) or `repository`
 (they are in an attachment repository). `remote` is `null` unless the storage
-policy requires something of this space that it does not have yet.
+policy requires something of this space that it does not have yet. `bytes` is
+the space's measured size on the server (what the administrators' list calls
+`sizeBytes`: the last stored measurement); it is there only for a caller with
+`manage` on the space, and absent otherwise, while the space was never
+measured, and in single-user mode.
 
 ### `GET /api/spaces`
 
@@ -1954,7 +1958,10 @@ From milestone 3.1 (see "Server storage"):
   same owner, with the same visibility and credential: `true` names it
   `<name>-assets`, `{"name": "tang-notes-assets"}` names it, `false` makes
   none, and leaving it out follows the setting `storage.assets` (separate by
-  default; see "Where attachments go"). A request that goes against a lock or a
+  default; see "Where attachments go"). `"bucket"` asks for the site's bucket
+  instead (no repository is made; see "Attachments in an S3-compatible bucket")
+  and is allowed only while the settings allow it, otherwise
+  `409 setting_restricted`. A request that goes against a lock or a
   restriction of that setting answers `409 setting_locked` or
   `409 setting_restricted`; nothing is made.
 - `remote`, shaped like the body of `PUT …/remote` but with a `token`

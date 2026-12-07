@@ -221,7 +221,19 @@ export const storageEn = {
     moveBackDone: 'The attachments are in the space again. You can disconnect the attachment repository now.',
     moveBackCancel: 'Cancel',
     retry: 'Try again',
+    large: {
+      body: (size: string) =>
+        `This space takes ${size} on the server. While its attachments are in the space’s own repository, every current attachment sits on the server’s disk; in an attachment repository or the site’s bucket the server keeps only a cache of limited size.`,
+      toRepository: 'You can move the attachments to the attachment repository (below).',
+      toEither: 'You can connect an attachment repository, or move the attachments to the site’s bucket (below).',
+      toConnect: 'You can connect an attachment repository (below).',
+    },
     newSpace: 'Sync attachments to a place of their own',
+    newSpaceBucket: 'Keep attachments in the site’s bucket',
+    newSpaceBucketHelp:
+      'No second repository is made; attachments go to the site’s bucket, and the server keeps only a cache of limited size.',
+    newSpaceSpace: 'Keep attachments in the space’s own repository',
+    newSpaceWhere: 'Where attachments go',
     locked: 'Set by the administrators.',
     newSpaceHelp: 'Makes a second one, <name>-assets, next to it, so the space itself stays small and quick.',
     placeholder: 'This attachment is not on the server and cannot be fetched right now.',

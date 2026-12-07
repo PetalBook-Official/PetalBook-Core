@@ -47,6 +47,9 @@ export interface NewSpaceThen {
 }
 
 // The "where" of the option "other (by address)" and of the organisation's own storage target.
+// Where attachments can go (the values storage.assets takes), in the order they are offered.
+const PLACES = ['space', 'repository', 'bucket'] as const
+type Place = (typeof PLACES)[number]
 const OTHER = '*address'
 const TENANT = '*tenant'
 const SITE = '*site'
@@ -111,12 +114,24 @@ function NewSpaceForm({
       return found
         ? {
             on: found.effective === 'repository',
+            effective: String(found.effective),
             canRepo: !!found.allowed?.includes('repository'),
+            // The site's bucket may be asked for: the three places, among those the settings leave.
+            places: PLACES.filter((x) => found.allowed?.includes(x)),
+            canBucket: !!found.allowed?.includes('bucket'),
             // No choice either when the site allows only a repository of their own without locking it.
             locked: !!found.locked || !found.allowed?.includes('space'),
             modes,
           }
-        : { on: false, canRepo: true, locked: false, modes }
+        : {
+            on: false,
+            effective: 'space',
+            canRepo: true,
+            places: [] as Place[],
+            canBucket: false,
+            locked: false,
+            modes,
+          }
     },
   }).data
   // What the modes allow: the server's disk, a remote of their own (a platform, or an address), the organisation's target.
@@ -154,6 +169,10 @@ function NewSpaceForm({
   // The owner's own choice, once they touch the box; until then nothing is sent and the default decides.
   const [assetsChoice, setAssetsChoice] = useState<boolean | null>(null)
   const withAssets = assetsChoice ?? rule?.on ?? false
+  // With the bucket on offer the box becomes a choice of three; the same rule, nothing sent until they pick another.
+  const [placeChoice, setPlaceChoice] = useState<Place | null>(null)
+  const place: Place = placeChoice ?? PLACES.find((x) => x === rule?.effective) ?? 'space'
+  const bucketChoice = rule?.canBucket === true
   const [owner, setOwner] = useState('')
   const [repo, setRepo] = useState('')
   const [repoTouched, setRepoTouched] = useState(false)
@@ -201,7 +220,13 @@ function NewSpaceForm({
         private: priv,
         ...(description.trim() ? { description: description.trim() } : {}),
         create: existing === undefined,
-        ...(assetsChoice !== null && assetsChoice !== rule?.on ? { assets: assetsChoice } : {}),
+        ...(bucketChoice
+          ? placeChoice !== null && placeChoice !== rule?.effective
+            ? { assets: placeChoice === 'bucket' ? ('bucket' as const) : placeChoice === 'repository' }
+            : {}
+          : assetsChoice !== null && assetsChoice !== rule?.on
+            ? { assets: assetsChoice }
+            : {}),
       }
     }
     setFieldError(problems)
@@ -406,7 +431,45 @@ function NewSpaceForm({
 
             {useRepo && (
               <div className="grid min-w-0 grid-cols-1 gap-3">
-                {rule?.canRepo && (
+                {bucketChoice && rule && (
+                  <fieldset className="grid min-w-0 gap-1" data-slot="assets-place">
+                    <legend className="mb-1 text-sm font-medium">{ts.assets.newSpaceWhere}</legend>
+                    {rule.places.map((x) => (
+                      <label
+                        key={x}
+                        className={`flex min-h-11 items-start gap-2 text-sm sm:min-h-10 ${rule.locked || rule.places.length < 2 ? 'cursor-not-allowed opacity-80' : 'cursor-pointer'}`}
+                      >
+                        <input
+                          type="radio"
+                          name="new-space-assets"
+                          className="mt-1 size-4 accent-[var(--brand)]"
+                          checked={place === x}
+                          disabled={rule.locked || rule.places.length < 2}
+                          onChange={() => setPlaceChoice(x)}
+                        />
+                        <span className="min-w-0">
+                          <span className="block font-medium">
+                            {x === 'space'
+                              ? ts.assets.newSpaceSpace
+                              : x === 'repository'
+                                ? ts.assets.newSpace
+                                : ts.assets.newSpaceBucket}
+                          </span>
+                          {x === 'bucket' && (
+                            <span className="block text-xs text-muted-foreground">{ts.assets.newSpaceBucketHelp}</span>
+                          )}
+                          {x === 'repository' && (
+                            <span className="block text-xs text-muted-foreground">{ts.assets.newSpaceHelp}</span>
+                          )}
+                        </span>
+                      </label>
+                    ))}
+                    {(rule.locked || rule.places.length < 2) && (
+                      <span className="text-xs text-muted-foreground">{ts.assets.locked}</span>
+                    )}
+                  </fieldset>
+                )}
+                {!bucketChoice && rule?.canRepo && (
                   <label
                     className={`flex min-h-10 items-start gap-2 text-sm ${rule.locked ? 'cursor-not-allowed opacity-80' : 'cursor-pointer'}`}
                   >

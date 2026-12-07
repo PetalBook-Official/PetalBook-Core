@@ -2,6 +2,7 @@ import { useState, type FormEvent } from 'react'
 import { toast } from 'sonner'
 import { Archive, CircleAlert, CirclePause, Cloud, CloudOff, Link2, RefreshCw, Undo2, Unlink } from 'lucide-react'
 import {
+  useActiveSpace,
   useAssetsRemote,
   useConnectAssets,
   useDisconnectAssets,
@@ -37,17 +38,27 @@ const STATE_ICON: Record<RemoteState, typeof Cloud> = {
   error: CircleAlert,
 }
 
+// A space that keeps its attachments inside its own repository and is bigger than this (on the server, MB of 1024 KB)
+// gets a reminder to move them out.
+export const LARGE_SPACE_BYTES = 500 * 1024 * 1024
+
 // The attachment repository of a space (docs/api.md, "Server storage"): a second
 // repository for the files of assets/, with the move of the attachments that are
 // in the space already. Shown for a space that follows a remote.
 export function AssetsSection({ space }: { space: string }) {
   const remote = useRemote(space)
+  const { spaces } = useActiveSpace()
+  const storage = spaces.find((s) => s.id === space)?.storage
   // A space with no remote keeps its attachments in the space, so neither a repository nor the bucket is offered for it.
   const offered = useBucketAllowed(remote.data !== null && remote.data !== undefined)
   const followed = remote.data !== null && remote.data !== undefined
   const assets = useAssetsRemote(space, followed)
   const a = ts.assets
   const inBucket = assets.data?.provider === 'bucket'
+  const size = storage?.bytes ?? 0
+  const moving = assets.data?.move?.state === 'copying' || assets.data?.move?.state === 'switching'
+  const large =
+    storage?.assets === 'space' && size >= LARGE_SPACE_BYTES && !inBucket && !moving && assets.data !== undefined
   if (!followed) return null
   return (
     <SettingsSection title={a.title} id="assets-title">
@@ -60,6 +71,7 @@ export function AssetsSection({ space }: { space: string }) {
         />
       ) : assets.data === null ? (
         <>
+          {large && <LargeNotice size={size} how={offered ? 'toEither' : 'toConnect'} />}
           {followed && (
             <>
               <p className="text-sm text-muted-foreground">{a.intro}</p>
@@ -71,9 +83,28 @@ export function AssetsSection({ space }: { space: string }) {
       ) : inBucket ? (
         <InBucket space={space} v={assets.data} />
       ) : (
-        <Connected space={space} v={assets.data} />
+        <>
+          {large && <LargeNotice size={size} how="toRepository" />}
+          <Connected space={space} v={assets.data} />
+        </>
       )}
     </SettingsSection>
+  )
+}
+
+// The space is large and keeps its attachments itself: they all sit on the server's disk while it is in use, which a
+// repository or the bucket would not ask of it. The way out is just below.
+function LargeNotice({ size, how }: { size: number; how: 'toRepository' | 'toEither' | 'toConnect' }) {
+  const l = ts.assets.large
+  return (
+    <div
+      role="note"
+      data-slot="assets-large"
+      className="grid gap-1 rounded-lg border border-amber-500/50 bg-amber-500/10 p-3 text-sm"
+    >
+      <p>{l.body(formatBytes(size))}</p>
+      <p className="text-muted-foreground">{l[how]}</p>
+    </div>
   )
 }
 

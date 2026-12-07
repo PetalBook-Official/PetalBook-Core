@@ -75,6 +75,9 @@ export interface SpaceStorage {
   assets: 'space' | 'repository'
   // null unless the policy asks something of this space that it does not have yet.
   remote: RemoteNotice | null
+  // The space's measured size on the server. Only a caller with `manage` is told it, and not while the space was never
+  // measured.
+  bytes?: number | null
   // While the space is archived or restoring: when it was archived, and how far a restore that runs for it stands.
   archivedAt?: string | null
   restore?: RestoreNote
@@ -936,7 +939,8 @@ export interface NewSync {
   create?: boolean
   // Also make an attachment repository, on the same owner and with the same credential (docs/api.md,
   // "Server storage"): `true` names it `<name>-assets`. Left out, the administrator's default applies.
-  assets?: boolean | { name: string }
+  // `'bucket'` asks for the site's bucket instead, when the settings allow it.
+  assets?: boolean | { name: string } | 'bucket'
 }
 
 export interface CreateSpaceInput {
