@@ -116,7 +116,7 @@ func maintainArgs() [][]string {
 	return [][]string{
 		{"repack", "-d", "-q", "--geometric=2"},
 		{"prune-packed", "-q"},
-		{"commit-graph", "write", "--reachable"},
+		{"commit-graph", "write", "--reachable", "--split"},
 	}
 }
 
@@ -234,7 +234,7 @@ func subcommand(args []string) (string, []string) {
 //	             is built from objects, and HEAD, the index and the work tree move
 //	             to it with a reset; the push of it is the plain one, as always.
 //
-//	repack -d -q --geometric=2, prune-packed -q, commit-graph write --reachable: Repo.Maintain
+//	repack -d -q --geometric=2, prune-packed -q, commit-graph write --reachable --split: Repo.Maintain
 //	             packs the loose objects commits leave behind. Exactly these three
 //	             forms (checked in refuseDestructive): repack without -a only packs
 //	             what is loose and reachable and never drops an unreachable object,
@@ -389,7 +389,9 @@ func refuseDestructive(args []string) error {
 			return fmt.Errorf("%w: prune-packed %s", errDestructive, strings.Join(rest, " "))
 		}
 	case "commit-graph":
-		if len(rest) != 2 || rest[0] != "write" || rest[1] != "--reachable" {
+		// Exactly: commit-graph write --reachable --split. Split writes a new
+		// layer for the new commits and merges layers only by git's size rule.
+		if len(rest) != 3 || rest[0] != "write" || rest[1] != "--reachable" || rest[2] != "--split" {
 			return fmt.Errorf("%w: commit-graph %s", errDestructive, strings.Join(rest, " "))
 		}
 	case "write-tree", "read-tree":

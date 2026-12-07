@@ -1,7 +1,9 @@
 package space
 
 import (
+	"context"
 	"fmt"
+	"os"
 	"path/filepath"
 	"strings"
 	"sync"
@@ -61,10 +63,11 @@ func looseCount(t *testing.T, root string) int {
 	return 0
 }
 
-// After the threshold's worth of commits the loop packs the Git objects, not
-// the commit that reached it; and the packing is not run alongside a commit:
-// a commit that starts while it runs waits for it.
-func TestPackingStartsAtTheThresholdAndNeverOverlapsACommit(t *testing.T) {
+// After the threshold's worth of commits the loop starts the packing in the
+// background, not the commit that reached it; and nothing waits for it: a
+// commit asked for while it runs is made at once, and the packing, when it is
+// let go, runs its three commands and leaves the repository sound.
+func TestPackingStartsAtTheThresholdAndNeverHoldsACommitBack(t *testing.T) {
 	needGit(t)
 	root := t.TempDir()
 	s := openTwoAuthors(t, root)
@@ -92,33 +95,32 @@ func TestPackingStartsAtTheThresholdAndNeverOverlapsACommit(t *testing.T) {
 	case <-time.After(10 * time.Second):
 		t.Fatal("the packing did not start")
 	}
-	// A commit asked for now waits for the packing to end.
+	// A commit asked for now does not wait for the packing to end.
 	mustCreate(t, s, "", meta("title", "Three"), "3\n")
 	done := make(chan error, 1)
-	commitTreesBefore := l.count("commit-tree")
 	go func() { done <- s.Flush() }()
 	select {
 	case err := <-done:
-		t.Fatalf("a commit ran while the packing was running: %v", err)
-	case <-time.After(300 * time.Millisecond):
+		if err != nil {
+			t.Fatal(err)
+		}
+	case <-time.After(10 * time.Second):
+		t.Fatal("a commit waited for the packing")
 	}
-	if n := l.count("commit-tree"); n != commitTreesBefore {
-		t.Fatalf("commit-tree ran during the packing")
+	if l.count("commit-tree") < 3 {
+		t.Fatal("the commit was not made while the packing was held")
 	}
 	close(l.holding)
-	if err := <-done; err != nil {
-		t.Fatal(err)
-	}
-	seen := l.snapshot()
+	s.cm.mt.wait()
 	var packing []string
-	for _, a := range seen {
+	for _, a := range l.snapshot() {
 		switch a {
 		case "repack", "prune-packed", "commit-graph":
 			packing = append(packing, a)
 		}
 	}
 	if strings.Join(packing, ",") != "repack,prune-packed,commit-graph" {
-		t.Fatalf("packing ran as %v (all: %v)", packing, seen)
+		t.Fatalf("packing ran as %v (all: %v)", packing, l.snapshot())
 	}
 	// Everything still reads, and the objects are packed.
 	if got := git(t, root, "rev-list", "--count", "HEAD"); got != "4" {
@@ -130,30 +132,171 @@ func TestPackingStartsAtTheThresholdAndNeverOverlapsACommit(t *testing.T) {
 	}
 }
 
-// Closing the space packs only when enough commits were made since the last
-// packing: a space that is closed and reopened often (evicted when idle) must
-// not leave a pack behind every time.
-func TestCloseRunsThePackingOnlyAfterEnoughCommits(t *testing.T) {
+// Close never packs: it returns at once. The count of commits since the last
+// packing is kept in the state directory, so a space that is evicted and
+// opened again often is still packed: the open that finds the count at the
+// threshold starts the packing in the background.
+func TestCloseDoesNotPackAndTheCountSurvivesReopening(t *testing.T) {
+	needGit(t)
+	root := realTempDir(t)
+	var mu sync.Mutex
+	repacks := 0
+	obs := func(dir string, args []string) {
+		if dir == root && args[0] == "repack" {
+			mu.Lock()
+			repacks++
+			mu.Unlock()
+		}
+	}
+	gitObserver.Store(&obs)
+	t.Cleanup(func() { gitObserver.Store(nil) })
+	count := func() int { mu.Lock(); defer mu.Unlock(); return repacks }
+	for session := 0; session < 4; session++ { // 44 commits in all, 11 in a session
+		s := openTwoAuthors(t, root)
+		s.cm.mt.wait()
+		if count() != 0 {
+			t.Fatalf("packed in session %d, before the threshold", session)
+		}
+		for i := 0; i < 11; i++ {
+			mustCreate(t, s, "", meta("title", fmt.Sprintf("S%d-%d", session, i)), "x\n")
+			if err := s.Flush(); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if err := s.Close(); err != nil {
+			t.Fatal(err)
+		}
+		if n := count(); n != 0 {
+			t.Fatalf("%d packings by the end of session %d: Close must not pack", n, session)
+		}
+		// The count adds up across sessions.
+		b, err := os.ReadFile(filepath.Join(root, ".git", "petalbook-state", maintainCountFile))
+		if err != nil {
+			m, _ := filepath.Glob(filepath.Join(root, ".git", "*", maintainCountFile))
+			t.Fatalf("no stored count: %v %v", err, m)
+		}
+		if got, want := strings.TrimSpace(string(b)), fmt.Sprint(11*(session+1)); got != want {
+			t.Fatalf("stored count %s after session %d, want %s", got, session, want)
+		}
+	}
+	// A session that ended with the count at the threshold (its run was going,
+	// or failed): the next open starts the packing.
+	if err := os.WriteFile(filepath.Join(root, ".git", "petalbook-state", maintainCountFile), []byte("60\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	s := openTwoAuthors(t, root)
+	if !s.cm.mt.running() && count() == 0 {
+		t.Fatal("opening a space with the count over the threshold did not start the packing")
+	}
+	s.cm.mt.wait()
+	if n := count(); n != 1 {
+		t.Fatalf("%d packings after the reopen, want 1", n)
+	}
+	git(t, root, "fsck", "--strict")
+	// The run reset the count: another open starts nothing.
+	s.Close()
+	s = openTwoAuthors(t, root)
+	s.cm.mt.wait()
+	if n := count(); n != 1 {
+		t.Fatalf("%d packings after another reopen, want 1", n)
+	}
+}
+
+// The same for a space that follows a remote: its count of pushed changes
+// survives a close, and the open that finds it at the threshold packs.
+func TestRemoteCountSurvivesReopening(t *testing.T) {
+	f := newRemoteSpace(t)
+	f.s.rem.Load().packEvery = 1_000_000
+	for i := 0; i < 3; i++ {
+		mustCreate(t, f.s, "", meta("title", fmt.Sprintf("R%d", i)), "x\n")
+	}
+	if err := f.s.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if n := f.net.count("repack"); n != 0 {
+		t.Fatalf("%d packings at Close", n)
+	}
+	b, err := os.ReadFile(filepath.Join(f.s.StateDir(), maintainCountFile))
+	if err != nil || strings.TrimSpace(string(b)) != "3" {
+		t.Fatalf("persisted count %q, %v; want 3", b, err)
+	}
+}
+
+// A run that is cancelled while it writes the commit graph leaves git's lock
+// file behind (a killed git cannot remove it). The maintainer removes it, once
+// the process is gone, so the next run writes the graph: no wait for a reopen.
+func TestCancelledMaintenanceRemovesTheLockItsGitLeft(t *testing.T) {
 	needGit(t)
 	root := t.TempDir()
 	s := openTwoAuthors(t, root)
-	l := &gitLog{}
-	s.cm.git.setBefore(l.hook)
 	mustCreate(t, s, "", meta("title", "One"), "1\n")
-	if err := s.Close(); err != nil { // one commit: not worth a pack
+	if err := s.Flush(); err != nil {
 		t.Fatal(err)
 	}
-	if n := l.count("repack"); n != 0 {
-		t.Fatalf("%d packings at Close after one commit", n)
+	lock := filepath.Join(root, ".git", "objects", "info", "commit-graphs", "commit-graph-chain.lock")
+	inside := make(chan struct{})
+	var once sync.Once
+	f := func(ctx context.Context, args []string) {
+		if args[0] != "commit-graph" {
+			return
+		}
+		fresh := false
+		once.Do(func() { fresh = true })
+		if !fresh {
+			return
+		}
+		// What git has made when it is killed in the middle of the write.
+		os.MkdirAll(filepath.Dir(lock), 0o755)
+		os.WriteFile(lock, nil, 0o644)
+		close(inside)
+		<-ctx.Done()
 	}
-	s2 := openTwoAuthors(t, root)
-	l2 := &gitLog{}
-	s2.cm.git.setBefore(l2.hook)
-	s2.cm.sinceMaintain.Store(closeMaintainMin)
-	if err := s2.Close(); err != nil {
-		t.Fatal(err)
+	s.cm.git.beforeCtx.Store(&f)
+	s.cm.maintainEvery.Store(1)
+	s.cm.sinceMaintain.Store(5)
+	s.cm.maintain()
+	select {
+	case <-inside:
+	case <-time.After(10 * time.Second):
+		t.Fatal("the run did not reach the commit graph")
 	}
-	if n := l2.count("repack"); n != 1 {
-		t.Fatalf("%d packings at Close after %d commits, want 1", n, closeMaintainMin)
+	s.cm.mt.stop()
+	if _, err := os.Stat(lock); !os.IsNotExist(err) {
+		t.Fatalf("the lock of the cancelled run is still there (%v)", err)
+	}
+	s.cm.sinceMaintain.Store(5)
+	s.cm.maintain()
+	s.cm.mt.wait()
+	chain := filepath.Join(root, ".git", "objects", "info", "commit-graphs", "commit-graph-chain")
+	if _, err := os.Stat(chain); err != nil {
+		t.Fatalf("the next run did not write the commit graph: %v", err)
+	}
+	git(t, root, "fsck", "--strict")
+}
+
+// A lock that was there before the run began is not the run's: it is left.
+func TestCancelledMaintenanceLeavesALockThatWasThereBefore(t *testing.T) {
+	needGit(t)
+	root := t.TempDir()
+	s := openTwoAuthors(t, root)
+	lock := filepath.Join(root, ".git", "objects", "info", "commit-graphs", "commit-graph-chain.lock")
+	os.MkdirAll(filepath.Dir(lock), 0o755)
+	os.WriteFile(lock, nil, 0o644)
+	inside := make(chan struct{})
+	var once sync.Once
+	f := func(ctx context.Context, args []string) {
+		if args[0] == "repack" {
+			once.Do(func() { close(inside) })
+			<-ctx.Done()
+		}
+	}
+	s.cm.git.beforeCtx.Store(&f)
+	s.cm.maintainEvery.Store(1)
+	s.cm.sinceMaintain.Store(5)
+	s.cm.maintain()
+	<-inside
+	s.cm.mt.stop()
+	if _, err := os.Stat(lock); err != nil {
+		t.Fatalf("a lock the run did not make was removed: %v", err)
 	}
 }

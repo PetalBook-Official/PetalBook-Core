@@ -16,13 +16,22 @@ import "context"
 //	                   run). Every object of a merged pack is kept; no -a, so
 //	                   nothing unreachable is dropped.
 //	prune-packed -q    deletes the loose copies of objects a pack now holds.
-//	commit-graph write --reachable
-//	                   a cache that makes walking the history cheaper.
+//	commit-graph write --reachable --split
+//	                   a cache that makes walking the history cheaper. Split: a
+//	                   run adds a layer for the commits made since the last one
+//	                   and merges layers only when git's size rule says so (each
+//	                   layer at least twice the one above), so a run costs what
+//	                   the new commits cost, not the whole history.
 //
-// It never removes an object that is not in a pack. Still, the caller must not
-// run it while a commit is being built or while Git fetches into the same
-// repository: it is meant to run between two of those, under the lock they
-// share.
+// It never removes an object that is not in a pack, and it writes no ref and
+// not the index: only new packs, the deletion of packs it merged and of loose
+// objects a pack now holds, and the commit graph. That is why it needs no lock
+// and may run alongside a commit, a fetch or a push of the same repository
+// (the callers run it in the background). Git's own guarantees carry it:
+// repack writes the new pack before deleting any old one, a reader that has a
+// pack open keeps it, and a run that is killed leaves only temporary files
+// (tmp_pack_*, commit-graph lock) and a repository that passes fsck. Cancel
+// ctx to stop it.
 func (r *Repo) Maintain(ctx context.Context) error {
 	for _, args := range maintainArgs() {
 		if _, err := r.git(ctx, args...); err != nil {

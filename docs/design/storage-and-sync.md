@@ -272,44 +272,56 @@ anything, so a clone only ever grew in loose objects: measured at 50k pages, abo
 toward quotas, so a local-only space grew without limit.
 
 - **What runs.** `Repo.Maintain` runs `repack -d -q --geometric=2`, then
-  `prune-packed -q`, then `commit-graph write --reachable`. The repack packs the loose
+  `prune-packed -q`, then `commit-graph write --reachable --split`. The repack packs the loose
   objects into a new pack and merges small packs so that each is at least twice the
   size of the next: the pack count stays logarithmic in the history instead of one per
   run, and every object of a merged pack is kept. There is no `-a`, so nothing
   unreachable is dropped. `prune-packed` deletes only loose objects a pack already
-  holds; the commit graph is a cache. `safegit.go` allows exactly these three forms:
+  holds; the commit graph is a cache, written in layers (`--split`: a run adds a layer for
+  the new commits, and Git merges layers by its size rule, so a run costs the new commits,
+  not the history). `safegit.go` allows exactly these three forms:
   `gc`, `prune` and `repack -a/-A/-k/--cruft` stay refused, because they could remove an
   object that a commit in flight has written but not yet referenced.
-- **Local spaces.** The committer counts commits it makes. After 50
-  (`DefaultMaintainEvery`) its loop goroutine runs `Maintain`, after the commit is done:
-  a save, `Flush` and `SwitchTo` never wait for it, except that a commit asked for while
-  it runs waits for its end. `Close` runs it only if at least 10 commits were made since
-  the last run, so a space that is evicted and reopened often does not leave a pack each
-  time. A failure is a warning in the log; the commits it follows are fine.
-  Lock: `committer.runMu`, which every committer commit holds, so packing never
-  overlaps one. Other writers (restore, settings moves) do not take it, but cannot be
-  hurt by it: nothing unreachable is ever removed.
-- **Remote spaces.** Their fetch, commit and push run under the space lock (`s.mu`, with
-  `fetchMu` for fetches), not `runMu`, and their commits do not go through the
-  committer. So the committer's packing is switched off while a space follows a remote
-  (`Connect`, `initRemote`; `Disconnect` switches it on). Instead, the remote's pusher packs after
-  every 50th pushed change, after the push, inside the same space lock and under
-  `fetchMu`, so it is never alongside a fetch or a push of that clone. That change's
-  answer waits for it, which is the price of not needing a second lock. Fetch keeps Git's
-  own `gc --auto`; we do not pass `gc.auto=0`, since it is harmless next to ours and
-  stays the fallback if ours fails.
+- **Where it runs (2026-12-07).** Maintenance never holds up a write. Each space has one
+  background worker (`maintainer`, `engine/space/maintainer.go`): a trigger starts a run in
+  its own goroutine, or does nothing because one is going, and never waits. It takes no
+  lock: not the space lock, not `fetchMu`, not the committer's `runMu`. That is safe
+  because all three commands write objects only: new packs and the commit graph, and the
+  deletion of packs that a new pack contains and of loose objects a pack now holds. None
+  writes a ref or the index, and no object that is not in a pack is ever removed (no
+  `gc`, no `prune`, no `repack -a`, `-A`, `-k` or `--cruft`, and `gc.auto` is as before),
+  so a commit being built (objects written, ref not yet moved), a fetch or a push cannot
+  lose anything to it. Git's guarantees carry the rest (checked against Git 2.53 and its
+  documentation): `repack` finishes the new pack before it deletes an old one, a reader
+  that has a pack open keeps it, and a killed run leaves only temporary files. Nothing
+  stays under a lock; no step touches refs, so none had to be kept inside it.
+- **Triggers.** Local: the committer counts commits it makes; after 50
+  (`DefaultMaintainEvery`) its loop starts a run, after the commit is done. Remote: the
+  pusher counts pushed changes and starts a run after every 50th, after the push. The
+  committer's own count is switched off while a space follows a remote (`Connect`,
+  `initRemote`; `Disconnect` switches it on), so the two never both count. A trigger that
+  finds a run going leaves its count as it is and tries again at the next commit or
+  change. A failure is a warning in the log; the commits it follows are fine.
+- **Close.** `Close` (and so a server shutdown) never packs. It cancels a run that is going,
+  which kills its git process through its context, and waits until it has ended, so no
+  git process outlives the space. A killed run leaves a repository that passes `fsck`.
+  The one thing it can leave is a lock file of the commit graph; once the process is gone,
+  the worker removes the lock files that were not there when the run began (only those
+  paths), so later graph writes do not fail until a reopen.
+- **The count survives a close.** The commits since the last run (for a remote space: the
+  pushed changes) are kept in `maintain.count` in the state directory, replaced atomically
+  without fsync every 10 commits, at each reset and at Close. It is a hint: losing it
+  costs one early or one late run. `Open` reads it, and if it is at the threshold it
+  starts the run in the background, so a space that is evicted and reopened often is
+  still packed.
 - **Cost.** Measured: 100 commits, 10 MB loose, a repack takes 354 ms and adds 1.3 MB
   packed. At the default threshold that is about 0.2 s of git work per 50 commits and a
   space ends about 7x smaller. The repack scales with the loose objects since the last
-  run (plus the small packs it merges), not with the space. Known issue: `commit-graph
-  write --reachable` rewrites the whole graph each run, about 1 s at 30k commits, so at
-  that size every 50th change (remote) or every 50th commit (local, in the background)
-  pays it; a split graph would make it incremental if that matters. Many users: spaces
-  pack independently, one git process at a time per space, only after writing.
+  run (plus the small packs it merges), not with the space; the split commit graph costs
+  what the new commits cost (the whole-graph rewrite, about 1 s at 30k commits, is gone).
+  Many users: spaces pack independently, one git process at a time per space, only after
+  writing, and no write waits for it.
 - **Known issues (round 1).**
-  - On a remote space the pack runs under the space lock, so a slow first repack (up to
-    the 10-minute timeout) holds back the writes that follow it. Packing after the lock
-    is released would remove this.
   - No test covers a geometric repack in a partial clone (promisor packs). Git releases
     before about 2.49 may fail there; that is a logged warning, not data loss.
 
