@@ -9,6 +9,7 @@
 
 import { Extension, Mark } from '@tiptap/core'
 import { t } from '@/i18n'
+import { absoluteTime } from '@/lib/time'
 
 const markName = (type: string): string => {
   const d = t.history.describe
@@ -77,20 +78,55 @@ export function describeBlock(json: unknown): string {
   }
 }
 
+// Who made a change, when a comparison spans several versions by several people (src/diff/attribute.ts): an editor
+// number, the colour of that editor (0 to 11, the default avatars'), the name and the time of the version.
+export interface WhoAttrs {
+  editor: number
+  colour: number
+  name: string
+  at: string
+}
+
+// "2026-12-01 10:30": what the hover and the line under the legend say.
+export const whenText = (iso: string) => absoluteTime(iso).replace(/:\d{2}$/, '')
+
+const whoAttrs = (w: WhoAttrs | null) =>
+  w
+    ? {
+        class: `pb-ed pb-ed-${w.colour}`,
+        'data-editor': String(w.editor),
+        'data-who': w.name,
+        'data-at': w.at,
+      }
+    : {}
+
 const inlineMark = (name: string, tag: 'ins' | 'del' | 'span', cls: string, sr: string) =>
   Mark.create({
     name,
     inclusive: false,
     // A change can be on text that has other marks.
     excludes: '',
-    addAttributes: () => ({ old: { default: null, rendered: false } }),
+    addAttributes: () => ({
+      old: { default: null, rendered: false },
+      editor: { default: null, rendered: false },
+      colour: { default: null, rendered: false },
+      who: { default: null, rendered: false },
+      at: { default: null, rendered: false },
+    }),
     renderHTML: ({ mark }) => {
+      const a = mark.attrs
+      const by: WhoAttrs | null =
+        a.who != null ? { editor: a.editor, colour: a.colour, name: String(a.who), at: String(a.at) } : null
       const attrs: Record<string, string> = {
         class: cls,
         'data-diff': tag === 'ins' ? 'ins' : tag === 'del' ? 'del' : 'fmt',
-        'data-sr': sr,
+        'data-sr': by ? (tag === 'ins' ? t.history.srAddedBy(by.name) : t.history.srRemovedBy(by.name)) : sr,
       }
-      if (name === 'diffFmt') attrs.title = t.history.formattedWas(describeMarks(mark.attrs.old))
+      if (name === 'diffFmt') attrs.title = t.history.formattedWas(describeMarks(a.old))
+      if (by) {
+        Object.assign(attrs, whoAttrs(by), { class: `${cls} pb-ed pb-ed-${by.colour}` })
+        attrs.title = (tag === 'ins' ? t.history.addedBy : t.history.removedBy)(by.name, whenText(by.at))
+      }
       return [tag, attrs, 0]
     },
   })
@@ -119,6 +155,15 @@ const BLOCKS = [
   'footnoteDef',
 ]
 
+const byOf = (json: unknown): WhoAttrs | null => {
+  if (typeof json !== 'string') return null
+  try {
+    return JSON.parse(json) as WhoAttrs
+  } catch {
+    return null
+  }
+}
+
 export const DiffBlocks = Extension.create({
   name: 'diffBlocks',
   addGlobalAttributes: () => [
@@ -131,32 +176,40 @@ export const DiffBlocks = Extension.create({
           renderHTML: (a) => {
             if (!a.diff) return {}
             const moved = Boolean(a.diffMove)
-            const sr = moved
-              ? a.diff === 'del'
-                ? t.history.srMovedAway
-                : t.history.srMovedHere
-              : a.diff === 'ins'
-                ? t.history.srBlockAdded
-                : a.diff === 'del'
-                  ? t.history.srBlockRemoved
-                  : t.history.srFormatWas(describeBlock(a.diffOld))
+            const by = byOf(a.diffBy)
+            const sr =
+              by && !moved
+                ? (a.diff === 'ins' ? t.history.srBlockAddedBy : t.history.srBlockRemovedBy)(by.name)
+                : moved
+                  ? a.diff === 'del'
+                    ? t.history.srMovedAway
+                    : t.history.srMovedHere
+                  : a.diff === 'ins'
+                    ? t.history.srBlockAdded
+                    : a.diff === 'del'
+                      ? t.history.srBlockRemoved
+                      : t.history.srFormatWas(describeBlock(a.diffOld))
             const title = moved
               ? a.diff === 'del'
                 ? t.history.movedFrom
                 : t.history.movedTo
               : a.diff === 'fmt'
                 ? t.history.formattedWasBlock(describeBlock(a.diffOld))
-                : undefined
+                : by
+                  ? (a.diff === 'ins' ? t.history.addedBy : t.history.removedBy)(by.name, whenText(by.at))
+                  : undefined
             return {
               'data-diff': a.diff as string,
               'data-sr': sr,
               ...(moved ? { 'data-diff-move': '' } : {}),
               ...(title ? { title } : {}),
+              ...(by ? whoAttrs(by) : {}),
             }
           },
         },
         diffOld: { default: null, parseHTML: () => null, renderHTML: () => ({}) },
         diffMove: { default: null, parseHTML: () => null, renderHTML: () => ({}) },
+        diffBy: { default: null, parseHTML: () => null, renderHTML: () => ({}) },
       },
     },
   ],

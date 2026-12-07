@@ -26,6 +26,7 @@ import { settleRebuilds } from './data/siteStorage.ts'
 import { authRoutes } from './routes/auth.ts'
 import { draftRoutes } from './routes/drafts.ts'
 import { fileRoutes } from './routes/files.ts'
+import { historyRoutes } from './routes/history.ts'
 import { searchRoutes } from './routes/search.ts'
 import { checkRoutes } from './routes/check.ts'
 import { viewRoutes } from './routes/views.ts'
@@ -86,6 +87,7 @@ export function createFixtureServer(options: FixtureOptions = {}): FixtureServer
     ...avatarRoutes,
     ...reverifyRoutes,
     ...fileRoutes,
+    ...historyRoutes,
     ...searchRoutes,
     ...draftRoutes,
     ...viewRoutes,
