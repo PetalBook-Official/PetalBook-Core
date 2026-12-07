@@ -393,7 +393,17 @@ func Open(opt Options) (*Space, error) {
 		// A space that follows a remote answers a change only after its
 		// push: one an earlier run did not get to push is taken back, unless
 		// its commit is on the remote after all (owner decision 2).
-		rolledBack = rollbackRemote(context.Background(), g.r(), opt.Remote.Branch, root, recs, log)
+		var kept []string
+		rolledBack, kept = rollbackRemote(context.Background(), g.r(), opt.Remote.Branch, root, recs, log)
+		// What a person changed outside PetalBook while the server was down,
+		// in a file of a change that was pushed, is committed like the files
+		// an earlier run wrote and did not commit (initRemote).
+		for _, p := range kept {
+			if recovered == nil {
+				recovered = map[string]Author{}
+			}
+			recovered[p] = Author{}
+		}
 	} else {
 		recovered, recoveredRevs, giveUp = recoverJournal(heal, root, recs)
 	}

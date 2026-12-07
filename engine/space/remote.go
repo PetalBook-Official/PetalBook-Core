@@ -294,6 +294,26 @@ func (s *Space) newRemote(o *RemoteOptions) *remote {
 	return r
 }
 
+// commitRecovered commits the paths of recovered (files written, or changed
+// outside PetalBook, that no commit has) on top of whatever the clone is at, one
+// commit per person as the background committer makes them, and reports what
+// stopped it, if anything.
+func (s *Space) commitRecovered(ctx context.Context, r *remote, recovered map[string]Author) (problem string) {
+	if len(recovered) == 0 {
+		return ""
+	}
+	_, committer := s.cm.git.identities(Author{})
+	for _, grp := range s.cm.git.groupByAuthor(recovered) {
+		made, err := r.repo.CommitPaths(ctx, grp.paths, messageVia(grp.via, nil), grp.id, committer)
+		if err != nil {
+			return "could not commit what an earlier run left uncommitted: " + gitstore.Scrub(err.Error())
+		} else if made {
+			s.log.Info("committed changes an earlier run had not committed", "paths", len(grp.paths), "author", grp.id.Name)
+		}
+	}
+	return ""
+}
+
 // initRemote runs at Open for a space that follows a remote. It touches no
 // network: what a crash left behind is committed here, and what has to be
 // pushed (or, if the remote moved, set aside) is done by the first sync, which
@@ -328,18 +348,8 @@ func (s *Space) initRemote(o *RemoteOptions, recovered map[string]Author, rollba
 	// Files written but never committed: the journal says which. They are
 	// committed now, on top of whatever the clone was at; the first sync pushes
 	// them or, if the remote has moved on, keeps them under a ref.
-	if len(recovered) > 0 && r.blocked == "" {
-		// One commit per person, as the background committer makes them.
-		_, committer := s.cm.git.identities(Author{})
-		for _, grp := range s.cm.git.groupByAuthor(recovered) {
-			made, err := r.repo.CommitPaths(ctx, grp.paths, messageVia(grp.via, nil), grp.id, committer)
-			if err != nil {
-				r.blocked = "could not commit what an earlier run left uncommitted: " + gitstore.Scrub(err.Error())
-				break
-			} else if made {
-				s.log.Info("committed changes an earlier run had not committed", "paths", len(grp.paths), "author", grp.id.Name)
-			}
-		}
+	if r.blocked == "" {
+		r.blocked = s.commitRecovered(ctx, r, recovered)
 	}
 	if r.blocked == "" {
 		// Anything still modified is something this server did not make.
@@ -370,11 +380,13 @@ func (s *Space) initRemote(o *RemoteOptions, recovered map[string]Author, rollba
 // clone last saw it: the push went through, the person was just not told.
 // Otherwise the clone goes back to the commit the change started from ("rp"),
 // and the files the change named to what that commit has; a folder it
-// renamed goes back first. Nothing here reaches the network. A later sync
+// renamed goes back first. A change that stays puts back only the files the
+// disk has as the parent had them; one changed outside PetalBook meanwhile is
+// kept and returned, for the caller to commit. Nothing here reaches the network. A later sync
 // brings back a commit whose push did go through unseen.
-func rollbackRemote(ctx context.Context, repo gitstore.Store, branch, root string, recs []jrec, log *slog.Logger) (problem string) {
+func rollbackRemote(ctx context.Context, repo gitstore.Store, branch, root string, recs []jrec, log *slog.Logger) (problem string, kept []string) {
 	if len(recs) == 0 {
-		return ""
+		return "", nil
 	}
 	head := repo.Head(ctx)
 	parent := ""
@@ -462,18 +474,28 @@ func rollbackRemote(ctx context.Context, repo gitstore.Store, branch, root strin
 		files = append(files, p)
 	}
 	if to == "" || len(files) == 0 && head == to {
-		return ""
+		return "", nil
+	}
+	if stays {
+		// Its files go back to HEAD only where the write of the change never
+		// reached the disk; what was changed outside PetalBook meanwhile is
+		// kept, and committed by the start (splitForRecovery).
+		restore, keep, err := splitForRecovery(ctx, repo, root, head, parent, files, log)
+		if err != nil {
+			return "could not look at the files of a change that was pushed: " + gitstore.Scrub(err.Error()), nil
+		}
+		files, kept = restore, keep
 	}
 	if err := repo.Discard(ctx, to, files); err != nil {
 		// The space opens; changes are refused until someone looks.
-		return "could not take back the change an earlier run did not push: " + gitstore.Scrub(err.Error())
+		return "could not take back the change an earlier run did not push: " + gitstore.Scrub(err.Error()), nil
 	}
 	if stays {
-		log.Info("the change an earlier run left in the journal was pushed; it stays", "commit", head)
+		log.Info("the change an earlier run left in the journal was pushed; it stays", "commit", head, "put back to it", len(files), "kept as changed outside", len(kept))
 	} else {
 		log.Info("took back a change an earlier run did not push", "files", len(files), "to", to)
 	}
-	return ""
+	return "", kept
 }
 
 func firstN(l []string, n int) []string {
@@ -910,7 +932,15 @@ func (s *Space) retryRollbackLocked(r *remote) bool {
 	if err != nil {
 		problem = "could not read the journal: " + err.Error()
 	} else {
-		problem = rollbackRemote(s.ctx, r.repo, r.branch, s.root, recs, s.log)
+		var kept []string
+		problem, kept = rollbackRemote(s.ctx, r.repo, r.branch, s.root, recs, s.log)
+		if problem == "" && len(kept) > 0 {
+			left := make(map[string]Author, len(kept))
+			for _, p := range kept {
+				left[p] = Author{}
+			}
+			problem = s.commitRecovered(s.ctx, r, left)
+		}
 	}
 	if problem != "" {
 		r.blocked = problem

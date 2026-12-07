@@ -5,6 +5,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"io"
 	"io/fs"
 	"os"
 	"path"
@@ -536,28 +537,49 @@ func writeAtomic(target string, data []byte) error {
 }
 
 // linkNoClobber makes target a second name for src and fails with fs.ErrExist
-// if target exists. It falls back to a checked copy where the file system has
-// no hard links.
-func linkNoClobber(src, target string) error {
-	err := os.Link(src, target)
-	if err == nil || errors.Is(err, fs.ErrExist) {
+// if target exists. Where the file system has no hard links, target is made
+// from a copy of src instead (see copyNoClobber).
+var linkNoClobber = linkNoClobberWith(os.Link, nil)
+
+// linkNoClobberWith is linkNoClobber with the way a hard link is made, and a
+// wrapper for the writer a copy goes through, both given (nil: no wrapper).
+// Tests use it to model a file system with no hard links and a write that
+// fails partway.
+func linkNoClobberWith(hard func(src, target string) error, wrap func(io.Writer) io.Writer) func(src, target string) error {
+	return func(src, target string) error {
+		err := hard(src, target)
+		if err == nil || errors.Is(err, fs.ErrExist) {
+			return err
+		}
+		if _, serr := os.Lstat(target); serr == nil {
+			return fs.ErrExist
+		}
+		if cerr := copyNoClobber(src, target, wrap); cerr != nil {
+			if errors.Is(cerr, fs.ErrExist) {
+				return cerr
+			}
+			// The link's own error says why there is no link; a copy that
+			// could not even be started (the source is unreadable) says
+			// nothing more.
+			return errors.Join(err, cerr)
+		}
+		return nil
+	}
+}
+
+// copyNoClobber gives target the contents of src without ever showing a part
+// of them under that name: they are written to a file in target's folder
+// (copyTempIn, synced) and that file is renamed to target only if nothing is
+// there (renameNoReplace). The temporary file is removed on every failure.
+// fs.ErrExist when target exists. Memory use is fixed, whatever the size.
+func copyNoClobber(src, target string, wrap func(io.Writer) io.Writer) error {
+	tmp, err := copyTempIn(filepath.Dir(target), src, 0o644, wrap)
+	if err != nil {
 		return err
 	}
-	if _, serr := os.Lstat(target); serr == nil {
-		return fs.ErrExist
-	}
-	data, rerr := osfile.ReadFile(src)
-	if rerr != nil {
+	if err := renameNoReplace(tmp, target); err != nil {
+		os.Remove(tmp)
 		return err
 	}
-	f, oerr := os.OpenFile(target, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o644)
-	if oerr != nil {
-		return oerr
-	}
-	if _, werr := f.Write(data); werr != nil {
-		f.Close()
-		os.Remove(target)
-		return werr
-	}
-	return f.Close()
+	return nil
 }
