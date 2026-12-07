@@ -6,8 +6,21 @@ import { defineConfig, type PluginOption } from 'vite'
 
 const backend = 'http://127.0.0.1:8080'
 
+// KaTeX's stylesheet names each font in three formats (woff2, woff, ttf). Every browser the app supports reads
+// woff2, so only those files are bundled: a third of the weight, and the page never loads the others.
+const katexWoff2Only = (): PluginOption => ({
+  name: 'katex-woff2-only',
+  enforce: 'pre',
+  transform(code, id) {
+    if (!id.split('?')[0].endsWith('katex.min.css')) return null
+    return code
+      .replace(/,url\([^)]*\.woff\) format\("woff"\)/g, '')
+      .replace(/,url\([^)]*\.ttf\) format\("truetype"\)/g, '')
+  },
+})
+
 export default defineConfig(async ({ mode }) => {
-  const plugins: PluginOption[] = [react(), tailwindcss()]
+  const plugins: PluginOption[] = [react(), tailwindcss(), katexWoff2Only()]
   // The in-memory API only exists in `npm run dev:mock`; a build never imports it.
   if (mode === 'mock') {
     const { mockApi } = await import('./dev/mock.ts')

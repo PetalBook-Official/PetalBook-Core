@@ -16,6 +16,8 @@ import {
   Minus,
   Paperclip,
   Quote,
+  Sigma,
+  SquarePi,
   Superscript,
   Table2,
   Type,
@@ -52,6 +54,8 @@ export const COMMAND_ICONS: Record<CommandId, LucideIcon> = {
   file: Paperclip,
   page: FileText,
   footnote: Superscript,
+  math: Sigma,
+  mathBlock: SquarePi,
   date: CalendarDays,
 }
 

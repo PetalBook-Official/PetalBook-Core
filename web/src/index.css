@@ -1491,3 +1491,162 @@ html[data-keyboard-shell] {
     --avatar-12-bg: #5f2644;
     --avatar-12-fg: #ffd8e9;
 }
+
+/* Math notation: drawn by KaTeX, edited as source (components/editor/math). */
+.pb-prose .pb-math-inline {
+    display: inline;
+    border-radius: var(--radius-sm);
+}
+.pb-prose .pb-math-inline[data-selected],
+.pb-prose .pb-math-block[data-selected] {
+    outline: 2px solid color-mix(in oklab, var(--ring) 60%, transparent);
+    outline-offset: 2px;
+}
+.pb-prose .pb-math-view {
+    cursor: pointer;
+}
+.pb-prose .pb-math-inline[data-display] .pb-math-view {
+    display: block;
+    max-width: 100%;
+    overflow-x: auto;
+    overflow-y: hidden;
+}
+.pb-prose .pb-math-drawn .katex {
+    /* The page's own size: KaTeX's 1.21em default is a size for its own pages. */
+    font-size: 1.1em;
+}
+.pb-prose .pb-math-drawn .katex-display {
+    margin: 0;
+    padding: 0.25em 0;
+}
+.pb-prose .pb-math-block {
+    position: relative;
+    margin: 1em 0;
+    border-radius: var(--radius-lg);
+}
+.pb-prose .pb-math-block .pb-math-view {
+    display: block;
+    /* A long formula scrolls inside its block; the page never does. */
+    max-width: 100%;
+    overflow-x: auto;
+    overflow-y: hidden;
+    padding: 0.5rem 0.75rem;
+    min-height: 2.75rem;
+    box-sizing: border-box;
+    text-align: center;
+}
+.pb-prose .pb-math-block .pb-math-view > .pb-math-drawn,
+.pb-prose .pb-math-block .pb-math-view > .pb-math-fallback {
+    display: inline-block;
+    max-width: none;
+    min-width: min-content;
+}
+.pb-prose .pb-math-block[data-editing] .pb-math-view {
+    border: 1px dashed var(--border);
+    border-radius: var(--radius-lg);
+    margin-top: 0.5rem;
+}
+.pb-prose .pb-math-input {
+    display: block;
+    width: 100%;
+    box-sizing: border-box;
+    margin: 0;
+    padding: 0.5rem 0.75rem;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-lg);
+    background: var(--code-bg);
+    color: var(--code-fg);
+    font-family: var(--font-mono);
+    font-size: 0.875rem;
+    line-height: 1.5;
+    resize: vertical;
+    tab-size: 2;
+}
+.pb-prose .pb-math-input:focus-visible {
+    outline: 2px solid color-mix(in oklab, var(--ring) 60%, transparent);
+    outline-offset: 1px;
+}
+.pb-prose .pb-math-hint {
+    margin: 0.25rem 0 0;
+    text-align: right;
+    font-family: var(--font-sans);
+    font-size: 0.75rem;
+    color: var(--muted-foreground);
+    user-select: none;
+}
+.pb-prose .pb-math-empty {
+    color: var(--muted-foreground);
+    font-family: var(--font-sans);
+    font-size: 0.875rem;
+}
+.pb-prose .pb-math-fallback {
+    font-family: var(--font-mono);
+    font-size: 0.9em;
+    color: var(--muted-foreground);
+}
+.pb-prose .pb-math-fallback-block {
+    display: block;
+    white-space: pre;
+    text-align: left;
+}
+.pb-prose .pb-math-error {
+    color: var(--destructive);
+}
+.pb-prose .pb-math-error code {
+    font-size: 0.9em;
+    color: inherit;
+    background: transparent;
+    padding: 0;
+    text-decoration: underline wavy;
+    text-underline-offset: 0.2em;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+}
+.pb-prose .pb-math-error-block {
+    display: block;
+    text-align: left;
+}
+.pb-prose .pb-math-error-block code {
+    display: block;
+    text-decoration: none;
+    white-space: pre;
+    overflow-x: auto;
+}
+.pb-prose .pb-math-error-message {
+    display: block;
+    margin-top: 0.25rem;
+    font-family: var(--font-sans);
+    font-size: 0.8rem;
+    line-height: 1.5;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+}
+.pb-prose .pb-math-inline-editor {
+    position: relative;
+    display: inline-block;
+    vertical-align: baseline;
+    max-width: 100%;
+}
+.pb-prose .pb-math-input-inline {
+    display: inline-block;
+    width: auto;
+    max-width: 100%;
+    padding: 0.1rem 0.4rem;
+    border-radius: var(--radius-md);
+}
+.pb-prose .pb-math-preview {
+    position: absolute;
+    z-index: 20;
+    left: 0;
+    top: 100%;
+    margin-top: 0.25rem;
+    max-width: min(80vw, 28rem);
+    overflow-x: auto;
+    padding: 0.35rem 0.6rem;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-lg);
+    background: var(--popover);
+    color: var(--popover-foreground);
+    box-shadow: 0 4px 14px rgb(0 0 0 / 0.12);
+    white-space: nowrap;
+}

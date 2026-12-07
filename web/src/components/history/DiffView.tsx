@@ -3,6 +3,7 @@ import { EditorContent, useEditor } from '@tiptap/react'
 import { createExtensions, type DocJSON } from '@/markdown'
 import { addressToUrl } from '@/lib/fileAddress'
 import { CodeBlockWithView } from '@/components/editor/code/codeBlock'
+import { MathBlockWithView, MathInlineWithView } from '@/components/editor/math/mathExtensions'
 import { diffExtensions } from './diffExtension'
 
 // The page's own extensions and typography, read-only, plus what draws changes.
@@ -25,6 +26,8 @@ const pageExtensions = (where: Where) => [
     linkOpensOnClick: false,
     resolveImageSrc: (src) => addressToUrl(where.space, where.folder, src),
     codeBlock: CodeBlockWithView,
+    mathInline: MathInlineWithView,
+    mathBlock: MathBlockWithView,
   }),
   ...diffExtensions,
 ]

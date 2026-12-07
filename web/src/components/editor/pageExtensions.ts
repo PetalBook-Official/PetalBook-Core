@@ -9,6 +9,7 @@ import { addressToUrl } from '@/lib/fileAddress'
 import { t } from '@/i18n'
 import { PlainTextPaste } from './paste'
 import { CodeBlockWithView } from './code/codeBlock'
+import { MathBlockWithView, MathInlineWithView } from './math/mathExtensions'
 import { PageFiles, type PageFilesOptions } from './pageFiles'
 import { TableTools } from './table/TableTools'
 import { PageLinks, type PageLinksOptions } from './pageLinks'
@@ -25,6 +26,8 @@ export function createPageExtensions(files: PageFilesOptions, links?: PageLinksO
       linkOpensOnClick: false,
       resolveImageSrc: (src) => addressToUrl(files.space, files.getFolder(), src),
       codeBlock: CodeBlockWithView,
+      mathInline: MathInlineWithView,
+      mathBlock: MathBlockWithView,
     }),
     // Keeps tables writable as Markdown while they are edited (header row, column alignment).
     TableTools,

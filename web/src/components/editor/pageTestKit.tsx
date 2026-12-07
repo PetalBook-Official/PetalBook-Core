@@ -8,6 +8,7 @@ import { Editor } from '@tiptap/core'
 import { EditorContent } from '@tiptap/react'
 import { createExtensions, docToMarkdown, markdownToDoc, type DocJSON } from '@/markdown'
 import { CodeBlockWithView } from './code/codeBlock'
+import { MathBlockWithView, MathInlineWithView } from './math/mathExtensions'
 import { TableTools } from './table/TableTools'
 import { BlockHandle } from './block/BlockHandle'
 import { SlashMenuTrigger } from './slash/slashTrigger'
@@ -22,7 +23,12 @@ if (!Range.prototype.getClientRects) {
 }
 
 export const pageExtensions = () => [
-  ...createExtensions({ linkOpensOnClick: false, codeBlock: CodeBlockWithView }),
+  ...createExtensions({
+    linkOpensOnClick: false,
+    codeBlock: CodeBlockWithView,
+    mathInline: MathInlineWithView,
+    mathBlock: MathBlockWithView,
+  }),
   TableTools,
   SlashMenuTrigger,
   BlockHandle,

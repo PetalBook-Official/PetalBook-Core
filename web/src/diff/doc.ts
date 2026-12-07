@@ -69,7 +69,14 @@ export function plainText(node: Node): string {
   if (hit !== undefined) return hit
   let s: string
   if (node.type === 'hardBreak') s = '\n'
-  else if (node.type === 'image' || node.type === 'rawInline' || node.type === 'footnoteRef') s = '￼'
+  else if (
+    node.type === 'image' ||
+    node.type === 'rawInline' ||
+    node.type === 'footnoteRef' ||
+    node.type === 'mathInline' ||
+    node.type === 'mathBlock'
+  )
+    s = '￼'
   // Inline content runs together; blocks inside a block are told apart by a space.
   else
     s = (node.content ?? [])

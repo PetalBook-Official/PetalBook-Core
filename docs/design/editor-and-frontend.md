@@ -6,7 +6,8 @@
   is selected, and a handle beside each block to move it.
 - Supported: headings, bold, italic, strikethrough, inline code, links,
   bulleted/numbered/task lists, quotes, code blocks (with language
-  highlighting), tables, images, attachments, horizontal rules, footnotes.
+  highlighting), tables, images, attachments, horizontal rules, footnotes, math
+  formulas (`$…$` and `$$…$$`, drawn with KaTeX and edited as source, see 7.4).
 - Images: paste, drag in, or click to upload; alt text can be filled in.
 - People who know Markdown can type shortcuts such as `#`, `-` and `>` directly.
 - **Links**: when the cursor is in a link, a small popover appears, where you can
@@ -158,10 +159,39 @@ row; and bare URLs in the body are always written as `<URL>`. This comparison te
 has to go into CI.
 
 Not yet verified: a full-volume round trip of real texts (the tests use written
-samples; this waits until content is imported); math formulas.
+samples; this waits until content is imported).
 Composition input with Chinese input methods is also not yet verified: automated
 tests do not go through an input method, and a real person has to try a pinyin
 input method in the lists, tables and inline code of the test page.
+
+### 7.4 Math formulas
+
+Verified before any drawing was built, and the first round trip was not clean:
+a formula was plain text to the converter, so Markdown's escape rules ran inside
+it (`x\,y` came back `x,y`, `\{` lost its backslash, `*` and `_` gained
+escapes), and `\$5` came back `$5`. So the converter reads `$…$` and `$$…$$` as
+nodes of their own (`web/src/markdown/math.ts`) and writes the text between the
+dollar signs back as it was, byte for byte; the round-trip tests are in
+`web/src/markdown/math.roundtrip.test.ts`.
+
+- A single `$` opens a formula only before a non-space, closes it only after a
+  non-space and before a non-digit (the rule of Pandoc and of the common Markdown
+  math extensions), so `$5 and $6` is text. `\$` is a dollar sign and is kept as
+  `\$` (a mark on the text, so it is not confused with a price written bare).
+  A `$$…$$` formula may hold anything but `$$`.
+- Block form: `$$` on a line, the lines of the formula, `$$` on a line. Two
+  dollar signs at the start of a line in ordinary text are written escaped, and
+  text the editor holds that would read as a formula is written with its
+  opening dollar sign escaped.
+- The editor draws a formula with KaTeX (bundled, loaded when the first formula is
+  shown, no network) and opens its source on a click or Enter; a formula that does
+  not draw shows its source and the reason. KaTeX runs with `trust` off.
+- The server does not draw: `PlainText` (excerpts, the text searched) leaves
+  formulas as written, and the anchor of a heading with a formula is made from
+  the formula's source on both sides.
+- Not done: the server side does not read formulas as nodes (a link written
+  inside a formula is still found as a link), and no other renderer (public
+  publishing) exists yet.
 
 ## 8. Frontend
 
