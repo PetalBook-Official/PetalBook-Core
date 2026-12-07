@@ -81,6 +81,9 @@ export function seedSchedule(d: FixtureData, now: number = Date.now()): void {
     { id: 'plan01', name: '日历', layout: 'calendar', date: 'due' },
     { id: 'plan02', name: '时间线', layout: 'timeline', start: 'start', end: 'end' },
     { id: 'plan03', name: '列表', layout: 'list' },
-  ].map((v) => ({ filter: [], hidden: [], sort: '', group: '', date: '', start: '', end: '', ...v }) as SavedView)
+  ].map(
+    (v) =>
+      ({ filter: [], hidden: [], order: [], sort: '', group: '', date: '', start: '', end: '', ...v }) as SavedView,
+  )
   space.views[`folder=${SCHEDULE_FOLDER}`] = { rev: hash(JSON.stringify(views)), views }
 }

@@ -75,8 +75,18 @@ type Query struct {
 	// the order of the text: the options in turn, then the other values by
 	// text, then the pages without a value. Empty: the order of the text.
 	PropOptions []string
-	Sort        string // "", updated, created, title, prop:<key>; a leading "-" reverses
-	Limit       int    // 1-200, default 50
+	Sort        string // "", manual, updated, created, title, prop:<key>; a leading "-" reverses (not manual)
+	// Order, with the sort manual, is the page ids the listing starts with, in
+	// this order (at most MaxOrder); the other pages follow by created. See
+	// manual.go.
+	Order []string
+	// View, with the sort manual, is the saved view whose order the listing
+	// follows: Space.List puts that order in Order.
+	View string
+	// notIDs leaves out the pages named in this JSON array of ids (the part of
+	// a manual order that is not in the order).
+	notIDs string
+	Limit  int // 1-200, default 50
 	// Cursor is Result.Next of the previous page.
 	Cursor string
 }
@@ -173,7 +183,7 @@ func (x *Index) list(q Query) (Result, error) {
 	if err != nil {
 		return Result{}, err
 	}
-	if !relevance && !byProp {
+	if !relevance && !byProp && sortName != SortManual {
 		var err error
 		if order, err = sortKeys(sortName); err != nil {
 			return Result{}, err
@@ -233,6 +243,12 @@ func (x *Index) list(q Query) (Result, error) {
 			c.lead = &lead
 		}
 		conds = append(conds, c)
+	}
+	if q.notIDs != "" {
+		conds = append(conds, notInOrder(q.notIDs))
+	}
+	if sortName == SortManual {
+		return x.listManual(q, limit, cur, conds, match, searching)
 	}
 	if relevance {
 		return x.listDirect(q, limit, sortName, nil, cur, match, conds)

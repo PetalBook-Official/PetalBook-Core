@@ -698,10 +698,10 @@ func TestViewJSON(t *testing.T) {
 		t.Errorf("%+v", v)
 	}
 	out, _ := json.Marshal(View{Name: "n", Layout: "list"})
-	if string(out) != `{"date":"","end":"","filter":[],"group":"","hidden":[],"id":"","layout":"list","name":"n","sort":"","start":""}` {
+	if string(out) != `{"date":"","end":"","filter":[],"group":"","hidden":[],"id":"","layout":"list","name":"n","order":[],"sort":"","start":""}` {
 		t.Errorf("%s", out)
 	}
-	for _, bad := range []string{`[]`, `5`, `{"name":5}`, `{"filter":{}}`, `{"filter":[{"key":"k","extra":1}]}`, `{"hidden":"x"}`, `{"id":[1]}`} {
+	for _, bad := range []string{`[]`, `5`, `{"name":5}`, `{"filter":{}}`, `{"filter":[{"key":"k","extra":1}]}`, `{"hidden":"x"}`, `{"order":"x"}`, `{"order":[1]}`, `{"id":[1]}`} {
 		if err := json.Unmarshal([]byte(bad), &v); err == nil {
 			t.Errorf("%s was taken", bad)
 		}

@@ -70,6 +70,7 @@ export function FilterBar({
   mobile,
   headerSort,
   folders,
+  manual = false,
 }: {
   filters: TableFilters
   onChange: (f: TableFilters) => void
@@ -82,6 +83,8 @@ export function FilterBar({
   headerSort: boolean
   // Where the subfolders go in the table: first, or mixed in with the pages.
   folders?: { mixed: boolean; onToggle: () => void }
+  // The view is saved, so the order of the pages can be kept in it: "Manual" is offered.
+  manual?: boolean
 }) {
   const tags = useTags()
   const used = useUsedSources()
@@ -168,7 +171,8 @@ export function FilterBar({
                     {text()}
                   </option>
                 ))}
-                {sort !== '' && !sorts.some(([v]) => v === sort) && (
+                {(manual || sort === 'manual') && <option value="manual">{t.list.sorts.manual}</option>}
+                {sort !== '' && sort !== 'manual' && !sorts.some(([v]) => v === sort) && (
                   <option value={sort}>{t.views.customSort(sort.replace(/^-?(prop:)?/, ''))}</option>
                 )}
               </NativeSelect>,

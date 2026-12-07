@@ -45,7 +45,7 @@ func ParseListQuery(v url.Values) (q index.Query, body bool, err error) {
 	if !ok {
 		return q, false, BadQuery(fmt.Sprintf("At most %d different tags.", maxQueryTags))
 	}
-	q = index.Query{Tags: tags, Text: v.Get("q"), Sort: v.Get("sort"), Cursor: v.Get("cursor")}
+	q = index.Query{Tags: tags, Text: v.Get("q"), Sort: v.Get("sort"), View: v.Get("view"), Cursor: v.Get("cursor")}
 	if v.Has("folder") {
 		f := v.Get("folder")
 		if err := space.ValidFolder(f); err != nil {

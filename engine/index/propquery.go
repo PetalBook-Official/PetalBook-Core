@@ -247,10 +247,18 @@ func CheckFilters(fs []Filter) error {
 	return checkFiltersMax(cp, MaxViewFilters)
 }
 
-// ValidSort reports whether name is a sort a listing accepts: "", updated,
-// created, title or prop:<key>, each with an optional leading -.
+// SortManual is the sort that follows the order a person gave (Query.Order). It
+// has no reverse.
+const SortManual = "manual"
+
+// MaxOrder is the most page ids a manual order holds.
+const MaxOrder = 1000
+
+// ValidSort reports whether name is a sort a listing accepts: "", manual,
+// updated, created, title or prop:<key>, each but manual with an optional
+// leading -.
 func ValidSort(name string) error {
-	if name == "" {
+	if name == "" || name == SortManual {
 		return nil
 	}
 	if _, _, byProp, err := propSort(name); err != nil || byProp {

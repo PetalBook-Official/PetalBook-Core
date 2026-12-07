@@ -10,7 +10,7 @@ export const isLayout = (v: unknown): v is ViewLayout =>
   typeof v === 'string' && (VIEW_LAYOUTS as readonly string[]).includes(v)
 
 // The sorts a view may carry: the same words as a listing's `sort`.
-export const SORT_WORDS = /^-?(updated|created|title|prop:.+)$/
+export const SORT_WORDS = /^(-?(updated|created|title|prop:.+)|manual)$/
 
 // What a view is, apart from who it is: the part that is changed in a tab and saved with "Save".
 export interface ViewState {

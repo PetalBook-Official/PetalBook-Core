@@ -100,6 +100,9 @@ func propSortKey(sort string) (string, bool) {
 // multiselect) in the type the folder has; the listing is then read from the
 // index in groups, one per option, and never sorted as a whole.
 func (s *Space) List(q index.Query) (index.Result, error) {
+	if err := s.manualOrder(&q); err != nil {
+		return index.Result{}, err
+	}
 	if key, ok := propSortKey(q.Sort); ok && q.Folder != nil && q.PropOptions == nil {
 		q.PropOptions = s.optionsOf(*q.Folder, key)
 	}
@@ -135,4 +138,39 @@ func (s *Space) Bodies(items []index.Summary) ([]string, error) {
 		}
 	}
 	return out, nil
+}
+
+// manualOrder gives a query with the sort manual the order of the view it
+// names: the view of the folder or of the one tag the listing is of. The sort
+// and the view go together, and a view is always of one scope.
+func (s *Space) manualOrder(q *index.Query) error {
+	q.Order = nil
+	switch {
+	case q.Sort != index.SortManual && q.View == "":
+		return nil
+	case q.Sort != index.SortManual:
+		return invalidf("A view is given with sort=manual only.")
+	case q.View == "":
+		return invalidf("sort=manual needs the view whose order it follows: view={id}.")
+	}
+	var scope ViewScope
+	switch {
+	case q.Folder != nil && len(q.Tags) == 0:
+		scope.Folder = q.Folder
+	case q.Folder == nil && len(q.Tags) == 1:
+		scope.Tag = q.Tags[0]
+	default:
+		return invalidf("A manual order is of the view of a folder or of a tag: list one folder, or one tag, with it.")
+	}
+	vl, err := s.Views(scope)
+	if err != nil {
+		return err
+	}
+	for _, v := range vl.Views {
+		if v.ID == q.View {
+			q.Order = v.Order
+			return nil
+		}
+	}
+	return invalidf("The folder or the tag has no view %q.", q.View)
 }

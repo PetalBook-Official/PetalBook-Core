@@ -181,6 +181,22 @@ export const en: Messages = {
       title: 'Title A–Z',
       '-title': 'Title Z–A',
       relevance: 'Relevance',
+      manual: 'Manual (drag)',
+    },
+    manual: {
+      handle: (name: string) => `Drag to reorder: ${name}. On a touch screen, press and hold.`,
+      up: (name: string) => `Move ${name} up`,
+      down: (name: string) => `Move ${name} down`,
+      moved: (name: string, place: number, total: number) => `${name} moved to place ${place} of ${total}`,
+      grabbed: (name: string) => `Dragging ${name}`,
+      cancelled: 'Move cancelled',
+      list: 'Pages in the order you set',
+      tooMany: (n: number) =>
+        `This has more than ${n} pages, too many to put in order by hand. Pin the pages that matter, or sort by a field.`,
+      saveFailed: (why: string) => (why ? `The order could not be saved: ${why}` : 'The order could not be saved.'),
+      conflict:
+        'The views were changed by someone else just now, and the order could not be saved. Try the move again.',
+      gone: 'This view was removed meanwhile, so the order could not be saved.',
     },
     emptyRecent: 'No pages yet. Create the first one.',
     emptyRecentReadOnly: 'No pages yet.',
