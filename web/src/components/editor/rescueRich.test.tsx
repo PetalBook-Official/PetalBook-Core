@@ -122,11 +122,32 @@ describe('the session ends with unsaved text in the rich editor', () => {
     await sessionEnds()
     const kept = rescuedTexts()
     expect(kept).toHaveLength(1)
+    // The whole page as a save would write it: the header, then the body.
+    expect(kept[0].text).toMatch(/^---\n[\s\S]*title: "?救援"?[\s\S]*---\n/)
     expect(kept[0].text).toContain('我刚输入的**重要**')
     expect(kept[0].title).toBe('救援')
     await showCard()
     expect(card!.el.querySelector('textarea')!.value).toContain('**重要**')
     expect([...card!.el.querySelectorAll('button')].map((b) => b.textContent)).toContain(t.modes.rescued.copy)
+  })
+
+  it('browser storage blocked, only the title edited: the card holds the page with the new title', async () => {
+    await openPage()
+    Storage.prototype.setItem = () => {
+      throw new DOMException('blocked', 'SecurityError')
+    }
+    const title = document.querySelector<HTMLTextAreaElement>('textarea[aria-label]')!
+    await act(async () => {
+      const set = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!
+      set.call(title, '新的标题')
+      title.dispatchEvent(new Event('input', { bubbles: true }))
+    })
+    await sessionEnds()
+    const kept = rescuedTexts()
+    expect(kept).toHaveLength(1)
+    expect(kept[0].title).toBe('新的标题')
+    expect(kept[0].text).toMatch(/^---\n[\s\S]*title: "?新的标题"?[\s\S]*---\n/)
+    expect(kept[0].text).toContain('开头')
   })
 
   it('browser storage works: the local draft holds it, nothing is duplicated in memory', async () => {

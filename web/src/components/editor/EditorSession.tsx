@@ -6,6 +6,7 @@ import { Code, Columns2, History, ImagePlus, Link2, Lock, Save, Type } from 'luc
 import { toast } from 'sonner'
 import { isUnauthenticated, onSignedOut, spaceApi, type SpaceApi } from '@/api/client'
 import { rescueText } from '@/lib/rescuedText'
+import { composeFile, headerText } from '@/source/fileText'
 import {
   draftLabelKey,
   invalidateDraftLabels,
@@ -757,16 +758,19 @@ export function EditorSession({
     setNarrowTo(sv.broken ? 'source' : 'rich')
   const { noteRichChange, noteHeaderChange, settle, hasProblem, landed, brokenText } = sv
   // The session ends (the sign-in page then replaces the editor): what was typed and is not on the server must be in
-  // a local draft. It is written now; when the browser cannot store it, the text, as Markdown exactly as a save would
-  // send it, is held in memory for the sign-in page to offer. Text of the source view that does not read is left to
-  // that view, which holds it whole.
+  // a local draft. It is written now; when the browser cannot store it, the whole page as a save would write it (the
+  // header with the values as edited, then the body as Markdown) is held in memory for the sign-in page to offer.
+  // Text of the source view that does not read is left to that view, which holds it whole.
   useEffect(
     () =>
       onSignedOut(() => {
         if (controller.persistNow() !== false || hasProblem()) return
         try {
-          const body = live.read().body
-          if (body !== undefined) rescueText({ ref, title: live.fields.title, text: body })
+          const base = controller.page
+          const body = live.read().body ?? controller.shownBody
+          const save = buildSave(base, { ...live.fields, body: undefined }, () => base.body)
+          const header = save ? headerText(save.meta) : (base.header ?? headerText(base.meta))
+          rescueText({ ref, title: live.fields.title, text: composeFile(header, body) })
         } catch {
           // The editor is already gone: there is nothing left to read.
         }
