@@ -35,7 +35,7 @@ func invalid(format string, a ...any) error { return &InvalidError{Msg: fmt.Spri
 
 // Layout is where a data directory keeps things:
 //
-//	<dir>/engine.lock       held while an engine runs
+//	<dir>/.petalbook-lock    held while an engine runs (client/datalock)
 //	<dir>/local.db          the registry and the person's state
 //	<dir>/spaces/<id>/      spaces the engine made
 //	<dir>/state/<id>/       index and journal of a space, never inside its folder

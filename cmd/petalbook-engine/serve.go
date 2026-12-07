@@ -18,6 +18,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"petalbook.app/core/client/cmdenv"
+	"petalbook.app/core/client/datalock"
 	"petalbook.app/core/client/drafts"
 	"petalbook.app/core/client/localapi"
 	"petalbook.app/core/client/localstate"
@@ -25,7 +26,6 @@ import (
 	"petalbook.app/core/client/webui"
 	"petalbook.app/core/engine/gitstore"
 	"petalbook.app/core/engine/space"
-	"petalbook.app/core/internal/dirlock"
 	"petalbook.app/core/internal/webdist"
 )
 
@@ -38,7 +38,10 @@ type serveConfig struct {
 	// after their last use (--max-open, --space-idle); spaceTick is how often
 	// the idle ones are looked for (the manager's default when 0; tests
 	// shorten it).
-	maxOpen   int
+	maxOpen int
+	// lockWait is how long to wait for another process that holds the
+	// directory (--lock-wait).
+	lockWait  time.Duration
 	spaceIdle time.Duration
 	spaceTick time.Duration
 	// openHook, a test's, is told the id of every space the manager opens.
@@ -87,7 +90,8 @@ With --data the engine keeps its spaces in DIR (spaces it makes in DIR/spaces,
 its state in DIR/state, the list of spaces and what is the person's own in
 DIR/local.db), opens a space when a request needs it and closes it after
 --space-idle, and makes a first space, "My notes", on the first start. Only
-one engine may use a data directory at a time.
+one engine may use a data directory, or a space, at a time: a second one waits
+up to --lock-wait for the first to stop, then exits.
 
 The space is a Git repository. A page written is committed a few seconds
 later by a background committer (--commit-idle, --commit-max), and when the
@@ -110,6 +114,7 @@ space and written to the page's file once it is left alone (--draft-idle,
 	f.IntVar(&c.maxOpen, "max-open", spaces.DefaultMaxOpen, "with --data: how many spaces stay open; opening another closes the one unused longest")
 	f.DurationVar(&c.spaceIdle, "space-idle", spaces.DefaultIdle, "with --data: close a space this long after it was last used")
 	f.DurationVar(&c.syncEvery, "sync-every", spaces.DefaultSyncEvery, "with --data: how often an open space that is connected to a repository of its own syncs with it; 0 syncs only at open, by hand and at close")
+	f.DurationVar(&c.lockWait, "lock-wait", defaultLockWait, "how long to wait for another process that is using the directory to stop, before giving up")
 	f.BoolVar(&c.allowLocalRemote, "allow-local-remote", false, "accept a path or file:// address as a repository (for tests)")
 	_ = f.MarkHidden("allow-local-remote")
 	f.StringVar(&c.listen, "listen", "127.0.0.1:8080", "loopback address to listen on")
@@ -202,7 +207,23 @@ func runServe(ctx context.Context, c serveConfig) error {
 	if c.draftIdle < 0 || c.draftMax < 0 || (c.draftIdle > 0 && c.draftMax > 0 && c.draftMax < c.draftIdle) {
 		return errors.New("--draft-max must not be shorter than --draft-idle")
 	}
-	// Listen first: a bad address should fail before the (possibly long) index
+	// The directory is locked before anything is opened, and before the
+	// address is taken: a restart's old process lets go of both when it stops.
+	if c.lockWait < 0 {
+		return errors.New("--lock-wait must not be negative")
+	}
+	lockDir, err := c.lockDir()
+	if err != nil {
+		return err
+	}
+	var releaseLock func() error
+	if lockDir != "" {
+		if releaseLock, err = datalock.Acquire(ctx, lockDir, c.lockWait, log); err != nil {
+			return err
+		}
+		defer releaseLock()
+	}
+	// Listen next: a bad address should fail before the (possibly long) index
 	// build. The engine has no sign-in, so it never listens beyond this machine.
 	ln, err := net.Listen("tcp", c.listen)
 	if err != nil {
@@ -221,6 +242,16 @@ func runServe(ctx context.Context, c serveConfig) error {
 	}
 	if err != nil {
 		return err
+	}
+	if lockDir == "" {
+		// A new space: opening made its repository, which is what is locked.
+		// Two engines starting on one new folder at once is the one case this
+		// cannot rule out.
+		if releaseLock, err = datalock.Acquire(ctx, filepath.Join(c.space, ".git"), c.lockWait, log); err != nil {
+			b.shutdown(context.Background())
+			return err
+		}
+		defer releaseLock()
 	}
 	closeBackend := func() error {
 		// Spaces still in use after this long are left as they are: what they
@@ -334,7 +365,7 @@ func (c serveConfig) openFixed(ctx context.Context, log *slog.Logger) (*backend,
 	}, nil
 }
 
-// openData opens a data directory: it takes the directory's lock, opens the
+// openData opens a data directory: it opens the
 // state file, which holds the registry of spaces, and starts the manager that
 // opens the spaces when a request needs one. It opens no space itself, bar the
 // first start's "My notes" while it is made.
@@ -343,19 +374,8 @@ func (c serveConfig) openData(ctx context.Context, log *slog.Logger) (*backend, 
 	if err != nil {
 		return nil, err
 	}
-	if err := os.MkdirAll(dir, 0o700); err != nil {
-		return nil, err
-	}
-	lock, err := dirlock.Acquire(filepath.Join(dir, "engine.lock"))
-	if errors.Is(err, dirlock.ErrLocked) {
-		return nil, fmt.Errorf("another petalbook-engine is using the data directory %s; stop it first, or use another directory", dir)
-	}
-	if err != nil {
-		return nil, err
-	}
 	state, err := localstate.Open(ctx, filepath.Join(dir, "local.db"))
 	if err != nil {
-		lock.Release()
 		return nil, err
 	}
 	var mgr *spaces.Manager
@@ -366,7 +386,6 @@ func (c serveConfig) openData(ctx context.Context, log *slog.Logger) (*backend, 
 				mgr.CloseAll(context.Background())
 			}
 			state.Close()
-			lock.Release()
 		}
 	}()
 	reg, err := spaces.Load(ctx, state)
@@ -385,7 +404,7 @@ func (c serveConfig) openData(ctx context.Context, log *slog.Logger) (*backend, 
 			}
 			o := space.Options{Root: lay.Root(e), Identity: &space.Identity{SpaceID: e.ID}, StateDir: lay.StateDir(e.ID),
 				Committer: c.committer, CommitIdle: c.commitIdle, CommitMax: c.commitMax, Logger: log,
-				// The data directory's lock says no other engine is here, so
+				// The data directory's lock (taken by runServe) says no other engine is here, so
 				// the locks Git left in a crash are stale.
 				ClearStaleGitLocks: true}
 			if named {
@@ -469,12 +488,6 @@ func (c serveConfig) openData(ctx context.Context, log *slog.Logger) (*backend, 
 					first = err
 				}
 			}
-			if err := lock.Release(); err != nil {
-				log.Error("releasing the data directory", "error", err)
-				if first == nil {
-					first = err
-				}
-			}
 			return first
 		},
 	}, nil
@@ -487,4 +500,21 @@ func (c serveConfig) nameIfSet() string {
 		return c.name
 	}
 	return ""
+}
+
+// defaultLockWait is how long a second engine waits for the first one that
+// uses its directory (a restart's old process, still shutting down).
+const defaultLockWait = 60 * time.Second
+
+// lockDir is the directory whose lock this engine takes, made if need be: the
+// data directory with --data, otherwise the space's (datalock.SpaceDir).
+func (c serveConfig) lockDir() (string, error) {
+	if c.data != "" {
+		dir, err := filepath.Abs(c.data)
+		if err != nil {
+			return "", err
+		}
+		return dir, os.MkdirAll(dir, 0o700)
+	}
+	return datalock.SpaceDir(c.space, c.stateDir)
 }
