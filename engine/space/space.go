@@ -494,10 +494,18 @@ func Open(opt Options) (*Space, error) {
 		s.cm = newCommitter(g, idle, max, log, jrn, nil, nil, nil)
 		s.cm.setOnCommit(heal.committed)
 		s.cm.setOnEdited(s.noteEditor)
+		kept := s.cm.openCount(stateDir)
 		if err := s.initRemote(opt.Remote, recovered, rolledBack); err != nil {
 			s.cm.Close()
 			idx.Close()
 			return nil, err
+		}
+		// The pushed changes since the last packing, from before the close.
+		if r := s.rem.Load(); r != nil {
+			s.mu.Lock()
+			r.sincePack = int(kept)
+			s.packIfDueLocked(r)
+			s.mu.Unlock()
 		}
 		s.fillEditors()
 		return s, nil
@@ -505,6 +513,10 @@ func Open(opt Options) (*Space, error) {
 	s.cm = newCommitter(g, idle, max, log, jrn, recovered, recoveredRevs, recoverMessages(recs))
 	s.cm.setOnCommit(heal.committed)
 	s.cm.setOnEdited(s.noteEditor)
+	// The commits since the last packing, from before the close: at the
+	// threshold, the packing starts now, in the background.
+	s.cm.sinceMaintain.Store(s.cm.openCount(stateDir))
+	s.cm.maintain()
 	// Pages renamed or moved outside PetalBook since it last ran: the links
 	// that carry their ids follow them.
 	if n, err := s.RepairLinks(); err != nil {
@@ -568,6 +580,10 @@ func (s *Space) Close() error {
 	// Under the lock: a change in progress finishes first, and none starts after.
 	s.mu.Lock()
 	s.closed = true
+	remoteCount := int64(-1) // a space that follows a remote keeps its own count
+	if r := s.rem.Load(); r != nil {
+		remoteCount = int64(r.sincePack)
+	}
 	// The changes waiting for their push are settled (their push is
 	// cancelled above) and the pusher ends before the space does.
 	for r := s.rem.Load(); r != nil; r = s.rem.Load() {
@@ -581,6 +597,9 @@ func (s *Space) Close() error {
 	s.editors.wait() // the read of the last editors ends (s.cancel stopped its git) before the index closes
 	var err error
 	if s.cm != nil {
+		if remoteCount >= 0 {
+			s.cm.closeCount.Store(&remoteCount)
+		}
 		err = s.cm.Close()
 	}
 	if cerr := s.idx.Close(); err == nil {

@@ -77,7 +77,7 @@ func TestTwoTriggersDuringOneRunStartOneRun(t *testing.T) {
 	s.cm.git.setBefore(l.hook)
 	s.cm.maintainEvery.Store(1)
 	s.cm.sinceMaintain.Store(5)
-	s.cm.maintain(false)
+	s.cm.maintain()
 	select {
 	case <-l.inside:
 	case <-time.After(10 * time.Second):
@@ -86,8 +86,8 @@ func TestTwoTriggersDuringOneRunStartOneRun(t *testing.T) {
 	s.cm.sinceMaintain.Store(5)
 	returned := make(chan struct{})
 	go func() {
-		s.cm.maintain(false)
-		s.cm.maintain(false)
+		s.cm.maintain()
+		s.cm.maintain()
 		close(returned)
 	}()
 	select {
@@ -104,7 +104,7 @@ func TestTwoTriggersDuringOneRunStartOneRun(t *testing.T) {
 		t.Fatalf("%d runs, want 1", n)
 	}
 	// After it ended, the next trigger starts a new run.
-	s.cm.maintain(false)
+	s.cm.maintain()
 	s.cm.mt.wait()
 	if n := l.count("repack"); n != 2 {
 		t.Fatalf("%d runs after the next trigger, want 2", n)
@@ -142,7 +142,7 @@ func TestCloseCancelsARunningMaintenanceAndWaitsForIt(t *testing.T) {
 	s.cm.git.beforeCtx.Store(&f)
 	s.cm.maintainEvery.Store(1)
 	s.cm.sinceMaintain.Store(5)
-	s.cm.maintain(false)
+	s.cm.maintain()
 	select {
 	case <-inside:
 	case <-time.After(10 * time.Second):
@@ -171,7 +171,7 @@ func TestCloseCancelsARunningMaintenanceAndWaitsForIt(t *testing.T) {
 	git(t, root, "fsck", "--strict")
 	// A trigger after Close starts nothing.
 	s.cm.sinceMaintain.Store(5)
-	s.cm.maintain(false)
+	s.cm.maintain()
 	if s.cm.mt.running() {
 		t.Fatal("a run started after Close")
 	}
@@ -238,7 +238,7 @@ func TestLocalCommitsRacingARealRepackStayCorrect(t *testing.T) {
 			default:
 			}
 			s.cm.sinceMaintain.Store(1_000_000)
-			s.cm.maintain(false)
+			s.cm.maintain()
 			s.cm.mt.wait()
 		}
 	}()

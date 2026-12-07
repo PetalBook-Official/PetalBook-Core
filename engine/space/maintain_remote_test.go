@@ -14,15 +14,14 @@ func TestRemoteSpaceIsNotPackedByTheCommitterUntilDisconnected(t *testing.T) {
 	f.s.cm.maintainEvery.Store(1)
 	// A count that would trigger a packing at once, were it not paused.
 	f.s.cm.sinceMaintain.Store(5)
-	f.s.cm.maintain(false)
-	f.s.cm.maintain(true)
+	f.s.cm.maintain()
 	if n := l.count("repack"); n != 0 {
 		t.Fatalf("the committer packed a remote space (%d)", n)
 	}
 	if err := f.s.Disconnect(); err != nil {
 		t.Fatal(err)
 	}
-	f.s.cm.maintain(false)
+	f.s.cm.maintain()
 	f.s.cm.mt.wait()
 	if n := l.count("repack"); n != 1 {
 		t.Fatalf("%d packings after disconnecting, want 1", n)

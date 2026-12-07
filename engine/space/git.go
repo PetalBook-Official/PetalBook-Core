@@ -190,6 +190,20 @@ type gitRepo struct {
 	repo gitstore.Store
 }
 
+// lockPaths are the lock files a killed maintenance can leave: the commit
+// graph's, in the directory the checkouts of the repository share.
+func (g *gitRepo) lockPaths() []string {
+	common := g.dirs.common
+	if common == "" {
+		common = filepath.Join(g.dir, ".git")
+	}
+	info := filepath.Join(common, "objects", "info")
+	return []string{
+		filepath.Join(info, "commit-graphs", "commit-graph-chain.lock"),
+		filepath.Join(info, "commit-graph.lock"),
+	}
+}
+
 func (g *gitRepo) r() gitstore.Store {
 	g.once.Do(func() { g.repo = gitstore.Open(gitstore.Options{Dir: g.dir, Runner: hookRunner{g}}) })
 	return g.repo

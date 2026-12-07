@@ -1748,15 +1748,23 @@ func (s *Space) pushedLocked(ctx context.Context, r *remote) {
 // A failure is a warning only.
 func (s *Space) packLocked(r *remote) {
 	r.sincePack++
+	s.packIfDueLocked(r)
+}
+
+// packIfDueLocked is packLocked for the count as it is (at open, the count
+// kept from before the close).
+func (s *Space) packIfDueLocked(r *remote) {
 	every := r.packEvery
 	if every <= 0 {
 		every = DefaultMaintainEvery
 	}
 	if r.sincePack < every {
+		s.cm.count.save(int64(r.sincePack), false)
 		return
 	}
 	if s.cm.mt.start(r.repo.Maintain, int64(r.sincePack)) {
 		r.sincePack = 0
+		s.cm.count.save(0, true)
 	}
 }
 

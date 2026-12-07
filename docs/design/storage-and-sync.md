@@ -302,13 +302,18 @@ toward quotas, so a local-only space grew without limit.
   `initRemote`; `Disconnect` switches it on), so the two never both count. A trigger that
   finds a run going leaves its count as it is and tries again at the next commit or
   change. A failure is a warning in the log; the commits it follows are fine.
-- **Close.** `Close` (and so a server shutdown) cancels a run that is going, which kills its
-  git process through its context, and waits until it has ended, so no git process
-  outlives the space. A killed run leaves a repository that passes `fsck`; the one thing
-  it can leave is the commit graph's lock file, which a later open removes as any stale
-  lock (`RemoveStaleLocks`). `Close` runs one more only if at least 10 commits were made
-  since the last run and none was going, so a space that is evicted and reopened often
-  does not leave a pack each time; that run is in the foreground, as the space is going away.
+- **Close.** `Close` (and so a server shutdown) never packs. It cancels a run that is going,
+  which kills its git process through its context, and waits until it has ended, so no
+  git process outlives the space. A killed run leaves a repository that passes `fsck`.
+  The one thing it can leave is a lock file of the commit graph; once the process is gone,
+  the worker removes the lock files that were not there when the run began (only those
+  paths), so later graph writes do not fail until a reopen.
+- **The count survives a close.** The commits since the last run (for a remote space: the
+  pushed changes) are kept in `maintain.count` in the state directory, replaced atomically
+  without fsync every 10 commits, at each reset and at Close. It is a hint: losing it
+  costs one early or one late run. `Open` reads it, and if it is at the threshold it
+  starts the run in the background, so a space that is evicted and reopened often is
+  still packed.
 - **Cost.** Measured: 100 commits, 10 MB loose, a repack takes 354 ms and adds 1.3 MB
   packed. At the default threshold that is about 0.2 s of git work per 50 commits and a
   space ends about 7x smaller. The repack scales with the loose objects since the last

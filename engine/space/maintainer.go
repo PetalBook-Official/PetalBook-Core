@@ -3,6 +3,7 @@ package space
 import (
 	"context"
 	"log/slog"
+	"os"
 	"sync"
 	"time"
 )
@@ -24,6 +25,9 @@ const maintenanceTimeout = 10 * time.Minute
 // push. See Repo.Maintain.
 type maintainer struct {
 	log *slog.Logger
+	// locks are the lock files git makes while it maintains (the commit
+	// graph's); nil means none. See start.
+	locks func() []string
 
 	mu     sync.Mutex
 	closed bool
@@ -40,6 +44,17 @@ func (m *maintainer) start(run func(ctx context.Context) error, commits int64) b
 	if m.closed || m.done != nil {
 		return false
 	}
+	// The locks that exist before the run are not the run's: a fetch's own gc
+	// or another process may hold them.
+	var before map[string]bool
+	if m.locks != nil {
+		before = map[string]bool{}
+		for _, p := range m.locks() {
+			if _, err := os.Lstat(p); err == nil {
+				before[p] = true
+			}
+		}
+	}
 	ctx, cancel := context.WithTimeout(context.Background(), maintenanceTimeout)
 	done := make(chan struct{})
 	m.done, m.cancel = done, cancel
@@ -48,6 +63,16 @@ func (m *maintainer) start(run func(ctx context.Context) error, commits int64) b
 		err := run(ctx)
 		cancelled := ctx.Err() != nil
 		cancel()
+		if cancelled && m.locks != nil {
+			// The run's git is gone (run returned) and was killed, so it could
+			// not remove its locks; no other run of this space exists. Only
+			// the paths that were not there at the start, only now.
+			for _, p := range m.locks() {
+				if !before[p] {
+					os.Remove(p)
+				}
+			}
+		}
 		m.mu.Lock()
 		m.done, m.cancel = nil, nil
 		m.mu.Unlock()
