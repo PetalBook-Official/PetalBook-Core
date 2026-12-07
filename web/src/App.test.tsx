@@ -254,6 +254,18 @@ describe('an administrator opens a space they are not a member of', () => {
     })
     await settle(() => text().includes(t.editor.spaceMissing), 'not found')
   })
+
+  it('goes back to a space of theirs from a space that is not, and forgets it as the last one', async () => {
+    // A space that is gone (a demo whose data was reset): it was the last one used.
+    localStorage.setItem('pb.space', 'GONE000000')
+    await boot(() => '/s/GONE000000/', { mode: 'accounts', as: 'gina', scene: (d) => void addPerson(d, 'gina') })
+    await settle(() => text().includes(t.editor.spaceMissing), 'not found')
+    const back = [...document.querySelectorAll('a')].find((a) => a.textContent === t.editor.backToList)!
+    await click(back)
+    await settle(() => !text().includes(t.editor.spaceMissing), 'a space of theirs')
+    expect(window.location.pathname).not.toContain('GONE000000')
+    expect(localStorage.getItem('pb.space')).not.toBe('GONE000000')
+  })
 })
 
 describe('an administrator in a space they are not a member of', () => {
