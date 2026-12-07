@@ -7,7 +7,7 @@ import { StaticBody } from '@/components/reading/StaticBody'
 import { createRoot } from 'react-dom/client'
 import { availableCommands, COMMANDS } from '../slash/commands'
 import { insertMathBlock, insertMathInline } from './mathCommands'
-import { drawMath, loadKatex } from './mathRender'
+import { drawMath, loadKatex } from './drawMath'
 
 // jsdom has no layout: ProseMirror asks which element is under a click.
 document.elementFromPoint ??= () => null

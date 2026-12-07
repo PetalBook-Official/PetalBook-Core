@@ -1,5 +1,5 @@
 import { t } from '@/i18n'
-import { MAX_FORMULA_CHARS } from './mathRender'
+import { MAX_FORMULA_CHARS } from './drawMath'
 import { useMath } from './useMath'
 
 // The explanation under a formula that does not draw.

@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { drawMath, katexNow, loadKatex, type Drawn } from './mathRender'
+import { drawMath, katexNow, loadKatex, type Drawn } from './drawMath'
 
 export interface MathState {
   // What was drawn, or why not; null while KaTeX loads.
