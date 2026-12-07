@@ -252,6 +252,8 @@ export const storageEn = {
       },
       backHelp:
         'Copies the files from the bucket into assets/ of the space’s repository, after which the space reads them from there. The bucket is left as it is. The space works as usual while this runs.',
+      backConfirmHelp:
+        'The space’s repository grows by the size of the attachments, as it was before they moved. Nothing is deleted from the bucket.',
       backDone: 'The attachments are back in the space. You can move them to the bucket again.',
       offline:
         'The bucket does not answer: attachments that are not in the cache show a placeholder, and uploads wait.',

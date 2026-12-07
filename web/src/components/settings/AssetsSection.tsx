@@ -42,13 +42,13 @@ const STATE_ICON: Record<RemoteState, typeof Cloud> = {
 // in the space already. Shown for a space that follows a remote.
 export function AssetsSection({ space }: { space: string }) {
   const remote = useRemote(space)
-  // The site's bucket takes a space that follows no remote too, so it is asked for there as well.
-  const offered = useBucketAllowed()
+  // A space with no remote keeps its attachments in the space, so neither a repository nor the bucket is offered for it.
+  const offered = useBucketAllowed(remote.data !== null && remote.data !== undefined)
   const followed = remote.data !== null && remote.data !== undefined
-  const assets = useAssetsRemote(space, followed || offered)
+  const assets = useAssetsRemote(space, followed)
   const a = ts.assets
   const inBucket = assets.data?.provider === 'bucket'
-  if (!followed && !offered && !inBucket) return null
+  if (!followed) return null
   return (
     <SettingsSection title={a.title} id="assets-title">
       {assets.isPending ? (
@@ -122,7 +122,7 @@ function InBucket({ space, v }: { space: string; v: AssetsRemote }) {
           <MoveToBucketButton space={space} running={moving} failed={failed} />
         )}
         {(!v.move || movedIn || (back && !movedBack)) && (
-          <MoveBackButton space={space} running={moving} failed={failed} />
+          <MoveBackButton space={space} running={moving} failed={failed} bucket />
         )}
       </div>
     </div>
@@ -343,7 +343,17 @@ function MoveToBucketButton({ space, running, failed }: { space: string; running
 }
 
 // Moving the attachments back into the space: confirmed first, as it makes the space's repository as large as it was.
-function MoveBackButton({ space, running, failed }: { space: string; running: boolean; failed: boolean }) {
+function MoveBackButton({
+  space,
+  running,
+  failed,
+  bucket = false,
+}: {
+  space: string
+  running: boolean
+  failed: boolean
+  bucket?: boolean
+}) {
   const move = useMoveAssetsBack(space)
   const a = ts.assets
   const [confirm, setConfirm] = useState(false)
@@ -369,7 +379,7 @@ function MoveBackButton({ space, running, failed }: { space: string; running: bo
         <AlertDialogContent>
           <AlertDialogHeader>
             <AlertDialogTitle>{a.moveBackTitle}</AlertDialogTitle>
-            <AlertDialogDescription>{a.moveBackConfirmHelp}</AlertDialogDescription>
+            <AlertDialogDescription>{bucket ? a.bucket.backConfirmHelp : a.moveBackConfirmHelp}</AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel>{a.moveBackCancel}</AlertDialogCancel>

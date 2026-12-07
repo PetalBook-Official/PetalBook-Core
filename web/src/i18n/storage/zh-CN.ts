@@ -234,6 +234,7 @@ export const storageZhCN: StorageMessages = {
       },
       backHelp:
         '把存储桶里的文件复制到空间仓库的 assets/ 里，之后空间再从那里读附件。存储桶保持原样不动。搬的时候空间照常能用。',
+      backConfirmHelp: '空间的仓库会增大附件那么多，和搬走之前一样。存储桶里不会删除任何东西。',
       backDone: '附件已经回到空间里了。可以再搬到存储桶。',
       offline: '存储桶没有响应：不在缓存里的附件显示占位，上传要等它恢复。',
     },

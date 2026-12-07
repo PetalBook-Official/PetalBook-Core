@@ -3,6 +3,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { Route, Routes } from 'react-router'
 import { toast } from 'sonner'
 import { siteBucket } from '@/api/fixtures/data/bucket'
+import { adminOf } from '@/api/fixtures/data/scenes'
 import type { FixtureServer } from '@/api/fixtures/server'
 import { SidebarProvider } from '@/components/ui/sidebar'
 import { tc } from '@/i18n/console'
@@ -260,14 +261,56 @@ describe('where attachments go (storage.assets)', () => {
 describe('a space and the bucket', () => {
   const panel = () => document.querySelector<HTMLElement>('[data-slot="settings-dialog"]')
   const here = () => panel()?.textContent ?? ''
-  async function openSync(scene: (d: FixtureServer['data']) => void) {
+  async function openSync(scene: (d: FixtureServer['data']) => void, follow = true) {
     m = await mount(routes, {
       signIn: true,
       fixtures: { mode: 'accounts', data: (d) => scene(d) },
-      entries: ['/settings/sync'],
+      entries: (server) => {
+        const req = adminOf(server)
+        const space = server.data.spaces[0].info.id
+        localStorage.setItem('pb.space', space)
+        if (follow)
+          req('PUT', `/api/spaces/${space}/remote`, {
+            url: 'https://github.com/kazuhahub/wiki.git',
+            credential: { type: 'token', token: 'x' },
+          })
+        return ['/settings/sync']
+      },
     })
     await settle(() => panel() !== null && here().length > 0, 'the sync settings')
   }
+
+  it('offers no move to the bucket for a space that follows no remote, though the site has one', async () => {
+    await openSync((d) => withBucket(d), false)
+    await settle(() => m!.requests.some((r) => r.url === '/api/settings'), 'the settings were read')
+    expect(slot('bucket-offer')).toBeNull()
+    expect(here()).not.toContain(ts.assets.bucket.move)
+  })
+
+  it('names the bucket in the move-back confirmation, and the attachment repository otherwise', async () => {
+    await openSync((d) => withBucket(d), true)
+    await settle(() => slot('bucket-offer') !== null, 'the offer')
+    await click(button(ts.assets.bucket.moveStart, panel()!))
+    await settle(() => alert() !== null, 'the confirmation')
+    await click(button(ts.assets.bucket.moveStart, alert()!))
+    await settle(() => slot('in-bucket') !== null, 'in the bucket')
+    const space = m!.fx.data.spaces[0].info.id
+    m!.fx.data.area.remotes[space].assets!.move = {
+      direction: 'in',
+      state: 'done',
+      files: 1,
+      filesDone: 1,
+      bytes: 3,
+      bytesDone: 3,
+      error: '',
+    }
+    await m!.qc.invalidateQueries()
+    await settle(() => button(ts.assets.moveBackStart, panel()!) !== undefined, 'the way back')
+    await click(button(ts.assets.moveBackStart, panel()!))
+    await settle(() => alert() !== null, 'the confirmation')
+    expect(alert()!.textContent).toContain(ts.assets.bucket.backConfirmHelp)
+    expect(alert()!.textContent).not.toContain(ts.assets.moveBackConfirmHelp)
+  })
 
   it('offers the move to the bucket only while the site has one', async () => {
     await openSync(() => {})
