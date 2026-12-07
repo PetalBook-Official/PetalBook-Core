@@ -516,5 +516,5 @@ func (c serveConfig) lockDir() (string, error) {
 		}
 		return dir, os.MkdirAll(dir, 0o700)
 	}
-	return datalock.SpaceDir(c.space, c.stateDir)
+	return datalock.SpaceDir(c.space)
 }
