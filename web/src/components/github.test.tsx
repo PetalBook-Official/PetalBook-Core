@@ -210,6 +210,59 @@ describe('the new-space dialog', () => {
     expect(JSON.parse(posts()[0].body!).storage.sync).not.toHaveProperty('assets')
   })
 
+  it('offers the site’s bucket beside the other two when the settings allow it, and sends it when chosen', async () => {
+    const created = await openNewSpace('connected', {
+      effective: 'repository',
+      allowed: ['space', 'repository', 'bucket'],
+    })
+    await settle(() => text().includes(tg.newSpace.whereSync('GitHub')), 'the option')
+    await type(nameField(), 'Tang Notes')
+    await click(checkbox(tg.newSpace.whereSync('GitHub')))
+    await settle(() => dialog()!.querySelector('select') !== null, 'the owners')
+    await settle(() => checkbox(ts.assets.newSpaceBucket) !== undefined, 'the choice')
+    expect(checkbox(ts.assets.newSpace).checked).toBe(true)
+    expect(checkbox(ts.assets.newSpaceSpace).checked).toBe(false)
+    await click(checkbox(ts.assets.newSpaceBucket))
+    expect(checkbox(ts.assets.newSpaceBucket).checked).toBe(true)
+    await click(button(t.spaces.create))
+    await settle(() => created.length === 1, 'the space')
+    expect(JSON.parse(posts()[0].body!).storage.sync).toMatchObject({ provider: 'github', assets: 'bucket' })
+  })
+
+  it('sends nothing about attachments while the bucket choice is left on the default', async () => {
+    const created = await openNewSpace('connected', { effective: 'bucket', allowed: ['space', 'repository', 'bucket'] })
+    await settle(() => text().includes(tg.newSpace.whereSync('GitHub')), 'the option')
+    await type(nameField(), 'Tang Notes')
+    await click(checkbox(tg.newSpace.whereSync('GitHub')))
+    await settle(() => dialog()!.querySelector('select') !== null, 'the owners')
+    await settle(() => checkbox(ts.assets.newSpaceBucket) !== undefined, 'the choice')
+    expect(checkbox(ts.assets.newSpaceBucket).checked).toBe(true)
+    await click(button(t.spaces.create))
+    await settle(() => created.length === 1, 'the space')
+    expect(JSON.parse(posts()[0].body!).storage.sync).not.toHaveProperty('assets')
+  })
+
+  it('sends false when the owner picks the space itself among the three', async () => {
+    const created = await openNewSpace('connected', { ...SEPARATE, allowed: ['space', 'repository', 'bucket'] })
+    await settle(() => text().includes(tg.newSpace.whereSync('GitHub')), 'the option')
+    await type(nameField(), 'Tang Notes')
+    await click(checkbox(tg.newSpace.whereSync('GitHub')))
+    await settle(() => dialog()!.querySelector('select') !== null, 'the owners')
+    await settle(() => checkbox(ts.assets.newSpaceSpace) !== undefined, 'the choice')
+    await click(checkbox(ts.assets.newSpaceSpace))
+    await click(button(t.spaces.create))
+    await settle(() => created.length === 1, 'the space')
+    expect(JSON.parse(posts()[0].body!).storage.sync).toMatchObject({ assets: false })
+  })
+
+  it('does not offer the bucket when the settings do not allow it', async () => {
+    await openNewSpace('connected', SEPARATE)
+    await settle(() => text().includes(tg.newSpace.whereSync('GitHub')), 'the option')
+    await click(checkbox(tg.newSpace.whereSync('GitHub')))
+    await settle(() => checkbox(ts.assets.newSpace) !== undefined, 'the box')
+    expect(text()).not.toContain(ts.assets.newSpaceBucket)
+  })
+
   it('hides the box when no second repository is possible (a lock to the same repository)', async () => {
     const created = await openNewSpace('connected', { effective: 'space', allowed: ['space'], locked: true })
     await settle(() => text().includes(tg.newSpace.whereSync('GitHub')), 'the option')

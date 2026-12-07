@@ -28,7 +28,8 @@ const text = () => panel()?.textContent ?? ''
 const button = (label: string) =>
   [...panel()!.querySelectorAll<HTMLButtonElement>('button')].find((b) => b.textContent?.trim() === label)
 
-async function open(follow: boolean) {
+type Scene = { bytes?: number | null; assets?: 'space' | 'repository'; bucket?: boolean }
+async function open(follow: boolean, scene: Scene = {}) {
   m = await mount(routes, {
     signIn: true,
     fixtures: { mode: 'accounts' },
@@ -36,6 +37,25 @@ async function open(follow: boolean) {
       const req = adminOf(server)
       const space = (req('POST', '/api/spaces', { name: 'Wiki' }).body as { id: string }).id
       localStorage.setItem('pb.space', space)
+      if (scene.bytes !== undefined || scene.assets || scene.bucket) {
+        server.data.spaces.find((x) => x.info.id === space)!.info.storage = {
+          cache: 'full',
+          assets: scene.assets ?? 'space',
+          remote: null,
+          ...(scene.bytes === undefined ? {} : { bytes: scene.bytes }),
+        }
+        server.reply('GET', '/api/settings', {
+          features: server.data.features,
+          settings: [
+            {
+              key: 'storage.assets',
+              effective: 'space',
+              allowed: scene.bucket ? ['space', 'repository', 'bucket'] : ['space', 'repository'],
+              locked: false,
+            },
+          ],
+        })
+      }
       if (follow)
         req('PUT', `/api/spaces/${space}/remote`, {
           url: 'https://github.com/kazuhahub/wiki.git',
@@ -132,5 +152,59 @@ describe('the attachment repository in the sync settings', () => {
     await settle(() => text().includes(ts.assets.moveBackDone), 'the move back to end', 400)
     expect(button(ts.assets.disconnect)).toBeDefined()
     expect(button(ts.assets.moveBackStart)).toBeUndefined()
+  })
+})
+
+describe('the reminder that a large space keeps its attachments on the server', () => {
+  const MB = 1024 * 1024
+  const notice = () => panel()?.querySelector<HTMLElement>('[data-slot="assets-large"]') ?? null
+  const ready = () => settle(() => panel()!.querySelector('input[placeholder*="-assets.git"]') !== null, 'the section')
+
+  it('shows the space’s size and points at the repository or the bucket, whichever the settings allow', async () => {
+    await open(true, { bytes: 800 * MB, bucket: true })
+    await ready()
+    await settle(() => notice() !== null, 'the notice')
+    expect(notice()!.textContent).toContain(ts.assets.large.body('800 MB'))
+    expect(notice()!.textContent).toContain(ts.assets.large.toEither)
+    // The way out is in the same section, under the notice.
+    expect(button(ts.assets.bucket.moveStart)).toBeDefined()
+  })
+
+  it('names only the attachment repository when the bucket is not allowed', async () => {
+    await open(true, { bytes: 800 * MB })
+    await ready()
+    await settle(() => notice() !== null, 'the notice')
+    expect(notice()!.textContent).toContain(ts.assets.large.toConnect)
+    expect(button(ts.assets.bucket.moveStart)).toBeUndefined()
+  })
+
+  it('is shown from 500 MB and not below it', async () => {
+    await open(true, { bytes: 500 * MB - 1 })
+    await ready()
+    expect(notice()).toBeNull()
+    await m!.unmount()
+    await open(true, { bytes: 500 * MB })
+    await ready()
+    await settle(() => notice() !== null, 'the notice at the threshold')
+  })
+
+  it('is not shown without a size (not measured, or not a manager), or for attachments held elsewhere', async () => {
+    await open(true, { bytes: null })
+    await ready()
+    expect(notice()).toBeNull()
+    await m!.unmount()
+    await open(true, { assets: 'space' })
+    await ready()
+    expect(notice()).toBeNull()
+    await m!.unmount()
+    await open(true, { bytes: 900 * MB, assets: 'repository' })
+    await ready()
+    expect(notice()).toBeNull()
+  })
+
+  it('is not shown for a space with no remote', async () => {
+    await open(false, { bytes: 900 * MB })
+    await settle(() => text().length > 20, 'settings')
+    expect(notice()).toBeNull()
   })
 })
