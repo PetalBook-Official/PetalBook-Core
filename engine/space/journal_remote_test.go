@@ -201,9 +201,12 @@ func TestRecordsAnEarlierBuildWroteDoNotStopTheStart(t *testing.T) {
 }
 
 // A repair of the way to a folder pushed, then a crash before the change
-// journaled the new commit it starts from, with a file of the change half
-// written: HEAD is on the remote and stays, and the files of the change are
-// put back as HEAD has them, so the clone is not refused.
+// journaled the new commit it starts from, with a file of the change
+// not on the disk yet (the parent commit has none): HEAD is on the remote and
+// stays, and the file of the change is put back as HEAD has it, so the clone is
+// not refused. (A file the change wrote is never half written: every write is
+// a rename into place. One that is neither HEAD's nor the parent's is an
+// outside edit, and kept: see recovery_outside_test.go.)
 func TestAChangeWhoseCommitIsOnTheRemotePutsItsFilesBackToIt(t *testing.T) {
 	t.Parallel()
 	f := newRemoteSpace(t)
@@ -216,10 +219,10 @@ func TestAChangeWhoseCommitIsOnTheRemotePutsItsFilesBackToIt(t *testing.T) {
 	if err := os.WriteFile(journalFile(f.root), framed(journal), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	os.WriteFile(filepath.Join(f.root, p.Path), []byte(kept[:len(kept)/2]), 0o644)
+	os.Remove(filepath.Join(f.root, p.Path))
 	f.reopen()
 	if got := readDisk(t, f.s, p.Path); got != kept {
-		t.Errorf("the half-written file:\n%s", got)
+		t.Errorf("the file is not put back:\n%s", got)
 	}
 	if h := git(t, f.root, "rev-parse", "HEAD"); h != head {
 		t.Errorf("HEAD %s, want %s", h, head)
