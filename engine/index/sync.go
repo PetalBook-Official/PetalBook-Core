@@ -607,7 +607,7 @@ func (w *writer) queryRow(q string, args ...any) *sql.Row {
 }
 
 func (w *writer) clearAll() error {
-	for _, q := range []string{`DELETE FROM pages`, `DELETE FROM excerpts`, `DELETE FROM tags`, `DELETE FROM props`, `DELETE FROM asset_refs`, `DELETE FROM links`, `DELETE FROM problems`, `DELETE FROM checks`, `DELETE FROM meta WHERE key IN ('editors_commit', 'editors_log')`, `INSERT INTO fts(fts) VALUES ('delete-all')`} {
+	for _, q := range []string{`DELETE FROM pages`, `DELETE FROM excerpts`, `DELETE FROM tags`, `DELETE FROM props`, `DELETE FROM asset_refs`, `DELETE FROM links`, `DELETE FROM anchors`, `DELETE FROM problems`, `DELETE FROM checks`, `DELETE FROM meta WHERE key IN ('editors_commit', 'editors_log')`, `INSERT INTO fts(fts) VALUES ('delete-all')`} {
 		if _, err := w.tx.ExecContext(w.ctx, q); err != nil {
 			return err
 		}
@@ -645,7 +645,7 @@ func (w *writer) deleteRow(rowid int64) error {
 	} else if !errors.Is(err, sql.ErrNoRows) {
 		return err
 	}
-	for _, q := range []string{`DELETE FROM tags WHERE page = ?`, `DELETE FROM props WHERE page = ?`, `DELETE FROM asset_refs WHERE page = ?`, `DELETE FROM links WHERE src = ?`, `DELETE FROM fts WHERE rowid = ?`, `DELETE FROM excerpts WHERE rowid = ?`, `DELETE FROM pages WHERE rowid = ?`} {
+	for _, q := range []string{`DELETE FROM tags WHERE page = ?`, `DELETE FROM props WHERE page = ?`, `DELETE FROM asset_refs WHERE page = ?`, `DELETE FROM links WHERE src = ?`, `DELETE FROM anchors WHERE page = ?`, `DELETE FROM fts WHERE rowid = ?`, `DELETE FROM excerpts WHERE rowid = ?`, `DELETE FROM pages WHERE rowid = ?`} {
 		if _, err := w.exec(q, rowid); err != nil {
 			return err
 		}
@@ -716,10 +716,14 @@ func (w *writer) upsert(e *Entry, onDisk func(string) bool) (conflict string, er
 	args := []any{e.ID, e.Path, e.Folder, e.Title, e.Subtitle, sourcesJSON(e.Sources), b2i(e.Untitled), strings.ToLower(e.Title), e.Label, e.Type,
 		tagsJSON(e.Tags), e.Created, e.CreatedKey, e.MtimeNs, e.Size, e.Rev, e.PropsJSON, e.PartialJSON, e.Icon, e.Color, e.Cover}
 	titleKey := strings.ToLower(e.Title)
+	var oldAnchors []string
 	if found {
 		w.markTitle(oldFolder, oldKey, oldUntitled)
 		// What was recorded of the page, and of the path it had, is replaced.
 		if _, err := w.exec(`DELETE FROM checks WHERE path = ?`, oldPath); err != nil {
+			return "", err
+		}
+		if oldAnchors, err = w.anchorsOf(rowid); err != nil {
 			return "", err
 		}
 		if err := w.deleteRowKeepPage(rowid); err != nil {
@@ -757,12 +761,17 @@ func (w *writer) upsert(e *Entry, onDisk func(string) bool) (conflict string, er
 			return "", err
 		}
 	}
+	for _, a := range e.anchors {
+		if _, err := w.exec(`INSERT OR IGNORE INTO anchors(page, anchor) VALUES (?,?)`, rowid, a); err != nil {
+			return "", err
+		}
+	}
 	for i, l := range e.links {
 		line := 0
 		if i < len(e.linkLines) {
 			line = e.linkLines[i]
 		}
-		if _, err := w.exec(`INSERT INTO links(src, dst_id, dst_path, anchor, text, pos, line) VALUES (?,?,?,?,?,?,?)`, rowid, l.ID, l.Path, l.Anchor, l.Text, i, line); err != nil {
+		if _, err := w.exec(`INSERT INTO links(src, dst_id, dst_path, anchor, text, pos, line) VALUES (?,?,?,?,?,?,?)`, rowid, l.ID, l.Path, anchorKey(l.Anchor), l.Text, i, line); err != nil {
 			return "", err
 		}
 	}
@@ -774,6 +783,9 @@ func (w *writer) upsert(e *Entry, onDisk func(string) bool) (conflict string, er
 	} else if oldPath != e.Path {
 		w.markLinkTarget("", oldPath)
 		w.markLinkTarget("", e.Path)
+	} else if !sameAnchors(oldAnchors, e.anchors) {
+		// The links to a heading it no longer has, or now has, change.
+		w.markLinkTarget(e.ID, e.Path)
 	}
 	if _, err := w.exec(`INSERT INTO excerpts(rowid, text) VALUES (?,?)`, rowid, e.Excerpt); err != nil {
 		return "", err
@@ -810,7 +822,7 @@ func (w *writer) upsert(e *Entry, onDisk func(string) bool) (conflict string, er
 
 // deleteRowKeepPage clears the dependent rows of a page that is about to be rewritten.
 func (w *writer) deleteRowKeepPage(rowid int64) error {
-	for _, q := range []string{`DELETE FROM tags WHERE page = ?`, `DELETE FROM props WHERE page = ?`, `DELETE FROM asset_refs WHERE page = ?`, `DELETE FROM links WHERE src = ?`, `DELETE FROM fts WHERE rowid = ?`, `DELETE FROM excerpts WHERE rowid = ?`} {
+	for _, q := range []string{`DELETE FROM tags WHERE page = ?`, `DELETE FROM props WHERE page = ?`, `DELETE FROM asset_refs WHERE page = ?`, `DELETE FROM links WHERE src = ?`, `DELETE FROM anchors WHERE page = ?`, `DELETE FROM fts WHERE rowid = ?`, `DELETE FROM excerpts WHERE rowid = ?`} {
 		if _, err := w.exec(q, rowid); err != nil {
 			return err
 		}

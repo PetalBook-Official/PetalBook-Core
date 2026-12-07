@@ -37,7 +37,7 @@ func readModule(t *testing.T) {
 // the index, git storage and one space. Keep in step with the design doc.
 var enginePackages = []string{
 	"engine/space", "engine/gitstore", "engine/index", "engine/page", "engine/merge",
-	"internal/links",
+	"internal/links", "internal/headings",
 	// Leaf helpers the engine uses; they carry no server concept either.
 	"engine/langtag", "engine/sentence", "internal/icons", "internal/yamlfile", "internal/sqlitefile",
 	"internal/osfile",

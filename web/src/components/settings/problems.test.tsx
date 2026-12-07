@@ -43,6 +43,7 @@ const withProblem = (fx: FixtureServer) =>
     counts: {
       bad_header: 0,
       broken_link: 0,
+      broken_anchor: 0,
       duplicate_id: 0,
       duplicate_title: 0,
       missing_asset: 0,

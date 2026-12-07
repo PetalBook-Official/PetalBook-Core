@@ -362,6 +362,7 @@ function probes(fx: FixtureServer): Call[] {
     ['PUT', '/api/spaces/default/daily/prefs', { inherit: true, apis: [] }],
     // what the editor and the settings read
     ['GET', `${other.id ? `/api/spaces/default/pages/${other.id}` : P}/links`],
+    ['GET', `${other.id ? `/api/spaces/default/pages/${other.id}` : P}/headings`],
     ['GET', `/api/spaces/default/pages/${other.id}/backlinks`],
     ['POST', '/api/spaces/default/types/task/rename-field', { baseRev: 'x', from: 'status', to: 'state' }],
     ['GET', '/api/spaces/default/templates/diary'],

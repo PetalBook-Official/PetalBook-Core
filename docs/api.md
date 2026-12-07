@@ -6865,6 +6865,7 @@ Kinds:
 | `type_mismatch` | type fields that do not fit the type's schema | `{"fields": […]}` |
 | `not_in_type` | header fields that are not in the page's type | `{"fields": […]}` |
 | `broken_link` | a link to a page that does not exist: its id is no page's, or, written with a path only, no page is at the path | `{"target": "…", "line": n}`: the path the link names, from the space root, and the line of the file it is on; at most 20 a page |
+| `broken_anchor` | a link with an `#anchor` to a page that exists but has no heading of that anchor (see "Links between pages"); at most 20 a page | `{"target": "…#…"}`: the path the link names and its anchor |
 | `missing_asset` | an image or attachment that does not exist | `{"target": "…"}` |
 | `duplicate_title` | two pages in one folder with the same title | `{"paths": […]}` |
 | `unreferenced_attachment` | a file under `assets/` that no page refers to, at least 7 days old (see "Attachments no page refers to"); `path` is the file, `rev` is `""`, `fix` is `null` | `{"path": "assets/…", "bytes": n, "since": "…"}` |

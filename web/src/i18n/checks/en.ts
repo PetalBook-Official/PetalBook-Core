@@ -50,6 +50,10 @@ export const checksEn: ChecksMessages = {
       title: 'Broken links',
       help: 'A link in a page leads to a page that does not exist: no page has its id, or there is no page at its path.',
     },
+    broken_anchor: {
+      title: 'Broken heading links',
+      help: 'A link in a page names a heading that the page it leads to no longer has (a heading that is renamed does not change the links to it). The link still opens the page, at its top: correct the heading in the link.',
+    },
     missing_asset: {
       title: 'Missing attachments',
       help: 'An image or attachment in a page points to a file that does not exist. Upload it again or correct the file name.',

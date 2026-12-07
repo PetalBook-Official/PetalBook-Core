@@ -170,6 +170,7 @@ export const keys = {
   page: (space: string, id: string) => ['space', space, 'page', id] as const,
   // Under `pages`, so what writes a page reads them again.
   links: (space: string, id: string) => ['space', space, 'pages', 'links', id] as const,
+  headings: (space: string, id: string) => ['space', space, 'pages', 'headings', id] as const,
   backlinks: (space: string, id: string) => ['space', space, 'pages', 'backlinks', id] as const,
   history: (space: string, id: string) => ['space', space, 'history', id, 'list'] as const,
   version: (space: string, id: string, commit: string) => ['space', space, 'history', id, 'version', commit] as const,
@@ -746,6 +747,17 @@ export function usePageLinks(id: string, enabled = true) {
     queryKey: keys.links(space, id),
     queryFn: ({ signal }) => spaceApi(space).links(id, signal),
     staleTime: 30_000,
+  })
+}
+
+// The headings of a page, for picking one in a link.
+export function usePageHeadings(id: string, enabled = true) {
+  const space = useSpaceId()
+  return useQuery({
+    enabled: enabled && space !== '' && id !== '',
+    queryKey: keys.headings(space, id),
+    queryFn: ({ signal }) => spaceApi(space).headings(id, signal),
+    staleTime: 10_000,
   })
 }
 

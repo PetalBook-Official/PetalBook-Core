@@ -83,6 +83,7 @@ import type {
   MetaResponse,
   Page,
   PageDraft,
+  PageHeadingList,
   PageLinkList,
   PageList,
   SearchAll,
@@ -686,6 +687,8 @@ export function spaceApi(space: string) {
     backlinks: (id: string, cursor?: string, signal?: AbortSignal) =>
       request<BacklinkList>(pageBase(id, `/backlinks${cursor ? `?cursor=${enc(cursor)}` : ''}`), { signal }),
     links: (id: string, signal?: AbortSignal) => request<PageLinkList>(pageBase(id, '/links'), { signal }),
+    // The headings of a page, for linking to one.
+    headings: (id: string, signal?: AbortSignal) => request<PageHeadingList>(pageBase(id, '/headings'), { signal }),
 
     // Stores a file for a page; the answer's `path` is what the page refers to.
     uploadAsset: (id: string, file: Blob, name: string, signal?: AbortSignal) =>

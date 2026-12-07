@@ -94,7 +94,9 @@ import { EditorToolbar } from '@/components/editor/EditorToolbar'
 import { TableControls } from '@/components/editor/table/TableControls'
 import { MovePageDialog } from '@/components/editor/MovePageDialog'
 import { createPageExtensions } from '@/components/editor/pageExtensions'
+import { headingAnchorsOf } from '@/components/editor/headingAnchors'
 import { findLink, LinkReport, pageLinksOf, type PageLinkTarget } from '@/components/editor/pageLinks'
+import { anchorOfHash } from '@/lib/anchors'
 import { PageLinkPicker } from '@/components/editor/PageLinkPicker'
 import { SaveIndicator } from '@/components/editor/SaveIndicator'
 import { TagsEditor } from '@/components/editor/TagsEditor'
@@ -521,13 +523,15 @@ export function EditorSession({
     if (editor) pageLinksOf(editor)?.refresh()
   }, [editor, pageLinks.data, linkReport])
   // A link to a page opens it in the app (Ctrl/⌘-click, or any click on a page that cannot be edited).
-  const goTo = (id: string) => (peek ? peek.onOpenPage(id) : void navigate(urls.page(id)))
+  // (A peek has no address of its own to carry an anchor: the page opens at its top there.)
+  const goTo = (id: string, anchor = '') =>
+    peek ? peek.onOpenPage(id) : void navigate(urls.page(id, anchorOfHash(anchor)))
   useEffect(() => {
     openLink.bind((target) => {
       const found = findLink(pageLinks.data?.items ?? [], target.id, target.path)
       const dest = found?.broken ? undefined : (target.id ?? found?.target?.id)
       if (dest) {
-        goTo(dest)
+        goTo(dest, target.anchor)
         return
       }
       // A link the report does not list yet (typed since the page was last saved) is looked up by its file
@@ -537,11 +541,28 @@ export function EditorSession({
         return
       }
       void pageAtPath(client, target.path).then(
-        (id) => (id ? goTo(id) : void toast.error(t.pageLinks.broken)),
+        (id) => (id ? goTo(id, target.anchor) : void toast.error(t.pageLinks.broken)),
         () => void toast.error(t.pageLinks.broken),
       )
     })
   })
+  // An address with `#anchor` scrolls to that heading once the page is there (and again when only the anchor
+  // changes, or the same link is followed again). A heading that is not there leaves the page at its top.
+  const hash = location.hash
+  const hashKey = location.key
+  useEffect(() => {
+    const anchor = anchorOfHash(hash)
+    if (!editor || peek || !anchor) return
+    // The editor may not be on the page yet when it exists: try again on the next frames (for half a second at most).
+    let frame = 0
+    let tries = 0
+    const tick = () => {
+      if (headingAnchorsOf(editor)?.scrollTo(anchor) || ++tries >= 30) return
+      frame = requestAnimationFrame(tick)
+    }
+    frame = requestAnimationFrame(tick)
+    return () => cancelAnimationFrame(frame)
+  }, [editor, peek, hash, hashKey])
   // The backlinks panel on the right; whether it is open is a choice of this browser. Below `lg` it covers the
   // page, so there it starts shut and shuts again when another page opens.
   const beside = useSyncExternalStore(subscribeBeside, isBeside)

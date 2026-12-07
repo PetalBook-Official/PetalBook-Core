@@ -309,10 +309,21 @@ export interface PageLink {
   id?: string
   anchor?: string
   broken: boolean
+  // The target is there but has no heading of the anchor (the link opens the page at its top).
+  anchorBroken?: boolean
   target?: { id: string; path: string; title: string; untitled: boolean }
 }
 export interface PageLinkList {
   items: PageLink[]
+}
+// One heading of a page, in the order of the text (`GET …/pages/{id}/headings`): `anchor` is what a link's `#` names.
+export interface PageHeading {
+  level: number
+  text: string
+  anchor: string
+}
+export interface PageHeadingList {
+  items: PageHeading[]
 }
 
 export interface CreatePageInput {
@@ -393,6 +404,7 @@ export type ProblemKind =
   | 'type_mismatch'
   | 'not_in_type'
   | 'broken_link'
+  | 'broken_anchor'
   | 'missing_asset'
   | 'duplicate_title'
   | 'unreferenced_attachment'
@@ -408,7 +420,7 @@ export interface Problem {
   // (a file without an id has no page to read it from).
   rev: string
   // bad_header: {line}; duplicate_id and duplicate_title: {paths}; type_mismatch and
-  // not_in_type: {fields}; broken_link: {target, line}; missing_asset: {target}; unreferenced_attachment: {path, bytes,
+  // not_in_type: {fields}; broken_link: {target, line}; broken_anchor: {target}; missing_asset: {target}; unreferenced_attachment: {path, bytes,
   // since}; icon_invalid: none (its path is the image of the space's icon).
   detail?: Record<string, unknown>
   fix: ProblemFix | null

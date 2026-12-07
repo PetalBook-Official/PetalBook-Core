@@ -91,6 +91,9 @@ type OutLink struct {
 	// Target is the page the link leads to: by its id when the link has one,
 	// else by its path. Nil when there is none (a broken link).
 	Target *BacklinkPage
+	// AnchorBroken is true for a link with an anchor whose target has no
+	// heading of that anchor.
+	AnchorBroken bool
 }
 
 // OutLinks lists the links of the page id, in the order of the text. ok is
@@ -123,20 +126,23 @@ func (x *Index) OutLinks(id string) (out []OutLink, ok bool, err error) {
 		}
 		// The targets, one lookup per distinct id or path.
 		byKey := map[string]*BacklinkPage{}
+		rowids := map[string]int64{}
 		for i := range out {
 			l := &out[i]
-			key, q, arg := "i"+l.ID, `SELECT id, path, title, label, untitled FROM pages WHERE id = ?`, l.ID
+			key, q, arg := "i"+l.ID, `SELECT id, path, title, label, untitled, rowid FROM pages WHERE id = ?`, l.ID
 			if l.ID == "" {
-				key, q, arg = "p"+l.Path, `SELECT id, path, title, label, untitled FROM pages WHERE path = ?`, l.Path
+				key, q, arg = "p"+l.Path, `SELECT id, path, title, label, untitled, rowid FROM pages WHERE path = ?`, l.Path
 			}
 			t, seen := byKey[key]
 			if !seen {
 				var b BacklinkPage
 				var untitled int
-				switch err := db.QueryRow(q, arg).Scan(&b.ID, &b.Path, &b.Title, &b.Label, &untitled); {
+				var rowid int64
+				switch err := db.QueryRow(q, arg).Scan(&b.ID, &b.Path, &b.Title, &b.Label, &untitled, &rowid); {
 				case err == nil:
 					b.Untitled = untitled != 0
 					t = &b
+					rowids[key] = rowid
 				case errors.Is(err, sql.ErrNoRows):
 				default:
 					return err
@@ -144,6 +150,20 @@ func (x *Index) OutLinks(id string) (out []OutLink, ok bool, err error) {
 				byKey[key] = t
 			}
 			l.Target = t
+			// A link with an anchor: one lookup in the anchors of its target.
+			if t != nil && l.Anchor != "" {
+				key := "i" + l.ID
+				if l.ID == "" {
+					key = "p" + l.Path
+				}
+				var one int
+				switch err := db.QueryRow(`SELECT 1 FROM anchors WHERE page = ? AND anchor = ?`, rowids[key], l.Anchor).Scan(&one); {
+				case errors.Is(err, sql.ErrNoRows):
+					l.AnchorBroken = true
+				case err != nil:
+					return err
+				}
+			}
 		}
 		return nil
 	})

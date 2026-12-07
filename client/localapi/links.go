@@ -54,12 +54,14 @@ type linkTargetResp struct {
 }
 
 type linkResp struct {
-	Text   string          `json:"text"`
-	Path   string          `json:"path"`
-	ID     string          `json:"id,omitempty"`
-	Anchor string          `json:"anchor,omitempty"`
-	Broken bool            `json:"broken"`
-	Target *linkTargetResp `json:"target,omitempty"`
+	Text   string `json:"text"`
+	Path   string `json:"path"`
+	ID     string `json:"id,omitempty"`
+	Anchor string `json:"anchor,omitempty"`
+	Broken bool   `json:"broken"`
+	// AnchorBroken: the target has no heading of the anchor.
+	AnchorBroken bool            `json:"anchorBroken,omitempty"`
+	Target       *linkTargetResp `json:"target,omitempty"`
 }
 
 // getLinks lists the links of a page, each with the page it leads to now.
@@ -86,7 +88,7 @@ func (h *Handlers) GetLinks(c *Call) {
 	}
 	out := make([]linkResp, len(ls))
 	for i, l := range ls {
-		out[i] = linkResp{Text: l.Text, Path: l.Path, ID: l.ID, Anchor: l.Anchor, Broken: l.Target == nil}
+		out[i] = linkResp{Text: l.Text, Path: l.Path, ID: l.ID, Anchor: l.Anchor, Broken: l.Target == nil, AnchorBroken: l.AnchorBroken}
 		if t := l.Target; t != nil {
 			out[i].Target = &linkTargetResp{ID: t.ID, Path: t.Path, Title: t.Title, Untitled: t.Untitled}
 			if d, ok := labels[t.ID]; ok {
@@ -96,5 +98,31 @@ func (h *Handlers) GetLinks(c *Call) {
 	}
 	WriteJSON(c.W, http.StatusOK, struct {
 		Items []linkResp `json:"items"`
+	}{out})
+}
+
+type headingResp struct {
+	Level  int    `json:"level"`
+	Text   string `json:"text"`
+	Anchor string `json:"anchor"`
+}
+
+// GetHeadings lists the headings of a page, for picking one in a link.
+func (h *Handlers) GetHeadings(c *Call) {
+	id, ok := h.pageID(c)
+	if !ok {
+		return
+	}
+	hs, err := c.Space.Space.Headings(id)
+	if err != nil {
+		h.fail(c.W, err)
+		return
+	}
+	out := make([]headingResp, len(hs))
+	for i, x := range hs {
+		out[i] = headingResp{Level: x.Level, Text: x.Text, Anchor: x.Anchor}
+	}
+	WriteJSON(c.W, http.StatusOK, struct {
+		Items []headingResp `json:"items"`
 	}{out})
 }

@@ -41,13 +41,14 @@ const (
 	KindTypeMismatch   = "type_mismatch"
 	KindNotInType      = "not_in_type"
 	KindBrokenLink     = "broken_link"
+	KindBrokenAnchor   = "broken_anchor"
 	KindMissingAsset   = "missing_asset"
 	KindDuplicateTitle = "duplicate_title"
 )
 
 // CheckKinds lists the kinds in listing order.
 var CheckKinds = []string{KindNoID, KindDuplicateID, KindBadHeader, KindTypeMismatch, KindNotInType,
-	KindBrokenLink, KindMissingAsset, KindDuplicateTitle}
+	KindBrokenLink, KindBrokenAnchor, KindMissingAsset, KindDuplicateTitle}
 
 // fileKinds are the kinds kept in the problems table.
 var fileKinds = map[string]bool{KindNoID: true, KindDuplicateID: true, KindBadHeader: true}
@@ -607,6 +608,20 @@ const brokenRows = `SELECT 'broken_link', s.path, l.pos, s.id,
 	CASE WHEN l.dst_id <> '' THEN 'No page has the id ' || l.dst_id ELSE 'No page is at ' || l.dst_path END,
 	json_object('target', l.dst_path, 'line', l.line), ''`
 
+// targetRow is the rowid of the page a link leads to (NULL when there is none).
+const targetRow = `(CASE WHEN l.dst_id <> '' THEN (SELECT t.rowid FROM pages t WHERE t.id = l.dst_id)
+	ELSE (SELECT t.rowid FROM pages t WHERE t.path = l.dst_path) END)`
+
+// anchorMissing is true for a link with an anchor, to a page that is there and
+// has no heading of that anchor.
+const anchorMissing = `l.anchor <> '' AND ` + targetRow + ` IS NOT NULL AND NOT EXISTS (SELECT 1 FROM anchors a WHERE a.page = ` + targetRow + ` AND a.anchor = l.anchor)`
+
+// anchorRows selects the broken_anchor rows of the links l, joined with their
+// page s. The detail is {"target": "path#anchor"}.
+const anchorRows = `SELECT 'broken_anchor', s.path, l.pos, s.id,
+	'The page ' || l.dst_path || ' has no heading ' || l.anchor,
+	json_object('target', l.dst_path || '#' || l.anchor), ''`
+
 const linkResolves = `CASE WHEN l.dst_id <> '' THEN EXISTS (SELECT 1 FROM pages t WHERE t.id = l.dst_id)
 	ELSE EXISTS (SELECT 1 FROM pages t WHERE t.path = l.dst_path) END`
 
@@ -614,7 +629,43 @@ const linkResolves = `CASE WHEN l.dst_id <> '' THEN EXISTS (SELECT 1 FROM pages 
 // query over all links is cheaper.
 const maxLinkSrcs = 2000
 
-// finishLinks brings the broken_link rows in line with what was noted.
+// anchorsOf lists the anchors the page rowid has, in order.
+func (w *writer) anchorsOf(rowid int64) ([]string, error) {
+	rows, err := w.tx.QueryContext(w.ctx, `SELECT anchor FROM anchors WHERE page = ? ORDER BY anchor`, rowid)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []string
+	for rows.Next() {
+		var a string
+		if err := rows.Scan(&a); err != nil {
+			return nil, err
+		}
+		out = append(out, a)
+	}
+	return out, rows.Err()
+}
+
+// sameAnchors reports whether the sorted list old (from the index) holds the
+// anchors of the page, in any order.
+func sameAnchors(old, now []string) bool {
+	if len(old) != len(now) {
+		return false
+	}
+	have := make(map[string]struct{}, len(old))
+	for _, a := range old {
+		have[a] = struct{}{}
+	}
+	for _, a := range now {
+		if _, ok := have[a]; !ok {
+			return false
+		}
+	}
+	return true
+}
+
+// finishLinks brings the broken_link and broken_anchor rows in line with what was noted.
 func (w *writer) finishLinks() error {
 	all := w.allLinks
 	srcs := w.linkSrcs
@@ -660,8 +711,16 @@ func (w *writer) finishLinks() error {
 		if _, err := w.exec(`DELETE FROM checks WHERE kind = 'broken_link'`); err != nil {
 			return err
 		}
-		_, err := w.exec(`INSERT INTO checks(kind, path, seq, id, message, detail, target) ` + brokenRows + `
+		if _, err := w.exec(`INSERT INTO checks(kind, path, seq, id, message, detail, target) ` + brokenRows + `
 			FROM (SELECT l.*, row_number() OVER (PARTITION BY l.src ORDER BY l.pos) AS n FROM links l WHERE NOT (` + linkResolves + `)) l
+			JOIN pages s ON s.rowid = l.src WHERE l.n <= ` + strconv.Itoa(maxRowsPerKind)); err != nil {
+			return err
+		}
+		if _, err := w.exec(`DELETE FROM checks WHERE kind = 'broken_anchor'`); err != nil {
+			return err
+		}
+		_, err := w.exec(`INSERT INTO checks(kind, path, seq, id, message, detail, target) ` + anchorRows + `
+			FROM (SELECT l.*, row_number() OVER (PARTITION BY l.src ORDER BY l.pos) AS n FROM links l WHERE ` + anchorMissing + `) l
 			JOIN pages s ON s.rowid = l.src WHERE l.n <= ` + strconv.Itoa(maxRowsPerKind))
 		return err
 	}
@@ -678,6 +737,13 @@ func (w *writer) finishLinks() error {
 		}
 		if _, err := w.exec(`INSERT INTO checks(kind, path, seq, id, message, detail, target) `+brokenRows+`
 			FROM links l JOIN pages s ON s.rowid = l.src WHERE l.src = ? AND NOT (`+linkResolves+`) ORDER BY l.pos LIMIT `+strconv.Itoa(maxRowsPerKind), src); err != nil {
+			return err
+		}
+		if _, err := w.exec(`DELETE FROM checks WHERE kind = 'broken_anchor' AND path = ?`, p); err != nil {
+			return err
+		}
+		if _, err := w.exec(`INSERT INTO checks(kind, path, seq, id, message, detail, target) `+anchorRows+`
+			FROM links l JOIN pages s ON s.rowid = l.src WHERE l.src = ? AND `+anchorMissing+` ORDER BY l.pos LIMIT `+strconv.Itoa(maxRowsPerKind), src); err != nil {
 			return err
 		}
 	}

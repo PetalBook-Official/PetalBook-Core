@@ -2,6 +2,7 @@ package index
 
 import (
 	"encoding/json"
+	"net/url"
 	"path"
 	"slices"
 	"sort"
@@ -10,6 +11,7 @@ import (
 	"unicode"
 
 	"petalbook.app/core/engine/page"
+	"petalbook.app/core/internal/headings"
 	"petalbook.app/core/internal/links"
 )
 
@@ -52,6 +54,9 @@ type Entry struct {
 	links []links.Link
 	// linkLines are the lines of the file the links are on (see linkLine).
 	linkLines []int
+	// anchors are the anchors of the page's headings, each once (see
+	// internal/headings): the rows of anchors.
+	anchors []string
 
 	// Text fed to the full-text index, already tokenised.
 	ftsTitle, ftsSubtitle, ftsSource, ftsBody string
@@ -124,6 +129,9 @@ func BuildEntry(rel string, data []byte, mtimeNs int64) (*Entry, *page.Problem) 
 		for i, l := range e.links {
 			e.linkLines[i] = linkLine(l, nl)
 		}
+	}
+	for _, h := range headings.Of(doc.Body) {
+		e.anchors = append(e.anchors, h.Anchor)
 	}
 	e.CreatedKey = mtimeNs
 	if t, err := time.Parse("2006-01-02", e.Created); err == nil {
@@ -273,4 +281,16 @@ func linkLine(l links.Link, newlines []int) int {
 		return 0
 	}
 	return sort.SearchInts(newlines, at) + 1
+}
+
+// anchorKey is the anchor of a link as the anchors table has it: percent-encoding
+// undone (a link may write 小节 as %E5%B0%8F%E8%8A%82), nothing else changed.
+func anchorKey(a string) string {
+	if strings.IndexByte(a, '%') < 0 {
+		return a
+	}
+	if d, err := url.PathUnescape(a); err == nil {
+		return d
+	}
+	return a
 }

@@ -189,6 +189,7 @@ var localRoutes = []localRoute{
 	{"PATCH", "/api/spaces/{space}/pages/{id}/props", localSpace, true, false, false, (*Handlers).PatchProps},
 	{"GET", "/api/spaces/{space}/pages/{id}/backlinks", localSpace, true, true, false, (*Handlers).GetBacklinks},
 	{"GET", "/api/spaces/{space}/pages/{id}/links", localSpace, true, true, false, (*Handlers).GetLinks},
+	{"GET", "/api/spaces/{space}/pages/{id}/headings", localSpace, true, true, false, (*Handlers).GetHeadings},
 	{"GET", "/api/spaces/{space}/tree", localSpace, true, true, false, (*Handlers).GetTree},
 	{"GET", "/api/spaces/{space}/tenant", localSpace, true, false, false, (*Handlers).GetSpaceTenant},
 	{"GET", "/api/spaces/{space}/tags", localSpace, true, true, false, (*Handlers).GetTags},

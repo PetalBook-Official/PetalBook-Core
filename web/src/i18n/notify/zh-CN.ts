@@ -59,6 +59,7 @@ export const notifyZhCN = {
         type_mismatch: (n: number) => `${n} 个字段的值和类型对不上`,
         not_in_type: (n: number) => `${n} 个字段不在类型里`,
         broken_link: (n: number) => `${n} 个链接断了`,
+        broken_anchor: (n: number) => `${n} 个标题链接断了`,
         missing_asset: (n: number) => `${n} 个附件找不到`,
         duplicate_title: (n: number) => `${n} 个标题重复了`,
         icon_invalid: () => '空间图标的图片不能显示',
