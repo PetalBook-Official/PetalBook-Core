@@ -18,9 +18,9 @@ const listeners = new Set<() => void>()
 const emit = () => listeners.forEach((l) => l())
 
 export function rescueText(item: Omit<RescuedText, 'at'>): void {
-  // The same text of the same page twice is one.
-  if (items.some((x) => x.ref === item.ref && x.text === item.text)) return
-  items = [...items, { ...item, at: Date.now() }]
+  // One entry per page, the newest: the text of a page is its latest state, and an older one only hides it.
+  if (items.some((x) => x.ref === item.ref && x.text === item.text && x.title === item.title)) return
+  items = [...items.filter((x) => x.ref !== item.ref), { ...item, at: Date.now() }]
   emit()
 }
 

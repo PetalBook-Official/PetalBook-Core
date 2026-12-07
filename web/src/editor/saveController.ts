@@ -612,11 +612,15 @@ export class SaveController {
   // Write the unconfirmed content to the local draft, synchronously. Called for
   // the debounce, and straight from `pagehide`, `visibilitychange`,
   // `beforeunload` and unmount, where nothing asynchronous can be relied on.
-  persistNow(force = false) {
+  //
+  // Says whether a draft is kept for what is unsaved: false when the browser could not store it (or there is no
+  // store to try), true when it is stored, null when there was nothing to keep.
+  persistNow(force = false): boolean | null {
     if (this.draftTimer !== undefined) clearTimeout(this.draftTimer)
     this.draftTimer = undefined
     const { drafts, readDraft } = this.opts
-    if (!drafts || !readDraft || this.discarded || (!force && !this.hasUnsaved())) return
+    if (this.discarded || (!force && !this.hasUnsaved())) return null
+    if (!drafts || !readDraft) return false
     try {
       const { fields, bodyJson, bodyText } = readDraft()
       const at = (this.opts.now ?? Date.now)()
@@ -627,7 +631,7 @@ export class SaveController {
         !this.hasUnsaved() && !this.uncertain && this.serverDraft && !this.stale
           ? { confirmed: this.serverDraft.version }
           : {}
-      drafts.write({
+      const stored = drafts.write({
         baseRev: this.lineageRev(),
         fields,
         header: othersOf(this.file.meta),
@@ -639,8 +643,10 @@ export class SaveController {
         ...confirmed,
       } satisfies DraftContent)
       this.draftToken = token
+      return stored
     } catch {
       // The draft is a safety net; failing to take it must not break typing.
+      return false
     }
   }
 

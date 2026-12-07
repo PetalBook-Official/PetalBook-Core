@@ -42,6 +42,14 @@ describe('text kept in memory when the session ended', () => {
     await act(async () => button(t.modes.rescued.dismiss).click())
     expect(el.textContent).toBe('')
   })
+  it('keeps one entry per page: the newest text wins, other pages stay', async () => {
+    rescueText({ ref: 'u/s/p', title: 'A', text: 'first' })
+    rescueText({ ref: 'u/s/q', title: 'B', text: 'other page' })
+    rescueText({ ref: 'u/s/p', title: 'A', text: 'second' })
+    expect(rescuedTexts().map((x) => x.text)).toEqual(['other page', 'second'])
+    await show()
+    expect([...el.querySelectorAll('textarea')].map((x) => x.value)).toEqual(['other page', 'second'])
+  })
   it('says so when the clipboard is refused', async () => {
     vi.stubGlobal('navigator', { clipboard: { writeText: async () => Promise.reject(new Error('no')) } })
     rescueText({ ref: 'u/s/q', title: '', text: 'x' })

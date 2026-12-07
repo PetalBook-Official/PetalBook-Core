@@ -338,7 +338,8 @@ export function parseSavedMarker(value: string | null): SavedMarker | null {
 
 // What the save controller talks to.
 export interface DraftStore {
-  write(content: DraftContent): void
+  // Whether the draft is now stored (it is not when the browser's storage is blocked or full).
+  write(content: DraftContent): boolean
   // Unconditional (the page was deleted, or the draft is known stale).
   clear(): void
   // Only if the stored draft is still the one written with `token`.
@@ -352,7 +353,7 @@ export interface DraftStore {
 export function draftStoreFor(id: string, storage: KeyValueStorage | null = browserStorage()): DraftStore {
   pruneExpired(storage)
   return {
-    write: (content) => void saveDraft(id, content, storage),
+    write: (content) => saveDraft(id, content, storage),
     clear: () => clearDraft(id, storage),
     clearIf: (token) => clearDraftIf(id, token, storage),
     tokenOf: () => draftTokenOf(id, storage),
