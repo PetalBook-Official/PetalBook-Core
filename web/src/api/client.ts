@@ -814,6 +814,8 @@ export function spaceApi(space: string) {
       request<AssetsRemote>(base('/remote/assets'), { method: 'PUT', body: input }),
     disconnectAssets: () => request<void>(base('/remote/assets'), { method: 'DELETE' }),
     moveAssets: () => request<AssetsRemote>(base('/remote/assets/move'), { method: 'POST' }),
+    // 409 `conflict` without an attachment repository, while a move runs, or when the settings lock attachments to one.
+    moveAssetsBack: () => request<AssetsRemote>(base('/remote/assets/move-back'), { method: 'POST' }),
     acceptRemote: (commit: string) => request<Remote>(base('/remote/accept'), { method: 'POST', body: { commit } }),
 
     // The day's text. `date` is the day where the browser is and `tz` its offset in minutes east of UTC; `skip` asks for another.

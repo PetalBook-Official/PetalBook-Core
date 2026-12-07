@@ -370,6 +370,7 @@ function probes(fx: FixtureServer): Call[] {
     ['PUT', '/api/spaces/default/remote/assets', { url: 'https://example.test/a.git', credential: { type: 'token' } }],
     ['GET', '/api/spaces/default/remote/assets'],
     ['POST', '/api/spaces/default/remote/assets/move', {}],
+    ['POST', '/api/spaces/default/remote/assets/move-back', {}],
     ['DELETE', '/api/spaces/default/remote/assets'],
     ['DELETE', '/api/spaces/default/remote'],
   ]
@@ -419,6 +420,7 @@ const UNRECORDED: Record<string, string> = {
   'PUT /api/spaces/default/remote/assets 200': 'needs a remote repository',
   'GET /api/spaces/default/remote/assets 200': 'needs a remote repository',
   'POST /api/spaces/default/remote/assets/move 200': 'needs a remote repository',
+  'POST /api/spaces/default/remote/assets/move-back 200': 'needs a remote repository',
   'POST /api/account/links/github/start 200': 'needs a platform',
   'GET /api/account/links/github/owners 200': 'needs a platform',
   'GET /api/account/links/github/repos 200': 'needs a platform',

@@ -721,7 +721,10 @@ export interface SyncResult {
 
 // How far moving the attachments of a space into its attachment repository has come.
 export type AssetMoveState = 'copying' | 'switching' | 'done' | 'failed'
+// `in` moves them into the attachment repository, `back` out of it into the space.
+export type AssetMoveDirection = 'in' | 'back'
 export interface AssetMove {
+  direction: AssetMoveDirection
   state: AssetMoveState
   files: number
   filesDone: number

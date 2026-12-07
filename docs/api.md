@@ -4045,10 +4045,11 @@ attachment repository. `202` with the Remote object; the move runs in the
 background, and `move` says how far it is:
 
 ```json
-"move": {"state": "copying", "files": 20000, "filesDone": 8000, "bytes": 5368709120, "bytesDone": 2147483648, "error": ""}
+"move": {"direction": "in", "state": "copying", "files": 20000, "filesDone": 8000, "bytes": 5368709120, "bytesDone": 2147483648, "error": ""}
 ```
 
-`state` is `copying`, `switching`, `done` or `failed`.
+`direction` is `in` here and `back` for `…/move-back`; `state` is `copying`,
+`switching`, `done` or `failed`.
 
 1. **Copying.** The files of `assets/` at the current commit are committed to
    the attachment repository and pushed, in commits of at most 500 MB

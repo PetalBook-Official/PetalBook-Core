@@ -76,9 +76,61 @@ describe('the attachment repository in the sync settings', () => {
     // The server finishes the move; the page reads it again.
     const space = localStorage.getItem('pb.space')!
     const assets = m!.fx.data.area.remotes[space].assets!
-    assets.move = { state: 'done', files: 1, filesDone: 1, bytes: 3, bytesDone: 3, error: '' }
+    assets.move = { direction: 'in', state: 'done', files: 1, filesDone: 1, bytes: 3, bytesDone: 3, error: '' }
     await m!.qc.invalidateQueries()
-    await settle(() => text().includes(ts.assets.states.done), 'the move to end', 400)
+    await settle(() => button(ts.assets.moveBackStart) !== undefined, 'the move to end', 400)
     expect(button(ts.assets.disconnect)).toBeUndefined()
+  })
+
+  it('moves the attachments back after confirming, with progress, and lets the repository go after', async () => {
+    await open(true)
+    const space = localStorage.getItem('pb.space')!
+    const field = () =>
+      [...panel()!.querySelectorAll<HTMLInputElement>('input')].find((i) => i.placeholder.includes('-assets.git'))
+    await settle(() => field() !== undefined, 'the attachment section')
+    await type(field()!, 'https://github.com/kazuhahub/wiki-assets.git')
+    await click(button(ts.assets.connect))
+    await settle(() => text().includes(ts.assets.state.ok), 'the connected repository')
+    // Nothing to move back before the attachments went there.
+    expect(button(ts.assets.moveBackStart)).toBeUndefined()
+    m!.fx.data.area.remotes[space].assets!.move = {
+      direction: 'in',
+      state: 'done',
+      files: 1,
+      filesDone: 1,
+      bytes: 3,
+      bytesDone: 3,
+      error: '',
+    }
+    await m!.qc.invalidateQueries()
+    await settle(() => button(ts.assets.moveBackStart) !== undefined, 'the move back button')
+    expect(button(ts.assets.disconnect)).toBeUndefined()
+    await click(button(ts.assets.moveBackStart))
+    // Asked first: nothing is sent until it is confirmed.
+    await settle(() => document.body.textContent!.includes(ts.assets.moveBackTitle), 'the confirmation')
+    expect(m!.requests.some((r) => r.url.endsWith('/remote/assets/move-back'))).toBe(false)
+    const confirm = [...document.querySelectorAll<HTMLButtonElement>('[role="alertdialog"] button')].find(
+      (b) => b.textContent?.trim() === ts.assets.moveBackStart,
+    )!
+    await click(confirm)
+    await settle(
+      () => m!.requests.some((r) => r.method === 'POST' && r.url.endsWith('/remote/assets/move-back')),
+      'the move back request',
+    )
+    await settle(() => panel()!.querySelector('[data-slot="assets-progress"]') !== null, 'the progress')
+    expect(text()).toContain(ts.assets.statesBack.copying)
+    m!.fx.data.area.remotes[space].assets!.move = {
+      direction: 'back',
+      state: 'done',
+      files: 1,
+      filesDone: 1,
+      bytes: 3,
+      bytesDone: 3,
+      error: '',
+    }
+    await m!.qc.invalidateQueries()
+    await settle(() => text().includes(ts.assets.moveBackDone), 'the move back to end', 400)
+    expect(button(ts.assets.disconnect)).toBeDefined()
+    expect(button(ts.assets.moveBackStart)).toBeUndefined()
   })
 })

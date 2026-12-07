@@ -1,7 +1,14 @@
 import { useState, type FormEvent } from 'react'
 import { toast } from 'sonner'
-import { CircleAlert, CirclePause, Cloud, CloudOff, Link2, RefreshCw, Unlink } from 'lucide-react'
-import { useAssetsRemote, useConnectAssets, useDisconnectAssets, useMoveAssets, useRemote } from '@/api/hooks'
+import { CircleAlert, CirclePause, Cloud, CloudOff, Link2, RefreshCw, Undo2, Unlink } from 'lucide-react'
+import {
+  useAssetsRemote,
+  useConnectAssets,
+  useDisconnectAssets,
+  useMoveAssets,
+  useMoveAssetsBack,
+  useRemote,
+} from '@/api/hooks'
 import type { AssetMove, AssetsRemote, RemoteState } from '@/api/types'
 import { Field, FormMessage } from '@/components/auth/Field'
 import { ErrorState, PageFallback, Spinner } from '@/components/common'
@@ -111,6 +118,11 @@ function Connected({ space, v }: { space: string; v: AssetsRemote }) {
   const [confirm, setConfirm] = useState(false)
   const Icon = STATE_ICON[v.state]
   const moving = v.move?.state === 'copying' || v.move?.state === 'switching'
+  const back = v.move?.direction === 'back'
+  // The attachments are in the attachment repository for good once a move in is done; after a move back the space
+  // keeps them itself and the repository can be let go.
+  const movedIn = v.move?.direction === 'in' && v.move.state === 'done'
+  const movedBack = back && v.move?.state === 'done'
   const doDisconnect = async () => {
     try {
       await disconnect.mutateAsync()
@@ -133,15 +145,29 @@ function Connected({ space, v }: { space: string; v: AssetsRemote }) {
       {v.state === 'offline' && <p className="text-xs text-muted-foreground">{a.offlineBody}</p>}
 
       <div className="grid gap-2 rounded-lg border p-3">
-        <h3 className="text-sm font-medium">{a.move}</h3>
-        <p className="text-xs text-muted-foreground">{v.move?.state === 'done' ? a.states.done : a.moveHelp}</p>
+        <h3 className="text-sm font-medium">{movedIn || back ? a.moveBack : a.move}</h3>
+        <p className="text-xs text-muted-foreground">
+          {movedBack
+            ? a.moveBackDone
+            : movedIn || back
+              ? a.moveBackHelp
+              : v.move?.state === 'done'
+                ? a.states.done
+                : a.moveHelp}
+        </p>
         {!v.move && <p className="text-xs text-muted-foreground">{a.keepsOld}</p>}
         {v.move && v.move.state !== 'done' && <Progress move={v.move} />}
         {v.move?.state === 'failed' && <FormMessage>{v.move.error}</FormMessage>}
-        {v.move?.state !== 'done' && <MoveButton space={space} running={moving} failed={v.move?.state === 'failed'} />}
+        {!v.move && <MoveButton space={space} running={false} failed={false} />}
+        {v.move?.direction === 'in' && v.move.state !== 'done' && (
+          <MoveButton space={space} running={moving} failed={v.move.state === 'failed'} />
+        )}
+        {(movedIn || (back && !movedBack)) && (
+          <MoveBackButton space={space} running={moving} failed={v.move?.state === 'failed'} />
+        )}
       </div>
 
-      {!v.move && (
+      {(!v.move || movedBack) && (
         <Button variant="outline" onClick={() => setConfirm(true)}>
           <Unlink aria-hidden="true" />
           {a.disconnect}
@@ -171,6 +197,7 @@ function Connected({ space, v }: { space: string; v: AssetsRemote }) {
 
 function Progress({ move }: { move: AssetMove }) {
   const a = ts.assets
+  const label = (move.direction === 'back' ? a.statesBack : a.states)[move.state]
   const pct =
     move.bytes > 0
       ? Math.min(100, Math.round((move.bytesDone / move.bytes) * 100))
@@ -179,8 +206,8 @@ function Progress({ move }: { move: AssetMove }) {
         : 0
   return (
     <div className="grid gap-1" data-slot="assets-progress">
-      <div className="text-sm">{a.states[move.state]}</div>
-      <progress className="h-2 w-full accent-[var(--brand)]" max={100} value={pct} aria-label={a.states[move.state]} />
+      <div className="text-sm">{label}</div>
+      <progress className="h-2 w-full accent-[var(--brand)]" max={100} value={pct} aria-label={label} />
       <div className="text-xs text-muted-foreground">
         {a.progress(move.filesDone, move.files)} · {formatBytes(move.bytesDone)} / {formatBytes(move.bytes)}
       </div>
@@ -207,6 +234,45 @@ function MoveButton({ space, running, failed }: { space: string; running: boolea
         {(running || move.isPending) && <Spinner />}
         {failed ? a.retry : a.moveStart}
       </Button>
+    </div>
+  )
+}
+
+// Moving the attachments back into the space: confirmed first, as it makes the space's repository as large as it was.
+function MoveBackButton({ space, running, failed }: { space: string; running: boolean; failed: boolean }) {
+  const move = useMoveAssetsBack(space)
+  const a = ts.assets
+  const [confirm, setConfirm] = useState(false)
+  const start = async () => {
+    setConfirm(false)
+    try {
+      const r = await move.mutateAsync()
+      if (!r.move) toast(a.moveBackNothing)
+      else toast(a.moveBackStarted)
+    } catch (e) {
+      toast.error(t.fmt.labelled(a.moveBackFailed, e instanceof Error ? e.message : ''))
+    }
+  }
+  const busy = running || move.isPending
+  return (
+    <div>
+      <Button variant="outline" disabled={busy} onClick={() => (failed ? void start() : setConfirm(true))}>
+        <Undo2 aria-hidden="true" />
+        {busy && <Spinner />}
+        {failed ? a.retry : a.moveBackStart}
+      </Button>
+      <AlertDialog open={confirm} onOpenChange={setConfirm}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>{a.moveBackTitle}</AlertDialogTitle>
+            <AlertDialogDescription>{a.moveBackConfirmHelp}</AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>{a.moveBackCancel}</AlertDialogCancel>
+            <AlertDialogAction onClick={() => void start()}>{a.moveBackStart}</AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   )
 }

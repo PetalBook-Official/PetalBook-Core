@@ -185,7 +185,17 @@ export const remoteRoutes: Route[] = [
     (c): AssetsRemote => {
       const a = recordOf(c).assets
       if (!a) throw new Refusal(404, 'not_found', 'the space has no attachment repository')
-      a.move = { state: 'copying', files: 1, filesDone: 0, bytes: 3, bytesDone: 0, error: '' }
+      a.move = { direction: 'in', state: 'copying', files: 1, filesDone: 0, bytes: 3, bytesDone: 0, error: '' }
+      return a
+    },
+  ],
+  [
+    'POST',
+    '/api/spaces/:space/remote/assets/move-back',
+    (c): AssetsRemote => {
+      const a = recordOf(c).assets
+      if (!a) throw new Refusal(409, 'conflict', 'the space has no attachment repository')
+      a.move = { direction: 'back', state: 'copying', files: 1, filesDone: 0, bytes: 3, bytesDone: 0, error: '' }
       return a
     },
   ],
