@@ -121,6 +121,8 @@ function probes(fx: FixtureServer): Call[] {
     ['DELETE', `${P}/draft`],
     ['POST', `${P}/assets?name=a.png`],
     ['POST', '/api/spaces/default/pages/batch', { op: 'move', ids: [other.id], folder: '工作' }],
+    ['POST', '/api/spaces/default/pages/batch', { op: 'set', ids: [other.id], key: 'note', value: '备注' }],
+    ['POST', '/api/spaces/default/pages/batch', { op: 'tags', ids: [other.id], add: ['新'], remove: ['旧'] }],
     // folders, tags, appearance
     ['GET', '/api/spaces/default/tree'],
     ['GET', '/api/spaces/default/tenant'],
@@ -129,6 +131,8 @@ function probes(fx: FixtureServer): Call[] {
     ['POST', '/api/spaces/default/folders', { path: '新文件夹' }],
     ['POST', '/api/spaces/default/folders/move', { from: '新文件夹', to: '改名文件夹' }],
     ['PUT', '/api/spaces/default/folders/type', { folder: '工作', type: 'task' }],
+    // A value its type's field does not take: every page is refused, none changed (422, with the pages named).
+    ['POST', '/api/spaces/default/pages/batch', { op: 'set', ids: [other.id], key: 'status', value: '没有这一项' }],
     ['PUT', '/api/spaces/default/folders/style', { folder: '工作', icon: 'flower', color: 'pink' }],
     // Folder pins: the page moved into 工作 above is pinned, listed first, put in order and unpinned.
     ['POST', '/api/spaces/default/folders/pins', () => ({ folder: '工作', pin: other.id })],

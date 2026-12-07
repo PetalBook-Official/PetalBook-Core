@@ -5017,9 +5017,11 @@ commit (or nothing), the same `ids` rules:
 - `set` writes `key` in each page's header to `value` (any JSON value a header
   holds; `null` takes the key away). `key` is a property, or `title`,
   `subtitle`, `source`, `created`, `icon` or `color` (not `id`, `type`, `tags`:
-  `type` and `tags` have their own ways). Each page is checked as a save of it
-  would be: its type's schema, the size limits; when any page would be
-  refused, nothing is changed and the answer is `422 invalid` with
+  `type` and `tags` have their own ways). For a property, blank text or an
+  empty list removes the key too, as `PATCH …/props` does. Each page is checked
+  more strictly than a single save: the value must fit the property's type in
+  that page's type (a single save would only record it as a problem), and the
+  size limits apply; when any page would be refused, nothing is changed and the answer is `422 invalid` with
   `{"pages": [{"id", "reason"}]}` (at most 50 named). Other header keys,
   their order and comments stay as they are, as a save keeps them.
 - `tags` adds the tags in `add` that a page lacks and removes those in

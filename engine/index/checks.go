@@ -323,6 +323,13 @@ func typeRows(propsJSON, partialJSON string, rule *TypeRule) []checkRow {
 	return out
 }
 
+// Fits reports whether v, a value as JSON decodes it, is one the rule's field
+// key takes. A key the rule has no field for fits anything.
+func (r *TypeRule) Fits(key string, v any) bool {
+	f, ok := r.Fields[key]
+	return !ok || fieldFits(f, v)
+}
+
 // fieldFits reports whether a value (as the props column holds it) is one the
 // field takes.
 func fieldFits(f FieldRule, v any) bool {

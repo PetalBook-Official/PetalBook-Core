@@ -33,6 +33,7 @@ func (e BadQuery) Error() string { return string(e) }
 func Fail(w http.ResponseWriter, err error, log *slog.Logger) {
 	var (
 		inv   *space.InvalidError
+		bre   *space.BulkRefusedError
 		bq    BadQuery
 		ce    *space.ConflictError
 		tce   *space.TypeConflictError
@@ -114,6 +115,12 @@ func Fail(w http.ResponseWriter, err error, log *slog.Logger) {
 		WriteError(w, http.StatusNotFound, "not_found", "No such page.")
 	case errors.Is(err, space.ErrExists), errors.Is(err, fs.ErrExist):
 		WriteError(w, http.StatusConflict, "exists", "It already exists.")
+	case errors.As(err, &bre):
+		pages := make([]RefusedPage, len(bre.Pages))
+		for i, p := range bre.Pages {
+			pages[i] = RefusedPage{ID: p.ID, Reason: p.Reason}
+		}
+		WriteJSON(w, http.StatusUnprocessableEntity, ErrorBody{Error: "invalid", Message: bre.Error(), Pages: pages})
 	case errors.As(err, &vce):
 		WriteJSON(w, http.StatusConflict, ViewsConflict(vce))
 	case errors.As(err, &tce2):

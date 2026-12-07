@@ -3301,6 +3301,8 @@ function suite(target: Target) {
             ],
             ['POST', `${base}/pages/${page.json.id}/move`, { folder: 'x' }],
             ['DELETE', `${base}/pages/${page.json.id}`, undefined],
+            ['POST', `${base}/pages/batch`, { op: 'set', ids: [page.json.id], key: 'status', value: 'x' }],
+            ['POST', `${base}/pages/batch`, { op: 'tags', ids: [page.json.id], add: ['x'] }],
             ['POST', `${base}/pages/batch`, { op: 'delete', ids: [page.json.id] }],
             ['POST', `${base}/folders`, { path: 'x' }],
             ['PUT', `${base}/tags/blue`, { color: 'red' }],

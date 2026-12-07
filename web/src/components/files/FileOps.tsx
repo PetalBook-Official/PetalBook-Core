@@ -16,7 +16,7 @@ import {
   keys,
   useSpaceId,
 } from '@/api/hooks'
-import type { PageMeta, PageTemplate } from '@/api/types'
+import type { PageMeta, PageTemplate, PageType } from '@/api/types'
 import { defaultFor, tzOffset } from '@/lib/templates'
 import { ApiError } from '@/api/client'
 import {
@@ -35,6 +35,7 @@ import { t } from '@/i18n'
 import { DeleteItemsDialog } from './DeleteItemsDialog'
 import { MoveItemsDialog } from './MoveItemsDialog'
 import { RenameFolderDialog } from './RenameFolderDialog'
+import type { PageRef } from './SetFieldDialog'
 import { NewFolderDialog } from '@/components/layout/NewFolderDialog'
 
 // Binding a folder to a type: loaded when the dialog is first opened.
@@ -44,6 +45,9 @@ const NewPageDialog = lazy(() => import('./NewPageDialog'))
 const SetTemplateDialog = lazy(() => import('./SetTemplateDialog'))
 // The icon and colour of a folder or a page; the picker itself is a chunk of its own, loaded when it opens.
 const StyleDialog = lazy(() => import('./StyleDialog'))
+// Changing a field, or the tags, of several pages at once (with the words of that, loaded with them).
+const SetFieldDialog = lazy(() => import('./SetFieldDialog'))
+const TagsDialog = lazy(() => import('./TagsDialog'))
 
 type Dialog =
   | { kind: 'newFolder'; parent: string }
@@ -54,6 +58,8 @@ type Dialog =
   | { kind: 'newPage'; folder: string; meta?: PageMeta; templates: PageTemplate[]; initial: string }
   | { kind: 'move'; items: FileItem[]; onDone?: () => void }
   | { kind: 'delete'; items: FileItem[]; onDone?: () => void }
+  | { kind: 'setField'; pages: PageRef[]; type: PageType | undefined; onDone?: () => void }
+  | { kind: 'tags'; pages: PageRef[]; onDone?: () => void }
 
 export interface FileOps {
   index: FolderIndex
@@ -76,6 +82,11 @@ export interface FileOps {
   setStyle: (item: FileItem) => void
   // Opens the folder picker.
   chooseMove: (items: FileItem[], onDone?: () => void) => void
+  // Asks for a field and its value, then sets it in every page of the items (folders in them are left out).
+  // `type` is the type of the folder being looked at: its properties are what the dialog offers.
+  chooseSetField: (items: FileItem[], type: PageType | undefined, onDone?: () => void) => void
+  // Asks for the tags to add and to remove in every page of the items.
+  chooseTags: (items: FileItem[], onDone?: () => void) => void
   // Asks, then deletes.
   confirmDelete: (items: FileItem[], onDone?: () => void) => void
   // Moves without asking (a drop, or the picker's answer); shows the undo.
@@ -88,6 +99,10 @@ const Ctx = createContext<FileOps | null>(null)
 
 // null outside the provider (a test of one component, say).
 export const useFileOps = (): FileOps | null => useContext(Ctx)
+
+// The pages among the items, as the dialogs of a batch name them.
+const pageRefs = (items: FileItem[]): PageRef[] =>
+  items.flatMap((i) => (i.kind === 'page' ? [{ id: i.id, label: i.label }] : []))
 
 const failureText = (e: unknown) => (e instanceof Error ? e.message : '')
 
@@ -263,6 +278,8 @@ export function FileOpsProvider({ children }: { children: ReactNode }) {
     setTemplate: (path) => setDialog({ kind: 'setTemplate', path }),
     setStyle: (item) => setDialog({ kind: 'style', item }),
     chooseMove: (items, onDone) => setDialog({ kind: 'move', items, onDone }),
+    chooseSetField: (items, type, onDone) => setDialog({ kind: 'setField', pages: pageRefs(items), type, onDone }),
+    chooseTags: (items, onDone) => setDialog({ kind: 'tags', pages: pageRefs(items), onDone }),
     confirmDelete: (items, onDone) => setDialog({ kind: 'delete', items, onDone }),
     moveTo,
     renameFolder: async (from, to) => {
@@ -308,6 +325,16 @@ export function FileOpsProvider({ children }: { children: ReactNode }) {
             onCreate={(template) => makePage(dialog.folder, dialog.meta, template)}
             onClose={close}
           />
+        </Suspense>
+      )}
+      {dialog?.kind === 'setField' && (
+        <Suspense fallback={null}>
+          <SetFieldDialog pages={dialog.pages} type={dialog.type} onDone={() => dialog.onDone?.()} onClose={close} />
+        </Suspense>
+      )}
+      {dialog?.kind === 'tags' && (
+        <Suspense fallback={null}>
+          <TagsDialog pages={dialog.pages} onDone={() => dialog.onDone?.()} onClose={close} />
         </Suspense>
       )}
       {dialog?.kind === 'move' && (

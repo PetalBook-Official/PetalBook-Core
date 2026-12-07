@@ -2,6 +2,7 @@ package localapi
 
 import (
 	"context"
+	"encoding/json"
 	"net/http"
 	"time"
 
@@ -171,14 +172,19 @@ func (h *Handlers) DeletePage(c *Call) {
 	c.W.WriteHeader(http.StatusNoContent)
 }
 
-// BatchPages is POST …/pages/batch: it moves or deletes several pages as one
-// change.
+// BatchPages is POST …/pages/batch: it moves or deletes several pages, or
+// changes a field or the tags of them, as one change.
 func (h *Handlers) BatchPages(c *Call) {
 	var req struct {
 		Op  string   `json:"op"`
 		IDs []string `json:"ids"`
 		// A pointer: a move must say where to, and "" (the root) is a place.
 		Folder *string `json:"folder"`
+		// set: the header field, and the value, which may be null (take the key away).
+		Key    *string         `json:"key"`
+		Value  json.RawMessage `json:"value"`
+		Add    []string        `json:"add"`
+		Remove []string        `json:"remove"`
 	}
 	if !h.readJSON(c.W, c.R, &req, false) {
 		return
@@ -196,8 +202,28 @@ func (h *Handlers) BatchPages(c *Call) {
 		gone, err = c.Space.Space.BatchDelete(h.host.Author(c), req.IDs)
 		// Also when it failed part way: what is deleted is deleted.
 		h.dropDrafts(c, gone)
+	case "set":
+		if req.Key == nil || req.Value == nil {
+			WriteError(c.W, http.StatusBadRequest, "invalid", "A set needs key and value (null takes the key away).")
+			return
+		}
+		var one page.Meta
+		raw, _ := json.Marshal(map[string]json.RawMessage{*req.Key: req.Value})
+		if jerr := json.Unmarshal(raw, &one); jerr != nil || len(one) != 1 {
+			WriteError(c.W, http.StatusBadRequest, "invalid", "The value is not one a header holds.")
+			return
+		}
+		var res space.BulkResult
+		res, err = c.Space.Space.BatchSet(h.host.Author(c), req.IDs, *req.Key, one[0].Value)
+		h.answerBulk(c, res, err)
+		return
+	case "tags":
+		var res space.BulkResult
+		res, err = c.Space.Space.BatchTags(h.host.Author(c), req.IDs, req.Add, req.Remove)
+		h.answerBulk(c, res, err)
+		return
 	default:
-		WriteError(c.W, http.StatusBadRequest, "invalid", "Op must be move or delete.")
+		WriteError(c.W, http.StatusBadRequest, "invalid", "Op must be move, delete, set or tags.")
 		return
 	}
 	if err != nil {
@@ -207,6 +233,19 @@ func (h *Handlers) BatchPages(c *Call) {
 	WriteJSON(c.W, http.StatusOK, struct {
 		Pages int `json:"pages"`
 	}{len(req.IDs)})
+}
+
+// answerBulk answers a set or tags batch: how many pages it was asked about
+// and how many it changed.
+func (h *Handlers) answerBulk(c *Call, res space.BulkResult, err error) {
+	if err != nil {
+		h.fail(c.W, err)
+		return
+	}
+	WriteJSON(c.W, http.StatusOK, struct {
+		Pages   int `json:"pages"`
+		Changed int `json:"changed"`
+	}{res.Pages, res.Changed})
 }
 
 // dropDrafts removes every user's drafts of pages that were just deleted. The

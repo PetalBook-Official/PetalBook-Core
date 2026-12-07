@@ -8,6 +8,7 @@ import { ApiError } from '@/api/client'
 import { usePatchProps, useSpacePermissions, useTablePages, useUrls } from '@/api/hooks'
 import type { ListParams, PageSummary, PageType, PropFilter, TypeField } from '@/api/types'
 import { ErrorState, Spinner } from '@/components/common'
+import { RowCheck, usePublishRows, type BulkSelect } from '@/components/files/BulkSelection'
 import { CheckboxControl, DateControl, isWrong, NumberControl, SelectControl } from '@/components/props/PropControls'
 import { columnsOf, hiddenKeyOf, type Column } from './columns'
 import { TagChip } from '@/components/TagChip'
@@ -27,6 +28,8 @@ import { tp } from '@/i18n/props'
 // in place, with the rev of the row, and without reading the table again.
 
 const ROW_HEIGHT = 44
+// The column of check boxes: 44 pixels, what a finger needs.
+const CHECK_WIDTH = 44
 // How many rows from the end of what is loaded the next batch is asked for.
 const AHEAD = 20
 
@@ -57,6 +60,7 @@ export default function TableView({
   sortDisabled,
   filters,
   hidden = [],
+  bulk = null,
 }: {
   folder: string
   typeName: string
@@ -66,6 +70,8 @@ export default function TableView({
   sortDisabled?: boolean
   filters: PropFilter[]
   hidden?: readonly string[]
+  // What selects pages (the listing's); null where they cannot be.
+  bulk?: BulkSelect | null
 }) {
   const { write } = useSpacePermissions()
   const urls = useUrls()
@@ -80,6 +86,9 @@ export default function TableView({
   })
   const rows = useMemo(() => query.data?.pages.flatMap((p) => p.items) ?? [], [query.data])
   usePeekOrder(rows.map((r) => r.id))
+  // Pages are selected here as in the list: a check box in a column of its own (the bar above acts on them).
+  usePublishRows(bulk, 'table', rows)
+  const ticked = rows.filter((r) => bulk?.selected.has(r.id)).length
 
   const setSort = (asc: string) => onSort(nextSort(sort, asc))
 
@@ -115,8 +124,8 @@ export default function TableView({
     [patch],
   )
 
-  const total = columns.reduce((n, c) => n + c.width, 0)
-  const grid = columns.map((c) => `${c.width}px`).join(' ')
+  const total = columns.reduce((n, c) => n + c.width, 0) + (bulk ? CHECK_WIDTH : 0)
+  const grid = [...(bulk ? [`${CHECK_WIDTH}px`] : []), ...columns.map((c) => `${c.width}px`)].join(' ')
 
   const scroller = useRef<HTMLDivElement>(null)
   // The virtualizer's functions are used only here, in this component's own render.
@@ -180,6 +189,21 @@ export default function TableView({
                 className="sticky top-0 z-10 grid border-b bg-muted/80 text-xs font-medium backdrop-blur"
                 style={{ gridTemplateColumns: grid }}
               >
+                {bulk && (
+                  <div role="columnheader" className="flex h-9 items-center justify-center border-r">
+                    <RowCheck
+                      checked={ticked === rows.length}
+                      mixed={ticked > 0}
+                      label={t.manage.selectAllRows}
+                      onPick={() =>
+                        bulk.setMany(
+                          rows.map((r) => r.id),
+                          ticked !== rows.length,
+                        )
+                      }
+                    />
+                  </div>
+                )}
                 {columns.map((c) => {
                   const asc = c.sort
                   const active = asc !== undefined && (sortValue === asc || sortValue === `-${asc}`)
@@ -227,7 +251,8 @@ export default function TableView({
                       role="row"
                       aria-rowindex={v.index + 2}
                       data-row={row.id}
-                      className="absolute top-0 left-0 grid items-center border-b hover:bg-muted/30"
+                      aria-selected={bulk?.selected.has(row.id) || undefined}
+                      className={`absolute top-0 left-0 grid items-center border-b ${bulk?.selected.has(row.id) ? 'bg-primary/10' : 'hover:bg-muted/30'}`}
                       style={{
                         gridTemplateColumns: grid,
                         height: v.size,
@@ -235,6 +260,15 @@ export default function TableView({
                         width: total,
                       }}
                     >
+                      {bulk && (
+                        <div role="cell" data-col="select" className="flex h-full items-center justify-center border-r">
+                          <RowCheck
+                            checked={bulk.selected.has(row.id)}
+                            label={t.manage.selectRow(row.title || row.label || t.editor.untitled)}
+                            onPick={(mods) => bulk.pick(row.id, mods)}
+                          />
+                        </div>
+                      )}
                       {columns.map((c) => (
                         <div
                           key={c.id}
