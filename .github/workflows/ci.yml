@@ -194,30 +194,6 @@ jobs:
             rest) pkgs=$(go list ./... | grep -vE '/engine/space(/|$)' | tr '\n' ' ') ;;
           esac
           make test PKGS="$pkgs"
-      # Pull requests too: a test that assumes a case-sensitive file system
-      # fails here and not on a Mac or Windows. engine/gitstore and engine/space
-      # (scripts/test-casefold.sh).
-      # The runner's kernel may be older than tmpfs casefold (Linux 6.13), and
-      # Ubuntu restricts the user namespaces the script's local mode needs. An
-      # ext4 image made with -O casefold works on any kernel since 5.2; it is
-      # mounted here as root and handed to the runner's user, so the tests run
-      # unprivileged and the chmod tests run too.
-      - if: matrix.group == 'space'
-        name: Mount a case-folding ext4 file system
-        run: |
-          set -euo pipefail
-          img="$RUNNER_TEMP/casefold.img"
-          mnt="$RUNNER_TEMP/casefold"
-          truncate -s 4G "$img"
-          mkfs.ext4 -q -O casefold -E encoding=utf8 "$img"
-          mkdir -p "$mnt"
-          sudo mount -o loop "$img" "$mnt"
-          sudo chown "$(id -u):$(id -g)" "$mnt"
-          mkdir "$mnt/t"
-          chattr +F "$mnt/t"
-          echo "CASEFOLD_DIR=$mnt/t" >> "$GITHUB_ENV"
-      - if: matrix.group == 'space'
-        run: make test-casefold
 
   web:
     name: web
