@@ -9,10 +9,13 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { ArrowLeft, ChevronDown, ChevronUp, History, ListTree, RotateCcw } from 'lucide-react'
-import { useHistory, useVersion } from '@/api/hooks'
+import { useHistory, useMembers, useVersion } from '@/api/hooks'
 import type { HistoryItem } from '@/api/types'
 import type { SaveState } from '@/editor/saveController'
 import { diffLines, diffVersions, type DiffResult, type VersionContent } from '@/diff'
+import { tintDiff, type Tinted } from '@/diff/attribute'
+import { editorColours } from '@/diff/colours'
+import { MAX_RANGE } from '@/diff/range'
 import {
   AlertDialog,
   AlertDialogCancel,
@@ -32,6 +35,8 @@ import { absoluteTime, clockTime, shortDate } from '@/lib/time'
 import { t } from '@/i18n'
 import { errorText } from '@/lib/storageErrors'
 import { DiffView, changeStops } from './DiffView'
+import { whenText } from './diffExtension'
+import { CURRENT_EDITOR, stepsOf, useEditorAttribution } from './useEditorAttribution'
 import { HeaderChanges } from './HeaderChanges'
 import { RawDiff } from './RawDiff'
 import { VersionList, describeVersion } from './VersionList'
@@ -75,6 +80,26 @@ function useContent(space: string, pageId: string, item: HistoryItem | null) {
     return q.data ? { meta: q.data.meta, body: q.data.body } : undefined
   }, [item, q.data])
   return { content, error: q.isError ? q.error : null, retry: () => void q.refetch() }
+}
+
+// The versions after `base` up to `target` (or up to the newest, for the page as it is now), oldest first: the ones
+// whose editors a comparison is coloured by.
+function rangeOf(
+  items: HistoryItem[],
+  base: HistoryItem | null,
+  target: HistoryItem | null,
+  toCurrent: boolean,
+): HistoryItem[] {
+  const to = toCurrent ? 0 : target ? items.indexOf(target) : -1
+  const from = base ? items.indexOf(base) : items.length
+  if (to < 0 || from < 0 || to >= from) return []
+  return items.slice(to, from).reverse()
+}
+
+interface Coloured {
+  tinted: Tinted
+  // By editor index: what the legend shows.
+  editors: { name: string; colour: number; inserted: number; deleted: number }[]
 }
 
 export default function HistoryMode({
@@ -156,13 +181,62 @@ export default function HistoryMode({
     [view, baseContent, targetContent],
   )
 
+  // --- who made the changes (a comparison across versions by several people) ---
+  const range = useMemo(
+    () => rangeOf(items, baseItem, targetItem, targetIsCurrent),
+    [items, baseItem, targetItem, targetIsCurrent],
+  )
+  const several = stepsOf(range).several
+  const attribution = useEditorAttribution({
+    space,
+    pageId,
+    base: baseContent === undefined ? undefined : { commit: baseItem?.commit ?? null, content: baseContent },
+    versions: range,
+    current: targetIsCurrent ? current : null,
+  })
+  // The author of a version is a name; a member of the space with that name (and no other) gives the id the colour
+  // is made from, the same as their avatar's.
+  const members = useMembers(space, several)
+  const coloured = useMemo<Coloured | null>(() => {
+    if (attribution.status !== 'ready' || !result || (several && members.isPending)) return null
+    const people = attribution.result.editors.map((key) => {
+      const name = key === CURRENT_EDITOR ? t.history.currentContent : key
+      const same = key === CURRENT_EDITOR ? [] : (members.data?.members ?? []).filter((m) => m.name === key)
+      return { name, id: same.length === 1 ? same[0].userId : undefined }
+    })
+    const colours = editorColours(people)
+    const tinted = tintDiff(
+      result.doc,
+      attribution.result.attribution,
+      people.map((p, i) => ({ name: p.name, colour: colours[i] })),
+    )
+    if (!tinted) return null
+    const editors = people.map((p, i) => ({ name: p.name, colour: colours[i], ...tinted.tally[i] }))
+    // One person's changes alone look as they always did.
+    if (editors.filter((e) => e.inserted + e.deleted > 0).length < 2) return null
+    return { tinted, editors }
+  }, [attribution, result, several, members.isPending, members.data])
+  const [only, setOnly] = useState<{ key: string; editor: number } | null>(null)
+  const rangeKey = `${baseItem?.commit ?? ''}>${targetItem?.commit ?? ''}${targetIsCurrent ? '>current' : ''}`
+  const editor = coloured && only && only.key === rangeKey ? only.editor : null
+  const shownDoc = coloured?.tinted.doc ?? result?.doc
+
   // --- jumping between changes ---
   const [stops, setStops] = useState<HTMLElement[][]>([])
   const [at, setAt] = useState(-1)
-  const onRendered = useCallback((root: HTMLElement | null) => {
-    setStops(root ? changeStops(root) : [])
-    setAt(-1)
+  // The change last jumped to or tapped: who made it, and when.
+  const [span, setSpan] = useState<{ kind: string; who: string; at: string } | null>(null)
+  const onSpan = useCallback((el: HTMLElement | null) => {
+    setSpan(el?.dataset.who ? { kind: el.dataset.diff ?? 'ins', who: el.dataset.who, at: el.dataset.at ?? '' } : null)
   }, [])
+  const onRendered = useCallback(
+    (root: HTMLElement | null) => {
+      setStops(root ? changeStops(root, editor) : [])
+      setAt(-1)
+      setSpan(null)
+    },
+    [editor],
+  )
   const goTo = (delta: 1 | -1) => {
     if (stops.length === 0) return
     const next = at < 0 ? (delta > 0 ? 0 : stops.length - 1) : (at + delta + stops.length) % stops.length
@@ -173,6 +247,7 @@ export default function HistoryMode({
       behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth',
     })
     setAt(next)
+    onSpan(stops[next][0])
   }
 
   // Escape leaves history (a dialog or the list sheet handles its own first).
@@ -405,6 +480,17 @@ export default function HistoryMode({
                 counts={counts}
               />
               {view === 'rendered' && <Legend />}
+              {view === 'rendered' && coloured && (
+                <EditorLegend
+                  editors={coloured.editors}
+                  only={editor}
+                  onOnly={(i) => setOnly(i === null || i === editor ? null : { key: rangeKey, editor: i })}
+                  span={span}
+                />
+              )}
+              {view === 'rendered' && several && !coloured && (
+                <EditorsNote status={attribution.status} members={members.isPending} />
+              )}
               {loadError && (
                 <ErrorState
                   message={t.fmt.labelled(t.history.versionFailed, loadError.message)}
@@ -433,9 +519,11 @@ export default function HistoryMode({
                         </p>
                       )}
                       <DiffView
-                        doc={result.doc}
+                        doc={shownDoc ?? result.doc}
                         label={t.history.open}
                         onRendered={onRendered}
+                        onSpan={onSpan}
+                        editor={editor}
                         space={space}
                         folder={folder}
                       />
@@ -534,6 +622,75 @@ function Summary({
       )}
     </div>
   )
+}
+
+// The editors of a comparison across versions, each in the colour its changes are drawn in, with what they added and
+// removed. A button each: it shows only that editor's changes (and the jump between changes visits only those).
+function EditorLegend({
+  editors,
+  only,
+  onOnly,
+  span,
+}: {
+  editors: Coloured['editors']
+  only: number | null
+  onOnly: (i: number | null) => void
+  span: { kind: string; who: string; at: string } | null
+}) {
+  const h = t.history
+  return (
+    <div className="mt-2">
+      <ul aria-label={h.editorsLegend} className="flex flex-wrap gap-x-2 gap-y-1 text-xs">
+        {editors.map((e, i) =>
+          e.inserted + e.deleted === 0 ? null : (
+            <li key={i} className="min-w-0">
+              <button
+                type="button"
+                aria-pressed={only === i}
+                title={only === i ? h.editorFilterOff(e.name) : h.editorFilterOn(e.name)}
+                onClick={() => onOnly(i)}
+                className={`pb-ed pb-ed-${e.colour} flex max-w-full items-center gap-1.5 rounded-md border px-2 py-1 text-left outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring aria-pressed:bg-secondary aria-pressed:font-medium`}
+              >
+                <span className="pb-ed-swatch" aria-hidden="true" />
+                <span className="min-w-0 truncate">{e.name}</span>
+                <span className="shrink-0 text-muted-foreground tabular-nums">
+                  {h.editorTally(e.inserted, e.deleted)}
+                </span>
+              </button>
+            </li>
+          ),
+        )}
+      </ul>
+      <p role="status" className="mt-1.5 min-h-4 text-xs text-muted-foreground">
+        {span ? h.spanInfo(span.kind, span.who, whenText(span.at)) : ''}
+      </p>
+    </div>
+  )
+}
+
+// Why a comparison across versions by several people is not coloured, or that it is being worked out.
+function EditorsNote({ status, members }: { status: string; members: boolean }) {
+  const h = t.history
+  if (status === 'tooMany')
+    return (
+      <p role="status" className="mt-2 text-xs text-muted-foreground">
+        {h.editorsTooMany(MAX_RANGE)}
+      </p>
+    )
+  if (status === 'failed')
+    return (
+      <p role="status" className="mt-2 text-xs text-muted-foreground">
+        {h.editorsFailed}
+      </p>
+    )
+  if (status === 'loading' || (status === 'ready' && members))
+    return (
+      <p role="status" className="mt-2 flex items-center gap-2 text-xs text-muted-foreground">
+        <Spinner />
+        {h.editorsLoading}
+      </p>
+    )
+  return null
 }
 
 // What the colours and lines mean, each shown the way it is drawn.

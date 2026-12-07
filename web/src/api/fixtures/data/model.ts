@@ -44,6 +44,19 @@ export interface StoredPage {
   editor?: { name: string; at: number }
 }
 
+// A version of a page (a commit that changed its file), kept by the history routes (routes/history.ts).
+export interface VersionRec {
+  commit: string
+  // Milliseconds; the answer says it as RFC 3339.
+  time: number
+  author: string
+  change: 'add' | 'edit' | 'move' | 'delete'
+  via?: 'mcp' | 'token'
+  path: string
+  meta: PageMeta
+  body: string
+}
+
 export interface DraftRec {
   version: string
   baseRev: string
@@ -59,6 +72,9 @@ export interface SpaceData {
   // The tenant the space is in; absent: the personal home (the default tenant).
   tenant?: string
   pages: StoredPage[]
+  // The versions of pages that have a history of their own, oldest first, by page id. A page without one has the
+  // version it is now.
+  versions?: Record<string, VersionRec[]>
   folders: string[]
   types: PageType[]
   bindings: FolderBinding[]

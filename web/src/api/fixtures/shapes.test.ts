@@ -364,6 +364,8 @@ function probes(fx: FixtureServer): Call[] {
     ['GET', `${other.id ? `/api/spaces/default/pages/${other.id}` : P}/links`],
     ['GET', `${other.id ? `/api/spaces/default/pages/${other.id}` : P}/headings`],
     ['GET', `/api/spaces/default/pages/${other.id}/backlinks`],
+    ['GET', `/api/spaces/default/pages/${other.id}/history`],
+    ['GET', `/api/spaces/default/pages/NOPE/versions/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa`],
     ['POST', '/api/spaces/default/types/task/rename-field', { baseRev: 'x', from: 'status', to: 'state' }],
     ['GET', '/api/spaces/default/templates/diary'],
     // the remote repository
@@ -454,6 +456,7 @@ const UNRECORDED: Record<string, string> = {
 // A probe is meant to succeed. One that answers 404 is a route that is missing or a probe that is wrong, unless it
 // is here with the reason the 404 is right.
 const NOT_FOUND: Record<string, string> = {
+  'GET /api/spaces/default/pages/NOPE/versions/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa': 'a page that does not exist',
   'DELETE /api/spaces/default/pages/NOPE': 'a page that does not exist',
   'DELETE /api/spaces/default': 'only the engine of several spaces (serve --data) has it; the server answers 404',
 }

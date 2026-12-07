@@ -669,6 +669,99 @@
     border-radius: 0.3em;
 }
 
+/* ---- who made a change ----
+   In a comparison across versions by several people each inserted or deleted span is tinted with its editor's colour:
+   the same twelve as the default avatars (--avatar-N-bg/-fg, kept at 4.5:1 or more in both themes), so a person looks
+   the same here and in a list. The tint comes on top of the marks above and never replaces them: an insertion keeps its
+   green underline and a deletion its strike-through, and each span says who and when on hover and to a screen reader. */
+.pb-ed-0 {
+    --ed-bg: var(--avatar-1-bg);
+    --ed-fg: var(--avatar-1-fg);
+}
+.pb-ed-1 {
+    --ed-bg: var(--avatar-2-bg);
+    --ed-fg: var(--avatar-2-fg);
+}
+.pb-ed-2 {
+    --ed-bg: var(--avatar-3-bg);
+    --ed-fg: var(--avatar-3-fg);
+}
+.pb-ed-3 {
+    --ed-bg: var(--avatar-4-bg);
+    --ed-fg: var(--avatar-4-fg);
+}
+.pb-ed-4 {
+    --ed-bg: var(--avatar-5-bg);
+    --ed-fg: var(--avatar-5-fg);
+}
+.pb-ed-5 {
+    --ed-bg: var(--avatar-6-bg);
+    --ed-fg: var(--avatar-6-fg);
+}
+.pb-ed-6 {
+    --ed-bg: var(--avatar-7-bg);
+    --ed-fg: var(--avatar-7-fg);
+}
+.pb-ed-7 {
+    --ed-bg: var(--avatar-8-bg);
+    --ed-fg: var(--avatar-8-fg);
+}
+.pb-ed-8 {
+    --ed-bg: var(--avatar-9-bg);
+    --ed-fg: var(--avatar-9-fg);
+}
+.pb-ed-9 {
+    --ed-bg: var(--avatar-10-bg);
+    --ed-fg: var(--avatar-10-fg);
+}
+.pb-ed-10 {
+    --ed-bg: var(--avatar-11-bg);
+    --ed-fg: var(--avatar-11-fg);
+}
+.pb-ed-11 {
+    --ed-bg: var(--avatar-12-bg);
+    --ed-fg: var(--avatar-12-fg);
+}
+.pb-diff ins.pb-ed {
+    background: var(--ed-bg);
+}
+.pb-diff del.pb-ed {
+    background: var(--ed-bg);
+    color: var(--ed-fg);
+    text-decoration-color: var(--ed-fg);
+}
+.pb-diff [data-diff="ins"].pb-ed:not(ins):not(del):not(span) {
+    background: var(--ed-bg);
+    box-shadow: inset 3px 0 0 var(--ed-fg);
+}
+.pb-diff [data-diff="del"].pb-ed:not(ins):not(del):not(span) {
+    background: var(--ed-bg);
+    color: var(--ed-fg);
+    box-shadow: inset 3px 0 0 var(--ed-fg);
+    text-decoration-color: var(--ed-fg);
+}
+.pb-diff tr[data-diff].pb-ed > td,
+.pb-diff tr[data-diff].pb-ed > th {
+    background: var(--ed-bg);
+}
+/* Showing one editor's changes: the others stay where they are, drawn quietly. */
+.pb-diff [data-dim] {
+    background: transparent !important;
+    box-shadow: none !important;
+    color: inherit !important;
+    opacity: 0.5;
+}
+/* What the legend shows for an editor: a swatch in the colour, with the name beside it. */
+.pb-ed-swatch {
+    display: inline-block;
+    width: 0.9rem;
+    height: 0.9rem;
+    flex: none;
+    border-radius: 0.25rem;
+    background: var(--ed-bg);
+    box-shadow: inset 0 0 0 1.5px var(--ed-fg);
+}
+
 /* The same marks outside the editor (header changes, the legend). */
 .pb-diff-sample ins {
     background: var(--diff-ins-bg);
