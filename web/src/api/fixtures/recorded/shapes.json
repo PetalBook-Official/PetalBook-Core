@@ -3197,6 +3197,7 @@
     "role": "string",
     "storage?": {
      "assets": "string",
+     "bytes?": "number",
      "cache": "string",
      "remote": "null"
     },
@@ -3491,6 +3492,7 @@
     "roleName?": "string",
     "storage?": {
      "assets": "string",
+     "bytes?": "number",
      "cache": "string",
      "remote": "null"
     },
@@ -5300,6 +5302,7 @@
   "role": "string",
   "storage": {
    "assets": "string",
+   "bytes?": "number",
    "cache": "string",
    "remote": "null"
   },

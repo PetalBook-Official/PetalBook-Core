@@ -47,6 +47,10 @@ type SpaceStorage struct {
 	Cache  string      `json:"cache"`
 	Assets string      `json:"assets"`
 	Remote *RemoteNote `json:"remote"`
+	// Bytes is the space's measured size on the server, left out when it was
+	// never measured; only a caller with manage is told it. The local engine leaves
+	// it unset.
+	Bytes *int64 `json:"bytes,omitempty"`
 	// ArchivedAt is when the space was archived (cache "archived" or "restoring").
 	ArchivedAt *string `json:"archivedAt,omitempty"`
 	// Restore is where a restore that runs for the space stands.

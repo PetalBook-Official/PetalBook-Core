@@ -204,7 +204,18 @@ export const storageZhCN: StorageMessages = {
     moveBackDone: '附件已经回到空间里了。现在可以断开附件仓库。',
     moveBackCancel: '取消',
     retry: '再试一次',
+    large: {
+      body: (size: string) =>
+        `这个空间在服务器上占 ${size}。附件放在空间自己的仓库里时，使用期间每个现有的附件都在服务器的磁盘上；放进附件仓库或站点的存储桶，服务器上只留一份有大小上限的缓存。`,
+      toRepository: '可以把附件搬到附件仓库（见下）。',
+      toEither: '可以连一个附件仓库，或把附件搬到站点的存储桶（见下）。',
+      toConnect: '可以连一个附件仓库（见下）。',
+    },
     newSpace: '附件单独同步到另一个位置',
+    newSpaceBucket: '附件放在站点的存储桶里',
+    newSpaceBucketHelp: '不另建仓库；附件存进站点的存储桶，服务器上只留一份有大小上限的缓存。',
+    newSpaceSpace: '附件放在空间自己的仓库里',
+    newSpaceWhere: '附件放在哪里',
     locked: '由管理员定的。',
     newSpaceHelp: '在旁边再建一个，叫 <名字>-assets，空间本身就小而快。',
     placeholder: '这个附件不在服务器上，现在取不到。',
