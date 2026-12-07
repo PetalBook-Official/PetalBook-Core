@@ -24,3 +24,26 @@ func TestPlainTextKeepsMath(t *testing.T) {
 		})
 	}
 }
+
+func TestPlainTextAroundMath(t *testing.T) {
+	cases := []struct{ name, in, want string }{
+		{"emphasis around a formula", `**bold $a_1 * b_2$ text** and *it*`, `bold $a_1 * b_2$ text and it`},
+		{"double dollar inline", `Text $$x_1\,y$$ more.`, `Text $$x_1\,y$$ more.`},
+		{"escaped dollars are text", `\$5 and \$6 and _x_`, `$5 and $6 and x`},
+		{"a price is stripped as text", `It costs $5 and *more* than $6`, `It costs $5 and more than $6`},
+		{"code span keeps its text", "Use `$a_b$` here", `Use $a_b$ here`},
+		{"a formula in a heading", `## About $\alpha_1$`, `About $\alpha_1$`},
+		{"a formula in a list", `- one $\{a\}$`, `one $\{a\}$`},
+		{"a formula in a table row", "| $|x|$ | b |", `$|x|$ b`},
+		{"a link next to a formula", `[a_b](http://x) and $c_d$`, `a_b and $c_d$`},
+		{"block in a quote", "> $$\n> a\\,b\n> $$\n\nAfter _x_", "$$\na\\,b\n$$\n\nAfter x"},
+		{"block lines keep their spacing", "$$\n\\begin{a}\n  x &= y\n\\end{a}\n$$", "$$\n\\begin{a}\n  x &= y\n\\end{a}\n$$"},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			if got := PlainText(c.in); got != c.want {
+				t.Errorf("PlainText(%q) = %q, want %q", c.in, got, c.want)
+			}
+		})
+	}
+}

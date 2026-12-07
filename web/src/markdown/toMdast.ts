@@ -1,6 +1,7 @@
 // editor document (ProseMirror JSON) -> mdast.
 
 import type { DocJSON, MdNode } from './types'
+import { mathSpanEnd } from './math'
 
 // An empty paragraph has no Markdown form of its own; a line holding only this
 // HTML tag stands for it, and fromMdast.ts turns it back.
@@ -11,6 +12,8 @@ type Mark = NonNullable<DocJSON['marks']>[number]
 interface Item {
   node: DocJSON
   marks: Mark[]
+  // The text starts a line, where two dollar signs would open a block formula.
+  lineStart?: boolean
 }
 
 const sameMark = (a: Mark, b: Mark) =>
@@ -19,7 +22,11 @@ const sameMark = (a: Mark, b: Mark) =>
 function inlineToMdast(nodes: DocJSON[] = []): MdNode[] {
   // Flat runs with mark sets -> nested tree. At each step wrap the longest
   // run that shares one mark.
-  const items = nodes.map((n) => ({ node: n, marks: (n.marks ?? []).filter((m) => m.type !== 'code') }))
+  const items: Item[] = nodes.map((n, i) => ({
+    node: n,
+    marks: (n.marks ?? []).filter((m) => m.type !== 'code' && m.type !== 'escapedDollar'),
+    lineStart: i === 0 || nodes[i - 1].type === 'hardBreak',
+  }))
   return nest(items)
 }
 
@@ -29,7 +36,7 @@ function nest(items: Item[]): MdNode[] {
   while (i < items.length) {
     const item = items[i]
     if (item.marks.length === 0) {
-      out.push(leaf(item.node))
+      out.push(...[leaf(item.node, item.lineStart)].flat())
       i++
       continue
     }
@@ -43,7 +50,7 @@ function nest(items: Item[]): MdNode[] {
     const chosen = best!
     const inner = items
       .slice(i, chosen.end)
-      .map((it) => ({ node: it.node, marks: it.marks.filter((m) => !sameMark(m, chosen.mark)) }))
+      .map((it) => ({ ...it, marks: it.marks.filter((m) => !sameMark(m, chosen.mark)) }))
     out.push(...wrap(chosen.mark, nest(inner)))
     i = chosen.end
   }
@@ -78,12 +85,79 @@ function wrap(mark: Mark, children: MdNode[]): MdNode[] {
   return kept.length ? [...before, { type, children: kept }, ...after] : [...before, ...after]
 }
 
-function leaf(node: DocJSON): MdNode {
+// The text of a run, with the dollar signs that would read back as the start of math written as escaped ones, so
+// that a price or a pair of dollar signs typed in the editor stays text. A dollar sign that already was escaped
+// when the page was read (the escapedDollar mark) is written escaped again.
+const PUNCTUATION = /[!-/:-@[-`{-~]/
+
+// The first dollar sign of `value` that would start math as the text is written when the ones in `escaped` are
+// escaped, or -1. It looks at the written form (a backslash before punctuation is doubled by the writer), because
+// an escaped dollar sign inside a would-be formula changes where that formula ends.
+function startsMath(value: string, escaped: Set<number>): number {
+  let s = ''
+  const at: number[] = [] // for each written character: the index of the live dollar sign it is, or -1
+  for (let i = 0; i < value.length; i++) {
+    const c = value[i]
+    if (c === '$' && escaped.has(i)) {
+      s += '\\$'
+      at.push(-1, -1)
+    } else if (c === '\\') {
+      const double = i + 1 < value.length && PUNCTUATION.test(value[i + 1])
+      s += double ? '\\\\' : '\\'
+      at.push(-1)
+      if (double) at.push(-1)
+    } else {
+      s += c
+      at.push(c === '$' ? i : -1)
+    }
+  }
+  for (let j = 0; j < s.length; j++) {
+    if (at[j] < 0 || (j > 0 && at[j - 1] >= 0)) continue
+    if (mathSpanEnd(s, j) >= 0) return at[j]
+  }
+  return -1
+}
+
+function textNodes(value: string, escapedAll: boolean, lineStart: boolean): MdNode[] {
+  if (!value.includes('$')) return [{ type: 'text', value }]
+  const escaped = new Set<number>()
+  if (escapedAll) for (let i = 0; i < value.length; i++) if (value[i] === '$') escaped.add(i)
+  // Two dollar signs at the start of a line open a block formula.
+  for (let i = 0; i + 1 < value.length; i++) {
+    if ((i === 0 ? lineStart : value[i - 1] === '\n') && value[i] === '$' && value[i + 1] === '$') {
+      escaped.add(i)
+      escaped.add(i + 1)
+    }
+  }
+  for (let at = startsMath(value, escaped); at >= 0; at = startsMath(value, escaped)) {
+    escaped.add(at)
+    if (value[at + 1] === '$') escaped.add(at + 1)
+  }
+  const out: MdNode[] = []
+  let from = 0
+  for (let i = 0; i < value.length; i++) {
+    if (!escaped.has(i)) continue
+    if (i > from) out.push({ type: 'text', value: value.slice(from, i) })
+    out.push({ type: 'escapedDollar' })
+    from = i + 1
+  }
+  if (value.length > from) out.push({ type: 'text', value: value.slice(from) })
+  return out
+}
+
+function leaf(node: DocJSON, lineStart = false): MdNode | MdNode[] {
   switch (node.type) {
-    case 'text':
-      return (node.marks ?? []).some((m) => m.type === 'code')
-        ? { type: 'inlineCode', value: node.text }
-        : { type: 'text', value: node.text }
+    case 'text': {
+      const marks = node.marks ?? []
+      if (marks.some((m) => m.type === 'code')) return { type: 'inlineCode', value: node.text }
+      return textNodes(
+        node.text ?? '',
+        marks.some((m) => m.type === 'escapedDollar'),
+        lineStart,
+      )
+    }
+    case 'mathInline':
+      return { type: 'inlineMath', value: node.attrs!.value, display: Boolean(node.attrs!.display) }
     case 'hardBreak':
       return { type: 'break' }
     case 'image':
@@ -172,6 +246,9 @@ export function blocksToMdast(nodes: DocJSON[] = [], { inItem = false } = {}): M
         break
       case 'rawBlock':
         out.push({ type: 'html', value: node.attrs!.value })
+        break
+      case 'mathBlock':
+        out.push({ type: 'math', value: node.attrs!.value, meta: node.attrs!.meta || null })
         break
       case 'footnoteDef':
         out.push({

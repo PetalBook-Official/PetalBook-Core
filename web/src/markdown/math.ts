@@ -1,0 +1,303 @@
+// Math notation in Markdown: `$...$` inline, `$$...$$` inline or, as a block,
+// a `$$` line, the formula's lines, and a closing `$$` line.
+//
+// The formula's text is kept exactly as written. The parser reads it without
+// any Markdown escaping (a backslash before punctuation is TeX, not an
+// escape), and the writer puts it back as it is. Two rules from the common
+// math extensions keep prices text:
+//   - a single `$` opens a formula only when what follows is not a space, and
+//     closes it only when what comes before is not a space and no digit
+//     follows: `$5 and $6` is text, `$a^2$` is a formula;
+//   - `\$` is a dollar sign, and is kept as `\$` (the escapedDollar node), so
+//     "\$5 and \$6" and "$5 and $6" both come back as they were written.
+// A `$$` formula may hold anything but `$$`.
+
+import { math } from 'micromark-extension-math'
+import type { Code, Construct, Extension, State, TokenizeContext, Effects } from 'micromark-util-types'
+import type { MdNode } from './types'
+
+const DOLLAR = 36
+const BACKSLASH = 92
+const SPACE = 32
+
+const isEol = (code: Code): boolean => code !== null && code < -2
+const isBlank = (code: Code): boolean => code === SPACE || code === -2 || code === -1 || isEol(code)
+const isDigit = (code: Code): boolean => code !== null && code >= 48 && code <= 57
+
+// Where a math span that starts at `s[from]` ends (the index after its closing
+// dollar signs), or -1 when `s[from]` does not start one. The same rules as the
+// tokenizer below, on a plain string: the writer uses it to know which dollar
+// signs of a text would read back as math, so it can escape them. With
+// `escapes` off, a backslash is only a character: that is how it stands in the
+// text of a document, where the writer doubles it before a dollar sign.
+export function mathSpanEnd(s: string, from: number, escapes = true): number {
+  if (s[from] !== '$') return -1
+  let open = 0
+  while (s[from + open] === '$') open++
+  if (open > 2) return -1
+  const start = from + open
+  if (start >= s.length) return -1
+  const blank = (c: string) => /\s/.test(c)
+  if (open === 1 && blank(s[start])) return -1
+  for (let i = start; i < s.length; i++) {
+    const c = s[i]
+    if (c === '\\') {
+      if (escapes && (s[i + 1] === '$' || s[i + 1] === '\\')) i++
+      continue
+    }
+    if (c !== '$') continue
+    let run = 0
+    while (s[i + run] === '$') run++
+    if (open === 2) {
+      if (run === 2) return i + 2
+      i += run - 1
+      continue
+    }
+    if (run === 1 && !blank(s[i - 1]) && !/[0-9]/.test(s[i + 1] ?? '')) return i + 1
+    return -1
+  }
+  return -1
+}
+
+function tokenizeMathText(this: TokenizeContext, effects: Effects, ok: State, nok: State): State {
+  let sizeOpen = 0
+  let size = 0
+  let previous: Code = null
+  let sequence: { type: string } | undefined
+
+  const start: State = (code) => {
+    effects.enter('mathText' as any)
+    effects.enter('mathTextSequence' as any)
+    return open(code)
+  }
+  const open: State = (code) => {
+    if (code === DOLLAR) {
+      effects.consume(code)
+      sizeOpen++
+      return open
+    }
+    if (sizeOpen > 2) return nok(code)
+    effects.exit('mathTextSequence' as any)
+    if (code === null) return nok(code)
+    if (sizeOpen === 1 && isBlank(code)) return nok(code)
+    return between(code)
+  }
+  const between: State = (code) => {
+    if (code === null) return nok(code)
+    if (isEol(code)) {
+      effects.enter('lineEnding')
+      effects.consume(code)
+      effects.exit('lineEnding')
+      previous = code
+      return between
+    }
+    if (code === DOLLAR) {
+      sequence = effects.enter('mathTextSequence' as any)
+      size = 0
+      return close(code)
+    }
+    effects.enter('mathTextData' as any)
+    return data(code)
+  }
+  const data: State = (code) => {
+    if (code === null || code === DOLLAR || isEol(code)) {
+      effects.exit('mathTextData' as any)
+      return between(code)
+    }
+    effects.consume(code)
+    previous = code
+    return code === BACKSLASH ? escaped : data
+  }
+  // After a backslash: a dollar sign or another backslash does not count as
+  // a delimiter or an escape of what follows.
+  const escaped: State = (code) => {
+    if (code === DOLLAR || code === BACKSLASH) {
+      effects.consume(code)
+      previous = code
+      return data
+    }
+    return data(code)
+  }
+  const close: State = (code) => {
+    if (code === DOLLAR) {
+      effects.consume(code)
+      size++
+      return close
+    }
+    if (sizeOpen === 2) {
+      if (size === 2) {
+        effects.exit('mathTextSequence' as any)
+        effects.exit('mathText' as any)
+        return ok(code)
+      }
+      // One dollar sign (or more than two) inside a `$$` formula is part of it.
+      ;(sequence as { type: string }).type = 'mathTextData'
+      previous = DOLLAR
+      return data(code)
+    }
+    if (size === 1 && !isBlank(previous) && !isDigit(code)) {
+      effects.exit('mathTextSequence' as any)
+      effects.exit('mathText' as any)
+      return ok(code)
+    }
+    return nok(code)
+  }
+  return start
+}
+
+function tokenizeEscapedDollar(this: TokenizeContext, effects: Effects, ok: State, nok: State): State {
+  return (code) => {
+    effects.enter('escapedDollar' as any)
+    effects.consume(code)
+    return (next) => {
+      if (next !== DOLLAR) return nok(next)
+      effects.consume(next)
+      effects.exit('escapedDollar' as any)
+      return ok
+    }
+  }
+}
+
+const mathText: Construct = {
+  name: 'mathText',
+  tokenize: tokenizeMathText,
+  // Not in the middle of a run of dollar signs, unless the one before is escaped.
+  previous(this: TokenizeContext, code: Code) {
+    if (code !== DOLLAR) return true
+    const tail: string | undefined = this.events[this.events.length - 1]?.[1].type
+    return tail === 'characterEscape' || tail === 'escapedDollar'
+  },
+}
+const escapedDollar: Construct = { name: 'escapedDollar', tokenize: tokenizeEscapedDollar }
+
+// The block form is the library's fenced one: `$$` on a line of its own.
+const flow = math().flow
+
+export const mathSyntax: Extension = {
+  flow,
+  text: { [DOLLAR]: mathText, [BACKSLASH]: escapedDollar },
+}
+
+// ---- mdast -----------------------------------------------------------------
+//
+// math (block): { value, meta }, inlineMath: { value, display }, escapedDollar.
+
+export const mathFromMarkdown = {
+  enter: {
+    mathFlow(this: any, token: any) {
+      this.enter({ type: 'math', meta: null, value: '' }, token)
+    },
+    mathFlowFenceMeta(this: any) {
+      this.buffer()
+    },
+    mathText(this: any, token: any) {
+      this.enter({ type: 'inlineMath', value: '', display: false }, token)
+    },
+    escapedDollar(this: any, token: any) {
+      this.enter({ type: 'escapedDollar' }, token)
+    },
+  },
+  exit: {
+    mathFlowFenceMeta(this: any) {
+      const data = this.resume()
+      this.stack[this.stack.length - 1].meta = data
+    },
+    mathFlowFence(this: any) {
+      // The closing fence has nothing to start.
+      if (this.data.mathFlowInside) return
+      this.buffer()
+      this.data.mathFlowInside = true
+    },
+    mathFlow(this: any, token: any) {
+      const data = this.resume().replace(/^(\r?\n|\r)|(\r?\n|\r)$/g, '')
+      const node = this.stack[this.stack.length - 1]
+      this.exit(token)
+      node.value = data
+      this.data.mathFlowInside = undefined
+    },
+    mathFlowValue(this: any, token: any) {
+      this.config.enter.data.call(this, token)
+      this.config.exit.data.call(this, token)
+    },
+    mathText(this: any, token: any) {
+      const raw: string = this.sliceSerialize(token)
+      const display = raw.startsWith('$$')
+      const size = display ? 2 : 1
+      const node = this.stack[this.stack.length - 1]
+      let value = raw.slice(size, raw.length - size)
+      // A pipe inside a table cell is written `\|`; the cell holds the pipe.
+      if (this.stack.some((n: MdNode) => n.type === 'tableCell')) value = value.replace(/\\\|/g, '|')
+      node.value = value
+      node.display = display
+      this.exit(token)
+    },
+    escapedDollar(this: any, token: any) {
+      this.exit(token)
+    },
+  },
+}
+
+const longestRun = (s: string, ch: string) => {
+  let longest = 0
+  for (const m of s.matchAll(new RegExp(`\\${ch}+`, 'g'))) longest = Math.max(longest, m[0].length)
+  return longest
+}
+
+// Whether `$value$` (or `$$value$$`) reads back as the same formula.
+// `digitNext`: a digit follows in the text, which stops a single-dollar formula from closing.
+const reads = (value: string, display: boolean, digitNext = false) => {
+  const text = display ? `$$${value}$$` : `$${value}$`
+  return mathSpanEnd(digitNext ? text + '5' : text, 0) === text.length && !/\r?\n[ \t]*\r?\n/.test(value)
+}
+
+function inlineMath(node: MdNode, parent: MdNode, state: any, info: any): string {
+  const value: string = node.value ?? ''
+  const display = Boolean(node.display)
+  const next = parent?.children?.[parent.children.indexOf(node) + 1]
+  const digitNext = next?.type === 'text' && /^[0-9]/.test(next.value)
+  // A formula the editor holds that Markdown could not read back as one (empty,
+  // or with a bare dollar sign) is written as the text it is; one that a digit
+  // follows is written with two dollar signs, which do not mind.
+  const form = reads(value, display, digitNext) ? display : !display && reads(value, true) ? true : null
+  if (form !== null) {
+    const out = form ? `$$${value}$$` : `$${value}$`
+    // A cell is one line of a row, which a bare pipe would end.
+    return state.stack.includes('tableCell') ? out.replace(/\|/g, '\\|') : out
+  }
+  return state.safe(`$${value}$`, info).replace(/\$/g, '\\$')
+}
+inlineMath.peek = () => '$'
+
+function escapedDollarHandler(): string {
+  return '\\$'
+}
+escapedDollarHandler.peek = () => '\\'
+
+function mathBlock(node: MdNode, _parent: unknown, state: any, info: any): string {
+  const raw: string = node.value ?? ''
+  const tracker = state.createTracker(info)
+  const sequence = '$'.repeat(Math.max(longestRun(raw, '$') + 1, 2))
+  const exit = state.enter('mathFlow')
+  let out = tracker.move(sequence)
+  if (node.meta) {
+    const subexit = state.enter('mathFlowMeta')
+    out += tracker.move(state.safe(node.meta, { after: '\n', before: out, encode: ['$'], ...tracker.current() }))
+    subexit()
+  }
+  out += tracker.move('\n')
+  if (raw) out += tracker.move(raw + '\n')
+  out += tracker.move(sequence)
+  exit()
+  return out
+}
+
+export const mathToMarkdown = {
+  unsafe: [
+    { character: '\r', inConstruct: 'mathFlowMeta' },
+    { character: '\n', inConstruct: 'mathFlowMeta' },
+    { character: '$', inConstruct: 'mathFlowMeta' },
+    // Two dollar signs at the start of a line open a block formula.
+    { atBreak: true, character: '$', after: '\\$' },
+  ],
+  handlers: { math: mathBlock, inlineMath, escapedDollar: escapedDollarHandler },
+}

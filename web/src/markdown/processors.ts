@@ -10,6 +10,7 @@ import remarkCjkFriendly from 'remark-cjk-friendly'
 import remarkCjkFriendlyStrike from 'remark-cjk-friendly-gfm-strikethrough'
 import { gfmTableToMarkdown } from 'mdast-util-gfm-table'
 import { gfmTaskListItemToMarkdown } from 'mdast-util-gfm-task-list-item'
+import { mathSyntax, mathFromMarkdown, mathToMarkdown } from './math'
 
 // The unified plugin API hands plugins a Processor as `this`; the data bag it
 // exposes is typed per extension, so the extension lists are reached untyped.
@@ -17,16 +18,27 @@ type ToMarkdownData = { toMarkdownExtensions?: unknown[] }
 const toMarkdownExtensions = (processor: Processor) =>
   ((processor.data() as ToMarkdownData).toMarkdownExtensions ??= [])
 
+// Math notation (see math.ts): read as nodes of their own, so that their text
+// never goes through Markdown escaping, and written back as it was.
+function remarkMath(this: Processor) {
+  const data = this.data() as { micromarkExtensions?: unknown[]; fromMarkdownExtensions?: unknown[] }
+  ;(data.micromarkExtensions ??= []).push(mathSyntax)
+  ;(data.fromMarkdownExtensions ??= []).push(mathFromMarkdown)
+  toMarkdownExtensions(this).push(mathToMarkdown)
+}
+
 export const parser = unified()
   .use(remarkParse)
   .use(remarkGfm, { singleTilde: false })
   .use(remarkCjkFriendly)
   .use(remarkCjkFriendlyStrike, { singleTilde: false })
+  .use(remarkMath)
 
 export const printer = unified()
   .use(remarkGfm, { singleTilde: false, tablePipeAlign: false })
   .use(remarkCjkFriendly)
   .use(remarkCjkFriendlyStrike, { singleTilde: false })
+  .use(remarkMath)
   // The CJK plugins replace handlers that the task-list serializer builds on,
   // which silently drops "[ ]" / "[x]". Registering it again afterwards
   // restores the checkboxes.

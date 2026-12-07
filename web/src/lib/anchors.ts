@@ -45,6 +45,13 @@ export class AnchorMaker {
   }
 }
 
+const leafText = (leaf: PMNode): string => {
+  if (leaf.type.name === 'hardBreak') return ' '
+  if (leaf.type.name !== 'mathInline') return ''
+  const fence = leaf.attrs.display ? '$$' : '$'
+  return fence + String(leaf.attrs.value) + fence
+}
+
 // The most headings of one page that are given an anchor (the server keeps 2000).
 export const MAX_HEADINGS = 2000
 
@@ -64,9 +71,8 @@ export function headingsOfDoc(doc: PMNode): DocHeading[] {
   doc.descendants((node, pos) => {
     if (out.length >= MAX_HEADINGS) return false
     if (node.type.name !== 'heading') return node.isTextblock ? false : true
-    const text = node
-      .textBetween(0, node.content.size, '', (leaf) => (leaf.type.name === 'hardBreak' ? ' ' : ''))
-      .trim()
+    // A formula counts as the Markdown it is written in, as the server reads the heading.
+    const text = node.textBetween(0, node.content.size, '', leafText).trim()
     const anchor = maker.next(text)
     if (anchor) out.push({ level: Number(node.attrs.level) || 1, text, anchor, pos })
     return false
