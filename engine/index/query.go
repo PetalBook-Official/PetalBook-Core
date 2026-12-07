@@ -10,6 +10,7 @@ import (
 	"os"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"petalbook.app/core/internal/sqlitefile"
 )
@@ -571,6 +572,75 @@ func (x *Index) Tags() ([]TagCount, error) {
 		return nil, err
 	}
 	return out, nil
+}
+
+// TagsPage returns the tags in the order of Tags (most used first, then by
+// name), at most limit of them, after the one with afterPages pages and the
+// name afterTag (afterPages < 0 starts at the top). A caller that wants to know
+// whether there are more asks for limit+1. Each page is one query: the use of
+// every tag is counted on the (tag, page) index alone, and only the rows of the
+// page are given the time of their newest page, so the caller holds O(limit)
+// rows, never the whole list.
+func (x *Index) TagsPage(afterPages int, afterTag string, limit int) ([]TagCount, error) {
+	out := []TagCount{}
+	err := x.one(func(db querier) error {
+		rows, err := db.Query(`SELECT g.tag, g.n, (SELECT max(p.mtime_ns) FROM tags x JOIN pages p ON p.rowid = x.page WHERE x.tag = g.tag)
+			FROM (SELECT tag, count(*) AS n FROM tags GROUP BY tag HAVING ?1 < 0 OR count(*) < ?1 OR (count(*) = ?1 AND tag > ?2)
+				ORDER BY n DESC, tag LIMIT ?3) g ORDER BY g.n DESC, g.tag`, afterPages, afterTag, limit)
+		if err != nil {
+			return err
+		}
+		defer rows.Close()
+		for rows.Next() {
+			var t TagCount
+			if err := rows.Scan(&t.Tag, &t.Pages, &t.Updated); err != nil {
+				return err
+			}
+			out = append(out, t)
+		}
+		return rows.Err()
+	})
+	return out, err
+}
+
+// FoldersPage returns folders in path order, at most limit of them, whose path
+// is after the path after ("" starts at the beginning): the folders below
+// parent ("" is the whole tree; the root itself is never listed), only those
+// directly in it unless recursive, each with the number of pages directly in
+// it. Asking for limit+1 says whether there are more. Each page is one range
+// scan of the folders' key from the cursor that stops at the limit, and one
+// probe of the (folder, mtime) index for each folder it returns.
+func (x *Index) FoldersPage(parent string, recursive bool, after string, limit int) ([]FolderCount, error) {
+	out := []FolderCount{}
+	// Every path below parent is at least parent/ and below parent0 ('0' follows '/').
+	lo, hi := "", "\U0010ffff"
+	if parent != "" {
+		lo, hi = parent+"/", parent+"0"
+	}
+	q := `SELECT f.path, (SELECT count(*) FROM pages p WHERE p.folder = f.path) FROM folders f
+		WHERE f.path > ?1 AND f.path >= ?2 AND f.path < ?3 AND f.path <> ''`
+	args := []any{after, lo, hi, limit}
+	if !recursive {
+		q += ` AND instr(substr(f.path, ?5), '/') = 0`
+		args = append(args, utf8.RuneCountInString(lo)+1)
+	}
+	q += ` ORDER BY f.path LIMIT ?4`
+	err := x.one(func(db querier) error {
+		rows, err := db.Query(q, args...)
+		if err != nil {
+			return err
+		}
+		defer rows.Close()
+		for rows.Next() {
+			var f FolderCount
+			if err := rows.Scan(&f.Path, &f.Pages); err != nil {
+				return err
+			}
+			out = append(out, f)
+		}
+		return rows.Err()
+	})
+	return out, err
 }
 
 // TagCount returns the number of pages that have the tag: the count Tags

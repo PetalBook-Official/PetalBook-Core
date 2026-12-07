@@ -948,6 +948,18 @@ func (s *Space) Tree() ([]index.FolderCount, error) { return s.idx.Tree() }
 // Tags lists every tag with its page count.
 func (s *Space) Tags() ([]index.TagCount, error) { return s.idx.Tags() }
 
+// TagsPage lists tags as Tags does, at most limit after the tag with afterPages
+// pages and the name afterTag (afterPages < 0: from the top), in one query.
+func (s *Space) TagsPage(afterPages int, afterTag string, limit int) ([]index.TagCount, error) {
+	return s.idx.TagsPage(afterPages, afterTag, limit)
+}
+
+// FoldersPage lists folders in path order after the path after, at most limit,
+// those below parent (directly in it unless recursive), in one range scan.
+func (s *Space) FoldersPage(parent string, recursive bool, after string, limit int) ([]index.FolderCount, error) {
+	return s.idx.FoldersPage(parent, recursive, after, limit)
+}
+
 // Reindex rebuilds the index from the files. It blocks writes while it runs.
 func (s *Space) Reindex() (index.Stats, error) {
 	s.mu.Lock()

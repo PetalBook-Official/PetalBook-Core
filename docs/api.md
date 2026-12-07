@@ -7766,24 +7766,26 @@ an external service).
   credential's 20 most recently updated pages across the spaces it reaches (no
   cursor: the templates are how a client reaches the rest). No subscriptions.
 - **Prompts.** `prompts/list` and `prompts/get` offer two prompts, each a short
-  instruction that names the tools to use, in the credential's language when
-  the person has one (else English): `summarize_page` `{"space", "id"}` (read
+  instruction that names the tools to use, in the language the request asks for
+  (`Accept-Language`: Chinese or English, else English): `summarize_page` `{"space", "id"}` (read
   the page and its backlinks, then summarise) and `daily_note` `{"space"}`
   (find today's page in the space's inbox, or say how to make one with
   `page_create`). Prompts call nothing themselves.
 - **Lists page in the database.** `folders_list` and `tags_list` answer as
-  before, but each page is one indexed query with `limit`+1 rows from the
-  cursor, never the whole table sliced in memory (cost: O(limit) per page at
-  50 000 pages and 10 000 tags).
+  before, but each page is one query from the cursor returning `limit`+1 rows,
+  never the whole list sliced in memory. `folders_list` is O(limit) per page;
+  `tags_list`, ordered by use, counts the tag rows in one indexed aggregate per
+  page (tens of milliseconds at 50 000 pages).
 - **Per-credential rate limit.** Each API token and each OAuth grant has its own
   allowance, `limits.credentialPerMinute` (a layered limit, site → tenant;
   default 600), on top of the tenant's `apiRequests`/`mcpRequests` limits:
-  over it, `429 rate_limited` with `Retry-After` (on `/mcp`, the JSON-RPC
-  error the server already uses for rate limits). Counted in memory per
+  over it, `429 rate_limited` with `Retry-After`, on `/api` and on `/mcp` alike
+  (as the tenant's limits answer). Counted in memory per
   credential (a token bucket), never written per request.
 - **Audit `grant_created`** (`grant`, `client` (its name), `scopes`, `spaces`
-  (ids)), when a person approves an OAuth client on the consent page; never a
-  token. The pair of `grant_revoked`.
+  (ids)), when the client exchanges the code a person's approval gave it (the
+  grant exists from then); a refusal on the consent page writes nothing; never
+  a token. The pair of `grant_revoked`.
 
 ## Maintenance
 

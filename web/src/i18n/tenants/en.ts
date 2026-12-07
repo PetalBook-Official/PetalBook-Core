@@ -410,6 +410,7 @@ export const tenantsEn: TenantsMessages = {
       'quota.pages': 'Pages in the tenant',
       'rate.apiPerMinute': 'API token requests a minute',
       'rate.mcpPerMinute': 'MCP requests a minute',
+      'limits.credentialPerMinute': 'Requests a minute from one API token or authorisation',
       'rate.mailPerDay': 'Mail sent a day',
       'rate.outboundPerMinute': 'Outgoing calls a minute',
       'features.tokens': 'API tokens may be made and used',
