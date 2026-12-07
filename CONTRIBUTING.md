@@ -30,6 +30,7 @@ Before a risky change (storage, file names, build, release), also run:
 
 ```bash
 make test-casefold    # the tests on a case-folding tmpfs (Linux only, kernel 6.13 or newer)
+                      # not in CI (fsync stalls on the runners): run it before changes to file names
 make test-fullsize    # the full-size stress tests, without -race
 make cross-compile    # the engine builds for other systems without cgo
 make release-engine   # the engine with the web app embedded
@@ -48,8 +49,8 @@ passes on a laptop passes on the runner.
   build, on Windows with Git's default line-end setting) when it changed Go or
   the web app; `contract` (`make contract`) when it changed Go or the web
   client's API layer.
-- **Push to main:** all of those, plus `compat` (the tests on a case-folding
-  file system, `make test-fullsize` and `make cross-compile`) and `release`
+- **Push to main:** all of those, plus `compat` (`make test-fullsize` and
+  `make cross-compile`) and `release`
   (`make release-engine`, and the tests of the web handler and the command
   with the real build embedded).
 - **Release** (a `v*` tag): the tag must be on main with a passing ci run;
