@@ -204,7 +204,8 @@ func TestAFileReplacedByASymlinkOutsideIsKeptAndNotFollowed(t *testing.T) {
 	if got := git(t, c.f.root, "ls-tree", "HEAD", c.p.Path); !strings.HasPrefix(got, "120000 ") {
 		t.Errorf("not committed as a link: %q", got)
 	}
-	if got := blobAt(t, c.f.root, "HEAD", c.p.Path); got != secret {
+	// Git keeps a link's target with forward slashes (Windows too).
+	if got := blobAt(t, c.f.root, "HEAD", c.p.Path); got != filepath.ToSlash(secret) {
 		t.Errorf("committed %q, not the link's own target", got)
 	}
 	if b, _ := os.ReadFile(secret); string(b) != "do not commit this\n" {
