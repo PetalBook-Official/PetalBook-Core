@@ -22,9 +22,10 @@ import (
 	"petalbook.app/core/internal/sqlitefile"
 )
 
-// schemaVersion changes whenever the tables or the way text is tokenised
-// change; an index with another version is thrown away and rebuilt.
-const schemaVersion = 19
+// schemaVersion changes whenever the tables, the way text is tokenised or
+// what a row holds (an excerpt, a sort key) change; an index with another
+// version is thrown away and rebuilt.
+const schemaVersion = 20
 
 const schema = `
 CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);

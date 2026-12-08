@@ -9,13 +9,37 @@ function fenceRun(t: string): [string, number] {
   return [t[0], n]
 }
 
+// A formula in a line is its TeX: `$$…$$`, or `$…$` that opens before a non-space and closes after one, not before a
+// digit (so prices stay text). An escaped dollar sign is text. Code spans are passed over by the caller.
+function inlineMath(s: string): string {
+  return s.replace(
+    /(?<!\\)\$\$([^$]+?)(?<!\\)\$\$|(?<!\\)\$(?=\S)([^$\n]*?[^\s\\])\$(?!\d)/g,
+    (_m, a?: string, b?: string) => (a ?? b ?? '').trim(),
+  )
+}
+
 // The text of a page for a listing: up to 400 characters, one line per non-blank line of the body. A task item keeps
-// its state at the start of the line, as "[x] " or "[ ] ".
+// its state at the start of the line, as "[x] " or "[ ] ". A block formula is left out, one in a line is its TeX.
 export function excerptOf(markdown: string): string {
   const lines: string[] = []
   let fence = ''
+  let math = 0 // the length of the `$$` fence of a block formula being read (left out), or 0
   for (const raw of markdown.split('\n')) {
     const t = raw.trim()
+    if (!fence) {
+      const core = t.replace(/^(\s*>)+ ?/, '').trim()
+      if (math) {
+        const run = /^\$+$/.exec(core)
+        if (run && run[0].length >= math) math = 0
+        continue
+      }
+      // A block formula opens with two or more dollar signs and no other on the line.
+      const open = /^(\$\${1,})([^$]*)$/.exec(core.replace(/^([-*+]|\d{1,9}[.)])\s+/, ''))
+      if (open) {
+        math = open[1].length
+        continue
+      }
+    }
     const [c, n] = fenceRun(t)
     if (n >= 3) {
       if (!fence) {
@@ -38,6 +62,11 @@ export function excerptOf(markdown: string): string {
       .replace(/^\s*([-*+]|\d{1,9}[.)])\s+/, '')
     const task = /^\[([ xX])\]\s+/.exec(l)
     const text = (task ? l.slice(task[0].length) : l)
+      // A formula in a line is its TeX: `$$…$$`, or `$…$` that opens before a non-space and closes after one, not
+      // before a digit (so prices stay text).
+      .split(/(`[^`]*`)/)
+      .map((part) => (part.startsWith('`') ? part : inlineMath(part)))
+      .join('')
       .replace(/!\[([^\]]*)\]\([^)]*\)/g, '$1')
       .replace(/\[([^\]]*)\]\([^)]*\)/g, '$1')
       .replace(/[*_`~|]/g, '')

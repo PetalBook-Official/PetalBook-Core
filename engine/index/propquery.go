@@ -17,8 +17,8 @@ import (
 //	          dates (text); a list property matches when an element is in the range
 //	empty     the page has no value for the property
 //	notEmpty  the page has a value
-//	contains  Values[0] is text that a value of the property contains (letters
-//	          outside ASCII are matched in the case they are written)
+//	contains  Values[0] is text that a value of the property contains, in
+//	          any case (é finds É, as A finds a)
 //
 // A value is a string, a number (int, int64, float64 or json.Number), a bool,
 // or nil.
@@ -30,6 +30,9 @@ type Filter struct {
 	// Set by checkFilters.
 	vals   []string // in: the values as the val column holds them; contains: the needle
 	lo, hi *string  // range: the bounds as the skey column holds them
+	// contains: the needle is matched against the skey column, the text in
+	// lower case, because it has letters outside ASCII (see column).
+	folded bool
 }
 
 const (
@@ -107,12 +110,36 @@ func checkFiltersMax(fs []Filter, max int) error {
 			if !ok || t == "" || len(t) > 1000 || !utf8.ValidString(t) {
 				return invalid("A contains filter needs one value, the text to look for.")
 			}
-			f.vals = []string{asciiLower(t)}
+			f.vals, f.folded = []string{asciiLower(t)}, !isASCII(t)
+			if f.folded {
+				f.vals[0] = lowerKey(t)
+			}
 		default:
 			return invalid("Unknown filter op %q (use in, notIn, range, empty, notEmpty or contains).", f.Op)
 		}
 	}
 	return nil
+}
+
+func isASCII(s string) bool {
+	for i := 0; i < len(s); i++ {
+		if s[i] >= utf8.RuneSelf {
+			return false
+		}
+	}
+	return true
+}
+
+// column is the column a contains filter reads. LIKE takes only the ASCII
+// letters in either case, so a needle of ASCII is matched against val as it
+// is. One with any other character is matched in lower case against skey,
+// which holds a text value in lower case; a number's or true/false's skey is
+// ASCII only (hex digits, 1 or 0), so it never contains such a needle.
+func (f Filter) column() string {
+	if f.folded {
+		return "skey"
+	}
+	return "val"
 }
 
 func asciiLower(s string) string {
@@ -177,7 +204,7 @@ func boundKey(v any) (kind, key string, open, ok bool) {
 		if x == "" {
 			return "", "", true, true
 		}
-		return "s", strings.ToLower(cutText(x)), false, utf8.ValidString(x)
+		return "s", lowerKey(cutText(x)), false, utf8.ValidString(x)
 	}
 	if f, ok := numberOf(v); ok {
 		return "n", numberKey(f), false, true
@@ -219,13 +246,13 @@ func (f Filter) sql() (string, []any) {
 	case "notEmpty":
 		return has + `)`, []any{f.Key}
 	default: // contains
-		return has + ` AND +f.val LIKE ? ESCAPE '\')`, []any{f.Key, likePattern(f.vals[0])}
+		return has + ` AND +f.` + f.column() + ` LIKE ? ESCAPE '\')`, []any{f.Key, likePattern(f.vals[0])}
 	}
 }
 
 // likePattern is the pattern of LIKE that matches the texts that contain s.
 // LIKE takes the ASCII letters in either case and every other character as it
-// is written, which is what contains promises; and unlike lower() it does not
+// is written (see Filter.column for the rest); and unlike lower() it does not
 // make a copy of every value it looks at.
 func likePattern(s string) string {
 	var b strings.Builder

@@ -96,7 +96,7 @@ func TestEveryQueryOfAListingOrACountReadsAnIndexRange(t *testing.T) {
 	filters := []Filter{
 		f("status", "in", "todo", "zeta"), f("status", "in", many...), f("status", "notIn", "done", "never"), f("name", "notIn", many...),
 		f("points", "range", 0, 9), f("points", "range", nil, 9), f("due", "range", "2026-03-01", ""),
-		f("status", "empty"), f("labels", "notEmpty"), f("name", "contains", "ab"),
+		f("status", "empty"), f("labels", "notEmpty"), f("name", "contains", "ab"), f("name", "contains", "Ä"),
 	}
 	type scope struct {
 		folder    *string

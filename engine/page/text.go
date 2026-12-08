@@ -49,11 +49,16 @@ const markupChars = "*_`[]<>!~\\#|&"
 // markers, tables and HTML tags. It is not a Markdown parser; it only has to
 // make a readable excerpt and something sensible to index. Lines are joined
 // with "\n" and a blank line marks a paragraph break.
-func PlainText(body string) string { return plainText(body, false) }
+func PlainText(body string) string { return plainText(body, textMode{}) }
 
-// plainText is PlainText; with tasks, a task item keeps its state as a
-// "[x] " or "[ ] " at the start of its line (the excerpt shows it).
-func plainText(body string, tasks bool) string {
+// textMode is how plainText reads a body. With tasks, a task item keeps its
+// state as a "[x] " or "[ ] " at the start of its line (the excerpt shows it).
+// With shown, the text is what a listing shows rather than what is searched:
+// a block formula is left out and a formula in a line is its TeX without the
+// dollar signs, since a listing does not draw formulas.
+type textMode struct{ tasks, shown bool }
+
+func plainText(body string, mode textMode) string {
 	var out []string
 	inFence := false
 	var fenceChar byte
@@ -67,12 +72,16 @@ func plainText(body string, tasks bool) string {
 				if n := dollarRun(core); n >= mathFence && n == len(core) {
 					mathFence = 0
 				}
-				out = append(out, strings.TrimRight(reQuote.ReplaceAllString(raw, ""), " \t"))
+				if !mode.shown {
+					out = append(out, strings.TrimRight(reQuote.ReplaceAllString(raw, ""), " \t"))
+				}
 				continue
 			}
 			if n := mathFenceOpen(reList.ReplaceAllString(core, "")); n > 0 {
 				mathFence = n
-				out = append(out, reList.ReplaceAllString(core, ""))
+				if !mode.shown {
+					out = append(out, reList.ReplaceAllString(core, ""))
+				}
 				continue
 			}
 		}
@@ -90,7 +99,7 @@ func plainText(body string, tasks bool) string {
 			out = append(out, collapseSpaces(t))
 			continue
 		}
-		l := plainLine(t, tasks)
+		l := plainLine(t, mode)
 		if l == skipLine {
 			continue
 		}
@@ -135,7 +144,7 @@ func collapseSpaces(s string) string {
 // either, such as the separator row of a table.
 const skipLine = "\x00skip"
 
-func plainLine(t string, tasks bool) string {
+func plainLine(t string, mode textMode) string {
 	if t == "" || reHR.MatchString(t) || reSetext.MatchString(t) {
 		return ""
 	}
@@ -151,7 +160,7 @@ func plainLine(t string, tasks bool) string {
 	t = reList.ReplaceAllString(t, "")
 	mark := ""
 	if m := reTask.FindString(t); m != "" {
-		if tasks {
+		if mode.tasks {
 			mark = "[ ] "
 			if m[1] != ' ' {
 				mark = "[x] "
@@ -188,7 +197,7 @@ func plainLine(t string, tasks bool) string {
 			t = html.UnescapeString(t)
 		}
 	}
-	t = restoreMath(t, formulas)
+	t = restoreMath(t, formulas, mode.shown)
 	t = collapseSpaces(t)
 	if t == "" {
 		return ""
@@ -197,7 +206,9 @@ func plainLine(t string, tasks bool) string {
 }
 
 // Math notation, `$...$` and `$$...$$` inside a line, and a block of lines
-// between two `$$` lines, is kept as written, because the clients draw it.
+// between two `$$` lines, is kept as written in the text that is searched
+// (a formula is found by its TeX); what a listing shows drops the notation
+// (see textMode).
 // The rules are the editor's (web/src/markdown/math.ts): a single `$` opens
 // only before a non-space, closes only after a non-space and before a
 // non-digit, so prices stay text; `\$` is a dollar sign.
@@ -326,13 +337,19 @@ func protectMath(t string) (string, []string) {
 	return string(out), saved
 }
 
-func restoreMath(t string, saved []string) string {
+// restoreMath puts the formulas back; with shown, each without its dollar
+// signs (`$a^2$` is shown as a^2).
+func restoreMath(t string, saved []string, shown bool) string {
 	if len(saved) == 0 {
 		return t
 	}
 	var b strings.Builder
 	for _, r := range t {
 		if k := int(r) - mathBase; k >= 0 && k < len(saved) {
+			if shown {
+				b.WriteString(strings.TrimSpace(strings.Trim(saved[k], "$")))
+				continue
+			}
 			b.WriteString(saved[k])
 		} else {
 			b.WriteRune(r)
@@ -373,8 +390,10 @@ func wordRune(r rune) bool {
 // Excerpt returns the first ExcerptRunes characters of the body as plain text.
 // Line breaks inside the text are kept as single newlines; blank lines are not.
 // A task item keeps "[x] " (done) or "[ ] " (not done) at the start of its line.
+// A block formula is left out, and a formula in a line is shown without its
+// dollar signs: listings do not draw formulas.
 func Excerpt(body string) string {
-	return cutRunes(strings.ReplaceAll(plainText(body, true), "\n\n", "\n"), ExcerptRunes, false)
+	return cutRunes(strings.ReplaceAll(plainText(body, textMode{tasks: true, shown: true}), "\n\n", "\n"), ExcerptRunes, false)
 }
 
 // Label is what a listing shows for a page: the title, or for a page without
@@ -384,7 +403,7 @@ func Label(title, body string) (label string, untitled bool) {
 	if t := strings.TrimSpace(title); t != "" {
 		return t, false
 	}
-	for _, l := range strings.Split(PlainText(body), "\n") {
+	for _, l := range strings.Split(plainText(body, textMode{shown: true}), "\n") {
 		if l = strings.TrimSpace(l); l != "" {
 			return cutRunes(l, LabelRunes, true), true
 		}
