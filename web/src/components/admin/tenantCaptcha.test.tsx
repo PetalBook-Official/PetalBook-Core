@@ -95,6 +95,8 @@ describe("an organisation's own captcha provider", () => {
     const stored = m!.fx.call('GET', `/api/admin/tenants/${tenant}/captcha`).body as Record<string, unknown>
     expect(stored).toMatchObject({ hasSecret: true, ready: true, provider: 'turnstile' })
     expect(JSON.stringify(stored)).not.toContain('hunter2')
+    // The form takes the saved state from the answer that follows the save: wait for it.
+    await settle(() => field(to.secret)?.placeholder === to.secretSet, 'the secret shown as set')
     expect(field(to.secret)!.value).toBe('')
     expect(field(to.secret)!.placeholder).toBe(to.secretSet)
     expect(document.querySelector('[data-slot="org-captcha-state"]')!.textContent).toBe(to.state.ready)
