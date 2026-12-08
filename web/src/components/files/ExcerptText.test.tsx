@@ -30,6 +30,9 @@ describe('ExcerptText', () => {
     expect(lines[1].textContent).toContain(t.list.taskTodo)
     expect(lines[1].className).not.toContain('line-through')
     for (const g of host.querySelectorAll('[data-box]')) expect(g.getAttribute('aria-hidden')).toBe('true')
+    // The hidden label is absolutely placed: its line must hold it, or inside a truncated row it escapes the clip and
+    // widens the page (seen at 768 px on a folder with done tasks in its excerpts).
+    for (const l of lines) expect(l.className.split(' ')).toContain('relative')
   })
 
   it('accepts an uppercase X and leading spaces', async () => {

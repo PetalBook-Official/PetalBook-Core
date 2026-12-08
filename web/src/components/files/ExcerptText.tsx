@@ -29,7 +29,9 @@ export function ExcerptText({ text, body }: { text: string; body?: (line: string
           <Fragment key={i}>
             <span
               data-task={done ? 'done' : 'todo'}
-              className={done ? 'text-muted-foreground line-through' : undefined}
+              // relative: the sr-only label below is absolutely placed; inside a truncated line it would
+              // otherwise escape the clipping and widen the page by the length of the hidden text.
+              className={done ? 'relative text-muted-foreground line-through' : 'relative'}
             >
               <span
                 data-box
