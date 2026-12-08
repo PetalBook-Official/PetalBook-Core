@@ -143,7 +143,7 @@ export const apiErrorsZhCN: ApiErrorTexts = {
   last_method: '这是最后一种登录方式。请先设置密码或关联另一种登录方式。',
   github_app_client: '这个提供方的客户端就是 GitHub 应用的客户端：请在仓库提供方里改应用的设置。',
   account_not_held: '只有站点管理员能处理一个人的账号。组织只管理成员关系：角色、暂停、移出。',
-  last_admin: '组织至少要保留一位管理员。',
+  last_admin: '至少要保留一位管理员：先让另一个人成为管理员。',
   invalid_role: '组织不能创建这样的角色：请检查名称、说明和权限。',
   role_exists: '本组织里已经有同名的角色。',
   role_in_use: '仍有空间成员或用户组持有这个角色：请选择替代它的角色。',
