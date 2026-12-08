@@ -394,7 +394,9 @@
 .pb-prose table {
     border-collapse: collapse;
     width: 100%;
-    table-layout: fixed;
+    /* Not "fixed": that squeezes every column to an equal share, however many there are, and ignores the minimum
+       below, so a wide table never reached its wrapper's scroll. */
+    table-layout: auto;
     font-size: 0.95em;
     line-height: 1.7;
 }
@@ -404,7 +406,7 @@
     padding: 0.35em 0.7em;
     vertical-align: top;
     position: relative;
-    min-width: 4em;
+    min-width: 7em;
 }
 .pb-prose th {
     background: var(--muted);

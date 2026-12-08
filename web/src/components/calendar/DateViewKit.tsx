@@ -22,11 +22,14 @@ export function PageChip({
   page,
   style,
   className = '',
+  wrapTitle = false,
   children,
 }: {
   page: PageSummary
   style: StyleOf
   className?: string
+  // A long title wraps instead of being cut at the end of the line.
+  wrapTitle?: boolean
   // After the title: a line of small text.
   children?: ReactNode
 }) {
@@ -42,7 +45,7 @@ export function PageChip({
     >
       <PageIcon icon={look.icon} color={look.color} fallback={<FileText className="size-3.5" />} className="size-3.5" />
       <span className="min-w-0 flex-1">
-        <span className="block truncate">{pageName(page)}</span>
+        <span className={wrapTitle ? 'block break-words' : 'block truncate'}>{pageName(page)}</span>
         {children}
       </span>
     </Link>

@@ -88,6 +88,24 @@ describe('the settings dialog, accounts mode, administrator', () => {
     expect(groups).toEqual([t.settingsUi.groups.account, t.settingsUi.groups.space])
   })
 
+  it('scrolls the current tab into view when it opens, and again when another is chosen', async () => {
+    const seen: string[] = []
+    const real = Element.prototype.scrollIntoView
+    Element.prototype.scrollIntoView = function (this: Element) {
+      if (this.getAttribute('aria-current') === 'page' && this.closest('nav')) seen.push(this.textContent ?? '')
+    }
+    try {
+      await open('/settings/members')
+      await settle(() => seen.length > 0, 'the first scroll')
+      expect(seen).toEqual([t.settingsUi.sections.members])
+      await click([...dialog()!.querySelectorAll('nav a')].find((a) => a.textContent === t.settingsUi.sections.import))
+      await settle(() => seen.length === 2, 'the next scroll')
+      expect(seen[1]).toBe(t.settingsUi.sections.import)
+    } finally {
+      Element.prototype.scrollIntoView = real
+    }
+  })
+
   it('profile: the values are read-only, and editing is in dialogs', async () => {
     await open('/settings/profile')
     await settle(() => dialog()?.querySelector('[data-slot="profile-values"]') !== null, 'profile loaded')

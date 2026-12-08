@@ -1,6 +1,6 @@
 import { useRef } from 'react'
 import { Link } from 'react-router'
-import { scrollFadeClass, useScrollFade } from '@/components/ui/scroll-fade'
+import { scrollFadeClass, useScrollCurrentIntoView, useScrollFade } from '@/components/ui/scroll-fade'
 import { tc } from '@/i18n/console'
 
 // The pages of a section (or of a tenant) along the top of an administration page: a horizontal strip that scrolls
@@ -16,6 +16,7 @@ export function AdminTabs({
 }) {
   const fadeRef = useRef<HTMLElement>(null)
   useScrollFade(fadeRef)
+  useScrollCurrentIntoView(fadeRef)
   return (
     <nav ref={fadeRef} aria-label={label} className={`${scrollFadeClass} -mx-4 px-4 md:mx-0 md:px-0`}>
       <ul className="flex min-w-max gap-1 border-b">

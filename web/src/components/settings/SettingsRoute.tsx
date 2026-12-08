@@ -1,5 +1,5 @@
 import { lazy, Suspense, useCallback, type ReactNode, useRef } from 'react'
-import { scrollFadeClass, useScrollFade } from '@/components/ui/scroll-fade'
+import { scrollFadeClass, useScrollCurrentIntoView, useScrollFade } from '@/components/ui/scroll-fade'
 import { Link, Navigate, useLocation, useNavigate, useParams } from 'react-router'
 import { Dialog as DialogPrimitive } from '@base-ui/react/dialog'
 import { ArrowLeft, X } from 'lucide-react'
@@ -44,6 +44,7 @@ const UsagePanel = lazy(() => import('./UsagePanel'))
 export default function SettingsRoute() {
   const fadeRef = useRef<HTMLElement>(null)
   useScrollFade(fadeRef)
+  useScrollCurrentIntoView(fadeRef)
   const { section: requested } = useParams()
   const location = useLocation()
   const navigate = useNavigate()

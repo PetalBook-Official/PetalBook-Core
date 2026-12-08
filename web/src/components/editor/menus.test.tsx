@@ -276,6 +276,41 @@ describe('the handles at the edges of a table', () => {
     await view.unmount()
   })
 
+  it('open one menu at a time: opening another closes the first', async () => {
+    const { editor, view } = await page()
+    await hover(editor, '2')
+    await click(byLabel('这一列'))
+    expect(all('[role="menu"]').length).toBe(1)
+    expect(item('在左侧插入一列')).toBeTruthy()
+    await click(byLabel('整个表格'))
+    await expect.poll(() => item('在左侧插入一列')).toBeUndefined()
+    expect(item('删除整个表格')).toBeTruthy()
+    await view.unmount()
+  })
+
+  it('open one menu at a time with the toolbar Table menu too', async () => {
+    const editor = pageEditor(SOURCE)
+    const view = await mount(
+      editor,
+      <>
+        <EditorToolbar editor={editor} />
+        <TableControls editor={editor} />
+      </>,
+    )
+    cursorIn(editor, '2')
+    await settle()
+    await click(byLabel('表格'))
+    expect(item('删除整个表格')).toBeTruthy()
+    const cell = Array.from(editor.view.dom.querySelectorAll('td, th')).find((c) => c.textContent === '2')!
+    await act(async () => void cell.dispatchEvent(new MouseEvent('mousemove', { bubbles: true })))
+    await act(() => new Promise<void>((done) => requestAnimationFrame(() => requestAnimationFrame(() => done()))))
+    await expect.poll(() => q('[aria-label="这一列"]')).not.toBeNull()
+    await click(byLabel('这一列'))
+    await expect.poll(() => item('删除整个表格')).toBeUndefined()
+    expect(item('在左侧插入一列')).toBeTruthy()
+    await view.unmount()
+  })
+
   it('have a row menu, where the header row can be deleted', async () => {
     const { editor, view } = await page()
     await hover(editor, '甲')

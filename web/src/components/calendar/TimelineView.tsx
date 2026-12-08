@@ -214,16 +214,21 @@ function range(b: BarOf): string {
 
 function WeekList({ bars, origin, monday, style }: { bars: BarOf[]; origin: Day; monday: boolean; style: StyleOf }) {
   return (
-    <div className="grid gap-4" data-slot="week-list">
+    <div className="grid grid-cols-[minmax(0,1fr)] gap-4" data-slot="week-list">
       {barsByWeek(bars, origin, monday).map((g) => {
         const label = `${shortDayLabel(g.week, lang)} – ${shortDayLabel(addDays(g.week, 6), lang)}`
         return (
           <section key={g.week} aria-label={tcal.timeline.weekOf(label)} data-week={g.week}>
             <h3 className="mb-1 text-xs font-medium text-muted-foreground">{label}</h3>
-            <ul className="grid gap-1">
+            <ul className="grid grid-cols-[minmax(0,1fr)] gap-1">
               {g.bars.map((b) => (
-                <li key={b.page.id}>
-                  <PageChip page={b.page} style={style} className="min-h-11 rounded-lg border bg-card px-3 text-sm">
+                <li key={b.page.id} className="min-w-0">
+                  <PageChip
+                    page={b.page}
+                    style={style}
+                    wrapTitle
+                    className="min-h-11 rounded-lg border bg-card px-3 text-sm"
+                  >
                     <span className="block truncate text-xs text-muted-foreground">{range(b)}</span>
                   </PageChip>
                 </li>

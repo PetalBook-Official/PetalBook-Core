@@ -1,9 +1,10 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import type { Editor } from '@tiptap/core'
 import { GripHorizontal, GripVertical, Plus, Table2 } from 'lucide-react'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { t } from '@/i18n'
+import { useExclusiveMenu } from './exclusiveMenu'
 import { ColumnItems, RowItems, TableItems } from './TableMenus'
 import { cellAtSelection, cellRefAt, insertColumn, insertRow, type CellRef } from './tableOps'
 
@@ -76,6 +77,11 @@ function measure(editor: Editor, cellEl: HTMLElement): Layout | null {
 
 const handle =
   'absolute flex items-center justify-center rounded-md bg-background text-muted-foreground shadow-sm ring-1 ring-border outline-none hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring aria-expanded:bg-muted aria-expanded:text-foreground'
+
+function ExclusiveMenu({ onChange, children }: { onChange: (open: boolean) => void; children: ReactNode }) {
+  const menu = useExclusiveMenu(onChange)
+  return <DropdownMenu {...menu}>{children}</DropdownMenu>
+}
 
 export function TableControls({ editor }: { editor: Editor }) {
   const [layout, setLayout] = useState<Layout | null>(null)
@@ -211,7 +217,7 @@ export function TableControls({ editor }: { editor: Editor }) {
       )}
       {/* The column under the pointer: a handle on its top edge. */}
       {inX(columnX) && (
-        <DropdownMenu onOpenChange={onMenu}>
+        <ExclusiveMenu onChange={onMenu}>
           <DropdownMenuTrigger
             aria-label={t.toolbar.columnHandle}
             title={t.toolbar.columnHandle}
@@ -221,14 +227,14 @@ export function TableControls({ editor }: { editor: Editor }) {
           >
             <GripHorizontal className="size-3.5" />
           </DropdownMenuTrigger>
-          <DropdownMenuContent align="center" className="min-w-52">
+          <DropdownMenuContent align="center" collisionPadding={8} className="min-w-52 max-w-[calc(100vw-1rem)]">
             <ColumnItems editor={editor} cell={cell} />
           </DropdownMenuContent>
-        </DropdownMenu>
+        </ExclusiveMenu>
       )}
       {/* The row under the pointer: a handle on its left edge. */}
       {inX(table.left) && (
-        <DropdownMenu onOpenChange={onMenu}>
+        <ExclusiveMenu onChange={onMenu}>
           <DropdownMenuTrigger
             aria-label={t.toolbar.rowHandle}
             title={t.toolbar.rowHandle}
@@ -238,14 +244,19 @@ export function TableControls({ editor }: { editor: Editor }) {
           >
             <GripVertical className="size-3.5" />
           </DropdownMenuTrigger>
-          <DropdownMenuContent align="center" side="right" className="min-w-52">
+          <DropdownMenuContent
+            align="center"
+            side="right"
+            collisionPadding={8}
+            className="min-w-52 max-w-[calc(100vw-1rem)]"
+          >
             <RowItems editor={editor} cell={cell} />
           </DropdownMenuContent>
-        </DropdownMenu>
+        </ExclusiveMenu>
       )}
       {/* The whole table: the corner. */}
       {inX(table.left) && (
-        <DropdownMenu onOpenChange={onMenu}>
+        <ExclusiveMenu onChange={onMenu}>
           <DropdownMenuTrigger
             aria-label={t.toolbar.tableHandle}
             title={t.toolbar.tableHandle}
@@ -255,10 +266,10 @@ export function TableControls({ editor }: { editor: Editor }) {
           >
             <Table2 className="size-3" />
           </DropdownMenuTrigger>
-          <DropdownMenuContent align="start" className="min-w-44">
+          <DropdownMenuContent align="start" collisionPadding={8} className="min-w-44 max-w-[calc(100vw-1rem)]">
             <TableItems editor={editor} cell={cell} />
           </DropdownMenuContent>
-        </DropdownMenu>
+        </ExclusiveMenu>
       )}
     </div>,
     document.body,
