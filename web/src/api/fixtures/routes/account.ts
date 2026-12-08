@@ -171,10 +171,16 @@ export const accountRoutes: Route[] = [
         if (email !== undefined) delete a.emailPending
         return { user: plain(u) }
       }
-      // An address another account holds unverified waits for its link; the account keeps its own.
-      if (c.data.auth.users.some((o) => o !== u && o.email === email && !o.emailVerified)) {
+      // As the server answers: an address another account holds verified is 409, and one held unverified waits for
+      // its link (the account keeps its own) when mail can send it, else it is 409 too.
+      const holder = c.data.auth.users.find(
+        (o) => o !== u && o.email !== '' && o.email.toLowerCase() === email.toLowerCase(),
+      )
+      if (holder && (holder.emailVerified || !c.data.admin.mail.enabled))
+        throw new Refusal(409, 'email_taken', 'Another account has that email address.')
+      if (holder) {
         a.emailPending = email
-        c.data.sent.mail.push({ to: email, kind: 'email_claim', token: `claim-${email}` })
+        c.data.sent.mail.push({ to: email, kind: 'email_claim_primary', token: `claim-${email}` })
         return { user: plain(u), emailPending: email }
       }
       // A new address is not verified until its link is followed.

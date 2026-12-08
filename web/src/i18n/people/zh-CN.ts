@@ -122,6 +122,7 @@ export const peopleZhCN = {
     changeEmail: '更改邮箱',
     changeEmailHelp: '我们会给新邮箱发一封验证邮件；旧邮箱会收到一条通知，里面没有链接。',
     emailSent: (email: string) => `验证邮件已发到 ${email}。点开里面的链接后，这个邮箱才算已验证。`,
+    emailWithdraw: '取消',
     emailWaiting: (email: string) => `正在等待 ${email} 收到的链接被点开。`,
     emailPending: (email: string) =>
       `我们给 ${email} 发了一封链接邮件。点开链接后邮箱才会更改；在此之前，账号仍用原来的邮箱。`,

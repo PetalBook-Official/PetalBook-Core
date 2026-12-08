@@ -127,6 +127,7 @@ export const peopleEn: PeopleMessages = {
     changeEmailHelp: 'A verification email goes to the new address; the old address gets a note with no link in it.',
     emailSent: (email: string) =>
       `A verification email was sent to ${email}. The address counts as verified once its link is opened.`,
+    emailWithdraw: 'Cancel',
     emailWaiting: (email: string) => `Waiting for the link sent to ${email}.`,
     emailPending: (email: string) =>
       `We sent a link to ${email}. The address changes when you follow it; until then your address stays as it is.`,

@@ -9,7 +9,7 @@ import { ErrorState, PageFallback } from '@/components/common'
 import { SettingsSection } from './SettingsParts'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
-import { ChangeEmailDialog, EditProfileDialog } from '@/components/people/ProfileDialogs'
+import { ChangeEmailDialog, EditProfileDialog, PendingEmail } from '@/components/people/ProfileDialogs'
 import { lang, languages, t } from '@/i18n'
 import { tg } from '@/i18n/groups'
 import { tp } from '@/i18n/people'
@@ -105,11 +105,7 @@ function Profile({ account, multiple }: { account: AccountInfo; multiple: boolea
           <Button type="button" variant="outline" size="sm" onClick={() => setChangingEmail(true)}>
             {tp.profile.change}
           </Button>
-          {account.emailPending && (
-            <span className="basis-full text-xs text-muted-foreground" data-slot="email-pending">
-              {tp.profile.emailWaiting(account.emailPending)}
-            </span>
-          )}
+          {account.emailPending && <PendingEmail user={user} pending={account.emailPending} />}
         </dd>
         <dt className="text-muted-foreground">{tp.profile.language}</dt>
         <dd>{language}</dd>

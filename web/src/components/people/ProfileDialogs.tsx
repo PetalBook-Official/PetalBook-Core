@@ -233,3 +233,40 @@ function ChangeEmailInner({
     </ResponsiveDialog>
   )
 }
+
+// The line under the address while a claim waits for its link: what it waits on, and a way to give it up (the
+// current address again withdraws it).
+export function PendingEmail({ user, pending }: { user: User; pending: string }) {
+  const store = useStoreUser()
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  const withdraw = async () => {
+    setBusy(true)
+    setError('')
+    try {
+      store((await api.updateAccount({ email: user.email })).user, '')
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : tp.failed)
+      setBusy(false)
+    }
+  }
+  return (
+    <span
+      className="flex basis-full flex-wrap items-center gap-x-2 text-xs text-muted-foreground"
+      data-slot="email-pending"
+    >
+      <span className="min-w-0 break-all">{tp.profile.emailWaiting(pending)}</span>
+      <Button
+        type="button"
+        variant="link"
+        size="sm"
+        className="h-auto p-0 text-xs"
+        disabled={busy}
+        onClick={() => void withdraw()}
+      >
+        {tp.profile.emailWithdraw}
+      </Button>
+      {error && <span className="basis-full text-destructive">{error}</span>}
+    </span>
+  )
+}

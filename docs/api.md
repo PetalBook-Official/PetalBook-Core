@@ -1224,26 +1224,39 @@ changed `username` is as at sign-up (`409 exists` when taken); the old one signs
 in no more. Each change is audited as `user_changed` with `old`.
 
 An `email` that **another account holds unverified** is not refused (whoever proves
-an address owns it). The account keeps its
-address, a link goes to the new one (the claim message of "More than one email
-address": 24 hours, once), and the answer is `200` with the account as it is
-and `"emailPending": "<the address>"` (also in `GET /api/account` until it is
+an address owns it). The account keeps its address, a link goes to the new one
+(its own message, `email_claim_primary`: it names the account, says the address
+becomes its primary one, and with `accounts.multipleEmails` off that it replaces
+the current one; 24 hours, once), and the answer is `200` with the account as it
+is and `"emailPending": "<the address>"` (also in `GET /api/account` until it is
 followed or withdrawn); the other fields of the request apply at once. Following
 the link (`POST /api/email/confirm`) makes the address the account's primary
 one, verified, taken from the account that held it (told, `email_released`):
 with `accounts.multipleEmails` off the old address is removed, as in an
 ordinary change (and told, as above); on, it stays as another address, as after
-`POST /api/account/emails/primary` (both are told). There is one such claim at
-a time: another `email` (a claim or a change that applies at once), or the
-current one again, makes the earlier link unusable. A holder that proves the
-address first keeps it: the link is `409 email_taken`. The address's mail cap
-applies (`429 rate_limited`, nothing changed). An address held verified, or by
-a deleted account, is `409 email_taken` as before, and so is any address held by
-another account while mail is off (nothing could prove it). Audit: `email_added`
-with `primary: true` when the link is sent, then `user_changed`,
-`email_verified` and `email_released` when it is followed. The answer to a
-free address differs (the change applies at once, no `emailPending`), as the
-answer `409` for a held one always did.
+`POST /api/account/emails/primary` (both are told).
+
+What this tells the caller, plainly: **the answer tells an address held
+verified (`409 email_taken`) from one held unverified (`200` with
+`emailPending`)**, and from a free one (the change applies at once, no
+`emailPending`). Each such request **mails the address** the caller typed, so
+it is held to the mail caps (3 messages an hour to an address, 5 from one
+caller): over them it is `429 rate_limited` and no link is sent or waited for.
+The cap is taken after the rest of the request was stored, so a request that
+fails on another field (`409 exists` for a username) spends none, and one over
+the cap keeps the other fields it changed.
+
+There is one such claim at a time: another `email` (a claim or a change that
+applies at once), the current one again (`PATCH` with it withdraws the claim), a
+primary changed another way (`POST /api/account/emails/primary`, an
+administrator), or a link the queue refused (`503 unavailable`) leaves none
+waiting, and the earlier link stops working. A holder that proves the address
+first keeps it: the link is `409 email_taken`. An address held verified, or by
+a deleted account, is `409 email_taken` as before, and so is any address held
+by another account while mail is off (nothing could prove it). Audit:
+`email_added` with `primary: true` when the link is sent; when it is followed
+`email_verified` and `email_released`, and with `accounts.multipleEmails` off
+`user_changed` (with `old`), on `email_primary_changed` (with `old`).
 
 ### `POST /api/account/password`
 
@@ -11079,7 +11092,7 @@ day's limit is not queued, and what asked for it answers `429 rate_limited` with
 rows it did not send say `mail: "limited"` and carry the link to hand over, as for
 a full queue. The flows that never say whether an address exists keep saying the
 same, and log it. **Security mail is counted but never held to the limit**:
-a verification (`verify`, `email_claim`), a reset (`reset`, `reset_sso`) and a
+a verification (`verify`, `email_claim`, `email_claim_primary`), a reset (`reset`, `reset_sso`) and a
 registration's messages (`register_*`), so that anonymous requests cannot use up
 a tenant's allowance and lock its people out of their passwords. The slot is
 taken in memory in one step on top of the day's written count (read outside any

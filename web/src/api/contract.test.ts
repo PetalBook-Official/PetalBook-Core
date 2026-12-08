@@ -667,7 +667,7 @@ function suite(target: Target) {
           expect((await call(a.browser, 'PATCH', '/api/account', { email: addr.toUpperCase() })).status).toBe(200)
         })
 
-        it('an address another account holds is 409 email_taken while no mail can prove it, and held verified with mail on too; emailPending is there only while a link waits', async () => {
+        it('an address another account holds is 409 email_taken while no mail can prove it, and held verified with mail on too; the 200 with emailPending needs mail, which this server has not (covered by the server tests)', async () => {
           const a = await newMember(uniq('ca'))
           const b = await newMember(uniq('cb'))
           const unverified = `${uniq('cu')}@example.com`
