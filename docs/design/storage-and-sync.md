@@ -148,6 +148,11 @@ excerpts and has a covering index of its own (see §5.2 of the server's database
   reads of files that are not cached and arrive together (the images of a
   page, within 10 ms or while the space waits for a fetch slot) are fetched by
   their ids in one request, and readers of the same file share one fetch. A
+  batch takes at most 100 files, and stops at 32 MiB of the sizes the table
+  knows, because one request has one network timeout for all its files. A
+  batch that runs out of that time is fetched again one file at a time, each
+  with the timeout of its own, and only a single file that runs out of it
+  marks the repository unreachable. A
   request the remote refuses because some contents are gone is split in
   halves, so the missing file alone answers `not_cached`; a file that the rest
   of its request pushed out of a cache smaller than them together is fetched
