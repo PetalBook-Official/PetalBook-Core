@@ -8,6 +8,7 @@ import (
 	"sort"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -775,5 +776,57 @@ func TestMoveFolderIsOneIndexWrite(t *testing.T) {
 		if err != nil || got.Path != want {
 			t.Fatalf("%s is at %q (%v), want %q", id, got.Path, err, want)
 		}
+	}
+}
+
+// plansOf counts the times an edit of the space.yml of s is written out in
+// full while f runs: each plan of one reads, edits, writes out and reads back
+// the whole file.
+func plansOf(t *testing.T, s *Space, f func()) int {
+	t.Helper()
+	var n atomic.Int64
+	hook := func(root string) {
+		if root == s.Root() {
+			n.Add(1)
+		}
+	}
+	rendered.Store(&hook)
+	defer rendered.Store(nil)
+	f()
+	return int(n.Load())
+}
+
+// A move or a delete of a folder writes out its edit of space.yml once: the
+// plan made to see whether the edit can be made at all is the one written,
+// while the file is still what it was planned from. In a space of 10 000
+// folders each plan was more than 100 MiB of allocation.
+// Not parallel: the hook is the whole package's.
+func TestAFolderMoveOrDeletePlansSpaceYAMLOnce(t *testing.T) {
+	s := open(t)
+	if _, err := putCurrent(s, "wenan", allKinds()); err != nil {
+		t.Fatal(err)
+	}
+	for _, f := range []string{"A", "B"} {
+		mustCreate(t, s, f, meta("title", f), "x\n")
+		if _, err := s.BindFolder(Author{}, f, "wenan"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if n := plansOf(t, s, func() {
+		if _, err := s.MoveFolder(Author{}, "A", "A2"); err != nil {
+			t.Fatal(err)
+		}
+	}); n != 1 {
+		t.Errorf("a move planned space.yml %d times", n)
+	}
+	if n := plansOf(t, s, func() {
+		if _, err := s.DeleteFolder(Author{}, "B", true); err != nil {
+			t.Fatal(err)
+		}
+	}); n != 1 {
+		t.Errorf("a delete planned space.yml %d times", n)
+	}
+	if m := bindingMap(s); m["A2"] != "wenan" || m["A"] != "" || m["B"] != "" {
+		t.Errorf("bindings %v", m)
 	}
 }

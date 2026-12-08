@@ -221,7 +221,8 @@ func (s *Space) moveFolderLocked(tx *txn, from, to string) (string, error) {
 	notMoved := func(reason string) error {
 		return invalidf("The folder was not moved: its type and views cannot follow it in space.yml, because %s.", reason)
 	}
-	if reason, fails := s.bindingsWouldFail(moveSettings); fails {
+	ahead, reason, fails := s.bindingsWouldFail(moveSettings)
+	if fails {
 		if !tx.remote {
 			s.dropCreated(tx) // the folders made on the way to the target
 		}
@@ -237,7 +238,7 @@ func (s *Space) moveFolderLocked(tx *txn, from, to string) (string, error) {
 	}
 	// space.yml as the move leaves it, planned (and put right first where it
 	// has to be, which commits at once) before anything moves.
-	yml, inline, ymlWritten, err := s.planSpaceInline(tx, moveSettings)
+	yml, inline, ymlWritten, err := s.planSpaceInline(tx, moveSettings, ahead)
 	if err != nil {
 		if !tx.remote {
 			s.dropCreated(tx)
@@ -558,7 +559,8 @@ func (s *Space) DeleteFolder(by Author, rel string, recursive bool) ([]string, e
 			}
 			// Refused before anything is deleted: a delete whose settings
 			// cannot be taken out of space.yml.
-			if reason, fails := s.bindingsWouldFail(forget(willGo)); fails {
+			ahead, reason, fails := s.bindingsWouldFail(forget(willGo))
+			if fails {
 				return invalidf("The folder was not deleted: its type and views cannot be taken out of space.yml, because %s.", reason)
 			}
 			// One transaction: the pages, the placeholders of the folders,
@@ -575,7 +577,7 @@ func (s *Space) DeleteFolder(by Author, rel string, recursive bool) ([]string, e
 				}
 				return nil
 			})
-			data, changed, after, err := s.planSpaceInline(tx, forget(willGo))
+			data, changed, after, err := s.planSpaceInline(tx, forget(willGo), ahead)
 			if err != nil {
 				return err
 			}

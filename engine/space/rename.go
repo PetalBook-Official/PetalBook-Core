@@ -187,7 +187,7 @@ func (s *Space) RenameTypeField(by Author, typeName, baseRev, from, to string) (
 			}
 		}
 		renameViews := func(root *yaml.Node) (bool, error) { return renameFieldInViews(root, typeName, from, to) }
-		yml, inline, ymlWritten, err := s.planSpaceInline(tx, renameViews)
+		yml, inline, ymlWritten, err := s.planSpaceInline(tx, renameViews, nil)
 		if err != nil {
 			return FieldRename{}, err
 		}

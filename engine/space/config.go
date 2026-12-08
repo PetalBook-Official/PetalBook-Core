@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 
 	"go.yaml.in/yaml/v4"
 )
@@ -280,6 +281,10 @@ func planSpaceYAML(root, name string, edit func(root *yaml.Node) (bool, error)) 
 	return data, changed, err
 }
 
+// rendered, set by the tests only, is told of each time an edit of space.yml
+// is written out in full (planSpaceYAMLWith), by the root of its space.
+var rendered atomic.Pointer[func(root string)]
+
 func planSpaceYAMLWith(h *healer, root, name string, edit func(root *yaml.Node) (bool, error)) ([]byte, bool, *repair, error) {
 	return planSettingsEdit(root, spaceSettings, h, func(top *yaml.Node) (bool, error) {
 		fresh := len(top.Content) == 0
@@ -293,6 +298,9 @@ func planSpaceYAMLWith(h *healer, root, name string, edit func(root *yaml.Node) 
 		}
 		return true, nil
 	}, func(doc *yaml.Node) ([]byte, error) {
+		if f := rendered.Load(); f != nil {
+			(*f)(root)
+		}
 		return renderSettings(spaceSettings, doc)
 	})
 }
@@ -664,17 +672,30 @@ func settingsReason(err error) (reason string, ok bool) {
 // (kept aside). So the change's transaction holds the edit, and a crash after
 // it is journaled finishes the edit with the rest. after is called once the
 // file is written.
-func (s *Space) planSpaceInline(tx *txn, edit func(root *yaml.Node) (bool, error)) (data []byte, changed bool, after func(), err error) {
+//
+// ahead is the same edit planned before (bindingsWouldFail), or nil. It is
+// taken as it is while space.yml still has the text it was planned from, and
+// nothing had to be cleared out of the way first: planning it again would
+// give the same text, at the cost of reading, editing, writing out and reading
+// back the whole file once more (more than 100 MiB of allocation for a file
+// of 10 000 folders).
+func (s *Space) planSpaceInline(tx *txn, edit func(root *yaml.Node) (bool, error), ahead *spacePlan) (data []byte, changed bool, after func(), err error) {
 	if blocked, err := wayBlocked(s.root, spaceFile); err != nil {
 		return nil, false, nil, err
 	} else if blocked != "" {
 		if _, err := s.clearWayIn(tx, spaceFile, spaceFile); err != nil {
 			return nil, false, nil, err
 		}
+		ahead = nil
 	}
-	data, changed, rep, err := planSpaceYAMLWith(s.heal, s.root, s.Name(), edit)
-	if err != nil || !changed {
+	var rep *repair
+	if ahead != nil && revOf(filepath.Join(s.root, filepath.FromSlash(spaceFile))) == ahead.rev {
+		data, changed, rep = ahead.data, ahead.changed, ahead.rep
+	} else if data, changed, rep, err = planSpaceYAMLWith(s.heal, s.root, s.Name(), edit); err != nil {
 		return nil, false, nil, err
+	}
+	if !changed {
+		return nil, false, nil, nil
 	}
 	kept := ""
 	if rep != nil && s.heal != nil {
@@ -700,9 +721,31 @@ func (s *Space) planSpaceInline(tx *txn, edit func(root *yaml.Node) (bool, error
 // asked before the folder is touched, so that such a change is refused with
 // nothing done. A settings file that cannot be used is no reason: the edit is
 // made on the settings restored for it.
-func (s *Space) bindingsWouldFail(edit func(root *yaml.Node) (bool, error)) (reason string, fails bool) {
-	_, _, _, err := planSpaceYAMLWith(s.heal, s.root, s.Name(), edit)
-	return settingsReason(err)
+//
+// When it can be made, the plan is returned for planSpaceInline (nil when
+// planning failed for another reason, which planSpaceInline then meets again).
+func (s *Space) bindingsWouldFail(edit func(root *yaml.Node) (bool, error)) (ahead *spacePlan, reason string, fails bool) {
+	rev := revOf(filepath.Join(s.root, filepath.FromSlash(spaceFile)))
+	data, changed, rep, err := planSpaceYAMLWith(s.heal, s.root, s.Name(), edit)
+	if reason, fails := settingsReason(err); fails {
+		return nil, reason, true
+	}
+	if err != nil {
+		return nil, "", false
+	}
+	return &spacePlan{rev: rev, data: data, changed: changed, rep: rep}, "", false
+}
+
+// spacePlan is an edit of space.yml planned ahead: what planSpaceYAMLWith
+// gave for it, and rev, the revision of the file read before it was planned.
+// A file changed after that read is a different revision, so a plan is never
+// taken for a file it was not made from (one changed between that read and
+// the plan's own is planned again, needlessly but rightly).
+type spacePlan struct {
+	rev     string
+	data    []byte
+	changed bool
+	rep     *repair
 }
 
 // editBindings is editSpaceFile for a change whose business is something else
