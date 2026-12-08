@@ -162,6 +162,12 @@ func TestHistoryRefusesCursorsItDidNotHandOut(t *testing.T) {
 	if _, _, err := s.History(ctx, p.ID, 1, b64(forged)); !errors.As(err, new(*InvalidError)) {
 		t.Errorf("a cursor naming a missing commit: %v", err)
 	}
+	// Heads that exist, with nothing of the page after them, and a last
+	// version that does not.
+	odd := b64("h2\n" + missing + "\n" + head + "\nnowhere.md")
+	if _, _, err := s.History(ctx, p.ID, 1, odd); !errors.As(err, new(*InvalidError)) {
+		t.Errorf("a cursor whose last version is missing: %v", err)
+	}
 }
 
 func mustDecode(t *testing.T, c string) string {

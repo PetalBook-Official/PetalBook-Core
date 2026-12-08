@@ -590,12 +590,13 @@ func (r *Repo) readBlobs(ctx context.Context, specs []string, window int, full b
 
 // headerOpen says whether data starts with a header (a `---` line, after a
 // byte order mark if there is one) whose closing line (`---` or `...`) it
-// does not reach: the reading of a page file (engine/page) would not find its
-// header in it.
+// does not reach: the reading of a page file would not find its header in it.
+// Lines are told as engine/page tells them: a CRLF ends a line like an LF,
+// and only spaces and tabs after the dashes are ignored.
 func headerOpen(data []byte) bool {
 	data = bytes.TrimPrefix(data, []byte("\xef\xbb\xbf"))
 	line, rest, ok := bytes.Cut(data, []byte("\n"))
-	if !ok || string(bytes.TrimRight(line, " \t\r")) != "---" {
+	if !ok || !isFence(line, false) {
 		return false
 	}
 	for {
@@ -606,11 +607,18 @@ func headerOpen(data []byte) bool {
 			// does not know: read on.
 			return true
 		}
-		if l := string(bytes.TrimRight(line, " \t\r")); l == "---" || l == "..." {
+		if isFence(line, true) {
 			return false
 		}
 		rest = next
 	}
+}
+
+// isFence is engine/page's isFenceLine for a line cut at an LF: the CR of a
+// CRLF is not part of the line, any other CR is.
+func isFence(line []byte, closing bool) bool {
+	l := string(bytes.TrimRight(bytes.TrimSuffix(line, []byte("\r")), " \t"))
+	return l == "---" || (closing && l == "...")
 }
 
 // ReadBlob reads a whole file as it was in a commit, and its blob id. A

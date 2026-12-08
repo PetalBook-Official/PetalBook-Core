@@ -4903,9 +4903,10 @@ the page) that it has not finished, so pages read one after another list what
 one long page would, none left out and none twice. A cursor that was not
 handed out (or one of an earlier server) is `400 invalid`. The versions are in
 Git's order: newest commit date first, so two branches' versions interleave
-by date. (When a clone's clock was behind, a commit can be dated after
-versions made on top of it; such a version may then show again on a later
-page, never left out.) The page's id is read from the header of each version,
+by date. When commit dates do not strictly decrease along the history (a
+clone's clock was behind, or commits were made in the same second), a version
+may show again on a later page, never left out; a client drops a version
+whose `commit` it already lists. The page's id is read from the header of each version,
 however long the header is (up to 256 KB).
 
 `author` is the name on the commit. `rev` is the rev of the

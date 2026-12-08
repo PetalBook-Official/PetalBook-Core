@@ -291,16 +291,19 @@ func TestFileHistoryReadsAHeaderToItsEnd(t *testing.T) {
 func TestHeaderOpen(t *testing.T) {
 	t.Parallel()
 	for in, want := range map[string]bool{
-		"":                         false,
-		"no header\n":              false,
-		"---\nid: x\n---\nbody":    false,
-		"---\r\nid: x\r\n---\r\nb": false,
-		"\xef\xbb\xbf---\nid: x\n": true,
-		"---  \nid: x\n...\n":      false,
-		"---\nid: x\nnotes: long":  true,
-		"---\nid: x\n---":          true, // the window may end inside the line
-		"--- \n":                   true,
-		"----\nid: x\n":            false,
+		"":                          false,
+		"no header\n":               false,
+		"---\nid: x\n---\nbody":     false,
+		"---\r\nid: x\r\n---\r\nb":  false,
+		"\xef\xbb\xbf---\nid: x\n":  true,
+		"---  \nid: x\n...\n":       false,
+		"---\nid: x\nnotes: long":   true,
+		"---\nid: x\n---":           true, // the window may end inside the line
+		"--- \n":                    true,
+		"----\nid: x\n":             false,
+		"--- \r\nid: x\r\n... \r\n": false,
+		"---\nid: x\n---\r \nmore":  true,  // a CR before the spaces is not a line end: no closing line
+		"---\r \nid: x\n---\n":      false, // nor an opening one
 	} {
 		if got := headerOpen([]byte(in)); got != want {
 			t.Errorf("%q: %v", in, got)

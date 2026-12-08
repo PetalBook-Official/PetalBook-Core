@@ -156,6 +156,9 @@ func (s *Space) walk(ctx context.Context, repo gitstore.Store, id, rel, head str
 			// the earlier name, which shows that version as no addition.)
 			one, _, err := repo.FileHistory(ctx, gitstore.HistoryQuery{Start: q.After.Last, Path: q.After.Path, Limit: 1, Accept: accept})
 			if err != nil {
+				if repo.CommitOf(ctx, q.After.Last) != q.After.Last {
+					return nil, nil, invalidf("Invalid cursor.") // a cursor this server did not hand out
+				}
 				return nil, nil, err
 			}
 			if len(one) == 1 && one[0].Commit == q.After.Last {

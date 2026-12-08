@@ -11,6 +11,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { ArrowLeft, ChevronDown, ChevronUp, History, ListTree, RotateCcw } from 'lucide-react'
 import { useHistory, useMembers, useVersion } from '@/api/hooks'
 import type { HistoryItem } from '@/api/types'
+import { historyItems } from './historyItems'
 import type { SaveState } from '@/editor/saveController'
 import { diffLines, diffVersions, type DiffResult, type VersionContent } from '@/diff'
 import { tintDiff, type Tinted } from '@/diff/attribute'
@@ -118,7 +119,7 @@ export default function HistoryMode({
   const narrow = useMainBelow(LIST_BESIDE)
   const isMobile = phone || narrow
   const history = useHistory(space, pageId, true)
-  const items = useMemo(() => history.data?.pages.flatMap((p) => p.items) ?? [], [history.data])
+  const items = useMemo(() => historyItems(history.data?.pages), [history.data])
   const [current] = useState<VersionContent>(getCurrent)
 
   const [picked, setPicked] = useState<string | null>(null)
