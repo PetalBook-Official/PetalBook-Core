@@ -51,7 +51,7 @@ export default function NotificationsPage() {
         actions={
           <Button
             variant="ghost"
-            className={`${topBarTextButton} fold-4:w-9 fold-4:px-0 fold-4:pointer-coarse:w-10`}
+            className={`${topBarTextButton} fold-4:w-9 fold-4:px-0 fold-4:pointer-coarse:w-11`}
             aria-label={tn.markAll}
             title={tn.markAll}
             disabled={unread === 0 || markAll.isPending}

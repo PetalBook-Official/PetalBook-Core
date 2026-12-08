@@ -184,35 +184,55 @@ function TableMenu({ editor, disabled }: { editor: Editor; disabled: boolean }) 
   )
 }
 
-// Under this width (a phone, or half a window beside the source) the whole row does not fit; the less used buttons
-// go into a menu instead of a row that has to be swiped.
-const COMPACT_BELOW = 492
+// The buttons of the row, by the order in which they leave it for the "More" menu when the row does not fit: the first
+// listed goes first. Insert, the text style menu and (inside a table) the table menu never leave.
+export const LEAVES_FIRST = [
+  'task',
+  'ordered',
+  'code',
+  'strike',
+  'link',
+  'redo',
+  'bullet',
+  'italic',
+  'bold',
+  'undo',
+] as const
+export type ToolId = (typeof LEAVES_FIRST)[number]
 
-function useNarrow(ref: React.RefObject<HTMLElement | null>) {
-  const [narrow, setNarrow] = useState(false)
+// How many buttons have to leave the row. It does not guess from a width: with the buttons as they are drawn (44 px
+// to touch, 28 px for a mouse) it looks at whether the row overflows (`scrollWidth` over `clientWidth`) and moves one
+// more button into the menu until it does not, so it works for any button size. It starts again from the whole row
+// when the row's width changes, or when `resetKey` says the contents changed (the table menu appears, the text style
+// label changes). With no width at all (a test environment) there is no information and the row stays whole.
+export function useFit(ref: React.RefObject<HTMLElement | null>, max: number, resetKey: string) {
+  const [state, setState] = useState({ key: resetKey, drop: 0, width: 0 })
+  const drop = state.key === resetKey ? state.drop : 0
+  const { width } = state
   useLayoutEffect(() => {
     const el = ref.current
-    if (!el) return
-    // (No width, as in a test environment, is no information.)
-    const measure = () => el.clientWidth > 0 && setNarrow(el.clientWidth < COMPACT_BELOW)
-    measure()
-    if (typeof ResizeObserver === 'undefined') return
-    const ro = new ResizeObserver(measure)
+    if (!el || el.clientWidth <= 0) return
+    if (el.scrollWidth > el.clientWidth && drop < max) setState({ key: resetKey, drop: drop + 1, width })
+  }, [ref, drop, max, resetKey, width])
+  useLayoutEffect(() => {
+    const el = ref.current
+    if (!el || typeof ResizeObserver === 'undefined') return
+    const ro = new ResizeObserver(() => {
+      setState((st) => (el.clientWidth === st.width ? st : { key: st.key, drop: 0, width: el.clientWidth }))
+    })
     ro.observe(el)
     return () => ro.disconnect()
   }, [ref])
-  return narrow
+  return drop
 }
 
 // Formatting. Shown above the page body and kept in view while scrolling; the
-// same actions are on the Markdown shortcuts for those who know them. It is one
-// row that scrolls sideways when the window (or half of it, side by side with
-// the source) is narrower than the buttons: then strikethrough, code, the link and the other two lists are in a
-// "More" menu and the row keeps what is used most.
+// same actions are on the Markdown shortcuts for those who know them. When the row is narrower than its buttons (a
+// phone, or half a window beside the source) the buttons that are used least go into a "More" menu, one at a time
+// from the end of LEAVES_FIRST, until the row fits.
 export function EditorToolbar({ editor }: { editor: Editor }) {
   const fadeRef = useRef<HTMLDivElement>(null)
   useScrollFade(fadeRef)
-  const compact = useNarrow(fadeRef)
   const [linkOpen, setLinkOpen] = useState(false)
   const s = useEditorState({
     editor,
@@ -257,6 +277,111 @@ export function EditorToolbar({ editor }: { editor: Editor }) {
     return () => dom.removeEventListener('keydown', onKey)
   }, [editor])
 
+  const drop = useFit(fadeRef, LEAVES_FIRST.length, `${s.table}|${s.level}`)
+  const out = new Set<ToolId>(LEAVES_FIRST.slice(0, drop))
+  const linkOut = out.has('link')
+  const compact = drop > 0
+  const tool = {
+    undo: {
+      label: t.toolbar.undo,
+      shortcut: 'Mod-z',
+      disabled: !s.canUndo,
+      active: false,
+      icon: <Undo2 />,
+      run: () => run().undo().run(),
+    },
+    redo: {
+      label: t.toolbar.redo,
+      shortcut: 'Mod-Shift-z',
+      disabled: !s.canRedo,
+      active: false,
+      icon: <Redo2 />,
+      run: () => run().redo().run(),
+    },
+    bold: {
+      label: t.toolbar.bold,
+      shortcut: 'Mod-b',
+      disabled: !s.canMark,
+      active: s.bold,
+      icon: <Bold />,
+      run: () => run().toggleBold().run(),
+    },
+    italic: {
+      label: t.toolbar.italic,
+      shortcut: 'Mod-i',
+      disabled: !s.canMark,
+      active: s.italic,
+      icon: <Italic />,
+      run: () => run().toggleItalic().run(),
+    },
+    strike: {
+      label: t.toolbar.strike,
+      shortcut: 'Mod-Shift-s',
+      disabled: !s.canMark,
+      active: s.strike,
+      icon: <Strikethrough />,
+      run: () => run().toggleStrike().run(),
+    },
+    code: {
+      label: t.toolbar.code,
+      shortcut: 'Mod-e',
+      disabled: !s.canMark,
+      active: s.code,
+      icon: <Code />,
+      run: () => run().toggleCode().run(),
+    },
+    link: {
+      label: t.toolbar.link,
+      shortcut: 'Mod-k',
+      disabled: !s.canLink,
+      active: s.link,
+      icon: <Link2 />,
+      run: () => setLinkOpen(true),
+    },
+    bullet: {
+      label: t.toolbar.bulletList,
+      shortcut: 'Mod-Shift-8',
+      disabled: s.table,
+      active: s.bullet,
+      icon: <List />,
+      run: () => run().toggleBulletList().run(),
+    },
+    ordered: {
+      label: t.toolbar.orderedList,
+      shortcut: 'Mod-Shift-7',
+      disabled: s.table,
+      active: s.ordered,
+      icon: <ListOrdered />,
+      run: () => run().toggleOrderedList().run(),
+    },
+    task: {
+      label: t.toolbar.taskList,
+      shortcut: 'Mod-Shift-9',
+      disabled: s.table,
+      active: s.task,
+      icon: <ListChecks />,
+      run: () => run().toggleTaskList().run(),
+    },
+  } satisfies Record<
+    ToolId,
+    { label: string; shortcut: string; disabled: boolean; active: boolean; icon: ReactNode; run: () => void }
+  >
+  const row = (id: ToolId) =>
+    out.has(id) ? null : (
+      <Tool
+        key={id}
+        label={tool[id].label}
+        shortcut={tool[id].shortcut}
+        active={tool[id].active}
+        disabled={tool[id].disabled}
+        onClick={tool[id].run}
+      >
+        {tool[id].icon}
+      </Tool>
+    )
+  // In the menu the buttons keep the order they have in the row.
+  const menuOrder: ToolId[] = ['undo', 'redo', 'bold', 'italic', 'strike', 'code', 'link', 'bullet', 'ordered', 'task']
+
   return (
     <Popover open={linkOpen} onOpenChange={setLinkOpen}>
       <div
@@ -266,57 +391,17 @@ export function EditorToolbar({ editor }: { editor: Editor }) {
         aria-label={t.toolbar.label}
         className={`${scrollFadeClass} flex items-center gap-0.5 px-1 py-1`}
       >
-        <Tool label={t.toolbar.undo} shortcut="Mod-z" disabled={!s.canUndo} onClick={() => run().undo().run()}>
-          <Undo2 />
-        </Tool>
-        <Tool label={t.toolbar.redo} shortcut="Mod-Shift-z" disabled={!s.canRedo} onClick={() => run().redo().run()}>
-          <Redo2 />
-        </Tool>
+        {row('undo')}
+        {row('redo')}
         {!compact && <Sep />}
         {/* Headings do not go in table cells (a cell is one line of text in Markdown) or code. */}
         <HeadingMenu editor={editor} level={s.level} disabled={s.table || s.codeBlock} />
         {!compact && <Sep />}
-        <Tool
-          label={t.toolbar.bold}
-          shortcut="Mod-b"
-          active={s.bold}
-          disabled={!s.canMark}
-          onClick={() => run().toggleBold().run()}
-        >
-          <Bold />
-        </Tool>
-        <Tool
-          label={t.toolbar.italic}
-          shortcut="Mod-i"
-          active={s.italic}
-          disabled={!s.canMark}
-          onClick={() => run().toggleItalic().run()}
-        >
-          <Italic />
-        </Tool>
-        {!compact && (
-          <>
-            <Tool
-              label={t.toolbar.strike}
-              shortcut="Mod-Shift-s"
-              active={s.strike}
-              disabled={!s.canMark}
-              onClick={() => run().toggleStrike().run()}
-            >
-              <Strikethrough />
-            </Tool>
-            <Tool
-              label={t.toolbar.code}
-              shortcut="Mod-e"
-              active={s.code}
-              disabled={!s.canMark}
-              onClick={() => run().toggleCode().run()}
-            >
-              <Code />
-            </Tool>
-          </>
-        )}
-        {!compact && (
+        {row('bold')}
+        {row('italic')}
+        {row('strike')}
+        {row('code')}
+        {!linkOut && (
           <PopoverTrigger
             disabled={!s.canLink}
             title={withShortcut(t.toolbar.link, 'Mod-k')}
@@ -338,43 +423,15 @@ export function EditorToolbar({ editor }: { editor: Editor }) {
         )}
         <PopoverContent
           contain={false}
-          align={compact ? 'end' : 'start'}
+          align={linkOut ? 'end' : 'start'}
           className="w-auto flex-row items-center gap-0.5 p-1"
         >
           <UrlInput key={s.href} editor={editor} initial={s.href} autoFocus onDone={() => setLinkOpen(false)} />
         </PopoverContent>
         {!compact && <Sep />}
-        <Tool
-          label={t.toolbar.bulletList}
-          disabled={s.table}
-          shortcut="Mod-Shift-8"
-          active={s.bullet}
-          onClick={() => run().toggleBulletList().run()}
-        >
-          <List />
-        </Tool>
-        {!compact && (
-          <>
-            <Tool
-              label={t.toolbar.orderedList}
-              disabled={s.table}
-              shortcut="Mod-Shift-7"
-              active={s.ordered}
-              onClick={() => run().toggleOrderedList().run()}
-            >
-              <ListOrdered />
-            </Tool>
-            <Tool
-              label={t.toolbar.taskList}
-              disabled={s.table}
-              shortcut="Mod-Shift-9"
-              active={s.task}
-              onClick={() => run().toggleTaskList().run()}
-            >
-              <ListChecks />
-            </Tool>
-          </>
-        )}
+        {row('bullet')}
+        {row('ordered')}
+        {row('task')}
         {!compact && <Sep />}
         {/* Everything else is inserted from here, or by typing `/`. */}
         <Tool
@@ -399,49 +456,37 @@ export function EditorToolbar({ editor }: { editor: Editor }) {
                 <MoreHorizontal />
               </DropdownMenuTrigger>
               <DropdownMenuContent align="end" className="min-w-48">
-                <MoreItem
-                  label={t.toolbar.strike}
-                  active={s.strike}
-                  disabled={!s.canMark}
-                  icon={<Strikethrough />}
-                  onClick={() => run().toggleStrike().run()}
-                />
-                <MoreItem
-                  label={t.toolbar.code}
-                  active={s.code}
-                  disabled={!s.canMark}
-                  icon={<Code />}
-                  onClick={() => run().toggleCode().run()}
-                />
-                <DropdownMenuItem disabled={!s.canLink} onClick={() => setLinkOpen(true)}>
-                  <Link2 />
-                  {t.toolbar.link}
-                </DropdownMenuItem>
-                <DropdownMenuSeparator />
-                <MoreItem
-                  label={t.toolbar.orderedList}
-                  active={s.ordered}
-                  disabled={s.table}
-                  icon={<ListOrdered />}
-                  onClick={() => run().toggleOrderedList().run()}
-                />
-                <MoreItem
-                  label={t.toolbar.taskList}
-                  active={s.task}
-                  disabled={s.table}
-                  icon={<ListChecks />}
-                  onClick={() => run().toggleTaskList().run()}
-                />
+                {menuOrder
+                  .filter((id) => out.has(id))
+                  .map((id) =>
+                    id === 'link' || id === 'undo' || id === 'redo' ? (
+                      <DropdownMenuItem key={id} disabled={tool[id].disabled} onClick={tool[id].run}>
+                        {tool[id].icon}
+                        {tool[id].label}
+                      </DropdownMenuItem>
+                    ) : (
+                      <MoreItem
+                        key={id}
+                        label={tool[id].label}
+                        active={tool[id].active}
+                        disabled={tool[id].disabled}
+                        icon={tool[id].icon}
+                        onClick={tool[id].run}
+                      />
+                    ),
+                  )}
               </DropdownMenuContent>
             </DropdownMenu>
             {/* Where the link box opens from, now that the button for it is in the menu. */}
-            <PopoverTrigger
-              nativeButton={false}
-              tabIndex={-1}
-              aria-hidden
-              className="pointer-events-none absolute inset-0"
-              render={<span />}
-            />
+            {linkOut && (
+              <PopoverTrigger
+                nativeButton={false}
+                tabIndex={-1}
+                aria-hidden
+                className="pointer-events-none absolute inset-0"
+                render={<span />}
+              />
+            )}
           </span>
         )}
       </div>

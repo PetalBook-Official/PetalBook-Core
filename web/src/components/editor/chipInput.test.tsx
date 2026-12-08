@@ -58,13 +58,13 @@ describe('the chip input', () => {
     expect(ids.every(Boolean)).toBe(true)
   })
 
-  it('has a remove button of the same look whose touch target is at least 40px', async () => {
+  it('has a remove button of the same look whose touch target is at least 44px', async () => {
     m = await mount(<Probe start={['书']} />, { fixtures: true })
     const remove = document.querySelector<HTMLButtonElement>('[role="group"] button')!
-    // 16px drawn; on a touch screen a 12px margin all round makes it 40px to hit.
+    // 16px drawn; on a touch screen a 16px margin all round makes it 48px to hit.
     expect(remove.className).toMatch(/\bsize-4\b/)
     expect(remove.className).toMatch(/\brelative\b/)
-    expect(remove.className).toMatch(/pointer-coarse:after:-inset-3\b/)
+    expect(remove.className).toMatch(/pointer-coarse:after:-inset-4\b/)
     expect(remove.className).toMatch(/\bafter:absolute\b/)
   })
 

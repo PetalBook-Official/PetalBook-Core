@@ -29,7 +29,7 @@ export const fitScreen =
   'max-h-[calc(100dvh-2rem)] overflow-y-auto overscroll-contain wrap-anywhere [&_[data-slot=dialog-title]]:pr-6'
 
 // A main action is at least 40px tall for a finger: on a narrow screen and on any touch screen.
-export const tapTarget = 'max-md:h-10 pointer-coarse:h-10'
+export const tapTarget = 'max-md:h-10 pointer-coarse:h-11'
 
 export const daysLeft = (iso: string, now = Date.now()): number =>
   Math.max(0, Math.ceil((Date.parse(iso) - now) / 86_400_000))

@@ -98,7 +98,7 @@ function CheckSection({ space }: { space: string }) {
       <div className="flex flex-wrap items-center gap-3">
         <Button
           variant="outline"
-          className="max-md:h-10 pointer-coarse:h-10"
+          className="max-md:h-10 pointer-coarse:h-11"
           render={<Link to={spaceUrls(space).check()} />}
         >
           <ExternalLink aria-hidden="true" />

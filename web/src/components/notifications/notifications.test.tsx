@@ -97,11 +97,11 @@ describe('the bell', () => {
     expect(row.querySelector('[data-slot="notification-dot"]')!.className).toContain('bg-destructive')
     expect(panel()!.textContent).toContain(tn.markAll)
     expect(panel()!.textContent).toContain(tn.viewAll)
-    // Both are at least 40px to touch (a tablet gets the popover too), and keep their size for a mouse.
+    // Both are at least 44px to touch (a tablet gets the popover too), and keep their size for a mouse.
     const markAll = [...panel()!.querySelectorAll('button')].find((b) => b.textContent === tn.markAll)!
     const viewAll = [...panel()!.querySelectorAll('a')].find((a) => a.textContent === tn.viewAll)!
     for (const el of [markAll, viewAll]) {
-      expect(el.className).toMatch(/pointer-coarse:h-10\b/)
+      expect(el.className).toMatch(/pointer-coarse:h-11\b/)
       expect(el.className).toMatch(/\bh-8\b/)
     }
   })
@@ -161,9 +161,9 @@ describe('the bell', () => {
     expect(bell()).toBeNull()
   })
 
-  it('is 40 px to touch (the tap area the owner asked for) and 36 px for a mouse (a little smaller, also asked)', async () => {
+  it('is 44 px to touch (the tap area the owner asked for) and 36 px for a mouse (a little smaller, also asked)', async () => {
     await open(() => ['/'])
-    expect(bell()!.className).toContain('pointer-coarse:size-10')
+    expect(bell()!.className).toContain('pointer-coarse:size-11')
     expect(bell()!.className).toMatch(/(^| )size-9( |$)/)
   })
 })

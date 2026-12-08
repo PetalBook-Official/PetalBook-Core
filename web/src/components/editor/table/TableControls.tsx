@@ -182,6 +182,7 @@ export function TableControls({ editor }: { editor: Editor }) {
         title={t.toolbar.addRowEnd}
         onMouseDown={(e) => e.preventDefault()}
         onClick={() => insertRow(editor, tableEnd(layout.rows - 1, 0), 'after')}
+        data-touch-free
         className="group/add pointer-events-auto absolute flex items-center justify-center outline-none"
         style={{
           left: Math.max(table.left, visibleX[0]),
@@ -202,6 +203,7 @@ export function TableControls({ editor }: { editor: Editor }) {
           title={t.toolbar.addColumnEnd}
           onMouseDown={(e) => e.preventDefault()}
           onClick={() => insertColumn(editor, tableEnd(0, layout.cols - 1), 'after')}
+          data-touch-free
           className="group/add pointer-events-auto absolute flex items-center justify-center outline-none"
           style={{
             left: Math.min(table.left + table.width, visibleX[1]) + 2,

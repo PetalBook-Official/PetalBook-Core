@@ -172,7 +172,7 @@ describe('the administration frame', () => {
     await settle(() => document.querySelector('[data-slot="admin-layout"]') !== null, 'the frame')
     const menu = document.querySelector<HTMLButtonElement>(`button[aria-label="${tc.menu}"]`)!
     // The button is the phone's: a finger-sized target, hidden from a desktop.
-    expect(menu.className).toContain('size-10')
+    expect(menu.className).toContain('pointer-coarse:size-11')
     expect(menu.closest('header')!.className).toContain('md:hidden')
     expect(document.querySelector('[data-slot="sheet-content"]')).toBeNull()
     await click(menu)

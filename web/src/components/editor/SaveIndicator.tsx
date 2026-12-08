@@ -98,7 +98,7 @@ export function SaveIndicator({
             data-slot="file-too-large"
             // On a phone the bar is narrow: the words are cut short there rather than pushing the page sideways, and
             // the button is tall enough for a finger.
-            className="inline-flex max-w-[45vw] min-w-0 items-center gap-1 rounded-md px-1.5 py-0.5 text-xs text-destructive hover:bg-destructive/10 max-md:min-h-10 pointer-coarse:min-h-10 sm:max-w-none"
+            className="inline-flex max-w-[45vw] min-w-0 items-center gap-1 rounded-md px-1.5 py-0.5 text-xs text-destructive hover:bg-destructive/10 max-md:min-h-10 pointer-coarse:min-h-11 sm:max-w-none"
           >
             <AlertTriangle className="size-3.5 shrink-0" />
             <span className="truncate">{t.fmt.note(big, s.retry)}</span>

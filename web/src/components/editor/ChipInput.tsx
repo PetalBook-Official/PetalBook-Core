@@ -121,7 +121,7 @@ export function ChipInput({
               aria-label={removeLabel(v)}
               onClick={() => onChange(values.filter((x) => x !== v))}
               // Drawn at 16px; on a touch screen a margin of 12px all round makes 40px to hit.
-              className="relative flex size-4 items-center justify-center rounded-full text-muted-foreground after:absolute after:inset-0 hover:bg-foreground/10 hover:text-foreground pointer-coarse:after:-inset-3"
+              className="relative flex size-4 items-center justify-center rounded-full text-muted-foreground after:absolute after:inset-0 hover:bg-foreground/10 hover:text-foreground pointer-coarse:after:-inset-4"
             >
               <X className="size-3" />
             </button>

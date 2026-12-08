@@ -244,6 +244,17 @@ describe('the handles at the edges of a table', () => {
     await view.unmount()
   })
 
+  it('keep the + strips at their drawn size on a touch screen: no tap box over the cells, no 44 px growth', async () => {
+    const { editor, view } = await page()
+    await hover(editor, '1')
+    for (const label of ['在末尾添加一行', '在末尾添加一列']) {
+      const strip = byLabel(label)!
+      expect(strip.className).not.toContain('pointer-coarse')
+      expect(strip.hasAttribute('data-touch-free'), label).toBe(true)
+    }
+    await view.unmount()
+  })
+
   it('have + buttons that add a row and a column at the end', async () => {
     const { editor, view } = await page()
     await hover(editor, '1')
@@ -404,11 +415,18 @@ describe('the language picker', () => {
   })
 })
 
-describe('the formatting row on a narrow screen', () => {
-  const width = (w: number) =>
-    vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockImplementation(function (this: HTMLElement) {
+describe('the formatting row when it does not fit', () => {
+  // Buttons are 46 px each with their gap (44 to touch), the row has 8 px of padding; the row's width is `w`.
+  const BUTTON = 46
+  const width = (w: number) => {
+    const cw = vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockImplementation(function (this: HTMLElement) {
       return this.hasAttribute('data-editor-toolbar') ? w : 0
     })
+    const sw = vi.spyOn(HTMLElement.prototype, 'scrollWidth', 'get').mockImplementation(function (this: HTMLElement) {
+      return this.hasAttribute('data-editor-toolbar') ? 8 + this.querySelectorAll('button').length * BUTTON : 0
+    })
+    return { mockRestore: () => (cw.mockRestore(), sw.mockRestore()) }
+  }
   const labels = () =>
     all('[data-editor-toolbar] > button, [data-editor-toolbar] button').map((b) => b.getAttribute('aria-label'))
 
@@ -422,21 +440,35 @@ describe('the formatting row on a narrow screen', () => {
     await view.unmount()
   })
 
-  it('keeps the most used buttons and puts the rest in a More menu that works', async () => {
+  it('moves buttons into a More menu from the end until the row fits, whatever the button size', async () => {
     const spy = width(351)
     const { editor, view } = await toolbar('正文\n')
     cursorIn(editor, '正')
     await settle()
     const row = labels()
-    expect(row).toEqual(expect.arrayContaining(['撤销', '重做', '粗体', '斜体', '无序列表', '插入']))
-    for (const gone of ['删除线', '行内代码', '链接', '有序列表', '待办列表']) expect(row).not.toContain(gone)
-    // No row that has to be swiped: the scroll fade is not what holds the rest.
+    // Seven 46 px slots: six buttons and the menu. Insert and the text style never leave.
+    expect(row).toEqual(expect.arrayContaining(['撤销', '粗体', '斜体', '无序列表', '插入', '更多操作']))
+    for (const gone of ['重做', '删除线', '行内代码', '链接', '有序列表', '待办列表']) expect(row).not.toContain(gone)
     const more = q('[data-editor-toolbar] [aria-label="更多操作"]')!
     await click(more)
     const menu = all('[role^="menuitem"]').map((el) => el.textContent)
-    expect(menu).toEqual(['删除线', '行内代码', '链接', '有序列表', '待办列表'])
+    expect(menu).toEqual(['重做', '删除线', '行内代码', '链接', '有序列表', '待办列表'])
     await click(item('有序列表'))
     expect(markdownOf(editor)).toBe('1. 正文\n')
+    spy.mockRestore()
+    await view.unmount()
+  })
+
+  it('makes room for the table menu inside a table by moving one more button out', async () => {
+    const spy = width(351)
+    const { editor, view } = await toolbar(SOURCE)
+    cursorIn(editor, '1')
+    await settle()
+    const row = labels()
+    expect(row).toContain('表格')
+    expect(row).toContain('插入')
+    expect(row).not.toContain('无序列表')
+    expect(row).toContain('更多操作')
     spy.mockRestore()
     await view.unmount()
   })

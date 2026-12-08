@@ -716,7 +716,7 @@ function Listing({ source, above }: { source: ListSource; above?: ReactNode }) {
                 <div className={`relative ${hideFrom[FOLD.sort]}`}>
                   <NativeSelect
                     wrapperClassName="w-auto"
-                    className="h-9 pointer-coarse:h-10 w-auto text-[0.8rem] pointer-coarse:text-base!"
+                    className="h-9 pointer-coarse:h-11 w-auto text-[0.8rem] pointer-coarse:text-base!"
                     aria-label={t.list.sort}
                     disabled={busy}
                     value={sortValue}
@@ -773,7 +773,7 @@ function Listing({ source, above }: { source: ListSource; above?: ReactNode }) {
                   onClick={() => void newPage()}
                   disabled={creating}
                   aria-label={t.list.newPage}
-                  className="h-9 pointer-coarse:h-10 fold-4:w-9 fold-4:px-0 fold-4:pointer-coarse:w-10"
+                  className="h-9 pointer-coarse:h-11 fold-4:w-9 fold-4:px-0 fold-4:pointer-coarse:w-11"
                 >
                   {creating ? <Spinner /> : <FilePlus2 />}
                   <span className={hideFrom[FOLD.secondary]}>{creating ? t.list.creating : t.list.newPage}</span>
