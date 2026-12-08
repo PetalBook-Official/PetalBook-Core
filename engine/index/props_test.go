@@ -511,3 +511,38 @@ func TestFilterSubqueriesLookUpByPrimaryKey(t *testing.T) {
 		}
 	}
 }
+
+// contains ignores the case of every letter, not only of A to Z; a number or
+// true/false never contains text with such a letter.
+func TestContainsIgnoresCaseBeyondASCII(t *testing.T) {
+	t.Parallel()
+	x := openIndex(t)
+	putProp(t, x, "f", "D1", "name: Élan Vital\n")
+	putProp(t, x, "f", "D2", "name: москва\n")
+	putProp(t, x, "f", "D3", "name: ÉLAN\nn: 12\nb: true\n")
+	putProp(t, x, "f", "D4", "name: elan\n")
+	putProp(t, x, "f", "D5", "name: ΟΔΟΣ\n")
+	putProp(t, x, "f", "D6", "name: οδος\n")
+	list := func(key, needle string) string {
+		t.Helper()
+		res, err := x.List(Query{Filters: []Filter{{Key: key, Op: "contains", Values: []any{needle}}}, Sort: "prop:nothing", Limit: 200})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return strings.Join(shortIDs(res), " ")
+	}
+	for _, c := range []struct{ key, needle, want string }{
+		{"name", "élan", "D1 D3"},
+		{"name", "ÉlAn vItAl", "D1"},
+		{"name", "МОСКВА", "D2"},
+		{"name", "οδος", "D5 D6"}, // final sigma is sigma
+		{"name", "ΟΔΟΣ", "D5 D6"},
+		{"name", "ELAN", "D4"}, // ASCII finds ASCII in either case, and É is not E
+		{"n", "1é", ""},
+		{"b", "trüe", ""},
+	} {
+		if got := list(c.key, c.needle); got != c.want {
+			t.Errorf("%s contains %q: %q, want %q", c.key, c.needle, got, c.want)
+		}
+	}
+}

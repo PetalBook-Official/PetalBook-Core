@@ -230,7 +230,8 @@ func (f *Filter) cond() cond {
 	case "notEmpty":
 		c.sets = []pageSet{hasSet(f.Key)}
 	default: // contains
-		c.sets = []pageSet{{sql: `SELECT page AS id FROM props INDEXED BY props_val WHERE key = ? AND val LIKE ? ESCAPE '\'`,
+		col := f.column() // the index is props_val or props_skey: (key, column, page)
+		c.sets = []pageSet{{sql: `SELECT page AS id FROM props INDEXED BY props_` + col + ` WHERE key = ? AND ` + col + ` LIKE ? ESCAPE '\'`,
 			args: []any{f.Key, likePattern(f.vals[0])}, scan: true}}
 	}
 	return c

@@ -4492,7 +4492,7 @@ the parameter (percent-encoded), each item `{"key", "op", "values"}`:
 | `range` | `[from, to]`, both numbers or both texts (dates), either end `null` or `""`, not both; ends are included | has a value in the range (a list: an element is in it) |
 | `empty` | none | has no value |
 | `notEmpty` | none | has a value (`false` and `0` are values) |
-| `contains` | one text | has a value that contains it; letters outside ASCII match in the case they are written |
+| `contains` | one text | has a value that contains it; in any case (`é` finds `É`, as `a` finds `A`) |
 
 Several items must all hold. An unknown `op`, a missing key, the wrong number
 or kind of `values`, or text that is not that JSON is `400 invalid`. The

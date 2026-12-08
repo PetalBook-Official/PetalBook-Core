@@ -166,7 +166,7 @@ func scalarProp(v any) (shown any, r propRow, ok, exact bool) {
 			return nil, r, false, false
 		}
 		cut := cutText(x)
-		return cut, propRow{val: cut, skey: strings.ToLower(cut)}, true, len(cut) == len(x)
+		return cut, propRow{val: cut, skey: lowerKey(cut)}, true, len(cut) == len(x)
 	case bool:
 		if x {
 			return x, propRow{val: "true", skey: "1"}, true, true
@@ -182,6 +182,11 @@ func scalarProp(v any) (shown any, r propRow, ok, exact bool) {
 	}
 	return nil, r, false, false
 }
+
+// lowerKey is text in lower case as the skey column holds it: Greek final
+// sigma is the plain sigma, so that ΟΔΟΣ and οδος are the same word in a sort
+// and in a contains filter.
+func lowerKey(s string) string { return strings.ReplaceAll(strings.ToLower(s), "ς", "σ") }
 
 // cutText keeps the first MaxPropText characters of s.
 func cutText(s string) string {

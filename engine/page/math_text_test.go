@@ -47,3 +47,30 @@ func TestPlainTextAroundMath(t *testing.T) {
 		})
 	}
 }
+
+// What a listing shows has no formula notation: it does not draw formulas. A
+// block formula is left out, one in a line is its TeX; the searched text keeps
+// both as written (above).
+func TestExcerptAndLabelDropMathNotation(t *testing.T) {
+	for _, c := range []struct{ name, in, excerpt string }{
+		{"inline", `The area is $a^2$ here.`, `The area is a^2 here.`},
+		{"double dollar inline", `Text $$x_1\,y$$ more.`, `Text x_1\,y more.`},
+		{"block", "Before.\n$$\n\\int_0^1 x\\,dx\n$$\nAfter.", "Before.\nAfter."},
+		{"block in a quote", "> $$\n> a\\,b\n> $$\n\nAfter _x_", "After x"},
+		{"prices stay", `It costs $5 and $6.`, `It costs $5 and $6.`},
+		{"escaped dollars stay", `\$5 and \$6`, `$5 and $6`},
+		{"a task with a formula", `- [x] solve $x^2=1$`, `[x] solve x^2=1`},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			if got := Excerpt(c.in); got != c.excerpt {
+				t.Errorf("Excerpt(%q) = %q, want %q", c.in, got, c.excerpt)
+			}
+		})
+	}
+	if l, untitled := Label("", "$$\nx\n$$\n$E=mc^2$ is it"); l != "E=mc^2 is it" || !untitled {
+		t.Errorf("label %q %v", l, untitled)
+	}
+	if got := PlainText(`The area is $a^2$ here.`); got != `The area is $a^2$ here.` {
+		t.Errorf("searched text changed: %q", got)
+	}
+}
