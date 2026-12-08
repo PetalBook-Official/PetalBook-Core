@@ -170,7 +170,7 @@ export const apiErrorsEn: ApiErrorTexts = {
     "This provider's client is the GitHub App's: change it with the App's settings in the repository providers.",
   account_not_held:
     "Only a site administrator acts on a person's account. An organisation manages memberships: role, suspension, removal.",
-  last_admin: 'An organisation keeps at least one administrator.',
+  last_admin: 'At least one administrator has to stay: make someone else one first.',
   invalid_role: 'That is not a role this organisation may make: check the name, the description and the permissions.',
   role_exists: 'A role with that name already exists in this organisation.',
   role_in_use: 'Members or groups of spaces still hold this role: choose the role they are given in its place.',

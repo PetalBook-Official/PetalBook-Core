@@ -1068,14 +1068,14 @@ function suite(target: Target) {
           ).toBe(200)
         })
 
-        it('an administrator cannot disable themself (409), nor leave the server with no enabled administrator (409)', async () => {
+        it('an administrator cannot disable themself (409), nor leave the server with no enabled administrator (409 last_admin)', async () => {
           const me = (await call(admin, 'GET', '/api/session')).json.user as User
           const self = await call(admin, 'PATCH', `/api/users/${me.id}`, { disabled: true })
           expect([self.status, self.json.error]).toEqual([409, 'conflict'])
           const { users } = await as(admin, () => adminApi.users())
           if (users.filter((u) => u.role === 'admin' && !u.disabled).length === 1) {
             const demote = await call(admin, 'PATCH', `/api/users/${me.id}`, { role: 'member' })
-            expect([demote.status, demote.json.error]).toEqual([409, 'conflict'])
+            expect([demote.status, demote.json.error]).toEqual([409, 'last_admin'])
           }
           expect((await call(admin, 'GET', '/api/session')).json.user).toMatchObject({
             id: me.id,
