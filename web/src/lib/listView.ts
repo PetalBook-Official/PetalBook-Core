@@ -2,6 +2,7 @@
 // be tested without a page.
 
 import type { PageSummary } from '@/api/types'
+import { lang, type Lang } from '@/i18n'
 
 // The table is only offered for a folder that has a type, the board for a grouping field, reading for folders and tags.
 // This is what a folder that has no saved view remembers in the browser: it is the layout of the implicit view.
@@ -35,9 +36,18 @@ export function saveView(key: string, mode: ListViewMode): void {
   }
 }
 
-// The line above a card's text: `《title》｜subtitle`, or `《title》` without a
-// subtitle. Null for an untitled page, whose card is only its text.
-export function cardTitleLine(page: Pick<PageSummary, 'title' | 'subtitle' | 'untitled'>): string | null {
+// A title with its subtitle as a line: `《title》｜subtitle` in a Chinese interface, where the book-title marks are
+// how a title is written; `title – subtitle` in English, where they are not.
+export function titleWithSubtitle(title: string, subtitle?: string, ui: Lang = lang): string {
+  if (ui === 'en') return subtitle ? `${title} – ${subtitle}` : title
+  return subtitle ? `《${title}》｜${subtitle}` : `《${title}》`
+}
+
+// The line above a card's text (see titleWithSubtitle). Null for an untitled page, whose card is only its text.
+export function cardTitleLine(
+  page: Pick<PageSummary, 'title' | 'subtitle' | 'untitled'>,
+  ui: Lang = lang,
+): string | null {
   if (page.untitled || !page.title) return null
-  return page.subtitle ? `《${page.title}》｜${page.subtitle}` : `《${page.title}》`
+  return titleWithSubtitle(page.title, page.subtitle, ui)
 }

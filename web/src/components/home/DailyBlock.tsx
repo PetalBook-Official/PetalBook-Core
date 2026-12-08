@@ -15,15 +15,17 @@ import { lang as uiLang, t } from '@/i18n'
 import { canonicalTag } from '@/lib/langTags'
 import { th } from '@/i18n/home'
 import { shortDate } from '@/lib/time'
+import { titleWithSubtitle } from '@/lib/listView'
 
 // The interface language as the server wants it: a canonical language tag (zh-CN, en), what the server matches to the
 // languages that are set up (zh-CN finds zh-Hans, en-GB finds en).
 const lang = canonicalTag(uiLang) ?? 'en'
 
-// "《Title》｜Subtitle" for a page that has them, else what the page is called.
+// The title and subtitle as cards show them (titleWithSubtitle) for a page that has a title, else what the page is
+// called.
 export function pageHead(p: { title?: string; subtitle?: string; label: string }): string {
   if (!p.title) return p.label
-  return `《${p.title}》${p.subtitle ? `｜${p.subtitle}` : ''}`
+  return titleWithSubtitle(p.title, p.subtitle)
 }
 
 // Who said it and where it is from, under every text of the day whatever it came from (a page of the space, the

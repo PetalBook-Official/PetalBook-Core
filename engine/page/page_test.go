@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"os"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -530,5 +531,32 @@ func TestDatesInListsAreWrittenUnquoted(t *testing.T) {
 	again := Parse([]byte(out))
 	if err := again.SetMeta(again.Meta()); err != nil || string(again.Bytes()) != out {
 		t.Errorf("writing it back changed it:\n%s", again.Bytes())
+	}
+}
+
+// Tags and sources are names: one that looks like a number or true/false is
+// read as its text, in a list or alone, so the editor shows it like any other;
+// a header whose other fields change keeps them as they were written.
+func TestTagsAndSourcesAreText(t *testing.T) {
+	d := Parse([]byte("---\nid: 01JD3K8Q7Z\ntags: [2024, true, 栀子]\nsource: [1999, 书]\n---\nbody\n"))
+	m := d.Meta()
+	if v, _ := m.Get("tags"); !reflect.DeepEqual(v, []any{"2024", "true", "栀子"}) {
+		t.Errorf("tags read as %#v", v)
+	}
+	if v, _ := m.Get("source"); !reflect.DeepEqual(v, []any{"1999", "书"}) {
+		t.Errorf("source read as %#v", v)
+	}
+	if v, _ := Parse([]byte("---\ntags: 2024\n---\n")).Meta().Get("tags"); v != "2024" {
+		t.Errorf("a single tag reads as %#v", v)
+	}
+	m = append(m, Field{"title", "新"})
+	if err := d.SetMeta(m); err != nil {
+		t.Fatal(err)
+	}
+	out := string(d.Bytes())
+	for _, want := range []string{"tags: [2024, true, 栀子]\n", "source: [1999, 书]\n", "title: 新\n"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("missing %q in\n%s", want, out)
+		}
 	}
 }
