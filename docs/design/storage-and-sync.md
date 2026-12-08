@@ -564,20 +564,30 @@ once by the trim after the commit.
   by their exact names in the listing of their parent. A rename to another spelling of
   the same name goes through a third name, because a case-folding Linux file system
   takes a direct one for nothing.
-- **Outside edits when the change stays.** The files of a change that stays are not all
-  put back to HEAD. For each file the records name, the start compares the disk with
-  HEAD and with the parent commit (`splitForRecovery`, one hash per file and one or two
-  `BlobIDAt` lookups, at a recovery only):
-  - as HEAD has it (or absent where HEAD has none): nothing is done;
-  - as the parent had it (or absent where the parent had none): the change's write never
-    reached the disk, and the file is put to HEAD;
+- **Outside edits, whether the change stays or is taken back.** The start does not put
+  back every file the records name. For each, it compares the disk with the commit the
+  files go to (HEAD when the change stays, the parent when it is taken back) and with
+  what the change itself may have left there: the other of those two commits, the
+  contents its `p` records wrote or started from, no file at the old name of a move or
+  rename (a `p` record's `From`, the old and middle names of a respelling `r`), and for a
+  name the change took as a second name of another file (`mr`, `r`) that file's content
+  (`splitForRecovery`, one hash per file and a few `BlobIDAt` lookups, at a recovery
+  only):
+  - as the commit the files go to has it (or absent where it has none): nothing is done;
+  - as the change may have left it: the file is put to that commit (to HEAD when the
+    change's write never reached the disk; to the parent when the change is taken back);
   - anything else (a different content, a deletion, a file made anew, a link or any
     file that is not a regular one): an edit made outside PetalBook while the server was
     down. It is kept and logged by name, and handed to the same commit step as the files
     an earlier run wrote and did not commit (`commitRecovered`), so it becomes a commit
-    on top of the change's and is pushed by the first sync. A link is committed as a
-    link and never followed. The same step runs when a rollback that failed at the start
-    is made later (`retryRollbackLocked`).
+    on top of HEAD (the change's commit, or the parent after a rollback) and is pushed
+    by the first sync. A link is committed as a link and never followed. The same step
+    runs when a rollback that failed at the start is made later (`retryRollbackLocked`).
+  A name counts as there only as its folders list it exactly: on a file system that folds
+  case, another spelling finds the file, and a change of case must put back both
+  spellings (`Discard` removes the new and checks out the old). A spelling that is the
+  same file as one kept as an outside edit is not put back, since writing it would
+  overwrite the edit.
   This tells an outside edit from the change's own write only because every write the
   journal covers is atomic: a temporary file in the folder, synced, then a rename, a
   link or a removal. Where the file system has no hard links, the copy that stands in

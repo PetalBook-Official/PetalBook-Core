@@ -380,10 +380,11 @@ func (s *Space) initRemote(o *RemoteOptions, recovered map[string]Author, rollba
 // clone last saw it: the push went through, the person was just not told.
 // Otherwise the clone goes back to the commit the change started from ("rp"),
 // and the files the change named to what that commit has; a folder it
-// renamed goes back first. A change that stays puts back only the files the
-// disk has as the parent had them; one changed outside PetalBook meanwhile is
-// kept and returned, for the caller to commit. Nothing here reaches the network. A later sync
-// brings back a commit whose push did go through unseen.
+// renamed goes back first. Either way, only the files the disk has as the
+// change itself may have left them are put back; one changed outside
+// PetalBook meanwhile is kept and returned, for the caller to commit on top.
+// Nothing here reaches the network. A later sync brings back a commit whose
+// push did go through unseen.
 func rollbackRemote(ctx context.Context, repo gitstore.Store, branch, root string, recs []jrec, log *slog.Logger) (problem string, kept []string) {
 	if len(recs) == 0 {
 		return "", nil
@@ -430,8 +431,34 @@ func rollbackRemote(ctx context.Context, repo gitstore.Store, branch, root strin
 		}
 	}
 	var old []string
+	// What the change itself may have left in its files, to tell it from an
+	// edit made outside PetalBook while the server was down.
+	ours := changeContent{written: map[string][]string{}, alias: map[string][]string{}}
+	if stays {
+		ours.commits = []string{parent}
+	} else if head != "" && head != parent {
+		ours.commits = []string{head}
+	}
 	for i := len(recs) - 1; i >= 0; i-- {
 		r := recs[i]
+		switch r.Op {
+		case "p":
+			ours.written[r.Path] = append(ours.written[r.Path], r.Rev, r.Old)
+			if r.From != "" && r.From != r.Path {
+				// A move or rename: the old name is gone by the change's
+				// own doing, not deleted outside.
+				ours.written[r.From] = append(ours.written[r.From], "")
+			}
+		case "mr":
+			ours.alias[r.To] = append(ours.alias[r.To], r.From)
+		case "r":
+			if !r.Dir {
+				ours.alias[r.To] = append(ours.alias[r.To], r.From)
+				ours.alias[r.Path] = append(ours.alias[r.Path], r.From)
+				ours.written[r.From] = append(ours.written[r.From], "")
+				ours.written[r.Path] = append(ours.written[r.Path], "")
+			}
+		}
 		switch {
 		case r.Op == "md":
 			folder(r.From, r.To)
@@ -476,16 +503,15 @@ func rollbackRemote(ctx context.Context, repo gitstore.Store, branch, root strin
 	if to == "" || len(files) == 0 && head == to {
 		return "", nil
 	}
-	if stays {
-		// Its files go back to HEAD only where the write of the change never
-		// reached the disk; what was changed outside PetalBook meanwhile is
-		// kept, and committed by the start (splitForRecovery).
-		restore, keep, err := splitForRecovery(ctx, repo, root, head, parent, files, log)
-		if err != nil {
-			return "could not look at the files of a change that was pushed: " + gitstore.Scrub(err.Error()), nil
-		}
-		files, kept = restore, keep
+	// Its files go back only where the disk has what the change itself left
+	// (or, when it stays, what it started from); what was changed outside
+	// PetalBook meanwhile is kept, and committed by the start on top of the
+	// commit the files go to (splitForRecovery).
+	restore, keep, err := splitForRecovery(ctx, repo, root, to, ours, files, log)
+	if err != nil {
+		return "could not look at the files of a change an earlier run did not finish: " + gitstore.Scrub(err.Error()), nil
 	}
+	files, kept = restore, keep
 	if err := repo.Discard(ctx, to, files); err != nil {
 		// The space opens; changes are refused until someone looks.
 		return "could not take back the change an earlier run did not push: " + gitstore.Scrub(err.Error()), nil
@@ -493,7 +519,7 @@ func rollbackRemote(ctx context.Context, repo gitstore.Store, branch, root strin
 	if stays {
 		log.Info("the change an earlier run left in the journal was pushed; it stays", "commit", head, "put back to it", len(files), "kept as changed outside", len(kept))
 	} else {
-		log.Info("took back a change an earlier run did not push", "files", len(files), "to", to)
+		log.Info("took back a change an earlier run did not push", "files", len(files), "to", to, "kept as changed outside", len(kept))
 	}
 	return "", kept
 }
