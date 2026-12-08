@@ -68,7 +68,7 @@ function BellPanel({ close }: { close: () => void }) {
           type="button"
           disabled={unread === 0 || markAll.isPending}
           onClick={() => markAll.mutate(undefined)}
-          className="h-8 rounded-md px-2 text-[0.8125rem] text-brand outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring/50 disabled:text-muted-foreground disabled:no-underline pointer-coarse:h-10"
+          className="h-8 rounded-md px-2 text-[0.8125rem] text-brand outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring/50 disabled:text-muted-foreground disabled:no-underline pointer-coarse:h-11"
         >
           {tn.markAll}
         </button>
@@ -97,7 +97,7 @@ function BellPanel({ close }: { close: () => void }) {
         <Link
           to="/notifications"
           onClick={close}
-          className="inline-flex h-8 items-center text-brand hover:underline pointer-coarse:h-10"
+          className="inline-flex h-8 items-center text-brand hover:underline pointer-coarse:h-11"
         >
           {tn.viewAll}
         </Link>

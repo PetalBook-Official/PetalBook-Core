@@ -634,7 +634,7 @@ export function DataTable<T>(props: DataTableProps<T>) {
             <tr>
               {selection && (
                 <th scope="col" className="px-0 py-0">
-                  <label className="flex size-10 cursor-pointer items-center justify-center">
+                  <label className="flex size-10 cursor-pointer pointer-coarse:size-11 items-center justify-center">
                     <input
                       type="checkbox"
                       aria-label={tc.table.selectAll}
@@ -781,7 +781,7 @@ export function DataTable<T>(props: DataTableProps<T>) {
                   >
                     {selection && (
                       <td className="px-0">
-                        <label className="flex size-10 cursor-pointer items-center justify-center">
+                        <label className="flex size-10 cursor-pointer pointer-coarse:size-11 items-center justify-center">
                           <input
                             type="checkbox"
                             aria-label={tc.table.selectRow(rowLabel(row))}

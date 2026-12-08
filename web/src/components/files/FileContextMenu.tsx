@@ -263,7 +263,7 @@ export function MoreButton({ label, className = '' }: { label: string; className
         open(e.currentTarget)
       }}
       className={cn(
-        'flex size-7 items-center justify-center rounded-md text-muted-foreground opacity-0 transition-opacity outline-none group-focus-within/entry:opacity-100 group-hover/entry:opacity-100 pointer-coarse:opacity-100 hover:bg-muted hover:text-foreground focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-ring/50',
+        'flex size-7 pointer-coarse:size-11 items-center justify-center rounded-md text-muted-foreground opacity-0 transition-opacity outline-none group-focus-within/entry:opacity-100 group-hover/entry:opacity-100 pointer-coarse:opacity-100 hover:bg-muted hover:text-foreground focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-ring/50',
         className,
       )}
     >

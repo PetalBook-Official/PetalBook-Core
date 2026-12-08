@@ -163,6 +163,40 @@
     }
 }
 @layer base {
+    /* A safety net for controls that are not built on the shared primitives: on a touch screen every button, tab, menu
+       row and select is at least 44 px tall (the owner's rule), and an icon-only one 44 px wide. It is !important so that
+       an older fixed size (h-8, min-h-10) cannot undercut it. A control that grows its tap area another way (a
+       pointer-coarse before/after box) or must stay small opts out with data-touch-free. A mouse is not affected. */
+    @media (pointer: coarse) {
+        :is(
+            button,
+            [role="button"],
+            [role="tab"],
+            [role="menuitem"],
+            [role="menuitemcheckbox"],
+            [role="menuitemradio"],
+            [role="option"],
+            a[href],
+            select,
+            textarea,
+            input:not([type="checkbox"], [type="radio"], [type="range"], [type="hidden"], [type="file"], [type="color"])
+        ):not([data-touch-free], [class*="pointer-coarse:before"], [class*="pointer-coarse:after"]) {
+            min-height: 2.75rem !important;
+        }
+        :is(button, [role="button"], a[href]):has(> svg:only-child):not(
+                [data-touch-free],
+                [class*="pointer-coarse:before"],
+                [class*="pointer-coarse:after"]
+            ) {
+            min-width: 2.75rem !important;
+        }
+        label:has(> input[type="checkbox"]):not(ul[data-type="taskList"] > li > label),
+        label:has(> input[type="radio"]) {
+            min-height: 2.75rem !important;
+        }
+    }
+}
+@layer base {
     html {
         -webkit-font-smoothing: antialiased;
         text-rendering: optimizeLegibility;
@@ -307,6 +341,14 @@
     width: 1em;
     height: 1em;
     cursor: pointer;
+}
+/* On a touch screen the box of a task item is tapped through a 14 px frame around it; the negative margin takes the
+   frame out of the layout again, so the rows keep their height. */
+@media (pointer: coarse) {
+    .pb-prose ul[data-type="taskList"] li > label {
+        padding: 14px;
+        margin: calc(0.5em - 14px) -14px -14px;
+    }
 }
 .pb-prose ul[data-type="taskList"] li > div {
     flex: 1;
