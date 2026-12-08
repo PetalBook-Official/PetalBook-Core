@@ -68,6 +68,10 @@ type rebaseLog struct {
 	path  string // "" keeps the steps in memory only
 	steps map[string]rebaseStep
 	order []string // keys, oldest first
+	// torn: the file read at open did not end in a newline (a crash in the
+	// middle of an append); the next append starts a line of its own first, so
+	// its first step is not glued onto the torn one.
+	torn bool
 }
 
 func rebaseKey(id, rev string) string { return id + "\x00" + rev }
@@ -79,9 +83,11 @@ func openRebaseLog(path string) *rebaseLog {
 	if err != nil {
 		return l
 	}
+	l.torn = len(data) > 0 && data[len(data)-1] != '\n'
 	// The file is already in memory, so its lines are split there: a step has no
-	// length limit (one folder move can name thousands of pages), and a torn or
-	// garbled line is passed over without hiding the lines after it.
+	// length limit (a repair of one page's links to thousands of moved pages is
+	// one step), and a torn or garbled line is passed over without hiding the
+	// lines after it.
 	n := 0
 	for len(data) > 0 {
 		line := data
@@ -126,8 +132,8 @@ func (l *rebaseLog) compact() {
 		buf.WriteByte('\n')
 	}
 	tmp := l.path + ".new"
-	if os.WriteFile(tmp, buf.Bytes(), 0o644) == nil {
-		osfile.Rename(tmp, l.path)
+	if os.WriteFile(tmp, buf.Bytes(), 0o644) == nil && osfile.Rename(tmp, l.path) == nil {
+		l.torn = false
 	}
 }
 
@@ -164,8 +170,14 @@ func (l *rebaseLog) addSteps(keep bool, steps []rebaseStep) {
 	if l.path == "" || buf.Len() == 0 {
 		return
 	}
+	out := buf.Bytes()
+	if l.torn {
+		out = append([]byte{'\n'}, out...)
+	}
 	if f, err := os.OpenFile(l.path, os.O_WRONLY|os.O_APPEND|os.O_CREATE, 0o644); err == nil {
-		f.Write(buf.Bytes())
+		if _, err := f.Write(out); err == nil {
+			l.torn = false
+		}
 		f.Close()
 	}
 }

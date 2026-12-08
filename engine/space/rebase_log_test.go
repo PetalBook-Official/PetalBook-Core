@@ -57,3 +57,22 @@ func appendRaw(path, s string) error {
 	}
 	return err
 }
+
+// A crash in the middle of an append leaves a line without its newline. The
+// first step appended after reopening must not be glued onto it.
+func TestTheRebaseLogStartsAFreshLineAfterATornTail(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "rebase.log")
+	l := openRebaseLog(path)
+	l.add(rebaseStep{ID: "a", Old: "r1", New: "r2"})
+	if err := appendRaw(path, "{\"id\":\"torn\",\"ol"); err != nil {
+		t.Fatal(err)
+	}
+	again := openRebaseLog(path)
+	again.add(rebaseStep{ID: "b", Old: "r3", New: "r4"})
+	back := openRebaseLog(path)
+	for _, k := range []string{rebaseKey("a", "r1"), rebaseKey("b", "r3")} {
+		if _, ok := back.steps[k]; !ok {
+			t.Errorf("step %q is lost", k)
+		}
+	}
+}
