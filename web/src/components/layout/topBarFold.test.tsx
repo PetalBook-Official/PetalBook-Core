@@ -46,12 +46,17 @@ describe('the order in which a bar gives up room', () => {
 
 // jsdom does no layout: what the bar measures is made up from the step it is on. `need[step]` is the width the bar's
 // content takes at that step; the bar has `room`.
-function measured(need: number[], room: number) {
+// `head` does the same for the title area, the bar's child that holds the title.
+function measured(need: number[], room: number, head?: { need: number[]; room: number }) {
+  const isHead = (el: HTMLElement) => !!head && el.parentElement?.tagName === 'HEADER' && el.textContent === 'title'
+  const step = (el: HTMLElement) => Number(el.closest('header')?.dataset.fold ?? 0)
   const scroll = vi.spyOn(HTMLElement.prototype, 'scrollWidth', 'get').mockImplementation(function (this: HTMLElement) {
-    return this.tagName === 'HEADER' ? need[Number(this.dataset.fold ?? 0)] : 0
+    if (this.tagName === 'HEADER') return need[step(this)]
+    return isHead(this) ? head!.need[step(this)] : 0
   })
   const client = vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockImplementation(function (this: HTMLElement) {
-    return this.tagName === 'HEADER' ? room : 0
+    if (this.tagName === 'HEADER') return room
+    return isHead(this) ? head!.room : 0
   })
   return () => {
     scroll.mockRestore()
@@ -73,8 +78,8 @@ describe('TopBar', () => {
     host = null
   })
 
-  async function mount(need: number[], room: number) {
-    restore = measured(need, room)
+  async function mount(need: number[], room: number, head?: { need: number[]; room: number }) {
+    restore = measured(need, room, head)
     host = document.createElement('div')
     document.body.append(host)
     const root = createRoot(host)
@@ -99,6 +104,13 @@ describe('TopBar', () => {
     const bar = await mount([700, 690, 680, 670, 660], 300)
     expect(bar.dataset.fold).toBe(String(FOLD_MAX))
     expect(host!.querySelector('[data-testid=bell]')).not.toBeNull()
+  })
+
+  it('folds further when the title area runs over, though the bar itself does not', async () => {
+    // The names of a trail have a least width: past it they run over their neighbours inside the bar, which the
+    // bar's own width does not show.
+    const bar = await mount([500, 500, 500, 500, 500], 600, { need: [300, 300, 300, 100, 100], room: 150 })
+    expect(bar.dataset.fold).toBe('3')
   })
 
   it('measures again when the title changes size, not only the bar and its actions', async () => {

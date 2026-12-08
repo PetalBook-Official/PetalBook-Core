@@ -1,5 +1,5 @@
 import { act } from 'react'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { Editor } from '@tiptap/core'
 import { EditorToolbar } from './EditorToolbar'
 import { TableControls } from './table/TableControls'
@@ -400,6 +400,44 @@ describe('the language picker', () => {
     await click(byLabel('复制代码'))
     expect(written).toEqual(['const a = 1'])
     expect(byLabel('已复制')).not.toBeNull()
+    await view.unmount()
+  })
+})
+
+describe('the formatting row on a narrow screen', () => {
+  const width = (w: number) =>
+    vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockImplementation(function (this: HTMLElement) {
+      return this.hasAttribute('data-editor-toolbar') ? w : 0
+    })
+  const labels = () =>
+    all('[data-editor-toolbar] > button, [data-editor-toolbar] button').map((b) => b.getAttribute('aria-label'))
+
+  it('keeps the whole row while it fits (no menu)', async () => {
+    const spy = width(700)
+    const { view } = await toolbar('正文\n')
+    expect(labels()).toContain('删除线')
+    expect(labels()).toContain('链接')
+    expect(q('[data-editor-toolbar] [aria-label="更多操作"]')).toBeNull()
+    spy.mockRestore()
+    await view.unmount()
+  })
+
+  it('keeps the most used buttons and puts the rest in a More menu that works', async () => {
+    const spy = width(351)
+    const { editor, view } = await toolbar('正文\n')
+    cursorIn(editor, '正')
+    await settle()
+    const row = labels()
+    expect(row).toEqual(expect.arrayContaining(['撤销', '重做', '粗体', '斜体', '无序列表', '插入']))
+    for (const gone of ['删除线', '行内代码', '链接', '有序列表', '待办列表']) expect(row).not.toContain(gone)
+    // No row that has to be swiped: the scroll fade is not what holds the rest.
+    const more = q('[data-editor-toolbar] [aria-label="更多操作"]')!
+    await click(more)
+    const menu = all('[role^="menuitem"]').map((el) => el.textContent)
+    expect(menu).toEqual(['删除线', '行内代码', '链接', '有序列表', '待办列表'])
+    await click(item('有序列表'))
+    expect(markdownOf(editor)).toBe('1. 正文\n')
+    spy.mockRestore()
     await view.unmount()
   })
 })
