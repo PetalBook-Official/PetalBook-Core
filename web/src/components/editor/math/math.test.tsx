@@ -214,3 +214,35 @@ describe('formulas in a page that is only read', () => {
     host.remove()
   })
 })
+
+describe('a display formula in a line of text', () => {
+  const LINE = '前 $$\\int_0^1 x\\,dx$$ 后\n'
+
+  it('is edited in a wrapping box of several lines, and a line break typed is kept out of the formula', async () => {
+    const editor = pageEditor(LINE)
+    const view = await mount(editor)
+    await drawn(view.host, '.pb-math-inline[data-display] .katex')
+    await click(view.host.querySelector('.pb-math-inline[data-display] .pb-math-view')!)
+    const field = view.host.querySelector<HTMLTextAreaElement>('textarea.pb-math-input-display')!
+    expect(field).not.toBeNull()
+    expect(field.rows).toBeGreaterThanOrEqual(2)
+    expect(view.host.querySelector('input.pb-math-input')).toBeNull()
+    const set = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!
+    await act(async () => {
+      set.call(field, 'a\nb')
+      field.dispatchEvent(new Event('input', { bubbles: true }))
+    })
+    expect(field.value).toBe('a b')
+    await view.unmount()
+  })
+
+  it('keeps a single-line field for an inline formula', async () => {
+    const editor = pageEditor('前 $x$ 后\n')
+    const view = await mount(editor)
+    await drawn(view.host, '.pb-math-inline .katex')
+    await click(view.host.querySelector('.pb-math-inline .pb-math-view')!)
+    expect(view.host.querySelector('input.pb-math-input-inline')).not.toBeNull()
+    expect(view.host.querySelector('textarea.pb-math-input-display')).toBeNull()
+    await view.unmount()
+  })
+})

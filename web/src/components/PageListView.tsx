@@ -784,7 +784,10 @@ function Listing({ source, above }: { source: ListSource; above?: ReactNode }) {
         }
       >
         {source.kind === 'folder' ? (
-          <Breadcrumbs folder={source.folder} />
+          // While something is selected the count takes the trail's place on a phone (the selection bar).
+          <div className={`flex min-w-0 ${selection.keys.size > 0 && ops && write ? 'fold-3:hidden' : ''}`}>
+            <Breadcrumbs folder={source.folder} />
+          </div>
         ) : (
           <>
             {Icon && <Icon className="size-4 shrink-0 text-muted-foreground" />}

@@ -11,6 +11,8 @@ import { useFileOps } from './FileOps'
 import { useDropTarget } from './useDropTarget'
 
 // Space › folder › subfolder, each a link and each a place to drop files onto.
+// A name gives way to an ellipsis, first the ones above, the last one last (it shrinks a hundredth as fast), but never
+// below a few letters: past that the bar folds its controls instead (TopBar).
 // A long trail folds its middle into "…". On a phone only the last one stays, the place itself: two names never
 // fit beside the bar's buttons there, and the ones above are a tap away under "…".
 export function Breadcrumbs({ folder, currentLast = true }: { folder: string; currentLast?: boolean }) {
@@ -90,8 +92,10 @@ function CrumbLink({ crumb, current }: { crumb: Crumb; current: boolean }) {
   const ops = useFileOps()
   const drop = useDropTarget(crumb.path, ops?.index, (items, target) => void ops?.moveTo(items, target))
   return (
-    // The names give way first, the last one last: it shrinks a hundredth as fast, so it stays readable.
-    <li className={`min-w-0 ${current ? 'shrink-[0.01]' : 'shrink-[8]'}`} {...drop.props}>
+    <li
+      className={`${current ? 'min-w-[calc(8ch+0.75rem)] shrink-[0.01]' : 'min-w-[calc(5ch+0.75rem)] shrink-[8]'}`}
+      {...drop.props}
+    >
       <Link
         to={urls.folder(crumb.path)}
         aria-current={current ? 'page' : undefined}

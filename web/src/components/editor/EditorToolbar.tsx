@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode, useRef } from 'react'
+import { useEffect, useLayoutEffect, useState, type ReactNode, useRef } from 'react'
 import { scrollFadeClass, useScrollFade } from '@/components/ui/scroll-fade'
 import type { Editor } from '@tiptap/core'
 import { useEditorState } from '@tiptap/react'
@@ -8,6 +8,7 @@ import {
   Code,
   Italic,
   Link2,
+  MoreHorizontal,
   Plus,
   List,
   ListChecks,
@@ -20,7 +21,9 @@ import {
 import { Button } from '@/components/ui/button'
 import {
   DropdownMenu,
+  DropdownMenuCheckboxItem,
   DropdownMenuContent,
+  DropdownMenuItem,
   DropdownMenuRadioGroup,
   DropdownMenuRadioItem,
   DropdownMenuSeparator,
@@ -71,6 +74,28 @@ function Tool({
     >
       {children}
     </Button>
+  )
+}
+
+// A button of the row that is a line of the "More" menu when the row is narrow.
+function MoreItem({
+  label,
+  icon,
+  active,
+  disabled,
+  onClick,
+}: {
+  label: string
+  icon: ReactNode
+  active: boolean
+  disabled: boolean
+  onClick: () => void
+}) {
+  return (
+    <DropdownMenuCheckboxItem checked={active} disabled={disabled} onCheckedChange={onClick}>
+      {icon}
+      {label}
+    </DropdownMenuCheckboxItem>
   )
 }
 
@@ -159,13 +184,35 @@ function TableMenu({ editor, disabled }: { editor: Editor; disabled: boolean }) 
   )
 }
 
+// Under this width (a phone, or half a window beside the source) the whole row does not fit; the less used buttons
+// go into a menu instead of a row that has to be swiped.
+const COMPACT_BELOW = 492
+
+function useNarrow(ref: React.RefObject<HTMLElement | null>) {
+  const [narrow, setNarrow] = useState(false)
+  useLayoutEffect(() => {
+    const el = ref.current
+    if (!el) return
+    // (No width, as in a test environment, is no information.)
+    const measure = () => el.clientWidth > 0 && setNarrow(el.clientWidth < COMPACT_BELOW)
+    measure()
+    if (typeof ResizeObserver === 'undefined') return
+    const ro = new ResizeObserver(measure)
+    ro.observe(el)
+    return () => ro.disconnect()
+  }, [ref])
+  return narrow
+}
+
 // Formatting. Shown above the page body and kept in view while scrolling; the
 // same actions are on the Markdown shortcuts for those who know them. It is one
 // row that scrolls sideways when the window (or half of it, side by side with
-// the source) is narrower than the buttons.
+// the source) is narrower than the buttons: then strikethrough, code, the link and the other two lists are in a
+// "More" menu and the row keeps what is used most.
 export function EditorToolbar({ editor }: { editor: Editor }) {
   const fadeRef = useRef<HTMLDivElement>(null)
   useScrollFade(fadeRef)
+  const compact = useNarrow(fadeRef)
   const [linkOpen, setLinkOpen] = useState(false)
   const s = useEditorState({
     editor,
@@ -211,122 +258,193 @@ export function EditorToolbar({ editor }: { editor: Editor }) {
   }, [editor])
 
   return (
-    <div
-      ref={fadeRef}
-      role="toolbar"
-      data-editor-toolbar
-      aria-label={t.toolbar.label}
-      className={`${scrollFadeClass} flex items-center gap-0.5 px-1 py-1`}
-    >
-      <Tool label={t.toolbar.undo} shortcut="Mod-z" disabled={!s.canUndo} onClick={() => run().undo().run()}>
-        <Undo2 />
-      </Tool>
-      <Tool label={t.toolbar.redo} shortcut="Mod-Shift-z" disabled={!s.canRedo} onClick={() => run().redo().run()}>
-        <Redo2 />
-      </Tool>
-      <Sep />
-      {/* Headings do not go in table cells (a cell is one line of text in Markdown) or code. */}
-      <HeadingMenu editor={editor} level={s.level} disabled={s.table || s.codeBlock} />
-      <Sep />
-      <Tool
-        label={t.toolbar.bold}
-        shortcut="Mod-b"
-        active={s.bold}
-        disabled={!s.canMark}
-        onClick={() => run().toggleBold().run()}
+    <Popover open={linkOpen} onOpenChange={setLinkOpen}>
+      <div
+        ref={fadeRef}
+        role="toolbar"
+        data-editor-toolbar
+        aria-label={t.toolbar.label}
+        className={`${scrollFadeClass} flex items-center gap-0.5 px-1 py-1`}
       >
-        <Bold />
-      </Tool>
-      <Tool
-        label={t.toolbar.italic}
-        shortcut="Mod-i"
-        active={s.italic}
-        disabled={!s.canMark}
-        onClick={() => run().toggleItalic().run()}
-      >
-        <Italic />
-      </Tool>
-      <Tool
-        label={t.toolbar.strike}
-        shortcut="Mod-Shift-s"
-        active={s.strike}
-        disabled={!s.canMark}
-        onClick={() => run().toggleStrike().run()}
-      >
-        <Strikethrough />
-      </Tool>
-      <Tool
-        label={t.toolbar.code}
-        shortcut="Mod-e"
-        active={s.code}
-        disabled={!s.canMark}
-        onClick={() => run().toggleCode().run()}
-      >
-        <Code />
-      </Tool>
-      <Popover open={linkOpen} onOpenChange={setLinkOpen}>
-        <PopoverTrigger
-          disabled={!s.canLink}
-          title={withShortcut(t.toolbar.link, 'Mod-k')}
-          aria-label={t.toolbar.link}
-          aria-pressed={s.link}
-          aria-keyshortcuts="Control+K"
-          onMouseDown={(e) => e.preventDefault()}
-          render={
-            <Button
-              type="button"
-              variant="ghost"
-              size="icon-sm"
-              className={s.link ? 'bg-muted text-foreground' : 'text-muted-foreground'}
-            />
-          }
+        <Tool label={t.toolbar.undo} shortcut="Mod-z" disabled={!s.canUndo} onClick={() => run().undo().run()}>
+          <Undo2 />
+        </Tool>
+        <Tool label={t.toolbar.redo} shortcut="Mod-Shift-z" disabled={!s.canRedo} onClick={() => run().redo().run()}>
+          <Redo2 />
+        </Tool>
+        {!compact && <Sep />}
+        {/* Headings do not go in table cells (a cell is one line of text in Markdown) or code. */}
+        <HeadingMenu editor={editor} level={s.level} disabled={s.table || s.codeBlock} />
+        {!compact && <Sep />}
+        <Tool
+          label={t.toolbar.bold}
+          shortcut="Mod-b"
+          active={s.bold}
+          disabled={!s.canMark}
+          onClick={() => run().toggleBold().run()}
         >
-          <Link2 />
-        </PopoverTrigger>
-        <PopoverContent contain={false} align="start" className="w-auto flex-row items-center gap-0.5 p-1">
+          <Bold />
+        </Tool>
+        <Tool
+          label={t.toolbar.italic}
+          shortcut="Mod-i"
+          active={s.italic}
+          disabled={!s.canMark}
+          onClick={() => run().toggleItalic().run()}
+        >
+          <Italic />
+        </Tool>
+        {!compact && (
+          <>
+            <Tool
+              label={t.toolbar.strike}
+              shortcut="Mod-Shift-s"
+              active={s.strike}
+              disabled={!s.canMark}
+              onClick={() => run().toggleStrike().run()}
+            >
+              <Strikethrough />
+            </Tool>
+            <Tool
+              label={t.toolbar.code}
+              shortcut="Mod-e"
+              active={s.code}
+              disabled={!s.canMark}
+              onClick={() => run().toggleCode().run()}
+            >
+              <Code />
+            </Tool>
+          </>
+        )}
+        {!compact && (
+          <PopoverTrigger
+            disabled={!s.canLink}
+            title={withShortcut(t.toolbar.link, 'Mod-k')}
+            aria-label={t.toolbar.link}
+            aria-pressed={s.link}
+            aria-keyshortcuts="Control+K"
+            onMouseDown={(e) => e.preventDefault()}
+            render={
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon-sm"
+                className={s.link ? 'bg-muted text-foreground' : 'text-muted-foreground'}
+              />
+            }
+          >
+            <Link2 />
+          </PopoverTrigger>
+        )}
+        <PopoverContent
+          contain={false}
+          align={compact ? 'end' : 'start'}
+          className="w-auto flex-row items-center gap-0.5 p-1"
+        >
           <UrlInput key={s.href} editor={editor} initial={s.href} autoFocus onDone={() => setLinkOpen(false)} />
         </PopoverContent>
-      </Popover>
-      <Sep />
-      <Tool
-        label={t.toolbar.bulletList}
-        disabled={s.table}
-        shortcut="Mod-Shift-8"
-        active={s.bullet}
-        onClick={() => run().toggleBulletList().run()}
-      >
-        <List />
-      </Tool>
-      <Tool
-        label={t.toolbar.orderedList}
-        disabled={s.table}
-        shortcut="Mod-Shift-7"
-        active={s.ordered}
-        onClick={() => run().toggleOrderedList().run()}
-      >
-        <ListOrdered />
-      </Tool>
-      <Tool
-        label={t.toolbar.taskList}
-        disabled={s.table}
-        shortcut="Mod-Shift-9"
-        active={s.task}
-        onClick={() => run().toggleTaskList().run()}
-      >
-        <ListChecks />
-      </Tool>
-      <Sep />
-      {/* Everything else is inserted from here, or by typing `/`. */}
-      <Tool
-        label={t.toolbar.insert}
-        hint={t.toolbar.insertHint}
-        disabled={!s.canInsert}
-        onClick={() => openSlashMenu(editor)}
-      >
-        <Plus />
-      </Tool>
-      {/* The keyboard's way to a table's rows and columns, so it is there while the cursor is in one. */}
-      {s.table && <TableMenu editor={editor} disabled={s.codeBlock} />}
-    </div>
+        {!compact && <Sep />}
+        <Tool
+          label={t.toolbar.bulletList}
+          disabled={s.table}
+          shortcut="Mod-Shift-8"
+          active={s.bullet}
+          onClick={() => run().toggleBulletList().run()}
+        >
+          <List />
+        </Tool>
+        {!compact && (
+          <>
+            <Tool
+              label={t.toolbar.orderedList}
+              disabled={s.table}
+              shortcut="Mod-Shift-7"
+              active={s.ordered}
+              onClick={() => run().toggleOrderedList().run()}
+            >
+              <ListOrdered />
+            </Tool>
+            <Tool
+              label={t.toolbar.taskList}
+              disabled={s.table}
+              shortcut="Mod-Shift-9"
+              active={s.task}
+              onClick={() => run().toggleTaskList().run()}
+            >
+              <ListChecks />
+            </Tool>
+          </>
+        )}
+        {!compact && <Sep />}
+        {/* Everything else is inserted from here, or by typing `/`. */}
+        <Tool
+          label={t.toolbar.insert}
+          hint={t.toolbar.insertHint}
+          disabled={!s.canInsert}
+          onClick={() => openSlashMenu(editor)}
+        >
+          <Plus />
+        </Tool>
+        {/* The keyboard's way to a table's rows and columns, so it is there while the cursor is in one. */}
+        {s.table && <TableMenu editor={editor} disabled={s.codeBlock} />}
+        {compact && (
+          <span className="relative ml-auto shrink-0">
+            <DropdownMenu>
+              <DropdownMenuTrigger
+                title={t.editor.more}
+                aria-label={t.editor.more}
+                onMouseDown={(e) => e.preventDefault()}
+                render={<Button type="button" variant="ghost" size="icon-sm" className="text-muted-foreground" />}
+              >
+                <MoreHorizontal />
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end" className="min-w-48">
+                <MoreItem
+                  label={t.toolbar.strike}
+                  active={s.strike}
+                  disabled={!s.canMark}
+                  icon={<Strikethrough />}
+                  onClick={() => run().toggleStrike().run()}
+                />
+                <MoreItem
+                  label={t.toolbar.code}
+                  active={s.code}
+                  disabled={!s.canMark}
+                  icon={<Code />}
+                  onClick={() => run().toggleCode().run()}
+                />
+                <DropdownMenuItem disabled={!s.canLink} onClick={() => setLinkOpen(true)}>
+                  <Link2 />
+                  {t.toolbar.link}
+                </DropdownMenuItem>
+                <DropdownMenuSeparator />
+                <MoreItem
+                  label={t.toolbar.orderedList}
+                  active={s.ordered}
+                  disabled={s.table}
+                  icon={<ListOrdered />}
+                  onClick={() => run().toggleOrderedList().run()}
+                />
+                <MoreItem
+                  label={t.toolbar.taskList}
+                  active={s.task}
+                  disabled={s.table}
+                  icon={<ListChecks />}
+                  onClick={() => run().toggleTaskList().run()}
+                />
+              </DropdownMenuContent>
+            </DropdownMenu>
+            {/* Where the link box opens from, now that the button for it is in the menu. */}
+            <PopoverTrigger
+              nativeButton={false}
+              tabIndex={-1}
+              aria-hidden
+              className="pointer-events-none absolute inset-0"
+              render={<span />}
+            />
+          </span>
+        )}
+      </div>
+    </Popover>
   )
 }

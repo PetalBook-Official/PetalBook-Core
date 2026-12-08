@@ -1787,3 +1787,21 @@ html[data-keyboard-shell] {
     box-shadow: 0 4px 14px rgb(0 0 0 / 0.12);
     white-space: nowrap;
 }
+/* A display formula's field is the page's width and wraps, growing with the formula (MathViews); its preview sits under
+   it in the flow, so it does not cover the next block. */
+.pb-prose .pb-math-inline[data-display] .pb-math-inline-editor {
+    display: block;
+    width: 100%;
+}
+.pb-prose .pb-math-input-display {
+    resize: none;
+    overflow: hidden;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+}
+.pb-prose .pb-math-inline[data-display] .pb-math-preview {
+    position: static;
+    display: block;
+    max-width: 100%;
+    box-sizing: border-box;
+}

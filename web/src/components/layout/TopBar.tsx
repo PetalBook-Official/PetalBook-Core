@@ -36,7 +36,10 @@ export function TopBar({
     const fit = () => {
       const step = pickFold((s) => {
         el.dataset.fold = String(s)
-        return el.scrollWidth <= el.clientWidth
+        // The title area too: a title with a least width (the trail's names) that does not fit runs over its neighbours,
+        // not off the bar's edge, so the bar alone would not see it.
+        const head = title.current
+        return el.scrollWidth <= el.clientWidth && (!head || head.scrollWidth <= head.clientWidth + 1)
       }, FOLD_MAX)
       el.dataset.fold = String(step)
       if (step !== shown) {
