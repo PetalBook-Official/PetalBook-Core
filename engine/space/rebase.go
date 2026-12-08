@@ -1,7 +1,6 @@
 package space
 
 import (
-	"bufio"
 	"bytes"
 	"encoding/json"
 	"os"
@@ -80,12 +79,19 @@ func openRebaseLog(path string) *rebaseLog {
 	if err != nil {
 		return l
 	}
-	sc := bufio.NewScanner(bytes.NewReader(data))
-	sc.Buffer(nil, 1<<20)
+	// The file is already in memory, so its lines are split there: a step has no
+	// length limit (one folder move can name thousands of pages), and a torn or
+	// garbled line is passed over without hiding the lines after it.
 	n := 0
-	for sc.Scan() {
+	for len(data) > 0 {
+		line := data
+		if i := bytes.IndexByte(data, '\n'); i >= 0 {
+			line, data = data[:i], data[i+1:]
+		} else {
+			data = nil
+		}
 		var st rebaseStep
-		if json.Unmarshal(sc.Bytes(), &st) == nil && st.ID != "" && st.Old != "" {
+		if json.Unmarshal(line, &st) == nil && st.ID != "" && st.Old != "" {
 			l.put(st)
 			n++
 		}
