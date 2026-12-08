@@ -142,6 +142,16 @@ excerpts and has a covering index of its own (see §5.2 of the server's database
   owner); a space with no remote keeps its attachments in the space, and a
   default that cannot get a second repository falls back to the space without
   an error. See "Where attachments go" in the server's phase 3 tenants milestone document.
+  Network requests are kept to one per need: bringing the table of files up
+  to date (a pull) is one filtered fetch, with no ls-remote before it (a
+  branch the remote does not have is what the fetch's own error says); the
+  reads of files that are not cached and arrive together (the images of a
+  page, within 10 ms or while the space waits for a fetch slot) are fetched by
+  their ids in one request, and readers of the same file share one fetch. A
+  request the remote refuses because some contents are gone is split in
+  halves, so the missing file alone answers `not_cached`; a file that the rest
+  of its request pushed out of a cache smaller than them together is fetched
+  again on its own. An upload is three requests: fetch, push, fetch.
 - **Git history**: a space repository can keep only the recent history, and
   earlier versions are fetched from the remote when the history is viewed.
 - **A future offline client**: it can choose which spaces to sync; text is synced
