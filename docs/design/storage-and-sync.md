@@ -151,11 +151,12 @@ excerpts and has a covering index of its own (see §5.2 of the server's database
   batch takes at most 100 files, and stops at 32 MiB of the sizes the table
   knows, because one request has one network timeout for all its files. A
   batch that runs out of that time is fetched again one file at a time, each
-  with the timeout of its own, each cached as soon as it arrives. One file
-  that runs out of it may only be too large, so the others are still fetched
-  (its own read fails, the repository stays reachable); two files in a row
-  that run out of it, or a single file asked for alone, mark the repository
-  unreachable and fail the rest of the batch at once. A
+  with the timeout of its own, each cached and its readers woken as soon as
+  it arrives, so that a batch that runs past its 30-minute limit keeps what it
+  fetched. A single file that runs out of its time fails only its own read
+  (it may only be too large for the link) and the others are still fetched;
+  the repository is marked unreachable unless some file of the request
+  arrived, so a dead remote costs one timeout per file, up to that limit. A
   request the remote refuses because some contents are gone is split in
   halves, so the missing file alone answers `not_cached`; a file that the rest
   of its request pushed out of a cache smaller than them together is fetched
