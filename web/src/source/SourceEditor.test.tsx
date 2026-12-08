@@ -2,6 +2,8 @@
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import { act, createRef } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
+import { undo } from '@codemirror/commands'
+import { EditorView } from '@codemirror/view'
 import SourceEditor, { type SourceHandle } from './SourceEditor'
 
 beforeAll(() => {
@@ -53,5 +55,23 @@ describe('the source view follows the permission while it is open', () => {
     await s.render(true)
     expect(s.content().getAttribute('contenteditable')).toBe('false')
     expect(s.onChange).not.toHaveBeenCalled()
+  })
+})
+
+// A restore (a version, a draft) puts its text in from outside. Like the rich editor, where the restore is one step of
+// its undo history, undoing in the source view takes that one step back, and the person's text is told of it.
+describe('text put in from outside is one undo step', () => {
+  it('undo brings back the text from before it, once, and says so', async () => {
+    const s = await show(false)
+    const view = EditorView.findFromDOM(host!.querySelector('.cm-editor')!.parentElement!)!
+    s.ref.current!.setText('restored text')
+    expect(s.onChange).not.toHaveBeenCalled()
+    undo(view)
+    expect(s.ref.current!.getText()).toBe('hello')
+    expect(s.onChange).toHaveBeenCalledTimes(1)
+    expect(s.onChange).toHaveBeenLastCalledWith('hello')
+    // Nothing is left before it: another undo does nothing.
+    expect(undo(view)).toBe(false)
+    expect(s.ref.current!.getText()).toBe('hello')
   })
 })
