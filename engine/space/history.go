@@ -5,6 +5,7 @@ import (
 	"encoding/base64"
 	"errors"
 	"regexp"
+	"strconv"
 	"strings"
 	"time"
 
@@ -65,45 +66,36 @@ func classify(v gitstore.Version) string {
 	return "edit"
 }
 
-// histCursor says where a page of history continues: the commits the walk
-// had still to visit (one for each branch of the history it has not finished)
-// and the path it followed. Last is the version the previous page ended with;
-// "" when the walk starts at Heads afresh, which were not walked yet (the
-// page's earlier name was found there).
+// histCursor says where a page of history continues (see gitstore.Cursor):
+// the commit the walk goes on from and the path there, with the versions of
+// that walk already listed (Skip; 0 in a history without merges). Last is the
+// version the previous page ended with; "" when the walk starts at Head
+// afresh (the page's earlier name was found there).
 type histCursor struct {
-	Heads      []string
-	Path, Last string
+	Head, Path, Last string
+	Skip             int
 }
 
-// maxCursorHeads bounds the branches a cursor may name: far more than a
-// history has open at once.
-const maxCursorHeads = 1000
-
 // cursorTag marks this form of cursor; a cursor of another form is refused.
-const cursorTag = "h2"
+const cursorTag = "h3"
 
 func encodeCursor(c histCursor) string {
-	return base64.RawURLEncoding.EncodeToString([]byte(cursorTag + "\n" + c.Last + "\n" + strings.Join(c.Heads, ",") + "\n" + c.Path))
+	return base64.RawURLEncoding.EncodeToString([]byte(cursorTag + "\n" + c.Last + "\n" + c.Head + "\n" + strconv.Itoa(c.Skip) + "\n" + c.Path))
 }
 
 func decodeCursor(s string) (histCursor, error) {
 	bad := invalidf("Invalid cursor.")
 	raw, err := base64.RawURLEncoding.DecodeString(s)
-	parts := strings.SplitN(string(raw), "\n", 4)
-	if err != nil || len(parts) != 4 || parts[0] != cursorTag || (parts[1] != "" && !commitIDRe.MatchString(parts[1])) ||
-		checkRel(parts[3]) != nil || !strings.HasSuffix(strings.ToLower(parts[3]), ".md") {
+	parts := strings.SplitN(string(raw), "\n", 5)
+	if err != nil || len(parts) != 5 || parts[0] != cursorTag || (parts[1] != "" && !commitIDRe.MatchString(parts[1])) ||
+		!commitIDRe.MatchString(parts[2]) || checkRel(parts[4]) != nil || !strings.HasSuffix(strings.ToLower(parts[4]), ".md") {
 		return histCursor{}, bad
 	}
-	heads := strings.Split(parts[2], ",")
-	if len(heads) > maxCursorHeads {
+	skip, err := strconv.Atoi(parts[3])
+	if err != nil || skip < 0 || skip > gitstore.MaxCursorSkip || strconv.Itoa(skip) != parts[3] {
 		return histCursor{}, bad
 	}
-	for _, h := range heads {
-		if !commitIDRe.MatchString(h) {
-			return histCursor{}, bad
-		}
-	}
-	return histCursor{Heads: heads, Path: parts[3], Last: parts[1]}, nil
+	return histCursor{Head: parts[2], Path: parts[4], Last: parts[1], Skip: skip}, nil
 }
 
 // walk returns up to limit versions of the page starting where cur says (nil:
@@ -119,7 +111,7 @@ func (s *Space) walk(ctx context.Context, repo gitstore.Store, id, rel, head str
 	accept := belongs(id)
 	q := gitstore.HistoryQuery{Start: head, Path: rel, Accept: accept}
 	if cur != nil {
-		q.After = &gitstore.Cursor{Heads: cur.Heads, Path: cur.Path, Last: cur.Last}
+		q.After = &gitstore.Cursor{Head: cur.Head, Path: cur.Path, Skip: cur.Skip, Last: cur.Last}
 	}
 	var out []gitstore.Version
 	// lastAdd is the newest-to-oldest walk's final version when it is an
@@ -143,7 +135,7 @@ func (s *Space) walk(ctx context.Context, repo gitstore.Store, id, rel, head str
 			out = append(out, vs...)
 		}
 		if next != nil {
-			return out, &histCursor{Heads: next.Heads, Path: next.Path, Last: next.Last}, nil
+			return out, &histCursor{Head: next.Head, Path: next.Path, Skip: next.Skip, Last: next.Last}, nil
 		}
 		// This path's history is used up. Where did it begin?
 		var first *gitstore.Version
@@ -189,7 +181,7 @@ func (s *Space) walk(ctx context.Context, repo gitstore.Store, id, rel, head str
 			out[len(out)-1].Status = 'M' // the page was renamed and rewritten here, not created
 		}
 		if len(out) >= limit {
-			return out, &histCursor{Heads: []string{parent}, Path: old}, nil
+			return out, &histCursor{Head: parent, Path: old}, nil
 		}
 		q = gitstore.HistoryQuery{Start: parent, Path: old, Accept: accept}
 	}

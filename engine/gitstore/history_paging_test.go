@@ -203,10 +203,8 @@ func pagedHistory(t *testing.T, r *Repo, path string, limit int) []string {
 
 // One clone's clock is behind: its commits are dated before the commit they
 // were made on, and Git's walk (newest date first) visits that commit before
-// them. Paging leaves nothing out; the commit is met again on a later page
-// (Git's own order is not one where a commit comes after all of its
-// descendants then), which is the one known difference from a single walk.
-func TestFileHistoryPagingWithASkewedClockLeavesNothingOut(t *testing.T) {
+// them. Paging still lists what one walk does.
+func TestFileHistoryPagingWithASkewedClock(t *testing.T) {
 	t.Parallel()
 	needGit(t)
 	r := newClone(t, bareRemote(t), nil)
@@ -223,21 +221,7 @@ func TestFileHistoryPagingWithASkewedClockLeavesNothingOut(t *testing.T) {
 	gitAt(t, dir, time.Time{}, "checkout", "-q", "main")
 	gitAt(t, dir, at(105), "merge", "-q", "--no-edit", "side")
 	editAt("a.md", "top3", "bottom2")(t, dir, at(106))
-	all := unpaged(t, r, "a.md")
-	if len(all) != 6 {
-		t.Fatalf("%v", all)
-	}
-	for limit := 1; limit <= 4; limit++ {
-		got := map[string]bool{}
-		for _, v := range pagedHistory(t, r, "a.md", limit) {
-			got[v] = true
-		}
-		for _, v := range all {
-			if !got[v] {
-				t.Errorf("limit %d: %s left out", limit, v)
-			}
-		}
-	}
+	checkPaging(t, r, "a.md", 6)
 }
 
 // A header that goes on past HeadWindow is read to its closing line, up to

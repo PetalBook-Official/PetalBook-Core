@@ -143,6 +143,9 @@ func TestHistoryRefusesCursorsItDidNotHandOut(t *testing.T) {
 		"!!!", "x", b64("garbage"),
 		b64(head + "\nafter\n" + p.Path), // the format before this one
 		b64(head + "\nfrom\n" + p.Path),
+		b64("h2\n\n" + head + "\n" + p.Path), // the form before this one
+		b64("h3\n\n" + head + "\n-1\n" + p.Path),
+		b64("h3\n\n" + head + "\n01\n" + p.Path),
 		next + "x",
 		strings.Replace(next, next[len(next)-6:], "AAAAAA", 1),
 	} {
@@ -164,7 +167,7 @@ func TestHistoryRefusesCursorsItDidNotHandOut(t *testing.T) {
 	}
 	// Heads that exist, with nothing of the page after them, and a last
 	// version that does not.
-	odd := b64("h2\n" + missing + "\n" + head + "\nnowhere.md")
+	odd := b64("h3\n" + missing + "\n" + head + "\n0\nnowhere.md")
 	if _, _, err := s.History(ctx, p.ID, 1, odd); !errors.As(err, new(*InvalidError)) {
 		t.Errorf("a cursor whose last version is missing: %v", err)
 	}

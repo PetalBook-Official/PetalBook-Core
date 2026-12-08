@@ -26,7 +26,7 @@ func TestHistoryRefusesACursorItDidNotHandOut(t *testing.T) {
 		t.Fatalf("history: %d", got)
 	}
 	old := base64.RawURLEncoding.EncodeToString([]byte("0123456789012345678901234567890123456789\nafter\n" + p.Path))
-	forged := base64.RawURLEncoding.EncodeToString([]byte("h2\n\n0123456789012345678901234567890123456789\n" + p.Path))
+	forged := base64.RawURLEncoding.EncodeToString([]byte("h3\n\n0123456789012345678901234567890123456789\n0\n" + p.Path))
 	for _, c := range []string{"garbage", "!!", old, forged} {
 		if got, code, _ := get(t, l, base+"?cursor="+c); got != 400 || code != "invalid" {
 			t.Errorf("cursor %q: %d %s", c, got, code)

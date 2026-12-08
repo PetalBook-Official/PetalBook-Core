@@ -7,7 +7,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -67,16 +66,26 @@ type HistoryQuery struct {
 	After *Cursor
 }
 
-// Cursor says where the next page continues: the commits the walk had still
-// to visit, in the order it had them, and the path it followed. A walk of a
-// history with merges has one for every branch it has not finished, so that
-// the next page goes on with all of them exactly as one long walk would.
+// Cursor says where the next page continues. While the history walked so
+// far has no branches it is the commit before the last version and the path
+// there, and the next page walks from that commit. Once the walk has passed a
+// merge, Git's walk has several branches open, and newer Gits follow a rename
+// on each of them by itself (2.56 does, 2.53 does not), which nothing a page
+// lists says enough about to start again in the middle; the cursor is then
+// where that stretch of the walk began and how many versions of it were read
+// (Skip), and the next page is the same walk with those skipped: exactly what
+// one long walk lists, with whatever Git, at the cost of walking the skipped
+// part again.
 type Cursor struct {
-	Heads []string
-	Path  string
+	Head string
+	Path string
+	Skip int
 	// Last is the last version the page returned.
 	Last string
 }
+
+// MaxCursorSkip bounds a cursor's Skip: far more versions than a file has.
+const MaxCursorSkip = 100_000
 
 // ErrBadCursor: a cursor names a commit the repository does not have.
 var ErrBadCursor = errors.New("the cursor names a commit that is not in the repository")
@@ -93,24 +102,19 @@ const (
 // FileHistory returns up to q.Limit versions, newest first, and the cursor of
 // the next page (nil when there is none). Each page costs one `git log` (more
 // only when versions were refused), one `git cat-file --batch` and, when there
-// is a next page and the stretch of history the page walked has branches or
-// commits that did not change the file, one `git rev-list` over those commits
-// to say where it continues (walkOn). A page starts at the cursor, not at the
-// top of the history.
+// is a next page and commits that did not change the file came between its
+// versions, one `git rev-list` over those commits to see that there was no
+// merge (walkOn). Without merges a page starts at the cursor, not at the top
+// of the history; past a merge it walks the skipped part again (Cursor).
 func (r *Repo) FileHistory(ctx context.Context, q HistoryQuery) ([]Version, *Cursor, error) {
 	if q.Limit < 1 {
 		q.Limit = 30
 	}
-	heads, path := []string{q.Start}, q.Path
+	head, path, skip := q.Start, q.Path, 0
 	if q.After != nil {
-		heads, path = q.After.Heads, q.After.Path
-		if len(heads) == 0 {
+		head, path, skip = q.After.Head, q.After.Path, q.After.Skip
+		if !commitRe.MatchString(head) || skip < 0 || skip > MaxCursorSkip {
 			return nil, nil, errors.New("not a commit id")
-		}
-		for _, h := range heads {
-			if !commitRe.MatchString(h) {
-				return nil, nil, errors.New("not a commit id")
-			}
 		}
 	} else if q.Start != "HEAD" && !commitRe.MatchString(q.Start) {
 		return nil, nil, errors.New("not a commit id")
@@ -120,23 +124,22 @@ func (r *Repo) FileHistory(ctx context.Context, q HistoryQuery) ([]Version, *Cur
 		return nil, nil, errors.New("unusable path")
 	}
 	var out []Version
-	// from[i] is where the walk that found out[i] started: the next page
-	// continues from there, past out[i].
-	var from [][]string
+	// at[i] is the walk and the batch out[i] was found in, and its place there.
+	type place struct {
+		w   walk
+		raw []Version
+		j   int
+	}
+	var at []place
 	scanned := 0
 	ens := r.ensure()
-	// fromRaw[i] is the batch out[i] was found in, for walkOn.
-	var fromRaw [][]Version
-	// cursorAfter is where the walk goes on after out[i].
+	w := walk{head: head, path: path, skip: skip}
 	cursorAfter := func(i int) (*Cursor, error) {
-		next, err := r.walkOn(ctx, from[i], fromRaw[i], out[i].Commit)
-		if err != nil {
-			return nil, err
+		c, err := r.walkOn(ctx, at[i].w, at[i].raw, at[i].j)
+		if c != nil {
+			c.Last = out[i].Commit
 		}
-		if len(next) == 0 {
-			return nil, nil
-		}
-		return &Cursor{Heads: next, Path: pathAfter(out[i]), Last: out[i].Commit}, nil
+		return c, err
 	}
 	for {
 		want := q.Limit + 1 - len(out)
@@ -149,21 +152,22 @@ func (r *Repo) FileHistory(ctx context.Context, q HistoryQuery) ([]Version, *Cur
 		var raw []Version
 		var err error
 		if ens != nil {
-			raw, err = r.logFollowRaw(ctx, heads, path, n+1)
+			raw, err = r.logFollowRaw(ctx, w, w.skip+n+1)
 		} else {
-			raw, err = r.logFollow(ctx, heads, path, n+1)
+			raw, err = r.logFollow(ctx, w, w.skip+n+1)
 		}
 		if err != nil {
 			if q.After != nil && len(out) == 0 {
 				// Only now (it costs a process) see whether the cursor named
-				// commits the repository does not have.
-				if ok, cerr := r.allCommits(ctx, heads); cerr == nil && !ok {
+				// a commit the repository does not have.
+				if ok, cerr := r.allCommits(ctx, []string{w.head}); cerr == nil && !ok {
 					return nil, nil, ErrBadCursor
 				}
 			}
 			return nil, nil, err
 		}
-		exhausted := len(raw) < n+1
+		exhausted := len(raw) < w.skip+n+1
+		raw = w.skipped(raw)
 		if len(raw) > n {
 			raw = raw[:n]
 		}
@@ -210,7 +214,8 @@ func (r *Repo) FileHistory(ctx context.Context, q HistoryQuery) ([]Version, *Cur
 		if err != nil {
 			return nil, nil, err
 		}
-		for i, v := range raw {
+		for j, v := range raw {
+			i := j
 			scanned++
 			h := hs[i]
 			if !h.found || (q.Accept != nil && !q.Accept(v.Path, h.head)) {
@@ -224,8 +229,7 @@ func (r *Repo) FileHistory(ctx context.Context, q HistoryQuery) ([]Version, *Cur
 				v.Orphan = !ph.found || !q.Accept(v.Path, ph.head)
 			}
 			out = append(out, v)
-			from = append(from, heads)
-			fromRaw = append(fromRaw, raw)
+			at = append(at, place{w, raw, j})
 			if v.Orphan || len(out) == q.Limit+1 {
 				// An orphan ends the history of this path; the caller looks for
 				// where the page came from.
@@ -242,15 +246,14 @@ func (r *Repo) FileHistory(ctx context.Context, q HistoryQuery) ([]Version, *Cur
 		if exhausted || scanned >= maxScanned {
 			break
 		}
-		last := raw[len(raw)-1]
-		next, err := r.walkOn(ctx, heads, raw, last.Commit)
+		next, err := r.walkOn(ctx, w, raw, len(raw)-1)
 		if err != nil {
 			return nil, nil, err
 		}
-		if len(next) == 0 {
+		if next == nil {
 			break
 		}
-		heads, path = next, pathAfter(last)
+		w = walk{head: next.Head, path: next.Path, skip: next.Skip}
 	}
 	return out, nil, nil
 }
@@ -264,89 +267,115 @@ func pathAfter(v Version) string {
 	return v.Path
 }
 
-// walkOn says which commits a walk from heads has still to visit once it has
-// visited last, which is one of raw, the versions it listed. In a stretch of
-// history without branches that is plain from raw (each version's one parent
-// is the next one: no commit came in between) and costs nothing; otherwise
-// resume works it out.
-func (r *Repo) walkOn(ctx context.Context, heads []string, raw []Version, last string) ([]string, error) {
-	if len(heads) == 1 && len(raw) > 0 && raw[0].Commit == heads[0] {
-		for i, v := range raw {
-			if len(v.Parents) > 1 || (v.Commit != last && (len(v.Parents) == 0 || i+1 >= len(raw) || raw[i+1].Commit != v.Parents[0])) {
-				break
-			}
-			if v.Commit == last {
-				return v.Parents, nil
-			}
-		}
-	}
-	return r.resume(ctx, heads, last)
+// walk is a `git log --follow` from one commit along one path, with the first
+// skip versions it lists left out.
+type walk struct {
+	head, path string
+	skip       int
 }
 
-// resume says which commits a walk from heads has still to visit once it has
-// visited last: the walk `git log` makes (newest commit date first, ties in
-// the order commits were met) is replayed with `git rev-list --parents` over
-// the same commits, which costs as many commits as the page walked, and stops
-// at last. The commits are in the order they were met, which is the order
-// they are given to the next `git log` for it to go on exactly as this one
-// would have: Git sorts the commits it starts from by date, keeping the order
-// of equal ones. Nothing is left (nil) when last was the end of the walk.
-func (r *Repo) resume(ctx context.Context, heads []string, last string) ([]string, error) {
+// walkOn says where a walk goes on after raw[j], one of the versions a batch
+// of it listed (nil: the history ends there). In a stretch of history without
+// branches that is raw[j]'s parent, the earlier name after a rename: plain
+// from raw when each version's one parent is the next one, which costs
+// nothing; else from one `git rev-list --parents` over the commits walked.
+// Otherwise the walk goes on as it is, past raw[j] (see Cursor).
+func (r *Repo) walkOn(ctx context.Context, w walk, raw []Version, j int) (*Cursor, error) {
+	cut := raw[j]
+	skipped := &Cursor{Head: w.head, Path: w.path, Skip: w.skip + j + 1}
+	if w.skip > 0 {
+		return skipped, nil
+	}
+	parents, linear := chain(w.head, raw, j)
+	if !linear {
+		var head string
+		var err error
+		parents, linear, head, err = r.linearTo(ctx, w.head, cut.Commit)
+		if err != nil {
+			return nil, err
+		}
+		if !linear {
+			skipped.Head = head // HEAD, named by its commit: the walk must not move
+			return skipped, nil
+		}
+	}
+	if len(parents) == 0 {
+		return nil, nil
+	}
+	return &Cursor{Head: parents[0], Path: pathAfter(cut)}, nil
+}
+
+// chain says whether raw, up to raw[j], is a walk from head without branches
+// in which no commit came between two versions, and raw[j]'s parents.
+func chain(head string, raw []Version, j int) ([]string, bool) {
+	if len(raw) == 0 || raw[0].Commit != head {
+		return nil, false
+	}
+	for i := 0; i <= j; i++ {
+		v := raw[i]
+		if len(v.Parents) > 1 {
+			return nil, false
+		}
+		if i == j {
+			return v.Parents, true
+		}
+		if len(v.Parents) == 0 || raw[i+1].Commit != v.Parents[0] {
+			return nil, false
+		}
+	}
+	return nil, false
+}
+
+// linearTo reads the commits from head to last (`git rev-list --parents`,
+// stopped at last) and says whether none of them is a merge, last's parents,
+// and head's commit id.
+func (r *Repo) linearTo(ctx context.Context, head, last string) ([]string, bool, string, error) {
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	pr, pw := io.Pipe()
 	errc := make(chan error, 1)
 	go func() {
-		_, err := r.run(ctx, Cmd{Args: append(append([]string{"rev-list", "--parents"}, heads...), "--"), Stdout: pw})
+		_, err := r.run(ctx, Cmd{Args: []string{"rev-list", "--parents", head, "--"}, Stdout: pw})
 		pw.CloseWithError(err)
 		errc <- err
 	}()
-	// The walk's queue: every commit met (seen), and of those the ones not yet
-	// visited with the order they were met in.
-	seq := 0
-	seen := map[string]int{}
-	waiting := map[string]bool{}
-	for _, h := range heads {
-		if !hexRe.MatchString(h) {
-			// HEAD, the one start that is a name: the walk visits it first,
-			// and it is never waiting after that.
-			continue
-		}
-		if _, ok := seen[h]; !ok {
-			seen[h] = seq
-			waiting[h] = true
-			seq++
-		}
-	}
 	br := bufio.NewReaderSize(pr, 64<<10)
-	found := false
-	var perr error
+	var (
+		id      string
+		parents []string
+		found   bool
+		linear  = true
+		perr    error
+	)
 	for !found {
 		line, err := br.ReadString('\n')
-		if err != nil {
-			if err != io.EOF || line == "" {
-				perr = err
-				break
-			}
+		if err != nil && (err != io.EOF || line == "") {
+			perr = err
+			break
 		}
 		f := strings.Fields(line)
 		if len(f) == 0 || !hexRe.MatchString(f[0]) {
 			perr = fmt.Errorf("unexpected rev-list output %q", line)
 			break
 		}
-		delete(waiting, f[0])
-		for _, p := range f[1:] {
-			if _, ok := seen[p]; !ok {
-				seen[p] = seq
-				waiting[p] = true
-				seq++
-			}
+		if id == "" {
+			id = f[0]
+		}
+		if len(f) > 2 {
+			linear = false
 		}
 		found = f[0] == last
+		parents = f[1:]
+		if !linear && id != "" {
+			break // a merge: no need to read on
+		}
 	}
 	cancel()
 	pr.CloseWithError(errors.New("read enough"))
 	err := <-errc
+	if !linear {
+		return nil, false, id, nil
+	}
 	if !found {
 		if perr == nil || perr == io.EOF {
 			perr = err
@@ -354,14 +383,9 @@ func (r *Repo) resume(ctx context.Context, heads []string, last string) ([]strin
 		if perr == nil || perr == io.EOF {
 			perr = fmt.Errorf("commit %s is not in the walk", last)
 		}
-		return nil, perr
+		return nil, false, "", perr
 	}
-	next := make([]string, 0, len(waiting))
-	for c := range waiting {
-		next = append(next, c)
-	}
-	slices.SortFunc(next, func(a, b string) int { return seen[a] - seen[b] })
-	return next, nil
+	return parents, true, id, nil
 }
 
 // allCommits says whether every id names a commit of the repository: one
@@ -386,10 +410,10 @@ func (r *Repo) allCommits(ctx context.Context, ids []string) (bool, error) {
 // logFollow runs `git log --follow` for one file and parses what it prints.
 // Output of -z with a format is, per commit, the format fields separated by
 // NUL, then the name-status entries (status, path[, path]) each separated by NUL.
-func (r *Repo) logFollow(ctx context.Context, heads []string, path string, n int) ([]Version, error) {
+func (r *Repo) logFollow(ctx context.Context, w walk, n int) ([]Version, error) {
 	args := []string{"log", "--follow", "--name-status", "-z", "--no-color", "-n", strconv.Itoa(n),
 		"--format=%H %P%x00%ct%x00%an%x00%(trailers:key=Changed-via,valueonly=true,unfold=true,separator=%x2c)"}
-	out, err := r.run(ctx, Cmd{Args: append(append(args, heads...), "--", path)})
+	out, err := r.run(ctx, Cmd{Args: append(args, w.args()...)})
 	if err != nil {
 		return nil, err
 	}
@@ -401,14 +425,27 @@ func (r *Repo) logFollow(ctx context.Context, heads []string, path string, n int
 // exact renames only, which need no content (a similarity search would read
 // the files). A page renamed and edited in one commit is then followed by its
 // id (Predecessor), as it already is when Git's search gives up.
-func (r *Repo) logFollowRaw(ctx context.Context, heads []string, path string, n int) ([]Version, error) {
+func (r *Repo) logFollowRaw(ctx context.Context, w walk, n int) ([]Version, error) {
 	args := []string{"log", "--follow", "-M100%", "--raw", "--no-abbrev", "-z", "--no-color", "-n", strconv.Itoa(n),
 		"--format=%H %P%x00%ct%x00%an%x00%(trailers:key=Changed-via,valueonly=true,unfold=true,separator=%x2c)"}
-	out, err := r.run(ctx, Cmd{Args: append(append(args, heads...), "--", path)})
+	out, err := r.run(ctx, Cmd{Args: append(args, w.args()...)})
 	if err != nil {
 		return nil, err
 	}
 	return parseLogRaw(out), nil
+}
+
+// args are the walk's last arguments to `git log`.
+func (w walk) args() []string { return []string{w.head, "--", w.path} }
+
+// skipped drops the versions of a walk that were listed already. (`git log
+// --skip` counts the commits walked, not the ones --follow shows, so the walk
+// lists them again and they are dropped here; only their log lines are read.)
+func (w walk) skipped(raw []Version) []Version {
+	if len(raw) <= w.skip {
+		return nil
+	}
+	return raw[w.skip:]
 }
 
 func atoi(s string) (int, error) { return strconv.Atoi(s) }

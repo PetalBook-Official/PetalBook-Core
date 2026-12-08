@@ -3763,9 +3763,8 @@ kept until the space is evicted.
 `GET …/history` and `GET …/versions/{commit}` (and `page_history`,
 `page_version` in MCP) read the commits locally. For each page of history the
 server lists the versions with their content ids (one `git log`, as now, and,
-when the page's stretch of history has branches or commits that did not
-change the page, one `git rev-list` over the same commits to say where the
-next page goes on) and
+when commits that did not change the page came between its versions, one
+`git rev-list` over them to see whether a merge did) and
 fetches those it does not have, at most `limit` plus half of it, in one
 request (a page of 30 versions of a 4 KB text is about 100–200 KB). A
 version, once fetched, is not fetched again. Following a page through renames
@@ -4897,16 +4896,16 @@ Query: `limit` (1–100, default 30), `cursor`.
 ```
 
 Newest first. `next` is `""` after the last page; send it back as `cursor`.
-The cursor is opaque: it says where the walk of the history goes on, one
-place for every branch of a history with merges (two clones that both edited
-the page) that it has not finished, so pages read one after another list what
-one long page would, none left out and none twice. A cursor that was not
+The cursor is opaque: it says where the walk of the history goes on, so pages
+read one after another list what one long page would, also across merges (two
+clones that both edited the page). In a history without merges the next page
+starts where the last one ended; past a merge it walks the part already
+listed again (about 40 ms at 5000 commits). A cursor that was not
 handed out (or one of an earlier server) is `400 invalid`. The versions are in
 Git's order: newest commit date first, so two branches' versions interleave
-by date. When commit dates do not strictly decrease along the history (a
-clone's clock was behind, or commits were made in the same second), a version
-may show again on a later page, never left out; a client drops a version
-whose `commit` it already lists. The page's id is read from the header of each version,
+by date, also when a clone's clock was behind or commits share a second. A
+client still drops a version whose `commit` it already lists (an earlier
+server could repeat one). The page's id is read from the header of each version,
 however long the header is (up to 256 KB).
 
 `author` is the name on the commit. `rev` is the rev of the

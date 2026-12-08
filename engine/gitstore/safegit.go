@@ -192,8 +192,8 @@ func subcommand(args []string) (string, []string) {
 //	ls-remote    --heads: whether the remote has the branch yet (connecting).
 //	ls-tree      -r, -z, --name-only: which of the discarded files exist in the parent commit.
 //	rev-list     --left-right: how far ahead and behind in one command.
-//	rev-list     --parents: the commits a history walk has still to visit when a
-//	             page of it ends, so that the next page resumes it exactly.
+//	rev-list     --parents: whether the stretch of history a page of a file's
+//	             history walked had a merge (where the next page starts).
 //	read-tree HEAD, ls-files -s -z, update-index --index-info, write-tree,
 //	commit-tree, update-ref HEAD: a commit is assembled in an index of its own
 //	             from the last commit and the staged entries of the change, and
