@@ -15,8 +15,12 @@ import { ResponsiveDialog } from './ResponsiveDialog'
 
 function useStoreUser() {
   const qc = useQueryClient()
-  return (user: User) => {
-    qc.setQueryData<AccountInfo>(keys.account, (prev) => prev && { ...prev, user })
+  // pending: the address that waits for its link ('' for none); left out, what the account says stays.
+  return (user: User, pending?: string) => {
+    qc.setQueryData<AccountInfo>(
+      keys.account,
+      (prev) => prev && { ...prev, user, ...(pending === undefined ? {} : { emailPending: pending || undefined }) },
+    )
     qc.setQueryData<SessionInfo>(keys.session, (prev) => prev && { ...prev, user: { ...prev.user!, ...user } })
   }
 }
@@ -159,8 +163,15 @@ function ChangeEmailInner({
     setBusy(true)
     setError('')
     try {
-      const next = (await api.updateAccount({ email: email.trim() })).user
-      store(next)
+      const answer = await api.updateAccount({ email: email.trim() })
+      const next = answer.user
+      store(next, answer.emailPending ?? '')
+      // Another account holds the address without having proved it: its link was sent, and the address stays as it was.
+      if (answer.emailPending) {
+        setResult(tp.profile.emailPending(answer.emailPending))
+        setBusy(false)
+        return
+      }
       let sent = false
       if (mailOn && next.email) {
         try {

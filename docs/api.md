@@ -1200,6 +1200,10 @@ now: removing a link or a passkey must leave a way that works now (the password,
 page can say why; the password is never removed, only changed. `canUnlink` is
 whether at least two ways work now. `passkeys` stays as above.
 
+`emailPending` is there only while an address waits for its link: the one the
+person asked to make their primary address through `PATCH /api/account`, which
+another account holds unverified (see there).
+
 `emails` are the account's addresses, the primary first (see "More than one
 email address"): its primary alone while the tenant's
 `accounts.multipleEmails` is off.
@@ -1218,6 +1222,28 @@ that the user has no linked account at.
 link with `POST /api/account/email/verify`); the old address is sent a note. A
 changed `username` is as at sign-up (`409 exists` when taken); the old one signs
 in no more. Each change is audited as `user_changed` with `old`.
+
+An `email` that **another account holds unverified** is not refused (whoever proves
+an address owns it). The account keeps its
+address, a link goes to the new one (the claim message of "More than one email
+address": 24 hours, once), and the answer is `200` with the account as it is
+and `"emailPending": "<the address>"` (also in `GET /api/account` until it is
+followed or withdrawn); the other fields of the request apply at once. Following
+the link (`POST /api/email/confirm`) makes the address the account's primary
+one, verified, taken from the account that held it (told, `email_released`):
+with `accounts.multipleEmails` off the old address is removed, as in an
+ordinary change (and told, as above); on, it stays as another address, as after
+`POST /api/account/emails/primary` (both are told). There is one such claim at
+a time: another `email` (a claim or a change that applies at once), or the
+current one again, makes the earlier link unusable. A holder that proves the
+address first keeps it: the link is `409 email_taken`. The address's mail cap
+applies (`429 rate_limited`, nothing changed). An address held verified, or by
+a deleted account, is `409 email_taken` as before, and so is any address held by
+another account while mail is off (nothing could prove it). Audit: `email_added`
+with `primary: true` when the link is sent, then `user_changed`,
+`email_verified` and `email_released` when it is followed. The answer to a
+free address differs (the change applies at once, no `emailPending`), as the
+answer `409` for a held one always did.
 
 ### `POST /api/account/password`
 
