@@ -244,6 +244,17 @@ describe('the handles at the edges of a table', () => {
     await view.unmount()
   })
 
+  it('keep the + strips at their drawn size on a touch screen: no tap box over the cells, no 44 px growth', async () => {
+    const { editor, view } = await page()
+    await hover(editor, '1')
+    for (const label of ['在末尾添加一行', '在末尾添加一列']) {
+      const strip = byLabel(label)!
+      expect(strip.className).not.toContain('pointer-coarse')
+      expect(strip.hasAttribute('data-touch-free'), label).toBe(true)
+    }
+    await view.unmount()
+  })
+
   it('have + buttons that add a row and a column at the end', async () => {
     const { editor, view } = await page()
     await hover(editor, '1')
