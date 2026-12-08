@@ -2,6 +2,7 @@ import { FolderInput, ListChecks, MoreHorizontal, Tags, Trash2, X } from 'lucide
 import { Button } from '@/components/ui/button'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { FOLD, hideBefore, hideFrom } from '@/components/layout/topBarFold'
+import { useBarFold } from '@/components/layout/TopBar'
 import { t } from '@/i18n'
 
 // A finger needs 44 pixels.
@@ -29,86 +30,87 @@ export function SelectionBar({
   onDelete: () => void
   onClear: () => void
 }) {
+  // The menu is drawn outside the bar, so it asks the bar which step it is on.
+  const fold = useBarFold()
+  const extra = Boolean(onSetField || onTags)
   return (
     <div role="toolbar" aria-label={t.manage.selectionBar} className="flex items-center gap-1">
+      {/* The count stays in words on every width: on a phone the trail gives way to it (PageListView), not the other way. */}
       <span className="mr-1 text-sm font-medium whitespace-nowrap tabular-nums" aria-live="polite">
-        <span className={hideFrom[FOLD.switches]}>{t.manage.selected(count)}</span>
-        <span
-          className={hideBefore[FOLD.switches]}
-          title={t.manage.selected(count)}
-          aria-label={t.manage.selected(count)}
-        >
-          {count}
-        </span>
+        {t.manage.selected(count)}
       </span>
       {/* While the bar has room the two are buttons; as it folds (a phone) they are one menu, so the bar never
           runs over the title. */}
-      {(onSetField || onTags) && (
-        <>
-          {onSetField && (
+      {onSetField && (
+        <Button
+          variant="ghost"
+          size="sm"
+          className={`${TOUCH} ${hideFrom[FOLD.extras]}`}
+          onClick={onSetField}
+          disabled={!pagesOnly}
+          title={pagesOnly ? t.manage.setField : t.manage.pagesOnly}
+          aria-label={t.manage.setField}
+        >
+          <ListChecks />
+          <span className={hideFrom[FOLD.words]}>{t.manage.setField}</span>
+        </Button>
+      )}
+      {onTags && (
+        <Button
+          variant="ghost"
+          size="sm"
+          className={`${TOUCH} ${hideFrom[FOLD.extras]}`}
+          onClick={onTags}
+          disabled={!pagesOnly}
+          title={pagesOnly ? t.manage.editTags : t.manage.pagesOnly}
+          aria-label={t.manage.editTags}
+        >
+          <Tags />
+          <span className={hideFrom[FOLD.words]}>{t.manage.editTags}</span>
+        </Button>
+      )}
+      <DropdownMenu>
+        <DropdownMenuTrigger
+          render={
             <Button
               variant="ghost"
-              size="sm"
-              className={`${TOUCH} ${hideFrom[FOLD.extras]}`}
-              onClick={onSetField}
-              disabled={!pagesOnly}
-              title={pagesOnly ? t.manage.setField : t.manage.pagesOnly}
-              aria-label={t.manage.setField}
-            >
+              size="icon-sm"
+              className={`${TOUCH} ${hideBefore[extra ? FOLD.extras : FOLD.secondary]}`}
+              aria-label={t.editor.more}
+              title={t.editor.more}
+            />
+          }
+        >
+          <MoreHorizontal />
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="end" className="min-w-40">
+          {/* On the narrowest bar the move and the delete are here too. */}
+          {fold >= FOLD.secondary && (
+            <DropdownMenuItem onClick={onMove} className="pointer-coarse:min-h-11">
+              <FolderInput />
+              {t.manage.move}
+            </DropdownMenuItem>
+          )}
+          {onSetField && (
+            <DropdownMenuItem disabled={!pagesOnly} onClick={onSetField} className="pointer-coarse:min-h-11">
               <ListChecks />
-              <span className={hideFrom[FOLD.words]}>{t.manage.setField}</span>
-            </Button>
+              {t.manage.setField}
+            </DropdownMenuItem>
           )}
           {onTags && (
-            <Button
-              variant="ghost"
-              size="sm"
-              className={`${TOUCH} ${hideFrom[FOLD.extras]}`}
-              onClick={onTags}
-              disabled={!pagesOnly}
-              title={pagesOnly ? t.manage.editTags : t.manage.pagesOnly}
-              aria-label={t.manage.editTags}
-            >
+            <DropdownMenuItem disabled={!pagesOnly} onClick={onTags} className="pointer-coarse:min-h-11">
               <Tags />
-              <span className={hideFrom[FOLD.words]}>{t.manage.editTags}</span>
-            </Button>
+              {t.manage.editTags}
+            </DropdownMenuItem>
           )}
-          <DropdownMenu>
-            <DropdownMenuTrigger
-              render={
-                <Button
-                  variant="ghost"
-                  size="icon-sm"
-                  className={`${TOUCH} ${hideBefore[FOLD.extras]}`}
-                  aria-label={t.editor.more}
-                  title={t.editor.more}
-                />
-              }
-            >
-              <MoreHorizontal />
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="end" className="min-w-40">
-              {/* On the narrowest bar the move is here too. */}
-              <DropdownMenuItem onClick={onMove} className={`pointer-coarse:min-h-11 ${hideBefore[FOLD.secondary]}`}>
-                <FolderInput />
-                {t.manage.move}
-              </DropdownMenuItem>
-              {onSetField && (
-                <DropdownMenuItem disabled={!pagesOnly} onClick={onSetField} className="pointer-coarse:min-h-11">
-                  <ListChecks />
-                  {t.manage.setField}
-                </DropdownMenuItem>
-              )}
-              {onTags && (
-                <DropdownMenuItem disabled={!pagesOnly} onClick={onTags} className="pointer-coarse:min-h-11">
-                  <Tags />
-                  {t.manage.editTags}
-                </DropdownMenuItem>
-              )}
-            </DropdownMenuContent>
-          </DropdownMenu>
-        </>
-      )}
+          {fold >= FOLD.secondary && (
+            <DropdownMenuItem variant="destructive" onClick={onDelete} className="pointer-coarse:min-h-11">
+              <Trash2 />
+              {t.manage.delete}
+            </DropdownMenuItem>
+          )}
+        </DropdownMenuContent>
+      </DropdownMenu>
       <Button variant="ghost" size="sm" onClick={onMove} className={`${TOUCH} ${hideFrom[FOLD.secondary]}`}>
         <FolderInput />
         <span className={hideFrom[FOLD.words]}>{t.manage.move}</span>
@@ -117,7 +119,7 @@ export function SelectionBar({
         variant="ghost"
         size="sm"
         onClick={onDelete}
-        className={`${TOUCH} text-destructive hover:bg-destructive/10 hover:text-destructive`}
+        className={`${TOUCH} text-destructive hover:bg-destructive/10 hover:text-destructive ${hideFrom[FOLD.secondary]}`}
       >
         <Trash2 />
         <span className={hideFrom[FOLD.words]}>{t.manage.delete}</span>

@@ -2,7 +2,7 @@
 // that is selected, which the arrow keys reach) opens the source; Escape, or leaving it, draws the formula again.
 // The Markdown form does not depend on any of this (see markdown/math.ts).
 
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react'
 import { NodeViewWrapper, useEditorState, type NodeViewProps } from '@tiptap/react'
 import { t } from '@/i18n'
 import { MathRender } from './MathRender'
@@ -121,10 +121,19 @@ export function MathInlineView(props: NodeViewProps) {
   const display = Boolean(node.attrs.display)
   const { editing, setEditing, open, ref } = useEditing(props, value)
   const [draft, change] = useDraft(value, (v) => updateAttributes({ value: v }))
-  const field = useRef<HTMLInputElement>(null)
+  const field = useRef<HTMLInputElement & HTMLTextAreaElement>(null)
   useEffect(() => {
     if (editing) field.current?.focus()
   }, [editing])
+  // A display formula is long more often than not, and a line that scrolls sideways hides most of it on a phone: its
+  // field is a box of the page's width that wraps and grows with what is written (still one line of Markdown: the
+  // line breaks the box makes are not in the formula).
+  useLayoutEffect(() => {
+    const el = field.current
+    if (!display || !editing || !el) return
+    el.style.height = 'auto'
+    if (el.scrollHeight > 0) el.style.height = `${el.scrollHeight}px`
+  }, [display, editing, draft])
   // What is left in the field is the formula, without the spaces Markdown cannot keep at its edges; none left,
   // no formula.
   const close = (settled: boolean) => {
@@ -137,6 +146,12 @@ export function MathInlineView(props: NodeViewProps) {
     if (trimmed !== value) updateAttributes({ value: trimmed })
     if (settled) settle(props, true)
   }
+  const onKeyDown = (e: KeyboardEvent<HTMLElement>) => {
+    if (e.key === 'Escape' || e.key === 'Enter') {
+      e.preventDefault()
+      close(true)
+    }
+  }
   return (
     <NodeViewWrapper
       as="span"
@@ -148,24 +163,35 @@ export function MathInlineView(props: NodeViewProps) {
     >
       {editing ? (
         <span className="pb-math-inline-editor" contentEditable={false}>
-          <input
-            ref={field}
-            className="pb-math-input pb-math-input-inline"
-            value={draft}
-            size={Math.max(4, Math.min(48, draft.length + 1))}
-            aria-label={t.math.inlineSource}
-            spellCheck={false}
-            autoCapitalize="off"
-            autoCorrect="off"
-            onChange={(e) => change(e.target.value.replace(/[\r\n]+/g, ' '))}
-            onKeyDown={(e) => {
-              if (e.key === 'Escape' || e.key === 'Enter') {
-                e.preventDefault()
-                close(true)
-              }
-            }}
-            onBlur={() => close(false)}
-          />
+          {display ? (
+            <textarea
+              ref={field}
+              className="pb-math-input pb-math-input-display"
+              value={draft}
+              rows={2}
+              aria-label={t.math.inlineSource}
+              spellCheck={false}
+              autoCapitalize="off"
+              autoCorrect="off"
+              onChange={(e) => change(e.target.value.replace(/[\r\n]+/g, ' '))}
+              onKeyDown={onKeyDown}
+              onBlur={() => close(false)}
+            />
+          ) : (
+            <input
+              ref={field}
+              className="pb-math-input pb-math-input-inline"
+              value={draft}
+              size={Math.max(4, Math.min(48, draft.length + 1))}
+              aria-label={t.math.inlineSource}
+              spellCheck={false}
+              autoCapitalize="off"
+              autoCorrect="off"
+              onChange={(e) => change(e.target.value.replace(/[\r\n]+/g, ' '))}
+              onKeyDown={onKeyDown}
+              onBlur={() => close(false)}
+            />
+          )}
           <span className="pb-math-preview" role="presentation">
             <MathRender value={draft} display={display} alert />
           </span>

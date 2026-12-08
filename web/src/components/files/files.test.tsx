@@ -301,6 +301,18 @@ describe('breadcrumbs', () => {
     await settle(() => menuItems().length > 0, 'trail menu')
     expect(menuItems()).toEqual(['a', 'b', 'c'])
   })
+
+  it('give every name a least width, the current one more, so none is squeezed to a letter', async () => {
+    await mount('/s/default/f/a', () => <Breadcrumbs folder="a" />)
+    await settle(() => document.querySelector('nav') !== null, 'nav')
+    const items = [...document.querySelectorAll('nav li')].filter((li) => li.querySelector('a'))
+    expect(items).toHaveLength(2)
+    for (const li of items) expect(li.className).toMatch(/min-w-\[calc\(\d+ch/)
+    // Names truncate with an ellipsis inside that width.
+    for (const li of items) expect(li.querySelector('a')!.className).toContain('truncate')
+    const least = (li: Element) => Number(/min-w-\[calc\((\d+)ch/.exec(li.className)![1])
+    expect(least(items[1])).toBeGreaterThan(least(items[0]))
+  })
 })
 
 describe('the sidebar tree', () => {
