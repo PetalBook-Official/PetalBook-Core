@@ -1648,6 +1648,15 @@ html[data-keyboard-shell] {
     overflow-x: auto;
     overflow-y: hidden;
 }
+/* A formula wider than the line scrolls inside its own box instead of widening the page. A box that scrolls cannot sit
+   on the text's baseline, so it hangs from the line's bottom: a short formula keeps its place and its line's height. */
+.pb-prose .pb-math-inline:not([data-display]) > .pb-math-view {
+    display: inline-block;
+    max-width: 100%;
+    overflow-x: auto;
+    overflow-y: hidden;
+    vertical-align: bottom;
+}
 .pb-prose .pb-math-drawn .katex {
     /* The page's own size: KaTeX's 1.21em default is a size for its own pages. */
     font-size: 1.1em;

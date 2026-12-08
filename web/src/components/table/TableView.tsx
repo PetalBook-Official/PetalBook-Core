@@ -221,7 +221,7 @@ export default function TableView({
                           disabled={sortDisabled}
                           onClick={() => setSort(asc)}
                           title={tp.table.sortBy(c.label)}
-                          className="flex min-w-0 items-center gap-1 rounded outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50"
+                          className="flex min-w-0 items-center gap-1 rounded outline-none pointer-coarse:min-w-11 hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50"
                         >
                           <span className="truncate">{c.label}</span>
                           {active ? (

@@ -341,9 +341,9 @@ function DayList({
       {pages.length === 0 ? (
         <p className="text-sm text-muted-foreground">{tcal.calendar.dayEmpty}</p>
       ) : (
-        <ul className="grid gap-1">
+        <ul className="grid grid-cols-[minmax(0,1fr)] gap-1">
           {pages.map((p) => (
-            <li key={p.id}>
+            <li key={p.id} className="min-w-0">
               <PageChip
                 page={p}
                 style={style}

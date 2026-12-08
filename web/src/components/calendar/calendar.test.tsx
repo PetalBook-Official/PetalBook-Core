@@ -232,6 +232,9 @@ describe('the calendar', () => {
       await ready(['Today'])
       const list = () => document.querySelector('[data-slot="day-list"]')!
       expect(titlesIn(list())).toEqual(['Today'])
+      // The day's list fits the screen: its track may shrink below a long title, and the row cuts the title.
+      expect(list().querySelector('ul')!.className).toContain('grid-cols-[minmax(0,1fr)]')
+      expect(list().querySelector('li')!.className).toContain('min-w-0')
       const next = addDays(today, 1)
       if (weekStart(next, true) === weekStart(today, true)) {
         await click(document.querySelector(`[data-slot="week-strip"] button[data-day="${next}"]`))

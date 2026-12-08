@@ -692,6 +692,10 @@ describe('a tag', () => {
     // The settings take the property's name.
     const settings = await settleFor(() => button(tb().tools.settings))
     await click(settings)
+    // The settings cap their height to the screen and scroll, like the sort and filter popover.
+    const pop = document.querySelector<HTMLElement>('[data-slot="popover-content"]')!
+    expect(pop.className).toContain('overflow-y-auto')
+    expect(pop.className).toContain('max-h-[')
     const key = await settleFor(() =>
       document.querySelector<HTMLInputElement>(`input[aria-label="${tb().tools.groupKey}"]`),
     )

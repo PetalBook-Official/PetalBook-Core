@@ -53,7 +53,10 @@ export default function ViewTools({ isTag, type, state, group, onChange, disable
             <SlidersHorizontal />
             {tb.tools.settings}
           </PopoverTrigger>
-          <PopoverContent align="start" className="w-72 gap-3">
+          <PopoverContent
+            align="start"
+            className="max-h-[min(32rem,var(--available-height,100dvh),calc(100dvh-2rem))] w-72 max-w-[calc(100vw-1rem)] gap-3 overflow-x-hidden overflow-y-auto"
+          >
             {wantsGroup && (
               <div className="grid gap-1.5">
                 <label className="text-xs font-medium" htmlFor="view-group">
