@@ -204,7 +204,7 @@ func TestVersionsOfAPageNeverShowAnyOtherFile(t *testing.T) {
 }
 
 func encode(commit, path string) string {
-	return encodeCursor(histCursor{Commit: commit, Path: path})
+	return encodeCursor(histCursor{Heads: []string{commit}, Path: path, Last: commit})
 }
 
 func TestAFileReplacedByAnotherPageUnderTheSamePath(t *testing.T) {
@@ -296,9 +296,11 @@ func TestHistoryPagingDoesNotWalkFromTheTop(t *testing.T) {
 	if err != nil || len(first) != 5 || cursor == "" {
 		t.Fatalf("%v %q %v", len(first), cursor, err)
 	}
-	// The cursor is a commit and a path: the next page starts there.
+	// The cursor names where the walk goes on (the commit before the last
+	// version shown, in a history without branches) and a path: the next
+	// page starts there.
 	c, err := decodeCursor(cursor)
-	if err != nil || c.Commit != first[4].Commit {
+	if err != nil || c.Last != first[4].Commit || len(c.Heads) != 1 || c.Heads[0] != git(t, s.Root(), "rev-parse", first[4].Commit+"^") {
 		t.Fatalf("%+v %v", c, err)
 	}
 	var seen []string

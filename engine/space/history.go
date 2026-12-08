@@ -65,34 +65,49 @@ func classify(v gitstore.Version) string {
 	return "edit"
 }
 
-// histCursor says where a page of history continues: after Commit (which was
-// the last version returned) along Path. With Fresh the walk starts at Commit
-// itself, which was not returned yet: the page's earlier name was found there.
+// histCursor says where a page of history continues: the commits the walk
+// had still to visit (one for each branch of the history it has not finished)
+// and the path it followed. Last is the version the previous page ended with;
+// "" when the walk starts at Heads afresh, which were not walked yet (the
+// page's earlier name was found there).
 type histCursor struct {
-	Commit, Path string
-	Fresh        bool
+	Heads      []string
+	Path, Last string
 }
 
+// maxCursorHeads bounds the branches a cursor may name: far more than a
+// history has open at once.
+const maxCursorHeads = 1000
+
+// cursorTag marks this form of cursor; a cursor of another form is refused.
+const cursorTag = "h2"
+
 func encodeCursor(c histCursor) string {
-	mode := "after"
-	if c.Fresh {
-		mode = "from"
-	}
-	return base64.RawURLEncoding.EncodeToString([]byte(c.Commit + "\n" + mode + "\n" + c.Path))
+	return base64.RawURLEncoding.EncodeToString([]byte(cursorTag + "\n" + c.Last + "\n" + strings.Join(c.Heads, ",") + "\n" + c.Path))
 }
 
 func decodeCursor(s string) (histCursor, error) {
+	bad := invalidf("Invalid cursor.")
 	raw, err := base64.RawURLEncoding.DecodeString(s)
-	parts := strings.SplitN(string(raw), "\n", 3)
-	if err != nil || len(parts) != 3 || !commitIDRe.MatchString(parts[0]) || (parts[1] != "after" && parts[1] != "from") ||
-		checkRel(parts[2]) != nil || !strings.HasSuffix(strings.ToLower(parts[2]), ".md") {
-		return histCursor{}, invalidf("Invalid cursor.")
+	parts := strings.SplitN(string(raw), "\n", 4)
+	if err != nil || len(parts) != 4 || parts[0] != cursorTag || (parts[1] != "" && !commitIDRe.MatchString(parts[1])) ||
+		checkRel(parts[3]) != nil || !strings.HasSuffix(strings.ToLower(parts[3]), ".md") {
+		return histCursor{}, bad
 	}
-	return histCursor{Commit: parts[0], Path: parts[2], Fresh: parts[1] == "from"}, nil
+	heads := strings.Split(parts[2], ",")
+	if len(heads) > maxCursorHeads {
+		return histCursor{}, bad
+	}
+	for _, h := range heads {
+		if !commitIDRe.MatchString(h) {
+			return histCursor{}, bad
+		}
+	}
+	return histCursor{Heads: heads, Path: parts[3], Last: parts[1]}, nil
 }
 
 // walk returns up to limit versions of the page starting where cur says (nil:
-// at the top), and where the next page continues (nil: the history ends).
+// at head, "HEAD" or its commit), and where the next page continues (nil: the history ends).
 //
 // The page is followed by its id, not only by what Git recognises as a rename.
 // Changing a title renames the file, and when the text changed a lot in the
@@ -100,14 +115,11 @@ func decodeCursor(s string) (histCursor, error) {
 // when the walk along one path ends in the commit that added it, the commit is
 // searched for a file it deleted that carried this page's id, and the walk
 // goes on along that path. Such a version is an edit, not the page's creation.
-func (s *Space) walk(ctx context.Context, repo gitstore.Store, id, rel string, limit int, cur *histCursor) ([]gitstore.Version, *histCursor, error) {
+func (s *Space) walk(ctx context.Context, repo gitstore.Store, id, rel, head string, limit int, cur *histCursor) ([]gitstore.Version, *histCursor, error) {
 	accept := belongs(id)
-	q := gitstore.HistoryQuery{Start: "HEAD", Path: rel, Accept: accept}
+	q := gitstore.HistoryQuery{Start: head, Path: rel, Accept: accept}
 	if cur != nil {
-		q.Start, q.Path = cur.Commit, cur.Path
-		if !cur.Fresh {
-			q.SkipFirst = cur.Commit
-		}
+		q.After = &gitstore.Cursor{Heads: cur.Heads, Path: cur.Path, Last: cur.Last}
 	}
 	var out []gitstore.Version
 	// lastAdd is the newest-to-oldest walk's final version when it is an
@@ -122,26 +134,31 @@ func (s *Space) walk(ctx context.Context, repo gitstore.Store, id, rel string, l
 		)
 		if q.Limit > 0 {
 			vs, next, err = repo.FileHistory(ctx, q)
+			if errors.Is(err, gitstore.ErrBadCursor) {
+				return nil, nil, invalidf("Invalid cursor.")
+			}
 			if err != nil {
 				return nil, nil, err
 			}
 			out = append(out, vs...)
 		}
 		if next != nil {
-			return out, &histCursor{Commit: next.Commit, Path: next.Path}, nil
+			return out, &histCursor{Heads: next.Heads, Path: next.Path, Last: next.Last}, nil
 		}
 		// This path's history is used up. Where did it begin?
 		var first *gitstore.Version
 		switch {
 		case len(vs) > 0:
 			first = &out[len(out)-1]
-		case q.Limit > 0 && q.SkipFirst != "":
-			// Nothing after the cursor's commit: that commit is where the path begins.
-			one, _, err := repo.FileHistory(ctx, gitstore.HistoryQuery{Start: q.SkipFirst, Path: q.Path, Limit: 1, Accept: accept})
+		case q.Limit > 0 && q.After != nil && q.After.Last != "":
+			// Nothing after the version the cursor continues after: that version
+			// may be where the path begins. (After a rename the cursor's path is
+			// the earlier name, which shows that version as no addition.)
+			one, _, err := repo.FileHistory(ctx, gitstore.HistoryQuery{Start: q.After.Last, Path: q.After.Path, Limit: 1, Accept: accept})
 			if err != nil {
 				return nil, nil, err
 			}
-			if len(one) == 1 && one[0].Commit == q.SkipFirst {
+			if len(one) == 1 && one[0].Commit == q.After.Last {
 				first = &one[0]
 			}
 		}
@@ -169,7 +186,7 @@ func (s *Space) walk(ctx context.Context, repo gitstore.Store, id, rel string, l
 			out[len(out)-1].Status = 'M' // the page was renamed and rewritten here, not created
 		}
 		if len(out) >= limit {
-			return out, &histCursor{Commit: parent, Path: old, Fresh: true}, nil
+			return out, &histCursor{Heads: []string{parent}, Path: old}, nil
 		}
 		q = gitstore.HistoryQuery{Start: parent, Path: old, Accept: accept}
 	}
@@ -199,7 +216,8 @@ func belongs(id string) func(string, []byte) bool {
 // History lists the versions of a page, newest first, following the page
 // through renames and moves. cursor is the Next of the previous page. One page
 // of history costs two git processes, and starts where the cursor says, not at
-// the top of the history.
+// the top of the history; a page that has more after it costs one more, which
+// says where the walk goes on (see gitstore.Cursor).
 func (s *Space) History(ctx context.Context, id string, limit int, cursor string) ([]HistoryItem, string, error) {
 	rel, _, _, err := s.load(id, true)
 	if err != nil {
@@ -217,10 +235,11 @@ func (s *Space) History(ctx context.Context, id string, limit int, cursor string
 		cur = &c
 	}
 	repo := s.cm.git.r()
-	if repo.Head(ctx) == "" {
+	head := repo.Head(ctx)
+	if head == "" {
 		return []HistoryItem{}, "", nil
 	}
-	vs, next, err := s.walk(ctx, repo, id, rel, limit, cur)
+	vs, next, err := s.walk(ctx, repo, id, rel, head, limit, cur)
 	if err != nil {
 		return nil, "", s.historyErr(err)
 	}
@@ -281,7 +300,7 @@ func (s *Space) Version(ctx context.Context, id, commit string) (*VersionPage, e
 	if found == nil {
 		var cur *histCursor
 		for i := 0; i < maxVersionScan && found == nil; i++ {
-			vs, next, err := s.walk(ctx, repo, id, rel, scanPage, cur)
+			vs, next, err := s.walk(ctx, repo, id, rel, "HEAD", scanPage, cur)
 			if err != nil {
 				return nil, s.historyErr(err)
 			}
