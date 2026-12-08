@@ -1669,9 +1669,10 @@ func (s *Space) pushGroupLocked(ctx context.Context, r *remote) {
 }
 
 // landedAt is landed for the commit top: whether the remote has it. It is
-// not stopped by closing the space (only by the network timeout): a push
-// that went through just before Close is then answered as done, not taken
-// back from the clone while the remote has it.
+// not stopped at once by closing the space: it has the network timeout, and
+// gitstore.StopGrace (5 s) once the space's context has ended. A push that
+// went through just before Close is then answered as done, not taken back
+// from the clone while the remote has it; a hung remote no longer holds Close.
 func (s *Space) landedAt(ctx context.Context, r *remote, top string) (bool, error) {
 	ctx = context.WithoutCancel(ctx)
 	if err := s.fetchAs(ctx, r, true, false); err != nil {

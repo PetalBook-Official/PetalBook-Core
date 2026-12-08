@@ -873,7 +873,10 @@ rollback of an unpushed change.
   no process named `git` at all; elsewhere the locks are left. Left locks are logged.
 - **Known issues.**
   - On macOS and the BSDs a git can outlive a crashed server; a lock it holds is removed
-    once older than 60 s, while that git could still be writing.
+    once older than 60 s, while that git could still be writing. On Linux the same holds
+    for the local writes under a lock, which are left running on purpose: a long one (a
+    restore's checkout) still going after a crash can have its `index.lock` removed by the
+    next server once it is 60 s old.
   - On Linux only git itself dies with the server; what it started ends when its pipes
     close.
   - In single-space mode, a git working in another linked checkout of the same repository is
