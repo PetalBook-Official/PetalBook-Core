@@ -285,7 +285,7 @@ func (s *Space) newRemote(o *RemoteOptions) *remote {
 	if o.FailFast <= 0 {
 		o.FailFast = 3 * time.Second
 	}
-	repo := gitstore.Open(gitstore.Options{Dir: s.root, Runner: o.Runner, Cred: o.Cred, NetTimeout: o.NetTimeout, AllowUnsafe: o.AllowUnsafe})
+	repo := gitstore.Open(gitstore.Options{Dir: s.root, Runner: o.Runner, Cred: o.Cred, NetTimeout: o.NetTimeout, AllowUnsafe: o.AllowUnsafe, Stop: s.ctx})
 	r := &remote{repo: repo, url: o.URL, branch: o.Branch, freshFor: o.FetchFresh, failFast: o.FailFast, onStatus: o.OnStatus, st: o.Status}
 	if r.st.State == "" {
 		r.st.State = RemoteOK

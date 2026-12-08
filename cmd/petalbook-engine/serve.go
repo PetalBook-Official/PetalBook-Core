@@ -238,7 +238,7 @@ func runServe(ctx context.Context, c serveConfig) error {
 	if c.data != "" {
 		b, err = c.openData(ctx, log)
 	} else {
-		b, err = c.openFixed(ctx, log)
+		b, err = c.openFixed(ctx, log, lockDir != "")
 	}
 	if err != nil {
 		return err
@@ -279,7 +279,12 @@ func runServe(ctx context.Context, c serveConfig) error {
 		}
 		handler = g
 	}
+	// Requests still running when the shutdown's grace ends are cancelled,
+	// and the git commands they run (a clone, a push) with them.
+	reqCtx, cancelRequests := context.WithCancel(context.Background())
+	defer cancelRequests()
 	srv := &http.Server{
+		BaseContext:       func(net.Listener) context.Context { return reqCtx },
 		Handler:           handler,
 		ReadHeaderTimeout: 10 * time.Second,
 		ReadTimeout:       30 * time.Second,
@@ -309,6 +314,7 @@ func runServe(ctx context.Context, c serveConfig) error {
 		shutCtx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 		serveErr = srv.Shutdown(shutCtx)
 		cancel()
+		cancelRequests()
 	case err := <-errc:
 		if !errors.Is(err, http.ErrServerClosed) {
 			serveErr = err
@@ -325,10 +331,13 @@ func runServe(ctx context.Context, c serveConfig) error {
 }
 
 // openFixed opens the one space of --space, and the state file beside its
-// index.
-func (c serveConfig) openFixed(ctx context.Context, log *slog.Logger) (*backend, error) {
+// index. locked says the engine holds the space's lock (datalock.SpaceDir).
+func (c serveConfig) openFixed(ctx context.Context, log *slog.Logger, locked bool) (*backend, error) {
 	sp, err := space.Open(space.Options{Root: c.space, Name: c.nameIfSet(), StateDir: c.stateDir, Committer: c.committer,
-		CommitIdle: c.commitIdle, CommitMax: c.commitMax, Logger: log})
+		CommitIdle: c.commitIdle, CommitMax: c.commitMax, Logger: log,
+		// No other engine uses the folder, so the locks Git left in a crash
+		// are stale, unless the person's own git is at work there.
+		ClearStaleGitLocksIfNoGit: locked})
 	if err != nil {
 		return nil, err
 	}

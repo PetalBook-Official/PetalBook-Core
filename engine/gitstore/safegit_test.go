@@ -25,6 +25,9 @@ import (
 )
 
 func TestMain(m *testing.M) {
+	if fakeGitMain() {
+		return
+	}
 	rec = &recorder{next: execRunner{}}
 	defaultRunner = rec
 	code := m.Run()

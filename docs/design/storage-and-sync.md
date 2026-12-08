@@ -833,25 +833,51 @@ Git takes a lock file (`HEAD.lock`, `index.lock`, `refs/**/*.lock`, `packed-refs
 that leaves the lock, and every later command that needs it fails, including the startup
 rollback of an unpushed change.
 
-- **Close.** Cancelling a context kills git with SIGKILL. Commands that write the index,
-  a ref or the configuration under a lock (`lockingWrites` in `gitstore/safegit.go`) are
-  therefore not stopped by cancelling. They end at the caller's deadline if it set one
-  (a restore checks out a whole space under its own), and after 2 minutes otherwise.
-  Network commands are still cancelled. `landedAt`, which asks whether a push whose
-  answer was lost went through, runs on through Close within the network timeout.
+- **Stopping git.** Each git runs in its own process group (Unix) or job object (Windows).
+  A cancelled context sends the group SIGTERM, on which git removes the lock files it holds,
+  and SIGKILL one second later if anything of it is still there; on Windows it ends the job,
+  so ssh or a remote helper under git ends with it. A server that dies (a crash, an
+  out-of-memory kill, kill -9) takes its git with it: on Linux git is started with
+  `Pdeathsig` (SIGTERM, so it still removes its locks), on a thread held for the command
+  (Linux signals when the starting thread ends); on Windows the server holds the job's only
+  handle, which closes when it dies and so kills the job (a child git starts in the moment
+  before it joins the job escapes; git starts none that early). The local writes under a
+  lock (`lockingWrites`, below) are left out of this: they are short, and one cut off half
+  way leaves its lock and a half-made change; it finishes as before. On macOS and the BSDs a
+  git can outlive a crashed server. Cost per command: one locked thread on Linux (the
+  goroutine waits for git anyway), four handle calls on Windows.
+- **Close.** Commands that write the index, a ref or the configuration under a lock file
+  (`lockingWrites` in `gitstore/safegit.go`) are not stopped by cancelling. They end at the
+  caller's deadline if it set one (a restore checks out a whole space under its own), and
+  after 2 minutes otherwise. Network commands are cancelled. A network command whose caller
+  goes on through Close (`landedAt`, which asks whether a push whose answer was lost went
+  through; a repair of the way to a folder) has `gitstore.StopGrace` (5 s) once the space's
+  context has ended (`gitstore.Options.Stop`), not the network timeout: a remote that answers
+  still tells, a hung one no longer holds Close. When it cannot tell, the change is taken back
+  as after any push whose outcome is unknown, and a push that did land comes back with the
+  next sync.
+- **Shutdown of the engine.** Requests still running when the 15 s grace of the HTTP
+  shutdown ends are cancelled (`http.Server.BaseContext`), and their git with them.
 - **Crashes.** When the server holds `DATA/serve.lock`, no other PetalBook process uses
   its clones. Opening a space or an attachment repository then removes the lock files
   older than 60 s at the top of the Git directory, under `refs/` and `logs/`, and
   `objects/info/commit-graphs/commit-graph-chain.lock`, before the recovery. Each
   removal is logged. Nothing else under `objects/` is touched.
+- **Single-space mode** (`petalbook-engine serve --space`). The engine holds the space's
+  lock, so no other PetalBook uses the repository, but the folder is the person's own and
+  their own git may hold a lock for minutes (a commit whose message is being written, `git
+  add -p`). The same old locks are removed only when no git is seen working there
+  (`Options.ClearStaleGitLocksIfNoGit`, `gitstore.GitWorkingIn`), and only looked for when
+  there is one: on Linux, no process named `git` whose working directory is in the work tree
+  or its Git directories (one whose directory cannot be read counts); on macOS and Windows,
+  no process named `git` at all; elsewhere the locks are left. Left locks are logged.
 - **Known issues.**
-  - git is not killed with the server (no `Pdeathsig`): after a server crash a git it
-    started can still be running. It can then hold a lock while the next server
-    starts; locks under 60 s old are left, so such a lock is removed only once it is
-    older than that, while that git could still be writing.
-  - `landedAt` can delay Close by up to `NetTimeout`.
-  - Single-space mode (`petalbook serve --space`) has no `serve.lock` and removes no
-    stale lock: an administrator still deletes it.
+  - On macOS and the BSDs a git can outlive a crashed server; a lock it holds is removed
+    once older than 60 s, while that git could still be writing.
+  - On Linux only git itself dies with the server; what it started ends when its pipes
+    close.
+  - In single-space mode, a git working in another linked checkout of the same repository is
+    not seen.
 
 ### 4.12 Removing attachments no page refers to
 

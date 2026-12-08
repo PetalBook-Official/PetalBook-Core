@@ -40,7 +40,16 @@ type Options struct {
 	// AllowUnsafe lets the transports of a test through (local paths, http);
 	// see Policy.AllowUnsafe. Tests only.
 	AllowUnsafe bool
+	// Stop, when set, ends with its owner (a space being closed): from then on
+	// a command that talks to the remote has StopGrace at most, even one whose
+	// caller's context is not cancelled by it, so that a hung remote cannot
+	// hold a shutdown for the network timeout.
+	Stop context.Context
 }
+
+// StopGrace is how long a command that talks to the remote may still run once
+// Options.Stop has ended.
+const StopGrace = 5 * time.Second
 
 // Repo runs git in one repository. It is safe for concurrent use; callers
 // serialise what must not interleave.
@@ -150,10 +159,7 @@ func (r *Repo) net(ctx context.Context, timeout time.Duration, args ...string) (
 		defer cleanup()
 		env, secrets = e, s
 	}
-	if timeout <= 0 {
-		timeout = r.opt.NetTimeout
-	}
-	ctx, cancel := context.WithTimeout(ctx, timeout)
+	ctx, cancel := r.netContext(ctx, timeout)
 	defer cancel()
 	out, err := r.run(ctx, Cmd{Args: args, Env: env, Secrets: secrets})
 	if err != nil {
@@ -161,6 +167,20 @@ func (r *Repo) net(ctx context.Context, timeout time.Duration, args ...string) (
 		return "", classify(sub, err)
 	}
 	return strings.TrimRight(out, "\n"), nil
+}
+
+// netContext bounds a command that talks to the remote: by timeout (the
+// network timeout when 0), and by StopGrace once Options.Stop has ended.
+func (r *Repo) netContext(ctx context.Context, timeout time.Duration) (context.Context, context.CancelFunc) {
+	if timeout <= 0 {
+		timeout = r.opt.NetTimeout
+	}
+	ctx, cancel := context.WithTimeout(ctx, timeout)
+	if r.opt.Stop == nil {
+		return ctx, cancel
+	}
+	stop := context.AfterFunc(r.opt.Stop, func() { time.AfterFunc(StopGrace, cancel) })
+	return ctx, func() { stop(); cancel() }
 }
 
 // Init makes a repository whose first branch is branch.

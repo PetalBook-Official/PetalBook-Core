@@ -217,7 +217,7 @@ func (s *Space) EnableSync(ctx context.Context, o SyncOptions) error {
 	if s.rem.Load() != nil {
 		return ErrRemoteMode
 	}
-	repo := gitstore.Open(gitstore.Options{Dir: s.root, Runner: o.Runner, Cred: o.Cred, NetTimeout: o.NetTimeout, AllowUnsafe: o.AllowUnsafe})
+	repo := gitstore.Open(gitstore.Options{Dir: s.root, Runner: o.Runner, Cred: o.Cred, NetTimeout: o.NetTimeout, AllowUnsafe: o.AllowUnsafe, Stop: s.ctx})
 	if repo.RemoteURL(ctx) != o.URL {
 		if err := repo.SetRemote(ctx, o.URL); err != nil {
 			return err

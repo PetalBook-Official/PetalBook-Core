@@ -254,7 +254,6 @@ func (execRunner) Run(ctx context.Context, c Cmd) (string, string, error) {
 	if c.Stdin != nil {
 		cmd.Stdin = bytes.NewReader(c.Stdin)
 	}
-	setProcessGroup(cmd)
 	cmd.WaitDelay = 3 * time.Second
 	var out limitWriter
 	out.max = MaxOutput
@@ -266,7 +265,11 @@ func (execRunner) Run(ctx context.Context, c Cmd) (string, string, error) {
 		cmd.Stdout = &out
 	}
 	cmd.Stderr = &errb
-	err := cmd.Run()
+	// A local write under a lock (lockingWrites) is short, and a git killed
+	// in the middle of one leaves its lock and a half-made change behind, so
+	// it is let finish when the server dies; every other command ends with it.
+	sub, _ := subcommand(c.Args)
+	err := runChild(cmd, !lockingWrites[sub])
 	if err != nil && ctx.Err() != nil {
 		err = fmt.Errorf("%w: %v", ctx.Err(), err)
 	}
