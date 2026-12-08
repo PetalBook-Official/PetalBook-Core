@@ -1551,10 +1551,13 @@ they do not have.
 ### `PATCH /api/users/{id}`
 
 `{"role": "member", "disabled": true, "passkeyRequired": true, "email": "…", "emailVerified": true}`,
-each optional. `200` with `{"user": {…}}`. `409 conflict` when the change would
-leave no enabled administrator, when an administrator tries to disable themself,
-or, while `ssoOnly` is in effect, when it would leave no enabled administrator
-with a password. `passkeyRequired: true` is refused with
+each optional. `200` with `{"user": {…}}`. `409 last_admin` when the change
+(disabling, demoting, ending `siteAdmin`) would leave no enabled site
+administrator, or would take away the last enabled site administrator who has
+a password, whether `ssoOnly` is on or not: a password is the way in that
+needs no identity provider and no passkey of this host, and `ssoOnly` never
+refuses it to an administrator. `409 conflict` when an administrator tries to
+disable themself. `passkeyRequired: true` is refused with
 `400 passkey_unavailable` while passkeys cannot be used (see "Passkeys").
 Setting `email` without `emailVerified` makes it unverified. From 3.3 the body
 may also have `quota` (see "Quotas"), and the users of the administrators' lists
@@ -8153,7 +8156,9 @@ layer); this endpoint no longer takes `quota` (`400 invalid`), and the tenant's
 `quota` shows the values in force, read only.
 `200` with the tenant. `409 default_tenant` for disabling the default tenant;
 `409 exists` for a slug taken; `409 conflict` when disabling the tenant of the
-caller, or when no enabled site administrator would be left outside the tenant.
+caller. Disabling a tenant touches no account (a site administrator who is a
+member of it signs in and administers the server as before), so it never
+takes away the last site administrator.
 
 ### `DELETE /api/admin/tenants/{tenant}`
 
@@ -8834,7 +8839,10 @@ Public. `{"tenant": "default", "login": "tang", "captcha": {…}, "lang": "zh-Ha
 `login` is a username or an email address. Checks: the address's requests this
 minute (`429 rate_limited`), on (`403 password_reset_off`), the `forgot`
 captcha context (`400 captcha_failed`). Then `202 {"sent": true}`, always the
-same. A message goes out only to an enabled account of the tenant (any tenant
+same, and answered before anything is looked up: finding the account, making
+the link, the audit row and queueing the message happen after the answer, in
+the order the requests came, so the time to answer does not tell an address
+or a username that has an account from one that has none. A message goes out only to an enabled account of the tenant (any tenant
 for a username) with a verified address, at most 3 an hour per account and 5
 per caller's address. An address only a tenant administrator marked verified
 (`email_verified_by` is `tenant_admin`) does not count here, as it does not for
@@ -9710,8 +9718,8 @@ The rules:
    (2.7's `via: "user"`, or a remote token they entered): after the transfer it
    stops syncing until the new owner reconnects it; the space's remote state
    says so (the 2.7 "credential stops working" path), nothing is lost.
-6. `blockers`: the caller themself; the last enabled site administrator (as
-   for disabling); a site administrator, for a tenant administrator (`403`).
+6. `blockers`: the caller themself; the last enabled site administrator, or the
+   last one with a password (as for disabling); a site administrator, for a tenant administrator (`403`).
 
 #### `DELETE /api/users/{id}`
 
@@ -9769,9 +9777,10 @@ Their username stays taken while they are in the recycle bin.
   in `left`); one whose leaving would leave a space without an owner refuses the
   step (`409 conflict`), and asking again plans that space.
 - `DELETE /api/users/{id}` answers `409 heir_required` with `spaces` (`id`,
-  `name`) before anything is changed; `409 conflict` for the caller themself and
-  the last enabled site administrator (the preview lists them as `blockers` with
-  a `reason`: `self`, `last_admin`, ; `403 forbidden` for a site administrator when
+  `name`) before anything is changed; `409 conflict` for the caller themself,
+  `409 last_admin` for the last enabled site administrator or the last one with
+  a password (as `PATCH /api/users/{id}`; the preview lists them as `blockers`
+  with a `reason`: `self`, `last_admin`); `403 forbidden` for a site administrator when
   the caller is a tenant administrator; `404 user_not_found` for a person who does
   not exist, is in another tenant or is deleted already. The answer is the person's
   recycle item, `with` the spaces recycled with them.
@@ -14571,7 +14580,7 @@ suspension is lifted.
 | Code | Status | When |
 |---|---|---|
 | `account_not_held` | 403 | an account action (password reset, disabling, deleting, name, email, passkeys, sessions, links, tokens) on another person by anyone who is not a site administrator |
-| `last_admin` | 409 | the last active administrator of a tenant leaving it, or being demoted, suspended or removed |
+| `last_admin` | 409 | the last active administrator of a tenant leaving it, or being demoted, suspended or removed; the last enabled site administrator, or the last one with a password, being disabled, demoted or deleted |
 | `last_emergency_account` | 409 | taking away the last emergency account of a tenant whose `signin.ssoOnly` is on (replaces `last_local_admin`) |
 | `emergency_required` | 409 | turning `signin.ssoOnly` on while the tenant has no emergency account (replaces `local_admin_required`) |
 | `emergency_not_ready` | 409 | designating a person who is not an active administrator with a password and a passkey; asking for emergency entry with an account that is not ready |
