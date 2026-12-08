@@ -66,14 +66,9 @@ func TestFileHistoryFollowsRenamesAndVerifiesTheID(t *testing.T) {
 
 	// Paging: one at a time, each page starting from the cursor.
 	var paged []string
-	var cur *Cursor
-	startCommit, path := "HEAD", "d/a.md"
-	skip := ""
+	q := HistoryQuery{Start: "HEAD", Path: "d/a.md", Limit: 1, Accept: accept("AAAA")}
 	for i := 0; i < 10; i++ {
-		if cur != nil {
-			startCommit, path, skip = cur.Commit, cur.Path, cur.Commit
-		}
-		page, n, err := r.FileHistory(ctx, HistoryQuery{Start: startCommit, Path: path, Limit: 1, Accept: accept("AAAA"), SkipFirst: skip})
+		page, n, err := r.FileHistory(ctx, q)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -83,7 +78,7 @@ func TestFileHistoryFollowsRenamesAndVerifiesTheID(t *testing.T) {
 		if n == nil {
 			break
 		}
-		cur = n
+		q.After = n
 	}
 	if len(paged) != 4 {
 		t.Fatalf("paged %d: %v", len(paged), paged)

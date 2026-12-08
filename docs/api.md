@@ -3762,7 +3762,9 @@ kept until the space is evicted.
 
 `GET …/history` and `GET …/versions/{commit}` (and `page_history`,
 `page_version` in MCP) read the commits locally. For each page of history the
-server lists the versions with their content ids (one `git log`, as now) and
+server lists the versions with their content ids (one `git log`, as now, and,
+when commits that did not change the page came between its versions, one
+`git rev-list` over them to see whether a merge did) and
 fetches those it does not have, at most `limit` plus half of it, in one
 request (a page of 30 versions of a 4 KB text is about 100–200 KB). A
 version, once fetched, is not fetched again. Following a page through renames
@@ -4893,7 +4895,20 @@ Query: `limit` (1–100, default 30), `cursor`.
  "next": ""}
 ```
 
-Newest first. `author` is the name on the commit. `rev` is the rev of the
+Newest first. `next` is `""` after the last page; send it back as `cursor`.
+The cursor is opaque: it says where the walk of the history goes on, so pages
+read one after another list what one long page would, also across merges (two
+clones that both edited the page). In a history without merges the next page
+starts where the last one ended; past a merge it walks the part already
+listed again (about 40 ms at 5000 commits). A cursor that was not
+handed out (or one of an earlier server) is `400 invalid`. The versions are in
+Git's order: newest commit date first, so two branches' versions interleave
+by date, also when a clone's clock was behind or commits share a second. A
+client still drops a version whose `commit` it already lists (an earlier
+server could repeat one). The page's id is read from the header of each version,
+however long the header is (up to 256 KB).
+
+`author` is the name on the commit. `rev` is the rev of the
 file in that version. `change` is `add`, `edit` (content changed), `move`
 (only the path changed) or `delete`. A version in which the page was deleted
 has no `rev`. `via` is `mcp` or `token` for a commit made through MCP or with an API

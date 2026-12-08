@@ -323,13 +323,13 @@ func parseLogRaw(out string) []Version {
 	tok := strings.Split(out, "\x00")
 	var vs []Version
 	for i := 0; i < len(tok); {
-		h := strings.TrimLeft(tok[i], "\n")
+		h, parents := commitAndParents(tok[i])
 		if !hexRe.MatchString(h) || i+4 > len(tok) {
 			i++
 			continue
 		}
 		var v Version
-		v.Commit = h
+		v.Commit, v.Parents = h, parents
 		v.Time, v.Author, v.Via = logHeader(tok[i+1], tok[i+2], tok[i+3])
 		i += 4
 		for i < len(tok) {
@@ -348,7 +348,7 @@ func parseLogRaw(out string) []Version {
 				if i >= len(tok) {
 					return vs
 				}
-				v.Path = tok[i]
+				v.From, v.Path = v.Path, tok[i]
 				i++
 				if n, err := atoi(f[4][1:]); err == nil {
 					v.Similarity = n
