@@ -393,13 +393,16 @@ describe('the scope switch: in this space, in all spaces', () => {
   const groupNames = () => [...dialog()!.querySelectorAll('[data-slot="search-group-name"]')].map((n) => n.textContent)
   const footer = () => dialog()!.querySelector('[data-slot="search-all-footer"]')
 
-  async function openMany(spaces = 24) {
+  async function openMany(spaces = 24, more?: (d: Parameters<typeof addSpaces>[0]) => void) {
     m = await mount(app, {
       entries: ['/s/default/recent'],
       fixtures: {
         mode: 'accounts',
         signedIn: true,
-        data: (d) => addSpaces(d, spaces, { pages: true, visits: [5, null, 60], pinned: [1] }),
+        data: (d) => {
+          addSpaces(d, spaces, { pages: true, visits: [5, null, 60], pinned: [1] })
+          more?.(d)
+        },
       },
     })
     await act(async () => {
@@ -501,11 +504,35 @@ describe('the scope switch: in this space, in all spaces', () => {
   })
 
   it('goes back to this space with the switch', async () => {
-    await openMany()
+    // This space has one page that says "notes". Until its own answer comes, the list it showed before (its recent
+    // pages) stays in place, busy: the wait is for that answer, not for any list at all.
+    await openMany(24, (d) => {
+      const here = d.spaces.find((s) => s.info.id === 'default')!
+      here.pages.push({
+        id: '01FHERENOTES',
+        folder: '',
+        file: 'Here.md',
+        meta: { id: '01FHERENOTES', title: 'Here: notes', created: '2026-11-20' },
+        body: 'Notes of this space.\n',
+        updated: Date.now(),
+      })
+    })
     await searchAll('notes')
+    const asked = m!.requests.length
     await click(switchButton(t.search.scope.here))
-    await settle(() => dialog()!.querySelector('[data-slot="search-group"]') === null, 'groups gone')
-    await settle(() => options().length > 0, 'this space again')
+    const hereAsked = () =>
+      m!.requests
+        .slice(asked)
+        .some(
+          (r) =>
+            r.method === 'GET' &&
+            r.url.startsWith('/api/spaces/default/pages?') &&
+            new URL(r.url, 'http://x').searchParams.get('q') === 'notes',
+        )
+    const busy = () => dialog()!.querySelector('[aria-busy="true"]') !== null
+    await settle(() => hereAsked() && !busy(), "this space's answer")
+    expect(dialog()!.querySelector('[data-slot="search-group"]')).toBeNull()
+    expect(options().map((o) => o.textContent)).toEqual([expect.stringContaining('Here: notes')])
     expect(dialog()!.querySelector('[aria-label="' + t.search.filters + '"]')).not.toBeNull()
   })
 

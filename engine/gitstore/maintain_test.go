@@ -2,10 +2,12 @@ package gitstore
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 )
@@ -271,3 +273,87 @@ func TestMaintainCancelledAtAnyMomentLeavesASoundRepository(t *testing.T) {
 	}
 	sh(t, dir, "fsck", "--strict")
 }
+
+// lostFanOut makes each command that writes loose objects fail once the way a
+// git does when a repack running alongside removes the empty objects/xx
+// directory between git's mkdir of it and the creation of its temporary file
+// there (repack -d and prune-packed remove every empty one).
+type lostFanOut struct {
+	mu   sync.Mutex
+	seen map[string]int
+}
+
+func (l *lostFanOut) Run(ctx context.Context, c Cmd) (string, string, error) {
+	sub, _ := subcommand(c.Args)
+	l.mu.Lock()
+	l.seen[sub]++
+	first := l.seen[sub] == 1
+	l.mu.Unlock()
+	if first && looseObjectWriters[sub] {
+		return "", "error: unable to create temporary file: No such file or directory\nfatal: unable to write new object\n", errors.New("exit status 128")
+	}
+	return RunReal(ctx, c)
+}
+
+// A loose-object write that loses its objects/xx directory to a concurrent
+// Maintain is run again: a commit made while a repack runs does not fail.
+func TestACommitSurvivesARepackRemovingItsObjectDirectory(t *testing.T) {
+	needGit(t)
+	ctx := context.Background()
+	dir := t.TempDir()
+	if err := New(Options{Dir: dir}).Init(ctx, "main"); err != nil {
+		t.Fatal(err)
+	}
+	l := &lostFanOut{seen: map[string]int{}}
+	r := New(Options{Dir: dir, Runner: l})
+	write(t, dir, "a.md", "one\n")
+	if _, err := r.CommitPaths(ctx, []string{"a.md"}, msg, person, svc); err != nil {
+		t.Fatalf("a commit failed on a lost objects/xx directory: %v", err)
+	}
+	write(t, dir, "a.md", "two\n")
+	if _, err := r.CommitPaths(ctx, []string{"a.md"}, msg, person, svc); err != nil {
+		t.Fatal(err)
+	}
+	if l.seen["commit-tree"] < 2 {
+		t.Fatalf("commit-tree ran %d times", l.seen["commit-tree"])
+	}
+	sh(t, dir, "fsck", "--strict")
+	if got := sh(t, dir, "show", "HEAD:a.md"); got != "two" {
+		t.Fatalf("HEAD has %q", got)
+	}
+}
+
+// Only that failure of only those commands is run again: any other error is
+// returned at once.
+func TestOnlyALostObjectDirectoryIsRetried(t *testing.T) {
+	for _, tc := range []struct {
+		sub, stderr string
+		again       bool
+	}{
+		{"commit-tree", "error: unable to create temporary file: No such file or directory", true},
+		{"hash-object", "error: unable to create temporary file: No such file or directory", true},
+		{"commit-tree", "error: unable to create temporary file: Permission denied", false},
+		{"commit-tree", "fatal: not a valid object name", false},
+		{"cat-file", "error: unable to create temporary file: No such file or directory", false},
+	} {
+		n := 0
+		run := runFunc(func(ctx context.Context, c Cmd) (string, string, error) {
+			n++
+			return "", tc.stderr, errors.New("exit status 128")
+		})
+		r := New(Options{Dir: t.TempDir(), Runner: run})
+		if _, err := r.git(context.Background(), tc.sub); err == nil {
+			t.Fatalf("%s: no error", tc.sub)
+		}
+		if again := n > 1; again != tc.again {
+			t.Errorf("%s %q: ran %d times", tc.sub, tc.stderr, n)
+		}
+		if tc.again && n != looseWriteTries {
+			t.Errorf("%s: ran %d times, want %d", tc.sub, n, looseWriteTries)
+		}
+	}
+}
+
+type runFunc func(ctx context.Context, c Cmd) (string, string, error)
+
+func (f runFunc) Run(ctx context.Context, c Cmd) (string, string, error) { return f(ctx, c) }

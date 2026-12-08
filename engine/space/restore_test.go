@@ -6,16 +6,62 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"runtime"
 	"strings"
 	"testing"
+	"time"
 
 	"petalbook.app/core/internal/testlink"
 )
 
 // --- a legitimate file is never taken for one that cannot be used -----------------
 
-// Not parallel: bounded reads the whole process's allocation and a wall-clock limit, which tests running alongside would distort.
+// passes runs f and returns what it allocated, in passes over the space.yml of
+// s as it was before: a pass is reading the file and writing it out again,
+// measured on the file itself. So the measure is the same on any machine and
+// whatever the YAML library spends on a file of that size; a change that
+// costs what the file stands for (its aliases written out for each folder
+// that refers to them), or goes over it once for each entry, is thousands.
+// The whole process's allocation is read: nothing else may run meanwhile.
+func passes(t *testing.T, s *Space, what string, f func()) float64 {
+	t.Helper()
+	text := []byte(spaceYML(s.Root()))
+	var a, b runtime.MemStats
+	runtime.ReadMemStats(&a)
+	doc, err := spaceSettings.parse(text)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := renderSettings(spaceSettings, doc); err != nil {
+		t.Fatal(err)
+	}
+	runtime.ReadMemStats(&b)
+	pass := b.TotalAlloc - a.TotalAlloc
+	start := time.Now()
+	runtime.ReadMemStats(&a)
+	f()
+	runtime.ReadMemStats(&b)
+	n := float64(b.TotalAlloc-a.TotalAlloc) / float64(pass)
+	t.Logf("%s: %v, %d MiB, %.1f passes of %d MiB over the file", what, time.Since(start).Round(time.Millisecond), (b.TotalAlloc-a.TotalAlloc)>>20, n, pass>>20)
+	return n
+}
+
+// What each costs is counted in passes over the file (see passes), not in
+// time or in a fixed number of bytes: a run on a loaded or slower machine, or
+// another platform, does the same work. A few passes is what an edit takes (it
+// reads the file, writes it out and reads it back); what the bound is there
+// for is thousands. A move or delete also writes out its edit once (see
+// TestAFolderMoveOrDeletePlansSpaceYAMLOnce): each time was a pass more.
+// Not parallel: passes reads the whole process's allocation, which tests
+// running alongside would add to.
 func TestAnEntrySharedByTenThousandFoldersCostsWhatIsWritten(t *testing.T) {
+	const most = 8
+	costs := func(t *testing.T, s *Space, what string, f func()) {
+		t.Helper()
+		if n := passes(t, s, what, f); n > most {
+			t.Errorf("%s cost %.1f passes over the file; at most %d", what, n, most)
+		}
+	}
 	shared := "shared: &tmpl\n  type: wenan\n  views:\n" +
 		"    - {id: aaa111, name: one, layout: board, filter: [{key: series, op: in, values: [a, b]}]}\n" +
 		"    - {id: aaa222, name: two, layout: table}\n"
@@ -46,7 +92,7 @@ func TestAnEntrySharedByTenThousandFoldersCostsWhatIsWritten(t *testing.T) {
 				fmt.Fprintf(&b, "  f%05d: %s\n", i, c.entry)
 			}
 			writeSpaceYML(t, s, b.String())
-			timed(t, fmt.Sprintf("reading the bindings and views of %d folders", n), func() {
+			costs(t, s, fmt.Sprintf("reading the bindings and views of %d folders", n), func() {
 				if got := len(s.Bindings()); got != n {
 					t.Errorf("%d bindings", got)
 				}
@@ -59,21 +105,29 @@ func TestAnEntrySharedByTenThousandFoldersCostsWhatIsWritten(t *testing.T) {
 			}
 			// Writes too: one folder, one that is moved, one that is deleted,
 			// and all of them at once.
-			timed(t, "unbinding one of them", func() {
+			costs(t, s, "unbinding one of them", func() {
 				if _, err := s.BindFolder(Author{}, "f00001", ""); err != nil {
 					t.Error(err)
 				}
 			})
-			timed(t, "moving one of them", func() {
-				if _, err := s.MoveFolder(Author{}, "f00002", "moved"); err != nil {
-					t.Error(err)
-				}
-			})
-			timed(t, "deleting one of them", func() {
-				if _, err := s.DeleteFolder(Author{}, "f00003", true); err != nil {
-					t.Error(err)
-				}
-			})
+			if n := plansOf(t, s, func() {
+				costs(t, s, "moving one of them", func() {
+					if _, err := s.MoveFolder(Author{}, "f00002", "moved"); err != nil {
+						t.Error(err)
+					}
+				})
+			}); n != 1 {
+				t.Errorf("moving one of them wrote space.yml out %d times", n)
+			}
+			if n := plansOf(t, s, func() {
+				costs(t, s, "deleting one of them", func() {
+					if _, err := s.DeleteFolder(Author{}, "f00003", true); err != nil {
+						t.Error(err)
+					}
+				})
+			}); n != 1 {
+				t.Errorf("deleting one of them wrote space.yml out %d times", n)
+			}
 			m := bindingMap(s)
 			if len(m) != n-2 || m["f00001"] != "" || m["f00002"] != "" || m["moved"] != "wenan" || m["f00003"] != "" || m["f00004"] != "wenan" {
 				t.Errorf("%d bindings; moved: %q", len(m), m["moved"])
@@ -91,7 +145,7 @@ func TestAnEntrySharedByTenThousandFoldersCostsWhatIsWritten(t *testing.T) {
 			// the file holds.
 			before := len(spaceYML(s.Root()))
 			if c.entry == "*tmpl" {
-				timed(t, "deleting the type of all of them", func() {
+				costs(t, s, "deleting the type of all of them", func() {
 					if err := deleteCurrent(s, "wenan"); err != nil {
 						t.Error(err)
 					}
@@ -108,12 +162,12 @@ func TestAnEntrySharedByTenThousandFoldersCostsWhatIsWritten(t *testing.T) {
 				}
 				return
 			}
-			timed(t, "deleting the type of all of them", func() {
+			costs(t, s, "deleting the type of all of them", func() {
 				wantInvalid(t, "deleting the type", deleteCurrent(s, "wenan"), "larger than")
 			})
 			// With an entry that is the type and nothing else, it fits.
 			writeSpaceYML(t, s, strings.Replace(spaceYML(s.Root()), shared, "shared: &tmpl\n  type: wenan\n", 1))
-			timed(t, "deleting the type of all of them, with nothing else shared", func() {
+			costs(t, s, "deleting the type of all of them, with nothing else shared", func() {
 				if err := deleteCurrent(s, "wenan"); err != nil {
 					t.Error(err)
 				}

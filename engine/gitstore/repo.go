@@ -97,6 +97,19 @@ func (r *Repo) runner() Runner {
 	return defaultRunner
 }
 
+// looseObjectWriters are the commands that write loose objects
+// (objects/xx/<rest>): git creates its temporary file in objects/xx, making
+// the directory first when it is missing, and tries that only once.
+var looseObjectWriters = map[string]bool{
+	"add": true, "update-index": true, "write-tree": true, "commit-tree": true, "hash-object": true, "mktree": true,
+}
+
+// looseWriteTries is how many times such a command is run when it fails
+// because its objects/xx directory went away (lostObjectDir): each
+// loss needs a repack to empty and remove that directory again in the same
+// few instructions.
+const looseWriteTries = 3
+
 func (r *Repo) run(ctx context.Context, c Cmd) (string, error) {
 	c.Dir = r.opt.Dir
 	c.AllowUnsafe = r.opt.AllowUnsafe
@@ -105,12 +118,32 @@ func (r *Repo) run(ctx context.Context, c Cmd) (string, error) {
 		ctx, cancel = notCancelled(ctx)
 		defer cancel()
 	}
+	sub, _ := subcommand(c.Args)
 	out, errOut, err := r.runner().Run(ctx, c)
+	// Maintain runs beside commits (it takes no lock), and its repack -d and
+	// prune-packed remove every objects/xx directory they leave empty. A
+	// write that loses its directory between git's mkdir of it and the
+	// creation of its temporary file there fails, although nothing is wrong:
+	// on Windows, where both steps are slow, a save failed this way. Writing
+	// an object again is harmless (it is named by its content, and a failed
+	// command wrote nothing it would not write again), so the command is run
+	// again; output streamed to c.Stdout cannot be taken back, so not then.
+	for try := 1; err != nil && try < looseWriteTries && looseObjectWriters[sub] && c.Stdout == nil &&
+		lostObjectDir(errOut) && ctx.Err() == nil; try++ {
+		out, errOut, err = r.runner().Run(ctx, c)
+	}
 	if err != nil {
-		sub, _ := subcommand(c.Args)
 		return "", &GitError{Sub: sub, Stderr: errOut, Err: err}
 	}
 	return out, nil
+}
+
+// lostObjectDir says whether git failed to create a loose object's temporary
+// file because its directory was missing (git runs with LC_ALL=C, so the
+// text is fixed). A directory that cannot be made, or any other error, is not
+// this: git makes a missing one itself before it gives up.
+func lostObjectDir(stderr string) bool {
+	return strings.Contains(stderr, "unable to create temporary file: No such file or directory")
 }
 
 // notCancelled is ctx without its cancellation. It ends at ctx's deadline

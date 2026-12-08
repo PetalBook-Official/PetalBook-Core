@@ -32,6 +32,11 @@ import "context"
 // pack open keeps it, and a run that is killed leaves only temporary files
 // (tmp_pack_*, commit-graph lock) and a repository that passes fsck. Cancel
 // ctx to stop it.
+//
+// One thing a concurrent writer does see: repack -d and prune-packed remove
+// each objects/xx directory they leave empty, and a git writing an object
+// into that directory just then fails ("unable to create temporary file").
+// Repo.run runs such a write again (lostObjectDir).
 func (r *Repo) Maintain(ctx context.Context) error {
 	for _, args := range maintainArgs() {
 		if _, err := r.git(ctx, args...); err != nil {

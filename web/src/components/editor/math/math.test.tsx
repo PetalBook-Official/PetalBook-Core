@@ -61,11 +61,21 @@ describe('formulas in the editor', () => {
     editor.state.doc.descendants((n, p) => {
       if (n.type.name === 'mathBlock') pos = p
     })
-    await act(async () => void editor.chain().focus().setNodeSelection(pos).run())
+    // Selected the way the arrow keys leave it, in an editor that has the focus now. Not with the focus command, which
+    // focuses a frame later: that frame could come after the Enter and take the focus from the field it opened,
+    // which closes it again.
     await act(async () => {
-      editor.view.dom.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))
+      editor.view.focus()
+      editor.commands.setNodeSelection(pos)
     })
-    expect(view.host.querySelector('textarea.pb-math-input')).not.toBeNull()
+    expect(editor.view.hasFocus()).toBe(true)
+    expect(editor.state.selection).toBeInstanceOf(NodeSelection)
+    await act(async () => {
+      editor.view.dom.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }))
+    })
+    const field = view.host.querySelector('textarea.pb-math-input')
+    expect(field).not.toBeNull()
+    expect(document.activeElement).toBe(field)
     await view.unmount()
   })
 
