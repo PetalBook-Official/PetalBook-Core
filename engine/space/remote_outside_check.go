@@ -5,7 +5,10 @@ import (
 	"errors"
 	"io/fs"
 	"log/slog"
+	"os"
+	"path"
 	"path/filepath"
+	"strings"
 
 	"petalbook.app/core/engine/gitstore"
 )
@@ -40,9 +43,20 @@ type changeContent struct {
 // is an outside change, and a file behind one is not looked at. The cost is
 // one hash per named file and a few lookups in git, at a recovery only.
 func splitForRecovery(ctx context.Context, repo gitstore.Store, root, to string, ours changeContent, files []string, log *slog.Logger) (restore, keep []string, err error) {
+	dirs := map[string]map[string]bool{} // the exact names of the folders listed so far
+	// Names found only under another spelling, and the files kept: a name
+	// put back must not write over a kept file it is a spelling of.
+	folded := map[string]fs.FileInfo{}
+	var keptInfo []fs.FileInfo
 	for _, p := range files {
 		fi, blocked, lerr := lstatIn(root, p)
+		// On a file system that folds case, another spelling of the name
+		// finds the file: a name is there only as its folders list it, so
+		// that both spellings of a change of case are put back.
 		absent := errors.Is(lerr, fs.ErrNotExist)
+		if lerr == nil && blocked == "" && !listedExactly(root, p, dirs) {
+			absent, folded[p] = true, fi
+		}
 		switch {
 		case blocked != "":
 			// A link or a file where a folder of its path was: nothing under
@@ -90,8 +104,32 @@ func splitForRecovery(ctx context.Context, repo gitstore.Store, root, to string,
 		}
 		log.Warn("a file of a change an earlier run did not finish was changed outside PetalBook while the server was down: the edit is kept and will be committed", "path", p)
 		keep = append(keep, p)
+		if fi != nil && !absent {
+			keptInfo = append(keptInfo, fi)
+		}
+	}
+	if len(folded) > 0 && len(keptInfo) > 0 {
+		n := 0
+		for _, p := range restore {
+			if fi, ok := folded[p]; ok && sameAsAny(fi, keptInfo) {
+				log.Warn("a file of a change an earlier run did not finish is not put back: another spelling of its name is the same file, changed outside PetalBook", "path", p)
+				continue
+			}
+			restore[n] = p
+			n++
+		}
+		restore = restore[:n]
 	}
 	return restore, keep, nil
+}
+
+func sameAsAny(fi fs.FileInfo, l []fs.FileInfo) bool {
+	for _, k := range l {
+		if os.SameFile(fi, k) {
+			return true
+		}
+	}
+	return false
 }
 
 // has reports whether disk (a blob id, "" for no file) is content the change
@@ -113,4 +151,27 @@ func (c changeContent) has(p, disk string, same func(commit, q string) (bool, er
 		}
 	}
 	return false, nil
+}
+
+// listedExactly reports whether every part of rel is listed under its exact
+// name in its folder. dirs caches the listings, so a recovery lists each
+// folder once.
+func listedExactly(root, rel string, dirs map[string]map[string]bool) bool {
+	dir := ""
+	for _, name := range strings.Split(rel, "/") {
+		names, ok := dirs[dir]
+		if !ok {
+			names = map[string]bool{}
+			entries, _ := os.ReadDir(filepath.Join(root, filepath.FromSlash(dir)))
+			for _, e := range entries {
+				names[e.Name()] = true
+			}
+			dirs[dir] = names
+		}
+		if !names[name] {
+			return false
+		}
+		dir = path.Join(dir, name)
+	}
+	return true
 }

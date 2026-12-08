@@ -444,12 +444,19 @@ func rollbackRemote(ctx context.Context, repo gitstore.Store, branch, root strin
 		switch r.Op {
 		case "p":
 			ours.written[r.Path] = append(ours.written[r.Path], r.Rev, r.Old)
+			if r.From != "" && r.From != r.Path {
+				// A move or rename: the old name is gone by the change's
+				// own doing, not deleted outside.
+				ours.written[r.From] = append(ours.written[r.From], "")
+			}
 		case "mr":
 			ours.alias[r.To] = append(ours.alias[r.To], r.From)
 		case "r":
 			if !r.Dir {
 				ours.alias[r.To] = append(ours.alias[r.To], r.From)
 				ours.alias[r.Path] = append(ours.alias[r.Path], r.From)
+				ours.written[r.From] = append(ours.written[r.From], "")
+				ours.written[r.Path] = append(ours.written[r.Path], "")
 			}
 		}
 		switch {

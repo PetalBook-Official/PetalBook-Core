@@ -568,8 +568,9 @@ once by the trim after the commit.
   back every file the records name. For each, it compares the disk with the commit the
   files go to (HEAD when the change stays, the parent when it is taken back) and with
   what the change itself may have left there: the other of those two commits, the
-  contents its `p` records wrote or started from, and for a name the change took as a
-  second name of another file (`mr`, a respelling `r`) that file's content
+  contents its `p` records wrote or started from, no file at the old name of a move or
+  rename (a `p` record's `From`, the old and middle names of a respelling `r`), and for a
+  name the change took as a second name of another file (`mr`, `r`) that file's content
   (`splitForRecovery`, one hash per file and a few `BlobIDAt` lookups, at a recovery
   only):
   - as the commit the files go to has it (or absent where it has none): nothing is done;
@@ -582,6 +583,11 @@ once by the trim after the commit.
     on top of HEAD (the change's commit, or the parent after a rollback) and is pushed
     by the first sync. A link is committed as a link and never followed. The same step
     runs when a rollback that failed at the start is made later (`retryRollbackLocked`).
+  A name counts as there only as its folders list it exactly: on a file system that folds
+  case, another spelling finds the file, and a change of case must put back both
+  spellings (`Discard` removes the new and checks out the old). A spelling that is the
+  same file as one kept as an outside edit is not put back, since writing it would
+  overwrite the edit.
   This tells an outside edit from the change's own write only because every write the
   journal covers is atomic: a temporary file in the folder, synced, then a rename, a
   link or a removal. Where the file system has no hard links, the copy that stands in

@@ -197,3 +197,139 @@ func TestAnOutsideEditIsKeptWhenTheRollbackOfAnUnpushedChangeWaits(t *testing.T)
 	c.f.s.ClearNotice()
 	c.checkKept(t, c.p.Path, outside, false)
 }
+
+// A move or a rename of a page, its file written and its commit not made
+// yet (the crash came just before it: the commit is undone here), is taken
+// back whole. The old name, empty on disk, is the change's own doing and
+// not a deletion made outside: no commit deletes the page. On a file system
+// that folds case, the change of case puts back the old spelling too.
+func TestAPageMoveCutBeforeItsCommitIsTakenBackWhole(t *testing.T) {
+	for _, c := range []struct {
+		name string
+		do   func(s *Space, p *Page)
+	}{
+		{"move", func(s *Space, p *Page) { s.Move(Author{}, p.ID, "New") }},
+		{"rename", func(s *Space, p *Page) { s.Save(Author{}, p.ID, p.Rev, meta("title", "Banana"), "fruit\n") }},
+		{"case", func(s *Space, p *Page) { s.Save(Author{}, p.ID, p.Rev, meta("title", "apple"), "fruit\n") }},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			f := newRemoteSpace(t)
+			p := mustCreate(t, f.s, "", meta("title", "Apple"), "fruit\n")
+			tip, before := f.tip(), readDisk(t, f.s, p.Path)
+			stopAt(f.s, "remote committed", 1)
+			survive(t, func() { c.do(f.s, p) })
+			crash(f.s)
+			git(t, f.root, "reset", "--soft", tip)
+			f.reopen()
+			if !listed(f.root, p.Path) {
+				t.Fatalf("%s is not back", p.Path)
+			}
+			if got := readDisk(t, f.s, p.Path); got != before {
+				t.Errorf("not taken back:\n%s", got)
+			}
+			if head := git(t, f.root, "rev-parse", "HEAD"); head != tip {
+				t.Errorf("a commit was made on the parent: %s", git(t, f.root, "log", "--oneline", tip+"..HEAD"))
+			}
+			if st := git(t, f.root, "status", "--porcelain"); st != "" {
+				t.Errorf("the clone is not clean: %q", st)
+			}
+			if st := f.last(); st.State == RemoteError {
+				t.Fatalf("the space is refused: %+v", st)
+			}
+			if err := f.syncNow(); err != nil {
+				t.Fatal(err)
+			}
+			if f.tip() != tip {
+				t.Errorf("something was pushed: %v", f.remoteLog())
+			}
+			if _, err := f.s.Get(p.ID); err != nil {
+				t.Errorf("the page is lost: %v", err)
+			}
+		})
+	}
+}
+
+// A change of a folder name's case, cut short before its push at either
+// step: the folder and its files are back under the old spelling. Run on a
+// case-folding file system too (make test-casefold).
+func TestAFolderRespellingCutBeforeThePushKeepsItsFiles(t *testing.T) {
+	for _, step := range []string{"edits journaled", "remote committed"} {
+		t.Run(step, func(t *testing.T) {
+			t.Parallel()
+			f := newRemoteSpace(t)
+			p := mustCreate(t, f.s, "Src", meta("title", "A"), "a\n")
+			tip, before := f.tip(), readDisk(t, f.s, p.Path)
+			stopAt(f.s, step, 1)
+			survive(t, func() { f.s.MoveFolder(Author{}, "Src", "src") })
+			crash(f.s)
+			f.reopen()
+			if !listed(f.root, "Src") || !listed(filepath.Join(f.root, "Src"), "A.md") {
+				t.Fatalf("Src/A.md is not back: Src %v", listed(f.root, "Src"))
+			}
+			if got := readDisk(t, f.s, p.Path); got != before {
+				t.Errorf("content:\n%s", got)
+			}
+			if head := git(t, f.root, "rev-parse", "HEAD"); head != tip {
+				t.Errorf("HEAD %s, the parent %s", head, tip)
+			}
+			if st := git(t, f.root, "status", "--porcelain"); st != "" {
+				t.Errorf("the clone is not clean: %q", st)
+			}
+			if st := f.last(); st.State == RemoteError {
+				t.Fatalf("the space is refused: %+v", st)
+			}
+		})
+	}
+}
+
+// A change of a page title's case, pushed and cut short before the journal
+// was cleared: the page stays under its new spelling. Run on a case-folding
+// file system too (make test-casefold).
+func TestAPushedCaseRenameOfAPageStays(t *testing.T) {
+	t.Parallel()
+	f := newRemoteSpace(t)
+	p := mustCreate(t, f.s, "", meta("title", "Apple"), "fruit\n")
+	stopAt(f.s, "remote pushed", 1)
+	survive(t, func() { f.s.Save(Author{}, p.ID, p.Rev, meta("title", "apple"), "fruit\n") })
+	crash(f.s)
+	pushed := f.tip()
+	f.reopen()
+	if !listed(f.root, "apple.md") || listed(f.root, "Apple.md") {
+		t.Fatalf("apple.md %v, Apple.md %v", listed(f.root, "apple.md"), listed(f.root, "Apple.md"))
+	}
+	if head := git(t, f.root, "rev-parse", "HEAD"); head != pushed {
+		t.Errorf("HEAD %s, the remote %s", head, pushed)
+	}
+	if st := git(t, f.root, "status", "--porcelain"); st != "" {
+		t.Errorf("the clone is not clean: %q", st)
+	}
+	if st := f.last(); st.State == RemoteError {
+		t.Fatalf("the space is refused: %+v", st)
+	}
+}
+
+// A change of a page title's case taken back, its new spelling edited
+// outside: the edit is kept. On a file system that folds case the two
+// spellings are one file, and putting the old one back would overwrite it.
+// Run on a case-folding file system too (make test-casefold).
+func TestAnOutsideEditToACaseRenameTakenBackIsKept(t *testing.T) {
+	t.Parallel()
+	f := newRemoteSpace(t)
+	p := mustCreate(t, f.s, "", meta("title", "Apple"), "fruit\n")
+	stopAt(f.s, "remote committed", 1)
+	survive(t, func() { f.s.Save(Author{}, p.ID, p.Rev, meta("title", "apple"), "fruit\n") })
+	crash(f.s)
+	abs := filepath.Join(f.root, "apple.md")
+	outside := "---\ntitle: apple\n---\nedited outside\n"
+	if err := os.WriteFile(abs, []byte(outside), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	f.reopen()
+	if b, err := os.ReadFile(abs); err != nil || string(b) != outside {
+		t.Errorf("the outside edit was lost: %q %v", b, err)
+	}
+	if got := blobAt(t, f.root, "HEAD", "apple.md"); got != outside {
+		t.Errorf("the outside edit is not committed:\n%s", got)
+	}
+}
