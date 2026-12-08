@@ -290,13 +290,12 @@ func TestCloseWithAChangeQueuedSettlesItFirst(t *testing.T) {
 }
 
 // The change that started a push is answered at that push while writers
-// keep coming: it does not wait for them.
+// keep coming: it does not wait for them (see aheadWriters).
 func TestTheFirstChangeIsAnsweredWhileWritersKeepComing(t *testing.T) {
 	t.Parallel()
 	f := newRemoteSpace(t)
-	bound := answerBound(t, f.s)
 	var pages []*Page
-	for i := 0; i < 9; i++ {
+	for i := 0; i <= aheadWriters; i++ {
 		pages = append(pages, mustCreate(t, f.s, "", meta("title", fmt.Sprintf("P%d", i)), "v0\n"))
 	}
 	hold, entered := make(chan struct{}), make(chan struct{})
@@ -312,47 +311,13 @@ func TestTheFirstChangeIsAnsweredWhileWritersKeepComing(t *testing.T) {
 		done <- err
 	}()
 	<-entered
-	var stop atomic.Bool
-	var wg sync.WaitGroup
-	var made atomic.Int64
-	var failed atomic.Pointer[error]
-	for w := 1; w < 9; w++ {
-		wg.Add(1)
-		go func(p *Page) {
-			defer wg.Done()
-			for i := 0; !stop.Load(); i++ {
-				cur, err := f.s.Get(p.ID)
-				if err != nil {
-					return
-				}
-				if _, err := f.s.Save(Author{}, p.ID, cur.Rev, meta("title", p.Meta.Title()), fmt.Sprintf("v%d\n", i)); err == nil {
-					made.Add(1)
-				} else {
-					failed.CompareAndSwap(nil, &err)
-				}
-			}
-		}(pages[w])
-	}
+	w := startWriters(f.s, pages[1:])
 	time.Sleep(100 * time.Millisecond) // the writers queue behind the held push
+	w.counting.Store(true)
 	release()
-	start := time.Now()
-	var err error
-	answered := false
-	select {
-	case err = <-done:
-		answered = true
-	case <-time.After(bound):
-	}
-	took := time.Since(start)
-	stop.Store(true)
-	wg.Wait()
-	if !answered {
-		<-done
-		var first error
-		if e := failed.Load(); e != nil {
-			first = *e
-		}
-		t.Fatalf("the first change was not answered in %v while writers kept coming (%d of theirs made; the first that failed: %v)", took, made.Load(), first)
+	failure, err := w.untilAnswered(done)
+	if failure != "" {
+		t.Fatalf("the first change was not answered while writers kept coming: %s", failure)
 	}
 	if err != nil {
 		t.Fatal(err)
