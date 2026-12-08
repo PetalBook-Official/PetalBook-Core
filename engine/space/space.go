@@ -396,7 +396,7 @@ func Open(opt Options) (*Space, error) {
 		var kept []string
 		rolledBack, kept = rollbackRemote(context.Background(), g.r(), opt.Remote.Branch, root, recs, log)
 		// What a person changed outside PetalBook while the server was down,
-		// in a file of a change that was pushed, is committed like the files
+		// in a file of the change (pushed or taken back), is committed like the files
 		// an earlier run wrote and did not commit (initRemote).
 		for _, p := range kept {
 			if recovered == nil {
