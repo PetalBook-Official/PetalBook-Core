@@ -7534,7 +7534,10 @@ take a token, and follow the cross-site rules.
 secret.
 
 - `grant_type=authorization_code` with `code`, `redirect_uri`,
-  `code_verifier`, `resource`. A code used twice ends the grant made with it.
+  `code_verifier`, `resource`. A code used twice ends the grant made with it:
+  its access and refresh tokens stop, also when the two exchanges run at the
+  same time (then at most one of them answers `200`, and its tokens are
+  already ended).
 - `grant_type=refresh_token` with `refresh_token` (and optionally `resource`,
   `scope` no wider than the grant's).
 
@@ -7556,9 +7559,17 @@ through this server stops its access tokens at once (one made by another
 process, within 30 seconds). A refused access token answers with the codes of
 "API tokens": `token_invalid`, `token_expired`, `token_revoked` (the grant is
 gone), `token_owner_disabled`. The refresh token is replaced at every refresh; the
-replaced one, sent again within 60 seconds, gets the same answer (a response
-that was lost), and after that ends the grant. A grant not refreshed for 90
-days ends. The refresh token is `pbr_<grant id>.<secret>`; only its SHA-256 is kept.
+replaced one, sent again within 60 seconds to the server process that answered
+it, gets the same answer (a response that was lost); the one replaced last,
+sent within 60 seconds to another process (or after a restart), is refused and
+the grant stays. Any other replaced token, however many refreshes ago, ends the
+grant. Of two refreshes with the same token at once, one wins. A grant not
+refreshed for 90 days ends. The refresh token is
+`pbr_<grant id>.<generation>.<tag>.<secret>`: the generation counts the grant's
+refreshes and the tag is the server's MAC of the id and the generation, so a
+replaced token is recognised without keeping it; only the SHA-256 of the live
+secret is kept. A token whose tag does not match, or of a later generation, is
+refused and changes nothing. Clients treat the token as opaque.
 `invalid_grant` for a bad, used or ended code or refresh token, a verifier that
 does not match, and when the owner is disabled or the grant was revoked (the
 client must authorize again). A disabled owner does not end the grant: it works
