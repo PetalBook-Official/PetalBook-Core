@@ -249,6 +249,10 @@ describe('the folder listing', () => {
         .click()
     })
     await settle(() => document.querySelector('[role="radiogroup"]') !== null, 'picker')
+    // The form may shrink to the dialog: a long folder name is cut, it does not push Cancel and Move off the screen.
+    const form = document.querySelector('[role="radiogroup"]')!.closest('form')!
+    expect(form.className).toContain('min-w-0')
+    expect(document.querySelector('[role="radio"] .truncate')).not.toBeNull()
     const options = [...document.querySelectorAll<HTMLButtonElement>('[role="radio"]')]
     const disabled = options.filter((o) => o.disabled).map((o) => o.textContent)
     // The space it is already in, itself, and its subfolders.

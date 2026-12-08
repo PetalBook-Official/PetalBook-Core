@@ -1,4 +1,4 @@
-import { useEffect, type RefObject } from 'react'
+import { useEffect, useRef, type RefObject } from 'react'
 
 const FADE = 24
 const MASK =
@@ -38,5 +38,35 @@ export function useScrollFade(ref: RefObject<HTMLElement | null>) {
       el.removeEventListener('scroll', update)
       ro?.disconnect()
     }
+  })
+}
+
+// A strip of tabs: the current one (aria-current) is brought into view when the strip appears and whenever the current
+// one changes, so a tab far along the strip is not left off-screen. Only the strip itself and its scrolling parents
+// move; a tab already in view stays where it is.
+export function useScrollCurrentIntoView(ref: RefObject<HTMLElement | null>) {
+  const shown = useRef<Element | null>(null)
+  useEffect(() => {
+    let frame = 0
+    let tries = 0
+    const run = () => {
+      const cur = ref.current?.querySelector('[aria-current]') ?? null
+      if (cur && cur === shown.current) return
+      // A dialog is built after the page that holds it, and may not be laid out yet (nothing to scroll to): the
+      // strip is looked for again on the next frames.
+      if (
+        (!cur || cur.getClientRects().length === 0) &&
+        !shown.current &&
+        typeof requestAnimationFrame !== 'undefined' &&
+        tries++ < 30
+      ) {
+        frame = requestAnimationFrame(run)
+        return
+      }
+      shown.current = cur
+      cur?.scrollIntoView({ inline: 'center', block: 'nearest' })
+    }
+    run()
+    return () => cancelAnimationFrame(frame)
   })
 }

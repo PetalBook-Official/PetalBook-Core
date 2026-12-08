@@ -359,6 +359,11 @@ describe('the timeline', () => {
       expect(t1.closest('[data-week]')!.getAttribute('data-week')).toBe(weekStart(d(1), true))
       expect(t1.textContent).toMatch(/–/)
       expect(t1.className).toContain('min-h-11')
+      // The list fits the screen: its tracks may shrink below their content (a long title would otherwise make the
+      // week 889 px wide on a 375 px screen), and the title wraps rather than being cut off.
+      expect(document.querySelector('[data-slot="week-list"]')!.className).toContain('grid-cols-[minmax(0,1fr)]')
+      expect(t1.closest('li')!.className).toContain('min-w-0')
+      expect(t1.querySelector('.break-words')!.textContent).toBe('T1')
       // No zoom on a phone; the buttons are the ones that move.
       expect(byLabel(tcal.timeline.zoomWeek)).toBeNull()
       expect(byLabel(tcal.timeline.later)).not.toBeNull()

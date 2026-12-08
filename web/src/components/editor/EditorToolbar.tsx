@@ -30,6 +30,7 @@ import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover
 import { t } from '@/i18n'
 import { UrlInput } from './BubbleToolbar'
 import { withShortcut } from './shortcuts'
+import { useExclusiveMenu } from './table/exclusiveMenu'
 import { ColumnItems, RowItems, TableItems } from './table/TableMenus'
 import { cellAtSelection } from './table/tableOps'
 import { openSlashMenu } from './slash/slashTrigger'
@@ -127,9 +128,10 @@ function HeadingMenu({ editor, level, disabled }: { editor: Editor; level: numbe
 // with the pointer). A new table is inserted from the `/` menu or the `+` button.
 function TableMenu({ editor, disabled }: { editor: Editor; disabled: boolean }) {
   const cell = useEditorState({ editor, selector: ({ editor: e }) => cellAtSelection(e.state) })
+  const menu = useExclusiveMenu()
   if (!cell) return null
   return (
-    <DropdownMenu>
+    <DropdownMenu {...menu}>
       <DropdownMenuTrigger
         render={
           <Button
@@ -146,7 +148,7 @@ function TableMenu({ editor, disabled }: { editor: Editor; disabled: boolean }) 
       >
         <Table2 />
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="start" className="min-w-56">
+      <DropdownMenuContent align="start" collisionPadding={8} className="min-w-56 max-w-[calc(100vw-1rem)]">
         <RowItems editor={editor} cell={cell} />
         <DropdownMenuSeparator />
         <ColumnItems editor={editor} cell={cell} />
