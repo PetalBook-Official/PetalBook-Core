@@ -37,6 +37,16 @@ type StaleLock struct {
 // Only a caller that knows no other process uses the repository may call it:
 // a lock of a git that is running is never that old, but a lock is a lock.
 func RemoveStaleLocks(gitDir string, olderThan time.Duration, now time.Time) ([]StaleLock, error) {
+	return staleLocks(gitDir, olderThan, now, true)
+}
+
+// StaleLocks lists the lock files RemoveStaleLocks would remove, and removes
+// none.
+func StaleLocks(gitDir string, olderThan time.Duration, now time.Time) ([]StaleLock, error) {
+	return staleLocks(gitDir, olderThan, now, false)
+}
+
+func staleLocks(gitDir string, olderThan time.Duration, now time.Time, remove bool) ([]StaleLock, error) {
 	var removed []StaleLock
 	var errs []error
 	take := func(p string, fi fs.FileInfo) {
@@ -47,7 +57,9 @@ func RemoveStaleLocks(gitDir string, olderThan time.Duration, now time.Time) ([]
 		if age < olderThan {
 			return
 		}
-		if err := os.Remove(p); err != nil && !errors.Is(err, fs.ErrNotExist) {
+		if !remove {
+			// Listed below.
+		} else if err := os.Remove(p); err != nil && !errors.Is(err, fs.ErrNotExist) {
 			errs = append(errs, err)
 			return
 		}

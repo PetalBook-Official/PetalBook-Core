@@ -89,10 +89,7 @@ func (r *Repo) netIn(ctx context.Context, timeout time.Duration, stdin []byte, a
 		defer cleanup()
 		env, secrets = e, s
 	}
-	if timeout <= 0 {
-		timeout = r.opt.NetTimeout
-	}
-	ctx, cancel := context.WithTimeout(ctx, timeout)
+	ctx, cancel := r.netContext(ctx, timeout)
 	defer cancel()
 	out, err := r.run(ctx, Cmd{Args: args, Env: env, Secrets: secrets, Stdin: stdin})
 	if err != nil {

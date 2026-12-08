@@ -23,11 +23,7 @@ import (
 // of the space (gitstore.RemoveStaleLocks), and logs each. The caller makes
 // sure no other process uses the repository (Options.ClearStaleGitLocks).
 func clearStaleLocks(d gitDirs, log *slog.Logger) {
-	dirs := []string{d.git}
-	if d.common != d.git {
-		dirs = append(dirs, d.common)
-	}
-	for _, dir := range dirs {
+	for _, dir := range d.all() {
 		removed, err := gitstore.RemoveStaleLocks(dir, gitstore.StaleLockAge, time.Now())
 		for _, l := range removed {
 			log.Warn("removed a lock file an earlier run of git left behind", "gitDir", dir, "lock", l.Path, "age", l.Age.Round(time.Second))
@@ -36,6 +32,44 @@ func clearStaleLocks(d gitDirs, log *slog.Logger) {
 			log.Error("could not remove the lock files an earlier run of git left behind", "gitDir", dir, "error", err)
 		}
 	}
+}
+
+// clearStaleLocksIfNoGit is clearStaleLocks for a repository that is the
+// person's own folder: the lock files are removed only when no git works in
+// the folder or its Git directories (Options.ClearStaleGitLocksIfNoGit). It
+// looks at the processes only when there is a stale lock.
+func clearStaleLocksIfNoGit(root string, d gitDirs, log *slog.Logger) {
+	var found []string
+	for _, dir := range d.all() {
+		locks, _ := gitstore.StaleLocks(dir, gitstore.StaleLockAge, time.Now())
+		for _, l := range locks {
+			found = append(found, l.Path)
+		}
+	}
+	if len(found) == 0 {
+		return
+	}
+	where := append([]string{root}, d.all()...)
+	if filepath.Base(d.common) == ".git" {
+		where = append(where, filepath.Dir(d.common)) // the main work tree of a linked checkout
+	}
+	if busy, err := gitstore.GitWorkingIn(where); busy {
+		args := []any{"locks", found}
+		if err != nil {
+			args = append(args, "reason", err)
+		}
+		log.Warn("left old lock files of git in place: a git may be working in the space; if none is, delete them", args...)
+		return
+	}
+	clearStaleLocks(d, log)
+}
+
+// all are the Git directories, the work tree's own first.
+func (d gitDirs) all() []string {
+	if d.common != d.git {
+		return []string{d.git, d.common}
+	}
+	return []string{d.git}
 }
 
 // gitDirs is where the Git directory of a space is.

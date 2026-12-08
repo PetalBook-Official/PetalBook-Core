@@ -3,7 +3,9 @@ package space
 import (
 	"log/slog"
 	"os"
+	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -85,5 +87,75 @@ func TestOpenLeavesYoungOrUnclaimedLocks(t *testing.T) {
 				t.Errorf("the lock was removed: %v", err)
 			}
 		})
+	}
+}
+
+// A space that is the person's own folder (single-space mode) has the old
+// locks a crash left removed too, when no git works there.
+func TestOpenInAPersonsFolderRemovesStaleLocksWhenNoGitWorksThere(t *testing.T) {
+	if runtime.GOOS != "linux" {
+		t.Skip("elsewhere any git on the machine (another test's) keeps the locks")
+	}
+	t.Parallel()
+	root := filepath.Join(realTempDir(t), "space")
+	openAt(t, root).Close()
+	lock := leaveLock(t, root, "index.lock", 2*time.Minute)
+	var logs logBuffer
+	openAt(t, root, func(o *Options) {
+		o.ClearStaleGitLocksIfNoGit = true
+		o.Logger = slog.New(slog.NewTextHandler(&logs, nil))
+	})
+	if _, err := os.Stat(lock); err == nil {
+		t.Fatalf("the stale lock is still there; log:\n%s", logs.String())
+	}
+	if !strings.Contains(logs.String(), "index.lock") {
+		t.Errorf("the removal was not logged:\n%s", logs.String())
+	}
+}
+
+// While the person's own git works in the folder (here: a process named git
+// whose working directory is the space, like a commit whose message is being
+// written), an old lock may be its own, and is left.
+func TestOpenInAPersonsFolderLeavesLocksWhileTheirGitWorks(t *testing.T) {
+	if runtime.GOOS != "linux" {
+		t.Skip("the test's stand-in for git is Linux's sh")
+	}
+	t.Parallel()
+	root := filepath.Join(realTempDir(t), "space")
+	openAt(t, root).Close()
+	lock := leaveLock(t, root, "index.lock", 2*time.Minute)
+	sh, err := exec.LookPath("sh")
+	if err != nil {
+		t.Skip("no sh")
+	}
+	b, err := os.ReadFile(sh)
+	if err != nil {
+		t.Fatal(err)
+	}
+	fake := filepath.Join(t.TempDir(), "git")
+	if err := os.WriteFile(fake, b, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	theirs := exec.Command(fake, "-c", "read x") // waits for its input, which never comes
+	theirs.Dir = root
+	in, err := theirs.StdinPipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { in.Close() })
+	if err := theirs.Start(); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { theirs.Process.Kill(); theirs.Wait() })
+	var logs logBuffer
+	openAt(t, root, func(o *Options) {
+		o.ClearStaleGitLocksIfNoGit = true
+		o.Logger = slog.New(slog.NewTextHandler(&logs, nil))
+	})
+	if _, err := os.Stat(lock); err != nil {
+		t.Fatalf("the lock was removed while git worked in the folder: %v", err)
+	}
+	if !strings.Contains(logs.String(), "left old lock files") {
+		t.Errorf("leaving the lock was not logged:\n%s", logs.String())
 	}
 }

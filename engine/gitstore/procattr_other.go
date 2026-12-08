@@ -1,7 +1,9 @@
-//go:build !unix
+//go:build !unix && !windows
 
 package gitstore
 
 import "os/exec"
 
-func setProcessGroup(cmd *exec.Cmd) {}
+const killedWithParent, killsChildrenWithParent = false, false
+
+func runChild(cmd *exec.Cmd, _ bool) error { return cmd.Run() }

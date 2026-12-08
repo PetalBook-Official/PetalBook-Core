@@ -81,6 +81,14 @@ type Options struct {
 	// longer ago than gitstore.StaleLockAge are a crash's, and Open removes
 	// them before it looks at the clone.
 	ClearStaleGitLocks bool
+	// ClearStaleGitLocksIfNoGit is ClearStaleGitLocks for a space that is the
+	// person's own folder (single-space mode): the host holds the space's
+	// lock, so no other PetalBook uses the repository, but the person's own
+	// git may, and may hold a lock for minutes (a commit whose message is
+	// being written). The stale lock files are removed only when no git is
+	// seen working there (gitstore.GitWorkingIn); otherwise they are left,
+	// and that is logged.
+	ClearStaleGitLocksIfNoGit bool
 }
 
 // Space is safe for concurrent use.
@@ -264,10 +272,12 @@ func Open(opt Options) (*Space, error) {
 		return nil, err
 	}
 	g.dirs = dirs
+	// Before anything takes a lock: what a crash left would refuse the
+	// recovery below, and every change after it.
 	if opt.ClearStaleGitLocks {
-		// Before anything takes a lock: what a crash left would refuse the
-		// recovery below, and every change after it.
 		clearStaleLocks(dirs, log)
+	} else if opt.ClearStaleGitLocksIfNoGit {
+		clearStaleLocksIfNoGit(root, dirs, log)
 	}
 
 	heal := &healer{root: root, repo: g.r, log: log, gitDir: dirs.git}
