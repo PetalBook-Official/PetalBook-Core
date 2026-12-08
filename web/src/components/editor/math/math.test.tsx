@@ -1,3 +1,6 @@
+// Node's own module: the web app has no Node typings, and the test runs in Node.
+// @ts-expect-error TS2591
+import { readFileSync } from 'node:fs'
 import { act } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { NodeSelection } from '@tiptap/pm/state'
@@ -244,5 +247,18 @@ describe('a display formula in a line of text', () => {
     expect(view.host.querySelector('input.pb-math-input-inline')).not.toBeNull()
     expect(view.host.querySelector('textarea.pb-math-input-display')).toBeNull()
     await view.unmount()
+  })
+})
+
+describe('a formula in a line', () => {
+  // index.css as written (jsdom lays nothing out): an inline formula wider than the line scrolls in its own box, in
+  // the editor and in reading alike, as a block formula does.
+  const css = readFileSync('src/index.css', 'utf8')
+  it('has a box of its own that scrolls when it is wider than the line', () => {
+    const rule = /\.pb-prose \.pb-math-inline:not\(\[data-display\]\) > \.pb-math-view \{([^}]*)\}/.exec(css)
+    expect(rule, 'the rule of the inline formula').not.toBeNull()
+    expect(rule![1]).toMatch(/max-width:\s*100%/)
+    expect(rule![1]).toMatch(/overflow-x:\s*auto/)
+    expect(rule![1]).toMatch(/display:\s*inline-block/)
   })
 })

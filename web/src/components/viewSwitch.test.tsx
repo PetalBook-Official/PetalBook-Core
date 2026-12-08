@@ -93,3 +93,42 @@ describe('the view menu while the list is busy', () => {
     expect(made).toHaveBeenCalledTimes(1)
   })
 })
+
+// On a phone the bar has folded to one button, and the layouts are its menu: a pick closes it, and the layout already
+// checked stays (picking it again is not a way to switch it off).
+describe('the layout menu', () => {
+  async function open(mode: 'list' | 'table', onChange: (m: string) => void) {
+    restore = foldTo(FOLD.switches)
+    host = document.createElement('div')
+    document.body.appendChild(host)
+    root = createRoot(host)
+    await act(async () =>
+      root!.render(
+        <TopBar actions={<ViewSwitch mode={mode} onChange={onChange} table board={false} read={false} />}>
+          title
+        </TopBar>,
+      ),
+    )
+    const trigger = host.querySelector<HTMLButtonElement>(`button[aria-label="${t.view.label}"][aria-haspopup="menu"]`)!
+    await click(trigger)
+    await settle(() => document.querySelectorAll('[role="menuitemradio"]').length > 0, 'the layouts')
+  }
+  const item = (label: string) =>
+    [...document.querySelectorAll<HTMLElement>('[role="menuitemradio"]')].find((e) => e.textContent?.trim() === label)!
+
+  it('closes after a layout is picked', async () => {
+    const changed = vi.fn()
+    await open('list', changed)
+    await click(item(t.view.table))
+    expect(changed).toHaveBeenCalledWith('table')
+    await settle(() => document.querySelector('[role="menu"]') === null, 'the menu to close')
+  })
+
+  it('keeps the checked layout when it is picked again', async () => {
+    const changed = vi.fn()
+    await open('table', changed)
+    expect(item(t.view.table).getAttribute('aria-checked')).toBe('true')
+    await click(item(t.view.table))
+    expect(changed).not.toHaveBeenCalled()
+  })
+})

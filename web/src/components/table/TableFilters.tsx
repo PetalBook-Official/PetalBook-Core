@@ -185,7 +185,7 @@ function AddFilter({
                 type="button"
                 aria-pressed={on}
                 onClick={() => setChosen(on ? chosen.filter((c) => c !== o) : [...chosen, o])}
-                className={`inline-flex h-6 items-center rounded-full border px-2.5 text-xs outline-none focus-visible:ring-2 focus-visible:ring-ring/50 ${on ? 'border-transparent bg-secondary text-secondary-foreground' : 'border-dashed text-muted-foreground hover:text-foreground'}`}
+                className={`inline-flex h-6 items-center justify-center pointer-coarse:min-w-11 rounded-full border px-2.5 text-xs outline-none focus-visible:ring-2 focus-visible:ring-ring/50 ${on ? 'border-transparent bg-secondary text-secondary-foreground' : 'border-dashed text-muted-foreground hover:text-foreground'}`}
               >
                 {field.kind === 'checkbox' ? (o === 'true' ? tp.filter.yes : tp.filter.no) : o}
               </button>

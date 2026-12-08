@@ -255,9 +255,15 @@ export function ViewSwitch({
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end" className="min-w-40">
           {modesIn && (
-            <DropdownMenuRadioGroup value={mode} onValueChange={(v) => onChange(v as ListViewMode)}>
+            <DropdownMenuRadioGroup
+              value={mode}
+              onValueChange={(v) => {
+                // The layout that is already checked stays: picking it again is not a way to switch it off.
+                if (v !== mode) onChange(v as ListViewMode)
+              }}
+            >
               {modes.map(([m, label, Icon]) => (
-                <DropdownMenuRadioItem key={m} value={m} disabled={disabled}>
+                <DropdownMenuRadioItem key={m} value={m} disabled={disabled} closeOnClick>
                   <Icon />
                   {label}
                 </DropdownMenuRadioItem>
