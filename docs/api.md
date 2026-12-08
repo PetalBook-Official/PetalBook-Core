@@ -8478,9 +8478,14 @@ they asked for) or an administrator's test.
   it). `PUT` takes any of the fields; all are checked before anything is stored.
 - Mail waits in a queue **in memory** (at most 1,000 messages), sent one
   connection at a time, each tried up to 3 times over 10 minutes and then
-  dropped and logged. A restart loses what is waiting; every message is a link
-  the person can ask for again, so nothing that cannot be redone is lost, and
-  no token sits in the database in readable form.
+  dropped and logged. A restart loses a message with a link or a code (the
+  person asks for it again), so no token sits in the database in readable
+  form. A notice with none (an address was changed, added or removed, an
+  account notice, an answer to a request to join, the storage alerts, the
+  emergency-account notices) is also kept in the state database until it is
+  sent, given up or dropped; after a restart the ones queued less than 24
+  hours before are sent, without counting against the day's mail again, and
+  older ones are deleted.
 - Messages are plain text plus a simple HTML part, in the language of the
   request that caused them (`lang` in the body, else `Accept-Language`, else
   English), from templates in the i18n files.
