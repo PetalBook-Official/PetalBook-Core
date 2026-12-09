@@ -92,7 +92,7 @@ export const securityEn: SecurityMessages = {
     scopes: {
       ip_account: 'Address and username together (recommended)',
       ip: 'Address (every username)',
-      account: 'Username (from every address)',
+      account: 'Username (from every address; others can lock a person out)',
     },
     accountWarning:
       'Locking by username refuses the right password while the lock lasts: anyone who knows a username can keep that person out.',

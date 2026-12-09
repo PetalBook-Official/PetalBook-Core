@@ -73,7 +73,7 @@ export const securityZhCN = {
     minutes: '锁定多少分钟',
     minutesHelp: '1 到 10080',
     scope: '锁定的对象',
-    scopes: { ip_account: 'IP 加用户名（推荐）', ip: 'IP（对所有用户名）', account: '用户名（从任何 IP）' },
+    scopes: { ip_account: 'IP 加用户名（推荐）', ip: 'IP（对所有用户名）', account: '用户名（从任何 IP，他人可借此锁住某人）' },
     accountWarning: '按用户名锁定会在锁定期间拒绝正确的密码：任何知道用户名的人都能让这个人一直进不来。',
     confirmTitle: '按用户名锁定？',
     confirmHelp:
