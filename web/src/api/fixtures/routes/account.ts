@@ -154,6 +154,7 @@ export const accountRoutes: Route[] = [
           .filter((g) => g.members.includes(u.id))
           .map((g) => ({ id: g.id, name: g.name, source: g.source })),
         emails: emailsOf(c),
+        ...(a.emailPending ? { emailPending: a.emailPending } : {}),
       }
     },
   ],
@@ -162,9 +163,30 @@ export const accountRoutes: Route[] = [
     '/api/account',
     (c) => {
       const u = me(c)
-      for (const k of ['name', 'username', 'email'] as const) if (c.body[k] !== undefined) u[k] = c.body[k]
+      const a = c.data.area.account
+      for (const k of ['name', 'username'] as const) if (c.body[k] !== undefined) u[k] = c.body[k]
+      const email = c.body.email
+      if (email === undefined || email === u.email) {
+        // The current address again withdraws a claim not yet followed.
+        if (email !== undefined) delete a.emailPending
+        return { user: plain(u) }
+      }
+      // As the server answers: an address another account holds verified is 409, and one held unverified waits for
+      // its link (the account keeps its own) when mail can send it, else it is 409 too.
+      const holder = c.data.auth.users.find(
+        (o) => o !== u && o.email !== '' && o.email.toLowerCase() === email.toLowerCase(),
+      )
+      if (holder && (holder.emailVerified || !c.data.admin.mail.enabled))
+        throw new Refusal(409, 'email_taken', 'Another account has that email address.')
+      if (holder) {
+        a.emailPending = email
+        c.data.sent.mail.push({ to: email, kind: 'email_claim_primary', token: `claim-${email}` })
+        return { user: plain(u), emailPending: email }
+      }
       // A new address is not verified until its link is followed.
-      if (c.body.email !== undefined) u.emailVerified = false
+      delete a.emailPending
+      u.email = email
+      u.emailVerified = false
       return { user: plain(u) }
     },
   ],

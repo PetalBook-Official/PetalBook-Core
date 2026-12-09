@@ -667,6 +667,27 @@ function suite(target: Target) {
           expect((await call(a.browser, 'PATCH', '/api/account', { email: addr.toUpperCase() })).status).toBe(200)
         })
 
+        it('an address another account holds is 409 email_taken while no mail can prove it, and held verified with mail on too; the 200 with emailPending needs mail, which this server has not (covered by the server tests)', async () => {
+          const a = await newMember(uniq('ca'))
+          const b = await newMember(uniq('cb'))
+          const unverified = `${uniq('cu')}@example.com`
+          const verified = `${uniq('cv')}@example.com`
+          expect((await call(a.browser, 'PATCH', '/api/account', { email: unverified })).status).toBe(200)
+          expect((await call(b.browser, 'PATCH', '/api/account', { email: verified })).status).toBe(200)
+          expect((await call(admin, 'PATCH', `/api/users/${b.user.id}`, { emailVerified: true })).status).toBe(200)
+          // This server has no mail (it needs --public-url, which the suite does not give it): the link that would
+          // move an address held unverified cannot be sent, so it stays refused; the 200 with emailPending is in
+          // the server's own tests and the fixture's.
+          const held = await call(b.browser, 'PATCH', '/api/account', { email: unverified })
+          expect([held.status, held.json.error]).toEqual([409, 'email_taken'])
+          const same = await call(b.browser, 'PATCH', '/api/account', { email: verified })
+          expect([same.status, same.json.emailPending, same.json.user.email]).toEqual([200, undefined, verified])
+          const acc = await call(b.browser, 'GET', '/api/account')
+          expect(acc.json.emailPending).toBeUndefined()
+          const mine = await call(a.browser, 'PATCH', '/api/account', { email: verified })
+          expect([mine.status, mine.json.error]).toEqual([409, 'email_taken'])
+        })
+
         it('more than one address is off by default (403 feature_off); on, the primary is never removed and a link needs mail', async () => {
           const m = await newMember(uniq('mx'))
           const addr = `${uniq('mxp')}@example.com`

@@ -83,6 +83,60 @@ describe('my profile', () => {
   })
 })
 
+describe('my profile, an address another account holds unverified', () => {
+  it('says the link was sent and keeps showing the current address', async () => {
+    m = await mount(
+      <Routes>
+        <Route path="/settings/:section?" element={<SettingsRoute />} />
+      </Routes>,
+      {
+        signIn: true,
+        fixtures: { mode: 'accounts' },
+        entries: (fx) => {
+          addPerson(fx.data, 'olive', { email: 'held@example.test', emailVerified: false })
+          addPerson(fx.data, 'vera', { email: 'Vera@example.test', emailVerified: true })
+          fx.data.admin.mail.enabled = true
+          return ['/settings/profile']
+        },
+      },
+    )
+    await settle(() => document.querySelector('[data-slot="profile-values"]') !== null, 'the profile')
+    const values = () => document.querySelector('[data-slot="profile-values"]')!
+    const before = values().textContent
+    await click(button(tp.profile.change, values()))
+    await settle(() => document.querySelector('#change-email-form') !== null, 'the dialog')
+    await type(document.querySelector<HTMLInputElement>('#change-email-form input[type="email"]')!, 'held@example.test')
+    await click(button(tp.profile.changeEmail, lastDialog()))
+    await settle(() => lastDialog().textContent!.includes(tp.profile.emailPending('held@example.test')), 'the notice')
+    expect(lastDialog().textContent).not.toContain(tp.profile.emailNotSent)
+    await click(button(tp.done, lastDialog()))
+    await settle(() => document.querySelector('[data-slot="email-pending"]') !== null, 'the line under the address')
+    expect(document.querySelector('[data-slot="email-pending"]')!.textContent).toContain(
+      tp.profile.emailWaiting('held@example.test'),
+    )
+    // The account still shows its own address.
+    expect(
+      values()
+        .textContent!.replace(tp.profile.emailWaiting('held@example.test'), '')
+        .replace(tp.profile.emailWithdraw, ''),
+    ).toBe(before)
+    // Giving it up asks for the current address again; the line goes.
+    await click(button(tp.profile.emailWithdraw, values()))
+    await settle(() => document.querySelector('[data-slot="email-pending"]') === null, 'the claim withdrawn')
+    expect(
+      sent()
+        .filter((r) => r.method === 'PATCH')
+        .map((r) => JSON.parse(r.body!)),
+    ).toEqual([{ email: 'held@example.test' }, { email: 'admin@example.test' }])
+    // An address held verified is refused, in any case.
+    await click(button(tp.profile.change, values()))
+    await settle(() => document.querySelector('#change-email-form') !== null, 'the dialog')
+    await type(document.querySelector<HTMLInputElement>('#change-email-form input[type="email"]')!, 'VERA@example.test')
+    await click(button(tp.profile.changeEmail, lastDialog()))
+    await settle(() => lastDialog().querySelector('p[role="alert"]') != null, 'the refusal')
+  })
+})
+
 describe('an administrator edits a person', () => {
   it('shows what the organization sign-in manages, with the warning', async () => {
     const u: User = {

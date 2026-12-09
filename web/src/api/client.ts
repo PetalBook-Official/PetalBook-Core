@@ -983,7 +983,7 @@ export const api = {
   findGroups: (q: string, signal?: AbortSignal) =>
     request<{ groups: GroupRef[] }>(`/groups?q=${enc(q)}&limit=20`, { signal }),
   updateAccount: (input: { name?: string; username?: string; email?: string }) =>
-    request<{ user: User }>('/account', { method: 'PATCH', body: input }),
+    request<{ user: User; emailPending?: string }>('/account', { method: 'PATCH', body: input }),
   // `current` is left out when the account has no password yet.
   changePassword: (input: { current?: string; new: string }) =>
     request<void>('/account/password', { method: 'POST', body: input }),

@@ -15,8 +15,12 @@ import { ResponsiveDialog } from './ResponsiveDialog'
 
 function useStoreUser() {
   const qc = useQueryClient()
-  return (user: User) => {
-    qc.setQueryData<AccountInfo>(keys.account, (prev) => prev && { ...prev, user })
+  // pending: the address that waits for its link ('' for none); left out, what the account says stays.
+  return (user: User, pending?: string) => {
+    qc.setQueryData<AccountInfo>(
+      keys.account,
+      (prev) => prev && { ...prev, user, ...(pending === undefined ? {} : { emailPending: pending || undefined }) },
+    )
     qc.setQueryData<SessionInfo>(keys.session, (prev) => prev && { ...prev, user: { ...prev.user!, ...user } })
   }
 }
@@ -159,8 +163,15 @@ function ChangeEmailInner({
     setBusy(true)
     setError('')
     try {
-      const next = (await api.updateAccount({ email: email.trim() })).user
-      store(next)
+      const answer = await api.updateAccount({ email: email.trim() })
+      const next = answer.user
+      store(next, answer.emailPending ?? '')
+      // Another account holds the address without having proved it: its link was sent, and the address stays as it was.
+      if (answer.emailPending) {
+        setResult(tp.profile.emailPending(answer.emailPending))
+        setBusy(false)
+        return
+      }
       let sent = false
       if (mailOn && next.email) {
         try {
@@ -220,5 +231,42 @@ function ChangeEmailInner({
         <FormMessage tone="info">{result}</FormMessage>
       </form>
     </ResponsiveDialog>
+  )
+}
+
+// The line under the address while a claim waits for its link: what it waits on, and a way to give it up (the
+// current address again withdraws it).
+export function PendingEmail({ user, pending }: { user: User; pending: string }) {
+  const store = useStoreUser()
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  const withdraw = async () => {
+    setBusy(true)
+    setError('')
+    try {
+      store((await api.updateAccount({ email: user.email })).user, '')
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : tp.failed)
+      setBusy(false)
+    }
+  }
+  return (
+    <span
+      className="flex basis-full flex-wrap items-center gap-x-2 text-xs text-muted-foreground"
+      data-slot="email-pending"
+    >
+      <span className="min-w-0 break-all">{tp.profile.emailWaiting(pending)}</span>
+      <Button
+        type="button"
+        variant="link"
+        size="sm"
+        className="h-auto p-0 text-xs"
+        disabled={busy}
+        onClick={() => void withdraw()}
+      >
+        {tp.profile.emailWithdraw}
+      </Button>
+      {error && <span className="basis-full text-destructive">{error}</span>}
+    </span>
   )
 }
