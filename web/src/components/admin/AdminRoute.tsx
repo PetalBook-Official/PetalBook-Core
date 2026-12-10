@@ -1,7 +1,7 @@
 import { Navigate, useLocation } from 'react-router'
 import { TriangleAlert } from 'lucide-react'
 import { ApiError } from '@/api/client'
-import { useTenant } from '@/api/admin'
+import { useSiteSettings, useTenant } from '@/api/admin'
 import { useSession } from '@/api/hooks'
 import { useTenant as usePlace } from '@/components/layout/TenantProvider'
 import { PageFallback } from '@/components/common'
@@ -99,6 +99,9 @@ function Console({ scope, segments, siteUser }: { scope: string | null; segments
   const roles = useRolesAccess()
   // The home is for whoever holds a key that opens one of its blocks (what the route admits, inside this scope), and
   // never for an emergency proof, which does not reach it.
+  // The site's list of requests to join is a page only while the site holds new members for approval.
+  const siteSettings = useSiteSettings(site && first === 'users')
+  const requestsOn = siteSettings.data?.settings.find((x) => x.key === 'registration.approval')?.site.value === true
   const homeOn = !holding && HOME_KEYS.some((k) => can(me, k))
   const sections = (holding ? emergencyNav : (s: NavSection[]) => s)(
     navFor(site, org)
@@ -106,7 +109,13 @@ function Console({ scope, segments, siteUser }: { scope: string | null; segments
         (s) =>
           (s.key !== 'audit' || !auditOff) && (s.key !== 'roles' || roles.available) && (s.key !== 'home' || homeOn),
       )
-      .map((s) => ({ ...s, tabs: s.tabs.filter((x) => x.needs === undefined || can(me, x.needs)) })),
+      .map((s) => ({
+        ...s,
+        tabs: s.tabs.filter(
+          (x) =>
+            (x.needs === undefined || can(me, x.needs)) && (s.key !== 'users' || x.key !== 'requests' || requestsOn),
+        ),
+      })),
   )
   const person = first === 'user' && second !== undefined
   // A tenant's own page: `/admin/tenants/<id>/<tab>`; the section's own pages are tenants, plans and domains.
@@ -128,6 +137,7 @@ function Console({ scope, segments, siteUser }: { scope: string | null; segments
   if (!section && first === 'roles' && roles.pending) return <PageFallback />
   // /admin/home is the home's own address, /admin.
   if (first === 'home' && section) return <Navigate to={path('home')} replace />
+  if (site && first === 'users' && second === 'requests' && siteSettings.isPending) return <PageFallback />
   if (!section) return <Navigate to={path(sections[0]?.key)} replace />
   // A person's page is their account's, which only the site's administrators act on: an organization's console lists
   // its members and has no page of a person (3.7).

@@ -145,7 +145,7 @@ export const domainsEn: DomainsMessages = {
   },
   requests: {
     title: 'Requests to join',
-    help: 'People who signed up with an address on one of your verified domains and asked to join. Approving makes the account and emails them; denying emails them too, and frees the username.',
+    help: 'People who asked to join: by an address on one of your verified domains, or on their own while new members wait for approval. Approving lets them in (a new account is made then) and emails them; denying emails them too, and frees the username.',
     loadFailed: 'Could not read the requests to join',
     empty: 'No request is waiting.',
     emptyAll: 'There are no requests yet.',

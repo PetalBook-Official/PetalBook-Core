@@ -31,6 +31,9 @@ export function TenantSignin({ tenant }: { tenant: string }) {
   // Naming administrators by the identity provider's groups is off unless the site allows it for the tenant.
   const idpAdmins = feature('features.idpAdmins') === true
   const domainsOff = feature('features.domains') === false
+  // New members who start joining on their own wait for an administrator, whatever the domains: their requests are
+  // listed here too.
+  const approval = feature('registration.approval') === true
   // Both share their cache with the sections' own: no request of their own.
   // The list also carries the site's SSO offered to the tenant, which its domains may use without its own (3.6 d4).
   const providers = useTenantProviders(tenant, settings.isSuccess)
@@ -38,7 +41,9 @@ export function TenantSignin({ tenant }: { tenant: string }) {
   const verified = domains.data?.domains.some((d) => d.state === 'verified' || d.state === 'missing') ?? true
   // Some verified domain asks for approval: the requests to join are shown (3.6 d5).
   const asking =
-    domains.data?.domains.some((d) => d.join === 'request' && d.state !== 'unverified' && d.state !== 'lapsed') ?? false
+    approval ||
+    (domains.data?.domains.some((d) => d.join === 'request' && d.state !== 'unverified' && d.state !== 'lapsed') ??
+      false)
   return (
     <div className="grid min-w-0 gap-8" data-slot="tenant-signin">
       {settings.isPending ? (
@@ -58,7 +63,7 @@ export function TenantSignin({ tenant }: { tenant: string }) {
         offered={providers.data?.offered}
       />
       {joinRole && !domainsOff && verified && <JoinRole tenant={tenant} setting={joinRole} />}
-      {settings.isSuccess && !domainsOff && <JoinRequests tenant={tenant} asking={asking} />}
+      {settings.isSuccess && (!domainsOff || approval) && <JoinRequests tenant={tenant} asking={asking} />}
     </div>
   )
 }

@@ -59,6 +59,7 @@ const PlansPanel = lazyNamed(() => import('./PlansPanel'), 'PlansPanel')
 const AuditSection = lazyNamed(() => import('./AuditSection'), 'AuditSection')
 const OrgDomains = lazyNamed(() => import('./OrgDomains'), 'OrgDomains')
 const OrgHosts = lazyNamed(() => import('./OrgHosts'), 'OrgHosts')
+const SiteRequests = lazyNamed(() => import('./SiteRequests'), 'SiteRequests')
 const SiteDomains = lazyNamed(() => import('./SiteDomains'), 'SiteDomains')
 const RolesPanel = lazyNamed(() => import('./roles/RolesPanel'), 'RolesPanel')
 
@@ -131,6 +132,8 @@ export const NAV: readonly NavSection[] = [
       { key: 'invites', label: tc.tabs.users.invites, render: () => <InvitesPanel /> },
       // A deleted person's item is their account's, which an organisation's console never acts on (3.7).
       { key: 'deleted', label: tc.tabs.users.deleted, siteOnly: true, render: () => later(<DeletedPeople />) },
+      // Who asked to join the site and waits for its administrators: offered while registration.approval is on.
+      { key: 'requests', label: tc.tabs.users.requests, siteOnly: true, render: () => later(<SiteRequests />) },
     ],
   },
   {
