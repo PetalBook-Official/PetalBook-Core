@@ -75,6 +75,16 @@ describe('how the remote panel says the space learns of changes', () => {
       'no_permission',
     ],
     [
+      'https://gitlab.example.test/team/unconfirmed.git',
+      { type: 'connection', provider: 'gitlab', via: 'user', user: { id: 'U1', username: 'k' } },
+      'hook_unconfirmed',
+    ],
+    [
+      'https://github.com/kazuha/own.git',
+      { type: 'connection', provider: 'github', via: 'user', user: { id: 'U1', username: 'k' } },
+      'app_not_installed',
+    ],
+    [
       'https://gitlab.example.test/team/silent.git',
       { type: 'connection', provider: 'gitlab', via: 'user', user: { id: 'U1', username: 'k' } },
       'hook_silent',
@@ -89,8 +99,10 @@ describe('how the remote panel says the space learns of changes', () => {
   it('has a line for every reason in both languages', () => {
     for (const d of [en, zhCN] as const) {
       expect(Object.keys(d.remote.pollReasons).sort()).toEqual([
+        'app_not_installed',
         'app_push_off',
         'hook_silent',
+        'hook_unconfirmed',
         'no_permission',
         'no_public_url',
         'plain_git',

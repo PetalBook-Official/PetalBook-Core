@@ -1569,10 +1569,13 @@ export const zhCN = {
     updatesPoll: '服务器定时检查远程仓库，在别处做的改动大约一分钟内出现。',
     pollReasons: {
       no_public_url: '服务器没有 https 的公开地址（--public-url），所以收不到通知。',
-      no_permission: '没能在仓库上建立 webhook：连接所用的账号没有管理 webhook 的权限。',
+      no_permission: '没能在仓库上建立 webhook：连接所用的账号没有管理 webhook 的权限（服务器每天再试一次）。',
+      app_not_installed:
+        '这个 GitHub 仓库没有安装 App，GitHub 不会通知推送（GitHub 不允许用个人令牌建 webhook）。在仓库所在的账号上安装 App 即可。',
+      hook_unconfirmed: '还没有收到过一次有效通知，所以暂不信任推送通知：服务器照常定时检查，直到收到第一次通知。',
       plain_git: '这是普通的 Git 地址（SSH 或任意主机），没有 webhook 可建。',
       app_push_off: 'GitHub App 没有订阅 push 事件。让 App 的所有者在 GitHub 的设置里勾选它。',
-      hook_silent: 'webhook 已经 7 天没有收到有效通知，服务器暂不信任它，直到再收到一次通知。',
+      hook_silent: '一次定时检查发现了推送通知没有报告的新提交，所以暂不信任推送通知，直到再收到一次通知。',
     },
     syncNow: '立即同步',
     syncing: '正在同步…',

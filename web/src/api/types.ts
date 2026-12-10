@@ -730,7 +730,14 @@ export type RemoteCredential =
       repoId: number
     }
 
-export type PollReason = 'no_public_url' | 'no_permission' | 'plain_git' | 'app_push_off' | 'hook_silent'
+export type PollReason =
+  | 'no_public_url'
+  | 'no_permission'
+  | 'app_not_installed'
+  | 'plain_git'
+  | 'app_push_off'
+  | 'hook_unconfirmed'
+  | 'hook_silent'
 export type RemoteUpdates =
   | { mode: 'push'; via: 'app' | 'hook'; lastDelivery?: string }
   // A reason this client does not know is shown as the plain "polls" line.

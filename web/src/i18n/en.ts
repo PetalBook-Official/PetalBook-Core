@@ -1619,12 +1619,16 @@ export const en: Messages = {
     pollReasons: {
       no_public_url: 'The server has no public https address (--public-url), so nothing can tell it of a push.',
       no_permission:
-        'No webhook could be made on the repository: the account the space connects with may not manage webhooks there.',
+        'No webhook could be made on the repository: the account the space connects with may not manage webhooks there (the server tries again once a day).',
+      app_not_installed:
+        'The GitHub App is not installed on this repository, so GitHub does not tell the server of pushes (GitHub lets no webhook be made with a person’s token). Installing the App on the account that holds it fixes that.',
+      hook_unconfirmed:
+        'No good notice has been seen yet, so push notices are not trusted: the server checks on a timer until the first one arrives.',
       plain_git: 'This is a plain Git address (SSH, any host), which has no webhook to make.',
       app_push_off:
         'The GitHub App does not subscribe to push events. Its owner ticks them in the App’s settings on GitHub.',
       hook_silent:
-        'The webhook has had no good notice for 7 days while the server pushed, so it is not trusted until a notice arrives.',
+        'A check on the timer found new commits that no push notice had announced, so notices are not trusted until the next one arrives.',
     },
     syncNow: 'Sync now',
     syncing: 'Syncing…',

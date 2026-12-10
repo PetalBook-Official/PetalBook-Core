@@ -3554,56 +3554,80 @@ the safety net.
 - **Only with a public address**: push notifications need `--public-url` with
   `https` (a forge must reach the server). Without it nothing below is set up
   and every space polls as before.
-- **Through the GitHub App**: the App's webhook (see "The GitHub provider",
-  "Webhook") also subscribes to `push`, and the App needs Contents (read),
-  which it has. A `push` event names the repository (`repository.id`) and the
-  branch (`ref`); every open space that follows that repository and branch
-  through an installation pulls at once. Repositories no space follows are
-  answered `204` after one indexed lookup. `GET /api/admin/providers/github`
-  gains `events` (the events the App subscribes to, read from GitHub when the
-  App is saved and once a day) and `pushEvents: false` with a note in the
-  administration when `push` is missing (the App's owner ticks it in GitHub's
-  settings; a manifest made from now on asks for it).
-- **A hook of the space's own** for every other remote that can have one: a
-  GitLab project, a Gitea repository, or a GitHub repository reached by a
-  person's own token. When a space starts following such a remote, the server
-  creates a webhook on it with the credential the space uses, pointing at
-  `POST /api/hooks/{hook}` with a secret of its own (32 random bytes, kept
-  encrypted like other secrets), for push events of that branch only where the
-  forge can filter. When the credential may not create hooks (no
-  administration right on the repository, a token without the scope), nothing
-  is created and the space polls: the remote panel says so. Replacing or
-  removing the remote, or deleting the space, deletes the hook at the forge
-  (best effort: a hook that cannot be deleted then answers `404` and the forge
-  gives up on it). A plain `git` remote (SSH, any host) has no hook and polls.
+- **GitHub: only through the App.** The App's webhook (see "The GitHub
+  provider", "Webhook") also subscribes to `push`, and the App needs Contents
+  (read), which it has. A `push` event names the repository (`repository.id`)
+  and the branch (`ref`); every open space that follows that repository and
+  branch pulls at once, whether it syncs through an installation or through a
+  person's own connection to a repository the App is installed on (the server
+  asks GitHub once a day, with the App, whether it is installed there).
+  Repositories no space follows are answered `204` after one indexed lookup.
+  There is no per-repository webhook for GitHub: a person's own token is the
+  App's user-to-server token, which has only the App's permissions, and those
+  do not include webhooks, so GitHub would refuse. A GitHub remote the App is
+  not installed on polls (reason `app_not_installed`).
+  `GET /api/admin/providers/github` gains `events` (the events the App
+  subscribes to, read from GitHub when the App is saved and once a day) and
+  `pushEvents: false` with a note in the administration when `push` is missing
+  (the App's owner ticks it in GitHub's settings; a manifest made from now on
+  asks for it).
+- **A hook of the space's own for GitLab and Gitea.** When a space starts
+  following a GitLab project or a Gitea repository through a person's
+  connection, the server creates a webhook on it with the credential the space
+  uses, pointing at `POST /api/hooks/{hook}` with a secret of its own (32 random
+  bytes, kept encrypted like other secrets), for push events of that branch
+  only. It is made in a step of its own, never in a pull's way. When the
+  credential may not create hooks (no administration right on the repository,
+  a token without the scope, a repository at its limit of hooks), nothing is
+  created and the space polls: the remote panel says so (`no_permission`), and
+  the server tries again once a day; the reason goes when a hook is made. A
+  hook made for a public address that has changed since is deleted at the forge
+  and made again. Replacing or removing the remote, or deleting the space,
+  deletes the hook at the forge (best effort: a hook that cannot be deleted
+  then answers `404` and the forge gives up on it). A plain `git` remote (SSH,
+  any host) has no hook and polls.
 - **`POST /api/hooks/{hook}`** is public (no session) and answers forges only.
-  The body is read up to 25 MiB (`413 too_large` beyond) and its signature is
-  checked **before anything of it is parsed**, in constant time: GitHub's
-  `X-Hub-Signature-256` (HMAC-SHA256 of the body), Gitea's
-  `X-Gitea-Signature` (the same, hex), GitLab's `X-Gitlab-Token` (the secret
-  itself). A wrong or missing signature is `401 unauthenticated`; an unknown
-  hook is `404 not_found`; both record nothing. A good delivery wakes the
-  space's pull and answers `204`; the body is used only to skip pushes to
-  other branches. Deliveries are at most 60 a minute per address (`429`).
+  Its signature is checked **before anything of the body is parsed**, in
+  constant time: GitHub's `X-Hub-Signature-256` (HMAC-SHA256 of the body),
+  Gitea's `X-Gitea-Signature` (the same, hex), GitLab's `X-Gitlab-Token` (the
+  secret itself, checked before the body is read). The body is read up to 25 MiB
+  (`413 too_large` beyond), at most eight at once (a ninth delivery is `503`
+  with `Retry-After`: the forge sends it again). A wrong or missing signature is
+  `401 unauthenticated`; an unknown hook is `404 not_found`; both record
+  nothing. A good delivery wakes the space's pull and answers `204`; the body is
+  used only to skip pushes to other branches. A hook takes at most 60 deliveries
+  a minute (`429`), and an address at most 1200 (the senders of a big forge are
+  few). The GitHub App's webhook takes a `push` event of up to 25 MiB (its other
+  events 2 MiB).
 - **What a push does**: an open space pulls at once (pulls that are already
-  running or queued are joined: a burst of pushes makes one pull). A closed or
-  evicted space is not opened: it is marked `pushedAt`, and its next opening
-  pulls as it always does. A push the server made itself is recognised by its
-  commit and pulls nothing.
-- **Safety net**: a space whose remote has a working hook (or is covered by
-  the App's `push` events) polls every 30 minutes instead of every
-  `--pull-interval`, in case a delivery is lost. A hook that has had no good
-  delivery for 7 days while the space was pushed to by the server is not
-  trusted: the space polls every `--pull-interval` again until a delivery
-  arrives.
+  running or queued are joined: a burst of pushes makes one pull, and a push
+  that arrives while a pull runs makes one more). A closed or evicted space is
+  not opened: it is marked `pushedAt`, and its next opening pulls as it always
+  does. A push the server made itself is recognised by its commit and pulls
+  nothing (a push of another party that was made on top of it before the
+  delivery arrives is not lost: the safety net finds it).
+- **When a space is trusted to be told, and the safety net.** A space polls
+  every 30 minutes instead of every `--pull-interval` only when it is covered
+  (a hook of its own, or the App's `push` events) **and** the coverage is known
+  to work:
+  1. *Confirmed.* Nothing is trusted before a good delivery has been seen for
+     it: for a hook, after making it the server asks the forge for a test
+     delivery (GitLab `…/hooks/{id}/test/push_events`, Gitea `…/hooks/{id}/tests`)
+     and the first good delivery confirms it; for the
+     App, the first good `push` of the space's repository. Until then the space
+     polls every `--pull-interval` and says `hook_unconfirmed`.
+  2. *Silent.* When a poll (the 30-minute safety net) finds new commits of the
+     remote that no delivery announced, the space is marked silent: it polls
+     every `--pull-interval` again (`hook_silent`) until the next good delivery.
 - **The remote panel** (`GET /api/spaces/{space}/remote`) gains `updates`, so
   the owner sees why changes made elsewhere take a minute: `{"mode": "push",
-  "via": "app" | "hook", "lastDelivery": "<RFC 3339>"}` (told of pushes;
-  `lastDelivery` is absent before the first one) or `{"mode": "poll",
-  "reason": …}` with `reason` one of `no_public_url`, `no_permission` (no hook
-  could be made, or not yet), `plain_git`, `app_push_off` (the App does not
-  subscribe to `push`) or `hook_silent` (see "Safety net"). A client treats a
-  reason it does not know as a plain "polls". The local engine always says
+  "via": "app" | "hook", "lastDelivery": "<RFC 3339>"}` (told of pushes) or
+  `{"mode": "poll", "reason": …}` with `reason` one of `no_public_url`,
+  `no_permission` (no hook could be made, or not yet: GitLab and Gitea),
+  `app_not_installed` (a GitHub remote the App is not installed on),
+  `plain_git`, `app_push_off` (the App does not subscribe to `push`),
+  `hook_unconfirmed` or `hook_silent` (see above). A client treats a reason it
+  does not know as a plain "polls". The local engine always says
   `{"mode": "poll", "reason": "no_public_url"}`.
 - **Cost**: a delivery is one signature check and one indexed lookup; nothing
   walks spaces. With pushes covering most spaces, the server's fetches drop from
