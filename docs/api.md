@@ -6628,12 +6628,14 @@ removal can be undone for 30 days either way.
   settings. The answer:
   `{"enabled": true | false | null, "days": 7..365 | null, "effective":
   {"enabled", "days"}, "enabledBy", "daysBy": "space" | "tenant" | "site" |
-  "default", "enabledLocked", "daysLocked", "daysMin": 7, "daysMax"}`:
+  "default", "enabledLocked", "enabledOnlyOff", "daysLocked", "daysMin": 7,
+  "daysMax"}`:
   `enabled` and `days` are the space's own values (`null` follows the layers
   above), `effective` is what the space does (a lock wins, then the space's
   value, then the default of the layers above; days are held to `daysMin` and
   `daysMax`, the largest a layer above allows), `…By` the layer that decides
-  each, `…Locked` whether a layer above locks it. `PUT` takes `enabled`, `days`
+  each, `…Locked` whether a layer above locks it, `enabledOnlyOff` whether one
+  restricts the switch to off (the space may turn it off, not on). `PUT` takes `enabled`, `days`
   or both (`null` follows the layers above again; a key that is left out is not
   changed) and answers as `GET`; `400 invalid` for no key, another key, a value
   of another kind, or `days` that is not a whole number from 7 to 365; `409

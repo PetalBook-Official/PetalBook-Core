@@ -625,6 +625,20 @@ func (s *Space) UnreferencedAttachments(ctx context.Context, extra []string, lim
 	return s.listUnreferenced(ctx, referenceSet(extra, draft), limit, AttachmentMinAge)
 }
 
+// UnreferencedAttachmentsOlderThan is UnreferencedAttachments for files at
+// least minAge old (never less than AttachmentMinAge): the limit counts only
+// those, so younger files that sort first do not hide the older ones.
+func (s *Space) UnreferencedAttachmentsOlderThan(ctx context.Context, extra []string, limit int, minAge time.Duration) ([]UnreferencedAttachment, bool, error) {
+	if limit <= 0 || limit > MaxCleanupPaths {
+		limit = MaxCleanupPaths
+	}
+	draft, err := s.draftRefs(ctx)
+	if err != nil {
+		return nil, false, err
+	}
+	return s.listUnreferenced(ctx, referenceSet(extra, draft), limit, max(minAge, AttachmentMinAge))
+}
+
 // listUnreferenced is UnreferencedAttachments with the references known.
 func (s *Space) listUnreferenced(ctx context.Context, extra map[string]bool, limit int, minAge time.Duration) ([]UnreferencedAttachment, bool, error) {
 	if s.evicted {

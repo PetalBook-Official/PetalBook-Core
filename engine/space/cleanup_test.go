@@ -3,6 +3,7 @@ package space
 import (
 	"context"
 	"errors"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -1044,5 +1045,33 @@ func TestACleanupThatCannotBringTheIndexUpToDateRemovesNothingAndSaysWhy(t *test
 	}
 	if !exists(s, "assets/a/old.png") {
 		t.Fatal("a file was removed")
+	}
+}
+
+func TestTheListingOfFilesOldEnoughIsNotCutShortByYoungerOnesThatSortFirst(t *testing.T) {
+	t.Parallel()
+	s := open(t)
+	mustCreate(t, s, "", meta("title", "Doc"), "x\n")
+	young := map[string]string{}
+	for i := 0; i < MaxCleanupPaths+1; i++ {
+		young[fmt.Sprintf("assets/a/%04d.png", i)] = "y"
+	}
+	seed(t, s, 10*day, young)
+	seed(t, s, 60*day, map[string]string{"assets/z/old.png": "old"})
+	ctx := context.Background()
+	// The plain listing (seven days) is full of the younger ones and cut at 1000.
+	items, more, err := s.UnreferencedAttachments(ctx, nil, 0)
+	if err != nil || !more || len(items) != MaxCleanupPaths || items[len(items)-1].Path == "assets/z/old.png" {
+		t.Fatalf("%d %v %v", len(items), more, err)
+	}
+	// Asked for files of 30 days, it is the old one alone.
+	items, more, err = s.UnreferencedAttachmentsOlderThan(ctx, nil, 0, 30*day)
+	if err != nil || more || len(items) != 1 || items[0].Path != "assets/z/old.png" {
+		t.Fatalf("%v %v %v", items, more, err)
+	}
+	// Never under the seven days.
+	items, _, err = s.UnreferencedAttachmentsOlderThan(ctx, nil, 0, day)
+	if err != nil || len(items) != MaxCleanupPaths {
+		t.Fatalf("%d %v", len(items), err)
 	}
 }
