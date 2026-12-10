@@ -1275,7 +1275,11 @@
      "window?": {
       "from": "null|string",
       "until": "string"
-     }
+     },
+     "page?": "string",
+     "site?": "boolean",
+     "siteWas?": "boolean",
+     "slugWas?": "string"
     },
     "id": "string",
     "ip": "string",
@@ -9564,7 +9568,9 @@
    ],
    "title?": "string",
    "数字?": "number",
-   "空?": "string"
+   "空?": "string",
+   "publish?": "boolean",
+   "slug?": "string"
   },
   "partialProps?": [
    "string"
