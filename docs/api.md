@@ -7098,7 +7098,6 @@ kinds (a registry in the server's code, `store.NotifyKinds`):
 | `space_moved_tenant` | a space the person owns or was a member of moved to another organisation (see "Moving spaces and organisations"); `ref` the space | `{"space", "from", "to", "removed": bool}` |
 | `attachments_auto_removed` | the daily automatic cleanup of a space removed at least one file (see "Attachments no page refers to"); to each owner of the space; `ref` is the space | `{"space", "count", "bytes"}` |
 | `quota_near`, `quota_over` | a person's or a tenant's usage row first came to 80 % of a byte, page or space limit, or first went over one (see "Read-only over a quota"); scope `person` to the person, scope `tenant` to each of the tenant's enabled administrators; not again until the row falls below and crosses again; `ref` is the tenant | `{"quota", "scope", "limit", "used", "tenant"}` (`tenant` its name) |
-| `viewed_as` | reserved: an administrator viewed the app as the person; made only once the owner decides the person is told (see "Viewing as a person"); it would be written with the `view_as_started` row | `{"by", "reason", "until"}` |
 
 There is no catch-all kind: each event of an account or a space is a kind of its
 own, so the filter (`?kind=`) can tell them apart. Each is written by one helper
