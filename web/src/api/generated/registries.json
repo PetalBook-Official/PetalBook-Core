@@ -730,6 +730,22 @@
           "site": true
         },
         {
+          "name": "publishing_changed",
+          "site": false
+        },
+        {
+          "name": "publishing_failed",
+          "site": false
+        },
+        {
+          "name": "publishing_takedown_lifted",
+          "site": false
+        },
+        {
+          "name": "publishing_taken_down",
+          "site": false
+        },
+        {
           "name": "quota_exceeded",
           "site": false
         },
@@ -910,6 +926,14 @@
           "site": false
         },
         {
+          "name": "page_published",
+          "site": false
+        },
+        {
+          "name": "page_unpublished",
+          "site": false
+        },
+        {
           "name": "page_viewed",
           "site": false
         },
@@ -1028,6 +1052,8 @@
     "legal.privacyUrl",
     "daily.own",
     "daily.api",
+    "publishing.site",
+    "publishing.githubPages",
     "attachments.autoCleanup",
     "attachments.autoCleanupDays",
     "daily.default",

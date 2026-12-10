@@ -38,6 +38,8 @@ func readModule(t *testing.T) {
 var enginePackages = []string{
 	"engine/space", "engine/gitstore", "engine/index", "engine/page", "engine/merge",
 	"internal/links", "internal/headings",
+	// Public pages: Markdown to HTML and the built-in theme, shared by the server and static publishing.
+	"engine/publish",
 	// Leaf helpers the engine uses; they carry no server concept either.
 	"engine/langtag", "engine/sentence", "internal/icons", "internal/yamlfile", "internal/sqlitefile",
 	"internal/osfile",

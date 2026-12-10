@@ -124,6 +124,8 @@ type Space struct {
 	// syn is set while the space syncs with a repository of its own (sync.go),
 	// the other mode: never together with rem. It is switched under mu.
 	syn atomic.Pointer[syncer]
+	// committed is told the paths of every commit (OnCommitted).
+	committed atomic.Pointer[func(paths []string)]
 	// assets is the attachment repository (see attachments.go).
 	assets atomic.Pointer[AssetBackend]
 	// refSource says which files drafts name (SetAssetRefSource); unref is the

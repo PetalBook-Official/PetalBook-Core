@@ -31,6 +31,8 @@ export interface NarrowRowModel {
   note?: string
   // The page is pinned in its folder.
   pinned?: boolean
+  // The page is public (docs/api.md, "Public pages").
+  public?: boolean
   chips: NarrowChip[]
 }
 
@@ -56,6 +58,7 @@ export function narrowRow(row: TableRow, spansFolders: boolean): NarrowRowModel 
     subtitle: p.subtitle || undefined,
     folder: spansFolders && p.folder ? p.folder : undefined,
     ...(p.pinned ? { pinned: true } : {}),
+    ...(p.public ? { public: true } : {}),
     chips: [
       ...(p.tags ?? []).map((text): NarrowChip => ({ kind: 'tag', text })),
       ...p.source.map((text): NarrowChip => ({ kind: 'source', text })),

@@ -60,7 +60,7 @@ func (h *Handlers) GetPage(c *Call) {
 		return
 	}
 	h.host.Opened(c, Read{Kind: ReadPage, Subject: id})
-	out := pageWithDraft{PageResp: ToPage(p), Pinned: c.Space.Space.IsPinned(p.Folder, id)}
+	out := pageWithDraft{PageResp: h.withPublic(c, ToPage(p)), Pinned: c.Space.Space.IsPinned(p.Folder, id)}
 	if c.ViewAs {
 		// A view as a person never reads the person's draft.
 		WriteJSON(c.W, http.StatusOK, out)
@@ -125,7 +125,7 @@ func (h *Handlers) SavePage(c *Call) {
 		h.fail(c.W, err)
 		return
 	}
-	WriteJSON(c.W, http.StatusOK, ToSaved(p))
+	WriteJSON(c.W, http.StatusOK, h.withPublic(c, ToSaved(p)))
 }
 
 // PatchProps is PATCH …/pages/{id}/props: it changes properties of a page's
@@ -156,7 +156,7 @@ func (h *Handlers) PatchProps(c *Call) {
 		h.fail(c.W, err)
 		return
 	}
-	WriteJSON(c.W, http.StatusOK, ToPage(p))
+	WriteJSON(c.W, http.StatusOK, h.withPublic(c, ToPage(p)))
 }
 
 // DeletePage is DELETE …/pages/{id}.
@@ -352,7 +352,7 @@ func (h *Handlers) CommitDraft(c *Call) {
 		h.fail(c.W, err)
 		return
 	}
-	WriteJSON(c.W, http.StatusOK, ToSaved(p))
+	WriteJSON(c.W, http.StatusOK, h.withPublic(c, ToSaved(p)))
 }
 
 // FixCheck is POST …/checks/fix: one of the two fixes of the check page, made
@@ -391,5 +391,5 @@ func (h *Handlers) FixCheck(c *Call) {
 		h.fail(c.W, err)
 		return
 	}
-	WriteJSON(c.W, http.StatusOK, ToPage(p))
+	WriteJSON(c.W, http.StatusOK, h.withPublic(c, ToPage(p)))
 }

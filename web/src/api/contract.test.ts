@@ -7460,6 +7460,134 @@ function suite(target: Target) {
     })
   })
 
+  // Public pages (docs/api.md, "Public pages"): accounts mode only, where the server serves them.
+  describe.skipIf(!accounts)('public pages', () => {
+    const name = `c${run}`
+    const url = () => `/api/spaces/${spaceId}/publishing`
+    const section = (extra: Record<string, unknown> = {}) => ({
+      site: true,
+      githubPages: null,
+      slug: name,
+      title: 'Contract space',
+      home: null,
+      fields: [],
+      showFolders: false,
+      index: false,
+      theme: 'default',
+      ...extra,
+    })
+
+    it('starts unpublished, keeps the section as given, and refuses what it cannot serve', async () => {
+      const first = await call(admin, 'GET', url())
+      expect(first.status).toBe(200)
+      expect(first.json).toMatchObject({
+        publish: { site: false, githubPages: null, theme: 'default', fields: [] },
+        targets: { site: true },
+        serving: false,
+        takenDown: null,
+        pages: [],
+        next: '',
+        githubPages: null,
+      })
+      for (const bad of [
+        section({ slug: '' }),
+        section({ slug: 'Big Letters' }),
+        section({ theme: 'fancy' }),
+        section({ home: 'not an id' }),
+        section({ githubPages: { repository: 'a/b' } }),
+        section({ fields: ['id'] }),
+        'not json',
+      ]) {
+        const r = await call(admin, 'PUT', url(), bad)
+        expect([r.status, r.json.error], JSON.stringify(bad)).toEqual([400, 'invalid'])
+      }
+      const set = await call(admin, 'PUT', url(), section({ fields: ['tags'], index: true }))
+      expect(set.status).toBe(200)
+      expect(set.json).toMatchObject({
+        publish: { site: true, slug: name, fields: ['tags'], index: true },
+        serving: true,
+      })
+      expect(set.json.url).toContain(`/p/${name}/`)
+    })
+
+    it('makes a page public in its own call, serves it to anyone, and takes it back at once', async () => {
+      const r = await mk(root, { title: 'Hello public' }, 'Some **public** words.')
+      const publish = (body: unknown) => call(admin, 'PUT', `${SP_PAGES}/${r.id}/publish`, body)
+      for (const bad of [{}, { publish: 'yes' }, { publish: true, slug: 'a/b' }]) {
+        const x = await publish(bad)
+        expect([x.status, x.json.error], JSON.stringify(bad)).toEqual([400, 'invalid'])
+      }
+      const on = await publish({ publish: true })
+      expect(on.status).toBe(200)
+      expect(on.json).toMatchObject({ publish: true, slug: 'hello-public' })
+      expect(on.json.url).toContain(`/p/${name}/hello-public`)
+      // The page and the listing say where it is public.
+      const got = await call(admin, 'GET', `${SP_PAGES}/${r.id}`)
+      expect(got.json.public).toEqual({ url: on.json.url })
+      const listed = (await call(admin, 'GET', `${SP_PAGES}?folder=${encodeURIComponent(root)}`)).json
+        .items as PageSummary[]
+      expect(listed.find((p) => p.id === r.id)?.public).toEqual({ url: on.json.url })
+      expect((await call(admin, 'GET', url())).json.pages.map((p: { id: string }) => p.id)).toContain(r.id)
+      // A save never changes it.
+      const meta = { ...got.json.meta, publish: false, slug: 'hijack' }
+      const saved = await call(admin, 'PUT', `${SP_PAGES}/${r.id}`, {
+        meta,
+        body: 'edited **words**',
+        baseRev: got.json.rev,
+      })
+      expect(saved.status).toBe(200)
+      expect(saved.json.public).toEqual({ url: on.json.url })
+      // A reader with no session, from another browser, reads what was committed.
+      const reader = browser()
+      const path = new URL(on.json.url, 'http://x').pathname
+      let page = await call(reader, 'GET', path)
+      for (let i = 0; i < 50 && !page.res.ok; i++) {
+        await new Promise((x) => setTimeout(x, 100))
+        page = await call(reader, 'GET', path)
+      }
+      expect(page.status).toBe(200)
+      expect(page.headers.get('content-type')).toContain('text/html')
+      expect(page.headers.get('cache-control')).toBe('public, max-age=60')
+      expect(page.headers.get('set-cookie')).toBeNull()
+      expect(page.headers.get('content-security-policy')).toContain("script-src 'self'")
+      expect(reader.cookies.size).toBe(0)
+      const nothing = await call(reader, 'GET', `/p/${name}/never-made`)
+      expect(nothing.status).toBe(404)
+      const off = await publish({ publish: false })
+      expect(off.json).toMatchObject({ publish: false })
+      expect((await call(reader, 'GET', path)).status).toBe(404)
+    })
+
+    it('can be taken down by an administrator, with a reason, until it is lifted', async () => {
+      const r = await mk(root, { title: 'Taken down' }, 'x')
+      const on = await call(admin, 'PUT', `${SP_PAGES}/${r.id}/publish`, { publish: true })
+      expect(on.status).toBe(200)
+      const path = new URL(on.json.url, 'http://x').pathname
+      const down = `/api/admin/spaces/${spaceId}/publishing/takedown`
+      expect((await call(admin, 'POST', down, { reason: '' })).status).toBe(400)
+      expect((await call(admin, 'POST', down, { reason: 'a complaint' })).status).toBe(204)
+      const state = await call(admin, 'GET', url())
+      expect(state.json).toMatchObject({ serving: false, takenDown: { reason: 'a complaint' } })
+      expect((await call(browser(), 'GET', path)).status).toBe(404)
+      const refused = await call(admin, 'PUT', `${SP_PAGES}/${r.id}/publish`, { publish: true })
+      expect([refused.status, refused.json.error]).toEqual([409, 'publishing_off'])
+      expect((await call(admin, 'DELETE', down)).status).toBe(204)
+      expect((await call(admin, 'GET', url())).json.takenDown).toBeNull()
+      await call(admin, 'PUT', `${SP_PAGES}/${r.id}/publish`, { publish: false })
+    })
+
+    it('answers 409 publishing_off with no target on, and leaves the name free again', async () => {
+      const r = await mk(root, { title: 'Off' }, 'x')
+      const off = await call(admin, 'PUT', url(), section({ site: false }))
+      expect(off.status).toBe(200)
+      expect(off.json.serving).toBe(false)
+      const x = await call(admin, 'PUT', `${SP_PAGES}/${r.id}/publish`, { publish: true })
+      expect([x.status, x.json.error]).toEqual([409, 'publishing_off'])
+      // Without a name, nothing is held on the site.
+      expect((await call(admin, 'PUT', url(), section({ site: false, slug: '' }))).status).toBe(200)
+    })
+  })
+
   describe('the automatic cleanup of attachments', () => {
     const url = () => `/api/spaces/${spaceId}/attachments/auto-cleanup`
 

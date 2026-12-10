@@ -29,6 +29,7 @@ import { fileRoutes } from './routes/files.ts'
 import { historyRoutes } from './routes/history.ts'
 import { searchRoutes } from './routes/search.ts'
 import { checkRoutes } from './routes/check.ts'
+import { publishRoutes } from './routes/publish.ts'
 import { viewRoutes } from './routes/views.ts'
 import { areaRoutes } from './routes/area.ts'
 import { orgRoutes } from './routes/orgs.ts'
@@ -92,6 +93,7 @@ export function createFixtureServer(options: FixtureOptions = {}): FixtureServer
     ...draftRoutes,
     ...viewRoutes,
     ...checkRoutes,
+    ...publishRoutes,
     ...areaRoutes,
     ...orgRoutes,
     ...roleRoutes,

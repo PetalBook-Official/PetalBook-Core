@@ -20,5 +20,7 @@
   "emergency_action",
   "quota_near",
   "quota_over",
-  "attachments_auto_removed"
+  "attachments_auto_removed",
+  "publishing_taken_down",
+  "publishing_failed"
 ]

@@ -7,6 +7,8 @@ import {
   CircleCheck,
   Download,
   Eye,
+  Globe,
+  GlobeLock,
   HardDrive,
   Lock,
   LockOpen,
@@ -30,6 +32,7 @@ import {
   usePutSpaceStorage,
   useResizeSpace,
   useRestoreSpace,
+  useSetPublishingTakedown,
   useSetSpaceDisabled,
   useTransferSpace,
   useUserSearch,
@@ -86,11 +89,15 @@ import { useTablePrefs } from '@/lib/tablePrefs'
 import { tc } from '@/i18n/console'
 import { t } from '@/i18n'
 import { ta } from '@/i18n/admin'
+import { tp } from '@/i18n/publish'
 import { ts } from '@/i18n/storage'
 
 const isSort = (v: string): v is SpaceSort => v === 'created' || v === 'name' || v === 'bytes' || v === 'lastUsed'
 
-type Action = { kind: 'transfer' | 'disable' | 'delete' | 'evict' | 'archive' | 'view' | 'export'; space: AdminSpace }
+type Action = {
+  kind: 'transfer' | 'disable' | 'delete' | 'evict' | 'archive' | 'view' | 'export' | 'takedown' | 'lift'
+  space: AdminSpace
+}
 
 // What a refusal of an administration call means, in plain words.
 function actionError(e: unknown): string {
@@ -162,12 +169,21 @@ export function SpacesPanel() {
   const pages = useCursorPages(JSON.stringify(params))
   const spaces = useAdminSpacesPage({ ...params, cursor: pages.cursor || undefined })
   const setDisabled = useSetSpaceDisabled()
+  const takedown = useSetPublishingTakedown()
   const putStorage = usePutSpaceStorage()
   const restoreSpace = useRestoreSpace()
   const [action, setAction] = useState<Action | null>(null)
 
   const items = spaces.data?.items ?? []
   const next = spaces.data?.next ?? ''
+  const lift = async (s: AdminSpace) => {
+    try {
+      await takedown.mutateAsync({ id: s.id, reason: null })
+      toast.success(tp.admin.lifted)
+    } catch (e) {
+      toast.error(actionError(e) === ta.spaces.failed ? tp.admin.liftFailed : actionError(e))
+    }
+  }
   const enable = async (s: AdminSpace) => {
     try {
       await setDisabled.mutateAsync({ id: s.id, disabled: false })
@@ -276,6 +292,8 @@ export function SpacesPanel() {
         cell: (s) =>
           s.disabled ? (
             <Badge variant="secondary">{ta.spaces.disabled}</Badge>
+          ) : s.publishing?.takenDown ? (
+            <Badge variant="secondary">{tp.admin.badge}</Badge>
           ) : (
             <span className="text-muted-foreground">{ta.spaces.active}</span>
           ),
@@ -422,7 +440,7 @@ export function SpacesPanel() {
           <RowActions
             space={s}
             site={site}
-            onAction={(kind) => setAction({ kind, space: s })}
+            onAction={(kind) => (kind === 'lift' ? void lift(s) : setAction({ kind, space: s }))}
             onEnable={() => void enable(s)}
             onPin={() =>
               void changeStorage(
@@ -446,6 +464,7 @@ export function SpacesPanel() {
 
       {action?.kind === 'transfer' && <TransferDialog space={action.space} onClose={() => setAction(null)} />}
       {action?.kind === 'disable' && <DisableDialog space={action.space} onClose={() => setAction(null)} />}
+      {action?.kind === 'takedown' && <TakedownDialog space={action.space} onClose={() => setAction(null)} />}
       {action?.kind === 'delete' && (
         <DeleteSpaceDialog
           id={action.space.id}
@@ -530,6 +549,19 @@ function RowActions({
               {sp.disable}
             </DropdownMenuItem>
           )}
+          {/* Public pages (5.11): only a space with a public name has any. */}
+          {s.publishing &&
+            (s.publishing.takenDown ? (
+              <DropdownMenuItem onClick={() => onAction('lift')}>
+                <Globe />
+                {tp.admin.lift}
+              </DropdownMenuItem>
+            ) : (
+              <DropdownMenuItem onClick={() => onAction('takedown')}>
+                <GlobeLock />
+                {tp.admin.action}
+              </DropdownMenuItem>
+            ))}
           {/* The audited view is the feature features.adminView; a site administrator is not bound by it. */}
           {(site || viewing !== false) && (
             <DropdownMenuItem onClick={() => onAction('view')}>
@@ -858,6 +890,67 @@ function TransferDialog({ space, onClose }: { space: AdminSpace; onClose: () => 
             <Button type="submit" disabled={!userId || transfer.isPending}>
               {transfer.isPending && <Spinner />}
               {sp.transferConfirm}
+            </Button>
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
+  )
+}
+
+// An administrator takes a space's public pages down, with the reason its owners are told (docs/api.md, "Public pages").
+function TakedownDialog({ space, onClose }: { space: AdminSpace; onClose: () => void }) {
+  const a = tp.admin
+  const down = useSetPublishingTakedown()
+  const [reason, setReason] = useState('')
+  const [error, setError] = useState('')
+  const submit = async () => {
+    if (down.isPending || reason.trim() === '') return
+    setError('')
+    try {
+      await down.mutateAsync({ id: space.id, reason: reason.trim() })
+      toast.success(a.taken)
+      onClose()
+    } catch (e) {
+      setError(actionError(e) === ta.spaces.failed ? a.failed : actionError(e))
+    }
+  }
+  return (
+    <Dialog open onOpenChange={(o) => !o && onClose()}>
+      <DialogContent className="sm:max-w-md">
+        <form
+          className="grid gap-4"
+          onSubmit={(e) => {
+            e.preventDefault()
+            void submit()
+          }}
+        >
+          <DialogHeader>
+            <DialogTitle>{a.title(space.name)}</DialogTitle>
+            <DialogDescription>{a.help}</DialogDescription>
+          </DialogHeader>
+          <div className="grid gap-1.5">
+            <Label htmlFor="takedown-reason">{a.reason}</Label>
+            <Input
+              id="takedown-reason"
+              value={reason}
+              maxLength={500}
+              onChange={(e) => setReason(e.target.value)}
+              aria-describedby="takedown-reason-help"
+              autoComplete="off"
+            />
+            <p id="takedown-reason-help" className="text-xs text-muted-foreground">
+              {a.reasonHelp}
+            </p>
+          </div>
+          <FormMessage>{error}</FormMessage>
+          <DialogFooter>
+            <Button type="button" variant="ghost" onClick={onClose}>
+              {a.cancel}
+            </Button>
+            <Button type="submit" variant="destructive" disabled={down.isPending || reason.trim() === ''}>
+              {down.isPending && <Spinner />}
+              {a.confirm}
             </Button>
           </DialogFooter>
         </form>

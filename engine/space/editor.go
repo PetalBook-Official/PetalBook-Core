@@ -37,6 +37,9 @@ func (s *Space) pageEditor(rel string) (*index.Editor, error) {
 
 // noteEditor records that by committed the paths at a time.
 func (s *Space) noteEditor(by string, at time.Time, paths []string) {
+	if f := s.committed.Load(); f != nil && len(paths) > 0 {
+		(*f)(paths)
+	}
 	if by == "" || len(paths) == 0 {
 		return
 	}
@@ -209,4 +212,17 @@ func unborn(d gitDirs) bool {
 		}
 	}
 	return true
+}
+
+// OnCommitted sets what is told the paths of every commit the space makes (the
+// background committer's, and the ones pushed in a space that follows a remote):
+// the server keeps the rendering of public pages current with it. f runs on the
+// committing goroutine, with no lock of the space's held, and must return
+// quickly. nil removes it.
+func (s *Space) OnCommitted(f func(paths []string)) {
+	if f == nil {
+		s.committed.Store(nil)
+		return
+	}
+	s.committed.Store(&f)
 }

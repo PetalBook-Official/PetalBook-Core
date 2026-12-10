@@ -35,6 +35,14 @@ type PageResp struct {
 	// LastEditor is who last changed the page in the history, and when; absent
 	// when no commit of it is known (docs/api.md, "Page").
 	LastEditor *EditorResp `json:"lastEditor,omitempty"`
+	// Public is where the page is read by anyone (docs/api.md, "Public pages"),
+	// null when it is not public or the host serves no public pages.
+	Public *PublicResp `json:"public"`
+}
+
+// PublicResp is the public address of a public page.
+type PublicResp struct {
+	URL string `json:"url"`
 }
 
 // EditorResp is who last edited a page: the name the commit's author has, never
@@ -104,6 +112,8 @@ type SummaryResp struct {
 	PartialProps []string `json:"partialProps,omitempty"`
 	// Pinned is there (true) when the page is pinned in the folder it is in.
 	Pinned bool `json:"pinned,omitempty"`
+	// Public is where the page is read by anyone, null when it is not public.
+	Public *PublicResp `json:"public"`
 }
 
 // ToSummary is a page of the index as a listing shows it.

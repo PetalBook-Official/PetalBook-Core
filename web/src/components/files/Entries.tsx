@@ -29,6 +29,7 @@ import { useFileOps } from './FileOps'
 import { useDropTarget } from './useDropTarget'
 import { ExcerptText } from './ExcerptText'
 import { PinMark } from './PinMark'
+import { PublicMark } from './PublicMark'
 
 export interface Picked {
   shift: boolean
@@ -220,6 +221,7 @@ export function PageRow({
               {name}
             </span>
             {marked && page.pinned && <PinMark className="self-center" />}
+            {page.public && <PublicMark className="self-center" />}
             {page.subtitle && (
               <span className="hidden truncate text-sm text-muted-foreground @xl:inline">{page.subtitle}</span>
             )}
@@ -407,6 +409,7 @@ export function PageCard({
           )}
           <div className="mt-2.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-muted-foreground">
             {marked && page.pinned && <PinMark />}
+            {page.public && <PublicMark />}
             {page.source.length > 0 && <span className="break-all">——{t.fmt.list(page.source)}</span>}
             {page.tags?.map((tag) => (
               <TagChip key={tag} tag={tag} />

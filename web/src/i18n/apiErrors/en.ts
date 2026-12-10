@@ -123,7 +123,9 @@ export const apiErrorsEn: ApiErrorTexts = {
   needs_mail: 'Mail is not set up, so that cannot be turned on yet.',
   needs_tenancy: 'Multiple organisations are not turned on, so that cannot be turned on yet.',
   slug_reserved: 'That name is reserved. Choose another.',
-  slug_taken: 'That organisation address is taken. Choose another.',
+  slug_taken: 'That address is taken. Choose another.',
+  publishing_off: 'Public pages are off for this space. Turn them on in its publishing settings first.',
+  publish_too_large: 'The space has as many public pages, or as large, as it may have. Unpublish some first.',
   org_limit: 'No more organisations can be made.',
   mail_insecure: 'The mail connection is not encrypted. Use an encrypted one.',
   mail_host_not_public:

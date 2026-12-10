@@ -23,16 +23,19 @@ export function installPageShims() {
 
 export async function openEditorPage(
   body: string,
-  role: 'editor' | 'viewer' = 'editor',
+  role: 'owner' | 'editor' | 'viewer' = 'editor',
   meta: Record<string, unknown> = {},
   // Who last committed the page and how long ago, as the server says; none: the page is not committed yet.
   committed?: { name: string; agoMs: number },
+  // Changes the space before the page is made (what the layers above allow, how it is published).
+  prepare?: (space: ReturnType<typeof sharedSpace>) => void,
 ) {
   mounted = await mount(null, {
     signIn: true,
     fixtures: { mode: 'accounts' },
     entries: (fx) => {
       const shared = sharedSpace(fx.data, role)
+      prepare?.(shared)
       const space = shared.info.id
       const page = fx.on(space)('POST', '/pages', { folder: 'Notes', meta: { title: '当前页', ...meta }, body })
         .body as {
@@ -60,6 +63,9 @@ export async function openEditorPage(
   })
   await settle(() => document.querySelector('.pb-prose') !== null, 'the editor')
 }
+
+// The fixture server and the requests of the page that is mounted.
+export const mountedPage = () => mounted!
 
 export async function closeEditorPage() {
   await mounted?.unmount()

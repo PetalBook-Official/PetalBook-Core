@@ -102,6 +102,14 @@ const (
 	// "count", "bytes"}; ref is the space). Sent to each owner of the space,
 	// once for each run that removed something.
 	NotifyAttachmentsAutoRemoved = "attachments_auto_removed"
+	// NotifyPublishingTakenDown: an administrator took a space's publishing
+	// down (payload {"space": its name, "reason"}; ref is the space). Sent to
+	// each owner of the space.
+	NotifyPublishingTakenDown = "publishing_taken_down"
+	// NotifyPublishingFailed: pushing a space's public pages to a target kept
+	// failing for a day (payload {"space": its name, "target", "error"}; ref
+	// is the space). Sent to each owner of the space.
+	NotifyPublishingFailed = "publishing_failed"
 )
 
 // NotifyKindNames is every kind, in the order the web app lists its filters
@@ -110,7 +118,7 @@ var NotifyKindNames = []string{
 	NotifyProblems, NotifyInvite, NotifyMention, NotifySync, NotifyTodo, NotifySpaceTakenOver, NotifySpaceTransferred,
 	NotifySpaceRefetched, NotifyAccountChanged, NotifyPasswordSet, NotifyEmailReleased, NotifyViewedAs, NotifyLinkReauth,
 	NotifyDomainLapsed, NotifyJoinRequested, NotifyJoinApproved, NotifyEmergencySignin, NotifyEmergencyUnready, NotifyEmergencyAction,
-	NotifyQuotaNear, NotifyQuotaOver, NotifyAttachmentsAutoRemoved,
+	NotifyQuotaNear, NotifyQuotaOver, NotifyAttachmentsAutoRemoved, NotifyPublishingTakenDown, NotifyPublishingFailed,
 }
 
 // KnownNotifyKind says whether the registry has the kind.

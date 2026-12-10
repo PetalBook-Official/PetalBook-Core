@@ -19,6 +19,7 @@ import { NarrowList } from './NarrowRows'
 import { ENTRY_ATTR } from './FileContextMenu'
 import { useFileOps } from './FileOps'
 import { PinMark } from './PinMark'
+import { PublicMark } from './PublicMark'
 import { useDragSource, type EntryState } from './Entries'
 import { folderItem, pageItem } from './Entries'
 import { t } from '@/i18n'
@@ -141,6 +142,7 @@ function TitleCell({ row, state, mobile = false }: { row: TableRow; state: Entry
         >
           <span className="truncate">{name}</span>
           {row.kind === 'page' && row.page.pinned && <PinMark />}
+          {row.kind === 'page' && row.page.public && <PublicMark />}
         </span>
         {!mobile && sub && (
           <span className="block truncate text-xs text-muted-foreground">

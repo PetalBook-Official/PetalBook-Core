@@ -82,6 +82,7 @@ describe('the settings dialog, accounts mode, administrator', () => {
       t.settingsUi.sections.home,
       t.settingsUi.sections.members,
       t.settingsUi.sections.sync,
+      t.settingsUi.sections.publishing,
       t.settingsUi.sections.import,
     ])
     const groups = [...dialog()!.querySelectorAll('nav [role="group"]')].map((g) => g.getAttribute('aria-label'))
@@ -140,7 +141,7 @@ describe('the settings dialog, accounts mode, administrator', () => {
   it('the navigation has an icon for each entry', async () => {
     await open('/settings/profile')
     const items = [...dialog()!.querySelectorAll('nav a')]
-    expect(items).toHaveLength(14)
+    expect(items).toHaveLength(15)
     for (const a of items) expect(a.querySelector('[data-slot="section-icon"]'), a.textContent ?? '').not.toBeNull()
   })
 

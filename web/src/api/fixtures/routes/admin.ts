@@ -137,6 +137,9 @@ function adminSpace(c: Ctx, id: string): AdminSpace {
     sync: s.info.sync ?? 'local',
     location: modeOfSpace(c.data, id).mode === 'site' ? 'site' : 'server',
     counted: true,
+    publishing: s.publishing.section.slug
+      ? { slug: s.publishing.section.slug, site: s.publishing.section.site, takenDown: s.publishing.takenDown !== null }
+      : null,
     view: A(c).views[id] ?? null,
     ...({ tenant: DEFAULT_TENANT } as object),
     ...extra,

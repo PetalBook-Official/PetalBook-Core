@@ -952,6 +952,7 @@ export const zhCN = {
       members: '成员',
       sync: '同步',
       offline: '离线',
+      publishing: '公开发布',
       import: '导入',
     },
   },

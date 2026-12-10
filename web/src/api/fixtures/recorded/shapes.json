@@ -436,7 +436,15 @@
    },
    "path": "string",
    "rev": "string",
-   "updated": "string"
+   "updated": "string",
+   "public": {
+    "$or": [
+     "null",
+     {
+      "url": "string"
+     }
+    ]
+   }
   },
   "draft": {
    "$or": [
@@ -596,7 +604,15 @@
    },
    "path": "string",
    "rev": "string",
-   "updated": "string"
+   "updated": "string",
+   "public": {
+    "$or": [
+     "null",
+     {
+      "url": "string"
+     }
+    ]
+   }
   },
   "draft": {
    "$or": [
@@ -2077,6 +2093,16 @@
        "until": "string"
       }
      ]
+    },
+    "publishing": {
+     "$or": [
+      "null",
+      {
+       "site": "boolean",
+       "slug": "string",
+       "takenDown": "boolean"
+      }
+     ]
     }
    }
   ],
@@ -2139,6 +2165,16 @@
     {
      "since": "string",
      "until": "string"
+    }
+   ]
+  },
+  "publishing": {
+   "$or": [
+    "null",
+    {
+     "site": "boolean",
+     "slug": "string",
+     "takenDown": "boolean"
     }
    ]
   }
@@ -2363,7 +2399,17 @@
     },
     "sync": "string",
     "tenant": "string",
-    "view": "null"
+    "view": "null",
+    "publishing": {
+     "$or": [
+      "null",
+      {
+       "site": "boolean",
+       "slug": "string",
+       "takenDown": "boolean"
+      }
+     ]
+    }
    }
   ],
   "lastActive": "string",
@@ -3330,7 +3376,15 @@
       "title?": "string",
       "type": "string",
       "untitled": "boolean",
-      "updated": "string"
+      "updated": "string",
+      "public": {
+       "$or": [
+        "null",
+        {
+         "url": "string"
+        }
+       ]
+      }
      }
     ],
     "more": "boolean",
@@ -3637,7 +3691,15 @@
      "title": "string",
      "type": "string",
      "untitled": "boolean",
-     "updated": "string"
+     "updated": "string",
+     "public": {
+      "$or": [
+       "null",
+       {
+        "url": "string"
+       }
+      ]
+     }
     }
    ]
   },
@@ -3752,7 +3814,15 @@
     "title?": "string",
     "type": "string",
     "untitled": "boolean",
-    "updated": "string"
+    "updated": "string",
+    "public": {
+     "$or": [
+      "null",
+      {
+       "url": "string"
+      }
+     ]
+    }
    }
   ],
   "next": "string",
@@ -3778,7 +3848,15 @@
     "title?": "string",
     "type": "string",
     "untitled": "boolean",
-    "updated": "string"
+    "updated": "string",
+    "public": {
+     "$or": [
+      "null",
+      {
+       "url": "string"
+      }
+     ]
+    }
    }
   ],
   "pinsRev?": "string"
@@ -3882,7 +3960,8 @@
    "tags?": [
     "string"
    ],
-   "title?": "string"
+   "title?": "string",
+   "publish?": "boolean"
   },
   "partialProps?": [
    "string"
@@ -3890,7 +3969,15 @@
   "path": "string",
   "pinned?": "boolean",
   "rev": "string",
-  "updated": "string"
+  "updated": "string",
+  "public": {
+   "$or": [
+    "null",
+    {
+     "url": "string"
+    }
+   ]
+  }
  },
  "GET /api/spaces/default/pages/{} 404": {
   "error": "string",
@@ -4260,7 +4347,15 @@
      "title": "string",
      "type": "string",
      "untitled": "boolean",
-     "updated": "string"
+     "updated": "string",
+     "public": {
+      "$or": [
+       "null",
+       {
+        "url": "string"
+       }
+      ]
+     }
     }
    ]
   },
@@ -4467,7 +4562,15 @@
     "title?": "string",
     "type": "string",
     "untitled": "boolean",
-    "updated": "string"
+    "updated": "string",
+    "public": {
+     "$or": [
+      "null",
+      {
+       "url": "string"
+      }
+     ]
+    }
    }
   ],
   "next": "string",
@@ -4493,7 +4596,15 @@
     "title?": "string",
     "type": "string",
     "untitled": "boolean",
-    "updated": "string"
+    "updated": "string",
+    "public": {
+     "$or": [
+      "null",
+      {
+       "url": "string"
+      }
+     ]
+    }
    }
   ],
   "pinsRev?": "string"
@@ -4609,7 +4720,8 @@
    "tags?": [
     "string"
    ],
-   "title?": "string"
+   "title?": "string",
+   "publish?": "boolean"
   },
   "partialProps?": [
    "string"
@@ -4617,7 +4729,15 @@
   "path": "string",
   "pinned?": "boolean",
   "rev": "string",
-  "updated": "string"
+  "updated": "string",
+  "public": {
+   "$or": [
+    "null",
+    {
+     "url": "string"
+    }
+   ]
+  }
  },
  "GET /api/spaces/{}/pages/{} 401": {
   "error": "string",
@@ -4743,6 +4863,46 @@
  "GET /api/spaces/{}/people 403": {
   "error": "string",
   "message": "string"
+ },
+ "GET /api/spaces/{}/publishing 200": {
+  "githubPages": "null",
+  "next": "string",
+  "pages": [
+   {
+    "id": "string",
+    "slug": "string",
+    "title": "string",
+    "url": "string"
+   }
+  ],
+  "publish": {
+   "fields": [
+    "string"
+   ],
+   "githubPages": "null",
+   "home": "null",
+   "index": "boolean",
+   "showFolders": "boolean",
+   "site": "boolean",
+   "slug": "string",
+   "theme": "string",
+   "title": "string"
+  },
+  "serving": "boolean",
+  "takenDown": {
+   "$or": [
+    "null",
+    {
+     "at": "string",
+     "reason": "string"
+    }
+   ]
+  },
+  "targets": {
+   "githubPages": "boolean",
+   "site": "boolean"
+  },
+  "url": "string"
  },
  "GET /api/spaces/{}/remote 404": {
   "error": "string",
@@ -5313,7 +5473,15 @@
   },
   "path": "string",
   "rev": "string",
-  "updated": "string"
+  "updated": "string",
+  "public": {
+   "$or": [
+    "null",
+    {
+     "url": "string"
+    }
+   ]
+  }
  },
  "PATCH /api/spaces/default/pages/{}/props 400": {
   "error": "string",
@@ -5346,7 +5514,15 @@
    },
    "path": "string",
    "rev": "string",
-   "updated": "string"
+   "updated": "string",
+   "public": {
+    "$or": [
+     "null",
+     {
+      "url": "string"
+     }
+    ]
+   }
   },
   "error": "string",
   "message": "string"
@@ -5462,7 +5638,15 @@
   },
   "path": "string",
   "rev": "string",
-  "updated": "string"
+  "updated": "string",
+  "public": {
+   "$or": [
+    "null",
+    {
+     "url": "string"
+    }
+   ]
+  }
  },
  "PATCH /api/spaces/{}/pages/{}/props 400": {
   "error": "string",
@@ -5499,7 +5683,15 @@
    },
    "path": "string",
    "rev": "string",
-   "updated": "string"
+   "updated": "string",
+   "public": {
+    "$or": [
+     "null",
+     {
+      "url": "string"
+     }
+    ]
+   }
   },
   "error": "string",
   "message": "string"
@@ -5998,6 +6190,10 @@
   "permission": "string"
  },
  "POST /api/admin/spaces/{}/evict 409": {
+  "error": "string",
+  "message": "string"
+ },
+ "POST /api/admin/spaces/{}/publishing/takedown 400": {
   "error": "string",
   "message": "string"
  },
@@ -6702,7 +6898,15 @@
   },
   "path": "string",
   "rev": "string",
-  "updated": "string"
+  "updated": "string",
+  "public": {
+   "$or": [
+    "null",
+    {
+     "url": "string"
+    }
+   ]
+  }
  },
  "POST /api/spaces/default/checks/fix 400": {
   "error": "string",
@@ -6734,7 +6938,15 @@
    },
    "path": "string",
    "rev": "string",
-   "updated": "string"
+   "updated": "string",
+   "public": {
+    "$or": [
+     "null",
+     {
+      "url": "string"
+     }
+    ]
+   }
   },
   "error": "string",
   "message": "string"
@@ -6887,14 +7099,23 @@
     "string"
    ],
    "title?": "string",
-   "type?": "string"
+   "type?": "string",
+   "publish?": "boolean"
   },
   "partialProps?": [
    "string"
   ],
   "path": "string",
   "rev": "string",
-  "updated": "string"
+  "updated": "string",
+  "public": {
+   "$or": [
+    "null",
+    {
+     "url": "string"
+    }
+   ]
+  }
  },
  "POST /api/spaces/default/pages 400": {
   "error": "string",
@@ -6989,7 +7210,15 @@
   "path": "string",
   "rev": "string",
   "textRev": "string",
-  "updated": "string"
+  "updated": "string",
+  "public": {
+   "$or": [
+    "null",
+    {
+     "url": "string"
+    }
+   ]
+  }
  },
  "POST /api/spaces/default/pages/{}/commit 400": {
   "error": "string",
@@ -7022,7 +7251,15 @@
    },
    "path": "string",
    "rev": "string",
-   "updated": "string"
+   "updated": "string",
+   "public": {
+    "$or": [
+     "null",
+     {
+      "url": "string"
+     }
+    ]
+   }
   },
   "draft": {
    "$or": [
@@ -7061,7 +7298,15 @@
   },
   "path": "string",
   "rev": "string",
-  "updated": "string"
+  "updated": "string",
+  "public": {
+   "$or": [
+    "null",
+    {
+     "url": "string"
+    }
+   ]
+  }
  },
  "POST /api/spaces/default/pages/{}/move 400": {
   "error": "string",
@@ -7216,7 +7461,15 @@
   },
   "path": "string",
   "rev": "string",
-  "updated": "string"
+  "updated": "string",
+  "public": {
+   "$or": [
+    "null",
+    {
+     "url": "string"
+    }
+   ]
+  }
  },
  "POST /api/spaces/{}/checks/fix 400": {
   "error": "string",
@@ -7248,7 +7501,15 @@
    },
    "path": "string",
    "rev": "string",
-   "updated": "string"
+   "updated": "string",
+   "public": {
+    "$or": [
+     "null",
+     {
+      "url": "string"
+     }
+    ]
+   }
   },
   "error": "string",
   "message": "string"
@@ -7484,14 +7745,23 @@
     "string"
    ],
    "title?": "string",
-   "type?": "string"
+   "type?": "string",
+   "publish?": "boolean"
   },
   "partialProps?": [
    "string"
   ],
   "path": "string",
   "rev": "string",
-  "updated": "string"
+  "updated": "string",
+  "public": {
+   "$or": [
+    "null",
+    {
+     "url": "string"
+    }
+   ]
+  }
  },
  "POST /api/spaces/{}/pages 400": {
   "error": "string",
@@ -7598,7 +7868,15 @@
   "path": "string",
   "rev": "string",
   "textRev": "string",
-  "updated": "string"
+  "updated": "string",
+  "public": {
+   "$or": [
+    "null",
+    {
+     "url": "string"
+    }
+   ]
+  }
  },
  "POST /api/spaces/{}/pages/{}/commit 400": {
   "error": "string",
@@ -7631,7 +7909,15 @@
    },
    "path": "string",
    "rev": "string",
-   "updated": "string"
+   "updated": "string",
+   "public": {
+    "$or": [
+     "null",
+     {
+      "url": "string"
+     }
+    ]
+   }
   },
   "draft": {
    "$or": [
@@ -7670,7 +7956,15 @@
   },
   "path": "string",
   "rev": "string",
-  "updated": "string"
+  "updated": "string",
+  "public": {
+   "$or": [
+    "null",
+    {
+     "url": "string"
+    }
+   ]
+  }
  },
  "POST /api/spaces/{}/pages/{}/move 400": {
   "error": "string",
@@ -8089,7 +8383,17 @@
   },
   "sync": "string",
   "tenant": "string",
-  "view": "null"
+  "view": "null",
+  "publishing": {
+   "$or": [
+    "null",
+    {
+     "site": "boolean",
+     "slug": "string",
+     "takenDown": "boolean"
+    }
+   ]
+  }
  },
  "PUT /api/admin/spaces/{}/storage 403": {
   "error": "string",
@@ -8689,7 +8993,15 @@
   "path": "string",
   "rev": "string",
   "textRev": "string",
-  "updated": "string"
+  "updated": "string",
+  "public": {
+   "$or": [
+    "null",
+    {
+     "url": "string"
+    }
+   ]
+  }
  },
  "PUT /api/spaces/default/pages/{} 400": {
   "error": "string",
@@ -8713,7 +9025,15 @@
    },
    "path": "string",
    "rev": "string",
-   "updated": "string"
+   "updated": "string",
+   "public": {
+    "$or": [
+     "null",
+     {
+      "url": "string"
+     }
+    ]
+   }
   },
   "error": "string",
   "message": "string"
@@ -8759,7 +9079,15 @@
    },
    "path": "string",
    "rev": "string",
-   "updated": "string"
+   "updated": "string",
+   "public": {
+    "$or": [
+     "null",
+     {
+      "url": "string"
+     }
+    ]
+   }
   },
   "draft": {
    "$or": [
@@ -9244,7 +9572,15 @@
   "path": "string",
   "rev": "string",
   "textRev": "string",
-  "updated": "string"
+  "updated": "string",
+  "public": {
+   "$or": [
+    "null",
+    {
+     "url": "string"
+    }
+   ]
+  }
  },
  "PUT /api/spaces/{}/pages/{} 400": {
   "error": "string",
@@ -9272,7 +9608,15 @@
    },
    "path": "string",
    "rev": "string",
-   "updated": "string"
+   "updated": "string",
+   "public": {
+    "$or": [
+     "null",
+     {
+      "url": "string"
+     }
+    ]
+   }
   },
   "error": "string",
   "message": "string"
@@ -9322,7 +9666,15 @@
    },
    "path": "string",
    "rev": "string",
-   "updated": "string"
+   "updated": "string",
+   "public": {
+    "$or": [
+     "null",
+     {
+      "url": "string"
+     }
+    ]
+   }
   },
   "draft": {
    "$or": [
@@ -9345,6 +9697,48 @@
   "message": "string"
  },
  "PUT /api/spaces/{}/pages/{}/draft 415": {
+  "error": "string",
+  "message": "string"
+ },
+ "PUT /api/spaces/{}/pages/{}/publish 200": {
+  "publish": "boolean",
+  "slug": "string",
+  "url": "string"
+ },
+ "PUT /api/spaces/{}/pages/{}/publish 400": {
+  "error": "string",
+  "message": "string"
+ },
+ "PUT /api/spaces/{}/pages/{}/publish 409": {
+  "error": "string",
+  "message": "string"
+ },
+ "PUT /api/spaces/{}/publishing 200": {
+  "githubPages": "null",
+  "next": "string",
+  "pages": [],
+  "publish": {
+   "fields": [
+    "string"
+   ],
+   "githubPages": "null",
+   "home": "null",
+   "index": "boolean",
+   "showFolders": "boolean",
+   "site": "boolean",
+   "slug": "string",
+   "theme": "string",
+   "title": "string"
+  },
+  "serving": "boolean",
+  "takenDown": "null",
+  "targets": {
+   "githubPages": "boolean",
+   "site": "boolean"
+  },
+  "url": "string"
+ },
+ "PUT /api/spaces/{}/publishing 400": {
   "error": "string",
   "message": "string"
  },

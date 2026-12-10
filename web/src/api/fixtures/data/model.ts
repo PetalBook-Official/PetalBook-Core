@@ -16,6 +16,7 @@ import type {
   PageTemplate,
   Problem,
   Permission,
+  PublishSection,
   KeptReason,
   RemovedAttachment,
   SpaceRole,
@@ -101,6 +102,14 @@ export interface SpaceData {
   // kept when a cleanup comes to it (a scene says it: the server works it out when the file is looked at again).
   removedAttachments: RemovedAttachment[]
   attachmentKeeps: Record<string, KeptReason>
+  // Public pages (docs/api.md, "Public pages"): the space's section, an administrator's takedown, and the ids of the
+  // public pages in the order they were made public. What the layers above allow is `targets`.
+  publishing: {
+    section: PublishSection
+    takenDown: { at: number; reason: string } | null
+    order: string[]
+    targets: { site: boolean; githubPages: boolean }
+  }
   // The automatic cleanup: the space's own values, and what the layers above say (a scene may lock or cap them).
   autoCleanup: {
     enabled: boolean | null
@@ -252,6 +261,26 @@ export interface FixtureOptions {
 
 const ago = (now: number, minutes: number) => now - minutes * 60_000
 
+// A space that is not published: the settings of a new space (what the layers above allow is the mock's default).
+export function emptyPublishing(): SpaceData['publishing'] {
+  return {
+    section: {
+      site: false,
+      githubPages: null,
+      slug: '',
+      title: '',
+      home: null,
+      fields: [],
+      showFolders: false,
+      index: false,
+      theme: 'default',
+    },
+    takenDown: null,
+    order: [],
+    targets: { site: true, githubPages: false },
+  }
+}
+
 export function emptySpace(info: Partial<SpaceInfo> & Pick<SpaceInfo, 'id' | 'name'>): SpaceData {
   return {
     info: {
@@ -288,6 +317,7 @@ export function emptySpace(info: Partial<SpaceInfo> & Pick<SpaceInfo, 'id' | 'na
     checks: [],
     removedAttachments: [],
     attachmentKeeps: {},
+    publishing: emptyPublishing(),
     autoCleanup: {
       enabled: null,
       days: null,

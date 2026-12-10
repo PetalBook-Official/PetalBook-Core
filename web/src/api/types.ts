@@ -159,6 +159,13 @@ export interface PageSummary {
   body?: string
   // True when the page is pinned in the folder it is in (see "Folder pins").
   pinned?: boolean
+  // Where anyone can read the page (docs/api.md, "Public pages"); null when it is not public.
+  public?: PublicRef | null
+}
+
+// The public address of a public page.
+export interface PublicRef {
+  url: string
 }
 
 // The page header as the server serves it. Fields the app does not know about
@@ -216,6 +223,8 @@ export interface Page {
   partialProps?: string[]
   // Only `GET .../pages/{id}` carries it, and only when true: the page is pinned in the folder it is in.
   pinned?: boolean
+  // Where anyone can read the page, null when it is not public (see "Public pages").
+  public?: PublicRef | null
 }
 
 export interface DraftReceipt {
@@ -498,6 +507,48 @@ export interface AutoCleanup {
 export interface AutoCleanupInput {
   enabled?: boolean | null
   days?: number | null
+}
+// Public pages (docs/api.md, "Public pages"). The section of a space's space.yml.
+export interface PublishSection {
+  site: boolean
+  // The GitHub Pages target (part B of the milestone): always null for now.
+  githubPages: null
+  slug: string
+  title: string
+  // The page shown at the space's address, null for the list of its public pages.
+  home: string | null
+  // Header fields shown on a public page besides its title, body and date.
+  fields: string[]
+  showFolders: boolean
+  index: boolean
+  theme: 'default'
+}
+export interface PublishedPage {
+  id: string
+  title: string
+  slug: string
+  url: string
+}
+// GET and PUT .../publishing.
+export interface Publishing {
+  publish: PublishSection
+  // The targets the settings above the space allow.
+  targets: { site: boolean; githubPages: boolean }
+  // The space's pages are served now.
+  serving: boolean
+  // The address of the space's pages, "" until it has a slug.
+  url: string
+  // An administrator took publishing down: until they lift it nothing is served.
+  takenDown: { at: string; reason: string } | null
+  pages: PublishedPage[]
+  // The `after` of the next 200 pages, "" for none.
+  next: string
+  githubPages: null
+}
+export interface PublishPageResult {
+  publish: boolean
+  slug: string
+  url: string
 }
 export interface FixCheckInput {
   kind: 'no_id' | 'not_in_type'
@@ -1260,6 +1311,8 @@ export type ErrorCode =
   | 'needs_mail'
   | 'needs_tenancy'
   | 'slug_taken'
+  | 'publishing_off'
+  | 'publish_too_large'
   | 'slug_reserved'
   | 'org_limit'
   | 'mail_insecure'
@@ -2232,6 +2285,9 @@ export interface AdminSpace {
   // Where the bytes live, and whether they count toward quotas (docs/api.md, "Measurements this adds").
   location: SpaceLocation
   counted: boolean
+  // The space's public name, and whether an administrator took its publishing down; null for a space that has no
+  // public name (docs/api.md, "Public pages").
+  publishing: { slug: string; site: boolean; takenDown: boolean } | null
   // The audited view of the space this session has open; null when there is none (docs/api.md, "Viewing a space").
   view: AdminViewState | null
 }
@@ -3657,6 +3713,8 @@ export const NOTIFY_KINDS = [
   'quota_near',
   'quota_over',
   'attachments_auto_removed',
+  'publishing_taken_down',
+  'publishing_failed',
 ] as const
 export type NotifyKind = (typeof NOTIFY_KINDS)[number]
 

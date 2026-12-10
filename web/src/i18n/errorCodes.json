@@ -146,6 +146,8 @@
   "provider_unavailable",
   "public_url_needed",
   "public_url_required",
+  "publish_too_large",
+  "publishing_off",
   "push_failed",
   "quota_exceeded",
   "rate_limited",
