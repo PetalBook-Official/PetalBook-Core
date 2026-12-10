@@ -7215,6 +7215,62 @@ browser with no tab open: a `GET /api/notifications/push` that gives the public
 key, and `PUT`/`DELETE` of a subscription. Nothing of it is built; email and
 phone push come with the todo reminders.
 
+## Drop area (中转站)
+
+Owner, 2026-12-10: a place of one's own to put things for a moment (text, a
+link, an image, a file) and take them again on another device or paste them
+somewhere, then throw them away. It is not a space: nothing in it is a page,
+nothing goes into Git, and deleting an item removes it for good.
+
+- **Whose**: each account has one drop area. Only the account sees it: no
+  administrator, organisation or view-as reaches it, and it is not part of any
+  export but the person's own (`GET /api/account/export` includes it).
+  `features.drop` (S, T, default on) turns it off for an organisation's context
+  (the person's own context keeps it unless the site turns it off).
+- **Items**: `{"id", "kind": "text" | "link" | "file", "text"?, "url"?,
+  "name"?, "type"?, "bytes"?, "pinned": false, "expires": "…" | null,
+  "created", "from": "web" | "app" | "share"}`. A text is 1 to 100,000
+  characters; a link is one `http`/`https` address (no fetching of it: the
+  server never visits a link someone drops); a file is uploaded
+  (`POST /api/drop/files`, streamed, the type checked from its first bytes,
+  stored under `DATA/drop/<account>/`, never in a space). Images are files
+  whose type is an image: the web shows them as pictures.
+- **Routes** (signed in; a token needs the `drop` scope):
+  `GET /api/drop` (newest first, pinned first, paged by 100),
+  `POST /api/drop` `{"kind", "text" | "url" | "file": "<upload id>"}` (`201`),
+  `PATCH /api/drop/{id}` `{"pinned"}`, `DELETE /api/drop/{id}` (the file is
+  removed from the disk in the same request), `DELETE /api/drop?all=1` (all
+  that are not pinned), `GET /api/drop/{id}/file` (the file, `Content-Disposition`
+  as its name; images also `?inline=1`), and
+  `POST /api/drop/{id}/to-inbox` `{"space"}`: a text or link becomes a page in
+  the space's inbox (the person's draft, as quick capture makes it), a file
+  becomes an attachment of a new inbox page; the item stays until deleted.
+- **Expiry**: each item expires `drop.expiryDays` after it was made (a
+  person's preference: 1, 7 (default), 30, or `0` for never); a pinned item
+  never expires. A sweep once an hour deletes expired items and their files.
+- **Room**: the drop area counts toward the person's byte quota (see "Quotas",
+  in its own line `drop`), with its own limits: `drop.maxBytes` (S, T, default
+  1 GiB a person) and `drop.maxFileBytes` (S, T, default 100 MiB a file):
+  `507 quota_exceeded` with `quota: "drop"` beyond. It is not refused when the
+  person's spaces are read-only over a quota, as long as its own limit holds.
+  At most 1,000 items a person (`409 drop_full`).
+- **Live on every device**: `GET /api/drop/events` is an event stream
+  (`text/event-stream`) of `added`, `changed` and `removed` with the item (or
+  its id); a device that was away asks `GET /api/drop?since=` the newest change
+  it saw. One stream per session; the server keeps them in memory (one process,
+  see "Data directory"), so nothing is stored per connection.
+- **The web**: an entry at the top of the sidebar with the count, a keyboard
+  shortcut, a panel (a page of its own on a phone) where one pastes (Ctrl+V of
+  text, links, images and files), drops files, or types; each item has Copy
+  (text and links to the clipboard; an image as an image where the browser
+  can), Download, Pin, To inbox and Delete; "Clear" removes all that are not
+  pinned. On a phone the installed app is a share target: sharing a text, link
+  or image to PetalBook puts it in the drop area (`from: "share"`).
+- **Local engine**: the same routes on the local engine's own drop area (no
+  quota; the expiry the same), under its data directory.
+- **Audit**: nothing per item (it is private and short-lived); the counts are
+  in the person's usage.
+
 ## Feedback
 
 Owner, 2026-12-10: people send a problem or an idea from inside the app, to
@@ -11975,6 +12031,7 @@ tenant is set, see "Rules for a tenant"; "S!" is the server's alone):
 | `storage.hosts`, `cache.*` | list, limits | S! |
 | `files.maxBytes`, `registration.perHour`, `registration.domains`, `legal.*` | limit, list, text | S, T |
 | `daily.own`, `daily.api`, `daily.default` | boolean, boolean, document | S, T, Sp |
+| `features.drop`, `drop.maxBytes`, `drop.maxFileBytes` | boolean (default on), limits (1 GiB, 100 MiB) | S, T (see "Drop area") |
 | `features.feedback`, `feedback.publicUrl` | boolean (default on), an `https` address | S, T; S (see "Feedback") |
 | `registration.approval`, `legal.version`, `admin.viewAs.notify`, `admin.viewAs.approval` | boolean, text, choice, boolean | S, T (see "Organisation follow-ups") |
 | `publishing.site`, `publishing.githubPages` | boolean, default off | S, T, Sp (see "Public pages") |
