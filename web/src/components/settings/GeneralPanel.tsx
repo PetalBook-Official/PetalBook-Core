@@ -5,6 +5,7 @@ import { toast } from 'sonner'
 import { ApiError } from '@/api/client'
 import { useActiveSpace, useProblemCount, useSession, useUpdateSpace } from '@/api/hooks'
 import { can } from '@/lib/permissions'
+import { tu } from '@/i18n/usage'
 import type { SpaceInfo } from '@/api/types'
 import { Field } from '@/components/auth/Field'
 import { PageFallback, Spinner } from '@/components/common'
@@ -30,7 +31,12 @@ export function GeneralPanel({ space }: { space: string }) {
   const why = single ? undefined : t.general.noManage
   return (
     <div className="space-y-8">
-      <NameSection space={current} readOnly={readOnly} why={why} />
+      {/* The name is committed into the space: not while it is read only over a quota. The inbox is a row of the server's. */}
+      <NameSection
+        space={current}
+        readOnly={readOnly || !!current.readOnly}
+        why={current.readOnly && !readOnly ? tu.readOnly.title(current.readOnly.quota, current.readOnly.scope) : why}
+      />
       {/* The icon is the space's own, in single-user mode too: its one person manages it. */}
       <SpaceIconSection space={current} readOnly={!can(current, 'manage') || !!current.readOnly} />
       <InboxSection space={current} readOnly={readOnly} why={why} />

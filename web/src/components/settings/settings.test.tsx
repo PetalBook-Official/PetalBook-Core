@@ -162,6 +162,20 @@ describe('the settings dialog, accounts mode, administrator', () => {
     expect(inputs.every((i) => !i.readOnly)).toBe(true)
   })
 
+  it('general: over a quota the name is read only and the inbox folder stays editable', async () => {
+    m = await mount(routes, {
+      entries: ['/settings/general'],
+      signIn: true,
+      fixtures: {
+        mode: 'accounts',
+        data: (d) => void (d.spaces[0].info.readOnly = { quota: 'bytes', scope: 'person', limit: 10, used: 20 }),
+      },
+    })
+    await settle(() => panelText().includes(t.inboxSetting.title), 'general')
+    const inputs = [...dialog()!.querySelectorAll<HTMLInputElement>('input[type="text"], input:not([type])')]
+    expect(inputs.map((i) => i.readOnly)).toEqual([true, false])
+  })
+
   it('general: renaming the space saves it', async () => {
     await open('/settings/general')
     await settle(() => panelText().includes(t.spaces.nameLabel), 'general')
