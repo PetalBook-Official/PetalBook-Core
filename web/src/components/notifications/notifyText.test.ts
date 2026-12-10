@@ -87,3 +87,15 @@ describe('the notice that a space was fetched again', () => {
     expect(both.body).toBe(tn.items.refetched.kept(2) + tn.items.refetched.unkept(3))
   })
 })
+
+describe('the notice that attachments were cleaned up on their own', () => {
+  it('names the space, counts the files and leads to the check page, where the undo is', () => {
+    const d = describeNotification({
+      ...note('attachments_auto_removed', { space: 'Tang', count: 3, bytes: 2048 }),
+      ref: 'SP1',
+    })
+    expect(d.title).toBe(tn.items.autoRemoved.title('Tang'))
+    expect(d.body).toBe(tn.items.autoRemoved.body(3, '2 KB'))
+    expect(d.to).toBe('/s/SP1/check')
+  })
+})

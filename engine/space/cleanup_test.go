@@ -3,6 +3,7 @@ package space
 import (
 	"context"
 	"errors"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -966,5 +967,111 @@ func TestACommitAfterACrashInARestoreKeepsItsMessage(t *testing.T) {
 	}
 	if m := git(t, root, "log", "-1", "--format=%an|%B"); !strings.Contains(m, "Restore ") || !strings.Contains(m, "PetalBook-Restored-Attachments:") || !strings.HasPrefix(m, "Cy|") {
 		t.Fatalf("message %q", m)
+	}
+}
+
+func TestAnAutomaticCleanupTakesOnlyFilesOlderThanItsDaysAndCanBeUndone(t *testing.T) {
+	t.Parallel()
+	s := open(t)
+	mustCreate(t, s, "", meta("title", "Doc"), "![a](assets/p1/used.png)\n")
+	seed(t, s, 60*day, map[string]string{"assets/p1/used.png": "used", "assets/p1/ancient.png": "ancient", "assets/p2/ancient2.pdf": "ancient two"})
+	seed(t, s, 20*day, map[string]string{"assets/p1/middle.png": "middle"})
+	seed(t, s, 3*day, map[string]string{"assets/p1/young.png": "young"})
+	ctx := context.Background()
+	by := Author{Name: "Bo", Email: "bo@example.test"}
+
+	// A dry run of the same input says what would go, and removes nothing.
+	dry, err := s.RemoveUnreferencedAttachments(ctx, by, CleanupInput{All: true, DryRun: true, MinAge: 30 * day, Auto: true})
+	if err != nil || dry.Commit != "" || len(dry.Removed) != 2 {
+		t.Fatalf("%+v %v", dry, err)
+	}
+	before := git(t, s.Root(), "rev-parse", "HEAD")
+	res, err := s.RemoveUnreferencedAttachments(ctx, by, CleanupInput{All: true, MinAge: 30 * day, Auto: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := []string{"assets/p1/ancient.png", "assets/p2/ancient2.pdf"}; !reflect.DeepEqual(paths(res.Removed), want) {
+		t.Fatalf("removed %v, want %v", paths(res.Removed), want)
+	}
+	if git(t, s.Root(), "rev-list", "--count", before+"..HEAD") != "1" {
+		t.Fatal("not one commit")
+	}
+	msg := git(t, s.Root(), "log", "-1", "--format=%B")
+	if !strings.HasPrefix(msg, "Automatically remove 2 attachments no page refers to") || !strings.Contains(msg, "PetalBook-Removed-Attachments: 2") {
+		t.Fatalf("message %q", msg)
+	}
+	if by := git(t, s.Root(), "log", "-1", "--format=%an"); by != "Bo" {
+		t.Fatalf("author %q", by)
+	}
+	for _, p := range []string{"assets/p1/used.png", "assets/p1/middle.png", "assets/p1/young.png"} {
+		if !exists(s, p) {
+			t.Errorf("%s was removed", p)
+		}
+	}
+
+	// The 30-day undo lists them and puts them back like a removal by hand.
+	rem, err := s.RemovedAttachments(ctx)
+	if err != nil || len(rem) != 2 {
+		t.Fatalf("%v %v", rem, err)
+	}
+	back, err := s.RestoreAttachments(ctx, by, []string{"assets/p1/ancient.png"})
+	if err != nil || len(back) != 1 || !exists(s, "assets/p1/ancient.png") {
+		t.Fatalf("%v %v", back, err)
+	}
+
+	// A minimum shorter than the seven days is the seven days, never less.
+	res, err = s.RemoveUnreferencedAttachments(ctx, by, CleanupInput{All: true, MinAge: day, Auto: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	// (the restored file came back just now, so it is young again.)
+	if want := []string{"assets/p1/middle.png"}; !reflect.DeepEqual(paths(res.Removed), want) || !exists(s, "assets/p1/young.png") || !exists(s, "assets/p1/ancient.png") {
+		t.Fatalf("removed %v", paths(res.Removed))
+	}
+}
+
+func TestACleanupThatCannotBringTheIndexUpToDateRemovesNothingAndSaysWhy(t *testing.T) {
+	t.Parallel()
+	s := open(t)
+	mustCreate(t, s, "", meta("title", "Doc"), "x\n")
+	seed(t, s, 60*day, map[string]string{"assets/a/old.png": "old"})
+	_ = s.idx.Close() // the re-sync that every cleanup starts with now fails
+	for _, in := range []CleanupInput{{All: true}, {All: true, DryRun: true}, {All: true, Auto: true, MinAge: 30 * day}, {Paths: []string{"assets/a/old.png"}}} {
+		res, err := s.RemoveUnreferencedAttachments(context.Background(), Author{}, in)
+		var ue *UnavailableError
+		if !errors.As(err, &ue) || len(res.Removed) != 0 || res.Commit != "" {
+			t.Fatalf("%+v: %+v %v", in, res, err)
+		}
+	}
+	if !exists(s, "assets/a/old.png") {
+		t.Fatal("a file was removed")
+	}
+}
+
+func TestTheListingOfFilesOldEnoughIsNotCutShortByYoungerOnesThatSortFirst(t *testing.T) {
+	t.Parallel()
+	s := open(t)
+	mustCreate(t, s, "", meta("title", "Doc"), "x\n")
+	young := map[string]string{}
+	for i := 0; i < MaxCleanupPaths+1; i++ {
+		young[fmt.Sprintf("assets/a/%04d.png", i)] = "y"
+	}
+	seed(t, s, 10*day, young)
+	seed(t, s, 60*day, map[string]string{"assets/z/old.png": "old"})
+	ctx := context.Background()
+	// The plain listing (seven days) is full of the younger ones and cut at 1000.
+	items, more, err := s.UnreferencedAttachments(ctx, nil, 0)
+	if err != nil || !more || len(items) != MaxCleanupPaths || items[len(items)-1].Path == "assets/z/old.png" {
+		t.Fatalf("%d %v %v", len(items), more, err)
+	}
+	// Asked for files of 30 days, it is the old one alone.
+	items, more, err = s.UnreferencedAttachmentsOlderThan(ctx, nil, 0, 30*day)
+	if err != nil || more || len(items) != 1 || items[0].Path != "assets/z/old.png" {
+		t.Fatalf("%v %v %v", items, more, err)
+	}
+	// Never under the seven days.
+	items, _, err = s.UnreferencedAttachmentsOlderThan(ctx, nil, 0, day)
+	if err != nil || len(items) != MaxCleanupPaths {
+		t.Fatalf("%d %v", len(items), err)
 	}
 }

@@ -106,6 +106,11 @@ type LocalOptions struct {
 	// others before they are committed to the space's file
 	// (DefaultPrefsQuiet when 0).
 	PrefsQuiet time.Duration
+	// AutoCleanupTick is how often the engine looks whether the daily
+	// automatic cleanup of attachments is due (DefaultAutoCleanupTick when 0,
+	// never when negative), AutoCleanupFirst how long after it starts it first
+	// looks (DefaultAutoCleanupFirst when 0).
+	AutoCleanupTick, AutoCleanupFirst time.Duration
 	// Inbox is the folder quick notes go to (DefaultInbox when "").
 	Inbox   string
 	Version string
@@ -239,6 +244,8 @@ var localRoutes = []localRoute{
 	{"POST", "/api/spaces/{space}/attachments/cleanup", localSpace, false, false, false, (*Handlers).CleanupAttachments},
 	{"GET", "/api/spaces/{space}/attachments/removed", localSpace, false, false, false, (*Handlers).GetRemovedAttachments},
 	{"POST", "/api/spaces/{space}/attachments/restore", localSpace, false, false, false, (*Handlers).RestoreAttachments},
+	{"GET", "/api/spaces/{space}/attachments/auto-cleanup", localSpace, true, false, false, (*Handlers).GetAutoCleanup},
+	{"PUT", "/api/spaces/{space}/attachments/auto-cleanup", localSpace, false, false, false, (*Handlers).PutAutoCleanup},
 	{"GET", "/api/avatars/spaces/{id}", localSpaceID, false, true, false, (*Handlers).GetSpaceAvatar},
 }
 
@@ -383,6 +390,8 @@ func newLocal(ctx context.Context, opt LocalOptions, routes []localRoute) (*Loca
 	// stops its own. Drafts not yet due stay in the file for the next run.
 	l.h.goBg(drf.Run)
 	l.h.goBg(l.flushVisits)
+	// The daily automatic cleanup runs for as long as the engine does.
+	l.h.goBg(l.runAutoCleanupLoop)
 	return l, nil
 }
 

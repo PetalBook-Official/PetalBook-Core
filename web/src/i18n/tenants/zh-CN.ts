@@ -290,6 +290,7 @@ export const tenantsZhCN = {
       storage: '存储',
       cache: '缓存',
       files: '文件',
+      attachments: '附件',
       registration: '注册',
       orgCreation: '自己创建的组织',
       tenants: '新组织',
@@ -330,6 +331,8 @@ export const tenantsZhCN = {
       'legal.privacyUrl': '隐私政策链接',
       'daily.own': '空间可以用自己的每日文案来源',
       'daily.api': '空间可以选外部接口',
+      'attachments.autoCleanup': '每天自动清理没有页面引用的附件',
+      'attachments.autoCleanupDays': '没有页面引用的附件放多少天后才清理',
       'daily.default': '没有来源的空间的每日文案默认',
       'quota.spacesPerPerson': '每人的空间数上限',
       'quota.bytesPerPerson': '每人的磁盘上限（字节）',
@@ -450,6 +453,9 @@ export const tenantsZhCN = {
       'registration.mode':
         '默认凭邀请。全站的值管不属于任何组织的人；每个组织有自己的值，不受全站的限制。关闭会连邀请链接和邮箱域名加入也停掉。密码注册需要发信。',
       'registration.perHour': '一个租户一小时最多接受多少个注册。',
+      'attachments.autoCleanup':
+        '默认关闭。打开后，服务器每天清理一次没有页面和草稿引用、而且放得够久（见下面的天数）的附件，每个空间一次提交，30 天内可以恢复。空间的管理者在空间设置里打开，除非这里锁住；清理掉文件时会通知空间的所有者。超出额度、已归档、已停用、已移出服务器或远端需要处理的空间会被跳过。',
+      'attachments.autoCleanupDays': '附件从进入空间起放满多少天才清理：7 到 365 天。无论怎么设，都不会少于 7 天。',
       'daily.default': '租户可以选本租户的空间或全站的外部接口；贴的文案仍只在全站。',
       'quota.spacesPerPerson':
         '一个人最多可以拥有多少个空间，0 是不限，到了上限就不能再建新的。给了 --max-spaces 时以参数为准。个人的上限在「用户和邀请」里设。',

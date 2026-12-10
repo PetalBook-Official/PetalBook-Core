@@ -958,11 +958,13 @@
       "ok": "number"
      },
      "created?": "boolean",
+     "days?": "null|number",
      "deleted?": "number",
      "description?": "boolean",
      "disabled?": "boolean",
      "domain?": "string",
      "dryRun?": "boolean",
+     "enabled?": "boolean|null",
      "export?": "string",
      "failed?": "number",
      "from?": {
@@ -3456,7 +3458,7 @@
     "allowed?": [
      "string"
     ],
-    "effective": "boolean|string",
+    "effective": "boolean|number|string",
     "key": "string",
     "locked?": "boolean",
     "missing?": [
@@ -3542,6 +3544,21 @@
     ]
    ]
   }
+ },
+ "GET /api/spaces/default/attachments/auto-cleanup 200": {
+  "days": "null|number",
+  "daysBy": "string",
+  "daysLocked": "boolean",
+  "daysMax": "number",
+  "daysMin": "number",
+  "effective": {
+   "days": "number",
+   "enabled": "boolean"
+  },
+  "enabled": "boolean|null",
+  "enabledBy": "string",
+  "enabledLocked": "boolean",
+  "enabledOnlyOff": "boolean"
  },
  "GET /api/spaces/default/attachments/removed 200": {
   "items": [
@@ -4150,6 +4167,21 @@
     ]
    ]
   }
+ },
+ "GET /api/spaces/{}/attachments/auto-cleanup 200": {
+  "days": "null|number",
+  "daysBy": "string",
+  "daysLocked": "boolean",
+  "daysMax": "number",
+  "daysMin": "number",
+  "effective": {
+   "days": "number",
+   "enabled": "boolean"
+  },
+  "enabled": "boolean|null",
+  "enabledBy": "string",
+  "enabledLocked": "boolean",
+  "enabledOnlyOff": "boolean"
  },
  "GET /api/spaces/{}/attachments/removed 200": {
   "items": [
@@ -8459,6 +8491,25 @@
   "error": "string",
   "message": "string"
  },
+ "PUT /api/spaces/default/attachments/auto-cleanup 200": {
+  "days": "null|number",
+  "daysBy": "string",
+  "daysLocked": "boolean",
+  "daysMax": "number",
+  "daysMin": "number",
+  "effective": {
+   "days": "number",
+   "enabled": "boolean"
+  },
+  "enabled": "boolean|null",
+  "enabledBy": "string",
+  "enabledLocked": "boolean",
+  "enabledOnlyOff": "boolean"
+ },
+ "PUT /api/spaces/default/attachments/auto-cleanup 400": {
+  "error": "string",
+  "message": "string"
+ },
  "PUT /api/spaces/default/daily/prefs 404": {
   "error": "string",
   "message": "string"
@@ -8957,6 +9008,25 @@
     }
    ]
   },
+  "error": "string",
+  "message": "string"
+ },
+ "PUT /api/spaces/{}/attachments/auto-cleanup 200": {
+  "days": "null|number",
+  "daysBy": "string",
+  "daysLocked": "boolean",
+  "daysMax": "number",
+  "daysMin": "number",
+  "effective": {
+   "days": "number",
+   "enabled": "boolean"
+  },
+  "enabled": "boolean|null",
+  "enabledBy": "string",
+  "enabledLocked": "boolean",
+  "enabledOnlyOff": "boolean"
+ },
+ "PUT /api/spaces/{}/attachments/auto-cleanup 400": {
   "error": "string",
   "message": "string"
  },

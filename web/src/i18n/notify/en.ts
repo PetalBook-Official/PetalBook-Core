@@ -42,6 +42,7 @@ export const notifyEn: NotifyMessages = {
     emergency_action: 'Emergency access changes',
     quota_near: 'Near a limit',
     quota_over: 'Over a limit',
+    attachments_auto_removed: 'Attachments cleaned up',
     join_approved: 'Joined',
   },
   unreadMark: 'Unread',
@@ -151,6 +152,11 @@ export const notifyEn: NotifyMessages = {
       body: (used, limit, org) =>
         `${org ? `${org}: ` : ''}${used} used, over ${limit}. The spaces that count toward it are read only now: you can read and delete, not save or add.`,
       spaces: (used, limit, org) => `${org ? `${org}: ` : ''}${used} spaces, over ${limit}: no new space can be made.`,
+    },
+    autoRemoved: {
+      title: (space: string) => `Attachments cleaned up in ${space}`,
+      body: (count: number, bytes: string) =>
+        `${count === 1 ? '1 file' : `${count} files`} (${bytes}) that no page refers to ${count === 1 ? 'was' : 'were'} removed. You can put ${count === 1 ? 'it' : 'them'} back for 30 days.`,
     },
     quotaWhat: { spaces: 'spaces', bytes: 'disk', pages: 'pages' } as Record<string, string>,
     joinRequested: {

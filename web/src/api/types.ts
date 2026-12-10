@@ -478,6 +478,27 @@ export interface RemovedAttachment {
   removedBy: string
   commit: string
 }
+// The automatic cleanup of those files (docs/api.md, "Automatic cleanup"): the space's own values (null follows the
+// layers above) and what is in force. A layer above may lock a value (409 setting_locked) or cap the days.
+export interface AutoCleanup {
+  enabled: boolean | null
+  days: number | null
+  effective: { enabled: boolean; days: number }
+  // The layer that decides each: space, tenant, site or default.
+  enabledBy: 'space' | 'tenant' | 'site' | 'default'
+  daysBy: 'space' | 'tenant' | 'site' | 'default'
+  enabledLocked: boolean
+  // A layer above restricts the switch to off: the space may turn it off, not on (409 setting_restricted).
+  enabledOnlyOff: boolean
+  daysLocked: boolean
+  daysMin: number
+  daysMax: number
+}
+// A write: a key that is there is set, null follows the layers above again.
+export interface AutoCleanupInput {
+  enabled?: boolean | null
+  days?: number | null
+}
 export interface FixCheckInput {
   kind: 'no_id' | 'not_in_type'
   path: string
@@ -3615,6 +3636,7 @@ export const NOTIFY_KINDS = [
   'emergency_action',
   'quota_near',
   'quota_over',
+  'attachments_auto_removed',
 ] as const
 export type NotifyKind = (typeof NOTIFY_KINDS)[number]
 

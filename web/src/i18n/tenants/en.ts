@@ -314,6 +314,7 @@ export const tenantsEn: TenantsMessages = {
       storage: 'Storage',
       cache: 'Cache',
       files: 'Files',
+      attachments: 'Attachments',
       registration: 'Registration',
       orgCreation: 'Organisations people create',
       tenants: 'New organisations',
@@ -357,6 +358,8 @@ export const tenantsEn: TenantsMessages = {
       'daily.own': 'Spaces may use a daily text source of their own',
       'daily.api': 'Spaces may choose an external interface',
       'daily.default': 'Daily text default for spaces with no source',
+      'attachments.autoCleanup': 'Remove attachments no page refers to, automatically, once a day',
+      'attachments.autoCleanupDays': 'Days an unreferenced attachment waits before it is removed',
       'quota.spacesPerPerson': 'Spaces one person may own',
       'quota.bytesPerPerson': 'Disk one person may use (bytes)',
       'quota.pagesPerPerson': 'Pages one person may have',
@@ -478,6 +481,10 @@ export const tenantsEn: TenantsMessages = {
       'registration.mode':
         "By invitation by default. For the site this governs people who belong to no organization; each organization has its own, which the site's does not bound. Closed also stops invite links and email-domain joins. Password sign-up needs mail.",
       'registration.perHour': 'How many registrations one tenant takes in an hour.',
+      'attachments.autoCleanup':
+        'Off by default. On: once a day the server removes the attachments that no page or draft refers to and that are old enough (the days below), in one commit for each space, which can be undone for 30 days. Those who manage a space turn it on in its settings unless it is locked here; the space owners are told when files went. Spaces over a quota, archived, disabled, evicted or with a remote that needs attention are skipped.',
+      'attachments.autoCleanupDays':
+        'How old an attachment must be before it is removed, counted from when it came into the space: 7 to 365 days. Never fewer than 7, whatever is set.',
       'daily.default':
         "A tenant may name one of its own spaces or one of the site's external interfaces; pasted lines stay with the site.",
       'quota.spacesPerPerson':

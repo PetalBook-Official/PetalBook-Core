@@ -105,7 +105,18 @@ type CleanupInput struct {
 	// itself passes them here, or gives the space a source for them
 	// (SetAssetRefSource) so that the checks leave them out too.
 	Referenced []string
+	// MinAge, when longer than AttachmentMinAge, is how old a file must be to
+	// go: the automatic cleanup passes its days here. Shorter is the same as
+	// AttachmentMinAge, the floor of every removal.
+	MinAge time.Duration
+	// Auto says the cleanup is the automatic one, not a person's: the commit's
+	// message says so (AutoRemovalMessage). The marker line is the same, so the
+	// undo lists and restores these removals like any other.
+	Auto bool
 }
+
+// minAge is how old a file must be for this cleanup to take it.
+func (in CleanupInput) minAge() time.Duration { return max(in.MinAge, AttachmentMinAge) }
 
 // CleanupResult is the outcome of a cleanup.
 type CleanupResult struct {
@@ -237,6 +248,14 @@ func (s *Space) forgetUnreferenced() {
 // RemovalMessage is the message of the commit that removes files.
 func RemovalMessage(files []AttachmentFile, via string) string {
 	return changeMessage("Remove", "no page refers to", RemovedMarker, files, via)
+}
+
+// AutoRemovalMessage is the message of the commit the automatic cleanup makes:
+// the same lines and marker as RemovalMessage, its first line says it was
+// automatic.
+func AutoRemovalMessage(files []AttachmentFile, via string) string {
+	m := RemovalMessage(files, via)
+	return "Automatically " + strings.ToLower(m[:1]) + m[1:]
 }
 
 // RestoreMessage is the message of the commit that puts files back.
@@ -603,11 +622,25 @@ func (s *Space) UnreferencedAttachments(ctx context.Context, extra []string, lim
 	}
 	// No lock of the space is taken: a listing reads the index, the files and
 	// the history like any read, and does not wait for a change under way.
-	return s.listUnreferenced(ctx, referenceSet(extra, draft), limit)
+	return s.listUnreferenced(ctx, referenceSet(extra, draft), limit, AttachmentMinAge)
+}
+
+// UnreferencedAttachmentsOlderThan is UnreferencedAttachments for files at
+// least minAge old (never less than AttachmentMinAge): the limit counts only
+// those, so younger files that sort first do not hide the older ones.
+func (s *Space) UnreferencedAttachmentsOlderThan(ctx context.Context, extra []string, limit int, minAge time.Duration) ([]UnreferencedAttachment, bool, error) {
+	if limit <= 0 || limit > MaxCleanupPaths {
+		limit = MaxCleanupPaths
+	}
+	draft, err := s.draftRefs(ctx)
+	if err != nil {
+		return nil, false, err
+	}
+	return s.listUnreferenced(ctx, referenceSet(extra, draft), limit, max(minAge, AttachmentMinAge))
 }
 
 // listUnreferenced is UnreferencedAttachments with the references known.
-func (s *Space) listUnreferenced(ctx context.Context, extra map[string]bool, limit int) ([]UnreferencedAttachment, bool, error) {
+func (s *Space) listUnreferenced(ctx context.Context, extra map[string]bool, limit int, minAge time.Duration) ([]UnreferencedAttachment, bool, error) {
 	if s.evicted {
 		return nil, false, nil
 	}
@@ -634,7 +667,7 @@ func (s *Space) listUnreferenced(ctx context.Context, extra map[string]bool, lim
 	var out []UnreferencedAttachment
 	for _, c := range cands {
 		t, ok := adds[c]
-		if !ok || uncommitted[c] || now.Sub(t) < AttachmentMinAge {
+		if !ok || uncommitted[c] || now.Sub(t) < minAge {
 			continue
 		}
 		out = append(out, UnreferencedAttachment{Path: c, Bytes: size[c], Since: t})
@@ -691,8 +724,12 @@ func (s *Space) plan(ctx context.Context, in CleanupInput) (cleanupPlan, error) 
 	if s.evicted {
 		return pl, invalidf("The space is not on this server; its attachments cannot be removed")
 	}
-	// A change made outside the server (a page edited on disk) is seen first.
-	s.resyncNow()
+	// A change made outside the server (a page edited on disk) is seen first. When
+	// that cannot be done the index may not know a page that now refers to a file,
+	// so nothing is removed.
+	if !s.resyncNow() {
+		return pl, unavailable(nil, "The space's index could not be brought up to date, so nothing was removed. Try again")
+	}
 	draft, err := s.draftRefs(ctx)
 	if err != nil {
 		return pl, err
@@ -700,7 +737,7 @@ func (s *Space) plan(ctx context.Context, in CleanupInput) (cleanupPlan, error) 
 	extra := referenceSet(in.Referenced, draft)
 	paths := in.Paths
 	if in.All {
-		items, more, err := s.listUnreferenced(ctx, extra, MaxCleanupPaths)
+		items, more, err := s.listUnreferenced(ctx, extra, MaxCleanupPaths, in.minAge())
 		if err != nil {
 			return pl, err
 		}
@@ -768,7 +805,7 @@ func (s *Space) plan(ctx context.Context, in CleanupInput) (cleanupPlan, error) 
 	}
 	// The files added within AttachmentMinAge, the files whose adding is not
 	// known and the files not committed as they are: young.
-	cutoff := s.now().Add(-AttachmentMinAge)
+	cutoff := s.now().Add(-in.minAge())
 	adds, uncommitted, err := s.committedAdds(ctx, cands)
 	if err != nil {
 		return pl, err
@@ -848,6 +885,9 @@ func (s *Space) RemoveUnreferencedAttachments(ctx context.Context, by Author, in
 		}
 		defer s.forgetUnreferenced()
 		msg := RemovalMessage(pl.remove, by.Via)
+		if in.Auto {
+			msg = AutoRemovalMessage(pl.remove, by.Via)
+		}
 		if c, ok := s.cleaner(); ok {
 			rels := make([]string, len(pl.remove))
 			for i, f := range pl.remove {

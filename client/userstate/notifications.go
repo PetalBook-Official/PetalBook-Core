@@ -97,6 +97,11 @@ const (
 	// NotifyQuotaOver: the row first went over a limit; a space that counts
 	// toward a byte or page limit that is over is read only (same payload).
 	NotifyQuotaOver = "quota_over"
+	// NotifyAttachmentsAutoRemoved: the daily automatic cleanup of a space
+	// removed at least one file no page refers to (payload {"space": its name,
+	// "count", "bytes"}; ref is the space). Sent to each owner of the space,
+	// once for each run that removed something.
+	NotifyAttachmentsAutoRemoved = "attachments_auto_removed"
 )
 
 // NotifyKindNames is every kind, in the order the web app lists its filters
@@ -105,7 +110,7 @@ var NotifyKindNames = []string{
 	NotifyProblems, NotifyInvite, NotifyMention, NotifySync, NotifyTodo, NotifySpaceTakenOver, NotifySpaceTransferred,
 	NotifySpaceRefetched, NotifyAccountChanged, NotifyPasswordSet, NotifyEmailReleased, NotifyViewedAs, NotifyLinkReauth,
 	NotifyDomainLapsed, NotifyJoinRequested, NotifyJoinApproved, NotifyEmergencySignin, NotifyEmergencyUnready, NotifyEmergencyAction,
-	NotifyQuotaNear, NotifyQuotaOver,
+	NotifyQuotaNear, NotifyQuotaOver, NotifyAttachmentsAutoRemoved,
 }
 
 // KnownNotifyKind says whether the registry has the kind.

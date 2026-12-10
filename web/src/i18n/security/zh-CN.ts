@@ -486,6 +486,7 @@ export const securityZhCN = {
       space_storage_moved: '空间迁移了存放位置',
       attachments_removed: '移除了没有页面引用的附件',
       attachments_restored: '恢复了被移除的附件',
+      attachments_auto_cleanup_changed: '更改了空间的附件自动清理',
       space_icon_changed: '更换了空间的图标',
       space_viewed: '查看空间',
       page_viewed: '查看页面',

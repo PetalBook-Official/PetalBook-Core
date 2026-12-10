@@ -92,6 +92,13 @@ type Host interface {
 	// DailyOwn says whether the caller's space may have a daily source of its
 	// own (what GET …/daily/settings reports as in effect).
 	DailyOwn(c *Call) (bool, error)
+	// AutoCleanup is the space layer's own values of the automatic cleanup of
+	// attachments (nil: it follows) and what the layers above it say.
+	AutoCleanup(c *Call) (space.AutoCleanupSetting, space.AutoCleanupRule, error)
+	// SetAutoCleanup stores a change of the space layer, after checking it
+	// against the layers above (the host's own refusals for a lock or a
+	// restriction). Called only after the caller was found to manage the space.
+	SetAutoCleanup(c *Call, ch space.AutoCleanupChange) error
 	// Daily is the administrators' part of the daily text, read before the
 	// space's own source is.
 	Daily(c *Call) (Daily, error)

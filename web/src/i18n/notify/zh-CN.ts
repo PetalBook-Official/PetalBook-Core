@@ -42,6 +42,7 @@ export const notifyZhCN = {
     emergency_action: '应急进入后的改动',
     quota_near: '近上限',
     quota_over: '超出上限',
+    attachments_auto_removed: '附件已自动清理',
     join_approved: '已加入',
   },
   unreadMark: '未读',
@@ -151,6 +152,10 @@ export const notifyZhCN = {
         `${org ? `${org}：` : ''}已用 ${used}，上限 ${limit}。计入它的空间现在是只读的：能阅读和删除，不能保存或添加。`,
       spaces: (used: string, limit: string, org: string) =>
         `${org ? `${org}：` : ''}已有 ${used} 个空间，上限 ${limit}，不能再新建空间。`,
+    },
+    autoRemoved: {
+      title: (space: string) => `${space} 的附件已自动清理`,
+      body: (count: number, bytes: string) => `已清理 ${count} 个没有页面引用的文件（${bytes}）。30 天内可以恢复。`,
     },
     quotaWhat: { spaces: '空间数', bytes: '磁盘', pages: '页数' } as Record<string, string>,
     joinRequested: {

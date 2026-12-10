@@ -40,6 +40,8 @@ import type {
   BatchPagesInput,
   ChecksResponse,
   FixCheckInput,
+  AutoCleanup,
+  AutoCleanupInput,
   CleanupAttachmentsInput,
   NotificationList,
   ConnectRemoteInput,
@@ -2175,6 +2177,29 @@ export function useRemovedAttachments(enabled: boolean) {
     staleTime: 0,
     gcTime: 0,
     enabled: enabled && space !== '' && manage,
+  })
+}
+
+// The automatic cleanup of the files nobody refers to: the space's own values and what the layers above say.
+export function useAutoCleanup() {
+  const space = useSpaceId()
+  return useQuery({
+    queryKey: ['space', space, 'attachments', 'auto-cleanup'] as const,
+    queryFn: ({ signal }) => spaceApi(space).autoCleanup(signal),
+    enabled: space !== '',
+  })
+}
+
+export function usePutAutoCleanup() {
+  const qc = useQueryClient()
+  const space = useSpaceId()
+  const key = ['space', space, 'attachments', 'auto-cleanup'] as const
+  return useMutation({
+    mutationFn: (input: AutoCleanupInput) => spaceApi(space).putAutoCleanup(input),
+    onSuccess: (saved: AutoCleanup) => qc.setQueryData(key, saved),
+    // A lock or a limit changed meanwhile: what is in force is read again.
+    onError: (e) =>
+      e instanceof ApiError && e.status === 409 ? void qc.invalidateQueries({ queryKey: key }) : undefined,
   })
 }
 

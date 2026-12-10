@@ -1009,6 +1009,27 @@ export const en: Messages = {
     checkCount: (n) => (n === 1 ? 'There is 1 problem now.' : `There are ${n} problems now.`),
     checkNone: 'No problems found now.',
     checkDot: 'Has problems',
+    auto: {
+      title: 'Clean up attachments automatically',
+      description:
+        'Once a day, remove the attachments that no page or draft refers to and that are old enough. A cleanup is one commit, and can be undone for 30 days on the problems page.',
+      enabled: 'Clean up every day',
+      enabledHelp:
+        'Off, nothing is removed on its own. A space over a quota, archived, disabled or with a remote that needs attention is skipped.',
+      days: 'Days before a file is removed',
+      daysHelp: (min, max) => `${min} to ${max} days, counted from when the file came into the space.`,
+      save: 'Save days',
+      saved: 'Saved',
+      useDefault: 'Use the default above',
+      lockedBy: (layer) =>
+        `Set by the ${layer === 'tenant' ? "organization's" : "site's"} administrators; it cannot be changed here.`,
+      defaultFrom: (layer) =>
+        layer === 'default' ? 'the default' : `the ${layer === 'tenant' ? "organization's" : "site's"} default`,
+      noManage: 'Only those who manage the space can change this.',
+      onlyOff: 'The administrators allow this to be turned off only: it cannot be turned on here.',
+      invalid: (min, max) => `Days is a whole number from ${min} to ${max}.`,
+      failed: 'Could not save',
+    },
   },
   // The search dialog (⌘K) and the tag colour menu.
   search: {

@@ -45,12 +45,15 @@ func attachmentsOf(fs []space.AttachmentFile) []attachmentResp {
 // bindDrafts tells the space where the files that drafts name come from, for
 // the checks, the cleanup and its dry run alike. A host without drafts has
 // none to tell of.
-func (h *Handlers) bindDrafts(c *Call) {
+func (h *Handlers) bindDrafts(c *Call) { h.bindDraftsOf(c.Space.Space, c.Space.ID) }
+
+// bindDraftsOf is bindDrafts for a space known by its id (the automatic
+// cleanup has no request).
+func (h *Handlers) bindDraftsOf(sp *space.Space, id string) {
 	if h.drafts == nil {
 		return
 	}
-	id := c.Space.ID
-	c.Space.Space.SetAssetRefSource(func(ctx context.Context) ([]string, error) {
+	sp.SetAssetRefSource(func(ctx context.Context) ([]string, error) {
 		return h.drafts.AssetRefs(ctx, id)
 	})
 }
