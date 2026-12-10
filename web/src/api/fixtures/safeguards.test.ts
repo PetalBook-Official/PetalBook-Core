@@ -122,6 +122,18 @@ describe('the fixture server, views of people', () => {
     expect(fx.call('POST', '/api/admin/exports', { user: dave }).status).toBe(202)
   })
 
+  it('keeps what an export would hold with its approval, for the one who decides', () => {
+    const fx = signedIn()
+    set(fx, 'admin.viewAs.approval', true)
+    const a = fx.call('POST', '/api/admin/exports', { user: dave, spaces: ['default'], history: true })
+    const got = fx.call('GET', `/api/admin/approvals/${a.body.approval}`).body
+    expect(got.export).toMatchObject({ spaces: [{ id: 'default' }], items: [], history: true })
+    expect(got.export.spaces[0].name).not.toBe('')
+    fx.call('POST', `/api/admin/users/${dave}/view-as`, { reason: 'x' })
+    const view = fx.data.admin.safeguards.approvals.find((r) => r.kind === 'view_as')!
+    expect(fx.call('GET', `/api/admin/approvals/${view.id}`).body).not.toHaveProperty('export')
+  })
+
   it('shows the person the views waiting for their answer, and takes the answer once', () => {
     const fx = signedIn()
     fx.data.admin.safeguards.inbox.push({

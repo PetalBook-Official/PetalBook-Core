@@ -1626,7 +1626,7 @@ export const adminRoutes: Route[] = [
     '/api/admin/exports',
     (c) => {
       // An export of a person's data may wait for a second administrator (routes/safeguards.ts).
-      holdExport(c)
+      holdExport(c, (id) => spacesOf(c).find((s) => s.info.id === id)?.info.name ?? id)
       const me = signedIn(c.data)
       const id = newId(c.data, '01EX')
       const ex = add(A(c).exports, {

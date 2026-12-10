@@ -3,7 +3,7 @@
 // The mock has one sign-in, so the people who would answer are stand-ins: an approval or a waiting view can be given a
 // time at which it is decided by itself (`options`), and tests change the records directly.
 
-import type { ApprovalKind, ApprovalState } from '../../types.ts'
+import type { ApprovalExport, ApprovalKind, ApprovalState } from '../../types.ts'
 import type { FixtureData } from './model.ts'
 import { DEFAULT_TENANT } from './admin.ts'
 import { peopleOf } from './tenantMoves.ts'
@@ -27,6 +27,8 @@ export interface ApprovalRec {
   expires: number
   state: ApprovalState
   decidedBy?: Named
+  // What an export would hold (kind export).
+  export?: ApprovalExport
   // What the request is keyed by: the person for a view, the whole body for an export.
   key: string
   // The stand-in second administrator: decides this at that time.

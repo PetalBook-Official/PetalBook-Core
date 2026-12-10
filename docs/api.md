@@ -7891,9 +7891,15 @@ view's request is the person; of an export's, the whole body.
   "created", "expires"}]}`, oldest first, never the caller's own, only of
   organisations in their scope, and only of the kinds they hold the permission
   for (`tenant.users.viewAs` for a view, `tenant.data.export` for an export).
+  An export's row also carries `"export": {"spaces": [{"id", "name"}], "items":
+  [{"id", "name"}], "history"}`: what it would export (the spaces of the
+  person the request resolved to, the recycled spaces, and whether the history
+  goes too), so the approver sees what they are approving. A view's has no
+  `export`.
 - `GET /api/admin/approvals/{id}`: one request, for its requester or anyone who
   may decide it: the same fields and `state` (`pending`, `approved`, `denied`,
-  `expired`, `used`), `decidedBy` (`{"id", "name"}`) when decided.
+  `expired`, `used`), `decidedBy` (`{"id", "name"}`) when decided, and
+  `export` as above for an export.
 - `POST /api/admin/approvals/{id}` `{"approve": true|false}`: `200` with `{"id",
   "state": "approved"|"denied"}`. `404 not_found` for a request outside the
   caller's scope or of a kind they do not hold the permission for (in that
@@ -7974,8 +7980,12 @@ first use of the id) starts the view.
   notification: the approvals list shows what waits (and its count).
 - **Exports.** Only an export that names a `user` is held; exports of spaces
   and of recycle items are as before. The request is found again by the whole
-  body (`user`, `spaces`, `items`, `history`) and is used up when the export is
-  made, after the body was checked.
+  body (`user`, `spaces`, `items`, `history`) **and the scope it was asked in**
+  (across the site, or one organisation's, as set by the scope header): an
+  approval given to a call in one scope is not one for the same body sent in
+  another, which asks anew. It is used up when the export is made, after the
+  body was checked; an export that is refused (for example `507 exports_full`)
+  gives the approval back.
 - **The 24 hours.** They are counted from asking (an approval, the person's
   answer) and from the approval being given (to use it). Nothing runs at the
   deadline: a request is judged when it is next read, so an unanswered view
@@ -11644,7 +11654,7 @@ of file, images included.
 | `space_viewed` | an administrator started or extended a view | `space`, `reason`, `until` |
 | `page_viewed` | an administrator opened a page or file in a view (once an hour per page) | `space`, `page` or `path`; `viewAs` in a view as a person |
 | `view_as_started` | an administrator started a view as a person (about the person) | `viewAs`, `reason`, `until` |
-| `view_as_ended` | an administrator ended a view as a person | `viewAs` |
+| `view_as_ended` | an administrator ended a view as a person (an organisation's row, the one of the view's `view_as_started`) | `viewAs` |
 | `view_as_requested`, `view_as_declined` | a view that waits for the person's consent was asked; the person declined it | `viewAs`, `reason`, `until` |
 | `approval_requested`, `approval_decided` | a view or an export of a person's data waits for a second administrator; it was approved or denied | `approval`, `kind`, `subject`, `requester`, `approver`, `approved` |
 | `bulk_started`, `bulk_finished` | a bulk job | `job`, `action`, `count`, `failed` |

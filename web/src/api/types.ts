@@ -1674,6 +1674,12 @@ interface Named {
   id: string
   name: string
 }
+// What an export would hold, as the approver is shown it: the spaces and recycled spaces by name, and the history.
+export interface ApprovalExport {
+  spaces: Named[]
+  items: Named[]
+  history: boolean
+}
 // A request that waits for a second administrator, as the one who may decide it is shown it.
 export interface ApprovalRequest {
   id: string
@@ -1684,6 +1690,8 @@ export interface ApprovalRequest {
   reason: string
   created: string
   expires: string
+  // An export's only.
+  export?: ApprovalExport
 }
 export interface ApprovalDetail extends ApprovalRequest {
   state: ApprovalState

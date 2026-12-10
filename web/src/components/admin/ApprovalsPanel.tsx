@@ -3,7 +3,7 @@ import { Check, X } from 'lucide-react'
 import { toast } from 'sonner'
 import { useApprovals, useDecideApproval } from '@/api/safeguards'
 import { ApiError } from '@/api/client'
-import type { ApprovalRequest } from '@/api/types'
+import type { ApprovalExport, ApprovalRequest } from '@/api/types'
 import { FormMessage } from '@/components/auth/Field'
 import { ErrorState, PageFallback } from '@/components/common'
 import { SettingsSection } from '@/components/settings/SettingsParts'
@@ -65,6 +65,27 @@ export function ApprovalsPanel() {
   )
 }
 
+// What an export would hold: the spaces by name, the recycled ones, and whether the history goes too.
+function ExportHolds({ e }: { e: ApprovalExport }) {
+  return (
+    <dl className="grid min-w-0 gap-1 text-sm" data-slot="approval-export">
+      {e.spaces.length > 0 && (
+        <div className="min-w-0 break-words">
+          <dt className="inline font-medium">{ta.spaces}: </dt>
+          <dd className="inline">{e.spaces.map((s) => s.name).join(', ')}</dd>
+        </div>
+      )}
+      {e.items.length > 0 && (
+        <div className="min-w-0 break-words">
+          <dt className="inline font-medium">{ta.items}: </dt>
+          <dd className="inline">{e.items.map((s) => s.name).join(', ')}</dd>
+        </div>
+      )}
+      {e.history && <div className="min-w-0 font-medium">{ta.history}</div>}
+    </dl>
+  )
+}
+
 function ApprovalRow({ a }: { a: ApprovalRequest }) {
   const decide = useDecideApproval()
   const [denying, setDenying] = useState(false)
@@ -88,6 +109,7 @@ function ApprovalRow({ a }: { a: ApprovalRequest }) {
       <p className="min-w-0 text-sm break-words">
         {ta.requester(a.requester.name)} · {ta.subject(a.subject.name)}
       </p>
+      {a.export && <ExportHolds e={a.export} />}
       {a.reason !== '' && <p className="min-w-0 text-sm break-words">{ta.reason(a.reason)}</p>}
       <p className="text-xs text-muted-foreground">
         {ta.asked(relativeTime(a.created))} · {ta.expires(absoluteTime(a.expires))}

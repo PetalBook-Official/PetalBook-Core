@@ -77,6 +77,38 @@ describe('the approvals list', () => {
     expect(list()!.closest('main, body')!.textContent).toContain(tsg.approvals.count(2))
   })
 
+  it('shows what an export would hold: the spaces by name, the recycled ones, and whether the history goes', async () => {
+    await open((d) => {
+      d.admin.safeguards.approvals.push(
+        waiting('ap_A'),
+        waiting('ap_B', {
+          kind: 'export',
+          export: {
+            spaces: [
+              { id: 's1', name: 'Handbook' },
+              { id: 's2', name: 'Roadmap' },
+            ],
+            items: [{ id: 'i1', name: 'Old wiki' }],
+            history: true,
+          },
+        }),
+        waiting('ap_C', {
+          kind: 'export',
+          export: { spaces: [{ id: 's1', name: 'Handbook' }], items: [], history: false },
+        }),
+      )
+    })
+    await settle(() => items().length === 3, 'the requests')
+    const [a, b, c] = items()
+    expect(a.querySelector('[data-slot="approval-export"]')).toBeNull()
+    const text = b.querySelector('[data-slot="approval-export"]')!.textContent!
+    for (const name of ['Handbook', 'Roadmap', 'Old wiki']) expect(text).toContain(name)
+    expect(text).toContain(tsg.approvals.history)
+    const plain = c.querySelector('[data-slot="approval-export"]')!.textContent!
+    expect(plain).toContain('Handbook')
+    expect(plain).not.toContain(tsg.approvals.history)
+  })
+
   it('says so when nothing waits', async () => {
     await open()
     await settle(() => document.querySelector('[data-slot="approvals-empty"]') !== null, 'the empty state')

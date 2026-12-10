@@ -2,7 +2,7 @@
 // or a person's export waits for, the person's consent, and the states the dialog polls. The settings are the ones
 // the console edits (admin.viewAs.notify, admin.viewAs.approval), so a change there is in force at once.
 
-import type { ApprovalDetail, ApprovalRequest } from '../../types.ts'
+import type { ApprovalDetail, ApprovalExport, ApprovalRequest } from '../../types.ts'
 import {
   APPROVAL_MS,
   approvalOf,
@@ -11,6 +11,7 @@ import {
   settleSafeguards,
   standIn,
   type ApprovalRec,
+  type Named,
   type ViewRec,
 } from '../data/safeguards.ts'
 import type { FixtureData } from '../data/model.ts'
@@ -27,7 +28,14 @@ function person(c: Ctx, id: string) {
 
 // The approval a request needs, if its organisations ask for one. Not held (returns): none was asked for, or the one
 // given is used up by this request. Held: a 409 naming the approval, made if there is not one waiting.
-function holdForApproval(c: Ctx, kind: 'view_as' | 'export', subject: string, key: string, reason: string) {
+function holdForApproval(
+  c: Ctx,
+  kind: 'view_as' | 'export',
+  subject: string,
+  key: string,
+  reason: string,
+  exported?: ApprovalExport,
+) {
   const d = c.data
   const org = approvalOf(d, subject)
   if (!org) return
@@ -54,6 +62,7 @@ function holdForApproval(c: Ctx, kind: 'view_as' | 'export', subject: string, ke
     expires: now + APPROVAL_MS,
     state: 'pending',
     key,
+    ...(exported ? { export: exported } : {}),
     ...(g.autoApproveMs !== null ? { auto: { at: now + g.autoApproveMs, approve: g.autoApprove } } : {}),
   }
   g.approvals.push(rec)
@@ -61,9 +70,17 @@ function holdForApproval(c: Ctx, kind: 'view_as' | 'export', subject: string, ke
 }
 
 // An export of a person's data waits like a view does; one of spaces or recycle items does not.
-export function holdExport(c: Ctx) {
+// spaceName says what a space is called (its id when it is not known).
+export function holdExport(c: Ctx, spaceName: (id: string) => string) {
   const user = c.body.user
-  if (typeof user === 'string' && user !== '') holdForApproval(c, 'export', user, JSON.stringify(c.body), '')
+  if (typeof user !== 'string' || user === '') return
+  const list = (ids: unknown): Named[] =>
+    (Array.isArray(ids) ? (ids as string[]) : []).map((id) => ({ id, name: spaceName(id) }))
+  holdForApproval(c, 'export', user, JSON.stringify(c.body), '', {
+    spaces: list(c.body.spaces),
+    items: list(c.body.items),
+    history: c.body.history === true,
+  })
 }
 
 const viewOf = (g: ReturnType<typeof G>, user: string, requester: string): ViewRec | undefined =>
@@ -123,6 +140,7 @@ const request = (a: ApprovalRec): ApprovalRequest => ({
   reason: a.reason,
   created: iso(a.created),
   expires: iso(a.expires),
+  ...(a.export ? { export: a.export } : {}),
 })
 
 function approvalOne(c: Ctx): ApprovalRec {

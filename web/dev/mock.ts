@@ -19,7 +19,7 @@ import { revOf } from '../src/api/fixtures/routes/files.ts'
 import { newHost } from '../src/api/fixtures/routes/hosts.ts'
 import { reverifyData } from '../src/api/fixtures/routes/reverify.ts'
 import { createFixtureServer } from '../src/api/fixtures/server.ts'
-import type { ReverifyMethod } from '../src/api/types.ts'
+import type { ApprovalExport, ReverifyMethod } from '../src/api/types.ts'
 
 // The body as bytes: an uploaded file must reach the server unchanged. JSON requests read the same bytes as text.
 function readBody(req: IncomingMessage): Promise<Buffer> {
@@ -592,7 +592,7 @@ function seedAccounts(d: FixtureData) {
     } else if (has('after')) site('admin.viewAs.notify', 'after')
     if (has('approvals')) {
       const now = Date.now()
-      const ask = (id: string, kind: 'view_as' | 'export', reason: string, ago: number) =>
+      const ask = (id: string, kind: 'view_as' | 'export', reason: string, ago: number, held?: ApprovalExport) =>
         g.approvals.push({
           id,
           kind,
@@ -604,9 +604,17 @@ function seedAccounts(d: FixtureData) {
           expires: now - ago + 24 * 3_600_000,
           state: 'pending',
           key: third.id,
+          ...(held ? { export: held } : {}),
         })
       ask('ap_MOCK1', 'view_as', 'Support ticket 4812: the person cannot see their shared space', 2 * 3_600_000)
-      ask('ap_MOCK2', 'export', '', 20 * 60_000)
+      ask('ap_MOCK2', 'export', '', 20 * 60_000, {
+        spaces: [
+          { id: 'sp1', name: 'Product handbook and onboarding checklists for new starters' },
+          { id: 'sp2', name: 'Roadmap' },
+        ],
+        items: [{ id: 'it1', name: 'Old wiki' }],
+        history: true,
+      })
     }
     if (has('asked')) {
       const now = Date.now()
