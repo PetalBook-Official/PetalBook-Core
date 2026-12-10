@@ -132,6 +132,9 @@ type ErrorBody struct {
 	Quota string `json:"quota,omitempty"`
 	Limit *int64 `json:"limit,omitempty"`
 	Used  *int64 `json:"used,omitempty"`
+	// Scope is whose bytes or pages are over (quota_exceeded, 507): "person"
+	// or "tenant".
+	Scope string `json:"scope,omitempty"`
 	// What file_too_large is about: the size of the file (absent when the body
 	// was cut off at the limit) and its name; the limit is Limit.
 	Size *int64 `json:"size,omitempty"`

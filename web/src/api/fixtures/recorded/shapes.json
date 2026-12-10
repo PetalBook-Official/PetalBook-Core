@@ -900,6 +900,7 @@
  },
  "GET /api/account/usage 200": {
   "bytes": {
+   "assets": "number",
    "limit": "null",
    "used": "number"
   },
@@ -3194,6 +3195,7 @@
     "personal": "boolean",
     "pinned": "boolean",
     "pinnedAt": "null|string",
+    "readOnly": "null",
     "role": "string",
     "storage?": {
      "assets": "string",
@@ -3488,6 +3490,7 @@
     "personal": "boolean",
     "pinned": "boolean",
     "pinnedAt": "null|string",
+    "readOnly": "null",
     "role": "string",
     "roleName?": "string",
     "storage?": {
@@ -5333,6 +5336,7 @@
   "personal": "boolean",
   "pinned": "boolean",
   "pinnedAt": "null|string",
+  "readOnly": "null",
   "role": "string",
   "storage": {
    "assets": "string",
@@ -6576,6 +6580,7 @@
   "personal": "boolean",
   "pinned": "boolean",
   "pinnedAt": "null|string",
+  "readOnly": "null",
   "role": "string",
   "sync": "string",
   "viaGroups": "boolean",

@@ -10,7 +10,7 @@ import { useQueryClient } from '@tanstack/react-query'
 import { CheckCircle2, FileText, Upload } from 'lucide-react'
 import { spaceApi } from '@/api/client'
 import { invalidateListings, useActiveSpace, useSession, useSpaces } from '@/api/hooks'
-import { can } from '@/lib/permissions'
+import { canWrite } from '@/lib/permissions'
 import type { ImportReport } from '@/api/types'
 import { Field, FormMessage } from '@/components/auth/Field'
 import { ErrorState, PageFallback, Spinner } from '@/components/common'
@@ -75,7 +75,7 @@ export default function ImportPage() {
     return <ErrorState message={spaces.error.message} onRetry={() => void spaces.refetch()} />
   if (!current) return <NotFoundPage message={t.editor.spaceMissing} />
   // An import makes pages.
-  if (!can(current, 'write')) return <NotFoundPage message={t.permissions.readOnlyNote} />
+  if (!canWrite(current)) return <NotFoundPage message={t.permissions.readOnlyNote} />
 
   const picked = classifyFiles(files)
   const pickError = picked.kind === 'error' ? (picked.error === 'zipAlone' ? t.import.zipAlone : t.import.oneZip) : ''

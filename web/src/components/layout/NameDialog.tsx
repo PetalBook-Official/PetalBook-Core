@@ -79,7 +79,9 @@ function NameForm({
     } catch (err) {
       setBusy(false)
       setError(
-        err instanceof ApiError && err.code === 'quota_exceeded'
+        err instanceof ApiError &&
+          err.code === 'quota_exceeded' &&
+          (err.body as { quota?: string } | undefined)?.quota === 'spaces'
           ? tu.account.createRefused(Number((err.body as { limit?: number } | undefined)?.limit ?? 0))
           : err instanceof ApiError
             ? err.message

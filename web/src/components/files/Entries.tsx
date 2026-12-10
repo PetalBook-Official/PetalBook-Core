@@ -50,9 +50,10 @@ export interface EntryState {
 // "Open in new tab" opens it in a new tab. Without `write` there is no selection. A plain left click is the
 // browser's (the page opens), or, for a page in a listing whose reader chose so, opens it in the side peek (`peek`).
 export function useEntryClick(state: EntryState, pageId?: string) {
-  const { write } = useSpacePermissions()
+  const { erase } = useSpacePermissions()
   const peek = useEntryPeek(pageId)
-  return (e: MouseEvent) => entryClick(write, e, state.pick, peek)
+  // Selecting is for moving and deleting: `erase` is enough (a space read only over a quota still deletes).
+  return (e: MouseEvent) => entryClick(erase, e, state.pick, peek)
 }
 
 /** The rule itself, for a list that reads `write` once for all its rows. */
@@ -139,9 +140,9 @@ function Checkbox({
 // A row's first column: the kind icon, swapped for the checkbox while the row
 // is hovered or focused, or whenever something is selected.
 function Leading({ icon, state, label }: { icon: ReactNode; state: EntryState; label: string }) {
-  const { write } = useSpacePermissions()
+  const { erase } = useSpacePermissions()
   const show = state.selected || state.selecting
-  if (!write)
+  if (!erase)
     return (
       <div className="absolute top-2.5 left-3 size-6">
         <span className="flex size-6 items-center justify-center text-muted-foreground">{icon}</span>
@@ -299,9 +300,9 @@ const cardClass = (selected: boolean, dragging: boolean) =>
 
 // A card's checkbox sits in its corner and shows on hover, on focus, or while selecting.
 function CardCheck({ state, label }: { state: EntryState; label: string }) {
-  const { write } = useSpacePermissions()
+  const { erase } = useSpacePermissions()
   const show = state.selected || state.selecting
-  if (!write) return null
+  if (!erase) return null
   return (
     <Checkbox
       checked={state.selected}

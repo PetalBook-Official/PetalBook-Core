@@ -1,5 +1,6 @@
 import type { NotificationItem } from '@/api/types'
 import { settingsPath } from '@/components/settings/sections'
+import { formatBytes } from '@/lib/bytes'
 import { absoluteTime } from '@/lib/time'
 import { adminPath, spaceUrls } from '@/lib/urls'
 import { tn } from '@/i18n/notify'
@@ -120,6 +121,26 @@ export function describeNotification(n: NotificationItem): Described {
         body: p.domain ? p2.joinApproved.byDomain(str(p.domain)) : p2.joinApproved.body(str(p.by)),
         to: '',
       }
+    // A usage row came to 80 % of a limit, or went over one: the person's own (scope person) or the organization's
+    // total, told to its administrators (scope tenant).
+    case 'quota_near':
+    case 'quota_over': {
+      const quota = str(p.quota)
+      const scope = str(p.scope)
+      const what = p2.quotaWhat[quota] ?? quota
+      const fmt = (v: number) => (quota === 'bytes' ? formatBytes(v) : v.toLocaleString())
+      const used = fmt(num(p.used))
+      const limit = fmt(num(p.limit))
+      const org = str(p.tenant)
+      const to = scope === 'tenant' ? adminPath('storage', 'usage') : settingsPath('usage')
+      if (n.kind === 'quota_near')
+        return { title: p2.quotaNear.title(what, scope), body: p2.quotaNear.body(used, limit, org), to }
+      return {
+        title: p2.quotaOver.title(what, scope),
+        body: (quota === 'spaces' ? p2.quotaOver.spaces : p2.quotaOver.body)(used, limit, org),
+        to,
+      }
+    }
     // An administrator viewed the app as the person (made only once the owner decides the person is told).
     case 'viewed_as':
       return { title: p2.viewedAs.title(str(p.by)), body: p2.viewedAs.body(str(p.reason)), to: '' }

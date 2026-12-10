@@ -40,6 +40,20 @@ type Space struct {
 	Pinned    bool    `json:"pinned"`
 	PinnedAt  *string `json:"pinnedAt"`
 	VisitedAt *string `json:"visitedAt"`
+	// ReadOnly is null, or the byte or page quota that makes the space read
+	// only for everyone who writes in it (see "Read-only over a quota"). The
+	// engine of one local space has no quotas: always null.
+	ReadOnly *ReadOnly `json:"readOnly"`
+}
+
+// ReadOnly says which quota a space is read only over, and whose it is.
+type ReadOnly struct {
+	// Quota is "bytes" or "pages"; Scope is "person" (the first owner's own
+	// limit) or "tenant" (the organisation's total).
+	Quota string `json:"quota"`
+	Scope string `json:"scope"`
+	Limit int64  `json:"limit"`
+	Used  int64  `json:"used"`
 }
 
 // SpaceStorage is the storage block of a Space.

@@ -1,7 +1,8 @@
-import { AlertTriangle, Check, CircleDashed, CircleDot, CloudOff, Loader2, LogIn, RotateCw } from 'lucide-react'
+import { AlertTriangle, Check, CircleDashed, CircleDot, CloudOff, Loader2, Lock, LogIn, RotateCw } from 'lucide-react'
 import { ApiError } from '@/api/client'
 import type { SaveSnapshot } from '@/editor/saveController'
 import { t } from '@/i18n'
+import { tu } from '@/i18n/usage'
 import { fileTooLargeShort, fileTooLargeText } from '@/lib/fileTooLarge'
 
 const quiet = 'inline-flex items-center gap-1 text-xs text-muted-foreground'
@@ -84,6 +85,20 @@ export function SaveIndicator({
             <CloudOff className="size-3.5" />
             {t.fmt.note(draftSafe ? u.commitDraft : u.commitLocal, s.retry)}
           </button>
+        )
+      }
+      // The space is read only over a quota: a version is refused, the text stays as a draft. Said as what it is.
+      if (e instanceof ApiError && e.code === 'quota_exceeded') {
+        return (
+          <span
+            role="alert"
+            data-slot="read-only-draft"
+            title={tu.readOnly.draftTitle}
+            className="inline-flex max-w-[45vw] min-w-0 items-center gap-1 text-xs text-warning sm:max-w-none"
+          >
+            <Lock className="size-3.5 shrink-0" />
+            <span className="truncate">{draftSafe ? tu.readOnly.refused : tu.readOnly.draftKept}</span>
+          </span>
         )
       }
       // A file over the limit: the text is not lost, it stays here; saying so is the message.

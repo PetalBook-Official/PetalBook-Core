@@ -54,6 +54,7 @@ export function PageMenu({
   updated,
   created,
   readOnly,
+  canErase,
   canSave,
   backlinksOpen,
   peek,
@@ -76,6 +77,9 @@ export function PageMenu({
   // The date the page's header gives, as it is written there.
   created?: string
   readOnly: boolean
+  // Whether the page may be deleted: given where it differs from the page being editable (a space read only over a quota
+  // still deletes). Without it, as editable.
+  canErase?: boolean
   canSave: boolean
   backlinksOpen: boolean
   peek: PeekFrame | null
@@ -198,7 +202,7 @@ export function PageMenu({
       icon: <FolderInput />,
       onSelect: onMove,
     },
-    delete: !readOnly && {
+    delete: (canErase ?? !readOnly) && {
       id: 'delete',
       label: t.editor.delete,
       keywords: `${bothLabels((m) => m.editor.delete)} ${bothWords('delete')}`,

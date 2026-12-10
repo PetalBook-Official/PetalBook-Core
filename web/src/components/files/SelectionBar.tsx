@@ -26,7 +26,8 @@ export function SelectionBar({
   pagesOnly?: boolean
   onSetField?: () => void
   onTags?: () => void
-  onMove: () => void
+  // Not given while the space is read only over a quota: deleting is left, moving is refused.
+  onMove?: () => void
   onDelete: () => void
   onClear: () => void
 }) {
@@ -85,7 +86,7 @@ export function SelectionBar({
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end" className="min-w-40">
           {/* On the narrowest bar the move and the delete are here too. */}
-          {fold >= FOLD.secondary && (
+          {onMove && fold >= FOLD.secondary && (
             <DropdownMenuItem onClick={onMove} className="pointer-coarse:min-h-11">
               <FolderInput />
               {t.manage.move}
@@ -111,10 +112,12 @@ export function SelectionBar({
           )}
         </DropdownMenuContent>
       </DropdownMenu>
-      <Button variant="ghost" size="sm" onClick={onMove} className={`${TOUCH} ${hideFrom[FOLD.secondary]}`}>
-        <FolderInput />
-        <span className={hideFrom[FOLD.words]}>{t.manage.move}</span>
-      </Button>
+      {onMove && (
+        <Button variant="ghost" size="sm" onClick={onMove} className={`${TOUCH} ${hideFrom[FOLD.secondary]}`}>
+          <FolderInput />
+          <span className={hideFrom[FOLD.words]}>{t.manage.move}</span>
+        </Button>
+      )}
       <Button
         variant="ghost"
         size="sm"

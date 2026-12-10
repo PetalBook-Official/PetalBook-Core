@@ -40,6 +40,8 @@ export const notifyEn: NotifyMessages = {
     emergency_signin: 'Emergency access',
     emergency_unready: 'Emergency account not ready',
     emergency_action: 'Emergency access changes',
+    quota_near: 'Near a limit',
+    quota_over: 'Over a limit',
     join_approved: 'Joined',
   },
   unreadMark: 'Unread',
@@ -137,6 +139,20 @@ export const notifyEn: NotifyMessages = {
         sign_in_off: 'A change left single sign-on unable to sign anyone in',
       } as Record<string, string>,
     },
+    quotaNear: {
+      title: (what, scope) =>
+        scope === 'tenant' ? `The organization's ${what} is nearly full` : `Your ${what} is nearly full`,
+      body: (used, limit, org) =>
+        `${org ? `${org}: ` : ''}${used} used of ${limit} (80 % or more). Over the limit, the spaces that count toward it become read only.`,
+    },
+    quotaOver: {
+      title: (what, scope) =>
+        scope === 'tenant' ? `The organization's ${what} is over its limit` : `Your ${what} is over its limit`,
+      body: (used, limit, org) =>
+        `${org ? `${org}: ` : ''}${used} used, over ${limit}. The spaces that count toward it are read only now: you can read and delete, not save or add.`,
+      spaces: (used, limit, org) => `${org ? `${org}: ` : ''}${used} spaces, over ${limit}: no new space can be made.`,
+    },
+    quotaWhat: { spaces: 'spaces', bytes: 'disk', pages: 'pages' } as Record<string, string>,
     joinRequested: {
       title: (name: string) => `${name} asks to join`,
       body: (domain: string) =>

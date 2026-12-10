@@ -46,3 +46,31 @@ describe('the notification kinds of the server', () => {
     }
   })
 })
+
+describe('the notices of a limit', () => {
+  const item = (kind: string, payload: Record<string, unknown>) =>
+    describeNotification({ id: '1', kind, ref: '0000000000', payload, at: '2026-12-01T08:00:00Z', read: false })
+
+  it('say which limit, whose, how much, and lead to where the usage is', () => {
+    const near = item('quota_near', {
+      quota: 'bytes',
+      scope: 'person',
+      limit: 10 * 1024 * 1024,
+      used: 8.5 * 1024 * 1024,
+      tenant: 'Globex',
+    })
+    expect(near.title).toBe(tn.items.quotaNear.title(tn.items.quotaWhat.bytes, 'person'))
+    expect(near.body).toContain('8.5 MB')
+    expect(near.body).toContain('10 MB')
+    expect(near.body).toContain('Globex')
+    expect(near.to).toBe('/settings/usage')
+    const over = item('quota_over', { quota: 'pages', scope: 'tenant', limit: 1000, used: 1200, tenant: 'Globex' })
+    expect(over.title).toBe(tn.items.quotaOver.title(tn.items.quotaWhat.pages, 'tenant'))
+    expect(over.body).toContain('1,200')
+    expect(over.to).toBe('/admin/storage/usage')
+    // The number of spaces has its own sentence: nothing becomes read only for it.
+    expect(item('quota_over', { quota: 'spaces', scope: 'person', limit: 3, used: 3, tenant: '' }).body).toBe(
+      tn.items.quotaOver.spaces('3', '3', ''),
+    )
+  })
+})

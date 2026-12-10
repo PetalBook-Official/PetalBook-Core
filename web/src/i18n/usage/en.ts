@@ -16,15 +16,35 @@ export const usageEn: UsageMessages = {
     barLabel: (what, used, limit) => `${what}: ${used}, limit ${limit}`,
     createRefused: (limit) =>
       `You are at the limit of ${limit} spaces and cannot make another. Delete one you do not use, or ask an administrator to raise it.`,
-    overHelp: 'Going over does not stop you: you and the administrators are only told.',
+    overHelp:
+      'Over the disk or page limit, the spaces that count toward it become read only: you can read and delete but not save or add. You and the administrators are told.',
+    assets: (n) => `of which attachments ${n}`,
     spacesHelp: 'At the limit you cannot make another space.',
     notices: {
       title: 'Notices',
       person: (what, used, limit) =>
-        `Your ${what} is ${used}, over your limit of ${limit}. You can go on, but tell an administrator or tidy up.`,
+        `Your ${what} is ${used}, over your limit of ${limit}. The spaces that count toward it are read only now: delete a space you do not need, or tell an administrator.`,
       tenant: (what, used, limit) =>
-        `Your tenant's ${what} is ${used}, over its total of ${limit}. You can go on; the administrators can see it.`,
+        `Your tenant's ${what} is ${used}, over its total of ${limit}. The tenant's spaces are read only now; the administrators can see it.`,
     },
+  },
+  readOnly: {
+    title: (quota, scope) =>
+      `This space is read only: ${scope === 'tenant' ? 'your organization is' : 'the person it counts for (its first owner) is'} over the ${quota === 'bytes' ? 'disk' : 'page'} limit`,
+    body: (used, limit) =>
+      `${used} used of ${limit}. You can read, and delete pages, folders and tags, but nothing can be saved or added. A draft you were typing is kept.`,
+    ways: 'What you can do',
+    free: (quota) =>
+      quota === 'bytes'
+        ? 'Delete a space you no longer need: its disk is given back at once. Deleting pages does not lower the disk (their history is kept); the numbers of attachments and pages follow the next measurement.'
+        : 'Delete pages or a space you no longer need: the pages are counted again at the next measurement (within hours).',
+    own: 'Move the space, or its attachments, to your own storage: what is kept there is not counted.',
+    ownLink: 'Sync settings',
+    ask: 'Ask an administrator to raise the limit.',
+    draftKept: 'This space is read only: what you wrote is kept as a draft and cannot be saved as a version.',
+    draft: 'Read only: kept as a draft',
+    draftTitle: 'The space is over a limit: what you write is still kept as a draft, but cannot be saved as a version.',
+    refused: 'Read only: kept as a draft, not saved as a version',
   },
   admin: {
     title: 'Usage',

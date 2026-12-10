@@ -15,6 +15,7 @@ import { INVITE_TOKEN, MEMBER_PERMISSIONS, MOCK_ADMIN, SETUP_TOKEN } from '../sr
 import { seedSharedPage } from '../src/api/fixtures/data/history.ts'
 import { seedSchedule } from '../src/api/fixtures/data/schedule.ts'
 import { addFolders, addGroup, addPerson, addSpaces } from '../src/api/fixtures/data/scenes.ts'
+import { revOf } from '../src/api/fixtures/routes/files.ts'
 import { reverifyData } from '../src/api/fixtures/routes/reverify.ts'
 import { createFixtureServer } from '../src/api/fixtures/server.ts'
 import type { ReverifyMethod } from '../src/api/types.ts'
@@ -44,6 +45,9 @@ function readBody(req: IncomingMessage): Promise<Buffer> {
 //   MOCK_MANY_FOLDERS=1  the first space has 40 more folders (the first with 15 subfolders, a few with accents in the name):
 //                    the sidebar lists twelve and "All folders", a page with a search
 //   MOCK_REMOTE=ok|offline|rewritten|error  the first space follows a remote repository in that state
+//   MOCK_READ_ONLY=bytes|pages|tenant  the first space is read only over a quota (its owner's disk, its owner's pages, or the
+//                    organization's disk): the bar above its pages, pages that open read only, no new page, and a draft in the
+//                    page "Draft in progress" (seeded) that can still be typed in and is not saved as a version
 //   MOCK_GITHUB=connected  the administrator has connected their GitHub account (Settings, Profile offers its picture)
 //   MOCK_OAUTH=1     the server has an authorization server: a consent page to look at, and a connected app
 //   MOCK_EMAILS=1    mail is on, an account may have several addresses, and the administrator has two
@@ -213,6 +217,37 @@ function seedAccounts(d: FixtureData) {
   // The App installed on the administrator's own account, and on two GitHub organisations of an organisation.
   githubInstallations(d)
   githubPendingClaims(d)
+
+  const readOnly = process.env.MOCK_READ_ONLY
+  if (readOnly) {
+    const kinds = {
+      bytes: { quota: 'bytes', scope: 'person', limit: 50 * 1024 * 1024, used: 61 * 1024 * 1024 },
+      pages: { quota: 'pages', scope: 'person', limit: 2000, used: 2140 },
+      tenant: { quota: 'bytes', scope: 'tenant', limit: 5 * 1024 ** 3, used: 5.4 * 1024 ** 3 },
+    } as const
+    if (!Object.hasOwn(kinds, readOnly))
+      throw new Error(`MOCK_READ_ONLY must be bytes, pages or tenant, not ${readOnly}`)
+    const space = d.spaces[0]
+    space.info.readOnly = kinds[readOnly as keyof typeof kinds]
+    const id = `01PGDRAFT1`
+    const page = {
+      id,
+      folder: '',
+      file: 'Draft in progress.md',
+      meta: { id, title: 'Draft in progress', created: '2026-12-01' },
+      body: 'What was saved.\n',
+      updated: Date.now(),
+    }
+    space.pages.push(page)
+    space.drafts[id] = {
+      version: 'v1',
+      baseRev: revOf(page),
+      meta: page.meta,
+      body: 'What was typed before the space went read only.\n',
+      updated: Date.now(),
+      first: Date.now(),
+    }
+  }
 
   const remote = process.env.MOCK_REMOTE
   if (remote) {
