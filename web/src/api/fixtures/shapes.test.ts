@@ -432,7 +432,7 @@ function probes(fx: FixtureServer): Call[] {
 const UNRECORDED: Record<string, string> = {
   'GET /api/captcha 200': 'the server answers it only when a captcha is on',
   'POST /api/spaces/default/publishing/github-pages/publish 202': 'needs a GitHub that answers',
-  'POST /api/session/handoff 200': "not recorded until the server's own contract run has it (5.14)",
+  'POST /api/session/handoff 200': 'needs another host of the server: the contract suite has only one',
   'POST /api/auth/oidc/company/start 200': 'needs a provider',
   'POST /api/auth/oidc/{}/start 200': 'needs a provider',
   'POST /api/account/links/company/start 200': 'needs a provider',
