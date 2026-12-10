@@ -64,6 +64,7 @@ import {
 import type { FixtureData, SpaceData } from '../data/model.ts'
 import type { UserRec } from '../data/people.ts'
 import { add, find, newId, paged, Refusal, remove, reply, rfc3339, type Ctx, type Route } from '../kit.ts'
+import { holdExport } from './safeguards.ts'
 import { forgeCheck, forgeCreate, forgeDelete, forgeGet, forgePatch, isForge, repoItems } from './connections.ts'
 
 const now = (c: Ctx) => rfc3339(c.now())
@@ -1080,17 +1081,6 @@ export const adminRoutes: Route[] = [
     '/api/admin/users/:id/deletion',
     (c) => deletionPlan(c, userOf(c, c.params.id), c.query.get('heir') ?? undefined),
   ],
-  [
-    'POST',
-    '/api/admin/users/:id/view-as',
-    (c) => {
-      const id = `va_${newId(c.data, '')}`
-      A(c).views[`as:${c.params.id}`] = { since: now(c), until: rfc3339(c.now() + 3_600_000) }
-      return { id, until: rfc3339(c.now() + 3_600_000) }
-    },
-  ],
-  ['DELETE', '/api/admin/users/:id/view-as', (c) => void delete A(c).views[`as:${c.params.id}`]],
-
   // --- spaces ---
   [
     'GET',
@@ -1635,6 +1625,8 @@ export const adminRoutes: Route[] = [
     'POST',
     '/api/admin/exports',
     (c) => {
+      // An export of a person's data may wait for a second administrator (routes/safeguards.ts).
+      holdExport(c, (id) => spacesOf(c).find((s) => s.info.id === id)?.info.name ?? id)
       const me = signedIn(c.data)
       const id = newId(c.data, '01EX')
       const ex = add(A(c).exports, {

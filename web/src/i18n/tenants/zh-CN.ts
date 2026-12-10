@@ -262,6 +262,11 @@ export const tenantsZhCN = {
         local_only: '只用密码',
       },
       'signin.passkeyRoles': { admin: '管理员', member: '成员', viewer: '只读成员' },
+      'admin.viewAs.notify': {
+        none: '不通知本人',
+        after: '开始查看后通知本人',
+        before: '先征求本人同意',
+      },
       'registration.mode': {
         open: '开放：谁都能建号',
         invite: '凭邀请：只有邀请链接能建号',
@@ -300,6 +305,7 @@ export const tenantsZhCN = {
       tenants: '新组织',
       domains: '邮箱域名',
       legal: '法律',
+      admin: '管理员查看他人',
       daily: '每日文案',
       mail: '邮件',
       recycle: '回收站',
@@ -335,6 +341,8 @@ export const tenantsZhCN = {
       'legal.privacyUrl': '隐私政策链接',
       'registration.approval': '新成员需管理员批准',
       'legal.version': '条款版本',
+      'admin.viewAs.notify': '管理员以某人身份查看应用时通知本人',
+      'admin.viewAs.approval': '以他人身份查看和导出个人数据需另一位管理员批准',
       'daily.own': '空间可以用自己的每日文案来源',
       'daily.api': '空间可以选外部接口',
       'attachments.autoCleanup': '每天自动清理没有页面引用的附件',
@@ -348,6 +356,7 @@ export const tenantsZhCN = {
       'audit.reads': '记录有人打开页面和文件',
       'audit.downloads': '记录附件和文件的下载',
       'audit.api': '记录 API 令牌和 MCP 的调用',
+      'audit.retentionDays': '查看和导出的审计记录至少保留的天数（0：按通用规则）',
       'audit.keepDays': '审计记录保留的天数（0：不按天数删）',
       'audit.keepRows': '审计记录总共保留的条数',
       'audit.keepMode': '天数和条数怎样组合',
@@ -463,6 +472,12 @@ export const tenantsZhCN = {
         '开启后，所有自己发起的加入（注册、会加入的单点登录、会加入人的邮箱域名）都要等管理员批准；邀请不受影响。申请在“加入申请”里处理。',
       'legal.version':
         '最多 40 个字符，例如 2026-12。版本一变，适用的人都要重新同意才能继续：全站的适用于所有人，组织的适用于它的成员。留空表示不要求。',
+      'admin.viewAs.notify':
+        '不通知：本人不会知道。查看后通知：查看开始时本人收到通知。先征求同意：先询问本人，本人同意后才开始；若 24 小时内没有回应则自动开始，拒绝则作罢。组织只能比全站设得更严。',
+      'admin.viewAs.approval':
+        '开启后，每次以他人身份查看，以及管理员导出某人的数据，都要等同一组织的另一位管理员批准。任何人都不能批准自己的请求，24 小时内无人处理则失效。在“用户”里的“审批”中处理。',
+      'audit.retentionDays':
+        '查看、导出及其审批的审计记录至少保留这么多天，不管下面的通用保留设置怎么写。0 表示按通用规则。组织只能设得更长；全站的值适用于所有组织的记录。',
       'attachments.autoCleanup':
         '默认关闭。打开后，服务器每天清理一次没有页面和草稿引用、而且放得够久（见下面的天数）的附件，每个空间一次提交，30 天内可以恢复。空间的管理者在空间设置里打开，除非这里锁住；清理掉文件时会通知空间的所有者。超出额度、已归档、已停用、已移出服务器或远端需要处理的空间会被跳过。',
       'attachments.autoCleanupDays': '附件从进入空间起放满多少天才清理：7 到 365 天。无论怎么设，都不会少于 7 天。',

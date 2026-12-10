@@ -2,6 +2,7 @@
 import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { api, ApiError, request } from '@/api/client'
 import { manageApi } from '@/api/manage'
+import type { ViewAsStarted } from '@/api/types'
 import { t } from '@/i18n'
 import { forgetViewAs, startViewAs, viewAsId } from '@/lib/viewAs'
 import { click, installDomShims, mount, settle, type FxMounted } from '@/testing/harness'
@@ -40,7 +41,8 @@ async function scene() {
     },
     entries: ['/'],
   })
-  const view = await manageApi.startViewAs(amy.id, '检查一个问题')
+  // Nothing asks for a notice or an approval here: the view starts at once.
+  const view = (await manageApi.startViewAs(amy.id, '检查一个问题')) as ViewAsStarted
   return { amy, view }
 }
 

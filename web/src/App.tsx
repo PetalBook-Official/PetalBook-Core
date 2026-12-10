@@ -37,6 +37,7 @@ import { StripOrgAddress, TenantProvider } from '@/components/layout/TenantProvi
 import { installSyncedPrefs } from '@/lib/syncedPrefs'
 import { t } from '@/i18n'
 import { ViewAsBanner, ViewAsEnded } from '@/components/viewas/Banner'
+import { ViewRequestPrompt } from '@/components/viewas/ViewRequestPrompt'
 import { ScopedBanner } from '@/components/organizations/ScopedBanner'
 import { viewAsId } from '@/lib/viewAs'
 
@@ -182,6 +183,8 @@ function AuthGate() {
       {s.user?.scoped && <ScopedBanner org={scoped} />}
       {/* What the tab reads is the current organization's (its own cache; every request names it). */}
       <TenantProvider>
+        {/* An administrator's view that asks the person first: the dialog with its two answers. */}
+        {s.mode === 'accounts' && s.user && <ViewRequestPrompt />}
         <Outlet />
       </TenantProvider>
     </PrefsGate>

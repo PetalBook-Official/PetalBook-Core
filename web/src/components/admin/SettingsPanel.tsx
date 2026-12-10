@@ -80,6 +80,8 @@ function RuleText({ lower, kind }: { lower: SettingLower; kind: string }) {
 // The longest terms version the server takes.
 const VERSION_MAX = 40
 const TERMS_VERSION = 'legal.version'
+// The numbers a limit takes where the contract states a range (docs/api.md, "Administrators' views of people").
+const RANGES: Record<string, [number, number]> = { 'audit.retentionDays': [0, 3650] }
 
 // Beside the terms version: who has agreed to the version in force at this layer, and, when the value is being changed
 // to a new one, whether to tell everyone by email (sent as `notify` with the change). `ask` says which layer's.
@@ -138,6 +140,7 @@ function ValueEditor({
   floor,
   strictness,
   maxLength,
+  range,
   onChange,
 }: {
   kind: string
@@ -155,6 +158,8 @@ function ValueEditor({
   strictness?: Strictness
   // The most characters a text takes.
   maxLength?: number
+  // The least and the most a number takes, for the keys whose range the contract states.
+  range?: [number, number]
   onChange: (v: unknown) => void
 }) {
   switch (kind) {
@@ -198,8 +203,11 @@ function ValueEditor({
           className="h-10 w-full lg:h-8"
           aria-label={label}
           disabled={disabled}
+          {...(range ? { min: range[0], max: range[1] } : {})}
           {...(typeof floor === 'number' && strictness === 'lower' ? { max: floor } : {})}
-          {...(typeof floor === 'number' && strictness === 'higher' ? { min: floor } : {})}
+          {...(typeof floor === 'number' && strictness === 'higher'
+            ? { min: Math.max(floor, range?.[0] ?? floor) }
+            : {})}
           aria-invalid={looser?.(value) ? true : undefined}
           value={typeof value === 'number' ? String(value) : ''}
           onChange={(e) => onChange(e.target.value === '' ? null : Number(e.target.value))}
@@ -489,6 +497,7 @@ export function SiteRow({
               words={ts.choices[s.key]}
               entries={LIST_ENTRIES[s.key]}
               maxLength={s.key === TERMS_VERSION ? VERSION_MAX : undefined}
+              range={RANGES[s.key]}
               onChange={changeValue}
             />
           )}
@@ -668,6 +677,7 @@ function TenantRow({ tenant, s, isSite }: { tenant: string; s: TenantSetting; is
                   floor={floor}
                   strictness={s.strictness}
                   maxLength={s.key === TERMS_VERSION ? VERSION_MAX : undefined}
+                  range={RANGES[s.key]}
                   onChange={setValue}
                 />
               )}
@@ -741,6 +751,7 @@ const GROUP_ORDER = [
   'orgCreation',
   'tenants',
   'legal',
+  'admin',
   'daily',
   'mail',
   'recycle',

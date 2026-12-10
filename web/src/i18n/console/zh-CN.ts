@@ -182,6 +182,7 @@ export const consoleZhCN = {
     'users/all': '查看、筛选和管理这台服务器上的所有人。',
     'users/invites': '生成邀请链接，查看还没用掉的邀请。',
     'users/deleted': '已删除的人，在清除之前可以恢复。',
+    'users/approvals': '等待另一位管理员批准或拒绝的“以他人身份查看”和个人数据导出。',
     'users/requests': '申请加入本站、等待管理员批准或拒绝的人。',
     'groups/groups': '把人归到组里，再按组授权空间。',
     'roles/roles': '给人和组在内置角色之外再加一层权限，并为空间定义角色。',
@@ -209,7 +210,7 @@ export const consoleZhCN = {
     'settings/settings': () => '每个设置在本组织及其空间中如何生效：放开、限制或锁定。',
   } as Record<string, (name?: string) => string>,
   tabs: {
-    users: { all: '全部用户', invites: '邀请', deleted: '已删除', requests: '加入申请' },
+    users: { all: '全部用户', invites: '邀请', deleted: '已删除', requests: '加入申请', approvals: '审批' },
     spaces: { all: '全部空间', deleted: '已删除' },
     storage: {
       manage: '存储管理',

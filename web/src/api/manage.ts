@@ -22,6 +22,8 @@ import type {
   StoragePeopleList,
   StoragePersonDetail,
   UserDeletionPlan,
+  ViewAsStart,
+  ViewAsStatus,
 } from './types'
 
 const query = (o: Record<string, string | number | boolean | undefined>) => {
@@ -111,8 +113,12 @@ export const manageApi = {
   endView: (space: string) => request<void>(`/admin/spaces/${enc(space)}/view`, { method: 'DELETE' }),
 
   // --- viewing the app as a person (docs/api.md, "Viewing as a person") ---
+  // 200 started, 202 waiting for the person's answer; a request that waits for a second administrator is a 409
+  // `approval_pending` (an ApiError whose body names the approval).
   startViewAs: (user: string, reason: string) =>
-    request<{ id: string; until: string }>(`/admin/users/${enc(user)}/view-as`, { method: 'POST', body: { reason } }),
+    request<ViewAsStart>(`/admin/users/${enc(user)}/view-as`, { method: 'POST', body: { reason } }),
+  viewAsStatus: (user: string, signal?: AbortSignal) =>
+    request<ViewAsStatus>(`/admin/users/${enc(user)}/view-as`, { signal }),
   endViewAs: (user: string) => request<void>(`/admin/users/${enc(user)}/view-as`, { method: 'DELETE' }),
 }
 

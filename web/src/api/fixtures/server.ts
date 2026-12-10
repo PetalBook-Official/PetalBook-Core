@@ -40,6 +40,8 @@ import { roleRoutes } from './routes/roles.ts'
 import { localSpaceRoutes } from './routes/localSpaces.ts'
 import { homeRoutes } from './routes/home.ts'
 import { termsRefusal, termsRoutes } from './routes/terms.ts'
+import { safeguardRoutes } from './routes/safeguards.ts'
+import { settleSafeguards } from './data/safeguards.ts'
 
 export interface Sent {
   method: string
@@ -105,6 +107,7 @@ export function createFixtureServer(options: FixtureOptions = {}): FixtureServer
     ...adminRoutes,
     ...hostRoutes,
     ...termsRoutes,
+    ...safeguardRoutes,
   ]
 
   function handle(
@@ -117,6 +120,7 @@ export function createFixtureServer(options: FixtureOptions = {}): FixtureServer
     method = method.toUpperCase()
     settleMoves(data, now())
     settleTenantRuns(data, now())
+    settleSafeguards(data, now())
     settleAvatars(data)
     settleRebuilds(data, now())
     const [path, search = ''] = target.split('?')

@@ -3,6 +3,7 @@ import { TriangleAlert } from 'lucide-react'
 import { ApiError } from '@/api/client'
 import { useSiteSettings, useTenant } from '@/api/admin'
 import { useSession } from '@/api/hooks'
+import { useApprovals } from '@/api/safeguards'
 import { useTenant as usePlace } from '@/components/layout/TenantProvider'
 import { PageFallback } from '@/components/common'
 import { NotFoundPage } from '@/pages/NotFoundPage'
@@ -102,6 +103,9 @@ function Console({ scope, segments, siteUser }: { scope: string | null; segments
   // The site's list of requests to join is a page only while the site holds new members for approval.
   const siteSettings = useSiteSettings(site && first === 'users')
   const requestsOn = siteSettings.data?.settings.find((x) => x.key === 'registration.approval')?.site.value === true
+  // The requests that wait for this administrator, counted while the users pages are open.
+  const approvals = useApprovals(first === 'users' && (can(me, 'tenant.users.viewAs') || can(me, 'tenant.data.export')))
+  const waiting = approvals.data?.approvals.length ?? 0
   const homeOn = !holding && HOME_KEYS.some((k) => can(me, k))
   const sections = (holding ? emergencyNav : (s: NavSection[]) => s)(
     navFor(site, org)
@@ -111,10 +115,17 @@ function Console({ scope, segments, siteUser }: { scope: string | null; segments
       )
       .map((s) => ({
         ...s,
-        tabs: s.tabs.filter(
-          (x) =>
-            (x.needs === undefined || can(me, x.needs)) && (s.key !== 'users' || x.key !== 'requests' || requestsOn),
-        ),
+        tabs: s.tabs
+          .filter(
+            (x) =>
+              (x.needs === undefined || can(me, x.needs)) &&
+              (x.needsAny === undefined || x.needsAny.some((k) => can(me, k))) &&
+              (s.key !== 'users' || x.key !== 'requests' || requestsOn),
+          )
+          // The number waiting for this administrator, on the approvals tab.
+          .map((x) =>
+            s.key === 'users' && x.key === 'approvals' && waiting > 0 ? { ...x, label: `${x.label} (${waiting})` } : x,
+          ),
       })),
   )
   const person = first === 'user' && second !== undefined

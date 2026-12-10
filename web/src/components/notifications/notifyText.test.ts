@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { tn } from '@/i18n/notify'
+import { tsg } from '@/i18n/safeguards'
 import { describeNotification } from './notifyText'
 
 const note = (kind: string, payload: Record<string, unknown>) => ({
@@ -128,5 +129,22 @@ describe('the notice that an organisation was merged into another', () => {
     expect(d.title).toBe(tn.items.tenantMerged.title('Acme', 'Globex'))
     expect(d.title).toContain('Acme')
     expect(d.title).toContain('Globex')
+  })
+})
+
+describe('the notice that an administrator viewed the app as the person', () => {
+  it('says it plainly once the view started', () => {
+    const d = describeNotification(note('viewed_as', { by: 'Ada', reason: 'Ticket 12', until: '2026-11-25T09:00:00Z' }))
+    expect(d.title).toBe(tn.items.viewedAs.title('Ada'))
+    expect(d.body).toBe(tn.items.viewedAs.body('Ticket 12'))
+  })
+
+  it('says the administrator asked, with the reason, while it waits for the person', () => {
+    const d = describeNotification(
+      note('viewed_as', { by: 'Ada', reason: 'Ticket 12', until: '2026-11-26T08:00:00Z', pending: true }),
+    )
+    expect(d.title).toBe(tsg.notice.askedTitle('Ada'))
+    expect(d.body).toBe(tsg.notice.askedBody('Ticket 12'))
+    expect(d.title).not.toBe(tn.items.viewedAs.title('Ada'))
   })
 })

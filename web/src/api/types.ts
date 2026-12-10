@@ -1366,6 +1366,7 @@ export type ErrorCode =
   | 'email_limit'
   | 'primary_email'
   | 'terms_required'
+  | 'approval_pending'
   | 'email_verified'
   | 'email_unverified'
   | 'email_taken'
@@ -1649,6 +1650,60 @@ export interface ViewAsInfo {
   viewer: { name: string }
   until: string
   hidden: number
+}
+
+// Administrators' views of people (docs/api.md, "Administrators' views of people"). What starting a view answers: it
+// started (200), or it waits for the person's answer (202, which grants nothing yet).
+export type ViewAsStarted = { id: string; until: string }
+export type ViewAsWaiting = { id: string; state: 'waiting'; startsAt: string }
+export type ViewAsStart = ViewAsStarted | ViewAsWaiting
+export type ViewAsState = 'none' | 'approval' | 'waiting' | 'started' | 'declined' | 'denied' | 'expired'
+// The state of the caller's session's request about one person: what the dialog polls.
+export interface ViewAsStatus {
+  state: ViewAsState
+  // The view's, once started (with `until`) or while it waits for the person (with `startsAt`).
+  id?: string
+  until?: string
+  startsAt?: string
+  // The approval's, while it waits for a second administrator.
+  approval?: string
+}
+export type ApprovalKind = 'view_as' | 'export'
+export type ApprovalState = 'pending' | 'approved' | 'denied' | 'expired' | 'used'
+interface Named {
+  id: string
+  name: string
+}
+// What an export would hold, as the approver is shown it: the spaces and recycled spaces by name, and the history.
+export interface ApprovalExport {
+  spaces: Named[]
+  items: Named[]
+  history: boolean
+}
+// A request that waits for a second administrator, as the one who may decide it is shown it.
+export interface ApprovalRequest {
+  id: string
+  kind: ApprovalKind
+  tenant: Named
+  requester: Named
+  subject: Named
+  reason: string
+  created: string
+  expires: string
+  // An export's only.
+  export?: ApprovalExport
+}
+export interface ApprovalDetail extends ApprovalRequest {
+  state: ApprovalState
+  decidedBy?: Named
+}
+// The views waiting for the person's own answer (`GET /api/me/view-requests`).
+export interface ViewRequest {
+  id: string
+  by: { name: string }
+  reason: string
+  created: string
+  startsAt: string
 }
 
 // An API token (docs/api.md, "API tokens"). The secret is never in one of these.

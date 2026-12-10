@@ -4,6 +4,7 @@ import { formatBytes } from '@/lib/bytes'
 import { absoluteTime } from '@/lib/time'
 import { adminPath, spaceUrls } from '@/lib/urls'
 import { tn } from '@/i18n/notify'
+import { tsg } from '@/i18n/safeguards'
 import { tp } from '@/i18n/publish'
 
 // The sentence of a notification and where it leads, from the kind and the facts the server stored. A kind this client
@@ -144,6 +145,9 @@ export function describeNotification(n: NotificationItem): Described {
     }
     // An administrator viewed the app as the person (made only once the owner decides the person is told).
     case 'viewed_as':
+      // Asked first (the person's answer is still wanted, or was given): the request, not a view that happened.
+      if (p.pending === true)
+        return { title: tsg.notice.askedTitle(str(p.by)), body: tsg.notice.askedBody(str(p.reason)), to: '' }
       return { title: p2.viewedAs.title(str(p.by)), body: p2.viewedAs.body(str(p.reason)), to: '' }
     // An administrator took over or transferred a space the person owned.
     case 'space_taken_over':

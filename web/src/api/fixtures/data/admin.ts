@@ -46,6 +46,7 @@ import { emptyHome, type HomeData } from './home.ts'
 import type { PressureBand, StorageMode } from '../../types.ts'
 import type { MoveRun } from './moves.ts'
 import type { TenantRun } from './tenantMoves.ts'
+import { emptySafeguards, type SafeguardData } from './safeguards.ts'
 import { newSiteBucket, type SiteBucketState } from './bucket.ts'
 import { newSiteStorage, type SiteStorageState } from './siteStorage.ts'
 
@@ -186,6 +187,8 @@ export interface AdminData {
   people: Record<string, PersonRec>
   // Whose view of a space or a person this session has open.
   views: Record<string, { since: string; until: string }>
+  // The approvals and consents of administrators' views of people (data/safeguards.ts).
+  safeguards: SafeguardData
   // The plan a confirmation was asked for, by token.
   // A test sign-in's result, kept until it is read once.
   providerTests: Record<string, ProviderTestResult>
@@ -330,6 +333,7 @@ export function createAdminData(now: number, admin: { id: string; username: stri
     tenantRuns: [],
     people: {},
     views: {},
+    safeguards: emptySafeguards(),
     providerTests: {},
     confirms: {},
   }

@@ -5,6 +5,9 @@ import { sharedSpace } from './data/model.ts'
 import type { FixtureServer } from './server.ts'
 import { newDomain } from './routes/admin.ts'
 
+const NOT_YET_SAFEGUARDS =
+  "not recorded until the server's own contract run has it (5.14, part 4); the shape is docs/api.md's"
+
 // What the contract suite does not record, and why.
 export const ADMIN_UNRECORDED: Record<string, string> = {
   'GET /api/admin/tenant/hosts 200': "not recorded until the server's own contract run has them (5.14)",
@@ -14,6 +17,12 @@ export const ADMIN_UNRECORDED: Record<string, string> = {
     "not recorded until the server's own contract run has it (5.14); the shape is docs/api.md's",
   'POST /api/account/terms 200':
     "not recorded until the server's own contract run has it (5.14); the shape is docs/api.md's",
+  'GET /api/admin/users/{}/view-as 200': NOT_YET_SAFEGUARDS,
+  'GET /api/admin/approvals 200': NOT_YET_SAFEGUARDS,
+  'GET /api/admin/approvals/{} 200': NOT_YET_SAFEGUARDS,
+  'POST /api/admin/approvals/{} 200': NOT_YET_SAFEGUARDS,
+  'GET /api/me/view-requests 200': NOT_YET_SAFEGUARDS,
+  'POST /api/me/view-requests/{} 200': NOT_YET_SAFEGUARDS,
   'POST /api/spaces/default/storage/move 200':
     'the contract suite has no space whose storage mode allows a move to be answered with 200 (the Go API tests do)',
   'GET /api/spaces/default/storage/move 200':
@@ -100,6 +109,27 @@ export function adminProbes(fx: FixtureServer): Call[] {
     role: 'member',
     siteAdmin: false,
     password: 'x',
+  })
+  // A request of Dave's that waits for the caller's approval, and a view of the caller that waits for their answer.
+  d.admin.safeguards.approvals.push({
+    id: 'ap_SEED',
+    kind: 'view_as',
+    tenant: { id: '0000000000', name: 'Default' },
+    requester: { id: '01FXDAVE01', name: '戴夫' },
+    subject: { id: d.auth.users[0].id, name: d.auth.users[0].name },
+    reason: 'a ticket',
+    created: Date.now() - 60_000,
+    expires: Date.now() + 86_400_000,
+    state: 'pending',
+    key: d.auth.users[0].id,
+  })
+  d.admin.safeguards.inbox.push({
+    id: 'va_SEED',
+    by: { name: '戴夫' },
+    reason: 'a ticket',
+    created: Date.now() - 60_000,
+    startsAt: Date.now() + 86_400_000,
+    state: 'waiting',
   })
   d.admin.people['01FXDAVE01'] = {
     sessions: [{ id: 's1', userAgent: 'Firefox', method: 'password', created: at, lastUsed: at }],
@@ -447,7 +477,13 @@ export function adminProbes(fx: FixtureServer): Call[] {
     ['DELETE', '/api/invites/IVSEED'],
     ['GET', '/api/admin/users/01FXDAVE01/deletion'],
     ['POST', '/api/admin/users/01FXDAVE01/view-as', { reason: 'a report' }],
+    ['GET', '/api/admin/users/01FXDAVE01/view-as'],
     ['DELETE', '/api/admin/users/01FXDAVE01/view-as'],
+    ['GET', '/api/admin/approvals'],
+    ['GET', '/api/admin/approvals/ap_SEED'],
+    ['POST', '/api/admin/approvals/ap_SEED', { approve: true }],
+    ['GET', '/api/me/view-requests'],
+    ['POST', '/api/me/view-requests/va_SEED', { agree: true }],
     ['GET', '/api/admin/spaces'],
     ['GET', `${S}`],
     // A space that follows a remote is archived, and restored.

@@ -19,7 +19,7 @@ import { revOf } from '../src/api/fixtures/routes/files.ts'
 import { newHost } from '../src/api/fixtures/routes/hosts.ts'
 import { reverifyData } from '../src/api/fixtures/routes/reverify.ts'
 import { createFixtureServer } from '../src/api/fixtures/server.ts'
-import type { ReverifyMethod } from '../src/api/types.ts'
+import type { ApprovalExport, ReverifyMethod } from '../src/api/types.ts'
 
 // The body as bytes: an uploaded file must reach the server unchanged. JSON requests read the same bytes as text.
 function readBody(req: IncomingMessage): Promise<Buffer> {
@@ -102,6 +102,13 @@ function readBody(req: IncomingMessage): Promise<Buffer> {
 //   MOCK_APPROVAL=1  registration.approval is on for the site and, with MOCK_ORGS, for Acme (whose domains feature is off): the
 //                    site console has "Requests to join" under Users (two waiting), and Acme's console lists its requests
 //                    on the sign-in page
+//   MOCK_VIEWAS=...  administrators' views of people (5.14 part 4), a comma-separated list of: `approval`: views and exports of a
+//                    person's data need a second administrator (a stand-in approves ten seconds after it is asked; `deny` makes
+//                    it deny, `hold` keeps it waiting for ever); `consent`: the person is asked first (a stand-in agrees ten
+//                    seconds after; `decline` makes it decline, `hold` keeps the view waiting); `after`: the person is told
+//                    once the view starts; `approvals`: two requests of another administrator wait for the signed-in one
+//                    (Users, Approvals); `asked`: a request to view the app as the signed-in person waits for their answer
+//                    (the dialog, and the notice with Agree and Decline). The view is opened from a person's page.
 // The first space has some files no page refers to (the check page lists them, and a clean-up removes them) and one
 // that was removed a day ago (the list of removed files).
 function seedAttachments(d: FixtureData) {
@@ -553,6 +560,81 @@ function seedAccounts(d: FixtureData) {
       if (mode === 'agreed') Object.assign(d.auth.termsAgreed[me.id]!, { [acme.id]: '2026-12-acme' })
       // A second administrator of Acme agreed to the site's terms too: the counts are not all or nothing.
       if (mode === 'agreed' && d.auth.users[1]) d.auth.termsAgreed[d.auth.users[1].id] = { site: '2026-12' }
+    }
+  }
+  if (process.env.MOCK_VIEWAS !== undefined) {
+    const tokens = process.env.MOCK_VIEWAS.split(',').map((x) => x.trim())
+    const known = ['approval', 'consent', 'after', 'deny', 'decline', 'hold', 'approvals', 'asked']
+    const bad = tokens.filter((x) => !known.includes(x))
+    if (bad.length > 0) throw new Error(`MOCK_VIEWAS: ${bad.join(', ')} is not one of ${known.join(', ')}`)
+    const has = (x: string) => tokens.includes(x)
+    const site = (key: string, value: unknown) => {
+      const def = d.admin.settings.find((x) => x.key === key)
+      if (def) def.site.value = value
+    }
+    const g = d.admin.safeguards
+    const me = d.auth.users[0]!
+    const other = d.auth.users[1] ?? me
+    const third = d.auth.users[2] ?? other
+    if (has('approval')) {
+      site('admin.viewAs.approval', true)
+      if (!has('hold')) {
+        g.autoApproveMs = 10_000
+        g.autoApprove = !has('deny')
+      }
+    }
+    if (has('consent')) {
+      site('admin.viewAs.notify', 'before')
+      if (!has('hold')) {
+        g.autoAgreeMs = 10_000
+        g.autoAgree = !has('decline')
+      }
+    } else if (has('after')) site('admin.viewAs.notify', 'after')
+    if (has('approvals')) {
+      const now = Date.now()
+      const ask = (id: string, kind: 'view_as' | 'export', reason: string, ago: number, held?: ApprovalExport) =>
+        g.approvals.push({
+          id,
+          kind,
+          tenant: { id: '0000000000', name: 'Default' },
+          requester: { id: other.id, name: other.name },
+          subject: { id: third.id, name: third.name },
+          reason,
+          created: now - ago,
+          expires: now - ago + 24 * 3_600_000,
+          state: 'pending',
+          key: third.id,
+          ...(held ? { export: held } : {}),
+        })
+      ask('ap_MOCK1', 'view_as', 'Support ticket 4812: the person cannot see their shared space', 2 * 3_600_000)
+      ask('ap_MOCK2', 'export', '', 20 * 60_000, {
+        spaces: [
+          { id: 'sp1', name: 'Product handbook and onboarding checklists for new starters' },
+          { id: 'sp2', name: 'Roadmap' },
+        ],
+        items: [{ id: 'it1', name: 'Old wiki' }],
+        history: true,
+      })
+    }
+    if (has('asked')) {
+      const now = Date.now()
+      const startsAt = now + 23 * 3_600_000
+      const reason = 'Support ticket 4812: checking why the shared space looks empty'
+      g.inbox.push({
+        id: 'va_MOCK1',
+        by: { name: other.name },
+        reason,
+        created: now - 3_600_000,
+        startsAt,
+        state: 'waiting',
+      })
+      addNotification(
+        d,
+        'viewed_as',
+        'va_MOCK1',
+        { by: other.name, reason, until: new Date(startsAt).toISOString(), pending: true },
+        new Date(now - 3_600_000).toISOString(),
+      )
     }
   }
   if (process.env.MOCK_HOSTS !== undefined) {
