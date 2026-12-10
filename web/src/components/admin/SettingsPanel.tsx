@@ -4,7 +4,16 @@ import { ApiError } from '@/api/client'
 import { useSession } from '@/api/hooks'
 import { useAcrossSite, useScope } from './TenantScope'
 import { useAssetsChoices } from './assetsChoices'
-import { usePutSetting, useSiteSettings, useTenancy, useTenant, useTenants, useTenantSettings } from '@/api/admin'
+import {
+  usePutSetting,
+  useSiteSettings,
+  useTenancy,
+  useTenant,
+  useTenants,
+  useTenantSettings,
+  useTermsCounts,
+  type TermsLayerAsk,
+} from '@/api/admin'
 import type { SettingKind, SettingLower, SiteSetting, Strictness, TenantSetting } from '@/api/types'
 import { FormMessage } from '@/components/auth/Field'
 import { ErrorState, PageFallback } from '@/components/common'
@@ -68,6 +77,54 @@ function RuleText({ lower, kind }: { lower: SettingLower; kind: string }) {
   return <Badge variant="secondary">{ts.restrictedBy(what)}</Badge>
 }
 
+// The longest terms version the server takes.
+const VERSION_MAX = 40
+const TERMS_VERSION = 'legal.version'
+
+// Beside the terms version: who has agreed to the version in force at this layer, and, when the value is being changed
+// to a new one, whether to tell everyone by email (sent as `notify` with the change). `ask` says which layer's.
+function TermsExtras({
+  ask,
+  changing,
+  notify,
+  disabled,
+  onNotify,
+}: {
+  ask: TermsLayerAsk
+  changing: boolean
+  notify: boolean
+  disabled: boolean
+  onNotify: (v: boolean) => void
+}) {
+  const counts = useTermsCounts(ask)
+  const id = useId()
+  return (
+    <div className="grid gap-2">
+      {changing && (
+        <div className="grid gap-1" data-slot="terms-notify">
+          <label className="flex min-h-6 items-center gap-2 text-sm pointer-coarse:min-h-11" htmlFor={id}>
+            <input
+              id={id}
+              type="checkbox"
+              className="size-4 shrink-0 accent-[var(--color-primary)]"
+              checked={notify}
+              disabled={disabled}
+              onChange={(e) => onNotify(e.target.checked)}
+            />
+            {ts.termsNotify}
+          </label>
+          <p className="text-xs text-muted-foreground">{ts.termsNotifyHelp}</p>
+        </div>
+      )}
+      {counts.data && counts.data.version !== '' && (
+        <p className="text-xs text-muted-foreground" data-slot="terms-counts">
+          {ts.termsCounts(counts.data.version, counts.data.accepted, counts.data.pending)}
+        </p>
+      )}
+    </div>
+  )
+}
+
 // The value of one layer. `null` is "follows the layer above" (tenant layer only).
 function ValueEditor({
   kind,
@@ -80,6 +137,7 @@ function ValueEditor({
   looser,
   floor,
   strictness,
+  maxLength,
   onChange,
 }: {
   kind: string
@@ -95,6 +153,8 @@ function ValueEditor({
   looser?: (v: unknown) => boolean
   floor?: unknown
   strictness?: Strictness
+  // The most characters a text takes.
+  maxLength?: number
   onChange: (v: unknown) => void
 }) {
   switch (kind) {
@@ -194,6 +254,7 @@ function ValueEditor({
           className="h-10 w-full lg:h-8"
           aria-label={label}
           disabled={disabled}
+          maxLength={maxLength}
           value={typeof value === 'string' ? value : ''}
           onChange={(e) => onChange(e.target.value)}
         />
@@ -360,6 +421,7 @@ export function SiteRow({
   const [autoLock, setAutoLock] = useState(false)
   const [ruleChosen, setRuleChosen] = useState(false)
   const [message, setMessage] = useState<{ tone: 'error' | 'info'; text: string } | null>(null)
+  const [notify, setNotify] = useState(false)
   const id = useId()
   const name = title ?? nameOf(s.key)
   const choices = useAssetsChoices(s.key, s.choices, s.site.value)
@@ -382,11 +444,18 @@ export function SiteRow({
   const doc = s.kind === 'doc'
   const dirtyValue = !doc && !s.site.fromFlag && !same(value, s.site.value)
   const dirtyLower = !sameRule(lower, s.site.lower)
+  // A new terms version can be told to everyone by email.
+  const tellable = s.key === TERMS_VERSION && dirtyValue && typeof value === 'string' && value !== ''
   // A feature in use is switched off only after its preview and a second confirmation.
   const capability = useCapabilityConfirm(() => setMessage({ tone: 'info', text: ts.saved }))
   const save = () => {
     setMessage(null)
-    const change = { key: s.key, ...(dirtyValue ? { value } : {}), ...(dirtyLower ? { lower } : {}) }
+    const change = {
+      key: s.key,
+      ...(dirtyValue ? { value } : {}),
+      ...(dirtyLower ? { lower } : {}),
+      ...(tellable && notify ? { notify: true } : {}),
+    }
     put.mutate(change, {
       onSuccess: (r) => setMessage({ tone: 'info', text: r.affected ? ts.affected(r.affected) : ts.saved }),
       onError: (e) =>
@@ -419,7 +488,17 @@ export function SiteRow({
               choices={choices}
               words={ts.choices[s.key]}
               entries={LIST_ENTRIES[s.key]}
+              maxLength={s.key === TERMS_VERSION ? VERSION_MAX : undefined}
               onChange={changeValue}
+            />
+          )}
+          {s.key === TERMS_VERSION && (
+            <TermsExtras
+              ask={{ site: true }}
+              changing={tellable}
+              notify={notify}
+              disabled={put.isPending}
+              onNotify={setNotify}
             />
           )}
         </Cell>
@@ -480,6 +559,7 @@ function TenantRow({ tenant, s, isSite }: { tenant: string; s: TenantSetting; is
   const [value, setValue] = useState<unknown>(start ?? s.site.value)
   const [lower, setLower] = useState<SettingLower>(mine?.lower ?? { mode: 'allow' })
   const [siteLock, setSiteLock] = useState(mine?.siteLocked === true)
+  const [notify, setNotify] = useState(false)
   const [message, setMessage] = useState<{ tone: 'error' | 'info'; text: string } | null>(null)
   const name = nameOf(s.key)
   const choices = useAssetsChoices(s.key, s.choices, mine?.value)
@@ -495,6 +575,8 @@ function TenantRow({ tenant, s, isSite }: { tenant: string; s: TenantSetting; is
   // A lock always names a value: following, while forced, forces the value in effect, never null.
   const forcing = canForce && siteLock
   const sent = follow ? (forcing ? s.effective : null) : forTenant(s.key, value)
+  // A new terms version can be told to the organisation's people by email.
+  const tellable = s.key === TERMS_VERSION && dirtyValue && !follow && typeof value === 'string' && value !== ''
   const capability = useCapabilityConfirm(() => setMessage({ tone: 'info', text: ts.saved }))
   const save = () => {
     setMessage(null)
@@ -506,6 +588,7 @@ function TenantRow({ tenant, s, isSite }: { tenant: string; s: TenantSetting; is
       ...(dirtyLower ? { lower } : {}),
       // While locked for the tenant, a new value is the locked one: it goes with siteLock.
       ...(dirtySiteLock || (forcing && dirtyValue) ? { siteLock } : {}),
+      ...(tellable && notify ? { notify: true } : {}),
     }
     put.mutate(change, {
       onSuccess: () => setMessage({ tone: 'info', text: ts.saved }),
@@ -584,7 +667,17 @@ function TenantRow({ tenant, s, isSite }: { tenant: string; s: TenantSetting; is
                   looser={looser}
                   floor={floor}
                   strictness={s.strictness}
+                  maxLength={s.key === TERMS_VERSION ? VERSION_MAX : undefined}
                   onChange={setValue}
+                />
+              )}
+              {s.key === TERMS_VERSION && (
+                <TermsExtras
+                  ask={{ tenant: isSite ? tenant : undefined }}
+                  changing={tellable}
+                  notify={notify}
+                  disabled={put.isPending}
+                  onNotify={setNotify}
                 />
               )}
               {tightened &&

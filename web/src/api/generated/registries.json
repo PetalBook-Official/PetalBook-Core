@@ -878,6 +878,10 @@
           "site": false
         },
         {
+          "name": "terms_accepted",
+          "site": false
+        },
+        {
           "name": "token_created",
           "site": false
         },
@@ -1064,8 +1068,10 @@
     "registration.mode",
     "registration.domains",
     "registration.perHour",
+    "registration.approval",
     "legal.termsUrl",
     "legal.privacyUrl",
+    "legal.version",
     "daily.own",
     "daily.api",
     "publishing.site",
@@ -1177,6 +1183,7 @@
     "captcha.contexts": "document",
     "files.maxBytes": "lower",
     "limits.credentialPerMinute": "lower",
+    "registration.approval": "higher",
     "registration.mode": "order",
     "registration.perHour": "lower",
     "sessions.idleDays": "lower",

@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useState, type ReactNode } from 'react'
+import { lazy, Suspense, useEffect, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { Navigate, Outlet, RouterProvider, useLocation } from 'react-router'
 import { MutationCache, QueryCache, QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { ThemeProvider } from '@/providers/theme'
@@ -6,7 +6,17 @@ import { Toaster } from '@/components/ui/sonner'
 import { RescuedTexts } from '@/components/RescuedTexts'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { toast } from 'sonner'
-import { ApiError, onForbidden, onHold, onSignedOut, onSpaceAccess, onUnavailable, onViewAsEnded } from '@/api/client'
+import {
+  ApiError,
+  getTermsNeeded,
+  onForbidden,
+  onHold,
+  onTermsNeeded,
+  onSignedOut,
+  onSpaceAccess,
+  onUnavailable,
+  onViewAsEnded,
+} from '@/api/client'
 import { keys, lastSpace, refreshSpaceAccess, useSession, useSpaces } from '@/api/hooks'
 import { AdminGate } from '@/components/admin/AdminGate'
 import { SpaceGate } from '@/components/layout/SpaceGate'
@@ -55,6 +65,7 @@ const VerifyEmailPage = MailPage('VerifyEmailPage')
 const ForgotPage = MailPage('ForgotPage')
 const ResetPasswordPage = MailPage('ResetPasswordPage')
 const HeldPage = lazy(() => import('@/pages/auth/HeldPage'))
+const TermsPage = lazy(() => import('@/pages/auth/TermsPage'))
 const PasswordChangePage = lazy(() => import('@/pages/auth/PasswordChangePage'))
 const ConsentPage = lazy(() => import('@/pages/auth/ConsentPage'))
 const SettingsRoute = lazy(() => import('@/components/settings/SettingsRoute'))
@@ -123,6 +134,9 @@ export const queryClient: QueryClient = new QueryClient({
 // editor's drafts are in the browser's storage and are not touched by any of it.
 function AuthGate() {
   const session = useSession()
+  // Terms that changed since the person agreed (any request refused with terms_required): the page below is shown in
+  // place of the app until they agree.
+  const termsNeeded = useSyncExternalStore(onTermsNeeded, getTermsNeeded)
   useLocation()
   if (session.isPending) return <PageFallback />
   // A tab that views the app as a person shows the person's app under the view's banner, or that the view is over.
@@ -158,6 +172,8 @@ function AuthGate() {
     if (s.hold === 'passkey') return later(<HeldPage />)
     // A person who signed in with a temporary password: nothing but the page to choose their own.
     if (s.hold === 'password') return later(<PasswordChangePage />)
+    // The terms of the site, or of an organisation, changed: nothing but the page to agree to them.
+    if (termsNeeded) return later(<TermsPage needed={termsNeeded} />)
   }
   // A session for one organization only says so above everything (its refusals elsewhere are not errors to show).
   const scoped = s.user?.scoped ? (s.user.tenants?.find((x) => x.id === s.user?.scoped)?.name ?? '') : ''

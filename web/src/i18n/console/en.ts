@@ -180,6 +180,7 @@ export const consoleEn: ConsoleMessages = {
     'users/all': 'See, filter and manage everyone on this server.',
     'users/invites': 'Create invite links and see the ones not yet used.',
     'users/deleted': 'Deleted people can be restored until they are purged.',
+    'users/requests': 'People who asked to join this site and wait for an administrator to approve or deny.',
     'groups/groups': 'Put people in groups, then grant spaces by group.',
     'roles/roles': 'Give people and groups more than the built-in roles, and define roles for spaces.',
     'spaces/all': 'Every space, its state and who it belongs to.',
@@ -205,7 +206,7 @@ export const consoleEn: ConsoleMessages = {
     'settings/settings': () => 'How each setting applies in this organisation and its spaces: allow, restrict or lock.',
   },
   tabs: {
-    users: { all: 'All users', invites: 'Invites', deleted: 'Deleted' },
+    users: { all: 'All users', invites: 'Invites', deleted: 'Deleted', requests: 'Requests to join' },
     spaces: { all: 'All spaces', deleted: 'Deleted' },
     storage: {
       manage: 'Storage management',

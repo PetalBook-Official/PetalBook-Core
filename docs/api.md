@@ -1137,7 +1137,7 @@ A site administrator can also purge by hand, see `POST /api/admin/audit/purge`.
 | `domain_missing`, `domain_lapsed` | the daily recheck first did not find a verified domain's record; 7 days later still not, and the claim lapsed (with a notification) | `domain`, `check`; `domain`, `missingSince`, `check` |
 | `domain_assigned`, `domain_unassigned` | a site administrator moved a verified domain to the tenant, or away from it (each tenant's row names only the domain) | `domain` |
 | `join_auto` | an address of a domain whose join is `auto` confirmed its registration: the account is in the tenant (3.6 d5); or an account that exists was put in by it at sign-in, when it verified such an address, or when it asked (3.7) | `username`, `email`, `domain`; `role` (3.7) |
-| `join_requested` | a confirmed registration became a request to join (with a notification to the tenant's administrators) | `request`, `username`, `email`, `domain` |
+| `join_requested` | a request to join was filed (with a notification to the tenant's administrators): a confirmed registration of a domain that asks, a registration or a single sign-on or a domain's join held for approval (5.14), an account asking, or an account's automatic join held at its sign-in | `request`, `username`, `email`, `domain` |
 | `join_approved`, `join_denied` | an administrator approved (the account is made; with a notification to it) or denied a request | `request`, `username`, `email`, `domain`; `role` (approved) |
 | `join_withdrawn` | the person withdrew their request from the waiting page | `request`, `username`, `email`, `domain` |
 | `join_cancelled` | a waiting request was cancelled because its domain went (one row each) | `request`, `username`, `email`, `domain`, `reason` (`join_off`, `removed`, `lapsed`, `moved`) |
@@ -7172,7 +7172,7 @@ kinds (a registry in the server's code, `store.NotifyKinds`):
 | `email_released` | an address the person held unverified moved to the account that proved it; written with the `email_released` row | `{"email"}` |
 | `link_reauth` | a linked account's tokens could not be renewed for good (the host revoked or ended the grant): the person connects it again; written once, by the write that marks the link `expired`; `ref` is the provider | `{"provider", "name", "login"}` |
 | `domain_lapsed` | an email domain the person's organisation had verified lapsed: the daily recheck did not find its DNS record for 7 days (see "Email domains and the SSO entry"); to each of the tenant's administrators, with the `domain_lapsed` audit row; `ref` is the domain's key | `{"domain", "missingSince"}` (`domain` as people read it) |
-| `join_requested` | someone with an address on a verified domain asked to join the person's organisation (see "Joining an organisation"); to each of the tenant's enabled administrators, with the `join_requested` audit row; `ref` is the request | `{"username", "name", "domain"}` |
+| `join_requested` | someone asked to join the person's organisation, or was held for its approval (see "Joining an organisation" and "Approving new members"); to each of the tenant's enabled administrators, with the `join_requested` audit row; `ref` is the request | `{"username", "name", "domain"}` |
 | `emergency_signin` | one of the organisation's emergency accounts entered it by its password and a passkey, in place of its single sign-on (see "Emergency accounts"); to each of the organisation's other enabled administrators | `username`, `name`, `until` |
 | `emergency_unready` | the organisation's only ready emergency account, while it requires single sign-on, can no longer be used (its last passkey that presents deleted, or the account disabled or deleted); to each of its other enabled administrators | `username`, `name` |
 | `emergency_action` | someone in the organisation by an emergency proof turned `signin.ssoOnly` off or disabled or deleted a sign-in provider; to each of its other enabled administrators | `username`, `name`, `action` |
@@ -7574,6 +7574,9 @@ whole organisations, and the safeguards of administrators' views.
   administrator: a registration, an SSO sign-in that would join (just in
   time), a verified domain's `auto` join, an existing account joining by
   domain. An invitation is already an administrator's approval and is not held.
+  The site's own value is the personal home's (registrations there are held the
+  same way, decided by the site's administrators) and the default of every
+  organisation that sets none.
 - A held membership is a join request as in "Joining an organisation" (the same
   list, approval, denial, 30-day expiry, limits and notifications); for an
   account that already exists, approving adds the membership, denying leaves
@@ -7581,6 +7584,44 @@ whole organisations, and the safeguards of administrators' views.
   approval (no account, no personal space, meanwhile).
 - The sign-in or registration answers `202 {"request": JoinStatus}` and the page
   says the organisation's administrators will decide.
+- **Where each way is held**:
+  - a registration (and its confirmation by mail) is held when its link is
+    followed: `POST /api/register/confirm` answers `202 {"request"}` and makes no
+    account (a registration that makes an organisation of the person's own is
+    nobody's to approve and is not held); the mail says the organisation will
+    decide;
+  - a single sign-on that would make the account, or put an existing account in
+    by its domain rule, keeps the identity in the request: no account, no link,
+    no session, and the callback redirects to `/register/waiting#<token>`
+    (`?sso_error=join_pending` or `join_limit` as for a request by domain). The
+    request keeps whether the provider vouched for the address (or gave none);
+    approving makes the account linked to that identity with the address
+    verified only if the provider vouched for it;
+  - an organisation's single sign-on that would put an **existing** account in by
+    its domain rule keeps no identity: the request is the account's own, no link
+    is made and nobody is signed in (the redirect is the same waiting page); once
+    it is approved, the next sign-in through that provider links it and signs the
+    person in, scoped as that rule makes it. One that asked before is not asked
+    for again (`join_pending` while it waits);
+  - a domain's `auto` join of an account that exists, at its sign-in, becomes one
+    request, once: a person who asked before, whatever became of it, is not
+    asked for again at every sign-in (they ask with `POST /api/join-requests`,
+    `202 {"request"}`), and nothing is held for a person who left the
+    organisation or was taken out of it (`join_declined`);
+  - `GET /api/account/joinable` says `join: "request"` for such a domain while
+    approval is on.
+- **No second queue**: the requests of a held membership are listed and decided
+  with `GET`/`POST …/join-requests` of the tenant (the site's own, with the
+  personal home's id, by the site's administrators). The routes are open while
+  `features.domains` is on **or** `registration.approval` is on for that tenant
+  (`403 feature_off` with neither), so a held request can always be decided.
+- **Limits**: the per-address 3 requests a day stands. One single sign-on
+  identity (a subject of a provider, a social account) has at most 3 requests
+  waiting across tenants (`join_limit`), and a tenant holds at most 1,000 waiting
+  requests, 10,000 while it holds its new members for approval.
+- A request held this way for a person whose address the provider did not vouch
+  for, or gave none, shows the address as it was given (`""` for none) in the
+  list of requests.
 
 ### Agreeing again to changed terms
 
@@ -7588,25 +7629,68 @@ whole organisations, and the safeguards of administrators' views.
   `legal.termsUrl` and `legal.privacyUrl`. A person has agreed to the site's
   terms and to each organisation's they are a member of, at a version
   (`terms_acceptances`: user, layer `site` or tenant id, version, urls, at; one
-  row a layer, replaced on agreeing again; `users.terms_accepted` goes).
+  row a layer, replaced on agreeing again; `users.terms_accepted` goes). A
+  layer has terms to agree to while its version is not `""`. An organisation's
+  layer is the version the organisation set itself: a version the site gave it
+  or locked is the site's layer, not a second one.
 - When a layer's version changes, everyone it applies to must agree again before
   going on: the site's to everyone, an organisation's to its members. Until
   they do, requests in that context answer `403 terms_required` with
-  `{"layer": "site" | "<tenant id>", "termsUrl", "privacyUrl", "version"}`,
-  except reading one's account, agreeing, signing out, exporting one's data and
-  deleting one's account. An organisation's terms block only that
-  organisation's context: the person's own spaces and other organisations go
-  on. The web shows one page with the links and an "I agree" button.
+  `{"layer": "site" | "<tenant id>", "termsUrl", "privacyUrl", "version"}` (the
+  four fields are always there; a link may be `""`), except reading one's
+  account (`GET /api/account`, `GET /api/session`, `GET /api/meta`), agreeing,
+  signing out (`POST /api/logout`), exporting one's data and deleting one's
+  account. An organisation's terms block only that organisation's context: the
+  person's own spaces and other organisations go on. The site's layer comes
+  first when both are due. A site administrator working in an organisation
+  without being its member is not asked for its terms. The server keeps the
+  list of these routes in one place (`termsFree`); the person's own export and
+  deletion routes are not built yet and are listed ahead of them. The web shows
+  one page with the links and an "I agree" button, on an organisation's own host
+  too.
 - `POST /api/account/terms` `{"layer", "version"}` records it (audited
-  `terms_accepted`). Registration's `acceptTerms` records the versions in force.
+  `terms_accepted`) and answers `200 {"layer", "version", "at"}`: `400 invalid`
+  for a layer that is not `site` or an organisation the person is a member of,
+  `409 conflict` when `version` is not the one in force (the terms changed
+  again; or the layer has none). It is the person's own: a token or an MCP
+  client gets `403 token_scope`. Registration's `acceptTerms` records the
+  versions in force of every layer that applies (the site's, and the
+  organisation's when it sets terms of its own), so the person is not asked at
+  once (a held registration keeps what it agreed to until it is approved); an
+  account made another way (an invitation, an administrator, a single sign-on,
+  an approval of a request held for one) has agreed to nothing and is asked at
+  its first request.
 - Changing the version may tell everyone by mail (`"notify": true` on the
-  settings change): one link-free notice each, sent through the mail outbox at
-  the site's mail rate, kept across a restart.
+  settings change, `legal.version` only, `400 invalid` for any other key; it
+  acts only when the version changes to another, non-empty one): one link-free
+  notice each (`terms_changed`) to every person the layer applies to who has a
+  verified address, sent through the mail outbox at the site's mail rate (it
+  waits while a share of the queue is taken, and an organisation's own sender
+  and daily allowance are used for its layer) and kept across a restart: each
+  notice is a row of the outbox, and where the whole notice has got to is kept
+  too, so a restart goes on with the people not yet told.
 - Administrators see how many have agreed to the current version
   (`GET /api/admin/terms` → `{"version", "accepted", "pending"}`, from one
-  indexed count).
+  indexed count; `tenant.settings.read`): the site's layer in the site's own
+  console, the organisation's in an organisation's (or with `PetalBook-Scope`).
+  `pending` is the people the layer applies to less those who agreed; an
+  administrator who changes the version is one of them. `accepted` counts the
+  layer's people now: an organisation's active members, the site's live accounts
+  (not a person who left, or is in the recycle bin).
+- The routes outside any organisation's proof (moving to another context with
+  `PUT /api/session/tenant`, the account's own joining and leaving) are held to the
+  site's terms only, so a person whose current organisation's terms are due can
+  go home or to another organisation. An organisation's terms are shown only to a
+  session that has proved itself to it: the answer for one that has not is the
+  organisation's own `tenant_sso_required` and the like. What starts something for
+  a signed-in person on a route that needs no session (the start of linking a
+  sign-in or of verifying to an organisation, the callback of a forge's connect)
+  is refused `terms_required` in the context of the request while their terms
+  are due.
 - API tokens and MCP clients get the same `403 terms_required`: a machine
-  cannot agree for a person.
+  cannot agree for a person. It adds no query to a request: the versions in
+  force come from the settings' cache and what the person agreed to is read with
+  the cached copy of their account.
 
 ### Moving spaces and organisations
 
@@ -9553,8 +9637,8 @@ never becomes an account.
 
 Public. `{"token": "…"}`. Counts against the address's requests this minute.
 `201` with `{"user": {…}}` and a session cookie: a `member` of the tenant with
-`email` and `emailVerified: true`, the acceptance of the terms recorded (when and
-which addresses), and a personal space, as for an invite. A registration that
+`email` and `emailVerified: true`, the acceptance of the terms recorded (the layers,
+versions and addresses; see "Agreeing again to changed terms"), and a personal space, as for an invite. A registration that
 joined by its address's domain adds `"joined": {"slug", "name"}`; one whose
 domain asks for approval makes no account and answers `202 {"request": …}`
 (see "Joining an organisation"). Refusals:
@@ -10087,6 +10171,7 @@ the site's own kinds):
 | `tenant_mail_changed`, `tenant_mail_test` | a tenant's own sender changed or was removed (`removed: true`); a test was sent through it | as `mail_changed`, for the tenant; never the password |
 | `mail_not_sent` | a message of a tenant could not be sent because no sender is open to it: no sender of its own, and the site's not for it (`mail.useSite` off). At most once a day for the tenant | `reason` (`no_sender`) |
 | `registered` | a registration was confirmed | `email` |
+| `terms_accepted` | a person agreed to the terms of the site or of an organisation at a version (5.14); `Tenant` is the organisation, the site's in the personal home | `layer`, `version` |
 | `user_created` | an administrator made an account by hand (`POST /api/admin/users`) | `role`, `siteAdmin`, `email`, `signIn` (`link`, `sso`), `mail` (`sent`, `none`, `limited`) |
 | `email_verified` | an address was verified | `email` |
 | `password_set_by_admin` | an administrator gave a person a temporary password | `temporary` |
@@ -10152,8 +10237,9 @@ quotas follow it.
 - Added by the second part: `registrations` (pending: id, tenant, username
   unique, name, email, the password as a hash, the SHA-256 of the token, the
   terms accepted as JSON, created, expires), `email_tokens` (the SHA-256 of the
-  token, kind `verify` or `reset`, user, address, created, expires, used) and the
-  column `users.terms_accepted` (JSON: `at`, `termsUrl`, `privacyUrl`). The mail
+  token, kind `verify` or `reset`, user, address, created, expires, used) and what
+  a person agreed to (`terms_acceptances`, 5.14; first the column
+  `users.terms_accepted`). The mail
   settings are a record of `site_records` (key `mail`, the password sealed).
 - Added by the third part: `usage` (kind `user` or `tenant`, id, tenant_id,
   spaces, bytes, pages, people, over, measured; primary key `(kind, id)`; indexes
@@ -14700,7 +14786,8 @@ SQLite and PostgreSQL.
 | `sso_refused_site_admin` | a tenant's provider tried to sign in a site administrator | `provider`, `user` |
 | `outbound_capped` | a tenant reached its outbound share (once a minute per tenant) | `tenant`, `feature` |
 | `domain_checked` | a manual check of a domain | `domain`, `result`, `seen` |
-| `join_requested`, `join_approved`, `join_denied`, `join_expired` | a join request | `request`, `username`, `email`, `role` |
+| `join_requested`, `join_approved`, `join_denied`, `join_expired` | a join request (`join_requested` also for one held for approval, 5.14) | `request`, `username`, `email`, `role` |
+| `terms_accepted` | a person agreed to a layer's terms at a version (5.14) | `layer`, `version` |
 | `joined_by_domain`, `joined_by_sso` | an account joined by (b) or (d) | `user`, `domain` or `provider`, `role` |
 | `role_from_idp` | `groups.admins` promoted or demoted a person, or skipped a demotion | `user`, `provider`, `from`, `to`, `skipped` |
 | `email_released` | an unverified address moved to the account that confirmed it | `user` (the one cleared), `to` |

@@ -83,7 +83,7 @@ export const mailZhCN = {
     denied: (name: string) => `「${name}」没有批准你的申请，没有创建账号。`,
     withdrawn: '你已撤回这份申请，没有创建账号。',
     expired: '这份申请 30 天内没人处理，已经过期。可以重新注册。',
-    cancelled: (name: string) => `「${name}」不再按这个邮箱域名接收成员，申请已取消，没有创建账号。`,
+    cancelled: (name: string) => `「${name}」不再以这种方式接收成员，申请已取消，没有创建账号。`,
     withdraw: '撤回申请',
     withdrawing: '正在撤回…',
     withdrawTitle: '撤回这份申请？',

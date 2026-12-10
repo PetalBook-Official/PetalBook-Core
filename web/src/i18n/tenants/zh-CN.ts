@@ -270,6 +270,10 @@ export const tenantsZhCN = {
     } as Record<string, Record<string, string>>,
     siteLock: '为这个租户强制',
     siteLockHelp: '把这个值定给这个租户，租户的管理员不能改；它高于全站的默认，低于全站对所有租户的锁定。',
+    termsNotify: '用邮件通知所有人',
+    termsNotifyHelp: '给适用的每个人各发一封简短通知，只发一次，邮件里没有链接。',
+    termsCounts: (version: string, accepted: number, pending: number) =>
+      `版本 ${version}：${accepted} 人已同意，${pending} 人还没同意。`,
     siteLockedByYou: '全站为这个租户强制了这个值',
     affected: (n: number) => `${n} 个租户已经设的值因此没有生效`,
     on: '开',
@@ -329,6 +333,8 @@ export const tenantsZhCN = {
       'registration.perHour': '每小时注册数',
       'legal.termsUrl': '服务条款链接',
       'legal.privacyUrl': '隐私政策链接',
+      'registration.approval': '新成员需管理员批准',
+      'legal.version': '条款版本',
       'daily.own': '空间可以用自己的每日文案来源',
       'daily.api': '空间可以选外部接口',
       'attachments.autoCleanup': '每天自动清理没有页面引用的附件',
@@ -453,6 +459,10 @@ export const tenantsZhCN = {
       'registration.mode':
         '默认凭邀请。全站的值管不属于任何组织的人；每个组织有自己的值，不受全站的限制。关闭会连邀请链接和邮箱域名加入也停掉。密码注册需要发信。',
       'registration.perHour': '一个租户一小时最多接受多少个注册。',
+      'registration.approval':
+        '开启后，所有自己发起的加入（注册、会加入的单点登录、会加入人的邮箱域名）都要等管理员批准；邀请不受影响。申请在“加入申请”里处理。',
+      'legal.version':
+        '最多 40 个字符，例如 2026-12。版本一变，适用的人都要重新同意才能继续：全站的适用于所有人，组织的适用于它的成员。留空表示不要求。',
       'attachments.autoCleanup':
         '默认关闭。打开后，服务器每天清理一次没有页面和草稿引用、而且放得够久（见下面的天数）的附件，每个空间一次提交，30 天内可以恢复。空间的管理者在空间设置里打开，除非这里锁住；清理掉文件时会通知空间的所有者。超出额度、已归档、已停用、已移出服务器或远端需要处理的空间会被跳过。',
       'attachments.autoCleanupDays': '附件从进入空间起放满多少天才清理：7 到 365 天。无论怎么设，都不会少于 7 天。',
