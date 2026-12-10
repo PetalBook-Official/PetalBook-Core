@@ -150,8 +150,9 @@ describe("the site's bucket part", () => {
       prefix: 'other/',
       pathStyle: true,
     })
-    // The save's answer closes the key fields: wait for it before opening them.
-    await settle(() => button(tb.change) !== null, 'the save to finish')
+    // The save's answer closes the key fields (in the same step that says it was
+    // saved): wait for that before opening them.
+    await settle(() => (document.body.textContent ?? '').includes(tb.saved), 'the save to finish')
     await click(button(tb.replaceKeys))
     await settle(() => field('accessKey') !== null, 'the key fields')
     await type(field('accessKey')!, 'NEW-KEY')
