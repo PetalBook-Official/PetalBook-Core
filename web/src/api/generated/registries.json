@@ -570,6 +570,18 @@
           "site": false
         },
         {
+          "name": "tenant_host_added",
+          "site": false
+        },
+        {
+          "name": "tenant_host_removed",
+          "site": false
+        },
+        {
+          "name": "tenant_host_verified",
+          "site": false
+        },
+        {
           "name": "tenant_mail_changed",
           "site": false
         },

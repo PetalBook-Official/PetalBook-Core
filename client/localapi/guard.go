@@ -20,6 +20,14 @@ type GuardOptions struct {
 	// (NormalizeOrigin); OriginHosts their hosts, which pass RestrictHost.
 	Origins     map[string]bool
 	OriginHosts map[string]bool
+	// OwnHost, when set, names Host headers that are the server's own besides
+	// OriginHosts: addresses that come and go while it runs (an organisation's
+	// own host). Such a request passes RestrictHost.
+	OwnHost func(host string) bool
+	// OwnOrigin, when set, says whether an Origin is the server's own for this
+	// request (the origin of an own host the request is addressed to), besides
+	// Origins.
+	OwnOrigin func(r *http.Request, origin string) bool
 	// BodyType is the media type the body of a request that changes something
 	// must have (BodyTypeOf).
 	BodyType func(*http.Request) string
@@ -60,12 +68,12 @@ func Wrap(next http.Handler, o GuardOptions) http.Handler {
 			o.Log.Debug("request", "method", r.Method, "path", r.URL.Path, "status", sw.Status, "ms", time.Since(start).Milliseconds())
 		}()
 		sw.Header().Set("X-Content-Type-Options", "nosniff")
-		if o.RestrictHost && !LoopbackHost(r.Host) && !o.OriginHosts[strings.ToLower(r.Host)] {
+		if o.RestrictHost && !LoopbackHost(r.Host) && !o.OriginHosts[strings.ToLower(r.Host)] && (o.OwnHost == nil || !o.OwnHost(r.Host)) {
 			WriteError(sw, http.StatusForbidden, "forbidden", "This server only answers requests addressed to localhost.")
 			return
 		}
 		if o.CrossSiteExempt == nil || !o.CrossSiteExempt(r) {
-			if why := CrossSite(r, o.Origins, o.RestrictHost); why != "" {
+			if why := CrossSite(r, o.Origins, o.RestrictHost); why != "" && (o.OwnOrigin == nil || !o.OwnOrigin(r, r.Header.Get("Origin"))) {
 				refuse(sw, r, http.StatusForbidden, "forbidden", why)
 				return
 			}

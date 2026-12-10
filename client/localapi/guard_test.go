@@ -229,3 +229,40 @@ func TestErrorMessagesEndInOneStop(t *testing.T) {
 		}
 	}
 }
+
+// OwnHost and OwnOrigin: addresses the server learns while it runs (an
+// organisation's own host) pass the Host restriction and name their own origin.
+func TestWrapKnowsOwnHostsAndOrigins(t *testing.T) {
+	t.Parallel()
+	h := guarded(GuardOptions{RestrictHost: true, Origins: map[string]bool{"https://notes.example": true}, OriginHosts: map[string]bool{"notes.example": true},
+		OwnHost: func(host string) bool { return host == "acme.notes.example" },
+		OwnOrigin: func(r *http.Request, origin string) bool {
+			return origin != "" && origin == "https://"+r.Host && r.Host == "acme.notes.example"
+		}})
+	post := func(host, origin string) int {
+		r := httptest.NewRequest("POST", "/api/things", strings.NewReader("{}"))
+		r.Host = host
+		r.Header.Set("Content-Type", "application/json")
+		if origin != "" {
+			r.Header.Set("Origin", origin)
+		}
+		got, _, _ := answer(t, h, r)
+		return got
+	}
+	for _, c := range []struct {
+		host, origin string
+		want         int
+	}{
+		{"acme.notes.example", "https://acme.notes.example", 200},
+		{"acme.notes.example", "https://notes.example", 200},
+		{"acme.notes.example", "https://evil.example", 403},
+		{"acme.notes.example", "null", 403},
+		{"other.notes.example", "", 403},
+		{"other.notes.example", "https://other.notes.example", 403},
+		{"notes.example", "https://acme.notes.example", 403},
+	} {
+		if got := post(c.host, c.origin); got != c.want {
+			t.Errorf("Host %s Origin %q: %d, want %d", c.host, c.origin, got, c.want)
+		}
+	}
+}
