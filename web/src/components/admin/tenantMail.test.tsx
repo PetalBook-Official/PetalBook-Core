@@ -90,9 +90,13 @@ describe("an organisation's own mail server", () => {
     const stored = m!.fx.call('GET', `/api/admin/tenants/${tenant}/mail`).body as Record<string, unknown>
     expect(stored).toMatchObject({ hasPassword: true, sender: 'tenant' })
     expect(JSON.stringify(stored)).not.toContain('hunter2')
+    // The form shows what it reads again after the save: wait for that answer.
+    await settle(() => field(to.password).placeholder === to.passwordSet, 'the password shown as set')
     expect(field(to.password).value).toBe('')
-    expect(field(to.password).placeholder).toBe(to.passwordSet)
-    expect(document.querySelector('[data-slot="org-mail-sender"]')!.textContent).toBe(to.sender.tenant)
+    await settle(
+      () => document.querySelector('[data-slot="org-mail-sender"]')?.textContent === to.sender.tenant,
+      'the sender shown as the organisation',
+    )
 
     await type(field(to.testTo), 'me@example.test')
     await click(button(to.testSend))
