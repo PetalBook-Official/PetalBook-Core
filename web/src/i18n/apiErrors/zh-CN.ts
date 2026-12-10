@@ -198,6 +198,7 @@ export const apiErrorsZhCN: ApiErrorTexts = {
   email_taken: '另一个账号已经在用这个邮箱。',
   email_not_ascii: '这个服务器不接受含非 ASCII 字符的邮箱。',
   terms_required: '请先同意服务条款。',
+  approval_pending: '需要另一位管理员先批准。',
   passkey_required: '这个账号必须先用通行密钥登录。',
   tenant_sso_required: '这个组织要求先用它的单点登录验证。',
   session_expired_for_tenant: '你在这个组织的验证已过期，请重新验证。',

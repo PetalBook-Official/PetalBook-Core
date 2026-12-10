@@ -14,7 +14,16 @@ const { optionsFromEnv } = (await import(/* @vite-ignore */ DEV_MOCK)) as { opti
 declare const process: { env: Record<string, string | undefined> }
 const env = process.env
 
-const KEYS = ['MOCK_NO_SPACES', 'MOCK_MODE', 'MOCK_ORGS', 'MOCK_EMERGENCY', 'MOCK_SCOPED', 'MOCK_HOME', 'MOCK_MOVES']
+const KEYS = [
+  'MOCK_NO_SPACES',
+  'MOCK_MODE',
+  'MOCK_ORGS',
+  'MOCK_EMERGENCY',
+  'MOCK_SCOPED',
+  'MOCK_HOME',
+  'MOCK_MOVES',
+  'MOCK_VIEWAS',
+]
 afterEach(() => {
   for (const k of KEYS) delete env[k]
 })
@@ -202,5 +211,39 @@ describe('MOCK_MODE=local', () => {
     expect(fx.handle('DELETE', '/api/spaces/01FSRESEAR?files=delete').body).toMatchObject({ error: 'external_path' })
     expect(fx.handle('DELETE', `/api/spaces/${id}?files=delete`).status).toBe(204)
     expect(fx.handle('DELETE', `/api/spaces/${id}`).status).toBe(404)
+  })
+})
+
+describe('MOCK_VIEWAS', () => {
+  const login = (fx: FixtureServer) =>
+    fx.handle('POST', '/api/login', JSON.stringify({ username: 'admin', password: 'petalbook-admin' }))
+
+  it('puts what each token says in the settings, the approvals list and the person’s requests', () => {
+    const fx = mock({ MOCK_VIEWAS: 'approval,consent,approvals,asked' })
+    login(fx)
+    const settings = (get(fx, '/api/admin/settings').body as { settings: { key: string; site: { value: unknown } }[] })
+      .settings
+    const value = (k: string) => settings.find((s) => s.key === k)?.site.value
+    expect(value('admin.viewAs.approval')).toBe(true)
+    expect(value('admin.viewAs.notify')).toBe('before')
+    expect((get(fx, '/api/admin/approvals').body as { approvals: unknown[] }).approvals).toHaveLength(2)
+    expect((get(fx, '/api/me/view-requests').body as { requests: unknown[] }).requests).toHaveLength(1)
+    const notice = (
+      get(fx, '/api/notifications').body as { items: { kind: string; payload: { pending?: boolean } }[] }
+    ).items.find((n) => n.kind === 'viewed_as')
+    expect(notice?.payload.pending).toBe(true)
+  })
+
+  it('holds a view for approval, and a stand-in decides after the time it names', () => {
+    const fx = mock({ MOCK_VIEWAS: 'approval' })
+    login(fx)
+    const olive = fx.data.auth.users.find((u) => u.username === 'olive')!
+    const first = fx.handle('POST', `/api/admin/users/${olive.id}/view-as`, JSON.stringify({ reason: 'r' }))
+    expect(first.status).toBe(409)
+    expect(fx.data.admin.safeguards.approvals[0].auto).toMatchObject({ approve: true })
+  })
+
+  it('refuses a token it does not know', () => {
+    expect(() => mock({ MOCK_VIEWAS: 'approval,nonsense' })).toThrow(/nonsense/)
   })
 })

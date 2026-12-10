@@ -930,6 +930,14 @@
       "default": true,
       "kinds": [
         {
+          "name": "approval_decided",
+          "site": false
+        },
+        {
+          "name": "approval_requested",
+          "site": false
+        },
+        {
           "name": "attachments_removed",
           "site": false
         },
@@ -994,7 +1002,15 @@
           "site": false
         },
         {
+          "name": "view_as_declined",
+          "site": false
+        },
+        {
           "name": "view_as_ended",
+          "site": false
+        },
+        {
+          "name": "view_as_requested",
           "site": false
         },
         {
@@ -1080,6 +1096,8 @@
     "legal.termsUrl",
     "legal.privacyUrl",
     "legal.version",
+    "admin.viewAs.notify",
+    "admin.viewAs.approval",
     "daily.own",
     "daily.api",
     "publishing.site",
@@ -1174,6 +1192,7 @@
     "audit.reads",
     "audit.downloads",
     "audit.api",
+    "audit.retentionDays",
     "audit.keepDays",
     "audit.keepRows",
     "audit.keepMode",
@@ -1188,6 +1207,9 @@
     "audit.keepDays.api"
   ],
   "settingStrictness": {
+    "admin.viewAs.approval": "higher",
+    "admin.viewAs.notify": "order",
+    "audit.retentionDays": "higher",
     "captcha.contexts": "document",
     "files.maxBytes": "lower",
     "limits.credentialPerMinute": "lower",

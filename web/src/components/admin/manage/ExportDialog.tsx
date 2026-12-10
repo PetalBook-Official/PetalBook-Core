@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { Link } from 'react-router'
 import { useCreateExport } from '@/api/manage'
+import { approvalOf } from '@/api/safeguards'
 import type { ExportRequest, Job } from '@/api/types'
 import { FormMessage } from '@/components/auth/Field'
 import { Spinner } from '@/components/common'
@@ -15,6 +16,7 @@ import {
 } from '@/components/ui/dialog'
 import { useAdminPaths } from '../TenantScope'
 import { tg } from '@/i18n/manage'
+import { tsg } from '@/i18n/safeguards'
 import { JobWatch } from './JobProgress'
 import { daysLeft, manageError, useIsSite, tapTarget, fitScreen } from './shared'
 
@@ -34,11 +36,22 @@ export function ExportDialog({
   const [history, setHistory] = useState(false)
   const [error, setError] = useState('')
   const [made, setMade] = useState<Job | null>(null)
+  // An export of a person's data may wait for a second administrator; the same request is sent again once they have.
+  const [held, setHeld] = useState(false)
   const go = () => {
     setError('')
     make.mutate(
       { ...request, history: site && history },
-      { onSuccess: (r) => setMade(r.job), onError: (e) => setError(manageError(e)) },
+      {
+        onSuccess: (r) => {
+          setHeld(false)
+          setMade(r.job)
+        },
+        onError: (e) => {
+          setHeld(approvalOf(e) !== null)
+          setError(approvalOf(e) !== null ? '' : manageError(e))
+        },
+      },
     )
   }
   return (
@@ -73,6 +86,19 @@ export function ExportDialog({
                 </span>
               </label>
             )}
+            {held && (
+              <div className="grid gap-2 rounded-lg border p-3 text-sm" role="status" data-slot="export-waiting">
+                <p className="font-medium">{tsg.exportWaiting.title}</p>
+                <p className="text-muted-foreground">{tsg.exportWaiting.body}</p>
+                <Link
+                  to={adminPath('users', 'approvals')}
+                  onClick={onClose}
+                  className="justify-self-start font-medium underline underline-offset-4"
+                >
+                  {tsg.exportWaiting.link}
+                </Link>
+              </div>
+            )}
             <FormMessage>{error}</FormMessage>
           </>
         )}
@@ -98,7 +124,7 @@ export function ExportDialog({
               </Button>
               <Button className={tapTarget} type="button" disabled={make.isPending} onClick={go}>
                 {make.isPending && <Spinner />}
-                {tg.exports.start}
+                {held ? tsg.exportWaiting.again : tg.exports.start}
               </Button>
             </>
           )}

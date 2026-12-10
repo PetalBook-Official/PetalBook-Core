@@ -236,6 +236,7 @@ export const apiErrorsEn: ApiErrorTexts = {
   email_taken: 'Another account already has this email address.',
   email_not_ascii: 'Email addresses with characters outside ASCII are not accepted on this server.',
   terms_required: 'Accept the terms first.',
+  approval_pending: 'A second administrator has to approve this first.',
   passkey_required: 'This account has to sign in with a passkey first.',
   tenant_sso_required: 'This organization asks you to sign in with its single sign-on first.',
   session_expired_for_tenant: 'Your verification for this organization has ended. Verify again to continue.',

@@ -2876,7 +2876,7 @@
      "by": "string",
      "floor?": {
       "$or": [
-       "boolean|number",
+       "boolean|number|string",
        [],
        {
         "forgot": {

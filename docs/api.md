@@ -7177,7 +7177,7 @@ kinds (a registry in the server's code, `store.NotifyKinds`):
 | `emergency_unready` | the organisation's only ready emergency account, while it requires single sign-on, can no longer be used (its last passkey that presents deleted, or the account disabled or deleted); to each of its other enabled administrators | `username`, `name` |
 | `emergency_action` | someone in the organisation by an emergency proof turned `signin.ssoOnly` off or disabled or deleted a sign-in provider; to each of its other enabled administrators | `username`, `name`, `action` |
 | `join_approved` | the person's request to join was approved, which made this account; with the `join_approved` audit row; `ref` is the request | `{"tenant", "by"}` (names) |
-| `viewed_as` | an administrator viewed the app as the person, when `admin.viewAs.notify` is `after` or `before` (see "Administrators' views of people"); written with the `view_as_started` row | `{"by", "reason", "until", "pending"?}` |
+| `viewed_as` | an administrator viewed the app as the person, when `admin.viewAs.notify` is `after` or `before` (see "Administrators' views of people"); written with the `view_as_started` row, or (`pending: true`, `ref` the view's id, `until` when it starts unless answered) with `view_as_requested`; the person answers it with `POST /api/me/view-requests/{id}` | `{"by", "reason", "until", "pending"?}` |
 | `space_moved_tenant` | a space the person owns or was a member of moved to another organisation (see "Moving spaces and organisations"); `ref` the space | `{"space", "from", "to", "removed": bool}` |
 | `tenant_merged` | the organisation the person was in was merged into another, or (to its administrators) another was merged into theirs (see "Moving spaces and organisations"); `ref` the target's id | `{"from", "to"}` (the organisations' names) |
 | `publishing_taken_down` | an administrator took a space's publishing down (see "Public pages"); to each owner of the space, with the `publishing_taken_down` audit row; `ref` is the space | `{"space", "reason"}` |
@@ -7843,21 +7843,146 @@ whole organisations, and the safeguards of administrators' views.
 
 ### Administrators' views of people
 
-The later items of "Viewing as a person" and of exports by administrators:
+The later items of "Viewing as a person" and of exports by administrators. Three
+layered settings (see "Settings by layer"), read for the organisation the act
+belongs to (below):
 
 - `admin.viewAs.notify` (Choice `none` < `after` < `before`, S, T, default
-  `none`, a tenant may only tighten): `after` tells the person once the view
-  starts (`viewed_as`, `{"by", "reason", "until"}`); `before` asks them, and the
-  view starts when they agree or 24 hours later if they do not answer
-  (`viewed_as` with `pending: true`, and the administrator sees "waiting").
-- `admin.viewAs.approval` (Bool, S, T, default `false`): a view, and an
-  administrator's export of a person's data, needs a second administrator of
-  the same scope to approve it (`POST /api/admin/approvals/{id}` approve or
-  deny; the requester can never approve their own; 24 hours to decide). Both
-  are audited with both names.
-- `audit.retentionDays` gains a per-organisation layer for the rows of views
-  and exports (T may only lengthen the site's), so an organisation can keep
-  them as long as its rules ask.
+  `none`, a tenant may only tighten: lower mode `tighten`, strictness `order`):
+  `after` tells the person once the view starts (`viewed_as`, `{"by",
+  "reason", "until"}`); `before` asks them first, and the view starts when they
+  agree, or 24 hours after they were asked if they do not answer (`viewed_as`
+  with `pending: true`; the administrator sees "waiting"); declining ends it.
+  A view that is waiting grants no access at all.
+- `admin.viewAs.approval` (Bool, S, T, default `false`, strictness `higher`; the
+  site's lower rule says whether a tenant may turn it off, as for every site
+  setting: a site that locks it on keeps it on): a view, and an administrator's
+  export of a person's data (`POST /api/admin/exports` with `user`), needs a
+  second administrator of the same scope to approve it; the requester can never
+  approve their own; 24 hours to decide, then it is expired. Both are audited
+  with both names.
+- `audit.retentionDays` (Limit 0 to 3,650, S, T, default `0`, a tenant may only
+  lengthen: lower mode `tighten`, strictness `higher`): how many days at least
+  the audit rows of views and exports of an organisation are kept, whatever
+  `audit.keepDays`, `keepRows` and the category's own days say. `0` leaves them
+  to the general rules. The rows are `space_viewed`, `page_viewed`,
+  `view_as_started`, `view_as_ended`, `view_as_requested`, `view_as_declined`,
+  `approval_requested`, `approval_decided`, `export_created`,
+  `export_downloaded` and `export_deleted`; the site's value applies to every
+  organisation's rows, an organisation's own to its rows when it is longer.
+
+When both notice and approval are on, the approval comes first and the person is
+asked only after it is given.
+
+#### An approval
+
+A request that needs one answers **`409 approval_pending`** with `{"approval":
+"va_…"|"ap_…"}` (the request's id: `va_…` for a view, which is also the id of the
+view if it starts; `ap_…` for an export; and the usual `error`, `message`);
+nothing is started, written or exported. The requester sends **the same request again** once it is approved,
+and it then goes on (the approval is used up by that one request, within 24
+hours of being given); sent again while it waits, it answers the same `409` with
+the same id; sent again after a denial or expiry, it asks anew. The key of a
+view's request is the person; of an export's, the whole body.
+
+- `GET /api/admin/approvals`: the requests waiting for the caller to decide:
+  `{"approvals": [{"id", "kind": "view_as"|"export", "tenant": {"id", "name"},
+  "requester": {"id", "name"}, "subject": {"id", "name"}, "reason",
+  "created", "expires"}]}`, oldest first, never the caller's own, only of
+  organisations in their scope, and only of the kinds they hold the permission
+  for (`tenant.users.viewAs` for a view, `tenant.data.export` for an export).
+- `GET /api/admin/approvals/{id}`: one request, for its requester or anyone who
+  may decide it: the same fields and `state` (`pending`, `approved`, `denied`,
+  `expired`, `used`), `decidedBy` (`{"id", "name"}`) when decided.
+- `POST /api/admin/approvals/{id}` `{"approve": true|false}`: `200` with `{"id",
+  "state": "approved"|"denied"}`. `404 not_found` for a request outside the
+  caller's scope or of a kind they do not hold the permission for (in that
+  organisation, with its feature on); `403 forbidden` for one's own request;
+  `409 conflict` for one that is not waiting any more (decided, used or
+  expired). Audit: `approval_decided` (both names), and `approval_requested`
+  when it was asked.
+
+#### The person's notice and consent
+
+- `GET /api/me/view-requests`: the views waiting for the caller's answer:
+  `{"requests": [{"id", "by": {"name"}, "reason", "created", "startsAt"}]}`.
+  `startsAt` is when the view starts by itself.
+- `POST /api/me/view-requests/{id}` `{"agree": true|false}`: `200` with `{"id",
+  "state": "agreed"|"declined"}`. `404 not_found` for a request that is not
+  about the caller (or of an organisation their session is not acting in);
+  `409 conflict` when it is not waiting any more. Agreeing starts the view;
+  declining ends it. A browser session only (`403 token_scope`), and refused in
+  a view (`403 view_as_read_only`).
+
+#### What the administrator sees
+
+`POST /api/admin/users/{id}/view-as` answers `200 {"id", "until"}` when the view
+started, **`202 {"id", "state": "waiting", "startsAt"}`** when it waits for the
+person (the id is the view's, and grants nothing until it starts: a request that
+carries it answers `403 view_as_ended`), and `409 approval_pending`.
+`GET /api/admin/users/{id}/view-as` answers `200` with the state of the caller's
+session's request about that person: `{"state": "none"|"approval"|"approved"|
+"waiting"|"started"|"declined"|"denied"|"expired", "id", "until", "startsAt",
+"approval"}` (`id` and `until` once started, `startsAt` while waiting,
+`approval` the approval id while it waits or once approved: `approved` means
+send the request again). It is what the dialog polls. When
+the person's 24 hours pass unanswered, the first of these two calls (or the
+first use of the id) starts the view.
+
+#### As built
+
+- **Which organisation.** The settings of a view or export are read for the
+  organisations of the act: the administrator's acting one, and every
+  organisation the person is an active member of that the administrator's
+  reach covers (a site administrator: all; a tenant administrator: the
+  acting one). `approval` is on when it is on in any of them, and then the
+  approval belongs to the first such organisation (the one whose
+  administrators decide it); `notify` is the strictest of them. The audit rows
+  of the act carry that organisation if there is one, else the acting one,
+  else the personal home's (`default`): the person's only organisation in
+  reach for a site administrator who is not acting in one.
+- **Approval, then the request goes on.** The approval does not start
+  anything: the requester's same request does (the choice among the two
+  ways), so the session that asked is the one that holds the view and the
+  export is made with its body. An approval is bound to the requester, the kind
+  and the key; one that was given is good for 24 hours from being given.
+- **Both at once.** Approval first. When it is approved, a view that needs the
+  person's consent becomes `waiting` at once and the person is asked then
+  (`viewed_as` with `pending: true`, `ref` the view's id, `until` the time it
+  would start by itself); the requester's next request or poll shows it.
+- **Rows.** New audit kinds, all in `data`: `approval_requested`
+  (`approval`, `kind`, `subject`, `requester`: id and name), `approval_decided`
+  (`approval`, `kind`, `approved`, `requester` and `approver`, each `{"id",
+  "name"}`), `view_as_requested` (the person asked first: `viewAs`, `reason`,
+  `until`), `view_as_declined` (`viewAs`). `view_as_started` and
+  `export_created` gain `approvedBy` (`{"id", "name"}`, when an approval was
+  needed) and `approval` (its id); `view_as_started` also `consent`
+  (`agreed`, `timeout` or absent). A view that starts when the person agreed or
+  did not answer is written then, with the administrator as actor.
+- **Who may decide.** The approvals routes are a session's own (any signed-in
+  person; a token is `403 token_scope`), and the handler judges each request: the
+  caller must hold the key of its kind in its organisation with the feature on
+  (`tenant.users.viewAs` and `features.adminView`, or `tenant.data.export`), must
+  hold it across the site when the requester did (a view is made across the site
+  only, `account_not_held` otherwise, so a view is decided by another site
+  administrator), is never the requester, and is not on a session for another
+  organisation's host (`403 session_scoped`, as for the rest of an account). A
+  member, or an administrator of another organisation, lists nothing and decides
+  nothing (`404 not_found`). `DELETE /api/admin/users/{id}/view-as` also
+  withdraws a request of the session that waits.
+- **Not told.** The administrators who may approve are not sent a
+  notification: the approvals list shows what waits (and its count).
+- **Exports.** Only an export that names a `user` is held; exports of spaces
+  and of recycle items are as before. The request is found again by the whole
+  body (`user`, `spaces`, `items`, `history`) and is used up when the export is
+  made, after the body was checked.
+- **The 24 hours.** They are counted from asking (an approval, the person's
+  answer) and from the approval being given (to use it). Nothing runs at the
+  deadline: a request is judged when it is next read, so an unanswered view
+  starts at the next call of the administrator that asks about it, with
+  `until` an hour after the deadline, not after that call.
+- **Cleaning.** Requests that ended are deleted a week after they were made,
+  when the next one is made.
 
 ### Errors
 
@@ -7872,7 +7997,7 @@ The later items of "Viewing as a person" and of exports by administrators:
 | `host_not_verified` | 409 | using a host whose TXT record was not found |
 | `passkey_app_host` | 409 | a passkey ceremony asked on an organisation's host (with `app`) |
 | `terms_required` | 403 | a request before agreeing to changed terms (with `layer`, `termsUrl`, `privacyUrl`, `version`) |
-| `approval_pending` | 409 | a view or export that waits for a second administrator |
+| `approval_pending` | 409 | a view or export that waits for a second administrator (with `approval`, the request's id; see "Administrators' views of people") |
 ## Public pages
 
 Owner, 2026-12-10 (5.11, planned whole): chosen pages can be read by anyone,
@@ -11385,9 +11510,8 @@ reason, and shows a banner "管理员查看，只读，已记录" while it lasts
   `features.adminView` is 3.6's; until then every administrator who may see a space
   may view it.
 
-Regional or compliance refinements (telling the owner first, a second
-administrator's approval, a longer retention of these rows) are a later item
-(the server's docs/design/milestones/phase-5.md, 5.14).
+Telling the owner first, a second administrator's approval and a longer
+retention of these rows are in "Administrators' views of people".
 
 ### Viewing as a person
 
@@ -11416,9 +11540,11 @@ too: the view then keeps that scope.
   has at most one: a new one replaces it. A restart ends it.
 - Audit: `view_as_started` (`data`, core), about the person, with `reason`,
   `until` and `viewAs` (the id).
-- The person is **not** told. Whether they should be is an open question for
-  the owner (3-6-c.md section 11, question 3); the notification kind
-  `viewed_as` is registered for it and nothing makes it yet.
+- Whether the person is told or asked first, and whether a second
+  administrator must approve, is decided by `admin.viewAs.notify` and
+  `admin.viewAs.approval` (see "Administrators' views of people"); by default
+  they are not told. The response is then `202` when it waits for the person,
+  and `409 approval_pending` when it waits for approval.
 
 #### `DELETE /api/admin/users/{id}/view-as`
 
@@ -11519,6 +11645,8 @@ of file, images included.
 | `page_viewed` | an administrator opened a page or file in a view (once an hour per page) | `space`, `page` or `path`; `viewAs` in a view as a person |
 | `view_as_started` | an administrator started a view as a person (about the person) | `viewAs`, `reason`, `until` |
 | `view_as_ended` | an administrator ended a view as a person | `viewAs` |
+| `view_as_requested`, `view_as_declined` | a view that waits for the person's consent was asked; the person declined it | `viewAs`, `reason`, `until` |
+| `approval_requested`, `approval_decided` | a view or an export of a person's data waits for a second administrator; it was approved or denied | `approval`, `kind`, `subject`, `requester`, `approver`, `approved` |
 | `bulk_started`, `bulk_finished` | a bulk job | `job`, `action`, `count`, `failed` |
 | `space_archived`, `space_unarchived` | a space archived or restored from the archive | `space`, `bytes`, `by` (`controller` or a user) |
 | `storage_band_changed` | the pressure band changed | `from`, `to`, `pressure` |
@@ -12508,6 +12636,7 @@ tenant is set, see "Rules for a tenant"; "S!" is the server's alone):
 | `features.drop`, `drop.maxBytes`, `drop.maxFileBytes` | boolean (default on), limits (1 GiB, 100 MiB) | S, T (see "Drop area") |
 | `features.feedback`, `feedback.publicUrl` | boolean (default on), an `https` address | S, T; S (see "Feedback") |
 | `registration.approval`, `legal.version`, `admin.viewAs.notify`, `admin.viewAs.approval` | boolean, text, choice, boolean | S, T (see "Organisation follow-ups") |
+| `audit.retentionDays` | limit 0 to 3,650 (default 0), a tenant may only lengthen | S, T (see "Administrators' views of people") |
 | `publishing.site`, `publishing.githubPages` | boolean, default off | S, T, Sp (see "Public pages") |
 | `attachments.autoCleanup`, `attachments.autoCleanupDays` | boolean (default off), limit 7 to 365 (default 30) | S, T, Sp (see "Attachments no page refers to") |
 | `daily.languages`, `recycle.days`, `exports.maxBytes`, `users.*` | list, limits, choices | S! (`exports.days`: S + rule) |

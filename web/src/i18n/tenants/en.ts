@@ -282,6 +282,11 @@ export const tenantsEn: TenantsMessages = {
         local_only: 'Password only',
       },
       'signin.passkeyRoles': { admin: 'Administrators', member: 'Members', viewer: 'Viewers' },
+      'admin.viewAs.notify': {
+        none: 'Do not tell them',
+        after: 'Tell them once it starts',
+        before: 'Ask them first',
+      },
       'registration.mode': {
         open: 'Open: anyone may make an account',
         invite: 'By invitation: only with an invite link',
@@ -324,6 +329,7 @@ export const tenantsEn: TenantsMessages = {
       tenants: 'New organisations',
       domains: 'Email domains',
       legal: 'Legal',
+      admin: 'Administrators’ views of people',
       daily: 'Daily text',
       mail: 'Mail',
       recycle: 'Recycle bin',
@@ -361,6 +367,8 @@ export const tenantsEn: TenantsMessages = {
       'legal.privacyUrl': 'Privacy policy link',
       'registration.approval': 'New members wait for an administrator',
       'legal.version': 'Terms version',
+      'admin.viewAs.notify': 'Tell people when an administrator views the app as them',
+      'admin.viewAs.approval': 'A second administrator approves views of people and exports of their data',
       'daily.own': 'Spaces may use a daily text source of their own',
       'daily.api': 'Spaces may choose an external interface',
       'daily.default': 'Daily text default for spaces with no source',
@@ -374,6 +382,7 @@ export const tenantsEn: TenantsMessages = {
       'audit.reads': 'Record people opening pages and files',
       'audit.downloads': 'Record attachment and file downloads',
       'audit.api': 'Record API token and MCP calls',
+      'audit.retentionDays': 'Days the audit rows of views and exports are kept at least (0: the general rules)',
       'audit.keepDays': 'Days audit rows are kept (0: no age limit)',
       'audit.keepRows': 'Audit rows kept in all',
       'audit.keepMode': 'How the days and the row count combine',
@@ -491,6 +500,12 @@ export const tenantsEn: TenantsMessages = {
         'On: everyone who starts joining on their own (registering, single sign-on that would join, an email domain that joins people) waits for an administrator to approve. Invitations are not held. They appear under join requests.',
       'legal.version':
         "Up to 40 characters, such as 2026-12. When it changes, everyone it applies to must agree again before going on: the site's to everyone, an organisation's to its members. Empty asks nothing.",
+      'admin.viewAs.notify':
+        'None: the person is not told. After: they get a notice once an administrator’s view starts. Before: they are asked first and the view starts when they agree, or 24 hours after they were asked if they do not answer; declining ends it. An organisation can only tighten what the site sets.',
+      'admin.viewAs.approval':
+        'On: every view of a person, and every administrator’s export of a person’s data, waits until a second administrator of the same organisation approves it. Nobody approves their own request; it lapses after 24 hours. Decided under Users, Approvals.',
+      'audit.retentionDays':
+        'The audit rows of views, exports and their approvals are kept at least this many days, whatever the general retention below says. 0 leaves them to the general rules. An organisation can only make it longer; the site’s value applies to every organisation’s rows.',
       'attachments.autoCleanup':
         'Off by default. On: once a day the server removes the attachments that no page or draft refers to and that are old enough (the days below), in one commit for each space, which can be undone for 30 days. Those who manage a space turn it on in its settings unless it is locked here; the space owners are told when files went. Spaces over a quota, archived, disabled, evicted or with a remote that needs attention are skipped.',
       'attachments.autoCleanupDays':

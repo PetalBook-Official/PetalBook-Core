@@ -60,6 +60,7 @@ const AuditSection = lazyNamed(() => import('./AuditSection'), 'AuditSection')
 const OrgDomains = lazyNamed(() => import('./OrgDomains'), 'OrgDomains')
 const OrgHosts = lazyNamed(() => import('./OrgHosts'), 'OrgHosts')
 const SiteRequests = lazyNamed(() => import('./SiteRequests'), 'SiteRequests')
+const ApprovalsPanel = lazyNamed(() => import('./ApprovalsPanel'), 'ApprovalsPanel')
 const SiteDomains = lazyNamed(() => import('./SiteDomains'), 'SiteDomains')
 const RolesPanel = lazyNamed(() => import('./roles/RolesPanel'), 'RolesPanel')
 
@@ -72,6 +73,8 @@ export interface NavTab {
   orgOnly?: boolean
   // Only for someone who holds this key (checked where the person is known: AdminRoute).
   needs?: PermissionKey
+  // Only for someone who holds any one of these keys.
+  needsAny?: readonly PermissionKey[]
   render: () => ReactNode
 }
 // The labels the sidebar puts over its sections. Home has none: it stands first, outside every group.
@@ -134,6 +137,13 @@ export const NAV: readonly NavSection[] = [
       { key: 'deleted', label: tc.tabs.users.deleted, siteOnly: true, render: () => later(<DeletedPeople />) },
       // Who asked to join the site and waits for its administrators: offered while registration.approval is on.
       { key: 'requests', label: tc.tabs.users.requests, siteOnly: true, render: () => later(<SiteRequests />) },
+      // Views of a person and exports of their data that wait for a second administrator (5.14): for those who may decide.
+      {
+        key: 'approvals',
+        label: tc.tabs.users.approvals,
+        needsAny: ['tenant.users.viewAs', 'tenant.data.export'],
+        render: () => later(<ApprovalsPanel />),
+      },
     ],
   },
   {
