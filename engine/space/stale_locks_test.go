@@ -1,12 +1,14 @@
 package space
 
 import (
+	"errors"
 	"log/slog"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"runtime"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 )
@@ -143,8 +145,22 @@ func TestOpenInAPersonsFolderLeavesLocksWhileTheirGitWorks(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { in.Close() })
-	if err := theirs.Start(); err != nil {
-		t.Fatal(err)
+	// A parallel test's fork may still hold the file just written open for a
+	// moment ("text file busy") until its child execs: try again shortly.
+	for try := 0; ; try++ {
+		err := theirs.Start()
+		if err == nil {
+			break
+		}
+		if !errors.Is(err, syscall.ETXTBSY) || try == 50 {
+			t.Fatal(err)
+		}
+		time.Sleep(10 * time.Millisecond)
+		theirs = exec.Command(fake, "-c", "read x")
+		theirs.Dir = root
+		if in, err = theirs.StdinPipe(); err != nil {
+			t.Fatal(err)
+		}
 	}
 	t.Cleanup(func() { theirs.Process.Kill(); theirs.Wait() })
 	var logs logBuffer
