@@ -7502,42 +7502,69 @@ whole organisations, and the safeguards of administrators' views.
 - **Certificates** are the operator's reverse proxy's: `GET
   /api/tls/allowed?domain=` answers `200` only for the app's host, the publish
   host, the slug host of an existing enabled organisation and verified own
-  hosts (`404` otherwise), for a proxy's on-demand certificates (Caddy's
-  `ask`). It is answered from memory and limited per address (`429`). No ACME
+  hosts of an enabled organisation (`404` otherwise), for a proxy's on-demand certificates (Caddy's
+  `ask`). It is answered from memory and limited per name asked (30 a minute) and
+  over all names (3000 a minute): `429`. No ACME
   code in the server.
 - **What a tenant host does**: the sign-in page is that organisation's (as
   `?tenant={slug}` is today: its providers, captcha, branding), the app opens in
-  that organisation's context (a request that names another organisation, by
-  `X-PetalBook-Tenant`, still acts there), and its public pages are served there
+  that organisation's context, and its public pages are served there
   (`/p/…`, its own spaces' only; with `--publish-url` they stay on the publish
   host, to which `/p/…` sends the reader as on the app's host). `GET
   /api/session` says on which organisation's host it is asked (`host`: `tenant`,
   `slug`, `name`, `app`), and each membership says where its organisation is
-  served (`host`, absent when it has no host). `GET /api/auth/providers?tenant=`
-  names the organisation's host (`host`, an address) when its page is asked for
-  on another: its sign-in, its cookies and its callbacks belong there. Every
+  served (`host`, absent when it has no host). Every
   address the server builds for an organisation uses its host, the first
   verified own host before the slug host: the links of the mail of its people
-  (set-password, invitations, registration, "you were approved"), the callback
+  that carry a token for the organisation's own flows (invitations, "confirm your
+  registration"; a set-password or reset link is always the app's), the callback
   and ACS addresses of the providers it owns (a provider of the site's keeps the
   app's), the address a forge posts a space's webhook to, and the addresses of
   public pages. The site's own integrations (the GitHub App, the connections of
   accounts to a forge, the authorization server's issuer) and the personal home
-  keep the app's address: their provider is told one address.
-- **Sessions are per host** (host-only cookies; the origin of an own host is
-  accepted for its own requests only). Going from one host to another while
-  signed in carries the session over with a one-time ticket: `POST
-  /api/session/handoff` `{"host"}` answers `{"url"}` (`https://{host}/auth/handoff?t=…`,
-  a ticket good for 60 seconds, once, bound to the session and the host, stored
-  as a hash); a host that is not one of the server's is `400 invalid` (the
-  address is made from the server's own record of the host, never from the
-  request) and an own host whose record was not found `409 host_not_verified`.
-  The target host's `GET /auth/handoff?t=` makes a session of its own for the
-  same account, with the same sign-in proofs and the age of the session it came
-  from (an organisation that requires its SSO still asks for it if the proof is
-  not there), sets its cookie and goes to `/`; a ticket that is not good (used,
-  late, for another host, its session gone) goes to `/login`. A context switch
-  to another organisation that has its own host goes there this way (web).
+  keep the app's address: their provider is told one address. A token link built
+  for an organisation's host works there for that organisation's own flows only
+  (another organisation's, and any reset or verification token, answer `404` as a
+  link nobody has). Turning `--tenant-host-base` on or off, or an organisation
+  gaining or losing a host, makes the forge webhooks of its spaces again on the
+  next sweep.
+- **A session on an organisation's host is scoped to it** (like a session made
+  by its single sign-on by the domain rule): whatever the session holds, it acts
+  in that organisation only, with no personal home, no other organisation and no
+  switching by `X-PetalBook-Tenant` or `PUT /api/session/tenant`; `GET
+  /api/session` says `scoped`. Sessions are per host (host-only cookies; the
+  origin of an own host is accepted for its own requests only). **Every WebAuthn
+  ceremony happens on the app's host**, where the passkeys were made: on an
+  organisation's host the ceremonies (`/api/auth/passkey/*`,
+  `/api/session/verify/passkey/*`, `/api/session/reverify/passkey/*`,
+  `/api/account/passkeys/begin|finish`) answer `409 passkey_app_host` with
+  `app`, the app's address, and `GET /api/auth/providers` says `passkey: false`;
+  the client sends the person to the app's `/login?tenant=…&return=…` and they
+  come back by a handoff.
+- **Going from the app's host to an organisation's host** carries the session
+  over with a one-time ticket: `POST /api/session/handoff` `{"host", "next"?}`
+  answers `{"url"}` (`https://{host}/auth/handoff?t=…`, a ticket good for 60
+  seconds, once, bound to the session and the host, stored as a hash; `next` is a
+  local path to open afterwards). A host that is not one of the server's is `400
+  invalid` (the address is made from the server's own record of the host, never
+  from the request), an own host whose record was not found `409
+  host_not_verified`, an organisation's host the person is not an active member
+  of `403 forbidden`, and a session that is already an organisation's host's
+  `403` (it is never carried: it would widen). The target host's `GET
+  /auth/handoff?t=` makes **no session**: it shows a confirmation page ("Continue
+  as {name} ({username}) in {organisation}?") whose form `POST`s the ticket
+  (that host's own origin only, as every change; a form post, no JSON). The POST
+  makes a session of that host for the same account, scoped to that organisation,
+  with the sign-in and **that organisation's proof only** (never what the session
+  proved for others; an organisation that requires its SSO or a passkey still
+  asks if the proof is not there) and the age of the session it came from, sets
+  its cookie and goes to `next` or `/`. If the browser already has a session of
+  another account on that host, the page says so and the POST replaces it only
+  with `replace=1` (the page's second button); the same account just goes on. A
+  ticket that is not good (used, late, for another host, its session gone) goes to
+  `/login`. A context switch from the app to an organisation that has its own host
+  goes there this way (web); leaving an organisation's host is a navigation to the
+  other host, whose own session or sign-in answers.
 - Without `--tenant-host-base` and without verified hosts, nothing changes.
 
 ### Approving new members
@@ -7637,6 +7664,7 @@ The later items of "Viewing as a person" and of exports by administrators:
 | `host_taken` | 409 | a host another organisation holds, or one of the site's own |
 | `host_exists`, `host_limit`, `host_code_expired` | 409 | a host the organisation has added already; a sixth host; checking a host whose code expired |
 | `host_not_verified` | 409 | using a host whose TXT record was not found |
+| `passkey_app_host` | 409 | a passkey ceremony asked on an organisation's host (with `app`) |
 | `terms_required` | 403 | a request before agreeing to changed terms (with `layer`, `termsUrl`, `privacyUrl`, `version`) |
 | `approval_pending` | 409 | a view or export that waits for a second administrator |
 ## Public pages
