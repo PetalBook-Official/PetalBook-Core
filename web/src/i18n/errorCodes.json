@@ -196,6 +196,8 @@
   "sync_unrelated",
   "tag_changed",
   "takeover_required",
+  "target_taken",
+  "target_unreachable",
   "template_fixed",
   "template_limit",
   "template_not_found",

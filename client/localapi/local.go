@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/url"
 	"strings"
+	"sync"
 	"time"
 
 	"petalbook.app/core/client/drafts"
@@ -95,6 +96,10 @@ type LocalOptions struct {
 	// the remote routes are answered, and POST /api/spaces takes a `remote`.
 	// Nil in an engine of one space.
 	Remote *spaces.RemoteService
+	// Pages, with Manage, lets the engine publish its spaces' public pages to
+	// GitHub Pages with the person's own connection: the publishing routes are
+	// answered. Nil: they are not.
+	Pages *PagesOptions
 	// State keeps the person's own state (client/localstate); required. The
 	// caller closes it after Close.
 	State State
@@ -135,6 +140,10 @@ type Local struct {
 	searches *searchState
 	drafts   *drafts.Service
 	handler  http.Handler
+	// The state of the pushes to GitHub Pages, by space (localpages.go).
+	pagesMu sync.Mutex
+	pages   map[string]*pagesState
+	pushWG  sync.WaitGroup
 }
 
 // localKind is who may call a route of the engine.
@@ -342,6 +351,12 @@ func newLocal(ctx context.Context, opt LocalOptions, routes []localRoute) (*Loca
 	}
 	if opt.Manage != nil && opt.Remote != nil {
 		for _, rt := range l.remoteRoutes() {
+			mux.HandleFunc(rt.method+" "+rt.pattern, l.handle(rt))
+			endpoints = append(endpoints, Endpoint{Method: rt.method, Pattern: rt.pattern})
+		}
+	}
+	if opt.Manage != nil && opt.Pages != nil {
+		for _, rt := range l.pagesRoutes() {
 			mux.HandleFunc(rt.method+" "+rt.pattern, l.handle(rt))
 			endpoints = append(endpoints, Endpoint{Method: rt.method, Pattern: rt.pattern})
 		}

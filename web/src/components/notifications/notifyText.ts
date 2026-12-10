@@ -188,6 +188,13 @@ export function describeNotification(n: NotificationItem): Described {
         body: tp.notify.failed.body(str(p.target), str(p.error)),
         to: n.ref ? `${spaceUrls(n.ref).settings()}/publishing` : '',
       }
+    // The files of a deleted space could not be removed from GitHub: for the site's administrators.
+    case 'pages_left_on_github':
+      return {
+        title: tp.notify.leftOnGithub.title(str(p.repository), str(p.branch)),
+        body: tp.notify.leftOnGithub.body(str(p.error)),
+        to: '',
+      }
     // Someone else changed the person's name, username or address: the fields, never the values.
     case 'account_changed': {
       const names = p2.accountChanged.fields as Record<string, string>

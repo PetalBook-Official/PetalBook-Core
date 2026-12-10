@@ -93,6 +93,7 @@ import type {
   FixCheckInput,
   AutoCleanup,
   AutoCleanupInput,
+  GithubPagesState,
   PublishPageResult,
   Publishing,
   PublishSection,
@@ -776,6 +777,9 @@ export function spaceApi(space: string) {
     publishing: (after = '', signal?: AbortSignal) =>
       request<Publishing>(base(`/publishing${after ? `?after=${encodeURIComponent(after)}` : ''}`), { signal }),
     putPublishing: (input: PublishSection) => request<Publishing>(base('/publishing'), { method: 'PUT', body: input }),
+    // Pushes the pages to GitHub Pages now (202; the push runs in the background). 409 `publishing_off` without a
+    // target, `publish_too_large`. Needs `manage`.
+    publishGithubPages: () => request<GithubPagesState>(base('/publishing/github-pages/publish'), { method: 'POST' }),
     // Templates (docs/api.md, "Templates"). Writing needs `manage`.
     templates: (signal?: AbortSignal) => request<TemplatesResponse>(base('/templates'), { signal }),
     template: (name: string, signal?: AbortSignal) =>

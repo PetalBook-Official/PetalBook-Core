@@ -7181,6 +7181,7 @@ kinds (a registry in the server's code, `store.NotifyKinds`):
 | `space_moved_tenant` | a space the person owns or was a member of moved to another organisation (see "Moving spaces and organisations"); `ref` the space | `{"space", "from", "to", "removed": bool}` |
 | `publishing_taken_down` | an administrator took a space's publishing down (see "Public pages"); to each owner of the space, with the `publishing_taken_down` audit row; `ref` is the space | `{"space", "reason"}` |
 | `publishing_failed` | pushing a space's public pages to a GitHub Pages target kept failing for a day (see "Public pages"; written by that target, built after the part served here); to each owner of the space; `ref` is the space | `{"space", "target", "error"}` |
+| `pages_left_on_github` | the files a deleted space had pushed to GitHub Pages could not be removed for a week; to the site's administrators, never to the person whose account was deleted; `ref` is the space | `{"repository", "branch", "error"}` |
 | `attachments_auto_removed` | the daily automatic cleanup of a space removed at least one file (see "Attachments no page refers to"); to each owner of the space; `ref` is the space | `{"space", "count", "bytes"}` |
 | `quota_near`, `quota_over` | a person's or a tenant's usage row first came to 80 % of a byte, page or space limit, or first went over one (see "Read-only over a quota"); scope `person` to the person, scope `tenant` to each of the tenant's enabled administrators; not again until the row falls below and crosses again; `ref` is the tenant | `{"quota", "scope", "limit", "used", "tenant"}` (`tenant` its name) |
 
@@ -7704,27 +7705,126 @@ attachments by relative path).
 - `publish.githubPages`: `{"repository": "owner/name", "branch": "gh-pages",
   "via": "app" | "user", "domain": "docs.example.com" | null}`: a repository
   the space's owner can reach through the GitHub App or their own GitHub
-  connection, separate from the space's own remote. The server checks it can
-  push there when this is saved (`409 target_unreachable` with the reason).
+  connection, separate from the space's own remote (`branch` defaults to
+  `gh-pages`; a space with a target and no `slug` is public on GitHub Pages
+  alone, and one with both serves and pushes). **A repository and branch are
+  the target of one space on the whole server** (`409 target_taken`, whatever
+  the case of the name). Every save of a target checks, with the saver's own
+  credential, that it can push there (`409 target_unreachable` with `reason`:
+  `not_found`, `no_push`, `empty` (the repository has no commit yet, which
+  GitHub's API needs), `unauthorized`, `unavailable`, `not_connected`,
+  `no_installation`, `access_lost`) and records the saver: saving it again
+  hands it over.
+- **Whose credential pushes**, and removes: the first that can write to the
+  repository: the GitHub App's installation on it, but only one that is the
+  space's own (its organisation's, or for a personal space the person's): an
+  installation of anyone else is never used, whatever repository it reaches;
+  then the saver's connection; then the connection of each current owner of the
+  space. While the space exists a person must still manage it (and a personal
+  connection serves a personal space only). If none can, the push or removal
+  is retried with backoff, and the owners are told (`publishing_failed`, once)
+  what is left on GitHub. The target remembers whose installation may remove
+  its files after the space is gone.
+- **A deleted person's connection**: when the only credential that could take
+  a space's files off GitHub is the connection of a person whose account is being
+  deleted, a sealed copy of it (sealed like the server's other secrets) is kept
+  on the target before the account goes, and the person's grant is left alive at
+  GitHub for it. Only the removal uses it. It is wiped, and the grant ended, as
+  soon as the removal succeeds, or after 30 days. If the removal still cannot be
+  made after 7 days, the site's administrators are told (`pages_left_on_github`
+  with the repository and branch), never the deleted person.
 - **What is pushed**: the same rendering as above, as static files with
-  relative links (`index.html`, `{slug}/index.html`, the public attachments,
-  the KaTeX files when a page needs them, `CNAME` with `domain`, `.nojekyll`),
-  as one commit on top of the branch (never forced; the branch is made when it
-  does not exist; files under the branch that the server did not write are left
-  alone, so a hand-made file stays). The commit says which space and commit it
-  comes from.
+  relative links (`index.html`, `{slug}/index.html`, the public attachments at
+  `assets/…`, the KaTeX files under `_static/` only when a page needs math,
+  `sitemap.xml` with `index: true`, `CNAME` with `domain`, `.nojekyll`), as one
+  commit on top of the branch through the Git Data API (never forced, no git
+  process; the branch is made, from nothing, when it does not exist). The
+  commit message is always `Publish pages`: it names neither the space nor its
+  commit. **The server's record of what it wrote is in its database** (each
+  path and the content it wrote, per target), not in the branch, and nothing
+  in the branch is trusted to say what is the server's: a path is written only
+  when the branch does not have it, or has it exactly as the record says the
+  server wrote it, and a path is removed only while the branch still holds
+  what was written. A file that was in the branch already with exactly the
+  content the site has is recorded as adopted and never removed, by a later push
+  or when the target is turned off. The record is also written, as it will be
+  if the push lands, before the branch is moved, and again after: a crash between
+  leaves a record that may list files not there yet (removing a missing path does
+  nothing), never files that cannot be removed. Any other path is left alone and reported in
+  `githubPages.notPublished` (`taken`: the branch has a file there, or a file
+  stands where a folder is wanted, that the server did not write; `changed`:
+  the server wrote it and someone changed it; `too_large`), with the page it is
+  the page of. Slugs that start with a dot cannot be a page's (`400 invalid`),
+  and `CNAME`, `.nojekyll` and `index.html` cannot either.
+- **Size**: a file over 100 MiB, and whatever would take the site past 1 GiB
+  (the largest attachments first, then the latest pages), is left out and
+  reported (`too_large`), never refused: the rest is pushed, and a removal is
+  never blocked by size. A push never holds the site in memory: pages are
+  rendered as they are sent, a file over 256 KiB (and every binary) is a blob
+  made as the push goes, tree entries are sent in batches of at most 200 and
+  1 MiB, and at most two pushes run at once on the server (one at a time per
+  target). A branch too large to be listed in one request is read folder by
+  folder.
 - **When**: a minute after the last commit that changes what is public (a burst
-  of saves makes one push), and on `POST
-  /api/spaces/{space}/publishing/github-pages/publish` (now). One push at a
-  time per target; a failure is retried with backoff and shown in the space's
-  publishing panel (`lastPush`, `lastError`), and the owners are told when it
-  keeps failing for a day (`publishing_failed`).
+  of saves makes one push; a stream of saves delays it at most ten minutes),
+  and on `POST /api/spaces/{space}/publishing/github-pages/publish` (now; it
+  answers `202` with the state below at once, whatever the size, and the push
+  runs in the background; `409 publishing_off` without a target). Saving a
+  new or changed target pushes at once. A failure is retried with backoff (a
+  minute, doubling to an hour; GitHub's own `Retry-After` is respected, and so
+  is the backoff by the sweep) and shown in the space's publishing panel, and
+  the owners are told (`publishing_failed`, once) when it has failed for a day.
+- `githubPages` in `GET …/publishing`: `{"repository", "branch", "state":
+  "idle" | "waiting" | "pushing", "lastPush": {"at", "commit", "files",
+  "bytes"} | null, "lastError": {"at", "code", "message", "since",
+  "attempts", "next"} | null, "pages": {"state": "on" | "off" | "unknown" |
+  "", "url", "branch"}, "notPublished": [{"path", "reason", "id",
+  "title"}]}`. `lastError.code` is one of `not_found`, `unauthorized`,
+  `forbidden`, `empty`, `unavailable` or a credential code
+  (`connection_missing`, `connection_expired`, `installation_gone`,
+  `access_lost`, `missing_permission`, `not_configured`).
+- **Revocation**: a page that is turned off, deleted or moved out of the space
+  leaves the database at once, and its files leave the branch with the next
+  push (a minute after the commit); an administrator's takedown, and the space
+  turning its target off, push the removal at once, and a layer above that
+  turns the target off is noticed within a minute. **A removal survives the
+  space**: the record of what was written has no foreign key to the space, so
+  a target that no space holds any more (the space was recycled, purged or
+  deleted with its owner's account, or its target changed) has its files
+  removed by a sweep that runs at once after any delete and every minute; a
+  binned space publishes nothing, and **one restored from the bin comes
+  back with publishing off** (GitHub Pages and the server's own): it is not made
+  public again from its `space.yml` or its pages' headers, and its owners turn it
+  on through the API, which checks the target and the pages as any save does.
+  **An administrator's takedown is a record of its own, not part of the space**:
+  it outlives the bin and a restore, is consulted whenever publishing is turned
+  on, and is lifted only by `DELETE …/takedown`. Changing the target never
+  waits for the old one. A removal that cannot be made is retried like any
+  push. **GitHub Pages serves what is in the branch**, so a removal takes
+  effect when the push lands, and GitHub's own CDN may keep a page for a short
+  while after it. **A removed page stays readable in the branch's Git
+  history**: pushes are never forced, so earlier commits keep it. If the
+  space's settings do not agree with the target the server holds (a pull rewrote
+  them), the site is emptied until they do.
 - **GitHub's own Pages setting** is turned on for the branch through the API
-  when the credential may (`Pages: write`); otherwise the panel says to turn it
-  on in GitHub. The site address GitHub gives is shown.
-- At most 1 GiB a site (GitHub's limit): `409 publish_too_large`.
-- **The local engine** can publish to GitHub Pages the same way (it has no
-  public address of its own).
+  when the credential used may (`Pages: write` for the App, administrator
+  access for a person); an App made before that permission existed needs it
+  added on GitHub. Otherwise `pages.state` is `off` (or `unknown` when the
+  credential may not even read it) and the panel says to turn it on in GitHub's
+  settings. The site address GitHub gives is `pages.url` (the `domain` when
+  one is set); a setting that is on for another branch is left alone and
+  `pages.branch` says which one GitHub serves.
+- **The local engine** (`--data`) publishes to GitHub Pages the same way, with
+  the same generator, client and rules, through the token the space syncs
+  with (a space with no token answers `409 target_unreachable`,
+  `not_connected`). Its record of what it wrote is its own state (a file in the
+  space's state folder). It answers `GET`/`PUT …/publishing` (no `site`
+  target: `site: true` is `409 setting_locked`; `targets.site` is `false`),
+  `PUT …/pages/{id}/publish` and `POST …/publishing/github-pages/publish`.
+  Turning the target off, or changing the repository or branch, removes the
+  old files by the record; a request that comes while a push runs makes it run
+  once more after. It has no quiet time and no retry; a failure is in
+  `lastError`.
 
 ### Routes
 
@@ -7736,11 +7836,11 @@ attachments by relative path).
   "slug": "<its header's slug or empty>", "url": ""}` and keeps the header's
   `slug`. `400 invalid` for a body without a boolean `publish` and for a slug
   that cannot be an address (1 to 100 characters, none a space, control
-  character or one of `/ \ ? # % " < >`); `409 publishing_off` when the space
+  character or one of `/ \ ? # % " < >`, and not starting with a dot); `409 publishing_off` when the space
   has no target on (a layer above, an administrator's takedown, or its own
   switch); `409 slug_taken` when `slug` is another public page's or a name of
   the space's own routes (`assets`, `sitemap.xml`, `_static`); `409
-  publish_too_large`. Audited `page_published` / `page_unpublished`.
+  publish_too_large` (the server's own store). Audited `page_published` / `page_unpublished`.
 - `GET /api/spaces/{space}/publishing` (needs `read`): `{"publish": {section},
   "targets": {"site", "githubPages"}, "serving": bool, "url": "https://…/p/slug/"
   | "", "takenDown": {"at", "reason"} | null, "notPublished": n, "pages": [{"id", "title", "slug",
@@ -7752,12 +7852,13 @@ attachments by relative path).
   `publishing_failed`), the public
   pages in the order they were made public, 200 at a time (`?after=<id of the
   last>`, `next` is that id, `""` for no more), and the GitHub Pages state
-  (`null` until the GitHub Pages target is built). `PUT` the same section whole
+  (`githubPages`, below; `null` for a space with no target). `PUT` the same section whole
   (needs `manage`), answers as `GET`, audited `publishing_changed`: `400
   invalid` for a section that cannot be written (`slug` required with `site`
   on, `theme` other than `default`, a field named `id`, `publish`, `slug`,
   `cover_position`, `icon`, `color`, `created` or `source`, a `githubPages` that
-  is not null); `409 setting_locked` / `setting_restricted` for turning the site
+  is not null or `{repository, branch, via, domain}`); `409 target_unreachable` for a new GitHub
+  Pages target the saver's credential cannot push to; `409 setting_locked` / `setting_restricted` for turning the site
   target on where a layer above locks it off or restricts it to off; `409
   slug_taken` for a name another space has. A space with no `slug` is held
   nowhere on the site.

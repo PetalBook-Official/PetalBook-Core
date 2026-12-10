@@ -54,11 +54,64 @@ export const publishEn: PublishMessages = {
     unpublished: 'No longer public',
     copy: 'Copy',
     more: 'Show more',
-    github: 'Publishing to GitHub Pages comes later.',
+    github: {
+      title: 'GitHub Pages',
+      on: 'Publish to GitHub Pages',
+      onHelp:
+        'Pushes the public pages to a branch of a repository as a static site, one commit a push. Files you put there yourself stay.',
+      targetOff: 'The administrators do not let spaces publish to GitHub Pages.',
+      via: 'Reach it through',
+      viaApp: 'The GitHub App',
+      viaUser: 'My GitHub account',
+      repository: 'Repository',
+      repositoryHelp: 'owner/name. Not the repository the space syncs with.',
+      repositoryInvalid: 'The repository is written owner/name.',
+      branch: 'Branch',
+      branchHelp: 'Made when it is not there. gh-pages when left empty.',
+      domain: 'Custom domain',
+      domainHelp: 'For example docs.example.com; a CNAME file is made for it. Empty for none.',
+      domainInvalid: 'The domain is a host name such as docs.example.com.',
+      publishNow: 'Publish now',
+      publishStarted: 'Publishing to GitHub Pages started',
+      publishFailed: 'Could not start publishing',
+      status: 'Status',
+      state: { idle: 'Up to date', waiting: 'A push is waiting', pushing: 'Pushing now' },
+      lastPush: (when: string, files: number) => `Last push ${when}, ${files === 1 ? '1 file' : `${files} files`}.`,
+      noPush: 'Nothing has been pushed yet.',
+      lastError: (message: string, attempts: number) =>
+        `The last push failed after ${attempts === 1 ? '1 try' : `${attempts} tries`}: ${message}`,
+      retryAt: (when: string) => `The next try is at ${when}.`,
+      site: 'Site address',
+      pagesOff:
+        'GitHub Pages is not turned on for this repository, and this credential may not turn it on. In the repository’s Settings, under Pages, choose this branch.',
+      pagesUnknown:
+        'This credential cannot read the repository’s Pages setting. Check in GitHub that Pages serves this branch.',
+      pagesBranch: (b: string) => `GitHub Pages serves the branch “${b}”, not this one.`,
+      removal:
+        'Turning a page or this target off removes the files at the next push (a takedown or turning the target off does it at once). GitHub’s own cache may keep a page for a short while, and a removed page stays readable in the branch’s Git history: pushes are never forced.',
+      notPublished: 'Not published on GitHub',
+      leftOut: {
+        taken: 'The branch already has a file there that this server did not write, so it was left alone.',
+        changed: 'Someone changed the file after this server wrote it, so it was left alone.',
+        too_large: 'Too large for GitHub Pages, so it was left out.',
+      },
+      reasons: {
+        not_found: 'The repository does not exist, or this credential cannot see it.',
+        no_push: 'This credential cannot write to the repository.',
+        empty: 'The repository has no commit yet: make a first commit (a README) and try again.',
+        unauthorized: 'GitHub does not accept the credential.',
+        unavailable: 'GitHub could not be reached. Try again in a moment.',
+        not_connected: 'Connect your GitHub account first (in your account settings).',
+        no_installation: 'The GitHub App is not installed on that repository.',
+        access_lost: 'The GitHub App’s installation there does not belong to you.',
+      },
+    },
     errors: {
       slug_taken: 'Another space already has that name. Choose another.',
       publishing_off: 'Turn on public pages here first.',
       publish_too_large: 'There are too many public pages, or they are too large. Unpublish some first.',
+      setting_locked: 'The administrators turned this target off.',
+      setting_restricted: 'The administrators do not allow turning this target on.',
     },
   },
   admin: {
@@ -80,6 +133,10 @@ export const publishEn: PublishMessages = {
     takenDown: {
       title: (space: string) => `The public pages of “${space}” were taken down`,
       body: (reason: string) => `Reason: ${reason}. Nothing is public until an administrator lifts it.`,
+    },
+    leftOnGithub: {
+      title: (repo: string, branch: string) => `Pages are still on GitHub: ${repo} (${branch})`,
+      body: (error: string) => `The files a deleted space published could not be removed for a week: ${error}`,
     },
     failed: {
       title: (space: string) => `“${space}” could not be published to GitHub Pages`,

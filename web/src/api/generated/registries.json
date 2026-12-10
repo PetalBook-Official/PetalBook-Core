@@ -718,6 +718,10 @@
           "site": false
         },
         {
+          "name": "pages_left_on_github",
+          "site": false
+        },
+        {
           "name": "plan_changed",
           "site": true
         },

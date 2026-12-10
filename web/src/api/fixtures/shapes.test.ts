@@ -401,6 +401,20 @@ function probes(fx: FixtureServer): Call[] {
     ['POST', '/api/spaces/default/remote/assets/move-back', {}],
     ['DELETE', '/api/spaces/default/remote/assets'],
     ['DELETE', '/api/spaces/default/remote'],
+    // Last: it gives the space a GitHub Pages target, which no probe after it should see.
+    [
+      'POST',
+      '/api/spaces/default/publishing/github-pages/publish',
+      () => {
+        fx.data.spaces[0].publishing.section.githubPages = {
+          repository: 'probe/site',
+          branch: 'gh-pages',
+          via: 'app',
+          domain: null,
+        }
+        return undefined
+      },
+    ],
   ]
 }
 
@@ -408,6 +422,7 @@ function probes(fx: FixtureServer): Call[] {
 // server or an authorization client): nothing is recorded, so nothing is compared. Each says why.
 const UNRECORDED: Record<string, string> = {
   'GET /api/captcha 200': 'the server answers it only when a captcha is on',
+  'POST /api/spaces/default/publishing/github-pages/publish 202': 'needs a GitHub that answers',
   'POST /api/auth/oidc/company/start 200': 'needs a provider',
   'POST /api/auth/oidc/{}/start 200': 'needs a provider',
   'POST /api/account/links/company/start 200': 'needs a provider',

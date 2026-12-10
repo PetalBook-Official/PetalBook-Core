@@ -113,3 +113,59 @@ func TestSaveNeverChangesPublishFields(t *testing.T) {
 		t.Error("a slug with a slash was accepted")
 	}
 }
+
+func TestGithubPagesTarget(t *testing.T) {
+	t.Parallel()
+	g, err := ParseGithubPages(map[string]any{"repository": "acme/site", "via": "app"})
+	if err != nil || g.Branch != "gh-pages" || g.Domain != nil || g.Owner() != "acme" || g.Name() != "site" {
+		t.Fatalf("defaults: %+v %v", g, err)
+	}
+	if g, err := ParseGithubPages(nil); g != nil || err != nil {
+		t.Fatalf("null is no target: %+v %v", g, err)
+	}
+	for _, bad := range []map[string]any{
+		{"repository": "acme", "via": "app"},
+		{"repository": "a/b/c", "via": "app"},
+		{"repository": "acme/site", "via": "token"},
+		{"repository": "acme/site"},
+		{"repository": "acme/site", "via": "app", "branch": "a..b"},
+		{"repository": "acme/site", "via": "app", "branch": "-x"},
+		{"repository": "acme/site", "via": "app", "domain": "https://x.example.com"},
+		{"repository": "acme/site", "via": "app", "domain": "nodot"},
+		{"repository": "acme/site", "via": "app", "other": 1},
+		{"repository": 5, "via": "app"},
+	} {
+		if _, err := ParseGithubPages(bad); err == nil {
+			t.Errorf("%v was accepted", bad)
+		}
+	}
+	if _, err := ParseGithubPages("acme/site"); err == nil {
+		t.Error("a string is not a target")
+	}
+	s := open(t)
+	d := "Docs.Example.com"
+	_ = d
+	cfg := PublishConfig{GithubPages: map[string]any{"repository": "acme/site", "branch": "gh-pages", "via": "user", "domain": "docs.example.com"}}
+	got, err := s.SetPublish(Author{}, &cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if g, err := ParseGithubPages(got.GithubPages); err != nil || g == nil || g.Via != "user" || *g.Domain != "docs.example.com" {
+		t.Fatalf("kept as written: %+v %v", got.GithubPages, err)
+	}
+	if _, err := s.SetPublish(Author{}, &PublishConfig{GithubPages: map[string]any{"repository": "nope"}}); err == nil {
+		t.Error("a section with a bad target was written")
+	}
+}
+
+func TestAPageSlugMayNotStartWithADot(t *testing.T) {
+	t.Parallel()
+	for _, bad := range []string{".git", ".github", ".nojekyll", ".hidden", ".", ".."} {
+		if CheckPageSlug(bad) == nil {
+			t.Errorf("%q was accepted", bad)
+		}
+	}
+	if CheckPageSlug("a.b") != nil || CheckPageSlug("git") != nil {
+		t.Error("an ordinary slug was refused")
+	}
+}

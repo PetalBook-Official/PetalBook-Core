@@ -1,6 +1,7 @@
 package space
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"slices"
@@ -100,6 +101,9 @@ func CheckPublish(c PublishConfig) error {
 		return invalidf("theme is %q.", PublishThemeDefault)
 	case len(c.Fields) > MaxPublishFields:
 		return invalidf("At most %d fields can be listed.", MaxPublishFields)
+	}
+	if _, err := ParseGithubPages(c.GithubPages); err != nil {
+		return err
 	}
 	seen := map[string]bool{}
 	for _, f := range c.Fields {
@@ -339,7 +343,7 @@ func (s *Space) SetPublic(by Author, id string, on bool, slug *string) (*Page, e
 // CheckPageSlug refuses a slug that cannot be an address: 1 to 100 characters
 // of any script, none of them a space, a control character or one of "/?#%\".
 func CheckPageSlug(slug string) error {
-	if slug == "" || utf8.RuneCountInString(slug) > 100 || !utf8.ValidString(slug) || slug == "." || slug == ".." ||
+	if slug == "" || utf8.RuneCountInString(slug) > 100 || !utf8.ValidString(slug) || strings.HasPrefix(slug, ".") ||
 		strings.IndexFunc(slug, func(r rune) bool {
 			return r <= 0x20 || r == 0x7f || strings.ContainsRune(`/\?#%"<>`, r)
 		}) >= 0 {
@@ -353,3 +357,147 @@ func CheckPageSlug(slug string) error {
 func (s *Space) Summaries(ids []string) (map[string]index.Summary, error) {
 	return s.idx.Summaries(ids)
 }
+
+// DefaultPagesBranch is the branch GitHub Pages is pushed to when none is named.
+const DefaultPagesBranch = "gh-pages"
+
+// GithubPagesConfig is the `githubPages` target of a space's publish section: a
+// repository that is not the space's own remote, the branch the site is pushed
+// to, whose credential reaches it (the GitHub App's installation, or the
+// person's own connection), and an optional custom domain.
+type GithubPagesConfig struct {
+	Repository string  `json:"repository"`
+	Branch     string  `json:"branch"`
+	Via        string  `json:"via"`
+	Domain     *string `json:"domain"`
+}
+
+// Owner and Name split Repository.
+func (g GithubPagesConfig) Owner() string { o, _, _ := strings.Cut(g.Repository, "/"); return o }
+func (g GithubPagesConfig) Name() string  { _, n, _ := strings.Cut(g.Repository, "/"); return n }
+
+// Map is the config as the section keeps it.
+func (g GithubPagesConfig) Map() map[string]any {
+	var d any
+	if g.Domain != nil {
+		d = *g.Domain
+	}
+	return map[string]any{"repository": g.Repository, "branch": g.Branch, "via": g.Via, "domain": d}
+}
+
+// Equal says whether two targets are the same.
+func (g GithubPagesConfig) Equal(o GithubPagesConfig) bool {
+	return strings.EqualFold(g.Repository, o.Repository) && g.Branch == o.Branch && g.Via == o.Via &&
+		(g.Domain == nil && o.Domain == nil || g.Domain != nil && o.Domain != nil && *g.Domain == *o.Domain)
+}
+
+// ParseGithubPages reads what the section holds under githubPages (as written
+// in JSON or YAML): nil for none, else the target with the branch's default
+// filled in; an *InvalidError for anything that is not a target.
+func ParseGithubPages(v any) (*GithubPagesConfig, error) {
+	if v == nil {
+		return nil, nil
+	}
+	m, ok := v.(map[string]any)
+	if !ok {
+		return nil, invalidf("githubPages is null or {repository, branch, via, domain}.")
+	}
+	var g GithubPagesConfig
+	for k, val := range m {
+		switch k {
+		case "repository", "branch", "via":
+			t, ok := val.(string)
+			if !ok {
+				return nil, invalidf("githubPages.%s is text.", k)
+			}
+			t = strings.TrimSpace(t)
+			switch k {
+			case "repository":
+				g.Repository = t
+			case "branch":
+				g.Branch = t
+			default:
+				g.Via = t
+			}
+		case "domain":
+			switch d := val.(type) {
+			case nil:
+			case string:
+				d = strings.ToLower(strings.TrimSpace(d))
+				if d != "" {
+					g.Domain = &d
+				}
+			default:
+				return nil, invalidf("githubPages.domain is a host name or null.")
+			}
+		default:
+			return nil, invalidf("githubPages has no %q.", k)
+		}
+	}
+	if g.Branch == "" {
+		g.Branch = DefaultPagesBranch
+	}
+	switch {
+	case !validRepository(g.Repository):
+		return nil, invalidf("githubPages.repository is owner/name.")
+	case !validBranch(g.Branch):
+		return nil, invalidf("githubPages.branch is not a branch name Git allows.")
+	case g.Via != "app" && g.Via != "user":
+		return nil, invalidf("githubPages.via is \"app\" or \"user\".")
+	case g.Domain != nil && !validDomain(*g.Domain):
+		return nil, invalidf("githubPages.domain is a host name such as docs.example.com.")
+	}
+	return &g, nil
+}
+
+func validRepository(s string) bool {
+	owner, name, ok := strings.Cut(s, "/")
+	if !ok || owner == "" || len(owner) > 39 || name == "" || len(name) > 100 || name == "." || name == ".." || strings.Contains(name, "/") {
+		return false
+	}
+	for _, r := range owner {
+		if !(r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z' || r >= '0' && r <= '9' || r == '-') {
+			return false
+		}
+	}
+	for _, r := range name {
+		if !(r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z' || r >= '0' && r <= '9' || r == '-' || r == '_' || r == '.') {
+			return false
+		}
+	}
+	return true
+}
+
+func validBranch(b string) bool {
+	if b == "" || len(b) > 200 || strings.HasPrefix(b, "/") || strings.HasPrefix(b, "-") || strings.HasSuffix(b, "/") || strings.HasSuffix(b, ".") ||
+		strings.HasSuffix(b, ".lock") || strings.Contains(b, "..") || strings.Contains(b, "//") || strings.Contains(b, "@{") || b == "@" {
+		return false
+	}
+	for _, seg := range strings.Split(b, "/") {
+		if strings.HasPrefix(seg, ".") || strings.HasSuffix(seg, ".lock") {
+			return false
+		}
+	}
+	return strings.IndexFunc(b, func(r rune) bool { return r <= 0x20 || r == 0x7f || strings.ContainsRune("~^:?*[\\", r) }) < 0
+}
+
+func validDomain(d string) bool {
+	if len(d) > 253 || !strings.Contains(d, ".") {
+		return false
+	}
+	for _, label := range strings.Split(d, ".") {
+		if label == "" || len(label) > 63 || label[0] == '-' || label[len(label)-1] == '-' {
+			return false
+		}
+		for _, r := range label {
+			if !(r >= 'a' && r <= 'z' || r >= '0' && r <= '9' || r == '-') {
+				return false
+			}
+		}
+	}
+	return true
+}
+
+// HeadCommit is the commit the space is at ("" before its first), for what
+// says which commit it was made from.
+func (s *Space) HeadCommit(ctx context.Context) string { return s.cm.git.r().Head(ctx) }

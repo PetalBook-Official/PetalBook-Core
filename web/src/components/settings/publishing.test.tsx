@@ -231,3 +231,108 @@ describe('the administration takes public pages down', () => {
     void t
   })
 })
+
+describe('the GitHub Pages part of the publishing panel', () => {
+  const g = a.github
+  const posts = () =>
+    m!.requests.filter((r) => r.method === 'POST' && r.url.endsWith('/publishing/github-pages/publish'))
+  const ghSwitch = () => switches()[3]
+
+  it('saves a target with its checks, and shows the status and the address GitHub gives', async () => {
+    await open()
+    expect(ghSwitch().getAttribute('aria-checked')).toBe('false')
+    expect(field('publishing-github-repo')).toBeNull()
+    await click(ghSwitch())
+    await click(button(a.save))
+    expect(dialog().textContent).toContain(g.repositoryInvalid)
+    expect(puts()).toHaveLength(0)
+    await type(field('publishing-github-repo'), 'tang/site')
+    await type(field('publishing-github-domain'), 'not a host')
+    await click(button(a.save))
+    expect(dialog().textContent).toContain(g.domainInvalid)
+    await type(field('publishing-github-domain'), 'Docs.Example.com')
+    await click(button(a.save))
+    await settle(() => puts().length === 1, 'the save')
+    expect(body(0).githubPages).toEqual({
+      repository: 'tang/site',
+      branch: 'gh-pages',
+      via: 'app',
+      domain: 'docs.example.com',
+    })
+    await settle(() => dialog().textContent!.includes('https://docs.example.com/'), 'the site address')
+    expect(dialog().textContent).toContain(g.state.idle)
+    expect(dialog().textContent).toContain(g.removal)
+  })
+
+  it('says why a repository cannot be used, and keeps nothing', async () => {
+    await open()
+    await click(ghSwitch())
+    await type(field('publishing-github-repo'), 'tang/missing-repo')
+    await click(button(a.save))
+    await settle(() => dialog().textContent!.includes(g.reasons.not_found), 'the reason')
+    expect(m!.fx.data.spaces[0].publishing.section.githubPages).toBeNull()
+  })
+
+  it('shows the note when GitHub’s Pages setting is not on, and pushes now on request', async () => {
+    await open((d) => {
+      const s = d.spaces[0]
+      s.publishing.section = {
+        ...s.publishing.section,
+        githubPages: { repository: 'tang/nopages', branch: 'gh-pages', via: 'user', domain: null },
+      }
+      s.publishing.gh = {
+        pushedAt: Date.now() - 60_000,
+        files: 4,
+        error: {
+          code: 'unavailable',
+          message: 'GitHub could not be reached',
+          since: Date.now() - 3_600_000,
+          attempts: 3,
+        },
+      }
+    })
+    await settle(() => dialog().textContent!.includes(g.pagesOff), 'the note')
+    expect(dialog().textContent).toContain('GitHub could not be reached')
+    expect(dialog().textContent).toContain(g.lastPush('', 4).split(',')[1] ?? '')
+    await click(button(g.publishNow))
+    await settle(() => posts().length === 1, 'the push request')
+  })
+
+  it('names what was left out and why, and says a removed page stays in the history', async () => {
+    await open((d) => {
+      const s = d.spaces[0]
+      s.publishing.section = {
+        ...s.publishing.section,
+        githubPages: { repository: 'tang/site', branch: 'gh-pages', via: 'app', domain: null },
+      }
+      s.publishing.gh = {
+        pushedAt: Date.now(),
+        files: 2,
+        notPublished: [
+          { path: 'foo/index.html', reason: 'taken', id: '01PAGEAAAA', title: 'Foo' },
+          { path: 'CNAME', reason: 'changed', id: '', title: '' },
+        ],
+      }
+    })
+    await settle(() => dialog().textContent!.includes(g.notPublished), 'the list')
+    expect(dialog().textContent).toContain('foo/index.html')
+    expect(dialog().textContent).toContain(g.leftOut.taken)
+    expect(dialog().textContent).toContain(g.leftOut.changed)
+    expect(dialog().textContent).toContain(g.removal)
+  })
+
+  it('shows the state to those who only read, with nothing to press', async () => {
+    await open((d) => {
+      const s = d.spaces[0]
+      s.publishing.section = {
+        ...s.publishing.section,
+        githubPages: { repository: 'tang/site', branch: 'gh-pages', via: 'app', domain: null },
+      }
+      s.publishing.gh = { pushedAt: Date.now(), files: 2 }
+      s.info.role = 'viewer'
+      s.info.permissions = ['read']
+    })
+    await settle(() => dialog().textContent!.includes('https://tang.github.io/site/'), 'the address')
+    expect(button(g.publishNow)).toBeUndefined()
+  })
+})

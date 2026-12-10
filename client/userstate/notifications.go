@@ -110,6 +110,11 @@ const (
 	// failing for a day (payload {"space": its name, "target", "error"}; ref
 	// is the space). Sent to each owner of the space.
 	NotifyPublishingFailed = "publishing_failed"
+	// NotifyPagesLeftOnGitHub: the files a deleted space published to GitHub Pages
+	// could not be removed for a week (payload {"repository", "branch", "error"};
+	// ref is the space). Sent to the site's administrators, never to the person
+	// whose account was deleted.
+	NotifyPagesLeftOnGitHub = "pages_left_on_github"
 )
 
 // NotifyKindNames is every kind, in the order the web app lists its filters
@@ -118,7 +123,7 @@ var NotifyKindNames = []string{
 	NotifyProblems, NotifyInvite, NotifyMention, NotifySync, NotifyTodo, NotifySpaceTakenOver, NotifySpaceTransferred,
 	NotifySpaceRefetched, NotifyAccountChanged, NotifyPasswordSet, NotifyEmailReleased, NotifyViewedAs, NotifyLinkReauth,
 	NotifyDomainLapsed, NotifyJoinRequested, NotifyJoinApproved, NotifyEmergencySignin, NotifyEmergencyUnready, NotifyEmergencyAction,
-	NotifyQuotaNear, NotifyQuotaOver, NotifyAttachmentsAutoRemoved, NotifyPublishingTakenDown, NotifyPublishingFailed,
+	NotifyQuotaNear, NotifyQuotaOver, NotifyAttachmentsAutoRemoved, NotifyPublishingTakenDown, NotifyPublishingFailed, NotifyPagesLeftOnGitHub,
 }
 
 // KnownNotifyKind says whether the registry has the kind.

@@ -136,6 +136,8 @@ export const apiErrorsEn: ApiErrorTexts = {
   public_url_needed: 'The public address of the server (--public-url) has to be set first.',
   oidc_issuer_invalid: 'The address of the sign-in service must be https.',
   template_unknown: 'There is no such sign-in template.',
+  target_taken: 'Another space already publishes to that repository and branch.',
+  target_unreachable: 'That repository cannot be published to with this credential.',
   template_fixed: "A provider made from a template keeps the template's issuer and addresses.",
   apple_key_invalid: 'The key must be the .p8 file Apple gave.',
   saml_metadata_invalid: "The sign-in service's metadata cannot be used.",

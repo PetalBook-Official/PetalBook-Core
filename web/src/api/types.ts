@@ -509,10 +509,19 @@ export interface AutoCleanupInput {
   days?: number | null
 }
 // Public pages (docs/api.md, "Public pages"). The section of a space's space.yml.
+// The GitHub Pages target of a space: a repository that is not the space's own remote.
+export interface GithubPagesTarget {
+  // "owner/name".
+  repository: string
+  branch: string
+  // Whose credential reaches it: the GitHub App's installation, or the person's own connection.
+  via: 'app' | 'user'
+  // A custom domain, null for none.
+  domain: string | null
+}
 export interface PublishSection {
   site: boolean
-  // The GitHub Pages target (part B of the milestone): always null for now.
-  githubPages: null
+  githubPages: GithubPagesTarget | null
   slug: string
   title: string
   // The page shown at the space's address, null for the list of its public pages.
@@ -545,7 +554,30 @@ export interface Publishing {
   pages: PublishedPage[]
   // The `after` of the next 200 pages, "" for none.
   next: string
-  githubPages: null
+  // null for a space with no GitHub Pages target.
+  githubPages: GithubPagesState | null
+}
+// The state of the GitHub Pages target (GET .../publishing, POST .../publishing/github-pages/publish).
+export interface GithubPagesState {
+  repository: string
+  branch: string
+  // A push is due or a retry waits ("waiting"), one is under way ("pushing"), or none is ("idle").
+  state: 'idle' | 'waiting' | 'pushing'
+  lastPush: { at: string; commit: string; files: number; bytes: number } | null
+  lastError: {
+    at: string
+    code: string
+    message: string
+    // When the failures began, and how many tries there were; `next` is when the next one is due.
+    since: string
+    attempts: number
+    next: string | null
+  } | null
+  // GitHub's own Pages setting as the last push saw it: on, off (it could not be turned on), unknown, or "" before a push.
+  pages: { state: 'on' | 'off' | 'unknown' | ''; url: string; branch: string }
+  // What the last push left out: `taken` (the branch has a file there that is not the server's), `changed` (the server
+  // wrote it and someone changed it since), `too_large`. `id` and `title` name the page it is the page of, else "".
+  notPublished: { path: string; reason: 'taken' | 'changed' | 'too_large'; id: string; title: string }[]
 }
 export interface PublishPageResult {
   publish: boolean
@@ -1304,6 +1336,8 @@ export type ErrorCode =
   | 'role_in_use'
   | 'role_limit'
   | 'takeover_required'
+  | 'target_taken'
+  | 'target_unreachable'
   | 'plan_limit'
   | 'default_tenant'
   | 'setting_locked'
@@ -3717,6 +3751,7 @@ export const NOTIFY_KINDS = [
   'attachments_auto_removed',
   'publishing_taken_down',
   'publishing_failed',
+  'pages_left_on_github',
 ] as const
 export type NotifyKind = (typeof NOTIFY_KINDS)[number]
 
