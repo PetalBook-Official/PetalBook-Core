@@ -2540,7 +2540,9 @@ open the space). A space either keeps its repository on the server only, or
 follows a remote: then the remote branch is the truth.
 
 - The server fetches the remote every minute (`--pull-interval`) and moves
-  the space forward to it. Changes made on the remote directly (on GitHub,
+  the space forward to it, or, when the remote tells the server of each push
+  (see "Push notifications" below), at once on a push and otherwise only every
+  30 minutes as a safety net. Changes made on the remote directly (on GitHub,
   from another clone) show up after that, in pages, lists and search.
 - Every change to a file made through this API (creating, saving, committing
   a draft, moving, deleting) is made on top of the remote's current state and
@@ -3539,6 +3541,67 @@ works again. While a space is in one of these states it is retried every 10
 minutes instead of every `--pull-interval`, and at once when its cause is
 fixed (a user connects again, an administrator saves the App).
 `POST …/remote/sync` retries now. The first sync that works clears the state.
+
+### Push notifications
+
+Owner, 2026-12-10 (5.6): instead of asking every remote every minute, the
+server is told of each push and pulls then. Polling stays as the fallback and
+the safety net.
+
+- **Only with a public address**: push notifications need `--public-url` with
+  `https` (a forge must reach the server). Without it nothing below is set up
+  and every space polls as before.
+- **Through the GitHub App**: the App's webhook (see "The GitHub provider",
+  "Webhook") also subscribes to `push`, and the App needs Contents (read),
+  which it has. A `push` event names the repository (`repository.id`) and the
+  branch (`ref`); every open space that follows that repository and branch
+  through an installation pulls at once. Repositories no space follows are
+  answered `204` after one indexed lookup. `GET /api/admin/providers/github`
+  gains `events` (the events the App subscribes to, read from GitHub when the
+  App is saved and once a day) and `pushEvents: false` with a note in the
+  administration when `push` is missing (the App's owner ticks it in GitHub's
+  settings; a manifest made from now on asks for it).
+- **A hook of the space's own** for every other remote that can have one: a
+  GitLab project, a Gitea repository, or a GitHub repository reached by a
+  person's own token. When a space starts following such a remote, the server
+  creates a webhook on it with the credential the space uses, pointing at
+  `POST /api/hooks/{hook}` with a secret of its own (32 random bytes, kept
+  encrypted like other secrets), for push events of that branch only where the
+  forge can filter. When the credential may not create hooks (no
+  administration right on the repository, a token without the scope), nothing
+  is created and the space polls: the remote panel says so. Replacing or
+  removing the remote, or deleting the space, deletes the hook at the forge
+  (best effort: a hook that cannot be deleted then answers `404` and the forge
+  gives up on it). A plain `git` remote (SSH, any host) has no hook and polls.
+- **`POST /api/hooks/{hook}`** is public (no session) and answers forges only.
+  The body is read up to 25 MiB (`413 too_large` beyond) and its signature is
+  checked **before anything of it is parsed**, in constant time: GitHub's
+  `X-Hub-Signature-256` (HMAC-SHA256 of the body), Gitea's
+  `X-Gitea-Signature` (the same, hex), GitLab's `X-Gitlab-Token` (the secret
+  itself). A wrong or missing signature is `401 unauthenticated`; an unknown
+  hook is `404 not_found`; both record nothing. A good delivery wakes the
+  space's pull and answers `204`; the body is used only to skip pushes to
+  other branches. Deliveries are at most 60 a minute per address (`429`).
+- **What a push does**: an open space pulls at once (pulls that are already
+  running or queued are joined: a burst of pushes makes one pull). A closed or
+  evicted space is not opened: it is marked `pushedAt`, and its next opening
+  pulls as it always does. A push the server made itself is recognised by its
+  commit and pulls nothing.
+- **Safety net**: a space whose remote has a working hook (or is covered by
+  the App's `push` events) polls every 30 minutes instead of every
+  `--pull-interval`, in case a delivery is lost. A hook that has had no good
+  delivery for 7 days while the space was pushed to by the server is not
+  trusted: the space polls every `--pull-interval` again until a delivery
+  arrives.
+- **The remote panel** (`GET /api/spaces/{space}/remote`) gains
+  `updates`: `"push"` (told of pushes: `via` `app` or `hook`,
+  `lastDelivery`) or `"poll"` (with `reason`: `no_public_url`, `no_permission`,
+  `plain_git`, `app_push_off`, `hook_silent`), so the owner sees why changes
+  made elsewhere take a minute.
+- **Cost**: a delivery is one signature check and one indexed lookup; nothing
+  walks spaces. With pushes covering most spaces, the server's fetches drop from
+  one a minute per open space to one per push plus one per half hour.
+- **Local engine**: no public address, so it always polls.
 
 ### Errors of this section
 
@@ -6472,8 +6535,9 @@ page refers to").
 
 A file under `assets/` that no page's text refers to (an image dropped and
 then deleted from the text, the files of a deleted page) is listed, and those
-who manage the space remove it after looking. **Nothing is ever removed on its
-own**, and a removal can be undone for 30 days.
+who manage the space remove it after looking. Nothing is removed on its own
+unless the space turns on **automatic cleanup** (below, off by default), and a
+removal can be undone for 30 days either way.
 
 - **What counts as a reference**: an image or link of a page's current text
   that points into `assets/` (the addresses the `missing_asset` check reads,
@@ -6535,6 +6599,29 @@ own**, and a removal can be undone for 30 days.
   (`attachments_restored`: count, bytes, commit). After 30 days the
   files stay in the history but are no longer offered.
 - The local engine answers the same (its drafts are its own).
+- **Automatic cleanup** (owner, 2026-12-10): the setting
+  `attachments.autoCleanup` (Bool, layers site, tenant and space, default
+  `false`; each layer may set the default for the ones below or lock it, as any
+  layered setting) and `attachments.autoCleanupDays` (Limit, the same layers,
+  default 30, 7 to 365: how old a file must be, by `since`, before it goes on
+  its own). Those who manage a space turn it on in the space's settings unless a
+  layer above locks it. Once a day the server goes through the spaces that have
+  it on, one at a time in the background, and removes what
+  `{"all": true}` would remove, limited to files at least
+  `autoCleanupDays` old, by the same code as the route (looked at again under
+  the write lock, one commit, the same marker line), so the 30-day undo is the
+  same. The commit's author is the space's default Git author (its first
+  owner, as for other commits the server makes on a space's behalf), and its
+  message says it was automatic. A space that is evicted, archived, disabled,
+  read-only over a quota or whose remote needs attention is skipped (it is not
+  opened for this), and one that has nothing to remove makes no commit. Audited
+  as `attachments_removed` with `auto: true`; the space's owners get one
+  notification a run that removed something (`attachments_auto_removed`:
+  `{"space", "count", "bytes"}`, `ref` the space). Removing files does not lower
+  the space's bytes for its quota (the history keeps them; see "Quotas"); it
+  only keeps the working tree and the listing tidy.
+- **Local engine**: the same setting at the space layer only (a local space has
+  no site or tenant), run when the engine is running, once a day.
 - **Cost** (50 000 pages, 20 000 files in `assets/`): the reference table is
   about 20 000 rows; listing is one directory walk of `assets/` and one indexed
   lookup per file, and, only when some file is not referred to, one `git log`
@@ -7009,6 +7096,9 @@ kinds (a registry in the server's code, `store.NotifyKinds`):
 | `join_approved` | the person's request to join was approved, which made this account; with the `join_approved` audit row; `ref` is the request | `{"tenant", "by"}` (names) |
 | `viewed_as` | an administrator viewed the app as the person, when `admin.viewAs.notify` is `after` or `before` (see "Administrators' views of people"); written with the `view_as_started` row | `{"by", "reason", "until", "pending"?}` |
 | `space_moved_tenant` | a space the person owns or was a member of moved to another organisation (see "Moving spaces and organisations"); `ref` the space | `{"space", "from", "to", "removed": bool}` |
+| `attachments_auto_removed` | the daily automatic cleanup of a space removed at least one file (see "Attachments no page refers to"); to each owner of the space; `ref` is the space | `{"space", "count", "bytes"}` |
+| `quota_near`, `quota_over` | a person's or a tenant's usage row first came to 80 % of a byte, page or space limit, or first went over one (see "Read-only over a quota"); scope `person` to the person, scope `tenant` to each of the tenant's enabled administrators; not again until the row falls below and crosses again; `ref` is the tenant | `{"quota", "scope", "limit", "used", "tenant"}` (`tenant` its name) |
+| `viewed_as` | reserved: an administrator viewed the app as the person; made only once the owner decides the person is told (see "Viewing as a person"); it would be written with the `view_as_started` row | `{"by", "reason", "until"}` |
 
 There is no catch-all kind: each event of an account or a space is a kind of its
 own, so the filter (`?kind=`) can tell them apart. Each is written by one helper
@@ -9117,19 +9207,30 @@ Measured per person and per tenant: spaces owned, bytes, pages.
   written on its own), and the quota reads `usage_bytes`. On this branch the
   measurement is the 1.7 one, and `store.RecordMeasurement` is the one place
   that writes `usage_bytes`.
-- **What is refused**: only spaces. `POST /api/spaces` over the person's limit
-  (their own, else the tenant's `quota.spacesPerPerson`, else the site's) or the
-  tenant's `quota.spaces` answers `403 quota_exceeded` with
-  `{"quota": "spaces", "limit": 20, "used": 20}`. A limit of `0` is none.
-  The check reads the person's usage row (and the tenant's, when it has a total):
-  one primary-key lookup each, however many spaces there are. Bytes, pages and
-  the tenant's people are **not refused** in 3.3: going over shows a notice to
-  the person and the tenant's administrators see it in the list and the tenant,
-  and `quota_exceeded` goes to the audit log once per crossing. Uploads keep
-  3.1's `507 space_full` for its own limit; a byte quota that refuses later will
-  answer `507 quota_exceeded`.
-- **A personal space** is never refused for a quota and counts toward the
-  person's and the tenant's totals.
+- **What is refused** (5.4): new spaces, and every write into a space while it
+  is **read-only** because a byte or page quota it counts toward is over (see
+  "Read-only over a quota" below). `POST /api/spaces` over the person's space
+  limit (their own, else the tenant's `quota.spacesPerPerson`, else the site's)
+  or the tenant's `quota.spaces` answers `403 quota_exceeded` with
+  `{"quota": "spaces", "limit": 20, "used": 20}`; while the person's or the
+  tenant's bytes or pages are over, it answers `507 quota_exceeded` with that
+  quota. A limit of `0` is none. The check reads the person's usage row (and the
+  tenant's, when it has a total): one primary-key lookup each, however many
+  spaces there are. The tenant's people keep `409 people_limit`. Uploads keep
+  3.1's `507 space_full` for its own limit.
+- **A personal space** counts toward the person's and the tenant's totals like
+  any other, and becomes read-only like any other (it is never refused for the
+  space count: a person always has one).
+- **Bytes** are what the server keeps for the space: its working tree, its
+  history and its attachments (the attachment repository and its bucket
+  objects; attachments in the person's own storage, `location` `own` or
+  `tenant`, are not counted). Git keeps one copy of the same file however many
+  pages use it, so an attachment put on several pages of a space counts once.
+  Deleting a page does not lower the bytes (its history is kept); deleting a
+  space does, at once (the usage rows lose it in the transaction that deletes
+  it), and so does moving a space or its attachments to storage that is not
+  counted. The usage rows keep the attachments' part apart (`assetBytes`,
+  measured with the rest), so it can be shown on its own.
 - **Over** means more than the limit (at it is not). Whether a row is over is
   looked at after each measurement; after a change of whom a space is counted
   for (a space made or deleted, a transfer, an owner added, promoted, demoted or
@@ -9140,17 +9241,65 @@ Measured per person and per tenant: spaces owned, bytes, pages.
   (`usage.over`), so `over=1` is an index range and a crossing is reported once:
   a row that stays over, and is looked at again, writes nothing.
 
+#### Read-only over a quota
+
+A space is **read-only** while the person it counts toward (its first owner) is
+over their `bytes` or `pages` limit, or its tenant is over `quota.bytes` or
+`quota.pages`. It stops being read-only as soon as no such quota is over: after
+the next measurement, a deletion, a move to uncounted storage, or a raised limit
+(each of these settles the rows at once, as "Over" says). There is no grace
+period.
+
+- **Refused while read-only**, with `507 quota_exceeded` and
+  `{"quota": "bytes", "scope": "person", "limit": …, "used": …}` (`scope`
+  `tenant` for the tenant's total): creating, saving, committing, moving or
+  renaming pages; property changes; folder, tag, view, folder-style, type and
+  template changes; pins; check fixes; uploads and imports; making a page from a
+  template; the MCP write tools (the same answer as a tool error); and `POST
+  /api/spaces` for the person (above). The check is in one place on the write
+  path of every space, before any work; it reads the over marks the quota
+  service keeps in memory beside the stored `usage.over` (updated in the same
+  step that stores them), so it adds no query to a request.
+- **Still allowed**: everything that reads (pages, search, history, exports);
+  saving a **draft** (it lives in the state database and is not counted, so
+  nothing typed is lost; committing it is refused); deleting pages, folders,
+  tags, templates and attachments; deleting the space; moving the space or its
+  attachments to other storage; members, groups and settings of the space;
+  pulling from the space's remote (what arrives from outside is kept, so the
+  copy does not drift from its remote; the next measurement counts it).
+- **An upload** is also refused, before it is read, when the person's or the
+  tenant's stored bytes plus the upload's declared size would go over the limit
+  (one row read each); its body is not read.
+- **Pages** are counted by the measurement, so a space can go over its page
+  limit by what was made between two measurements; it then becomes read-only.
+- **The space's object** (`GET /api/spaces/{space}` and the space list) carries
+  `readOnly`: `null`, or `{"quota": "bytes", "scope": "person", "limit": …,
+  "used": …}`. The web shows it as a bar at the top of the space that says
+  which quota, whose, and the ways out (delete a space, move to own storage,
+  ask an administrator), opens pages read-only and hides the controls that
+  would be refused; a draft that was being typed stays and can be saved as a
+  draft.
+- **Notices**: when a person's or a tenant's row first comes **near** a quota
+  (80 %) and when it first goes **over**, the person (scope `person`) or the
+  tenant's administrators (scope `tenant`) get a notification
+  (`quota_near`, `quota_over`) in the app and, when mail is on, by mail (a
+  link-free notice: it is kept across a restart, see "Mail"). A row that stays
+  near or over and is looked at again sends nothing; one that falls below and
+  crosses again sends again.
+- **Single-user mode** has no quotas and nothing is read-only for them.
+
 #### `GET /api/account/usage`
 
 Signed in.
 
 ```json
-{"spaces": {"used": 3, "limit": 20}, "bytes": {"used": 52428800, "limit": null},
+{"spaces": {"used": 3, "limit": 20}, "bytes": {"used": 52428800, "assets": 41943040, "limit": null},
  "pages": {"used": 2100, "limit": null}, "measuredAt": "2026-11-23T02:10:00Z",
  "notices": [{"quota": "pages", "scope": "person", "limit": 2000, "used": 2100}]}
 ```
 
-`limit` is `null` for none; `measuredAt` is `null` until a space of the person
+`limit` is `null` for none; `bytes.assets` is the part of `bytes` that is
+attachments. `measuredAt` is `null` until a space of the person
 has been measured. It is the time of the last measurement that found something
 new to record, so it may lag the last measurement that found the same as before
 (that one only moves the space in the measurement's queue). A **notice** is a
@@ -9173,7 +9322,7 @@ theirs or does not exist). People by usage, largest bytes first, then by id:
  "next": "52428800:01JD3K7A2M"}
 ```
 
-`near` lists the quotas the row is at 90 % of the limit or more and not over
+`near` lists the quotas the row is at 80 % of the limit or more and not over
 (the quota service stores it beside `over`, when it settles a row; a limit of 0
 has no near, and no audit row is written for coming near). `near=1` keeps the
 rows that are over a limit or near one, read from the partial index
@@ -9305,7 +9454,7 @@ not fill the log).
 | `terms_required` | 400 | `acceptTerms` missing while a terms or privacy address is set |
 | `email_verified` | 409 | asking to verify an address that is verified |
 | `email_unverified` | 409 | an administrator sending a reset to an unverified address |
-| `quota_exceeded` | 403 (spaces); 507 reserved for bytes | over a quota that is refused (with `quota`, `limit` and `used`) |
+| `quota_exceeded` | 403 (spaces); 507 (bytes, pages: a new space, or a write into a read-only space) | over a quota that is refused (with `quota`, `limit`, `used`, and `scope` for bytes and pages) |
 | `captcha_failed` | 400 | as in "Signing in", for the `register` and `forgot` contexts |
 | `rate_limited` | 429 | the allowances and caps of "Abuse basics", with `Retry-After` |
 | `not_found` | 404 | a token unknown, used or expired; a tenant slug unknown or disabled; another tenant's id |
@@ -10908,7 +11057,7 @@ for the clones and the attachment cache and the disk (the site's).
 
 - An organisation's `limits` are its people, spaces, bytes and pages (the usage
   row, one key read) against its totals (the settings' cache); a total with no
-  limit has `limit: null`. `state` is `near` from 90 % of the limit and `over`
+  limit has `limit: null`. `state` is `near` from 80 % of the limit and `over`
   above it (`quota.NearTenant`, `OverTenant`).
 - The site's `limits` are its people (each account once), spaces and bytes (the
   tenants' usage rows, summed: O(tenants), **kept for 60 seconds** in memory, the
@@ -11476,6 +11625,7 @@ tenant is set, see "Rules for a tenant"; "S!" is the server's alone):
 | `files.maxBytes`, `registration.perHour`, `registration.domains`, `legal.*` | limit, list, text | S, T |
 | `daily.own`, `daily.api`, `daily.default` | boolean, boolean, document | S, T, Sp |
 | `registration.approval`, `legal.version`, `admin.viewAs.notify`, `admin.viewAs.approval` | boolean, text, choice, boolean | S, T (see "Organisation follow-ups") |
+| `attachments.autoCleanup`, `attachments.autoCleanupDays` | boolean (default off), limit 7 to 365 (default 30) | S, T, Sp (see "Attachments no page refers to") |
 | `daily.languages`, `recycle.days`, `exports.maxBytes`, `users.*` | list, limits, choices | S! (`exports.days`: S + rule) |
 | `signin.*`, `sessions.*`, `captcha.*` | sign-in policy | S! (the sign-in page comes before any tenant is known) |
 | `domains.checksPerMinute` | limit, 1 to 100,000, default 60: the checks of claimed email domains people may ask for in a minute, on the whole server | S! (the server's own resolver asks DNS for every tenant) |
