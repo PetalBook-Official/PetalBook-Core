@@ -1026,6 +1026,7 @@ export const en: Messages = {
       defaultFrom: (layer) =>
         layer === 'default' ? 'the default' : `the ${layer === 'tenant' ? "organization's" : "site's"} default`,
       noManage: 'Only those who manage the space can change this.',
+      onlyOff: 'The administrators allow this to be turned off only: it cannot be turned on here.',
       invalid: (min, max) => `Days is a whole number from ${min} to ${max}.`,
       failed: 'Could not save',
     },

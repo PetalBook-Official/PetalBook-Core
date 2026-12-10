@@ -284,7 +284,10 @@ describe('the settings dialog, single-user mode', () => {
   it('general: the name and the inbox are shown, not editable', async () => {
     await open('/settings/general')
     await settle(() => panelText().includes(t.inboxSetting.title), 'general')
-    const inputs = [...dialog()!.querySelectorAll<HTMLInputElement>('input:not([type="file"])')]
+    // (the automatic cleanup's switch and days are the space's own settings and are editable here too)
+    const inputs = [...dialog()!.querySelectorAll<HTMLInputElement>('input:not([type="file"])')].filter(
+      (i) => !i.closest('[aria-labelledby="auto-cleanup-title"]'),
+    )
     expect(inputs).toHaveLength(2)
     expect(inputs.every((i) => i.readOnly)).toBe(true)
     expect(panelText()).toContain(t.inboxSetting.readOnly)

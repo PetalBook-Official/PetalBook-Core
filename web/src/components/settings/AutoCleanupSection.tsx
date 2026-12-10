@@ -52,7 +52,8 @@ function Rows({ v, manage }: { v: AutoCleanup; manage: boolean }) {
     save({ days: n })
   }
   const lockText = (locked: boolean, by: string) => (locked ? a.lockedBy(by) : undefined)
-  const enabledHelp = lockText(v.enabledLocked, v.enabledBy) ?? (!manage ? a.noManage : a.enabledHelp)
+  const enabledHelp =
+    lockText(v.enabledLocked, v.enabledBy) ?? (!manage ? a.noManage : v.enabledOnlyOff ? a.onlyOff : a.enabledHelp)
   const daysLocked = v.daysLocked || !manage
   return (
     <SettingsRows>
@@ -61,7 +62,7 @@ function Rows({ v, manage }: { v: AutoCleanup; manage: boolean }) {
           <Switch
             id="auto-cleanup-on"
             checked={v.effective.enabled}
-            disabled={!manage || v.enabledLocked || put.isPending}
+            disabled={!manage || v.enabledLocked || put.isPending || (v.enabledOnlyOff && !v.effective.enabled)}
             onCheckedChange={(on) => save({ enabled: on })}
           />
           {manage && !v.enabledLocked && v.enabled !== null && (

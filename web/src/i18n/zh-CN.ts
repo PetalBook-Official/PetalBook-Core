@@ -1000,6 +1000,7 @@ export const zhCN = {
       defaultFrom: (layer: string) =>
         layer === 'default' ? '默认值' : `${layer === 'tenant' ? '组织' : '全站'}的默认值`,
       noManage: '只有空间的管理者可以更改。',
+      onlyOff: '管理员只允许关闭这项：可以关，不能开。',
       invalid: (min: number, max: number) => `天数是 ${min} 到 ${max} 的整数。`,
       failed: '没能保存',
     },

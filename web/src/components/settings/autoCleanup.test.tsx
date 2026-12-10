@@ -94,4 +94,21 @@ describe('the automatic cleanup in the space settings', () => {
     expect(dialog().textContent).toContain(a.noManage)
     expect(days().disabled).toBe(true)
   })
+
+  it('cannot be turned on when a layer above restricts the switch to off, and says why', async () => {
+    await open({
+      data: (d: { spaces: { autoCleanup: { rule: Record<string, unknown> } }[] }) => {
+        d.spaces[0].autoCleanup.rule.enabledOnlyOff = true
+      },
+    })
+    expect(sw().getAttribute('aria-checked')).toBe('false')
+    expect(
+      sw().hasAttribute('disabled') ||
+        sw().getAttribute('aria-disabled') === 'true' ||
+        sw().dataset.disabled !== undefined,
+    ).toBe(true)
+    expect(dialog().textContent).toContain(a.onlyOff)
+    await click(sw())
+    expect(puts()).toHaveLength(0)
+  })
 })

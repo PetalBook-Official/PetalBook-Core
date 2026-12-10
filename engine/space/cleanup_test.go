@@ -1028,3 +1028,21 @@ func TestAnAutomaticCleanupTakesOnlyFilesOlderThanItsDaysAndCanBeUndone(t *testi
 		t.Fatalf("removed %v", paths(res.Removed))
 	}
 }
+
+func TestACleanupThatCannotBringTheIndexUpToDateRemovesNothingAndSaysWhy(t *testing.T) {
+	t.Parallel()
+	s := open(t)
+	mustCreate(t, s, "", meta("title", "Doc"), "x\n")
+	seed(t, s, 60*day, map[string]string{"assets/a/old.png": "old"})
+	_ = s.idx.Close() // the re-sync that every cleanup starts with now fails
+	for _, in := range []CleanupInput{{All: true}, {All: true, DryRun: true}, {All: true, Auto: true, MinAge: 30 * day}, {Paths: []string{"assets/a/old.png"}}} {
+		res, err := s.RemoveUnreferencedAttachments(context.Background(), Author{}, in)
+		var ue *UnavailableError
+		if !errors.As(err, &ue) || len(res.Removed) != 0 || res.Commit != "" {
+			t.Fatalf("%+v: %+v %v", in, res, err)
+		}
+	}
+	if !exists(s, "assets/a/old.png") {
+		t.Fatal("a file was removed")
+	}
+}

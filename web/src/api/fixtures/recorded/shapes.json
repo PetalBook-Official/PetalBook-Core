@@ -3557,7 +3557,8 @@
   },
   "enabled": "boolean|null",
   "enabledBy": "string",
-  "enabledLocked": "boolean"
+  "enabledLocked": "boolean",
+  "enabledOnlyOff": "boolean"
  },
  "GET /api/spaces/default/attachments/removed 200": {
   "items": [
@@ -4179,7 +4180,8 @@
   },
   "enabled": "boolean|null",
   "enabledBy": "string",
-  "enabledLocked": "boolean"
+  "enabledLocked": "boolean",
+  "enabledOnlyOff": "boolean"
  },
  "GET /api/spaces/{}/attachments/removed 200": {
   "items": [
@@ -8501,7 +8503,8 @@
   },
   "enabled": "boolean|null",
   "enabledBy": "string",
-  "enabledLocked": "boolean"
+  "enabledLocked": "boolean",
+  "enabledOnlyOff": "boolean"
  },
  "PUT /api/spaces/default/attachments/auto-cleanup 400": {
   "error": "string",
@@ -9020,7 +9023,8 @@
   },
   "enabled": "boolean|null",
   "enabledBy": "string",
-  "enabledLocked": "boolean"
+  "enabledLocked": "boolean",
+  "enabledOnlyOff": "boolean"
  },
  "PUT /api/spaces/{}/attachments/auto-cleanup 400": {
   "error": "string",

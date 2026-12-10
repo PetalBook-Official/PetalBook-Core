@@ -24,12 +24,13 @@ function autoCleanupOf(s: ReturnType<typeof spaceOf>): AutoCleanup {
     enabled,
     days,
     effective: {
-      enabled: rule.enabledLocked || enabled === null ? rule.enabled : enabled,
+      enabled: rule.enabledLocked || enabled === null || (rule.enabledOnlyOff && enabled) ? rule.enabled : enabled,
       days: Math.min(rule.daysLocked || days === null ? rule.days : days, rule.daysMax),
     },
     enabledBy: by(enabled, rule.enabledLocked, rule.enabledBy),
     daysBy: by(days, rule.daysLocked, rule.daysBy),
     enabledLocked: rule.enabledLocked,
+    enabledOnlyOff: rule.enabledOnlyOff,
     daysLocked: rule.daysLocked,
     daysMin: 7,
     daysMax: rule.daysMax,
@@ -196,6 +197,8 @@ export const checkRoutes: Route[] = [
         const v = c.body.enabled
         if (v !== null && typeof v !== 'boolean') throw new Refusal(400, 'invalid', 'enabled is true, false or null')
         if (own.rule.enabledLocked) throw new Refusal(409, 'setting_locked', 'locked by the layer above')
+        if (v === true && own.rule.enabledOnlyOff)
+          throw new Refusal(409, 'setting_restricted', 'the layer above allows only off')
         own.enabled = v
       }
       if ('days' in c.body) {

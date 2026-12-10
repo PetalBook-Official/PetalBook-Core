@@ -30,9 +30,12 @@ type autoCleanupResp struct {
 	EnabledBy     string `json:"enabledBy"`
 	DaysBy        string `json:"daysBy"`
 	EnabledLocked bool   `json:"enabledLocked"`
-	DaysLocked    bool   `json:"daysLocked"`
-	DaysMin       int    `json:"daysMin"`
-	DaysMax       int    `json:"daysMax"`
+	// EnabledOnlyOff: a layer above restricts the switch to off: the space may
+	// turn it off, not on.
+	EnabledOnlyOff bool `json:"enabledOnlyOff"`
+	DaysLocked     bool `json:"daysLocked"`
+	DaysMin        int  `json:"daysMin"`
+	DaysMax        int  `json:"daysMax"`
 }
 
 func autoCleanupAnswer(own space.AutoCleanupSetting, r space.AutoCleanupRule) autoCleanupResp {
@@ -51,7 +54,7 @@ func autoCleanupAnswer(own space.AutoCleanupSetting, r space.AutoCleanupRule) au
 	return autoCleanupResp{
 		Enabled: own.Enabled, Days: own.Days, Effective: autoCleanupValues{on, days},
 		EnabledBy: by(own.Enabled != nil, r.EnabledLocked, r.EnabledBy), DaysBy: by(own.Days != nil, r.DaysLocked, r.DaysBy),
-		EnabledLocked: r.EnabledLocked, DaysLocked: r.DaysLocked, DaysMin: space.AutoCleanupMinDays, DaysMax: r.Max(),
+		EnabledLocked: r.EnabledLocked, EnabledOnlyOff: r.EnabledOnlyOff, DaysLocked: r.DaysLocked, DaysMin: space.AutoCleanupMinDays, DaysMax: r.Max(),
 	}
 }
 

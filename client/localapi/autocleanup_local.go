@@ -97,8 +97,8 @@ func (h localHost) SetAutoCleanup(c *Call, ch space.AutoCleanupChange) error {
 // RunAutoCleanup goes through the spaces that have the cleanup on, one at a
 // time, and removes the files no page refers to that are old enough. It
 // returns how many files it removed. A space that is not open is opened for it
-// (the engine's spaces are the person's own, on their own disk); one whose
-// remote needs attention is skipped. Nothing is made when a space has nothing
+// (the engine's spaces are the person's own, on their own disk); one that follows a
+// remote is skipped. Nothing is made when a space has nothing
 // to remove.
 func (l *Local) RunAutoCleanup(ctx context.Context) int {
 	total := 0
@@ -106,7 +106,10 @@ func (l *Local) RunAutoCleanup(ctx context.Context) int {
 		if ctx.Err() != nil {
 			break
 		}
-		if e.Sync == spaces.SyncError {
+		// A space that follows a remote is not cleaned on its own: the engine knows
+		// only its own drafts, and a person on another machine may have a draft or a
+		// page naming a file that has not been pulled yet. The manual route stays.
+		if e.Sync != spaces.SyncLocal {
 			continue
 		}
 		own, err := l.autoOwn(ctx, e.ID)
@@ -121,6 +124,10 @@ func (l *Local) RunAutoCleanup(ctx context.Context) int {
 		sp, release, err := l.spaces.Acquire(ctx, e.ID)
 		if err != nil {
 			l.opt.Logger.Warn("could not open a space for its automatic cleanup", "space", e.ID, "error", err)
+			continue
+		}
+		if sp.IsRemote() {
+			release()
 			continue
 		}
 		l.h.bindDraftsOf(sp, e.ID)

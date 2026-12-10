@@ -6582,7 +6582,10 @@ removal can be undone for 30 days either way.
   leaves all of the files removed and committed (with the same message, so they are listed as removed), or none. `200` with
   `{"removed": [{"path", "bytes"}], "kept": [{"path", "reason": "referenced" |
   "missing" | "recent" | "invalid"}], "commit": "…" | null, "more": true?}`;
-  `dryRun` answers the same with `commit: null` and removes nothing. Audited
+  `dryRun` answers the same with `commit: null` and removes nothing. When the
+  index cannot be brought up to date first (a page edited on disk may refer to
+  a file), nothing is removed and the answer is `503 unavailable`; the
+  automatic cleanup skips the space for that run. Audited
   (`attachments_removed`: count, bytes, commit). `400 invalid` for neither or
   both of `paths` and `all`, or more than 1000 paths.
 - **Undo, 30 days**: `GET /api/spaces/{space}/attachments/removed` lists the
@@ -6635,7 +6638,9 @@ removal can be undone for 30 days either way.
   changed) and answers as `GET`; `400 invalid` for no key, another key, a value
   of another kind, or `days` that is not a whole number from 7 to 365; `409
   setting_locked` for a value a layer above locks, `409 setting_restricted` for
-  `days` above what they allow. It is not refused over a quota: nothing of the
+  `days` above what they allow and for `enabled: true` when a layer above
+  restricts the switch to off (the space may turn it off, not on; a `true` it
+  kept from before does not count). It is not refused over a quota: nothing of the
   space's files is written. The server keeps the space's own values in its
   state database, not in the space (a push to the space cannot turn deletion
   on, and the daily pass finds the spaces that have it on without opening
@@ -6648,7 +6653,9 @@ removal can be undone for 30 days either way.
   it starts, then every hour whether a day has passed since the last pass,
   which the engine's file remembers). The pass removes what `{"all": true}`
   would, limited to files at least `days` old, space by space, by the same code
-  as the route; a space whose remote needs attention is skipped. The engine has
+  as the route; a space that follows a remote is **not** cleaned by the engine (it
+  knows only its own drafts, and a draft or a page on another machine may name a
+  file that is not pulled yet), though the manual route stays. The engine has
   no audit and no notifications for it.
 - **Run, in detail**: a run takes one call of `{"all": true}` for each space (at
   most 1000 files, the rest the next day), so a run is at most one commit for

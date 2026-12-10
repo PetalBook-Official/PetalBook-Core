@@ -488,6 +488,8 @@ export interface AutoCleanup {
   enabledBy: 'space' | 'tenant' | 'site' | 'default'
   daysBy: 'space' | 'tenant' | 'site' | 'default'
   enabledLocked: boolean
+  // A layer above restricts the switch to off: the space may turn it off, not on (409 setting_restricted).
+  enabledOnlyOff: boolean
   daysLocked: boolean
   daysMin: number
   daysMax: number

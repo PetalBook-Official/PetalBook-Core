@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"petalbook.app/core/client/localstate"
+	"petalbook.app/core/client/spaces"
 	"petalbook.app/core/engine/page"
 	"petalbook.app/core/engine/space"
 )
@@ -168,4 +169,47 @@ func gitOut(t *testing.T, dir string, args ...string) string {
 		t.Fatalf("git %v: %v\n%s", args, err, out)
 	}
 	return strings.TrimSpace(string(out))
+}
+
+// syncedProvider shows the one space of a fixed provider as one that follows a remote.
+type syncedProvider struct{ spaces.Provider }
+
+func (p syncedProvider) List() []spaces.Entry {
+	l := append([]spaces.Entry(nil), p.Provider.List()...)
+	for i := range l {
+		l[i].Sync = spaces.SyncOK
+	}
+	return l
+}
+
+func TestTheEnginesPassLeavesASpaceThatFollowsARemoteToTheManualRoute(t *testing.T) {
+	t.Parallel()
+	sp := openSpace(t)
+	if err := sp.Flush(); err != nil {
+		t.Fatal(err)
+	}
+	os.MkdirAll(filepath.Join(sp.Root(), "assets/a"), 0o755)
+	os.WriteFile(filepath.Join(sp.Root(), "assets/a/old.png"), []byte("old"), 0o644)
+	gitDated(t, sp.Root(), 30*24*time.Hour, "add", "-A")
+	gitDated(t, sp.Root(), 30*24*time.Hour, "commit", "-qm", "seed")
+	st, err := localstate.Open(context.Background(), filepath.Join(t.TempDir(), "local.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+	if _, err := st.Q().Exec(context.Background(), `INSERT INTO meta(key, value) VALUES (?, ?)`, autoCleanupKey(LocalSpaceID), `{"enabled":true,"days":7}`); err != nil {
+		t.Fatal(err)
+	}
+	l, err := newLocal(context.Background(), LocalOptions{Spaces: syncedProvider{spaces.NewFixed(LocalSpaceID, sp, "Inbox")}, State: st,
+		DraftIdle: time.Hour, DraftMax: 2 * time.Hour, AutoCleanupTick: -1}, localRoutes)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer l.Close()
+	if n := l.RunAutoCleanup(context.Background()); n != 0 {
+		t.Fatalf("removed %d", n)
+	}
+	if _, err := os.Stat(filepath.Join(sp.Root(), "assets/a/old.png")); err != nil {
+		t.Fatal("a space that follows a remote was cleaned")
+	}
 }

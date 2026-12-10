@@ -109,6 +109,7 @@ export interface SpaceData {
       enabled: boolean
       enabledBy: 'tenant' | 'site' | 'default'
       enabledLocked: boolean
+      enabledOnlyOff: boolean
       days: number
       daysBy: 'tenant' | 'site' | 'default'
       daysLocked: boolean
@@ -294,6 +295,7 @@ export function emptySpace(info: Partial<SpaceInfo> & Pick<SpaceInfo, 'id' | 'na
         enabled: false,
         enabledBy: 'default',
         enabledLocked: false,
+        enabledOnlyOff: false,
         days: 30,
         daysBy: 'default',
         daysLocked: false,

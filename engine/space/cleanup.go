@@ -710,8 +710,12 @@ func (s *Space) plan(ctx context.Context, in CleanupInput) (cleanupPlan, error) 
 	if s.evicted {
 		return pl, invalidf("The space is not on this server; its attachments cannot be removed")
 	}
-	// A change made outside the server (a page edited on disk) is seen first.
-	s.resyncNow()
+	// A change made outside the server (a page edited on disk) is seen first. When
+	// that cannot be done the index may not know a page that now refers to a file,
+	// so nothing is removed.
+	if !s.resyncNow() {
+		return pl, unavailable(nil, "The space's index could not be brought up to date, so nothing was removed. Try again")
+	}
 	draft, err := s.draftRefs(ctx)
 	if err != nil {
 		return pl, err
