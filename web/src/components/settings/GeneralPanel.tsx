@@ -32,7 +32,7 @@ export function GeneralPanel({ space }: { space: string }) {
     <div className="space-y-8">
       <NameSection space={current} readOnly={readOnly} why={why} />
       {/* The icon is the space's own, in single-user mode too: its one person manages it. */}
-      <SpaceIconSection space={current} readOnly={!can(current, 'manage')} />
+      <SpaceIconSection space={current} readOnly={!can(current, 'manage') || !!current.readOnly} />
       <InboxSection space={current} readOnly={readOnly} why={why} />
       <CheckSection space={current.id} />
     </div>
