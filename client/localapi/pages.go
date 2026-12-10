@@ -223,6 +223,16 @@ func (h *Handlers) ListPages(c *Call) {
 	if pinned != nil {
 		withDraftLabels(*pinned, labels)
 	}
+	if look := h.publicLookup(c); look != nil {
+		for i := range items {
+			items[i].Public = look(items[i].ID)
+		}
+		if pinned != nil {
+			for i := range *pinned {
+				(*pinned)[i].Public = look((*pinned)[i].ID)
+			}
+		}
+	}
 	if body {
 		bodies, err := c.Space.Space.Bodies(res.Items)
 		if err != nil {
@@ -393,7 +403,7 @@ func (h *Handlers) MovePage(c *Call) {
 		h.fail(c.W, err)
 		return
 	}
-	WriteJSON(c.W, http.StatusOK, ToPage(p))
+	WriteJSON(c.W, http.StatusOK, h.withPublic(c, ToPage(p)))
 }
 
 func (h *Handlers) CreateFolder(c *Call) {

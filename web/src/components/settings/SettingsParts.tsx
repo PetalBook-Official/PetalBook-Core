@@ -3,6 +3,7 @@ import {
   Download,
   Gauge,
   GitBranch,
+  Globe,
   House,
   KeyRound,
   LayoutTemplate,
@@ -121,6 +122,7 @@ const ICONS: Record<Exclude<SectionId, 'profile'>, typeof User> = {
   templates: LayoutTemplate,
   home: House,
   sync: GitBranch,
+  publishing: Globe,
   import: Download,
   members: Users,
 }

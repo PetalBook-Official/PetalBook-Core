@@ -46,6 +46,7 @@ describe('which sections are shown', () => {
       'templates',
       'members',
       'sync',
+      'publishing',
       'import',
     ])
   })
@@ -63,6 +64,7 @@ describe('which sections are shown', () => {
       'templates',
       'members',
       'sync',
+      'publishing',
     ])
   })
   it('a space that cannot be read shows no members', () => {
@@ -114,7 +116,7 @@ describe('which sections are shown', () => {
   it('groups the navigation: account, space', () => {
     expect(groupsOf(visibleSections(member)).map((g) => [g.group, g.sections.map((s) => s.id)])).toEqual([
       ['account', ['profile', 'preferences', 'security', 'tokens', 'connections', 'usage', 'organizations']],
-      ['space', ['general', 'types', 'templates', 'members', 'sync', 'import']],
+      ['space', ['general', 'types', 'templates', 'members', 'sync', 'publishing', 'import']],
     ])
     expect(groupsOf(visibleSections(single)).map((g) => g.group)).toEqual(['account', 'space'])
   })

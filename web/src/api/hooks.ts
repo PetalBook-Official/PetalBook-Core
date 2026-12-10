@@ -42,6 +42,8 @@ import type {
   FixCheckInput,
   AutoCleanup,
   AutoCleanupInput,
+  PublishSection,
+  Publishing,
   CleanupAttachmentsInput,
   NotificationList,
   ConnectRemoteInput,
@@ -2200,6 +2202,53 @@ export function usePutAutoCleanup() {
     // A lock or a limit changed meanwhile: what is in force is read again.
     onError: (e) =>
       e instanceof ApiError && e.status === 409 ? void qc.invalidateQueries({ queryKey: key }) : undefined,
+  })
+}
+
+// Public pages (docs/api.md, "Public pages"): how the space is published, and the public pages it has.
+export function usePublishing(enabled = true) {
+  const space = useSpaceId()
+  return useQuery({
+    queryKey: ['space', space, 'publishing'] as const,
+    queryFn: ({ signal }) => spaceApi(space).publishing('', signal),
+    enabled: space !== '' && enabled,
+  })
+}
+
+// The public pages after the first 200: the panel asks for them when the person asks for more.
+export function useMorePublishedPages() {
+  const space = useSpaceId()
+  return useMutation({ mutationFn: (after: string) => spaceApi(space).publishing(after) })
+}
+
+export function usePutPublishing() {
+  const qc = useQueryClient()
+  const space = useSpaceId()
+  const key = ['space', space, 'publishing'] as const
+  return useMutation({
+    mutationFn: (input: PublishSection) => spaceApi(space).putPublishing(input),
+    onSuccess: (saved: Publishing) => {
+      qc.setQueryData(key, saved)
+      // What marks a page public follows the space's settings.
+      void qc.invalidateQueries({ queryKey: ['space', space, 'pages'] })
+    },
+    onError: (e) =>
+      e instanceof ApiError && e.status === 409 ? void qc.invalidateQueries({ queryKey: key }) : undefined,
+  })
+}
+
+// Makes a page public or not, in a commit by the caller. The page, the lists and the panel are read again.
+export function usePublishPage() {
+  const qc = useQueryClient()
+  const space = useSpaceId()
+  return useMutation({
+    mutationFn: ({ id, ...input }: { id: string; publish: boolean; slug?: string }) =>
+      spaceApi(space).publishPage(id, input),
+    onSuccess: (_r, { id }) => {
+      void qc.invalidateQueries({ queryKey: ['space', space, 'publishing'] })
+      void qc.invalidateQueries({ queryKey: keys.page(space, id) })
+      void qc.invalidateQueries({ queryKey: ['space', space, 'pages'] })
+    },
   })
 }
 

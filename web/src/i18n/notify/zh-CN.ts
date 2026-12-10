@@ -43,6 +43,8 @@ export const notifyZhCN = {
     quota_near: '近上限',
     quota_over: '超出上限',
     attachments_auto_removed: '附件已自动清理',
+    publishing_taken_down: '公开页面被下线',
+    publishing_failed: '发布失败',
     join_approved: '已加入',
   },
   unreadMark: '未读',

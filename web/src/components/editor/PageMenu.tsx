@@ -2,6 +2,8 @@ import { useState } from 'react'
 import {
   ExternalLink,
   FolderInput,
+  Globe,
+  GlobeLock,
   History,
   ImageMinus,
   ImagePlus,
@@ -16,7 +18,16 @@ import {
   Trash2,
 } from 'lucide-react'
 import { toast } from 'sonner'
-import { useCanFavorite, usePage, usePinPage, useSpaceId, useUnpinPage, useUrls } from '@/api/hooks'
+import {
+  useCan,
+  useCanFavorite,
+  usePage,
+  usePinPage,
+  usePublishPage,
+  useSpaceId,
+  useUnpinPage,
+  useUrls,
+} from '@/api/hooks'
 import { ActionMenu, type ActionGroup, type ActionItem } from '@/components/ui/action-menu'
 import { useToggleFavorite } from '@/components/favorites/StarButton'
 import { useFileOps } from '@/components/files/FileOps'
@@ -27,6 +38,8 @@ import { failureText } from '@/lib/failure'
 import { absoluteTime, relativeTime } from '@/lib/time'
 import { countCharacters, countWords } from '@/lib/wordCount'
 import { t, type Messages } from '@/i18n'
+import { tp } from '@/i18n/publish'
+import { enPublish, zhPublish } from '@/i18n/publishBoth'
 import { en } from '@/i18n/en'
 import { zhCN } from '@/i18n/zh-CN'
 import type { PeekFrame } from './editorFrame'
@@ -105,6 +118,10 @@ export function PageMenu({
   const unpin = useUnpinPage()
   const canFavorite = useCanFavorite()
   const favorite = useToggleFavorite(canFavorite ? { kind: 'page', target: page } : null)
+  const publish = usePublishPage()
+  // Making a page public is a commit of its header, and the manage role's alone (publish.page).
+  const canPublish = useCan('manage') && !readOnly && !!data
+  const publicUrl = data?.public?.url
   const [facts, setFacts] = useState<Facts | null>(null)
   const pinned = !!data?.pinned
 
@@ -172,6 +189,31 @@ export function PageMenu({
               toast.error(t.fmt.labelled(pinned ? t.pins.unpinFailed : t.pins.pinFailed, failureText(e))),
             ),
       },
+    publish: canPublish && {
+      id: 'publish',
+      label: publicUrl ? tp.menu.unpublish : tp.menu.publish,
+      keywords: `${enPublish.menu.publish} ${zhPublish.menu.publish} ${enPublish.menu.keywords.publish} ${zhPublish.menu.keywords.publish}`,
+      icon: publicUrl ? <GlobeLock /> : <Globe />,
+      disabled: publish.isPending,
+      onSelect: () =>
+        void publish
+          .mutateAsync({ id: page, publish: !publicUrl })
+          .catch((e: unknown) =>
+            toast.error(t.fmt.labelled(publicUrl ? tp.menu.unpublishFailed : tp.menu.publishFailed, failureText(e))),
+          ),
+    },
+    copyPublic: canPublish &&
+      !!publicUrl && {
+        id: 'copyPublic',
+        label: tp.menu.copy,
+        keywords: `${enPublish.menu.copy} ${zhPublish.menu.copy} ${enPublish.menu.keywords.copy} ${zhPublish.menu.keywords.copy}`,
+        icon: <Link2 />,
+        onSelect: () =>
+          void navigator.clipboard.writeText(publicUrl).then(
+            () => toast.success(tp.menu.copied),
+            () => toast.error(tp.menu.copyFailed),
+          ),
+      },
     icon: !readOnly &&
       !!ops && {
         id: 'icon',
@@ -216,7 +258,19 @@ export function PageMenu({
     { id: 'open', actions: only('openFull', 'newTab') },
     {
       id: 'page',
-      actions: only('history', 'backlinks', 'favourite', 'save', 'pin', 'icon', 'cover', 'removeCover', 'move'),
+      actions: only(
+        'history',
+        'backlinks',
+        'favourite',
+        'save',
+        'pin',
+        'publish',
+        'copyPublic',
+        'icon',
+        'cover',
+        'removeCover',
+        'move',
+      ),
     },
     { id: 'delete', actions: only('delete') },
   ].filter((g) => g.actions.length > 0)
@@ -276,6 +330,23 @@ export function PageMenu({
                       t.pageMenu.edited(edited)
                     )}
                   </button>
+                </dd>
+              </div>
+            )}
+            {canPublish && publicUrl && (
+              <div className="flex min-h-6 items-center">
+                <dt className="sr-only">{tp.menu.address}</dt>
+                <dd className="min-w-0 flex-1">
+                  {/* The address is shown, and opens in its own tab: the menu's own action copies it. */}
+                  <a
+                    href={publicUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="-mx-1 inline-flex min-h-6 max-w-full items-center gap-1 rounded px-1 underline-offset-4 outline-none hover:text-foreground hover:underline focus-visible:ring-3 focus-visible:ring-ring/50 max-md:min-h-11 pointer-coarse:min-h-11"
+                  >
+                    <Globe aria-hidden="true" className="size-3 shrink-0" />
+                    <span className="min-w-0 truncate">{publicUrl}</span>
+                  </a>
                 </dd>
               </div>
             )}

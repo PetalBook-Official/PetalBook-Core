@@ -202,7 +202,9 @@ type CreateInput struct {
 func newMeta(in page.Meta) page.Meta {
 	out := make(page.Meta, 0, len(in))
 	for _, f := range in {
-		if cleared(f) {
+		// Making a page public is its own call (SetPublic), never a field of a page being made. (A slug is
+		// harmless until then: it is the address the page asks for once it is public.)
+		if cleared(f) || f.Key == "publish" {
 			continue
 		}
 		switch v := f.Value.(type) {
@@ -457,6 +459,23 @@ func saveMeta(id string, old, req page.Meta) (page.Meta, error) {
 		return nil, err
 	}
 	in := req.Clone()
+	// Whether a page is public, and under which slug, is never changed by a save
+	// (SetPublic is the one call that does): what the file has stays, whatever
+	// the request says, and a request that leaves them out does not remove them.
+	{
+		kept := in[:0:0]
+		for _, f := range in {
+			if !isPublishKey(f.Key) {
+				kept = append(kept, f)
+			}
+		}
+		for _, of := range old {
+			if isPublishKey(of.Key) {
+				kept = append(kept, of)
+			}
+		}
+		in = kept
+	}
 	if i := in.Index("id"); i >= 0 {
 		if v := in[i].Value; v != nil && v != id {
 			return nil, invalidf("meta.id does not match the page id.")

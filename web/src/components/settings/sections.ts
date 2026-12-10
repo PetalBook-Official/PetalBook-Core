@@ -16,6 +16,7 @@ export type SectionId =
   | 'home'
   | 'members'
   | 'sync'
+  | 'publishing'
   | 'import'
 export type GroupId = 'account' | 'space'
 
@@ -39,6 +40,7 @@ export const SECTIONS: readonly SectionDef[] = [
   { id: 'home', group: 'space' },
   { id: 'members', group: 'space' },
   { id: 'sync', group: 'space' },
+  { id: 'publishing', group: 'space' },
   { id: 'import', group: 'space' },
 ]
 
@@ -96,6 +98,9 @@ export function visibleSections(v: Visibility): SectionDef[] {
         return v.mode === 'accounts' && v.hasSpace && (v.canRead || v.canMembers === true || v.disabled === true)
       case 'sync':
         return (v.mode === 'accounts' || v.localMulti === true) && v.hasSpace
+      // Public pages are served by the server: those who read the space see how it is published.
+      case 'publishing':
+        return v.mode === 'accounts' && v.hasSpace && v.canRead
     }
   })
 }

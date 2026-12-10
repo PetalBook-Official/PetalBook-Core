@@ -4,6 +4,7 @@ import { formatBytes } from '@/lib/bytes'
 import { absoluteTime } from '@/lib/time'
 import { adminPath, spaceUrls } from '@/lib/urls'
 import { tn } from '@/i18n/notify'
+import { tp } from '@/i18n/publish'
 
 // The sentence of a notification and where it leads, from the kind and the facts the server stored. A kind this client
 // does not know (a newer server) is a plain notice that leads nowhere.
@@ -172,6 +173,20 @@ export function describeNotification(n: NotificationItem): Described {
         title: p2.autoRemoved.title(str(p.space)),
         body: p2.autoRemoved.body(num(p.count), formatBytes(num(p.bytes))),
         to: n.ref ? spaceUrls(n.ref).check() : '',
+      }
+    // An administrator took the space's public pages down (the reason is theirs, as written), or a push to GitHub Pages
+    // kept failing (part B): both lead to the space's publishing settings.
+    case 'publishing_taken_down':
+      return {
+        title: tp.notify.takenDown.title(str(p.space)),
+        body: tp.notify.takenDown.body(str(p.reason)),
+        to: n.ref ? `${spaceUrls(n.ref).settings()}/publishing` : '',
+      }
+    case 'publishing_failed':
+      return {
+        title: tp.notify.failed.title(str(p.space)),
+        body: tp.notify.failed.body(str(p.target), str(p.error)),
+        to: n.ref ? `${spaceUrls(n.ref).settings()}/publishing` : '',
       }
     // Someone else changed the person's name, username or address: the fields, never the values.
     case 'account_changed': {

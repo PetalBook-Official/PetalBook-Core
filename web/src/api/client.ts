@@ -93,6 +93,9 @@ import type {
   FixCheckInput,
   AutoCleanup,
   AutoCleanupInput,
+  PublishPageResult,
+  Publishing,
+  PublishSection,
   CleanupAttachmentsInput,
   CleanupAttachmentsResult,
   RemovedAttachment,
@@ -766,6 +769,13 @@ export function spaceApi(space: string) {
     autoCleanup: (signal?: AbortSignal) => request<AutoCleanup>(base('/attachments/auto-cleanup'), { signal }),
     putAutoCleanup: (input: AutoCleanupInput) =>
       request<AutoCleanup>(base('/attachments/auto-cleanup'), { method: 'PUT', body: input }),
+    // Public pages (docs/api.md, "Public pages"). Making a page public needs `manage` (publish.page) and is its own call:
+    // 409 `publishing_off` when the space has no target on, `slug_taken`, `publish_too_large`.
+    publishPage: (id: string, input: { publish: boolean; slug?: string }) =>
+      request<PublishPageResult>(base(`/pages/${encodeURIComponent(id)}/publish`), { method: 'PUT', body: input }),
+    publishing: (after = '', signal?: AbortSignal) =>
+      request<Publishing>(base(`/publishing${after ? `?after=${encodeURIComponent(after)}` : ''}`), { signal }),
+    putPublishing: (input: PublishSection) => request<Publishing>(base('/publishing'), { method: 'PUT', body: input }),
     // Templates (docs/api.md, "Templates"). Writing needs `manage`.
     templates: (signal?: AbortSignal) => request<TemplatesResponse>(base('/templates'), { signal }),
     template: (name: string, signal?: AbortSignal) =>

@@ -974,6 +974,7 @@ export const en: Messages = {
       members: 'Members',
       sync: 'Sync',
       offline: 'Offline',
+      publishing: 'Publishing',
       import: 'Import',
     },
   },

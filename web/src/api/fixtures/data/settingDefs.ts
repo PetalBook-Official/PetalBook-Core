@@ -66,6 +66,18 @@ const DEFS: SiteSetting[] = [
     site: { value: 10485760, lower: { mode: 'restrict', max: 10485760 }, fromFlag: true },
   },
   {
+    key: 'publishing.site',
+    kind: 'boolean',
+    layers: ['site', 'tenant', 'space'],
+    site: { value: false, lower: { mode: 'allow' } },
+  },
+  {
+    key: 'publishing.githubPages',
+    kind: 'boolean',
+    layers: ['site', 'tenant', 'space'],
+    site: { value: false, lower: { mode: 'allow' } },
+  },
+  {
     key: 'attachments.autoCleanup',
     kind: 'boolean',
     layers: ['site', 'tenant', 'space'],
@@ -490,6 +502,8 @@ export const TENANT_KEYS: string[] = [
   'quota.bytesPerPerson',
   'quota.pagesPerPerson',
   'files.maxBytes',
+  'publishing.site',
+  'publishing.githubPages',
   'attachments.autoCleanup',
   'attachments.autoCleanupDays',
   'storage.assets',

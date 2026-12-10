@@ -15,9 +15,10 @@ import type {
   SpaceInfo,
   TypeField,
 } from '../../types.ts'
-import type { DraftRec, SpaceData, StoredPage } from '../data/model.ts'
+import { emptyPublishing, type DraftRec, type SpaceData, type StoredPage } from '../data/model.ts'
 import { add, find, hash, newId, paged, Refusal, remove, reply, rfc3339, type Ctx, type Route } from '../kit.ts'
 import { createLocalSpace, patchLocalSpace } from './localSpaces.ts'
+import { publicOf } from './publish.ts'
 import { memberInfo } from '../data/archive.ts'
 import { siteUsable } from '../data/siteStorage.ts'
 import { pausedByStorage } from './pressure.ts'
@@ -193,6 +194,7 @@ export function pageView(s: SpaceData, p: StoredPage): Page {
     effectiveType: typeOf(s, p),
     ...(p.editor ? { lastEditor: { name: p.editor.name, at: rfc3339(p.editor.at) } } : {}),
     ...(partial.length ? { partialProps: partial } : {}),
+    public: publicOf(s, p),
   }
 }
 
@@ -263,6 +265,7 @@ export function summary(s: SpaceData, p: StoredPage, withProps = false): PageSum
     updated: rfc3339(p.updated),
     excerpt: excerptOf(p.body),
     ...(s.pins[p.folder]?.includes(p.id) ? { pinned: true } : {}),
+    public: publicOf(s, p),
     ...(withProps
       ? { props: propsOfMeta(p.meta), rev: revOf(p), ...(partial.length ? { partialProps: partial } : {}) }
       : {}),
@@ -274,6 +277,11 @@ export const keepIdentity = (old: PageMeta, given: PageMeta): PageMeta => {
   const out = { ...given }
   if (old.id !== undefined) out.id = old.id
   if (old.created !== undefined && out.created === undefined) out.created = old.created
+  // Whether a page is public is the publish call's alone: a save keeps what the file has (docs/api.md, "Public pages").
+  for (const k of ['publish', 'slug']) {
+    if (old[k] !== undefined) out[k] = old[k]
+    else delete out[k]
+  }
   return out
 }
 
@@ -563,6 +571,7 @@ export const fileRoutes: Route[] = [
         drafts: {},
         swept: {},
         checks: [],
+        publishing: emptyPublishing(),
       }
       s.info = newSpace(c, c.body.name)
       // In the organization the request acts in. A person of organizations has only their personal space at home.

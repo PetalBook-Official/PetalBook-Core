@@ -318,6 +318,12 @@ export const adminApi = {
   // The registry of permission keys.
   adminPermissions: (signal?: AbortSignal) =>
     request<{ permissions: PermissionInfo[] }>('/admin/permissions', { signal }),
+  // Takes a space's publishing down, with a reason its owners are told; 404 for a space with no public name.
+  // Needs tenant.spaces.manage. Lifted by `adminLiftTakedown`.
+  adminTakedown: (id: string, reason: string) =>
+    request<void>(`/admin/spaces/${enc(id)}/publishing/takedown`, { method: 'POST', body: { reason } }),
+  adminLiftTakedown: (id: string) =>
+    request<void>(`/admin/spaces/${enc(id)}/publishing/takedown`, { method: 'DELETE' }),
   adminDisableSpace: (id: string) => request<void>(`/admin/spaces/${enc(id)}/disable`, { method: 'POST' }),
   adminEnableSpace: (id: string) => request<void>(`/admin/spaces/${enc(id)}/enable`, { method: 'POST' }),
   // Deleting recycles the space (3.5): the answer is the recycle item. `reason` is for the audit log.
@@ -1405,6 +1411,15 @@ export function useSetSpaceDisabled() {
   return useMutation({
     mutationFn: ({ id, disabled }: { id: string; disabled: boolean }) =>
       disabled ? adminApi.adminDisableSpace(id) : adminApi.adminEnableSpace(id),
+    onSuccess: (_r, { id }) => changed(id),
+  })
+}
+// Takes a space's publishing down (with the reason its owners read), or lifts that.
+export function useSetPublishingTakedown() {
+  const changed = useAdminSpaceChanged()
+  return useMutation({
+    mutationFn: ({ id, reason }: { id: string; reason: string | null }) =>
+      reason === null ? adminApi.adminLiftTakedown(id) : adminApi.adminTakedown(id, reason),
     onSuccess: (_r, { id }) => changed(id),
   })
 }

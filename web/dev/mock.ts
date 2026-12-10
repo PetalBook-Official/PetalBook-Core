@@ -45,6 +45,8 @@ function readBody(req: IncomingMessage): Promise<Buffer> {
 //   MOCK_MANY_FOLDERS=1  the first space has 40 more folders (the first with 15 subfolders, a few with accents in the name):
 //                    the sidebar lists twelve and "All folders", a page with a search
 //   MOCK_REMOTE=ok|offline|rewritten|error  the first space follows a remote repository in that state
+//   MOCK_PUBLISH=1  the first space is published under "handbook" and its first three pages are public: the globe in the lists,
+//                    the page menu's address, the publishing settings with a list, and an administrator's takedown
 //   MOCK_READ_ONLY=bytes|pages|tenant  the first space is read only over a quota (its owner's disk, its owner's pages, or the
 //                    organization's disk): the bar above its pages, pages that open read only, no new page, and a draft in the
 //                    page "Draft in progress" (seeded) that can still be typed in and is not saved as a version
@@ -217,6 +219,21 @@ function seedAccounts(d: FixtureData) {
   // The App installed on the administrator's own account, and on two GitHub organisations of an organisation.
   githubInstallations(d)
   githubPendingClaims(d)
+
+  if (process.env.MOCK_PUBLISH) {
+    const space = d.spaces[0]
+    space.publishing.section = {
+      ...space.publishing.section,
+      site: true,
+      slug: 'handbook',
+      title: 'Team handbook',
+      fields: ['tags'],
+    }
+    for (const p of space.pages.slice(0, 3)) {
+      p.meta.publish = true
+      space.publishing.order.push(p.id)
+    }
+  }
 
   const readOnly = process.env.MOCK_READ_ONLY
   if (readOnly) {

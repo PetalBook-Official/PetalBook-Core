@@ -254,7 +254,18 @@ func (s *Space) OpenFile(rel string) (*os.File, fs.FileInfo, error) {
 	if strings.EqualFold(path.Ext(rel), ".md") && !(strings.HasPrefix(rel, AssetsDir+"/") && s.assetsDirIsOurs()) {
 		return nil, nil, ErrNotFound
 	}
-	p := s.root
+	return OpenFileIn(s.root, rel)
+}
+
+// OpenFileIn opens the file at rel below root as OpenFile does, without a space
+// being open: no hidden segment, no symbolic link, a regular file, and the one
+// that was looked at. A page is not told from another file here (the caller has
+// decided rel is none).
+func OpenFileIn(root, rel string) (*os.File, fs.FileInfo, error) {
+	if rel == "" || !utf8.ValidString(rel) || len(rel) > 4096 || strings.ContainsRune(rel, 0) {
+		return nil, nil, ErrNotFound
+	}
+	p := root
 	var last fs.FileInfo
 	for _, seg := range strings.Split(rel, "/") {
 		if seg == "" || seg == "." || seg == ".." || strings.HasPrefix(seg, ".") || strings.ContainsRune(seg, filepath.Separator) {

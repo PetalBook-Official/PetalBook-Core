@@ -273,6 +273,7 @@ export function adminProbes(fx: FixtureServer): Call[] {
     fix: 'add_id',
   })
   d.spaces.find((s) => s.info.id === extra)!.info.sync = 'ok'
+  d.spaces.find((s) => s.info.id === extra)!.publishing.section.slug = 'probe-other'
   const S = `/api/admin/spaces/${extra}`
   const U = '/api/users/01FXDAVE01'
   const T = '/api/admin/tenants/01TNTWO001'
@@ -429,6 +430,8 @@ export function adminProbes(fx: FixtureServer): Call[] {
     ['POST', `${S}/takeover`, { reason: 'a report' }],
     ['POST', `${S}/evict`],
     ['POST', `${S}/restore`],
+    ['POST', `${S}/publishing/takedown`, { reason: 'a complaint' }],
+    ['DELETE', `${S}/publishing/takedown`],
     ['POST', `${S}/disable`],
     ['POST', `${S}/enable`],
     ['GET', `${S}/deletion`],

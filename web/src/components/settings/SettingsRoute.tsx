@@ -36,6 +36,8 @@ const TemplatesPanel = lazy(() => import('./TemplatesPanel'))
 const TokensPanel = lazy(() => import('./TokensPanel'))
 // Usage has the words of quotas with it.
 const UsagePanel = lazy(() => import('./UsagePanel'))
+// Publishing has the words of public pages with it.
+const PublishingPanel = lazy(() => import('./PublishingPanel'))
 
 // The settings surface: one dialog, reached from `/settings/<section>`. It is a
 // route so a link, a reload and the old addresses all work; what is behind it is
@@ -155,6 +157,13 @@ export default function SettingsRoute() {
         break
       case 'sync':
         body = isLocalMulti(session) ? <LocalSyncPanel space={sp} /> : <SyncPanel space={sp} />
+        break
+      case 'publishing':
+        body = (
+          <Suspense fallback={<PageFallback />}>
+            <PublishingPanel />
+          </Suspense>
+        )
         break
       case 'import':
         body = <ImportPanel space={sp} />

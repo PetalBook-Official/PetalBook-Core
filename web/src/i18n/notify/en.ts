@@ -43,6 +43,8 @@ export const notifyEn: NotifyMessages = {
     quota_near: 'Near a limit',
     quota_over: 'Over a limit',
     attachments_auto_removed: 'Attachments cleaned up',
+    publishing_taken_down: 'Public pages taken down',
+    publishing_failed: 'Publishing failed',
     join_approved: 'Joined',
   },
   unreadMark: 'Unread',

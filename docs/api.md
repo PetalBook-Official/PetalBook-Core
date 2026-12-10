@@ -7179,6 +7179,8 @@ kinds (a registry in the server's code, `store.NotifyKinds`):
 | `join_approved` | the person's request to join was approved, which made this account; with the `join_approved` audit row; `ref` is the request | `{"tenant", "by"}` (names) |
 | `viewed_as` | an administrator viewed the app as the person, when `admin.viewAs.notify` is `after` or `before` (see "Administrators' views of people"); written with the `view_as_started` row | `{"by", "reason", "until", "pending"?}` |
 | `space_moved_tenant` | a space the person owns or was a member of moved to another organisation (see "Moving spaces and organisations"); `ref` the space | `{"space", "from", "to", "removed": bool}` |
+| `publishing_taken_down` | an administrator took a space's publishing down (see "Public pages"); to each owner of the space, with the `publishing_taken_down` audit row; `ref` is the space | `{"space", "reason"}` |
+| `publishing_failed` | pushing a space's public pages to a GitHub Pages target kept failing for a day (see "Public pages"; written by that target, built after the part served here); to each owner of the space; `ref` is the space | `{"space", "target", "error"}` |
 | `attachments_auto_removed` | the daily automatic cleanup of a space removed at least one file (see "Attachments no page refers to"); to each owner of the space; `ref` is the space | `{"space", "count", "bytes"}` |
 | `quota_near`, `quota_over` | a person's or a tenant's usage row first came to 80 % of a byte, page or space limit, or first went over one (see "Read-only over a quota"); scope `person` to the person, scope `tenant` to each of the tenant's enabled administrators; not again until the row falls below and crosses again; `ref` is the tenant | `{"quota", "scope", "limit", "used", "tenant"}` (`tenant` its name) |
 
@@ -7630,7 +7632,11 @@ attachments by relative path).
   settings and mark pages public (`publish.page` permission key, given to the
   `manage` role); editors see which pages are public but cannot change it.
   Marking a page public is never part of an ordinary save: it is its own call
-  and its own audit row.
+  and its own audit row. A save keeps what the file has for `publish`
+  and `slug` whatever it sends (and a save that leaves them out does not remove
+  them); a creation and an import drop `publish` (a page made with it is not
+  public) and keep a `slug`, which is only the address the page asks for once it
+  is public.
 - **The space's settings** live in `space.yml`'s `publish` section:
   `{"site": true, "githubPages": {…} | null, "slug": "handbook", "title":
   "Team handbook", "home": "<page id>" | null, "fields": ["tags"],
@@ -7658,9 +7664,16 @@ attachments by relative path).
   the address. A slug that changes keeps the old address as a redirect (`301`)
   for as long as no other page takes it.
 - **Another host** (recommended): `--publish-url https://pub.example.com`
-  serves public pages only on that host (and `/p/` on the app's host redirects
-  there), so the app's cookies are never sent with a public page. Without it
-  they are served on the app's host under `/p/`.
+  serves public pages only on that host, as `/{spaceSlug}/{pageSlug}` (no `/p/`
+  in front), and `/p/…` on the app's host answers `302` to the same path
+  there, so the app's cookies are never sent with a public page; nothing but
+  public pages is reachable on that host. It needs `--public-url` and must be
+  another host. Without it they are served on the app's host under `/p/`.
+- **Attachments** are at `/p/{spaceSlug}/assets/{path}`, `path` being the
+  attachment's path below `assets/` (`<page id>/<name>`), or `~/` and its path
+  from the root of the space for a file kept elsewhere in it; no hidden file,
+  no page file, and nothing a public page does not refer to. The theme's own
+  files (the KaTeX script, style and fonts) are at `/p/_static/…`.
 - **No space is opened for a reader.** When a public page is committed (or
   made public, or a setting that changes its rendering changes), the server
   renders it to HTML once and keeps that in the space's publish store
@@ -7673,12 +7686,16 @@ attachments by relative path).
 - **Answers** are `text/html; charset=utf-8` with `ETag` (the commit),
   `Cache-Control: public, max-age=60`, a strict `Content-Security-Policy`
   (scripts only the KaTeX file from the same host; no inline script; no
-  frames), `Referrer-Policy: strict-origin-when-cross-origin` and no cookie.
-  Readers are limited to 300 requests a minute per address (`429`).
+  frames; images only from the same host or an `https` address the page names),
+  `Referrer-Policy: strict-origin-when-cross-origin` and no cookie. The `ETag`
+  is the stored file's (it changes exactly when what is served does). Readers
+  are limited to 300 requests a minute per address (`429` with `Retry-After`).
 - **Looks**: one built-in theme, light or dark by the reader's system, readable
   at 375 px, with the space's `title`, the page's title and date, a list of the
   space's public pages (by folder with `showFolders`), and a small "Made with
-  PetalBook" line. The page's language is the space's.
+  PetalBook" line. A space has no language of its own yet: the pages' language is
+  `zh-CN` when the space's public title (else the first page's title) is written
+  in Han characters, and `en` otherwise.
 - Nothing about readers is recorded beyond the server's request log: no
   counters, no analytics.
 
@@ -7713,17 +7730,49 @@ attachments by relative path).
 
 - `PUT /api/spaces/{space}/pages/{id}/publish` `{"publish": true, "slug":
   "intro"?}` (needs `publish.page`): sets the header fields in a commit by the
-  caller and answers `{"publish": true, "slug": "intro", "url": "https://…"}`;
-  `409 publishing_off` when the space has no target on; `409 slug_taken`.
-  Audited `page_published` / `page_unpublished`.
-- `GET /api/spaces/{space}/publishing`: the `publish` section, the targets the
-  settings allow, the public pages (`[{"id", "title", "slug", "url"}]`, paged
-  by 200), and the GitHub Pages state. `PUT` the same section (needs
-  `manage`), audited `publishing_changed`.
+  caller and answers `{"publish": true, "slug": "intro", "url": "https://…"}`
+  (`slug` is the one in effect, `-2` and the like included, and the page is
+  rendered before the answer); turning a page off answers `{"publish": false,
+  "slug": "<its header's slug or empty>", "url": ""}` and keeps the header's
+  `slug`. `400 invalid` for a body without a boolean `publish` and for a slug
+  that cannot be an address (1 to 100 characters, none a space, control
+  character or one of `/ \ ? # % " < >`); `409 publishing_off` when the space
+  has no target on (a layer above, an administrator's takedown, or its own
+  switch); `409 slug_taken` when `slug` is another public page's or a name of
+  the space's own routes (`assets`, `sitemap.xml`, `_static`); `409
+  publish_too_large`. Audited `page_published` / `page_unpublished`.
+- `GET /api/spaces/{space}/publishing` (needs `read`): `{"publish": {section},
+  "targets": {"site", "githubPages"}, "serving": bool, "url": "https://…/p/slug/"
+  | "", "takenDown": {"at", "reason"} | null, "notPublished": n, "pages": [{"id", "title", "slug",
+  "url"}], "next": "", "githubPages": null}`: the section (the defaults for a
+  space with none), the targets the layers above offer (a target locked off or
+  restricted to off is `false`), whether the pages are served now, how many
+  public pages could not be stored (`notPublished`: one that would take the
+  publish store past its size is not served, and its owners get
+  `publishing_failed`), the public
+  pages in the order they were made public, 200 at a time (`?after=<id of the
+  last>`, `next` is that id, `""` for no more), and the GitHub Pages state
+  (`null` until the GitHub Pages target is built). `PUT` the same section whole
+  (needs `manage`), answers as `GET`, audited `publishing_changed`: `400
+  invalid` for a section that cannot be written (`slug` required with `site`
+  on, `theme` other than `default`, a field named `id`, `publish`, `slug`,
+  `cover_position`, `icon`, `color`, `created` or `source`, a `githubPages` that
+  is not null); `409 setting_locked` / `setting_restricted` for turning the site
+  target on where a layer above locks it off or restricts it to off; `409
+  slug_taken` for a name another space has. A space with no `slug` is held
+  nowhere on the site.
 - `POST /api/spaces/{space}/publishing/github-pages/publish`: push now (`202`).
 - The page and the page list carry `public: {"url"}` or `null`, so the web
   marks public pages (a globe beside the title) and the page menu shows the
   address with a copy button and the switch.
+- `POST /api/admin/spaces/{space}/publishing/takedown` `{"reason"}` (1 to 500
+  characters) and `DELETE …/takedown` (`204`; key `tenant.spaces.manage`, the
+  tenant's for its spaces, the site's across them; a space with no public name
+  can be taken down too, and then cannot turn publishing on, `409
+  publishing_off`, until it is lifted; lifting a space that is not taken down is
+  `404`), audited `publishing_taken_down` / `publishing_takedown_lifted`.
+  The items of `GET /api/admin/spaces` carry `publishing: {"slug", "site",
+  "takenDown"} | null`.
 - Notification kinds `publishing_taken_down` (`{"space", "reason"}`) and
   `publishing_failed` (`{"space", "target", "error"}`), to the space's owners.
 
