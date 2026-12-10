@@ -265,14 +265,12 @@ export function EditorSession({
   const presets = appearance.data?.sourcePresets ?? DEFAULT_SOURCES
   // Without `write` the page is shown and nothing about it can be changed: no
   // typing, no draft, no move or delete, no going back to a version.
-  const { write, manage } = useSpacePermissions()
+  // Over a quota `write` is off while `erase` stays (docs/api.md, "Read-only over a quota"): the page opens read only,
+  // except one with a draft that was being typed (or one that was open for typing when the space went over): that
+  // goes on being typed and stored as a draft, and the version is what is refused.
+  const { write: canWrite, manage, erase, quota } = useSpacePermissions()
   // The source view shows the body only; an administrator of the space can bring the header's YAML into it.
   const [withHeader, setWithHeader] = useState(false)
-  const readOnly = !write
-  const readOnlyRef = useRef(readOnly)
-  useEffect(() => {
-    readOnlyRef.current = readOnly
-  })
   // The page file, without the draft that came with it.
   const [file] = useState<Page>(() => {
     const { draft: _draft, ...rest } = initial
@@ -284,6 +282,20 @@ export function EditorSession({
   // the file before anything is shown: by content and lineage, not by clocks.
   const [ref] = useState(() => draftRefFor(userId, space, initial.id))
   const [drafts] = useState(() => draftStoreFor(ref))
+  const [typingKept] = useState(
+    () => erase && !canWrite && quota !== null && (initial.draft != null || loadDraft(ref) != null),
+  )
+  const [openedWritable] = useState(canWrite)
+  const write = canWrite || (erase && quota !== null && (typingKept || openedWritable))
+  // Saving a version is refused while the space is read only over a quota; drafts are not.
+  const versions = canWrite
+  const readOnly = !write
+  const readOnlyRef = useRef(readOnly)
+  const versionsRef = useRef(versions)
+  useEffect(() => {
+    readOnlyRef.current = readOnly
+    versionsRef.current = versions
+  })
   // What this browser kept is the text of someone who could write; it is not offered back.
   const [local] = useState(() => (write ? loadDraft(ref) : null))
   const [restore] = useState(() =>
@@ -406,7 +418,7 @@ export function EditorSession({
     const onKeyDown = (e: KeyboardEvent) => {
       if ((e.metaKey || e.ctrlKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === 's') {
         e.preventDefault()
-        if (!readOnlyRef.current) void controller.commit()
+        if (!readOnlyRef.current && versionsRef.current) void controller.commit()
       }
     }
     document.addEventListener('visibilitychange', onHidden)
@@ -1152,7 +1164,7 @@ export function EditorSession({
                   <span className={hideFrom[FOLD.words]}>{t.history.open}</span>
                 </Button>
               )}
-              {!historyOpen && !readOnly && (
+              {!historyOpen && !readOnly && versions && (
                 <Button
                   variant="ghost"
                   disabled={!canSave}
@@ -1172,7 +1184,8 @@ export function EditorSession({
                   title={fields.title || page.id}
                   updated={page.updated}
                   created={typeof page.meta.created === 'string' ? page.meta.created : undefined}
-                  readOnly={readOnly}
+                  readOnly={readOnly || !versions}
+                  canErase={erase}
                   canSave={canSave}
                   backlinksOpen={backlinksOpen}
                   peek={peek}
@@ -1218,7 +1231,7 @@ export function EditorSession({
                 saveState={snapshot.state}
                 onClose={() => setHistoryOpen(false)}
                 onRestore={restoreVersion}
-                readOnly={readOnly}
+                readOnly={readOnly || !versions}
               />
             </Suspense>
           )}
@@ -1484,7 +1497,7 @@ export function EditorSession({
           onMove={move}
         />
       )}
-      <AlertDialog open={deleteOpen && !readOnly} onOpenChange={setDeleteOpen}>
+      <AlertDialog open={deleteOpen && erase} onOpenChange={setDeleteOpen}>
         <AlertDialogContent>
           <AlertDialogHeader>
             <AlertDialogTitle>{t.delete.title}</AlertDialogTitle>

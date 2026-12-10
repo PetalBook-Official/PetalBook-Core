@@ -53,7 +53,7 @@ const open = async (
 // What the server says the person has used, measured some time ago (the numbers are stored, not counted for the request).
 const usage = (over: Partial<AccountUsage>): AccountUsage => ({
   spaces: { used: 1, limit: 20 },
-  bytes: { used: 3000, limit: null },
+  bytes: { used: 3000, assets: 0, limit: null },
   pages: { used: 1, limit: null },
   measuredAt: '2026-11-25T10:00:00Z',
   notices: [],
@@ -85,7 +85,7 @@ describe('Usage in the account settings', () => {
         fx.reply(
           'GET',
           '/api/account/usage',
-          usage({ bytes: { used: 3000, limit: 10 * 1024 * 1024 }, pages: { used: 1, limit: null } }),
+          usage({ bytes: { used: 3000, assets: 0, limit: 10 * 1024 * 1024 }, pages: { used: 1, limit: null } }),
         ),
       { mode: 'accounts', empty: true },
     )
@@ -100,7 +100,22 @@ describe('Usage in the account settings', () => {
     expect(meter('pages').textContent).toContain(tu.account.used('1', tu.noLimit))
   })
 
-  it("tells a person who is over a limit, and the tenant's total, without stopping them", async () => {
+  it('says how much of the disk is attachments, when there are any', async () => {
+    await open(
+      (fx) =>
+        fx.reply(
+          'GET',
+          '/api/account/usage',
+          usage({ bytes: { used: 5 * 1024 * 1024, assets: 3 * 1024 * 1024, limit: null } }),
+        ),
+      { mode: 'accounts', empty: true },
+    )
+    await settle(() => document.querySelector('[data-slot="usage-meters"]') !== null, 'the meters')
+    expect(meter('bytes').textContent).toContain(tu.account.assets('3 MB'))
+    expect(meter('pages').textContent).not.toContain(tu.account.assets('3 MB'))
+  })
+
+  it("tells a person who is over a limit, and the tenant's total, and that their spaces are read only", async () => {
     await open(
       (fx) =>
         fx.reply(
@@ -108,7 +123,7 @@ describe('Usage in the account settings', () => {
           '/api/account/usage',
           usage({
             pages: { used: 3, limit: 2 },
-            bytes: { used: 12, limit: 1 },
+            bytes: { used: 12, assets: 0, limit: 1 },
             notices: [
               { quota: 'pages', scope: 'person', limit: 2, used: 3 },
               { quota: 'bytes', scope: 'tenant', limit: 1, used: 12 },

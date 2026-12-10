@@ -64,7 +64,7 @@ export function FileContextMenu({
   afterAction?: () => void
 }) {
   const ops = useFileOps()
-  const { write, manage } = useSpacePermissions()
+  const { write, manage, erase } = useSpacePermissions()
   const canFavorite = useCanFavorite()
   // In a listing with a side peek (not in the tree, not on a phone).
   const openBeside = useOpenBeside()
@@ -104,8 +104,9 @@ export function FileContextMenu({
     )
   }
 
-  // Nearly everything in the menu changes pages: without `write` there is nothing, except the person's own favourites.
-  if (!ops || (!write && !canFavorite)) return <div className={className}>{children}</div>
+  // Nearly everything in the menu changes pages: without `write` there is nothing, except the person's own favourites
+  // and, while the space is read only over a quota, the delete.
+  if (!ops || (!erase && !canFavorite)) return <div className={className}>{children}</div>
   const items = target?.items ?? null
   const one = items?.length === 1 ? items[0] : null
 
@@ -174,12 +175,14 @@ export function FileContextMenu({
                 </ContextMenuItem>
               )}
               {write && (
+                <ContextMenuItem onClick={() => ops.chooseMove(items, afterAction)}>
+                  <FolderInput />
+                  {t.manage.move}
+                </ContextMenuItem>
+              )}
+              {erase && (
                 <>
-                  <ContextMenuItem onClick={() => ops.chooseMove(items, afterAction)}>
-                    <FolderInput />
-                    {t.manage.move}
-                  </ContextMenuItem>
-                  <ContextMenuSeparator />
+                  {write && <ContextMenuSeparator />}
                   <ContextMenuItem variant="destructive" onClick={() => ops.confirmDelete(items, afterAction)}>
                     <Trash2 />
                     {t.manage.delete}

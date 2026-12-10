@@ -1,0 +1,55 @@
+import { Link } from 'react-router'
+import { Lock } from 'lucide-react'
+import { useSpacePermissions } from '@/api/hooks'
+import { settingsPath } from '@/components/settings/sections'
+import { formatUsed } from '@/lib/usage'
+import { tu } from '@/i18n/usage'
+
+// A line above the pages of a space that is read only because a byte or page quota it counts toward is over (docs/api.md,
+// "Read-only over a quota"): which quota, whose, and the ways out. Everyone in the space sees it, since everyone who
+// writes there is refused. The pages open read only below it, and what would be refused is not offered. The ways out
+// are folded away (one line stays on a phone) and the summary is a finger-sized target.
+export function ReadOnlyBar() {
+  const { quota, manage } = useSpacePermissions()
+  if (!quota) return null
+  const r = tu.readOnly
+  const used = formatUsed(quota.quota, quota.used)
+  const limit = formatUsed(quota.quota, quota.limit)
+  return (
+    <div
+      role="status"
+      data-slot="readonly-bar"
+      data-quota={quota.quota}
+      data-scope={quota.scope}
+      className="flex min-w-0 items-start gap-2 border-b border-destructive/30 bg-destructive/10 px-4 py-2 text-sm text-destructive dark:text-red-300"
+    >
+      <Lock className="mt-0.5 size-4 shrink-0" aria-hidden />
+      <div className="min-w-0 flex-1">
+        <p className="font-medium break-words">{r.title(quota.quota, quota.scope)}</p>
+        {/* On a phone the numbers go with the ways out, so the bar is a title and one line. */}
+        <p className="break-words max-md:hidden">{r.body(used, limit)}</p>
+        <details className="group mt-1">
+          <summary className="inline-flex cursor-pointer items-center rounded-md py-1 font-medium underline underline-offset-2 outline-none focus-visible:ring-2 focus-visible:ring-ring/50 max-md:min-h-10 pointer-coarse:min-h-11">
+            {r.ways}
+          </summary>
+          <p className="mt-1 break-words md:hidden">{r.body(used, limit)}</p>
+          <ul className="mt-1 list-disc space-y-1 pl-5 break-words">
+            <li>{r.free(quota.quota)}</li>
+            {manage && (
+              <li>
+                {r.own}{' '}
+                <Link
+                  to={settingsPath('sync')}
+                  className="inline-flex items-center font-medium underline underline-offset-2 max-md:min-h-10 pointer-coarse:min-h-11"
+                >
+                  {r.ownLink}
+                </Link>
+              </li>
+            )}
+            <li>{r.ask}</li>
+          </ul>
+        </details>
+      </div>
+    </div>
+  )
+}

@@ -59,6 +59,18 @@ export interface SpaceInfo {
   pinned?: boolean
   pinnedAt?: string | null
   visitedAt?: string | null
+  // Set while a byte or page quota the space counts toward is over: everyone who writes in it is refused (docs/api.md,
+  // "Read-only over a quota"). null (or absent, from a server that does not say) when it is not.
+  readOnly?: SpaceReadOnly | null
+}
+
+// The quota a space is read only over, and whose it is: the first owner's own limit (person) or the organization's
+// total (tenant).
+export interface SpaceReadOnly {
+  quota: 'bytes' | 'pages'
+  scope: 'person' | 'tenant'
+  limit: number
+  used: number
 }
 
 // What a space's copy on the server is.
@@ -3014,7 +3026,8 @@ export interface UsageNotice {
 // GET /api/account/usage. limit null is none.
 export interface AccountUsage {
   spaces: { used: number; limit: number | null }
-  bytes: { used: number; limit: number | null }
+  // assets is the part of used that is attachments.
+  bytes: { used: number; assets: number; limit: number | null }
   pages: { used: number; limit: number | null }
   measuredAt: string | null
   notices: UsageNotice[]
@@ -3031,7 +3044,7 @@ export interface PersonUsage {
   // false for an own limit a lock or restriction put on the setting later forbids (kept, in force again when lifted).
   ownInEffect: Record<PersonQuotaKey, boolean>
   over: PersonQuotaKey[]
-  // The quotas the person is at 90 % of or more and not over.
+  // The quotas the person is at 80 % of or more and not over.
   near: PersonQuotaKey[]
   measuredAt: string | null
 }
@@ -3600,6 +3613,8 @@ export const NOTIFY_KINDS = [
   'emergency_signin',
   'emergency_unready',
   'emergency_action',
+  'quota_near',
+  'quota_over',
 ] as const
 export type NotifyKind = (typeof NOTIFY_KINDS)[number]
 

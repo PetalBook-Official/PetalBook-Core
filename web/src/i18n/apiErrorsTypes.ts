@@ -16,6 +16,8 @@ export interface ErrorParams {
   field?: string
   // The quota that ran out, and how many spaces or accounts a refusal counts.
   quota?: string
+  // Whose it is (507 quota_exceeded of bytes or pages): `person` (the first owner's own limit) or `tenant`.
+  scope?: string
   // The feature that is off (403 feature_off), in words.
   feature?: string
   spaces?: string

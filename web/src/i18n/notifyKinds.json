@@ -17,5 +17,7 @@
   "join_approved",
   "emergency_signin",
   "emergency_unready",
-  "emergency_action"
+  "emergency_action",
+  "quota_near",
+  "quota_over"
 ]

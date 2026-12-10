@@ -252,6 +252,7 @@ export function emptySpace(info: Partial<SpaceInfo> & Pick<SpaceInfo, 'id' | 'na
       pinned: false,
       pinnedAt: null,
       visitedAt: null,
+      readOnly: null,
       ...info,
     },
     pages: [],

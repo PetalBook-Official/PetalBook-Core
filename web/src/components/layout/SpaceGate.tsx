@@ -9,6 +9,7 @@ import { addressSlug } from '@/lib/orgAddress'
 import { t } from '@/i18n'
 import { SettingsNoticeBanner } from './SettingsNoticeBanner'
 import { StorageNoticeBanner } from './StorageNoticeBanner'
+import { ReadOnlyBar } from './ReadOnlyBar'
 import { SpaceDisabled } from './SpaceDisabled'
 import { RestoreGate } from './RestoreGate'
 import { AdminViewBanner, AdminViewGate } from './AdminView'
@@ -64,6 +65,7 @@ export function SpaceGate() {
   return (
     <>
       {inOpenView(current) && <AdminViewBanner key={`view:${space}`} space={current} />}
+      <ReadOnlyBar key={`readonly:${space}`} />
       <StorageNoticeBanner key={`storage:${space}`} />
       <SettingsNoticeBanner key={`notice:${space}`} />
       {/* The tags' colours once for every chip of the space's pages (a list of hundreds of them among them). */}

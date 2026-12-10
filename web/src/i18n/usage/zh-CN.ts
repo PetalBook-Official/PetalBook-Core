@@ -15,15 +15,36 @@ export const usageZhCN = {
     barLabel: (what: string, used: string, limit: string) => `${what}：${used}，上限 ${limit}`,
     createRefused: (limit: number) =>
       `空间数已经到了上限（${limit} 个），不能再建新的。可以删掉不用的空间，或者请管理员调高上限。`,
-    overHelp: '超出后不会拒绝你，只是提醒你和管理员。',
+    overHelp:
+      '超出磁盘或页数的上限后，计入它的空间会变成只读：能阅读、能删除，但不能保存或添加；你和管理员都会收到提醒。',
+    assets: (n: string) => `其中附件 ${n}`,
     spacesHelp: '到了上限就不能再建新空间。',
     notices: {
       title: '提醒',
       person: (what: string, used: string, limit: string) =>
-        `你的${what}用了 ${used}，超过了你的上限 ${limit}。你还可以继续用，但请和管理员说一声，或者清理一下。`,
+        `你的${what}用了 ${used}，超过了你的上限 ${limit}。计入它的空间现在是只读的：请删除不需要的空间，或者和管理员说一声。`,
       tenant: (what: string, used: string, limit: string) =>
-        `你所在的租户的${what}用了 ${used}，超过了租户的总额 ${limit}。你还可以继续用，管理员已经看得到。`,
+        `你所在的租户的${what}用了 ${used}，超过了租户的总额 ${limit}。租户的空间现在是只读的，管理员已经看得到。`,
     },
+  },
+  readOnly: {
+    // The bar at the top of a space that is read only over a quota.
+    title: (quota: string, scope: string) =>
+      `这个空间现在是只读的：${scope === 'tenant' ? '你所在的组织' : '它所属的人（第一位所有者）'}的${quota === 'bytes' ? '磁盘' : '页数'}超出了上限`,
+    body: (used: string, limit: string) =>
+      `已用 ${used}，上限 ${limit}。可以阅读，也可以删除页面、文件夹和标签，但不能保存或添加；正在写的草稿保留着。`,
+    ways: '可以怎么办',
+    free: (quota: string) =>
+      quota === 'bytes'
+        ? '删除不再需要的空间：它占的磁盘立刻归还。删除页面不会减少磁盘（历史保留），附件和页面的数字在下一次测量后更新。'
+        : '删除不再需要的页面或空间：页数在下一次测量后更新（几小时内）。',
+    own: '把空间或它的附件移到你自己的存储：存在那里的不计入。',
+    ownLink: '同步设置',
+    ask: '请管理员调高上限。',
+    draftKept: '这个空间是只读的：你写的内容作为草稿保存着，不能保存为版本。',
+    draft: '只读：存为草稿',
+    draftTitle: '空间超出了上限：写的内容仍会作为草稿保存，但不能存成版本。',
+    refused: '只读：已存为草稿，不能保存为版本',
   },
   admin: {
     title: '用量',

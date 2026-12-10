@@ -67,6 +67,8 @@ const MENU = 'size-11 shrink-0 self-center'
 interface Shared {
   urls: SpaceUrls
   write: boolean
+  // Selecting: for moving and deleting, so `write` or `erase` (a space read only over a quota still deletes).
+  select: boolean
   colors: ReadonlyMap<string, TagColor>
   ops: FileOps | null
   navigate: NavigateFunction
@@ -244,7 +246,7 @@ function NarrowRowView({
   cap,
 }: RowProps) {
   const shared = useContext(SharedCtx)!
-  const { urls, write, colors, ops, navigate, live } = shared
+  const { urls, write, select, colors, ops, navigate, live } = shared
   const m = modelOf(row, spansFolders)
   const drag = useDragSourceAs(write, () => {
     const state = live.current(row)
@@ -258,7 +260,7 @@ function NarrowRowView({
   )
   const to = row.kind === 'page' ? urls.page(row.page.id) : urls.folder(row.folder.path)
   const peek = useEntryPeek(row.kind === 'page' ? row.page.id : undefined)
-  const selecting = write && anySelected
+  const selecting = select && anySelected
   const over = row.kind === 'folder' && drop.over
   const onClick = (e: MouseEvent<HTMLAnchorElement>) => {
     // The click rule of every list's rows (entryClick): ctrl/⌘-click selects, as on a wide row; a new tab is the
@@ -269,7 +271,7 @@ function NarrowRowView({
       live.current(row).pick({ shift: false })
       return
     }
-    entryClick(write, e, (mods) => live.current(row).pick(mods), peek)
+    entryClick(select, e, (mods) => live.current(row).pick(mods), peek)
     // What a router link does with a plain click: the browser keeps a ctrl/⌘/shift-click or a middle click.
     if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.altKey || e.ctrlKey || e.shiftKey) return
     e.preventDefault()
@@ -442,7 +444,7 @@ export function NarrowList({
   stateOf: (row: TableRow) => EntryState
 }) {
   const urls = useUrls()
-  const { write } = useSpacePermissions()
+  const { write, erase: select } = useSpacePermissions()
   const colors = useTagColors()
   const ops = useFileOps()
   const navigate = useNavigate()
@@ -462,8 +464,8 @@ export function NarrowList({
     live.current = stateOf
   })
   const shared = useMemo<Shared>(
-    () => ({ urls, write, colors, ops, navigate, live }),
-    [urls, write, colors, ops, navigate],
+    () => ({ urls, write, select, colors, ops, navigate, live }),
+    [urls, write, select, colors, ops, navigate],
   )
 
   // The metrics of the list's rows: undefined until the probe has been read (the rows are drawn after, before the

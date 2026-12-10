@@ -9520,8 +9520,11 @@ Measured per person and per tenant: spaces owned, bytes, pages.
   Deleting a page does not lower the bytes (its history is kept); deleting a
   space does, at once (the usage rows lose it in the transaction that deletes
   it), and so does moving a space or its attachments to storage that is not
-  counted. The usage rows keep the attachments' part apart (`assetBytes`,
-  measured with the rest), so it can be shown on its own.
+  counted. The measurement keeps the attachments' part apart (`spaces.asset_size`,
+  and `bytes.assets` in `GET /api/account/usage`), measured in the same walk as
+  the rest: the space's attachment folder, the clone of its attachment
+  repository and its bucket objects. Attachment files that are in the space's
+  Git history are not told apart from it and count as content.
 - **Over** means more than the limit (at it is not). Whether a row is over is
   looked at after each measurement; after a change of whom a space is counted
   for (a space made or deleted, a transfer, an owner added, promoted, demoted or
@@ -9544,9 +9547,13 @@ period.
 - **Refused while read-only**, with `507 quota_exceeded` and
   `{"quota": "bytes", "scope": "person", "limit": …, "used": …}` (`scope`
   `tenant` for the tenant's total): creating, saving, committing, moving or
-  renaming pages; property changes; folder, tag, view, folder-style, type and
-  template changes; pins; check fixes; uploads and imports; making a page from a
-  template; the MCP write tools (the same answer as a tool error); and `POST
+  renaming pages; property changes; folder, tag, view, folder-style, type,
+  folder-type, source-preset, template and template-default changes; pins; check
+  fixes; uploads, imports and restoring removed attachments; moving attachments
+  back into the space; making a page from a template; the space's daily
+  settings; the space's name and icon (both are committed into its repository:
+  `PATCH /api/spaces/{space}` and `PUT …/icon` are refused, `DELETE …/icon` is
+  not); the MCP write tools (the same answer as a tool error); and `POST
   /api/spaces` for the person (above). The check is in one place on the write
   path of every space, before any work; it reads the over marks the quota
   service keeps in memory beside the stored `usage.over` (updated in the same
@@ -9555,16 +9562,23 @@ period.
   saving a **draft** (it lives in the state database and is not counted, so
   nothing typed is lost; committing it is refused); deleting pages, folders,
   tags, templates and attachments; deleting the space; moving the space or its
-  attachments to other storage; members, groups and settings of the space;
-  pulling from the space's remote (what arrives from outside is kept, so the
-  copy does not drift from its remote; the next measurement counts it).
-- **An upload** is also refused, before it is read, when the person's or the
-  tenant's stored bytes plus the upload's declared size would go over the limit
-  (one row read each); its body is not read.
+  attachments to other storage; the settings that live in the server's rows and
+  not in the space's repository (members, groups, the remote and its
+  credentials, storage moves, a person's favourites and daily preferences);
+  connecting, pulling from and disconnecting the space's remote (what arrives
+  from outside is kept, so the copy does not drift from its remote; the next
+  measurement counts it).
+- **An upload** (or an import) is also refused, before it is read, when the
+  person's or the tenant's stored bytes plus the upload's declared size
+  (`Content-Length`) would go over the limit (one row read each); its body is
+  not read. A body of unknown length is judged once its size is known. Nothing
+  is judged for a space, or attachments, stored where bytes are not counted
+  (`location` `own` or `tenant`).
 - **Pages** are counted by the measurement, so a space can go over its page
   limit by what was made between two measurements; it then becomes read-only.
-- **The space's object** (`GET /api/spaces/{space}` and the space list) carries
-  `readOnly`: `null`, or `{"quota": "bytes", "scope": "person", "limit": …,
+- **The space's object** (the space list `GET /api/spaces`, the spaces of
+  `GET /api/meta`, and the answers of `POST /api/spaces` and `PATCH
+  /api/spaces/{space}`) carries `readOnly`: `null`, or `{"quota": "bytes", "scope": "person", "limit": …,
   "used": …}`. The web shows it as a bar at the top of the space that says
   which quota, whose, and the ways out (delete a space, move to own storage,
   ask an administrator), opens pages read-only and hides the controls that
@@ -9574,7 +9588,8 @@ period.
   (80 %) and when it first goes **over**, the person (scope `person`) or the
   tenant's administrators (scope `tenant`) get a notification
   (`quota_near`, `quota_over`) in the app and, when mail is on, by mail (a
-  link-free notice: it is kept across a restart, see "Mail"). A row that stays
+  link-free notice: it is kept across a restart, see "Mail"; it is written in
+  English, because no person's language is stored on the server). A row that stays
   near or over and is looked at again sends nothing; one that falls below and
   crosses again sends again.
 - **Single-user mode** has no quotas and nothing is read-only for them.
@@ -10744,7 +10759,7 @@ off ends the tenant's open views); site administrators always may.
 
 - For one hour the caller has `read` in the space through the ordinary read
   endpoints (pages, folders, search within the space, files, history, diffs,
-  `GET /api/spaces/{space}`), exactly as a `viewer` member would, and nothing
+  the space list), exactly as a `viewer` member would, and nothing
   else: no write, no draft, no member list beyond what a viewer sees, no MCP or
   token access (a view belongs to the session that opened it). Calling it
   again extends the hour and writes a new row.
@@ -11161,9 +11176,9 @@ administrators only.**
   by bytes; an audit row (`storage_band_changed`); and a mail alert at most once
   per 24 hours per state.
 - **Quotas stay explicit**, being the person's or the tenant's own limits:
-  - personal quota exhausted: `quota_exceeded` with `level: "person"`, `quota`,
+  - personal quota exhausted: `quota_exceeded` with `scope: "person"`, `quota`,
     `used`, `limit`;
-  - tenant quota exhausted: `quota_exceeded` with `level: "tenant"` (the app
+  - tenant quota exhausted: `quota_exceeded` with `scope: "tenant"` (the app
     says "contact your organisation's admin");
   - file too large: `413 file_too_large` with `limit`.
   `actions` is reserved for a later `upgrade_plan` (billing); it is never sent
@@ -11199,7 +11214,7 @@ Owner, 2026-11-23. 3.1's `cache.partial` is removed: there is no switch.
 | `busy` | 409 | as in "Administration", for one space of an action; also archiving a space that fails the eviction checks, with `reason` |
 | `archive_needs_remote` | 409 | archiving a local-only space |
 | `temporarily_unavailable` | 503 | the pressure band is `critical`: an upload, an import with attachments, a new space; with `Retry-After` and nothing else that names storage (see "What people are told"). Saving text is never refused |
-| `quota_exceeded` | 403 (spaces), 507 (bytes) | as 3.3, plus `level` (`person` or `tenant`) beside `quota`, `limit`, `used`; `actions` is reserved for `upgrade_plan` (never sent yet) |
+| `quota_exceeded` | 403 (spaces), 507 (bytes, pages) | as 3.3, plus `scope` (`person` or `tenant`) for bytes and pages beside `quota`, `limit`, `used`; `actions` is reserved for `upgrade_plan` (never sent yet) |
 | `file_too_large` | 413 | as above (with `limit`) |
 | `restoring` | 503 | as 3.1, also for an archived space; with `phase`, `eta`, `Retry-After` |
 

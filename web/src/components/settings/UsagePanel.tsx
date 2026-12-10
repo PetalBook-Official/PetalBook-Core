@@ -23,7 +23,13 @@ export default function UsagePanel() {
               kind={k}
               used={u[k].used}
               limit={u[k].limit}
-              hint={k === 'spaces' ? tu.account.spacesHelp : undefined}
+              hint={
+                k === 'spaces'
+                  ? tu.account.spacesHelp
+                  : k === 'bytes' && u.bytes.assets > 0
+                    ? tu.account.assets(formatUsed('bytes', u.bytes.assets))
+                    : undefined
+              }
             />
           ))}
         </ul>

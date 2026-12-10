@@ -4,7 +4,7 @@ import { Link, Navigate, useLocation, useNavigate, useParams } from 'react-route
 import { Dialog as DialogPrimitive } from '@base-ui/react/dialog'
 import { ArrowLeft, X } from 'lucide-react'
 import { useActiveSpace, useSession } from '@/api/hooks'
-import { can } from '@/lib/permissions'
+import { can, canWrite } from '@/lib/permissions'
 import { PageFallback } from '@/components/common'
 import { Button } from '@/components/ui/button'
 import { DialogOverlay, DialogPortal, DialogTitle } from '@/components/ui/dialog'
@@ -59,7 +59,7 @@ export default function SettingsRoute() {
     signedIn: !!session?.user,
     hasSpace: !!space,
     canRead: can(current, 'read'),
-    canWrite: can(current, 'write'),
+    canWrite: canWrite(current),
     canManage: can(current, 'manage'),
     canMembers: can(current, 'members'),
     disabled: current?.disabled === true,

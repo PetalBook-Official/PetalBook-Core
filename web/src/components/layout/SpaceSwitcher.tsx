@@ -147,10 +147,10 @@ export function SpaceSwitcher() {
                     {t.spaces.new}
                   </DropdownMenuItem>
                 )}
-                {/* Renaming is for whoever may manage the space. */}
+                {/* Renaming is for whoever may manage the space, and is a commit into it: not while it is read only over a quota. */}
                 <DropdownMenuItem
                   className={row}
-                  disabled={!can(current, 'manage')}
+                  disabled={!can(current, 'manage') || !!current?.readOnly}
                   onClick={() => setDialog('rename')}
                 >
                   {t.spaces.rename}

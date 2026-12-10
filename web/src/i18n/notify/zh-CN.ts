@@ -40,6 +40,8 @@ export const notifyZhCN = {
     emergency_signin: '应急进入',
     emergency_unready: '应急账号不可用',
     emergency_action: '应急进入后的改动',
+    quota_near: '近上限',
+    quota_over: '超出上限',
     join_approved: '已加入',
   },
   unreadMark: '未读',
@@ -136,6 +138,21 @@ export const notifyZhCN = {
         sign_in_off: '一项改动使单点登录无法再登录任何人',
       } as Record<string, string>,
     },
+    quotaNear: {
+      title: (what: string, scope: string) =>
+        scope === 'tenant' ? `组织的${what}快到上限了` : `你的${what}快到上限了`,
+      body: (used: string, limit: string, org: string) =>
+        `${org ? `${org}：` : ''}已用 ${used}，上限 ${limit}（80% 以上）。超过之后，计入它的空间会变成只读。`,
+    },
+    quotaOver: {
+      title: (what: string, scope: string) =>
+        scope === 'tenant' ? `组织的${what}超出了上限` : `你的${what}超出了上限`,
+      body: (used: string, limit: string, org: string) =>
+        `${org ? `${org}：` : ''}已用 ${used}，上限 ${limit}。计入它的空间现在是只读的：能阅读和删除，不能保存或添加。`,
+      spaces: (used: string, limit: string, org: string) =>
+        `${org ? `${org}：` : ''}已有 ${used} 个空间，上限 ${limit}，不能再新建空间。`,
+    },
+    quotaWhat: { spaces: '空间数', bytes: '磁盘', pages: '页数' } as Record<string, string>,
     joinRequested: {
       title: (name: string) => `${name} 申请加入`,
       body: (domain: string) => `对方用 ${domain} 的邮箱注册。请到组织的登录设置里批准或拒绝。`,

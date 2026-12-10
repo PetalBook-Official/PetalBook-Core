@@ -214,18 +214,20 @@ export function errorParams(code: string, body: unknown, retryAfter: number | un
   const b = (body ?? {}) as Record<string, unknown>
   const bytes = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) && v > 0 ? formatBytes(v) : undefined)
   const size = code === 'file_too_large'
+  // The bytes of a quota are a size; its pages and spaces are a count.
+  const quotaBytes = code === 'quota_exceeded' && b.quota === 'bytes'
   // An image is refused over 1 MB or over 40 million pixels (`reason`): only the first limit is a size to show.
   const limit =
     code === 'image_too_large'
       ? b.reason === 'pixels'
         ? undefined
         : bytes(b.limit)
-      : size
+      : size || quotaBytes
         ? bytes(b.limit)
         : count(b.limit)
   return {
     limit,
-    used: count(b.used),
+    used: quotaBytes ? bytes(b.used) : count(b.used),
     size: bytes(b.size),
     name: str(b.name),
     provider: str(b.provider),
@@ -234,6 +236,7 @@ export function errorParams(code: string, body: unknown, retryAfter: number | un
     header: str(b.header),
     field: str(b.field),
     quota: str(b.quota),
+    scope: str(b.scope),
     feature: featureName(str(b.feature)),
     spaces: count(b.spaces),
     accounts: count(b.accounts),

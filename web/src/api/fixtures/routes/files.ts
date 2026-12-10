@@ -453,6 +453,7 @@ const newSpace = (c: Ctx, name: string): SpaceInfo => ({
   pinned: false,
   pinnedAt: null,
   visitedAt: null,
+  readOnly: null,
 })
 
 const schemaOf = (f: { title?: string; kind: FieldKind; options?: string[] }) => {

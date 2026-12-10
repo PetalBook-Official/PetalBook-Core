@@ -382,7 +382,7 @@ export const accountRoutes: Route[] = [
     '/api/account/usage',
     (c): AccountUsage => ({
       spaces: { used: c.data.spaces.length, limit: 20 },
-      bytes: { used: 0, limit: null },
+      bytes: { used: 0, assets: 0, limit: null },
       pages: { used: c.data.spaces.reduce((n, s) => n + s.pages.length, 0), limit: null },
       measuredAt: null,
       notices: [],

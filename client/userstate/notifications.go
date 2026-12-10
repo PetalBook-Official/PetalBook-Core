@@ -89,6 +89,14 @@ const (
 	// "provider_deleted" | "sign_in_off"}; ref is that person). Sent to the organisation's other
 	// enabled administrators.
 	NotifyEmergencyAction = "emergency_action"
+	// NotifyQuotaNear: a usage row of the person (scope "person") or of the
+	// organisation the person administers (scope "tenant") first came to 80 % of
+	// a limit of spaces, bytes or pages (payload {"quota", "scope", "limit",
+	// "used", "tenant": the organisation's name}; ref is the organisation's id).
+	NotifyQuotaNear = "quota_near"
+	// NotifyQuotaOver: the row first went over a limit; a space that counts
+	// toward a byte or page limit that is over is read only (same payload).
+	NotifyQuotaOver = "quota_over"
 )
 
 // NotifyKindNames is every kind, in the order the web app lists its filters
@@ -97,6 +105,7 @@ var NotifyKindNames = []string{
 	NotifyProblems, NotifyInvite, NotifyMention, NotifySync, NotifyTodo, NotifySpaceTakenOver, NotifySpaceTransferred,
 	NotifySpaceRefetched, NotifyAccountChanged, NotifyPasswordSet, NotifyEmailReleased, NotifyViewedAs, NotifyLinkReauth,
 	NotifyDomainLapsed, NotifyJoinRequested, NotifyJoinApproved, NotifyEmergencySignin, NotifyEmergencyUnready, NotifyEmergencyAction,
+	NotifyQuotaNear, NotifyQuotaOver,
 }
 
 // KnownNotifyKind says whether the registry has the kind.

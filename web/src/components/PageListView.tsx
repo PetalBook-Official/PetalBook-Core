@@ -320,7 +320,8 @@ function Listing({ source, above }: { source: ListSource; above?: ReactNode }) {
   const create = useCreatePage()
   const urls = useUrls()
   const ops = useFileOps()
-  const { write } = useSpacePermissions()
+  // Over a quota `write` is off and `erase` stays: pages can still be selected, to delete them.
+  const { write, erase: selectable } = useSpacePermissions()
   const [creating, setCreating] = useState(false)
   const { id: spaceId, spaces } = useActiveSpace()
   // What a folder that has no saved view remembers in the browser (the 2.1 choice): the layout of the implicit view.
@@ -604,9 +605,9 @@ function Listing({ source, above }: { source: ListSource; above?: ReactNode }) {
   const selected = [...selection.keys].map((k) => lookup.get(k)).filter((i): i is FileItem => !!i)
   const clear = () => setSelection(emptySelection())
 
-  // What the table and the board need to select pages: nothing without `write` (or without the file operations).
+  // What the table and the board need to select pages: nothing without `write` or `erase` (or without the file operations).
   const bulk: BulkSelect | null =
-    ops && write
+    ops && selectable
       ? {
           selected: new Set([...selection.keys].filter((k) => k.startsWith('p:')).map((k) => k.slice(2))),
           pick: (id, mods) => setSelection(applyClick(order, selection, `p:${id}`, mods)),
@@ -637,7 +638,7 @@ function Listing({ source, above }: { source: ListSource; above?: ReactNode }) {
   // Delete or Backspace asks to delete the selection; Escape lets go of it.
   // Not while typing, while a dialog or menu has the keyboard, or in a side peek (whose keys are its page's).
   useEffect(() => {
-    if (selection.keys.size === 0 || !ops || !write) return
+    if (selection.keys.size === 0 || !ops || !selectable) return
     const onKey = (e: KeyboardEvent) => {
       if (e.defaultPrevented) return
       if (
@@ -656,7 +657,7 @@ function Listing({ source, above }: { source: ListSource; above?: ReactNode }) {
     return () => window.removeEventListener('keydown', onKey)
     // `selected` and `clear` are rebuilt on every render; what matters is the selection itself.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [selection, ops, write])
+  }, [selection, ops, selectable])
 
   const newPage = async (extra?: Record<string, unknown>) => {
     setCreating(true)
@@ -704,13 +705,13 @@ function Listing({ source, above }: { source: ListSource; above?: ReactNode }) {
     <PeekProvider order={peekOrder}>
       <TopBar
         actions={
-          selection.keys.size > 0 && ops && write ? (
+          selection.keys.size > 0 && ops && selectable ? (
             <SelectionBar
               count={selection.keys.size}
               pagesOnly={selected.every((i) => i.kind === 'page')}
-              onSetField={() => ops.chooseSetField(selected, type, clear)}
-              onTags={() => ops.chooseTags(selected, clear)}
-              onMove={() => ops.chooseMove(selected, clear)}
+              onSetField={write ? () => ops.chooseSetField(selected, type, clear) : undefined}
+              onTags={write ? () => ops.chooseTags(selected, clear) : undefined}
+              onMove={write ? () => ops.chooseMove(selected, clear) : undefined}
               onDelete={() => ops.confirmDelete(selected, clear)}
               onClear={clear}
             />
@@ -791,7 +792,7 @@ function Listing({ source, above }: { source: ListSource; above?: ReactNode }) {
       >
         {source.kind === 'folder' ? (
           // While something is selected the count takes the trail's place on a phone (the selection bar).
-          <div className={`flex min-w-0 ${selection.keys.size > 0 && ops && write ? 'fold-3:hidden' : ''}`}>
+          <div className={`flex min-w-0 ${selection.keys.size > 0 && ops && selectable ? 'fold-3:hidden' : ''}`}>
             <Breadcrumbs folder={source.folder} />
           </div>
         ) : (

@@ -15,7 +15,7 @@ import { PenLine } from 'lucide-react'
 import { toast } from 'sonner'
 import { tzOffset } from '@/lib/templates'
 import { useActiveSpace, useCreatePage, useSession, useUrls } from '@/api/hooks'
-import { can } from '@/lib/permissions'
+import { canWrite } from '@/lib/permissions'
 import { FormMessage } from '@/components/auth/Field'
 import { Spinner } from '@/components/common'
 import { Button } from '@/components/ui/button'
@@ -51,7 +51,7 @@ export function QuickCaptureProvider({ children }: { children: ReactNode }) {
   const { id, spaces } = useActiveSpace()
   const space = spaces.find((s) => s.id === id)
   // A note is a page, made in the inbox: it needs `write`, and an inbox to go to.
-  const available = space !== undefined && !!space.inbox && can(space, 'write')
+  const available = space !== undefined && !!space.inbox && canWrite(space)
 
   const show = useCallback(() => setOpen(true), [])
   const busy = useRef(false)
