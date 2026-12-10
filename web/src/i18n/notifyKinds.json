@@ -19,5 +19,6 @@
   "emergency_unready",
   "emergency_action",
   "quota_near",
-  "quota_over"
+  "quota_over",
+  "attachments_auto_removed"
 ]

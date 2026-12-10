@@ -66,6 +66,18 @@ const DEFS: SiteSetting[] = [
     site: { value: 10485760, lower: { mode: 'restrict', max: 10485760 }, fromFlag: true },
   },
   {
+    key: 'attachments.autoCleanup',
+    kind: 'boolean',
+    layers: ['site', 'tenant', 'space'],
+    site: { value: false, lower: { mode: 'allow' } },
+  },
+  {
+    key: 'attachments.autoCleanupDays',
+    kind: 'limit',
+    layers: ['site', 'tenant', 'space'],
+    site: { value: 30, lower: { mode: 'allow' } },
+  },
+  {
     key: 'storage.assets',
     kind: 'choice',
     layers: ['site', 'tenant'],
@@ -478,6 +490,8 @@ export const TENANT_KEYS: string[] = [
   'quota.bytesPerPerson',
   'quota.pagesPerPerson',
   'files.maxBytes',
+  'attachments.autoCleanup',
+  'attachments.autoCleanupDays',
   'storage.assets',
   'storage.assets.ownStorageExempt',
   'audit.signins',

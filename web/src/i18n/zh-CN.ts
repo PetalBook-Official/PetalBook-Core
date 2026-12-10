@@ -985,6 +985,24 @@ export const zhCN = {
     checkCount: (n: number) => `现在有 ${n} 个问题。`,
     checkNone: '现在没有发现问题。',
     checkDot: '有问题',
+    auto: {
+      title: '自动清理附件',
+      description:
+        '每天一次，把没有任何页面和草稿引用、而且放得够久的附件清理掉。清理是一次提交，30 天内可以在「问题」页恢复。',
+      enabled: '每天自动清理',
+      enabledHelp: '关闭时什么都不会自动删除。超出额度、已归档、已停用或远端需要处理的空间会被跳过。',
+      days: '放满多少天后清理',
+      daysHelp: (min: number, max: number) => `${min} 到 ${max} 天，从附件进入空间起算。`,
+      save: '保存天数',
+      saved: '已保存',
+      useDefault: '用上一级的默认',
+      lockedBy: (layer: string) => `由${layer === 'tenant' ? '组织' : '全站'}管理员统一设置，不能在这里更改。`,
+      defaultFrom: (layer: string) =>
+        layer === 'default' ? '默认值' : `${layer === 'tenant' ? '组织' : '全站'}的默认值`,
+      noManage: '只有空间的管理者可以更改。',
+      invalid: (min: number, max: number) => `天数是 ${min} 到 ${max} 的整数。`,
+      failed: '没能保存',
+    },
   },
   // The search dialog (⌘K) and the tag colour menu.
   search: {

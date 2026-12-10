@@ -3543,6 +3543,20 @@
    ]
   }
  },
+ "GET /api/spaces/default/attachments/auto-cleanup 200": {
+  "days": "null|number",
+  "daysBy": "string",
+  "daysLocked": "boolean",
+  "daysMax": "number",
+  "daysMin": "number",
+  "effective": {
+   "days": "number",
+   "enabled": "boolean"
+  },
+  "enabled": "boolean|null",
+  "enabledBy": "string",
+  "enabledLocked": "boolean"
+ },
  "GET /api/spaces/default/attachments/removed 200": {
   "items": [
    {
@@ -4150,6 +4164,20 @@
     ]
    ]
   }
+ },
+ "GET /api/spaces/{}/attachments/auto-cleanup 200": {
+  "days": "null|number",
+  "daysBy": "string",
+  "daysLocked": "boolean",
+  "daysMax": "number",
+  "daysMin": "number",
+  "effective": {
+   "days": "number",
+   "enabled": "boolean"
+  },
+  "enabled": "boolean|null",
+  "enabledBy": "string",
+  "enabledLocked": "boolean"
  },
  "GET /api/spaces/{}/attachments/removed 200": {
   "items": [
@@ -8459,6 +8487,24 @@
   "error": "string",
   "message": "string"
  },
+ "PUT /api/spaces/default/attachments/auto-cleanup 200": {
+  "days": "null|number",
+  "daysBy": "string",
+  "daysLocked": "boolean",
+  "daysMax": "number",
+  "daysMin": "number",
+  "effective": {
+   "days": "number",
+   "enabled": "boolean"
+  },
+  "enabled": "boolean|null",
+  "enabledBy": "string",
+  "enabledLocked": "boolean"
+ },
+ "PUT /api/spaces/default/attachments/auto-cleanup 400": {
+  "error": "string",
+  "message": "string"
+ },
  "PUT /api/spaces/default/daily/prefs 404": {
   "error": "string",
   "message": "string"
@@ -8957,6 +9003,24 @@
     }
    ]
   },
+  "error": "string",
+  "message": "string"
+ },
+ "PUT /api/spaces/{}/attachments/auto-cleanup 200": {
+  "days": "null|number",
+  "daysBy": "string",
+  "daysLocked": "boolean",
+  "daysMax": "number",
+  "daysMin": "number",
+  "effective": {
+   "days": "number",
+   "enabled": "boolean"
+  },
+  "enabled": "boolean|null",
+  "enabledBy": "string",
+  "enabledLocked": "boolean"
+ },
+ "PUT /api/spaces/{}/attachments/auto-cleanup 400": {
   "error": "string",
   "message": "string"
  },

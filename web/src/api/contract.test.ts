@@ -7460,6 +7460,54 @@ function suite(target: Target) {
     })
   })
 
+  describe('the automatic cleanup of attachments', () => {
+    const url = () => `/api/spaces/${spaceId}/attachments/auto-cleanup`
+
+    it('starts off with 30 days, follows the layers above, and keeps what a manager sets until it is cleared', async () => {
+      const first = await call(admin, 'GET', url())
+      expect(first.status).toBe(200)
+      expect(first.json).toMatchObject({
+        enabled: null,
+        days: null,
+        effective: { enabled: false, days: 30 },
+        enabledLocked: false,
+        daysLocked: false,
+        daysMin: 7,
+        daysMax: 365,
+      })
+      const set = await call(admin, 'PUT', url(), { enabled: true, days: 14 })
+      expect(set.status).toBe(200)
+      expect(set.json).toMatchObject({
+        enabled: true,
+        days: 14,
+        effective: { enabled: true, days: 14 },
+        enabledBy: 'space',
+      })
+      // One key leaves the other alone; null follows the layers above again.
+      const keep = await call(admin, 'PUT', url(), { days: null })
+      expect(keep.json).toMatchObject({ enabled: true, days: null, effective: { enabled: true, days: 30 } })
+      expect((await call(admin, 'GET', url())).json).toMatchObject({ enabled: true, days: null })
+      const clear = await call(admin, 'PUT', url(), { enabled: null })
+      expect(clear.json).toMatchObject({ enabled: null, days: null, effective: { enabled: false, days: 30 } })
+    })
+
+    it('answers 400 invalid for a body with no key, an unknown key, a value of the wrong kind and days outside 7 to 365', async () => {
+      for (const body of [
+        {},
+        { other: 1 },
+        { enabled: 'yes' },
+        { days: 6 },
+        { days: 366 },
+        { days: 1.5 },
+        { days: '9' },
+        'not json',
+      ]) {
+        const r = await call(admin, 'PUT', url(), body)
+        expect([r.status, r.json.error], JSON.stringify(body)).toEqual([400, 'invalid'])
+      }
+    })
+  })
+
   describe('links between pages', () => {
     const f = `${root}/links`
     // A page in `from` names the one in `to` as the editor writes it.

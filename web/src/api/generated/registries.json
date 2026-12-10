@@ -602,6 +602,10 @@
       "default": true,
       "kinds": [
         {
+          "name": "attachments_auto_cleanup_changed",
+          "site": false
+        },
+        {
           "name": "avatar_changed",
           "site": false
         },
@@ -1024,6 +1028,8 @@
     "legal.privacyUrl",
     "daily.own",
     "daily.api",
+    "attachments.autoCleanup",
+    "attachments.autoCleanupDays",
     "daily.default",
     "files.maxBytes",
     "storage.assets",

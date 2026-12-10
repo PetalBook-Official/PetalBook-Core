@@ -6620,8 +6620,43 @@ removal can be undone for 30 days either way.
   `{"space", "count", "bytes"}`, `ref` the space). Removing files does not lower
   the space's bytes for its quota (the history keeps them; see "Quotas"); it
   only keeps the working tree and the listing tidy.
+- `GET /api/spaces/{space}/attachments/auto-cleanup` (needs `read`) and `PUT
+  …/attachments/auto-cleanup` (needs `manage`) are the space layer of the two
+  settings. The answer:
+  `{"enabled": true | false | null, "days": 7..365 | null, "effective":
+  {"enabled", "days"}, "enabledBy", "daysBy": "space" | "tenant" | "site" |
+  "default", "enabledLocked", "daysLocked", "daysMin": 7, "daysMax"}`:
+  `enabled` and `days` are the space's own values (`null` follows the layers
+  above), `effective` is what the space does (a lock wins, then the space's
+  value, then the default of the layers above; days are held to `daysMin` and
+  `daysMax`, the largest a layer above allows), `…By` the layer that decides
+  each, `…Locked` whether a layer above locks it. `PUT` takes `enabled`, `days`
+  or both (`null` follows the layers above again; a key that is left out is not
+  changed) and answers as `GET`; `400 invalid` for no key, another key, a value
+  of another kind, or `days` that is not a whole number from 7 to 365; `409
+  setting_locked` for a value a layer above locks, `409 setting_restricted` for
+  `days` above what they allow. It is not refused over a quota: nothing of the
+  space's files is written. The server keeps the space's own values in its
+  state database, not in the space (a push to the space cannot turn deletion
+  on, and the daily pass finds the spaces that have it on without opening
+  any); the engine keeps them in its own file. Audited on the server
+  (`attachments_auto_cleanup_changed`: `space`, `enabled`, `days`, the new own
+  values).
 - **Local engine**: the same setting at the space layer only (a local space has
-  no site or tenant), run when the engine is running, once a day.
+  no site or tenant, so no layer above: off, 30 days), the same two routes,
+  run while the engine is running, once a day (the first look two minutes after
+  it starts, then every hour whether a day has passed since the last pass,
+  which the engine's file remembers). The pass removes what `{"all": true}`
+  would, limited to files at least `days` old, space by space, by the same code
+  as the route; a space whose remote needs attention is skipped. The engine has
+  no audit and no notifications for it.
+- **Run, in detail**: a run takes one call of `{"all": true}` for each space (at
+  most 1000 files, the rest the next day), so a run is at most one commit for
+  each space; a space with nothing to remove makes none. The server's run is
+  one background job (the same table as exports and moves, so which process
+  holds it and until when is recorded as for them), made once a day by whichever
+  process finds none in the last 24 hours; a restart takes an interrupted run up
+  again, and a space already done has nothing left to remove.
 - **Cost** (50 000 pages, 20 000 files in `assets/`): the reference table is
   about 20 000 rows; listing is one directory walk of `assets/` and one indexed
   lookup per file, and, only when some file is not referred to, one `git log`

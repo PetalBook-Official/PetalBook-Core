@@ -4,6 +4,7 @@
 
 import type {
   AttachmentFile,
+  AutoCleanup,
   ChecksResponse,
   CleanupAttachmentsResult,
   Page,
@@ -13,6 +14,27 @@ import type {
 } from '../../types.ts'
 import { paged, Refusal, remove, type Ctx, type Route } from '../kit.ts'
 import { pageView, spaceOf } from './files.ts'
+
+// What the layers say and the space chose, as the server answers it (a lock wins, then the space's value).
+function autoCleanupOf(s: ReturnType<typeof spaceOf>): AutoCleanup {
+  const { enabled, days, rule } = s.autoCleanup
+  const by = (own: unknown, locked: boolean, layer: AutoCleanup['enabledBy']): AutoCleanup['enabledBy'] =>
+    locked ? layer : own !== null ? 'space' : layer
+  return {
+    enabled,
+    days,
+    effective: {
+      enabled: rule.enabledLocked || enabled === null ? rule.enabled : enabled,
+      days: Math.min(rule.daysLocked || days === null ? rule.days : days, rule.daysMax),
+    },
+    enabledBy: by(enabled, rule.enabledLocked, rule.enabledBy),
+    daysBy: by(days, rule.daysLocked, rule.daysBy),
+    enabledLocked: rule.enabledLocked,
+    daysLocked: rule.daysLocked,
+    daysMin: 7,
+    daysMax: rule.daysMax,
+  }
+}
 
 const KINDS: ProblemKind[] = [
   'no_id',
@@ -157,6 +179,35 @@ export const checkRoutes: Route[] = [
         out.push({ path: r.path, bytes: r.bytes })
       }
       return { restored: out }
+    },
+  ],
+  ['GET', '/api/spaces/:space/attachments/auto-cleanup', (c): AutoCleanup => autoCleanupOf(spaceOf(c))],
+  [
+    'PUT',
+    '/api/spaces/:space/attachments/auto-cleanup',
+    (c): AutoCleanup => {
+      needManage(c)
+      const s = spaceOf(c)
+      const own = s.autoCleanup
+      const keys = Object.keys(c.body)
+      if (keys.length === 0 || keys.some((k) => k !== 'enabled' && k !== 'days'))
+        throw new Refusal(400, 'invalid', 'give enabled, days or both')
+      if ('enabled' in c.body) {
+        const v = c.body.enabled
+        if (v !== null && typeof v !== 'boolean') throw new Refusal(400, 'invalid', 'enabled is true, false or null')
+        if (own.rule.enabledLocked) throw new Refusal(409, 'setting_locked', 'locked by the layer above')
+        own.enabled = v
+      }
+      if ('days' in c.body) {
+        const v = c.body.days
+        if (v !== null && (typeof v !== 'number' || !Number.isInteger(v) || v < 7 || v > 365))
+          throw new Refusal(400, 'invalid', 'days is a whole number from 7 to 365, or null')
+        if (own.rule.daysLocked) throw new Refusal(409, 'setting_locked', 'locked by the layer above')
+        if (typeof v === 'number' && v > own.rule.daysMax)
+          throw new Refusal(409, 'setting_restricted', 'above what the layer above allows')
+        own.days = v
+      }
+      return autoCleanupOf(s)
     },
   ],
   ['POST', '/api/spaces/:space/reindex', (c) => ({ pages: spaceOf(c).pages.length, ms: 0 })],

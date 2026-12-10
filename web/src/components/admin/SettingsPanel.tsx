@@ -643,6 +643,7 @@ const GROUP_ORDER = [
   'storage',
   'cache',
   'files',
+  'attachments',
   'registration',
   'orgCreation',
   'tenants',

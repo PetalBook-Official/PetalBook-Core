@@ -968,3 +968,63 @@ func TestACommitAfterACrashInARestoreKeepsItsMessage(t *testing.T) {
 		t.Fatalf("message %q", m)
 	}
 }
+
+func TestAnAutomaticCleanupTakesOnlyFilesOlderThanItsDaysAndCanBeUndone(t *testing.T) {
+	t.Parallel()
+	s := open(t)
+	mustCreate(t, s, "", meta("title", "Doc"), "![a](assets/p1/used.png)\n")
+	seed(t, s, 60*day, map[string]string{"assets/p1/used.png": "used", "assets/p1/ancient.png": "ancient", "assets/p2/ancient2.pdf": "ancient two"})
+	seed(t, s, 20*day, map[string]string{"assets/p1/middle.png": "middle"})
+	seed(t, s, 3*day, map[string]string{"assets/p1/young.png": "young"})
+	ctx := context.Background()
+	by := Author{Name: "Bo", Email: "bo@example.test"}
+
+	// A dry run of the same input says what would go, and removes nothing.
+	dry, err := s.RemoveUnreferencedAttachments(ctx, by, CleanupInput{All: true, DryRun: true, MinAge: 30 * day, Auto: true})
+	if err != nil || dry.Commit != "" || len(dry.Removed) != 2 {
+		t.Fatalf("%+v %v", dry, err)
+	}
+	before := git(t, s.Root(), "rev-parse", "HEAD")
+	res, err := s.RemoveUnreferencedAttachments(ctx, by, CleanupInput{All: true, MinAge: 30 * day, Auto: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := []string{"assets/p1/ancient.png", "assets/p2/ancient2.pdf"}; !reflect.DeepEqual(paths(res.Removed), want) {
+		t.Fatalf("removed %v, want %v", paths(res.Removed), want)
+	}
+	if git(t, s.Root(), "rev-list", "--count", before+"..HEAD") != "1" {
+		t.Fatal("not one commit")
+	}
+	msg := git(t, s.Root(), "log", "-1", "--format=%B")
+	if !strings.HasPrefix(msg, "Automatically remove 2 attachments no page refers to") || !strings.Contains(msg, "PetalBook-Removed-Attachments: 2") {
+		t.Fatalf("message %q", msg)
+	}
+	if by := git(t, s.Root(), "log", "-1", "--format=%an"); by != "Bo" {
+		t.Fatalf("author %q", by)
+	}
+	for _, p := range []string{"assets/p1/used.png", "assets/p1/middle.png", "assets/p1/young.png"} {
+		if !exists(s, p) {
+			t.Errorf("%s was removed", p)
+		}
+	}
+
+	// The 30-day undo lists them and puts them back like a removal by hand.
+	rem, err := s.RemovedAttachments(ctx)
+	if err != nil || len(rem) != 2 {
+		t.Fatalf("%v %v", rem, err)
+	}
+	back, err := s.RestoreAttachments(ctx, by, []string{"assets/p1/ancient.png"})
+	if err != nil || len(back) != 1 || !exists(s, "assets/p1/ancient.png") {
+		t.Fatalf("%v %v", back, err)
+	}
+
+	// A minimum shorter than the seven days is the seven days, never less.
+	res, err = s.RemoveUnreferencedAttachments(ctx, by, CleanupInput{All: true, MinAge: day, Auto: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	// (the restored file came back just now, so it is young again.)
+	if want := []string{"assets/p1/middle.png"}; !reflect.DeepEqual(paths(res.Removed), want) || !exists(s, "assets/p1/young.png") || !exists(s, "assets/p1/ancient.png") {
+		t.Fatalf("removed %v", paths(res.Removed))
+	}
+}

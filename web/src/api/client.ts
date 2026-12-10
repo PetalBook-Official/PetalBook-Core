@@ -91,6 +91,8 @@ import type {
   ChecksParams,
   ChecksResponse,
   FixCheckInput,
+  AutoCleanup,
+  AutoCleanupInput,
   CleanupAttachmentsInput,
   CleanupAttachmentsResult,
   RemovedAttachment,
@@ -759,6 +761,11 @@ export function spaceApi(space: string) {
     // 409 `exists` when a path has a file again (nothing is restored), 404 `not_found` for one not removed lately.
     restoreAttachments: (paths: string[]) =>
       request<{ restored: AttachmentFile[] }>(base('/attachments/restore'), { method: 'POST', body: { paths } }),
+    // The automatic cleanup of those files: read needs `read`, writing `manage`; 409 `setting_locked` when a layer above
+    // locks the value, 409 `setting_restricted` for days above what they allow.
+    autoCleanup: (signal?: AbortSignal) => request<AutoCleanup>(base('/attachments/auto-cleanup'), { signal }),
+    putAutoCleanup: (input: AutoCleanupInput) =>
+      request<AutoCleanup>(base('/attachments/auto-cleanup'), { method: 'PUT', body: input }),
     // Templates (docs/api.md, "Templates"). Writing needs `manage`.
     templates: (signal?: AbortSignal) => request<TemplatesResponse>(base('/templates'), { signal }),
     template: (name: string, signal?: AbortSignal) =>

@@ -101,6 +101,20 @@ export interface SpaceData {
   // kept when a cleanup comes to it (a scene says it: the server works it out when the file is looked at again).
   removedAttachments: RemovedAttachment[]
   attachmentKeeps: Record<string, KeptReason>
+  // The automatic cleanup: the space's own values, and what the layers above say (a scene may lock or cap them).
+  autoCleanup: {
+    enabled: boolean | null
+    days: number | null
+    rule: {
+      enabled: boolean
+      enabledBy: 'tenant' | 'site' | 'default'
+      enabledLocked: boolean
+      days: number
+      daysBy: 'tenant' | 'site' | 'default'
+      daysLocked: boolean
+      daysMax: number
+    }
+  }
 }
 
 export interface ProviderRec {
@@ -273,6 +287,19 @@ export function emptySpace(info: Partial<SpaceInfo> & Pick<SpaceInfo, 'id' | 'na
     checks: [],
     removedAttachments: [],
     attachmentKeeps: {},
+    autoCleanup: {
+      enabled: null,
+      days: null,
+      rule: {
+        enabled: false,
+        enabledBy: 'default',
+        enabledLocked: false,
+        days: 30,
+        daysBy: 'default',
+        daysLocked: false,
+        daysMax: 365,
+      },
+    },
   }
 }
 

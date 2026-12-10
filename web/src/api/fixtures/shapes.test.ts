@@ -92,6 +92,8 @@ function probes(fx: FixtureServer): Call[] {
     ],
     ['POST', '/api/spaces/default/attachments/cleanup', { all: true }],
     ['GET', '/api/spaces/default/attachments/removed'],
+    ['GET', '/api/spaces/default/attachments/auto-cleanup'],
+    ['PUT', '/api/spaces/default/attachments/auto-cleanup', { enabled: true, days: 20 }],
     ['POST', '/api/spaces/default/attachments/restore', { paths: ['assets/a/old.png'] }],
     ['GET', '/api/auth/providers'],
     ['POST', '/api/auth/discover', { email: 'tang@nowhere.example' }],

@@ -524,6 +524,7 @@ export const securityEn: SecurityMessages = {
       space_storage_moved: 'Space moved to another storage place',
       attachments_removed: 'Attachments no page refers to were removed',
       attachments_restored: 'Removed attachments were put back',
+      attachments_auto_cleanup_changed: 'Automatic cleanup of attachments changed for a space',
       space_icon_changed: 'Space icon changed',
       space_viewed: 'Space viewed',
       page_viewed: 'Page viewed',

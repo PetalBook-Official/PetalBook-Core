@@ -166,6 +166,13 @@ export function describeNotification(n: NotificationItem): Described {
         to: spaceUrls(n.ref).home(),
       }
     }
+    // The daily automatic cleanup of a space removed files no page refers to; they can be put back for 30 days.
+    case 'attachments_auto_removed':
+      return {
+        title: p2.autoRemoved.title(str(p.space)),
+        body: p2.autoRemoved.body(num(p.count), formatBytes(num(p.bytes))),
+        to: n.ref ? spaceUrls(n.ref).check() : '',
+      }
     // Someone else changed the person's name, username or address: the fields, never the values.
     case 'account_changed': {
       const names = p2.accountChanged.fields as Record<string, string>
