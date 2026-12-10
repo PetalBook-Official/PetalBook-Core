@@ -35,6 +35,7 @@ import type {
   SecretMeta,
   TenantDomain,
   TenantHost,
+  ScimToken,
   SiteSetting,
   Tenant,
   TenantSetting,
@@ -139,6 +140,8 @@ export interface AdminData {
   siteHost: string
   // Each tenant's own addresses (5.14), by tenant id.
   hosts: Record<string, TenantHost[]>
+  // The SCIM tokens of each organization (never a secret: the answer that makes one has it).
+  scimTokens: Record<string, ScimToken[]>
   // The hosts whose TXT record "Check now" finds.
   publishedHosts: string[]
   // The site's wildcard base (`{slug}.{base}` serves every organisation) and the host a CNAME points at; '' for none.
@@ -251,6 +254,7 @@ export function createAdminData(now: number, admin: { id: string; username: stri
     publishedDomains: [],
     siteHost: '',
     hosts: {},
+    scimTokens: {},
     publishedHosts: [],
     hostBase: '',
     serverHost: '',

@@ -254,6 +254,12 @@ const DEFS: SiteSetting[] = [
   },
   { key: 'features.mcp', kind: 'boolean', layers: ['site', 'tenant'], site: { value: true, lower: { mode: 'allow' } } },
   {
+    key: 'features.scim',
+    kind: 'boolean',
+    layers: ['site', 'tenant'],
+    site: { value: false, lower: { mode: 'allow' } },
+  },
+  {
     key: 'features.tenancy',
     kind: 'boolean',
     layers: ['site'],
@@ -587,4 +593,5 @@ export const TENANT_KEYS: string[] = [
   'rate.outboundPerMinute',
   'features.tokens',
   'features.mcp',
+  'features.scim',
 ]

@@ -2451,7 +2451,8 @@ A sign-in provider (see "Sign-in providers") may carry a `groups` setting:
 - `map`: up to 1,000 entries, each a value (1 to 256 bytes, compared exactly) and
   a synced group. A value appears once per provider; a group may be fed by
   several values and several providers. Values in the claim with no entry are
-  ignored: no group is ever made from a claim.
+  ignored: no group is ever made from a claim. A group SCIM feeds (see
+  "SCIM 2.0") cannot be mapped: `409 group_source_conflict`.
 
 **Sync.** After every successful sign-in through the provider (`login`, and
 `link` and `invite` too, which prove the same identity), with `enabled` on:
@@ -7391,6 +7392,112 @@ organisation turns it on.
 - **Audit**: `scim_user_created`, `scim_user_suspended`, `scim_user_removed`,
   `scim_group_changed` (`via: "scim"`, the token's name).
 
+**As built (5.10, 2026-12-10).** What the text above leaves open, as decided
+and tested:
+
+- **The console's routes** (an organisation's administrators, who hold
+  `tenant.settings.read` and `.write` in the organisation they act in; no API
+  token): `GET /api/admin/tenant/scim` answers `{"enabled", "endpoint",
+  "tokens": [{"id", "name", "prefix", "createdBy", "created", "lastUsed"}],
+  "max": 5, "lastSync"}` (`enabled` is `features.scim` for the organisation,
+  `endpoint` the site's address and `/scim/v2/`, `lastSync` the latest use of
+  any token); `POST /api/admin/tenant/scim/tokens` `{"name"}` (1 to 80
+  characters, a fresh session as for any way of making people) answers `201`
+  with the token's fields and `"token"`, the secret, shown this once;
+  `DELETE …/tokens/{id}` answers `204` and deletes the row (a revoked token is
+  answered as one that never was). `409 scim_token_limit` at five. Making and
+  revoking are audited `scim_token_created` and `scim_token_revoked`, with the
+  token's id and name, never the secret. These routes answer while the feature
+  is off, so the page can show its switch; only `/scim/v2/` is closed by it.
+  The switch is the setting `features.scim` (site and tenant layers, default
+  off, "allow"): an organisation turns it on for itself unless the site locks
+  it.
+- **The token**: `pbs_` and 43 base-62 characters, sent as `Authorization:
+  Bearer`. Only its SHA-256 is kept (with its first twelve characters to tell
+  tokens apart); a request is answered by the one lookup on the unique hash,
+  then a comparison in constant time. One that is missing, malformed, unknown,
+  revoked, or an API token (`pbk_`) is `401` with `WWW-Authenticate: Bearer`;
+  an address that sends twenty in a minute is `429` for the rest of it. A
+  session cookie is never read here, and a SCIM token opens nothing of `/api/`.
+  The order of checks is the token, the organisation (disabled: `403
+  tenant_disabled`), the rate limit, the feature (`403 feature_off`), then the
+  endpoint. A token's last use is written at most once a minute.
+- **Errors** are SCIM's shape (`schemas`, `status` as a string, `scimType`,
+  `detail`) with the API's code beside them as `"error"` where there is one
+  (`feature_off`, `group_source_conflict`, `rate_limited`, `last_admin`,
+  `heir_required`, `people_limit`, `too_large`, `unauthenticated`,
+  `not_found`). They are `application/scim+json`, as are the answers. A body
+  is read as `application/scim+json` or `application/json` (else `415`), at
+  most 1 MiB (`413`), and a PATCH has at most 1,000 operations and names at most
+  1,000 members (`413`). `count` is cut to 200 and may be 0; `startIndex`
+  counts from 1.
+- **Filters** are one comparison, `eq`, of a name and a string: `userName`,
+  `externalId` and `id` on Users, `displayName`, `externalId` and `id` on
+  Groups (names are case-insensitive; a group's `displayName` is compared as
+  group names are). Anything else, `and`/`or` included, is `400 invalidFilter`.
+  `userName eq` finds the person whose account has that address, any of its
+  addresses, by the key addresses are compared with. Not offered: `ETag`s,
+  bulk, sorting, password changes; `GET /Users` has no `attributes` or
+  `excludedAttributes` (Groups takes `excludedAttributes=members`).
+- **Who a Users resource is**: a membership of the token's organisation (the
+  `id` is the account's) whose account has an address; people without one are
+  not listed and not reached, nor is anyone who administers the server (a
+  membership of theirs is no SCIM user: `404`, and a POST for their address is
+  `403`, nothing changes). `userName` is shown as the client sent it, `emails`
+  echoes it, `name.formatted` and `displayName` are the account's name, `active`
+  is the membership's state; the client's `externalId` is kept per organisation
+  (`409 uniqueness` for a second person with it). Every other attribute a client
+  sends (phone numbers, titles, the enterprise extension, `emails` as a way to
+  change the address, a `password`) is read and left alone: SCIM never touches
+  an account's credentials or addresses.
+- **Making a person**: the address is `userName`, on a verified domain of the
+  organisation (`400 invalidValue` otherwise); the person is the account that
+  holds it verified, or a new account (username from the address, made unique;
+  the address verified with `verifiedBy` `scim`; no password). The role is the
+  organisation's `domains.joinRole` (member unless it says viewer), never
+  administrator, and the way in `scim`; this is the organisation's own act, so
+  a person who left it is put back by it. `quota.people` applies (`409
+  people_limit`). A person already in it by that address is `409 uniqueness`.
+  `active: false` in the POST makes them and suspends them. `member_added`
+  (`via: "scim"`) is written besides `scim_user_created`.
+- **Changing a person**: PUT replaces `externalId` (one it leaves out is
+  cleared), the name and, when it is there, `active` (one it leaves out is no
+  change). PATCH reads `add`, `replace` and `remove` in any case, with a path or
+  with a value object of attributes (Entra ID's "Replace" and the string
+  `"False"`, Okta's `{"op": "replace", "value": {"active": false}}`). `userName`
+  can be changed only to another address the account holds. The name is written
+  to the account only while the account's name is the one SCIM wrote (a person
+  who changed theirs keeps it; an account that was there before SCIM never has
+  its name written); `givenName` and `familyName` count only when both are sent.
+- **`active: false`** suspends as an administrator's suspension does (so the
+  last administrator of the organisation stays: `409 mutability`, `last_admin`,
+  and the last emergency account likewise) and ends what the person held in the
+  organisation alone: its tokens and OAuth grants (revoked, deleted) and the
+  sessions that are for it only (made by its single sign-on by the domain rule).
+  `active: true` lifts the suspension and restores none of that; it is audited
+  `member_changed` (`via: "scim"`). `scim_user_suspended` carries the counts.
+- **DELETE** of a person is the removal an administrator makes, with the
+  plan of "leaving an organisation" and no heir: a person who is the only owner
+  of a space others are in is `409 mutability`, `heir_required` (an administrator
+  hands the space on in the console; `active: false` serves meanwhile).
+- **Groups**: a POST names a group by `displayName`. A synced group of that
+  name that no sign-in claim maps is adopted; a local group, or one SCIM feeds
+  already, is `409 uniqueness`; one a claim maps is `409
+  group_source_conflict`, as is mapping a group SCIM feeds, in the provider's
+  setting. Otherwise a synced group is made. `members` takes the ids of people
+  of the organisation who are SCIM users (`400 invalidValue` for any other);
+  PATCH takes `add`, `replace` and `remove` of `members` in the forms Entra ID
+  (`value` arrays) and Okta (`members[value eq "id"]`) send, and a PUT replaces
+  the name, `externalId` and, when it has them, the members. Only the people
+  SCIM put in are listed and changed (`provider` `scim` in the group's people);
+  a person in more than 1,000 groups, or a group over 100,000 people, is `409
+  group_limit`. DELETE ends the feeding (SCIM's memberships go) and deletes the
+  group only when SCIM made it and no space uses it. `scim_group_changed` has
+  the group, `op` (`created`, `adopted`, `changed`, `unlinked`, `deleted`) and
+  the counts added and removed.
+- **Limits**: 600 requests a minute per token (a bucket of 600 that refills
+  evenly; `429`, `Retry-After`).
+
 ### GitHub
 
 - **GitHub Enterprise Server and several Apps**: the GitHub provider becomes a
@@ -7999,6 +8106,7 @@ first use of the id) starts the view.
 | Code | Status | When |
 |---|---|---|
 | `feature_off` | 403 | SCIM or an organisation's own GitHub without the feature |
+| `scim_token_limit` | 409 | a sixth SCIM token of an organisation |
 | `group_source_conflict` | 409 | a group fed by both SCIM and a sign-in claim |
 | `device_flow_pending`, `device_flow_expired` | 202, 410 | a device code not yet approved; expired |
 | `rotation_too_soon` | 409 | finishing a key rotation within a day without `force` |
@@ -12616,7 +12724,7 @@ tenant is set, see "Rules for a tenant"; "S!" is the server's alone):
 
 | Keys | Kind | Layers |
 |---|---|---|
-| `features.tokens`, `features.mcp` | boolean | S, T |
+| `features.tokens`, `features.mcp`, `features.scim` | boolean | S, T |
 | `features.ownSso`, `.domains`, `.idpAdmins`, `.adminView`, `.auditDownload`, `.tenantAudit`, `.ownCaptcha`, `.ownConnections`, `.ownDaily`, `.githubConnect`, `.customRoles`; `mail.ownSender` | boolean (features) | S + rule |
 | `features.passkeys`, `features.tenancy` | boolean | S! |
 | `signin.social` | list: provider slugs, or `["*"]` (default) | S, T (3.6 d3) |
@@ -15828,7 +15936,8 @@ personal home's for everyone but site administrators), never an organisation's.
 How the storage behaves:
 
 - `via` is `invite`, `open` (the tenant's registration was open), `domain`,
-  `request`, `sso`, `created` (the person made the organisation) or `admin`.
+  `request`, `sso`, `created` (the person made the organisation), `admin` or
+  `scim` (its identity provider's SCIM client put them in).
 - **`AddMembership` is the only way a person comes into an organisation.** It
   refuses the default tenant, takes the tenant's lock (a write to its `usage`
   row), checks `quota.people` against active memberships of people who are not

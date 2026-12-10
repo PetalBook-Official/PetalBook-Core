@@ -19,6 +19,7 @@ import type { PermissionKey } from '@/api/types'
 import { tc } from '@/i18n/console'
 import { tdom } from '@/i18n/domains'
 import { thost } from '@/i18n/hosts'
+import { tscim } from '@/i18n/scim'
 import { tm } from '@/i18n/mail'
 import type { AdminSection } from '@/lib/urls'
 import { GroupsPanel } from './GroupsPanel'
@@ -59,6 +60,7 @@ const PlansPanel = lazyNamed(() => import('./PlansPanel'), 'PlansPanel')
 const AuditSection = lazyNamed(() => import('./AuditSection'), 'AuditSection')
 const OrgDomains = lazyNamed(() => import('./OrgDomains'), 'OrgDomains')
 const OrgHosts = lazyNamed(() => import('./OrgHosts'), 'OrgHosts')
+const OrgScim = lazyNamed(() => import('./OrgScim'), 'OrgScim')
 const SiteRequests = lazyNamed(() => import('./SiteRequests'), 'SiteRequests')
 const ApprovalsPanel = lazyNamed(() => import('./ApprovalsPanel'), 'ApprovalsPanel')
 const SiteDomains = lazyNamed(() => import('./SiteDomains'), 'SiteDomains')
@@ -238,6 +240,14 @@ export const NAV: readonly NavSection[] = [
         orgOnly: true,
         needs: 'tenant.settings.write',
         render: () => later(<OrgHosts />),
+      },
+      // Its identity provider's SCIM client (5.10): the switch, the address and the tokens. Writing them is writing its settings.
+      {
+        key: 'scim',
+        label: tscim.tab,
+        orgOnly: true,
+        needs: 'tenant.settings.write',
+        render: () => later(<OrgScim />),
       },
       // Its own mail server (3.6) and whether it may borrow the site's.
       { key: 'mail', label: tm.org.tab, orgOnly: true, render: () => later(<OrgMail />) },

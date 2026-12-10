@@ -794,6 +794,30 @@
           "site": false
         },
         {
+          "name": "scim_group_changed",
+          "site": false
+        },
+        {
+          "name": "scim_token_created",
+          "site": false
+        },
+        {
+          "name": "scim_token_revoked",
+          "site": false
+        },
+        {
+          "name": "scim_user_created",
+          "site": false
+        },
+        {
+          "name": "scim_user_removed",
+          "site": false
+        },
+        {
+          "name": "scim_user_suspended",
+          "site": false
+        },
+        {
           "name": "setting_changed",
           "site": false
         },
@@ -1121,6 +1145,7 @@
     "quota.pagesPerPerson",
     "features.tokens",
     "features.mcp",
+    "features.scim",
     "features.tenancy",
     "features.passkeys",
     "tenants.newAuditDefault",

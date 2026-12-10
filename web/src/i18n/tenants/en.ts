@@ -433,6 +433,7 @@ export const tenantsEn: TenantsMessages = {
       'rate.outboundPerMinute': 'Outgoing calls a minute',
       'features.tokens': 'API tokens may be made and used',
       'features.mcp': 'MCP and OAuth for MCP clients',
+      'features.scim': "The organisation's identity provider may provision its people (SCIM)",
       'features.tenancy': 'Tenants besides the default one may exist',
       'tenants.newAuditDefault': 'New organisations get the audit log',
       'features.orgCreation': 'People may create organisations of their own',
@@ -475,6 +476,8 @@ export const tenantsEn: TenantsMessages = {
         'On by default. Off, nobody of the tenant can make or use API tokens; the tokens are kept and work again when it is on. A tenant may switch it off for itself; the site may force it for one tenant.',
       'features.mcp':
         'On by default. Off, /mcp and the authorization server answer 404 for the tenant; connected apps are kept. A tenant may switch it off for itself; the site may force it for one tenant.',
+      'features.scim':
+        "Off by default. Off, /scim/v2/ answers 403 feature_off to the organisation's tokens; its people and groups are kept. An organisation may switch it on for itself unless the site locks it.",
       'tenants.newAuditDefault':
         'Off by default. The value an organisation is made with for "The organisation\'s administrators reading its audit log", which is then locked: the organisation cannot change it. Only organisations made after you set this are affected; for one that exists, change it on its own page. The log is written either way, and site administrators read every organisation\'s.',
       'features.orgCreation':
