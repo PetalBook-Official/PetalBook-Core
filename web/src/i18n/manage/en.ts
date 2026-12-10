@@ -334,7 +334,7 @@ export const manageEn = {
     daysHelp: (days: number) => `Kept for ${days} days.`,
     search: 'Search by name',
     kindAll: 'All',
-    kinds: { space: 'Spaces', user: 'People' },
+    kinds: { space: 'Spaces', user: 'People', tenant: 'Organisation' },
     empty: 'The recycle bin is empty.',
     noMatch: (q: string) => `Nothing has a name containing “${q}”.`,
     loadFailed: 'Could not read the recycle bin',
@@ -344,6 +344,8 @@ export const manageEn = {
     reason: (r: string) => `Reason: ${r}`,
     with: (n: number) => `with ${n} spaces`,
     personal: 'Personal',
+    tenantNote:
+      'This organisation was merged into another one and cannot be restored; it is purged when its days are over.',
     notRestorable: 'Cannot be restored right now',
     restore: 'Restore',
     restoreFor: (name: string) => `Restore ${name}`,

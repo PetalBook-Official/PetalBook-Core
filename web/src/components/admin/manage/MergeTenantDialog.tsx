@@ -1,0 +1,209 @@
+import { useEffect, useMemo, useState } from 'react'
+import { useQueryClient } from '@tanstack/react-query'
+import { useStartTenantMerge, useTenantMergePlan, useTenants } from '@/api/admin'
+import { keys } from '@/api/hooks'
+import { useJob } from '@/api/manage'
+import type { Tenant, TenantMergePlan } from '@/api/types'
+import { FormMessage } from '@/components/auth/Field'
+import { Spinner } from '@/components/common'
+import { Button } from '@/components/ui/button'
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog'
+import { Label } from '@/components/ui/label'
+import { NativeSelect } from '@/components/ui/native-select'
+import { formatBytes } from '@/lib/bytes'
+import { tmv } from '@/i18n/tenantMoves'
+import { JobView } from './BulkDialog'
+import { moveError, QuotaLine } from './moveParts'
+import { fitScreen, manageError, tapTarget } from './shared'
+
+// "Merge into…" (docs/api.md, "Moving spaces and organisations"; site administrators only): the target, the dry run the
+// server makes when it is chosen with what will not carry over, one more confirmation, and then the job.
+export function MergeTenantDialog({ tenant, onClose }: { tenant: Tenant; onClose: () => void }) {
+  const tenants = useTenants(true, true)
+  const [target, setTarget] = useState('')
+  const [sure, setSure] = useState(false)
+  const [error, setError] = useState('')
+  const [jobId, setJobId] = useState<string | null>(null)
+  const plan = useTenantMergePlan(tenant.id, target || null)
+  const start = useStartTenantMerge(tenant.id)
+  const job = useJob(jobId)
+  const qc = useQueryClient()
+
+  // Not itself, and not the personal home.
+  const options = useMemo(
+    () => (tenants.data ?? []).filter((t) => !t.default && t.id !== tenant.id),
+    [tenants.data, tenant.id],
+  )
+  const data = plan.data
+  const blocked = !data || plan.isFetching || !data.quota.ok || start.isPending
+  const targetName = options.find((t) => t.id === target)?.name ?? ''
+
+  const running = jobId !== null
+  const finished = !!job.data && job.data.state !== 'queued' && job.data.state !== 'running'
+  useEffect(() => {
+    if (finished) void qc.invalidateQueries({ queryKey: keys.tenants })
+  }, [finished, qc])
+
+  const go = () => {
+    if (!target || blocked) return
+    setError('')
+    start.mutate(target, {
+      onSuccess: (r) => setJobId(r.job.id),
+      onError: (e) => {
+        setSure(false)
+        setError(moveError(e, tmv.merge.startFailed))
+      },
+    })
+  }
+
+  return (
+    <Dialog open onOpenChange={(o) => !o && !running && onClose()}>
+      <DialogContent className={`${fitScreen} sm:max-w-lg`} data-slot="merge-tenant-dialog">
+        <DialogHeader>
+          <DialogTitle>{tmv.merge.title(tenant.name)}</DialogTitle>
+          <DialogDescription>{tmv.merge.help}</DialogDescription>
+        </DialogHeader>
+        {running ? (
+          job.data ? (
+            <JobView job={job.data} />
+          ) : (
+            <Spinner />
+          )
+        ) : sure ? (
+          <p
+            role="alert"
+            className="rounded-lg border border-warning/50 bg-warning/5 p-3 text-sm"
+            data-slot="merge-sure"
+          >
+            {tmv.merge.sure(tenant.name, targetName)}
+          </p>
+        ) : (
+          <div className="grid gap-4">
+            <div className="grid gap-1.5">
+              <Label htmlFor="merge-target">{tmv.merge.target}</Label>
+              <NativeSelect
+                id="merge-target"
+                aria-label={tmv.merge.target}
+                value={target}
+                disabled={tenants.isPending}
+                onChange={(e) => {
+                  setTarget(e.target.value)
+                  setError('')
+                }}
+              >
+                <option value="">{tmv.merge.choose}</option>
+                {options.map((t) => (
+                  <option key={t.id} value={t.id}>
+                    {t.name}
+                  </option>
+                ))}
+              </NativeSelect>
+              {tenants.isError && (
+                <p role="alert" className="text-xs text-destructive">
+                  {tmv.merge.loadTargetsFailed}
+                </p>
+              )}
+              {tenants.isSuccess && options.length === 0 && (
+                <p className="text-xs text-muted-foreground">{tmv.merge.noTargets}</p>
+              )}
+            </div>
+            {target &&
+              (plan.isError ? (
+                <p role="alert" className="text-sm text-destructive" data-slot="merge-plan-error">
+                  {tmv.merge.checkFailed}: {manageError(plan.error, '')}
+                </p>
+              ) : data && !plan.isFetching ? (
+                <Plan plan={data} />
+              ) : (
+                <p className="flex items-center gap-2 text-sm text-muted-foreground" data-slot="merge-checking">
+                  <Spinner /> {tmv.merge.checking}
+                </p>
+              ))}
+          </div>
+        )}
+        <FormMessage>{error}</FormMessage>
+        <DialogFooter>
+          {running ? (
+            <Button className={tapTarget} type="button" onClick={onClose} disabled={!finished}>
+              {tmv.merge.close}
+            </Button>
+          ) : sure ? (
+            <>
+              <Button className={tapTarget} type="button" variant="outline" onClick={() => setSure(false)}>
+                {tmv.merge.back}
+              </Button>
+              <Button className={tapTarget} type="button" variant="destructive" disabled={blocked} onClick={go}>
+                {start.isPending && <Spinner />}
+                {start.isPending ? tmv.merge.starting : tmv.merge.confirmAgain}
+              </Button>
+            </>
+          ) : (
+            <>
+              <Button className={tapTarget} type="button" variant="outline" onClick={onClose}>
+                {tmv.merge.cancel}
+              </Button>
+              <Button className={tapTarget} type="button" disabled={blocked} onClick={() => setSure(true)}>
+                {tmv.merge.confirm}
+              </Button>
+            </>
+          )}
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  )
+}
+
+function Plan({ plan }: { plan: TenantMergePlan }) {
+  const t = tmv.merge
+  const n = plan.notCarried
+  const empty =
+    n.settings.length + n.providers.length + n.domains.length + n.hosts.length + n.roles + n.storageTargets === 0
+  return (
+    <div className="grid gap-3 text-sm" data-slot="merge-plan">
+      <ul className="grid gap-1">
+        <li>{t.people(plan.members.total, plan.members.alsoInTarget, plan.members.raised)}</li>
+        <li>{t.groups(plan.groups.total, plan.groups.renamed)}</li>
+        <li>{t.spaces(plan.spaces.total, formatBytes(plan.spaces.bytes), plan.spaces.pages)}</li>
+        <li>{t.ended(plan.invitations, plan.requests)}</li>
+      </ul>
+      <QuotaLine quota={plan.quota} slot="merge-quota" />
+      <section
+        className="grid gap-2 rounded-lg border border-warning/50 bg-warning/5 p-3"
+        data-slot="merge-not-carried"
+      >
+        <h4 className="font-medium">{t.notCarried}</h4>
+        <p className="text-xs text-muted-foreground">{t.notCarriedHelp}</p>
+        {empty ? (
+          <p className="text-xs">{t.nothingLeft}</p>
+        ) : (
+          <dl className="grid gap-1.5 text-xs">
+            <Group label={t.settings} items={n.settings} mono />
+            <Group label={t.providers} items={n.providers.map((p) => p.name || p.id)} />
+            <Group label={t.domains} items={n.domains} mono />
+            <Group label={t.hosts} items={n.hosts} mono />
+            {n.roles > 0 && <dd>{t.roles(n.roles)}</dd>}
+            {n.storageTargets > 0 && <dd>{t.storageTargets(n.storageTargets)}</dd>}
+          </dl>
+        )}
+        <p className="text-xs">{t.release}</p>
+      </section>
+    </div>
+  )
+}
+
+function Group({ label, items, mono = false }: { label: string; items: string[]; mono?: boolean }) {
+  if (items.length === 0) return null
+  return (
+    <div className="grid gap-0.5">
+      <dt className="font-medium">{label}</dt>
+      <dd className={mono ? 'font-mono [overflow-wrap:anywhere]' : '[overflow-wrap:anywhere]'}>{items.join(', ')}</dd>
+    </div>
+  )
+}

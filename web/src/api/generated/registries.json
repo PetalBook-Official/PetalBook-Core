@@ -826,6 +826,10 @@
           "site": false
         },
         {
+          "name": "space_moved_tenant",
+          "site": false
+        },
+        {
           "name": "space_repo_deleted",
           "site": false
         },
@@ -871,6 +875,10 @@
         },
         {
           "name": "tenant_logo_changed",
+          "site": false
+        },
+        {
+          "name": "tenant_merged",
           "site": false
         },
         {

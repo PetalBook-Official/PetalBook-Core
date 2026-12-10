@@ -48,6 +48,10 @@ import type {
   TenantStorageUsage,
   TermsCounts,
   StorageMoves,
+  SpaceMovePlan,
+  SpaceMoveRequest,
+  TenantMergePlan,
+  Job,
   MailPatch,
   MailSettings,
   MailTestResult,
@@ -299,6 +303,25 @@ export const adminApi = {
       signal,
     })
   },
+  // Moving a space to another organisation (or to the personal homes: `personal`): a dry run says what would happen (200),
+  // a real request is a job of kind `tenant.move` (202). docs/api.md, "Moving spaces and organisations".
+  moveSpacePlan: (id: string, body: SpaceMoveRequest, signal?: AbortSignal) =>
+    request<SpaceMovePlan>(`/admin/spaces/${enc(id)}/move-tenant`, {
+      method: 'POST',
+      body: { ...body, dryRun: true },
+      signal,
+    }),
+  moveSpace: (id: string, body: SpaceMoveRequest) =>
+    request<{ job: Job }>(`/admin/spaces/${enc(id)}/move-tenant`, { method: 'POST', body }),
+  // Merging an organisation into another (site administrators): the dry run, then the job of kind `tenant.merge`.
+  mergePlan: (id: string, target: string, signal?: AbortSignal) =>
+    request<TenantMergePlan>(`/admin/tenants/${enc(id)}/merge-into`, {
+      method: 'POST',
+      body: { target, dryRun: true },
+      signal,
+    }),
+  merge: (id: string, target: string) =>
+    request<{ job: Job }>(`/admin/tenants/${enc(id)}/merge-into`, { method: 'POST', body: { target, dryRun: false } }),
   // Keeps a space's files on the server (pin), leaves it out of the requirement of a remote (exempt), or keeps it from
   // being archived (keep).
   putSpaceStorage: (id: string, input: { pin?: boolean; exempt?: boolean; keep?: boolean }) =>
@@ -800,10 +823,12 @@ export function useUserRow(id: string, enabled = true) {
 // filtering and the limit (disabled accounts never count), so the whole list of
 // accounts is never loaded for it.
 export const USER_SEARCH_LIMIT = 20
-export function useUserSearch(q: string, enabled = true) {
+// `tenant` looks among the people of one organisation only.
+export function useUserSearch(q: string, enabled = true, tenant = '') {
   return useQuery({
-    queryKey: keys.userSearch(q),
-    queryFn: ({ signal }) => adminApi.users({ q, limit: USER_SEARCH_LIMIT, enabled: true }, signal),
+    queryKey: keys.userSearch(q, tenant),
+    queryFn: ({ signal }) =>
+      adminApi.users({ q, limit: USER_SEARCH_LIMIT, enabled: true, ...(tenant ? { tenant } : {}) }, signal),
     staleTime: 15_000,
     enabled,
   })
@@ -2004,6 +2029,40 @@ export function useTenantStorageUsage(tenant: string | null) {
     refetchInterval: 60_000,
     refetchIntervalInBackground: false,
   })
+}
+// What moving a space to `req.tenant` (with `req.owner`) would do, asked again whenever either changes; null asks nothing.
+export function useSpaceMovePlan(space: string, req: SpaceMoveRequest | null) {
+  return useQuery({
+    queryKey: ['admin', 'move-plan', space, req?.tenant ?? '', req?.owner ?? ''],
+    enabled: req !== null,
+    queryFn: ({ signal }) => adminApi.moveSpacePlan(space, req!, signal),
+    staleTime: 0,
+    gcTime: 0,
+    retry: false,
+    refetchOnWindowFocus: false,
+  })
+}
+export function useStartSpaceMove(space: string) {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (req: SpaceMoveRequest) => adminApi.moveSpace(space, req),
+    onSuccess: () => qc.invalidateQueries({ queryKey: keys.adminSpaces }),
+  })
+}
+// What merging `source` into `target` would do; null asks nothing.
+export function useTenantMergePlan(source: string, target: string | null) {
+  return useQuery({
+    queryKey: ['admin', 'merge-plan', source, target ?? ''],
+    enabled: target !== null,
+    queryFn: ({ signal }) => adminApi.mergePlan(source, target!, signal),
+    staleTime: 0,
+    gcTime: 0,
+    retry: false,
+    refetchOnWindowFocus: false,
+  })
+}
+export function useStartTenantMerge(source: string) {
+  return useMutation({ mutationFn: (target: string) => adminApi.merge(source, target) })
 }
 // The spaces to move, page after page.
 export function useTenantStorageMoves(tenant: string | null) {

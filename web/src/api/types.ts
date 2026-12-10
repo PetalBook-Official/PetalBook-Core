@@ -3376,7 +3376,7 @@ export interface StoragePeopleList {
 // A person's item, with the spaces counted for them (never a personal one for a tenant administrator).
 export type StoragePersonDetail = StoragePerson & { items: AdminSpace[] }
 
-export type RecycleKind = 'space' | 'user'
+export type RecycleKind = 'space' | 'user' | 'tenant'
 // `ready` is the only state in which an item can be restored or purged; the others are an action in progress.
 export type RecycleState = 'ready' | 'moving' | 'restoring' | 'purging'
 // An item recycled with a person.
@@ -3389,6 +3389,9 @@ export interface RecycleItem {
   id: string
   kind: RecycleKind
   tenant: string
+  // The name of what was deleted, for an item that is neither a space nor a person: an organisation that was merged
+  // into another (kind `tenant`, with `space` and `user` null).
+  name?: string
   space: { id: string; name: string; personal: boolean } | null
   user: { id: string; username: string } | null
   with: RecycleChild[]
@@ -3564,6 +3567,8 @@ export type JobKind =
   | 'audit.purge'
   | 'storage.move'
   | 'storage.rebuild'
+  | 'tenant.move'
+  | 'tenant.merge'
 export interface Job {
   id: string
   kind: JobKind
@@ -3779,6 +3784,8 @@ export const NOTIFY_KINDS = [
   'publishing_taken_down',
   'publishing_failed',
   'pages_left_on_github',
+  'space_moved_tenant',
+  'tenant_merged',
 ] as const
 export type NotifyKind = (typeof NOTIFY_KINDS)[number]
 
@@ -4048,4 +4055,54 @@ export interface Dashboard {
   activity?: DashboardActivity
   sensitive?: DashboardSensitive
   server?: DashboardServer
+}
+
+// Moving spaces and organisations (docs/api.md, "Moving spaces and organisations").
+// What a dry run of a space's move to another organisation (or to the personal homes, `personal`) says.
+export interface MoveSide {
+  id: string
+  name: string
+  personal?: boolean
+}
+export interface SpaceMovePlan {
+  dryRun: true
+  space: { id: string; name: string }
+  from: MoveSide
+  to: MoveSide
+  // Those who lose their place; cut at 200 (`removedCount` is the whole).
+  removed: { id: string; username: string; name: string; role: string }[]
+  removedCount: number
+  keptCount: number
+  groups: { id: string; name: string; role: string }[]
+  groupCount: number
+  // No owner of the space stays: one must be named.
+  ownerRequired: boolean
+  storage: { move: boolean; from: string; to: string; blocked: boolean; bytes: number }
+  quota: { ok: true } | { ok: false; quota: string; scope: string; limit: number; used: number }
+  publishing: { off: boolean; site: boolean; githubPages: boolean }
+}
+export interface SpaceMoveRequest {
+  // An organisation's id, or `personal`.
+  tenant: string
+  owner?: string
+}
+// What a dry run of merging an organisation into another says.
+export interface TenantMergePlan {
+  dryRun: true
+  source: { id: string; name: string }
+  target: { id: string; name: string }
+  members: { total: number; alsoInTarget: number; raised: number }
+  groups: { total: number; renamed: number }
+  spaces: { total: number; bytes: number; pages: number }
+  invitations: number
+  requests: number
+  quota: { ok: true } | { ok: false; quota: string; scope: string; limit: number; used: number }
+  notCarried: {
+    settings: string[]
+    providers: { id: string; name: string }[]
+    domains: string[]
+    hosts: string[]
+    roles: number
+    storageTargets: number
+  }
 }

@@ -104,7 +104,8 @@ export const keys = {
   adminAuditKinds: ['admin', 'audit', 'kinds'] as const,
   userPasskeys: (id: string) => ['users', 'passkeys', id] as const,
   users: ['users'] as const,
-  userSearch: (q: string) => ['users', 'search', q] as const,
+  userSearch: (q: string, tenant = '') =>
+    tenant ? (['users', 'search', q, tenant] as const) : (['users', 'search', q] as const),
   invites: ['invites'] as const,
   tokens: ['tokens'] as const,
   grants: ['grants'] as const,

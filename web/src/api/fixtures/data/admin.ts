@@ -45,6 +45,7 @@ import { SETTING_DEFS } from './settingDefs.ts'
 import { emptyHome, type HomeData } from './home.ts'
 import type { PressureBand, StorageMode } from '../../types.ts'
 import type { MoveRun } from './moves.ts'
+import type { TenantRun } from './tenantMoves.ts'
 import { newSiteBucket, type SiteBucketState } from './bucket.ts'
 import { newSiteStorage, type SiteStorageState } from './siteStorage.ts'
 
@@ -178,6 +179,8 @@ export interface AdminData {
   storageEffective?: { mode: StorageMode; target: string; usable: boolean }
   spaceModes: Record<string, { mode: StorageMode; target: string }>
   storageMoves: Record<string, MoveRun>
+  // The moves of spaces to another organisation and the merges of organisations that run (data/tenantMoves.ts).
+  tenantRuns: TenantRun[]
   // The restores that run, by space (data/archive.ts).
   restores: Record<string, { since: number; eta: number }>
   people: Record<string, PersonRec>
@@ -324,6 +327,7 @@ export function createAdminData(now: number, admin: { id: string; username: stri
     restores: {},
     spaceModes: {},
     storageMoves: {},
+    tenantRuns: [],
     people: {},
     views: {},
     providerTests: {},

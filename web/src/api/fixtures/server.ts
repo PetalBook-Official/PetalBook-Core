@@ -22,6 +22,7 @@ import { adminRoutes } from './routes/admin.ts'
 import { hostRoutes } from './routes/hosts.ts'
 import { avatarRoutes } from './routes/avatars.ts'
 import { settleMoves } from './data/moves.ts'
+import { settleTenantRuns } from './data/tenantMoves.ts'
 import { settleAvatars } from './data/avatars.ts'
 import { settleRebuilds } from './data/siteStorage.ts'
 import { authRoutes } from './routes/auth.ts'
@@ -115,6 +116,7 @@ export function createFixtureServer(options: FixtureOptions = {}): FixtureServer
   ): Reply {
     method = method.toUpperCase()
     settleMoves(data, now())
+    settleTenantRuns(data, now())
     settleAvatars(data)
     settleRebuilds(data, now())
     const [path, search = ''] = target.split('?')

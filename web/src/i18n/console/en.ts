@@ -70,6 +70,8 @@ export const consoleEn: ConsoleMessages = {
         'recycle.purge': 'purging the recycle bin',
         'audit.purge': 'purging the audit log',
         'storage.move': 'moving a space to another storage place',
+        'tenant.move': 'moving a space to another organisation',
+        'tenant.merge': 'merging an organisation',
         people: 'people',
         spaces: 'spaces',
         bytes: 'storage',

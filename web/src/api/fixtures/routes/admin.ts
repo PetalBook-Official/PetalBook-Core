@@ -49,6 +49,7 @@ import { DAILY_PROVIDERS } from '../data/dailyRegistry.ts'
 import { isBand, pressureOf } from '../data/pressure.ts'
 import { restoreNote, settleRestore, startRestore } from '../data/archive.ts'
 import { arrive, effectiveStorage, isMoving, modeOfSpace, MOVE_STEPS } from '../data/moves.ts'
+import { mergePlan, peopleOf, spaceMovePlan, tenantNamed, tenantOf, TENANT_JOB_STEPS } from '../data/tenantMoves.ts'
 import { HELD_INSTALLATION, PERSONAL_INSTALLATION, REBUILD_STEPS, siteTarget, siteUsable } from '../data/siteStorage.ts'
 import {
   changeProvider,
@@ -141,7 +142,7 @@ function adminSpace(c: Ctx, id: string): AdminSpace {
       ? { slug: s.publishing.section.slug, site: s.publishing.section.site, takenDown: s.publishing.takenDown !== null }
       : null,
     view: A(c).views[id] ?? null,
-    ...({ tenant: DEFAULT_TENANT } as object),
+    ...({ tenant: s.tenant ?? DEFAULT_TENANT } as object),
     ...extra,
     storage: {
       cache: 'local',
@@ -891,6 +892,7 @@ export const adminRoutes: Route[] = [
         .filter((u) => !q.get('role') || (q.get('role') === 'site' ? u.siteAdmin : u.role === q.get('role')))
         .filter((u) => !q.get('state') || (q.get('state') === 'disabled') === u.disabled)
         .filter((u) => !q.get('enabled') || !u.disabled)
+        .filter((u) => !q.get('tenant') || peopleOf(c.data, q.get('tenant')!).has(u.id))
         .map((u) => userView(c, u))
       // The order the list was asked in (the oldest first when it was not).
       const by = c.query.get('sort') === 'name' ? 'name' : 'created'
@@ -1424,6 +1426,81 @@ export const adminRoutes: Route[] = [
         .at(-1)
       if (!job) throw new Refusal(404, 'no_move' as never, 'The space has not been moved since the server started.')
       return { job }
+    },
+  ],
+  // A space to another organisation, or to the personal homes (docs/api.md, "Moving spaces and organisations"): the dry
+  // run says what would happen, a real request is a job that does it when it ends.
+  [
+    'POST',
+    '/api/admin/spaces/:id/move-tenant',
+    (c) => {
+      const me = signedIn(c.data)
+      const s = find(spacesOf(c), (x) => x.info.id === c.params.id, 'the space')
+      const body = c.body as { tenant?: string; owner?: string; dryRun?: boolean }
+      if (!body.tenant) throw new Refusal(400, 'invalid', 'tenant is required')
+      const target = tenantNamed(c.data, body.tenant)
+      if (!target) throw new Refusal(404, 'not_found', 'no such organisation')
+      if (target.id === tenantOf(s)) throw new Refusal(400, 'invalid', 'the space is in that organisation already')
+      if (!me.siteAdmin) {
+        const admins = (id: string) => me.tenants?.some((t) => t.id === id && t.role === 'admin') ?? false
+        if (!admins(target.id) || !admins(tenantOf(s))) throw new Refusal(403, 'forbidden', 'not allowed')
+      }
+      if (body.owner && !peopleOf(c.data, target.id).has(body.owner))
+        throw new Refusal(400, 'invalid', 'the owner is not a person of the target')
+      const plan = spaceMovePlan(c.data, s, body.tenant, body.owner ?? '')
+      if (body.dryRun) return plan
+      if (plan.ownerRequired) throw new Refusal(400, 'invalid', 'an owner is required')
+      if (!plan.quota.ok) throw new Refusal(507, 'quota_exceeded', 'over the quota of the target', { ...plan.quota })
+      const job = jobOf(c, {
+        kind: 'tenant.move',
+        subject: s.info.id,
+        state: 'queued',
+        total: TENANT_JOB_STEPS,
+        done: 0,
+      })
+      A(c).tenantRuns.push({
+        job: job.id,
+        kind: 'move',
+        subject: s.info.id,
+        target: body.tenant,
+        owner: body.owner ?? '',
+        since: c.now(),
+      })
+      return reply(202, { job })
+    },
+  ],
+  // An organisation into another (a merger), site administrators only.
+  [
+    'POST',
+    '/api/admin/tenants/:id/merge-into',
+    (c) => {
+      const me = signedIn(c.data)
+      if (!me.siteAdmin) throw new Refusal(403, 'forbidden', 'only a site administrator can merge organisations')
+      const source = find(A(c).tenants, (t) => t.id === c.params.id, 'the tenant')
+      const body = c.body as { target?: string; dryRun?: boolean }
+      const target = body.target ? tenantNamed(c.data, body.target) : undefined
+      if (!target) throw new Refusal(404, 'not_found', 'no such organisation')
+      if (source.default || target.default || source.id === target.id)
+        throw new Refusal(400, 'invalid', 'an organisation cannot be merged into itself or from the personal home')
+      const plan = mergePlan(c.data, source, target)
+      if (body.dryRun) return plan
+      if (!plan.quota.ok) throw new Refusal(507, 'quota_exceeded', 'over the quota of the target', { ...plan.quota })
+      const job = jobOf(c, {
+        kind: 'tenant.merge',
+        subject: source.id,
+        state: 'queued',
+        total: TENANT_JOB_STEPS,
+        done: 0,
+      })
+      A(c).tenantRuns.push({
+        job: job.id,
+        kind: 'merge',
+        subject: source.id,
+        target: target.id,
+        owner: '',
+        since: c.now(),
+      })
+      return reply(202, { job })
     },
   ],
   // The mock's own: which band the pressure is in (MOCK_PRESSURE does the same at the start).

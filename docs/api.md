@@ -7179,6 +7179,7 @@ kinds (a registry in the server's code, `store.NotifyKinds`):
 | `join_approved` | the person's request to join was approved, which made this account; with the `join_approved` audit row; `ref` is the request | `{"tenant", "by"}` (names) |
 | `viewed_as` | an administrator viewed the app as the person, when `admin.viewAs.notify` is `after` or `before` (see "Administrators' views of people"); written with the `view_as_started` row | `{"by", "reason", "until", "pending"?}` |
 | `space_moved_tenant` | a space the person owns or was a member of moved to another organisation (see "Moving spaces and organisations"); `ref` the space | `{"space", "from", "to", "removed": bool}` |
+| `tenant_merged` | the organisation the person was in was merged into another, or (to its administrators) another was merged into theirs (see "Moving spaces and organisations"); `ref` the target's id | `{"from", "to"}` (the organisations' names) |
 | `publishing_taken_down` | an administrator took a space's publishing down (see "Public pages"); to each owner of the space, with the `publishing_taken_down` audit row; `ref` is the space | `{"space", "reason"}` |
 | `publishing_failed` | pushing a space's public pages to a GitHub Pages target kept failing for a day (see "Public pages"; written by that target, built after the part served here); to each owner of the space; `ref` is the space | `{"space", "target", "error"}` |
 | `pages_left_on_github` | the files a deleted space had pushed to GitHub Pages could not be removed for a week; to the site's administrators, never to the person whose account was deleted; `ref` is the space | `{"repository", "branch", "error"}` |
@@ -7718,6 +7719,98 @@ whole organisations, and the safeguards of administrators' views.
   recycle bin (deleted after `recycle.days`). One job; audited
   `tenant_merged`; the target's administrators and every moved member are told.
 - Moving between regions later reuses these moves (reserved §16).
+
+**As built.**
+
+- **The people of the target.** A person is one of an organisation's if they have
+  an active membership of it; of the personal home, if they are in no organisation
+  (or are a site administrator). A space that goes to the personal home keeps only
+  those. A space role of the old organisation's own (a custom role) becomes
+  `viewer`; an owner who is a viewer of the target becomes an editor; `owner`
+  is made an owner (added when not a member). When nobody who owns the space
+  stays and no `owner` is given: `400 invalid`. A personal space never moves
+  (`409 personal_space`); a space already there, or one that moved meanwhile,
+  is `409 conflict`; an unknown target `404 not_found`; the target disabled
+  `409 conflict`. The refusal for a caller who administers only one organisation
+  is `403 forbidden` (a person who does not reach the space at all is told
+  `404 not_found`).
+- **The dry run** answers `200` with `dryRun`, `space`, `from` and `to`
+  (`{id, name, personal?}`), `removed` (`{id, username, name, role}`, the first
+  200) with `removedCount` and `keptCount`, `groups` (`{id, name, role}`) with
+  `groupCount`, `ownerRequired`, `storage` (`{move, from, to, blocked, bytes}`:
+  `move` when the space's storage mode is not one the target allows or it is at
+  the old organisation's own storage target, `to` the place the target's rules
+  would put it, `blocked` when there is none), `quota` (`{ok: true}` or
+  `{ok: false, quota, scope: "tenant", limit, used}`) and `publishing`
+  (`{off, site, githubPages}`). It changes nothing and makes no job.
+- **Quota.** What the space counts (one space, its bytes, its pages) is
+  checked against the target's totals `quota.spaces`, `quota.bytes` and
+  `quota.pages`; over one: `507 quota_exceeded` with `quota`, `scope: "tenant"`,
+  `limit` and `used`. People's own limits are not judged: the person the space
+  is counted for is looked at afterwards like after any change of owner (the
+  usual `quota_near`/`quota_over` marks and notices).
+- **Publishing is turned off** on every move to another organisation (decided
+  here): the section is committed to the space as a person saving it with no name
+  and no target would, so what the site served stops at once and what was pushed
+  to GitHub Pages is removed by the sweep that already removes the files of a
+  target no space holds. The owners turn it on again in the new organisation if
+  its rules allow it. An administrator's takedown is not touched.
+- **Webhooks** (a forge's push hook is made for the address of the space's
+  organisation, its host when it has one) are made again when that address
+  changes, by the usual check of a hook made for another address.
+- **Files.** A space at the old organisation's own storage target is never at
+  the new one's: in the same job it moves (3.5's storage move) to the target's
+  effective mode, or to the server when that is allowed. A mode the target allows
+  stays. A move that cannot be made (no place the target allows, a failure) is
+  listed in the job's `failed` (`id` the space, `code` the error's); the space
+  has moved all the same and keeps working where it is.
+- **The job** (`tenant.move`, subject the space; one per space with the storage
+  moves; it takes a slot of both organisations) is taken up again by the next start
+  and does what is left, each step looking at the rows as they are: the space
+  changes organisation in one transaction (with its audit row and notices), so it
+  is never in two or in none, and publishing, hooks and storage follow from there.
+  A job that finds the space moved already does not move or tell anyone twice.
+- **Told.** In the same transaction as the move: audit row `space_moved_tenant`
+  (`space`, `name`, `from`, `to`, `by`, `removed` (the first 50 ids),
+  `removedCount`, `groups`, `owner`, `job`; the old organisation's), and
+  `space_moved_tenant` to each owner before the move and the new owner (not the
+  person who asked), `removed: true` for the people who lost their place.
+- **A merge.** `400 invalid` for the personal home or the same organisation on
+  either side, an unknown target, `404 not_found` for an unknown source,
+  `409 conflict` for a disabled target or a source already merged. The dry run
+  answers `200` with `source`, `target` (`{id, name}`), `members`
+  (`{total, alsoInTarget, raised}`), `groups` (`{total, renamed}`), `spaces`
+  (`{total, bytes, pages}`), `invitations` and `requests` (what will end),
+  `quota` (as above, against the target's totals) and `notCarried`
+  (`{settings: [keys], providers: [{id, name}], domains, hosts, roles,
+  storageTargets}`): the source's settings, sign-in providers, email domains,
+  hosts, custom roles and storage target do not carry over. Over the target's
+  totals: `507 quota_exceeded` (the target's `quota.people` is not judged: the
+  usual marks and notices follow a count over it). The job (`tenant.merge`, site administrators'
+  jobs only, subject the source) works in phases, each from the rows as they
+  are: invitations and requests end, the source's emergency marks are cleared and
+  the source is disabled (nothing new arrives); memberships are copied (the higher
+  role; a suspended member stays suspended); groups move (a clash gets the
+  source's slug in brackets, then a number); spaces move as a move does, their
+  group grants kept (the groups moved with them), their people already the
+  target's; each person is then taken out of the source in a transaction that
+  tells them (`tenant_merged`), so nobody is told twice; and last one transaction
+  writes the audit row `tenant_merged` (`from`, `to`, `by`, `name`, `people`,
+  `job`; the target's), tells the target's administrators, lets go of the source's
+  email domains and hosts (so the target can claim and verify them: a host and a
+  verified domain are held by one organisation), gives the notices listed under
+  the source to the target and puts the source in the recycle bin. A space or a
+  person that cannot be moved is listed in the job's `failed` and the job ends
+  `failed`: the source is then not merged away and the same request is made
+  again once it is dealt with.
+- **The recycle bin** holds the source as an item of kind `tenant` (see "Recycle
+  item": `space` and `user` are null, `name` is the organisation's name,
+  `restorable` is false: its people and spaces are in the target now, so a restore
+  answers `409 conflict`). Site administrators see it and may purge it at once;
+  when its `recycle.days` are over, and nothing else of the organisation is left
+  in the bin, the item and the organisation (settings, providers and the rest of
+  its rows) are deleted in one transaction and audited `tenant_deleted`.
+- The jobs are listed with `kind=tenant.move` and `kind=tenant.merge`.
 
 ### Administrators' views of people
 
@@ -10713,7 +10806,7 @@ shows an item being purged reads it here and needs no memory of its own. It is
 derived from the job that holds the item (`recycle.move`, `recycle.restore` or
 `recycle.purge`), whose id is `job` (`null` for an item at rest): follow it with
 `GET /api/admin/jobs/{id}`.
-`kind` is `space` or `user`. A `user` item has `user` and lists in `with` the
+`kind` is `space`, `user` or `tenant` (an organisation merged into another, see "Moving spaces and organisations"). A `user` item has `user` and lists in `with` the
 space items recycled with that person (their personal space and the spaces they
 owned alone); those spaces are restored with the person, and on their own only
 with an `owner`. `restorable` is `false` (with `problems`) when restoring would
@@ -14419,6 +14512,8 @@ own organisation**.
 | `GET /api/admin/audit/download` | their tenant's rows, with `features.tenantAudit` and `features.auditDownload` | every row |
 | `POST /api/admin/audit/purge` (`site.audit.purge`) | `403 forbidden` | yes |
 | `POST /api/spaces/{space}/storage/move` | their tenant's spaces (and owners their own) | every space |
+| `POST /api/admin/spaces/{space}/move-tenant` | their tenant's spaces, to an organisation they administer too | every space, to any organisation or the personal home |
+| `POST /api/admin/tenants/{id}/merge-into` | `403 forbidden` | yes |
 | `GET /api/admin/dashboard` (the administration's home) | their tenant's blocks, each by the key of its list | every tenant's, and the server's |
 | `/api/admin/security`, `/api/admin/providers…`, `/api/admin/mail…`, `/api/admin/daily…`, `/api/admin/providers…` (the site's providers; a tenant administrator may `GET` the list), `/api/admin/settings…`, `/api/admin/domains…`, `/api/admin/status`, `/api/admin/secrets…`, the tenant list, create, delete, `disabled`, `slug`, `GET /api/admin/storage/pressure` | `403 forbidden` | yes |
 
@@ -14796,6 +14891,8 @@ SQLite and PostgreSQL.
 | `storage_target_changed` | a tenant's storage target made, changed or removed | `tenant`, `kind`, `owner` or `host` and `namespace`, secrets as `"changed"` |
 | `storage_repository_created` | a repository made at a tenant's target for a space | `space`, `repository` |
 | `space_storage_moved` | a space moved between modes or targets | `space`, `from`, `to`, `job` |
+| `space_moved_tenant` | a space moved to another organisation, or to or from the personal home | `space`, `name`, `from`, `to`, `by`, `removed`, `removedCount`, `groups`, `owner`, `job` |
+| `tenant_merged` | an organisation merged into another (the target's row) | `from`, `to`, `by`, `name`, `people`, `job` |
 | `site_storage_target_changed` | the site's storage organisation set, changed, checked or removed | `action`, `target`, `installation`, `owner`, `state`, `reason` |
 | `space_repo_deleted` | a repository in the site's organisation deleted (a purge, or a move out after `recycle.days`) | `space`, `repository`, `why` |
 | `audit_downloaded` | someone downloaded audit rows as CSV (category `data`) | the filter used (`category`, `kind`, `user`, `actor`, `capacity`, `from`, `to`), `rows`, `truncated` |

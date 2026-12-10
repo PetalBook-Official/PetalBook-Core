@@ -522,6 +522,8 @@ export const securityEn: SecurityMessages = {
       space_archived: 'Space archived',
       space_unarchived: 'Space restored from the archive',
       space_storage_moved: 'Space moved to another storage place',
+      space_moved_tenant: 'Space moved to another organisation',
+      tenant_merged: 'Organisation merged into another',
       attachments_removed: 'Attachments no page refers to were removed',
       attachments_restored: 'Removed attachments were put back',
       attachments_auto_cleanup_changed: 'Automatic cleanup of attachments changed for a space',

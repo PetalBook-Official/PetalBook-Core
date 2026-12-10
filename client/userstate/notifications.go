@@ -115,6 +115,16 @@ const (
 	// ref is the space). Sent to the site's administrators, never to the person
 	// whose account was deleted.
 	NotifyPagesLeftOnGitHub = "pages_left_on_github"
+	// NotifySpaceMovedTenant: a space the person owned or was a member of moved to
+	// another organisation, or to or from the personal home (payload {"space": its
+	// name, "from", "to": the organisations' names, "removed": the person lost
+	// their place in it}; ref is the space). Sent to the space's owners and to the
+	// people who lost their place.
+	NotifySpaceMovedTenant = "space_moved_tenant"
+	// NotifyTenantMerged: the organisation the person was in was merged into another
+	// (payload {"from", "to": the organisations' names}; ref is the target's id). Sent
+	// to each person moved into the target, and to the target's administrators.
+	NotifyTenantMerged = "tenant_merged"
 )
 
 // NotifyKindNames is every kind, in the order the web app lists its filters
@@ -124,6 +134,7 @@ var NotifyKindNames = []string{
 	NotifySpaceRefetched, NotifyAccountChanged, NotifyPasswordSet, NotifyEmailReleased, NotifyViewedAs, NotifyLinkReauth,
 	NotifyDomainLapsed, NotifyJoinRequested, NotifyJoinApproved, NotifyEmergencySignin, NotifyEmergencyUnready, NotifyEmergencyAction,
 	NotifyQuotaNear, NotifyQuotaOver, NotifyAttachmentsAutoRemoved, NotifyPublishingTakenDown, NotifyPublishingFailed, NotifyPagesLeftOnGitHub,
+	NotifySpaceMovedTenant, NotifyTenantMerged,
 }
 
 // KnownNotifyKind says whether the registry has the kind.

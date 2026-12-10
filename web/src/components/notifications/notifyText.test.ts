@@ -99,3 +99,34 @@ describe('the notice that attachments were cleaned up on their own', () => {
     expect(d.to).toBe('/s/SP1/check')
   })
 })
+
+describe('the notice that a space moved to another organisation', () => {
+  const moved = (removed: boolean) =>
+    describeNotification({
+      ...note('space_moved_tenant', { space: 'Handbook', from: 'Acme', to: 'Globex', removed }),
+      ref: 'SP1',
+    })
+
+  it('names the space and both organisations, and leads into the space while the person can still open it', () => {
+    const d = moved(false)
+    expect(d.title).toBe(tn.items.spaceMoved.title('Handbook', 'Acme', 'Globex', false))
+    for (const part of ['Handbook', 'Acme', 'Globex']) expect(d.title).toContain(part)
+    expect(d.to).toContain('SP1')
+  })
+
+  it('says so when the person lost their place, and leads nowhere', () => {
+    const d = moved(true)
+    expect(d.title).toBe(tn.items.spaceMoved.title('Handbook', 'Acme', 'Globex', true))
+    expect(d.title).not.toBe(moved(false).title)
+    expect(d.to).toBe('')
+  })
+})
+
+describe('the notice that an organisation was merged into another', () => {
+  it('names both organisations', () => {
+    const d = describeNotification({ ...note('tenant_merged', { from: 'Acme', to: 'Globex' }), ref: 'T1' })
+    expect(d.title).toBe(tn.items.tenantMerged.title('Acme', 'Globex'))
+    expect(d.title).toContain('Acme')
+    expect(d.title).toContain('Globex')
+  })
+})

@@ -46,6 +46,8 @@ export const notifyZhCN = {
     publishing_taken_down: '公开页面被下线',
     publishing_failed: '发布失败',
     pages_left_on_github: '页面留在了 GitHub 上',
+    space_moved_tenant: '空间迁移到其他组织',
+    tenant_merged: '组织已合并',
     join_approved: '已加入',
   },
   unreadMark: '未读',
@@ -186,6 +188,13 @@ export const notifyZhCN = {
       unkept: (n: number) => `残留目录里有 ${n} 项无法读取，仍留在服务器上的一个文件夹里。请联系管理员查看。`,
       kept: (files: number) =>
         `服务器上它的仓库丢失了。空间已恢复成远程仓库里的样子。残留目录里找到的 ${files} 个文件只保存在服务器上，没有推送，也不在空间里。请联系管理员查看。`,
+    },
+    spaceMoved: {
+      title: (space: string, from: string, to: string, removed: boolean) =>
+        removed ? `「${space}」从 ${from} 迁移到了 ${to}，你不再能访问它` : `「${space}」从 ${from} 迁移到了 ${to}`,
+    },
+    tenantMerged: {
+      title: (from: string, to: string) => `${from} 已合并到 ${to}`,
     },
   },
   browser: {

@@ -20,6 +20,7 @@ import {
   Search,
   ShieldCheck,
   ShieldOff,
+  Building2,
   Trash2,
   UserRoundCog,
 } from 'lucide-react'
@@ -79,6 +80,7 @@ import { BulkBar } from './manage/BulkBar'
 import { BulkDialog } from './manage/BulkDialog'
 import { DeleteSpaceDialog } from './manage/DeleteSpaceDialog'
 import { ExportDialog } from './manage/ExportDialog'
+import { MoveSpaceTenantDialog } from './manage/MoveSpaceTenantDialog'
 import { LocationBadge, useIsSite } from './manage/shared'
 import { useFeature } from '@/lib/features'
 import { ViewDialog } from './manage/ViewDialog'
@@ -90,12 +92,13 @@ import { tc } from '@/i18n/console'
 import { t } from '@/i18n'
 import { ta } from '@/i18n/admin'
 import { tp } from '@/i18n/publish'
+import { tmv } from '@/i18n/tenantMoves'
 import { ts } from '@/i18n/storage'
 
 const isSort = (v: string): v is SpaceSort => v === 'created' || v === 'name' || v === 'bytes' || v === 'lastUsed'
 
 type Action = {
-  kind: 'transfer' | 'disable' | 'delete' | 'evict' | 'archive' | 'view' | 'export' | 'takedown' | 'lift'
+  kind: 'transfer' | 'movetenant' | 'disable' | 'delete' | 'evict' | 'archive' | 'view' | 'export' | 'takedown' | 'lift'
   space: AdminSpace
 }
 
@@ -463,6 +466,7 @@ export function SpacesPanel() {
       />
 
       {action?.kind === 'transfer' && <TransferDialog space={action.space} onClose={() => setAction(null)} />}
+      {action?.kind === 'movetenant' && <MoveSpaceTenantDialog space={action.space} onClose={() => setAction(null)} />}
       {action?.kind === 'disable' && <DisableDialog space={action.space} onClose={() => setAction(null)} />}
       {action?.kind === 'takedown' && <TakedownDialog space={action.space} onClose={() => setAction(null)} />}
       {action?.kind === 'delete' && (
@@ -537,6 +541,10 @@ function RowActions({
           <DropdownMenuItem disabled={s.personal} onClick={() => onAction('transfer')}>
             <UserRoundCog />
             {sp.transfer}
+          </DropdownMenuItem>
+          <DropdownMenuItem disabled={s.personal} onClick={() => onAction('movetenant')}>
+            <Building2 />
+            {tmv.space.action}
           </DropdownMenuItem>
           {s.disabled ? (
             <DropdownMenuItem onClick={onEnable}>

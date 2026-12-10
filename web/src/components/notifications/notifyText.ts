@@ -195,6 +195,18 @@ export function describeNotification(n: NotificationItem): Described {
         body: tp.notify.leftOnGithub.body(str(p.error)),
         to: '',
       }
+    // A space moved to another organisation (or to the personal homes); whoever lost their place can no longer open it.
+    case 'space_moved_tenant': {
+      const removed = p.removed === true
+      return {
+        title: p2.spaceMoved.title(str(p.space), str(p.from), str(p.to), removed),
+        body: '',
+        to: removed || !n.ref ? '' : spaceUrls(n.ref).home(),
+      }
+    }
+    // The organisation the person was in was merged into another.
+    case 'tenant_merged':
+      return { title: p2.tenantMerged.title(str(p.from), str(p.to)), body: '', to: '' }
     // Someone else changed the person's name, username or address: the fields, never the values.
     case 'account_changed': {
       const names = p2.accountChanged.fields as Record<string, string>

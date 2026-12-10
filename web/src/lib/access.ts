@@ -3,7 +3,7 @@
 // the site-administrator flag, so a custom role on the server needs no change in the app. A lint-style test
 // (access.test.ts) keeps such checks out of every other file. What a person may do in a space is lib/permissions.ts.
 
-import type { PermissionKey, SessionUser, TenantRef, User } from '@/api/types'
+import type { PermissionKey, SessionUser, TenantRef, User, UserTenant } from '@/api/types'
 
 type Caller = Pick<SessionUser, 'permissions'> | null | undefined
 
@@ -48,4 +48,10 @@ export function ownTenantOf(
 ): TenantRef | undefined {
   const here = user?.tenants?.find((t) => t.id === user.current)
   return here ? { id: here.id, slug: here.slug, name: here.name } : user?.tenant
+}
+
+// The organisations the person administers (an active membership with the administrator's role): the ones they may
+// move a space between.
+export function administeredTenants(user: Pick<SessionUser, 'tenants'> | null | undefined): UserTenant[] {
+  return (user?.tenants ?? []).filter((t) => t.role === 'admin' && t.state === 'active')
 }

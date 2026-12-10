@@ -208,6 +208,33 @@ describe('the recycle bin', () => {
   })
 })
 
+describe('an organisation merged into another, in the bin', () => {
+  it('shows its name and an Organisation label, offers no restore, and lets a site administrator purge it', async () => {
+    await openAll('/admin/spaces/deleted', (d) => {
+      addRecycled(d, 'tenant', 'Acme')
+      addRecycled(d, 'space', '一个空间')
+    })
+    await settle(() => items().length === 2, 'both items')
+    const row = itemOf('Acme')
+    expect(row.getAttribute('data-kind')).toBe('tenant')
+    expect(row.textContent).toContain(tg.recycle.kinds.tenant)
+    expect(row.textContent).toContain(tg.recycle.tenantNote)
+    expect(byLabel(tg.recycle.restoreFor('Acme'))).toBeNull()
+    expect(buttonIn(row, tg.recycle.restore)).toBeUndefined()
+    expect(byLabel(tg.recycle.purgeFor('Acme'))).not.toBeNull()
+    // The space beside it keeps its restore.
+    expect(byLabel(tg.recycle.restoreFor('一个空间'))).not.toBeNull()
+  })
+
+  it('is purged like any other item, after the confirmation', async () => {
+    await openAll('/admin/spaces/deleted', (d) => void addRecycled(d, 'tenant', 'Acme'))
+    await settle(() => items().length === 1, 'the item')
+    await click(byLabel(tg.recycle.purgeFor('Acme')))
+    await settle(() => dlg() !== null, 'the purge dialog')
+    expect(dlg().textContent).toContain('Acme')
+  })
+})
+
 describe('exports', () => {
   it('starts one from a space, shows it being made, ready to download with its expiry, and deletes it', async () => {
     await open('/admin/spaces', (d) => void addSpace(d, '要导出'))

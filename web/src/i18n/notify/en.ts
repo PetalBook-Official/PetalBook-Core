@@ -46,6 +46,8 @@ export const notifyEn: NotifyMessages = {
     publishing_taken_down: 'Public pages taken down',
     publishing_failed: 'Publishing failed',
     pages_left_on_github: 'Pages left on GitHub',
+    space_moved_tenant: 'Space moved to another organisation',
+    tenant_merged: 'Organisation merged',
     join_approved: 'Joined',
   },
   unreadMark: 'Unread',
@@ -192,6 +194,15 @@ export const notifyEn: NotifyMessages = {
         ` ${n} ${n === 1 ? 'entry' : 'entries'} of what was left could not be read and ${n === 1 ? 'stays' : 'stay'} in a folder on the server. Ask an administrator to look at ${n === 1 ? 'it' : 'them'}.`,
       kept: (files: number) =>
         `Its repository on the server had been lost. The space is back as the remote has it. ${files} ${files === 1 ? 'file' : 'files'} found in what was left are kept on the server only, were not pushed, and are not in the space. Ask an administrator to look at them.`,
+    },
+    spaceMoved: {
+      title: (space: string, from: string, to: string, removed: boolean) =>
+        removed
+          ? `“${space}” was moved from ${from} to ${to}; you no longer have access`
+          : `“${space}” was moved from ${from} to ${to}`,
+    },
+    tenantMerged: {
+      title: (from: string, to: string) => `${from} was merged into ${to}`,
     },
   },
   browser: {
