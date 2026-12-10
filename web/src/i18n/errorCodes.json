@@ -126,6 +126,7 @@
   "owner_required",
   "owns_spaces",
   "partial_unsupported",
+  "passkey_app_host",
   "passkey_failed",
   "passkey_not_presentable",
   "passkey_required",

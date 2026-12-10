@@ -12,6 +12,8 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog'
+import { ts } from '@/i18n/signin'
+import { goToAppForPasskey, useTenantHost } from '@/lib/orgHost'
 import { getCredential, passkeyFailure, passkeysSupported } from '@/lib/webauthn'
 import { t } from '@/i18n'
 import { tr } from '@/i18n/reverify'
@@ -61,6 +63,8 @@ export function ReverifyDialog({
 }) {
   const has = (m: ReverifyOffer['methods'][number]) => offer.methods.includes(m)
   const [step, setStep] = useState<'choose' | 'code'>('choose')
+  // On an organisation's own host a passkey is used on the app's host.
+  const tenantHost = useTenantHost()
   const [busy, setBusy] = useState<'passkey' | 'password' | 'send' | 'code' | 'leave' | null>(null)
   const [error, setError] = useState('')
   const [password, setPassword] = useState('')
@@ -82,6 +86,7 @@ export function ReverifyDialog({
 
   const presentPasskey = async () => {
     if (busy) return
+    if (tenantHost) return goToAppForPasskey(tenantHost)
     if (!passkeysSupported()) return setError(tr.passkeyUnsupported)
     setBusy('passkey')
     setError('')
@@ -181,7 +186,11 @@ export function ReverifyDialog({
                   onClick={() => void presentPasskey()}
                 >
                   <KeyRound aria-hidden="true" />
-                  {busy === 'passkey' ? tr.passkeyWorking : tr.passkey}
+                  {busy === 'passkey'
+                    ? tr.passkeyWorking
+                    : tenantHost
+                      ? ts.login.passkeyOnApp(tenantHost.app)
+                      : tr.passkey}
                 </Button>
               )}
               {has('password') && (

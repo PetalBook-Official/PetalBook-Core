@@ -58,7 +58,7 @@ function readBody(req: IncomingMessage): Promise<Buffer> {
 //                    notes.example.test and its server is app.notes.example.test; Acme has three of its own hosts (one verified,
 //                    one unverified whose record "Check now" finds, one whose record went missing): Settings, Hosts in its
 //                    console. Northwind is served at northwind.example: choosing it in the switcher asks for a handoff and
-//                    navigates there, and /login?tenant=northwind goes there. `on-host`: the page is on Acme's host (the session
+//                    navigates there, . `on-host`: the page is on Acme's host (the session
 //                    says so: Acme's name on the sign-in pages, and every other place is reached through the app's host)
 //   MOCK_ORGS=1      mail, tenants, registration and creating one's own organization are on; the administrator
 //                    also administers two tenants of their own (the console's scope selector); the second one
@@ -532,7 +532,6 @@ function seedAccounts(d: FixtureData) {
     ]
     d.admin.publishedHosts.push('wiki.acme.example')
     d.auth.tenantHosts[northwind.id] = 'northwind.example'
-    d.auth.providerHosts.northwind = 'https://northwind.example'
     if (process.env.MOCK_HOSTS === 'on-host') {
       d.auth.tenantHosts[acme.id] = 'localhost:5173'
       d.auth.host = { tenant: acme.id, slug: 'acme', name: 'Acme', app: 'app.notes.example.test' }

@@ -9,6 +9,8 @@ export const signinEn: SigninMessages = {
     goingTo: (name: string) => `Going to ${name}…`,
     usePassword: 'Use a password instead',
     passkeyButton: 'Sign in with a passkey',
+    // On an organization's own address passkeys are used on the app's: the button goes there.
+    passkeyOnApp: (app: string) => `Sign in with a passkey on ${app}`,
     passkeyWorking: 'Confirm in your browser’s prompt…',
     passkeyRequired: 'Your account signs in with a passkey',
     passkeyRequiredHelp: 'The password was right, but this account must use a passkey. Use the button below.',

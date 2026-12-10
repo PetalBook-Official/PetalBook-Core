@@ -1481,6 +1481,7 @@ export type ErrorCode =
   | 'host_limit'
   | 'host_code_expired'
   | 'host_not_verified'
+  | 'passkey_app_host'
   // Joining by email domain at sign-up (3.6 d5).
   | 'join_pending'
   | 'join_decided'
@@ -1821,9 +1822,6 @@ export interface AuthProviders {
   // first, and offers the "Sign in with SSO" entry (/login/sso).
   identifierFirst?: boolean
   ssoEntry?: boolean
-  // The organisation's own address (`https://acme.example`), when the page is asked for an organisation that has one
-  // and is not served on it: the sign-in is there.
-  host?: string
 }
 
 // A site SSO provider offered to a tenant, as its administrators see it (read only): a domain of the tenant may be

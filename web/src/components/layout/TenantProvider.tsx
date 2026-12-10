@@ -16,7 +16,7 @@ import { api, ApiError, onTenantGate } from '@/api/client'
 import { keys, useSession } from '@/api/hooks'
 import type { TenantVerify } from '@/api/types'
 import { adoptCurrentTenantId, HOME_TENANT } from '@/lib/currentTenant'
-import { handoffHost, hostNav } from '@/lib/orgHost'
+import { hostNav, moveTo, originOf, type Move } from '@/lib/orgHost'
 import { addressFor, addressSettled, addressSlug, parseAddress, settleAddress, writeAddressOrg } from '@/lib/orgAddress'
 import { mainClientOf, tenantClient } from '@/lib/tenantClient'
 import { viewAsId } from '@/lib/viewAs'
@@ -203,16 +203,18 @@ function Provider({ children }: { children: ReactNode }) {
     navigate({ pathname: location.pathname, search: location.search, hash: location.hash }, { replace: true })
   }, [notFound, slug, wanted, onSpace, spaceSettled, navigate, location.pathname, location.search, location.hash])
 
-  // A place that is served at another host than this page's (an organisation's own address, or the app's from an
-  // organisation's): the session is carried over there with a ticket, and the browser goes to it. The page of the other
-  // host makes a session of its own and opens at its start. Once begun it is not begun again.
+  // A place that is served at another host than this page's. From the app's host the session is carried over to an
+  // organisation's own host with a ticket (handoff); a session on an organisation's host is that organisation's alone, so
+  // leaving it goes to the other place's origin, which has a session of its own or its sign-in page. Once begun it is not
+  // begun again.
   const handing = useRef(false)
-  const handOff = useCallback((host: string) => {
+  const move = useCallback((m: Move) => {
     if (handing.current) return
     handing.current = true
     setSwitching(true)
+    if (m.kind === 'go') return hostNav.assign(m.url)
     api
-      .handoff(host)
+      .handoff(m.host)
       .then(({ url }) => hostNav.assign(url))
       .catch((e: unknown) => {
         handing.current = false
@@ -220,7 +222,7 @@ function Provider({ children }: { children: ReactNode }) {
         toast.error(e instanceof ApiError && e.message ? e.message : t.tenantSwitcher.handoffFailed)
       })
   }, [])
-  const hostOf = useCallback((place: Place) => handoffHost(place, sessionHost), [sessionHost])
+  const hostOf = useCallback((place: Place) => moveTo(place, sessionHost), [sessionHost])
 
   // Entering a place: the address of its own, and the server told for plain links.
   const enter = useCallback(
@@ -228,7 +230,7 @@ function Provider({ children }: { children: ReactNode }) {
       const place = places.find((p) => p.id === id)
       if (!place) return
       const away = hostOf(place)
-      if (away) return handOff(away)
+      if (away) return move(away)
       setSwitching(true)
       adoptCurrentTenantId(id)
       writeAddressOrg(place.home ? null : place.slug)
@@ -241,7 +243,7 @@ function Provider({ children }: { children: ReactNode }) {
         .catch(() => toast.error(t.tenantSwitcher.failed))
         .finally(() => setSwitching(false))
     },
-    [places, navigate, hostOf, handOff],
+    [places, navigate, hostOf, move],
   )
 
   // The organisation whose verification step is open as a dialog: the person chose it in the switcher, and it asks
@@ -253,12 +255,12 @@ function Provider({ children }: { children: ReactNode }) {
       if (id === current || switching || !place) return
       // Another host: the one it is served at asks for what it needs of the session itself.
       const away = hostOf(place)
-      if (away) return handOff(away)
+      if (away) return move(away)
       // An emergency proof is held already: the tab goes in, to the administration.
       if (place.verify && place.verify.code !== 'emergency_scope') setAsking(id)
       else enter(id)
     },
-    [current, switching, places, enter, hostOf, handOff],
+    [current, switching, places, enter, hostOf, move],
   )
 
   // A request the organisation refused for want of its proof (it names itself in the answer): the session is read
@@ -283,7 +285,7 @@ function Provider({ children }: { children: ReactNode }) {
   const toSecurity = useCallback(() => {
     setAsking(null)
     // On an organisation's host the account is on the app's.
-    if (sessionHost) return handOff(sessionHost.app)
+    if (sessionHost) return move({ kind: 'go', url: originOf(sessionHost.app, '/settings/security') })
     if (current !== HOME_TENANT) {
       adoptCurrentTenantId(HOME_TENANT)
       writeAddressOrg(null)
@@ -291,7 +293,7 @@ function Provider({ children }: { children: ReactNode }) {
       void api.setSessionTenant(HOME_TENANT).catch(() => undefined)
     }
     navigate('/settings/security')
-  }, [current, navigate, sessionHost, handOff])
+  }, [current, navigate, sessionHost, move])
 
   const asked = asking === null ? undefined : places.find((p) => p.id === asking)
 
@@ -312,7 +314,7 @@ function Provider({ children }: { children: ReactNode }) {
       const place = places.find((p) => p.id === id)
       if (id === current || !place) return
       const away = hostOf(place)
-      if (away) return handOff(away)
+      if (away) return move(away)
       if (addressSlug() !== null) {
         const to = place.home ? null : place.slug
         writeAddressOrg(to)
@@ -326,7 +328,7 @@ function Provider({ children }: { children: ReactNode }) {
       adoptCurrentTenantId(id)
       setKept(id)
     },
-    [current, places, hostOf, handOff],
+    [current, places, hostOf, move],
   )
   // The address is the browser's, written outside React (adopt writes it, then moves the tab): an effect's work.
   useEffect(() => {

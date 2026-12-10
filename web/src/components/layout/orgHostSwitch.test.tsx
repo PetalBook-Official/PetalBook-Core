@@ -153,33 +153,35 @@ describe('choosing an organisation that has an address of its own', () => {
 describe("choosing a place from an organisation's own host", () => {
   const onAcme = (hosts: Record<string, string> = {}) =>
     organisations({ acme: 'acme.example', ...hosts }, { slug: 'acme', name: 'Acme' })
+  const origin = (h: string) => `${window.location.protocol}//${h}/`
 
-  it("reaches the personal home through the app's host", async () => {
+  it("goes to the app's origin for the personal home, and calls no handoff", async () => {
     const fx = await boot('acme.example', onAcme())
     await settle(() => text().includes('Acme 手册'), "Acme's space")
     await choose(t.tenantSwitcher.home)
-    await settle(() => assigned.length === 1, 'the handoff')
-    expect(JSON.parse(handoffs(fx)[0].body ?? '{}')).toEqual({ host: APP })
-    expect(assigned[0]).toMatch(new RegExp(`^https://${APP.replaceAll('.', '\\.')}/auth/handoff\\?t=.`))
+    await settle(() => assigned.length === 1, 'the move')
+    expect(assigned).toEqual([origin(APP)])
+    expect(handoffs(fx)).toEqual([])
     expect(puts(fx)).toEqual([])
   })
 
-  it("reaches an organisation that has no host through the app's host too", async () => {
+  it("goes to the app's origin for an organisation that has no host", async () => {
     const fx = await boot('acme.example', onAcme())
     await settle(() => text().includes('Acme 手册'), "Acme's space")
     await choose('Plain')
-    await settle(() => assigned.length === 1, 'the handoff')
-    expect(JSON.parse(handoffs(fx)[0].body ?? '{}')).toEqual({ host: APP })
+    await settle(() => assigned.length === 1, 'the move')
+    expect(assigned).toEqual([origin(APP)])
+    expect(handoffs(fx)).toEqual([])
     expect(puts(fx)).toEqual([])
   })
 
-  it('reaches an organisation that has a host of its own at that host', async () => {
+  it("goes to another organisation's own origin, and calls no handoff", async () => {
     const fx = await boot('acme.example', onAcme({ globex: 'globex.example' }))
     await settle(() => text().includes('Acme 手册'), "Acme's space")
     await choose('Globex')
-    await settle(() => assigned.length === 1, 'the handoff')
-    expect(JSON.parse(handoffs(fx)[0].body ?? '{}')).toEqual({ host: 'globex.example' })
-    expect(assigned[0]).toMatch(/^https:\/\/globex\.example\//)
+    await settle(() => assigned.length === 1, 'the move')
+    expect(assigned).toEqual([origin('globex.example')])
+    expect(handoffs(fx)).toEqual([])
     expect(puts(fx)).toEqual([])
   })
 })

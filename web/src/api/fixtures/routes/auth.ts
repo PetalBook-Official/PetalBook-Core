@@ -54,14 +54,6 @@ function accountFrom(c: Ctx, role: keyof typeof BASE): UserRec {
   }
 }
 
-// The address of the organisation a sign-in page is asked for (`?tenant=slug`) when it has one of its own and the page is
-// not on it.
-function tenantHost(c: Ctx): string | undefined {
-  const slug = c.query.get('tenant')
-  const host = slug ? c.data.auth.providerHosts[slug] : undefined
-  return host && c.data.auth.host?.slug !== slug ? host : undefined
-}
-
 export const authRoutes: Route[] = [
   [
     'GET',
@@ -150,14 +142,13 @@ export const authRoutes: Route[] = [
         loginMode: a.loginMode,
         local: true,
         sso: a.providers.length > 0,
-        passkey: a.passkeys,
+        // On an organisation's own host the server says no passkeys: they are the app host's.
+        passkey: a.passkeys && !a.host,
         register: a.register,
         forgot: a.forgot,
         orgCreation: a.orgCreation,
         identifierFirst: routed && (a.loginMode === 'dual' || a.loginMode === 'sso_first'),
         ssoEntry: routed && a.loginMode !== 'local_only',
-        // An organisation served at its own address, asked for from another host: the sign-in is there.
-        ...(tenantHost(c) ? { host: tenantHost(c) } : {}),
       }
     },
   ],
@@ -409,13 +400,14 @@ export const authRoutes: Route[] = [
     (c) => {
       const who = c.data.auth.signedIn
       if (!who) throw new Refusal(401, 'unauthenticated', 'Sign in first.')
+      // A session on an organisation's host is that organisation's alone.
+      if (c.data.auth.host) throw new Refusal(403, 'session_scoped', 'This session is for one organization.')
       const host = String(c.body.host ?? '')
         .trim()
         .toLowerCase()
       if (!/^[a-z0-9]([a-z0-9.-]*[a-z0-9])?(:\d{1,5})?$/.test(host))
         throw new Refusal(400, 'invalid', 'Not a host name.')
       const served =
-        c.data.auth.host?.app === host ||
         Object.values(c.data.auth.tenantHosts).includes(host) ||
         Object.values(c.data.admin.hosts).some((list) => list.some((h) => h.host === host && h.state === 'verified'))
       if (!served) throw new Refusal(409, 'host_not_verified', 'That host is not one this server serves.')

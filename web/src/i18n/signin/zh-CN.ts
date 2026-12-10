@@ -7,6 +7,7 @@ export const signinZhCN = {
     goingTo: (name: string) => `正在前往 ${name}…`,
     usePassword: '改用密码登录',
     passkeyButton: '使用 passkey 登录',
+    passkeyOnApp: (app: string) => `在 ${app} 上使用 passkey 登录`,
     passkeyWorking: '请在浏览器的提示里确认…',
     passkeyRequired: '你的账号使用 passkey 登录',
     passkeyRequiredHelp: '密码是对的，但这个账号必须用 passkey 登录。请点下面的按钮。',
