@@ -7170,6 +7170,38 @@ browser with no tab open: a `GET /api/notifications/push` that gives the public
 key, and `PUT`/`DELETE` of a subscription. Nothing of it is built; email and
 phone push come with the todo reminders.
 
+## Feedback
+
+Owner, 2026-12-10: people send a problem or an idea from inside the app, to
+their organisation's administrators or to whoever runs the server (on the
+official server, us). It stays on this server; nothing is sent elsewhere.
+Public ideas and votes go to the project's discussion site later (a link,
+`feedback.publicUrl`, S, empty by default).
+
+- `features.feedback` (S, T, default on).
+- `POST /api/feedback` (signed in, browser session only):
+  `{"to": "organisation" | "site", "kind": "problem" | "idea" | "question",
+  "text": "…" (1 to 5,000 characters), "page": "/s/…" (the app's path, no query),
+  "diagnostics": true?, "screenshot": "<upload id>"?}`. `organisation` is the
+  organisation of the current context (not offered in a person's own spaces);
+  `site` reaches the site's administrators. `diagnostics` adds the app's
+  version, the browser's user agent, the screen size and the language, shown to
+  the person before sending. A screenshot is one image the person chose
+  (`POST /api/feedback/uploads`, PNG or JPEG, at most 2 MiB, kept only with the
+  feedback). At most 10 a day per person (`429`). `201 {"id"}`; audited
+  `feedback_sent`.
+- **Reading**: `GET /api/admin/feedback?to=organisation|site&state=open|closed`
+  (keys `tenant.feedback.read` for an organisation's, `site.feedback.read` for
+  the site's; newest first, paged by 50), `GET …/{id}` (the screenshot at
+  `…/{id}/screenshot`), `PATCH …/{id}` `{"state": "closed", "reply": "…"?}`: a
+  reply reaches the sender as a notification (`feedback_reply`, `{"kind",
+  "reply"}`). New feedback tells the readers (`feedback_received`, at most one
+  notification an hour per reader, with the count).
+- **Kept** 365 days, then deleted with its screenshot. A person who deletes
+  their account takes their feedback with it.
+- **The web**: "Send feedback" in the account menu and on error pages, a small
+  dialog (a bottom sheet on a phone) with the kind, the text, the two
+  check boxes and where it goes; the administration gets a "Feedback" list.
 ## Identity additions
 
 Owner, 2026-12-10 (5.10, planned whole): what companies expect of sign-in and
@@ -11883,6 +11915,7 @@ tenant is set, see "Rules for a tenant"; "S!" is the server's alone):
 | `storage.hosts`, `cache.*` | list, limits | S! |
 | `files.maxBytes`, `registration.perHour`, `registration.domains`, `legal.*` | limit, list, text | S, T |
 | `daily.own`, `daily.api`, `daily.default` | boolean, boolean, document | S, T, Sp |
+| `features.feedback`, `feedback.publicUrl` | boolean (default on), an `https` address | S, T; S (see "Feedback") |
 | `registration.approval`, `legal.version`, `admin.viewAs.notify`, `admin.viewAs.approval` | boolean, text, choice, boolean | S, T (see "Organisation follow-ups") |
 | `publishing.site`, `publishing.githubPages` | boolean, default off | S, T, Sp (see "Public pages") |
 | `attachments.autoCleanup`, `attachments.autoCleanupDays` | boolean (default off), limit 7 to 365 (default 30) | S, T, Sp (see "Attachments no page refers to") |
