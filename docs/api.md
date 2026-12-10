@@ -7574,6 +7574,9 @@ whole organisations, and the safeguards of administrators' views.
   administrator: a registration, an SSO sign-in that would join (just in
   time), a verified domain's `auto` join, an existing account joining by
   domain. An invitation is already an administrator's approval and is not held.
+  The site's own value is the personal home's (registrations there are held the
+  same way, decided by the site's administrators) and the default of every
+  organisation that sets none.
 - A held membership is a join request as in "Joining an organisation" (the same
   list, approval, denial, 30-day expiry, limits and notifications); for an
   account that already exists, approving adds the membership, denying leaves
@@ -7581,6 +7584,29 @@ whole organisations, and the safeguards of administrators' views.
   approval (no account, no personal space, meanwhile).
 - The sign-in or registration answers `202 {"request": JoinStatus}` and the page
   says the organisation's administrators will decide.
+- **Where each way is held**:
+  - a registration (and its confirmation by mail) is held when its link is
+    followed: `POST /api/register/confirm` answers `202 {"request"}` and makes no
+    account (a registration that makes an organisation of the person's own is
+    nobody's to approve and is not held); the mail says the organisation will
+    decide;
+  - a single sign-on that would make the account, or put an existing account in
+    by its domain rule, keeps the identity in the request: no account, no link,
+    no session, and the callback redirects to `/register/waiting#<token>`
+    (`?sso_error=join_pending` or `join_limit` as for a request by domain). The
+    request keeps whether the provider vouched for the address (or gave none);
+    approving makes the account linked to that identity with the address
+    verified only if the provider vouched for it;
+  - a domain's `auto` join of an account that exists, at its sign-in, becomes one
+    request, once: a person who asked before, whatever became of it, is not
+    asked for again at every sign-in (they ask with `POST /api/join-requests`,
+    `202 {"request"}`), and nothing is held for a person who left the
+    organisation or was taken out of it (`join_declined`);
+  - `GET /api/account/joinable` says `join: "request"` for such a domain while
+    approval is on.
+- A request held this way for a person whose address the provider did not vouch
+  for, or gave none, shows the address as it was given (`""` for none) in the
+  list of requests.
 
 ### Agreeing again to changed terms
 
@@ -7588,25 +7614,56 @@ whole organisations, and the safeguards of administrators' views.
   `legal.termsUrl` and `legal.privacyUrl`. A person has agreed to the site's
   terms and to each organisation's they are a member of, at a version
   (`terms_acceptances`: user, layer `site` or tenant id, version, urls, at; one
-  row a layer, replaced on agreeing again; `users.terms_accepted` goes).
+  row a layer, replaced on agreeing again; `users.terms_accepted` goes). A
+  layer has terms to agree to while its version is not `""`. An organisation's
+  layer is the version the organisation set itself: a version the site gave it
+  or locked is the site's layer, not a second one.
 - When a layer's version changes, everyone it applies to must agree again before
   going on: the site's to everyone, an organisation's to its members. Until
   they do, requests in that context answer `403 terms_required` with
-  `{"layer": "site" | "<tenant id>", "termsUrl", "privacyUrl", "version"}`,
-  except reading one's account, agreeing, signing out, exporting one's data and
-  deleting one's account. An organisation's terms block only that
-  organisation's context: the person's own spaces and other organisations go
-  on. The web shows one page with the links and an "I agree" button.
+  `{"layer": "site" | "<tenant id>", "termsUrl", "privacyUrl", "version"}` (the
+  four fields are always there; a link may be `""`), except reading one's
+  account (`GET /api/account`, `GET /api/session`, `GET /api/meta`), agreeing,
+  signing out (`POST /api/logout`), exporting one's data and deleting one's
+  account. An organisation's terms block only that organisation's context: the
+  person's own spaces and other organisations go on. The site's layer comes
+  first when both are due. A site administrator working in an organisation
+  without being its member is not asked for its terms. The server keeps the
+  list of these routes in one place (`termsFree`); the person's own export and
+  deletion routes are not built yet and are listed ahead of them. The web shows
+  one page with the links and an "I agree" button, on an organisation's own host
+  too.
 - `POST /api/account/terms` `{"layer", "version"}` records it (audited
-  `terms_accepted`). Registration's `acceptTerms` records the versions in force.
+  `terms_accepted`) and answers `200 {"layer", "version", "at"}`: `400 invalid`
+  for a layer that is not `site` or an organisation the person is a member of,
+  `409 conflict` when `version` is not the one in force (the terms changed
+  again; or the layer has none). It is the person's own: a token or an MCP
+  client gets `403 token_scope`. Registration's `acceptTerms` records the
+  versions in force of every layer that applies (the site's, and the
+  organisation's when it sets terms of its own), so the person is not asked at
+  once (a held registration keeps what it agreed to until it is approved); an
+  account made another way (an invitation, an administrator, a single sign-on,
+  an approval of a request held for one) has agreed to nothing and is asked at
+  its first request.
 - Changing the version may tell everyone by mail (`"notify": true` on the
-  settings change): one link-free notice each, sent through the mail outbox at
-  the site's mail rate, kept across a restart.
+  settings change, `legal.version` only, `400 invalid` for any other key; it
+  acts only when the version changes to another, non-empty one): one link-free
+  notice each (`terms_changed`) to every person the layer applies to who has a
+  verified address, sent through the mail outbox at the site's mail rate (it
+  waits while a share of the queue is taken, and an organisation's own sender
+  and daily allowance are used for its layer) and kept across a restart: each
+  notice is a row of the outbox, and where the whole notice has got to is kept
+  too, so a restart goes on with the people not yet told.
 - Administrators see how many have agreed to the current version
   (`GET /api/admin/terms` → `{"version", "accepted", "pending"}`, from one
-  indexed count).
+  indexed count; `tenant.settings.read`): the site's layer in the site's own
+  console, the organisation's in an organisation's (or with `PetalBook-Scope`).
+  `pending` is the people the layer applies to less those who agreed; an
+  administrator who changes the version is one of them.
 - API tokens and MCP clients get the same `403 terms_required`: a machine
-  cannot agree for a person.
+  cannot agree for a person. It adds no query to a request: the versions in
+  force come from the settings' cache and what the person agreed to is read with
+  the cached copy of their account.
 
 ### Moving spaces and organisations
 
@@ -9553,8 +9610,8 @@ never becomes an account.
 
 Public. `{"token": "…"}`. Counts against the address's requests this minute.
 `201` with `{"user": {…}}` and a session cookie: a `member` of the tenant with
-`email` and `emailVerified: true`, the acceptance of the terms recorded (when and
-which addresses), and a personal space, as for an invite. A registration that
+`email` and `emailVerified: true`, the acceptance of the terms recorded (the layers,
+versions and addresses; see "Agreeing again to changed terms"), and a personal space, as for an invite. A registration that
 joined by its address's domain adds `"joined": {"slug", "name"}`; one whose
 domain asks for approval makes no account and answers `202 {"request": …}`
 (see "Joining an organisation"). Refusals:
@@ -10152,8 +10209,9 @@ quotas follow it.
 - Added by the second part: `registrations` (pending: id, tenant, username
   unique, name, email, the password as a hash, the SHA-256 of the token, the
   terms accepted as JSON, created, expires), `email_tokens` (the SHA-256 of the
-  token, kind `verify` or `reset`, user, address, created, expires, used) and the
-  column `users.terms_accepted` (JSON: `at`, `termsUrl`, `privacyUrl`). The mail
+  token, kind `verify` or `reset`, user, address, created, expires, used) and what
+  a person agreed to (`terms_acceptances`, 5.14; first the column
+  `users.terms_accepted`). The mail
   settings are a record of `site_records` (key `mail`, the password sealed).
 - Added by the third part: `usage` (kind `user` or `tenant`, id, tenant_id,
   spaces, bytes, pages, people, over, measured; primary key `(kind, id)`; indexes

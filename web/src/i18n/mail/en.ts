@@ -99,7 +99,7 @@ export const mailEn: MailMessages = {
     withdrawn: 'You withdrew this request. No account was made.',
     expired: 'Nobody answered this request in 30 days, so it expired. You can register again.',
     cancelled: (name: string) =>
-      `“${name}” no longer takes people by this email domain, so the request was cancelled. No account was made.`,
+      `“${name}” no longer takes people in this way, so the request was cancelled. No account was made.`,
     withdraw: 'Withdraw my request',
     withdrawing: 'Withdrawing…',
     withdrawTitle: 'Withdraw this request?',

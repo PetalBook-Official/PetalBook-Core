@@ -291,6 +291,10 @@ export const tenantsEn: TenantsMessages = {
     siteLock: 'Force for this tenant',
     siteLockHelp:
       "Sets this value for the tenant and its administrators cannot change it. It beats the site's default, and the site's lock over every tenant beats it.",
+    termsNotify: 'Tell everyone by email',
+    termsNotifyHelp: 'Sends each person this applies to one short notice, once. It has no link in it.',
+    termsCounts: (version: string, accepted: number, pending: number) =>
+      `Version ${version}: ${accepted} agreed, ${pending} still to agree.`,
     siteLockedByYou: 'The site forces this value for this tenant',
     affected: (n: number) =>
       n === 1
@@ -355,6 +359,8 @@ export const tenantsEn: TenantsMessages = {
       'registration.perHour': 'Registrations per hour',
       'legal.termsUrl': 'Terms of service link',
       'legal.privacyUrl': 'Privacy policy link',
+      'registration.approval': 'New members wait for an administrator',
+      'legal.version': 'Terms version',
       'daily.own': 'Spaces may use a daily text source of their own',
       'daily.api': 'Spaces may choose an external interface',
       'daily.default': 'Daily text default for spaces with no source',
@@ -481,6 +487,10 @@ export const tenantsEn: TenantsMessages = {
       'registration.mode':
         "By invitation by default. For the site this governs people who belong to no organization; each organization has its own, which the site's does not bound. Closed also stops invite links and email-domain joins. Password sign-up needs mail.",
       'registration.perHour': 'How many registrations one tenant takes in an hour.',
+      'registration.approval':
+        'On: everyone who starts joining on their own (registering, single sign-on that would join, an email domain that joins people) waits for an administrator to approve. Invitations are not held. They appear under join requests.',
+      'legal.version':
+        "Up to 40 characters, such as 2026-12. When it changes, everyone it applies to must agree again before going on: the site's to everyone, an organisation's to its members. Empty asks nothing.",
       'attachments.autoCleanup':
         'Off by default. On: once a day the server removes the attachments that no page or draft refers to and that are old enough (the days below), in one commit for each space, which can be undone for 30 days. Those who manage a space turn it on in its settings unless it is locked here; the space owners are told when files went. Spaces over a quota, archived, disabled, evicted or with a remote that needs attention are skipped.',
       'attachments.autoCleanupDays':

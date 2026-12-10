@@ -322,6 +322,51 @@ export function onTenantGate(fn: GateListener): () => void {
 }
 const GATE_CODES = ['tenant_sso_required', 'passkey_required', 'session_expired_for_tenant', 'tenant_disabled']
 
+// --- terms the person has to agree to again ---------------------------------------------
+//
+// When a layer's terms version changes, every request in that context answers 403 `terms_required` with the layer and
+// the version (docs/api.md, "Agreeing again to changed terms"). The app learns of it once, from whichever request hit
+// it, and shows the terms page in place of the screen; agreeing (or the terms changing again) updates it.
+export interface TermsNeeded {
+  // `site`, or the id of the organisation whose terms they are.
+  layer: string
+  termsUrl: string
+  privacyUrl: string
+  version: string
+}
+let termsNeeded: TermsNeeded | null = null
+const termsListeners = new Set<() => void>()
+export function getTermsNeeded(): TermsNeeded | null {
+  return termsNeeded
+}
+export function setTermsNeeded(next: TermsNeeded | null) {
+  const same =
+    next === termsNeeded ||
+    (next !== null &&
+      termsNeeded !== null &&
+      next.layer === termsNeeded.layer &&
+      next.version === termsNeeded.version &&
+      next.termsUrl === termsNeeded.termsUrl &&
+      next.privacyUrl === termsNeeded.privacyUrl)
+  if (same) return
+  termsNeeded = next
+  termsListeners.forEach((fn) => fn())
+}
+export function onTermsNeeded(fn: () => void): () => void {
+  termsListeners.add(fn)
+  return () => void termsListeners.delete(fn)
+}
+const asTermsNeeded = (json: unknown): TermsNeeded | null => {
+  const b = (json ?? {}) as Record<string, unknown>
+  if (typeof b.layer !== 'string' || b.layer === '' || typeof b.version !== 'string') return null
+  return {
+    layer: b.layer,
+    version: b.version,
+    termsUrl: typeof b.termsUrl === 'string' ? b.termsUrl : '',
+    privacyUrl: typeof b.privacyUrl === 'string' ? b.privacyUrl : '',
+  }
+}
+
 type HoldListener = (hold: 'passkey' | 'password') => void
 const holdListeners = new Set<HoldListener>()
 export function onHold(fn: HoldListener): () => void {
@@ -570,6 +615,7 @@ async function send<T>(
     if (res.status === 401 && !isSignIn && !gated) markSignedOut(endedReasonOf(err.reason))
     if (res.status === 403 && err.error === 'passkey_required' && !isSignIn && !gated)
       holdListeners.forEach((fn) => fn('passkey'))
+    if (res.status === 403 && err.error === 'terms_required' && !isSignIn) setTermsNeeded(asTermsNeeded(json))
     if (res.status === 403 && err.error === 'password_change_required' && !isSignIn)
       holdListeners.forEach((fn) => fn('password'))
     if (err.error === 'unavailable') unavailableListeners.forEach((fn) => fn())
@@ -970,8 +1016,15 @@ export const api = {
     rememberUser(r.user.id)
     return r
   },
+  // Agrees to the terms of one layer at the version the refusal named (409 conflict: they changed again).
+  acceptTerms: (layer: string, version: string) =>
+    request<{ layer: string; version: string; at: string }>('/account/terms', {
+      method: 'POST',
+      body: { layer, version },
+    }),
   logout: async () => {
     await request<void>('/logout', { method: 'POST' })
+    setTermsNeeded(null)
     // On purpose: the browser forgets who it was too (a session that ended by itself keeps it).
     forgetLastAccount()
     knownUser = null

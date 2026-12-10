@@ -3285,6 +3285,14 @@ export interface TenantSetting {
   effective: unknown
 }
 // What PUT answers for a tenant's setting: with a warning when a dated manual rule replaced an undated one.
+// What GET /api/admin/terms answers (docs/api.md, "Agreeing again to changed terms"): the terms version of the layer the
+// request acts in, and how many of its people have agreed to it and how many still have to.
+export interface TermsCounts {
+  version: string
+  accepted: number
+  pending: number
+}
+
 export type TenantSettingWritten = TenantSetting & { warning?: { code: string; keys: string[]; message: string } }
 // The features of a tenant (docs/api.md, "Features"): whole things a tenant may or may not have. A route that belongs to
 // one answers 403 feature_off while it is off; the app hides what needs it (useFeature).

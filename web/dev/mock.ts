@@ -94,6 +94,11 @@ function readBody(req: IncomingMessage): Promise<Buffer> {
 //                    and "slow" is a cool-down
 //   MOCK_JOIN=1      Acme's registration mode is invite, and acme.example joins people to Acme at sign-up (3.6 d5); the waiting page
 //                    of a request is /register/waiting#demo-join
+//   MOCK_TERMS=site|org|agreed  terms that changed (5.14): `site`: the site's terms have a version the administrator has not agreed to
+//                    (the page that asks for it, in place of the app); `org` (with MOCK_ORGS): Acme's terms have one (the page in
+//                    Acme's context, the personal home and the other organisations go on); `agreed`: both have a version and the
+//                    administrator agreed, so the settings show how many have (the notice to everyone is a checkbox beside the
+//                    version). The links are example.test pages. Agreeing in the page works; the sign-out too
 // The first space has some files no page refers to (the check page lists them, and a clean-up removes them) and one
 // that was removed a day ago (the list of removed files).
 function seedAttachments(d: FixtureData) {
@@ -488,6 +493,32 @@ function seedAccounts(d: FixtureData) {
           d.auth.users[1]!.passkeys = 0
         }
       }
+    }
+  }
+  if (process.env.MOCK_TERMS !== undefined) {
+    const mode = process.env.MOCK_TERMS
+    if (!['site', 'org', 'agreed'].includes(mode)) throw new Error('MOCK_TERMS must be site, org or agreed')
+    const me = d.auth.users[0]!
+    const site = (key: string, value: string) => {
+      const def = d.admin.settings.find((x) => x.key === key)
+      if (def) def.site.value = value
+    }
+    site('legal.termsUrl', 'https://example.test/terms')
+    site('legal.privacyUrl', 'https://example.test/privacy')
+    if (mode === 'site' || mode === 'agreed') site('legal.version', '2026-12')
+    if (mode === 'agreed') d.auth.termsAgreed[me.id] = { site: '2026-12' }
+    if (mode === 'org' || mode === 'agreed') {
+      if (process.env.MOCK_ORGS !== '1') throw new Error('MOCK_TERMS=org and agreed need MOCK_ORGS=1')
+      const acme = d.admin.tenants.find((x) => x.slug === 'acme')!
+      const rule = (value: string) => ({ value, lower: null, inEffect: true, siteLocked: false })
+      d.admin.tenantRules[acme.id] = {
+        ...d.admin.tenantRules[acme.id],
+        'legal.version': rule('2026-12-acme'),
+        'legal.termsUrl': rule('https://acme.example.test/terms'),
+      }
+      if (mode === 'agreed') Object.assign(d.auth.termsAgreed[me.id]!, { [acme.id]: '2026-12-acme' })
+      // A second administrator of Acme agreed to the site's terms too: the counts are not all or nothing.
+      if (mode === 'agreed' && d.auth.users[1]) d.auth.termsAgreed[d.auth.users[1].id] = { site: '2026-12' }
     }
   }
   if (process.env.MOCK_HOSTS !== undefined) {

@@ -10,6 +10,10 @@ export const ADMIN_UNRECORDED: Record<string, string> = {
   'GET /api/admin/tenant/hosts 200': "not recorded until the server's own contract run has them (5.14)",
   'POST /api/admin/tenant/hosts 201': "not recorded until the server's own contract run has them (5.14)",
   'POST /api/admin/tenant/hosts/{}/check 200': "not recorded until the server's own contract run has them (5.14)",
+  'GET /api/admin/terms 200':
+    "not recorded until the server's own contract run has it (5.14); the shape is docs/api.md's",
+  'POST /api/account/terms 200':
+    "not recorded until the server's own contract run has it (5.14); the shape is docs/api.md's",
   'POST /api/spaces/default/storage/move 200':
     'the contract suite has no space whose storage mode allows a move to be answered with 200 (the Go API tests do)',
   'GET /api/spaces/default/storage/move 200':
@@ -528,6 +532,9 @@ export function adminProbes(fx: FixtureServer): Call[] {
     ['POST', '/api/admin/tenant/hosts/docs.probe.example/check'],
     ['GET', '/api/admin/tenant/hosts'],
     ['DELETE', '/api/admin/tenant/hosts/docs.probe.example'],
+    // Agreeing again to changed terms: the counts of the layer the request acts in, and agreeing to the version in force.
+    ['GET', '/api/admin/terms'],
+    ['POST', '/api/account/terms', { layer: 'site', version: '' }],
     // Requests to join by domain (3.6 d5): the contract suite cannot make one (no mail, no DNS), so only the empty
     // list is recorded; the two waiting here are made as a confirmed sign-up makes them.
     [

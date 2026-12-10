@@ -15,8 +15,8 @@ import {
 import { API_BASE, ApiError, enc, request } from './client'
 import { keys, useSession } from './hooks'
 import { administers } from '@/lib/access'
-import { SCOPE_PARAM } from '@/lib/adminScope'
-import { keepMadeFor } from '@/lib/currentTenant'
+import { runInScope, SCOPE_PARAM } from '@/lib/adminScope'
+import { HOME_TENANT, keepMadeFor, runInTenant } from '@/lib/currentTenant'
 import {
   dailyOf,
   dailyWrites,
@@ -46,6 +46,7 @@ import type {
   PutAdminStorage,
   StoragePressure,
   TenantStorageUsage,
+  TermsCounts,
   StorageMoves,
   MailPatch,
   MailSettings,
@@ -494,8 +495,14 @@ export const adminApi = {
     ),
   siteSettings: (signal?: AbortSignal) => request<{ settings: SiteSetting[] }>('/admin/settings', { signal }),
   // `confirm` is change_capabilities' token, for switching off a feature that is in use.
-  putSiteSetting: (key: string, input: { value?: unknown; lower?: SettingLower | null; confirm?: string }) =>
-    request<SiteSetting>(`/admin/settings/${enc(key)}`, { method: 'PUT', body: input }),
+  // `notify`: for legal.version only, mails everyone the layer applies to a link-free notice once.
+  putSiteSetting: (
+    key: string,
+    input: { value?: unknown; lower?: SettingLower | null; confirm?: string; notify?: boolean },
+  ) => request<SiteSetting>(`/admin/settings/${enc(key)}`, { method: 'PUT', body: input }),
+  // How many of the layer the request acts in have agreed to its terms version (docs/api.md, "Agreeing again to
+  // changed terms"): the site's layer for the console across the site, the organisation's in an organisation's.
+  termsCounts: (signal?: AbortSignal) => request<TermsCounts>('/admin/terms', { signal }),
   tenantSettings: (tenant: string, signal?: AbortSignal) =>
     request<{ settings: TenantSetting[] }>(`/admin/tenants/${enc(tenant)}/settings`, { signal }),
   putTenantSetting: (
@@ -507,6 +514,7 @@ export const adminApi = {
       siteLock?: boolean
       siteRule?: RuleWrite | null
       confirm?: string
+      notify?: boolean
     },
   ) =>
     request<TenantSettingWritten>(`/admin/tenants/${enc(tenant)}/settings/${enc(key)}`, { method: 'PUT', body: input }),
@@ -1123,6 +1131,7 @@ export function usePutSetting() {
       siteLock?: boolean
       siteRule?: RuleWrite | null
       confirm?: string
+      notify?: boolean
     }): Promise<{ affected?: number; warning?: { code: string; keys: string[]; message: string } }> =>
       tenant ? adminApi.putTenantSetting(tenant, key, input) : adminApi.putSiteSetting(key, input),
     onSuccess: () =>
@@ -1135,7 +1144,28 @@ export function usePutSetting() {
         qc.invalidateQueries({ queryKey: keys.tenantCount }),
         qc.invalidateQueries({ queryKey: keys.adminSecurity }),
         qc.invalidateQueries({ queryKey: keys.adminStorage }),
+        // A new version of the terms starts the count of who agreed again.
+        qc.invalidateQueries({ queryKey: ['admin', 'terms'] }),
       ]),
+  })
+}
+
+// Who has agreed to the layer's current terms version. `site`: the site's own layer, asked as the personal home (the
+// site console acts there whichever organisation the tab is in). A tenant's: in the console's scope for a site
+// administrator looking at one organisation from across the site (`tenant`), else the one the request acts in (a
+// tenant's scope, or the organisation of its own administrator).
+export type TermsLayerAsk = { site: true } | { site?: false; tenant?: string }
+export function useTermsCounts(ask: TermsLayerAsk, enabled = true) {
+  const tenant = ask.site ? '' : (ask.tenant ?? '')
+  return useQuery({
+    queryKey: ['admin', 'terms', ask.site ? 'site' : tenant],
+    queryFn: ({ signal }) => {
+      const read = () => adminApi.termsCounts(signal)
+      if (ask.site) return runInTenant(HOME_TENANT, read, signal)
+      return tenant ? runInScope(tenant, read, signal) : read()
+    },
+    enabled,
+    staleTime: 10_000,
   })
 }
 

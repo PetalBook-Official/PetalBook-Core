@@ -228,6 +228,22 @@ function aboveOf(def: SiteSetting, own: TenantSetting['tenant']) {
   return { lower: rule?.lower ?? site.lower, floor: rule?.value ?? site.floor, byRule: !!rule?.lower }
 }
 
+// `notify` is for the terms version only (anything else with it is 400).
+function noticeRefusal(c: Ctx) {
+  if ('notify' in c.body && c.params.key !== 'legal.version')
+    throw new Refusal(400, 'invalid', 'notify is for legal.version only')
+}
+// A new, non-empty terms version with `notify` mails the layer's people one notice each.
+function termsNotice(c: Ctx, layer: string, before: unknown, after: unknown) {
+  if (c.params.key !== 'legal.version' || c.body.notify !== true || after === before || !after) return
+  const people =
+    layer === 'site'
+      ? c.data.auth.users.map((u) => u.id)
+      : (A(c).members[layer] ?? []).filter((m) => m.state === 'active').map((m) => m.userId)
+  for (const id of people)
+    c.data.sent.mail.push({ to: c.data.auth.users.find((u) => u.id === id)?.email ?? id, kind: 'terms_notice' })
+}
+
 function tenantSetting(c: Ctx, tenant: string, def: SiteSetting): TenantSetting {
   const own = A(c).tenantRules[tenant]?.[def.key] ?? null
   const above = aboveOf(def, own)
@@ -1711,9 +1727,11 @@ export const adminRoutes: Route[] = [
     (c) => {
       capabilityRefusal(c, c.params.id)
       const def = siteOf(c, c.params.key)
+      noticeRefusal(c)
       const rules = (A(c).tenantRules[c.params.id] ??= {})
       const own = (rules[def.key] ??= { value: null, lower: null, inEffect: true, siteLocked: false })
       const b = c.body
+      const before = own.value
       if ('value' in b) {
         if (!('siteLock' in b) && !('siteRule' in b)) checkTenantValue(def, aboveOf(def, own), b.value)
         own.value = b.value
@@ -1757,6 +1775,7 @@ export const adminRoutes: Route[] = [
           ]
         }
       }
+      termsNotice(c, c.params.id, before, own.value)
       return tenantSetting(c, c.params.id, def)
     },
   ],
@@ -1945,6 +1964,8 @@ export const adminRoutes: Route[] = [
     (c) => {
       capabilityRefusal(c)
       const s = siteOf(c, c.params.key)
+      noticeRefusal(c)
+      const before = s.site.value
       if ('value' in c.body)
         s.site.value = s.key === 'storage.advanced' ? mergedAdvanced(s.site.value, c.body.value) : c.body.value
       if ('lower' in c.body) {
@@ -1956,6 +1977,7 @@ export const adminRoutes: Route[] = [
       }
       // A feature's switch is what GET /api/settings tells the pages.
       if (typeof s.site.value === 'boolean' && s.key in c.data.features) c.data.features[s.key] = s.site.value
+      termsNotice(c, 'site', before, s.site.value)
       return s
     },
   ],

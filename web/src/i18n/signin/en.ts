@@ -158,6 +158,23 @@ export const signinEn: SigninMessages = {
     signOut: 'Sign out',
     signingOut: 'Signing out…',
   },
+  terms: {
+    title: 'Agree to the updated terms',
+    introSite: 'The terms of this site changed. Read them, then agree to carry on.',
+    introOrg: (name: string) =>
+      `The terms of “${name}” changed. Read them, then agree to carry on in this organisation.`,
+    introOrgUnnamed: 'The terms of one of your organisations changed. Read them, then agree to carry on.',
+    version: (v: string) => `Version ${v}`,
+    termsLink: 'Terms of service',
+    privacyLink: 'Privacy policy',
+    elsewhere: 'Continue elsewhere',
+    elsewhereHelp: 'Until you agree you cannot use this organisation. You can carry on in another place instead:',
+    opensNew: '(opens in a new tab)',
+    agree: 'I agree',
+    agreeing: 'Saving…',
+    changedAgain: 'The terms changed again just now. Read the new version, then agree once more.',
+    failed: 'Your agreement could not be saved. Try again.',
+  },
   methods: {
     title: 'Sign-in methods',
     help: 'Every way you can sign in to this account. Each one shows when it was added and when it last signed you in.',

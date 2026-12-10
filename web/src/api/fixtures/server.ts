@@ -38,6 +38,7 @@ import { afterHighRisk, reverifyRoutes, stepUpRefusal } from './routes/reverify.
 import { roleRoutes } from './routes/roles.ts'
 import { localSpaceRoutes } from './routes/localSpaces.ts'
 import { homeRoutes } from './routes/home.ts'
+import { termsRefusal, termsRoutes } from './routes/terms.ts'
 
 export interface Sent {
   method: string
@@ -102,6 +103,7 @@ export function createFixtureServer(options: FixtureOptions = {}): FixtureServer
     ...localSpaceRoutes,
     ...adminRoutes,
     ...hostRoutes,
+    ...termsRoutes,
   ]
 
   function handle(
@@ -134,6 +136,9 @@ export function createFixtureServer(options: FixtureOptions = {}): FixtureServer
     // An organization the session has not proved itself to answers its own refusal, whatever the route.
     const gate = gateOfRequest(data, path, headers?.get('x-petalbook-tenant'))
     if (gate) return fail(gate.status, gate.code, gate.message, gate.extra)
+    // Terms that changed since the person agreed (routes/terms.ts) are refused the same way.
+    const terms = termsRefusal(data, method, path, headers?.get('x-petalbook-tenant'))
+    if (terms) return fail(terms.status, terms.code, terms.message, terms.extra)
     // A space that is archived is restored when someone asks for it, and answers restoring until it is back.
     const away = restoreGate(data, path, now())
     if (away) return { status: away.status, body: away.body, headers: away.headers }

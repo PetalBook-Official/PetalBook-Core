@@ -209,6 +209,9 @@ export interface AuthData {
   emergencyFor?: string
   // The step-up of high-risk actions (routes/reverify.ts). Absent: the session is always fresh.
   reverify?: ReverifyRec
+  // The terms version each person agreed to, by user id and layer (`site` or a tenant id). What a layer asks is its
+  // `legal.version` setting (routes/terms.ts); a person with no entry for a layer whose version is set has to agree.
+  termsAgreed: Record<string, Record<string, string>>
 }
 
 export type ConsentRec = Omit<ConsentInfo, 'tenants' | 'tenant' | 'spaces'> & {
@@ -430,6 +433,7 @@ export function createData(options: FixtureOptions = {}): FixtureData {
       ssoDomains: options.ssoDomains ?? {},
       captcha: null,
       consents: {},
+      termsAgreed: {},
     },
     features: { ...DEFAULT_FEATURES },
     admin: createAdminData(now, user),
