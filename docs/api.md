@@ -3591,14 +3591,21 @@ the safety net.
   constant time: GitHub's `X-Hub-Signature-256` (HMAC-SHA256 of the body),
   Gitea's `X-Gitea-Signature` (the same, hex), GitLab's `X-Gitlab-Token` (the
   secret itself, checked before the body is read). The body is read up to 25 MiB
-  (`413 too_large` beyond), at most eight at once (a ninth delivery is `503`
-  with `Retry-After`: the forge sends it again). A wrong or missing signature is
+  (`413 too_large` beyond), at most eight at once (a delivery beyond that is
+  `503` with `Retry-After`; it is not sent again, and the push it announced is
+  found by the next delivery or, at the latest, by the safety net's poll, which
+  marks the space silent so that it polls at the interval until a delivery
+  arrives, see below). A wrong or missing signature is
   `401 unauthenticated`; an unknown hook is `404 not_found`; both record
   nothing. A good delivery wakes the space's pull and answers `204`; the body is
   used only to skip pushes to other branches. A hook takes at most 60 deliveries
   a minute (`429`), and an address at most 1200 (the senders of a big forge are
   few). The GitHub App's webhook takes a `push` event of up to 25 MiB (its other
-  events 2 MiB).
+  events 2 MiB), but reads one only if the address is within its limit and the
+  delivery carries a well-formed `X-Hub-Signature-256` and an
+  `X-GitHub-Hook-Installation-Target-ID` equal to the App's id (else `401`,
+  nothing read); it has four readers of its own, so neither it nor the hooks can
+  starve the other.
 - **What a push does**: an open space pulls at once (pulls that are already
   running or queued are joined: a burst of pushes makes one pull, and a push
   that arrives while a pull runs makes one more). A closed or evicted space is
