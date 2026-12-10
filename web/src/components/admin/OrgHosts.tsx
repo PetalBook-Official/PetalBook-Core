@@ -255,7 +255,7 @@ function DnsHelp({ h, fresh, serverHost }: { h: TenantHost; fresh?: TenantHost; 
           </>
         )}
       </div>
-      {h.codeExpires && (
+      {h.state === 'unverified' && h.codeExpires && (
         <p className={`text-xs ${h.codeExpired ? 'text-destructive' : 'text-muted-foreground'}`} data-slot="host-code">
           {h.codeExpired ? th.dns.expired : th.dns.valid(absoluteTime(h.codeExpires))}
         </p>
