@@ -18,7 +18,7 @@ type env struct {
 	f   *ghtest.Fake
 	c   *ghpages.Client
 	t   ghpages.Target
-	rec map[string]string
+	rec map[string]ghpages.Recorded
 	max int64
 }
 
@@ -27,7 +27,7 @@ func setup(t *testing.T, empty bool) *env {
 	f := ghtest.New(ghtest.Hooks{})
 	f.AddRepo("acme", "site", empty)
 	s := ghtest.Server(t, f)
-	return &env{f: f, c: &ghpages.Client{API: s.URL, Token: "x"}, t: ghpages.Target{Owner: "acme", Repo: "site", Branch: "gh-pages"}, rec: map[string]string{}}
+	return &env{f: f, c: &ghpages.Client{API: s.URL, Token: "x"}, t: ghpages.Target{Owner: "acme", Repo: "site", Branch: "gh-pages"}, rec: map[string]ghpages.Recorded{}}
 }
 
 func site(files map[string]string) *publish.Built {
@@ -152,7 +152,7 @@ func TestAFileThatIsInTheBranchAndNotInTheRecordIsNeverOverwritten(t *testing.T)
 			t.Errorf("%s is not reported: %+v", p, r.Conflicts)
 		}
 	}
-	if string(files["new/index.html"]) != "new" || r.Written["new/index.html"] == "" {
+	if string(files["new/index.html"]) != "new" || r.Written["new/index.html"].SHA == "" {
 		t.Error("the rest was not pushed")
 	}
 }
@@ -324,5 +324,93 @@ func TestEnsurePages(t *testing.T) {
 	info, err = ghpages.EnsurePages(ctx, e3.c, e3.t)
 	if err != nil || info.State != ghpages.PagesOff {
 		t.Fatalf("no permission: %+v %v", info, err)
+	}
+}
+
+func TestAFileThatWasThereAlreadyIsAdoptedAndNeverRemoved(t *testing.T) {
+	e := setup(t, false)
+	e.f.Commit("acme", "site", "gh-pages", map[string][]byte{".nojekyll": {}, "CNAME": []byte("docs.example.com\n")}, nil, "by hand")
+	r := push(t, e, site(map[string]string{"index.html": "x", ".nojekyll": "", "CNAME": "docs.example.com\n"}))
+	if !r.Written[".nojekyll"].Adopted || !r.Written["CNAME"].Adopted || r.Written["index.html"].Adopted {
+		t.Fatalf("%+v", r.Written)
+	}
+	if conflictOf(r, "CNAME") != "" {
+		t.Errorf("identical bytes are no conflict: %+v", r.Conflicts)
+	}
+	push(t, e, nil)
+	files := e.f.Files("acme", "site", "gh-pages")
+	if string(files["CNAME"]) != "docs.example.com\n" {
+		t.Errorf("an adopted file was removed: %v", fileNames(files))
+	}
+	if _, ok := files[".nojekyll"]; !ok {
+		t.Error("an adopted file was removed: .nojekyll")
+	}
+	if _, ok := files["index.html"]; ok {
+		t.Error("what the server wrote stayed")
+	}
+	if len(e.rec) != 0 {
+		t.Errorf("the record keeps %v", e.rec)
+	}
+}
+
+func TestTheRecordHoldsTheContentThatWasSentNotTheFirstRendering(t *testing.T) {
+	e := setup(t, false)
+	first := []byte("first rendering")
+	second := []byte("second rendering, different")
+	calls := 0
+	b := &publish.Built{Files: []publish.File{{Path: "a/index.html", Size: int64(len(first)), Sha: publish.BlobSHA(first), Gen: func() []byte {
+		calls++
+		return second
+	}}}}
+	r := push(t, e, b)
+	if calls != 1 {
+		t.Fatalf("rendered %d times", calls)
+	}
+	if got := r.Written["a/index.html"].SHA; got != publish.BlobSHA(second) {
+		t.Errorf("the record names %s, the bytes sent are %s", got, publish.BlobSHA(second))
+	}
+	if string(e.f.Files("acme", "site", "gh-pages")["a/index.html"]) != string(second) {
+		t.Fatal("not sent")
+	}
+	// What is removed later is found by that name: the file goes.
+	push(t, e, nil)
+	if _, ok := e.f.Files("acme", "site", "gh-pages")["a/index.html"]; ok {
+		t.Error("a file written from a second rendering could not be removed")
+	}
+}
+
+func TestThePendingRecordIsGivenBeforeTheBranchMoves(t *testing.T) {
+	e := setup(t, false)
+	push(t, e, site(map[string]string{"old/index.html": "old", "keep.html": "k"}))
+	before := e.f.Head("acme", "site", "gh-pages")
+	var got map[string]ghpages.Recorded
+	moved := "?"
+	r, err := ghpages.Push(context.Background(), e.c, e.t, site(map[string]string{"keep.html": "k", "new/index.html": "n"}), ghpages.Options{Record: e.rec,
+		Pending: func(in map[string]ghpages.Recorded) error {
+			got = in
+			moved = e.f.Head("acme", "site", "gh-pages")
+			return nil
+		}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if moved != before {
+		t.Error("the branch had moved when the pending record was given")
+	}
+	// It lists what was there and what is new: a path about to be removed is still in it.
+	for _, p := range []string{"old/index.html", "keep.html", "new/index.html"} {
+		if _, ok := got[p]; !ok {
+			t.Errorf("%s is not in the pending record", p)
+		}
+	}
+	if _, gone := r.Written["old/index.html"]; gone {
+		t.Error("the final record has a removed file")
+	}
+	// A record that cannot be kept stops the push before the branch moves.
+	head := e.f.Head("acme", "site", "gh-pages")
+	_, err = ghpages.Push(context.Background(), e.c, e.t, site(map[string]string{"x/index.html": "x"}), ghpages.Options{Record: r.Written,
+		Pending: func(map[string]ghpages.Recorded) error { return errors.New("no room") }})
+	if err == nil || e.f.Head("acme", "site", "gh-pages") != head {
+		t.Fatalf("the branch moved though the record could not be kept: %v", err)
 	}
 }

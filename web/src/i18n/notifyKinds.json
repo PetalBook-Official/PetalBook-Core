@@ -22,5 +22,6 @@
   "quota_over",
   "attachments_auto_removed",
   "publishing_taken_down",
-  "publishing_failed"
+  "publishing_failed",
+  "pages_left_on_github"
 ]

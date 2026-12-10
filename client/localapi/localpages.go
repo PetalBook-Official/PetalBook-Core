@@ -50,9 +50,9 @@ type PagesRecords interface {
 // each path with the name of its content. Only these paths are ever replaced or
 // removed, and only while the branch still holds what was written.
 type PagesRecord struct {
-	Repo   string            `json:"repo"`
-	Branch string            `json:"branch"`
-	Files  map[string]string `json:"files"`
+	Repo   string                      `json:"repo"`
+	Branch string                      `json:"branch"`
+	Files  map[string]ghpages.Recorded `json:"files"`
 }
 
 type memoryRecords struct {
@@ -495,7 +495,9 @@ func (l *Local) pushOnce(id string, sp *space.Space) error {
 			return err
 		}
 		owner, name, _ := strings.Cut(rec.Repo, "/")
-		res, err := ghpages.Push(ctx, cl, ghpages.Target{Owner: owner, Repo: name, Branch: rec.Branch}, nil, ghpages.Options{Message: "Publish pages", Record: rec.Files})
+		res, err := ghpages.Push(ctx, cl, ghpages.Target{Owner: owner, Repo: name, Branch: rec.Branch}, nil, ghpages.Options{Message: "Publish pages", Record: rec.Files, Pending: func(in map[string]ghpages.Recorded) error {
+			return recs.Save(id, PagesRecord{Repo: rec.Repo, Branch: rec.Branch, Files: in})
+		}})
 		if err != nil {
 			if !ghpages.IsStatus(err, 404) {
 				return err
@@ -521,7 +523,9 @@ func (l *Local) pushOnce(id string, sp *space.Space) error {
 	}
 	built := publish.BuildSite(l.siteSpec(id, sp, *g, pgs))
 	t := ghpages.Target{Owner: g.Owner(), Repo: g.Name(), Branch: g.Branch}
-	res, err := ghpages.Push(ctx, cl, t, built, ghpages.Options{Message: "Publish pages", Record: rec.Files, OpenAsset: func(rel string) (io.ReadCloser, error) {
+	res, err := ghpages.Push(ctx, cl, t, built, ghpages.Options{Message: "Publish pages", Record: rec.Files, Pending: func(in map[string]ghpages.Recorded) error {
+		return recs.Save(id, PagesRecord{Repo: g.Repository, Branch: g.Branch, Files: in})
+	}, OpenAsset: func(rel string) (io.ReadCloser, error) {
 		f, _, err := sp.OpenFile(rel)
 		if err != nil {
 			return nil, err

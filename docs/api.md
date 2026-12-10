@@ -7181,6 +7181,7 @@ kinds (a registry in the server's code, `store.NotifyKinds`):
 | `space_moved_tenant` | a space the person owns or was a member of moved to another organisation (see "Moving spaces and organisations"); `ref` the space | `{"space", "from", "to", "removed": bool}` |
 | `publishing_taken_down` | an administrator took a space's publishing down (see "Public pages"); to each owner of the space, with the `publishing_taken_down` audit row; `ref` is the space | `{"space", "reason"}` |
 | `publishing_failed` | pushing a space's public pages to a GitHub Pages target kept failing for a day (see "Public pages"; written by that target, built after the part served here); to each owner of the space; `ref` is the space | `{"space", "target", "error"}` |
+| `pages_left_on_github` | the files a deleted space had pushed to GitHub Pages could not be removed for a week; to the site's administrators, never to the person whose account was deleted; `ref` is the space | `{"repository", "branch", "error"}` |
 | `attachments_auto_removed` | the daily automatic cleanup of a space removed at least one file (see "Attachments no page refers to"); to each owner of the space; `ref` is the space | `{"space", "count", "bytes"}` |
 | `quota_near`, `quota_over` | a person's or a tenant's usage row first came to 80 % of a byte, page or space limit, or first went over one (see "Read-only over a quota"); scope `person` to the person, scope `tenant` to each of the tenant's enabled administrators; not again until the row falls below and crosses again; `ref` is the tenant | `{"quota", "scope", "limit", "used", "tenant"}` (`tenant` its name) |
 
@@ -7715,13 +7716,23 @@ attachments by relative path).
   `no_installation`, `access_lost`) and records the saver: saving it again
   hands it over.
 - **Whose credential pushes**, and removes: the first that can write to the
-  repository: the GitHub App's installation on it, when the server has it
-  connected (it is the server's, and does not leave with a person); then the
-  saver's connection; then the connection of each current owner of the space.
-  While the space exists a person must still manage it (and a personal
+  repository: the GitHub App's installation on it, but only one that is the
+  space's own (its organisation's, or for a personal space the person's): an
+  installation of anyone else is never used, whatever repository it reaches;
+  then the saver's connection; then the connection of each current owner of the
+  space. While the space exists a person must still manage it (and a personal
   connection serves a personal space only). If none can, the push or removal
   is retried with backoff, and the owners are told (`publishing_failed`, once)
-  what is left on GitHub.
+  what is left on GitHub. The target remembers whose installation may remove
+  its files after the space is gone.
+- **A deleted person's connection**: when the only credential that could take
+  a space's files off GitHub is the connection of a person whose account is being
+  deleted, a sealed copy of it (sealed like the server's other secrets) is kept
+  on the target before the account goes, and the person's grant is left alive at
+  GitHub for it. Only the removal uses it. It is wiped, and the grant ended, as
+  soon as the removal succeeds, or after 30 days. If the removal still cannot be
+  made after 7 days, the site's administrators are told (`pages_left_on_github`
+  with the repository and branch), never the deleted person.
 - **What is pushed**: the same rendering as above, as static files with
   relative links (`index.html`, `{slug}/index.html`, the public attachments at
   `assets/…`, the KaTeX files under `_static/` only when a page needs math,
@@ -7734,7 +7745,12 @@ attachments by relative path).
   in the branch is trusted to say what is the server's: a path is written only
   when the branch does not have it, or has it exactly as the record says the
   server wrote it, and a path is removed only while the branch still holds
-  what was written. Any other path is left alone and reported in
+  what was written. A file that was in the branch already with exactly the
+  content the site has is recorded as adopted and never removed, by a later push
+  or when the target is turned off. The record is also written, as it will be
+  if the push lands, before the branch is moved, and again after: a crash between
+  leaves a record that may list files not there yet (removing a missing path does
+  nothing), never files that cannot be removed. Any other path is left alone and reported in
   `githubPages.notPublished` (`taken`: the branch has a file there, or a file
   stands where a folder is wanted, that the server did not write; `changed`:
   the server wrote it and someone changed it; `too_large`), with the page it is
@@ -7776,8 +7792,13 @@ attachments by relative path).
   a target that no space holds any more (the space was recycled, purged or
   deleted with its owner's account, or its target changed) has its files
   removed by a sweep that runs at once after any delete and every minute; a
-  binned space publishes nothing, and one restored from the bin is made public
-  again from its `space.yml` and its pages' headers. Changing the target never
+  binned space publishes nothing, and **one restored from the bin comes
+  back with publishing off** (GitHub Pages and the server's own): it is not made
+  public again from its `space.yml` or its pages' headers, and its owners turn it
+  on through the API, which checks the target and the pages as any save does.
+  **An administrator's takedown is a record of its own, not part of the space**:
+  it outlives the bin and a restore, is consulted whenever publishing is turned
+  on, and is lifted only by `DELETE …/takedown`. Changing the target never
   waits for the old one. A removal that cannot be made is retried like any
   push. **GitHub Pages serves what is in the branch**, so a removal takes
   effect when the push lands, and GitHub's own CDN may keep a page for a short

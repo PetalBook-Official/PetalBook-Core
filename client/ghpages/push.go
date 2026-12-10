@@ -45,6 +45,15 @@ const (
 	ReasonFileTooLarge = "too_large"
 )
 
+// Recorded is what the server keeps of one path it wrote: the name of the
+// content, and whether the file was only adopted (it was in the branch already
+// with exactly the content the site has, so nothing was written): an adopted
+// file is never removed, whoever put it there.
+type Recorded struct {
+	SHA     string `json:"sha"`
+	Adopted bool   `json:"adopted,omitempty"`
+}
+
 // Conflict is a path the push left alone, and why.
 type Conflict struct {
 	Path, Reason string
@@ -54,11 +63,18 @@ type Conflict struct {
 type Options struct {
 	// Message is the commit message.
 	Message string
-	// Record is what the earlier pushes wrote, by path, with the name of the
-	// content (Git's blob name) of each: the only paths a push may replace or
-	// remove, and only while the branch still holds what was written. Nothing is
-	// read from the branch to learn it.
-	Record map[string]string
+	// Record is what the earlier pushes wrote, by path: the only paths a push may
+	// replace or remove, and only while the branch still holds what was written
+	// (an adopted path is never replaced or removed). Nothing is read from the
+	// branch to learn it.
+	Record map[string]Recorded
+	// Pending, when set, is given the record as it will be if the push lands (what
+	// was recorded, with what this push wrote) after the commit is made and before
+	// the branch is moved to it. It is for the caller to keep first: a crash after
+	// the move then leaves a record that may list files not there yet (removing a
+	// missing path does nothing), never files that cannot be removed. An error
+	// stops the push before the branch moves.
+	Pending func(intended map[string]Recorded) error
 	// MaxFile is the largest file pushed (MaxFileBytes when 0); a larger one is left out.
 	MaxFile int64
 	// OpenAsset opens the attachment at rel (a path from the root of the space).
@@ -77,7 +93,7 @@ type Result struct {
 	Files, Changed int
 	Bytes          int64
 	// Written is what the server has in the branch now, by path: the record to keep.
-	Written map[string]string
+	Written map[string]Recorded
 	// Removed are the paths taken away.
 	Removed []string
 	// Conflicts are the paths left alone.
@@ -225,7 +241,7 @@ func pushOnce(ctx context.Context, c *Client, t Target, site *publish.Built, o O
 	files := append([]publish.File(nil), site.Files...)
 	sort.Slice(files, func(i, j int) bool { return files[i].Path < files[j].Path })
 
-	res := Result{Written: map[string]string{}}
+	res := Result{Written: map[string]Recorded{}}
 	var batch []treeEntry
 	var pending int64
 	tree := baseTree
@@ -310,14 +326,16 @@ func pushOnce(ctx context.Context, c *Client, t Target, site *publish.Built, o O
 			}
 			sha = BlobSHA(data)
 		}
+		ours := inRec && !rec.Adopted
 		if exists && cur.SHA != nil && *cur.SHA == sha && cur.Mode == "100644" {
-			// Already there as it should be (the server's own, or the same bytes): the record keeps it.
-			res.Written[f.Path] = sha
+			// Already there as it should be: the server's own, or the same bytes that stand there by someone else's
+			// hand, which are kept in the record as adopted and never removed.
+			res.Written[f.Path] = Recorded{SHA: sha, Adopted: !ours}
 			continue
 		}
-		if exists && !(inRec && cur.SHA != nil && *cur.SHA == rec) {
+		if exists && !(ours && cur.SHA != nil && *cur.SHA == rec.SHA) {
 			reason := ReasonTaken
-			if inRec {
+			if ours {
 				reason = ReasonChanged
 			}
 			res.Conflicts = append(res.Conflicts, Conflict{f.Path, reason})
@@ -325,6 +343,8 @@ func pushOnce(ctx context.Context, c *Client, t Target, site *publish.Built, o O
 		}
 		if f.Asset == "" {
 			data = f.Bytes()
+			// What is recorded is the content that is sent, not what the first rendering made of it.
+			sha = BlobSHA(data)
 		}
 		res.Changed++
 		if len(data) <= inlineMax && utf8.Valid(data) && !strings.ContainsRune(string(data), 0) {
@@ -343,7 +363,7 @@ func pushOnce(ctx context.Context, c *Client, t Target, site *publish.Built, o O
 				return Result{}, err
 			}
 		}
-		res.Written[f.Path] = sha
+		res.Written[f.Path] = Recorded{SHA: sha}
 	}
 	// What the record lists and the site no longer has: removed while the branch holds what was written.
 	gone := make([]string, 0, len(o.Record))
@@ -356,8 +376,8 @@ func pushOnce(ctx context.Context, c *Client, t Target, site *publish.Built, o O
 	for _, p := range gone {
 		cur, ok := existing[p]
 		switch {
-		case !ok:
-		case cur.SHA != nil && *cur.SHA == o.Record[p]:
+		case !ok, o.Record[p].Adopted:
+		case cur.SHA != nil && *cur.SHA == o.Record[p].SHA:
 			if err := add(treeEntry{Path: p, Mode: "100644", Type: "blob", SHA: nil}, 0); err != nil {
 				return Result{}, err
 			}
@@ -386,6 +406,18 @@ func pushOnce(ctx context.Context, c *Client, t Target, site *publish.Built, o O
 	}
 	if _, err := c.do(ctx, "POST", rp+"/git/commits", map[string]any{"message": msg, "tree": tree, "parents": parents}, &cm); err != nil {
 		return Result{}, err
+	}
+	if o.Pending != nil {
+		intended := make(map[string]Recorded, len(o.Record)+len(res.Written))
+		for p, r := range o.Record {
+			intended[p] = r
+		}
+		for p, r := range res.Written {
+			intended[p] = r
+		}
+		if err := o.Pending(intended); err != nil {
+			return Result{}, err
+		}
 	}
 	if head == "" {
 		_, err = c.do(ctx, "POST", rp+"/git/refs", map[string]string{"ref": "refs/heads/" + t.Branch, "sha": cm.SHA}, nil)

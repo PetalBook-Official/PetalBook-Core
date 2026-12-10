@@ -134,6 +134,10 @@ export const publishZhCN = {
       title: (space: string) => `「${space}」的公开页面被管理员下线了`,
       body: (reason: string) => `原因：${reason}。在管理员恢复之前，它的页面不会公开。`,
     },
+    leftOnGithub: {
+      title: (repo: string, branch: string) => `页面还留在 GitHub 上：${repo}（${branch}）`,
+      body: (error: string) => `一个已删除空间发布的文件，一周都没能删掉：${error}`,
+    },
     failed: {
       title: (space: string) => `「${space}」没能发布到 GitHub Pages`,
       body: (target: string, error: string) => `${target}：${error}`,

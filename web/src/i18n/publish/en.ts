@@ -134,6 +134,10 @@ export const publishEn: PublishMessages = {
       title: (space: string) => `The public pages of “${space}” were taken down`,
       body: (reason: string) => `Reason: ${reason}. Nothing is public until an administrator lifts it.`,
     },
+    leftOnGithub: {
+      title: (repo: string, branch: string) => `Pages are still on GitHub: ${repo} (${branch})`,
+      body: (error: string) => `The files a deleted space published could not be removed for a week: ${error}`,
+    },
     failed: {
       title: (space: string) => `“${space}” could not be published to GitHub Pages`,
       body: (target: string, error: string) => `${target}: ${error}`,

@@ -45,6 +45,7 @@ export const notifyZhCN = {
     attachments_auto_removed: '附件已自动清理',
     publishing_taken_down: '公开页面被下线',
     publishing_failed: '发布失败',
+    pages_left_on_github: '页面留在了 GitHub 上',
     join_approved: '已加入',
   },
   unreadMark: '未读',

@@ -3751,6 +3751,7 @@ export const NOTIFY_KINDS = [
   'attachments_auto_removed',
   'publishing_taken_down',
   'publishing_failed',
+  'pages_left_on_github',
 ] as const
 export type NotifyKind = (typeof NOTIFY_KINDS)[number]
 
