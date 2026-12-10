@@ -2540,7 +2540,9 @@ open the space). A space either keeps its repository on the server only, or
 follows a remote: then the remote branch is the truth.
 
 - The server fetches the remote every minute (`--pull-interval`) and moves
-  the space forward to it. Changes made on the remote directly (on GitHub,
+  the space forward to it, or, when the remote tells the server of each push
+  (see "Push notifications" below), at once on a push and otherwise only every
+  30 minutes as a safety net. Changes made on the remote directly (on GitHub,
   from another clone) show up after that, in pages, lists and search.
 - Every change to a file made through this API (creating, saving, committing
   a draft, moving, deleting) is made on top of the remote's current state and
@@ -3539,6 +3541,67 @@ works again. While a space is in one of these states it is retried every 10
 minutes instead of every `--pull-interval`, and at once when its cause is
 fixed (a user connects again, an administrator saves the App).
 `POST …/remote/sync` retries now. The first sync that works clears the state.
+
+### Push notifications
+
+Owner, 2026-12-10 (5.6): instead of asking every remote every minute, the
+server is told of each push and pulls then. Polling stays as the fallback and
+the safety net.
+
+- **Only with a public address**: push notifications need `--public-url` with
+  `https` (a forge must reach the server). Without it nothing below is set up
+  and every space polls as before.
+- **Through the GitHub App**: the App's webhook (see "The GitHub provider",
+  "Webhook") also subscribes to `push`, and the App needs Contents (read),
+  which it has. A `push` event names the repository (`repository.id`) and the
+  branch (`ref`); every open space that follows that repository and branch
+  through an installation pulls at once. Repositories no space follows are
+  answered `204` after one indexed lookup. `GET /api/admin/providers/github`
+  gains `events` (the events the App subscribes to, read from GitHub when the
+  App is saved and once a day) and `pushEvents: false` with a note in the
+  administration when `push` is missing (the App's owner ticks it in GitHub's
+  settings; a manifest made from now on asks for it).
+- **A hook of the space's own** for every other remote that can have one: a
+  GitLab project, a Gitea repository, or a GitHub repository reached by a
+  person's own token. When a space starts following such a remote, the server
+  creates a webhook on it with the credential the space uses, pointing at
+  `POST /api/hooks/{hook}` with a secret of its own (32 random bytes, kept
+  encrypted like other secrets), for push events of that branch only where the
+  forge can filter. When the credential may not create hooks (no
+  administration right on the repository, a token without the scope), nothing
+  is created and the space polls: the remote panel says so. Replacing or
+  removing the remote, or deleting the space, deletes the hook at the forge
+  (best effort: a hook that cannot be deleted then answers `404` and the forge
+  gives up on it). A plain `git` remote (SSH, any host) has no hook and polls.
+- **`POST /api/hooks/{hook}`** is public (no session) and answers forges only.
+  The body is read up to 25 MiB (`413 too_large` beyond) and its signature is
+  checked **before anything of it is parsed**, in constant time: GitHub's
+  `X-Hub-Signature-256` (HMAC-SHA256 of the body), Gitea's
+  `X-Gitea-Signature` (the same, hex), GitLab's `X-Gitlab-Token` (the secret
+  itself). A wrong or missing signature is `401 unauthenticated`; an unknown
+  hook is `404 not_found`; both record nothing. A good delivery wakes the
+  space's pull and answers `204`; the body is used only to skip pushes to
+  other branches. Deliveries are at most 60 a minute per address (`429`).
+- **What a push does**: an open space pulls at once (pulls that are already
+  running or queued are joined: a burst of pushes makes one pull). A closed or
+  evicted space is not opened: it is marked `pushedAt`, and its next opening
+  pulls as it always does. A push the server made itself is recognised by its
+  commit and pulls nothing.
+- **Safety net**: a space whose remote has a working hook (or is covered by
+  the App's `push` events) polls every 30 minutes instead of every
+  `--pull-interval`, in case a delivery is lost. A hook that has had no good
+  delivery for 7 days while the space was pushed to by the server is not
+  trusted: the space polls every `--pull-interval` again until a delivery
+  arrives.
+- **The remote panel** (`GET /api/spaces/{space}/remote`) gains
+  `updates`: `"push"` (told of pushes: `via` `app` or `hook`,
+  `lastDelivery`) or `"poll"` (with `reason`: `no_public_url`, `no_permission`,
+  `plain_git`, `app_push_off`, `hook_silent`), so the owner sees why changes
+  made elsewhere take a minute.
+- **Cost**: a delivery is one signature check and one indexed lookup; nothing
+  walks spaces. With pushes covering most spaces, the server's fetches drop from
+  one a minute per open space to one per push plus one per half hour.
+- **Local engine**: no public address, so it always polls.
 
 ### Errors of this section
 
@@ -6472,8 +6535,9 @@ page refers to").
 
 A file under `assets/` that no page's text refers to (an image dropped and
 then deleted from the text, the files of a deleted page) is listed, and those
-who manage the space remove it after looking. **Nothing is ever removed on its
-own**, and a removal can be undone for 30 days.
+who manage the space remove it after looking. Nothing is removed on its own
+unless the space turns on **automatic cleanup** (below, off by default), and a
+removal can be undone for 30 days either way.
 
 - **What counts as a reference**: an image or link of a page's current text
   that points into `assets/` (the addresses the `missing_asset` check reads,
@@ -6535,6 +6599,29 @@ own**, and a removal can be undone for 30 days.
   (`attachments_restored`: count, bytes, commit). After 30 days the
   files stay in the history but are no longer offered.
 - The local engine answers the same (its drafts are its own).
+- **Automatic cleanup** (owner, 2026-12-10): the setting
+  `attachments.autoCleanup` (Bool, layers site, tenant and space, default
+  `false`; each layer may set the default for the ones below or lock it, as any
+  layered setting) and `attachments.autoCleanupDays` (Limit, the same layers,
+  default 30, 7 to 365: how old a file must be, by `since`, before it goes on
+  its own). Those who manage a space turn it on in the space's settings unless a
+  layer above locks it. Once a day the server goes through the spaces that have
+  it on, one at a time in the background, and removes what
+  `{"all": true}` would remove, limited to files at least
+  `autoCleanupDays` old, by the same code as the route (looked at again under
+  the write lock, one commit, the same marker line), so the 30-day undo is the
+  same. The commit's author is the space's default Git author (its first
+  owner, as for other commits the server makes on a space's behalf), and its
+  message says it was automatic. A space that is evicted, archived, disabled,
+  read-only over a quota or whose remote needs attention is skipped (it is not
+  opened for this), and one that has nothing to remove makes no commit. Audited
+  as `attachments_removed` with `auto: true`; the space's owners get one
+  notification a run that removed something (`attachments_auto_removed`:
+  `{"space", "count", "bytes"}`, `ref` the space). Removing files does not lower
+  the space's bytes for its quota (the history keeps them; see "Quotas"); it
+  only keeps the working tree and the listing tidy.
+- **Local engine**: the same setting at the space layer only (a local space has
+  no site or tenant), run when the engine is running, once a day.
 - **Cost** (50 000 pages, 20 000 files in `assets/`): the reference table is
   about 20 000 rows; listing is one directory walk of `assets/` and one indexed
   lookup per file, and, only when some file is not referred to, one `git log`
@@ -7007,8 +7094,10 @@ kinds (a registry in the server's code, `store.NotifyKinds`):
 | `emergency_unready` | the organisation's only ready emergency account, while it requires single sign-on, can no longer be used (its last passkey that presents deleted, or the account disabled or deleted); to each of its other enabled administrators | `username`, `name` |
 | `emergency_action` | someone in the organisation by an emergency proof turned `signin.ssoOnly` off or disabled or deleted a sign-in provider; to each of its other enabled administrators | `username`, `name`, `action` |
 | `join_approved` | the person's request to join was approved, which made this account; with the `join_approved` audit row; `ref` is the request | `{"tenant", "by"}` (names) |
+| `viewed_as` | an administrator viewed the app as the person, when `admin.viewAs.notify` is `after` or `before` (see "Administrators' views of people"); written with the `view_as_started` row | `{"by", "reason", "until", "pending"?}` |
+| `space_moved_tenant` | a space the person owns or was a member of moved to another organisation (see "Moving spaces and organisations"); `ref` the space | `{"space", "from", "to", "removed": bool}` |
+| `attachments_auto_removed` | the daily automatic cleanup of a space removed at least one file (see "Attachments no page refers to"); to each owner of the space; `ref` is the space | `{"space", "count", "bytes"}` |
 | `quota_near`, `quota_over` | a person's or a tenant's usage row first came to 80 % of a byte, page or space limit, or first went over one (see "Read-only over a quota"); scope `person` to the person, scope `tenant` to each of the tenant's enabled administrators; not again until the row falls below and crosses again; `ref` is the tenant | `{"quota", "scope", "limit", "used", "tenant"}` (`tenant` its name) |
-| `viewed_as` | reserved: an administrator viewed the app as the person; made only once the owner decides the person is told (see "Viewing as a person"); it would be written with the `view_as_started` row | `{"by", "reason", "until"}` |
 
 There is no catch-all kind: each event of an account or a space is a kind of its
 own, so the filter (`?kind=`) can tell them apart. Each is written by one helper
@@ -7080,6 +7169,430 @@ no push server yet. **Reserved:** Web Push with a VAPID key would reach a
 browser with no tab open: a `GET /api/notifications/push` that gives the public
 key, and `PUT`/`DELETE` of a subscription. Nothing of it is built; email and
 phone push come with the todo reminders.
+
+## Feedback
+
+Owner, 2026-12-10: people send a problem or an idea from inside the app, to
+their organisation's administrators or to whoever runs the server (on the
+official server, us). It stays on this server; nothing is sent elsewhere.
+Public ideas and votes go to the project's discussion site later (a link,
+`feedback.publicUrl`, S, empty by default).
+
+- `features.feedback` (S, T, default on).
+- `POST /api/feedback` (signed in, browser session only):
+  `{"to": "organisation" | "site", "kind": "problem" | "idea" | "question",
+  "text": "…" (1 to 5,000 characters), "page": "/s/…" (the app's path, no query),
+  "diagnostics": true?, "screenshot": "<upload id>"?}`. `organisation` is the
+  organisation of the current context (not offered in a person's own spaces);
+  `site` reaches the site's administrators. `diagnostics` adds the app's
+  version, the browser's user agent, the screen size and the language, shown to
+  the person before sending. A screenshot is one image the person chose
+  (`POST /api/feedback/uploads`, PNG or JPEG, at most 2 MiB, kept only with the
+  feedback). At most 10 a day per person (`429`). `201 {"id"}`; audited
+  `feedback_sent`.
+- **Reading**: `GET /api/admin/feedback?to=organisation|site&state=open|closed`
+  (keys `tenant.feedback.read` for an organisation's, `site.feedback.read` for
+  the site's; newest first, paged by 50), `GET …/{id}` (the screenshot at
+  `…/{id}/screenshot`), `PATCH …/{id}` `{"state": "closed", "reply": "…"?}`: a
+  reply reaches the sender as a notification (`feedback_reply`, `{"kind",
+  "reply"}`). New feedback tells the readers (`feedback_received`, at most one
+  notification an hour per reader, with the count).
+- **Kept** 365 days, then deleted with its screenshot. A person who deletes
+  their account takes their feedback with it.
+- **The web**: "Send feedback" in the account menu and on error pages, a small
+  dialog (a bottom sheet on a phone) with the kind, the text, the two
+  check boxes and where it goes; the administration gets a "Feedback" list.
+## Identity additions
+
+Owner, 2026-12-10 (5.10, planned whole): what companies expect of sign-in and
+people management. Built and tested now against local fakes of each service
+(recorded request sequences of Entra ID's and Okta's SCIM clients, a SAML and
+OpenID Connect provider, a GitHub Enterprise Server stub); checked against the
+real services when accounts for them exist. Nothing here is on unless an
+organisation turns it on.
+
+### SCIM 2.0
+
+- **Where**: `https://{host}/scim/v2/` with a bearer token an organisation's
+  administrator makes (`POST /api/admin/tenant/scim/tokens` `{"name"}`, shown
+  once, kept as a hash; at most 5; audited). The token names the organisation:
+  nothing a SCIM client sends reaches another one. Feature `features.scim`
+  (S, T, default off).
+- **Endpoints** (RFC 7643/7644, the subset Entra ID and Okta use):
+  `ServiceProviderConfig`, `ResourceTypes`, `Schemas`; `Users` (GET with
+  `filter=userName eq "…"` or `externalId eq "…"`, `startIndex`, `count` ≤ 200;
+  POST; GET/PUT/PATCH/DELETE by id); `Groups` (the same, PATCH with `members`
+  add/remove/replace, also in the forms Entra sends: `value` arrays and
+  path filters). `application/scim+json`; errors in SCIM's shape
+  (`scimType`); `ETag`s are not offered.
+- **A SCIM user is a membership, not an account** (accounts are the person's).
+  Creating one with an address on one of the organisation's verified domains
+  finds the account that holds that address verified and adds the membership;
+  when there is none, an account is made with that address verified and no
+  password (it signs in through the organisation's single sign-on, and can add
+  its own way in later, as any account). An address outside the verified
+  domains is `400` (`scimType: invalidValue`). `userName` is matched to the
+  address, `externalId` is kept for the client.
+- **`active: false`** suspends the membership at once: the person's sessions
+  and tokens in the organisation end, their own spaces and other organisations
+  are untouched; `active: true` brings it back. **DELETE** ends the membership
+  (the person's spaces in the organisation follow "leaving an organisation").
+  Name changes update the account's name only while the account's name came
+  from this organisation (an account whose person changed it keeps theirs).
+- **Groups** are synced groups of the organisation (as "Groups from sign-in"):
+  a SCIM group creates or adopts a group (by `displayName`), and member changes
+  take effect at once, sessions included. A group fed by SCIM is not also fed
+  by a sign-in claim (`409` when both are set).
+- **Limits**: 600 requests a minute per token (`429` with `Retry-After`);
+  pages of 200; a PATCH of at most 1,000 members.
+- **Audit**: `scim_user_created`, `scim_user_suspended`, `scim_user_removed`,
+  `scim_group_changed` (`via: "scim"`, the token's name).
+
+### GitHub
+
+- **GitHub Enterprise Server and several Apps**: the GitHub provider becomes a
+  list of providers, each with a base URL (`https://github.com` or a GHES
+  address) and its own App (id, client id, key, secrets). A site may have
+  several; an organisation may add its own on its GHES (feature
+  `features.ownGithub`, off by default). Each App has its own webhook address,
+  `POST /api/github/{provider}/webhook`; `POST /api/github/webhook` stays for
+  the first one. The App manifest flow works for any of them (GHES has the same
+  flow under its own address). Connections, installations, storage targets and
+  remotes name their provider.
+- **Device code sign-in for connecting GitHub** where no browser can come back
+  to the server (the local engine, a terminal): `POST
+  /api/connections/{provider}/device` answers `{"userCode",
+  "verificationUri", "interval", "expiresIn"}`; `POST …/device/poll` answers
+  `202` while waiting and makes the connection when the person has approved
+  (GitHub's device flow, the App's "device flow" switch on).
+- **Groups from GitHub by id**: the values of GitHub's groups claim become
+  `org:<organisation id>` and `team:<organisation id>/<team id>` (the ids
+  GitHub never reuses), with the logins and names shown beside them in the
+  administration; mapping by login keeps working for the entries made before
+  and is shown as "by name". Teams are read with `read:org` (`GET
+  /user/teams`, at most 1,000).
+
+### OpenID Connect and Entra ID
+
+- `groups.source`: `id_token` (as now) or `userinfo` (read the claim from the
+  userinfo response, for providers that put groups only there).
+- **Entra ID's groups overage**: when the ID token has `_claim_names.groups`,
+  and the provider has `groups.overage: "graph"`, the server asks Microsoft
+  Graph (`POST /me/getMemberObjects`, security groups only) with the sign-in's
+  access token (the app needs `GroupMember.Read.All` delegated), at most 1,000
+  values; otherwise it counts as missing, as now.
+
+### SAML
+
+- **Single logout**: the provider's metadata (or its settings) gives the
+  identity provider's logout address. Signing out of PetalBook in a session
+  made through that provider sends a signed `LogoutRequest` there (the web goes
+  to the IdP and comes back to the sign-in page). `GET|POST
+  /api/auth/saml/{slug}/slo` takes the IdP's `LogoutRequest` (signature
+  checked; ends the sessions made through that provider with that `NameID`
+  and `SessionIndex`) and its `LogoutResponse`. Our metadata lists the address.
+- **The IdP's keys change**: a provider set up from a metadata address reads it
+  again once a day and when a response's signature does not verify with the
+  keys held (at most once a minute), and accepts every signing certificate the
+  metadata lists, so a rotation at the IdP needs no administrator. A provider
+  set up by hand keeps the certificates it was given (up to 3 at once, so the
+  next can be added before the switch).
+- **Our keys change**: `POST /api/admin/providers/{id}/saml/rotate` makes a next
+  signing key that our metadata lists beside the current one; `…/rotate/finish`
+  (at least 1 day later, or `force`) makes it the current one and drops the
+  old. Audited both.
+
+### Groups and their administrators
+
+- A group may have **group administrators** (a member with `admin` in the
+  group): they add and remove the group's members and see its spaces' grants,
+  without any of the organisation's administration (key `group.members.manage`
+  on that group). A synced group's members come only from its source; its
+  administrators can see but not change them.
+- **Every change of a group's members is audited** (`group_member_added`,
+  `group_member_removed`) with `via`: `admin`, `group_admin`, `scim`,
+  `signin_sync`, `merge`, `move`.
+## Organisation follow-ups
+
+Owner, 2026-12-10 (5.14, planned whole): an organisation's own address,
+approval of new members, agreeing again to changed terms, moving spaces and
+whole organisations, and the safeguards of administrators' views.
+
+### An organisation's own address
+
+- **A host under the site's**: with `--tenant-host-base notes.example.com`
+  (a wildcard DNS name and certificate the operator provides), every
+  organisation is also served at `{slug}.notes.example.com`. **A domain of its
+  own**: an organisation's administrators add `docs.acme.com`
+  (`POST /api/admin/tenant/hosts` `{"host"}`), point it at the server (CNAME)
+  and prove it with a DNS TXT record, checked as email domains are
+  (`_petalbook-host.docs.acme.com`); at most 5 a tenant; a host is held by one
+  tenant (`409 host_taken`). Audited `tenant_host_added`, `_verified`,
+  `_removed`.
+- **Certificates** are the operator's reverse proxy's: `GET
+  /api/tls/allowed?domain=` answers `200` only for the app's host, the publish
+  host and verified tenant hosts (`404` otherwise), for a proxy's on-demand
+  certificates (Caddy's `ask`). No ACME code in the server.
+- **What a tenant host does**: the sign-in page is that organisation's (as
+  `?tenant={slug}` is today: its providers, captcha, branding), the app opens in
+  that organisation's context, and its public pages are served there
+  (`/p/…`). Every address the server builds for that organisation (mail,
+  OAuth callbacks, webhooks, public pages) uses its host
+  (see the design's reserved §16).
+- **Sessions are per host** (host-only cookies). Going from one host to
+  another while signed in carries the session over with a one-time ticket:
+  `POST /api/session/handoff` `{"host"}` answers `{"url"}` (a ticket good for
+  60 seconds, once, bound to the session and the host); the target host's `GET
+  /auth/handoff?t=` makes a session of its own for the same account, with the
+  same sign-in proofs (an organisation that requires its SSO still asks for it
+  if the proof is not there). A context switch to another organisation that has
+  its own host goes there this way.
+- Without `--tenant-host-base` and without verified hosts, nothing changes.
+
+### Approving new members
+
+- `registration.approval` (Bool, S, T, default `false`): when on, **every** new
+  membership of the organisation that someone starts themselves waits for an
+  administrator: a registration, an SSO sign-in that would join (just in
+  time), a verified domain's `auto` join, an existing account joining by
+  domain. An invitation is already an administrator's approval and is not held.
+- A held membership is a join request as in "Joining an organisation" (the same
+  list, approval, denial, 30-day expiry, limits and notifications); for an
+  account that already exists, approving adds the membership, denying leaves
+  the account as it was. An account made by a held registration is made only on
+  approval (no account, no personal space, meanwhile).
+- The sign-in or registration answers `202 {"request": JoinStatus}` and the page
+  says the organisation's administrators will decide.
+
+### Agreeing again to changed terms
+
+- `legal.version` (Text, 0 to 40 characters, S, T, default `""`) beside
+  `legal.termsUrl` and `legal.privacyUrl`. A person has agreed to the site's
+  terms and to each organisation's they are a member of, at a version
+  (`terms_acceptances`: user, layer `site` or tenant id, version, urls, at; one
+  row a layer, replaced on agreeing again; `users.terms_accepted` goes).
+- When a layer's version changes, everyone it applies to must agree again before
+  going on: the site's to everyone, an organisation's to its members. Until
+  they do, requests in that context answer `403 terms_required` with
+  `{"layer": "site" | "<tenant id>", "termsUrl", "privacyUrl", "version"}`,
+  except reading one's account, agreeing, signing out, exporting one's data and
+  deleting one's account. An organisation's terms block only that
+  organisation's context: the person's own spaces and other organisations go
+  on. The web shows one page with the links and an "I agree" button.
+- `POST /api/account/terms` `{"layer", "version"}` records it (audited
+  `terms_accepted`). Registration's `acceptTerms` records the versions in force.
+- Changing the version may tell everyone by mail (`"notify": true` on the
+  settings change): one link-free notice each, sent through the mail outbox at
+  the site's mail rate, kept across a restart.
+- Administrators see how many have agreed to the current version
+  (`GET /api/admin/terms` → `{"version", "accepted", "pending"}`, from one
+  indexed count).
+- API tokens and MCP clients get the same `403 terms_required`: a machine
+  cannot agree for a person.
+
+### Moving spaces and organisations
+
+- **A space to another organisation** (or between an organisation and a
+  person's own spaces): `POST /api/admin/spaces/{space}/move-tenant`
+  `{"tenant": "<id>" | "personal", "owner": "<user id>"?, "dryRun": true?}`.
+  Allowed to a site administrator, or to someone who administers both
+  organisations. The space keeps its id, so links and bookmarks keep working.
+  Members who are not members of the target lose their access (the dry run
+  lists them, and `owner` must be a member of the target, else
+  `400 invalid`); group grants are dropped; the target's settings, quotas and
+  storage rules apply from then on (a storage location the target does not
+  allow is moved by 3.5's storage move as part of the same job; over the
+  target's quota: `507 quota_exceeded`). A job with progress; audited
+  `space_moved_tenant` (from, to, by); the owners and removed members are told
+  (`space_moved_tenant`).
+- **A whole organisation into another** (a merger):
+  `POST /api/admin/tenants/{id}/merge-into` `{"target": "<id>", "dryRun"}`, site
+  administrators only. Memberships move (a person in both keeps the higher
+  role), groups move (renamed with a suffix on a clash), spaces move as above
+  (with their members, who become members of the target), invitations and join
+  requests are ended. The source's own settings, providers, domains and hosts
+  are not carried over: the dry run lists them so the administrator can set
+  them up on the target first. The source is then disabled and goes to the
+  recycle bin (deleted after `recycle.days`). One job; audited
+  `tenant_merged`; the target's administrators and every moved member are told.
+- Moving between regions later reuses these moves (reserved §16).
+
+### Administrators' views of people
+
+The later items of "Viewing as a person" and of exports by administrators:
+
+- `admin.viewAs.notify` (Choice `none` < `after` < `before`, S, T, default
+  `none`, a tenant may only tighten): `after` tells the person once the view
+  starts (`viewed_as`, `{"by", "reason", "until"}`); `before` asks them, and the
+  view starts when they agree or 24 hours later if they do not answer
+  (`viewed_as` with `pending: true`, and the administrator sees "waiting").
+- `admin.viewAs.approval` (Bool, S, T, default `false`): a view, and an
+  administrator's export of a person's data, needs a second administrator of
+  the same scope to approve it (`POST /api/admin/approvals/{id}` approve or
+  deny; the requester can never approve their own; 24 hours to decide). Both
+  are audited with both names.
+- `audit.retentionDays` gains a per-organisation layer for the rows of views
+  and exports (T may only lengthen the site's), so an organisation can keep
+  them as long as its rules ask.
+
+### Errors
+
+| Code | Status | When |
+|---|---|---|
+| `feature_off` | 403 | SCIM or an organisation's own GitHub without the feature |
+| `group_source_conflict` | 409 | a group fed by both SCIM and a sign-in claim |
+| `device_flow_pending`, `device_flow_expired` | 202, 410 | a device code not yet approved; expired |
+| `rotation_too_soon` | 409 | finishing a key rotation within a day without `force` |
+| `host_taken` | 409 | a host another organisation holds |
+| `host_not_verified` | 409 | using a host whose TXT record was not found |
+| `terms_required` | 403 | a request before agreeing to changed terms (with `layer`, `termsUrl`, `privacyUrl`, `version`) |
+| `approval_pending` | 409 | a view or export that waits for a second administrator |
+## Public pages
+
+Owner, 2026-12-10 (5.11, planned whole): chosen pages can be read by anyone,
+served by this server or pushed to GitHub Pages. Built on the conventions of
+the design's reserved §14 (`publish` and `slug` in the header, links by ID,
+attachments by relative path).
+
+### What is public
+
+- **Only pages one marks.** A page is public while its committed header has
+  `publish: true` and its space has publishing on for a target. Drafts are
+  never public: what is served is the last commit. Turning a page off, turning
+  the space's publishing off, deleting or moving the page out of the space, or
+  an administrator's takedown makes it unreachable at once (`404`, the same
+  answer as a page that never existed).
+- **What of a page is shown**: its title, its body, its cover, and when it was
+  last changed. No other header field is shown unless the space lists it in
+  `publish.fields` (for example `tags`, `author`); never who edited it, its
+  history, its comments or its folder unless the space says so
+  (`publish.showFolders`).
+- **Links** to another public page of the same space become its public address;
+  a link to any other page (not public, another space) becomes its link text as
+  plain text, with no address and nothing else of the page. A link outside
+  PetalBook stays as written, with `rel="noopener nofollow ugc"`.
+- **Attachments** are public only when a public page refers to them (the index's
+  reference table, as in "Attachments no page refers to"); any other path under
+  the space answers `404`.
+- **HTML in a page** is not passed through: raw HTML blocks and inline HTML are
+  dropped from the public rendering (the editor's own view is not changed), so
+  a page cannot put script or forms on a public page.
+- **Math** is rendered in the reader's browser by the same KaTeX the app uses,
+  loaded only on pages that have math; there is no other script on a public
+  page.
+
+### Settings and permissions
+
+- Settings (layered, site and tenant may set the default for the layers below
+  or lock it): `publishing.site` (Bool, S, T, Sp, default `false`: pages may be
+  served by this server) and `publishing.githubPages` (Bool, S, T, Sp, default
+  `false`). Both off at the site: nothing below is offered.
+- **Who**: those who `manage` a space turn publishing on for it, choose its
+  settings and mark pages public (`publish.page` permission key, given to the
+  `manage` role); editors see which pages are public but cannot change it.
+  Marking a page public is never part of an ordinary save: it is its own call
+  and its own audit row.
+- **The space's settings** live in `space.yml`'s `publish` section:
+  `{"site": true, "githubPages": {…} | null, "slug": "handbook", "title":
+  "Team handbook", "home": "<page id>" | null, "fields": ["tags"],
+  "showFolders": false, "index": false, "theme": "default"}`. `slug` is the
+  space's public name, 1 to 63 characters `[a-z0-9-]`, unique on the site
+  (`409 slug_taken`), changeable (the old one stops working). `index: false`
+  (the default) asks search engines not to index the pages
+  (`<meta name="robots" content="noindex">`, and no `sitemap.xml`). `theme`
+  is reserved: `default` only.
+- **An administrator** (site, or the tenant's for its spaces) can take a
+  space's publishing down with a reason (`POST
+  /api/admin/spaces/{space}/publishing/takedown` `{"reason"}`); the space's
+  owners are told (`publishing_taken_down`), and publishing stays off until the
+  administrator lifts it (`DELETE …/takedown`). Audited both ways.
+
+### Served by this server
+
+- **Addresses**: `GET /p/{spaceSlug}/` (the space's `home`, else a list of its
+  public pages by title), `GET /p/{spaceSlug}/{pageSlug}`, `GET
+  /p/{spaceSlug}/assets/{path}`, `GET /p/{spaceSlug}/sitemap.xml` (only with
+  `index: true`). A page's slug is its header's `slug`, else made from its
+  title (lower case, spaces to `-`, other scripts kept as they are,
+  percent-encoded in the address); two public pages of a space with the same
+  slug get `-2`, `-3` in the order they were made public, and the editor shows
+  the address. A slug that changes keeps the old address as a redirect (`301`)
+  for as long as no other page takes it.
+- **Another host** (recommended): `--publish-url https://pub.example.com`
+  serves public pages only on that host (and `/p/` on the app's host redirects
+  there), so the app's cookies are never sent with a public page. Without it
+  they are served on the app's host under `/p/`.
+- **No space is opened for a reader.** When a public page is committed (or
+  made public, or a setting that changes its rendering changes), the server
+  renders it to HTML once and keeps that in the space's publish store
+  (`DATA/published/<space>/`, rebuilt from the space at any time, not counted
+  for quotas, at most 10,000 pages and 200 MiB a space: `409 publish_too_large`
+  when making a page public would go over). A request reads one stored file.
+  Attachments are read from the space's attachment storage as the app reads
+  them (a file on disk, or a stream from the bucket); a space with public pages
+  is never evicted, so its files stay on the server.
+- **Answers** are `text/html; charset=utf-8` with `ETag` (the commit),
+  `Cache-Control: public, max-age=60`, a strict `Content-Security-Policy`
+  (scripts only the KaTeX file from the same host; no inline script; no
+  frames), `Referrer-Policy: strict-origin-when-cross-origin` and no cookie.
+  Readers are limited to 300 requests a minute per address (`429`).
+- **Looks**: one built-in theme, light or dark by the reader's system, readable
+  at 375 px, with the space's `title`, the page's title and date, a list of the
+  space's public pages (by folder with `showFolders`), and a small "Made with
+  PetalBook" line. The page's language is the space's.
+- Nothing about readers is recorded beyond the server's request log: no
+  counters, no analytics.
+
+### GitHub Pages
+
+- `publish.githubPages`: `{"repository": "owner/name", "branch": "gh-pages",
+  "via": "app" | "user", "domain": "docs.example.com" | null}`: a repository
+  the space's owner can reach through the GitHub App or their own GitHub
+  connection, separate from the space's own remote. The server checks it can
+  push there when this is saved (`409 target_unreachable` with the reason).
+- **What is pushed**: the same rendering as above, as static files with
+  relative links (`index.html`, `{slug}/index.html`, the public attachments,
+  the KaTeX files when a page needs them, `CNAME` with `domain`, `.nojekyll`),
+  as one commit on top of the branch (never forced; the branch is made when it
+  does not exist; files under the branch that the server did not write are left
+  alone, so a hand-made file stays). The commit says which space and commit it
+  comes from.
+- **When**: a minute after the last commit that changes what is public (a burst
+  of saves makes one push), and on `POST
+  /api/spaces/{space}/publishing/github-pages/publish` (now). One push at a
+  time per target; a failure is retried with backoff and shown in the space's
+  publishing panel (`lastPush`, `lastError`), and the owners are told when it
+  keeps failing for a day (`publishing_failed`).
+- **GitHub's own Pages setting** is turned on for the branch through the API
+  when the credential may (`Pages: write`); otherwise the panel says to turn it
+  on in GitHub. The site address GitHub gives is shown.
+- At most 1 GiB a site (GitHub's limit): `409 publish_too_large`.
+- **The local engine** can publish to GitHub Pages the same way (it has no
+  public address of its own).
+
+### Routes
+
+- `PUT /api/spaces/{space}/pages/{id}/publish` `{"publish": true, "slug":
+  "intro"?}` (needs `publish.page`): sets the header fields in a commit by the
+  caller and answers `{"publish": true, "slug": "intro", "url": "https://…"}`;
+  `409 publishing_off` when the space has no target on; `409 slug_taken`.
+  Audited `page_published` / `page_unpublished`.
+- `GET /api/spaces/{space}/publishing`: the `publish` section, the targets the
+  settings allow, the public pages (`[{"id", "title", "slug", "url"}]`, paged
+  by 200), and the GitHub Pages state. `PUT` the same section (needs
+  `manage`), audited `publishing_changed`.
+- `POST /api/spaces/{space}/publishing/github-pages/publish`: push now (`202`).
+- The page and the page list carry `public: {"url"}` or `null`, so the web
+  marks public pages (a globe beside the title) and the page menu shows the
+  address with a copy button and the switch.
+- Notification kinds `publishing_taken_down` (`{"space", "reason"}`) and
+  `publishing_failed` (`{"space", "target", "error"}`), to the space's owners.
+
+### Cost
+
+A reader's request is one file read (plus one attachment read). Rendering
+happens once per commit of a public page, in the background after the commit,
+not in the request that saved it. The publish store holds HTML only.
 
 ## Preferences
 
@@ -9007,8 +9520,11 @@ Measured per person and per tenant: spaces owned, bytes, pages.
   Deleting a page does not lower the bytes (its history is kept); deleting a
   space does, at once (the usage rows lose it in the transaction that deletes
   it), and so does moving a space or its attachments to storage that is not
-  counted. The usage rows keep the attachments' part apart (`assetBytes`,
-  measured with the rest), so it can be shown on its own.
+  counted. The measurement keeps the attachments' part apart (`spaces.asset_size`,
+  and `bytes.assets` in `GET /api/account/usage`), measured in the same walk as
+  the rest: the space's attachment folder, the clone of its attachment
+  repository and its bucket objects. Attachment files that are in the space's
+  Git history are not told apart from it and count as content.
 - **Over** means more than the limit (at it is not). Whether a row is over is
   looked at after each measurement; after a change of whom a space is counted
   for (a space made or deleted, a transfer, an owner added, promoted, demoted or
@@ -9031,9 +9547,13 @@ period.
 - **Refused while read-only**, with `507 quota_exceeded` and
   `{"quota": "bytes", "scope": "person", "limit": …, "used": …}` (`scope`
   `tenant` for the tenant's total): creating, saving, committing, moving or
-  renaming pages; property changes; folder, tag, view, folder-style, type and
-  template changes; pins; check fixes; uploads and imports; making a page from a
-  template; the MCP write tools (the same answer as a tool error); and `POST
+  renaming pages; property changes; folder, tag, view, folder-style, type,
+  folder-type, source-preset, template and template-default changes; pins; check
+  fixes; uploads, imports and restoring removed attachments; moving attachments
+  back into the space; making a page from a template; the space's daily
+  settings; the space's name and icon (both are committed into its repository:
+  `PATCH /api/spaces/{space}` and `PUT …/icon` are refused, `DELETE …/icon` is
+  not); the MCP write tools (the same answer as a tool error); and `POST
   /api/spaces` for the person (above). The check is in one place on the write
   path of every space, before any work; it reads the over marks the quota
   service keeps in memory beside the stored `usage.over` (updated in the same
@@ -9042,16 +9562,23 @@ period.
   saving a **draft** (it lives in the state database and is not counted, so
   nothing typed is lost; committing it is refused); deleting pages, folders,
   tags, templates and attachments; deleting the space; moving the space or its
-  attachments to other storage; members, groups and settings of the space;
-  pulling from the space's remote (what arrives from outside is kept, so the
-  copy does not drift from its remote; the next measurement counts it).
-- **An upload** is also refused, before it is read, when the person's or the
-  tenant's stored bytes plus the upload's declared size would go over the limit
-  (one row read each); its body is not read.
+  attachments to other storage; the settings that live in the server's rows and
+  not in the space's repository (members, groups, the remote and its
+  credentials, storage moves, a person's favourites and daily preferences);
+  connecting, pulling from and disconnecting the space's remote (what arrives
+  from outside is kept, so the copy does not drift from its remote; the next
+  measurement counts it).
+- **An upload** (or an import) is also refused, before it is read, when the
+  person's or the tenant's stored bytes plus the upload's declared size
+  (`Content-Length`) would go over the limit (one row read each); its body is
+  not read. A body of unknown length is judged once its size is known. Nothing
+  is judged for a space, or attachments, stored where bytes are not counted
+  (`location` `own` or `tenant`).
 - **Pages** are counted by the measurement, so a space can go over its page
   limit by what was made between two measurements; it then becomes read-only.
-- **The space's object** (`GET /api/spaces/{space}` and the space list) carries
-  `readOnly`: `null`, or `{"quota": "bytes", "scope": "person", "limit": …,
+- **The space's object** (the space list `GET /api/spaces`, the spaces of
+  `GET /api/meta`, and the answers of `POST /api/spaces` and `PATCH
+  /api/spaces/{space}`) carries `readOnly`: `null`, or `{"quota": "bytes", "scope": "person", "limit": …,
   "used": …}`. The web shows it as a bar at the top of the space that says
   which quota, whose, and the ways out (delete a space, move to own storage,
   ask an administrator), opens pages read-only and hides the controls that
@@ -9061,7 +9588,8 @@ period.
   (80 %) and when it first goes **over**, the person (scope `person`) or the
   tenant's administrators (scope `tenant`) get a notification
   (`quota_near`, `quota_over`) in the app and, when mail is on, by mail (a
-  link-free notice: it is kept across a restart, see "Mail"). A row that stays
+  link-free notice: it is kept across a restart, see "Mail"; it is written in
+  English, because no person's language is stored on the server). A row that stays
   near or over and is looked at again sends nothing; one that falls below and
   crosses again sends again.
 - **Single-user mode** has no quotas and nothing is read-only for them.
@@ -10231,7 +10759,7 @@ off ends the tenant's open views); site administrators always may.
 
 - For one hour the caller has `read` in the space through the ordinary read
   endpoints (pages, folders, search within the space, files, history, diffs,
-  `GET /api/spaces/{space}`), exactly as a `viewer` member would, and nothing
+  the space list), exactly as a `viewer` member would, and nothing
   else: no write, no draft, no member list beyond what a viewer sees, no MCP or
   token access (a view belongs to the session that opened it). Calling it
   again extends the hour and writes a new row.
@@ -10648,9 +11176,9 @@ administrators only.**
   by bytes; an audit row (`storage_band_changed`); and a mail alert at most once
   per 24 hours per state.
 - **Quotas stay explicit**, being the person's or the tenant's own limits:
-  - personal quota exhausted: `quota_exceeded` with `level: "person"`, `quota`,
+  - personal quota exhausted: `quota_exceeded` with `scope: "person"`, `quota`,
     `used`, `limit`;
-  - tenant quota exhausted: `quota_exceeded` with `level: "tenant"` (the app
+  - tenant quota exhausted: `quota_exceeded` with `scope: "tenant"` (the app
     says "contact your organisation's admin");
   - file too large: `413 file_too_large` with `limit`.
   `actions` is reserved for a later `upgrade_plan` (billing); it is never sent
@@ -10686,7 +11214,7 @@ Owner, 2026-11-23. 3.1's `cache.partial` is removed: there is no switch.
 | `busy` | 409 | as in "Administration", for one space of an action; also archiving a space that fails the eviction checks, with `reason` |
 | `archive_needs_remote` | 409 | archiving a local-only space |
 | `temporarily_unavailable` | 503 | the pressure band is `critical`: an upload, an import with attachments, a new space; with `Retry-After` and nothing else that names storage (see "What people are told"). Saving text is never refused |
-| `quota_exceeded` | 403 (spaces), 507 (bytes) | as 3.3, plus `level` (`person` or `tenant`) beside `quota`, `limit`, `used`; `actions` is reserved for `upgrade_plan` (never sent yet) |
+| `quota_exceeded` | 403 (spaces), 507 (bytes, pages) | as 3.3, plus `scope` (`person` or `tenant`) for bytes and pages beside `quota`, `limit`, `used`; `actions` is reserved for `upgrade_plan` (never sent yet) |
 | `file_too_large` | 413 | as above (with `limit`) |
 | `restoring` | 503 | as 3.1, also for an archived space; with `phase`, `eta`, `Retry-After` |
 
@@ -11402,6 +11930,10 @@ tenant is set, see "Rules for a tenant"; "S!" is the server's alone):
 | `storage.hosts`, `cache.*` | list, limits | S! |
 | `files.maxBytes`, `registration.perHour`, `registration.domains`, `legal.*` | limit, list, text | S, T |
 | `daily.own`, `daily.api`, `daily.default` | boolean, boolean, document | S, T, Sp |
+| `features.feedback`, `feedback.publicUrl` | boolean (default on), an `https` address | S, T; S (see "Feedback") |
+| `registration.approval`, `legal.version`, `admin.viewAs.notify`, `admin.viewAs.approval` | boolean, text, choice, boolean | S, T (see "Organisation follow-ups") |
+| `publishing.site`, `publishing.githubPages` | boolean, default off | S, T, Sp (see "Public pages") |
+| `attachments.autoCleanup`, `attachments.autoCleanupDays` | boolean (default off), limit 7 to 365 (default 30) | S, T, Sp (see "Attachments no page refers to") |
 | `daily.languages`, `recycle.days`, `exports.maxBytes`, `users.*` | list, limits, choices | S! (`exports.days`: S + rule) |
 | `signin.*`, `sessions.*`, `captcha.*` | sign-in policy | S! (the sign-in page comes before any tenant is known) |
 | `domains.checksPerMinute` | limit, 1 to 100,000, default 60: the checks of claimed email domains people may ask for in a minute, on the whole server | S! (the server's own resolver asks DNS for every tenant) |
@@ -13370,7 +13902,7 @@ account in its tenant at first sign-in when the tenant's `registration.mode` is
     (`role_from_idp`, `user` the person, no `actor`).
 - Leaving a group at the IdP takes effect at the person's next sign-in through
   the provider (3.2's rule): their sessions and tokens keep what they had until
-  then. SCIM, which would make it immediate, stays in phase 5 (5.10).
+  then. SCIM makes it immediate (see "Identity additions").
 
 ### Organisation sign-up
 
