@@ -39,7 +39,8 @@ import { ExportDialog } from './ExportDialog'
 import { JobWatch } from './JobProgress'
 import { daysLeft, ListFooter, manageError, UserPicker, useIsSite, tapTarget, fitScreen } from './shared'
 
-const nameOf = (i: RecycleItem) => (i.kind === 'user' ? (i.user?.username ?? '') : (i.space?.name ?? ''))
+const nameOf = (i: RecycleItem) =>
+  i.kind === 'user' ? (i.user?.username ?? '') : i.kind === 'tenant' ? (i.name ?? '') : (i.space?.name ?? '')
 
 // The recycle bin: what was deleted, how many days it has left, and what can be done with it; then the exports.
 export function RecyclePanel() {
@@ -113,6 +114,7 @@ function Bin({ initialKind = '' }: { initialKind?: '' | 'user' | 'space' }) {
           <option value="">{tg.recycle.kindAll}</option>
           <option value="space">{tg.recycle.kinds.space}</option>
           <option value="user">{tg.recycle.kinds.user}</option>
+          {site && <option value="tenant">{tg.recycle.kinds.tenant}</option>}
         </NativeSelect>
       </div>
       <BulkBar
@@ -174,7 +176,12 @@ function Bin({ initialKind = '' }: { initialKind?: '' | 'user' | 'space' }) {
                       {i.with.length > 0 && ` · ${tg.recycle.with(i.with.length)}`}
                     </div>
                     {i.reason && <div className="text-xs text-muted-foreground">{tg.recycle.reason(i.reason)}</div>}
-                    {!i.restorable && !beingPurged && (
+                    {i.kind === 'tenant' && (
+                      <div className="text-xs text-muted-foreground" data-slot="tenant-note">
+                        {tg.recycle.tenantNote}
+                      </div>
+                    )}
+                    {!i.restorable && !beingPurged && i.kind !== 'tenant' && (
                       <div className="text-xs text-warning">
                         {tg.recycle.notRestorable}：{i.problems.join('；')}
                       </div>
@@ -191,18 +198,20 @@ function Bin({ initialKind = '' }: { initialKind?: '' | 'user' | 'space' }) {
                     )}
                   </div>
                   <div className="flex flex-wrap items-center gap-1">
-                    <Button
-                      className={tapTarget}
-                      type="button"
-                      variant="outline"
-                      size="sm"
-                      aria-label={tg.recycle.restoreFor(nameOf(i))}
-                      disabled={!i.restorable || beingPurged}
-                      onClick={() => setRestoring(i)}
-                    >
-                      <RotateCcw aria-hidden="true" />
-                      {tg.recycle.restore}
-                    </Button>
+                    {i.kind !== 'tenant' && (
+                      <Button
+                        className={tapTarget}
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        aria-label={tg.recycle.restoreFor(nameOf(i))}
+                        disabled={!i.restorable || beingPurged}
+                        onClick={() => setRestoring(i)}
+                      >
+                        <RotateCcw aria-hidden="true" />
+                        {tg.recycle.restore}
+                      </Button>
+                    )}
                     {i.kind === 'space' && (
                       <Button
                         className={tapTarget}

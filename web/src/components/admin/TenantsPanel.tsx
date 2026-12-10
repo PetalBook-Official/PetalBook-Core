@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from 'react'
 import { Link } from 'react-router'
-import { CircleCheck, Copy, Eye, Package, Plus, Save, Trash2 } from 'lucide-react'
+import { CircleCheck, Copy, Eye, GitMerge, Package, Plus, Save, Trash2 } from 'lucide-react'
 import { ApiError } from '@/api/client'
 import {
   useCreateTenant,
@@ -38,6 +38,8 @@ import { Switch } from '@/components/ui/switch'
 import { adminTenantPath } from '@/lib/urls'
 import { ManageAsButton } from './TenantScope'
 import { UsageExport } from './UsageExport'
+import { MergeTenantDialog } from './manage/MergeTenantDialog'
+import { tmv } from '@/i18n/tenantMoves'
 import { tt } from '@/i18n/tenants'
 import { tu } from '@/i18n/usage'
 import { formatUsed } from '@/lib/usage'
@@ -312,6 +314,7 @@ export function TenantEditor({ tenant, onGone }: { tenant: Tenant; onGone: () =>
   const [slug, setSlug] = useState(tenant.slug)
   const [message, setMessage] = useState<{ tone: 'error' | 'info'; text: string } | null>(null)
   const [confirm, setConfirm] = useState(false)
+  const [merging, setMerging] = useState(false)
   const save = (e: FormEvent) => {
     e.preventDefault()
     setMessage(null)
@@ -386,12 +389,17 @@ export function TenantEditor({ tenant, onGone }: { tenant: Tenant; onGone: () =>
             </Button>
             <p className="text-xs text-muted-foreground">{tl.disableHelp}</p>
           </div>
+          <Button type="button" size="sm" variant="outline" className="w-fit" onClick={() => setMerging(true)}>
+            <GitMerge aria-hidden="true" />
+            {tmv.merge.action}
+          </Button>
           <Button type="button" size="sm" variant="destructive" className="ml-auto" onClick={() => setConfirm(true)}>
             <Trash2 aria-hidden="true" />
             {tl.delete}
           </Button>
         </div>
       )}
+      {merging && <MergeTenantDialog tenant={tenant} onClose={() => setMerging(false)} />}
       {confirm && (
         <Dialog open onOpenChange={(o) => !o && setConfirm(false)}>
           <DialogContent>

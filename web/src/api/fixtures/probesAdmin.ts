@@ -29,6 +29,14 @@ export const ADMIN_UNRECORDED: Record<string, string> = {
   'GET /api/users/{}/passkeys 200': 'the suite has no person with a passkey',
   'POST /api/users/{}/password-reset 200': 'needs mail',
   'GET /api/admin/tenants/{}/overview 200': 'no contract case reads a tenant overview yet',
+  'POST /api/admin/spaces/{}/move-tenant 200':
+    "not recorded until the server's own contract run has it (5.14); the shape is docs/api.md's",
+  'POST /api/admin/spaces/{}/move-tenant 202':
+    "not recorded until the server's own contract run has it (5.14); the shape is docs/api.md's",
+  'POST /api/admin/tenants/{}/merge-into 200':
+    "not recorded until the server's own contract run has it (5.14); the shape is docs/api.md's",
+  'POST /api/admin/tenants/{}/merge-into 202':
+    "not recorded until the server's own contract run has it (5.14); the shape is docs/api.md's",
   'POST /api/admin/groups/{}/members/batch 200': 'no contract case adds people to a group in a batch yet',
   'PUT /api/admin/mail 200': 'needs mail',
   'POST /api/admin/mail/test 200': 'needs mail',
@@ -130,6 +138,18 @@ export function adminProbes(fx: FixtureServer): Call[] {
     default: false,
     origin: 'admin',
   })
+  // The organisation Team is merged into.
+  d.admin.tenants.push({
+    ...d.admin.tenants[0],
+    id: '01TNTWO002',
+    slug: 'club',
+    name: 'Club',
+    default: false,
+    origin: 'admin',
+  })
+  d.admin.members['01TNTWO002'] = [
+    { userId: '01FXDAVE01', role: 'member', via: 'invite', state: 'active', emergency: false, joined: at },
+  ]
   d.admin.tokens.push({
     id: '01TK000001',
     needsRemake: false,
@@ -505,6 +525,9 @@ export function adminProbes(fx: FixtureServer): Call[] {
     ['POST', '/api/admin/exports', { spaces: ['default'] }],
     ['GET', '/api/admin/exports'],
     ['DELETE', '/api/admin/exports/EXSEED'],
+    // Moving a space to another organisation (5.14): the dry run, then the job.
+    ['POST', `${S}/move-tenant`, { tenant: '01TNTWO002', owner: '01FXDAVE01', dryRun: true }],
+    ['POST', `${S}/move-tenant`, { tenant: '01TNTWO002', owner: '01FXDAVE01' }],
     ['DELETE', S, { reason: 'tidy' }],
     ['GET', '/api/admin/recycle'],
     ['POST', '/api/admin/recycle/RCSEED1/restore'],
@@ -523,6 +546,9 @@ export function adminProbes(fx: FixtureServer): Call[] {
     ['GET', `${T}/domains`],
     ['POST', `${T}/domains/probe.example/verify`],
     ['POST', `${T}/domains/probe.example/code`],
+    // Merging it into Club (5.14): the dry run, then the job.
+    ['POST', `${T}/merge-into`, { target: '01TNTWO002', dryRun: true }],
+    ['POST', `${T}/merge-into`, { target: '01TNTWO002', dryRun: false }],
     ['PATCH', `${T}/domains/probe.example`, { restrictOrgs: true }],
     ['GET', `${T}/domains`],
     ['GET', '/api/admin/domains'],

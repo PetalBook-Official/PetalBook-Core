@@ -4,7 +4,7 @@ import ts from 'typescript'
 // @ts-expect-error TS2591
 import { readdirSync, readFileSync } from 'node:fs'
 import type { SessionUser } from '@/api/types'
-import { acrossSite, adminKindOf, administers, can } from './access'
+import { acrossSite, adminKindOf, administeredTenants, administers, can } from './access'
 
 const user = (o: Partial<SessionUser>): SessionUser =>
   ({
@@ -165,5 +165,24 @@ describe('role checks', () => {
       found.push(...roleChecks(file, text))
     }
     expect(found, "ask lib/access.ts (the session's permission keys) instead").toEqual([])
+  })
+})
+
+describe('administeredTenants', () => {
+  const t = (id: string, role: 'admin' | 'member', state: 'active' | 'suspended' = 'active') => ({
+    id,
+    slug: id,
+    name: id,
+    role,
+    state,
+  })
+  it('lists the active memberships with the administrator role, and nothing for no one', () => {
+    expect(
+      administeredTenants({ tenants: [t('a', 'admin'), t('b', 'member'), t('c', 'admin', 'suspended')] }).map(
+        (x) => x.id,
+      ),
+    ).toEqual(['a'])
+    expect(administeredTenants(null)).toEqual([])
+    expect(administeredTenants({})).toEqual([])
   })
 })

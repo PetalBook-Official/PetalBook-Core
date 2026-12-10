@@ -1,0 +1,226 @@
+// @vitest-environment jsdom
+import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
+import { Route, Routes } from 'react-router'
+import { pollMs } from '@/api/manage'
+import type { TenantMergePlan } from '@/api/types'
+import { SidebarProvider } from '@/components/ui/sidebar'
+import { tg } from '@/i18n/manage'
+import { tt } from '@/i18n/tenants'
+import { tmv } from '@/i18n/tenantMoves'
+import { click, installDomShims, mount, openTenantPage, settle, type, type FxMounted } from '@/testing/harness'
+import { addTenant, asTenantAdmin, tenancyOn } from '@/testing/adminScene'
+import { AdminGate } from './AdminGate'
+import { tapTarget } from './manage/shared'
+
+// "Merge into…" on an organisation's page in the site console: the dry run, the list of what will not carry over, the
+// extra confirmation, and the job that follows.
+
+beforeAll(() => {
+  installDomShims()
+  pollMs.value = 20
+})
+beforeEach(() => localStorage.clear())
+
+let m: FxMounted | undefined
+afterEach(async () => {
+  await m?.unmount()
+  m = undefined
+})
+
+const routes = (
+  <SidebarProvider>
+    <Routes>
+      <Route path="/admin/*" element={<AdminGate />} />
+    </Routes>
+  </SidebarProvider>
+)
+const dlg = () => document.querySelector<HTMLElement>('[data-slot="merge-tenant-dialog"]')!
+const plan = () => document.querySelector<HTMLElement>('[data-slot="merge-plan"]')
+const buttonIn = (root: ParentNode | null | undefined, label: string) =>
+  [...(root?.querySelectorAll('button') ?? [])].find((b) => b.textContent?.trim() === label) as
+    HTMLButtonElement | undefined
+const button = (label: string) => buttonIn(document, label) ?? null
+const sentTo = (method: string, prefix: string) =>
+  m!.requests.filter((r) => r.method === method && r.url.startsWith(prefix))
+const bodies = () =>
+  sentTo('POST', '/api/admin/tenants/')
+    .filter((r) => r.url.endsWith('/merge-into'))
+    .map((r) => JSON.parse(r.body ?? '{}') as Record<string, unknown>)
+
+let acme = ''
+let globex = ''
+
+const mergePlan = (extra: Partial<TenantMergePlan> = {}): TenantMergePlan => ({
+  dryRun: true,
+  source: { id: acme, name: 'Acme' },
+  target: { id: globex, name: 'Globex' },
+  members: { total: 4, alsoInTarget: 2, raised: 1 },
+  groups: { total: 1, renamed: 1 },
+  spaces: { total: 1, bytes: 0, pages: 0 },
+  invitations: 1,
+  requests: 1,
+  quota: { ok: true },
+  notCarried: {
+    settings: ['registration.mode'],
+    providers: [{ id: 'p1', name: 'Acme SSO' }],
+    domains: ['acme.example'],
+    hosts: ['docs.acme.example'],
+    roles: 2,
+    storageTargets: 1,
+  },
+  ...extra,
+})
+
+async function open() {
+  m = await mount(routes, {
+    signIn: true,
+    fixtures: {
+      mode: 'accounts',
+      data: (d) => {
+        tenancyOn(d)
+        acme = addTenant(d, 'acme', 'Acme').id
+        globex = addTenant(d, 'globex', 'Globex').id
+      },
+    },
+    entries: ['/admin/tenants'],
+  })
+  await openTenantPage(`${tt.list.open}: Acme`, tt.detail.tabs.danger)
+  await settle(() => button(tmv.merge.action) !== null, 'the merge action')
+}
+async function openDialog() {
+  await click(button(tmv.merge.action))
+  await settle(() => dlg() !== null, 'the dialog')
+}
+const targetSelect = () => dlg().querySelector<HTMLSelectElement>(`select[aria-label="${tmv.merge.target}"]`)!
+async function choose(tenant: string) {
+  await settle(() => [...targetSelect().options].some((o) => o.value === tenant), 'the target is offered')
+  await type(targetSelect(), tenant)
+}
+const proceed = () => buttonIn(dlg(), tmv.merge.confirm)!
+
+describe('Merge into…', () => {
+  it('offers the other organisations only: not itself, not the personal home', async () => {
+    await open()
+    await openDialog()
+    await settle(() => targetSelect().options.length > 1, 'the organisations')
+    const values = [...targetSelect().options].map((o) => o.value).filter(Boolean)
+    expect(values).toEqual([globex])
+    expect(sentTo('POST', '/api/admin/tenants/')).toHaveLength(0)
+    expect(proceed().disabled).toBe(true)
+  })
+
+  it('is not offered to a tenant administrator', async () => {
+    m = await mount(routes, {
+      signIn: true,
+      fixtures: {
+        mode: 'accounts',
+        data: (d) => {
+          tenancyOn(d)
+          addTenant(d, 'acme', 'Acme')
+          asTenantAdmin(d)
+        },
+      },
+      entries: ['/admin/tenants'],
+    })
+    await settle(() => document.querySelector('main') !== null, 'the page')
+    expect(button(tmv.merge.action)).toBeNull()
+  })
+
+  it('runs the dry run when the target is chosen and shows the counts, the quota and what will not carry over', async () => {
+    await open()
+    m!.fx.reply('POST', '/api/admin/tenants/:id/merge-into', mergePlan())
+    await openDialog()
+    await choose(globex)
+    await settle(() => plan() !== null, 'the plan')
+    const t = plan()!.textContent ?? ''
+    expect(t).toContain(tmv.merge.people(4, 2, 1))
+    expect(t).toContain(tmv.merge.groups(1, 1))
+    expect(t).toContain(tmv.merge.spaces(1, '0 B', 0))
+    expect(t).toContain(tmv.merge.ended(1, 1))
+    expect(t).toContain(tmv.merge.quotaOk)
+    const not = plan()!.querySelector<HTMLElement>('[data-slot="merge-not-carried"]')!
+    expect(not.textContent).toContain(tmv.merge.notCarried)
+    for (const part of ['registration.mode', 'Acme SSO', 'acme.example', 'docs.acme.example']) {
+      expect(not.textContent).toContain(part)
+    }
+    expect(not.textContent).toContain(tmv.merge.roles(2))
+    expect(not.textContent).toContain(tmv.merge.storageTargets(1))
+    expect(t).toContain(tmv.merge.release)
+    expect(bodies()).toEqual([{ target: globex, dryRun: true }])
+    expect(proceed().disabled).toBe(false)
+  })
+
+  it('holds the confirmation back when the quota is not ok, with an error line', async () => {
+    await open()
+    m!.fx.reply(
+      'POST',
+      '/api/admin/tenants/:id/merge-into',
+      mergePlan({ quota: { ok: false, quota: 'bytes', scope: 'tenant', limit: 10, used: 12 } }),
+    )
+    await openDialog()
+    await choose(globex)
+    await settle(() => plan() !== null, 'the plan')
+    const line = plan()!.querySelector<HTMLElement>('[data-slot="merge-quota"]')!
+    expect(line.getAttribute('role')).toBe('alert')
+    expect(line.textContent).toBe(tmv.merge.quotaOver(tmv.quotas.bytes, '12 B', '10 B'))
+    expect(proceed().disabled).toBe(true)
+  })
+
+  it('asks once more, saying the source is disabled and goes to the recycle bin, and sends nothing before that', async () => {
+    await open()
+    m!.fx.reply('POST', '/api/admin/tenants/:id/merge-into', mergePlan())
+    await openDialog()
+    await choose(globex)
+    await settle(() => plan() !== null && !proceed().disabled, 'the plan')
+    await click(proceed())
+    await settle(() => buttonIn(dlg(), tmv.merge.confirmAgain) !== undefined, 'the extra confirmation')
+    expect(dlg().textContent).toContain(tmv.merge.sure('Acme', 'Globex'))
+    expect(bodies()).toEqual([{ target: globex, dryRun: true }])
+    // Back returns to the plan without sending anything.
+    await click(buttonIn(dlg(), tmv.merge.back))
+    await settle(() => buttonIn(dlg(), tmv.merge.confirm) !== undefined, 'the plan again')
+    expect(bodies()).toHaveLength(1)
+  })
+
+  it('sends the real request after the extra confirmation, follows the job and lists what failed', async () => {
+    await open()
+    m!.fx.reply('POST', '/api/admin/tenants/:id/merge-into', mergePlan())
+    await openDialog()
+    await choose(globex)
+    await settle(() => plan() !== null && !proceed().disabled, 'the plan')
+    await click(proceed())
+    await settle(() => buttonIn(dlg(), tmv.merge.confirmAgain) !== undefined, 'the extra confirmation')
+    const job = (state: string, done: number, failed: unknown[] = []) => ({
+      job: { id: 'JBMG', kind: 'tenant.merge', subject: acme, state, total: 3, done, failed },
+    })
+    m!.fx.reply('POST', '/api/admin/tenants/:id/merge-into', job('queued', 0), { status: 202, times: 1 })
+    m!.fx.reply('GET', '/api/admin/jobs/:id', job('done', 2, [{ id: 'sp1', error: 'busy', code: 'busy' }]))
+    m!.fx.reply('GET', '/api/admin/jobs/:id', job('running', 1), { times: 1 })
+    await click(buttonIn(dlg(), tmv.merge.confirmAgain))
+    await settle(() => document.querySelector('[data-slot="job"]') !== null, 'the progress')
+    await settle(() => document.querySelector('[data-slot="job"]')?.getAttribute('data-state') === 'done', 'done')
+    expect(bodies().at(-1)).toEqual({ target: globex, dryRun: false })
+    expect(dlg().querySelector('[data-slot="job-failed"]')!.textContent).toContain(tg.errors.busy)
+  })
+
+  it('has touch-sized controls and scrolls inside itself', async () => {
+    await open()
+    await openDialog()
+    expect(targetSelect().className).toContain('pointer-coarse:min-h-11')
+    expect(proceed().className).toContain(tapTarget)
+    expect(dlg().className).toContain('overflow-y-auto')
+  })
+
+  it('merges with the mock server: the job runs to done and the source is disabled', async () => {
+    await open()
+    await openDialog()
+    await choose(globex)
+    await settle(() => plan() !== null && !proceed().disabled, 'the plan')
+    await click(proceed())
+    await click(buttonIn(dlg(), tmv.merge.confirmAgain))
+    await settle(() => document.querySelector('[data-slot="job"]')?.getAttribute('data-state') === 'done', 'done', 400)
+    const t = m!.fx.data.admin.tenants.find((x) => x.id === acme)!
+    expect(t.disabled).toBe(true)
+    expect(m!.fx.data.admin.recycle.some((r) => r.kind === 'tenant' && r.name === 'Acme')).toBe(true)
+  })
+})

@@ -68,6 +68,8 @@ export const consoleZhCN = {
         'recycle.purge': '清除回收站',
         'audit.purge': '清除审计日志',
         'storage.move': '迁移空间的存放位置',
+        'tenant.move': '把空间迁移到其他组织',
+        'tenant.merge': '合并组织',
         people: '人数',
         spaces: '空间数',
         bytes: '占用空间',

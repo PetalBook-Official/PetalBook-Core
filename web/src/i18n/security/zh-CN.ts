@@ -484,6 +484,8 @@ export const securityZhCN = {
       space_archived: '归档空间',
       space_unarchived: '从归档中恢复空间',
       space_storage_moved: '空间迁移了存放位置',
+      space_moved_tenant: '空间迁移到了其他组织',
+      tenant_merged: '组织合并到了另一个组织',
       attachments_removed: '移除了没有页面引用的附件',
       attachments_restored: '恢复了被移除的附件',
       attachments_auto_cleanup_changed: '更改了空间的附件自动清理',

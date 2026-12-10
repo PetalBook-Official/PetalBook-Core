@@ -225,7 +225,7 @@ export function addGrant(d: FixtureData, owner: UserRec, client: string): AdminG
 // Something in the recycle bin: a space or a person, deleted just now (the bin keeps it 30 days).
 export function addRecycled(
   d: FixtureData,
-  kind: 'space' | 'user',
+  kind: 'space' | 'user' | 'tenant',
   name: string,
   extra: Partial<RecycleItem> = {},
 ): RecycleItem {
@@ -237,6 +237,8 @@ export function addRecycled(
     tenant: DEFAULT_TENANT,
     space: kind === 'space' ? { id: `gone-${name}`, name, personal: false } : null,
     user: kind === 'user' ? { id: `gone-${name}`, username: name } : null,
+    // An organisation merged into another has a name of its own and cannot be restored.
+    ...(kind === 'tenant' ? { name } : {}),
     with: [],
     bytes: 0,
     deletedAt: new Date(at).toISOString().replace(/\.\d{3}Z$/, 'Z'),
@@ -245,8 +247,8 @@ export function addRecycled(
     reason: '',
     state: 'ready',
     job: null,
-    restorable: true,
-    problems: null as unknown as string[],
+    restorable: kind !== 'tenant',
+    problems: kind === 'tenant' ? ['merged'] : (null as unknown as string[]),
     ...extra,
   }
   d.admin.recycle.push(item)

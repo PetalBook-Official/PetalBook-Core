@@ -1,0 +1,238 @@
+import { useEffect, useMemo, useState } from 'react'
+import { useQueryClient } from '@tanstack/react-query'
+import { useStartSpaceMove, useSpaceMovePlan, useTenants } from '@/api/admin'
+import { keys, useSession } from '@/api/hooks'
+import { useJob } from '@/api/manage'
+import type { AdminSpace, SpaceMovePlan, User } from '@/api/types'
+import { FormMessage } from '@/components/auth/Field'
+import { Spinner } from '@/components/common'
+import { Badge } from '@/components/ui/badge'
+import { Button } from '@/components/ui/button'
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog'
+import { Label } from '@/components/ui/label'
+import { NativeSelect } from '@/components/ui/native-select'
+import { administeredTenants } from '@/lib/access'
+import { HOME_TENANT } from '@/lib/currentTenant'
+import { formatBytes } from '@/lib/bytes'
+import { tmv } from '@/i18n/tenantMoves'
+import { JobView } from './BulkDialog'
+import { moveError, QuotaLine } from './moveParts'
+import { fitScreen, manageError, tapTarget, UserPicker, useIsSite } from './shared'
+
+const PERSONAL = 'personal'
+const place = (mode: string) => tmv.space.storagePlaces[mode] ?? mode
+
+// "Move to another organisation" (docs/api.md, "Moving spaces and organisations"): the target, a new owner when the
+// space needs one, the dry run the server makes by itself whenever either changes, and then the job.
+export function MoveSpaceTenantDialog({ space, onClose }: { space: AdminSpace; onClose: () => void }) {
+  const site = useIsSite()
+  const tenants = useTenants(site, true)
+  const session = useSession()
+  const [target, setTarget] = useState('')
+  const [owner, setOwner] = useState<User | null>(null)
+  const [error, setError] = useState('')
+  const [jobId, setJobId] = useState<string | null>(null)
+  const start = useStartSpaceMove(space.id)
+  const job = useJob(jobId)
+  const qc = useQueryClient()
+
+  // The organisations that can be chosen: every one for a site administrator, those the person administers otherwise;
+  // never the space's own, and the personal spaces unless it is already one.
+  const options = useMemo(() => {
+    const list: { id: string; name: string; default: boolean }[] = site
+      ? (tenants.data ?? []).map((t) => ({ id: t.id, name: t.name, default: t.default }))
+      : administeredTenants(session.data?.user).map((t) => ({ id: t.id, name: t.name, default: t.id === HOME_TENANT }))
+    return list.filter((t) => !t.default && t.id !== space.tenant)
+  }, [site, tenants.data, session.data, space.tenant])
+  const home = !space.tenant || space.tenant === HOME_TENANT
+  const loading = site && tenants.isPending
+
+  const req = target ? { tenant: target, ...(owner ? { owner: owner.id } : {}) } : null
+  const plan = useSpaceMovePlan(space.id, req)
+  const data = plan.data
+  const blocked =
+    !data ||
+    plan.isFetching ||
+    (data.ownerRequired && !owner) ||
+    !data.quota.ok ||
+    data.storage.blocked ||
+    start.isPending
+
+  const running = jobId !== null
+  const finished = !!job.data && job.data.state !== 'queued' && job.data.state !== 'running'
+  const go = () => {
+    if (!req || blocked) return
+    setError('')
+    start.mutate(req, {
+      onSuccess: (r) => setJobId(r.job.id),
+      onError: (e) => setError(moveError(e, tmv.space.startFailed)),
+    })
+  }
+  useEffect(() => {
+    if (finished) void qc.invalidateQueries({ queryKey: keys.adminSpaces })
+  }, [finished, qc])
+
+  return (
+    <Dialog open onOpenChange={(o) => !o && !running && onClose()}>
+      <DialogContent className={`${fitScreen} sm:max-w-lg`} data-slot="move-tenant-dialog">
+        <DialogHeader>
+          <DialogTitle>{tmv.space.title(space.name)}</DialogTitle>
+          <DialogDescription>{tmv.space.help}</DialogDescription>
+        </DialogHeader>
+        {running ? (
+          job.data ? (
+            <JobView job={job.data} />
+          ) : (
+            <Spinner />
+          )
+        ) : (
+          <div className="grid gap-4">
+            <div className="grid gap-1.5">
+              <Label htmlFor="move-target">{tmv.space.target}</Label>
+              <NativeSelect
+                id="move-target"
+                aria-label={tmv.space.target}
+                value={target}
+                disabled={loading}
+                onChange={(e) => {
+                  setTarget(e.target.value)
+                  setOwner(null)
+                  setError('')
+                }}
+              >
+                <option value="">{tmv.space.choose}</option>
+                {!home && <option value={PERSONAL}>{tmv.space.personal}</option>}
+                {options.map((t) => (
+                  <option key={t.id} value={t.id}>
+                    {t.name}
+                  </option>
+                ))}
+              </NativeSelect>
+              {tenants.isError && site && (
+                <p role="alert" className="text-xs text-destructive">
+                  {tmv.space.loadTargetsFailed}
+                </p>
+              )}
+              {!loading && !tenants.isError && home && options.length === 0 && (
+                <p className="text-xs text-muted-foreground">{tmv.space.noTargets}</p>
+              )}
+            </div>
+            {target && (
+              <>
+                <div className="grid gap-2" data-slot="move-owner">
+                  {data?.ownerRequired && <Badge className="w-fit">{tmv.space.ownerMark}</Badge>}
+                  <UserPicker
+                    label={tmv.space.owner}
+                    value={owner}
+                    onChange={setOwner}
+                    tenant={target === PERSONAL ? '' : target}
+                  />
+                  {!data?.ownerRequired && <p className="text-xs text-muted-foreground">{tmv.space.ownerOptional}</p>}
+                </div>
+                {plan.isError ? (
+                  <p role="alert" className="text-sm text-destructive" data-slot="move-plan-error">
+                    {tmv.space.checkFailed}: {manageError(plan.error, '')}
+                  </p>
+                ) : data && !plan.isFetching ? (
+                  <Plan plan={data} owner={owner} />
+                ) : (
+                  <p className="flex items-center gap-2 text-sm text-muted-foreground" data-slot="move-checking">
+                    <Spinner /> {tmv.space.checking}
+                  </p>
+                )}
+              </>
+            )}
+          </div>
+        )}
+        <FormMessage>{error}</FormMessage>
+        <DialogFooter>
+          {running ? (
+            <Button className={tapTarget} type="button" onClick={onClose} disabled={!finished}>
+              {tmv.space.close}
+            </Button>
+          ) : (
+            <>
+              <Button className={tapTarget} type="button" variant="outline" onClick={onClose}>
+                {tmv.space.cancel}
+              </Button>
+              <Button className={tapTarget} type="button" disabled={blocked} onClick={go}>
+                {start.isPending && <Spinner />}
+                {start.isPending ? tmv.space.starting : tmv.space.confirm}
+              </Button>
+            </>
+          )}
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  )
+}
+
+// What the dry run says, in words.
+function Plan({ plan, owner }: { plan: SpaceMovePlan; owner: User | null }) {
+  const t = tmv.space
+  const more = plan.removedCount - plan.removed.length
+  return (
+    <div className="grid gap-3 text-sm" data-slot="move-plan">
+      <section className="grid gap-1" data-slot="move-removed">
+        <p className="font-medium">{plan.removedCount > 0 ? t.removedTitle(plan.removedCount) : t.removedNone}</p>
+        {plan.removed.length > 0 && (
+          <ul className="grid max-h-40 gap-0.5 overflow-auto text-xs">
+            {plan.removed.map((p) => (
+              <li key={p.id} className="min-w-0">
+                <span className="font-medium">{p.name}</span>{' '}
+                <span className="text-muted-foreground">
+                  {p.username} · {t.roles[p.role] ?? p.role}
+                </span>
+              </li>
+            ))}
+            {more > 0 && <li className="text-muted-foreground">{t.removedMore(more)}</li>}
+          </ul>
+        )}
+        <p className="text-xs text-muted-foreground">{t.kept(plan.keptCount)}</p>
+      </section>
+      <section className="grid gap-1" data-slot="move-groups">
+        <p className="font-medium">{plan.groupCount > 0 ? t.groupsTitle(plan.groupCount) : t.groupsNone}</p>
+        {plan.groups.length > 0 && (
+          <ul className="list-disc pl-5 text-xs">
+            {plan.groups.map((g) => (
+              <li key={g.id}>
+                {g.name} <span className="text-muted-foreground">{t.roles[g.role] ?? g.role}</span>
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+      {plan.ownerRequired && !owner && (
+        <p role="alert" className="font-medium text-destructive" data-slot="move-owner-required">
+          {t.ownerRequired}
+        </p>
+      )}
+      {plan.storage.blocked ? (
+        <p role="alert" className="font-medium text-destructive" data-slot="move-storage">
+          {t.storageBlocked(place(plan.storage.from), place(plan.storage.to))}
+        </p>
+      ) : plan.storage.move ? (
+        <p data-slot="move-storage">
+          {t.storageMove(place(plan.storage.from), place(plan.storage.to), formatBytes(plan.storage.bytes))}
+        </p>
+      ) : (
+        <p className="text-xs text-muted-foreground" data-slot="move-storage">
+          {t.storageStay}
+        </p>
+      )}
+      <QuotaLine quota={plan.quota} slot="move-quota" />
+      {plan.publishing.off && (
+        <p className="text-xs" data-slot="move-publishing">
+          {t.publishingOff}
+        </p>
+      )}
+    </div>
+  )
+}

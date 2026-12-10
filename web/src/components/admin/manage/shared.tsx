@@ -78,14 +78,17 @@ export function UserPicker({
   value,
   onChange,
   exclude = [],
+  tenant = '',
 }: {
   label: string
   value: User | null
   onChange: (u: User | null) => void
   exclude?: string[]
+  // Look among the people of this organisation only.
+  tenant?: string
 }) {
   const [term, setTerm] = useState('')
-  const found = useUserSearch(useDebounced(term.trim(), 250))
+  const found = useUserSearch(useDebounced(term.trim(), 250), true, tenant)
   const matches = (found.data?.users ?? []).filter((u) => !exclude.includes(u.id))
   const choices = value && !matches.some((u) => u.id === value.id) ? [value, ...matches] : matches
   const truncated = (found.data?.users.length ?? 0) >= USER_SEARCH_LIMIT
