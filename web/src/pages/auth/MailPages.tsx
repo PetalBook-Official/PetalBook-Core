@@ -4,6 +4,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { api, ApiError, providerStartUrl } from '@/api/client'
 import { applySignIn, useSession } from '@/api/hooks'
 import { AuthLayout } from '@/components/auth/AuthLayout'
+import { useAuthTenant } from './authTenant'
 import { CaptchaField, useCaptcha } from '@/components/auth/Captcha'
 import { Field, FormMessage } from '@/components/auth/Field'
 import { ErrorState, PageFallback } from '@/components/common'
@@ -44,7 +45,7 @@ const rateText = (err: ApiError) => ts.login.rateLimited(t.auth.wait(err.retryAf
 export function RegisterPage() {
   const gate = useAccountsOnly()
   const [params] = useSearchParams()
-  const tenant = params.get('tenant') ?? undefined
+  const tenant = useAuthTenant()
   const info = useQuery({
     queryKey: ['register', tenant ?? ''],
     queryFn: ({ signal }) => api.registerInfo(tenant, signal),
@@ -643,8 +644,7 @@ export function VerifyEmailPage() {
 
 export function ForgotPage() {
   const gate = useAccountsOnly()
-  const [params] = useSearchParams()
-  const tenant = params.get('tenant') ?? undefined
+  const tenant = useAuthTenant()
   const captcha = useCaptcha('forgot', { tenant })
   const [login, setLogin] = useState('')
   const [busy, setBusy] = useState(false)

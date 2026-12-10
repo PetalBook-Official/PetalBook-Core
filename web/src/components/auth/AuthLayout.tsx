@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react'
+import { useSession } from '@/api/hooks'
 import { Logo } from '@/components/brand/Logo'
 import { LanguageToggle } from '@/components/layout/LanguageMenu'
 import { ThemeToggle } from '@/components/layout/ThemeToggle'
@@ -8,13 +9,20 @@ import { t } from '@/i18n'
 // The frame of the pages that come before the app: sign in, first-run setup,
 // invite. One centred column that works at phone width.
 export function AuthLayout({ title, intro, children }: { title: string; intro?: string; children: ReactNode }) {
-  useDocumentTitle(`${title} · ${t.appName}`)
+  // On an organisation's own host the pages are that organisation's: its name stands beside the app's.
+  const org = useSession().data?.host?.name
+  useDocumentTitle(`${title} · ${org ? `${org} · ` : ''}${t.appName}`)
   return (
     <div className="flex min-h-svh flex-col bg-background">
       <header className="flex items-center justify-between px-4 py-3">
-        <div className="flex items-center gap-2">
+        <div className="flex min-w-0 items-center gap-2">
           <Logo />
           <span className="text-sm font-semibold">{t.appName}</span>
+          {org && (
+            <span className="min-w-0 truncate border-l pl-2 text-sm text-muted-foreground" data-slot="auth-org">
+              {org}
+            </span>
+          )}
         </div>
         <div className="flex items-center">
           {/* 40px: these pages are used on phones and tablets. */}

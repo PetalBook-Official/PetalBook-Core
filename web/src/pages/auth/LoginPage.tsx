@@ -14,10 +14,12 @@ import { ProviderIcon } from '@/components/auth/ProviderIcon'
 import { PageFallback, ErrorState } from '@/components/common'
 import { Button } from '@/components/ui/button'
 import { safeReturn } from '@/lib/auth'
+import { hostNav } from '@/lib/orgHost'
 import { lastAccount, rememberAccount, setPendingMethod, type LastAccount, type LastMethod } from '@/lib/lastAccount'
 import { t } from '@/i18n'
 import { ts } from '@/i18n/signin'
 import { tm } from '@/i18n/mail'
+import { useAuthTenant } from './authTenant'
 
 // The sentence for a `?sso_error=` code. Own keys only: a code like `constructor` is not a message.
 export const ssoErrorMessage = (code: string | null): string =>
@@ -62,9 +64,15 @@ export default function LoginPage() {
   const ret = safeReturn(params.get('return'))
   const signedIn = session.data?.mode === 'accounts' && !!session.data.user
   const needsProviders = session.data?.mode === 'accounts' && !session.data.setup && !signedIn
-  // `?tenant={slug}`: the page of one organisation, with its providers, mode and captcha.
-  const tenant = params.get('tenant') ?? undefined
+  // `?tenant={slug}`, or the organisation whose host this is: the page of one organisation, with its providers, mode and
+  // captcha.
+  const tenant = useAuthTenant()
   const providers = useAuthProviders(needsProviders, tenant)
+  // The organisation has an address of its own and this page is not on it: the sign-in is there.
+  const away = providers.data?.host
+  useEffect(() => {
+    if (away) hostNav.replace(`${away.replace(/\/+$/, '')}/login`)
+  }, [away])
 
   if (session.isPending) return <PageFallback />
   if (session.isError)
@@ -82,7 +90,7 @@ export default function LoginPage() {
   const reason = other ? null : (s.endedReason ?? null)
   // A disabled account is told so, and nothing about it is offered: no name, no form.
   if (reason === 'disabled') return <DisabledNotice ret={ret} />
-  if (providers.isPending) return <PageFallback />
+  if (providers.isPending || away) return <PageFallback />
   if (providers.isError)
     return (
       <ErrorState

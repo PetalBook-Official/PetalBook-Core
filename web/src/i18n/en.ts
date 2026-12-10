@@ -820,6 +820,7 @@ export const en: Messages = {
     noMatch: 'No organization matches',
     current: 'Current',
     failed: 'Could not switch organization',
+    handoffFailed: 'Could not open the organization at its own address',
     locked: 'Verification needed',
   },
   // The bar of a session that holds an organization's emergency proof.
