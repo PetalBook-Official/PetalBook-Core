@@ -958,11 +958,13 @@
       "ok": "number"
      },
      "created?": "boolean",
+     "days?": "null|number",
      "deleted?": "number",
      "description?": "boolean",
      "disabled?": "boolean",
      "domain?": "string",
      "dryRun?": "boolean",
+     "enabled?": "boolean|null",
      "export?": "string",
      "failed?": "number",
      "from?": {
@@ -3456,7 +3458,7 @@
     "allowed?": [
      "string"
     ],
-    "effective": "boolean|string",
+    "effective": "boolean|number|string",
     "key": "string",
     "locked?": "boolean",
     "missing?": [
