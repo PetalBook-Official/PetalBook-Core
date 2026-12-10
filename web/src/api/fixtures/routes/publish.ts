@@ -2,7 +2,16 @@
 // administrator's takedown. The mock keeps what the server keeps: the space's section, the pages in the order they were
 // made public (the header's `publish` and `slug` are the page's own), and what the layers above allow.
 
-import type { Page, PageSummary, PublishedPage, Publishing, PublishPageResult, PublishSection } from '../../types.ts'
+import type {
+  GithubPagesState,
+  GithubPagesTarget,
+  Page,
+  PageSummary,
+  PublishedPage,
+  Publishing,
+  PublishPageResult,
+  PublishSection,
+} from '../../types.ts'
 import type { SpaceData, StoredPage } from '../data/model.ts'
 import { find, Refusal, reply, rfc3339, type Ctx, type Route } from '../kit.ts'
 import { pageOf, spaceOf } from './files.ts'
@@ -17,6 +26,55 @@ const needManage = (s: SpaceData) => {
 // Whether the space's pages are served now: its target on, the layers above allowing it, no takedown.
 export const serving = (s: SpaceData): boolean =>
   s.publishing.section.site && s.publishing.section.slug !== '' && s.publishing.targets.site && !s.publishing.takenDown
+
+// Whether the space's pages are pushed to GitHub Pages: a target, the layers above allowing it, no takedown.
+export const pushing = (s: SpaceData): boolean =>
+  s.publishing.section.githubPages !== null && s.publishing.targets.githubPages && !s.publishing.takenDown
+
+// The address GitHub gives a repository's site.
+const pagesUrl = (g: GithubPagesTarget): string => {
+  const [owner, name] = g.repository.split('/')
+  return g.domain ? `https://${g.domain}/` : `https://${owner}.github.io/${name}/`
+}
+
+function githubState(s: SpaceData): GithubPagesState | null {
+  const g = s.publishing.section.githubPages
+  if (g === null) return null
+  const st = s.publishing.gh
+  const [, name = ''] = g.repository.split('/')
+  // A repository whose name says so has GitHub's Pages setting off, as one the credential cannot turn on.
+  const off = name.startsWith('nopages')
+  return {
+    repository: g.repository,
+    branch: g.branch,
+    state: 'idle',
+    lastPush: st
+      ? {
+          at: rfc3339(st.pushedAt),
+          commit: 'a1b2c3d4e5f60718293a4b5c6d7e8f9012345678',
+          files: st.files,
+          bytes: st.files * 2048,
+        }
+      : null,
+    lastError: st?.error
+      ? {
+          at: rfc3339(st.pushedAt),
+          code: st.error.code,
+          message: st.error.message,
+          since: rfc3339(st.error.since),
+          attempts: st.error.attempts,
+          next: rfc3339(st.pushedAt + 60_000),
+        }
+      : null,
+    pages: st
+      ? { state: off ? 'off' : 'on', url: off ? '' : pagesUrl(g), branch: off ? '' : g.branch }
+      : { state: '', url: '', branch: '' },
+  }
+}
+
+function pushNow(c: Ctx, s: SpaceData) {
+  s.publishing.gh = { pushedAt: c.now(), files: 2 + s.publishing.order.length }
+}
 
 // The slug each public page has, in the order they were made public: the one it asks for, or that with -2, -3.
 function slugsOf(s: SpaceData): Map<string, string> {
@@ -43,11 +101,21 @@ function slugsOf(s: SpaceData): Map<string, string> {
 
 const urlOf = (s: SpaceData, slug: string) => `${ORIGIN}/p/${s.publishing.section.slug}/${encodeURIComponent(slug)}`
 
+// Where a page is public: on this server, else on GitHub Pages ("" until a push has made the site).
+const addressOf = (s: SpaceData, slug: string): string => {
+  if (serving(s) || !pushing(s)) return urlOf(s, slug)
+  const g = s.publishing.section.githubPages as GithubPagesTarget
+  return s.publishing.gh ? `${pagesUrl(g)}${encodeURIComponent(slug)}/` : ''
+}
+
 // The marker of a page in an answer: its address while it is public and served, else null.
 export function publicOf(s: SpaceData, p: StoredPage): Page['public'] | PageSummary['public'] {
-  if (!serving(s) || p.meta.publish !== true) return null
+  if ((!serving(s) && !pushing(s)) || p.meta.publish !== true) return null
   const slug = slugsOf(s).get(p.id)
-  return slug ? { url: urlOf(s, slug) } : null
+  if (!slug) return null
+  if (serving(s)) return { url: urlOf(s, slug) }
+  const g = s.publishing.section.githubPages as GithubPagesTarget
+  return { url: s.publishing.gh ? `${pagesUrl(g)}${encodeURIComponent(slug)}/` : '' }
 }
 
 function answer(s: SpaceData, after: string): Publishing {
@@ -62,10 +130,11 @@ function answer(s: SpaceData, after: string): Publishing {
       id,
       title: typeof p.meta.title === 'string' && p.meta.title ? p.meta.title : 'Untitled',
       slug,
-      url: urlOf(s, slug),
+      url: addressOf(s, slug),
     }
   })
   const { section, takenDown, targets } = s.publishing
+  const gh = githubState(s)
   return {
     publish: structuredClone(section),
     targets: { ...targets },
@@ -75,7 +144,7 @@ function answer(s: SpaceData, after: string): Publishing {
     takenDown: takenDown ? { at: rfc3339(takenDown.at), reason: takenDown.reason } : null,
     pages,
     next: from + 200 < order.length ? (slice[slice.length - 1] ?? '') : '',
-    githubPages: null,
+    githubPages: gh,
   }
 }
 
@@ -84,9 +153,34 @@ const SLUG = /^[a-z0-9-]{1,63}$/
 function setSection(c: Ctx, s: SpaceData) {
   const b = c.body as Partial<PublishSection>
   const bad = (m: string) => new Refusal(400, 'invalid', m)
+  let target: GithubPagesTarget | null = null
+  if (b.githubPages !== undefined && b.githubPages !== null) {
+    const g = b.githubPages as Partial<GithubPagesTarget>
+    if (typeof g.repository !== 'string' || !/^[\w.-]+\/[\w.-]+$/.test(g.repository))
+      throw bad('githubPages.repository is owner/name.')
+    if (g.via !== 'app' && g.via !== 'user') throw bad('githubPages.via is "app" or "user".')
+    target = {
+      repository: g.repository,
+      branch: typeof g.branch === 'string' && g.branch !== '' ? g.branch : 'gh-pages',
+      via: g.via,
+      domain: typeof g.domain === 'string' && g.domain !== '' ? g.domain : null,
+    }
+    if (!s.publishing.targets.githubPages && s.publishing.section.githubPages === null)
+      throw new Refusal(409, 'setting_locked', 'Publishing to GitHub Pages is turned off.')
+    // The repositories of this mock: the name says what GitHub would answer.
+    const name = g.repository.split('/')[1] ?? ''
+    for (const [prefix, reason] of [
+      ['missing', 'not_found'],
+      ['readonly', 'no_push'],
+      ['empty', 'empty'],
+      ['noconn', 'not_connected'],
+    ] as const)
+      if (name.startsWith(prefix))
+        throw new Refusal(409, 'target_unreachable', 'The target cannot be used.', { reason })
+  }
   const next: PublishSection = {
     site: b.site === true,
-    githubPages: null,
+    githubPages: target,
     slug: typeof b.slug === 'string' ? b.slug.trim() : '',
     title: typeof b.title === 'string' ? b.title.trim() : '',
     home: typeof b.home === 'string' ? b.home : null,
@@ -95,7 +189,6 @@ function setSection(c: Ctx, s: SpaceData) {
     index: b.index === true,
     theme: 'default',
   }
-  if (b.githubPages !== undefined && b.githubPages !== null) throw bad('githubPages is not available yet: send null.')
   if (b.theme !== undefined && b.theme !== 'default') throw bad('theme is "default".')
   if (next.slug !== '' && !SLUG.test(next.slug)) throw bad('slug is 1 to 63 characters of a-z, 0-9 and "-".')
   if (next.site && next.slug === '') throw bad('Give the slug the space is public under.')
@@ -106,7 +199,10 @@ function setSection(c: Ctx, s: SpaceData) {
     (x) => x !== s && x.publishing.section.slug !== '' && x.publishing.section.slug === next.slug,
   )
   if (other) throw new Refusal(409, 'slug_taken', 'Another space is public under that name.')
+  const changed = JSON.stringify(next.githubPages) !== JSON.stringify(s.publishing.section.githubPages)
   s.publishing.section = next
+  if (next.githubPages === null) delete s.publishing.gh
+  else if (changed) pushNow(c, s)
 }
 
 export const publishRoutes: Route[] = [
@@ -133,7 +229,7 @@ export const publishRoutes: Route[] = [
       if (slug !== undefined && /[/\\?#%\s"<>]/.test(slug))
         throw new Refusal(400, 'invalid', 'slug cannot be an address.')
       if (c.body.publish) {
-        if (!serving(s)) throw new Refusal(409, 'publishing_off', 'Publishing is off for this space.')
+        if (!serving(s) && !pushing(s)) throw new Refusal(409, 'publishing_off', 'Publishing is off for this space.')
         const slugs = slugsOf(s)
         if (slug && [...slugs].some(([id, v]) => id !== p.id && v.toLowerCase() === slug.toLowerCase()))
           throw new Refusal(409, 'slug_taken', 'Another public page of this space has that slug.')
@@ -141,11 +237,22 @@ export const publishRoutes: Route[] = [
         if (slug) p.meta.slug = slug
         if (!s.publishing.order.includes(p.id)) s.publishing.order.push(p.id)
         const now = slugsOf(s).get(p.id) as string
-        return { publish: true, slug: now, url: urlOf(s, now) }
+        return { publish: true, slug: now, url: addressOf(s, now) }
       }
       delete p.meta.publish
       s.publishing.order = s.publishing.order.filter((id) => id !== p.id)
       return { publish: false, slug: typeof p.meta.slug === 'string' ? p.meta.slug : '', url: '' }
+    },
+  ],
+  [
+    'POST',
+    '/api/spaces/:space/publishing/github-pages/publish',
+    (c) => {
+      const s = spaceOf(c)
+      needManage(s)
+      if (!pushing(s)) throw new Refusal(409, 'publishing_off', 'Publishing is off for this space.')
+      pushNow(c, s)
+      return reply(202, githubState(s))
     },
   ],
   [

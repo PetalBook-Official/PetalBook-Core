@@ -1,18 +1,20 @@
 import { useState, type FormEvent } from 'react'
-import { Copy, ExternalLink, Globe, Save } from 'lucide-react'
+import { Copy, ExternalLink, Globe, Save, Upload } from 'lucide-react'
 import { Link } from 'react-router'
 import { toast } from 'sonner'
 import { ApiError } from '@/api/client'
 import {
   errorMessage,
+  useConnectionRepos,
   useMorePublishedPages,
+  usePublishGithubPages,
   usePublishing,
   usePublishPage,
   usePutPublishing,
   useSpaceId,
   useSpacePermissions,
 } from '@/api/hooks'
-import type { PublishedPage, Publishing, PublishSection } from '@/api/types'
+import type { GithubPagesState, PublishedPage, Publishing, PublishSection } from '@/api/types'
 import { ErrorState, PageFallback, Spinner } from '@/components/common'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -24,9 +26,15 @@ import { SettingsNote, SettingsRow, SettingsRows, SettingsSection } from './Sett
 
 const a = tp.panel
 const SLUG = /^[a-z0-9-]{1,63}$/
+const REPO = /^[A-Za-z0-9-]{1,39}\/[A-Za-z0-9._-]{1,100}$/
+const DOMAIN = /^(?=.{1,253}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$/
 
 // What a refusal says: the words of the code when the panel has them, else what the server said.
 function why(e: unknown, fallback: string): string {
+  if (e instanceof ApiError && e.code === 'target_unreachable') {
+    const reason = (e.body as { reason?: string } | undefined)?.reason ?? ''
+    if (Object.hasOwn(a.github.reasons, reason)) return (a.github.reasons as Record<string, string>)[reason] as string
+  }
   if (e instanceof ApiError && Object.hasOwn(a.errors, e.code)) return (a.errors as Record<string, string>)[e.code]
   return errorMessage(e, fallback)
 }
@@ -67,9 +75,12 @@ function Body({ v }: { v: Publishing }) {
           {a.notPublished(v.notPublished)}
         </p>
       )}
-      {!v.targets.site && !v.publish.site && <SettingsNote>{a.targetOff}</SettingsNote>}
+      {!v.targets.site && !v.publish.site && !v.targets.githubPages && !v.publish.githubPages && (
+        <SettingsNote>{a.targetOff}</SettingsNote>
+      )}
       {!manage && <p className="text-xs text-muted-foreground">{a.noManage}</p>}
       <Form key={JSON.stringify(v.publish)} v={v} manage={manage} />
+      {v.githubPages && <GithubStatus g={v.githubPages} manage={manage} />}
       <PublicPages v={v} manage={manage} />
     </div>
   )
@@ -85,6 +96,15 @@ function Form({ v, manage }: { v: Publishing; manage: boolean }) {
   const [fields, setFields] = useState(s.fields.join(', '))
   const [showFolders, setShowFolders] = useState(s.showFolders)
   const [index, setIndex] = useState(s.index)
+  const g0 = s.githubPages
+  const [gh, setGh] = useState(g0 !== null)
+  const [ghVia, setGhVia] = useState<'app' | 'user'>(g0?.via ?? 'app')
+  const [ghRepo, setGhRepo] = useState(g0?.repository ?? '')
+  const [ghBranch, setGhBranch] = useState(g0?.branch ?? 'gh-pages')
+  const [ghDomain, setGhDomain] = useState(g0?.domain ?? '')
+  const repos = useConnectionRepos('github', gh && manage ? { mine: true } : null)
+  const suggestions = (repos.data?.pages.flatMap((p) => p.items) ?? []).filter((r) => r.canPush)
+  const ghOff = !v.targets.githubPages && !gh
   const [error, setError] = useState('')
   const locked = !manage || put.isPending
   // A target that is off for the layers above cannot be turned on; one that is on can always be turned off.
@@ -96,9 +116,15 @@ function Form({ v, manage }: { v: Publishing; manage: boolean }) {
     const name = slug.trim()
     if (site && name === '') return setError(a.slugRequired)
     if (name !== '' && !SLUG.test(name)) return setError(a.slugInvalid)
+    const repo = ghRepo.trim()
+    const domain = ghDomain.trim().toLowerCase()
+    if (gh && !REPO.test(repo)) return setError(a.github.repositoryInvalid)
+    if (gh && domain !== '' && !DOMAIN.test(domain)) return setError(a.github.domainInvalid)
     const input: PublishSection = {
       site,
-      githubPages: null,
+      githubPages: gh
+        ? { repository: repo, branch: ghBranch.trim() || 'gh-pages', via: ghVia, domain: domain === '' ? null : domain }
+        : null,
       slug: name,
       title: title.trim(),
       home: home === '' ? null : home,
@@ -193,7 +219,82 @@ function Form({ v, manage }: { v: Publishing; manage: boolean }) {
           </NativeSelect>
         </SettingsRow>
       </SettingsRows>
-      <p className="mt-2 text-xs text-muted-foreground">{a.github}</p>
+      <h3 className="mt-6 border-b pb-2 text-sm font-semibold">{a.github.title}</h3>
+      <SettingsRows>
+        <SettingsRow
+          title={a.github.on}
+          help={ghOff ? a.github.targetOff : a.github.onHelp}
+          controlId="publishing-github"
+        >
+          <Switch id="publishing-github" checked={gh} disabled={locked || ghOff} onCheckedChange={setGh} />
+        </SettingsRow>
+        {gh && (
+          <>
+            <SettingsRow title={a.github.via} controlId="publishing-github-via">
+              <NativeSelect
+                id="publishing-github-via"
+                value={ghVia}
+                disabled={locked}
+                wrapperClassName="@xl:w-64"
+                onChange={(e) => setGhVia(e.target.value === 'user' ? 'user' : 'app')}
+              >
+                <option value="app">{a.github.viaApp}</option>
+                <option value="user">{a.github.viaUser}</option>
+              </NativeSelect>
+            </SettingsRow>
+            <SettingsRow title={a.github.repository} help={a.github.repositoryHelp} controlId="publishing-github-repo">
+              <Input
+                id="publishing-github-repo"
+                value={ghRepo}
+                list="publishing-github-repos"
+                disabled={locked}
+                placeholder="owner/name"
+                autoCapitalize="none"
+                autoCorrect="off"
+                spellCheck={false}
+                className="w-full min-w-0 @xl:w-64"
+                aria-invalid={error === a.github.repositoryInvalid}
+                onChange={(e) => {
+                  setGhRepo(e.target.value)
+                  setError('')
+                }}
+              />
+              <datalist id="publishing-github-repos">
+                {suggestions.map((r) => (
+                  <option key={r.id} value={r.fullName} />
+                ))}
+              </datalist>
+            </SettingsRow>
+            <SettingsRow title={a.github.branch} help={a.github.branchHelp} controlId="publishing-github-branch">
+              <Input
+                id="publishing-github-branch"
+                value={ghBranch}
+                disabled={locked}
+                autoCapitalize="none"
+                spellCheck={false}
+                className="w-full min-w-0 @xl:w-64"
+                onChange={(e) => setGhBranch(e.target.value)}
+              />
+            </SettingsRow>
+            <SettingsRow title={a.github.domain} help={a.github.domainHelp} controlId="publishing-github-domain">
+              <Input
+                id="publishing-github-domain"
+                value={ghDomain}
+                disabled={locked}
+                placeholder="docs.example.com"
+                autoCapitalize="none"
+                spellCheck={false}
+                className="w-full min-w-0 @xl:w-64"
+                aria-invalid={error === a.github.domainInvalid}
+                onChange={(e) => {
+                  setGhDomain(e.target.value)
+                  setError('')
+                }}
+              />
+            </SettingsRow>
+          </>
+        )}
+      </SettingsRows>
       {error && (
         <p role="alert" className="mt-3 text-sm text-destructive">
           {error}
@@ -213,6 +314,72 @@ function Form({ v, manage }: { v: Publishing; manage: boolean }) {
         </div>
       )}
     </form>
+  )
+}
+
+// What the pushes to GitHub Pages did: the last one, the last failure, the address of the site, and the note when
+// GitHub's own setting is not on. "Publish now" asks for a push at once.
+function GithubStatus({ g, manage }: { g: GithubPagesState; manage: boolean }) {
+  const now = usePublishGithubPages()
+  const when = (iso: string) => new Date(iso).toLocaleString()
+  return (
+    <section aria-labelledby="github-status" className="grid gap-2">
+      <h3 id="github-status" className="border-b pb-2 text-sm font-semibold">
+        {a.github.status}
+      </h3>
+      <p className="text-sm" role="status">
+        {a.github.state[g.state]}
+      </p>
+      <p className="text-sm text-muted-foreground">
+        {g.lastPush ? a.github.lastPush(when(g.lastPush.at), g.lastPush.files) : a.github.noPush}
+      </p>
+      {g.lastError && (
+        <p role="alert" className="rounded-lg border border-destructive/40 p-3 text-sm text-destructive">
+          {a.github.lastError(g.lastError.message, g.lastError.attempts)}
+          {g.lastError.next && ` ${a.github.retryAt(when(g.lastError.next))}`}
+        </p>
+      )}
+      {g.pages.state === 'on' && g.pages.url && (
+        <p className="flex flex-wrap items-center gap-2 text-sm">
+          <span className="text-muted-foreground">{a.github.site}</span>
+          <a
+            href={g.pages.url}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex min-w-0 items-center gap-1 break-all underline underline-offset-4"
+          >
+            {g.pages.url}
+            <ExternalLink aria-hidden="true" className="size-3.5 shrink-0" />
+            <span className="sr-only">{a.openAddress}</span>
+          </a>
+        </p>
+      )}
+      {g.pages.state === 'off' && <SettingsNote>{a.github.pagesOff}</SettingsNote>}
+      {g.pages.state === 'unknown' && <SettingsNote>{a.github.pagesUnknown}</SettingsNote>}
+      {g.pages.state === 'on' && g.pages.branch !== '' && g.pages.branch !== g.branch && (
+        <SettingsNote>{a.github.pagesBranch(g.pages.branch)}</SettingsNote>
+      )}
+      <p className="text-xs text-muted-foreground">{a.github.removal}</p>
+      {manage && (
+        <div>
+          <Button
+            type="button"
+            variant="outline"
+            className="max-md:h-10 pointer-coarse:min-h-11"
+            disabled={now.isPending || g.state === 'pushing'}
+            onClick={() =>
+              now.mutate(undefined, {
+                onSuccess: () => toast.success(a.github.publishStarted),
+                onError: (e) => toast.error(why(e, a.github.publishFailed)),
+              })
+            }
+          >
+            {now.isPending ? <Spinner /> : <Upload aria-hidden="true" />}
+            {a.github.publishNow}
+          </Button>
+        </div>
+      )}
+    </section>
   )
 }
 
@@ -243,7 +410,7 @@ function PublicPages({ v, manage }: { v: Publishing; manage: boolean }) {
           </a>
         </p>
       )}
-      {!v.serving && pages.length > 0 && !v.takenDown && (
+      {!v.serving && !v.githubPages && pages.length > 0 && !v.takenDown && (
         <p className="text-sm text-muted-foreground">{a.notServing}</p>
       )}
       {pages.length === 0 ? (

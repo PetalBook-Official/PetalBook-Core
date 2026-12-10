@@ -439,7 +439,8 @@ func (c serveConfig) openData(ctx context.Context, log *slog.Logger) (*backend, 
 	if syncEvery == 0 {
 		syncEvery = -1 // the timer is off; the other syncs stay
 	}
-	remote = spaces.NewRemoteService(spaces.RemoteOptions{Registry: reg, Manager: mgr, Service: svc, Creds: spaces.NewFileCredentials(lay),
+	creds := spaces.NewFileCredentials(lay)
+	remote = spaces.NewRemoteService(spaces.RemoteOptions{Registry: reg, Manager: mgr, Service: svc, Creds: creds,
 		Interval: syncEvery, Tick: c.syncTick, FinalDeadline: c.syncFinal, AllowLocal: c.allowLocalRemote, Closed: c.closeHook, Logger: log})
 	timerCtx, stopTimer := context.WithCancel(context.Background())
 	timerDone := make(chan struct{})
@@ -481,7 +482,15 @@ func (c serveConfig) openData(ctx context.Context, log *slog.Logger) (*backend, 
 	}
 	ok = true
 	return &backend{
-		opts:   localapi.LocalOptions{Spaces: mgr, Manage: svc, Remote: remote, State: state, Inbox: c.inbox, Created: created},
+		opts: localapi.LocalOptions{Spaces: mgr, Manage: svc, Remote: remote, State: state, Inbox: c.inbox, Created: created,
+			// Publishing to GitHub Pages goes with the token the space syncs with.
+			Pages: &localapi.PagesOptions{Token: func(id string) (string, error) {
+				_, tok, ok, err := creds.Token(id)
+				if err != nil || !ok {
+					return "", errors.New("the space has no token")
+				}
+				return tok, nil
+			}}},
 		fields: []any{"data", dir, "spaces", reg.Len()},
 		shutdown: func(ctx context.Context) error {
 			var first error

@@ -2212,6 +2212,11 @@ export function usePublishing(enabled = true) {
     queryKey: ['space', space, 'publishing'] as const,
     queryFn: ({ signal }) => spaceApi(space).publishing('', signal),
     enabled: space !== '' && enabled,
+    // A push to GitHub Pages that is due or under way is looked at again until it is done.
+    refetchInterval: (q) => {
+      const g = q.state.data?.githubPages
+      return g && g.state !== 'idle' ? 3000 : false
+    },
   })
 }
 
@@ -2234,6 +2239,16 @@ export function usePutPublishing() {
     },
     onError: (e) =>
       e instanceof ApiError && e.status === 409 ? void qc.invalidateQueries({ queryKey: key }) : undefined,
+  })
+}
+
+// Pushes the space's pages to GitHub Pages now; the panel reads the state again.
+export function usePublishGithubPages() {
+  const qc = useQueryClient()
+  const space = useSpaceId()
+  return useMutation({
+    mutationFn: () => spaceApi(space).publishGithubPages(),
+    onSettled: () => void qc.invalidateQueries({ queryKey: ['space', space, 'publishing'] }),
   })
 }
 
