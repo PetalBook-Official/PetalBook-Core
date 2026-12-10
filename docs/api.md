@@ -7169,6 +7169,126 @@ browser with no tab open: a `GET /api/notifications/push` that gives the public
 key, and `PUT`/`DELETE` of a subscription. Nothing of it is built; email and
 phone push come with the todo reminders.
 
+## Identity additions
+
+Owner, 2026-12-10 (5.10, planned whole): what companies expect of sign-in and
+people management. Built and tested now against local fakes of each service
+(recorded request sequences of Entra ID's and Okta's SCIM clients, a SAML and
+OpenID Connect provider, a GitHub Enterprise Server stub); checked against the
+real services when accounts for them exist. Nothing here is on unless an
+organisation turns it on.
+
+### SCIM 2.0
+
+- **Where**: `https://{host}/scim/v2/` with a bearer token an organisation's
+  administrator makes (`POST /api/admin/tenant/scim/tokens` `{"name"}`, shown
+  once, kept as a hash; at most 5; audited). The token names the organisation:
+  nothing a SCIM client sends reaches another one. Feature `features.scim`
+  (S, T, default off).
+- **Endpoints** (RFC 7643/7644, the subset Entra ID and Okta use):
+  `ServiceProviderConfig`, `ResourceTypes`, `Schemas`; `Users` (GET with
+  `filter=userName eq "…"` or `externalId eq "…"`, `startIndex`, `count` ≤ 200;
+  POST; GET/PUT/PATCH/DELETE by id); `Groups` (the same, PATCH with `members`
+  add/remove/replace, also in the forms Entra sends: `value` arrays and
+  path filters). `application/scim+json`; errors in SCIM's shape
+  (`scimType`); `ETag`s are not offered.
+- **A SCIM user is a membership, not an account** (accounts are the person's).
+  Creating one with an address on one of the organisation's verified domains
+  finds the account that holds that address verified and adds the membership;
+  when there is none, an account is made with that address verified and no
+  password (it signs in through the organisation's single sign-on, and can add
+  its own way in later, as any account). An address outside the verified
+  domains is `400` (`scimType: invalidValue`). `userName` is matched to the
+  address, `externalId` is kept for the client.
+- **`active: false`** suspends the membership at once: the person's sessions
+  and tokens in the organisation end, their own spaces and other organisations
+  are untouched; `active: true` brings it back. **DELETE** ends the membership
+  (the person's spaces in the organisation follow "leaving an organisation").
+  Name changes update the account's name only while the account's name came
+  from this organisation (an account whose person changed it keeps theirs).
+- **Groups** are synced groups of the organisation (as "Groups from sign-in"):
+  a SCIM group creates or adopts a group (by `displayName`), and member changes
+  take effect at once, sessions included. A group fed by SCIM is not also fed
+  by a sign-in claim (`409` when both are set).
+- **Limits**: 600 requests a minute per token (`429` with `Retry-After`);
+  pages of 200; a PATCH of at most 1,000 members.
+- **Audit**: `scim_user_created`, `scim_user_suspended`, `scim_user_removed`,
+  `scim_group_changed` (`via: "scim"`, the token's name).
+
+### GitHub
+
+- **GitHub Enterprise Server and several Apps**: the GitHub provider becomes a
+  list of providers, each with a base URL (`https://github.com` or a GHES
+  address) and its own App (id, client id, key, secrets). A site may have
+  several; an organisation may add its own on its GHES (feature
+  `features.ownGithub`, off by default). Each App has its own webhook address,
+  `POST /api/github/{provider}/webhook`; `POST /api/github/webhook` stays for
+  the first one. The App manifest flow works for any of them (GHES has the same
+  flow under its own address). Connections, installations, storage targets and
+  remotes name their provider.
+- **Device code sign-in for connecting GitHub** where no browser can come back
+  to the server (the local engine, a terminal): `POST
+  /api/connections/{provider}/device` answers `{"userCode",
+  "verificationUri", "interval", "expiresIn"}`; `POST …/device/poll` answers
+  `202` while waiting and makes the connection when the person has approved
+  (GitHub's device flow, the App's "device flow" switch on).
+- **Groups from GitHub by id**: the values of GitHub's groups claim become
+  `org:<organisation id>` and `team:<organisation id>/<team id>` (the ids
+  GitHub never reuses), with the logins and names shown beside them in the
+  administration; mapping by login keeps working for the entries made before
+  and is shown as "by name". Teams are read with `read:org` (`GET
+  /user/teams`, at most 1,000).
+
+### OpenID Connect and Entra ID
+
+- `groups.source`: `id_token` (as now) or `userinfo` (read the claim from the
+  userinfo response, for providers that put groups only there).
+- **Entra ID's groups overage**: when the ID token has `_claim_names.groups`,
+  and the provider has `groups.overage: "graph"`, the server asks Microsoft
+  Graph (`POST /me/getMemberObjects`, security groups only) with the sign-in's
+  access token (the app needs `GroupMember.Read.All` delegated), at most 1,000
+  values; otherwise it counts as missing, as now.
+
+### SAML
+
+- **Single logout**: the provider's metadata (or its settings) gives the
+  identity provider's logout address. Signing out of PetalBook in a session
+  made through that provider sends a signed `LogoutRequest` there (the web goes
+  to the IdP and comes back to the sign-in page). `GET|POST
+  /api/auth/saml/{slug}/slo` takes the IdP's `LogoutRequest` (signature
+  checked; ends the sessions made through that provider with that `NameID`
+  and `SessionIndex`) and its `LogoutResponse`. Our metadata lists the address.
+- **The IdP's keys change**: a provider set up from a metadata address reads it
+  again once a day and when a response's signature does not verify with the
+  keys held (at most once a minute), and accepts every signing certificate the
+  metadata lists, so a rotation at the IdP needs no administrator. A provider
+  set up by hand keeps the certificates it was given (up to 3 at once, so the
+  next can be added before the switch).
+- **Our keys change**: `POST /api/admin/providers/{id}/saml/rotate` makes a next
+  signing key that our metadata lists beside the current one; `…/rotate/finish`
+  (at least 1 day later, or `force`) makes it the current one and drops the
+  old. Audited both.
+
+### Groups and their administrators
+
+- A group may have **group administrators** (a member with `admin` in the
+  group): they add and remove the group's members and see its spaces' grants,
+  without any of the organisation's administration (key `group.members.manage`
+  on that group). A synced group's members come only from its source; its
+  administrators can see but not change them.
+- **Every change of a group's members is audited** (`group_member_added`,
+  `group_member_removed`) with `via`: `admin`, `group_admin`, `scim`,
+  `signin_sync`, `merge`, `move`.
+
+### Errors
+
+| Code | Status | When |
+|---|---|---|
+| `feature_off` | 403 | SCIM or an organisation's own GitHub without the feature |
+| `group_source_conflict` | 409 | a group fed by both SCIM and a sign-in claim |
+| `device_flow_pending`, `device_flow_expired` | 202, 410 | a device code not yet approved; expired |
+| `rotation_too_soon` | 409 | finishing a key rotation within a day without `force` |
+
 ## Preferences
 
 What a person sets for themselves in the interface (the columns, order and
@@ -13459,7 +13579,7 @@ account in its tenant at first sign-in when the tenant's `registration.mode` is
     (`role_from_idp`, `user` the person, no `actor`).
 - Leaving a group at the IdP takes effect at the person's next sign-in through
   the provider (3.2's rule): their sessions and tokens keep what they had until
-  then. SCIM, which would make it immediate, stays in phase 5 (5.10).
+  then. SCIM makes it immediate (see "Identity additions").
 
 ### Organisation sign-up
 
