@@ -504,7 +504,12 @@ func Open(opt Options) (*Space, error) {
 			}
 		}
 		s.cm = newCommitter(g, idle, max, log, jrn, nil, nil, nil)
-		s.cm.setOnCommit(heal.committed)
+		s.cm.setOnCommit(func(paths []string) {
+			heal.committed(paths)
+			if f := s.committed.Load(); f != nil && len(paths) > 0 {
+				(*f)(paths)
+			}
+		})
 		s.cm.setOnEdited(s.noteEditor)
 		kept := s.cm.openCount(stateDir)
 		if err := s.initRemote(opt.Remote, recovered, rolledBack); err != nil {
@@ -523,7 +528,12 @@ func Open(opt Options) (*Space, error) {
 		return s, nil
 	}
 	s.cm = newCommitter(g, idle, max, log, jrn, recovered, recoveredRevs, recoverMessages(recs))
-	s.cm.setOnCommit(heal.committed)
+	s.cm.setOnCommit(func(paths []string) {
+		heal.committed(paths)
+		if f := s.committed.Load(); f != nil && len(paths) > 0 {
+			(*f)(paths)
+		}
+	})
 	s.cm.setOnEdited(s.noteEditor)
 	// The commits since the last packing, from before the close: at the
 	// threshold, the packing starts now, in the background.

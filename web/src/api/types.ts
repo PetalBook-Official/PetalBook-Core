@@ -540,6 +540,8 @@ export interface Publishing {
   url: string
   // An administrator took publishing down: until they lift it nothing is served.
   takenDown: { at: string; reason: string } | null
+  // How many public pages could not be stored (too large) and are not served.
+  notPublished: number
   pages: PublishedPage[]
   // The `after` of the next 200 pages, "" for none.
   next: string

@@ -62,6 +62,11 @@ function Body({ v }: { v: Publishing }) {
           {a.takenDown(v.takenDown.reason)}
         </p>
       )}
+      {v.notPublished > 0 && (
+        <p role="alert" className="rounded-lg border border-destructive/40 p-3 text-sm text-destructive">
+          {a.notPublished(v.notPublished)}
+        </p>
+      )}
       {!v.targets.site && !v.publish.site && <SettingsNote>{a.targetOff}</SettingsNote>}
       {!manage && <p className="text-xs text-muted-foreground">{a.noManage}</p>}
       <Form key={JSON.stringify(v.publish)} v={v} manage={manage} />

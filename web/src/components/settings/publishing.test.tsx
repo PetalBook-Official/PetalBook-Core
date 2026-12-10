@@ -123,6 +123,11 @@ describe('the publishing panel of a space', () => {
     expect(button(a.save)).toBeUndefined()
   })
 
+  it('says how many public pages could not be stored', async () => {
+    await open((d) => void (d.spaces[0].publishing.notPublished = 2))
+    await settle(() => dialog().textContent!.includes(a.notPublished(2)), 'the count')
+  })
+
   it('cannot turn the target on where the administrators turned it off', async () => {
     await open((d) => void (d.spaces[0].publishing.targets.site = false))
     expect(dialog().textContent).toContain(a.targetOff)

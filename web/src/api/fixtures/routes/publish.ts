@@ -71,6 +71,7 @@ function answer(s: SpaceData, after: string): Publishing {
     targets: { ...targets },
     serving: serving(s),
     url: section.slug ? `${ORIGIN}/p/${section.slug}/` : '',
+    notPublished: s.publishing.notPublished ?? 0,
     takenDown: takenDown ? { at: rfc3339(takenDown.at), reason: takenDown.reason } : null,
     pages,
     next: from + 200 < order.length ? (slice[slice.length - 1] ?? '') : '',
@@ -154,7 +155,6 @@ export const publishRoutes: Route[] = [
       const s = find([...c.data.spaces, ...c.data.admin.otherSpaces], (x) => x.info.id === c.params.id, 'the space')
       const reason = typeof c.body.reason === 'string' ? c.body.reason.trim() : ''
       if (reason === '' || reason.length > 500) throw new Refusal(400, 'invalid', 'Give the reason.')
-      if (s.publishing.section.slug === '') throw new Refusal(404, 'not_found', 'That space has no public pages.')
       s.publishing.takenDown = { at: c.now(), reason }
       return reply(204, undefined)
     },
@@ -164,7 +164,7 @@ export const publishRoutes: Route[] = [
     '/api/admin/spaces/:id/publishing/takedown',
     (c) => {
       const s = find([...c.data.spaces, ...c.data.admin.otherSpaces], (x) => x.info.id === c.params.id, 'the space')
-      if (s.publishing.section.slug === '') throw new Refusal(404, 'not_found', 'That space has no public pages.')
+      if (s.publishing.takenDown === null) throw new Refusal(404, 'not_found', 'That space is not taken down.')
       s.publishing.takenDown = null
       return reply(204, undefined)
     },

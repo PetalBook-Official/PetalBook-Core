@@ -108,6 +108,8 @@ export interface SpaceData {
     section: PublishSection
     takenDown: { at: number; reason: string } | null
     order: string[]
+    // Public pages the server could not store (too large): a scene says it.
+    notPublished?: number
     targets: { site: boolean; githubPages: boolean }
   }
   // The automatic cleanup: the space's own values, and what the layers above say (a scene may lock or cap them).

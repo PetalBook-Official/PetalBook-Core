@@ -4906,7 +4906,8 @@
    "githubPages": "boolean",
    "site": "boolean"
   },
-  "url": "string"
+  "url": "string",
+  "notPublished": "number"
  },
  "GET /api/spaces/{}/remote 404": {
   "error": "string",
@@ -9742,7 +9743,8 @@
    "githubPages": "boolean",
    "site": "boolean"
   },
-  "url": "string"
+  "url": "string",
+  "notPublished": "number"
  },
  "PUT /api/spaces/{}/publishing 400": {
   "error": "string",

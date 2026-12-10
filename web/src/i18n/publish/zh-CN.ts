@@ -51,6 +51,7 @@ export const publishZhCN = {
     pages: '公开的页面',
     pagesEmpty: '还没有公开的页面。打开一个页面的「…」菜单，选「公开这个页面」。',
     unpublish: '取消公开',
+    notPublished: (n: number) => `有 ${n} 个页面没能公开：超出了公开存储的大小。`,
     unpublished: '已取消公开',
     copy: '复制',
     more: '再显示一些',

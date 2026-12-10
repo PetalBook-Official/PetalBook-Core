@@ -49,6 +49,8 @@ export const publishEn: PublishMessages = {
     pages: 'Public pages',
     pagesEmpty: 'No page is public yet. Open a page’s “…” menu and choose “Make public”.',
     unpublish: 'Unpublish',
+    notPublished: (n: number) =>
+      `${n === 1 ? '1 page is' : `${n} pages are`} not published: too large for the space’s public store.`,
     unpublished: 'No longer public',
     copy: 'Copy',
     more: 'Show more',

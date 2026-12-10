@@ -7743,10 +7743,13 @@ attachments by relative path).
   publish_too_large`. Audited `page_published` / `page_unpublished`.
 - `GET /api/spaces/{space}/publishing` (needs `read`): `{"publish": {section},
   "targets": {"site", "githubPages"}, "serving": bool, "url": "https://…/p/slug/"
-  | "", "takenDown": {"at", "reason"} | null, "pages": [{"id", "title", "slug",
+  | "", "takenDown": {"at", "reason"} | null, "notPublished": n, "pages": [{"id", "title", "slug",
   "url"}], "next": "", "githubPages": null}`: the section (the defaults for a
   space with none), the targets the layers above offer (a target locked off or
-  restricted to off is `false`), whether the pages are served now, the public
+  restricted to off is `false`), whether the pages are served now, how many
+  public pages could not be stored (`notPublished`: one that would take the
+  publish store past its size is not served, and its owners get
+  `publishing_failed`), the public
   pages in the order they were made public, 200 at a time (`?after=<id of the
   last>`, `next` is that id, `""` for no more), and the GitHub Pages state
   (`null` until the GitHub Pages target is built). `PUT` the same section whole
@@ -7764,8 +7767,10 @@ attachments by relative path).
   address with a copy button and the switch.
 - `POST /api/admin/spaces/{space}/publishing/takedown` `{"reason"}` (1 to 500
   characters) and `DELETE …/takedown` (`204`; key `tenant.spaces.manage`, the
-  tenant's for its spaces, the site's across them; `404` for a space with no
-  public name), audited `publishing_taken_down` / `publishing_takedown_lifted`.
+  tenant's for its spaces, the site's across them; a space with no public name
+  can be taken down too, and then cannot turn publishing on, `409
+  publishing_off`, until it is lifted; lifting a space that is not taken down is
+  `404`), audited `publishing_taken_down` / `publishing_takedown_lifted`.
   The items of `GET /api/admin/spaces` carry `publishing: {"slug", "site",
   "takenDown"} | null`.
 - Notification kinds `publishing_taken_down` (`{"space", "reason"}`) and
