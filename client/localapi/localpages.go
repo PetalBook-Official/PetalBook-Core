@@ -3,7 +3,6 @@ package localapi
 import (
 	"context"
 	"errors"
-	"fmt"
 	"io"
 	"net/http"
 	"strings"
@@ -35,11 +34,61 @@ type PagesOptions struct {
 	// Token is the person's own GitHub token for the space (the one it syncs
 	// with); an error says there is none.
 	Token func(spaceID string) (string, error)
+	// Record keeps, for each space, what the engine wrote to GitHub (the engine's
+	// own state: nothing is read back from the branch to learn it). Nil keeps it
+	// in memory, which forgets it when the engine stops.
+	Record PagesRecords
+}
+
+// PagesRecords is where the engine keeps the record of what it pushed.
+type PagesRecords interface {
+	Load(spaceID string) (PagesRecord, error)
+	Save(spaceID string, r PagesRecord) error
+}
+
+// PagesRecord is where a space's files were pushed and what was written there:
+// each path with the name of its content. Only these paths are ever replaced or
+// removed, and only while the branch still holds what was written.
+type PagesRecord struct {
+	Repo   string            `json:"repo"`
+	Branch string            `json:"branch"`
+	Files  map[string]string `json:"files"`
+}
+
+type memoryRecords struct {
+	mu sync.Mutex
+	m  map[string]PagesRecord
+}
+
+func (r *memoryRecords) Load(id string) (PagesRecord, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.m[id], nil
+}
+
+func (r *memoryRecords) Save(id string, rec PagesRecord) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.m == nil {
+		r.m = map[string]PagesRecord{}
+	}
+	r.m[id] = rec
+	return nil
+}
+
+func (l *Local) records() PagesRecords {
+	l.pagesMu.Lock()
+	defer l.pagesMu.Unlock()
+	if l.opt.Pages.Record == nil {
+		l.opt.Pages.Record = &memoryRecords{}
+	}
+	return l.opt.Pages.Record
 }
 
 type pagesState struct {
 	mu       sync.Mutex
 	pushing  bool
+	again    bool // a request came while a push ran: it runs once more after
 	lastPush *lastPushResp
 	lastErr  *lastErrorResp
 	setting  PagesSettingResp
@@ -258,6 +307,10 @@ func (l *Local) putPublishing(c *Call) {
 		l.h.fail(c.W, err)
 		return
 	}
+	// A target turned off or changed takes the files from the old place; a new one is pushed to.
+	if rec, _ := l.records().Load(c.Space.ID); rec.Repo != "" || g != nil {
+		l.startPush(c.Space.ID, c.Space.Space)
+	}
 	WriteJSON(c.W, http.StatusOK, l.publishingAnswer(c))
 }
 
@@ -348,15 +401,6 @@ func (l *Local) postPagesPublish(c *Call) {
 		WriteError(c.W, http.StatusConflict, "publishing_off", "Publishing is off for this space: turn on a target in its publishing settings first.")
 		return
 	}
-	pgs, err := publicPages(c.Space.Space)
-	if err != nil {
-		l.h.fail(c.W, err)
-		return
-	}
-	if b := publish.BuildSite(l.siteSpec(c.Space.ID, c.Space.Space, *g, pgs)); b.Bytes > ghpages.MaxSiteBytes {
-		WriteError(c.W, http.StatusConflict, "publish_too_large", "The space's public pages are as many or as large as they may be.")
-		return
-	}
 	l.startPush(c.Space.ID, c.Space.Space)
 	WriteJSON(c.W, http.StatusAccepted, l.publishingAnswer(c).GithubPages)
 }
@@ -388,11 +432,14 @@ func (l *Local) siteSpec(id string, sp *space.Space, g space.GithubPagesConfig, 
 	return spec
 }
 
-// startPush pushes the space's public pages in the background; one at a time per space.
+// startPush pushes the space's public pages in the background, one push at a
+// time per space; a request that comes while one runs makes it run once more
+// when it ends, so that what changed meanwhile is not missed.
 func (l *Local) startPush(id string, sp *space.Space) {
 	st := l.pagesOf(id)
 	st.mu.Lock()
 	if st.pushing {
+		st.again = true
 		st.mu.Unlock()
 		return
 	}
@@ -401,37 +448,65 @@ func (l *Local) startPush(id string, sp *space.Space) {
 	l.pushWG.Add(1)
 	go func() {
 		defer l.pushWG.Done()
-		err := l.pushOnce(id, sp)
-		st.mu.Lock()
-		now := time.Now
-		at := RFC3339(now())
-		if err != nil {
-			if st.since.IsZero() {
-				st.since = now()
+		for {
+			err := l.pushOnce(id, sp)
+			st.mu.Lock()
+			now := time.Now()
+			if err != nil {
+				if st.since.IsZero() {
+					st.since = now
+				}
+				st.attempts++
+				code, msg := "unavailable", err.Error()
+				st.lastErr = &lastErrorResp{At: RFC3339(now), Code: code, Message: msg, Since: RFC3339(st.since), Attempts: st.attempts}
+			} else {
+				st.lastErr, st.since, st.attempts = nil, time.Time{}, 0
 			}
-			st.attempts++
-			code, msg := "unavailable", err.Error()
-			if errors.Is(err, ghpages.ErrTooLarge) {
-				code, msg = "too_large", "The site is larger than GitHub Pages takes (1 GiB, and no file over 100 MiB)."
+			if st.again {
+				st.again = false
+				st.mu.Unlock()
+				continue
 			}
-			st.lastErr = &lastErrorResp{At: at, Code: code, Message: msg, Since: RFC3339(st.since), Attempts: st.attempts}
-		} else {
-			st.lastErr, st.since, st.attempts = nil, time.Time{}, 0
+			st.pushing = false
+			st.mu.Unlock()
+			return
 		}
-		st.pushing = false
-		st.mu.Unlock()
 	}()
 }
 
-func (l *Local) pushAgain(string) bool { return false }
-
+// pushOnce brings GitHub to what the space says: the files the record lists are
+// taken from a place the space no longer publishes to, then the site is pushed
+// to the one it does.
 func (l *Local) pushOnce(id string, sp *space.Space) error {
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Minute)
 	defer cancel()
-	cfg := sp.Publish()
+	recs := l.records()
+	rec, err := recs.Load(id)
+	if err != nil {
+		return err
+	}
 	var g *space.GithubPagesConfig
-	if cfg != nil {
+	if cfg := sp.Publish(); cfg != nil {
 		g, _ = space.ParseGithubPages(cfg.GithubPages)
+	}
+	if rec.Repo != "" && (g == nil || !strings.EqualFold(g.Repository, rec.Repo) || g.Branch != rec.Branch) {
+		cl, err := l.client(id)
+		if err != nil {
+			return err
+		}
+		owner, name, _ := strings.Cut(rec.Repo, "/")
+		res, err := ghpages.Push(ctx, cl, ghpages.Target{Owner: owner, Repo: name, Branch: rec.Branch}, nil, ghpages.Options{Message: "Publish pages", Record: rec.Files})
+		if err != nil {
+			if !ghpages.IsStatus(err, 404) {
+				return err
+			}
+			// The repository is gone: nothing is left there to take away.
+		}
+		_ = res
+		rec = PagesRecord{}
+		if err := recs.Save(id, rec); err != nil {
+			return err
+		}
 	}
 	if g == nil {
 		return nil
@@ -446,8 +521,7 @@ func (l *Local) pushOnce(id string, sp *space.Space) error {
 	}
 	built := publish.BuildSite(l.siteSpec(id, sp, *g, pgs))
 	t := ghpages.Target{Owner: g.Owner(), Repo: g.Name(), Branch: g.Branch}
-	msg := fmt.Sprintf("Publish %s (%s) from PetalBook at %s", sp.Name(), id, short(sp.HeadCommit(ctx)))
-	res, err := ghpages.Push(ctx, cl, t, built, ghpages.Options{Message: msg, OpenAsset: func(rel string) (io.ReadCloser, error) {
+	res, err := ghpages.Push(ctx, cl, t, built, ghpages.Options{Message: "Publish pages", Record: rec.Files, OpenAsset: func(rel string) (io.ReadCloser, error) {
 		f, _, err := sp.OpenFile(rel)
 		if err != nil {
 			return nil, err
@@ -455,6 +529,9 @@ func (l *Local) pushOnce(id string, sp *space.Space) error {
 		return f, nil
 	}})
 	if err != nil {
+		return err
+	}
+	if err := recs.Save(id, PagesRecord{Repo: g.Repository, Branch: g.Branch, Files: res.Written}); err != nil {
 		return err
 	}
 	info, perr := ghpages.EnsurePages(ctx, cl, t)
@@ -467,13 +544,6 @@ func (l *Local) pushOnce(id string, sp *space.Space) error {
 	st.setting = PagesSettingResp{State: info.State, URL: info.URL, Branch: info.Branch}
 	st.mu.Unlock()
 	return nil
-}
-
-func short(s string) string {
-	if len(s) > 7 {
-		return s[:7]
-	}
-	return s
 }
 
 // WaitPublishing returns when the pushes under way are done (for tests and shutdown).

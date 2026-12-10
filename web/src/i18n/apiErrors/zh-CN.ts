@@ -118,6 +118,7 @@ export const apiErrorsZhCN: ApiErrorTexts = {
   public_url_needed: '需要先设置服务器的公开地址（--public-url）。',
   oidc_issuer_invalid: '登录服务的地址必须是 https。',
   template_unknown: '没有这个登录模板。',
+  target_taken: '另一个空间已经在发布到这个仓库的这个分支。',
   target_unreachable: '用这个凭据没法发布到那个仓库。',
   template_fixed: '用模板创建的提供方，签发方和地址来自模板，不能改。',
   apple_key_invalid: '密钥要是 Apple 给的 .p8 文件。',

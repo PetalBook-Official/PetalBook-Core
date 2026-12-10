@@ -343,7 +343,7 @@ func (s *Space) SetPublic(by Author, id string, on bool, slug *string) (*Page, e
 // CheckPageSlug refuses a slug that cannot be an address: 1 to 100 characters
 // of any script, none of them a space, a control character or one of "/?#%\".
 func CheckPageSlug(slug string) error {
-	if slug == "" || utf8.RuneCountInString(slug) > 100 || !utf8.ValidString(slug) || slug == "." || slug == ".." ||
+	if slug == "" || utf8.RuneCountInString(slug) > 100 || !utf8.ValidString(slug) || strings.HasPrefix(slug, ".") ||
 		strings.IndexFunc(slug, func(r rune) bool {
 			return r <= 0x20 || r == 0x7f || strings.ContainsRune(`/\?#%"<>`, r)
 		}) >= 0 {

@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"strings"
 	"testing"
@@ -14,61 +15,78 @@ import (
 )
 
 type env struct {
-	f *ghtest.Fake
-	c *ghpages.Client
-	t ghpages.Target
+	f   *ghtest.Fake
+	c   *ghpages.Client
+	t   ghpages.Target
+	rec map[string]string
+	max int64
 }
 
-func setup(t *testing.T, empty bool) env {
+func setup(t *testing.T, empty bool) *env {
 	t.Helper()
 	f := ghtest.New(ghtest.Hooks{})
 	f.AddRepo("acme", "site", empty)
 	s := ghtest.Server(t, f)
-	return env{f, &ghpages.Client{API: s.URL, Token: "x"}, ghpages.Target{Owner: "acme", Repo: "site", Branch: "gh-pages"}}
+	return &env{f: f, c: &ghpages.Client{API: s.URL, Token: "x"}, t: ghpages.Target{Owner: "acme", Repo: "site", Branch: "gh-pages"}, rec: map[string]string{}}
 }
 
 func site(files map[string]string) *publish.Built {
 	b := &publish.Built{}
 	for p, d := range files {
-		b.Files = append(b.Files, publish.File{Path: p, Data: []byte(d), Size: int64(len(d))})
+		b.Files = append(b.Files, publish.File{Path: p, Data: []byte(d), Size: int64(len(d)), Sha: publish.BlobSHA([]byte(d))})
 		b.Bytes += int64(len(d))
 	}
 	return b
 }
 
-func push(t *testing.T, e env, b *publish.Built) ghpages.Result {
-	t.Helper()
-	r, err := ghpages.Push(context.Background(), e.c, e.t, b, ghpages.Options{Message: "Publish handbook at abc123", OpenAsset: func(rel string) (io.ReadCloser, error) {
+func (e *env) pushErr(b *publish.Built) (ghpages.Result, error) {
+	r, err := ghpages.Push(context.Background(), e.c, e.t, b, ghpages.Options{Message: "Publish pages", Record: e.rec, MaxFile: e.max, OpenAsset: func(rel string) (io.ReadCloser, error) {
 		return io.NopCloser(strings.NewReader("ASSET:" + rel)), nil
 	}})
+	if err == nil {
+		e.rec = r.Written
+	}
+	return r, err
+}
+
+func push(t *testing.T, e *env, b *publish.Built) ghpages.Result {
+	t.Helper()
+	r, err := e.pushErr(b)
 	if err != nil {
 		t.Fatalf("push: %v", err)
 	}
 	return r
 }
 
+func conflictOf(r ghpages.Result, path string) string {
+	for _, c := range r.Conflicts {
+		if c.Path == path {
+			return c.Reason
+		}
+	}
+	return ""
+}
+
 func TestPushMakesTheBranchAndLaterPushesAddOneCommitEach(t *testing.T) {
 	e := setup(t, false)
 	r := push(t, e, site(map[string]string{"index.html": "one", "a/index.html": "A", ".nojekyll": ""}))
-	if !r.Created || r.Changed != 3 {
+	if !r.Created || r.Changed != 3 || len(r.Written) != 3 {
 		t.Fatalf("first push: %+v", r)
 	}
 	cs := e.f.Commits("acme", "site", "gh-pages")
-	if len(cs) != 1 || len(cs[0].Parents) != 0 || cs[0].Message != "Publish handbook at abc123" {
+	if len(cs) != 1 || len(cs[0].Parents) != 0 || cs[0].Message != "Publish pages" {
 		t.Fatalf("commits: %+v", cs)
 	}
 	files := e.f.Files("acme", "site", "gh-pages")
-	if string(files["index.html"]) != "one" || string(files["a/index.html"]) != "A" || files[publish.ManifestName] == nil {
+	if string(files["index.html"]) != "one" || string(files["a/index.html"]) != "A" {
 		t.Fatalf("files: %v", files)
+	}
+	if _, ok := files[".petalbook-pages.json"]; ok {
+		t.Error("a manifest was written: the record is the server's, not the branch's")
 	}
 	if _, ok := files["README.md"]; ok {
 		t.Error("the branch is made from nothing, not from the default branch")
 	}
-	// The default branch is untouched.
-	if _, ok := e.f.Files("acme", "site", "main")["README.md"]; !ok {
-		t.Error("main changed")
-	}
-
 	r = push(t, e, site(map[string]string{"index.html": "two", "a/index.html": "A", ".nojekyll": ""}))
 	if r.Created || r.Changed != 1 || r.Unchanged {
 		t.Fatalf("second push: %+v", r)
@@ -77,37 +95,65 @@ func TestPushMakesTheBranchAndLaterPushesAddOneCommitEach(t *testing.T) {
 	if len(cs) != 2 || cs[0].Parents[0] != cs[1].SHA {
 		t.Fatalf("one commit on top: %+v", cs)
 	}
-
-	// Nothing differs: no commit.
 	r = push(t, e, site(map[string]string{"index.html": "two", "a/index.html": "A", ".nojekyll": ""}))
 	if !r.Unchanged || len(e.f.Commits("acme", "site", "gh-pages")) != 2 {
 		t.Fatalf("unchanged push made a commit: %+v", r)
 	}
 }
 
-func TestHandMadeFilesStayAndOnlyListedPathsAreRemoved(t *testing.T) {
+func TestOnlyWhatTheRecordListsIsRemovedAndOnlyWhileItIsWhatWasWritten(t *testing.T) {
 	e := setup(t, false)
-	push(t, e, site(map[string]string{"index.html": "1", "old/index.html": "old", "keep.txt": "mine-from-pb"}))
-	e.f.Commit("acme", "site", "gh-pages", map[string][]byte{"hand.html": []byte("by hand"), "docs/readme.txt": []byte("x")}, nil, "by hand")
-	push(t, e, site(map[string]string{"index.html": "2"}))
+	push(t, e, site(map[string]string{"index.html": "1", "old/index.html": "old", "edited/index.html": "mine"}))
+	e.f.Commit("acme", "site", "gh-pages", map[string][]byte{"hand.html": []byte("by hand"), "edited/index.html": []byte("someone else's change")}, nil, "by hand")
+	// The branch's own say of what the server wrote is never read: a file listing is no record.
+	e.f.Commit("acme", "site", "gh-pages", map[string][]byte{".petalbook-pages.json": []byte(`{"version":1,"files":["hand.html"]}`)}, nil, "a forged manifest")
+	r := push(t, e, site(map[string]string{"index.html": "2"}))
 	files := e.f.Files("acme", "site", "gh-pages")
-	if string(files["hand.html"]) != "by hand" || files["docs/readme.txt"] == nil {
-		t.Errorf("a hand-made file was touched: %v", files)
+	if string(files["hand.html"]) != "by hand" || files[".petalbook-pages.json"] == nil {
+		t.Fatalf("a file nobody wrote through the record was touched: %v", files)
 	}
-	for _, gone := range []string{"old/index.html", "keep.txt"} {
-		if _, ok := files[gone]; ok {
-			t.Errorf("%s should have been removed", gone)
-		}
+	if _, ok := files["old/index.html"]; ok {
+		t.Error("a file written and unchanged should have been removed")
 	}
-	if string(files["index.html"]) != "2" {
-		t.Error("index not replaced")
+	if string(files["edited/index.html"]) != "someone else's change" || conflictOf(r, "edited/index.html") != ghpages.ReasonChanged {
+		t.Errorf("a file changed since it was written is left and reported: %v %+v", string(files["edited/index.html"]), r.Conflicts)
 	}
-	// A file a person made at a path the manifest does not list is never replaced or removed, even when it is later removed from the site.
-	e.f.Commit("acme", "site", "gh-pages", map[string][]byte{"people.html": []byte("p")}, nil, "by hand")
+	if _, kept := r.Written["edited/index.html"]; kept {
+		t.Error("what is not the server's any more stays in its record")
+	}
+	// A nil site removes what the record lists, nothing else.
 	push(t, e, nil)
 	files = e.f.Files("acme", "site", "gh-pages")
-	if files["people.html"] == nil || files["hand.html"] == nil || files["index.html"] != nil {
-		t.Errorf("a nil site removes what the manifest lists and nothing else: %v", files)
+	if files["hand.html"] == nil || files["index.html"] != nil {
+		t.Errorf("%v", fileNames(files))
+	}
+}
+
+func fileNames(m map[string][]byte) []string {
+	var out []string
+	for k := range m {
+		out = append(out, k)
+	}
+	return out
+}
+
+func TestAFileThatIsInTheBranchAndNotInTheRecordIsNeverOverwritten(t *testing.T) {
+	e := setup(t, false)
+	e.f.Commit("acme", "site", "gh-pages", map[string][]byte{"index.html": []byte("their home"), "CNAME": []byte("theirs.example.com\n"), "foo/index.html": []byte("their foo"), "bar": []byte("a file where a folder is wanted")}, nil, "theirs")
+	r := push(t, e, site(map[string]string{"index.html": "ours", "CNAME": "ours.example.com\n", "foo/index.html": "our foo", "bar/index.html": "our bar", "new/index.html": "new", ".nojekyll": ""}))
+	files := e.f.Files("acme", "site", "gh-pages")
+	for p, want := range map[string]string{"index.html": "their home", "CNAME": "theirs.example.com\n", "foo/index.html": "their foo", "bar": "a file where a folder is wanted"} {
+		if string(files[p]) != want {
+			t.Errorf("%s was overwritten: %q", p, files[p])
+		}
+	}
+	for _, p := range []string{"index.html", "CNAME", "foo/index.html", "bar/index.html"} {
+		if conflictOf(r, p) != ghpages.ReasonTaken {
+			t.Errorf("%s is not reported: %+v", p, r.Conflicts)
+		}
+	}
+	if string(files["new/index.html"]) != "new" || r.Written["new/index.html"] == "" {
+		t.Error("the rest was not pushed")
 	}
 }
 
@@ -117,39 +163,38 @@ func TestPushNeverForcesWhenTheBranchMoves(t *testing.T) {
 	e.f.BeforeRef = func(owner, name string) {
 		e.f.Commit(owner, name, "gh-pages", map[string][]byte{"hand.html": []byte("h")}, nil, "someone pushed")
 	}
-	r := push(t, e, site(map[string]string{"index.html": "2"}))
+	push(t, e, site(map[string]string{"index.html": "2"}))
 	files := e.f.Files("acme", "site", "gh-pages")
 	if string(files["hand.html"]) != "h" || string(files["index.html"]) != "2" {
-		t.Fatalf("someone else's commit was lost or the push did not land: %v (%+v)", files, r)
+		t.Fatalf("someone else's commit was lost or the push did not land: %v", files)
 	}
 	cs := e.f.Commits("acme", "site", "gh-pages")
 	if len(cs) != 3 || cs[1].Message != "someone pushed" {
-		var ms []string
-		for _, c := range cs {
-			ms = append(ms, c.Message)
-		}
-		t.Fatalf("history rewritten: %v", ms)
+		t.Fatalf("history rewritten: %d", len(cs))
 	}
 }
 
 func TestBinaryFilesGoThroughBlobsAndUnchangedOnesAreNotSentAgain(t *testing.T) {
 	e := setup(t, false)
 	b := site(map[string]string{"index.html": "x"})
-	b.Files = append(b.Files, publish.File{Path: "assets/pic.png", Asset: "assets/pic.png", Size: 14})
-	e.c.UserAgent = "test"
-	opts := ghpages.Options{OpenAsset: func(rel string) (io.ReadCloser, error) {
-		return io.NopCloser(bytes.NewReader([]byte{0xff, 0xfe, 0x00, 'p', 'n', 'g'})), nil
-	}}
-	if _, err := ghpages.Push(context.Background(), e.c, e.t, b, opts); err != nil {
+	b.Files = append(b.Files, publish.File{Path: "assets/pic.png", Asset: "assets/pic.png", Size: 6})
+	opts := func() ghpages.Options {
+		return ghpages.Options{Record: e.rec, OpenAsset: func(rel string) (io.ReadCloser, error) {
+			return io.NopCloser(bytes.NewReader([]byte{0xff, 0xfe, 0x00, 'p', 'n', 'g'})), nil
+		}}
+	}
+	r, err := ghpages.Push(context.Background(), e.c, e.t, b, opts())
+	if err != nil {
 		t.Fatal(err)
 	}
+	e.rec = r.Written
 	if got := e.f.Files("acme", "site", "gh-pages")["assets/pic.png"]; !bytes.Equal(got, []byte{0xff, 0xfe, 0x00, 'p', 'n', 'g'}) {
 		t.Fatalf("binary: %v", got)
 	}
 	if e.f.Count("blob") != 1 {
-		t.Errorf("one blob for the binary file, text goes inline: %d", e.f.Count("blob"))
+		t.Errorf("one blob for the binary file, small text goes inline: %d", e.f.Count("blob"))
 	}
-	if _, err := ghpages.Push(context.Background(), e.c, e.t, b, opts); err != nil {
+	if _, err := ghpages.Push(context.Background(), e.c, e.t, b, opts()); err != nil {
 		t.Fatal(err)
 	}
 	if e.f.Count("blob") != 1 || e.f.Count("tree") != 1 {
@@ -157,15 +202,77 @@ func TestBinaryFilesGoThroughBlobsAndUnchangedOnesAreNotSentAgain(t *testing.T) 
 	}
 }
 
-func TestTooLargeIsRefusedBeforeAnythingIsSent(t *testing.T) {
+func TestAPushNeverHoldsTheSiteAndNeverRendersWhatIsThereAlready(t *testing.T) {
 	e := setup(t, false)
-	b := site(map[string]string{"index.html": "x"})
-	b.Bytes = ghpages.MaxSiteBytes + 1
-	if _, err := ghpages.Push(context.Background(), e.c, e.t, b, ghpages.Options{}); !errors.Is(err, ghpages.ErrTooLarge) {
-		t.Fatalf("err = %v", err)
+	const n = 1000
+	rendered := 0
+	b := &publish.Built{}
+	mk := func(i int) publish.File {
+		body := fmt.Sprintf("page %d %s", i, strings.Repeat("x", 2000))
+		return publish.File{Path: fmt.Sprintf("p%04d/index.html", i), Size: int64(len(body)), Sha: publish.BlobSHA([]byte(body)), Gen: func() []byte { rendered++; return []byte(body) }}
 	}
-	if len(e.f.Log()) != 0 {
-		t.Errorf("requests were made: %v", e.f.Log())
+	for i := 0; i < n; i++ {
+		b.Files = append(b.Files, mk(i))
+	}
+	big := strings.Repeat("big text ", 40000) // 360 KB: over the inline limit
+	b.Files = append(b.Files, publish.File{Path: "big.txt", Data: []byte(big), Size: int64(len(big)), Sha: publish.BlobSHA([]byte(big))})
+	push(t, e, b)
+	if rendered != n {
+		t.Fatalf("rendered %d", rendered)
+	}
+	stats := e.f.TreeRequests()
+	if len(stats) < n/200 {
+		t.Fatalf("%d tree requests for %d files: the entries were not sent in batches", len(stats), n)
+	}
+	for i, s := range stats {
+		if s.Entries > 200 || s.InlineBytes > 1<<20+2100 {
+			t.Errorf("tree request %d holds %d entries and %d bytes", i, s.Entries, s.InlineBytes)
+		}
+	}
+	if e.f.Count("blob") != 1 {
+		t.Errorf("a text file over 256 KiB is a blob of its own, made as the push goes: %d blobs", e.f.Count("blob"))
+	}
+	rendered = 0
+	r := push(t, e, b)
+	if !r.Unchanged || rendered != 0 {
+		t.Errorf("a push of what is there rendered %d pages (%+v)", rendered, r)
+	}
+}
+
+func TestAFileTooLargeIsLeftOutAndARemovalIsNeverBlockedBySize(t *testing.T) {
+	e := setup(t, false)
+	e.max = 10
+	b := site(map[string]string{"index.html": "ok", "b/index.html": "bee"})
+	b.Files = append(b.Files, publish.File{Path: "assets/huge.bin", Asset: "assets/huge.bin", Size: 150})
+	r := push(t, e, b)
+	if conflictOf(r, "assets/huge.bin") != ghpages.ReasonFileTooLarge {
+		t.Fatalf("%+v", r.Conflicts)
+	}
+	files := e.f.Files("acme", "site", "gh-pages")
+	if files["b/index.html"] == nil || files["assets/huge.bin"] != nil {
+		t.Fatalf("%v", fileNames(files))
+	}
+	// B is unpublished while the site still has a file too large: B goes.
+	b2 := site(map[string]string{"index.html": "ok"})
+	b2.Files = append(b2.Files, publish.File{Path: "assets/huge.bin", Asset: "assets/huge.bin", Size: 150})
+	b2.Bytes = ghpages.MaxSiteBytes * 2
+	r = push(t, e, b2)
+	if e.f.Files("acme", "site", "gh-pages")["b/index.html"] != nil || len(r.Removed) != 1 {
+		t.Fatalf("a removal was blocked by size: %+v", r)
+	}
+}
+
+func TestATruncatedListingIsReadFolderByFolder(t *testing.T) {
+	e := setup(t, false)
+	e.f.Commit("acme", "site", "gh-pages", map[string][]byte{"a/x.html": []byte("1"), "a/b/y.html": []byte("2"), "c.html": []byte("3"), "index.html": []byte("theirs"), "d/e/f/z.html": []byte("4")}, nil, "theirs")
+	e.f.TruncateAt = 2
+	r := push(t, e, site(map[string]string{"index.html": "ours", "a/b/y.html": "ours", "new.html": "n"}))
+	if conflictOf(r, "index.html") != ghpages.ReasonTaken || conflictOf(r, "a/b/y.html") != ghpages.ReasonTaken {
+		t.Fatalf("a listing that was cut short hid files: %+v", r.Conflicts)
+	}
+	files := e.f.Files("acme", "site", "gh-pages")
+	if string(files["index.html"]) != "theirs" || string(files["new.html"]) != "n" || files["d/e/f/z.html"] == nil {
+		t.Fatalf("%v", fileNames(files))
 	}
 }
 

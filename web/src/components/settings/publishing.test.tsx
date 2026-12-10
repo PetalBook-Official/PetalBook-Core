@@ -298,6 +298,29 @@ describe('the GitHub Pages part of the publishing panel', () => {
     await settle(() => posts().length === 1, 'the push request')
   })
 
+  it('names what was left out and why, and says a removed page stays in the history', async () => {
+    await open((d) => {
+      const s = d.spaces[0]
+      s.publishing.section = {
+        ...s.publishing.section,
+        githubPages: { repository: 'tang/site', branch: 'gh-pages', via: 'app', domain: null },
+      }
+      s.publishing.gh = {
+        pushedAt: Date.now(),
+        files: 2,
+        notPublished: [
+          { path: 'foo/index.html', reason: 'taken', id: '01PAGEAAAA', title: 'Foo' },
+          { path: 'CNAME', reason: 'changed', id: '', title: '' },
+        ],
+      }
+    })
+    await settle(() => dialog().textContent!.includes(g.notPublished), 'the list')
+    expect(dialog().textContent).toContain('foo/index.html')
+    expect(dialog().textContent).toContain(g.leftOut.taken)
+    expect(dialog().textContent).toContain(g.leftOut.changed)
+    expect(dialog().textContent).toContain(g.removal)
+  })
+
   it('shows the state to those who only read, with nothing to press', async () => {
     await open((d) => {
       const s = d.spaces[0]

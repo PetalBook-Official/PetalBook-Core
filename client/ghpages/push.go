@@ -2,10 +2,7 @@ package ghpages
 
 import (
 	"context"
-	"crypto/sha1" //nolint:gosec // Git's own object names
 	"encoding/base64"
-	"encoding/hex"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -17,19 +14,53 @@ import (
 	"petalbook.app/core/engine/publish"
 )
 
-// ErrTooLarge: the site is larger than GitHub Pages takes (1 GiB), or holds a
-// file GitHub's blob API refuses (100 MiB).
+// ErrTooLarge: the site is larger than GitHub Pages takes (1 GiB). A push does
+// not refuse a site for it: the caller leaves files out so that it fits (a
+// removal is never blocked by size). It is for what must say so.
 var ErrTooLarge = errors.New("the site is too large for GitHub Pages")
 
 // ErrMoved: the branch kept moving under the push, which gave up.
 var ErrMoved = errors.New("the branch changed while it was being pushed to")
 
+const (
+	// MaxFileBytes is the largest file GitHub's blob API takes.
+	MaxFileBytes int64 = 100 << 20
+	// inlineMax is the largest text file sent inside a tree request; anything
+	// larger, and every binary, is made as a blob of its own as the push goes.
+	inlineMax = 256 << 10
+	// A tree request holds at most this many entries and this many bytes of
+	// inline content, so that a push never holds more of the site than that.
+	batchEntries = 200
+	batchBytes   = 1 << 20
+)
+
+// The reasons a path is not published (Conflict.Reason).
+const (
+	// ReasonTaken: the path is in the branch and the server did not write it
+	// (or a file stands where a folder is wanted, or the reverse).
+	ReasonTaken = "taken"
+	// ReasonChanged: the server wrote the path, and someone changed it since.
+	ReasonChanged = "changed"
+	// ReasonFileTooLarge: the file is larger than GitHub takes.
+	ReasonFileTooLarge = "too_large"
+)
+
+// Conflict is a path the push left alone, and why.
+type Conflict struct {
+	Path, Reason string
+}
+
 // Options are what a push needs besides the site.
 type Options struct {
 	// Message is the commit message.
 	Message string
-	// MaxBytes is the size limit of the site (MaxSiteBytes when 0).
-	MaxBytes int64
+	// Record is what the earlier pushes wrote, by path, with the name of the
+	// content (Git's blob name) of each: the only paths a push may replace or
+	// remove, and only while the branch still holds what was written. Nothing is
+	// read from the branch to learn it.
+	Record map[string]string
+	// MaxFile is the largest file pushed (MaxFileBytes when 0); a larger one is left out.
+	MaxFile int64
 	// OpenAsset opens the attachment at rel (a path from the root of the space).
 	OpenAsset func(rel string) (io.ReadCloser, error)
 }
@@ -42,18 +73,17 @@ type Result struct {
 	Created bool
 	// Unchanged: nothing differed, so no commit was made.
 	Unchanged bool
-	// Files is how many files the site has; Changed how many were added or
-	// replaced, Removed how many were taken away.
-	Files, Changed, Removed int
-	Bytes                   int64
+	// Files is how many files the site has; Changed how many were added or replaced.
+	Files, Changed int
+	Bytes          int64
+	// Written is what the server has in the branch now, by path: the record to keep.
+	Written map[string]string
+	// Removed are the paths taken away.
+	Removed []string
+	// Conflicts are the paths left alone.
+	Conflicts []Conflict
 }
 
-type manifestFile struct {
-	Version int      `json:"version"`
-	Files   []string `json:"files"`
-}
-
-// treeEntry is one entry of a tree, as the API takes and gives it.
 type treeEntry struct {
 	Path    string  `json:"path"`
 	Mode    string  `json:"mode"`
@@ -64,12 +94,7 @@ type treeEntry struct {
 }
 
 // BlobSHA is Git's name for a file's content.
-func BlobSHA(data []byte) string {
-	h := sha1.New() //nolint:gosec // Git's own object names
-	fmt.Fprintf(h, "blob %d\x00", len(data))
-	h.Write(data)
-	return hex.EncodeToString(h.Sum(nil))
-}
+func BlobSHA(data []byte) string { return publish.BlobSHA(data) }
 
 func (c *Client) getRef(ctx context.Context, t Target) (string, error) {
 	var r struct {
@@ -92,25 +117,59 @@ func escRef(b string) string {
 	return strings.Join(parts, "/")
 }
 
+// readTree lists every file of a tree: in one request, or, when GitHub says the
+// answer was cut short, folder by folder.
+func readTree(ctx context.Context, c *Client, rp, sha string) (map[string]treeEntry, error) {
+	var tr struct {
+		Truncated bool        `json:"truncated"`
+		Tree      []treeEntry `json:"tree"`
+	}
+	if _, err := c.do(ctx, "GET", rp+"/git/trees/"+sha+"?recursive=1", nil, &tr); err != nil {
+		return nil, err
+	}
+	out := map[string]treeEntry{}
+	if !tr.Truncated {
+		for _, e := range tr.Tree {
+			if e.Type == "blob" {
+				out[e.Path] = e
+			}
+		}
+		return out, nil
+	}
+	var walk func(sha, prefix string) error
+	walk = func(sha, prefix string) error {
+		var t struct {
+			Tree []treeEntry `json:"tree"`
+		}
+		if _, err := c.do(ctx, "GET", rp+"/git/trees/"+sha, nil, &t); err != nil {
+			return err
+		}
+		for _, e := range t.Tree {
+			switch e.Type {
+			case "blob":
+				out[prefix+e.Path] = e
+			case "tree":
+				if e.SHA != nil {
+					if err := walk(*e.SHA, prefix+e.Path+"/"); err != nil {
+						return err
+					}
+				}
+			}
+		}
+		return nil
+	}
+	return out, walk(sha, "")
+}
+
 // Push puts the site on the target's branch in one commit on top of it (never
-// forced). The branch is made when it does not exist. Files the manifest of an
-// earlier push lists and the site no longer has are removed; files it does not
-// list stay. A nil site removes everything the manifest lists.
+// forced). The branch is made when it does not exist. A path is written only
+// when it is not in the branch, or is there as the record says the server wrote
+// it; a path of the record that the site no longer has is removed only while the
+// branch still holds what was written. Any other path is left alone and
+// reported. A nil site removes what the record lists.
 func Push(ctx context.Context, c *Client, t Target, site *publish.Built, o Options) (Result, error) {
 	if site == nil {
 		site = &publish.Built{}
-	}
-	limit := o.MaxBytes
-	if limit <= 0 {
-		limit = MaxSiteBytes
-	}
-	if site.Bytes > limit {
-		return Result{}, ErrTooLarge
-	}
-	for _, f := range site.Files {
-		if f.Size > maxBlob {
-			return Result{}, fmt.Errorf("%s is %d MiB: %w", f.Path, f.Size>>20, ErrTooLarge)
-		}
 	}
 	for try := 0; try < 4; try++ {
 		res, err := pushOnce(ctx, c, t, site, o)
@@ -124,15 +183,30 @@ func Push(ctx context.Context, c *Client, t Target, site *publish.Built, o Optio
 
 var errRace = errors.New("the branch moved")
 
+func dirsOf(existing map[string]treeEntry) map[string]bool {
+	d := map[string]bool{}
+	for p := range existing {
+		for i := 0; i < len(p); i++ {
+			if p[i] == '/' {
+				d[p[:i]] = true
+			}
+		}
+	}
+	return d
+}
+
 func pushOnce(ctx context.Context, c *Client, t Target, site *publish.Built, o Options) (Result, error) {
 	rp := repoPath(t.Owner, t.Repo)
+	maxFile := o.MaxFile
+	if maxFile <= 0 {
+		maxFile = MaxFileBytes
+	}
 	head, err := c.getRef(ctx, t)
 	if err != nil && !(IsStatus(err, 404) && !isEmpty(err)) {
 		return Result{}, err
 	}
 	existing := map[string]treeEntry{}
 	baseTree := ""
-	var oldManifest []string
 	if head != "" {
 		var cm struct {
 			Tree struct {
@@ -143,85 +217,80 @@ func pushOnce(ctx context.Context, c *Client, t Target, site *publish.Built, o O
 			return Result{}, err
 		}
 		baseTree = cm.Tree.SHA
-		var tr struct {
-			Truncated bool        `json:"truncated"`
-			Tree      []treeEntry `json:"tree"`
-		}
-		if _, err := c.do(ctx, "GET", rp+"/git/trees/"+baseTree+"?recursive=1", nil, &tr); err != nil {
+		if existing, err = readTree(ctx, c, rp, baseTree); err != nil {
 			return Result{}, err
 		}
-		if tr.Truncated {
-			return Result{}, errors.New("the branch holds too many files to read at once")
+	}
+	dirs := dirsOf(existing)
+	files := append([]publish.File(nil), site.Files...)
+	sort.Slice(files, func(i, j int) bool { return files[i].Path < files[j].Path })
+
+	res := Result{Written: map[string]string{}}
+	var batch []treeEntry
+	var pending int64
+	tree := baseTree
+	var changedAny bool
+	flush := func() error {
+		if len(batch) == 0 {
+			return nil
 		}
-		for _, e := range tr.Tree {
-			if e.Type == "blob" {
-				existing[e.Path] = e
-			}
+		body := map[string]any{"tree": batch}
+		if tree != "" {
+			body["base_tree"] = tree
 		}
-		if m, ok := existing[publish.ManifestName]; ok && m.SHA != nil {
-			var blob struct {
-				Content  string `json:"content"`
-				Encoding string `json:"encoding"`
-			}
-			if _, err := c.do(ctx, "GET", rp+"/git/blobs/"+*m.SHA, nil, &blob); err != nil {
-				return Result{}, err
-			}
-			if raw, err := base64.StdEncoding.DecodeString(strings.ReplaceAll(blob.Content, "\n", "")); err == nil && blob.Encoding == "base64" {
-				var mf manifestFile
-				if json.Unmarshal(raw, &mf) == nil && mf.Version == 1 {
-					oldManifest = mf.Files
+		var tr struct {
+			SHA string `json:"sha"`
+		}
+		if _, err := c.do(ctx, "POST", rp+"/git/trees", body, &tr); err != nil {
+			return err
+		}
+		tree = tr.SHA
+		batch, pending = nil, 0
+		changedAny = true
+		return nil
+	}
+	add := func(e treeEntry, inline int64) error {
+		batch = append(batch, e)
+		pending += inline
+		if len(batch) >= batchEntries || pending >= batchBytes {
+			return flush()
+		}
+		return nil
+	}
+	// blocked says a file stands where a folder is wanted, or a folder where a file is.
+	blocked := func(path string) bool {
+		if dirs[path] {
+			return true
+		}
+		for i := 0; i < len(path); i++ {
+			if path[i] == '/' {
+				if _, ok := existing[path[:i]]; ok {
+					return true
 				}
 			}
 		}
+		return false
 	}
-
-	paths := make([]string, 0, len(site.Files))
-	for _, f := range site.Files {
-		paths = append(paths, f.Path)
+	desired := map[string]bool{}
+	for _, f := range files {
+		desired[f.Path] = true
 	}
-	sort.Strings(paths)
-	mdata, _ := json.Marshal(manifestFile{Version: 1, Files: paths})
-	mdata = append(mdata, '\n')
-
-	var entries []treeEntry
-	var pending int64 // bytes of inline content in the entries so far
-	var batches [][]treeEntry
-	flush := func() {
-		if len(entries) > 0 {
-			batches = append(batches, entries)
-			entries, pending = nil, 0
+	for _, f := range files {
+		res.Files++
+		res.Bytes += f.Size
+		if f.Size > maxFile {
+			res.Conflicts = append(res.Conflicts, Conflict{f.Path, ReasonFileTooLarge})
+			delete(desired, f.Path)
+			continue
 		}
-	}
-	add := func(e treeEntry, inline int64) {
-		entries = append(entries, e)
-		pending += inline
-		if len(entries) >= 500 || pending >= 3<<20 {
-			flush()
+		if blocked(f.Path) {
+			res.Conflicts = append(res.Conflicts, Conflict{f.Path, ReasonTaken})
+			continue
 		}
-	}
-	res := Result{Files: len(site.Files), Bytes: site.Bytes}
-	put := func(path string, data []byte) error {
-		sum := BlobSHA(data)
-		if cur, ok := existing[path]; ok && cur.SHA != nil && *cur.SHA == sum && cur.Mode == "100644" {
-			return nil
-		}
-		res.Changed++
-		if utf8.Valid(data) && !strings.ContainsRune(string(data), 0) {
-			s := string(data)
-			add(treeEntry{Path: path, Mode: "100644", Type: "blob", Content: &s}, int64(len(data)))
-			return nil
-		}
-		var b struct {
-			SHA string `json:"sha"`
-		}
-		if _, err := c.do(ctx, "POST", rp+"/git/blobs", map[string]string{"content": base64.StdEncoding.EncodeToString(data), "encoding": "base64"}, &b); err != nil {
-			return err
-		}
-		add(treeEntry{Path: path, Mode: "100644", Type: "blob", SHA: &b.SHA}, 0)
-		return nil
-	}
-	for _, f := range site.Files {
-		data := f.Data
+		cur, exists := existing[f.Path]
+		rec, inRec := o.Record[f.Path]
+		var data []byte
+		sha := f.Sha
 		if f.Asset != "" {
 			if o.OpenAsset == nil {
 				return Result{}, fmt.Errorf("no way to read %s", f.Asset)
@@ -230,60 +299,79 @@ func pushOnce(ctx context.Context, c *Client, t Target, site *publish.Built, o O
 			if err != nil {
 				return Result{}, fmt.Errorf("could not read the attachment %s: %w", f.Asset, err)
 			}
-			data, err = io.ReadAll(io.LimitReader(rc, maxBlob+1))
+			data, err = io.ReadAll(io.LimitReader(rc, maxFile+1))
 			rc.Close()
 			if err != nil {
 				return Result{}, fmt.Errorf("could not read the attachment %s: %w", f.Asset, err)
 			}
-			if int64(len(data)) > maxBlob {
-				return Result{}, fmt.Errorf("%s is larger than GitHub takes: %w", f.Path, ErrTooLarge)
+			if int64(len(data)) > maxFile {
+				res.Conflicts = append(res.Conflicts, Conflict{f.Path, ReasonFileTooLarge})
+				continue
 			}
+			sha = BlobSHA(data)
 		}
-		if err := put(f.Path, data); err != nil {
-			return Result{}, err
-		}
-	}
-	// What an earlier push wrote and this one does not: removed, if it is still there.
-	keep := map[string]bool{publish.ManifestName: true}
-	for _, p := range paths {
-		keep[p] = true
-	}
-	for _, p := range oldManifest {
-		if keep[p] || p == publish.ManifestName {
+		if exists && cur.SHA != nil && *cur.SHA == sha && cur.Mode == "100644" {
+			// Already there as it should be (the server's own, or the same bytes): the record keeps it.
+			res.Written[f.Path] = sha
 			continue
 		}
-		if _, ok := existing[p]; ok {
-			add(treeEntry{Path: p, Mode: "100644", Type: "blob", SHA: nil}, 0)
-			res.Removed++
+		if exists && !(inRec && cur.SHA != nil && *cur.SHA == rec) {
+			reason := ReasonTaken
+			if inRec {
+				reason = ReasonChanged
+			}
+			res.Conflicts = append(res.Conflicts, Conflict{f.Path, reason})
+			continue
+		}
+		if f.Asset == "" {
+			data = f.Bytes()
+		}
+		res.Changed++
+		if len(data) <= inlineMax && utf8.Valid(data) && !strings.ContainsRune(string(data), 0) {
+			s := string(data)
+			if err := add(treeEntry{Path: f.Path, Mode: "100644", Type: "blob", Content: &s}, int64(len(data))); err != nil {
+				return Result{}, err
+			}
+		} else {
+			var b struct {
+				SHA string `json:"sha"`
+			}
+			if _, err := c.do(ctx, "POST", rp+"/git/blobs", map[string]string{"content": base64.StdEncoding.EncodeToString(data), "encoding": "base64"}, &b); err != nil {
+				return Result{}, err
+			}
+			if err := add(treeEntry{Path: f.Path, Mode: "100644", Type: "blob", SHA: &b.SHA}, 0); err != nil {
+				return Result{}, err
+			}
+		}
+		res.Written[f.Path] = sha
+	}
+	// What the record lists and the site no longer has: removed while the branch holds what was written.
+	gone := make([]string, 0, len(o.Record))
+	for p := range o.Record {
+		if !desired[p] {
+			gone = append(gone, p)
 		}
 	}
-	changedFiles := res.Changed
-	_, hadManifest := existing[publish.ManifestName]
-	if len(site.Files) > 0 || hadManifest {
-		if err := put(publish.ManifestName, mdata); err != nil {
-			return Result{}, err
+	sort.Strings(gone)
+	for _, p := range gone {
+		cur, ok := existing[p]
+		switch {
+		case !ok:
+		case cur.SHA != nil && *cur.SHA == o.Record[p]:
+			if err := add(treeEntry{Path: p, Mode: "100644", Type: "blob", SHA: nil}, 0); err != nil {
+				return Result{}, err
+			}
+			res.Removed = append(res.Removed, p)
+		default:
+			res.Conflicts = append(res.Conflicts, Conflict{p, ReasonChanged})
 		}
 	}
-	res.Changed = changedFiles
-	flush()
-	if len(batches) == 0 {
+	if err := flush(); err != nil {
+		return Result{}, err
+	}
+	if !changedAny {
 		res.Commit, res.Unchanged = head, true
 		return res, nil
-	}
-
-	tree := baseTree
-	for _, b := range batches {
-		body := map[string]any{"tree": b}
-		if tree != "" {
-			body["base_tree"] = tree
-		}
-		var tr struct {
-			SHA string `json:"sha"`
-		}
-		if _, err := c.do(ctx, "POST", rp+"/git/trees", body, &tr); err != nil {
-			return Result{}, err
-		}
-		tree = tr.SHA
 	}
 	parents := []string{}
 	if head != "" {
@@ -294,7 +382,7 @@ func pushOnce(ctx context.Context, c *Client, t Target, site *publish.Built, o O
 	}
 	msg := o.Message
 	if msg == "" {
-		msg = "Publish from PetalBook"
+		msg = "Publish pages"
 	}
 	if _, err := c.do(ctx, "POST", rp+"/git/commits", map[string]any{"message": msg, "tree": tree, "parents": parents}, &cm); err != nil {
 		return Result{}, err
@@ -307,7 +395,6 @@ func pushOnce(ctx context.Context, c *Client, t Target, site *publish.Built, o O
 	}
 	if err != nil {
 		if IsStatus(err, 422) {
-			// Somebody else moved the branch (or made it) between our read and this: look again.
 			return Result{}, errRace
 		}
 		return Result{}, err

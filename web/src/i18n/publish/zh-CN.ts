@@ -86,7 +86,13 @@ export const publishZhCN = {
       pagesUnknown: '当前的凭据读不到仓库的 Pages 设置。请到 GitHub 上确认 Pages 用的是这个分支。',
       pagesBranch: (b: string) => `GitHub Pages 现在用的是分支“${b}”，不是这一个。`,
       removal:
-        '取消公开某个页面、或关闭这个目标后，文件会在下一次推送时删除（下线或关闭目标会立刻推送）。GitHub 自己的缓存可能还会短暂保留页面。',
+        '取消公开某个页面、或关闭这个目标后，文件会在下一次推送时删除（下线或关闭目标会立刻推送）。GitHub 自己的缓存可能还会短暂保留页面；删掉的页面仍可在分支的 Git 历史里读到，因为推送从不强制覆盖。',
+      notPublished: '没有发布到 GitHub 的内容',
+      leftOut: {
+        taken: '分支里这个位置已经有一个不是本服务器写的文件，所以没有动它。',
+        changed: '这个文件写入之后有人改过，所以没有动它。',
+        too_large: '对 GitHub Pages 来说太大，所以没有放进去。',
+      },
       reasons: {
         not_found: '仓库不存在，或者当前的凭据看不到它。',
         no_push: '当前的凭据不能写入这个仓库。',

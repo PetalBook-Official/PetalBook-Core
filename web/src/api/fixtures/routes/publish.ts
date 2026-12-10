@@ -66,6 +66,7 @@ function githubState(s: SpaceData): GithubPagesState | null {
           next: rfc3339(st.pushedAt + 60_000),
         }
       : null,
+    notPublished: st?.notPublished ?? [],
     pages: st
       ? { state: off ? 'off' : 'on', url: off ? '' : pagesUrl(g), branch: off ? '' : g.branch }
       : { state: '', url: '', branch: '' },

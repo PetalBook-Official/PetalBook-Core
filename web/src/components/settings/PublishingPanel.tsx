@@ -359,6 +359,20 @@ function GithubStatus({ g, manage }: { g: GithubPagesState; manage: boolean }) {
       {g.pages.state === 'on' && g.pages.branch !== '' && g.pages.branch !== g.branch && (
         <SettingsNote>{a.github.pagesBranch(g.pages.branch)}</SettingsNote>
       )}
+      {g.notPublished.length > 0 && (
+        <div className="grid gap-1" role="alert">
+          <h4 className="text-sm font-medium">{a.github.notPublished}</h4>
+          <ul className="grid gap-1 text-sm">
+            {g.notPublished.map((n) => (
+              <li key={n.path} className="rounded-lg border p-2">
+                <span className="break-all font-mono text-xs">{n.path}</span>
+                {n.title !== '' && <span className="ml-2">{n.title}</span>}
+                <span className="block text-muted-foreground">{a.github.leftOut[n.reason]}</span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
       <p className="text-xs text-muted-foreground">{a.github.removal}</p>
       {manage && (
         <div>

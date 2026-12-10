@@ -40,10 +40,10 @@ func TestBuildSiteFilesAndRelativeLinks(t *testing.T) {
 			t.Errorf("missing file %s (have %v)", want, b.Files)
 		}
 	}
-	if string(m["CNAME"].Data) != "docs.example.com\n" {
+	if string(m["CNAME"].Bytes()) != "docs.example.com\n" {
 		t.Errorf("CNAME = %q", m["CNAME"].Data)
 	}
-	intro := string(m["intro/index.html"].Data)
+	intro := string(m["intro/index.html"].Bytes())
 	for _, want := range []string{`href="../other/"`, `src="../assets/01A/pic.png"`, `href="../"`} {
 		if !strings.Contains(intro, want) {
 			t.Errorf("intro lacks %s:\n%s", want, intro)
@@ -55,11 +55,11 @@ func TestBuildSiteFilesAndRelativeLinks(t *testing.T) {
 	if strings.Contains(intro, "01CCCCCCCC") || !strings.Contains(intro, "gone") {
 		t.Errorf("a link to a page that is not public is its text only:\n%s", intro)
 	}
-	other := string(m["other/index.html"].Data)
+	other := string(m["other/index.html"].Bytes())
 	if !strings.Contains(other, `href="../assets/~/docs/spec.pdf"`) || strings.Contains(other, "none.pdf") {
 		t.Errorf("attachments: %s", other)
 	}
-	idx := string(m["index.html"].Data)
+	idx := string(m["index.html"].Bytes())
 	if !strings.Contains(idx, `href="intro/"`) || !strings.Contains(idx, `href="other/"`) {
 		t.Errorf("index: %s", idx)
 	}
@@ -94,7 +94,7 @@ func TestBuildSiteMathOnlyWhenNeeded(t *testing.T) {
 	if !b.Math || m["_static/katex.js"].Data == nil || m["_static/katex.css"].Data == nil {
 		t.Fatal("math pages need the KaTeX files")
 	}
-	if !strings.Contains(string(m["m/index.html"].Data), `src="../_static/katex.js"`) {
+	if !strings.Contains(string(m["m/index.html"].Bytes()), `src="../_static/katex.js"`) {
 		t.Errorf("page does not load the relative katex: %s", m["m/index.html"].Data)
 	}
 	if _, ok := m["CNAME"]; ok {
@@ -110,7 +110,7 @@ func TestBuildSiteHomeAtRoot(t *testing.T) {
 		{ID: "01AAAAAAAA", Slug: "a", Meta: meta("A"), Body: "[b](b.md \"01BBBBBBBB\")"},
 		{ID: "01BBBBBBBB", Slug: "b", Meta: meta("B home"), Body: "home body ![i](pic.png)"},
 	}, AssetSize: func(string) (int64, bool) { return 1, true }})
-	idx := string(fileMap(b)["index.html"].Data)
+	idx := string(fileMap(b)["index.html"].Bytes())
 	if !strings.Contains(idx, "home body") || !strings.Contains(idx, `src="assets/~/pic.png"`) {
 		t.Errorf("home at the root has root-relative links: %s", idx)
 	}
@@ -123,5 +123,16 @@ func TestSlugsAndReserved(t *testing.T) {
 		if got[i] != want[i] {
 			t.Errorf("slug %d = %q, want %q", i, got[i], want[i])
 		}
+	}
+}
+
+func TestAGeneratedPageIsKnownByItsNameWithoutBeingHeld(t *testing.T) {
+	b := BuildSite(SiteSpec{Title: "T", Pages: []SitePage{{ID: "01AAAAAAAA", Slug: "a", Meta: meta("A"), Body: "text"}}})
+	f := fileMap(b)["a/index.html"]
+	if f.Data != nil || f.Gen == nil || f.Sha == "" || f.Size == 0 {
+		t.Fatalf("%+v", f)
+	}
+	if got := f.Gen(); BlobSHA(got) != f.Sha || int64(len(got)) != f.Size {
+		t.Error("a page rendered again is not what its name says")
 	}
 }

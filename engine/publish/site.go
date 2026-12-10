@@ -1,6 +1,9 @@
 package publish
 
 import (
+	"crypto/sha1" //nolint:gosec // Git's own object names
+	"encoding/hex"
+	"fmt"
 	"sort"
 	"strings"
 	"time"
@@ -48,14 +51,35 @@ type SiteSpec struct {
 	AssetSize func(rel string) (size int64, ok bool)
 }
 
-// File is one file of a static site: generated (Data) or an attachment of the
-// space (Asset, the path from the root of the space) to be read when it is
+// File is one file of a static site: generated (Data, or Gen for a page, which
+// is rendered again when it is wanted so that the whole site is never held at
+// once; Sha and Size are known from the first rendering) or an attachment of
+// the space (Asset, the path from the root of the space) to be read when it is
 // uploaded.
 type File struct {
 	Path  string
 	Data  []byte
+	Gen   func() []byte
 	Asset string
 	Size  int64
+	// Sha is Git's name for the content of a generated file ("" for an attachment).
+	Sha string
+}
+
+// Bytes is the content of a generated file.
+func (f File) Bytes() []byte {
+	if f.Gen != nil {
+		return f.Gen()
+	}
+	return f.Data
+}
+
+// BlobSHA is Git's name for a file's content.
+func BlobSHA(data []byte) string {
+	h := sha1.New() //nolint:gosec // Git's own object names
+	fmt.Fprintf(h, "blob %d\x00", len(data))
+	h.Write(data)
+	return hex.EncodeToString(h.Sum(nil))
 }
 
 // Built is the files of a static site, sorted by path.
@@ -164,9 +188,11 @@ func BuildSite(spec SiteSpec) *Built {
 	}
 
 	for _, p := range spec.Pages {
-		files = append(files, File{Path: p.Slug + "/index.html", Data: render(p, "../")})
+		p := p
+		html := render(p, "../")
+		files = append(files, File{Path: p.Slug + "/index.html", Sha: BlobSHA(html), Size: int64(len(html)), Gen: func() []byte { return render(p, "../") }})
 	}
-	var index []byte
+	var index func() []byte
 	var home *SitePage
 	for i := range spec.Pages {
 		if spec.Home != "" && spec.Pages[i].ID == spec.Home {
@@ -174,15 +200,17 @@ func BuildSite(spec SiteSpec) *Built {
 		}
 	}
 	if home != nil {
-		index = render(*home, "")
+		h := *home
+		index = func() []byte { return render(h, "") }
 	} else {
 		entries := make([]Entry, 0, len(spec.Pages))
 		for _, p := range spec.Pages {
 			entries = append(entries, Entry{Title: p.Meta.Title(), URL: escPath(p.Slug) + "/", Folder: p.Folder})
 		}
-		index = Index(spec.theme(lang, "./", StaticDir+"/"), entries)
+		index = func() []byte { return Index(spec.theme(lang, "./", StaticDir+"/"), entries) }
 	}
-	files = append(files, File{Path: "index.html", Data: index})
+	first := index()
+	files = append(files, File{Path: "index.html", Sha: BlobSHA(first), Size: int64(len(first)), Gen: index})
 	files = append(files, File{Path: ".nojekyll", Data: []byte{}})
 	if spec.Domain != "" {
 		files = append(files, File{Path: "CNAME", Data: []byte(spec.Domain + "\n")})
@@ -207,8 +235,9 @@ func BuildSite(spec SiteSpec) *Built {
 	}
 	out := &Built{Math: math}
 	for i := range files {
-		if files[i].Asset == "" {
+		if files[i].Asset == "" && files[i].Gen == nil {
 			files[i].Size = int64(len(files[i].Data))
+			files[i].Sha = BlobSHA(files[i].Data)
 		}
 		out.Bytes += files[i].Size
 	}

@@ -112,7 +112,12 @@ export interface SpaceData {
     notPublished?: number
     targets: { site: boolean; githubPages: boolean }
     // The last push to GitHub Pages the mock made (a scene may give it an error to show).
-    gh?: { pushedAt: number; files: number; error?: { code: string; message: string; since: number; attempts: number } }
+    gh?: {
+      pushedAt: number
+      files: number
+      notPublished?: { path: string; reason: 'taken' | 'changed' | 'too_large'; id: string; title: string }[]
+      error?: { code: string; message: string; since: number; attempts: number }
+    }
   }
   // The automatic cleanup: the space's own values, and what the layers above say (a scene may lock or cap them).
   autoCleanup: {

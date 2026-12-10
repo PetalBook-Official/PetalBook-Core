@@ -575,6 +575,9 @@ export interface GithubPagesState {
   } | null
   // GitHub's own Pages setting as the last push saw it: on, off (it could not be turned on), unknown, or "" before a push.
   pages: { state: 'on' | 'off' | 'unknown' | ''; url: string; branch: string }
+  // What the last push left out: `taken` (the branch has a file there that is not the server's), `changed` (the server
+  // wrote it and someone changed it since), `too_large`. `id` and `title` name the page it is the page of, else "".
+  notPublished: { path: string; reason: 'taken' | 'changed' | 'too_large'; id: string; title: string }[]
 }
 export interface PublishPageResult {
   publish: boolean
@@ -1333,6 +1336,7 @@ export type ErrorCode =
   | 'role_in_use'
   | 'role_limit'
   | 'takeover_required'
+  | 'target_taken'
   | 'target_unreachable'
   | 'plan_limit'
   | 'default_tenant'

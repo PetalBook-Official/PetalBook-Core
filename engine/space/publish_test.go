@@ -157,3 +157,15 @@ func TestGithubPagesTarget(t *testing.T) {
 		t.Error("a section with a bad target was written")
 	}
 }
+
+func TestAPageSlugMayNotStartWithADot(t *testing.T) {
+	t.Parallel()
+	for _, bad := range []string{".git", ".github", ".nojekyll", ".hidden", ".", ".."} {
+		if CheckPageSlug(bad) == nil {
+			t.Errorf("%q was accepted", bad)
+		}
+	}
+	if CheckPageSlug("a.b") != nil || CheckPageSlug("git") != nil {
+		t.Error("an ordinary slug was refused")
+	}
+}

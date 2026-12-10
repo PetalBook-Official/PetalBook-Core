@@ -88,7 +88,13 @@ export const publishEn: PublishMessages = {
         'This credential cannot read the repository’s Pages setting. Check in GitHub that Pages serves this branch.',
       pagesBranch: (b: string) => `GitHub Pages serves the branch “${b}”, not this one.`,
       removal:
-        'Turning a page or this target off removes the files at the next push (a takedown or turning the target off does it at once). GitHub’s own cache may keep a page for a short while.',
+        'Turning a page or this target off removes the files at the next push (a takedown or turning the target off does it at once). GitHub’s own cache may keep a page for a short while, and a removed page stays readable in the branch’s Git history: pushes are never forced.',
+      notPublished: 'Not published on GitHub',
+      leftOut: {
+        taken: 'The branch already has a file there that this server did not write, so it was left alone.',
+        changed: 'Someone changed the file after this server wrote it, so it was left alone.',
+        too_large: 'Too large for GitHub Pages, so it was left out.',
+      },
       reasons: {
         not_found: 'The repository does not exist, or this credential cannot see it.',
         no_push: 'This credential cannot write to the repository.',

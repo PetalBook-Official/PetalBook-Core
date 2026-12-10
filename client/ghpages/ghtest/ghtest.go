@@ -73,16 +73,22 @@ type Fake struct {
 	// BeforeRef, when set, runs after a push has made its commit and before the
 	// branch is moved: a test that wants the branch to move under the push does it here.
 	BeforeRef func(owner, name string)
-	fail      map[string][]int
-	always    map[string]int
-	counts    map[string]int
-	seq       int
-	log       []string
+	// BeforeRefEach is BeforeRef for every push, not only the next.
+	BeforeRefEach func(owner, name string)
+	// TruncateAt, when above 0, cuts a recursive listing of a tree short after that many entries, as GitHub does for a huge one.
+	TruncateAt int
+	failRepo   map[string]int
+	stats      []TreeStat
+	fail       map[string][]int
+	always     map[string]int
+	counts     map[string]int
+	seq        int
+	log        []string
 }
 
 // New makes an empty fake.
 func New(h Hooks) *Fake {
-	return &Fake{h: h, repos: map[string]*Repo{}, fail: map[string][]int{}, always: map[string]int{}, counts: map[string]int{}}
+	return &Fake{h: h, repos: map[string]*Repo{}, failRepo: map[string]int{}, fail: map[string][]int{}, always: map[string]int{}, counts: map[string]int{}}
 }
 
 func (f *Fake) now() time.Time {
@@ -230,6 +236,35 @@ func (f *Fake) Files(owner, name, branch string) map[string][]byte {
 	return out
 }
 
+// TreeStat is one request that made a tree: how many entries it held and how
+// many bytes of inline content.
+type TreeStat struct {
+	Entries     int
+	InlineBytes int
+}
+
+// TreeRequests are the tree requests served, oldest first.
+func (f *Fake) TreeRequests() []TreeStat {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return append([]TreeStat(nil), f.stats...)
+}
+
+// FailRepo makes every Git Data and Pages request on a repository answer with
+// status (0: as before).
+func (f *Fake) FailRepo(owner, name string, status int) {
+	f.mu.Lock()
+	f.failRepo[key(owner, name)] = status
+	f.mu.Unlock()
+}
+
+// RemoveRepo deletes a repository: every request on it answers 404.
+func (f *Fake) RemoveRepo(owner, name string) {
+	f.mu.Lock()
+	delete(f.repos, key(owner, name))
+	f.mu.Unlock()
+}
+
 // Fail makes the next calls of an operation ("blob", "tree", "commit", "ref",
 // "enable") answer with the statuses given, one per call (0 lets a call through);
 // the calls after them succeed.
@@ -351,6 +386,10 @@ func (f *Fake) Handle(w http.ResponseWriter, r *http.Request, seg []string) bool
 		apiError(w, 404, "Not Found")
 		return true
 	}
+	if st := f.failRepo[key(owner, name)]; st != 0 {
+		apiError(w, st, "injected failure")
+		return true
+	}
 	if seg[3] == "pages" {
 		f.pages(w, r, rp)
 		return true
@@ -402,16 +441,51 @@ func (f *Fake) Handle(w http.ResponseWriter, r *http.Request, seg []string) bool
 			apiError(w, 404, "Not Found")
 			return true
 		}
+		if r.URL.Query().Get("recursive") == "" {
+			// One level: the blobs of it, and the folders as trees of their own.
+			dirs := map[string]map[string]entry{}
+			out := []map[string]any{}
+			names := make([]string, 0, len(t))
+			for p := range t {
+				names = append(names, p)
+			}
+			sort.Strings(names)
+			for _, p := range names {
+				if dir, rest, ok := strings.Cut(p, "/"); ok {
+					if dirs[dir] == nil {
+						dirs[dir] = map[string]entry{}
+					}
+					dirs[dir][rest] = t[p]
+					continue
+				}
+				out = append(out, map[string]any{"path": p, "mode": t[p].mode, "type": "blob", "sha": t[p].sha})
+			}
+			dnames := make([]string, 0, len(dirs))
+			for d := range dirs {
+				dnames = append(dnames, d)
+			}
+			sort.Strings(dnames)
+			for _, d := range dnames {
+				sub := f.putTreeLocked(rp, dirs[d])
+				out = append(out, map[string]any{"path": d, "mode": "040000", "type": "tree", "sha": sub})
+			}
+			writeJSON(w, 200, map[string]any{"sha": seg[5], "tree": out, "truncated": false})
+			return true
+		}
 		paths := make([]string, 0, len(t))
 		for p := range t {
 			paths = append(paths, p)
 		}
 		sort.Strings(paths)
+		truncated := false
+		if f.TruncateAt > 0 && len(paths) > f.TruncateAt {
+			paths, truncated = paths[:f.TruncateAt], true
+		}
 		out := []map[string]any{}
 		for _, p := range paths {
 			out = append(out, map[string]any{"path": p, "mode": t[p].mode, "type": "blob", "sha": t[p].sha, "size": len(rp.blobs[t[p].sha])})
 		}
-		writeJSON(w, 200, map[string]any{"sha": seg[5], "tree": out, "truncated": false})
+		writeJSON(w, 200, map[string]any{"sha": seg[5], "tree": out, "truncated": truncated})
 	case r.Method == "GET" && len(seg) == 6 && seg[4] == "blobs":
 		b, ok := rp.blobs[seg[5]]
 		if !ok {
@@ -447,6 +521,13 @@ func (f *Fake) Handle(w http.ResponseWriter, r *http.Request, seg []string) bool
 		if !readJSON(w, r, &b) {
 			return true
 		}
+		st := TreeStat{Entries: len(b.Tree)}
+		for _, e := range b.Tree {
+			if e.Content != nil {
+				st.InlineBytes += len(*e.Content)
+			}
+		}
+		f.stats = append(f.stats, st)
 		flat := map[string]entry{}
 		if b.BaseTree != "" {
 			base, ok := rp.trees[b.BaseTree]
@@ -542,11 +623,14 @@ func (f *Fake) Handle(w http.ResponseWriter, r *http.Request, seg []string) bool
 
 // beforeRef lets a test move the branch under a push; the lock is released while it runs.
 func (f *Fake) beforeRef(rp *Repo) {
-	if f.BeforeRef == nil {
-		return
-	}
 	hook := f.BeforeRef
 	f.BeforeRef = nil
+	if hook == nil {
+		hook = f.BeforeRefEach
+	}
+	if hook == nil {
+		return
+	}
 	f.mu.Unlock()
 	hook(rp.Owner, rp.Name)
 	f.mu.Lock()
