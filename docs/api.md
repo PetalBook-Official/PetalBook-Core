@@ -2540,7 +2540,9 @@ open the space). A space either keeps its repository on the server only, or
 follows a remote: then the remote branch is the truth.
 
 - The server fetches the remote every minute (`--pull-interval`) and moves
-  the space forward to it. Changes made on the remote directly (on GitHub,
+  the space forward to it, or, when the remote tells the server of each push
+  (see "Push notifications" below), at once on a push and otherwise only every
+  30 minutes as a safety net. Changes made on the remote directly (on GitHub,
   from another clone) show up after that, in pages, lists and search.
 - Every change to a file made through this API (creating, saving, committing
   a draft, moving, deleting) is made on top of the remote's current state and
@@ -3539,6 +3541,67 @@ works again. While a space is in one of these states it is retried every 10
 minutes instead of every `--pull-interval`, and at once when its cause is
 fixed (a user connects again, an administrator saves the App).
 `POST …/remote/sync` retries now. The first sync that works clears the state.
+
+### Push notifications
+
+Owner, 2026-12-10 (5.6): instead of asking every remote every minute, the
+server is told of each push and pulls then. Polling stays as the fallback and
+the safety net.
+
+- **Only with a public address**: push notifications need `--public-url` with
+  `https` (a forge must reach the server). Without it nothing below is set up
+  and every space polls as before.
+- **Through the GitHub App**: the App's webhook (see "The GitHub provider",
+  "Webhook") also subscribes to `push`, and the App needs Contents (read),
+  which it has. A `push` event names the repository (`repository.id`) and the
+  branch (`ref`); every open space that follows that repository and branch
+  through an installation pulls at once. Repositories no space follows are
+  answered `204` after one indexed lookup. `GET /api/admin/providers/github`
+  gains `events` (the events the App subscribes to, read from GitHub when the
+  App is saved and once a day) and `pushEvents: false` with a note in the
+  administration when `push` is missing (the App's owner ticks it in GitHub's
+  settings; a manifest made from now on asks for it).
+- **A hook of the space's own** for every other remote that can have one: a
+  GitLab project, a Gitea repository, or a GitHub repository reached by a
+  person's own token. When a space starts following such a remote, the server
+  creates a webhook on it with the credential the space uses, pointing at
+  `POST /api/hooks/{hook}` with a secret of its own (32 random bytes, kept
+  encrypted like other secrets), for push events of that branch only where the
+  forge can filter. When the credential may not create hooks (no
+  administration right on the repository, a token without the scope), nothing
+  is created and the space polls: the remote panel says so. Replacing or
+  removing the remote, or deleting the space, deletes the hook at the forge
+  (best effort: a hook that cannot be deleted then answers `404` and the forge
+  gives up on it). A plain `git` remote (SSH, any host) has no hook and polls.
+- **`POST /api/hooks/{hook}`** is public (no session) and answers forges only.
+  The body is read up to 25 MiB (`413 too_large` beyond) and its signature is
+  checked **before anything of it is parsed**, in constant time: GitHub's
+  `X-Hub-Signature-256` (HMAC-SHA256 of the body), Gitea's
+  `X-Gitea-Signature` (the same, hex), GitLab's `X-Gitlab-Token` (the secret
+  itself). A wrong or missing signature is `401 unauthenticated`; an unknown
+  hook is `404 not_found`; both record nothing. A good delivery wakes the
+  space's pull and answers `204`; the body is used only to skip pushes to
+  other branches. Deliveries are at most 60 a minute per address (`429`).
+- **What a push does**: an open space pulls at once (pulls that are already
+  running or queued are joined: a burst of pushes makes one pull). A closed or
+  evicted space is not opened: it is marked `pushedAt`, and its next opening
+  pulls as it always does. A push the server made itself is recognised by its
+  commit and pulls nothing.
+- **Safety net**: a space whose remote has a working hook (or is covered by
+  the App's `push` events) polls every 30 minutes instead of every
+  `--pull-interval`, in case a delivery is lost. A hook that has had no good
+  delivery for 7 days while the space was pushed to by the server is not
+  trusted: the space polls every `--pull-interval` again until a delivery
+  arrives.
+- **The remote panel** (`GET /api/spaces/{space}/remote`) gains
+  `updates`: `"push"` (told of pushes: `via` `app` or `hook`,
+  `lastDelivery`) or `"poll"` (with `reason`: `no_public_url`, `no_permission`,
+  `plain_git`, `app_push_off`, `hook_silent`), so the owner sees why changes
+  made elsewhere take a minute.
+- **Cost**: a delivery is one signature check and one indexed lookup; nothing
+  walks spaces. With pushes covering most spaces, the server's fetches drop from
+  one a minute per open space to one per push plus one per half hour.
+- **Local engine**: no public address, so it always polls.
 
 ### Errors of this section
 
