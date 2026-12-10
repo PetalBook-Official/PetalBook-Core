@@ -7007,6 +7007,7 @@ kinds (a registry in the server's code, `store.NotifyKinds`):
 | `emergency_unready` | the organisation's only ready emergency account, while it requires single sign-on, can no longer be used (its last passkey that presents deleted, or the account disabled or deleted); to each of its other enabled administrators | `username`, `name` |
 | `emergency_action` | someone in the organisation by an emergency proof turned `signin.ssoOnly` off or disabled or deleted a sign-in provider; to each of its other enabled administrators | `username`, `name`, `action` |
 | `join_approved` | the person's request to join was approved, which made this account; with the `join_approved` audit row; `ref` is the request | `{"tenant", "by"}` (names) |
+| `quota_near`, `quota_over` | a person's or a tenant's usage row first came to 80 % of a byte, page or space limit, or first went over one (see "Read-only over a quota"); scope `person` to the person, scope `tenant` to each of the tenant's enabled administrators; not again until the row falls below and crosses again; `ref` is the tenant | `{"quota", "scope", "limit", "used", "tenant"}` (`tenant` its name) |
 | `viewed_as` | reserved: an administrator viewed the app as the person; made only once the owner decides the person is told (see "Viewing as a person"); it would be written with the `view_as_started` row | `{"by", "reason", "until"}` |
 
 There is no catch-all kind: each event of an account or a space is a kind of its
@@ -8984,19 +8985,30 @@ Measured per person and per tenant: spaces owned, bytes, pages.
   written on its own), and the quota reads `usage_bytes`. On this branch the
   measurement is the 1.7 one, and `store.RecordMeasurement` is the one place
   that writes `usage_bytes`.
-- **What is refused**: only spaces. `POST /api/spaces` over the person's limit
-  (their own, else the tenant's `quota.spacesPerPerson`, else the site's) or the
-  tenant's `quota.spaces` answers `403 quota_exceeded` with
-  `{"quota": "spaces", "limit": 20, "used": 20}`. A limit of `0` is none.
-  The check reads the person's usage row (and the tenant's, when it has a total):
-  one primary-key lookup each, however many spaces there are. Bytes, pages and
-  the tenant's people are **not refused** in 3.3: going over shows a notice to
-  the person and the tenant's administrators see it in the list and the tenant,
-  and `quota_exceeded` goes to the audit log once per crossing. Uploads keep
-  3.1's `507 space_full` for its own limit; a byte quota that refuses later will
-  answer `507 quota_exceeded`.
-- **A personal space** is never refused for a quota and counts toward the
-  person's and the tenant's totals.
+- **What is refused** (5.4): new spaces, and every write into a space while it
+  is **read-only** because a byte or page quota it counts toward is over (see
+  "Read-only over a quota" below). `POST /api/spaces` over the person's space
+  limit (their own, else the tenant's `quota.spacesPerPerson`, else the site's)
+  or the tenant's `quota.spaces` answers `403 quota_exceeded` with
+  `{"quota": "spaces", "limit": 20, "used": 20}`; while the person's or the
+  tenant's bytes or pages are over, it answers `507 quota_exceeded` with that
+  quota. A limit of `0` is none. The check reads the person's usage row (and the
+  tenant's, when it has a total): one primary-key lookup each, however many
+  spaces there are. The tenant's people keep `409 people_limit`. Uploads keep
+  3.1's `507 space_full` for its own limit.
+- **A personal space** counts toward the person's and the tenant's totals like
+  any other, and becomes read-only like any other (it is never refused for the
+  space count: a person always has one).
+- **Bytes** are what the server keeps for the space: its working tree, its
+  history and its attachments (the attachment repository and its bucket
+  objects; attachments in the person's own storage, `location` `own` or
+  `tenant`, are not counted). Git keeps one copy of the same file however many
+  pages use it, so an attachment put on several pages of a space counts once.
+  Deleting a page does not lower the bytes (its history is kept); deleting a
+  space does, at once (the usage rows lose it in the transaction that deletes
+  it), and so does moving a space or its attachments to storage that is not
+  counted. The usage rows keep the attachments' part apart (`assetBytes`,
+  measured with the rest), so it can be shown on its own.
 - **Over** means more than the limit (at it is not). Whether a row is over is
   looked at after each measurement; after a change of whom a space is counted
   for (a space made or deleted, a transfer, an owner added, promoted, demoted or
@@ -9007,17 +9019,65 @@ Measured per person and per tenant: spaces owned, bytes, pages.
   (`usage.over`), so `over=1` is an index range and a crossing is reported once:
   a row that stays over, and is looked at again, writes nothing.
 
+#### Read-only over a quota
+
+A space is **read-only** while the person it counts toward (its first owner) is
+over their `bytes` or `pages` limit, or its tenant is over `quota.bytes` or
+`quota.pages`. It stops being read-only as soon as no such quota is over: after
+the next measurement, a deletion, a move to uncounted storage, or a raised limit
+(each of these settles the rows at once, as "Over" says). There is no grace
+period.
+
+- **Refused while read-only**, with `507 quota_exceeded` and
+  `{"quota": "bytes", "scope": "person", "limit": …, "used": …}` (`scope`
+  `tenant` for the tenant's total): creating, saving, committing, moving or
+  renaming pages; property changes; folder, tag, view, folder-style, type and
+  template changes; pins; check fixes; uploads and imports; making a page from a
+  template; the MCP write tools (the same answer as a tool error); and `POST
+  /api/spaces` for the person (above). The check is in one place on the write
+  path of every space, before any work; it reads the over marks the quota
+  service keeps in memory beside the stored `usage.over` (updated in the same
+  step that stores them), so it adds no query to a request.
+- **Still allowed**: everything that reads (pages, search, history, exports);
+  saving a **draft** (it lives in the state database and is not counted, so
+  nothing typed is lost; committing it is refused); deleting pages, folders,
+  tags, templates and attachments; deleting the space; moving the space or its
+  attachments to other storage; members, groups and settings of the space;
+  pulling from the space's remote (what arrives from outside is kept, so the
+  copy does not drift from its remote; the next measurement counts it).
+- **An upload** is also refused, before it is read, when the person's or the
+  tenant's stored bytes plus the upload's declared size would go over the limit
+  (one row read each); its body is not read.
+- **Pages** are counted by the measurement, so a space can go over its page
+  limit by what was made between two measurements; it then becomes read-only.
+- **The space's object** (`GET /api/spaces/{space}` and the space list) carries
+  `readOnly`: `null`, or `{"quota": "bytes", "scope": "person", "limit": …,
+  "used": …}`. The web shows it as a bar at the top of the space that says
+  which quota, whose, and the ways out (delete a space, move to own storage,
+  ask an administrator), opens pages read-only and hides the controls that
+  would be refused; a draft that was being typed stays and can be saved as a
+  draft.
+- **Notices**: when a person's or a tenant's row first comes **near** a quota
+  (80 %) and when it first goes **over**, the person (scope `person`) or the
+  tenant's administrators (scope `tenant`) get a notification
+  (`quota_near`, `quota_over`) in the app and, when mail is on, by mail (a
+  link-free notice: it is kept across a restart, see "Mail"). A row that stays
+  near or over and is looked at again sends nothing; one that falls below and
+  crosses again sends again.
+- **Single-user mode** has no quotas and nothing is read-only for them.
+
 #### `GET /api/account/usage`
 
 Signed in.
 
 ```json
-{"spaces": {"used": 3, "limit": 20}, "bytes": {"used": 52428800, "limit": null},
+{"spaces": {"used": 3, "limit": 20}, "bytes": {"used": 52428800, "assets": 41943040, "limit": null},
  "pages": {"used": 2100, "limit": null}, "measuredAt": "2026-11-23T02:10:00Z",
  "notices": [{"quota": "pages", "scope": "person", "limit": 2000, "used": 2100}]}
 ```
 
-`limit` is `null` for none; `measuredAt` is `null` until a space of the person
+`limit` is `null` for none; `bytes.assets` is the part of `bytes` that is
+attachments. `measuredAt` is `null` until a space of the person
 has been measured. It is the time of the last measurement that found something
 new to record, so it may lag the last measurement that found the same as before
 (that one only moves the space in the measurement's queue). A **notice** is a
@@ -9040,7 +9100,7 @@ theirs or does not exist). People by usage, largest bytes first, then by id:
  "next": "52428800:01JD3K7A2M"}
 ```
 
-`near` lists the quotas the row is at 90 % of the limit or more and not over
+`near` lists the quotas the row is at 80 % of the limit or more and not over
 (the quota service stores it beside `over`, when it settles a row; a limit of 0
 has no near, and no audit row is written for coming near). `near=1` keeps the
 rows that are over a limit or near one, read from the partial index
@@ -9172,7 +9232,7 @@ not fill the log).
 | `terms_required` | 400 | `acceptTerms` missing while a terms or privacy address is set |
 | `email_verified` | 409 | asking to verify an address that is verified |
 | `email_unverified` | 409 | an administrator sending a reset to an unverified address |
-| `quota_exceeded` | 403 (spaces); 507 reserved for bytes | over a quota that is refused (with `quota`, `limit` and `used`) |
+| `quota_exceeded` | 403 (spaces); 507 (bytes, pages: a new space, or a write into a read-only space) | over a quota that is refused (with `quota`, `limit`, `used`, and `scope` for bytes and pages) |
 | `captcha_failed` | 400 | as in "Signing in", for the `register` and `forgot` contexts |
 | `rate_limited` | 429 | the allowances and caps of "Abuse basics", with `Retry-After` |
 | `not_found` | 404 | a token unknown, used or expired; a tenant slug unknown or disabled; another tenant's id |
@@ -10775,7 +10835,7 @@ for the clones and the attachment cache and the disk (the site's).
 
 - An organisation's `limits` are its people, spaces, bytes and pages (the usage
   row, one key read) against its totals (the settings' cache); a total with no
-  limit has `limit: null`. `state` is `near` from 90 % of the limit and `over`
+  limit has `limit: null`. `state` is `near` from 80 % of the limit and `over`
   above it (`quota.NearTenant`, `OverTenant`).
 - The site's `limits` are its people (each account once), spaces and bytes (the
   tenants' usage rows, summed: O(tenants), **kept for 60 seconds** in memory, the
