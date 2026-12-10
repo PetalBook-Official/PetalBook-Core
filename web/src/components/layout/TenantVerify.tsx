@@ -12,6 +12,7 @@ import {
 import { useLocation } from 'react-router'
 import { api, ApiError } from '@/api/client'
 import { addressFor } from '@/lib/orgAddress'
+import { goToAppForPasskey, useTenantHost } from '@/lib/orgHost'
 import { getCredential, passkeyFailure, passkeysSupported } from '@/lib/webauthn'
 import { t } from '@/i18n'
 import { cn } from 'cn'
@@ -64,6 +65,8 @@ function useSteps(place: Place, ret: string, verified: () => void | Promise<void
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [noPasskey, setNoPasskey] = useState(false)
+  // On an organisation's own host a passkey is used on the app's host.
+  const tenantHost = useTenantHost()
   const v = place.verify
   const said = (e: unknown) => (e instanceof ApiError ? e.message : t.tenantVerify.failed)
   const sso =
@@ -85,6 +88,7 @@ function useSteps(place: Place, ret: string, verified: () => void | Promise<void
       : null
   const passkey = v?.methods.includes('passkey')
     ? () => {
+        if (tenantHost) return goToAppForPasskey(tenantHost)
         if (!passkeysSupported()) {
           setError(t.tenantVerify.passkeyUnsupported)
           return
@@ -112,6 +116,7 @@ function useSteps(place: Place, ret: string, verified: () => void | Promise<void
   // call: presenting a passkey for the verification never becomes it.
   const emergency = v?.emergency
     ? () => {
+        if (tenantHost) return goToAppForPasskey(tenantHost)
         if (!passkeysSupported()) {
           setError(t.tenantVerify.passkeyUnsupported)
           return

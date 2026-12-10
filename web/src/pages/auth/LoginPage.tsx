@@ -14,10 +14,13 @@ import { ProviderIcon } from '@/components/auth/ProviderIcon'
 import { PageFallback, ErrorState } from '@/components/common'
 import { Button } from '@/components/ui/button'
 import { safeReturn } from '@/lib/auth'
+import { hostReturn, useTenantHost } from '@/lib/orgHost'
+import { HostReturn } from './hostReturn'
 import { lastAccount, rememberAccount, setPendingMethod, type LastAccount, type LastMethod } from '@/lib/lastAccount'
 import { t } from '@/i18n'
 import { ts } from '@/i18n/signin'
 import { tm } from '@/i18n/mail'
+import { useAuthTenant } from './authTenant'
 
 // The sentence for a `?sso_error=` code. Own keys only: a code like `constructor` is not a message.
 export const ssoErrorMessage = (code: string | null): string =>
@@ -62,8 +65,9 @@ export default function LoginPage() {
   const ret = safeReturn(params.get('return'))
   const signedIn = session.data?.mode === 'accounts' && !!session.data.user
   const needsProviders = session.data?.mode === 'accounts' && !session.data.setup && !signedIn
-  // `?tenant={slug}`: the page of one organisation, with its providers, mode and captcha.
-  const tenant = params.get('tenant') ?? undefined
+  // `?tenant={slug}`, or the organisation whose host this is: the page of one organisation, with its providers, mode and
+  // captcha.
+  const tenant = useAuthTenant()
   const providers = useAuthProviders(needsProviders, tenant)
 
   if (session.isPending) return <PageFallback />
@@ -78,7 +82,11 @@ export default function LoginPage() {
   // Nothing to sign in to, or already signed in, or nobody exists yet.
   if (s.mode === 'single') return <Navigate to="/" replace />
   if (s.setup) return <Navigate to="/setup" replace />
-  if (s.user) return <Navigate to={ret} replace />
+  if (s.user) {
+    // A sign-in that began on an organisation's own host comes back here with its address: the session goes there.
+    const back = hostReturn(params.get('return'), s.user.tenants)
+    return back ? <HostReturn back={back} /> : <Navigate to={ret} replace />
+  }
   const reason = other ? null : (s.endedReason ?? null)
   // A disabled account is told so, and nothing about it is offered: no name, no form.
   if (reason === 'disabled') return <DisabledNotice ret={ret} />
@@ -145,7 +153,10 @@ function LoginForm({
   tenant?: string
 }) {
   const qc = useQueryClient()
+  const tenantHost = useTenantHost()
   const navigate = useNavigate()
+  const [params] = useSearchParams()
+  const returnParam = params.get('return')
   const list = providers.providers
   // The person the page speaks to, if their last way of signing in still works here.
   const returning = account && usable(account.method, providers) ? account : null
@@ -289,7 +300,7 @@ function LoginForm({
       })
       rememberAccount(answer.user, { type: 'password' })
       applySignIn(qc, answer)
-      navigate(ret, { replace: true })
+      afterSignIn(answer.user, ret)
     } catch (err) {
       setBusy(false)
       if (err instanceof ApiError && err.code === 'rate_limited') waitFor(err)
@@ -304,10 +315,14 @@ function LoginForm({
     }
   }
 
+  // A return to an organisation's own host is followed by the page itself, once the session is known (HostReturn).
+  const afterSignIn = (user: SignInAnswer['user'], to: string) => {
+    if (!hostReturn(returnParam, user.tenants)) navigate(to, { replace: true })
+  }
   const passkeyDone = (r: SignInAnswer & { return: string }) => {
     rememberAccount(r.user, { type: 'passkey' })
     applySignIn(qc, r)
-    navigate(safeReturn(r.return), { replace: true })
+    afterSignIn(r.user, safeReturn(r.return))
   }
 
   if (redirecting) {
@@ -321,7 +336,8 @@ function LoginForm({
   }
 
   const waiting = remaining > 0
-  const passkey = providers.passkey && (
+  // On an organisation's own host the server says no passkeys: they are the app host's, and the button goes there.
+  const passkey = (providers.passkey || tenantHost !== undefined) && (
     <PasskeyButton
       username={username}
       ret={ret}

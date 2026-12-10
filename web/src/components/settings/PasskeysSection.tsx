@@ -19,6 +19,7 @@ import {
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import { goToAppForPasskey, useTenantHost } from '@/lib/orgHost'
 import { createCredential, passkeyFailure } from '@/lib/webauthn'
 import { absoluteTime } from '@/lib/time'
 import { t } from '@/i18n'
@@ -192,11 +193,14 @@ export function AddPasskey({
   const [name, setName] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
-  const unavailable = providers.data !== undefined && !providers.data.passkey
+  // On an organisation's own host passkeys are the app host's: adding one goes there.
+  const tenantHost = useTenantHost()
+  const unavailable = !tenantHost && providers.data !== undefined && !providers.data.passkey
 
   const add = async (e: FormEvent) => {
     e.preventDefault()
     if (busy) return
+    if (tenantHost) return goToAppForPasskey(tenantHost)
     setBusy(true)
     setError('')
     try {

@@ -212,6 +212,15 @@ function probes(fx: FixtureServer): Call[] {
     ['POST', '/api/spaces/default/reindex'],
     // signing in
     ['POST', '/api/login', { identifier: 'admin', password: 'x' }],
+    // Carrying the session to the host an organisation is served at.
+    [
+      'POST',
+      '/api/session/handoff',
+      () => {
+        fx.data.auth.tenantHosts.probe = 'docs.probe.example'
+        return { host: 'docs.probe.example' }
+      },
+    ],
     ['POST', '/api/logout'],
     ['POST', '/api/setup', { token: 't', username: 'first', password: 'a-long-password' }],
     ['POST', '/api/invites/check', { token: 'inv' }],
@@ -423,6 +432,7 @@ function probes(fx: FixtureServer): Call[] {
 const UNRECORDED: Record<string, string> = {
   'GET /api/captcha 200': 'the server answers it only when a captcha is on',
   'POST /api/spaces/default/publishing/github-pages/publish 202': 'needs a GitHub that answers',
+  'POST /api/session/handoff 200': 'needs another host of the server: the contract suite has only one',
   'POST /api/auth/oidc/company/start 200': 'needs a provider',
   'POST /api/auth/oidc/{}/start 200': 'needs a provider',
   'POST /api/account/links/company/start 200': 'needs a provider',

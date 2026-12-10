@@ -151,6 +151,12 @@ export const apiErrorsEn: ApiErrorTexts = {
   domain_limit: 'An organization can claim at most 20 domains.',
   domain_claimed: 'Another organization has verified this domain. A site administrator can transfer it.',
   domain_code_expired: 'The verification code has expired. Make a new one and publish it.',
+  passkey_app_host: 'Passkeys are used on the app’s own address. Continue there.',
+  host_taken: 'Another organization holds this address, or it is one of the server’s own.',
+  host_exists: 'This organization has added that address already.',
+  host_limit: 'An organization can have at most 5 addresses of its own.',
+  host_code_expired: 'The verification code has expired. Remove the address and add it again to get a new one.',
+  host_not_verified: 'That address is not verified yet, so the organization cannot be opened there.',
   domain_verified: 'The domain is verified: its record stays as it is.',
   domain_managed:
     'An organization manages the addresses of this email domain. Ask it to add you instead of making another.',

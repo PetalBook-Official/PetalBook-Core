@@ -101,9 +101,12 @@ function Console({ scope, segments, siteUser }: { scope: string | null; segments
   // never for an emergency proof, which does not reach it.
   const homeOn = !holding && HOME_KEYS.some((k) => can(me, k))
   const sections = (holding ? emergencyNav : (s: NavSection[]) => s)(
-    navFor(site, org).filter(
-      (s) => (s.key !== 'audit' || !auditOff) && (s.key !== 'roles' || roles.available) && (s.key !== 'home' || homeOn),
-    ),
+    navFor(site, org)
+      .filter(
+        (s) =>
+          (s.key !== 'audit' || !auditOff) && (s.key !== 'roles' || roles.available) && (s.key !== 'home' || homeOn),
+      )
+      .map((s) => ({ ...s, tabs: s.tabs.filter((x) => x.needs === undefined || can(me, x.needs)) })),
   )
   const person = first === 'user' && second !== undefined
   // A tenant's own page: `/admin/tenants/<id>/<tab>`; the section's own pages are tenants, plans and domains.

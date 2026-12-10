@@ -64,6 +64,8 @@ import type {
   SecretMeta,
   TenantDomain,
   TenantDomainList,
+  TenantHost,
+  TenantHostList,
   Tenancy,
   ConsoleScope,
   Dashboard,
@@ -439,6 +441,11 @@ export const adminApi = {
     request<void>(`/admin/tenants/${enc(tenant)}/domains/${enc(domain)}${confirm ? `?confirm=${enc(confirm)}` : ''}`, {
       method: 'DELETE',
     }),
+  // The organisation's own addresses (docs/api.md, "An organisation's own address"): the organisation the console acts in.
+  tenantHosts: (signal?: AbortSignal) => request<TenantHostList>('/admin/tenant/hosts', { signal }),
+  addHost: (host: string) => request<TenantHost>('/admin/tenant/hosts', { method: 'POST', body: { host } }),
+  checkHost: (host: string) => request<TenantHost>(`/admin/tenant/hosts/${enc(host)}/check`, { method: 'POST' }),
+  deleteHost: (host: string) => request<void>(`/admin/tenant/hosts/${enc(host)}`, { method: 'DELETE' }),
   // A tenant's requests to join by domain (3.6 d5): the waiting ones, or all; approve or deny one.
   joinRequests: (tenant: string, params: { state?: 'pending' | 'all'; cursor?: string } = {}, signal?: AbortSignal) => {
     const q = new URLSearchParams()
@@ -1198,6 +1205,51 @@ export function useDomainChange(tenant: string) {
     },
     // A refused check may still have been recorded (another tenant holds the domain): the list is read again.
     onError: () => void qc.invalidateQueries({ queryKey: keys.tenantDomains(tenant) }),
+  })
+}
+
+// The organisation's own addresses (docs/api.md, "An organisation's own address"), for the organisation the console acts
+// in: its own host names, and what the site gives it.
+export function useTenantHosts(tenant: string) {
+  return useQuery({
+    queryKey: keys.tenantHosts(tenant),
+    queryFn: ({ signal }) => adminApi.tenantHosts(signal),
+    enabled: tenant !== '',
+    staleTime: 10_000,
+  })
+}
+// Puts one host as the server answered it into the list (a new one in its place, by name). The code that only the
+// answer to an add has is not kept here: the page that asked keeps it for as long as it shows it.
+function putHost(qc: QueryClient, tenant: string, h: TenantHost) {
+  qc.setQueryData<TenantHostList>(keys.tenantHosts(tenant), (old) => {
+    if (!old) return old
+    const next: TenantHost = { ...h, code: null, records: null }
+    const rest = old.hosts.filter((x) => x.host !== h.host)
+    return { ...old, hosts: [...rest, next].sort((a, b) => (a.host < b.host ? -1 : a.host > b.host ? 1 : 0)) }
+  })
+}
+export function useHostChange(tenant: string) {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (a: { op: 'add' | 'check' | 'delete'; host: string }): Promise<TenantHost | null> => {
+      switch (a.op) {
+        case 'add':
+          return adminApi.addHost(a.host)
+        case 'check':
+          return adminApi.checkHost(a.host)
+        case 'delete':
+          return adminApi.deleteHost(a.host).then(() => null)
+      }
+    },
+    onSuccess: (h, a) => {
+      if (h) putHost(qc, tenant, h)
+      else
+        qc.setQueryData<TenantHostList>(keys.tenantHosts(tenant), (old) =>
+          old ? { ...old, hosts: old.hosts.filter((x) => x.host !== a.host) } : old,
+        )
+    },
+    // A refused check may still have changed the host (another organisation took it, the code ran out): read again.
+    onError: () => void qc.invalidateQueries({ queryKey: keys.tenantHosts(tenant) }),
   })
 }
 

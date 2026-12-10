@@ -802,6 +802,7 @@ export const zhCN = {
     noMatch: '没有匹配的组织',
     current: '当前',
     failed: '无法切换组织',
+    handoffFailed: '无法在组织自己的地址上打开它',
     locked: '需要验证',
   },
   // The bar of a session that holds an organization's emergency proof.

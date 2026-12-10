@@ -12,10 +12,11 @@ import {
 import { Navigate, useLocation, useNavigate } from 'react-router'
 import { QueryClientProvider, useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
-import { api, onTenantGate } from '@/api/client'
+import { api, ApiError, onTenantGate } from '@/api/client'
 import { keys, useSession } from '@/api/hooks'
 import type { TenantVerify } from '@/api/types'
 import { adoptCurrentTenantId, HOME_TENANT } from '@/lib/currentTenant'
+import { hostNav, moveTo, originOf, type Move } from '@/lib/orgHost'
 import { addressFor, addressSettled, addressSlug, parseAddress, settleAddress, writeAddressOrg } from '@/lib/orgAddress'
 import { mainClientOf, tenantClient } from '@/lib/tenantClient'
 import { viewAsId } from '@/lib/viewAs'
@@ -40,6 +41,8 @@ export interface Place {
   verify?: TenantVerify
   // The organisation's logo; absent when it has none (and for the personal home).
   logo?: { url: string }
+  // The host name[:port] the organisation is served at; absent when it has none of its own.
+  host?: string
 }
 
 interface TenantState {
@@ -118,7 +121,10 @@ function Provider({ children }: { children: ReactNode }) {
   const main = mainClientOf(here)
   const navigate = useNavigate()
   const location = useLocation()
-  const user = useSession().data!.user!
+  const session = useSession().data!
+  const user = session.user!
+  // The organisation's host the page is served on, when it is one.
+  const sessionHost = session.host
   // The organization the tab was in, when the address does not say.
   const [kept, setKept] = useState<string | null>(null)
   const [switching, setSwitching] = useState(false)
@@ -133,6 +139,7 @@ function Provider({ children }: { children: ReactNode }) {
         home: false,
         ...(o.verify ? { verify: o.verify } : {}),
         ...(o.logo ? { logo: o.logo } : {}),
+        ...(o.host ? { host: o.host } : {}),
       }))
       .sort((a, b) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id))
     return [{ id: HOME_TENANT, slug: '', name: t.tenantSwitcher.home, home: true }, ...orgs]
@@ -196,11 +203,34 @@ function Provider({ children }: { children: ReactNode }) {
     navigate({ pathname: location.pathname, search: location.search, hash: location.hash }, { replace: true })
   }, [notFound, slug, wanted, onSpace, spaceSettled, navigate, location.pathname, location.search, location.hash])
 
+  // A place that is served at another host than this page's. From the app's host the session is carried over to an
+  // organisation's own host with a ticket (handoff); a session on an organisation's host is that organisation's alone, so
+  // leaving it goes to the other place's origin, which has a session of its own or its sign-in page. Once begun it is not
+  // begun again.
+  const handing = useRef(false)
+  const move = useCallback((m: Move) => {
+    if (handing.current) return
+    handing.current = true
+    setSwitching(true)
+    if (m.kind === 'go') return hostNav.assign(m.url)
+    api
+      .handoff(m.host)
+      .then(({ url }) => hostNav.assign(url))
+      .catch((e: unknown) => {
+        handing.current = false
+        setSwitching(false)
+        toast.error(e instanceof ApiError && e.message ? e.message : t.tenantSwitcher.handoffFailed)
+      })
+  }, [])
+  const hostOf = useCallback((place: Place) => moveTo(place, sessionHost), [sessionHost])
+
   // Entering a place: the address of its own, and the server told for plain links.
   const enter = useCallback(
     (id: string) => {
       const place = places.find((p) => p.id === id)
       if (!place) return
+      const away = hostOf(place)
+      if (away) return move(away)
       setSwitching(true)
       adoptCurrentTenantId(id)
       writeAddressOrg(place.home ? null : place.slug)
@@ -213,7 +243,7 @@ function Provider({ children }: { children: ReactNode }) {
         .catch(() => toast.error(t.tenantSwitcher.failed))
         .finally(() => setSwitching(false))
     },
-    [places, navigate],
+    [places, navigate, hostOf, move],
   )
 
   // The organisation whose verification step is open as a dialog: the person chose it in the switcher, and it asks
@@ -223,11 +253,14 @@ function Provider({ children }: { children: ReactNode }) {
     (id: string) => {
       const place = places.find((p) => p.id === id)
       if (id === current || switching || !place) return
+      // Another host: the one it is served at asks for what it needs of the session itself.
+      const away = hostOf(place)
+      if (away) return move(away)
       // An emergency proof is held already: the tab goes in, to the administration.
       if (place.verify && place.verify.code !== 'emergency_scope') setAsking(id)
       else enter(id)
     },
-    [current, switching, places, enter],
+    [current, switching, places, enter, hostOf, move],
   )
 
   // A request the organisation refused for want of its proof (it names itself in the answer): the session is read
@@ -251,6 +284,8 @@ function Provider({ children }: { children: ReactNode }) {
   // The security settings are the account's: they are opened from the personal home, which asks nothing.
   const toSecurity = useCallback(() => {
     setAsking(null)
+    // On an organisation's host the account is on the app's.
+    if (sessionHost) return move({ kind: 'go', url: originOf(sessionHost.app, '/settings/security') })
     if (current !== HOME_TENANT) {
       adoptCurrentTenantId(HOME_TENANT)
       writeAddressOrg(null)
@@ -258,7 +293,7 @@ function Provider({ children }: { children: ReactNode }) {
       void api.setSessionTenant(HOME_TENANT).catch(() => undefined)
     }
     navigate('/settings/security')
-  }, [current, navigate])
+  }, [current, navigate, sessionHost, move])
 
   const asked = asking === null ? undefined : places.find((p) => p.id === asking)
 
@@ -278,6 +313,8 @@ function Provider({ children }: { children: ReactNode }) {
     (id: string) => {
       const place = places.find((p) => p.id === id)
       if (id === current || !place) return
+      const away = hostOf(place)
+      if (away) return move(away)
       if (addressSlug() !== null) {
         const to = place.home ? null : place.slug
         writeAddressOrg(to)
@@ -291,7 +328,7 @@ function Provider({ children }: { children: ReactNode }) {
       adoptCurrentTenantId(id)
       setKept(id)
     },
-    [current, places],
+    [current, places, hostOf, move],
   )
   // The address is the browser's, written outside React (adopt writes it, then moves the tab): an effect's work.
   useEffect(() => {

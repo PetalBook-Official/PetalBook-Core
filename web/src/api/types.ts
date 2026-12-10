@@ -1475,6 +1475,13 @@ export type ErrorCode =
   | 'domain_code_expired'
   | 'domain_verified'
   | 'domain_managed'
+  // An organisation's own addresses (5.14).
+  | 'host_taken'
+  | 'host_exists'
+  | 'host_limit'
+  | 'host_code_expired'
+  | 'host_not_verified'
+  | 'passkey_app_host'
   // Joining by email domain at sign-up (3.6 d5).
   | 'join_pending'
   | 'join_decided'
@@ -1623,6 +1630,16 @@ export interface SessionInfo {
   // Only an engine that serves several spaces from a data folder (`serve --data`) says it: the person manages
   // their own spaces here (docs/api.md, "Several spaces (--data)").
   local?: { multiSpace: boolean }
+  // Present only when the page is served on an organisation's own host (docs/api.md, "An organisation's own address"):
+  // the organisation, and `app`, the host name[:port] of the app itself, where the personal home and the organisations
+  // without a host of their own are.
+  host?: SessionHost
+}
+export interface SessionHost {
+  tenant: string
+  slug: string
+  name: string
+  app: string
 }
 
 // A view as a person (docs/api.md, "Viewing as a person"): who is looking, until when, and how many of the person's
@@ -3630,6 +3647,8 @@ export interface UserTenant {
   // What the organization asks of this session before it is entered (docs/api.md, "Security rules per
   // organisation"); absent when the session may act there.
   verify?: TenantVerify
+  // The host name[:port] the organisation is served at; absent when it has none of its own.
+  host?: string
 }
 // The code a request into the organization answers with until the session has proved itself, the ways to do that in
 // this session (none: the organization is disabled, or only a new sign-in will do), and, for its single sign-on,
@@ -3842,6 +3861,47 @@ export interface TenantDomain {
 export interface TenantDomainList {
   domains: TenantDomain[]
   siteHost: string
+}
+
+// An organisation's own addresses (docs/api.md, "An organisation's own address"). A host is `unverified` until its TXT
+// record is found, `verified`, or `missing` when the daily recheck has not found the record since `missingSince`.
+export type HostState = 'unverified' | 'verified' | 'missing'
+export interface HostCheck {
+  at: string
+  by: 'manual' | 'daily'
+  result: DomainCheckResult
+  via: string
+  seen: string[]
+  error: string
+}
+export interface TenantHost {
+  host: string
+  display: string
+  state: HostState
+  verifiedAt: string | null
+  missingSince: string | null
+  checkedAt: string | null
+  nextCheckAt: string | null
+  codeExpires: string | null
+  codeExpired: boolean
+  lastCheck: HostCheck | null
+  nextCheckAllowedAt: string | null
+  recordName: string
+  // Given only in the answer that added the host: shown once.
+  code: string | null
+  records: { txt: { name: string; value: string } } | null
+  created: string
+  // Where the organisation is served at it, when it is verified.
+  url: string | null
+}
+export interface TenantHostList {
+  hosts: TenantHost[]
+  // The address the site gives every organisation (`acme.notes.example.com`), null when it gives none.
+  slugHost: string | null
+  // The site's own wildcard base, and the host a CNAME points at (null when the server does not say).
+  base: string | null
+  serverHost: string | null
+  max: number
 }
 
 // Joining an organisation by email domain at sign-up (3.6 d5, docs/api.md "Joining an organisation"): per verified

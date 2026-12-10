@@ -3,6 +3,7 @@ import { KeyRound } from 'lucide-react'
 import { api, ApiError } from '@/api/client'
 import type { SignInAnswer } from '@/api/types'
 import { Button } from '@/components/ui/button'
+import { goToAppForPasskey, useTenantHost } from '@/lib/orgHost'
 import { getCredential, passkeyFailure } from '@/lib/webauthn'
 import { t } from '@/i18n'
 import { ts } from '@/i18n/signin'
@@ -24,8 +25,11 @@ export function PasskeyButton({
   disabled?: boolean
 }) {
   const [busy, setBusy] = useState(false)
+  // On an organisation's own host a passkey is used on the app's host.
+  const tenantHost = useTenantHost()
   const go = async () => {
     if (busy) return
+    if (tenantHost) return goToAppForPasskey(tenantHost)
     setBusy(true)
     onError('')
     try {
@@ -66,7 +70,9 @@ export function PasskeyButton({
       onClick={() => void go()}
     >
       <KeyRound aria-hidden="true" />
-      <span className="truncate">{busy ? ts.login.passkeyWorking : ts.login.passkeyButton}</span>
+      <span className="truncate">
+        {busy ? ts.login.passkeyWorking : tenantHost ? ts.login.passkeyOnApp(tenantHost.app) : ts.login.passkeyButton}
+      </span>
     </Button>
   )
 }

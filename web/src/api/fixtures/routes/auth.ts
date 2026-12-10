@@ -69,6 +69,7 @@ export const authRoutes: Route[] = [
         hold: user ? a.hold : null,
         ...(a.ended && !user ? { endedReason: a.ended } : {}),
         ...(a.mode === 'accounts' ? { methods: { password: true } } : {}),
+        ...(a.host ? { host: a.host } : {}),
         token: null,
       }
     },
@@ -141,7 +142,8 @@ export const authRoutes: Route[] = [
         loginMode: a.loginMode,
         local: true,
         sso: a.providers.length > 0,
-        passkey: a.passkeys,
+        // On an organisation's own host the server says no passkeys: they are the app host's.
+        passkey: a.passkeys && !a.host,
         register: a.register,
         forgot: a.forgot,
         orgCreation: a.orgCreation,
@@ -387,6 +389,30 @@ export const authRoutes: Route[] = [
       const id = currentTenantOf(c.data, who, String(c.body.tenant))
       c.data.auth.currentTenant = id
       return { current: id }
+    },
+  ],
+
+  // Carrying the session over to another host of the app (an organisation's own address, or the app's): a ticket in the
+  // address that host exchanges for a session of its own. Only a host that is served here is taken.
+  [
+    'POST',
+    '/api/session/handoff',
+    (c) => {
+      const who = c.data.auth.signedIn
+      if (!who) throw new Refusal(401, 'unauthenticated', 'Sign in first.')
+      // A session on an organisation's host is that organisation's alone.
+      if (c.data.auth.host) throw new Refusal(403, 'session_scoped', 'This session is for one organization.')
+      const host = String(c.body.host ?? '')
+        .trim()
+        .toLowerCase()
+      if (!/^[a-z0-9]([a-z0-9.-]*[a-z0-9])?(:\d{1,5})?$/.test(host))
+        throw new Refusal(400, 'invalid', 'Not a host name.')
+      const served =
+        Object.values(c.data.auth.tenantHosts).includes(host) ||
+        Object.values(c.data.admin.hosts).some((list) => list.some((h) => h.host === host && h.state === 'verified'))
+      if (!served) throw new Refusal(409, 'host_not_verified', 'That host is not one this server serves.')
+      const scheme = /^(localhost|127\.)/.test(host) ? 'http' : 'https'
+      return { url: `${scheme}://${host}/auth/handoff?t=${newId(c.data, 'tkt')}` }
     },
   ],
 

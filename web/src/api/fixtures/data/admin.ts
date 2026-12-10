@@ -34,6 +34,7 @@ import type {
   RecycleItem,
   SecretMeta,
   TenantDomain,
+  TenantHost,
   SiteSetting,
   Tenant,
   TenantSetting,
@@ -134,6 +135,13 @@ export interface AdminData {
   publishedDomains: string[]
   // The host of the server's public address, which a CNAME points under ('' for none, as the contract's server).
   siteHost: string
+  // Each tenant's own addresses (5.14), by tenant id.
+  hosts: Record<string, TenantHost[]>
+  // The hosts whose TXT record "Check now" finds.
+  publishedHosts: string[]
+  // The site's wildcard base (`{slug}.{base}` serves every organisation) and the host a CNAME points at; '' for none.
+  hostBase: string
+  serverHost: string
   mail: MailSettings
   // Each tenant's own sender (3.6), by tenant id; one with no record is the defaults.
   tenantMail: Record<string, TenantMail>
@@ -236,6 +244,10 @@ export function createAdminData(now: number, admin: { id: string; username: stri
     joinRequests: {},
     publishedDomains: [],
     siteHost: '',
+    hosts: {},
+    publishedHosts: [],
+    hostBase: '',
+    serverHost: '',
     mail: {
       enabled: false,
       host: '',
