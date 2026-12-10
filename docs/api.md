@@ -7725,13 +7725,17 @@ whole organisations, and the safeguards of administrators' views.
 - **The people of the target.** A person is one of an organisation's if they have
   an active membership of it; of the personal home, if they are in no organisation
   (or are a site administrator). A space that goes to the personal home keeps only
-  those. A space role of the old organisation's own (a custom role) becomes
+  those. In a merge, everyone the merge carried into the target keeps their place
+  in the spaces that move, a suspended member too (they stay suspended, which
+  already keeps them from signing in): a space whose only owner is suspended
+  moves with them as its owner. A space role of the old organisation's own (a custom role) becomes
   `viewer`; an owner who is a viewer of the target becomes an editor; `owner`
   is made an owner (added when not a member). When nobody who owns the space
   stays and no `owner` is given: `400 invalid`. A personal space never moves
   (`409 personal_space`); a space already there, or one that moved meanwhile,
-  is `409 conflict`; an unknown target `404 not_found`; the target disabled
-  `409 conflict`. The refusal for a caller who administers only one organisation
+  is `409 conflict`; an unknown target `404 not_found`; the target disabled,
+  merged away or the source of a merge under way: `409 conflict` (a dry run
+  too). The refusal for a caller who administers only one organisation
   is `403 forbidden` (a person who does not reach the space at all is told
   `404 not_found`).
 - **The dry run** answers `200` with `dryRun`, `space`, `from` and `to`
@@ -7754,7 +7758,11 @@ whole organisations, and the safeguards of administrators' views.
   and no target would, so what the site served stops at once and what was pushed
   to GitHub Pages is removed by the sweep that already removes the files of a
   target no space holds. The owners turn it on again in the new organisation if
-  its rules allow it. An administrator's takedown is not touched.
+  its rules allow it. An administrator's takedown is not touched. Publishing
+  that cannot be turned off ends the job `failed` (the space has moved; its
+  `error` says what was left): the same move asked again answers `202` with a job
+  that does only what is left, and once all is done the same move is the usual
+  `409 conflict`.
 - **Webhooks** (a forge's push hook is made for the address of the space's
   organisation, its host when it has one) are made again when that address
   changes, by the usual check of a hook made for another address.
@@ -7762,14 +7770,23 @@ whole organisations, and the safeguards of administrators' views.
   the new one's: in the same job it moves (3.5's storage move) to the target's
   effective mode, or to the server when that is allowed. A mode the target allows
   stays. A move that cannot be made (no place the target allows, a failure) is
-  listed in the job's `failed` (`id` the space, `code` the error's); the space
-  has moved all the same and keeps working where it is.
+  listed in the job's `failed` (`id` the space, `code` the error's, or
+  `no_storage_target`); the space has moved all the same and keeps working
+  where it is. In a merge it ends the job `failed` instead (see "A merge"): the
+  source, whose storage target the files may be at, is not merged away first.
 - **The job** (`tenant.move`, subject the space; one per space with the storage
   moves; it takes a slot of both organisations) is taken up again by the next start
   and does what is left, each step looking at the rows as they are: the space
   changes organisation in one transaction (with its audit row and notices), so it
   is never in two or in none, and publishing, hooks and storage follow from there.
   A job that finds the space moved already does not move or tell anyone twice.
+  That a moved space still has publishing, its hook or its files to see to is
+  a row written in the move's transaction and deleted when all is done, so a
+  job taken up again, a move asked again or a merge finds it. A job looks at its
+  target again when it runs (in the same locking as the requests): when it is
+  gone, disabled, merged away or the source of a merge under way, the job ends
+  `failed` with that reason before it changes anything, and the space stays
+  where it was with its people.
 - **Told.** In the same transaction as the move: audit row `space_moved_tenant`
   (`space`, `name`, `from`, `to`, `by`, `removed` (the first 50 ids),
   `removedCount`, `groups`, `owner`, `job`; the old organisation's), and
@@ -7777,7 +7794,12 @@ whole organisations, and the safeguards of administrators' views.
   person who asked), `removed: true` for the people who lost their place.
 - **A merge.** `400 invalid` for the personal home or the same organisation on
   either side, an unknown target, `404 not_found` for an unknown source,
-  `409 conflict` for a disabled target or a source already merged. The dry run
+  `409 conflict` for a target that is disabled, merged away or the source of a
+  merge under way, for a source that is the target of a merge under way (no
+  chains, no cycles: the first merge ends before the next is asked), and for a
+  source already merged. These are looked at again in the transaction that
+  writes the job, with the rows of both organisations held, so two requests at
+  once never both pass. The dry run
   answers `200` with `source`, `target` (`{id, name}`), `members`
   (`{total, alsoInTarget, raised}`), `groups` (`{total, renamed}`), `spaces`
   (`{total, bytes, pages}`), `invitations` and `requests` (what will end),
@@ -7802,7 +7824,14 @@ whole organisations, and the safeguards of administrators' views.
   the source to the target and puts the source in the recycle bin. A space or a
   person that cannot be moved is listed in the job's `failed` and the job ends
   `failed`: the source is then not merged away and the same request is made
-  again once it is dealt with.
+  again once it is dealt with. The same holds for a space whose publishing could
+  not be turned off or whose files could not move to a place the target allows:
+  the merge asked again (or taken up again after a stop) first finishes what
+  follows the spaces it moved already, then the rest. When the job runs, the
+  target is looked at again as for a move; if it has been disabled, merged away
+  or put in a merge of its own meanwhile (two merges accepted before either ran:
+  the one that runs first goes on), the job ends `failed` without changing more,
+  and a source that an earlier run of it had switched off is switched on again.
 - **The recycle bin** holds the source as an item of kind `tenant` (see "Recycle
   item": `space` and `user` are null, `name` is the organisation's name,
   `restorable` is false: its people and spaces are in the target now, so a restore
