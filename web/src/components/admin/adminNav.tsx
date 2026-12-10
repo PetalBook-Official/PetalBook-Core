@@ -18,6 +18,7 @@ import { PageFallback } from '@/components/common'
 import type { PermissionKey } from '@/api/types'
 import { tc } from '@/i18n/console'
 import { tdom } from '@/i18n/domains'
+import { thost } from '@/i18n/hosts'
 import { tm } from '@/i18n/mail'
 import type { AdminSection } from '@/lib/urls'
 import { GroupsPanel } from './GroupsPanel'
@@ -57,6 +58,7 @@ const ProvidersSection = lazyNamed(() => import('./ProvidersSection'), 'Provider
 const PlansPanel = lazyNamed(() => import('./PlansPanel'), 'PlansPanel')
 const AuditSection = lazyNamed(() => import('./AuditSection'), 'AuditSection')
 const OrgDomains = lazyNamed(() => import('./OrgDomains'), 'OrgDomains')
+const OrgHosts = lazyNamed(() => import('./OrgHosts'), 'OrgHosts')
 const SiteDomains = lazyNamed(() => import('./SiteDomains'), 'SiteDomains')
 const RolesPanel = lazyNamed(() => import('./roles/RolesPanel'), 'RolesPanel')
 
@@ -67,6 +69,8 @@ export interface NavTab {
   siteOnly?: boolean
   // Only in an organisation's console (a tenant's own, or a site administrator in a tenant's scope).
   orgOnly?: boolean
+  // Only for someone who holds this key (checked where the person is known: AdminRoute).
+  needs?: PermissionKey
   render: () => ReactNode
 }
 // The labels the sidebar puts over its sections. Home has none: it stands first, outside every group.
@@ -214,6 +218,14 @@ export const NAV: readonly NavSection[] = [
       // The organisation's sign-in: its own SSO (3.6 d3) and email domains (d2); a site administrator has them on each
       // tenant's page.
       { key: 'signin', label: tdom.signinTab, orgOnly: true, render: () => later(<OrgDomains />) },
+      // Its own addresses (5.14): the one the site gives it and its own domains. Writing them is writing its settings.
+      {
+        key: 'hosts',
+        label: thost.tab,
+        orgOnly: true,
+        needs: 'tenant.settings.write',
+        render: () => later(<OrgHosts />),
+      },
       // Its own mail server (3.6) and whether it may borrow the site's.
       { key: 'mail', label: tm.org.tab, orgOnly: true, render: () => later(<OrgMail />) },
       // Its own captcha provider (3.6).

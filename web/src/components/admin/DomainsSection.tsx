@@ -46,11 +46,11 @@ const td = tdom
 const explain = (e: unknown): string => (e instanceof ApiError ? e.message || td.failed : td.failed)
 
 // Whole seconds until a moment, 0 once it is past.
-const secondsUntil = (at: number, now: number) => Math.max(0, Math.ceil((at - now) / 1000))
+export const secondsUntil = (at: number, now: number) => Math.max(0, Math.ceil((at - now) / 1000))
 
 // A clock that ticks each second until the deadline, and stands still after it; refresh reads it again at once (when a
 // new deadline is set from an answer).
-function useNowUntil(deadline: number): [number, () => void] {
+export function useNowUntil(deadline: number): [number, () => void] {
   const [now, setNow] = useState(() => Date.now())
   useEffect(() => {
     if (deadline <= now) return
@@ -226,7 +226,7 @@ function CopyButton({ text, what }: { text: string; what: string }) {
 }
 
 // One field of a record: its label, the text in a monospace box that wraps anywhere, and a copy button.
-function RecordField({ label, text }: { label: string; text: string }) {
+export function RecordField({ label, text }: { label: string; text: string }) {
   return (
     <div className="grid min-w-0 gap-0.5">
       <span className="text-xs text-muted-foreground">{label}</span>
