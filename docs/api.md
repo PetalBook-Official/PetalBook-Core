@@ -7169,6 +7169,153 @@ browser with no tab open: a `GET /api/notifications/push` that gives the public
 key, and `PUT`/`DELETE` of a subscription. Nothing of it is built; email and
 phone push come with the todo reminders.
 
+## Public pages
+
+Owner, 2026-12-10 (5.11, planned whole): chosen pages can be read by anyone,
+served by this server or pushed to GitHub Pages. Built on the conventions of
+the design's reserved §14 (`publish` and `slug` in the header, links by ID,
+attachments by relative path).
+
+### What is public
+
+- **Only pages one marks.** A page is public while its committed header has
+  `publish: true` and its space has publishing on for a target. Drafts are
+  never public: what is served is the last commit. Turning a page off, turning
+  the space's publishing off, deleting or moving the page out of the space, or
+  an administrator's takedown makes it unreachable at once (`404`, the same
+  answer as a page that never existed).
+- **What of a page is shown**: its title, its body, its cover, and when it was
+  last changed. No other header field is shown unless the space lists it in
+  `publish.fields` (for example `tags`, `author`); never who edited it, its
+  history, its comments or its folder unless the space says so
+  (`publish.showFolders`).
+- **Links** to another public page of the same space become its public address;
+  a link to any other page (not public, another space) becomes its link text as
+  plain text, with no address and nothing else of the page. A link outside
+  PetalBook stays as written, with `rel="noopener nofollow ugc"`.
+- **Attachments** are public only when a public page refers to them (the index's
+  reference table, as in "Attachments no page refers to"); any other path under
+  the space answers `404`.
+- **HTML in a page** is not passed through: raw HTML blocks and inline HTML are
+  dropped from the public rendering (the editor's own view is not changed), so
+  a page cannot put script or forms on a public page.
+- **Math** is rendered in the reader's browser by the same KaTeX the app uses,
+  loaded only on pages that have math; there is no other script on a public
+  page.
+
+### Settings and permissions
+
+- Settings (layered, site and tenant may set the default for the layers below
+  or lock it): `publishing.site` (Bool, S, T, Sp, default `false`: pages may be
+  served by this server) and `publishing.githubPages` (Bool, S, T, Sp, default
+  `false`). Both off at the site: nothing below is offered.
+- **Who**: those who `manage` a space turn publishing on for it, choose its
+  settings and mark pages public (`publish.page` permission key, given to the
+  `manage` role); editors see which pages are public but cannot change it.
+  Marking a page public is never part of an ordinary save: it is its own call
+  and its own audit row.
+- **The space's settings** live in `space.yml`'s `publish` section:
+  `{"site": true, "githubPages": {…} | null, "slug": "handbook", "title":
+  "Team handbook", "home": "<page id>" | null, "fields": ["tags"],
+  "showFolders": false, "index": false, "theme": "default"}`. `slug` is the
+  space's public name, 1 to 63 characters `[a-z0-9-]`, unique on the site
+  (`409 slug_taken`), changeable (the old one stops working). `index: false`
+  (the default) asks search engines not to index the pages
+  (`<meta name="robots" content="noindex">`, and no `sitemap.xml`). `theme`
+  is reserved: `default` only.
+- **An administrator** (site, or the tenant's for its spaces) can take a
+  space's publishing down with a reason (`POST
+  /api/admin/spaces/{space}/publishing/takedown` `{"reason"}`); the space's
+  owners are told (`publishing_taken_down`), and publishing stays off until the
+  administrator lifts it (`DELETE …/takedown`). Audited both ways.
+
+### Served by this server
+
+- **Addresses**: `GET /p/{spaceSlug}/` (the space's `home`, else a list of its
+  public pages by title), `GET /p/{spaceSlug}/{pageSlug}`, `GET
+  /p/{spaceSlug}/assets/{path}`, `GET /p/{spaceSlug}/sitemap.xml` (only with
+  `index: true`). A page's slug is its header's `slug`, else made from its
+  title (lower case, spaces to `-`, other scripts kept as they are,
+  percent-encoded in the address); two public pages of a space with the same
+  slug get `-2`, `-3` in the order they were made public, and the editor shows
+  the address. A slug that changes keeps the old address as a redirect (`301`)
+  for as long as no other page takes it.
+- **Another host** (recommended): `--publish-url https://pub.example.com`
+  serves public pages only on that host (and `/p/` on the app's host redirects
+  there), so the app's cookies are never sent with a public page. Without it
+  they are served on the app's host under `/p/`.
+- **No space is opened for a reader.** When a public page is committed (or
+  made public, or a setting that changes its rendering changes), the server
+  renders it to HTML once and keeps that in the space's publish store
+  (`DATA/published/<space>/`, rebuilt from the space at any time, not counted
+  for quotas, at most 10,000 pages and 200 MiB a space: `409 publish_too_large`
+  when making a page public would go over). A request reads one stored file.
+  Attachments are read from the space's attachment storage as the app reads
+  them (a file on disk, or a stream from the bucket); a space with public pages
+  is never evicted, so its files stay on the server.
+- **Answers** are `text/html; charset=utf-8` with `ETag` (the commit),
+  `Cache-Control: public, max-age=60`, a strict `Content-Security-Policy`
+  (scripts only the KaTeX file from the same host; no inline script; no
+  frames), `Referrer-Policy: strict-origin-when-cross-origin` and no cookie.
+  Readers are limited to 300 requests a minute per address (`429`).
+- **Looks**: one built-in theme, light or dark by the reader's system, readable
+  at 375 px, with the space's `title`, the page's title and date, a list of the
+  space's public pages (by folder with `showFolders`), and a small "Made with
+  PetalBook" line. The page's language is the space's.
+- Nothing about readers is recorded beyond the server's request log: no
+  counters, no analytics.
+
+### GitHub Pages
+
+- `publish.githubPages`: `{"repository": "owner/name", "branch": "gh-pages",
+  "via": "app" | "user", "domain": "docs.example.com" | null}`: a repository
+  the space's owner can reach through the GitHub App or their own GitHub
+  connection, separate from the space's own remote. The server checks it can
+  push there when this is saved (`409 target_unreachable` with the reason).
+- **What is pushed**: the same rendering as above, as static files with
+  relative links (`index.html`, `{slug}/index.html`, the public attachments,
+  the KaTeX files when a page needs them, `CNAME` with `domain`, `.nojekyll`),
+  as one commit on top of the branch (never forced; the branch is made when it
+  does not exist; files under the branch that the server did not write are left
+  alone, so a hand-made file stays). The commit says which space and commit it
+  comes from.
+- **When**: a minute after the last commit that changes what is public (a burst
+  of saves makes one push), and on `POST
+  /api/spaces/{space}/publishing/github-pages/publish` (now). One push at a
+  time per target; a failure is retried with backoff and shown in the space's
+  publishing panel (`lastPush`, `lastError`), and the owners are told when it
+  keeps failing for a day (`publishing_failed`).
+- **GitHub's own Pages setting** is turned on for the branch through the API
+  when the credential may (`Pages: write`); otherwise the panel says to turn it
+  on in GitHub. The site address GitHub gives is shown.
+- At most 1 GiB a site (GitHub's limit): `409 publish_too_large`.
+- **The local engine** can publish to GitHub Pages the same way (it has no
+  public address of its own).
+
+### Routes
+
+- `PUT /api/spaces/{space}/pages/{id}/publish` `{"publish": true, "slug":
+  "intro"?}` (needs `publish.page`): sets the header fields in a commit by the
+  caller and answers `{"publish": true, "slug": "intro", "url": "https://…"}`;
+  `409 publishing_off` when the space has no target on; `409 slug_taken`.
+  Audited `page_published` / `page_unpublished`.
+- `GET /api/spaces/{space}/publishing`: the `publish` section, the targets the
+  settings allow, the public pages (`[{"id", "title", "slug", "url"}]`, paged
+  by 200), and the GitHub Pages state. `PUT` the same section (needs
+  `manage`), audited `publishing_changed`.
+- `POST /api/spaces/{space}/publishing/github-pages/publish`: push now (`202`).
+- The page and the page list carry `public: {"url"}` or `null`, so the web
+  marks public pages (a globe beside the title) and the page menu shows the
+  address with a copy button and the switch.
+- Notification kinds `publishing_taken_down` (`{"space", "reason"}`) and
+  `publishing_failed` (`{"space", "target", "error"}`), to the space's owners.
+
+### Cost
+
+A reader's request is one file read (plus one attachment read). Rendering
+happens once per commit of a public page, in the background after the commit,
+not in the request that saved it. The publish store holds HTML only.
+
 ## Preferences
 
 What a person sets for themselves in the interface (the columns, order and
@@ -11490,6 +11637,7 @@ tenant is set, see "Rules for a tenant"; "S!" is the server's alone):
 | `storage.hosts`, `cache.*` | list, limits | S! |
 | `files.maxBytes`, `registration.perHour`, `registration.domains`, `legal.*` | limit, list, text | S, T |
 | `daily.own`, `daily.api`, `daily.default` | boolean, boolean, document | S, T, Sp |
+| `publishing.site`, `publishing.githubPages` | boolean, default off | S, T, Sp (see "Public pages") |
 | `attachments.autoCleanup`, `attachments.autoCleanupDays` | boolean (default off), limit 7 to 365 (default 30) | S, T, Sp (see "Attachments no page refers to") |
 | `daily.languages`, `recycle.days`, `exports.maxBytes`, `users.*` | list, limits, choices | S! (`exports.days`: S + rule) |
 | `signin.*`, `sessions.*`, `captcha.*` | sign-in policy | S! (the sign-in page comes before any tenant is known) |
