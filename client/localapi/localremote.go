@@ -42,12 +42,23 @@ type Remote struct {
 	ErrorCode string `json:"errorCode"`
 	HostKey   string `json:"hostKey,omitempty"`
 	Rewritten any    `json:"rewritten"`
+	// Updates is how the space learns of changes on the remote: the engine has
+	// no public address for a forge to post to, so it always polls.
+	Updates RemoteUpdates `json:"updates"`
 	// Conflicts is how many pages and files the last sync that had conflicts
 	// kept in two versions; absent when there were none.
 	Conflicts int `json:"conflicts,omitempty"`
 	// Result is the last sync that moved something or had a conflict, since the
 	// space was opened.
 	Result *RemoteResult `json:"result,omitempty"`
+}
+
+// RemoteUpdates is the `updates` of a remote (docs/api.md, "Push notifications").
+type RemoteUpdates struct {
+	Mode         string `json:"mode"`
+	Via          string `json:"via,omitempty"`
+	LastDelivery string `json:"lastDelivery,omitempty"`
+	Reason       string `json:"reason,omitempty"`
 }
 
 // RemoteCredential is the credential of a remote: never a secret. The engine's
@@ -111,7 +122,8 @@ func resultOf(r *space.SyncResult, at time.Time) *RemoteResult {
 
 func remoteOf(info spaces.RemoteInfo) Remote {
 	out := Remote{URL: info.Config.URL, Branch: info.Config.Branch, Provider: "git", State: info.State, Error: info.Error,
-		ErrorCode: info.ErrorCode, HostKey: info.HostKey, Rewritten: nil, Result: resultOf(info.Result, info.At)}
+		ErrorCode: info.ErrorCode, HostKey: info.HostKey, Rewritten: nil, Result: resultOf(info.Result, info.At),
+		Updates: RemoteUpdates{Mode: "poll", Reason: "no_public_url"}}
 	out.Credential = RemoteCredential{Type: info.Config.Credential}
 	switch info.Config.Credential {
 	case spaces.CredSSH:

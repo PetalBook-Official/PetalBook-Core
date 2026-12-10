@@ -1559,6 +1559,21 @@ export const zhCN = {
     never: '还没有同步过',
     hostKey: '主机密钥指纹',
     hostKeyHelp: '第一次连接时服务器信任的主机密钥。可以和主机公布的指纹对一下，确认没连到别处。',
+    updates: '其他地方的改动',
+    updatesPush: (via: 'app' | 'hook') =>
+      via === 'app'
+        ? '服务器由 GitHub App 通知每一次推送，并立即拉取。为防通知丢失，每 30 分钟也会检查一次。'
+        : '服务器由它在仓库上建立的 webhook 通知每一次推送，并立即拉取。为防通知丢失，每 30 分钟也会检查一次。',
+    lastDelivery: '最近一次通知',
+    noDeliveryYet: '还没有收到通知',
+    updatesPoll: '服务器定时检查远程仓库，在别处做的改动大约一分钟内出现。',
+    pollReasons: {
+      no_public_url: '服务器没有 https 的公开地址（--public-url），所以收不到通知。',
+      no_permission: '没能在仓库上建立 webhook：连接所用的账号没有管理 webhook 的权限。',
+      plain_git: '这是普通的 Git 地址（SSH 或任意主机），没有 webhook 可建。',
+      app_push_off: 'GitHub App 没有订阅 push 事件。让 App 的所有者在 GitHub 的设置里勾选它。',
+      hook_silent: 'webhook 已经 7 天没有收到有效通知，服务器暂不信任它，直到再收到一次通知。',
+    },
     syncNow: '立即同步',
     syncing: '正在同步…',
     synced: '已同步',

@@ -91,6 +91,8 @@ export function githubApp(d: Scene) {
     authorizations: 0,
     gaps: [],
     anyAccount: true,
+    events: ['push'],
+    pushEvents: true,
   }
   c.installations = []
 }

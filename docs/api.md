@@ -2579,7 +2579,8 @@ allows any).
   "error": "",
   "errorCode": "",
   "hostKey": "SHA256:…",
-  "rewritten": null
+  "rewritten": null,
+  "updates": {"mode": "poll", "reason": "plain_git"}
 }
 ```
 
@@ -2619,6 +2620,8 @@ allows any).
   has `provider` too. A client shows `error` and uses `errorCode` only to choose what
   to offer (reconnect GitHub, open the installation's settings, ...). Codes
   may be added; a client treats one it does not know like `auth`.
+- `updates`: how the server learns of changes made on the remote, told of each
+  push or polling and why (see "Push notifications").
 - `lastSync`: when the server last saw the remote (absent before the first).
 - `hostKey`: for SSH, the fingerprint of the host key trusted on first
   connection, to compare with what the host publishes.
@@ -3593,11 +3596,15 @@ the safety net.
   delivery for 7 days while the space was pushed to by the server is not
   trusted: the space polls every `--pull-interval` again until a delivery
   arrives.
-- **The remote panel** (`GET /api/spaces/{space}/remote`) gains
-  `updates`: `"push"` (told of pushes: `via` `app` or `hook`,
-  `lastDelivery`) or `"poll"` (with `reason`: `no_public_url`, `no_permission`,
-  `plain_git`, `app_push_off`, `hook_silent`), so the owner sees why changes
-  made elsewhere take a minute.
+- **The remote panel** (`GET /api/spaces/{space}/remote`) gains `updates`, so
+  the owner sees why changes made elsewhere take a minute: `{"mode": "push",
+  "via": "app" | "hook", "lastDelivery": "<RFC 3339>"}` (told of pushes;
+  `lastDelivery` is absent before the first one) or `{"mode": "poll",
+  "reason": …}` with `reason` one of `no_public_url`, `no_permission` (no hook
+  could be made, or not yet), `plain_git`, `app_push_off` (the App does not
+  subscribe to `push`) or `hook_silent` (see "Safety net"). A client treats a
+  reason it does not know as a plain "polls". The local engine always says
+  `{"mode": "poll", "reason": "no_public_url"}`.
 - **Cost**: a delivery is one signature check and one indexed lookup; nothing
   walks spaces. With pushes covering most spaces, the server's fetches drop from
   one a minute per open space to one per push plus one per half hour.

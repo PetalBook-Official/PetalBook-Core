@@ -42,6 +42,7 @@ import type {
   ConnectionVia,
   Job,
   Remote,
+  RemoteUpdates,
   RemoteKey,
   RemoteState,
   SpaceInfo,
@@ -404,6 +405,14 @@ function Following({ space, remote }: { space: string; remote: Remote }) {
           )}
           <span className="min-w-0">{credentialText(remote)}</span>
         </dd>
+        {remote.updates && (
+          <>
+            <dt className="text-muted-foreground">{t.remote.updates}</dt>
+            <dd className="min-w-0 break-words" data-slot="remote-updates" data-mode={remote.updates.mode}>
+              <UpdatesLine updates={remote.updates} />
+            </dd>
+          </>
+        )}
         {remote.hostKey && (
           <>
             <dt className="text-muted-foreground">{t.remote.hostKey}</dt>
@@ -471,6 +480,32 @@ function Following({ space, remote }: { space: string; remote: Remote }) {
         </AlertDialogContent>
       </AlertDialog>
     </div>
+  )
+}
+
+// How the space learns of changes made on the remote: told of each push, or polling (and why).
+function UpdatesLine({ updates }: { updates: RemoteUpdates }) {
+  if (updates.mode === 'push') {
+    return (
+      <>
+        <p>{t.remote.updatesPush(updates.via)}</p>
+        <p className="mt-0.5 text-xs text-muted-foreground">
+          {t.fmt.labelled(
+            t.remote.lastDelivery,
+            updates.lastDelivery
+              ? t.fmt.note(relativeTime(updates.lastDelivery), absoluteTime(updates.lastDelivery))
+              : t.remote.noDeliveryYet,
+          )}
+        </p>
+      </>
+    )
+  }
+  const why = (t.remote.pollReasons as Record<string, string>)[updates.reason]
+  return (
+    <>
+      <p>{t.remote.updatesPoll}</p>
+      {why && <p className="mt-0.5 text-xs text-muted-foreground">{why}</p>}
+    </>
   )
 }
 

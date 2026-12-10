@@ -730,6 +730,12 @@ export type RemoteCredential =
       repoId: number
     }
 
+export type PollReason = 'no_public_url' | 'no_permission' | 'plain_git' | 'app_push_off' | 'hook_silent'
+export type RemoteUpdates =
+  | { mode: 'push'; via: 'app' | 'hook'; lastDelivery?: string }
+  // A reason this client does not know is shown as the plain "polls" line.
+  | { mode: 'poll'; reason: PollReason | (string & {}); lastDelivery?: string }
+
 export interface Remote {
   url: string
   branch: string
@@ -748,6 +754,9 @@ export interface Remote {
   hostKey?: string
   // Set when `state` is `rewritten`.
   rewritten: { lastGood: string; remote: string } | null
+  // How the space learns of changes made on the remote (docs/api.md, "Push notifications"). Left out by a server that
+  // does not say.
+  updates?: RemoteUpdates
   // The engine of several local spaces only (docs/api.md, "Your own repository"): how many pages and files the last
   // sync that had conflicts kept in two versions, and what the last sync that moved something did.
   conflicts?: number
@@ -1041,6 +1050,10 @@ export type AdminGitHub =
       gaps: GitHubGap[]
       // Whether the App can be installed on any account (a person can only install it on their own account when it can); null: not known.
       anyAccount: boolean | null
+      // The events the App subscribes to (read from GitHub when saved and once a day); pushEvents is false when
+      // `push` is not one: spaces then check on a timer instead of at each push.
+      events?: string[]
+      pushEvents?: boolean
     }
 
 export interface GitHubGap {

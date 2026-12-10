@@ -92,6 +92,10 @@ type RemoteOptions struct {
 	// the space take the remote's content. It does not change a clone that is
 	// full already, and a space that is partial is found out by its clone.
 	Partial bool
+	// OnPush is told the commit (HEAD) after each push of the space's own
+	// changes to the remote went through. The server uses it to tell a push it
+	// made itself from one made elsewhere. It must not call back into the space.
+	OnPush func(commit string)
 }
 
 // Errors of remote mode the API maps.
@@ -285,7 +289,7 @@ func (s *Space) newRemote(o *RemoteOptions) *remote {
 	if o.FailFast <= 0 {
 		o.FailFast = 3 * time.Second
 	}
-	repo := gitstore.Open(gitstore.Options{Dir: s.root, Runner: o.Runner, Cred: o.Cred, NetTimeout: o.NetTimeout, AllowUnsafe: o.AllowUnsafe, Stop: s.ctx})
+	repo := gitstore.Open(gitstore.Options{Dir: s.root, Runner: o.Runner, Cred: o.Cred, NetTimeout: o.NetTimeout, AllowUnsafe: o.AllowUnsafe, Stop: s.ctx, OnPush: o.OnPush})
 	r := &remote{repo: repo, url: o.URL, branch: o.Branch, freshFor: o.FetchFresh, failFast: o.FailFast, onStatus: o.OnStatus, st: o.Status}
 	if r.st.State == "" {
 		r.st.State = RemoteOK

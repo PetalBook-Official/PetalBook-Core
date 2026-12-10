@@ -1131,3 +1131,26 @@ describe('Storage & sync', () => {
     for (const word of [/\bGit\b/, /repositor/i, /仓库/]) expect(dialog()!.textContent).not.toMatch(word)
   })
 })
+
+describe('the GitHub App card and push events', () => {
+  const routes = (
+    <SidebarProvider>
+      <Routes>
+        <Route path="/admin/*" element={<AdminGate />} />
+      </Routes>
+    </SidebarProvider>
+  )
+  const configured = { mode: 'accounts' as const, data: (d: FixtureServer['data']) => githubApp(d) }
+
+  it('says nothing while the App sends push events, and says what to tick when it does not', async () => {
+    m = await mount(routes, { entries: ['/admin/storage/connections'], signIn: true, fixtures: configured })
+    await settle(() => text().includes(tg.admin.recheck), 'the card')
+    expect(document.querySelector('[data-slot="push-events-note"]')).toBeNull()
+    const app = m.fx.data.area.connections.github!
+    if (app.configured) app.pushEvents = false
+    await m.qc.invalidateQueries()
+    await settle(() => document.querySelector('[data-slot="push-events-note"]') !== null, 'the note')
+    expect(document.querySelector('[data-slot="push-events-note"]')!.textContent).toBe(tg.admin.pushOff)
+    expect(tg.admin.pushOff).toContain('Push')
+  })
+})

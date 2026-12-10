@@ -110,6 +110,10 @@ export const connectionRoutes: Route[] = [
         authorizations: cur?.authorizations ?? 0,
         gaps: cur?.gaps ?? [],
         anyAccount: cur?.anyAccount ?? null,
+        // An App id with "nopush" in it plays an App that GitHub does not send push events for.
+        ...(/nopush/.test(String(b.appId ?? ''))
+          ? { events: [], pushEvents: false }
+          : { events: cur?.events ?? ['push'], pushEvents: cur?.pushEvents ?? true }),
       }
       a.github = next
       return next

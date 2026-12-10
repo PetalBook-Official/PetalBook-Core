@@ -349,6 +349,8 @@ export const githubZhCN: GitHubMessages = {
     webhookHelp: '把它填到 GitHub 上 App 的 Webhook URL（并启用 webhook）：',
     signinCallbackHelp: '还要加上这一个，用于“用 GitHub 登录”（在“登录提供方”里开启）：',
     noPublicUrl: '服务器没有公开地址（--public-url）。',
+    pushOff:
+      'GitHub 没有把 push 事件发给这个 App，所以通过它同步的空间只能定时检查（大约每分钟一次），而不是在推送时立即更新。请 App 的所有者在 GitHub 上该 App 的设置（Subscribe to events）里勾选 Push。',
     needIds: '请填 App ID，第一次还要填私钥。',
     needSecret: 'client id 和 client secret 要一起填。',
     checking: '正在向 GitHub 核对…',

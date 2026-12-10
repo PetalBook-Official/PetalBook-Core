@@ -45,6 +45,9 @@ type Options struct {
 	// caller's context is not cancelled by it, so that a hung remote cannot
 	// hold a shutdown for the network timeout.
 	Stop context.Context
+	// OnPush, when set, is told the commit (HEAD) after each push that went
+	// through. It must not call back into the repository.
+	OnPush func(commit string)
 }
 
 // StopGrace is how long a command that talks to the remote may still run once
@@ -1315,8 +1318,17 @@ func (r *Repo) Push(ctx context.Context, branch string) error {
 	if err != nil {
 		return err
 	}
-	_, err = r.net(ctx, 0, args...)
-	return err
+	head := ""
+	if r.opt.OnPush != nil {
+		head = r.Head(ctx)
+	}
+	if _, err = r.net(ctx, 0, args...); err != nil {
+		return err
+	}
+	if head != "" {
+		r.opt.OnPush(head)
+	}
+	return nil
 }
 
 // AheadBehind counts the commits only HEAD has and the commits only the
