@@ -7435,15 +7435,20 @@ and tested:
   `externalId` and `id` on Users, `displayName`, `externalId` and `id` on
   Groups (names are case-insensitive; a group's `displayName` is compared as
   group names are). Anything else, `and`/`or` included, is `400 invalidFilter`.
-  `userName eq` finds the person whose account has that address, any of its
-  addresses, by the key addresses are compared with. Not offered: `ETag`s,
+  `userName eq` finds the person whose account holds that address verified,
+  any of its addresses, by the key addresses are compared with. An address that
+  an account only claims (added, not yet confirmed) or that only an
+  organisation's administrator marked verified is no match: anyone may claim a
+  free address, so a claim never gives a person's place, their groups or their
+  access to another. Not offered: `ETag`s,
   bulk, sorting, password changes; `GET /Users` has no `attributes` or
   `excludedAttributes` (Groups takes `excludedAttributes=members`).
 - **Who a Users resource is**: a membership of the token's organisation (the
-  `id` is the account's) whose account has an address; people without one are
-  not listed and not reached, nor is anyone who administers the server (a
+  `id` is the account's) whose account holds a verified address; people without
+  one are not listed and not reached, nor is anyone who administers the server (a
   membership of theirs is no SCIM user: `404`, and a POST for their address is
-  `403`, nothing changes). `userName` is shown as the client sent it, `emails`
+  `403`, nothing changes). `userName` is shown as the client sent it (for a person it never
+  named, the account's first verified address, the primary one if it is), `emails`
   echoes it, `name.formatted` and `displayName` are the account's name, `active`
   is the membership's state; the client's `externalId` is kept per organisation
   (`409 uniqueness` for a second person with it). Every other attribute a client
@@ -7453,7 +7458,9 @@ and tested:
 - **Making a person**: the address is `userName`, on a verified domain of the
   organisation (`400 invalidValue` otherwise); the person is the account that
   holds it verified, or a new account (username from the address, made unique;
-  the address verified with `verifiedBy` `scim`; no password). The role is the
+  the address verified with `verifiedBy` `scim`; no password). An address another
+  account holds only unverified does not block this: the new account takes it,
+  as a confirmed sign-up does, and the claim goes. The role is the
   organisation's `domains.joinRole` (member unless it says viewer), never
   administrator, and the way in `scim`; this is the organisation's own act, so
   a person who left it is put back by it. `quota.people` applies (`409
@@ -7465,7 +7472,7 @@ and tested:
   change). PATCH reads `add`, `replace` and `remove` in any case, with a path or
   with a value object of attributes (Entra ID's "Replace" and the string
   `"False"`, Okta's `{"op": "replace", "value": {"active": false}}`). `userName`
-  can be changed only to another address the account holds. The name is written
+  can be changed only to another address the account holds verified. The name is written
   to the account only while the account's name is the one SCIM wrote (a person
   who changed theirs keeps it; an account that was there before SCIM never has
   its name written); `givenName` and `familyName` count only when both are sent.
@@ -7476,6 +7483,11 @@ and tested:
   sessions that are for it only (made by its single sign-on by the domain rule).
   `active: true` lifts the suspension and restores none of that; it is audited
   `member_changed` (`via: "scim"`). `scim_user_suspended` carries the counts.
+  SCIM lifts only the suspensions it made: one an administrator made by hand
+  stays until an administrator lifts it, `active: true` is then no change and
+  the person is still reported `active: false`. A suspension is SCIM's from
+  the moment SCIM makes it until the membership is active again, by whoever
+  lifts it; one made after that is the one who makes it.
 - **DELETE** of a person is the removal an administrator makes, with the
   plan of "leaving an organisation" and no heir: a person who is the only owner
   of a space others are in is `409 mutability`, `heir_required` (an administrator
@@ -7484,7 +7496,8 @@ and tested:
   name that no sign-in claim maps is adopted; a local group, or one SCIM feeds
   already, is `409 uniqueness`; one a claim maps is `409
   group_source_conflict`, as is mapping a group SCIM feeds, in the provider's
-  setting. Otherwise a synced group is made. `members` takes the ids of people
+  setting; the two checks and their writes are serialised, so of a SCIM POST
+  and a mapping that arrive together, one is refused. Otherwise a synced group is made. `members` takes the ids of people
   of the organisation who are SCIM users (`400 invalidValue` for any other);
   PATCH takes `add`, `replace` and `remove` of `members` in the forms Entra ID
   (`value` arrays) and Okta (`members[value eq "id"]`) send, and a PUT replaces
