@@ -16,6 +16,7 @@ import { seedSharedPage } from '../src/api/fixtures/data/history.ts'
 import { seedSchedule } from '../src/api/fixtures/data/schedule.ts'
 import { addFolders, addGroup, addPerson, addSpaces } from '../src/api/fixtures/data/scenes.ts'
 import { revOf } from '../src/api/fixtures/routes/files.ts'
+import { newHost } from '../src/api/fixtures/routes/hosts.ts'
 import { reverifyData } from '../src/api/fixtures/routes/reverify.ts'
 import { createFixtureServer } from '../src/api/fixtures/server.ts'
 import type { ReverifyMethod } from '../src/api/types.ts'
@@ -53,6 +54,12 @@ function readBody(req: IncomingMessage): Promise<Buffer> {
 //   MOCK_GITHUB=connected  the administrator has connected their GitHub account (Settings, Profile offers its picture)
 //   MOCK_OAUTH=1     the server has an authorization server: a consent page to look at, and a connected app
 //   MOCK_EMAILS=1    mail is on, an account may have several addresses, and the administrator has two
+//   MOCK_HOSTS=1|on-host  with MOCK_ORGS: organisations' own addresses (5.14). The site serves organisations under
+//                    notes.example.test and its server is app.notes.example.test; Acme has three of its own hosts (one verified,
+//                    one unverified whose record "Check now" finds, one whose record went missing): Settings, Hosts in its
+//                    console. Northwind is served at northwind.example: choosing it in the switcher asks for a handoff and
+//                    navigates there, and /login?tenant=northwind goes there. `on-host`: the page is on Acme's host (the session
+//                    says so: Acme's name on the sign-in pages, and every other place is reached through the app's host)
 //   MOCK_ORGS=1      mail, tenants, registration and creating one's own organization are on; the administrator
 //                    also administers two tenants of their own (the console's scope selector); the second one
 //                    asks for a verification (a lock in the switcher, and the verification step)
@@ -481,6 +488,54 @@ function seedAccounts(d: FixtureData) {
           d.auth.users[1]!.passkeys = 0
         }
       }
+    }
+  }
+  if (process.env.MOCK_HOSTS !== undefined) {
+    if (process.env.MOCK_ORGS !== '1') throw new Error('MOCK_HOSTS needs MOCK_ORGS=1')
+    if (!['1', 'on-host'].includes(process.env.MOCK_HOSTS)) throw new Error('MOCK_HOSTS must be 1 or on-host')
+    const org = (slug: string) => {
+      const t = d.admin.tenants.find((x) => x.slug === slug)
+      if (!t) throw new Error(`MOCK_HOSTS: no ${slug} to give an address to`)
+      return t
+    }
+    const acme = org('acme')
+    const northwind = org('northwind')
+    d.admin.hostBase = 'notes.example.test'
+    d.admin.serverHost = 'app.notes.example.test'
+    const at = '2026-11-20T08:00:00Z'
+    const day = 86_400_000
+    d.admin.hosts[acme.id] = [
+      {
+        ...newHost('docs.acme.example', at, at),
+        state: 'verified',
+        verifiedAt: at,
+        nextCheckAt: new Date(Date.now() + day).toISOString(),
+        url: 'https://docs.acme.example',
+      },
+      newHost('wiki.acme.example', at, new Date(Date.now() + 5 * day).toISOString()),
+      {
+        ...newHost('handbook.acme.example', at, at),
+        state: 'missing',
+        verifiedAt: at,
+        missingSince: new Date(Date.now() - 2 * day).toISOString(),
+        nextCheckAt: new Date(Date.now() + day).toISOString(),
+        url: 'https://handbook.acme.example',
+        lastCheck: {
+          at: new Date(Date.now() - day).toISOString(),
+          by: 'daily',
+          result: 'missing',
+          via: '',
+          seen: [],
+          error: '',
+        },
+      },
+    ]
+    d.admin.publishedHosts.push('wiki.acme.example')
+    d.auth.tenantHosts[northwind.id] = 'northwind.example'
+    d.auth.providerHosts.northwind = 'https://northwind.example'
+    if (process.env.MOCK_HOSTS === 'on-host') {
+      d.auth.tenantHosts[acme.id] = 'localhost:5173'
+      d.auth.host = { tenant: acme.id, slug: 'acme', name: 'Acme', app: 'app.notes.example.test' }
     }
   }
   if (process.env.MOCK_SCOPED === '1') {
