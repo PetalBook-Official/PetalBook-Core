@@ -1608,6 +1608,28 @@ export const en: Messages = {
     hostKey: 'Host key fingerprint',
     hostKeyHelp:
       'The host key the server trusted on first connection. Compare it with the fingerprint the host publishes to be sure you did not connect somewhere else.',
+    updates: 'Changes made elsewhere',
+    updatesPush: (via) =>
+      via === 'app'
+        ? 'The server is told of each push by the GitHub App and pulls at once. It also checks every 30 minutes in case a notice is lost.'
+        : 'The server is told of each push by a webhook it set up on the repository and pulls at once. It also checks every 30 minutes in case a notice is lost.',
+    lastDelivery: 'Last notice',
+    noDeliveryYet: 'No notice yet',
+    updatesPoll: 'The server checks the remote on a timer, so changes made elsewhere show up within about a minute.',
+    pollReasons: {
+      no_public_url: 'The server has no public https address (--public-url), so nothing can tell it of a push.',
+      no_permission:
+        'No webhook could be made on the repository: the account the space connects with may not manage webhooks there (the server tries again once a day).',
+      app_not_installed:
+        'The GitHub App is not installed on this repository, so GitHub does not tell the server of pushes (GitHub lets no webhook be made with a person’s token). Installing the App on the account that holds it fixes that.',
+      hook_unconfirmed:
+        'No good notice has been seen yet, so push notices are not trusted: the server checks on a timer until the first one arrives.',
+      plain_git: 'This is a plain Git address (SSH, any host), which has no webhook to make.',
+      app_push_off:
+        'The GitHub App does not subscribe to push events. Its owner ticks them in the App’s settings on GitHub.',
+      hook_silent:
+        'A check on the timer found new commits that no push notice had announced, so notices are not trusted until the next one arrives.',
+    },
     syncNow: 'Sync now',
     syncing: 'Syncing…',
     synced: 'Synced',

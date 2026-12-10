@@ -252,6 +252,15 @@ function AppSettings({ app }: { app: AdminGitHub }) {
               {tg.admin.missing(app.missing)}
             </p>
           )}
+          {app.pushEvents === false && (
+            <p
+              role="status"
+              data-slot="push-events-note"
+              className="rounded-md border border-warning/50 bg-warning/5 px-3 py-2 text-xs break-words"
+            >
+              {tg.admin.pushOff}
+            </p>
+          )}
           {app.gaps.length > 0 && (
             <p role="alert" className="rounded-md border border-warning/50 bg-warning/5 px-3 py-2 text-xs break-words">
               {tg.admin.gaps(app.gaps.map((g) => `${g.account} (${g.missing.join(', ')})`))}

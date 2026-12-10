@@ -2,7 +2,7 @@
 // sent; nothing here reaches a remote, and the answer is always "in sync". A test that needs a failure or a move in
 // progress says so with `fx.fail`, `fx.reply` or by changing the record in `data.area.remotes`.
 
-import type { AssetsRemote, Remote, RemoteCredential, SyncResult } from '../../types.ts'
+import type { AssetsRemote, Remote, RemoteCredential, RemoteUpdates, SyncResult } from '../../types.ts'
 import { Refusal, rfc3339, type Ctx, type Route } from '../kit.ts'
 import { spaceOf } from './files.ts'
 
@@ -37,7 +37,27 @@ function remoteFrom(c: Ctx): Remote {
     error: '',
     errorCode: '',
     rewritten: null,
+    updates: updatesOf(c, body.url, body.credential),
   }
+}
+
+// How the space learns of changes, for the cases a page can reach: a connection through the App is told of pushes
+// (an address with "pushoff" in it plays an App that does not send them), a person's own GitLab or Gitea connection has a hook
+// ("nohook": the account may not make one, "silent": it has gone quiet, "unconfirmed": no delivery seen yet), and
+// one to GitHub is covered only where the App is installed (a person's own token: not installed here), and a plain address polls. The engine of
+// several local spaces has no public address and always polls.
+function updatesOf(c: Ctx, url: string, cred?: Record<string, unknown>): RemoteUpdates {
+  if (c.data.auth.local || /nopublic/.test(url)) return { mode: 'poll', reason: 'no_public_url' }
+  if (cred?.type !== 'connection') return { mode: 'poll', reason: 'plain_git' }
+  if (/unconfirmed/.test(url)) return { mode: 'poll', reason: 'hook_unconfirmed' }
+  if (cred.via === 'app')
+    return /pushoff/.test(url)
+      ? { mode: 'poll', reason: 'app_push_off' }
+      : { mode: 'push', via: 'app', lastDelivery: rfc3339(c.now() - 5 * 60_000) }
+  if (cred.provider === 'github') return { mode: 'poll', reason: 'app_not_installed' }
+  if (/nohook/.test(url)) return { mode: 'poll', reason: 'no_permission' }
+  if (/silent/.test(url)) return { mode: 'poll', reason: 'hook_silent' }
+  return { mode: 'push', via: 'hook', lastDelivery: rfc3339(c.now() - 90 * 60_000) }
 }
 
 // The engine of several local spaces (`serve --data`) syncs with a repository of the person's own and says what the

@@ -931,3 +931,20 @@ func TestFolderThatCannotBeMovedBackIsLeftWhereItIsAndTheSpaceBlocked(t *testing
 		t.Fatal("a change was accepted in a space that could not undo the last one")
 	}
 }
+
+// OnPush is told the commit each push of the space's own change went out with,
+// so that the server can tell its own push from one made elsewhere.
+func TestOnPushIsToldTheCommitOfEachPush(t *testing.T) {
+	t.Parallel()
+	var mu sync.Mutex
+	var told []string
+	f := newRemoteSpace(t, func(o *RemoteOptions) {
+		o.OnPush = func(c string) { mu.Lock(); told = append(told, c); mu.Unlock() }
+	})
+	mustCreate(t, f.s, "Tang", meta("title", "暮雪"), "v1\n")
+	mu.Lock()
+	defer mu.Unlock()
+	if len(told) == 0 || told[len(told)-1] != f.tip() {
+		t.Fatalf("told %v, remote tip %s", told, f.tip())
+	}
+}

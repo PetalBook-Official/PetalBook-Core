@@ -375,6 +375,8 @@ export const githubEn = {
     webhookHelp: 'Set this as the App’s webhook URL on GitHub (webhook active):',
     signinCallbackHelp: 'And this one too, for signing in with GitHub (turn it on under Sign-in providers):',
     noPublicUrl: 'The server has no public address (--public-url).',
+    pushOff:
+      'GitHub does not send this App’s push events, so spaces that sync through it check on a timer (about once a minute) instead of updating at each push. The App’s owner ticks Push under Subscribe to events in the App’s settings on GitHub.',
     needIds: 'Give the App ID and, the first time, the private key.',
     needSecret: 'The client id and the client secret go together.',
     checking: 'Checking with GitHub…',
