@@ -6472,8 +6472,9 @@ page refers to").
 
 A file under `assets/` that no page's text refers to (an image dropped and
 then deleted from the text, the files of a deleted page) is listed, and those
-who manage the space remove it after looking. **Nothing is ever removed on its
-own**, and a removal can be undone for 30 days.
+who manage the space remove it after looking. Nothing is removed on its own
+unless the space turns on **automatic cleanup** (below, off by default), and a
+removal can be undone for 30 days either way.
 
 - **What counts as a reference**: an image or link of a page's current text
   that points into `assets/` (the addresses the `missing_asset` check reads,
@@ -6535,6 +6536,29 @@ own**, and a removal can be undone for 30 days.
   (`attachments_restored`: count, bytes, commit). After 30 days the
   files stay in the history but are no longer offered.
 - The local engine answers the same (its drafts are its own).
+- **Automatic cleanup** (owner, 2026-12-10): the setting
+  `attachments.autoCleanup` (Bool, layers site, tenant and space, default
+  `false`; each layer may set the default for the ones below or lock it, as any
+  layered setting) and `attachments.autoCleanupDays` (Limit, the same layers,
+  default 30, 7 to 365: how old a file must be, by `since`, before it goes on
+  its own). Those who manage a space turn it on in the space's settings unless a
+  layer above locks it. Once a day the server goes through the spaces that have
+  it on, one at a time in the background, and removes what
+  `{"all": true}` would remove, limited to files at least
+  `autoCleanupDays` old, by the same code as the route (looked at again under
+  the write lock, one commit, the same marker line), so the 30-day undo is the
+  same. The commit's author is the space's default Git author (its first
+  owner, as for other commits the server makes on a space's behalf), and its
+  message says it was automatic. A space that is evicted, archived, disabled,
+  read-only over a quota or whose remote needs attention is skipped (it is not
+  opened for this), and one that has nothing to remove makes no commit. Audited
+  as `attachments_removed` with `auto: true`; the space's owners get one
+  notification a run that removed something (`attachments_auto_removed`:
+  `{"space", "count", "bytes"}`, `ref` the space). Removing files does not lower
+  the space's bytes for its quota (the history keeps them; see "Quotas"); it
+  only keeps the working tree and the listing tidy.
+- **Local engine**: the same setting at the space layer only (a local space has
+  no site or tenant), run when the engine is running, once a day.
 - **Cost** (50 000 pages, 20 000 files in `assets/`): the reference table is
   about 20 000 rows; listing is one directory walk of `assets/` and one indexed
   lookup per file, and, only when some file is not referred to, one `git log`
@@ -7007,6 +7031,7 @@ kinds (a registry in the server's code, `store.NotifyKinds`):
 | `emergency_unready` | the organisation's only ready emergency account, while it requires single sign-on, can no longer be used (its last passkey that presents deleted, or the account disabled or deleted); to each of its other enabled administrators | `username`, `name` |
 | `emergency_action` | someone in the organisation by an emergency proof turned `signin.ssoOnly` off or disabled or deleted a sign-in provider; to each of its other enabled administrators | `username`, `name`, `action` |
 | `join_approved` | the person's request to join was approved, which made this account; with the `join_approved` audit row; `ref` is the request | `{"tenant", "by"}` (names) |
+| `attachments_auto_removed` | the daily automatic cleanup of a space removed at least one file (see "Attachments no page refers to"); to each owner of the space; `ref` is the space | `{"space", "count", "bytes"}` |
 | `viewed_as` | reserved: an administrator viewed the app as the person; made only once the owner decides the person is told (see "Viewing as a person"); it would be written with the `view_as_started` row | `{"by", "reason", "until"}` |
 
 There is no catch-all kind: each event of an account or a space is a kind of its
@@ -11342,6 +11367,7 @@ tenant is set, see "Rules for a tenant"; "S!" is the server's alone):
 | `storage.hosts`, `cache.*` | list, limits | S! |
 | `files.maxBytes`, `registration.perHour`, `registration.domains`, `legal.*` | limit, list, text | S, T |
 | `daily.own`, `daily.api`, `daily.default` | boolean, boolean, document | S, T, Sp |
+| `attachments.autoCleanup`, `attachments.autoCleanupDays` | boolean (default off), limit 7 to 365 (default 30) | S, T, Sp (see "Attachments no page refers to") |
 | `daily.languages`, `recycle.days`, `exports.maxBytes`, `users.*` | list, limits, choices | S! (`exports.days`: S + rule) |
 | `signin.*`, `sessions.*`, `captcha.*` | sign-in policy | S! (the sign-in page comes before any tenant is known) |
 | `domains.checksPerMinute` | limit, 1 to 100,000, default 60: the checks of claimed email domains people may ask for in a minute, on the whole server | S! (the server's own resolver asks DNS for every tenant) |
