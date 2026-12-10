@@ -7,6 +7,9 @@ import { newDomain } from './routes/admin.ts'
 
 // What the contract suite does not record, and why.
 export const ADMIN_UNRECORDED: Record<string, string> = {
+  'GET /api/admin/tenant/hosts 200': "not recorded until the server's own contract run has them (5.14)",
+  'POST /api/admin/tenant/hosts 201': "not recorded until the server's own contract run has them (5.14)",
+  'POST /api/admin/tenant/hosts/{}/check 200': "not recorded until the server's own contract run has them (5.14)",
   'POST /api/spaces/default/storage/move 200':
     'the contract suite has no space whose storage mode allows a move to be answered with 200 (the Go API tests do)',
   'GET /api/spaces/default/storage/move 200':
@@ -519,6 +522,12 @@ export function adminProbes(fx: FixtureServer): Call[] {
     ['PATCH', `${T}/domains/probe.example`, { restrictOrgs: true }],
     ['GET', `${T}/domains`],
     ['GET', '/api/admin/domains'],
+    // An organisation's own addresses (5.14): nothing is published, so a check finds nothing.
+    ['GET', '/api/admin/tenant/hosts'],
+    ['POST', '/api/admin/tenant/hosts', { host: 'docs.probe.example' }],
+    ['POST', '/api/admin/tenant/hosts/docs.probe.example/check'],
+    ['GET', '/api/admin/tenant/hosts'],
+    ['DELETE', '/api/admin/tenant/hosts/docs.probe.example'],
     // Requests to join by domain (3.6 d5): the contract suite cannot make one (no mail, no DNS), so only the empty
     // list is recorded; the two waiting here are made as a confirmed sign-up makes them.
     [

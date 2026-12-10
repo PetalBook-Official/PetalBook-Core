@@ -32,6 +32,7 @@ export function membershipsOf(d: FixtureData, userId: string): UserTenant[] {
         state: m.state,
         ...(tenant.logo ? { logo: tenant.logo } : {}),
         ...(verify ? { verify } : {}),
+        ...(d.auth.tenantHosts[id] ? { host: d.auth.tenantHosts[id] } : {}),
       })
   }
   return out.sort((a, b) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id))

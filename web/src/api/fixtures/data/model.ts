@@ -21,6 +21,7 @@ import type {
   RemovedAttachment,
   SpaceRole,
   SavedView,
+  SessionHost,
   SettingsNotice,
   SpaceInfo,
   TemplateDefaults,
@@ -194,6 +195,13 @@ export interface AuthData {
   consents: Record<string, ConsentRec>
   // The organization the session last chose (PUT /api/session/tenant); absent: none.
   currentTenant?: string
+  // The page is served on this organisation's own host (GET /api/session says so); absent: the app's own host.
+  host?: SessionHost
+  // The host name[:port] each organisation is served at, by tenant id: the memberships say it, and a handoff to it works.
+  tenantHosts: Record<string, string>
+  // The sign-in page of an organisation (by slug) that is served at its own address: GET /api/auth/providers?tenant=
+  // answers with it.
+  providerHosts: Record<string, string>
   // What an organization asks of the session before it is entered, by tenant id (docs/api.md, "Security rules per
   // organisation"): the session says it of the membership, every request into the organization answers its code,
   // and a verification (its single sign-on, a passkey) lifts it. Absent: nothing is asked.
@@ -420,6 +428,8 @@ export function createData(options: FixtureOptions = {}): FixtureData {
       joinable: [],
       joinDomains: {},
       joinWaiting: {},
+      tenantHosts: {},
+      providerHosts: {},
       invite: options.invite ?? null,
       ssoDomains: options.ssoDomains ?? {},
       captcha: null,

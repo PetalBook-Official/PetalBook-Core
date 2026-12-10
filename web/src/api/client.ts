@@ -926,6 +926,9 @@ export const api = {
   // The session's current organisation, which a request that names none falls back to (the switcher sets it).
   setSessionTenant: (tenant: string) =>
     request<{ current: string }>('/session/tenant', { method: 'PUT', body: { tenant } }),
+  // The ticket to carry this session over to another host of the app (docs/api.md, "An organisation's own address"):
+  // the address to go to, which makes a session of its own there.
+  handoff: (host: string) => request<{ url: string }>('/session/handoff', { method: 'POST', body: { host } }),
   // Verifying this session for an organization without signing out (docs/api.md, "Security rules per
   // organisation"). `start` is the single sign-on's own address, as the session gave it: the answer is where the
   // browser goes, and it comes back to `ret` with the same session.

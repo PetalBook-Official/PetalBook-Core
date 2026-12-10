@@ -374,7 +374,7 @@ function domainOf(c: Ctx): TenantDomain {
   return find(domainsOf(c, c.params.id), (d) => d.domain === key || d.display === key, 'the domain')
 }
 // A code of the right form, the same for the same input (the fixtures have no randomness of their own).
-function codeFor(seed: string): string {
+export function codeFor(seed: string): string {
   let h = 2166136261
   for (const ch of seed) h = Math.imul(h ^ ch.charCodeAt(0), 16777619) >>> 0
   const abc = 'abcdefghijklmnopqrstuvwxyz234567'

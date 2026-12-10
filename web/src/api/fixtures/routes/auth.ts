@@ -54,6 +54,14 @@ function accountFrom(c: Ctx, role: keyof typeof BASE): UserRec {
   }
 }
 
+// The address of the organisation a sign-in page is asked for (`?tenant=slug`) when it has one of its own and the page is
+// not on it.
+function tenantHost(c: Ctx): string | undefined {
+  const slug = c.query.get('tenant')
+  const host = slug ? c.data.auth.providerHosts[slug] : undefined
+  return host && c.data.auth.host?.slug !== slug ? host : undefined
+}
+
 export const authRoutes: Route[] = [
   [
     'GET',
@@ -69,6 +77,7 @@ export const authRoutes: Route[] = [
         hold: user ? a.hold : null,
         ...(a.ended && !user ? { endedReason: a.ended } : {}),
         ...(a.mode === 'accounts' ? { methods: { password: true } } : {}),
+        ...(a.host ? { host: a.host } : {}),
         token: null,
       }
     },
@@ -147,6 +156,8 @@ export const authRoutes: Route[] = [
         orgCreation: a.orgCreation,
         identifierFirst: routed && (a.loginMode === 'dual' || a.loginMode === 'sso_first'),
         ssoEntry: routed && a.loginMode !== 'local_only',
+        // An organisation served at its own address, asked for from another host: the sign-in is there.
+        ...(tenantHost(c) ? { host: tenantHost(c) } : {}),
       }
     },
   ],
@@ -387,6 +398,29 @@ export const authRoutes: Route[] = [
       const id = currentTenantOf(c.data, who, String(c.body.tenant))
       c.data.auth.currentTenant = id
       return { current: id }
+    },
+  ],
+
+  // Carrying the session over to another host of the app (an organisation's own address, or the app's): a ticket in the
+  // address that host exchanges for a session of its own. Only a host that is served here is taken.
+  [
+    'POST',
+    '/api/session/handoff',
+    (c) => {
+      const who = c.data.auth.signedIn
+      if (!who) throw new Refusal(401, 'unauthenticated', 'Sign in first.')
+      const host = String(c.body.host ?? '')
+        .trim()
+        .toLowerCase()
+      if (!/^[a-z0-9]([a-z0-9.-]*[a-z0-9])?(:\d{1,5})?$/.test(host))
+        throw new Refusal(400, 'invalid', 'Not a host name.')
+      const served =
+        c.data.auth.host?.app === host ||
+        Object.values(c.data.auth.tenantHosts).includes(host) ||
+        Object.values(c.data.admin.hosts).some((list) => list.some((h) => h.host === host && h.state === 'verified'))
+      if (!served) throw new Refusal(409, 'host_not_verified', 'That host is not one this server serves.')
+      const scheme = /^(localhost|127\.)/.test(host) ? 'http' : 'https'
+      return { url: `${scheme}://${host}/auth/handoff?t=${newId(c.data, 'tkt')}` }
     },
   ],
 
