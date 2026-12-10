@@ -49,10 +49,12 @@ func (x *Index) Backlinks(id, cursor string, limit int) (items []BacklinkPage, n
 		q := `SELECT p.rowid, p.mtime_ns, p.id, p.path, p.title, p.label, p.untitled FROM pages p WHERE p.rowid IN ` + from + ` AND p.rowid <> ?3`
 		args := []any{id, path, rowid}
 		if cursor != "" {
-			q += ` AND (p.mtime_ns < ?4 OR (p.mtime_ns = ?4 AND p.rowid > ?5))`
+			q += ` AND (p.mtime_ns < ?4 OR (p.mtime_ns = ?4 AND p.rowid < ?5))`
 			args = append(args, curMtime, curRow)
 		}
-		q += ` ORDER BY p.mtime_ns DESC, p.rowid LIMIT ` + strconv.Itoa(limit+1)
+		// Pages that tie on mtime (a coarse clock) go by rowid too, newest first:
+		// the row indexed last is the most recent.
+		q += ` ORDER BY p.mtime_ns DESC, p.rowid DESC LIMIT ` + strconv.Itoa(limit+1)
 		rows, err := db.Query(q, args...)
 		if err != nil {
 			return err

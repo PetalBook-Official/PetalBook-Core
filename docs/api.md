@@ -5070,7 +5070,8 @@ of the write the caller is allowed).
 
 #### `GET /api/spaces/{space}/pages/{id}/backlinks?cursor=`
 
-The pages that link to this one, the most recently changed first, 20 at a time:
+The pages that link to this one, the most recently changed first (pages changed
+within the same clock tick: the one indexed last first), 20 at a time:
 
 ```json
 {"items": [{"id": "…", "path": "Notes/引用.md", "title": "引用", "untitled": false,

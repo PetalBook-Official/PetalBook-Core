@@ -2,7 +2,9 @@ package index
 
 import (
 	"fmt"
+	"slices"
 	"testing"
+	"time"
 )
 
 func linkPage(id, title, body string) string {
@@ -74,5 +76,38 @@ func TestStaleLinksFindMovedTargets(t *testing.T) {
 	refs, err := x.Referrers(nil, []string{"n/a.md"})
 	if err != nil || len(refs) != 3 {
 		t.Fatalf("%+v %v", refs, err)
+	}
+}
+
+// Pages written within one tick of a coarse clock tie on mtime: the one indexed
+// last is still the most recent, through the cursor too.
+func TestBacklinksThatTieOnTimeComeNewestFirst(t *testing.T) {
+	t.Parallel()
+	x := openIndex(t)
+	at := time.Date(2026, 12, 10, 0, 0, 0, 0, time.UTC)
+	putAt(t, x, "t.md", "id: 0000000001\ntitle: T\n", "x\n", at)
+	var want []string
+	for i := 2; i <= 6; i++ {
+		id := fmt.Sprintf("%010d", i)
+		putAt(t, x, fmt.Sprintf("l%d.md", i), "id: "+id+"\ntitle: L\n", "[t](t.md \"0000000001\")\n", at)
+		want = append([]string{id}, want...)
+	}
+	var got []string
+	cursor := ""
+	for {
+		items, next, _, err := x.Backlinks("0000000001", cursor, 2)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, it := range items {
+			got = append(got, it.ID)
+		}
+		if next == "" {
+			break
+		}
+		cursor = next
+	}
+	if !slices.Equal(got, want) {
+		t.Fatalf("%v, want %v", got, want)
 	}
 }
