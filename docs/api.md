@@ -7094,9 +7094,10 @@ kinds (a registry in the server's code, `store.NotifyKinds`):
 | `emergency_unready` | the organisation's only ready emergency account, while it requires single sign-on, can no longer be used (its last passkey that presents deleted, or the account disabled or deleted); to each of its other enabled administrators | `username`, `name` |
 | `emergency_action` | someone in the organisation by an emergency proof turned `signin.ssoOnly` off or disabled or deleted a sign-in provider; to each of its other enabled administrators | `username`, `name`, `action` |
 | `join_approved` | the person's request to join was approved, which made this account; with the `join_approved` audit row; `ref` is the request | `{"tenant", "by"}` (names) |
+| `viewed_as` | an administrator viewed the app as the person, when `admin.viewAs.notify` is `after` or `before` (see "Administrators' views of people"); written with the `view_as_started` row | `{"by", "reason", "until", "pending"?}` |
+| `space_moved_tenant` | a space the person owns or was a member of moved to another organisation (see "Moving spaces and organisations"); `ref` the space | `{"space", "from", "to", "removed": bool}` |
 | `attachments_auto_removed` | the daily automatic cleanup of a space removed at least one file (see "Attachments no page refers to"); to each owner of the space; `ref` is the space | `{"space", "count", "bytes"}` |
 | `quota_near`, `quota_over` | a person's or a tenant's usage row first came to 80 % of a byte, page or space limit, or first went over one (see "Read-only over a quota"); scope `person` to the person, scope `tenant` to each of the tenant's enabled administrators; not again until the row falls below and crosses again; `ref` is the tenant | `{"quota", "scope", "limit", "used", "tenant"}` (`tenant` its name) |
-| `viewed_as` | reserved: an administrator viewed the app as the person; made only once the owner decides the person is told (see "Viewing as a person"); it would be written with the `view_as_started` row | `{"by", "reason", "until"}` |
 
 There is no catch-all kind: each event of an account or a space is a kind of its
 own, so the filter (`?kind=`) can tell them apart. Each is written by one helper
@@ -7169,6 +7170,137 @@ browser with no tab open: a `GET /api/notifications/push` that gives the public
 key, and `PUT`/`DELETE` of a subscription. Nothing of it is built; email and
 phone push come with the todo reminders.
 
+## Organisation follow-ups
+
+Owner, 2026-12-10 (5.14, planned whole): an organisation's own address,
+approval of new members, agreeing again to changed terms, moving spaces and
+whole organisations, and the safeguards of administrators' views.
+
+### An organisation's own address
+
+- **A host under the site's**: with `--tenant-host-base notes.example.com`
+  (a wildcard DNS name and certificate the operator provides), every
+  organisation is also served at `{slug}.notes.example.com`. **A domain of its
+  own**: an organisation's administrators add `docs.acme.com`
+  (`POST /api/admin/tenant/hosts` `{"host"}`), point it at the server (CNAME)
+  and prove it with a DNS TXT record, checked as email domains are
+  (`_petalbook-host.docs.acme.com`); at most 5 a tenant; a host is held by one
+  tenant (`409 host_taken`). Audited `tenant_host_added`, `_verified`,
+  `_removed`.
+- **Certificates** are the operator's reverse proxy's: `GET
+  /api/tls/allowed?domain=` answers `200` only for the app's host, the publish
+  host and verified tenant hosts (`404` otherwise), for a proxy's on-demand
+  certificates (Caddy's `ask`). No ACME code in the server.
+- **What a tenant host does**: the sign-in page is that organisation's (as
+  `?tenant={slug}` is today: its providers, captcha, branding), the app opens in
+  that organisation's context, and its public pages are served there
+  (`/p/…`). Every address the server builds for that organisation (mail,
+  OAuth callbacks, webhooks, public pages) uses its host
+  (see the design's reserved §16).
+- **Sessions are per host** (host-only cookies). Going from one host to
+  another while signed in carries the session over with a one-time ticket:
+  `POST /api/session/handoff` `{"host"}` answers `{"url"}` (a ticket good for
+  60 seconds, once, bound to the session and the host); the target host's `GET
+  /auth/handoff?t=` makes a session of its own for the same account, with the
+  same sign-in proofs (an organisation that requires its SSO still asks for it
+  if the proof is not there). A context switch to another organisation that has
+  its own host goes there this way.
+- Without `--tenant-host-base` and without verified hosts, nothing changes.
+
+### Approving new members
+
+- `registration.approval` (Bool, S, T, default `false`): when on, **every** new
+  membership of the organisation that someone starts themselves waits for an
+  administrator: a registration, an SSO sign-in that would join (just in
+  time), a verified domain's `auto` join, an existing account joining by
+  domain. An invitation is already an administrator's approval and is not held.
+- A held membership is a join request as in "Joining an organisation" (the same
+  list, approval, denial, 30-day expiry, limits and notifications); for an
+  account that already exists, approving adds the membership, denying leaves
+  the account as it was. An account made by a held registration is made only on
+  approval (no account, no personal space, meanwhile).
+- The sign-in or registration answers `202 {"request": JoinStatus}` and the page
+  says the organisation's administrators will decide.
+
+### Agreeing again to changed terms
+
+- `legal.version` (Text, 0 to 40 characters, S, T, default `""`) beside
+  `legal.termsUrl` and `legal.privacyUrl`. A person has agreed to the site's
+  terms and to each organisation's they are a member of, at a version
+  (`terms_acceptances`: user, layer `site` or tenant id, version, urls, at; one
+  row a layer, replaced on agreeing again; `users.terms_accepted` goes).
+- When a layer's version changes, everyone it applies to must agree again before
+  going on: the site's to everyone, an organisation's to its members. Until
+  they do, requests in that context answer `403 terms_required` with
+  `{"layer": "site" | "<tenant id>", "termsUrl", "privacyUrl", "version"}`,
+  except reading one's account, agreeing, signing out, exporting one's data and
+  deleting one's account. An organisation's terms block only that
+  organisation's context: the person's own spaces and other organisations go
+  on. The web shows one page with the links and an "I agree" button.
+- `POST /api/account/terms` `{"layer", "version"}` records it (audited
+  `terms_accepted`). Registration's `acceptTerms` records the versions in force.
+- Changing the version may tell everyone by mail (`"notify": true` on the
+  settings change): one link-free notice each, sent through the mail outbox at
+  the site's mail rate, kept across a restart.
+- Administrators see how many have agreed to the current version
+  (`GET /api/admin/terms` → `{"version", "accepted", "pending"}`, from one
+  indexed count).
+- API tokens and MCP clients get the same `403 terms_required`: a machine
+  cannot agree for a person.
+
+### Moving spaces and organisations
+
+- **A space to another organisation** (or between an organisation and a
+  person's own spaces): `POST /api/admin/spaces/{space}/move-tenant`
+  `{"tenant": "<id>" | "personal", "owner": "<user id>"?, "dryRun": true?}`.
+  Allowed to a site administrator, or to someone who administers both
+  organisations. The space keeps its id, so links and bookmarks keep working.
+  Members who are not members of the target lose their access (the dry run
+  lists them, and `owner` must be a member of the target, else
+  `400 invalid`); group grants are dropped; the target's settings, quotas and
+  storage rules apply from then on (a storage location the target does not
+  allow is moved by 3.5's storage move as part of the same job; over the
+  target's quota: `507 quota_exceeded`). A job with progress; audited
+  `space_moved_tenant` (from, to, by); the owners and removed members are told
+  (`space_moved_tenant`).
+- **A whole organisation into another** (a merger):
+  `POST /api/admin/tenants/{id}/merge-into` `{"target": "<id>", "dryRun"}`, site
+  administrators only. Memberships move (a person in both keeps the higher
+  role), groups move (renamed with a suffix on a clash), spaces move as above
+  (with their members, who become members of the target), invitations and join
+  requests are ended. The source's own settings, providers, domains and hosts
+  are not carried over: the dry run lists them so the administrator can set
+  them up on the target first. The source is then disabled and goes to the
+  recycle bin (deleted after `recycle.days`). One job; audited
+  `tenant_merged`; the target's administrators and every moved member are told.
+- Moving between regions later reuses these moves (reserved §16).
+
+### Administrators' views of people
+
+The later items of "Viewing as a person" and of exports by administrators:
+
+- `admin.viewAs.notify` (Choice `none` < `after` < `before`, S, T, default
+  `none`, a tenant may only tighten): `after` tells the person once the view
+  starts (`viewed_as`, `{"by", "reason", "until"}`); `before` asks them, and the
+  view starts when they agree or 24 hours later if they do not answer
+  (`viewed_as` with `pending: true`, and the administrator sees "waiting").
+- `admin.viewAs.approval` (Bool, S, T, default `false`): a view, and an
+  administrator's export of a person's data, needs a second administrator of
+  the same scope to approve it (`POST /api/admin/approvals/{id}` approve or
+  deny; the requester can never approve their own; 24 hours to decide). Both
+  are audited with both names.
+- `audit.retentionDays` gains a per-organisation layer for the rows of views
+  and exports (T may only lengthen the site's), so an organisation can keep
+  them as long as its rules ask.
+
+### Errors
+
+| Code | Status | When |
+|---|---|---|
+| `host_taken` | 409 | a host another organisation holds |
+| `host_not_verified` | 409 | using a host whose TXT record was not found |
+| `terms_required` | 403 | a request before agreeing to changed terms (with `layer`, `termsUrl`, `privacyUrl`, `version`) |
+| `approval_pending` | 409 | a view or export that waits for a second administrator |
 ## Public pages
 
 Owner, 2026-12-10 (5.11, planned whole): chosen pages can be read by anyone,
@@ -11637,6 +11769,7 @@ tenant is set, see "Rules for a tenant"; "S!" is the server's alone):
 | `storage.hosts`, `cache.*` | list, limits | S! |
 | `files.maxBytes`, `registration.perHour`, `registration.domains`, `legal.*` | limit, list, text | S, T |
 | `daily.own`, `daily.api`, `daily.default` | boolean, boolean, document | S, T, Sp |
+| `registration.approval`, `legal.version`, `admin.viewAs.notify`, `admin.viewAs.approval` | boolean, text, choice, boolean | S, T (see "Organisation follow-ups") |
 | `publishing.site`, `publishing.githubPages` | boolean, default off | S, T, Sp (see "Public pages") |
 | `attachments.autoCleanup`, `attachments.autoCleanupDays` | boolean (default off), limit 7 to 365 (default 30) | S, T, Sp (see "Attachments no page refers to") |
 | `daily.languages`, `recycle.days`, `exports.maxBytes`, `users.*` | list, limits, choices | S! (`exports.days`: S + rule) |
