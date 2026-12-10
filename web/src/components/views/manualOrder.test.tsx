@@ -166,6 +166,7 @@ describe('a list sorted by hand', () => {
     const send = sender(m!.fx)
     const cur = viewsOf(send, 'folder=Work')
     send('PUT', '/views', { folder: 'Work', baseRev: cur.rev, views: [{ ...cur.views[0], name: '改名' }] })
+    await settle(() => byLabel(t.list.manual.down('C')) !== null, 'the move button')
     await click(byLabel(t.list.manual.down('C')))
     await settle(() => puts().length === 2, 'the retry')
     expect(puts().map((p) => m!.requests.find((r) => r === p)!.url).length).toBe(2)
@@ -180,6 +181,7 @@ describe('a list sorted by hand', () => {
     const send = sender(m!.fx)
     const cur = viewsOf(send, 'folder=Work')
     send('PUT', '/views', { folder: 'Work', baseRev: cur.rev, views: [] })
+    await settle(() => byLabel(t.list.manual.down('C')) !== null, 'the move button')
     await click(byLabel(t.list.manual.down('C')))
     await settle(() => err.mock.calls.length > 0, 'the notice')
     expect(err).toHaveBeenCalledWith(t.list.manual.gone)
@@ -342,6 +344,7 @@ describe('a move changes only the order of the view', () => {
       select.dispatchEvent(new Event('change', { bubbles: true }))
     })
     await settle(() => titles().join('') === 'CABD', 'the manual order')
+    await settle(() => byLabel(t.list.manual.down('C')) !== null, 'the move button')
     await click(byLabel(t.list.manual.down('C')))
     await settle(() => puts().length === 1, 'the write')
     const sent = JSON.parse(puts()[0].body!).views[0]
