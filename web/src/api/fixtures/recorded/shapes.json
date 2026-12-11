@@ -3281,6 +3281,18 @@
    "maxItems": "number"
   }
  },
+ "GET /api/drop 404": {
+  "error": "string",
+  "message": "string"
+ },
+ "GET /api/drop/events 404": {
+  "error": "string",
+  "message": "string"
+ },
+ "GET /api/drop/{}/file 404": {
+  "error": "string",
+  "message": "string"
+ },
  "GET /api/groups 200": {
   "groups": [
    {
@@ -6825,6 +6837,10 @@
   "type?": "string",
   "url?": "string"
  },
+ "POST /api/drop 404": {
+  "error": "string",
+  "message": "string"
+ },
  "POST /api/drop/files 201": {
   "bytes": "number",
   "created": "string",
@@ -9062,6 +9078,14 @@
  },
  "PUT /api/drop/expiry 200": {
   "expiryDays": "number"
+ },
+ "PUT /api/drop/expiry 400": {
+  "error": "string",
+  "message": "string"
+ },
+ "PUT /api/drop/expiry 404": {
+  "error": "string",
+  "message": "string"
  },
  "PUT /api/session/tenant 200": {
   "current": "string"
