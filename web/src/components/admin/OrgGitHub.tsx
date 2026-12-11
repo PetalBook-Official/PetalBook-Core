@@ -1,14 +1,70 @@
+import { useState } from 'react'
+import { Plus } from 'lucide-react'
+import { useOrgGitHubProviders } from '@/api/admin'
 import { GitHubInstallations } from '@/components/settings/GitHubInstallations'
+import { ErrorState, PageFallback } from '@/components/common'
+import { Button } from '@/components/ui/button'
+import { t } from '@/i18n'
+import { tg } from '@/i18n/github'
+import { AddGitHubProvider, GitHubCard } from './ConnectionsSection'
 import { useAdminPaths } from './TenantScope'
 
 // The organisation's own GitHub installations, in its console (Storage, GitHub): any of its administrators installs the
 // site's App on the organisation's GitHub organisation, sees it and disconnects it. GitHub sends the browser back
-// here, in the same scope.
+// here, in the same scope. Where the site allows it (features.ownGithub), the organisation also has its own GitHub
+// providers, an App on its own GitHub Enterprise Server, which only it uses.
 export function OrgGitHub() {
   const { path } = useAdminPaths()
   return (
-    <div className="max-w-3xl">
+    <div className="max-w-3xl space-y-8">
+      <OrgGitHubProviders />
       <GitHubInstallations of="org" returnTo={path('storage', 'github')} />
     </div>
+  )
+}
+
+function OrgGitHubProviders() {
+  const list = useOrgGitHubProviders()
+  const [adding, setAdding] = useState(false)
+  if (list.isPending) return <PageFallback />
+  if (list.isError)
+    return (
+      <ErrorState
+        message={t.fmt.labelled(tg.providers.org.loadFailed, list.error.message)}
+        onRetry={() => void list.refetch()}
+      />
+    )
+  const own = list.data.providers.filter((p) => p.scope === 'organization')
+  const site = list.data.providers.filter((p) => p.scope === 'site')
+  // Nothing to show of it while the organisation has none and may not add one.
+  if (own.length === 0 && !list.data.own) return null
+  const o = tg.providers.org
+  return (
+    <section aria-labelledby="org-github-providers-title" className="space-y-4" data-testid="org-github-providers">
+      <div className="space-y-1">
+        <h3 id="org-github-providers-title" className="text-sm font-medium">
+          {o.title}
+        </h3>
+        <p className="text-sm text-muted-foreground">{o.intro}</p>
+      </div>
+      {site.length > 0 && (
+        <p className="text-xs text-muted-foreground">{o.siteProviders(site.map((p) => `${p.label} (${p.host})`))}</p>
+      )}
+      {own.map((p) => (
+        <GitHubCard key={p.id} of={{ id: p.id, org: true }} />
+      ))}
+      {!list.data.own && <p className="text-xs text-muted-foreground">{o.ownOff}</p>}
+      {list.data.own &&
+        (adding ? (
+          <AddGitHubProvider org onDone={() => setAdding(false)} />
+        ) : (
+          <div>
+            <Button type="button" variant="outline" onClick={() => setAdding(true)}>
+              <Plus aria-hidden="true" />
+              {tg.providers.add}
+            </Button>
+          </div>
+        ))}
+    </section>
   )
 }

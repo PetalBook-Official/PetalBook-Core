@@ -217,6 +217,7 @@ const DEFS: SiteSetting[] = [
     site: { value: true, lower: { mode: 'allow' } },
   },
   { key: 'features.ownDaily', kind: 'boolean', layers: ['site'], site: { value: true, lower: { mode: 'allow' } } },
+  { key: 'features.ownGithub', kind: 'boolean', layers: ['site'], site: { value: false, lower: { mode: 'allow' } } },
   {
     key: 'features.githubConnect',
     kind: 'boolean',
@@ -579,6 +580,7 @@ export const TENANT_KEYS: string[] = [
   'features.ownConnections',
   'features.ownDaily',
   'features.githubConnect',
+  'features.ownGithub',
   'features.customRoles',
   'storage.mode',
   'storage.pinnedBytes',

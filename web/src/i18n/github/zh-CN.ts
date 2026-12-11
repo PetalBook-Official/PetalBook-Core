@@ -208,7 +208,73 @@ export const githubZhCN: GitHubMessages = {
     readOnly: '只读',
     moreRepos: '更多位置',
   },
+  providers: {
+    add: '添加 GitHub 提供方',
+    addTitle: 'GitHub 提供方',
+    addHelp:
+      '填写它所在 GitHub 的地址：再一个 github.com 的 App，或者 GitHub Enterprise Server。接着在它的卡片里创建或填写它的 App。',
+    addHelpOrg:
+      '填写贵组织自己的 GitHub Enterprise Server 的地址。这个提供方只有贵组织使用。接着在它的卡片里创建或填写它的 App。',
+    id: '编号',
+    idHelp: '小写字母、数字和“-”，最长 40 个字符。它是 App 的 webhook 地址和回调地址的一部分，不能再改。',
+    name: '名称',
+    nameHelp: '大家看到的名字。留空则是“GitHub (主机名)”。',
+    baseUrl: 'GitHub 地址',
+    baseUrlHelp:
+      'https://github.com，或 GitHub Enterprise Server 的 https 地址，不带路径。私有网络里的地址会被拒绝，除非服务器用 --remote-unsafe 启动。',
+    needFields: '请填写编号和地址。',
+    create: '添加提供方',
+    creating: '正在添加…',
+    created: '已添加提供方',
+    cardTitle: (label: string) => label,
+    cardIntro: (base: string) =>
+      `${base} 上的一个 App。它有自己的 webhook 地址、回调地址、安装和密钥。私钥和密钥加密保存，之后不再显示。`,
+    remove: '移除这个提供方',
+    removeTitle: '移除这个提供方？',
+    errors: {
+      reasons: {
+        base_url_invalid: '地址形如 https://主机名，不带路径、用户或查询参数。',
+        host_not_public: '这个地址不在公网上。服务器从不连接私有地址，除非用 --remote-unsafe 运行。',
+      },
+      codes: {
+        exists: '已经有一个编号相同的提供方。',
+        provider_limit: '这里的 GitHub 提供方已经达到上限。',
+        invalid: '编号或地址不合法。',
+      },
+    },
+    org: {
+      title: '组织的 GitHub 提供方',
+      intro:
+        '除了站点的，组织可以有自己的 GitHub 提供方：自己的 GitHub Enterprise Server 上的一个 App。只有这个组织连接它的安装，也只有这个组织的空间通过它同步。',
+      siteProviders: (list: readonly string[]) => `站点的提供方，组织可以安装它们：${[...list].join('；')}。`,
+      ownOff: '站点不允许组织添加自己的提供方。',
+      loadFailed: '无法加载 GitHub 提供方',
+    },
+  },
+  device: {
+    open: '用验证码连接',
+    title: '用验证码连接 GitHub',
+    help: '用于 GitHub 无法把浏览器送回本服务器的场合。在 GitHub 上输入验证码并批准，本页会自动发现。',
+    starting: '正在向 GitHub 要验证码…',
+    code: '你的验证码',
+    copy: '复制',
+    copied: '已复制',
+    copyFailed: '无法复制验证码',
+    openGitHub: '打开 GitHub 的页面',
+    waiting: '正在等你在 GitHub 上批准…',
+    done: '已连接 GitHub',
+    expired: '验证码已过期。请重新开始，换一个新的。',
+    denied: '你没有在 GitHub 上批准。',
+    off: 'App 的设备流程是关着的。请在 GitHub 上这个 App 的设置里勾选“Enable Device Flow”。',
+    accountInUse: '这个 GitHub 账号已经连接给本服务器上的另一个人。',
+    differentAccount: '你连接的是另一个 GitHub 账号，而且有空间通过那个连接同步。请先断开它。',
+    failed: '无法用验证码连接。',
+    again: '重新开始',
+    cancel: '取消',
+    close: '关闭',
+  },
   installs: {
+    provider: '提供方',
     titleMine: '你自己账号上的 GitHub',
     introMine:
       '把本站的 GitHub App 装到你自己的 GitHub 账号上。你自己的空间就能通过它同步，不依赖你的连接一直有效；别人的空间用不了它。',

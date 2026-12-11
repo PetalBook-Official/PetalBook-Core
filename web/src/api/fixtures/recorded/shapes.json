@@ -3504,6 +3504,7 @@
    "features.ownCaptcha": "boolean",
    "features.ownConnections": "boolean",
    "features.ownDaily": "boolean",
+   "features.ownGithub": "boolean",
    "features.ownSso": "boolean",
    "features.scim": "boolean",
    "features.passkeys": "boolean",

@@ -226,7 +226,77 @@ export const githubEn = {
     readOnly: 'read only',
     moreRepos: 'More locations',
   },
+  providers: {
+    add: 'Add a GitHub provider',
+    addTitle: 'A GitHub provider',
+    addHelp:
+      'Give the address of its GitHub: github.com again, for a second App, or a GitHub Enterprise Server. Its App can be made or entered next, in its card.',
+    addHelpOrg:
+      'Give the address of your organisation’s own GitHub Enterprise Server. Only your organisation uses this provider. Its App can be made or entered next, in its card.',
+    id: 'Id',
+    idHelp:
+      'Lowercase letters, digits and “-”, at most 40. It is part of the App’s webhook and callback addresses, and cannot change.',
+    name: 'Name',
+    nameHelp: 'What people see. Left empty it is “GitHub (host)”.',
+    baseUrl: 'GitHub address',
+    baseUrlHelp:
+      'https://github.com, or the https address of a GitHub Enterprise Server, with no path. An address on a private network is refused unless the server was started with --remote-unsafe.',
+    needFields: 'Give an id and the address.',
+    create: 'Add the provider',
+    creating: 'Adding…',
+    created: 'The provider was added',
+    cardTitle: (label: string) => label,
+    cardIntro: (base: string) =>
+      `An App on ${base}. It has its own webhook address, callback address, installations and secrets. The key and the secrets are kept encrypted and never shown again.`,
+    remove: 'Remove the provider',
+    removeTitle: 'Remove this provider?',
+    errors: {
+      reasons: {
+        base_url_invalid: 'The address is https://host, with no path, user or query.',
+        host_not_public:
+          'That address is not on the public internet. The server never connects to a private address, unless it runs with --remote-unsafe.',
+      },
+      codes: {
+        exists: 'A provider with this id exists already.',
+        provider_limit: 'There are as many GitHub providers here as there can be.',
+        invalid: 'The id or the address is not valid.',
+      },
+    },
+    org: {
+      title: 'GitHub providers of the organisation',
+      intro:
+        'Besides the site’s, the organisation may have its own GitHub provider: an App on its own GitHub Enterprise Server. Only the organisation connects installations of it and syncs spaces through it.',
+      siteProviders: (list: readonly string[]) =>
+        `The site’s providers, which the organisation may install: ${[...list].join('; ')}.`,
+      ownOff: 'The site does not let organisations add their own provider.',
+      loadFailed: 'Could not load the GitHub providers',
+    },
+  },
+  device: {
+    open: 'Connect with a code',
+    title: 'Connect GitHub with a code',
+    help: 'For where GitHub cannot send the browser back to this server. Enter the code on GitHub and approve there; this page notices.',
+    starting: 'Asking GitHub for a code…',
+    code: 'Your code',
+    copy: 'Copy',
+    copied: 'Copied',
+    copyFailed: 'Could not copy the code',
+    openGitHub: 'Open GitHub’s page',
+    waiting: 'Waiting for you to approve on GitHub…',
+    done: 'GitHub connected',
+    expired: 'The code ran out. Start again for a new one.',
+    denied: 'It was not approved on GitHub.',
+    off: 'The App’s device flow is off. Tick “Enable Device Flow” in the App’s settings on GitHub.',
+    accountInUse: 'That GitHub account is connected to another person on this server.',
+    differentAccount:
+      'You are connected as another GitHub account, and spaces sync through that connection. Disconnect it first.',
+    failed: 'Could not connect with a code.',
+    again: 'Start again',
+    cancel: 'Cancel',
+    close: 'Close',
+  },
   installs: {
+    provider: 'Provider',
     titleMine: 'GitHub on your own account',
     introMine:
       'Install the site’s GitHub App on your own GitHub account. Your own spaces can then sync through it, without depending on your connection staying fresh; nobody else’s spaces can use it.',

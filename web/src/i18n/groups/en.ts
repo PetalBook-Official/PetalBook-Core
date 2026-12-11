@@ -151,7 +151,15 @@ export const groupsEn: GroupsMessages = {
     claimOidcHelp:
       'The field of the ID token that holds the groups, groups by default; a string or an array of strings.',
     claimSamlHelp: 'The SAML attribute name; every value of it is read, for example memberOf.',
-    claimGithubHelp: "GitHub's groups are the organisations the person belongs to; nothing to set here.",
+    claimGithubHelp:
+      "GitHub's groups are the organisations the person belongs to and their teams, by id: org:<organisation id> and team:<organisation id>/<team id>. Never names: a name can change hands, an id cannot. A test sign-in lists your own with their names.",
+    allowHelpGithub:
+      'One organisation id per line, as org:<organisation id>, or a team as team:<organisation id>/<team id>. When it is not empty, only people who belong to one of them sign in, checked at every sign-in, through an existing link too; anyone else is refused. Empty lets everyone through.',
+    githubValuePlaceholder: 'org:123456 or team:123456/789',
+    names: 'Names beside the ids',
+    namesHelp:
+      'What to show beside each id in the lists above: an organisation’s login, a team’s name. It is for people to read; the server matches ids only.',
+    namePlaceholder: 'for example acme or acme/engineering',
     missing: 'When the claim is not there',
     missingKeep: 'Leave the groups as they are (and record an audit row)',
     missingClear: 'Treat it as an empty list and remove them all',

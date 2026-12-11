@@ -10,6 +10,19 @@ const NOT_YET_SAFEGUARDS =
 
 // What the contract suite does not record, and why.
 export const ADMIN_UNRECORDED: Record<string, string> = {
+  'GET /api/admin/github/providers 200':
+    "not recorded until the server's own contract run has it (5.10); the shape is docs/api.md's",
+  'POST /api/admin/github/providers 201': "not recorded until the server's own contract run has it (5.10)",
+  'GET /api/admin/github/providers/acme-ghes 200': "not recorded until the server's own contract run has it (5.10)",
+  'PUT /api/admin/github/providers/acme-ghes 200': "not recorded until the server's own contract run has it (5.10)",
+  'POST /api/admin/github/providers/acme-ghes/check 200':
+    "not recorded until the server's own contract run has it (5.10)",
+  'POST /api/admin/github/providers/acme-ghes/manifest 200':
+    "not recorded until the server's own contract run has it (5.10)",
+  'POST /api/admin/github/providers/acme-ghes/manifest/retry 200':
+    "not recorded until the server's own contract run has it (5.10)",
+  'POST /api/connections/github/device 200': 'needs a GitHub that answers a device code',
+  'POST /api/connections/github/device/poll 202': 'needs a GitHub that answers a device code',
   'GET /api/admin/tenant/hosts 200': "not recorded until the server's own contract run has them (5.14)",
   'POST /api/admin/tenant/hosts 201': "not recorded until the server's own contract run has them (5.14)",
   'POST /api/admin/tenant/hosts/{}/check 200': "not recorded until the server's own contract run has them (5.14)",
@@ -511,6 +524,17 @@ export function adminProbes(fx: FixtureServer): Call[] {
     ['GET', '/api/admin/tenants/0000000000/storage/usage'],
     ['GET', '/api/admin/tenants/0000000000/storage/moves'],
     ['GET', '/api/admin/storage/site-target'],
+    // GitHub providers: an organisation's own beside the site's, and connecting with a code.
+    ['GET', '/api/admin/github/providers'],
+    ['POST', '/api/admin/github/providers', { id: 'probe', baseUrl: 'https://ghe.probe.example' }],
+    ['GET', '/api/admin/github/providers/acme-ghes'],
+    ['PUT', '/api/admin/github/providers/acme-ghes', { appId: '9' }],
+    ['POST', '/api/admin/github/providers/acme-ghes/check'],
+    ['POST', '/api/admin/github/providers/acme-ghes/manifest', {}],
+    ['POST', '/api/admin/github/providers/acme-ghes/manifest/retry'],
+    ['DELETE', '/api/admin/github/providers/probe'],
+    ['POST', '/api/connections/github/device'],
+    ['POST', '/api/connections/github/device/poll'],
     ['PUT', '/api/admin/storage/site-target', { kind: 'github', installation: 5001 }],
     ['POST', '/api/admin/storage/site-target/check'],
     // The rebuild goes with the token of its own plan.

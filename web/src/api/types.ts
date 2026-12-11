@@ -1109,44 +1109,64 @@ export interface CreateSpaceInput {
 }
 
 // The settings of the server's one GitHub App as an administrator sees them: never a secret.
-export type AdminGitHub =
-  | { configured: false; callbackUrl: string; signinCallbackUrl?: string; webhookUrl?: string; provider?: AuthProvider }
-  | {
-      configured: true
-      // Where GitHub sends people who sign in with the App's client: the App's callback URLs list it too.
-      signinCallbackUrl?: string
-      // The sign-in side of the same provider (turned on there, by `enabled`).
-      provider?: AuthProvider
-      appId: string
-      clientId: string
-      slug: string
-      name: string
-      owner: string
-      htmlUrl: string
-      installUrl: string
-      privateKey: { set: boolean; fingerprint: string }
-      clientSecret: { set: boolean }
-      // The secret GitHub signs the App's webhook deliveries with: without it an organisation cannot connect its
-      // installation. webhookUrl is where GitHub sends them ("" without the server's public address).
-      webhookSecret: { set: boolean }
-      webhookUrl: string
-      callbackUrl: string
-      permissions: Record<string, string>
-      // Of administration, contents and metadata: what the App lacks. A warning only.
-      missing: string[]
-      userAuthorization: boolean
-      checked: string
-      spaces: number
-      authorizations: number
-      // Installations that lack a permission, from the last check.
-      gaps: GitHubGap[]
-      // Whether the App can be installed on any account (a person can only install it on their own account when it can); null: not known.
-      anyAccount: boolean | null
-      // The events the App subscribes to (read from GitHub when saved and once a day); pushEvents is false when
-      // `push` is not one: spaces then check on a timer instead of at each push.
-      events?: string[]
-      pushEvents?: boolean
-    }
+export interface AdminGitHubWho {
+  // The provider's id (its slug in every path), what it is called, and the web address of its GitHub.
+  id: string
+  label: string
+  baseUrl: string
+  // `site`, or `organization` for an organisation's own provider, whose tenant is ownerTenant.
+  scope: 'site' | 'organization'
+  ownerTenant?: string
+}
+
+export type AdminGitHub = AdminGitHubWho &
+  (
+    | {
+        configured: false
+        callbackUrl: string
+        signinCallbackUrl?: string
+        webhookUrl?: string
+        provider?: AuthProvider
+      }
+    | AdminGitHubSet
+  )
+
+export interface AdminGitHubSet {
+  configured: true
+  // Where GitHub sends people who sign in with the App's client: the App's callback URLs list it too.
+  signinCallbackUrl?: string
+  // The sign-in side of the same provider (turned on there, by `enabled`).
+  provider?: AuthProvider
+  appId: string
+  clientId: string
+  slug: string
+  name: string
+  owner: string
+  htmlUrl: string
+  installUrl: string
+  privateKey: { set: boolean; fingerprint: string }
+  clientSecret: { set: boolean }
+  // The secret GitHub signs the App's webhook deliveries with: without it an organisation cannot connect its
+  // installation. webhookUrl is where GitHub sends them ("" without the server's public address).
+  webhookSecret: { set: boolean }
+  webhookUrl: string
+  callbackUrl: string
+  permissions: Record<string, string>
+  // Of administration, contents and metadata: what the App lacks. A warning only.
+  missing: string[]
+  userAuthorization: boolean
+  checked: string
+  spaces: number
+  authorizations: number
+  // Installations that lack a permission, from the last check.
+  gaps: GitHubGap[]
+  // Whether the App can be installed on any account (a person can only install it on their own account when it can); null: not known.
+  anyAccount: boolean | null
+  // The events the App subscribes to (read from GitHub when saved and once a day); pushEvents is false when
+  // `push` is not one: spaces then check on a timer instead of at each push.
+  events?: string[]
+  pushEvents?: boolean
+}
 
 export interface GitHubGap {
   installationId: number
@@ -1164,6 +1184,8 @@ export interface GitHubManifestStart {
 // (their own account) or an organisation (docs/api.md, "The GitHub provider", "Installations"). Each one's spaces sync
 // only through what is their own.
 export interface GitHubInstallation {
+  // The GitHub provider the installation is of.
+  provider: string
   id: number
   account: string
   accountType: 'User' | 'Organization'
@@ -1178,6 +1200,7 @@ export interface GitHubInstallation {
 // An organisation's claim of an installation that waits for GitHub's signed event to say who installed it (error
 // ""), or that failed when it came (not_installer, installation_taken), until it expires (10 minutes).
 export interface GitHubPendingClaim {
+  provider: string
   id: number
   account: string
   claimedBy: string
@@ -1285,6 +1308,42 @@ export interface SiteRebuildResult {
   }[]
   known: number
 }
+
+// Making a GitHub provider (docs/api.md, "Identity additions", "GitHub"): its address, and optionally its App.
+export interface CreateGitHubProviderInput extends PutAdminGitHubInput {
+  id: string
+  name?: string
+  baseUrl: string
+}
+
+// What an organisation's list of GitHub providers says of one of the site's (read only), or of its own (as an administrator sees it).
+export interface OrgGitHubSiteProvider {
+  id: string
+  label: string
+  baseUrl: string
+  host: string
+  scope: 'site'
+  configured: boolean
+  installUrl: string
+}
+export interface OrgGitHubProviders {
+  providers: (OrgGitHubSiteProvider | (AdminGitHub & { host: string }))[]
+  // Whether the organisation may add its own now (features.ownGithub).
+  own: boolean
+}
+
+// Connecting GitHub with a code (the device flow): what the person is shown, and where a poll stands.
+export interface DeviceStart {
+  userCode: string
+  verificationUri: string
+  interval: number
+  expiresIn: number
+}
+// 202 while GitHub waits for the person (the code `device_flow_pending`, with the seconds to leave before the
+// next poll); 200 once they approved and the connection is made.
+export type DevicePoll =
+  | { error: 'device_flow_pending'; message: string; interval: number }
+  | { connected: true; connection: Connection | null }
 
 export interface PutAdminGitHubInput {
   appId?: string
@@ -1418,7 +1477,10 @@ export type ErrorCode =
   | 'partial_unsupported'
   | 'no_storage_target'
   | 'no_site_storage'
-  | 'not_implemented'
+  | 'account_in_use'
+  | 'different_account'
+  | 'device_flow_pending'
+  | 'device_flow_expired'
   | 'not_cached'
   | 'restoring'
   | 'archive_needs_remote'
@@ -2364,6 +2426,8 @@ export interface GroupsMapping {
   claim: string
   missing: 'keep' | 'clear'
   map: { value: string; groupId: string }[]
+  // What to show beside a value (a GitHub organisation's login, a team's name): never matched with anything.
+  labels?: Record<string, string>
   // Only people whose claim names one of these sign in, at every sign-in (3.6 d3); [] lets everyone through.
   allow: string[]
   // Whose people are the tenant's administrators while the claim holds one of these (3.6 d6): only on a tenant's own
@@ -3804,6 +3868,8 @@ export interface ProviderTestResult {
   username: string
   // The paths of a plain OAuth 2.0 provider that found nothing in the userinfo answer ([] for any other kind).
   unresolved: string[]
+  // The groups the provider sent where it names them (GitHub: organisations and teams, by id, with their names).
+  groups?: { value: string; label: string }[]
   at: string
 }
 export interface PersonMemberships {

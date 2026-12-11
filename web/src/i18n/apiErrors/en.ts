@@ -112,7 +112,11 @@ export const apiErrorsEn: ApiErrorTexts = {
   storage_target_error:
     'Your organisation’s storage could not make the repository, so nothing was kept. Try again, or ask its administrators.',
   repo_in_use: 'That repository is already the remote of another space. Use a repository of its own.',
-  not_implemented: 'This is not available on this server yet.',
+  account_in_use: 'That GitHub account is connected to another person on this server.',
+  different_account:
+    'You are connected as another GitHub account, and spaces sync through that connection. Disconnect it first.',
+  device_flow_pending: 'Waiting for the approval on GitHub.',
+  device_flow_expired: 'The code ran out, or there is no sign-in waiting. Start again.',
   confirm_stale: 'Things changed after the confirmation. Confirm again.',
   confirm_required: 'This feature is in use. Look at what would stop, then confirm.',
 

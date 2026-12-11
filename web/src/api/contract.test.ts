@@ -2118,8 +2118,9 @@ function suite(target: Target) {
               { kind: 'github', installation: 1, prefix: 'Bad Prefix' },
             ])
               expect((await call(admin, 'PUT', path, body)).json.error).toBe('invalid')
+            // The site's App is not the organisation's own (an own provider has its own id as kind).
             expect((await call(admin, 'PUT', path, { kind: 'github', app: 'tenant', installation: 1 })).status).toBe(
-              501,
+              400,
             )
             expect((await call(admin, 'PUT', path, { kind: 'github', installation: 1, prefix: 'n-' })).json.error).toBe(
               'provider_not_configured',

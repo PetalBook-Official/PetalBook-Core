@@ -94,7 +94,10 @@ export const apiErrorsZhCN: ApiErrorTexts = {
   repo_in_use: '这个仓库已经是另一个空间的远程仓库，请换一个专用的仓库。',
   no_storage_target: '你的组织还没有存储目标。请让组织管理员先设置，或选择别的存放位置。',
   no_site_storage: '站点还没有可用的存储组织。请让站点管理员先设置，或选择别的存放位置。',
-  not_implemented: '这台服务器暂时还不支持这个功能。',
+  account_in_use: '这个 GitHub 账号已经连接给本服务器上的另一个人。',
+  different_account: '你连接的是另一个 GitHub 账号，而且有空间通过那个连接同步。请先断开它。',
+  device_flow_pending: '正在等待你在 GitHub 上批准。',
+  device_flow_expired: '验证码已过期，或者没有等待中的登录。请重新开始。',
   confirm_stale: '确认之后情况有变化，请重新确认。',
   confirm_required: '这个功能正在使用中。请先看会停止什么，再确认。',
 

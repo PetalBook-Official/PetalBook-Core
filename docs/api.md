@@ -2429,12 +2429,13 @@ A sign-in provider (see "Sign-in providers") may carry a `groups` setting:
   (default `groups`). SAML: an attribute name, every value of it
   (`memberOf`, or `http://schemas.microsoft.com/ws/2008/06/identity/claims/groups`
   for Entra ID). GitHub: not settable; the values are the organisations the
-  person belongs to (their logins, at most 500), read with the `read:org` scope
-  whenever the groups are synced or `allow` is set.
+  person belongs to and their teams, by id (`org:<id>`, `team:<org id>/<team id>`,
+  at most 500 and 1,000), read with the `read:org` scope whenever the groups are
+  synced or `allow` is set (see "Identity additions", "GitHub").
 - `allow` (3.6 d3): when not empty, only people whose claim names one of these
   values sign in, checked at every sign-in (also with `enabled` off: the claim
   is then read for this alone); a missing claim lets nobody in
-  (`sso_error=not_allowed`). On GitHub the values are organisation logins, so an
+  (`sso_error=not_allowed`). On GitHub the values are ids (`org:<id>`), so an
   `allow` of the company's organisation cuts off whoever leaves it at their
   next sign-in, through an existing link too (if GitHub's organisation list
   cannot be read, nobody passes).
@@ -2825,7 +2826,8 @@ repositories (flat, with `signin: false`, `repos`). A GitLab or Gitea host is
 made with `POST` (`kind`/`type` `gitlab` or `gitea`, `id`, `host`, `clientId`,
 `clientSecret`) and changed with `PATCH` or `PUT`; the GitHub App is saved with
 `PUT /api/admin/providers/github` (`appId`, `privateKey`, `clientId`,
-`clientSecret`), which makes the GitHub row: a sign-in provider that is off
+`clientSecret`; further GitHub providers are made with `POST` and `type:
+"github"`, see "Identity additions", "GitHub"), which makes the GitHub row: a sign-in provider that is off
 (`enabled: false`) and holds repositories (`repos: true`), whose client is the
 App's (changing it with `PATCH` is refused with `github_app_client`). Its GET
 answers the App's settings with the sign-in side as `provider`. The manifest,
@@ -3131,7 +3133,9 @@ administrator who installed it; any of its administrators manages it).
 
 `POST /api/github/webhook` is where GitHub sends the App's events (the App's
 webhook URL, `webhookUrl` in `GET /api/admin/providers/github`; the manifest
-turns it on). It is public (no session, no token) and answers GitHub only:
+turns it on). Every other provider's App has its own,
+`POST /api/github/{provider}/webhook`, checked with that App's secret only (see
+"Identity additions", "GitHub"); what follows holds for each. It is public (no session, no token) and answers GitHub only:
 
 - The body is capped at 2 MiB (`413 too_large`) and read whole; its
   `X-Hub-Signature-256` (`sha256=` and the hex HMAC-SHA256 of the body with the
@@ -7531,9 +7535,155 @@ and tested:
 - **Groups from GitHub by id**: the values of GitHub's groups claim become
   `org:<organisation id>` and `team:<organisation id>/<team id>` (the ids
   GitHub never reuses), with the logins and names shown beside them in the
-  administration; mapping by login keeps working for the entries made before
-  and is shown as "by name". Teams are read with `read:org` (`GET
-  /user/teams`, at most 1,000).
+  administration. Teams are read with `read:org` (`GET /user/teams`, at most
+  1,000).
+
+#### As built (5.10 part 2, 2026-12-10)
+
+What the server does where the text above leaves room, and where it differs.
+Nothing here is kept for data made before: the server is not released, so the
+baseline schema changed in place and no migration or compatibility code exists.
+
+- **The providers.** A GitHub provider is a row of `providers` (`kind`
+  `github`, `repos = 1`) with its address (`baseUrl`) and App in its config; its
+  `id` is its slug in every path. The first, `github`, is always there (at
+  github.com, or at the address the server was started with), unset until an
+  App is saved, and never removed (deleting it removes its App and links).
+  Others are made with `POST /api/admin/providers` `{"type": "github", "id",
+  "name"?, "baseUrl", "appId"?, "privateKey"?, "clientId"?, "clientSecret"?,
+  "webhookSecret"?}` (`kind: "github"` there is still the sign-in provider of
+  "Sign-in providers": no App): `201` with the administrator's view of "The
+  GitHub App". `id` is 1 to 40 of `a-z`, `0-9` and `-`, not `git` or `github`,
+  not starting with `t-` (`400 invalid`; `409 exists` for a taken one); at most
+  20 on the server and 3 for an organisation (`409 provider_limit`). With an App
+  in the body it is checked with that GitHub first, as `PUT` does, and a failed
+  check keeps no provider (`400 app_rejected`, `key_invalid`, `client_rejected`;
+  `503 unavailable`). Without one the provider waits for `PUT
+  /api/admin/providers/{id}` (the same body as for the first) or the manifest.
+  Everything of "The GitHub App" below is per provider: `GET`, `PUT`, `POST
+  …/check`, `POST …/manifest`, `POST …/manifest/retry`, `DELETE
+  /api/admin/providers/{id}`. The view gains `id`, `label` (what the provider
+  is called), `baseUrl`, `scope` (`site` or `organization`) and, for an
+  organisation's own, `ownerTenant`. `webhookUrl` is the provider's own
+  (`/api/github/{id}/webhook`; the first's is `/api/github/webhook`, and
+  `/api/github/github/webhook` is served too), `callbackUrl` is
+  `/api/account/links/{id}/callback`, and the manifest's `redirect_url` and
+  `setup_url` are `/api/providers/{id}/manifest/callback` (the first's are as
+  they were). A removal is `409 provider_in_use` while a space syncs through the
+  provider or a storage target is made at it; its installations, installers,
+  pending claims and links go with it.
+- **The address.** `baseUrl` is `https://host[:port]` (plain http only with
+  `--remote-unsafe`), no path, user or query (`400 invalid`, reason
+  `base_url_invalid`); the REST API is `https://api.github.com` for github.com
+  and `{baseUrl}/api/v3` for any other. **Site administrators may not point a
+  provider at a private network** unless the server runs with
+  `--remote-unsafe`: an address that is an IP literal of a loopback, private,
+  link-local or other non-public range, or `localhost`, is refused at once
+  (reason `host_not_public`); a name is judged when it is dialled (after it is
+  resolved, redirects are not followed, no proxy is used), so a name that points
+  inside fails the same way, and the first request that meets it answers `400
+  invalid` with that reason. This is the guard GitLab and Gitea hosts have, and
+  the host must also be allowed by `storage.hosts`. The same holds for an
+  organisation's own provider, with no exception.
+- **Organisation's own provider.** `features.ownGithub` (site; a rule per
+  tenant; default off). Under the acting tenant, for who holds
+  `tenant.github.manage`: `GET /api/admin/github/providers` answers
+  `{"providers": […], "own": bool}`: the site's providers (read only: `id`,
+  `label`, `baseUrl`, `host`, `scope: "site"`, `configured`, `installUrl`) and
+  the organisation's own (the administrator's view); `own` says whether it may
+  add one now. `POST` (same body as the site's, the owner always the acting
+  tenant), `GET|PUT|DELETE …/{id}`, `POST …/{id}/check`, `…/manifest` and
+  `…/manifest/retry` are the same as the site's. The writes need the feature
+  (`403 feature_off`); `GET` and `DELETE` do not, so an organisation can clean
+  up. The default tenant has none (`403 forbidden`). The provider is **the
+  organisation's alone**: another tenant and a person of the default tenant get
+  `404 not_found` from it, and the site's routes and lists do not show it
+  (`/api/admin/providers` and `/api/admin/providers/{id}`: `404 not_found` for a
+  site administrator too). A site administrator reaches it only by entering the
+  organisation's console (`PetalBook-Scope: tenant:<id>`), which is audited
+  (`tenant_console_opened`, once an hour for a session and tenant) and then acts
+  as that organisation's administrator, the feature rules above included. No person
+  connects an account at it (`403 owner_not_allowed`), only that organisation
+  connects installations of it (`403 forbidden` for anyone else), and only its
+  spaces sync through it. Its webhook takes a new installation only while the
+  site's `features.githubConnect` and the organisation's `features.ownGithub`
+  hold (`403 feature_off`); an uninstall is always taken. Its secrets are the
+  organisation's, sealed in its own scope.
+- **Secrets** are stored as the first App's are (sealed with the server's key,
+  `GET` says only whether each is set, never in an answer, an error or a log).
+  The first provider's names are `github.appKey`, `github.clientSecret` and
+  `github.webhookSecret`; another provider's have `:{id}` after them. Each
+  App's webhook is checked with its own webhook secret only, before anything of
+  the body is read: a delivery signed for another provider's App is `401
+  unauthenticated` and records nothing (`404 not_found` for an address that
+  names no provider). `X-GitHub-Hook-Installation-Target-ID` must be that App's
+  id for a push event.
+- **Installations, claims and storage targets** are per provider: an
+  installation's number is GitHub's, unique on one GitHub only, so the rows
+  that hold one (`provider_installations`, `github_installers`,
+  `github_pending_claims`) key it with the provider, and two providers may have
+  installations with the same number, each its own owner's. The installation
+  routes (`/api/account/github/…`, `/api/admin/github/…`) take the provider in
+  the body of `install` (`{"provider", "account"?, "return"?}`, default
+  `github`) and in `?provider=` of `…/installations/{id}/spaces|repos` and of
+  `DELETE …/installations/{id}` (default `github`); `GET …/installations` lists
+  the owner's across the providers the caller may see, each item and each
+  pending claim naming its `provider`. The callback is each provider's own,
+  `/api/account/links/{id}/callback`. A remote's `provider` is the provider's
+  id. A storage target's `kind` is the id of its provider (`400 invalid` for
+  anything that is not a GitHub provider the tenant may use; the site's target
+  only one of the site's) and its `app` is `site` or, for an organisation's own
+  provider, `tenant`: the `501 not_implemented` of an organisation's own App is
+  gone. Push events name their provider: the spaces told are those that follow
+  the repository through that provider.
+- **Device code sign-in.** `POST /api/connections/{provider}/device` (a person's
+  route; `404 not_found` for a provider the caller's tenant does not see) asks
+  GitHub for a device code with the App's client id (no secret, no public URL
+  needed) and answers `{"userCode", "verificationUri", "interval", "expiresIn"}`;
+  the device code never leaves the server, and `verificationUri` is always an
+  absolute `https` address (GitHub answering any other starts nothing:
+  `502 provider_error`). One flow per person and provider:
+  starting again replaces it. `POST …/device/poll` finds **the caller's own**
+  flow, so no one else's poll completes it (`410 device_flow_expired` for
+  anyone without one, after it was used or denied, or when it ran out). The
+  server asks GitHub no sooner than GitHub's `interval` says, counted from the
+  start and from each answer; a poll in between is answered at once with `202`
+  and the seconds left, without a request to GitHub. A `slow_down` of GitHub
+  raises the wait to the interval it names (at least 5 more seconds). `202`
+  carries `{"error": "device_flow_pending", "message", "interval"}`; when the
+  person has approved, `200 {"connected": true, "connection": {login,
+  accountId, state, connected, spaces}}`, the link made exactly as the web
+  authorisation makes it (so `409 account_in_use`, `409 different_account` and
+  `409 last_method` as there, the flow used up). `403 provider_refused` when the
+  person did not approve, or the App's "Enable Device Flow" switch is off;
+  `409 provider_not_configured` without an App or a client id; `403
+  owner_not_allowed` at an organisation's own provider. Codes live 15 minutes
+  (GitHub's `expires_in`); at most 5,000 flows are held, the oldest ending
+  first. Audited as `account_connected` with `via: "device"`.
+- **Groups from GitHub by id.** The values are `org:<id>` for each organisation
+  the person belongs to (`GET /user/orgs`, at most 500) and `team:<org id>/<team
+  id>` for each team (`GET /user/teams`, at most 1,000 in 10 pages), read with
+  `read:org`. A failed read of either leaves the claim missing (the sign-in goes
+  on; `groups.missing` decides). `groups.map`, `groups.allow` and
+  `groups.adminGroups` of a GitHub provider take **only these values**
+  (`^org:[1-9][0-9]*$` or `^team:[1-9][0-9]*/[1-9][0-9]*$`, up to 18 digits):
+  a login or a team name is `400 invalid`, whatever was stored before. There is
+  no "by name" matching; the case-insensitive match of organisation logins is
+  gone, since nothing is a login any more. `groups.labels` is an object from a
+  value to a text of up to 256 bytes (at most 1,000 entries): what to show
+  beside an id (an organisation's login, `acme/eng (Engineering)`). It is never
+  compared with anything and never read at sign-in; a label stays only beside a
+  value that is in the map, `allow` or `adminGroups`. A test sign-in at a GitHub
+  provider (`POST …/test`) asks for `read:org` and its result gains `groups`:
+  `[{"value": "org:123", "label": "acme"}, {"value": "team:123/456", "label":
+  "acme/eng (Engineering)"}]`, the person's organisations and teams, for the
+  administrator to map from.
+- **Web.** The site console lists the GitHub providers (a card each, with the
+  manifest, check and removal of "The GitHub App"; an "Add" form); the
+  organisation console has the same for its own beside the site's, when it may;
+  a person who can reach GitHub's device page connects with a code from the
+  connections settings; the groups editor of a GitHub provider shows each id
+  with its label.
 
 ### OpenID Connect and Entra ID
 
@@ -12285,7 +12435,7 @@ the **site layer's rule for that tenant** in the layered settings (owner,
   may not have: `features.ownSso`, `features.domains`,
   `features.idpAdmins` (default off),
   `features.adminView`, `features.auditDownload`, `features.tenantAudit`,
-  `features.ownCaptcha`, `features.ownConnections`, `features.ownDaily`, `features.customRoles`, `mail.ownSender` (default
+  `features.ownCaptcha`, `features.ownConnections`, `features.ownDaily`, `features.ownGithub` (default off), `features.customRoles`, `mail.ownSender` (default
   **off**), and the setting that already existed. A feature is on unless a rule says otherwise. "This
   organisation does not have feature X" is X's value `false`, locked, for that
   tenant.
@@ -12738,7 +12888,7 @@ tenant is set, see "Rules for a tenant"; "S!" is the server's alone):
 | Keys | Kind | Layers |
 |---|---|---|
 | `features.tokens`, `features.mcp`, `features.scim` | boolean | S, T |
-| `features.ownSso`, `.domains`, `.idpAdmins`, `.adminView`, `.auditDownload`, `.tenantAudit`, `.ownCaptcha`, `.ownConnections`, `.ownDaily`, `.githubConnect`, `.customRoles`; `mail.ownSender` | boolean (features) | S + rule |
+| `features.ownSso`, `.domains`, `.idpAdmins`, `.adminView`, `.auditDownload`, `.tenantAudit`, `.ownCaptcha`, `.ownConnections`, `.ownDaily`, `.githubConnect`, `.ownGithub`, `.customRoles`; `mail.ownSender` | boolean (features) | S + rule |
 | `features.passkeys`, `features.tenancy` | boolean | S! |
 | `signin.social` | list: provider slugs, or `["*"]` (default) | S, T (3.6 d3) |
 | `domains.joinRole` | choice: `member` or `viewer` (the account roles that are not administrator's) | S, T (3.6 d5) |
@@ -13925,15 +14075,11 @@ administrator is not bound by it and may read and change any tenant's).
 
 The tenant's own providers (2.7b). For GitHub:
 
-- **Planned, not built** (the owner decided on 2026-11-28 to keep the room and
-  not build it now; the design stays): a tenant may register its **own GitHub
-  App** (`GET/PUT/DELETE
-  …/connections/github`, the shape of 2.7b's `/api/admin/providers/github`),
-  only on `github.com`. Its installations (`GET …/connections/github/installations`,
-  `PUT …/installations/{id}` with `shared`) are shared within the tenant only.
-  Needs the feature `features.ownConnections`. From 3.8 a tenant may also
-  add its own GitLab and Gitea providers here (see "Connections to GitLab and
-  Gitea").
+- **Built (5.10, part 2)**: an organisation registers its **own GitHub
+  provider**, an App on its own GitHub Enterprise Server (or github.com), under
+  `/api/admin/github/providers…` while it has `features.ownGithub`; see
+  "Identity additions", "GitHub". Its installations are the organisation's
+  alone. (The `…/connections/github` routes of this heading were never built.)
 - **The site's App** stays the site's. Its installations are not shared by the
   site any more (2026-11-26): each person and each organisation installs it on
   their own GitHub account ("The GitHub provider", "Installations"); 3.6 adds
@@ -14080,10 +14226,11 @@ ones that spaces are still on:
  "old": []}
 ```
 
-- A target is a place at a provider; only `kind: "github"` (github.com) exists
-  so far. `app` is `site`: the tenant's own installation of the site's App.
-  `tenant`, the tenant's own App, is reserved and answers `501
-  not_implemented`. `owner` is the GitHub organisation, `accountId` its id,
+- A target is a place at a provider; its `kind` is the id of a GitHub provider
+  (`github`, or another of the site's, or the organisation's own: see "Identity
+  additions", "GitHub"). `app` is `site`: the tenant's own installation of the
+  site's App, or `tenant`: its installation of the organisation's own provider.
+  `owner` is the GitHub organisation, `accountId` its id,
   which a renamed organisation keeps (the login is refreshed by a check).
   `spaces` counts the spaces whose content repository was made at the target.
 - Each target also lists its `leftovers` (see "Making a space at the target").
@@ -15266,7 +15413,6 @@ exist, a `before` that is not a time, or a `dry_run` that is not a boolean.
 | `no_storage_target` | 409 | making a space in `tenant` mode when the organisation has no usable storage target |
 | `no_site_storage` | 409 | making a space in, or moving one to, `site` mode when the site has no usable storage organisation |
 | `no_move` | 404 | following a space's move when it has had none since the server started |
-| `not_implemented` | 501 | an organisation's own GitHub App as the target's App |
 | `storage_target_error` | 502 | the storage target could not make a space's repository (the name was taken twice, the platform refused); with `reason` |
 | `rate_limited` | 429 | as today, also a domain check within its cooldown, with `Retry-After` |
 | `domain_claimed` | 409 | another tenant holds the verified claim |

@@ -9,7 +9,12 @@ import { homeClean } from '../src/api/fixtures/data/home.ts'
 import { isBand } from '../src/api/fixtures/data/pressure.ts'
 import { addNotification, addProblems, approveApp, withAuthorizationServer } from '../src/api/fixtures/data/area.ts'
 import { giveLogo, givePicture, giveSpaceIcon } from '../src/api/fixtures/data/avatars.ts'
-import { githubInstallations, githubPendingClaims, githubProvider } from '../src/api/fixtures/data/connections.ts'
+import {
+  githubInstallations,
+  githubPendingClaims,
+  githubProvider,
+  githubProviderMore,
+} from '../src/api/fixtures/data/connections.ts'
 import { emptySpace, sharedSpace, type FixtureData, type FixtureOptions } from '../src/api/fixtures/data/model.ts'
 import { INVITE_TOKEN, MEMBER_PERMISSIONS, MOCK_ADMIN, SETUP_TOKEN } from '../src/api/fixtures/data/people.ts'
 import { seedSharedPage } from '../src/api/fixtures/data/history.ts'
@@ -241,6 +246,10 @@ function seedAccounts(d: FixtureData) {
   // The App installed on the administrator's own account, and on two GitHub organisations of an organisation.
   githubInstallations(d)
   githubPendingClaims(d)
+  // A second provider of the site (a GitHub Enterprise Server) and an organisation's own, which the site allows.
+  githubProviderMore(d, 'corp')
+  githubProviderMore(d, 'acme-ghes', { label: 'Acme GHES', name: 'Acme Notes', slug: 'acme-notes' }, true)
+  d.area.connections.ownGithub = true
 
   if (process.env.MOCK_PUBLISH) {
     const space = d.spaces[0]

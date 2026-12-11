@@ -69,6 +69,14 @@ export interface ConnectionsData {
   // installations of the App.
   forges: AdminForge[]
   github: Extract<AdminGitHub, { configured: true }> | null
+  // The site's further GitHub providers (an App each, on a GitHub of its own), and the organisation's own; whether the
+  // organisation may add its own now (features.ownGithub); and the device flows of people, by provider id.
+  ghMore: Extract<AdminGitHub, { configured: true }>[]
+  orgGh: Extract<AdminGitHub, { configured: true }>[]
+  ownGithub: boolean
+  devices: Record<string, { polls: number }>
+  // The address a device flow's answer names, when a test makes it differ from GitHub's own.
+  deviceUri?: string
   installations: GitHubInstallation[]
   // The claims of the organisation's installations that wait for GitHub's event (the person's never do).
   pendingClaims: GitHubPendingClaim[]
@@ -108,6 +116,10 @@ export function createArea(): AreaData {
       repos: {},
       forges: [],
       github: null,
+      ghMore: [],
+      orgGh: [],
+      ownGithub: false,
+      devices: {},
       installations: [],
       pendingClaims: [],
       installationSpaces: {},

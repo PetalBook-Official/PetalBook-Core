@@ -284,6 +284,21 @@ function TestOutcome() {
         ...(result.unresolved.length > 0
           ? ([[tp.testUnresolved, result.unresolved.join(', ')]] as [string, ReactNode][])
           : []),
+        ...((result.groups ?? []).length > 0
+          ? ([
+              [
+                tp.testGroups,
+                <ul key="groups" className="grid gap-1" data-slot="test-groups">
+                  {(result.groups ?? []).map((g) => (
+                    <li key={g.value} className="min-w-0">
+                      <code className="font-mono text-xs break-all select-all">{g.value}</code>
+                      {g.label !== '' && <span className="text-muted-foreground"> {g.label}</span>}
+                    </li>
+                  ))}
+                </ul>,
+              ],
+            ] as [string, ReactNode][])
+          : []),
       ]
     : []
   return (
@@ -546,6 +561,8 @@ interface F {
     allow: string
     // The groups that make administrators, one value per line.
     adminGroups: string
+    // What to show beside a value (a GitHub organisation's login, a team's name), by value.
+    labels: Record<string, string>
   }
 }
 
@@ -586,7 +603,7 @@ const blank = (): F => ({
     clientId: '',
     secret: null,
   },
-  groups: { enabled: false, claim: 'groups', missing: 'keep', map: [], allow: '', adminGroups: '' },
+  groups: { enabled: false, claim: 'groups', missing: 'keep', map: [], allow: '', adminGroups: '', labels: {} },
 })
 
 function formOf(p: AuthProvider): F {
@@ -626,6 +643,7 @@ function formOf(p: AuthProvider): F {
     map: p.groups.map.map((e) => ({ ...e })),
     allow: (p.groups.allow ?? []).join('\n'),
     adminGroups: (p.groups.adminGroups ?? []).join('\n'),
+    labels: { ...(p.groups.labels ?? {}) },
   }
   if (p.github)
     f.github = {
@@ -682,6 +700,15 @@ function inputOf(f: F, was: AuthProvider | null): ProviderInput {
   if (JSON.stringify(rows) !== JSON.stringify(gb?.map ?? [])) groups.map = rows
   if (f.groups.allow.trim() !== (gb?.allow ?? '').trim()) groups.allow = lines(f.groups.allow)
   if (f.groups.adminGroups.trim() !== (gb?.adminGroups ?? '').trim()) groups.adminGroups = lines(f.groups.adminGroups)
+  // A name stays only beside a value that is in use; the server drops the others too.
+  const used = new Set([...rows.map((e) => e.value), ...lines(f.groups.allow), ...lines(f.groups.adminGroups)])
+  const labels = Object.fromEntries(
+    Object.entries(f.groups.labels)
+      .filter(([v, l]) => used.has(v) && l.trim() !== '')
+      .map(([v, l]) => [v, l.trim()]),
+  )
+  const labelsWas = Object.fromEntries(Object.entries(gb?.labels ?? {}).filter(([v]) => used.has(v)))
+  if (f.kind === 'github' && JSON.stringify(labels) !== JSON.stringify(labelsWas)) groups.labels = labels
   if (Object.keys(groups).length > 0 && f.kind !== 'oauth2') out.groups = groups
   if (f.kind === 'oidc') {
     const o = f.oidc
@@ -919,6 +946,12 @@ function GroupsFields({ f, set }: { f: F; set: (p: Partial<F>) => void }) {
   const setRow = (i: number, p: Partial<{ value: string; groupId: string }>) =>
     up({ map: g.map.map((e, j) => (j === i ? { ...e, ...p } : e)) })
   const claimHelp = f.kind === 'oidc' ? tgp.claimOidcHelp : f.kind === 'saml' ? tgp.claimSamlHelp : tgp.claimGithubHelp
+  // A GitHub provider's values are ids; what each stands for is shown beside it (the names the administrator keeps).
+  const github = f.kind === 'github'
+  const inUse = [
+    ...new Set([...g.map.map((e) => e.value), ...lines(g.allow), ...lines(g.adminGroups)].filter((v) => v !== '')),
+  ]
+  const nameOf = (v: string) => g.labels[v]?.trim() ?? ''
   return (
     <fieldset className="grid min-w-0 grid-cols-1 gap-4" data-slot="groups-fields">
       <legend className="pb-1 text-sm font-semibold">{tgp.title}</legend>
@@ -962,7 +995,7 @@ function GroupsFields({ f, set }: { f: F; set: (p: Partial<F>) => void }) {
           className="font-mono text-base break-all sm:text-sm"
           data-slot="groups-allow"
         />
-        <p className="text-xs text-muted-foreground">{tgp.allowHelp}</p>
+        <p className="text-xs text-muted-foreground">{github ? tgp.allowHelpGithub : tgp.allowHelp}</p>
       </div>
       {/* Only a tenant's own provider, and only while the tenant has features.idpAdmins. */}
       {idpAdmins && (
@@ -1027,8 +1060,14 @@ function GroupsFields({ f, set }: { f: F; set: (p: Partial<F>) => void }) {
                 onChange={(ev) => setRow(i, { value: ev.target.value })}
                 autoComplete="off"
                 spellCheck={false}
+                placeholder={github ? tgp.githubValuePlaceholder : undefined}
                 className="break-all"
               />
+              {github && nameOf(e.value) !== '' && (
+                <span className="text-xs break-words text-muted-foreground" data-slot="groups-value-name">
+                  {nameOf(e.value)}
+                </span>
+              )}
             </div>
             <div className="grid gap-1">
               <Label htmlFor={`groups-group-${i}`} className="text-xs">
@@ -1074,6 +1113,27 @@ function GroupsFields({ f, set }: { f: F; set: (p: Partial<F>) => void }) {
           </Button>
         </div>
       </div>
+      {github && inUse.length > 0 && (
+        <div className="grid gap-2" data-slot="groups-names">
+          <span className="text-sm font-medium">{tgp.names}</span>
+          <p className="text-xs text-muted-foreground">{tgp.namesHelp}</p>
+          {inUse.map((v, i) => (
+            <div key={v} className="grid min-w-0 gap-1 @xl:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] @xl:items-center">
+              <Label htmlFor={`groups-name-${i}`} className="font-mono text-xs break-all">
+                {v}
+              </Label>
+              <Input
+                id={`groups-name-${i}`}
+                value={g.labels[v] ?? ''}
+                onChange={(ev) => up({ labels: { ...g.labels, [v]: ev.target.value } })}
+                placeholder={tgp.namePlaceholder}
+                maxLength={256}
+                autoComplete="off"
+              />
+            </div>
+          ))}
+        </div>
+      )}
     </fieldset>
   )
 }

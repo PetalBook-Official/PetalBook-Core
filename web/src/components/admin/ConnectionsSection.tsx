@@ -3,12 +3,15 @@ import { useSearchParams } from 'react-router'
 import { ExternalLink, Plus, RefreshCw, Save, Trash2 } from 'lucide-react'
 import { toast } from 'sonner'
 import {
+  useAdminConnectionProviders,
   useAdminGitHub,
   useCheckAdminGitHub,
+  useCreateGitHubProvider,
   useDeleteAdminGitHub,
   useRetryGitHubManifest,
   useSaveAdminGitHub,
   useStartGitHubManifest,
+  type GitHubOf,
 } from '@/api/admin'
 import { ApiError } from '@/api/client'
 import type { AdminGitHub } from '@/api/types'
@@ -47,14 +50,42 @@ export function ConnectionsSection() {
         {tg.admin.connectionsTitle}
       </h2>
       <p className="text-sm text-muted-foreground">{tg.admin.connectionsIntro}</p>
-      <GitHubCard />
+      <GitHubProviders />
       <ForgeCards />
     </section>
   )
 }
 
-function GitHubCard() {
-  const app = useAdminGitHub()
+// The GitHub providers of the site (docs/api.md, "Identity additions", "GitHub"): the first, github.com's, which is
+// always there, and the ones administrators added; a card each, and the form to add one.
+function GitHubProviders() {
+  const list = useAdminConnectionProviders()
+  const [adding, setAdding] = useState(false)
+  const ids = (list.data?.providers ?? []).filter((p) => p.type === 'github').map((p) => p.id)
+  // The first one is always there, even before the list is read.
+  const shown = ids.includes('github') || list.isPending ? ids : ['github', ...ids]
+  if (list.isPending) return <GitHubCard of={{}} />
+  return (
+    <div className="space-y-8" data-testid="github-providers">
+      {(shown.length > 0 ? shown : ['github']).map((id) => (
+        <GitHubCard key={id} of={id === 'github' ? {} : { id }} />
+      ))}
+      {adding ? (
+        <AddGitHubProvider onDone={() => setAdding(false)} />
+      ) : (
+        <div>
+          <Button type="button" variant="outline" onClick={() => setAdding(true)}>
+            <Plus aria-hidden="true" />
+            {tg.providers.add}
+          </Button>
+        </div>
+      )}
+    </div>
+  )
+}
+
+export function GitHubCard({ of }: { of: GitHubOf }) {
+  const app = useAdminGitHub(of)
   if (app.isPending) return <PageFallback />
   if (app.isError)
     return (
@@ -62,22 +93,115 @@ function GitHubCard() {
     )
   return (
     <div className="space-y-8">
-      <Returned />
-      <AppSettings app={app.data} />
+      <Returned id={of.id ?? 'github'} org={!!of.org} />
+      <AppSettings app={app.data} of={of} />
     </div>
   )
 }
 
+// The form that adds a GitHub provider: where its GitHub is (and, if wanted now, its App as `PUT` takes it).
+export function AddGitHubProvider({ org = false, onDone }: { org?: boolean; onDone: () => void }) {
+  const create = useCreateGitHubProvider(org)
+  const [id, setId] = useState('')
+  const [name, setName] = useState('')
+  const [baseUrl, setBaseUrl] = useState('https://')
+  const [error, setError] = useState('')
+  const pt = tg.providers
+  const submit = async (e: FormEvent) => {
+    e.preventDefault()
+    if (create.isPending) return
+    setError('')
+    if (id.trim() === '' || baseUrl.trim() === '') return setError(pt.needFields)
+    try {
+      await create.mutateAsync({
+        id: id.trim(),
+        ...(name.trim() ? { name: name.trim() } : {}),
+        baseUrl: baseUrl.trim(),
+      })
+      toast.success(pt.created)
+      onDone()
+    } catch (err) {
+      setError(explainProvider(err))
+    }
+  }
+  return (
+    <form
+      className="grid grid-cols-1 gap-4 rounded-lg border p-3"
+      onSubmit={(e) => void submit(e)}
+      noValidate
+      data-testid="add-github-provider"
+    >
+      <div className="grid gap-1">
+        <h3 className="text-sm font-medium">{pt.addTitle}</h3>
+        <p className="text-xs text-muted-foreground">{org ? pt.addHelpOrg : pt.addHelp}</p>
+      </div>
+      <Field
+        label={pt.id}
+        help={pt.idHelp}
+        value={id}
+        onChange={(e) => setId(e.target.value)}
+        maxLength={40}
+        autoComplete="off"
+        spellCheck={false}
+        className="w-full min-w-0"
+      />
+      <Field
+        label={pt.name}
+        help={pt.nameHelp}
+        value={name}
+        onChange={(e) => setName(e.target.value)}
+        maxLength={80}
+        autoComplete="off"
+        className="w-full min-w-0"
+      />
+      <Field
+        label={pt.baseUrl}
+        help={pt.baseUrlHelp}
+        value={baseUrl}
+        onChange={(e) => setBaseUrl(e.target.value)}
+        autoComplete="off"
+        spellCheck={false}
+        inputMode="url"
+        className="w-full min-w-0"
+      />
+      <FormMessage>{error}</FormMessage>
+      <div className="flex flex-wrap gap-2">
+        <Button type="submit" disabled={create.isPending}>
+          {create.isPending ? <Spinner /> : <Plus aria-hidden="true" />}
+          {create.isPending ? pt.creating : pt.create}
+        </Button>
+        <Button type="button" variant="outline" onClick={onDone}>
+          {tg.admin.cancel}
+        </Button>
+      </div>
+    </form>
+  )
+}
+
+// The way a refused provider request failed, in words: the reason first, then the code, then what the server said.
+function explainProvider(e: unknown): string {
+  if (!(e instanceof ApiError)) return tg.admin.errors.failed
+  const body = (e.body ?? {}) as { reason?: unknown }
+  const reasons = tg.providers.errors.reasons as Record<string, string>
+  const codes = tg.providers.errors.codes as Record<string, string>
+  if (typeof body.reason === 'string' && Object.hasOwn(reasons, body.reason)) return reasons[body.reason]
+  const code = e.code as string
+  if (Object.hasOwn(codes, code)) return codes[code]
+  return explain(e)
+}
+
 // `?connection_app=created` or `?connection_app_error=<code>` from the App Manifest flow: shown once, then taken out of the address.
-function Returned() {
+function Returned({ id, org }: { id: string; org: boolean }) {
   const [params, setParams] = useSearchParams()
-  const [made] = useState(() => params.get('connection_app') === 'created')
-  const [code] = useState(() => params.get('connection_app_error') ?? '')
+  // Which provider the flow was for: `provider` names it, the first when it does not.
+  const mine = (params.get('provider') ?? 'github') === id
+  const [made] = useState(() => mine && params.get('connection_app') === 'created')
+  const [code] = useState(() => (mine ? (params.get('connection_app_error') ?? '') : ''))
   const [pending] = useState(() => params.get('pending') === '1')
   const [slug] = useState(() => params.get('app') ?? '')
   const ref = useRef<HTMLParagraphElement>(null)
   useEffect(() => {
-    if (params.has('connection_app') || params.has('connection_app_error'))
+    if (mine && (params.has('connection_app') || params.has('connection_app_error')))
       setParams(
         (p) => {
           const next = new URLSearchParams(p)
@@ -85,6 +209,7 @@ function Returned() {
           next.delete('connection_app_error')
           next.delete('pending')
           next.delete('app')
+          next.delete('provider')
           return next
         },
         { replace: true },
@@ -100,7 +225,7 @@ function Returned() {
       </p>
     )
   if (!code) return null
-  if (code === 'unavailable') return <MadeButNotSaved slug={slug} pending={pending} />
+  if (code === 'unavailable') return <MadeButNotSaved id={id} org={org} slug={slug} pending={pending} />
   // Own keys only: a code like `constructor` is not a message.
   const message = Object.hasOwn(tg.admin.returned, code)
     ? tg.admin.returned[code as keyof typeof tg.admin.returned]
@@ -110,8 +235,8 @@ function Returned() {
 
 // GitHub made the App but the server could not ask GitHub about it: the App exists there, and what GitHub gave
 // is kept sealed for ten minutes for one more try. Without it the administrator finishes by hand.
-function MadeButNotSaved({ slug, pending }: { slug: string; pending: boolean }) {
-  const retry = useRetryGitHubManifest()
+function MadeButNotSaved({ id, org, slug, pending }: { id: string; org: boolean; slug: string; pending: boolean }) {
+  const retry = useRetryGitHubManifest({ id, org })
   const [state, setState] = useState<'waiting' | 'saved' | 'gone' | 'error'>('waiting')
   const [error, setError] = useState('')
   const go = async () => {
@@ -157,9 +282,10 @@ function explain(e: unknown): string {
   return Object.hasOwn(known, code) ? known[code] : e.message || tg.admin.errors.failed
 }
 
-function AppSettings({ app }: { app: AdminGitHub }) {
-  const save = useSaveAdminGitHub()
-  const remove = useDeleteAdminGitHub()
+function AppSettings({ app, of }: { app: AdminGitHub; of: GitHubOf }) {
+  const save = useSaveAdminGitHub(of)
+  const remove = useDeleteAdminGitHub(of)
+  const first = (of.id ?? 'github') === 'github'
   const configured = app.configured
   const [appId, setAppId] = useState(app.configured ? app.appId : '')
   const [key, setKey] = useState('')
@@ -215,9 +341,9 @@ function AppSettings({ app }: { app: AdminGitHub }) {
 
   return (
     <SettingsSection
-      title={tg.admin.title}
-      id="github-app-title"
-      description={tg.admin.intro}
+      title={first ? tg.admin.title : tg.providers.cardTitle(app.label)}
+      id={`github-app-title-${app.id ?? 'github'}`}
+      description={first ? tg.admin.intro : tg.providers.cardIntro(app.baseUrl ?? '')}
       icon={<BrandIcon type="github" className="size-5" />}
     >
       {app.configured && (
@@ -275,11 +401,11 @@ function AppSettings({ app }: { app: AdminGitHub }) {
             <p className="text-xs text-muted-foreground break-words">{tg.admin.anyAccountUnknown}</p>
           )}
           {!app.userAuthorization && <p className="text-xs text-muted-foreground">{tg.admin.userAuthOff}</p>}
-          <Recheck checked={app.checked} />
+          <Recheck checked={app.checked} of={of} />
         </div>
       )}
 
-      <CreateApp app={app} />
+      <CreateApp app={app} of={of} />
 
       <form className="grid grid-cols-1 gap-4" onSubmit={(e) => void submit(e)} noValidate>
         <Field
@@ -361,7 +487,13 @@ function AppSettings({ app }: { app: AdminGitHub }) {
           {configured && (
             <Button type="button" variant="outline" onClick={() => setConfirmDelete(true)}>
               <Trash2 aria-hidden="true" />
-              {tg.admin.delete}
+              {first ? tg.admin.delete : tg.providers.remove}
+            </Button>
+          )}
+          {!configured && !first && (
+            <Button type="button" variant="outline" onClick={() => setConfirmDelete(true)}>
+              <Trash2 aria-hidden="true" />
+              {tg.providers.remove}
             </Button>
           )}
         </div>
@@ -370,7 +502,7 @@ function AppSettings({ app }: { app: AdminGitHub }) {
       <AlertDialog open={confirmDelete} onOpenChange={setConfirmDelete}>
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>{tg.admin.deleteTitle}</AlertDialogTitle>
+            <AlertDialogTitle>{first ? tg.admin.deleteTitle : tg.providers.removeTitle}</AlertDialogTitle>
             <AlertDialogDescription>
               {app.configured && app.spaces > 0
                 ? tg.admin.deleteBlocked(app.spaces)
@@ -395,8 +527,8 @@ function AppSettings({ app }: { app: AdminGitHub }) {
 
 // Reads the App and its installations from GitHub again: the permissions shown are those of the day it was saved
 // (or last checked), and an administrator who changed them on GitHub asks for today's.
-function Recheck({ checked }: { checked: string }) {
-  const check = useCheckAdminGitHub()
+function Recheck({ checked, of }: { checked: string; of: GitHubOf }) {
+  const check = useCheckAdminGitHub(of)
   const run = async () => {
     try {
       await check.mutateAsync()
@@ -418,8 +550,8 @@ function Recheck({ checked }: { checked: string }) {
 
 // One click makes the App on GitHub (the App Manifest flow): the browser posts the manifest to GitHub, GitHub
 // asks the person to confirm and sends the browser back, and the server saves the App it was handed.
-function CreateApp({ app }: { app: AdminGitHub }) {
-  const start = useStartGitHubManifest()
+function CreateApp({ app, of }: { app: AdminGitHub; of: GitHubOf }) {
+  const start = useStartGitHubManifest(of)
   const [org, setOrg] = useState('')
   const [name, setName] = useState('')
   const [error, setError] = useState('')
