@@ -7434,59 +7434,216 @@ phone push come with the todo reminders.
 
 ## Drop area (中转站)
 
-Owner, 2026-12-10: a place of one's own to put things for a moment (text, a
+Owner, 2026-12-10: a place of one's own to put things for a moment (a text, a
 link, an image, a file) and take them again on another device or paste them
-somewhere, then throw them away. It is not a space: nothing in it is a page,
-nothing goes into Git, and deleting an item removes it for good.
+somewhere, then throw them away: a file-transfer assistant between one person's
+own devices. It is not a space: nothing in it is a page, nothing goes into Git,
+and deleting an item removes it for good (no history, no recycle bin).
 
-- **Whose**: each account has one drop area. Only the account sees it: no
-  administrator, organisation or view-as reaches it, and it is not part of any
-  export but the person's own (`GET /api/account/export` includes it).
-  `features.drop` (S, T, default on) turns it off for an organisation's context
-  (the person's own context keeps it unless the site turns it off).
-- **Items**: `{"id", "kind": "text" | "link" | "file", "text"?, "url"?,
-  "name"?, "type"?, "bytes"?, "pinned": false, "expires": "…" | null,
-  "created", "from": "web" | "app" | "share"}`. A text is 1 to 100,000
-  characters; a link is one `http`/`https` address (no fetching of it: the
-  server never visits a link someone drops); a file is uploaded
-  (`POST /api/drop/files`, streamed, the type checked from its first bytes,
-  stored under `DATA/drop/<account>/`, never in a space). Images are files
-  whose type is an image: the web shows them as pictures.
-- **Routes** (signed in; a token needs the `drop` scope):
-  `GET /api/drop` (newest first, pinned first, paged by 100),
-  `POST /api/drop` `{"kind", "text" | "url" | "file": "<upload id>"}` (`201`),
-  `PATCH /api/drop/{id}` `{"pinned"}`, `DELETE /api/drop/{id}` (the file is
-  removed from the disk in the same request), `DELETE /api/drop?all=1` (all
-  that are not pinned), `GET /api/drop/{id}/file` (the file, `Content-Disposition`
-  as its name; images also `?inline=1`), and
-  `POST /api/drop/{id}/to-inbox` `{"space"}`: a text or link becomes a page in
-  the space's inbox (the person's draft, as quick capture makes it), a file
-  becomes an attachment of a new inbox page; the item stays until deleted.
-- **Expiry**: each item expires `drop.expiryDays` after it was made (a
-  person's preference: 1, 7 (default), 30, or `0` for never); a pinned item
-  never expires. A sweep once an hour deletes expired items and their files.
-- **Room**: the drop area counts toward the person's byte quota (see "Quotas",
-  in its own line `drop`), with its own limits: `drop.maxBytes` (S, T, default
-  1 GiB a person) and `drop.maxFileBytes` (S, T, default 100 MiB a file):
-  `507 quota_exceeded` with `quota: "drop"` beyond. It is not refused when the
-  person's spaces are read-only over a quota, as long as its own limit holds.
-  At most 1,000 items a person (`409 drop_full`).
-- **Live on every device**: `GET /api/drop/events` is an event stream
-  (`text/event-stream`) of `added`, `changed` and `removed` with the item (or
-  its id); a device that was away asks `GET /api/drop?since=` the newest change
-  it saw. One stream per session; the server keeps them in memory (one process,
-  see "Data directory"), so nothing is stored per connection.
-- **The web**: an entry at the top of the sidebar with the count, a keyboard
-  shortcut, a panel (a page of its own on a phone) where one pastes (Ctrl+V of
-  text, links, images and files), drops files, or types; each item has Copy
-  (text and links to the clipboard; an image as an image where the browser
-  can), Download, Pin, To inbox and Delete; "Clear" removes all that are not
-  pinned. On a phone the installed app is a share target: sharing a text, link
-  or image to PetalBook puts it in the drop area (`from: "share"`).
-- **Local engine**: the same routes on the local engine's own drop area (no
-  quota; the expiry the same), under its data directory.
-- **Audit**: nothing per item (it is private and short-lived); the counts are
-  in the person's usage.
+Accounts mode, signed in, in a browser session. In single-user mode every
+endpoint here answers `404` (the one person there has a space of their own on
+the same machine; the local engine has no drop area).
+
+- **Whose.** The drop area belongs to the person, not to a space, an
+  organisation or the site. Every route below acts on the caller's own items and
+  takes no user or organisation: nobody else's can be named. **No administrator
+  API reads another person's drop area**, in the site's scope, in an
+  organisation's console (entering one changes nothing: the routes do not act in
+  an organisation, and the person's items are the same in every context) or in a
+  view as a person (`403 view_as_read_only`). An API token gets no access in this
+  round (`403 token_scope`, as for `/api/prefs`), nor does an OAuth access token
+  for `/mcp`. A session made by an organisation's single sign-on by the domain
+  rule is for that organisation only and does not reach it (`403`, as for the
+  account).
+- **Item.** `{"id", "kind": "text" | "link" | "file", "text"?, "url"?, "title"?,
+  "name"?, "type"?, "bytes", "pinned": false, "expires": "…" | null,
+  "created": "…"}`. `bytes` is what the item takes from the person's room: a
+  text's length in UTF-8 bytes, a link's address and title, a file's size.
+  `expires` is when the sweep will delete it (`null` for never, and always for a
+  pinned item).
+  - **text**: 1 to 20,000 characters (counted in characters, not bytes), no NUL;
+    kept as it is, never trimmed.
+  - **link**: `url`, one `http` or `https` address of at most 2,048 characters
+    with a host (`400 invalid` for any other scheme, `javascript:` and `data:`
+    included), and an optional `title` of at most 200 characters. The server never
+    visits a link.
+  - **file**: any file, an image included. `name` is the name it came with, kept
+    to show and to name the download: the last segment of what was sent, control
+    characters and `/ \` taken out, at most 200 characters (`file` when nothing is
+    left). It is **never a path**: the file is stored as `DATA/drop/<item id>`
+    (a directory of the server's own, the id being the server's), whatever it is
+    called. `type` is the type of the file's **first bytes** (the standard
+    library's sniffing of the first 512), never of the request or of the name.
+- **Routes** (all `Signed in`, accounts mode, browser session only; they belong
+  to no feature and no organisation, and answer the same whichever organisation
+  the request acts in):
+  - `GET /api/drop?cursor=` `{"items": [Item], "next": null | "cursor", "usage":
+    {"bytes", "items", "maxBytes", "maxFileBytes", "maxItems"}, "expiryDays": 7}`:
+    pinned items first, then newest first, 50 an item at most. Items that have
+    expired and are not swept yet are not listed. A text is whole in its item.
+  - `POST /api/drop` `{"kind": "text", "text"}` or `{"kind": "link", "url",
+    "title"?}` → `201 Item`.
+  - `POST /api/drop/files?name=<file name>`: the body is the file's bytes as
+    `application/octet-stream` (`415` for another type of body), streamed to disk
+    and never held in memory → `201 Item`. `name` is required (`400 invalid`);
+    an empty body is `400 invalid`.
+  - `PATCH /api/drop/{id}` `{"pinned": true | false}` → `200 Item`. Pinning
+    clears `expires`; unpinning sets it again from now and the person's expiry.
+  - `DELETE /api/drop/{id}` → `204`: the row and the file are deleted in the same
+    request, for good.
+  - `GET /api/drop/{id}/file` (a file's bytes; `?inline=1` asks to show an image)
+    → see "Serving". A text or a link has no file (`404 not_found`).
+  - `POST /api/drop/{id}/inbox` → `200 {"space", "page", "removed": true}`: turns
+    the item into a page (below) and deletes the item.
+  - `PUT /api/drop/expiry` `{"days": 1 | 7 | 30 | 0}` → `200 {"expiryDays"}`: the
+    person's expiry (`0` is never). It applies to the items that are not pinned,
+    at once and to those already there (`expires` becomes created + days).
+  - `GET /api/drop/events`: the live stream (below).
+  An id that is not the caller's, one that is gone and one that has expired are
+  all `404 not_found`: nothing tells them apart.
+- **Room.** The drop area has its own total, `drop.maxBytes` (site setting, default
+  1 GiB a person), and its own file size, `drop.maxFileBytes` (site setting, default
+  100 MiB), and at most 1,000 items a person. A refusal changes nothing:
+  - `413 drop_file_too_large` `{"limit"}`: the file is over `drop.maxFileBytes`
+    (judged from `Content-Length` before a byte is read, and again as the body
+    comes, which is cut at one byte over);
+  - `413 drop_quota_exceeded` `{"limit", "used"}`: the item would take the person's
+    total over `drop.maxBytes`;
+  - `409 drop_full`: the person has 1,000 items (delete or let some expire).
+  The total and the insert are one step under the person's lock. The drop area's
+  bytes are **not** part of the person's usage and quota of spaces (`/api/account/usage`,
+  `quota.bytesPerPerson`): it has its own total, and a full drop area never makes
+  a space read only. At most 4 uploads of one person run at once (`429
+  rate_limited`).
+- **Settings.** `drop.maxBytes` and `drop.maxFileBytes` are site settings of the
+  kind limit (`Allow`: the drop area belongs to the person, so no organisation has
+  a layer of them; a site administrator sets them in the site's settings and the
+  change applies to the next upload). There is no `features.drop`.
+- **Serving a file** (`GET /api/drop/{id}/file`). Always `X-Content-Type-Options:
+  nosniff`, `Content-Security-Policy: sandbox; default-src 'none'`,
+  `Cache-Control: private, no-store`, `Cross-Origin-Resource-Policy: same-origin`.
+  The answer is a download (`Content-Disposition: attachment; filename="…";
+  filename*=UTF-8''…`, `Content-Type: application/octet-stream`) except for an
+  image whose sniffed type is `image/png`, `image/jpeg`, `image/gif` or
+  `image/webp` **and** that the request asked to show with `?inline=1`: then
+  `Content-Disposition: inline`, `Content-Type` that type. SVG, HTML and every
+  other type are always downloads, however `inline` is asked. Range requests are
+  served.
+- **Live on every device.** `GET /api/drop/events` is a `text/event-stream` for the
+  caller's own items: `event: added | changed | removed`, `data: {"id", "kind"}`
+  (the item's id and its kind, nothing else: the other device asks `GET /api/drop`
+  again), `event: resync` `data: {}` when events may have been missed (the client
+  asks again, too, whenever the stream connects), and a comment line every 25
+  seconds. It is in-memory: nothing is stored per stream (see "Data directory":
+  one process), at most 8 streams a person (the oldest closes), and a stream ends
+  by itself after 10 minutes so that a sign-out or a disabled account takes effect
+  (the browser reconnects). Only the caller's own changes are sent to the caller's
+  streams.
+- **Move to inbox.** The item becomes a page in the **inbox of the person's personal
+  space** (`inbox` of the space, default `Inbox`), written as the person: a text is
+  the body, the first non-empty line (at most 80 characters) the title; a link is the
+  body `[title or address](address)` with that title; a file is a page titled with
+  its name whose body links the file as an attachment (`![name](…)` for an image,
+  `[name](…)` otherwise) through the attachment path of a page, so it counts toward
+  the space like any attachment (and is refused by its limits: `413 file_too_large`,
+  `507 quota_exceeded`, also while the space is read only over a quota). The item is deleted
+  after the page is committed. `409 inbox_unavailable` when the person has no
+  personal space or it is switched off or evicted; nothing changes then.
+- **Expiry.** An item is deleted `expiryDays` after it was made: the person's choice
+  of 1, 7 (the default), 30 or `0` for never (`PUT /api/drop/expiry`). A pinned item
+  is kept whatever the expiry. The choice is stored with the account in the
+  database (see "As built": the sweep must read it, and `/api/prefs` cannot be read
+  by a sweep).
+- **Retention and deletion.** The daily cleanup deletes expired items that are not
+  pinned, in batches of 500, with their files, and files in `DATA/drop/` that no row
+  names and that are an hour old. An item is also gone from the API the moment it
+  expires, before the sweep. Purging a person's account (the end of their stay in the
+  recycle bin) deletes their items and files, as it does their feedback. Nothing of
+  the drop area is in any administrator's export or audit: it is private and
+  short-lived; no event is audited.
+- **Security.** Text and links are data: the web shows them as plain text, a link
+  only as an `http(s)` anchor with `rel="noopener noreferrer"`. A file's name is only
+  a label. See "Serving a file" for the headers.
+- **The web.** An entry "Drop area" / "中转站" in the sidebar and the keyboard
+  shortcut Alt+Shift+D; a page at `/drop` (a page of its own on a phone) with the
+  list, an add box (a text or a link; paste of text, links or images; drop of files;
+  an add button for files), the use against the cap and the expiry choice. Each item
+  has Copy (text and links; where the browser has no clipboard API the text is
+  selected for the person to copy), Download (files; images shown as pictures), Pin
+  and Unpin, To inbox and Delete. It follows the live stream and the focus of the
+  tab.
+- **Not in this round**: a share target for the installed app, files in the local
+  engine, an export, and tokens.
+
+**As built (the drop area, 2026-12-11).** What the text above leaves open, as decided:
+
+- **The live channel did not exist.** The app had none: the bell polls once a
+  minute and there is "no push server yet". So the drop area adds the one stream
+  above (server-sent events, in memory: a map from person to the open streams of
+  that person, each with a small buffer; a full buffer drops the event and sends
+  `resync` instead, so a slow device never holds the server or the others). It
+  costs one goroutine and one connection per open drop-area page, and nothing
+  while the page is not open: the web opens it only while the drop page is mounted
+  and the tab is visible. The server's write deadline (5 minutes) is moved by the
+  stream itself with each ping. The client also asks again on focus and when it
+  reconnects, so a lost event or a restarted server costs one request.
+- **Where the expiry is stored.** In the database, in a table of the drop area
+  (`drop_prefs`, one row per person who changed it; no row is 7 days), not in
+  `/api/prefs`: that file is the personal space's, written minutes later, absent
+  for a person without a personal space or with it evicted, and a sweep over many
+  people cannot read it. The route is `PUT /api/drop/expiry` and the value comes
+  back in `GET /api/drop`. Each item has its own `expires` (milliseconds, `0` for
+  never; a pinned item has `0`), so the sweep is one range of one partial index and
+  reads no other table; changing the preference rewrites the person's unpinned
+  items in one statement (at most 1,000 rows).
+- **The total is computed, not kept.** `SUM(bytes)` and `COUNT(*)` over the
+  person's rows read one index, `drop_items (user_id, bytes)`, which holds both
+  (an index-only scan), and a person has at most 1,000 items: at most that many
+  index entries, bounded and independent of the site's size. A counter column would
+  be O(1) but has to be kept right by every path that removes rows (sweep, purge,
+  crash between file and row) and can drift; the sum cannot. The check and the
+  insert run in one transaction after `lockRow` on the person's `users` row (what
+  serialises two connections on PostgreSQL) and under an in-process mutex per
+  person (SQLite's one writer and the uploads of one process). The file is written
+  and renamed into place **before** the transaction (so it is short and holds no
+  file work); a refusal deletes it again, and a crash between the two leaves a file
+  no row names, which the cleanup deletes after an hour. The declared
+  `Content-Length` is judged against the file size and the room left first, and one
+  person has at most 4 uploads running, so a refused upload costs the disk at most
+  4 times the file cap for a moment.
+- **Own total, not the usage of spaces.** The server's per-person storage
+  (`usage`) is the measured size of a person's spaces, recounted in the background
+  and used to make spaces read only over a quota. Adding the drop area would make a
+  full drop area stop the person's writing, and its numbers are not exact at any
+  moment, which a cap on an upload needs. So the drop area has its own total.
+- **Files are flat on disk**: `DATA/drop/<id>`, as the contract says (ids sort by
+  time and are the server's own). One directory holds all of them; a layout in
+  sub-directories, for a file system that copes badly with very many entries, is a
+  later change (the row names no path, so files can move without a change of rows).
+- **No feature switch.** The drop area belongs to the person, so `features.drop`
+  (the earlier draft) is not made: an organisation has no say over what a person
+  keeps for themselves, and the site's two caps are the way to limit it.
+- **Not from the earlier draft**: 100,000-character texts (20,000 now), tokens,
+  `DELETE /api/drop?all=1`, `?since=` and `from`, the local engine's drop area and
+  the person's own export. A cap of 1,000 items is new.
+- **The inbox** is the folder `inbox` of the person's own personal space, the
+  "quick note" folder every space already has. A page is made there as a quick note
+  is, but with no template: the item's own text is the whole page. A file is put
+  through `PutAssetFrom`, as an upload to a page is: the page is made first, then
+  the file, then the page's body links it (three commits); the file size limit and
+  the room of the space are asked **before** the page is made, so a refusal leaves
+  nothing behind. If the item cannot be deleted after the page exists (the database
+  failed), the answer is `200` with `"removed": false` and the item stays; moving it
+  again would make a second page.
+- **The share target is deferred.** The web app has a manifest but no service
+  worker, and a share that carries a file is a `POST` that only a service worker (or
+  a server route that holds the session across a cross-site `POST`) can take.
+  Building one is not part of this round. A `GET` share target (text and link only)
+  would work without one, but it puts what is shared into an address that the history
+  and the server's request line keep; for a private place that is a worse trade than
+  waiting. Nothing is added to the manifest, so it is untested on a phone.
+- **Errors**: `drop_file_too_large`, `drop_quota_exceeded`, `drop_full`,
+  `inbox_unavailable`.
 
 ## Feedback
 
