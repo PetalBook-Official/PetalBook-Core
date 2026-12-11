@@ -194,6 +194,9 @@ type CreateInput struct {
 	// the body once the page's id is known (attachments are addressed by it).
 	created string
 	bodyFor func(id string) string
+	// id, when set, is the page's id in place of a new one (the caller has
+	// checked that it is valid and unused).
+	id string
 }
 
 // newMeta prepares the header of a page being created: fields that are empty
@@ -360,12 +363,12 @@ func (s *Space) Create(by Author, in CreateInput) (*Page, error) {
 
 func (s *Space) createLocked(tx *txn, in CreateInput, meta page.Meta) (*Page, error) {
 	now := s.now().UTC()
-	var id string
-	for i := 0; ; i++ {
-		if id = page.NewID(now); !s.idx.HasID(id) {
-			break
+	id := in.id
+	for i := 0; id == ""; i++ {
+		if id = page.NewID(now); s.idx.HasID(id) {
+			id = ""
 		}
-		if i >= maxNameTries {
+		if id == "" && i >= maxNameTries {
 			return nil, errors.New("could not find an unused page id")
 		}
 	}
