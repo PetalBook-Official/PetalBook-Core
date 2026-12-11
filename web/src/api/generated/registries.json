@@ -99,6 +99,13 @@
       "builtInOnly": true
     },
     {
+      "name": "site.feedback.read",
+      "scope": "site",
+      "feature": "",
+      "description": "Read the feedback sent to the site's administrators, close it and answer it",
+      "builtInOnly": false
+    },
+    {
       "name": "tenant.settings.read",
       "scope": "tenant",
       "feature": "",
@@ -328,6 +335,13 @@
       "feature": "features.customRoles",
       "description": "Make, change, delete and give the organisation's custom roles and the custom roles of its spaces; held by the built-in administrator only",
       "builtInOnly": true
+    },
+    {
+      "name": "tenant.feedback.read",
+      "scope": "tenant",
+      "feature": "",
+      "description": "Read the feedback sent to the organisation, close it and answer it",
+      "builtInOnly": false
     },
     {
       "name": "group.members.manage",
@@ -642,6 +656,14 @@
         },
         {
           "name": "bulk_started",
+          "site": false
+        },
+        {
+          "name": "feedback_closed",
+          "site": false
+        },
+        {
+          "name": "feedback_sent",
           "site": false
         },
         {
@@ -1182,6 +1204,8 @@
     "features.tokens",
     "features.mcp",
     "features.scim",
+    "features.feedback",
+    "feedback.publicUrl",
     "features.tenancy",
     "features.passkeys",
     "tenants.newAuditDefault",

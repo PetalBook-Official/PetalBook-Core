@@ -34,6 +34,7 @@ const AREA: Record<string, KeyArea> = {
   'tenant.recycle.restore': 'data',
   'tenant.bulk.run': 'data',
   'tenant.usage.read': 'data',
+  'tenant.feedback.read': 'data',
   'tenant.audit.read': 'data',
   'tenant.captcha.manage': 'signin',
   'tenant.settings.read': 'settings',

@@ -231,6 +231,7 @@ export const DEFAULT_FEATURES: Record<string, boolean> = {
   'features.idpAdmins': false,
   'features.mcp': false,
   'features.scim': false,
+  'features.feedback': true,
   'features.orgCreation': false,
   'features.ownCaptcha': false,
   'features.ownConnections': false,

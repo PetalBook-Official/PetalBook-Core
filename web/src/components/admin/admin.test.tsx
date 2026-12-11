@@ -82,6 +82,7 @@ describe('who can reach the administration', () => {
       tc.sections.mail,
       tc.sections.daily,
       tc.sections.audit,
+      tc.sections.feedback,
       tc.sections.status,
     ])
     expect(document.querySelector('nav [aria-current="page"]')?.textContent).toBe(tc.sections.home)

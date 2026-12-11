@@ -1,0 +1,425 @@
+import { useEffect, useId, useMemo, useRef, useState, type CSSProperties, type FormEvent } from 'react'
+import { useLocation } from 'react-router'
+import { useQuery } from '@tanstack/react-query'
+import { ImagePlus, X } from 'lucide-react'
+import { toast } from 'sonner'
+import { api, ApiError } from '@/api/client'
+import { useSession } from '@/api/hooks'
+import type { FeedbackInput, FeedbackKind, FeedbackTo, MetaResponse } from '@/api/types'
+import { FormMessage } from '@/components/auth/Field'
+import { Spinner } from '@/components/common'
+import { useTenant } from '@/components/layout/TenantProvider'
+import { Button } from '@/components/ui/button'
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog'
+import { Label } from '@/components/ui/label'
+import { Textarea } from '@/components/ui/textarea'
+import { useFeature } from '@/lib/features'
+import { HOME_TENANT } from '@/lib/currentTenant'
+import { formatBytes } from '@/lib/bytes'
+import { viewAsId } from '@/lib/viewAs'
+import { tfb } from '@/i18n/feedback'
+
+// "Send feedback" (docs/api.md, "Feedback"): a small dialog, a bottom sheet on a phone. Everything the person types or
+// sees here is plain text; what is sent is exactly what the dialog shows (the page's path without query or fragment,
+// and the diagnostics, in full, only when the box is ticked).
+
+export const MAX_CHARS = 5000
+export const MAX_IMAGE = 2 << 20
+const IMAGE_TYPES = ['image/png', 'image/jpeg']
+const KINDS: FeedbackKind[] = ['problem', 'idea', 'question']
+const META_KEY = ['meta'] as const
+
+// Whether to offer it: a signed-in person of a server with accounts, while the organisation has the feature (while it is
+// not known yet it is offered; the server refuses what is off). Not in a view as another person, whose requests are
+// theirs to read only.
+export function useFeedbackAvailable(): boolean {
+  const session = useSession().data
+  const on = useFeature('features.feedback')
+  return session?.mode === 'accounts' && !!session.user && viewAsId() === null && on !== false
+}
+
+// The words a failure is told in. The server's own text for "too many" is about attempts, so the two limits get theirs.
+function failure(e: unknown, uploading: boolean): string {
+  if (!(e instanceof ApiError)) return tfb.errors.failed
+  if (e.status === 429) return uploading ? tfb.errors.uploads : tfb.errors.limit
+  if (e.code === 'feature_off') return e.message || tfb.errors.off
+  if (e.code === 'image_type') return tfb.errors.imageType
+  if (e.code === 'image_too_large') return tfb.screenshot.tooBig
+  if (e.status === 0) return e.message || tfb.errors.network
+  if (e.status === 400) return tfb.errors.invalid
+  return e.message || tfb.errors.failed
+}
+
+// The browser's figures that the diagnostics carry, as the server accepts them (`WxH` in digits, a language tag).
+export function browserFacts(): { screen: string; language: string } {
+  const screen = `${globalThis.screen?.width ?? 0}x${globalThis.screen?.height ?? 0}`
+  const language = globalThis.navigator?.language ?? ''
+  return {
+    screen: /^\d{1,6}x\d{1,6}$/.test(screen) ? screen : '',
+    language: /^[A-Za-z0-9-]{1,35}$/.test(language) ? language : '',
+  }
+}
+
+// The part of the page that the on-screen keyboard leaves: the sheet sits above it and is no taller than it (CSS
+// variables the sheet reads), so the text and the Send button stay reachable. Nothing on a desktop, where there is
+// no keyboard to make room for.
+function useKeyboardRoom(open: boolean): CSSProperties {
+  const [room, setRoom] = useState<Record<string, string>>({})
+  useEffect(() => {
+    const vv = window.visualViewport
+    if (!open || !vv) return
+    const update = () => {
+      const covered = window.innerHeight - vv.height - vv.offsetTop
+      // A keyboard covers far more than a browser bar; a pinch zoom is not one.
+      if (vv.scale > 1.01 || window.innerHeight - vv.height < 120) setRoom({})
+      else setRoom({ '--kb-bottom': `${Math.max(0, covered)}px`, '--kb-max': `${Math.max(240, vv.height - 16)}px` })
+    }
+    update()
+    vv.addEventListener('resize', update)
+    vv.addEventListener('scroll', update)
+    return () => {
+      vv.removeEventListener('resize', update)
+      vv.removeEventListener('scroll', update)
+    }
+  }, [open])
+  return room as CSSProperties
+}
+
+export function FeedbackDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (open: boolean) => void }) {
+  const room = useKeyboardRoom(open)
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent
+        sheet
+        data-slot="feedback-dialog"
+        className="sm:max-w-lg max-sm:bottom-[var(--kb-bottom,0px)] max-sm:max-h-[var(--kb-max,calc(100dvh-2rem))]"
+        style={room}
+      >
+        <FeedbackForm onDone={() => onOpenChange(false)} />
+      </DialogContent>
+    </Dialog>
+  )
+}
+
+// A person who is not in an organisation's context has the site's administrators alone to write to.
+function useTargets(): { to: FeedbackTo; label: string }[] {
+  const { current, places } = useTenant()
+  const org = current !== HOME_TENANT ? places.find((p) => p.id === current) : undefined
+  const inOrg = current !== HOME_TENANT
+  return [
+    ...(inOrg ? [{ to: 'organisation' as const, label: tfb.to.organisation(org?.name ?? '') }] : []),
+    { to: 'site' as const, label: tfb.to.site },
+  ]
+}
+
+function RadioRow<T extends string>({
+  legend,
+  name,
+  value,
+  options,
+  onChange,
+}: {
+  legend: string
+  name: string
+  value: T
+  options: { value: T; label: string }[]
+  onChange: (v: T) => void
+}) {
+  return (
+    <fieldset className="grid min-w-0 gap-1.5" data-slot={`feedback-${name}`}>
+      <legend className="mb-1.5 text-sm font-medium">{legend}</legend>
+      <div className="flex min-w-0 flex-wrap gap-x-4 gap-y-1">
+        {options.map((o) => (
+          <label
+            key={o.value}
+            className="flex min-h-8 min-w-0 cursor-pointer items-center gap-2 text-sm pointer-coarse:min-h-11"
+          >
+            <input
+              type="radio"
+              name={name}
+              value={o.value}
+              checked={value === o.value}
+              onChange={() => onChange(o.value)}
+              className="size-4 shrink-0 pointer-coarse:size-5"
+            />
+            <span className="min-w-0 break-words">{o.label}</span>
+          </label>
+        ))}
+      </div>
+    </fieldset>
+  )
+}
+
+function FeedbackForm({ onDone }: { onDone: () => void }) {
+  const targets = useTargets()
+  const location = useLocation()
+  const [to, setTo] = useState<FeedbackTo>(targets[0]!.to)
+  const [kind, setKind] = useState<FeedbackKind>('problem')
+  const [text, setText] = useState('')
+  const [diagnostics, setDiagnostics] = useState(false)
+  const [shotOn, setShotOn] = useState(false)
+  const [file, setFile] = useState<File | null>(null)
+  const [fileError, setFileError] = useState('')
+  // The screenshot's upload, kept for a second try after a refusal of the feedback itself.
+  const uploaded = useRef<{ file: File; id: string } | null>(null)
+  const [error, setError] = useState('')
+  const [pending, setPending] = useState(false)
+  const textId = useId()
+  const countId = useId()
+  const fileInput = useRef<HTMLInputElement>(null)
+  const facts = useMemo(() => browserFacts(), [])
+  // The page as the person sees it: the path, never the query or the fragment.
+  const page = location.pathname
+
+  const meta = useQuery({
+    queryKey: META_KEY,
+    queryFn: ({ signal }) => api.meta(signal),
+    staleTime: Infinity,
+    enabled: diagnostics,
+  })
+  const publicUrl = useQuery({
+    queryKey: ['settings', 'feedback-public-url'],
+    queryFn: async ({ signal }) => {
+      const v = (await api.settings(undefined, signal)).settings.find((s) => s.key === 'feedback.publicUrl')?.effective
+      return typeof v === 'string' ? v : ''
+    },
+    staleTime: 60_000,
+  }).data
+  // An address of the site's own setting, offered only when it is an https one.
+  const link = publicUrl && /^https:\/\//i.test(publicUrl) ? publicUrl : ''
+
+  const preview = useMemo(
+    () => (file && typeof URL.createObjectURL === 'function' ? URL.createObjectURL(file) : ''),
+    [file],
+  )
+  useEffect(() => () => (preview ? URL.revokeObjectURL?.(preview) : undefined), [preview])
+
+  const chars = [...text].length
+  const tooLong = chars > MAX_CHARS
+  const ready = text.trim() !== '' && !tooLong && !pending && (!shotOn || file !== null)
+
+  const choose = (f: File | undefined) => {
+    setError('')
+    if (!f) return
+    if (!IMAGE_TYPES.includes(f.type)) return void (setFile(null), setFileError(tfb.screenshot.wrongType))
+    if (f.size > MAX_IMAGE) return void (setFile(null), setFileError(tfb.screenshot.tooBig))
+    setFileError('')
+    setFile(f)
+  }
+  const dropFile = () => {
+    setFile(null)
+    setFileError('')
+    uploaded.current = null
+    if (fileInput.current) fileInput.current.value = ''
+  }
+
+  const submit = async (e: FormEvent) => {
+    e.preventDefault()
+    if (!ready) return
+    setError('')
+    setPending(true)
+    let uploading = false
+    try {
+      let screenshot: string | undefined
+      if (shotOn && file) {
+        if (uploaded.current?.file === file) screenshot = uploaded.current.id
+        else {
+          uploading = true
+          screenshot = (await api.uploadFeedbackScreenshot(file)).id
+          uploaded.current = { file, id: screenshot }
+          uploading = false
+        }
+      }
+      const input: FeedbackInput = {
+        to,
+        kind,
+        text: text.trim(),
+        page,
+        ...(diagnostics
+          ? {
+              diagnostics: true as const,
+              ...(facts.screen ? { screen: facts.screen } : {}),
+              ...(facts.language ? { language: facts.language } : {}),
+            }
+          : {}),
+        ...(screenshot ? { screenshot } : {}),
+      }
+      await api.sendFeedback(input)
+      toast.success(tfb.sent)
+      onDone()
+    } catch (err) {
+      setError(failure(err, uploading))
+      setPending(false)
+    }
+  }
+
+  const unknown = tfb.diagnostics.unknown
+  const version = meta.isError ? unknown : (meta.data as MetaResponse | undefined)?.version || '…'
+  return (
+    <form onSubmit={(e) => void submit(e)} className="grid min-w-0 gap-4" data-slot="feedback-form">
+      <DialogHeader>
+        <DialogTitle>{tfb.title}</DialogTitle>
+        <DialogDescription>{tfb.description}</DialogDescription>
+      </DialogHeader>
+
+      <RadioRow
+        legend={tfb.to.label}
+        name="to"
+        value={to}
+        options={targets.map((x) => ({ value: x.to, label: x.label }))}
+        onChange={setTo}
+      />
+      <RadioRow
+        legend={tfb.kind.label}
+        name="kind"
+        value={kind}
+        options={KINDS.map((k) => ({ value: k, label: tfb.kind[k] }))}
+        onChange={setKind}
+      />
+
+      <div className="grid min-w-0 gap-1.5">
+        <Label htmlFor={textId}>{tfb.text.label}</Label>
+        <Textarea
+          id={textId}
+          value={text}
+          onChange={(e) => setText(e.target.value)}
+          placeholder={tfb.text.placeholder}
+          rows={5}
+          aria-invalid={tooLong || undefined}
+          aria-describedby={countId}
+          className="max-h-[40dvh] min-h-24 break-words"
+        />
+        <p
+          id={countId}
+          data-slot="feedback-count"
+          className={`text-xs ${tooLong ? 'text-destructive' : 'text-muted-foreground'}`}
+        >
+          {tooLong ? `${tfb.text.tooLong(MAX_CHARS)} ` : ''}
+          {tfb.text.counter(chars, MAX_CHARS)}
+        </p>
+      </div>
+
+      <div className="grid min-w-0 gap-1" data-slot="feedback-page">
+        <span className="text-xs font-medium text-muted-foreground">{tfb.page.label}</span>
+        <code className="min-w-0 rounded bg-muted px-2 py-1 text-xs break-all">{page}</code>
+      </div>
+
+      <div className="grid min-w-0 gap-2">
+        <label className="flex min-h-8 cursor-pointer items-center gap-2 text-sm pointer-coarse:min-h-11">
+          <input
+            type="checkbox"
+            checked={diagnostics}
+            onChange={(e) => setDiagnostics(e.target.checked)}
+            className="size-4 shrink-0 pointer-coarse:size-5"
+          />
+          {tfb.diagnostics.label}
+        </label>
+        {diagnostics && (
+          <div className="grid min-w-0 gap-1.5 rounded-lg border p-3 text-xs" data-slot="feedback-diagnostics">
+            <p className="text-muted-foreground">{tfb.diagnostics.help}</p>
+            <dl className="grid min-w-0 grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1">
+              <dt className="text-muted-foreground">{tfb.diagnostics.version}</dt>
+              <dd className="break-words">{version}</dd>
+              <dt className="text-muted-foreground">{tfb.diagnostics.userAgent}</dt>
+              <dd className="break-words">{globalThis.navigator?.userAgent || unknown}</dd>
+              <dt className="text-muted-foreground">{tfb.diagnostics.screen}</dt>
+              <dd className="break-words">{facts.screen || unknown}</dd>
+              <dt className="text-muted-foreground">{tfb.diagnostics.language}</dt>
+              <dd className="break-words">{facts.language || unknown}</dd>
+            </dl>
+          </div>
+        )}
+      </div>
+
+      <div className="grid min-w-0 gap-2">
+        <label className="flex min-h-8 cursor-pointer items-center gap-2 text-sm pointer-coarse:min-h-11">
+          <input
+            type="checkbox"
+            checked={shotOn}
+            onChange={(e) => setShotOn(e.target.checked)}
+            className="size-4 shrink-0 pointer-coarse:size-5"
+          />
+          {tfb.screenshot.label}
+        </label>
+        {shotOn && (
+          <div className="grid min-w-0 gap-2 rounded-lg border p-3" data-slot="feedback-screenshot">
+            <p className="text-xs text-muted-foreground">{tfb.screenshot.help}</p>
+            <input
+              ref={fileInput}
+              type="file"
+              accept="image/png,image/jpeg"
+              className="sr-only"
+              tabIndex={-1}
+              aria-label={tfb.screenshot.choose}
+              onChange={(e) => choose(e.target.files?.[0])}
+            />
+            {file ? (
+              <div className="flex min-w-0 items-center gap-3">
+                {preview && (
+                  <img
+                    src={preview}
+                    alt={tfb.screenshot.preview}
+                    className="size-14 shrink-0 rounded border object-cover"
+                  />
+                )}
+                <span className="min-w-0 flex-1 text-xs break-all" data-slot="feedback-file">
+                  {file.name} ({formatBytes(file.size)})
+                </span>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon-sm"
+                  aria-label={tfb.screenshot.remove}
+                  onClick={dropFile}
+                >
+                  <X aria-hidden="true" />
+                </Button>
+              </div>
+            ) : (
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                className="justify-self-start"
+                onClick={() => fileInput.current?.click()}
+              >
+                <ImagePlus aria-hidden="true" />
+                {tfb.screenshot.choose}
+              </Button>
+            )}
+            <FormMessage>{fileError}</FormMessage>
+          </div>
+        )}
+      </div>
+
+      {link && (
+        <a
+          href={link}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="min-h-6 justify-self-start text-sm text-brand underline underline-offset-4 pointer-coarse:flex pointer-coarse:min-h-11 pointer-coarse:items-center"
+        >
+          {tfb.publicLink}
+        </a>
+      )}
+
+      <FormMessage>{error}</FormMessage>
+      <DialogFooter>
+        <Button type="button" variant="outline" onClick={onDone} disabled={pending}>
+          {tfb.cancel}
+        </Button>
+        <Button type="submit" disabled={!ready}>
+          {pending ? <Spinner /> : null}
+          {pending ? tfb.sending : tfb.send}
+        </Button>
+      </DialogFooter>
+    </form>
+  )
+}

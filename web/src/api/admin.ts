@@ -30,6 +30,10 @@ import {
   type SettingStep,
 } from './settingsFold'
 import type {
+  FeedbackDetail,
+  FeedbackList,
+  FeedbackState,
+  FeedbackTo,
   DomainJoinMode,
   JoinRequest,
   JoinRequestList,
@@ -490,6 +494,22 @@ export const adminApi = {
     const qs = q.toString()
     return request<JoinRequestList>(`/admin/tenants/${enc(tenant)}/join-requests${qs ? `?${qs}` : ''}`, { signal })
   },
+  // The feedback sent to the organisation the console acts in (`organisation`) or to the site (`site`), newest first.
+  feedbackList: (
+    params: { to: FeedbackTo; state?: FeedbackState; cursor?: string },
+    signal?: AbortSignal,
+  ): Promise<FeedbackList> => {
+    const q = new URLSearchParams({ to: params.to })
+    if (params.state) q.set('state', params.state)
+    if (params.cursor) q.set('cursor', params.cursor)
+    return request<FeedbackList>(`/admin/feedback?${q.toString()}`, { signal })
+  },
+  feedback: (id: string, signal?: AbortSignal) => request<FeedbackDetail>(`/admin/feedback/${enc(id)}`, { signal }),
+  closeFeedback: (id: string, reply: string) =>
+    request<FeedbackDetail>(`/admin/feedback/${enc(id)}`, {
+      method: 'PATCH',
+      body: reply === '' ? { state: 'closed' } : { state: 'closed', reply },
+    }),
   approveJoin: (tenant: string, id: string) =>
     request<JoinRequest>(`/admin/tenants/${enc(tenant)}/join-requests/${enc(id)}/approve`, {
       method: 'POST',
@@ -1368,6 +1388,39 @@ export function useScimChange(tenant: string) {
     // Whatever happened, the list may have moved on (a token revoked elsewhere, the sixth refused).
     onSettled: () => qc.invalidateQueries({ queryKey: keys.scim(tenant) }),
   })
+}
+
+// The feedback list of the console's target, one state at a time, page after page. What a scope's console reads is
+// kept by its own client, so the key needs no tenant.
+export function useFeedbackList(to: FeedbackTo, state: FeedbackState) {
+  return useInfiniteQuery({
+    queryKey: [...keys.feedback, to, state],
+    initialPageParam: '',
+    queryFn: ({ pageParam, signal }) => adminApi.feedbackList({ to, state, cursor: pageParam || undefined }, signal),
+    getNextPageParam: (last) => last.next ?? undefined,
+    staleTime: 10_000,
+  })
+}
+export function useFeedbackItem(id: string) {
+  return useQuery({
+    queryKey: [...keys.feedback, 'item', id],
+    queryFn: ({ signal }) => adminApi.feedback(id, signal),
+    staleTime: 10_000,
+  })
+}
+export function useCloseFeedback() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: ({ id, reply }: { id: string; reply: string }) => adminApi.closeFeedback(id, reply),
+    // Closing moves the item from one list to the other, and a 409 says someone else did: read both again either way.
+    onSettled: () => qc.invalidateQueries({ queryKey: keys.feedback }),
+  })
+}
+// The address of a screenshot for an <img>: a request made by an address cannot carry the console's scope header, so in
+// a tenant's scope the address names it (?scope=, which the server reads as the header).
+export function feedbackScreenshotUrl(address: string, scope: string | null): string {
+  if (!scope) return address
+  return `${address}${address.includes('?') ? '&' : '?'}${SCOPE_PARAM}=${encodeURIComponent(`tenant:${scope}`)}`
 }
 
 // A tenant's requests to join by domain (3.6 d5), newest first: the waiting ones, or every one, page after page.

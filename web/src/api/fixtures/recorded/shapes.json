@@ -1654,6 +1654,70 @@
   "message": "string",
   "permission": "string"
  },
+ "GET /api/admin/feedback 200": {
+  "items": [
+   {
+    "created": "string",
+    "excerpt": "string",
+    "from": {
+     "id": "string",
+     "name": "string",
+     "username": "string"
+    },
+    "hasScreenshot": "boolean",
+    "id": "string",
+    "kind": "string",
+    "page": "string",
+    "replied": "boolean",
+    "state": "string",
+    "to": "string"
+   }
+  ],
+  "next": "null|string"
+ },
+ "GET /api/admin/feedback/{} 200": {
+  "closed": {
+   "$or": [
+    "null",
+    {
+     "at": "string",
+     "by": {
+      "id": "string",
+      "name": "string",
+      "username": "string"
+     }
+    }
+   ]
+  },
+  "created": "string",
+  "diagnostics": {
+   "$or": [
+    "null",
+    {
+     "language": "string",
+     "screen": "string",
+     "userAgent": "string",
+     "version": "string"
+    }
+   ]
+  },
+  "excerpt": "string",
+  "from": {
+   "id": "string",
+   "name": "string",
+   "username": "string"
+  },
+  "hasScreenshot": "boolean",
+  "id": "string",
+  "kind": "string",
+  "page": "string",
+  "replied": "boolean",
+  "reply": "string",
+  "screenshot": "null|string",
+  "state": "string",
+  "text": "string",
+  "to": "string"
+ },
  "GET /api/admin/github/installations 403": {
   "error": "string",
   "message": "string",
@@ -3544,6 +3608,7 @@
    "features.auditDownload": "boolean",
    "features.customRoles": "boolean",
    "features.domains": "boolean",
+   "features.feedback": "boolean",
    "features.githubConnect": "boolean",
    "features.idpAdmins": "boolean",
    "features.mcp": "boolean",
@@ -5330,6 +5395,49 @@
   "error": "string",
   "message": "string"
  },
+ "PATCH /api/admin/feedback/{} 200": {
+  "closed": {
+   "$or": [
+    "null",
+    {
+     "at": "string",
+     "by": {
+      "id": "string",
+      "name": "string",
+      "username": "string"
+     }
+    }
+   ]
+  },
+  "created": "string",
+  "diagnostics": {
+   "$or": [
+    "null",
+    {
+     "language": "string",
+     "screen": "string",
+     "userAgent": "string",
+     "version": "string"
+    }
+   ]
+  },
+  "excerpt": "string",
+  "from": {
+   "id": "string",
+   "name": "string",
+   "username": "string"
+  },
+  "hasScreenshot": "boolean",
+  "id": "string",
+  "kind": "string",
+  "page": "string",
+  "replied": "boolean",
+  "reply": "string",
+  "screenshot": "null|string",
+  "state": "string",
+  "text": "string",
+  "to": "string"
+ },
  "PATCH /api/admin/groups/{} 200": {
   "admins": "number",
   "created": "string",
@@ -6668,6 +6776,14 @@
  "POST /api/email/confirm 404": {
   "error": "string",
   "message": "string"
+ },
+ "POST /api/feedback 201": {
+  "id": "string"
+ },
+ "POST /api/feedback/uploads 201": {
+  "bytes": "number",
+  "id": "string",
+  "type": "string"
  },
  "POST /api/groups/{}/members 200": {
   "added": "number",

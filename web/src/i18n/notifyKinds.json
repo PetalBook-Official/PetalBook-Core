@@ -25,5 +25,7 @@
   "publishing_failed",
   "pages_left_on_github",
   "space_moved_tenant",
-  "tenant_merged"
+  "tenant_merged",
+  "feedback_received",
+  "feedback_reply"
 ]

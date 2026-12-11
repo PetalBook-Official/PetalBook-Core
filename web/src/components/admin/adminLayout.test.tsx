@@ -215,7 +215,7 @@ describe('the sidebar in groups', () => {
         label: tc.groups.settings,
         items: [tc.sections.settings, tc.sections.security, tc.sections.mail, tc.sections.daily],
       },
-      { label: tc.groups.oversight, items: [tc.sections.audit, tc.sections.status] },
+      { label: tc.groups.oversight, items: [tc.sections.audit, tc.sections.feedback, tc.sections.status] },
     ])
     // A list under each label, named by it.
     for (const g of nav.querySelectorAll('[data-slot="nav-group"]')) {

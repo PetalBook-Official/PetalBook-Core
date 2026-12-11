@@ -5,6 +5,7 @@
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import type { Plugin } from 'vite'
 import { seedAdminDemo } from '../src/api/fixtures/data/adminDemo.ts'
+import { seedOrgFeedback } from '../src/api/fixtures/data/feedback.ts'
 import { homeClean } from '../src/api/fixtures/data/home.ts'
 import { isBand } from '../src/api/fixtures/data/pressure.ts'
 import { addNotification, addProblems, approveApp, withAuthorizationServer } from '../src/api/fixtures/data/area.ts'
@@ -209,6 +210,10 @@ function seedAccounts(d: FixtureData) {
   seedAttachments(d)
   seedSchedule(d)
   if (process.env.MOCK_HOME === 'clean') homeClean(d)
+  // The feedback dialog's link to public ideas and votes (the site's setting, empty by default).
+  const ideas = process.env.MOCK_FEEDBACK_URL
+  const publicUrl = d.admin.settings.find((s) => s.key === 'feedback.publicUrl')
+  if (ideas && publicUrl) publicUrl.site.value = ideas
   const band = process.env.MOCK_PRESSURE
   if (band !== undefined) {
     if (!isBand(band)) throw new Error(`MOCK_PRESSURE must be normal, elevated, high or critical, not ${band}`)
@@ -395,6 +400,8 @@ function seedAccounts(d: FixtureData) {
       d.admin.tenants.push({ ...d.admin.tenants[0], id, slug, name, default: false, origin: 'admin' })
       // Acme has a logo; the others show the organisation's icon.
       if (slug === 'acme') giveLogo(d, id)
+      // Acme's administrators have feedback from its people to read (Administration, Feedback).
+      if (slug === 'acme') seedOrgFeedback(d.admin.feedback.items, id)
       d.admin.scopeTenants.push(id)
       // The organization's people are memberships of accounts of the personal home (3.7): an administrator first,
       // then a member who came in by an invitation, a viewer who is suspended, and so on.

@@ -1,4 +1,5 @@
 import { Component, type ErrorInfo, type ReactNode } from 'react'
+import { Quietly, SendFeedbackButton } from '@/components/feedback/SendFeedbackButton'
 import { Button } from '@/components/ui/button'
 import { t } from '@/i18n'
 import { env, isChunkLoadError, recoverFromStaleChunk } from '@/lib/staleChunk'
@@ -36,9 +37,14 @@ export class ErrorBoundary extends Component<{ children: ReactNode }, State> {
     return (
       <div className="flex flex-col items-center gap-3 py-24 text-center">
         <p className="text-sm text-muted-foreground">{t.fmt.labelled(t.errors.unknown, this.state.error.message)}</p>
-        <Button variant="outline" size="sm" onClick={() => this.setState({ error: null })}>
-          {t.list.retry}
-        </Button>
+        <div className="flex flex-wrap justify-center gap-2">
+          <Button variant="outline" size="sm" onClick={() => this.setState({ error: null })}>
+            {t.list.retry}
+          </Button>
+          <Quietly>
+            <SendFeedbackButton />
+          </Quietly>
+        </div>
       </div>
     )
   }

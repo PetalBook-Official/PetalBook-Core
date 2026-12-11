@@ -132,6 +132,43 @@ describe('the notice that an organisation was merged into another', () => {
   })
 })
 
+describe('the notices of in-app feedback', () => {
+  it('tells the readers of the site’s feedback how many came, and leads to the site’s list', () => {
+    const one = describeNotification({ ...note('feedback_received', { to: 'site', count: 1 }), ref: 'site' })
+    expect(one.title).toBe(tn.items.feedbackReceived.title(true, 1))
+    expect(one.to).toBe('/admin/feedback/feedback')
+    const many = describeNotification({ ...note('feedback_received', { to: 'site', count: 4 }), ref: 'site' })
+    expect(many.title).toBe(tn.items.feedbackReceived.title(true, 4))
+    expect(many.title).toContain('4')
+    expect(many.title).not.toBe(one.title)
+  })
+
+  it('leads the readers of an organisation’s feedback to the list in that organisation’s console', () => {
+    const d = describeNotification({ ...note('feedback_received', { to: 'organisation', count: 2 }), ref: '01TNACME' })
+    expect(d.title).toBe(tn.items.feedbackReceived.title(false, 2))
+    expect(d.title).not.toBe(tn.items.feedbackReceived.title(true, 2))
+    expect(d.to).toBe('/admin/t/01TNACME/feedback/feedback')
+  })
+
+  it('counts at least one when the server sends no count', () => {
+    expect(describeNotification({ ...note('feedback_received', { to: 'site' }), ref: 'site' }).title).toBe(
+      tn.items.feedbackReceived.title(true, 1),
+    )
+  })
+
+  it('tells the sender their kind of feedback was answered, with the reply as the body, as text', () => {
+    const d = describeNotification({
+      ...note('feedback_reply', { kind: 'idea', reply: 'Thanks, <b>done</b>.' }),
+      ref: 'F1',
+    })
+    expect(d.title).toBe(tn.items.feedbackReply.title(tn.items.feedbackReply.kinds.idea!))
+    expect(d.body).toBe('Thanks, <b>done</b>.')
+    expect(d.to).toBe('')
+    const other = describeNotification({ ...note('feedback_reply', { kind: 'unheard-of', reply: '' }), ref: 'F1' })
+    expect(other.title).toBe(tn.items.feedbackReply.title(tn.items.feedbackReply.fallbackKind))
+  })
+})
+
 describe('the notice that an administrator viewed the app as the person', () => {
   it('says it plainly once the view started', () => {
     const d = describeNotification(note('viewed_as', { by: 'Ada', reason: 'Ticket 12', until: '2026-11-25T09:00:00Z' }))

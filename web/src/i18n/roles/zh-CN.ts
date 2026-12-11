@@ -189,6 +189,7 @@ export const rolesZhCN = {
     'tenant.recycle.restore': '还原回收站里的项目',
     'tenant.bulk.run': '确认并运行批量操作，查看它们的进度',
     'tenant.usage.read': '查看组织的用量',
+    'tenant.feedback.read': '查看发给组织的反馈，关闭并回复',
     'tenant.audit.read': '查看审计日志',
     'tenant.tokens.read': '查看成员的 API 令牌和应用授权',
     'tenant.tokens.revoke': '撤销成员的 API 令牌和应用授权',

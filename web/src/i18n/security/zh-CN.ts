@@ -512,6 +512,8 @@ export const securityZhCN = {
       space_group_changed: '空间里组的角色变了',
       space_group_removed: '组移出空间',
       quota_exceeded: '超出用量',
+      feedback_sent: '发送了反馈',
+      feedback_closed: '关闭了反馈',
       bulk_started: '开始批量任务',
       bulk_finished: '批量任务结束',
       space_deleted: '删除空间',

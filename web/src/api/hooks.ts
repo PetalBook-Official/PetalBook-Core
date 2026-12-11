@@ -123,6 +123,7 @@ export const keys = {
   tenantHosts: (tenant: string) => ['admin', 'hosts', tenant] as const,
   scim: (tenant: string) => ['admin', 'scim', tenant] as const,
   joinRequests: (tenant: string) => ['admin', 'join-requests', tenant] as const,
+  feedback: ['admin', 'feedback'] as const,
   tenantProviders: (tenant: string) => ['admin', 'providers', 'tenant', tenant] as const,
   siteDomains: ['admin', 'domains', '-site'] as const,
   adminMail: ['admin', 'mail'] as const,

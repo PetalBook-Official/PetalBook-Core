@@ -67,6 +67,8 @@ import type {
   Provider,
   EndedReason,
   ErrorCode,
+  FeedbackInput,
+  FeedbackUpload,
   Passkey,
   PasskeyCeremony,
   ReverifyMethod,
@@ -959,6 +961,11 @@ export type SpaceApi = ReturnType<typeof spaceApi>
 
 export const api = {
   meta: (signal?: AbortSignal) => request<MetaResponse>('/meta', { signal }),
+  // In-app feedback (docs/api.md, "Feedback"). The screenshot is uploaded first, as its bytes, and named by its id.
+  sendFeedback: (input: FeedbackInput, signal?: AbortSignal) =>
+    request<{ id: string }>('/feedback', { method: 'POST', body: input, signal }),
+  uploadFeedbackScreenshot: (file: Blob, signal?: AbortSignal) =>
+    request<FeedbackUpload>('/feedback/uploads', { method: 'POST', blob: file, signal }),
 
   // --- session and signing in ---
   session: async (signal?: AbortSignal) => {

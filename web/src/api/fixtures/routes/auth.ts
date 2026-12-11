@@ -438,6 +438,11 @@ export const authRoutes: Route[] = [
       // Where a new space may be stored: everything is allowed, the server is the default, and the organisation has no
       // storage target yet (docs/api.md, "Storage modes").
       settings: [
+        // The link the feedback dialog offers to public ideas and votes ('' for none); the site's setting.
+        {
+          key: 'feedback.publicUrl',
+          effective: c.data.admin.settings.find((s) => s.key === 'feedback.publicUrl')?.site.value ?? '',
+        },
         {
           key: 'storage.mode',
           effective: c.data.admin.storageEffective?.mode ?? 'server',

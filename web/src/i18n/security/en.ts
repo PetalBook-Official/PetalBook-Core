@@ -553,6 +553,8 @@ export const securityEn: SecurityMessages = {
       space_group_changed: "Group's role in a space changed",
       space_group_removed: 'Group removed from a space',
       quota_exceeded: 'Over a quota',
+      feedback_sent: 'Feedback sent',
+      feedback_closed: 'Feedback closed',
       bulk_started: 'Bulk job started',
       bulk_finished: 'Bulk job finished',
       space_deleted: 'Space deleted',
