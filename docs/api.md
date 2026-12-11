@@ -7604,8 +7604,10 @@ and tested:
   every part of it as plain text.
 - **Telling the readers.** A new item notifies `feedback_received` to the
   enabled built-in administrators of the organisation (`to` `organisation`), or
-  of the site (`site`), the sender excepted; people who read through a custom
-  role find it in the list. At most one such notification an hour for a
+  of the site (`site`), the sender excepted, the 50 longest-serving at most (the
+  others, and people who read through a custom role, find it in the list; the
+  bound keeps one item's work the same in an organisation of many
+  administrators). At most one such notification an hour for a
   reader and a target: while the reader's latest is less than an hour old, the
   next item adds one to its `count` and makes no new one (its read state is not
   touched). `ref` is the organisation's id, or `site`; the payload `{"to",
@@ -13286,6 +13288,7 @@ tenant is set, see "Rules for a tenant"; "S!" is the server's alone):
 | `features.tokens`, `features.mcp`, `features.scim`, `features.feedback` | boolean | S, T |
 | `features.ownSso`, `.domains`, `.idpAdmins`, `.adminView`, `.auditDownload`, `.tenantAudit`, `.ownCaptcha`, `.ownConnections`, `.ownDaily`, `.githubConnect`, `.ownGithub`, `.customRoles`; `mail.ownSender` | boolean (features) | S + rule |
 | `features.passkeys`, `features.tenancy` | boolean | S! |
+| `feedback.publicUrl` | text: an `https` address, or empty (default) | S! |
 | `signin.social` | list: provider slugs, or `["*"]` (default) | S, T (3.6 d3) |
 | `domains.joinRole` | choice: `member` or `viewer` (the account roles that are not administrator's) | S, T (3.6 d5) |
 | `signin.ssoOnly` | boolean (`true` is stricter; tenant layer only tightens) | S, T (3.6 d4) |
