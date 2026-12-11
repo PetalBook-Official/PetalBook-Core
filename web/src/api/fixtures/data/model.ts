@@ -227,6 +227,7 @@ export const DEFAULT_FEATURES: Record<string, boolean> = {
   'features.tenantAudit': true,
   'features.domains': false,
   'features.githubConnect': true,
+  'features.ownGithub': false,
   'features.idpAdmins': false,
   'features.mcp': false,
   'features.scim': false,
