@@ -70,15 +70,45 @@ describe('the members of an organization', () => {
     await click(row()!.querySelector(`button[aria-label*="${tc.members.more}"]`))
     await settle(() => items().length > 0, 'the menu')
     const texts = items().map((i) => i.textContent)
-    expect(texts).toContain(tc.members.suspend)
+    // Suspending is the row's one icon button; the rest are under "⋯", and no account action is offered.
     expect(texts).toContain(tc.members.remove)
+    expect(texts).not.toContain(tc.members.suspend)
     expect(texts).not.toContain(tc.users.disable)
-    await click(items().find((i) => i.textContent === tc.members.suspend))
+    document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
+    await settle(() => items().length === 0, 'the menu closing')
+    await click(row()!.querySelector(`button[aria-label*="${tc.members.suspend}"]`))
     await settle(
       () => m!.requests.some((r) => r.method === 'PATCH' && r.url === `/api/admin/tenants/${tenant}/members/${person}`),
       'the state written',
     )
     await settle(() => row()?.textContent?.includes(tc.members.stateSuspended) === true, 'shown suspended')
+  })
+
+  it('is a stack of cards on a phone, where the menu holds the role and the suspension that the table has in its row', async () => {
+    const real = window.matchMedia
+    window.matchMedia = ((query: string) => ({
+      matches: query.includes('max-width: 639px'),
+      media: query,
+      addEventListener() {},
+      removeEventListener() {},
+      addListener() {},
+      removeListener() {},
+      dispatchEvent: () => false,
+      onchange: null,
+    })) as typeof window.matchMedia
+    try {
+      await open()
+      await settle(() => row() !== null, 'the member card')
+      expect(document.querySelector('table')).toBeNull()
+      // A member has no page of their own here: the card is not a link.
+      expect(row()!.querySelector('a')).toBeNull()
+      await click(row()!.querySelector(`button[aria-label*="${tc.members.more}"]`))
+      await settle(() => items().length > 0 || document.querySelector('[role="menuitemradio"]') !== null, 'the menu')
+      expect(document.querySelectorAll('[role="menuitemradio"]')).toHaveLength(3)
+      expect(items().map((i) => i.textContent)).toContain(tc.members.suspend)
+    } finally {
+      window.matchMedia = real
+    }
   })
 
   it('designates an emergency account with the confirmation, and shows who is ready', async () => {

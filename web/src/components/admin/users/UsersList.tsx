@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
 import { Link, useNavigate } from 'react-router'
-import { Ban, CircleCheck, Ellipsis, Eye, Search, UserPlus, UserRoundPlus, Trash2 } from 'lucide-react'
+import { Ban, CircleCheck, Ellipsis, Eye, UserPlus, UserRoundPlus, Trash2 } from 'lucide-react'
 import { useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
 import { useUsersPage } from '@/api/admin'
@@ -9,7 +9,7 @@ import type { ConfirmAction, User, UserSort, UsersParams } from '@/api/types'
 import { FormMessage } from '@/components/auth/Field'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
-import { DataTable, RowAction, type Column } from '@/components/ui/data-table'
+import { DataTable, RowAction, rowMenuTrigger, type Column } from '@/components/ui/data-table'
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -17,12 +17,12 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
-import { Input } from '@/components/ui/input'
-import { NativeSelect } from '@/components/ui/native-select'
+import { FilterChip } from '@/components/ui/filter-chip'
+import { ListToolbar } from '@/components/ui/list-toolbar'
 import { BulkBar } from '@/components/admin/manage/BulkBar'
 import { BulkDialog } from '@/components/admin/manage/BulkDialog'
 import { DeletePersonDialog } from '@/components/admin/manage/DeletePersonDialog'
-import { absoluteTime } from '@/lib/time'
+import { absoluteTime, relativeTime, shortDate } from '@/lib/time'
 import { useAcrossSite, useAdminPaths, useScope } from '../TenantScope'
 import { useCursorPages } from '@/lib/useCursorPages'
 import { useDebounced } from '@/lib/useDebounced'
@@ -33,6 +33,7 @@ import { tc } from '@/i18n/console'
 import { tg } from '@/i18n/manage'
 import { AdminPageActions } from '../AdminPageHeader'
 import { Avatar } from '@/components/people/Avatar'
+import { StatusDot } from '../StatusDot'
 import { CreateAccountDialog } from './CreateAccountDialog'
 import { MembersList } from './MembersList'
 import { useUserChange } from './useUserChange'
@@ -146,17 +147,16 @@ function AccountsList() {
         min: 80,
         weight: 1,
         priority: 2,
-        cell: (u) =>
-          u.disabled ? (
-            <Badge variant="secondary">{tc.users.stateDisabled}</Badge>
-          ) : (
-            <span className="text-muted-foreground">{tc.users.stateEnabled}</span>
-          ),
+        cell: (u) => (
+          <StatusDot tone={u.disabled ? 'warning' : 'success'}>
+            {u.disabled ? tc.users.stateDisabled : tc.users.stateEnabled}
+          </StatusDot>
+        ),
       },
       {
         id: 'email',
         header: tc.users.cols.email,
-        min: 150,
+        min: 140,
         weight: 2,
         priority: 4,
         cell: (u) => u.email,
@@ -164,13 +164,15 @@ function AccountsList() {
       {
         id: 'lastActive',
         header: tc.users.cols.lastActive,
-        min: 165,
-        weight: 1.5,
+        min: 120,
+        weight: 1.2,
         priority: 3,
         sortKey: 'lastActive',
         cell: (u) =>
           u.lastActive ? (
-            <time dateTime={u.lastActive}>{absoluteTime(u.lastActive)}</time>
+            <time dateTime={u.lastActive} title={absoluteTime(u.lastActive)}>
+              {relativeTime(u.lastActive)}
+            </time>
           ) : (
             <span className="text-muted-foreground">{tc.users.never}</span>
           ),
@@ -178,7 +180,7 @@ function AccountsList() {
       {
         id: 'signIn',
         header: tc.users.cols.signIn,
-        min: 130,
+        min: 120,
         weight: 1.5,
         priority: 6,
         cell: (u) => (
@@ -190,11 +192,15 @@ function AccountsList() {
       {
         id: 'created',
         header: tc.users.cols.created,
-        min: 165,
-        weight: 1.5,
+        min: 120,
+        weight: 1.2,
         priority: 7,
         sortKey: 'created',
-        cell: (u) => <time dateTime={u.created}>{absoluteTime(u.created)}</time>,
+        cell: (u) => (
+          <time dateTime={u.created} title={absoluteTime(u.created)}>
+            {shortDate(new Date(u.created))}
+          </time>
+        ),
       },
     ],
     [me?.id, adminUserPath],
@@ -207,81 +213,130 @@ function AccountsList() {
     if (done) toast.success(done.disabled ? tc.users.disable : tc.users.enable)
   }
 
+  // The row's less common actions, under "⋯": the same menu in a table row and on a phone's card.
+  const userMenu = (u: User) => (
+    <DropdownMenu>
+      <DropdownMenuTrigger aria-label={t.fmt.labelled(tc.table.more, u.name)} className={rowMenuTrigger}>
+        <Ellipsis className="size-4" aria-hidden="true" />
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end" className="min-w-44">
+        <DropdownMenuItem className="min-h-10" onClick={() => navigate(adminUserPath(u.id))}>
+          <Eye />
+          {tc.table.view}
+        </DropdownMenuItem>
+        <DropdownMenuItem className="min-h-10" disabled={busy === u.id} onClick={() => void toggle(u)}>
+          {u.disabled ? <CircleCheck /> : <Ban />}
+          {u.disabled ? tc.users.enable : tc.users.disable}
+        </DropdownMenuItem>
+        {u.id !== me?.id && (
+          <>
+            <DropdownMenuSeparator />
+            <DropdownMenuItem className="min-h-10 text-danger-text" onClick={() => setDeleting(u)}>
+              <Trash2 />
+              {tc.users.delete}
+            </DropdownMenuItem>
+          </>
+        )}
+      </DropdownMenuContent>
+    </DropdownMenu>
+  )
+
   return (
     <div className="min-w-0 space-y-4">
-      <div className="flex flex-wrap items-center gap-2" role="search">
-        <div className="relative w-full max-w-[15rem] min-w-0 @max-xl:max-w-none">
-          <Search
-            aria-hidden="true"
-            className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground"
-          />
-          <Input
-            type="search"
-            value={text}
-            onChange={(e) => setText(e.target.value)}
-            placeholder={tc.users.searchPlaceholder}
-            aria-label={tc.users.search}
-            className="h-10 pl-8"
-            autoComplete="off"
-          />
-        </div>
-        <div className="w-36 @max-xl:w-[calc(50%-0.25rem)]">
-          <NativeSelect
-            className="h-10"
-            aria-label={tc.users.role}
-            value={role}
-            onChange={(e) => setRole(e.target.value as typeof role)}
-          >
-            <option value="">{tc.users.roleAll}</option>
-            <option value="member">{tc.users.roleMember}</option>
-            <option value="viewer">{tc.users.roleViewer}</option>
-            <option value="admin">{tc.users.roleAdmin}</option>
-            {site && <option value="site">{tc.users.roleSite}</option>}
-          </NativeSelect>
-        </div>
-        <div className="w-36 @max-xl:w-[calc(50%-0.25rem)]">
-          <NativeSelect
-            className="h-10"
-            aria-label={tc.users.state}
-            value={state}
-            onChange={(e) => setState(e.target.value as typeof state)}
-          >
-            <option value="">{tc.users.stateAll}</option>
-            <option value="enabled">{tc.users.stateEnabled}</option>
-            <option value="disabled">{tc.users.stateDisabled}</option>
-          </NativeSelect>
-        </div>
-        <div className="w-44 @max-xl:w-full">
-          <NativeSelect
-            className="h-10"
-            aria-label={tc.users.active}
-            value={active}
-            onChange={(e) => setActive(e.target.value as typeof active)}
-          >
-            <option value="">{tc.users.activeAll}</option>
-            <option value="recent">{tc.users.activeWithin(ACTIVE_DAYS)}</option>
-            <option value="inactive">{tc.users.inactive(INACTIVE_DAYS)}</option>
-          </NativeSelect>
-        </div>
-        {(canInvite || canManage) && (
-          <AdminPageActions>
-            {canManage && (
-              <Button className="h-10" variant="outline" onClick={() => setCreating(true)}>
-                <UserRoundPlus aria-hidden="true" />
-                {tc.users.create}
-              </Button>
-            )}
-            {canInvite && (
-              <Button className="h-10" render={<Link to={adminPath('users', 'invites')} />} nativeButton={false}>
-                <UserPlus aria-hidden="true" />
-                {tc.users.invite}
-              </Button>
-            )}
-          </AdminPageActions>
-        )}
-      </div>
+      {(canInvite || canManage) && (
+        <AdminPageActions>
+          {canManage && (
+            <Button className="h-10" variant="outline" onClick={() => setCreating(true)}>
+              <UserRoundPlus aria-hidden="true" />
+              {tc.users.create}
+            </Button>
+          )}
+          {canInvite && (
+            <Button className="h-10" render={<Link to={adminPath('users', 'invites')} />} nativeButton={false}>
+              <UserPlus aria-hidden="true" />
+              {tc.users.invite}
+            </Button>
+          )}
+        </AdminPageActions>
+      )}
       <FormMessage focusRef={messageRef}>{error ? error.message : ''}</FormMessage>
       <DataTable
+        toolbar={
+          <ListToolbar
+            search={{
+              value: text,
+              onChange: setText,
+              label: tc.users.search,
+              placeholder: tc.users.searchPlaceholder,
+            }}
+            active={Boolean(role || state || active)}
+            onClear={() => {
+              setRole('')
+              setState('')
+              setActive('')
+            }}
+          >
+            <FilterChip
+              name="role"
+              label={tc.users.role}
+              allLabel={tc.users.roleAll}
+              value={role}
+              onChange={(v) => setRole(v as typeof role)}
+              options={[
+                { value: 'member', label: tc.users.roleMember },
+                { value: 'viewer', label: tc.users.roleViewer },
+                { value: 'admin', label: tc.users.roleAdmin },
+                ...(site ? [{ value: 'site', label: tc.users.roleSite }] : []),
+              ]}
+            />
+            <FilterChip
+              name="state"
+              label={tc.users.state}
+              allLabel={tc.users.stateAll}
+              value={state}
+              onChange={(v) => setState(v as typeof state)}
+              options={[
+                { value: 'enabled', label: tc.users.stateEnabled },
+                { value: 'disabled', label: tc.users.stateDisabled },
+              ]}
+            />
+            <FilterChip
+              name="active"
+              label={tc.users.active}
+              allLabel={tc.users.activeAll}
+              value={active}
+              onChange={(v) => setActive(v as typeof active)}
+              options={[
+                { value: 'recent', label: tc.users.activeWithin(ACTIVE_DAYS) },
+                { value: 'inactive', label: tc.users.inactive(INACTIVE_DAYS) },
+              ]}
+            />
+          </ListToolbar>
+        }
+        card={{
+          href: (u) => adminUserPath(u.id),
+          render: (u) => (
+            <>
+              <div className="flex min-w-0 items-center gap-3">
+                <Avatar id={u.id} name={u.name} username={u.username} avatar={u.avatar} />
+                <div className="flex min-w-0 items-center gap-1.5">
+                  <span className="truncate font-medium">{u.name}</span>
+                  {u.id === me?.id && <span className="shrink-0 text-xs text-muted-foreground">{tc.users.you}</span>}
+                </div>
+              </div>
+              <div className="mt-1 flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5 pl-11 text-xs text-muted-foreground">
+                <StatusDot tone={u.disabled ? 'warning' : 'success'}>
+                  {u.disabled ? tc.users.stateDisabled : tc.users.stateEnabled}
+                </StatusDot>
+                <span aria-hidden="true">·</span>
+                <span>{t.roles[u.role]}</span>
+                <span aria-hidden="true">·</span>
+                <span>{u.lastActive ? relativeTime(u.lastActive) : tc.users.never}</span>
+              </div>
+            </>
+          ),
+          actions: canManage ? (u) => userMenu(u) : undefined,
+        }}
         prefs={prefs}
         columns={shownColumns}
         rows={rows}
@@ -316,40 +371,13 @@ function AccountsList() {
         actions={(u) => (
           <>
             <RowAction
+              iconOnly
               icon={<Eye aria-hidden="true" />}
               label={tc.table.view}
               ariaLabel={t.fmt.labelled(tc.table.view, u.name)}
               render={<Link to={adminUserPath(u.id)} />}
             />
-            {canManage && (
-              <DropdownMenu>
-                <DropdownMenuTrigger
-                  aria-label={t.fmt.labelled(tc.table.more, u.name)}
-                  className="inline-flex size-10 items-center justify-center rounded-md text-muted-foreground outline-none transition-colors hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50 data-popup-open:bg-muted"
-                >
-                  <Ellipsis className="size-4" aria-hidden="true" />
-                </DropdownMenuTrigger>
-                <DropdownMenuContent align="end" className="min-w-44">
-                  <DropdownMenuItem className="min-h-10" onClick={() => navigate(adminUserPath(u.id))}>
-                    <Eye />
-                    {tc.table.view}
-                  </DropdownMenuItem>
-                  <DropdownMenuItem className="min-h-10" disabled={busy === u.id} onClick={() => void toggle(u)}>
-                    {u.disabled ? <CircleCheck /> : <Ban />}
-                    {u.disabled ? tc.users.enable : tc.users.disable}
-                  </DropdownMenuItem>
-                  {u.id !== me?.id && (
-                    <>
-                      <DropdownMenuSeparator />
-                      <DropdownMenuItem className="min-h-10 text-destructive" onClick={() => setDeleting(u)}>
-                        <Trash2 />
-                        {tc.users.delete}
-                      </DropdownMenuItem>
-                    </>
-                  )}
-                </DropdownMenuContent>
-              </DropdownMenu>
-            )}
+            {canManage && userMenu(u)}
           </>
         )}
       />

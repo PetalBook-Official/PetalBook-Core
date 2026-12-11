@@ -18,6 +18,7 @@ import {
   settle,
   type,
   type FxMounted,
+  chooseChip,
 } from '@/testing/harness'
 import type { FixtureData } from '@/api/fixtures/data/model'
 import { makeProvider } from '@/api/fixtures/data/admin'
@@ -934,13 +935,19 @@ describe('the sign-in providers', () => {
           })
       },
     })
-    await settle(() => q('#audit-kind') !== null, 'the audit log')
-    await click(buttonWith(tsec.audit.refresh))
-    await settle(() => document.querySelectorAll('[data-slot="audit-rows"] > li').length === 50, 'the first page')
+    await settle(() => q('[data-chip="kind"]') !== null, 'the audit log')
+    await click(q(`button[aria-label="${tsec.audit.refresh}"]`))
+    await settle(
+      () => document.querySelectorAll('[data-slot="audit-rows"] tr[data-audit]').length === 50,
+      'the first page',
+    )
     await click(buttonWith(tsec.audit.loadMore))
-    await settle(() => document.querySelectorAll('[data-slot="audit-rows"] > li').length > 50, 'the next page')
+    await settle(
+      () => document.querySelectorAll('[data-slot="audit-rows"] tr[data-audit]').length > 50,
+      'the next page',
+    )
     expect(calls('GET', '/api/admin/audit').some((r) => r.url.includes('cursor='))).toBe(true)
-    await type(q<HTMLSelectElement>('#audit-kind')!, 'provider_created')
+    await chooseChip('kind', tsec.audit.kinds.provider_created)
     await settle(() => calls('GET', '/api/admin/audit?kind=provider_created').length > 0, 'the filter')
   })
 })

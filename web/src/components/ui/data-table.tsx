@@ -12,7 +12,10 @@ import {
   type ReactElement,
   type ReactNode,
 } from 'react'
+import { Link } from 'react-router'
 import { scrollFadeTouchClass, useScrollFade } from '@/components/ui/scroll-fade'
+import { ToolbarSlot } from '@/components/ui/list-toolbar'
+import { usePhone } from '@/lib/usePhone'
 import {
   ArrowDown,
   ArrowUp,
@@ -125,6 +128,18 @@ export interface DataTableProps<T> {
   footer?: ReactNode
   // The columns shown when the person has set none themselves (a saved view's choice, say): ids to hide.
   defaultHidden?: string[]
+  // The bar above the table (a `ListToolbar`): the table draws its columns menu at the toolbar's right end, not in
+  // the last cell of its header.
+  toolbar?: ReactNode
+  // On a phone (under 640px) the rows are drawn as stacked cards instead of a table with columns left out: `render`
+  // is what is in a card (a title line and a meta line), `href` or `onOpen` is what a tap opens (a card with neither is
+  // not a link), and `actions` the card's own menu, at its right. Without `card` a phone gets the table.
+  card?: {
+    render: (row: T) => ReactNode
+    href?: (row: T) => string
+    onOpen?: (row: T) => void
+    actions?: (row: T) => ReactNode
+  }
 }
 
 // A cell cut short shows what it says in full as a tooltip, set when the pointer comes to it (never for every cell).
@@ -146,14 +161,17 @@ export function RowAction({
   ariaLabel,
   render,
   onClick,
+  iconOnly = false,
 }: {
   icon?: ReactNode
   label: string
   ariaLabel?: string
   render?: ReactElement<Record<string, unknown>>
   onClick?: () => void
+  // Always just the icon (the label stays as its name and tooltip): the row's one icon button.
+  iconOnly?: boolean
 }) {
-  const narrow = useContext(NarrowContext)
+  const narrow = useContext(NarrowContext) || iconOnly
   const name = ariaLabel ?? label
   return (
     <Button
@@ -171,6 +189,10 @@ export function RowAction({
     </Button>
   )
 }
+
+// The "⋯" button that opens a row's menu of the less common actions: a 40px target.
+export const rowMenuTrigger =
+  'inline-flex size-10 items-center justify-center rounded-md text-muted-foreground outline-none transition-colors hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50 data-popup-open:bg-muted'
 
 const ROW_HEIGHT: Record<Density, string> = { compact: 'h-10', comfortable: 'h-14' }
 const SELECT_W = 40
@@ -219,7 +241,9 @@ export function DataTable<T>(props: DataTableProps<T>) {
     sort,
     onSort,
   } = props
-  const { selection, bulk, actions, rowAttrs, rowClass, footer, defaultHidden } = props
+  const { selection, bulk, actions, rowAttrs, rowClass, footer, defaultHidden, toolbar, card } = props
+  const phone = usePhone()
+  const cards = Boolean(card) && phone
   const { prefs, update, reset } = prefsApi
 
   // The box the table scrolls in: its width decides which columns fit.
@@ -268,7 +292,13 @@ export function DataTable<T>(props: DataTableProps<T>) {
   const chosen = ordered.filter((c) => c.required || !hiddenIds.includes(c.id))
   // A box measured and narrower than NARROW_BOX has its row actions as icons; one never measured keeps them in full.
   const narrow = boxW > 0 && boxW < NARROW_BOX
-  const lastW = actions ? (narrow ? NARROW_ACTIONS_W : ACTIONS_W + SETTINGS_W) : SETTINGS_W
+  // The last column holds the row actions and, unless the page has a toolbar to put it in, the columns menu.
+  const hasLast = Boolean(actions) || !toolbar
+  const menuW = toolbar ? 0 : SETTINGS_W
+  // A page with a toolbar keeps to the template: a row's actions are icon buttons (one for the common action, "⋯" for
+  // the rest), so the column is as wide as two of them.
+  const iconActions = narrow || Boolean(toolbar)
+  const lastW = !hasLast ? 0 : actions ? (iconActions ? NARROW_ACTIONS_W : ACTIONS_W + menuW) : menuW
   const fixed = (selection ? SELECT_W : 0) + lastW
   const declaredMin = (c: Column<T>) => c.min ?? 96
 
@@ -289,7 +319,7 @@ export function DataTable<T>(props: DataTableProps<T>) {
     }
     return list
   })()
-  const squeezed = chosen.length - shown.length
+  const squeezed = cards ? 0 : chosen.length - shown.length
 
   // The widths, as shares: the saved ones while resizing are a draft, saved when the pointer is let go.
   const [draft, setDraft] = useState<Record<string, number> | null>(null)
@@ -606,230 +636,370 @@ export function DataTable<T>(props: DataTableProps<T>) {
     onSort({ key: c.sortKey, order: sort?.key === c.sortKey && sort.order === 'asc' ? 'desc' : 'asc' })
   }
 
-  const colCount = shown.length + (selection ? 1 : 0) + 1
+  const colCount = shown.length + (selection ? 1 : 0) + (hasLast ? 1 : 0)
   const busy = loading && rows.length === 0
+
+  const settingsMenu = (
+    <TableSettings
+      all={ordered}
+      hidden={hiddenIds}
+      order={ordered.map((c) => c.id)}
+      density={prefs.density}
+      pageSize={prefs.pageSize}
+      onToggle={(id, on) =>
+        update({
+          hidden: on ? hiddenIds.filter((h) => h !== id) : [...hiddenIds, id],
+          shown: on ? [...prefs.shown.filter((h) => h !== id), id] : prefs.shown.filter((h) => h !== id),
+        })
+      }
+      onOrder={(order) => update({ order })}
+      onDensity={(density) => update({ density })}
+      onPageSize={(n) => update({ pageSize: n })}
+      onReset={reset}
+      onResetColumns={() => update({ order: [], hidden: [], shown: [], widths: {}, custom: false })}
+    />
+  )
+  const sortable = columns.filter((c) => c.sortKey)
 
   return (
     <div data-slot="data-table" className="min-w-0 space-y-3">
-      {selection && selection.selected.size > 0 && bulk}
+      {toolbar && <ToolbarSlot.Provider value={settingsMenu}>{toolbar}</ToolbarSlot.Provider>}
+      {/* The table's box stays in the page while rows are cards (empty and hidden), so its width is measured again the
+          moment the screen is wide enough for a table. */}
       <div
         ref={box}
+        hidden={cards}
         className={`${scrollFadeTouchClass} [--fade-right:0px]! rounded-lg border transition-opacity duration-150 ${fetching ? 'opacity-60' : ''}`}
         aria-busy={fetching || loading || undefined}
       >
-        <table
-          ref={table}
-          className="w-full table-fixed border-collapse text-left text-sm"
-          style={{ minWidth: auto && auto.total > boxW - fixed ? fixed + auto.total : tableMin }}
-          data-density={prefs.density}
-        >
-          <colgroup>
-            {selection && <col style={{ width: SELECT_W }} />}
-            {shown.map((c) => (
-              <col key={c.id} style={{ width: px ? px[c.id] : `${have[c.id] * 100}%` }} />
-            ))}
-            <col style={{ width: lastW }} />
-          </colgroup>
-          <thead className="border-b bg-muted/40 text-xs text-muted-foreground">
-            <tr>
-              {selection && (
-                <th scope="col" className="px-0 py-0">
-                  <label className="flex size-10 cursor-pointer pointer-coarse:size-11 items-center justify-center">
-                    <input
-                      type="checkbox"
-                      aria-label={tc.table.selectAll}
-                      checked={allOnPage}
-                      disabled={rows.length === 0}
-                      onChange={toggleAll}
-                      className="size-4 accent-[var(--color-primary)]"
-                    />
-                  </label>
-                </th>
-              )}
-              {shown.map((c, i) => (
-                <th
-                  key={c.id}
-                  scope="col"
-                  aria-sort={sortOf(c)}
-                  data-column={c.id}
-                  tabIndex={c.sortKey ? undefined : 0}
-                  aria-keyshortcuts={shown.length > 1 ? 'Alt+ArrowLeft Alt+ArrowRight' : undefined}
-                  onPointerDown={(e) => startMove(c, e)}
-                  onKeyDown={(e) => moveByKey(c, e)}
-                  className={`group/th relative px-3 py-2 font-medium select-none focus-visible:bg-muted/60 focus-visible:outline-none ${drag?.id === c.id ? 'opacity-40' : ''} ${c.align === 'right' ? 'text-right' : ''}`}
-                >
-                  {dropAt === i && (
-                    <span
-                      data-slot="drop-indicator"
-                      className="pointer-events-none absolute inset-y-1 left-0 z-20 w-0.5 rounded-full bg-primary"
-                    />
-                  )}
-                  {dropAt === shown.length && i === shown.length - 1 && (
-                    <span
-                      data-slot="drop-indicator"
-                      className="pointer-events-none absolute inset-y-1 right-0 z-20 w-0.5 rounded-full bg-primary"
-                    />
-                  )}
-                  {c.sortKey ? (
-                    <button
-                      type="button"
-                      onClick={() => clickSort(c)}
-                      aria-label={tc.table.sortBy(c.header)}
-                      data-fit
-                      className="-mx-2 inline-flex h-10 max-w-full items-center gap-1 rounded-md px-2 outline-none transition-colors hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50"
-                    >
-                      <span className="truncate">{c.header}</span>
-                      {sortOf(c) === 'ascending' ? (
-                        <ArrowUp className="size-3.5 shrink-0" aria-hidden="true" />
-                      ) : sortOf(c) === 'descending' ? (
-                        <ArrowDown className="size-3.5 shrink-0" aria-hidden="true" />
-                      ) : (
-                        <ArrowUpDown className="size-3.5 shrink-0 opacity-50" aria-hidden="true" />
-                      )}
-                    </button>
-                  ) : (
-                    <span data-fit className="block truncate">
-                      {c.header}
-                    </span>
-                  )}
-                  {i < shown.length - 1 && (
-                    <span
-                      role="separator"
-                      aria-orientation="vertical"
-                      aria-label={tc.table.resize(c.header)}
-                      tabIndex={0}
-                      onPointerDown={(e) => {
-                        // Not a drag of the header, and not a text selection.
-                        e.preventDefault()
-                        e.stopPropagation()
-                        startResize(i, e)
-                      }}
-                      onDoubleClick={() => resetEdge(i)}
-                      onKeyDown={(e) => nudge(i, e)}
-                      className="group/grip absolute top-0 -right-2 z-10 flex h-full w-4 cursor-col-resize touch-none items-center justify-center outline-none pointer-coarse:-right-3 pointer-coarse:w-6"
-                    >
-                      <span className="h-5 w-0.5 rounded-full bg-muted-foreground/40 opacity-0 transition-opacity duration-150 group-focus-within/th:opacity-100 group-hover/th:opacity-100 group-hover/grip:bg-primary group-focus-visible/grip:bg-primary" />
-                    </span>
-                  )}
-                </th>
+        {!cards && (
+          <table
+            ref={table}
+            className="w-full table-fixed border-collapse text-left text-sm"
+            style={{ minWidth: auto && auto.total > boxW - fixed ? fixed + auto.total : tableMin }}
+            data-density={prefs.density}
+          >
+            <colgroup>
+              {selection && <col style={{ width: SELECT_W }} />}
+              {shown.map((c) => (
+                <col key={c.id} style={{ width: px ? px[c.id] : `${have[c.id] * 100}%` }} />
               ))}
-              <th
-                scope="col"
-                className={`sticky right-0 z-10 bg-background bg-[linear-gradient(color-mix(in_oklab,var(--color-muted)_40%,transparent),color-mix(in_oklab,var(--color-muted)_40%,transparent))] px-1 py-1 text-right ${STICKY_SHADE}`}
-              >
-                <span className="sr-only">{tc.table.actions}</span>
-                <TableSettings
-                  all={ordered}
-                  hidden={hiddenIds}
-                  order={ordered.map((c) => c.id)}
-                  density={prefs.density}
-                  pageSize={prefs.pageSize}
-                  onToggle={(id, on) =>
-                    update({
-                      hidden: on ? hiddenIds.filter((h) => h !== id) : [...hiddenIds, id],
-                      shown: on ? [...prefs.shown.filter((h) => h !== id), id] : prefs.shown.filter((h) => h !== id),
-                    })
-                  }
-                  onOrder={(order) => update({ order })}
-                  onDensity={(density) => update({ density })}
-                  onPageSize={(n) => update({ pageSize: n })}
-                  onReset={reset}
-                  onResetColumns={() => update({ order: [], hidden: [], shown: [], widths: {}, custom: false })}
-                />
-              </th>
-            </tr>
-          </thead>
-          <tbody className="divide-y">
-            {busy &&
-              Array.from({ length: 5 }, (_, i) => (
-                <tr key={i} className={ROW_HEIGHT[prefs.density]} aria-hidden="true">
-                  <td colSpan={colCount} className="px-3">
-                    <Skeleton className="h-4 w-full" />
+              {hasLast && <col style={{ width: lastW }} />}
+            </colgroup>
+            <thead className="border-b bg-muted/40 text-xs text-muted-foreground">
+              <tr>
+                {selection && (
+                  <th scope="col" className="px-0 py-0">
+                    <label className="flex size-10 cursor-pointer pointer-coarse:size-11 items-center justify-center">
+                      <input
+                        type="checkbox"
+                        aria-label={tc.table.selectAll}
+                        checked={allOnPage}
+                        disabled={rows.length === 0}
+                        onChange={toggleAll}
+                        className="size-4 accent-[var(--color-primary)]"
+                      />
+                    </label>
+                  </th>
+                )}
+                {shown.map((c, i) => (
+                  <th
+                    key={c.id}
+                    scope="col"
+                    aria-sort={sortOf(c)}
+                    data-column={c.id}
+                    tabIndex={c.sortKey ? undefined : 0}
+                    aria-keyshortcuts={shown.length > 1 ? 'Alt+ArrowLeft Alt+ArrowRight' : undefined}
+                    onPointerDown={(e) => startMove(c, e)}
+                    onKeyDown={(e) => moveByKey(c, e)}
+                    className={`group/th relative px-3 py-2 font-medium select-none focus-visible:bg-muted/60 focus-visible:outline-none ${drag?.id === c.id ? 'opacity-40' : ''} ${c.align === 'right' ? 'text-right' : ''}`}
+                  >
+                    {dropAt === i && (
+                      <span
+                        data-slot="drop-indicator"
+                        className="pointer-events-none absolute inset-y-1 left-0 z-20 w-0.5 rounded-full bg-primary"
+                      />
+                    )}
+                    {dropAt === shown.length && i === shown.length - 1 && (
+                      <span
+                        data-slot="drop-indicator"
+                        className="pointer-events-none absolute inset-y-1 right-0 z-20 w-0.5 rounded-full bg-primary"
+                      />
+                    )}
+                    {c.sortKey ? (
+                      <button
+                        type="button"
+                        onClick={() => clickSort(c)}
+                        aria-label={tc.table.sortBy(c.header)}
+                        data-fit
+                        className="-mx-2 inline-flex h-10 max-w-full items-center gap-1 rounded-md px-2 outline-none transition-colors hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50"
+                      >
+                        <span className="truncate">{c.header}</span>
+                        {sortOf(c) === 'ascending' ? (
+                          <ArrowUp className="size-3.5 shrink-0" aria-hidden="true" />
+                        ) : sortOf(c) === 'descending' ? (
+                          <ArrowDown className="size-3.5 shrink-0" aria-hidden="true" />
+                        ) : (
+                          <ArrowUpDown className="size-3.5 shrink-0 opacity-50" aria-hidden="true" />
+                        )}
+                      </button>
+                    ) : (
+                      <span data-fit className="block truncate">
+                        {c.header}
+                      </span>
+                    )}
+                    {i < shown.length - 1 && (
+                      <span
+                        role="separator"
+                        aria-orientation="vertical"
+                        aria-label={tc.table.resize(c.header)}
+                        tabIndex={0}
+                        onPointerDown={(e) => {
+                          // Not a drag of the header, and not a text selection.
+                          e.preventDefault()
+                          e.stopPropagation()
+                          startResize(i, e)
+                        }}
+                        onDoubleClick={() => resetEdge(i)}
+                        onKeyDown={(e) => nudge(i, e)}
+                        className="group/grip absolute top-0 -right-2 z-10 flex h-full w-4 cursor-col-resize touch-none items-center justify-center outline-none pointer-coarse:-right-3 pointer-coarse:w-6"
+                      >
+                        <span className="h-5 w-0.5 rounded-full bg-muted-foreground/40 opacity-0 transition-opacity duration-150 group-focus-within/th:opacity-100 group-hover/th:opacity-100 group-hover/grip:bg-primary group-focus-visible/grip:bg-primary" />
+                      </span>
+                    )}
+                  </th>
+                ))}
+                {hasLast && (
+                  <th
+                    scope="col"
+                    className={`sticky right-0 z-10 bg-background bg-[linear-gradient(color-mix(in_oklab,var(--color-muted)_40%,transparent),color-mix(in_oklab,var(--color-muted)_40%,transparent))] px-1 py-1 text-right ${STICKY_SHADE}`}
+                  >
+                    <span className="sr-only">{tc.table.actions}</span>
+                    {!toolbar && settingsMenu}
+                  </th>
+                )}
+              </tr>
+            </thead>
+            <tbody className="divide-y">
+              {busy &&
+                Array.from({ length: 5 }, (_, i) => (
+                  <tr key={i} className={ROW_HEIGHT[prefs.density]} aria-hidden="true">
+                    <td colSpan={colCount} className="px-3">
+                      <Skeleton className="h-4 w-full" />
+                    </td>
+                  </tr>
+                ))}
+              {!busy && error && (
+                <tr>
+                  <td colSpan={colCount} className="px-3 py-10 text-center text-sm text-muted-foreground">
+                    <p>{error}</p>
+                    {onRetry && (
+                      <Button type="button" variant="outline" className="mt-3 h-10" onClick={onRetry}>
+                        {tc.table.retry}
+                      </Button>
+                    )}
                   </td>
                 </tr>
+              )}
+              {!busy && !error && rows.length === 0 && (
+                <tr>
+                  <td colSpan={colCount} className="px-3 py-10 text-center text-sm text-muted-foreground">
+                    {empty}
+                  </td>
+                </tr>
+              )}
+              {!busy &&
+                !error &&
+                rows.map((row) => {
+                  const rid = rowId(row)
+                  return (
+                    <tr
+                      key={rid}
+                      {...rowAttrs?.(row)}
+                      data-row={rid}
+                      aria-selected={selected?.has(rid) || undefined}
+                      className={`group/row ${ROW_HEIGHT[prefs.density]} transition-colors hover:bg-muted/40 hover:[--row-tint:color-mix(in_oklab,var(--color-muted)_40%,transparent)] ${selected?.has(rid) ? 'bg-primary/5 [--row-tint:color-mix(in_oklab,var(--color-primary)_5%,transparent)]' : ''} ${rowClass?.(row) ?? ''}`}
+                    >
+                      {selection && (
+                        <td className="px-0">
+                          <label className="flex size-10 cursor-pointer pointer-coarse:size-11 items-center justify-center">
+                            <input
+                              type="checkbox"
+                              aria-label={tc.table.selectRow(rowLabel(row))}
+                              checked={selected?.has(rid) ?? false}
+                              onClick={(e) => (shiftHeld.current = e.shiftKey)}
+                              onChange={() => toggleRow(rid)}
+                              className="size-4 accent-[var(--color-primary)]"
+                            />
+                          </label>
+                        </td>
+                      )}
+                      {shown.map((c, i) =>
+                        i === 0 ? (
+                          <th
+                            key={c.id}
+                            scope="row"
+                            data-column={c.id}
+                            className={`min-w-0 px-3 font-normal ${c.align === 'right' ? 'text-right' : ''}`}
+                          >
+                            <div data-fit className="min-w-0 truncate" onPointerEnter={titleIfClipped}>
+                              {c.cell(row)}
+                            </div>
+                          </th>
+                        ) : (
+                          <td
+                            key={c.id}
+                            data-column={c.id}
+                            className={`min-w-0 px-3 ${c.align === 'right' ? 'text-right tabular-nums' : ''}`}
+                          >
+                            <div data-fit className="min-w-0 truncate" onPointerEnter={titleIfClipped}>
+                              {c.cell(row)}
+                            </div>
+                          </td>
+                        ),
+                      )}
+                      {hasLast && (
+                        <td
+                          className={`sticky right-0 bg-background bg-[linear-gradient(var(--row-tint,transparent),var(--row-tint,transparent))] px-1 text-right ${STICKY_SHADE}`}
+                        >
+                          <div className="flex items-center justify-end gap-1">
+                            <NarrowContext.Provider value={iconActions}>{actions?.(row)}</NarrowContext.Provider>
+                          </div>
+                        </td>
+                      )}
+                    </tr>
+                  )
+                })}
+            </tbody>
+          </table>
+        )}
+      </div>
+      {cards && card && (
+        <div data-slot="data-cards" aria-busy={fetching || loading || undefined} className="min-w-0 space-y-2">
+          {sortable.length > 0 && onSort && sort && (
+            <div className="flex items-center gap-2" data-slot="card-sort">
+              <label className="flex min-w-0 flex-1 items-center gap-2 text-sm text-muted-foreground">
+                <span className="shrink-0">{tc.table.sort}</span>
+                <NativeSelect
+                  className="h-10"
+                  value={sort.key}
+                  onChange={(e) => onSort({ key: e.target.value, order: sort.order })}
+                >
+                  {sortable.map((c) => (
+                    <option key={c.id} value={c.sortKey}>
+                      {c.header}
+                    </option>
+                  ))}
+                </NativeSelect>
+              </label>
+              <Button
+                type="button"
+                variant="outline"
+                className="size-10 shrink-0 px-0"
+                aria-label={sort.order === 'asc' ? tc.table.sortAscending : tc.table.sortDescending}
+                onClick={() => onSort({ key: sort.key, order: sort.order === 'asc' ? 'desc' : 'asc' })}
+              >
+                {sort.order === 'asc' ? (
+                  <ArrowUp className="size-4" aria-hidden="true" />
+                ) : (
+                  <ArrowDown className="size-4" aria-hidden="true" />
+                )}
+              </Button>
+            </div>
+          )}
+          {selection && rows.length > 0 && (
+            <label className="flex min-h-11 cursor-pointer items-center gap-3 px-3 text-sm text-muted-foreground">
+              <input
+                type="checkbox"
+                checked={allOnPage}
+                onChange={toggleAll}
+                className="size-4 accent-[var(--color-primary)]"
+              />
+              {tc.table.selectAll}
+            </label>
+          )}
+          <ul
+            className={`divide-y overflow-hidden rounded-lg border transition-opacity duration-150 ${fetching ? 'opacity-60' : ''}`}
+          >
+            {busy &&
+              Array.from({ length: 5 }, (_, i) => (
+                <li key={i} aria-hidden="true" className="px-3 py-4">
+                  <Skeleton className="h-4 w-full" />
+                </li>
               ))}
             {!busy && error && (
-              <tr>
-                <td colSpan={colCount} className="px-3 py-10 text-center text-sm text-muted-foreground">
-                  <p>{error}</p>
-                  {onRetry && (
-                    <Button type="button" variant="outline" className="mt-3 h-10" onClick={onRetry}>
-                      {tc.table.retry}
-                    </Button>
-                  )}
-                </td>
-              </tr>
+              <li className="px-3 py-10 text-center text-sm text-muted-foreground">
+                <p>{error}</p>
+                {onRetry && (
+                  <Button type="button" variant="outline" className="mt-3 h-10" onClick={onRetry}>
+                    {tc.table.retry}
+                  </Button>
+                )}
+              </li>
             )}
             {!busy && !error && rows.length === 0 && (
-              <tr>
-                <td colSpan={colCount} className="px-3 py-10 text-center text-sm text-muted-foreground">
-                  {empty}
-                </td>
-              </tr>
+              <li className="px-3 py-10 text-center text-sm text-muted-foreground">{empty}</li>
             )}
             {!busy &&
               !error &&
               rows.map((row) => {
                 const rid = rowId(row)
+                const href = card.href?.(row)
+                const body = (
+                  <>
+                    <div className="min-w-0 flex-1">{card.render(row)}</div>
+                    {(href || card.onOpen) && (
+                      <ChevronRight className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+                    )}
+                  </>
+                )
+                const face =
+                  'flex min-h-14 min-w-0 flex-1 items-center gap-3 py-2 pr-2 pl-3 text-left outline-none focus-visible:bg-muted/60'
                 return (
-                  <tr
+                  <li
                     key={rid}
                     {...rowAttrs?.(row)}
                     data-row={rid}
                     aria-selected={selected?.has(rid) || undefined}
-                    className={`group/row ${ROW_HEIGHT[prefs.density]} transition-colors hover:bg-muted/40 hover:[--row-tint:color-mix(in_oklab,var(--color-muted)_40%,transparent)] ${selected?.has(rid) ? 'bg-primary/5 [--row-tint:color-mix(in_oklab,var(--color-primary)_5%,transparent)]' : ''} ${rowClass?.(row) ?? ''}`}
+                    className={`flex items-center transition-colors ${selected?.has(rid) ? 'bg-primary/5' : ''} ${rowClass?.(row) ?? ''}`}
                   >
                     {selection && (
-                      <td className="px-0">
-                        <label className="flex size-10 cursor-pointer pointer-coarse:size-11 items-center justify-center">
-                          <input
-                            type="checkbox"
-                            aria-label={tc.table.selectRow(rowLabel(row))}
-                            checked={selected?.has(rid) ?? false}
-                            onClick={(e) => (shiftHeld.current = e.shiftKey)}
-                            onChange={() => toggleRow(rid)}
-                            className="size-4 accent-[var(--color-primary)]"
-                          />
-                        </label>
-                      </td>
+                      <label className="flex size-11 shrink-0 cursor-pointer items-center justify-center">
+                        <input
+                          type="checkbox"
+                          aria-label={tc.table.selectRow(rowLabel(row))}
+                          checked={selected?.has(rid) ?? false}
+                          onChange={() => toggleRow(rid)}
+                          className="size-4 accent-[var(--color-primary)]"
+                        />
+                      </label>
                     )}
-                    {shown.map((c, i) =>
-                      i === 0 ? (
-                        <th
-                          key={c.id}
-                          scope="row"
-                          data-column={c.id}
-                          className={`min-w-0 px-3 font-normal ${c.align === 'right' ? 'text-right' : ''}`}
-                        >
-                          <div data-fit className="min-w-0 truncate" onPointerEnter={titleIfClipped}>
-                            {c.cell(row)}
-                          </div>
-                        </th>
-                      ) : (
-                        <td
-                          key={c.id}
-                          data-column={c.id}
-                          className={`min-w-0 px-3 ${c.align === 'right' ? 'text-right tabular-nums' : ''}`}
-                        >
-                          <div data-fit className="min-w-0 truncate" onPointerEnter={titleIfClipped}>
-                            {c.cell(row)}
-                          </div>
-                        </td>
-                      ),
+                    {href ? (
+                      <Link to={href} className={`${face} ${selection ? 'pl-0' : ''}`}>
+                        {body}
+                      </Link>
+                    ) : card.onOpen ? (
+                      <button
+                        type="button"
+                        onClick={() => card.onOpen?.(row)}
+                        className={`${face} ${selection ? 'pl-0' : ''}`}
+                      >
+                        {body}
+                      </button>
+                    ) : (
+                      <div className={`${face} ${selection ? 'pl-0' : ''}`}>{body}</div>
                     )}
-                    <td
-                      className={`sticky right-0 bg-background bg-[linear-gradient(var(--row-tint,transparent),var(--row-tint,transparent))] px-1 text-right ${STICKY_SHADE}`}
-                    >
-                      <div className="flex items-center justify-end gap-1">
-                        <NarrowContext.Provider value={narrow}>{actions?.(row)}</NarrowContext.Provider>
+                    {card.actions && (
+                      <div className="flex shrink-0 items-center pr-1">
+                        <NarrowContext.Provider value>{card.actions(row)}</NarrowContext.Provider>
                       </div>
-                    </td>
-                  </tr>
+                    )}
+                  </li>
                 )
               })}
-          </tbody>
-        </table>
-      </div>
+          </ul>
+        </div>
+      )}
       <div role="status" className="sr-only">
         {moved}
       </div>
@@ -882,6 +1052,8 @@ export function DataTable<T>(props: DataTableProps<T>) {
           </div>
         </div>
       )}
+      {/* Last, so that it can stay at the bottom of the screen while the rows scroll (it is `sticky`). */}
+      {selection && selection.selected.size > 0 && bulk}
     </div>
   )
 }

@@ -200,6 +200,18 @@ export const settle = async (check: () => boolean, what: string, tries = 0) => {
   }
 }
 
+// Sets a filter chip (a `FilterChip` named `name`) to the option written `option`: opens its menu, picks, and waits for the
+// menu to close. The "all" entry has the chip's own all-label.
+export async function chooseChip(name: string, option: string) {
+  const trigger = document.querySelector<HTMLElement>(`[data-chip="${name}"] button`)
+  if (!trigger) throw new Error(`no chip ${name}`)
+  await click(trigger)
+  await settle(() => document.querySelector('[role="menuitemradio"]') !== null, `the menu of the ${name} chip`)
+  const item = [...document.querySelectorAll('[role="menuitemradio"]')].find((i) => i.textContent === option)
+  await click(item)
+  await settle(() => document.querySelector('[role="menuitemradio"]') === null, `the ${name} menu closing`)
+}
+
 // Clicks with a mouse, with the events a browser sends. Its pointerdown says it
 // came from a mouse: a menu opens on the press and leaves the click alone only
 // when it knows that, and otherwise opened once on the click and again on the

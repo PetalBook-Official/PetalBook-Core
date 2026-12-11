@@ -1,5 +1,4 @@
 import { useEffect, useId, useState } from 'react'
-import { Trash2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { ApiError } from '@/api/client'
 import { useAuditPurgeCount, useAuditPurged, usePurgeAudit } from '@/api/admin'
@@ -25,28 +24,10 @@ const tp = tsec.audit.purge
 const CATEGORIES: AuditCategory[] = ['security', 'admin', 'data', 'system', 'signins', 'reads', 'downloads', 'api']
 const DAY = /^\d{4}-\d{2}-\d{2}$/
 
-// The button that opens the purge, and the dialog: what to delete (a category, a day), the count the server gives for
-// a dry run, and a statement of exactly what will go before the one destructive button. Site administrators only.
-export function AuditPurge({ compact = false }: { compact?: boolean }) {
-  const [open, setOpen] = useState(false)
-  return (
-    <>
-      <Button
-        type="button"
-        variant="outline"
-        className={compact ? 'h-10' : undefined}
-        data-slot="audit-purge-open"
-        onClick={() => setOpen(true)}
-      >
-        <Trash2 aria-hidden="true" />
-        {tp.open}
-      </Button>
-      {open && <PurgeDialog onClose={() => setOpen(false)} />}
-    </>
-  )
-}
-
-function PurgeDialog({ onClose }: { onClose: () => void }) {
+// The purge dialog: what to delete (a category, a day), the count the server gives for a dry run, and a statement of
+// exactly what will go before the one destructive button. Site administrators only; the audit page opens it from the
+// "⋯" menu of its header.
+export function AuditPurgeDialog({ onClose }: { onClose: () => void }) {
   const [category, setCategory] = useState<AuditCategory | 'all'>('all')
   const [before, setBefore] = useState('')
   const [error, setError] = useState('')

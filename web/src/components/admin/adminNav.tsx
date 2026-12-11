@@ -82,6 +82,8 @@ export interface NavTab {
   needs?: PermissionKey
   // Only for someone who holds any one of these keys.
   needsAny?: readonly PermissionKey[]
+  // A list page: it uses the room the shell gives it (the other pages keep a readable width).
+  wide?: boolean
   render: () => ReactNode
 }
 // The labels the sidebar puts over its sections. Home has none: it stands first, outside every group.
@@ -138,7 +140,7 @@ export const NAV: readonly NavSection[] = [
     group: 'people',
     Icon: Users,
     tabs: [
-      { key: 'all', label: tc.tabs.users.all, render: () => <UsersList /> },
+      { key: 'all', label: tc.tabs.users.all, wide: true, render: () => <UsersList /> },
       { key: 'invites', label: tc.tabs.users.invites, render: () => <InvitesPanel /> },
       // A deleted person's item is their account's, which an organisation's console never acts on (3.7).
       { key: 'deleted', label: tc.tabs.users.deleted, siteOnly: true, render: () => later(<DeletedPeople />) },
@@ -297,7 +299,7 @@ export const NAV: readonly NavSection[] = [
     label: tc.sections.audit,
     group: 'oversight',
     Icon: FileText,
-    tabs: [{ key: 'audit', label: tc.sections.audit, render: () => later(<AuditSection />) }],
+    tabs: [{ key: 'audit', label: tc.sections.audit, wide: true, render: () => later(<AuditSection />) }],
   },
   {
     key: 'feedback',

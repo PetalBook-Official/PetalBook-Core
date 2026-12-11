@@ -4,7 +4,6 @@ import {
   Ban,
   CircleCheck,
   Ellipsis,
-  Search,
   ShieldAlert,
   ShieldCheck,
   ShieldOff,
@@ -23,17 +22,22 @@ import { FormMessage } from '@/components/auth/Field'
 import { TakeOutDialog } from '@/components/organizations/TakeOutDialog'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
-import { DataTable, type Column } from '@/components/ui/data-table'
+import { DataTable, RowAction, rowMenuTrigger, type Column } from '@/components/ui/data-table'
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuGroup,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
-import { Input } from '@/components/ui/input'
+import { FilterChip } from '@/components/ui/filter-chip'
+import { HelpPopover, ListToolbar } from '@/components/ui/list-toolbar'
 import { NativeSelect } from '@/components/ui/native-select'
-import { absoluteTime } from '@/lib/time'
+import { absoluteTime, relativeTime, shortDate } from '@/lib/time'
 import { can, isAdminAccount } from '@/lib/access'
 import { useCursorPages } from '@/lib/useCursorPages'
 import { useDebounced } from '@/lib/useDebounced'
@@ -44,6 +48,7 @@ import { tc } from '@/i18n/console'
 import { AdminPageActions } from '../AdminPageHeader'
 import { useAdminPaths } from '../TenantScope'
 import { Avatar } from '@/components/people/Avatar'
+import { StatusDot } from '../StatusDot'
 import { EmergencyDialog } from './EmergencyDialog'
 import { PersonRolesDialog } from '../roles/SubjectRoles'
 import { useRolesAccess } from '../roles/useRolesAccess'
@@ -141,14 +146,14 @@ export function MembersList({ tenant }: { tenant: string }) {
               <div className="truncate text-xs text-muted-foreground">{m.username}</div>
               {m.state === 'suspended' && (
                 // The state column is among the first to go when the table is narrow: the one thing that matters is
-                // not lost. The badge is here exactly while the table has no state column (it follows the table's
+                // not lost. The dot is here exactly while the table has no state column (it follows the table's
                 // own header, so the two never disagree, whatever the pane's width or the person's column choice).
-                <Badge
-                  variant="secondary"
-                  className="mt-0.5 [[data-slot=data-table]:has(th[data-column=state])_&]:hidden"
+                <StatusDot
+                  tone="warning"
+                  className="mt-0.5 text-xs [[data-slot=data-table]:has(th[data-column=state])_&]:hidden"
                 >
                   {tm.stateSuspended}
-                </Badge>
+                </StatusDot>
               )}
             </div>
           </div>
@@ -190,15 +195,13 @@ export function MembersList({ tenant }: { tenant: string }) {
         priority: 1,
         cell: (m) => (
           <span className="flex flex-wrap items-center gap-1.5">
-            {m.state === 'suspended' ? (
-              <Badge variant="secondary">{tm.stateSuspended}</Badge>
-            ) : (
-              <span className="text-muted-foreground">{tm.stateActive}</span>
-            )}
+            <StatusDot tone={m.state === 'suspended' ? 'warning' : 'success'}>
+              {m.state === 'suspended' ? tm.stateSuspended : tm.stateActive}
+            </StatusDot>
             {m.emergency && <Badge variant="outline">{tm.emergency}</Badge>}
             {m.emergency && !m.ready && (
               // Its owner may lose a password or a passkey (the account is theirs): the flag stays, and it says so.
-              <Badge variant="destructive" title={tm.notReadyHint}>
+              <Badge variant="danger" title={tm.notReadyHint}>
                 {tm.notReady}
               </Badge>
             )}
@@ -211,71 +214,111 @@ export function MembersList({ tenant }: { tenant: string }) {
       {
         id: 'joined',
         header: tm.cols.joined,
-        min: 165,
-        weight: 1.5,
+        min: 120,
+        weight: 1.2,
         priority: 5,
-        cell: (m) => <time dateTime={m.joined}>{absoluteTime(m.joined)}</time>,
+        cell: (m) => (
+          <time dateTime={m.joined} title={absoluteTime(m.joined)}>
+            {shortDate(new Date(m.joined))}
+          </time>
+        ),
       },
     ],
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [canManage, busy, tenant, me?.avatar],
   )
 
+  const toggleState = (m: OrgMember) =>
+    m.state === 'suspended'
+      ? void change(m, { state: 'active' }, tm.resumed(m.name))
+      : void change(m, { state: 'suspended' }, tm.suspended(m.name))
+
+  // A row's menu under "⋯". In a table the role is a column and suspending is the row's icon button; on a phone's card
+  // (`onCard`) neither is there, so the menu holds them.
+  const memberMenu = (m: OrgMember, onCard: boolean) =>
+    canManage || canSettings || rolesOn ? (
+      <DropdownMenu>
+        <DropdownMenuTrigger aria-label={t.fmt.labelled(tm.more, m.name)} className={rowMenuTrigger}>
+          <Ellipsis className="size-4" aria-hidden="true" />
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="end" className="min-w-44">
+          {onCard && canManage && (
+            <>
+              <DropdownMenuGroup>
+                <DropdownMenuLabel>{tm.cols.role}</DropdownMenuLabel>
+                <DropdownMenuRadioGroup
+                  value={m.role}
+                  onValueChange={(v) => {
+                    const r = v as Role
+                    if (r !== m.role) void change(m, { role: r }, tm.roleChanged(m.name, t.roles[r]))
+                  }}
+                >
+                  {ROLES.map((r) => (
+                    <DropdownMenuRadioItem key={r} value={r} className="min-h-10" disabled={busy === m.userId}>
+                      {t.roles[r]}
+                    </DropdownMenuRadioItem>
+                  ))}
+                </DropdownMenuRadioGroup>
+              </DropdownMenuGroup>
+              <DropdownMenuSeparator />
+            </>
+          )}
+          {rolesOn && (
+            <>
+              <DropdownMenuItem className="min-h-10" onClick={() => setRolesOf(m)}>
+                <BadgeCheck />
+                {tr.subject.manage}
+              </DropdownMenuItem>
+              {(canManage || canSettings) && <DropdownMenuSeparator />}
+            </>
+          )}
+          {canSettings && isAdminAccount(m) && m.state === 'active' && (
+            <>
+              <DropdownMenuItem
+                className="min-h-10"
+                disabled={!m.emergency && !m.ready}
+                onClick={() => setDesignating({ member: m, on: !m.emergency })}
+              >
+                {m.emergency ? <ShieldOff /> : <ShieldAlert />}
+                <span className="min-w-0">
+                  {m.emergency ? tm.releaseEmergency : tm.makeEmergency}
+                  {!m.emergency && !m.ready && (
+                    <span className="block text-xs text-muted-foreground">{tm.notReadyHint}</span>
+                  )}
+                </span>
+              </DropdownMenuItem>
+              {canManage && <DropdownMenuSeparator />}
+            </>
+          )}
+          {onCard && canManage && (
+            <DropdownMenuItem className="min-h-10" disabled={busy === m.userId} onClick={() => toggleState(m)}>
+              {m.state === 'suspended' ? <CircleCheck /> : <Ban />}
+              {m.state === 'suspended' ? tm.resume : tm.suspend}
+            </DropdownMenuItem>
+          )}
+          {canManage && (
+            <>
+              {onCard && <DropdownMenuSeparator />}
+              <DropdownMenuItem className="min-h-10 text-danger-text" onClick={() => setRemoving(m)}>
+                <UserMinus />
+                {tm.remove}
+              </DropdownMenuItem>
+            </>
+          )}
+        </DropdownMenuContent>
+      </DropdownMenu>
+    ) : null
+
   return (
     <div className="min-w-0 space-y-4">
-      <p className="text-sm text-muted-foreground" data-slot="members-note">
-        {tm.note}
-      </p>
-      <div className="flex flex-wrap items-center gap-2" role="search">
-        <div className="relative w-full max-w-[15rem] min-w-0 @max-xl:max-w-none">
-          <Search
-            aria-hidden="true"
-            className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground"
-          />
-          <Input
-            type="search"
-            value={text}
-            onChange={(e) => setText(e.target.value)}
-            placeholder={tm.searchPlaceholder}
-            aria-label={tm.search}
-            className="h-10 pl-8"
-            autoComplete="off"
-          />
-        </div>
-        <div className="w-36 @max-xl:w-[calc(50%-0.25rem)]">
-          <NativeSelect
-            className="h-10"
-            aria-label={tm.role}
-            value={role}
-            onChange={(e) => setRole(e.target.value as typeof role)}
-          >
-            <option value="">{tm.roleAll}</option>
-            <option value="member">{tm.roleMember}</option>
-            <option value="viewer">{tm.roleViewer}</option>
-            <option value="admin">{tm.roleAdmin}</option>
-          </NativeSelect>
-        </div>
-        <div className="w-36 @max-xl:w-[calc(50%-0.25rem)]">
-          <NativeSelect
-            className="h-10"
-            aria-label={tm.state}
-            value={state}
-            onChange={(e) => setState(e.target.value as typeof state)}
-          >
-            <option value="">{tm.stateAll}</option>
-            <option value="active">{tm.stateActive}</option>
-            <option value="suspended">{tm.stateSuspended}</option>
-          </NativeSelect>
-        </div>
-        {canInvite && (
-          <AdminPageActions>
-            <Button className="h-10" render={<Link to={adminPath('users', 'invites')} />} nativeButton={false}>
-              <UserPlus aria-hidden="true" />
-              {tc.users.invite}
-            </Button>
-          </AdminPageActions>
-        )}
-      </div>
+      {canInvite && (
+        <AdminPageActions>
+          <Button className="h-10" render={<Link to={adminPath('users', 'invites')} />} nativeButton={false}>
+            <UserPlus aria-hidden="true" />
+            {tc.users.invite}
+          </Button>
+        </AdminPageActions>
+      )}
       <FormMessage>{error}</FormMessage>
       {waitingCount > 0 && (
         <p
@@ -296,20 +339,25 @@ export function MembersList({ tenant }: { tenant: string }) {
         data-slot="emergency-accounts"
         className="min-w-0 space-y-2 rounded-lg border p-3"
       >
-        <h2 id="emergency-accounts" className="flex flex-wrap items-center gap-2 text-sm font-medium">
-          <ShieldAlert className="size-4 shrink-0" aria-hidden="true" />
-          {tm.emergencyTitle}
-          <Badge variant="outline">{tm.emergencyCount(emergencyRows.length)}</Badge>
-        </h2>
+        <div className="flex items-center justify-between gap-2">
+          <h2 id="emergency-accounts" className="flex flex-wrap items-center gap-2 text-sm font-medium">
+            <ShieldAlert className="size-4 shrink-0" aria-hidden="true" />
+            {tm.emergencyTitle}
+            <Badge variant="outline">{tm.emergencyCount(emergencyRows.length)}</Badge>
+          </h2>
+          <HelpPopover label={tm.emergencyTitle}>
+            <p>{tm.emergencyMore}</p>
+          </HelpPopover>
+        </div>
         <p className="text-sm text-muted-foreground">{tm.emergencyHelp}</p>
         {admins.data?.emergencyWarning && (
-          <p role="alert" className="flex items-start gap-2 text-sm font-medium text-destructive">
+          <p role="alert" className="flex items-start gap-2 text-sm font-medium text-danger-text">
             <TriangleAlert className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
             {tm.emergencyRequired}
           </p>
         )}
         {emergencyRows.length === 0 && admins.isSuccess && !admins.data?.emergencyWarning && (
-          <p role="status" className="flex items-start gap-2 text-sm text-amber-700 dark:text-amber-400">
+          <p role="status" className="flex items-start gap-2 text-sm text-warning-text">
             <TriangleAlert className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
             {tm.emergencyNone}
           </p>
@@ -321,16 +369,76 @@ export function MembersList({ tenant }: { tenant: string }) {
                 {m.ready ? (
                   <ShieldCheck className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
                 ) : (
-                  <ShieldOff className="size-4 shrink-0 text-destructive" aria-hidden="true" />
+                  <ShieldOff className="size-4 shrink-0 text-danger-text" aria-hidden="true" />
                 )}
                 <span className="truncate">{m.name}</span>
-                {!m.ready && <span className="text-xs text-destructive">{tm.notReady}</span>}
+                {!m.ready && <span className="text-xs text-danger-text">{tm.notReady}</span>}
               </li>
             ))}
           </ul>
         )}
       </section>
       <DataTable
+        toolbar={
+          <ListToolbar
+            search={{ value: text, onChange: setText, label: tm.search, placeholder: tm.searchPlaceholder }}
+            help={<p>{tm.note}</p>}
+            active={Boolean(role || state)}
+            onClear={() => {
+              setRole('')
+              setState('')
+            }}
+          >
+            <FilterChip
+              name="role"
+              label={tm.role}
+              allLabel={tm.roleAll}
+              value={role}
+              onChange={(v) => setRole(v as typeof role)}
+              options={[
+                { value: 'member', label: tm.roleMember },
+                { value: 'viewer', label: tm.roleViewer },
+                { value: 'admin', label: tm.roleAdmin },
+              ]}
+            />
+            <FilterChip
+              name="state"
+              label={tm.state}
+              allLabel={tm.stateAll}
+              value={state}
+              onChange={(v) => setState(v as typeof state)}
+              options={[
+                { value: 'active', label: tm.stateActive },
+                { value: 'suspended', label: tm.stateSuspended },
+              ]}
+            />
+          </ListToolbar>
+        }
+        card={{
+          render: (m) => (
+            <>
+              <div className="flex min-w-0 items-center gap-3">
+                <Avatar id={m.userId} name={m.name} username={m.username} avatar={m.you ? me?.avatar : undefined} />
+                <div className="flex min-w-0 items-center gap-1.5">
+                  <span className="truncate font-medium">{m.name}</span>
+                  {m.you && <span className="shrink-0 text-xs text-muted-foreground">{tm.you}</span>}
+                </div>
+              </div>
+              <div className="mt-1 flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5 pl-11 text-xs text-muted-foreground">
+                <StatusDot tone={m.state === 'suspended' ? 'warning' : 'success'}>
+                  {m.state === 'suspended' ? tm.stateSuspended : tm.stateActive}
+                </StatusDot>
+                <span aria-hidden="true">·</span>
+                <span>{t.roles[m.role]}</span>
+                <span aria-hidden="true">·</span>
+                <time dateTime={m.joined}>{relativeTime(m.joined)}</time>
+                {m.emergency && <Badge variant="outline">{tm.emergency}</Badge>}
+                {m.emergency && !m.ready && <Badge variant="danger">{tm.notReady}</Badge>}
+              </div>
+            </>
+          ),
+          actions: canManage || canSettings || rolesOn ? (m) => memberMenu(m, true) : undefined,
+        }}
         prefs={prefs}
         columns={columns}
         rows={rows}
@@ -349,76 +457,20 @@ export function MembersList({ tenant }: { tenant: string }) {
           onPrev: pages.prev,
           onNext: () => pages.next(next),
         }}
-        actions={(m) =>
-          canManage || canSettings || rolesOn ? (
-            <DropdownMenu>
-              <DropdownMenuTrigger
-                aria-label={t.fmt.labelled(tm.more, m.name)}
-                className="inline-flex size-10 items-center justify-center rounded-md text-muted-foreground outline-none transition-colors hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50 data-popup-open:bg-muted"
-              >
-                <Ellipsis className="size-4" aria-hidden="true" />
-              </DropdownMenuTrigger>
-              <DropdownMenuContent align="end" className="min-w-44">
-                {rolesOn && (
-                  <>
-                    <DropdownMenuItem className="min-h-10" onClick={() => setRolesOf(m)}>
-                      <BadgeCheck />
-                      {tr.subject.manage}
-                    </DropdownMenuItem>
-                    {(canManage || canSettings) && <DropdownMenuSeparator />}
-                  </>
-                )}
-                {canSettings && isAdminAccount(m) && m.state === 'active' && (
-                  <>
-                    <DropdownMenuItem
-                      className="min-h-10"
-                      disabled={!m.emergency && !m.ready}
-                      onClick={() => setDesignating({ member: m, on: !m.emergency })}
-                    >
-                      {m.emergency ? <ShieldOff /> : <ShieldAlert />}
-                      <span className="min-w-0">
-                        {m.emergency ? tm.releaseEmergency : tm.makeEmergency}
-                        {!m.emergency && !m.ready && (
-                          <span className="block text-xs text-muted-foreground">{tm.notReadyHint}</span>
-                        )}
-                      </span>
-                    </DropdownMenuItem>
-                    {canManage && <DropdownMenuSeparator />}
-                  </>
-                )}
-                {canManage &&
-                  (m.state === 'suspended' ? (
-                    <DropdownMenuItem
-                      className="min-h-10"
-                      disabled={busy === m.userId}
-                      onClick={() => void change(m, { state: 'active' }, tm.resumed(m.name))}
-                    >
-                      <CircleCheck />
-                      {tm.resume}
-                    </DropdownMenuItem>
-                  ) : (
-                    <DropdownMenuItem
-                      className="min-h-10"
-                      disabled={busy === m.userId}
-                      onClick={() => void change(m, { state: 'suspended' }, tm.suspended(m.name))}
-                    >
-                      <Ban />
-                      {tm.suspend}
-                    </DropdownMenuItem>
-                  ))}
-                {canManage && (
-                  <>
-                    <DropdownMenuSeparator />
-                    <DropdownMenuItem className="min-h-10 text-destructive" onClick={() => setRemoving(m)}>
-                      <UserMinus />
-                      {tm.remove}
-                    </DropdownMenuItem>
-                  </>
-                )}
-              </DropdownMenuContent>
-            </DropdownMenu>
-          ) : undefined
-        }
+        actions={(m) => (
+          <>
+            {canManage && (
+              <RowAction
+                iconOnly
+                icon={m.state === 'suspended' ? <CircleCheck aria-hidden="true" /> : <Ban aria-hidden="true" />}
+                label={m.state === 'suspended' ? tm.resume : tm.suspend}
+                ariaLabel={t.fmt.labelled(m.state === 'suspended' ? tm.resume : tm.suspend, m.name)}
+                onClick={() => toggleState(m)}
+              />
+            )}
+            {memberMenu(m, false)}
+          </>
+        )}
       />
       {rolesOf && <PersonRolesDialog member={rolesOf} onClose={() => setRolesOf(null)} />}
       {designating && (

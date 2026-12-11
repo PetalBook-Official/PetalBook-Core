@@ -167,6 +167,7 @@ function Console({ scope, segments, siteUser }: { scope: string | null; segments
       sections={sections}
       active={section.key}
       tab={!person && !ofTenant && tabs.length > 1 ? tab?.label : undefined}
+      wide={!person && !ofTenant && tab?.wide}
       detail={
         person
           ? (personRow.data?.user.name ?? tc.crumbPerson)
