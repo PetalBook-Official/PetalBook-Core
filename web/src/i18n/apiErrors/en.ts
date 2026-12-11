@@ -45,6 +45,11 @@ export const apiErrorsEn: ApiErrorTexts = {
     p.name && p.size
       ? `"${p.name}" (${p.size}) is over the limit for one file${p.limit ? ` of ${p.limit}` : ''}.`
       : `The file is over the limit for one file${p.limit ? ` of ${p.limit}` : ''}.`,
+  drop_file_too_large: (p) => `That file is over the drop area's limit for one file${p.limit ? ` of ${p.limit}` : ''}.`,
+  drop_quota_exceeded: (p) =>
+    `The drop area has no room for that${p.limit ? ` (${p.used ? `${p.used} of ` : ''}${p.limit} used)` : ''}. Delete something, or let it expire.`,
+  drop_full: 'The drop area holds as many items as it may. Delete some, or let them expire.',
+  inbox_unavailable: 'You have no personal space to receive it in right now. Nothing was changed.',
   image_too_large: (p) =>
     `The image is too large${p.limit ? ` (the limit is ${p.limit})` : ''}: at most 1 MB and 40 million pixels.`,
   image_type: 'Only PNG, JPEG, WebP or GIF images can be used (not SVG).',

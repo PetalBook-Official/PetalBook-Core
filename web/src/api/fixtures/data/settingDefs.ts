@@ -129,6 +129,8 @@ const DEFS: SiteSetting[] = [
     site: { value: true, lower: { mode: 'allow' } },
   },
   { key: 'recycle.days', kind: 'limit', layers: ['site'], site: { value: 30, lower: { mode: 'allow' } } },
+  { key: 'drop.maxBytes', kind: 'limit', layers: ['site'], site: { value: 1073741824, lower: { mode: 'allow' } } },
+  { key: 'drop.maxFileBytes', kind: 'limit', layers: ['site'], site: { value: 104857600, lower: { mode: 'allow' } } },
   {
     key: 'audit.signins',
     kind: 'boolean',

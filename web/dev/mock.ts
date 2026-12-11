@@ -5,6 +5,7 @@
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import type { Plugin } from 'vite'
 import { seedAdminDemo } from '../src/api/fixtures/data/adminDemo.ts'
+import { seedDrop } from '../src/api/fixtures/data/drop.ts'
 import { seedOrgFeedback } from '../src/api/fixtures/data/feedback.ts'
 import { homeClean } from '../src/api/fixtures/data/home.ts'
 import { isBand } from '../src/api/fixtures/data/pressure.ts'
@@ -87,6 +88,8 @@ function readBody(req: IncomingMessage): Promise<Buffer> {
 //   MOCK_MOVES=1     with MOCK_ORGS: Acme stores new spaces at its own storage target, and three of its spaces are still on the
 //                    server: the "To move" part (存储与同步 → 待迁移) lists them, and a space's sync settings offer the move; a move
 //                    lasts five seconds. MOCK_MOVES=unusable: the target is missing, so nothing can be moved
+//   MOCK_DROP=empty  the drop area (中转站) has nothing in it; otherwise it has a few items of every kind. The live stream is
+//                    served too: a change in one tab shows in another
 //   MOCK_HOME=clean  the administration's home (/admin, and /admin/t/<id> in an organisation) has nothing wrong: no problem to
 //                    act on, nobody near a limit, no sensitive action; without it the home has something wrong in every place
 //   MOCK_TENANT_ADMIN=1  the administrator is a tenant administrator, not a site administrator
@@ -207,6 +210,8 @@ const REMOTE_STATES = ['ok', 'offline', 'rewritten', 'error'] as const
 // administrator (and the notification of it), a group, GitHub set up on the server, and a space with a problem.
 function seedAccounts(d: FixtureData) {
   seedAdminDemo(d)
+  // The drop area has a few items (MOCK_DROP=empty: none).
+  if (process.env.MOCK_DROP !== 'empty') seedDrop(d.drop, d.auth.users[0]!.id, Date.now())
   seedAttachments(d)
   seedSchedule(d)
   if (process.env.MOCK_HOME === 'clean') homeClean(d)
@@ -806,13 +811,43 @@ export function mockApi(): Plugin {
             )
         }
       })
+      // The drop area's live stream: every open stream hears each change that is made through the mock (one person here).
+      const streams = new Set<ServerResponse>()
       vite.middlewares.use(async (req: IncomingMessage, res: ServerResponse, next) => {
         if (!req.url?.startsWith('/api/')) return next()
+        if (req.method === 'GET' && req.url.split('?')[0] === '/api/drop/events') {
+          res.writeHead(200, {
+            'Content-Type': 'text/event-stream',
+            'Cache-Control': 'no-store',
+            Connection: 'keep-alive',
+          })
+          res.write('retry: 5000\n: connected\n\n')
+          streams.add(res)
+          const ping = setInterval(() => res.write(': ping\n\n'), 25_000)
+          req.on('close', () => {
+            clearInterval(ping)
+            streams.delete(res)
+          })
+          return
+        }
         const body = await readBody(req)
         if (delay > 0) await new Promise((r) => setTimeout(r, delay))
         const headers = new Headers()
         for (const [k, v] of Object.entries(req.headers)) if (typeof v === 'string') headers.set(k, v)
         const out = fx.handle(req.method ?? 'GET', req.url, body.toString('utf8'), headers, new Uint8Array(body))
+        const dropChange = /^\/api\/drop(?:\/files)?(?:\/([^/?]+))?(?:\/inbox)?(?:\?|$)/.exec(req.url)
+        if (dropChange && req.method !== 'GET' && out.status < 300 && dropChange[1] !== 'expiry') {
+          const made = (out.body ?? {}) as { id?: string; kind?: string }
+          const op =
+            req.method === 'POST' && !req.url.includes('/inbox')
+              ? 'added'
+              : req.method === 'PATCH'
+                ? 'changed'
+                : 'removed'
+          const id = dropChange[1] ?? made.id ?? ''
+          for (const s of streams)
+            s.write(`event: ${op}\ndata: ${JSON.stringify({ id, kind: made.kind ?? 'text' })}\n\n`)
+        }
         res.statusCode = out.status
         for (const [k, v] of Object.entries(out.headers ?? {})) res.setHeader(k, v)
         if (out.bytes) return res.end(Buffer.from(out.bytes))

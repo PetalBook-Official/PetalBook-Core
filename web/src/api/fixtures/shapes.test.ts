@@ -8,6 +8,7 @@ import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { misfits, routeOf, type Shape } from '../contractShapes'
 import { addNotification, addToken, approveApp, withAuthorizationServer } from './data/area'
+import { seedDrop } from './data/drop'
 import { githubInstallations, githubProvider, githubProviderMore, leaveRepository } from './data/connections'
 import { addGroup, addPerson } from './data/scenes'
 import { match } from './kit'
@@ -368,6 +369,19 @@ function probes(fx: FixtureServer): Call[] {
     ['POST', '/api/notifications/read', { ids: ['x'] }],
     ['POST', '/api/notifications/read-all', {}],
     ['PATCH', '/api/prefs', { set: { a: 1 } }],
+    // the drop area: the person's own items (the seed has five; a file's bytes and the live stream are not JSON, so
+    // they are called and not compared)
+    ['GET', '/api/drop'],
+    ['POST', '/api/drop', { kind: 'text', text: 'probe' }],
+    ['POST', '/api/drop', { kind: 'link', url: 'https://example.org/probe', title: 'Probe' }],
+    ['POST', '/api/drop/files?name=probe.png'],
+    ['PUT', '/api/drop/expiry', { days: 30 }],
+    ['PATCH', '/api/drop/01FDROP002', { pinned: true }],
+    ['GET', '/api/drop/01FDROP004/file'],
+    ['GET', '/api/drop/01FDROP004/file?inline=1'],
+    ['GET', '/api/drop/events'],
+    ['POST', '/api/drop/01FDROP003/inbox', {}],
+    ['DELETE', '/api/drop/01FDROP005'],
     // the people of a space, and the groups in it
     ['GET', '/api/spaces/default/members'],
     ['POST', '/api/spaces/default/members', { username: 'olive', role: 'viewer' }],
@@ -577,6 +591,7 @@ describe('the fixtures against the recorded shapes', () => {
       githubProviderMore(d, 'corp')
       githubProviderMore(d, 'acme-ghes', {}, true)
       d.area.connections.ownGithub = true
+      seedDrop(d.drop, d.auth.users[0].id, Date.now())
     },
   })
   const calls = probes(fx)

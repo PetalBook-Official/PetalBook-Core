@@ -8,6 +8,7 @@ import { OnboardingHost } from '@/components/onboarding/OnboardingHost'
 import { BrowserNotifier } from '@/components/notifications/BrowserNotifier'
 import { AppSidebar } from './AppSidebar'
 import { QuickCaptureProvider } from './QuickCapture'
+import { DropShortcut } from '@/components/drop/DropShortcut'
 import { NotFoundPage } from '@/pages/NotFoundPage'
 import { useTenant } from './TenantProvider'
 import { viewAsId } from '@/lib/viewAs'
@@ -51,6 +52,7 @@ export function AppShell() {
         <SearchDialogProvider>
           <FileOpsProvider>
             <CloseMobileOnNavigate />
+            <DropShortcut />
             {/* None of these in a view as a person: the notices and the tour are the
                 administrator's own, or the person's (lib/viewAs). */}
             {viewAsId() === null && !emergency && (

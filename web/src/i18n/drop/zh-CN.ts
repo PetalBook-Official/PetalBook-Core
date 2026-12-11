@@ -1,0 +1,78 @@
+// 中转站（docs/api.md，“Drop area”）：自己的几台设备之间临时放东西的地方。
+
+export const dropZhCN = {
+  nav: '中转站',
+  shortcut: 'Alt+Shift+D',
+  title: '中转站',
+  description:
+    '在自己的设备之间临时放一段文字、一个链接或一个文件，换一台设备再取走。只有你能看到，也不会进入任何空间。',
+  add: {
+    label: '放进中转站',
+    placeholder: '在这里输入或粘贴文字、链接；也可以直接粘贴图片，或把文件拖进来',
+    button: '放入',
+    files: '选择文件',
+    sending: (name: string) => `正在上传 ${name}…`,
+    added: '已放入中转站',
+    dropHere: '松开鼠标，把文件放进中转站',
+    needText: '先输入一些内容。',
+  },
+  list: {
+    label: '中转站里的东西',
+    empty: '这里还是空的。粘贴文字或图片，或者拖入文件，它就会出现在你的其他设备上。',
+    more: '显示更多',
+    loading: '正在读取…',
+    failed: '无法读取中转站。',
+    retry: '重试',
+  },
+  item: {
+    text: '文字',
+    link: '链接',
+    file: '文件',
+    image: '图片',
+    showMore: '展开',
+    showLess: '收起',
+    copy: '复制',
+    copied: '已复制',
+    copyFailed: '无法自动复制：文字已选中，请按 Ctrl+C（⌘+C）。',
+    download: '下载',
+    pin: '置顶',
+    unpin: '取消置顶',
+    pinned: '已置顶',
+    toInbox: '移到收件箱',
+    movedToInbox: '已移到收件箱',
+    openPage: '打开',
+    delete: '删除',
+    deleteSure: '确定删除？',
+    deleted: '已删除',
+    openLink: '打开链接',
+    expires: (when: string) => `${when} 自动删除`,
+    keeps: '不会自动删除',
+    size: (n: string) => n,
+    when: (when: string) => when,
+  },
+  usage: {
+    label: '已用空间',
+    of: (used: string, max: string) => `${used} / ${max}`,
+    count: (n: number, max: number) => `${n} / ${max} 项`,
+  },
+  expiry: {
+    label: '自动删除',
+    hint: '到期的项目会被真正删除，没有回收站；置顶的不会。已有的项目也按新的时间算。',
+    d1: '1 天后',
+    d7: '7 天后',
+    d30: '30 天后',
+    never: '不自动删除',
+    saved: '已保存',
+    confirmTitle: '现在就删除这些项目吗？',
+    confirmBody: (n: number, more: boolean) =>
+      more
+        ? `改短后，现在就会永久删除至少 ${n} 项；列表还没有全部加载，超过时间的可能更多。`
+        : `改短后，现在就会永久删除 ${n} 项。`,
+    confirmAction: '删除并修改',
+    cancel: '取消',
+  },
+  stream: {
+    offline: '无法实时同步，正在定时刷新。',
+  },
+  tooLarge: (name: string, size: string, limit: string) => `“${name}”（${size}）超过单个文件的上限 ${limit}。`,
+}

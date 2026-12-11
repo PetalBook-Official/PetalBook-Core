@@ -3255,6 +3255,44 @@
   "error": "string",
   "message": "string"
  },
+ "GET /api/drop 200": {
+  "expiryDays": "number",
+  "items": [
+   {
+    "bytes": "number",
+    "created": "string",
+    "expires": "null|string",
+    "id": "string",
+    "kind": "string",
+    "name?": "string",
+    "pinned": "boolean",
+    "text?": "string",
+    "title?": "string",
+    "type?": "string",
+    "url?": "string"
+   }
+  ],
+  "next": "null|string",
+  "usage": {
+   "bytes": "number",
+   "items": "number",
+   "maxBytes": "number",
+   "maxFileBytes": "number",
+   "maxItems": "number"
+  }
+ },
+ "GET /api/drop 404": {
+  "error": "string",
+  "message": "string"
+ },
+ "GET /api/drop/events 404": {
+  "error": "string",
+  "message": "string"
+ },
+ "GET /api/drop/{}/file 404": {
+  "error": "string",
+  "message": "string"
+ },
  "GET /api/groups 200": {
   "groups": [
    {
@@ -5611,6 +5649,19 @@
   "error": "string",
   "message": "string"
  },
+ "PATCH /api/drop/{} 200": {
+  "bytes": "number",
+  "created": "string",
+  "expires": "null|string",
+  "id": "string",
+  "kind": "string",
+  "name?": "string",
+  "pinned": "boolean",
+  "text?": "string",
+  "title?": "string",
+  "type?": "string",
+  "url?": "string"
+ },
  "PATCH /api/groups/{}/members/{} 200": {
   "added": "string",
   "admin": "boolean",
@@ -6772,6 +6823,41 @@
  "POST /api/auth/passkey/begin 404": {
   "error": "string",
   "message": "string"
+ },
+ "POST /api/drop 201": {
+  "bytes": "number",
+  "created": "string",
+  "expires": "null|string",
+  "id": "string",
+  "kind": "string",
+  "name?": "string",
+  "pinned": "boolean",
+  "text?": "string",
+  "title?": "string",
+  "type?": "string",
+  "url?": "string"
+ },
+ "POST /api/drop 404": {
+  "error": "string",
+  "message": "string"
+ },
+ "POST /api/drop/files 201": {
+  "bytes": "number",
+  "created": "string",
+  "expires": "null|string",
+  "id": "string",
+  "kind": "string",
+  "name?": "string",
+  "pinned": "boolean",
+  "text?": "string",
+  "title?": "string",
+  "type?": "string",
+  "url?": "string"
+ },
+ "POST /api/drop/{}/inbox 200": {
+  "page": "string",
+  "removed": "boolean",
+  "space": "string"
  },
  "POST /api/email/confirm 404": {
   "error": "string",
@@ -8987,6 +9073,17 @@
   "provider": "string"
  },
  "PUT /api/admin/tenants/{}/storage/target 501": {
+  "error": "string",
+  "message": "string"
+ },
+ "PUT /api/drop/expiry 200": {
+  "expiryDays": "number"
+ },
+ "PUT /api/drop/expiry 400": {
+  "error": "string",
+  "message": "string"
+ },
+ "PUT /api/drop/expiry 404": {
   "error": "string",
   "message": "string"
  },

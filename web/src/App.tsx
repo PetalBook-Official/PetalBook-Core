@@ -76,6 +76,8 @@ const TagsPage = lazy(() => import('@/pages/TagsPage'))
 const AllFoldersPage = lazy(() => import('@/pages/AllFoldersPage'))
 const AllSpacesPage = lazy(() => import('@/components/spaces/AllSpacesPage'))
 const NotificationsPage = lazy(() => import('@/components/notifications/NotificationsPage'))
+// The drop area: the person's own place for what to take to another device (not in a space).
+const DropPage = lazy(() => import('@/components/drop/DropPage'))
 // The home page of a space: the default landing, in a chunk of its own so the lists do not carry it.
 const HomePage = lazy(() => import('@/components/home/HomePage'))
 
@@ -254,6 +256,8 @@ const router = createOrgRouter([
           { path: 'settings/:section?', element: later(<SettingsRoute />) },
           // The full page of the notification centre; on a phone it is where the bell goes.
           { path: 'notifications', element: later(<NotificationsPage />) },
+          // The person's drop area (中转站): theirs alone, in no space.
+          { path: 'drop', element: later(<DropPage />) },
           // Every space of the person, to find one and to pin it.
           { path: 'spaces', element: later(<AllSpacesPage />) },
           { path: 'admin/*', element: <AdminGate /> },

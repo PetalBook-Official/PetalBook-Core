@@ -29,6 +29,7 @@ import type {
 } from '../../types.ts'
 import { createAdminData, type AdminData } from './admin.ts'
 import { createArea, type AreaData } from './area.ts'
+import { createDrop, type DropStore } from './drop.ts'
 import { DEMO_EMPTY_FOLDERS, DEMO_NAME, DEMO_PAGES, DEMO_TAG_COLORS } from './demo.ts'
 import { DEMO_SINGLE_USER, DEMO_ADMIN, SETUP_TOKEN, type UserRec } from './people.ts'
 import type { ReverifyRec } from '../routes/reverify.ts'
@@ -251,6 +252,8 @@ export interface FixtureData {
   spaces: SpaceData[]
   // The person's account, the people and groups around it, and what the settings pages read.
   area: AreaData
+  // Each person's drop area (data/drop.ts).
+  drop: DropStore
   // Counters for ids and versions, so a run is repeatable.
   counter: number
   // What a route appended: mail a person would be sent, and the like.
@@ -442,6 +445,7 @@ export function createData(options: FixtureOptions = {}): FixtureData {
     admin: createAdminData(now, user),
     spaces: [space],
     area: createArea(),
+    drop: createDrop(),
     counter: 0,
     sent: { mail: [] },
   }

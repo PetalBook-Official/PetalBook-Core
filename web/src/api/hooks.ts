@@ -124,6 +124,7 @@ export const keys = {
   scim: (tenant: string) => ['admin', 'scim', tenant] as const,
   joinRequests: (tenant: string) => ['admin', 'join-requests', tenant] as const,
   feedback: ['admin', 'feedback'] as const,
+  drop: ['drop'] as const,
   tenantProviders: (tenant: string) => ['admin', 'providers', 'tenant', tenant] as const,
   siteDomains: ['admin', 'domains', '-site'] as const,
   adminMail: ['admin', 'mail'] as const,
