@@ -1117,8 +1117,13 @@
       ]
      },
      "roleName?": {
-      "new": "string",
-      "old": "string"
+      "$or": [
+       "string",
+       {
+        "new": "string",
+        "old": "string"
+       }
+      ]
      },
      "rows?": "number",
      "rules?": {
@@ -1271,6 +1276,7 @@
       "string"
      ],
      "verified?": "boolean",
+     "via?": "string",
      "window?": {
       "from": "null|string",
       "until": "string"
