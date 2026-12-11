@@ -148,15 +148,21 @@ function Form({ tenant, status }: { tenant: string | undefined; status: WelcomeS
           )}
         </div>
         {!tenant && (
-          <div className="flex items-start gap-3">
-            <Switch id={ids.lock} checked={lock} onCheckedChange={setLock} aria-describedby={`${ids.lock}-help`} />
-            <div className="grid gap-0.5">
-              <Label htmlFor={ids.lock}>{tw.lock.label}</Label>
-              <p id={`${ids.lock}-help`} className="text-xs text-muted-foreground">
+          <label className="flex min-h-11 cursor-pointer items-start gap-3 py-1" htmlFor={ids.lock}>
+            <Switch
+              id={ids.lock}
+              checked={lock}
+              onCheckedChange={setLock}
+              aria-describedby={`${ids.lock}-help`}
+              className="mt-0.5"
+            />
+            <span className="grid gap-0.5">
+              <span className="text-sm leading-snug font-medium">{tw.lock.label}</span>
+              <span id={`${ids.lock}-help`} className="text-xs text-muted-foreground">
                 {tw.lock.help}
-              </p>
-            </div>
-          </div>
+              </span>
+            </span>
+          </label>
         )}
         <div className="flex flex-wrap items-center gap-3">
           <Button
