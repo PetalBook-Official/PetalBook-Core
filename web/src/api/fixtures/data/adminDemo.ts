@@ -88,6 +88,23 @@ export function seedAdminDemo(d: FixtureData) {
       2,
     ),
   )
+  // The campus provider's identity provider lists two signing certificates (a rollover) and a logout service.
+  const campus = d.admin.providers.find((p) => p.slug === 'campus')
+  if (campus?.saml) {
+    campus.saml.idpSloUrl = 'https://idp.example.test/slo'
+    campus.saml.idpCertificates = [
+      {
+        fingerprint: '3f2a9c51d0b7e84a6c1d2e3f405162738495a6b7c8d9e0f1a2b3c4d5e6f70819',
+        expires: '2027-03-02T00:00:00Z',
+        subject: 'CN=idp.example.test',
+      },
+      {
+        fingerprint: 'a1b2c3d4e5f60718293a4b5c6d7e8f90a1b2c3d4e5f60718293a4b5c6d7e8f90',
+        expires: '2028-03-02T00:00:00Z',
+        subject: 'CN=idp.example.test',
+      },
+    ]
+  }
   const shared = emptySpace({ id: '01SPDEMO01', name: '团队资料', role: '', permissions: [] })
   d.admin.otherSpaces.push(shared)
   d.admin.spaceExtra[shared.info.id] = {

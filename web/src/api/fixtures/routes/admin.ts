@@ -385,6 +385,31 @@ function withRoutes(c: Ctx, p: AuthProvider): AuthProvider {
   const routed = (A(c).domains[p.owner] ?? []).filter((d) => d.provider === p.id).map((d) => d.domain)
   return { ...p, domains: routed.sort() }
 }
+// The rotation of a SAML provider's signing key, as the server does it: a next certificate beside the current one, which a
+// finish (a day later, or forced) makes the current one.
+function samlRotate(c: Ctx, p: AuthProvider, step: 'start' | 'finish' | 'cancel'): AuthProvider {
+  const s = p.saml
+  if (!s) throw new Refusal(400, 'invalid', 'Only a SAML provider has a signing key to rotate.')
+  if (step === 'start') {
+    if (s.nextCertificate) throw new Refusal(409, 'rotation_in_progress', 'A rotation is under way.')
+    s.nextCertificate = '-----BEGIN CERTIFICATE-----\nMIIC\n-----END CERTIFICATE-----\n'
+    s.nextCertificateExpires = '2036-12-10T08:00:00Z'
+    s.rotationStarted = now(c)
+    return p
+  }
+  if (!s.nextCertificate) throw new Refusal(409, 'no_rotation', 'No rotation is under way.')
+  if (step === 'finish') {
+    const day = 24 * 3600 * 1000
+    if (c.body.force !== true && c.now() - Date.parse(s.rotationStarted ?? '') < day)
+      throw new Refusal(409, 'rotation_too_early', 'The identity provider needs time to read the next certificate.')
+    s.certificate = s.nextCertificate
+    s.certificateExpires = s.nextCertificateExpires ?? s.certificateExpires
+  }
+  s.nextCertificate = ''
+  delete s.nextCertificateExpires
+  delete s.rotationStarted
+  return p
+}
 function tenantProvider(c: Ctx): AuthProvider {
   return find(tenantProvidersOf(c), (p) => p.id === c.params.provider, 'the provider')
 }
@@ -2677,6 +2702,36 @@ export const adminRoutes: Route[] = [
   ],
   [
     'POST',
+    '/api/admin/providers/:id/saml/rotate',
+    (c) =>
+      samlRotate(
+        c,
+        find(A(c).providers, (x) => x.id === c.params.id, 'the provider'),
+        'start',
+      ),
+  ],
+  [
+    'POST',
+    '/api/admin/providers/:id/saml/rotate/finish',
+    (c) =>
+      samlRotate(
+        c,
+        find(A(c).providers, (x) => x.id === c.params.id, 'the provider'),
+        'finish',
+      ),
+  ],
+  [
+    'DELETE',
+    '/api/admin/providers/:id/saml/rotate',
+    (c) =>
+      samlRotate(
+        c,
+        find(A(c).providers, (x) => x.id === c.params.id, 'the provider'),
+        'cancel',
+      ),
+  ],
+  [
+    'POST',
     '/api/admin/providers/:id/test',
     (c) => {
       const p = find(A(c).providers, (x) => x.id === c.params.id, 'the provider')
@@ -2778,6 +2833,21 @@ export const adminRoutes: Route[] = [
       p.status = { ok: true, checked: now(c), message: '' }
       return withRoutes(c, p)
     },
+  ],
+  [
+    'POST',
+    '/api/admin/tenants/:id/providers/:provider/saml/rotate',
+    (c) => withRoutes(c, samlRotate(c, tenantProvider(c), 'start')),
+  ],
+  [
+    'POST',
+    '/api/admin/tenants/:id/providers/:provider/saml/rotate/finish',
+    (c) => withRoutes(c, samlRotate(c, tenantProvider(c), 'finish')),
+  ],
+  [
+    'DELETE',
+    '/api/admin/tenants/:id/providers/:provider/saml/rotate',
+    (c) => withRoutes(c, samlRotate(c, tenantProvider(c), 'cancel')),
   ],
   [
     'POST',

@@ -530,6 +530,10 @@
           "site": true
         },
         {
+          "name": "provider_saml_key",
+          "site": true
+        },
+        {
           "name": "rate_limited",
           "site": true
         },
@@ -599,6 +603,10 @@
         },
         {
           "name": "tenant_provider_deleted",
+          "site": false
+        },
+        {
+          "name": "tenant_provider_saml_key",
           "site": false
         },
         {
@@ -1067,6 +1075,10 @@
       "kinds": [
         {
           "name": "login",
+          "site": false
+        },
+        {
+          "name": "saml_logout",
           "site": false
         }
       ]

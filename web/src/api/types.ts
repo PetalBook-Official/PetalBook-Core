@@ -1499,6 +1499,11 @@ export type ErrorCode =
   | 'client_rejected'
   | 'provider_in_use'
   | 'provider_host_mismatch'
+  | 'rotation_in_progress'
+  | 'rotation_too_early'
+  | 'no_rotation'
+  | 'secret_unreadable'
+  | 'saml_logout_refused'
   | 'app_missing_permission'
   | 'app_not_installed'
   | 'public_url_needed'
@@ -2433,6 +2438,8 @@ export interface GroupsMapping {
   // Whose people are the tenant's administrators while the claim holds one of these (3.6 d6): only on a tenant's own
   // provider, and only while the tenant has features.idpAdmins; [] names none.
   adminGroups?: string[]
+  // An Entra ID provider only: 'graph' reads the groups of a token that only points at them from Microsoft Graph.
+  overage?: '' | 'graph'
 }
 
 // --- administration (docs/api.md, "Administration") -----------------------------------
@@ -2966,6 +2973,22 @@ export interface SamlSettings {
   allowIdpInitiated: boolean
   certificate: string
   certificateExpires: string
+  // Single logout: whether signing out here goes on to the identity provider, our logout address (to register there)
+  // and the identity provider's ('' when its metadata has none).
+  singleLogout: boolean
+  sloUrl: string
+  idpSloUrl: string
+  // The next signing certificate while a key rotation is under way ('' otherwise), its end and when it began.
+  nextCertificate: string
+  nextCertificateExpires?: string
+  rotationStarted?: string
+  // The identity provider's signing certificates a response may be signed with.
+  idpCertificates: SamlIdpCertificate[]
+}
+export interface SamlIdpCertificate {
+  fingerprint: string
+  expires: string
+  subject: string
 }
 // The paths into the userinfo answer of a plain OAuth 2.0 provider: dotted, e.g. `data.user.id` or `emails.0.email`.
 export interface OAuth2Fields {
@@ -3081,7 +3104,14 @@ export interface ProviderInput {
   saml?: Partial<
     Pick<
       SamlSettings,
-      'metadataUrl' | 'metadataXml' | 'entityId' | 'attributes' | 'nameIdFormat' | 'signRequests' | 'allowIdpInitiated'
+      | 'metadataUrl'
+      | 'metadataXml'
+      | 'entityId'
+      | 'attributes'
+      | 'nameIdFormat'
+      | 'signRequests'
+      | 'allowIdpInitiated'
+      | 'singleLogout'
     >
   >
   github?: Partial<Pick<GithubSettings, 'baseUrl' | 'clientId'>> & { clientSecret?: string }

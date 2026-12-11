@@ -36,14 +36,17 @@ export function UserMenu() {
     await Promise.race([flushAllSaves(), new Promise((r) => setTimeout(r, 4000))]).catch(() => undefined)
     // What was set since the last batch goes to the person's file before the session ends.
     await Promise.race([syncedPrefs()?.flush(), new Promise((r) => setTimeout(r, 2000))]).catch(() => undefined)
+    let idp: string | null
     try {
-      await api.logout()
+      idp = await api.logout()
     } catch (e) {
       toast.error(e instanceof Error ? e.message : t.auth.failed)
       return
     }
     void syncedPrefs()?.reset()
     applySession(qc, null)
+    // A SAML identity provider's own logout comes next, and sends the browser back to the sign-in page.
+    if (idp) return window.location.assign(idp)
     navigate('/login', { replace: true })
   }
 

@@ -617,6 +617,12 @@ export const adminApi = {
   deleteAuthProvider: (id: string, force = false) =>
     request<void>(`/admin/providers/${enc(id)}${force ? '?force=1' : ''}`, { method: 'DELETE' }),
   checkAuthProvider: (id: string) => request<AuthProvider>(`/admin/providers/${enc(id)}/check`, { method: 'POST' }),
+  // The rotation of a SAML provider's signing key: a next key is published beside the current one, then it signs.
+  rotateSamlKey: (id: string) => request<AuthProvider>(`/admin/providers/${enc(id)}/saml/rotate`, { method: 'POST' }),
+  finishSamlRotation: (id: string, force: boolean) =>
+    request<AuthProvider>(`/admin/providers/${enc(id)}/saml/rotate/finish`, { method: 'POST', body: { force } }),
+  cancelSamlRotation: (id: string) =>
+    request<AuthProvider>(`/admin/providers/${enc(id)}/saml/rotate`, { method: 'DELETE' }),
   // A test sign-in: the address to send the browser to, even while the provider is off. It comes back to
   // /admin/security/providers?provider_test=<id>, where the result is read once.
   testAuthProvider: (id: string) => request<{ url: string }>(`/admin/providers/${enc(id)}/test`, { method: 'POST' }),
@@ -633,6 +639,15 @@ export const adminApi = {
     request<AuthProvider>(`/admin/tenants/${enc(tenant)}/providers/${enc(id)}`, { method: 'PATCH', body: input }),
   deleteTenantProvider: (tenant: string, id: string, force = false) =>
     request<void>(`/admin/tenants/${enc(tenant)}/providers/${enc(id)}${force ? '?force=1' : ''}`, { method: 'DELETE' }),
+  rotateTenantSamlKey: (tenant: string, id: string) =>
+    request<AuthProvider>(`/admin/tenants/${enc(tenant)}/providers/${enc(id)}/saml/rotate`, { method: 'POST' }),
+  finishTenantSamlRotation: (tenant: string, id: string, force: boolean) =>
+    request<AuthProvider>(`/admin/tenants/${enc(tenant)}/providers/${enc(id)}/saml/rotate/finish`, {
+      method: 'POST',
+      body: { force },
+    }),
+  cancelTenantSamlRotation: (tenant: string, id: string) =>
+    request<AuthProvider>(`/admin/tenants/${enc(tenant)}/providers/${enc(id)}/saml/rotate`, { method: 'DELETE' }),
   checkTenantProvider: (tenant: string, id: string) =>
     request<AuthProvider>(`/admin/tenants/${enc(tenant)}/providers/${enc(id)}/check`, { method: 'POST' }),
   // A test sign-in that comes back to `back` (a console address) with ?provider_test=<id>.

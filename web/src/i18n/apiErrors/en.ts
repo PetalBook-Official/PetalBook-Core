@@ -274,6 +274,12 @@ export const apiErrorsEn: ApiErrorTexts = {
   provider_in_use: (p) =>
     `Accounts still sign in or connect through this platform${p.accounts ? ` (${p.accounts} accounts)` : ''}. Deal with them first.`,
   provider_limit: 'The limit on platforms of this kind is reached.',
+  rotation_in_progress: 'A key rotation is already under way. Finish it, or cancel it, first.',
+  no_rotation: 'No key rotation is under way.',
+  rotation_too_early:
+    'The identity provider needs time to read the next certificate. Finish after a day, or finish at once if you have already given it the certificate.',
+  secret_unreadable: "The provider's signing key cannot be read with this server's key.",
+  saml_logout_refused: 'The logout request was refused.',
   provider_host_mismatch:
     'People have linked accounts to this GitHub provider on its current host, so it cannot move to another GitHub host. Delete the provider, or remove its linked accounts, first.',
   subject_fixed:

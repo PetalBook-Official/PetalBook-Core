@@ -165,6 +165,9 @@ export const groupsEn: GroupsMessages = {
     missingClear: 'Treat it as an empty list and remove them all',
     missingHelp:
       'Entra ID sends a pointer instead of the list when a person is in too many groups; that counts as missing too.',
+    overage: 'Read the groups of an overage from Microsoft Graph',
+    overageHelp:
+      "Entra ID sends a pointer instead of the list when a person is in too many groups. With this on, the server reads their security groups from Microsoft Graph with the sign-in's access token (the application needs the GroupMember.Read.All permission, delegated). A person in more than 1,000 groups, or a failed read, refuses the sign-in: a part of the groups is never mapped.",
     map: 'Mapping',
     mapHelp:
       'Which synced group each claim value maps to (compared exactly, at most 256 bytes). A value can appear once; a group may be fed by several values. Removing an entry removes the memberships it brought at once.',

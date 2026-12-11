@@ -71,6 +71,9 @@ interface ProviderApi {
   patch: (id: string, input: ProviderInput) => Promise<AuthProvider>
   remove: (id: string, force: boolean) => Promise<void>
   check: (id: string) => Promise<AuthProvider>
+  rotate: (id: string) => Promise<AuthProvider>
+  finishRotation: (id: string, force: boolean) => Promise<AuthProvider>
+  cancelRotation: (id: string) => Promise<AuthProvider>
   test: (id: string) => Promise<{ url: string }>
   testResult: (id: string) => Promise<{ result: ProviderTestResult | null }>
 }
@@ -81,6 +84,9 @@ const siteApi: ProviderApi = {
   patch: (id, input) => adminApi.patchAuthProvider(id, input),
   remove: (id, force) => adminApi.deleteAuthProvider(id, force),
   check: (id) => adminApi.checkAuthProvider(id),
+  rotate: (id) => adminApi.rotateSamlKey(id),
+  finishRotation: (id, force) => adminApi.finishSamlRotation(id, force),
+  cancelRotation: (id) => adminApi.cancelSamlRotation(id),
   test: (id) => adminApi.testAuthProvider(id),
   testResult: (id) => adminApi.authProviderTestResult(id),
 }
@@ -92,6 +98,9 @@ function tenantApi(tenant: string): ProviderApi {
     patch: (id, input) => adminApi.patchTenantProvider(tenant, id, input),
     remove: (id, force) => adminApi.deleteTenantProvider(tenant, id, force),
     check: (id) => adminApi.checkTenantProvider(tenant, id),
+    rotate: (id) => adminApi.rotateTenantSamlKey(tenant, id),
+    finishRotation: (id, force) => adminApi.finishTenantSamlRotation(tenant, id, force),
+    cancelRotation: (id) => adminApi.cancelTenantSamlRotation(tenant, id),
     // The test comes back to the page it was started on, in the same scope.
     test: (id) => adminApi.testTenantProvider(tenant, id, window.location.pathname),
     testResult: (id) => adminApi.tenantProviderTestResult(tenant, id),
@@ -536,6 +545,7 @@ interface F {
     nameIdFormat: string
     signRequests: boolean
     allowIdpInitiated: boolean
+    singleLogout: boolean
   }
   github: { baseUrl: string; clientId: string; secret: string | null }
   oauth2: {
@@ -563,6 +573,8 @@ interface F {
     adminGroups: string
     // What to show beside a value (a GitHub organisation's login, a team's name), by value.
     labels: Record<string, string>
+    // Entra ID: read the groups of an overage from Microsoft Graph.
+    overage: boolean
   }
 }
 
@@ -587,6 +599,7 @@ const blank = (): F => ({
     nameIdFormat: '',
     signRequests: false,
     allowIdpInitiated: false,
+    singleLogout: true,
   },
   github: { baseUrl: 'https://github.com', clientId: '', secret: null },
   oauth2: {
@@ -603,7 +616,16 @@ const blank = (): F => ({
     clientId: '',
     secret: null,
   },
-  groups: { enabled: false, claim: 'groups', missing: 'keep', map: [], allow: '', adminGroups: '', labels: {} },
+  groups: {
+    enabled: false,
+    claim: 'groups',
+    missing: 'keep',
+    map: [],
+    allow: '',
+    adminGroups: '',
+    labels: {},
+    overage: false,
+  },
 })
 
 function formOf(p: AuthProvider): F {
@@ -635,6 +657,7 @@ function formOf(p: AuthProvider): F {
       nameIdFormat: p.saml.nameIdFormat,
       signRequests: p.saml.signRequests,
       allowIdpInitiated: p.saml.allowIdpInitiated,
+      singleLogout: p.saml.singleLogout,
     }
   f.groups = {
     enabled: p.groups.enabled,
@@ -644,6 +667,7 @@ function formOf(p: AuthProvider): F {
     allow: (p.groups.allow ?? []).join('\n'),
     adminGroups: (p.groups.adminGroups ?? []).join('\n'),
     labels: { ...(p.groups.labels ?? {}) },
+    overage: p.groups.overage === 'graph',
   }
   if (p.github)
     f.github = {
@@ -696,6 +720,7 @@ function inputOf(f: F, was: AuthProvider | null): ProviderInput {
   )
     groups.claim = f.groups.claim.trim()
   if (f.groups.missing !== (gb?.missing ?? 'keep')) groups.missing = f.groups.missing
+  if (f.kind === 'oidc' && f.groups.overage !== (gb?.overage ?? false)) groups.overage = f.groups.overage ? 'graph' : ''
   const rows = f.groups.map.filter((e) => e.value !== '' || e.groupId !== '')
   if (JSON.stringify(rows) !== JSON.stringify(gb?.map ?? [])) groups.map = rows
   if (f.groups.allow.trim() !== (gb?.allow ?? '').trim()) groups.allow = lines(f.groups.allow)
@@ -740,6 +765,7 @@ function inputOf(f: F, was: AuthProvider | null): ProviderInput {
     if (!b || s.nameIdFormat !== b.nameIdFormat) block.nameIdFormat = s.nameIdFormat.trim()
     if (!b || s.signRequests !== b.signRequests) block.signRequests = s.signRequests
     if (!b || s.allowIdpInitiated !== b.allowIdpInitiated) block.allowIdpInitiated = s.allowIdpInitiated
+    if (b && s.singleLogout !== b.singleLogout) block.singleLogout = s.singleLogout
     if (Object.keys(block).length || !was) out.saml = block
   } else if (f.kind === 'oauth2') {
     const o = f.oauth2
@@ -983,6 +1009,9 @@ function GroupsFields({ f, set }: { f: F; set: (p: Partial<F>) => void }) {
         </NativeSelect>
         <p className="text-xs text-muted-foreground">{tgp.missingHelp}</p>
       </div>
+      {f.kind === 'oidc' && (g.overage || isEntraIssuer(f.oidc.issuer)) && (
+        <Check label={tgp.overage} help={tgp.overageHelp} checked={g.overage} onChange={(on) => up({ overage: on })} />
+      )}
       <div className="grid gap-1.5">
         <Label htmlFor="groups-allow">{tgp.allow}</Label>
         <Textarea
@@ -1136,6 +1165,12 @@ function GroupsFields({ f, set }: { f: F; set: (p: Partial<F>) => void }) {
       )}
     </fieldset>
   )
+}
+
+// Whether an issuer is Entra ID's (the public cloud's sign-in host, or a national cloud's): only then are the groups of an
+// overage read from Microsoft Graph.
+function isEntraIssuer(issuer: string): boolean {
+  return /^https:\/\/login\.(microsoftonline\.(com|us)|partner\.microsoftonline\.cn)(\/|$)/i.test(issuer.trim())
 }
 
 function Check({
@@ -1423,6 +1458,14 @@ function SamlFields({ f, set, initial }: Sub) {
         onChange={(on) => up({ allowIdpInitiated: on })}
       />
       {saved && (
+        <Check
+          label={tp.saml.singleLogout}
+          help={tp.saml.singleLogoutHelp}
+          checked={s.singleLogout}
+          onChange={(on) => up({ singleLogout: on })}
+        />
+      )}
+      {saved && (
         <div className="grid min-w-0 gap-3 rounded-md border p-3" data-slot="saml-readonly">
           <ReadOnly label={tp.saml.idpEntityId} value={saved.idpEntityId} />
           <ReadOnly label={tp.saml.entityId} value={saved.entityId} />
@@ -1434,9 +1477,128 @@ function SamlFields({ f, set, initial }: Sub) {
             multiline
             help={`${tp.saml.certificateHelp} ${tp.saml.certificateExpires(absoluteTime(saved.certificateExpires))}`}
           />
+          <ReadOnly label={tp.saml.sloUrl} value={saved.sloUrl} help={tp.saml.sloUrlHelp} />
+          <ReadOnly label={tp.saml.idpSloUrl} value={saved.idpSloUrl || tp.saml.idpSloNone} />
+          <IdpCertificates certs={saved.idpCertificates} />
         </div>
       )}
+      {saved && initial && <SamlRotation provider={initial} />}
     </fieldset>
+  )
+}
+
+// The identity provider's signing certificates, by fingerprint: a response may be signed with any of them.
+function IdpCertificates({ certs }: { certs: NonNullable<AuthProvider['saml']>['idpCertificates'] }) {
+  if (certs.length === 0) return null
+  return (
+    <div className="grid min-w-0 gap-1" data-slot="idp-certificates">
+      <span className="text-sm font-medium">{tp.saml.idpCertificates}</span>
+      <p className="text-xs text-muted-foreground">{tp.saml.idpCertificatesHelp}</p>
+      <ul className="grid gap-1">
+        {certs.map((c) => (
+          <li key={c.fingerprint} className="min-w-0 text-xs break-all text-muted-foreground">
+            <span className="font-mono">{c.fingerprint}</span> · {tp.saml.certificateExpires(absoluteTime(c.expires))}
+          </li>
+        ))}
+      </ul>
+    </div>
+  )
+}
+
+// Rotating this service's signing key: a next key is made and published in the metadata beside the current one, the
+// identity provider is given time to read it, then it signs and the old one is dropped.
+function SamlRotation({ provider }: { provider: AuthProvider }) {
+  const api = useProviderApi()
+  const changed = useChanged()
+  const tr = tp.saml.rotation
+  const [saml, setSaml] = useState(provider.saml)
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  // The server said it is too early: finishing then needs the administrator's word that the identity provider has it.
+  const [early, setEarly] = useState(false)
+  if (!saml) return null
+  const next = saml.nextCertificate
+  const act = async (fn: () => Promise<AuthProvider>, done: string) => {
+    setBusy(true)
+    setError('')
+    try {
+      const p = await fn()
+      setSaml(p.saml)
+      setEarly(false)
+      changed()
+      toast.success(done)
+    } catch (e) {
+      if (e instanceof ApiError && e.code === 'rotation_too_early') setEarly(true)
+      else setError(refusal(e))
+    } finally {
+      setBusy(false)
+    }
+  }
+  return (
+    <div className="grid min-w-0 gap-3 rounded-md border p-3" data-slot="saml-rotation">
+      <div>
+        <h4 className="text-sm font-medium">{tr.title}</h4>
+        <p className="text-xs text-muted-foreground">
+          {next ? tr.underWay(absoluteTime(saml.rotationStarted ?? '')) : tr.help}
+        </p>
+      </div>
+      {next && (
+        <ReadOnly
+          label={tr.nextCertificate}
+          value={next}
+          multiline
+          help={`${tr.nextHelp} ${tp.saml.certificateExpires(absoluteTime(saml.nextCertificateExpires ?? ''))}`}
+        />
+      )}
+      {early && <p className="text-xs break-words text-muted-foreground">{tr.tooEarly}</p>}
+      <div className="flex flex-wrap gap-2">
+        {!next && (
+          <Button
+            type="button"
+            variant="outline"
+            className="min-h-11 sm:min-h-0"
+            disabled={busy}
+            onClick={() => void act(() => api.rotate(provider.id), tr.started)}
+          >
+            {tr.start}
+          </Button>
+        )}
+        {next && !early && (
+          <Button
+            type="button"
+            variant="outline"
+            className="min-h-11 sm:min-h-0"
+            disabled={busy}
+            onClick={() => void act(() => api.finishRotation(provider.id, false), tr.finished)}
+          >
+            {tr.finish}
+          </Button>
+        )}
+        {next && early && (
+          <Button
+            type="button"
+            variant="outline"
+            className="min-h-11 sm:min-h-0"
+            disabled={busy}
+            onClick={() => void act(() => api.finishRotation(provider.id, true), tr.finished)}
+          >
+            {tr.finishNow}
+          </Button>
+        )}
+        {next && (
+          <Button
+            type="button"
+            variant="outline"
+            className="min-h-11 sm:min-h-0"
+            disabled={busy}
+            onClick={() => void act(() => api.cancelRotation(provider.id), tr.cancelled)}
+          >
+            {tr.cancel}
+          </Button>
+        )}
+      </div>
+      <FormMessage>{error}</FormMessage>
+    </div>
   )
 }
 

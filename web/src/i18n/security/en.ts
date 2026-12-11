@@ -298,6 +298,33 @@ export const securityEn: SecurityMessages = {
       certificateHelp:
         'Made by the server when the provider is created (RSA 2048, 10 years); the key is never shown. Give it to the identity provider.',
       certificateExpires: (when: string) => `Valid until ${when}`,
+      singleLogout: 'Single logout',
+      singleLogoutHelp:
+        "Signing out of PetalBook also signs out at the identity provider, and the identity provider's own sign-out ends the sessions made here. Needs a logout address in the identity provider's metadata.",
+      sloUrl: 'Logout address of this service',
+      sloUrlHelp: 'Register it at the identity provider for the redirect and POST bindings.',
+      idpSloUrl: "Identity provider's logout address",
+      idpSloNone: 'None in its metadata',
+      idpCertificates: "Identity provider's signing certificates",
+      idpCertificatesHelp:
+        'A response may be signed with any of these, so the identity provider can change its key without a visit here. At most 5.',
+      rotation: {
+        title: 'Signing key rotation',
+        help: 'Makes a next key and publishes its certificate in the metadata beside the current one. Give it to the identity provider, then finish: the next key signs and the old one is dropped.',
+        underWay: (when: string) =>
+          `A rotation began ${when}. The metadata lists both certificates; the current key still signs.`,
+        nextCertificate: 'Next signing certificate',
+        nextHelp: 'Give it to the identity provider (or let it read the metadata again).',
+        start: 'Start rotation',
+        finish: 'Finish rotation',
+        finishNow: 'Finish now',
+        cancel: 'Cancel rotation',
+        tooEarly:
+          'The identity provider needs time to read the next certificate, so finishing is held for a day. Finish now only if it already has the certificate.',
+        started: 'The next key is made and published',
+        finished: 'The next key signs now',
+        cancelled: 'The rotation is cancelled',
+      },
     },
     github: {
       baseUrl: 'GitHub address',
@@ -421,6 +448,7 @@ export const securityEn: SecurityMessages = {
     >,
     kinds: {
       login: 'Signed in',
+      saml_logout: 'Signed out by the identity provider',
       page_read: 'Page read',
       file_read: 'File read',
       file_downloaded: 'File downloaded',
@@ -476,6 +504,8 @@ export const securityEn: SecurityMessages = {
       provider_created: 'Provider added',
       provider_changed: 'Provider changed',
       provider_deleted: 'Provider deleted',
+      provider_saml_key: 'SAML signing key rotation',
+      tenant_provider_saml_key: "Organization's SAML signing key rotation",
       tenant_provider_created: "Organization's sign-in provider added",
       tenant_provider_changed: "Organization's sign-in provider changed",
       tenant_provider_deleted: "Organization's sign-in provider deleted",

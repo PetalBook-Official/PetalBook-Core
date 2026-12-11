@@ -524,6 +524,7 @@ export function makeProvider(
       nameIdFormat: '',
       signRequests: false,
       allowIdpInitiated: false,
+      singleLogout: true,
       attributes: { email: 'email', name: 'name', username: 'username' },
       ...input.saml,
       idpEntityId: '',
@@ -532,6 +533,10 @@ export function makeProvider(
       metadataPath: `/api/auth/saml/${input.slug}/metadata`,
       certificate: '-----BEGIN CERTIFICATE-----\nMIIB\n-----END CERTIFICATE-----\n',
       certificateExpires: '2036-11-20T08:00:00Z',
+      sloUrl: `${url.replace(/\/(callback|acs)$/, '')}/slo`,
+      idpSloUrl: '',
+      nextCertificate: '',
+      idpCertificates: [],
     }
   }
   return p

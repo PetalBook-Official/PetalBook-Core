@@ -617,6 +617,14 @@ failures against their name, unless the administrators chose the lockout scope
 `204`; ends the session if there is one. A session ended this way leaves no
 record: it is the person's own doing, so nothing is said to its cookie later.
 
+A session that was made through a SAML provider whose identity provider has a
+logout service (and whose `saml.singleLogout` is on) answers `200
+{"idpLogout": "https://idp.example/slo?SAMLRequest=…"}` instead: the session is
+ended here already, and the client sends the browser to that address, which
+signs the person out at the identity provider (see "SAML: single logout"); the
+identity provider then sends the browser to `/login`. The web app does so; a
+client that ignores the answer has signed out of PetalBook only.
+
 ### Why a session ended
 
 When a session ends without the person signing out, the server keeps one small
@@ -864,9 +872,45 @@ until its assertion expires).
 #### SAML: `GET /api/auth/saml/{slug}/metadata`
 
 Public. The service provider metadata to give the identity provider
-(`application/samlmetadata+xml`): entity ID, the ACS address, the signing
-certificate (no encryption key is offered: encrypted assertions are refused). It is served for a provider that is not enabled yet, so it can be
+(`application/samlmetadata+xml`): entity ID, the ACS address, the logout
+address (`SingleLogoutService`, redirect and POST bindings, the same address),
+the signing certificate and, while a rotation is under way, the next one too
+(no encryption key is offered: encrypted assertions are refused). The signing
+certificate is always listed, also when requests are not signed: it signs the
+logout messages. It is served for a provider that is not enabled yet, so it can be
 set up at the identity provider first.
+
+#### SAML: `GET|POST /api/auth/saml/{slug}/slo`
+
+Public, the endpoint of single logout (SAML 2.0 `SingleLogoutService`); the
+cross-site and form rules do not apply to it, as for the ACS (a form of at
+most 256 KiB; counts against the address's requests this minute). It takes:
+
+- the identity provider's **`LogoutRequest`**, by the redirect binding (`GET`:
+  `SAMLRequest`, `RelayState`, `SigAlg`, `Signature`, the signature over the
+  parameters as written) or the POST binding (the XML carries an enveloped
+  signature). It must be signed by one of the certificates in the identity
+  provider's metadata, with SHA-256 or stronger (SHA-1 is refused); an unsigned
+  or wrongly signed request ends nothing. Then: `Destination` is this address
+  exactly, `Issuer` is the identity provider's entity ID, `IssueInstant` is
+  within the last 5 minutes (a minute's skew into the future), `NotOnOrAfter`
+  (if any) has not come, there is one `NameID` and the `ID` was not used
+  before (kept in memory with the assertion ids, bounded, for as long as the
+  request could be valid). A request is refused with `400
+  saml_logout_refused` (the message says why) and ends nothing.
+- A valid request ends the sessions this provider made with that `NameID` (and,
+  when the request names `SessionIndex` values, only those), each with the
+  reason `signed_out_elsewhere`, and answers with a signed `LogoutResponse`
+  (status success, also when no session was found: nobody is left signed in)
+  by the binding the request came by when the identity provider's metadata has
+  a service for it (its `ResponseLocation` when it names one), else by the other:
+  a `302` with `SAMLResponse`, `RelayState` (echoed, at most 80 bytes),
+  `SigAlg` and `Signature`, or a page that posts the response (a form with the
+  one script it allows by hash; its policy lets the form go to the identity
+  provider's origin only). Audited as `saml_logout`.
+- the identity provider's **`LogoutResponse`** (to the request PetalBook sent):
+  it changes nothing here, since the session ended before the request left,
+  so it is not read: `302` to `/login`.
 
 #### `?sso_error=` codes
 
@@ -905,6 +949,8 @@ own.
 | `saml_transient_nameid` | the `NameID` is transient; set the identity provider to persistent, emailAddress or unspecified |
 | `saml_no_nameid` | the assertion has no `NameID` |
 | `saml_assertion_rejected` | any other reason the response did not validate (signature, audience, time) |
+| `groups_too_many` | OpenID Connect with `groups.overage: "graph"`: the person is in more than 1,000 groups, which are not read in part (see "OpenID Connect and Entra ID") |
+| `groups_unavailable` | the same: Microsoft Graph could not be asked, refused the access token, or answered something unusable |
 | `internal` | something failed on the server; it is in the log |
 
 #### Which account an identity signs in to
@@ -1080,7 +1126,8 @@ decided by `auditlog.IsSensitive`, never when it is read). Always sensitive:
 `role_created`, `role_changed`, `role_deleted`, `role_granted`, `role_revoked`,
 `emergency_set`, `emergency_cleared`, `emergency_signin`, `emergency_action`,
 `provider_created`, `provider_changed`, `provider_deleted`,
-`tenant_provider_created`, `tenant_provider_changed`, `tenant_provider_deleted`
+`tenant_provider_created`, `tenant_provider_changed`, `tenant_provider_deleted`,
+`provider_saml_key`, `tenant_provider_saml_key`
 and `password_set_by_admin`. By the row's detail: `member_changed` when the role
 goes to or from `admin`, `user_changed` when the change names `siteAdmin`,
 `user_created` as an administrator, `domain_changed` when the sign-in provider
@@ -1090,7 +1137,8 @@ index of them (`audit_log_tenant_sensitive`, `audit_log_sensitive`).
 
 A tenant's administrators see the rows about their tenant, a site
 administrator's changes to it included. Only the server's own doings are
-site-only: `provider_created`, `provider_changed`, `provider_deleted` (the
+site-only: `provider_created`, `provider_changed`, `provider_deleted`,
+`provider_saml_key` (the
 site's own providers; a tenant's are `tenant_provider_*`, its own rows),
 `connection_provider_changed`, `mail_changed`, `mail_test`, `rate_limited`,
 `lockout`, `dropped` and `audit_purged`.
@@ -1116,6 +1164,8 @@ A site administrator can also purge by hand, see `POST /api/admin/audit/purge`.
 | `connection_provider_changed` | a provider was configured, changed or removed (administrators; secrets as `"changed"`) | `provider`, `type` |
 | `account_connected`, `account_disconnected` | a person connected or disconnected an account of a provider | `provider`, `login` |
 | `login` | a session was started | `method` (`password`, `passkey`, `oidc`, `saml`, `github`), `provider` (slug), `created` (an account was made) |
+| `saml_logout` | a SAML identity provider's logout request ended sessions (category `signins`; one row per person, and one with no person when it found none) | `provider` (slug), `sessions` (how many), `by` (`identity_provider`) |
+| `provider_saml_key`, `tenant_provider_saml_key` | the rotation of a SAML provider's signing key moved | `slug`, `step` (`started`, `finished`, `cancelled`) |
 | `login_failed` | a sign-in was refused | `method`, `reason` (`bad_password`, `disabled`, `local_login_refused`, `passkey_required`, `passkey_failed`, `captcha_failed`, `rate_limited` for an attempt turned away by a lockout or by the address's failure cap, an `sso_error` code), `provider`; the username as typed, also for a name nobody has. `captcha_failed` and an address's `rate_limited` are written at most once a minute per address (IPv6 by /64) and reason; a passkey sign-in whose ceremony was never begun, like a single sign-on callback that matches no sign-in, is not written |
 | `rate_limited` | a key first went over the per-minute limit or a failure cap in a window (once per key and window, not per request) | `limit` (`per_minute`, `ip`, `username`, `pair`) |
 | `lockout` | a key was locked | `scope`, `minutes` |
@@ -2426,7 +2476,8 @@ A sign-in provider (see "Sign-in providers") may carry a `groups` setting:
 
 - `claim`: where the values are read. OpenID Connect: a claim of the ID token
   (the userinfo response is not read), holding a string or an array of strings
-  (default `groups`). SAML: an attribute name, every value of it
+  (default `groups`; when the ID token lacks it, the userinfo response is read,
+  see "OpenID Connect and Entra ID"). SAML: an attribute name, every value of it
   (`memberOf`, or `http://schemas.microsoft.com/ws/2008/06/identity/claims/groups`
   for Entra ID). GitHub: not settable; the values are the organisations the
   person belongs to and their teams, by id (`org:<id>`, `team:<org id>/<team id>`,
@@ -2447,8 +2498,12 @@ A sign-in provider (see "Sign-in providers") may carry a `groups` setting:
 - `missing`: what happens when the claim is not there at all: `keep` (default:
   the person's groups from this provider stay as they are) or `clear` (as if
   the list were empty). OpenID Connect's "groups overage" (Entra ID sends
-  `_claim_names` instead of the list when a person is in too many groups) counts
-  as missing.
+  `_claim_names`, or `hasgroups`, instead of the list when a person is in too
+  many groups) counts as missing, unless `overage` below is on.
+- `overage` (OpenID Connect, Entra ID issuers only; `""` or `"graph"`,
+  default `""`): `"graph"` reads the groups of an overage from Microsoft
+  Graph (see "OpenID Connect and Entra ID"). `400 invalid` for any other kind
+  or issuer.
 - `map`: up to 1,000 entries, each a value (1 to 256 bytes, compared exactly) and
   a synced group. A value appears once per provider; a group may be fed by
   several values and several providers. Values in the claim with no entry are
@@ -7687,13 +7742,51 @@ baseline schema changed in place and no migration or compatibility code exists.
 
 ### OpenID Connect and Entra ID
 
-- `groups.source`: `id_token` (as now) or `userinfo` (read the claim from the
-  userinfo response, for providers that put groups only there).
-- **Entra ID's groups overage**: when the ID token has `_claim_names.groups`,
-  and the provider has `groups.overage: "graph"`, the server asks Microsoft
-  Graph (`POST /me/getMemberObjects`, security groups only) with the sign-in's
-  access token (the app needs `GroupMember.Read.All` delegated), at most 1,000
-  values; otherwise it counts as missing, as now.
+The groups of an Entra ID token that only points at them, and the claims an ID
+token lacks. Both use the access token the sign-in's own code gave (kept in the
+callback, never stored), and the provider's own HTTP client: public addresses
+only for an organisation's provider (the site's own are not held to it, as for
+its discovery), no redirect followed, an answer of at most 1 MiB, 10 seconds.
+
+#### As built (5.10 part 3, 2026-12-10)
+
+- **Userinfo.** The userinfo endpoint comes from the provider's discovery
+  document (`userinfo_endpoint`, an `https` address; a provider made from a
+  template has none). It is asked, once, with the access token, only when the ID
+  token lacks something the provider's configuration needs: the address
+  (`email`), a name (neither `name` nor `preferred_username`), the
+  verification of the address (`email_verified`, except for an Entra ID
+  provider, which never sends it and whose addresses are never trusted for it),
+  or, with groups on (sync, `allow` or `adminGroups`), the groups claim (not
+  for an overage, which is not the userinfo's). A provider whose token has all
+  of it costs no request. What it gives fills only the claims the token does
+  not have, and only `email`, `email_verified`, `name`, `preferred_username`
+  and the groups claim: the token's own always win. **`sub` must be the
+  ID token's** (absent or another: `sso_error=idp_error`, nobody signed in).
+  Any other failure (not reachable, not `200`, not a JSON object, over 1 MiB, a
+  redirect) leaves the sign-in with the token alone, as before: a missing
+  groups claim is then `groups.missing`. This replaces the planned
+  `groups.source`.
+- **Overage** is read from Microsoft Graph only with `groups.overage: "graph"`
+  (the application needs `GroupMember.Read.All`, delegated; a provider without
+  it behaves as before, the overage counting as a missing claim). The token
+  signals it with `_claim_names.groups` (the claim named in `groups.claim`) or
+  `hasgroups: true`. The server then calls `POST /v1.0/me/getMemberObjects`
+  `{"securityEnabledOnly": true}` with the access token, **only** on Graph's
+  host for the issuer's cloud: `login.microsoftonline.com` is `graph.microsoft.com`,
+  `login.microsoftonline.us` `graph.microsoft.us`,
+  `login.partner.microsoftonline.cn` `microsoftgraph.chinacloudapi.cn`; never an
+  address from the token (`_claim_sources` is not read). An `@odata.nextLink` is
+  followed only on that host and path, at most 5 pages. **More than 1,000
+  groups fail the sign-in** (`sso_error=groups_too_many`), and so does a Graph
+  that cannot be asked or refuses (`groups_unavailable`): a part of a person's
+  groups, mapped, would keep access they lost or take access they have. With
+  `overage` off, the old rule stays (missing, `keep` or `clear`, audited with
+  `reason: "overage"`). The ids Graph returns are the values `groups.map`,
+  `allow` and `adminGroups` match, as the `groups` claim's would be.
+- `groups.overage` is `400 invalid` for anything but an OpenID Connect provider
+  whose issuer is on one of those three hosts. The web console offers it only
+  then.
 
 ### SAML
 
@@ -7708,12 +7801,54 @@ baseline schema changed in place and no migration or compatibility code exists.
   again once a day and when a response's signature does not verify with the
   keys held (at most once a minute), and accepts every signing certificate the
   metadata lists, so a rotation at the IdP needs no administrator. A provider
-  set up by hand keeps the certificates it was given (up to 3 at once, so the
+  set up by hand keeps the certificates it was given (up to 5 at once, so the
   next can be added before the switch).
 - **Our keys change**: `POST /api/admin/providers/{id}/saml/rotate` makes a next
   signing key that our metadata lists beside the current one; `…/rotate/finish`
   (at least 1 day later, or `force`) makes it the current one and drops the
   old. Audited both.
+
+#### As built (5.10 part 3, 2026-12-10)
+
+- **What a session remembers.** A session made through a SAML provider has a
+  row of `saml_sessions` (the provider, the `NameID` with its format and
+  qualifiers, the `SessionIndex`), written with the session (the sign-in fails
+  rather than keep a session an identity provider could not end) and deleted
+  with it or the provider. An identity provider's request finds sessions by
+  provider and `NameID` (index), at most 1,000 at a time.
+- **Signing out of PetalBook** (`POST /api/logout`) looks the session's row up
+  (one query by primary key) and, when its provider has a logout service by the
+  **redirect binding** (a POST-only one is not used for this), answers `200
+  {"idpLogout": url}`: a `LogoutRequest` (`NameID` as at sign-in, the
+  `SessionIndex`, valid 5 minutes) signed with the provider's current key,
+  RSA-SHA256 over the query as the binding says. The session is ended whatever
+  the identity provider does; the `LogoutResponse` is not acted on.
+- **The identity provider's request** is described under the endpoint. Reason
+  recorded for the session: `signed_out_elsewhere` (no new reason). A request
+  is used once (the id is held in memory with the assertion ids: a restart
+  forgets it, which a request older than 5 minutes cannot use anyway).
+- **The identity provider's keys.** A response is checked against every signing
+  certificate in the metadata (a key descriptor with no use, or `signing`); at
+  most **5** at once (`400 saml_metadata_invalid` otherwise; the plan said 3,
+  which an Entra or ADFS rollover can exceed), and each must be a readable
+  certificate. The web console lists their fingerprints and ends. A provider set up
+  from a metadata address reads it again when a response is refused for the
+  generic reason (`saml_assertion_rejected`) and the metadata was not read in the
+  last minute, and checks the response once more with what it found; every
+  such refusal costs at most one request a minute a provider.
+- **Our keys.** The sealed secret of a SAML provider is the PEM of the current
+  private key, followed during a rotation by the next one (one sealed
+  value; no new column), and the configuration holds the certificates and the
+  time the rotation began. The metadata lists the current certificate and the
+  next one (always as `use="signing"`); signing uses the current key until
+  `finish`, which makes the next key and certificate the current ones and drops
+  the old in one write. A day has to pass before `finish` without `force`. No
+  other change of the provider touches the keys. The routes are high-risk
+  (a fresh session), like changing the provider.
+- **Web.** The provider's form shows the logout addresses, the identity
+  provider's certificates and the rotation (start, finish, finish now when the day has
+  not passed, cancel); the groups editor of an Entra ID provider has the
+  overage switch; signing out follows `idpLogout`.
 
 ### Groups and their administrators
 
@@ -17030,8 +17165,20 @@ never returned: `hasSecret` says whether one is stored.
  "acsUrl": "https://notes.example.com/api/auth/saml/campus/acs",
  "metadataPath": "/api/auth/saml/campus/metadata",
  "attributes": {"email": "mail", "name": "displayName", "username": "uid"},
- "nameIdFormat": "", "signRequests": false, "allowIdpInitiated": false, "certificate": "-----BEGIN CERTIFICATE-----…", "certificateExpires": "2036-11-23T00:00:00Z"}
+ "nameIdFormat": "", "signRequests": false, "allowIdpInitiated": false, "certificate": "-----BEGIN CERTIFICATE-----…", "certificateExpires": "2036-11-23T00:00:00Z",
+ "singleLogout": true, "sloUrl": "https://notes.example.com/api/auth/saml/campus/slo", "idpSloUrl": "https://idp.example/slo",
+ "nextCertificate": "", "nextCertificateExpires": "", "rotationStarted": "",
+ "idpCertificates": [{"fingerprint": "3f2a…", "expires": "2027-03-02T00:00:00Z", "subject": "CN=idp.example"}]}
 ```
+
+`singleLogout` (writable, default on) turns the sign-out at the identity
+provider on or off (an identity provider's own request is answered either
+way); `sloUrl` is our logout address to register there and `idpSloUrl` the
+identity provider's (`""`: its metadata has none, and signing out ends only
+the PetalBook session). `nextCertificate` and its two times are set only while
+the signing key is being rotated (see "SAML: the keys"), `idpCertificates` are
+the signing certificates in the identity provider's metadata (SHA-256
+fingerprint of the DER in hex), any of which a response may be signed with.
 
 One of `metadataUrl` (`https`) or `metadataXml` is given; `idpEntityId` is read
 from the metadata. `entityId` defaults to the metadata address shown. The
@@ -17106,6 +17253,21 @@ on for sign-in too) is removed only by who manages sign-in
 Fetches the discovery document or the metadata now. `200` with the provider
 (its `status` says how it went).
 
+#### `POST /api/admin/providers/{id}/saml/rotate`, `…/saml/rotate/finish`, `DELETE …/saml/rotate`
+
+The rotation of a SAML provider's signing key (`site.signin.manage`; the same
+three for an organisation's own provider at `/api/admin/tenants/{tenant}/providers/{id}/saml/…`
+with `tenant.signin.manage`). Each answers `200` with the provider; each asks
+for a fresh session, as changing the provider does. `POST …/rotate` makes a next
+key and lists its certificate in the metadata beside the current one (`409
+rotation_in_progress` while one is under way); `POST …/rotate/finish`
+`{"force": false}` makes it the current one and drops the old (`409
+rotation_too_early` before a day has passed since the start, unless `force`;
+`409 no_rotation` when none is under way); `DELETE …/rotate` drops the next
+key (`409 no_rotation`). `400 invalid` for a provider that is not SAML. Audited
+as `provider_saml_key` (the site's) or `tenant_provider_saml_key` with `slug`
+and `step` (`started`, `finished`, `cancelled`).
+
 #### `POST /api/admin/providers/{id}/test`, `GET /api/admin/providers/{id}/test`
 
 A test sign-in, for a site provider on or off. `POST` answers `{"url": "…"}`:
@@ -17134,6 +17296,8 @@ provider that found nothing in the userinfo answer (`[]` for any other kind).
 | `saml_metadata_invalid` | 400 | the metadata cannot be parsed, has no signing certificate or no redirect binding for sign-in |
 | `public_url_required` | 400 | any provider without `--public-url` |
 | `provider_in_use` | 409 | `DELETE` without `force=1`, see above |
+| `rotation_in_progress`, `rotation_too_early`, `no_rotation` | 409 | the signing key rotation, see above |
+| `secret_unreadable` | 409 | a rotation of a provider whose stored key cannot be opened with this server's key |
 
 ### Groups
 
