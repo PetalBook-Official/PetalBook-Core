@@ -2525,7 +2525,10 @@ routes below are for them; every one needs a session (an API token is
   space or its members (`owner`, or a space role with `space.manage` or
   `space.members.manage`): who is in such a group is decided by the
   organisation's administrators, who may also name a group administrator
-  there to see and to remove. Removing is never refused for this. A viewer of the
+  there to see and to remove. Removing is never refused for this, and a group
+  administrator removing someone from a group that holds custom roles is not
+  subject to the outrank check that applies to the organisation's administrators
+  (`403 forbidden`, `outranked`): that is deliberate. A viewer of the
   organisation is never added to a group that owns a space (`409` as for an
   administrator). A group administrator never adds or removes another
   administrator of the group unless `groups.adminsAppoint` is on
@@ -7988,13 +7991,15 @@ its discovery), no redirect followed, an answer of at most 1 MiB, 10 seconds.
     space drops grants, not members), so no group row has them; they are for
     "Direct members of a space: audit".
   A person who leaves the organisation or is deleted loses their groups with
-  the `member_removed`, `member_left` or `user_deleted` row. A row lists at most
+  the `member_removed`, `member_left` or `user_deleted` row, and restoring a
+  deleted account brings back its group memberships, recorded only in the
+  restore's own row (`user_restored`), with no `group_member_added` row. A row lists at most
   500 people (`users`) and carries the whole number as `count` when there were
   more.
 - **A group's administrator cannot raise anybody**: only people of the group's
   organisation can be added; the groups that hold custom roles of the
-  organisation, or the right to manage a space or its members, are changed by
-  the organisation's administrators only (`403 group_restricted`); a viewer is
+  organisation, or the right to manage a space or its members: people are added
+  to them by the organisation's administrators only (`403 group_restricted`); a viewer is
   never put in a group that owns a space.
 - **Audit of direct space members** is "Direct members of a space: audit"
   (`space_member_added`, `space_member_role_changed`, `space_member_removed`).
