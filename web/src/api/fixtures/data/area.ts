@@ -75,6 +75,8 @@ export interface ConnectionsData {
   orgGh: Extract<AdminGitHub, { configured: true }>[]
   ownGithub: boolean
   devices: Record<string, { polls: number }>
+  // The address a device flow's answer names, when a test makes it differ from GitHub's own.
+  deviceUri?: string
   installations: GitHubInstallation[]
   // The claims of the organisation's installations that wait for GitHub's event (the person's never do).
   pendingClaims: GitHubPendingClaim[]

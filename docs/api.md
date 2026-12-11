@@ -7596,9 +7596,13 @@ baseline schema changed in place and no migration or compatibility code exists.
   `…/manifest/retry` are the same as the site's. The writes need the feature
   (`403 feature_off`); `GET` and `DELETE` do not, so an organisation can clean
   up. The default tenant has none (`403 forbidden`). The provider is **the
-  organisation's alone**: another tenant, a person of the default tenant and a
-  site administrator get `404 not_found` from it everywhere (the site's
-  provider list and `/api/admin/providers/{id}` do not show it), no person
+  organisation's alone**: another tenant and a person of the default tenant get
+  `404 not_found` from it, and the site's routes and lists do not show it
+  (`/api/admin/providers` and `/api/admin/providers/{id}`: `404 not_found` for a
+  site administrator too). A site administrator reaches it only by entering the
+  organisation's console (`PetalBook-Scope: tenant:<id>`), which is audited
+  (`tenant_console_opened`, once an hour for a session and tenant) and then acts
+  as that organisation's administrator, the feature rules above included. No person
   connects an account at it (`403 owner_not_allowed`), only that organisation
   connects installations of it (`403 forbidden` for anyone else), and only its
   spaces sync through it. Its webhook takes a new installation only while the
@@ -7636,7 +7640,9 @@ baseline schema changed in place and no migration or compatibility code exists.
   route; `404 not_found` for a provider the caller's tenant does not see) asks
   GitHub for a device code with the App's client id (no secret, no public URL
   needed) and answers `{"userCode", "verificationUri", "interval", "expiresIn"}`;
-  the device code never leaves the server. One flow per person and provider:
+  the device code never leaves the server, and `verificationUri` is always an
+  absolute `https` address (GitHub answering any other starts nothing:
+  `502 provider_error`). One flow per person and provider:
   starting again replaces it. `POST …/device/poll` finds **the caller's own**
   flow, so no one else's poll completes it (`410 device_flow_expired` for
   anyone without one, after it was used or denied, or when it ran out). The

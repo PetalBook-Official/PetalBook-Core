@@ -321,7 +321,12 @@ export const connectionRoutes: Route[] = [
     (c) => {
       providerOf(c)
       conn(c).devices[c.params.provider] = { polls: 0 }
-      return { userCode: 'WDJB-MJHT', verificationUri: 'https://github.com/login/device', interval: 5, expiresIn: 900 }
+      return {
+        userCode: 'WDJB-MJHT',
+        verificationUri: conn(c).deviceUri ?? 'https://github.com/login/device',
+        interval: 5,
+        expiresIn: 900,
+      }
     },
   ],
   [

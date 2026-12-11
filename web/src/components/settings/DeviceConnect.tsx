@@ -11,6 +11,16 @@ import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { tg } from '@/i18n/github'
 
+// The address comes from the provider's answer: only an absolute https address is made a link.
+function isHttps(v: string): boolean {
+  try {
+    const u = new URL(v)
+    return u.protocol === 'https:' && u.hostname !== '' && u.username === ''
+  } catch {
+    return false
+  }
+}
+
 type Phase =
   | { at: 'starting' }
   | { at: 'waiting'; start: DeviceStart }
@@ -143,16 +153,18 @@ function DeviceDialog({ phase, onAgain, onClose }: { phase: Phase; onAgain: () =
                 </Button>
               </div>
             </div>
-            <div>
-              <Button
-                variant="default"
-                className="pointer-coarse:min-h-11"
-                render={<a href={phase.start.verificationUri} target="_blank" rel="noreferrer noopener" />}
-              >
-                {d.openGitHub}
-                <ExternalLink aria-hidden="true" />
-              </Button>
-            </div>
+            {isHttps(phase.start.verificationUri) && (
+              <div>
+                <Button
+                  variant="default"
+                  className="pointer-coarse:min-h-11"
+                  render={<a href={phase.start.verificationUri} target="_blank" rel="noreferrer noopener" />}
+                >
+                  {d.openGitHub}
+                  <ExternalLink aria-hidden="true" />
+                </Button>
+              </div>
+            )}
             <p
               className="flex items-center gap-2 text-sm text-muted-foreground"
               role="status"

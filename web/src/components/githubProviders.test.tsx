@@ -283,6 +283,28 @@ describe('connecting GitHub with a code', () => {
     expect(m!.requests.find((r) => r.url === '/api/connections/github/device')!.method).toBe('POST')
   })
 
+  it('links only to an https address: any other is not made a link', async () => {
+    for (const bad of [
+      'javascript:alert(1)',
+      'data:text/html,x',
+      'http://github.com/login/device',
+      '//evil.example/x',
+      'not a url',
+    ]) {
+      await open()
+      await settle(() => button(tg.device.open) !== undefined, 'the button')
+      m!.fx.data.area.connections.deviceUri = bad
+      await click(button(tg.device.open))
+      await settle(() => document.querySelector('[data-testid="device-code"]') !== null, 'the code')
+      expect(document.querySelector('[data-testid="device-code"]')!.textContent).toBe('WDJB-MJHT')
+      const links = [...document.querySelectorAll('a')].filter((a) => a.textContent?.includes(tg.device.openGitHub))
+      expect(links, bad).toHaveLength(0)
+      expect(document.querySelector(`a[href="${bad}"]`)).toBeNull()
+      await m?.unmount()
+      m = undefined
+    }
+  })
+
   it('says so when the code ran out, and starts again on request', async () => {
     await open()
     await settle(() => button(tg.device.open) !== undefined, 'the button')
