@@ -11,27 +11,34 @@ import type {
   GitHubInstallationSpaces,
 } from './types'
 
+// An installation's number is its provider's: the routes that name one say the provider too (the first, `github`,
+// needs no saying).
+const providerQuery = (provider: string, more = '') => {
+  const q = [provider && provider !== 'github' ? `provider=${enc(provider)}` : '', more].filter(Boolean).join('&')
+  return q ? `?${q}` : ''
+}
+
 const base = (of: GitHubInstallationsOf) => (of === 'mine' ? '/account/github' : '/admin/github')
 
 export const githubInstallsApi = {
   // The address of the App's installation page; GitHub sends the browser back to `ret`. An organisation names the
   // GitHub organisation (`account`): the server connects only an installation there.
-  start: (of: GitHubInstallationsOf, ret: string, account?: string) =>
+  start: (of: GitHubInstallationsOf, ret: string, account?: string, provider?: string) =>
     request<{ url: string }>(`${base(of)}/install`, {
       method: 'POST',
-      body: { return: ret, ...(account ? { account } : {}) },
+      body: { return: ret, ...(account ? { account } : {}), ...(provider ? { provider } : {}) },
     }),
   list: (of: GitHubInstallationsOf, signal?: AbortSignal) =>
     request<GitHubInstallationList>(`${base(of)}/installations`, { signal }),
-  spaces: (of: GitHubInstallationsOf, id: number, signal?: AbortSignal) =>
-    request<GitHubInstallationSpaces>(`${base(of)}/installations/${id}/spaces`, { signal }),
-  repos: (of: GitHubInstallationsOf, id: number, cursor?: string, signal?: AbortSignal) =>
+  spaces: (of: GitHubInstallationsOf, id: number, provider: string, signal?: AbortSignal) =>
+    request<GitHubInstallationSpaces>(`${base(of)}/installations/${id}/spaces${providerQuery(provider)}`, { signal }),
+  repos: (of: GitHubInstallationsOf, id: number, provider: string, cursor?: string, signal?: AbortSignal) =>
     request<CursorPage<ConnectionRepo>>(
-      `${base(of)}/installations/${id}/repos${cursor ? `?cursor=${enc(cursor)}` : ''}`,
+      `${base(of)}/installations/${id}/repos${providerQuery(provider, cursor ? `cursor=${enc(cursor)}` : '')}`,
       { signal },
     ),
-  disconnect: (of: GitHubInstallationsOf, id: number) =>
-    request<{ spaces: number }>(`${base(of)}/installations/${id}`, { method: 'DELETE' }),
+  disconnect: (of: GitHubInstallationsOf, id: number, provider: string) =>
+    request<{ spaces: number }>(`${base(of)}/installations/${id}${providerQuery(provider)}`, { method: 'DELETE' }),
 }
 
 export const githubInstallsKey = (of: GitHubInstallationsOf) => ['github', 'installations', of] as const
@@ -51,21 +58,21 @@ export function useGitHubInstallations(of: GitHubInstallationsOf, enabled = true
   })
 }
 
-export function useGitHubInstallationSpaces(of: GitHubInstallationsOf, id: number, enabled: boolean) {
+export function useGitHubInstallationSpaces(of: GitHubInstallationsOf, id: number, provider: string, enabled: boolean) {
   return useQuery({
-    queryKey: [...githubInstallsKey(of), id, 'spaces'],
-    queryFn: ({ signal }) => githubInstallsApi.spaces(of, id, signal),
+    queryKey: [...githubInstallsKey(of), provider, id, 'spaces'],
+    queryFn: ({ signal }) => githubInstallsApi.spaces(of, id, provider, signal),
     enabled,
     staleTime: 0,
   })
 }
 
 // One page of GitHub's list at a time.
-export function useGitHubInstallationRepos(of: GitHubInstallationsOf, id: number, enabled: boolean) {
+export function useGitHubInstallationRepos(of: GitHubInstallationsOf, id: number, provider: string, enabled: boolean) {
   return useInfiniteQuery({
-    queryKey: [...githubInstallsKey(of), id, 'repos'],
+    queryKey: [...githubInstallsKey(of), provider, id, 'repos'],
     initialPageParam: '',
-    queryFn: ({ pageParam, signal }) => githubInstallsApi.repos(of, id, pageParam || undefined, signal),
+    queryFn: ({ pageParam, signal }) => githubInstallsApi.repos(of, id, provider, pageParam || undefined, signal),
     getNextPageParam: (last) => last.next || undefined,
     enabled,
     staleTime: 30_000,
@@ -75,7 +82,7 @@ export function useGitHubInstallationRepos(of: GitHubInstallationsOf, id: number
 export function useDisconnectGitHubInstallation(of: GitHubInstallationsOf) {
   const qc = useQueryClient()
   return useMutation({
-    mutationFn: (id: number) => githubInstallsApi.disconnect(of, id),
+    mutationFn: (i: { id: number; provider: string }) => githubInstallsApi.disconnect(of, i.id, i.provider),
     // The spaces on it show that they lost access; the person's lists of places to sync to change too.
     onSettled: () =>
       Promise.all([

@@ -65,7 +65,19 @@ import type { FixtureData, SpaceData } from '../data/model.ts'
 import type { UserRec } from '../data/people.ts'
 import { add, find, newId, paged, Refusal, remove, reply, rfc3339, type Ctx, type Route } from '../kit.ts'
 import { holdExport } from './safeguards.ts'
-import { forgeCheck, forgeCreate, forgeDelete, forgeGet, forgePatch, isForge, repoItems } from './connections.ts'
+import {
+  forgeCheck,
+  forgeCreate,
+  forgeDelete,
+  forgeGet,
+  forgePatch,
+  gitHubMoreCreate,
+  gitHubMoreDelete,
+  gitHubMoreGet,
+  isForge,
+  isGitHubMore,
+  repoItems,
+} from './connections.ts'
 
 const now = (c: Ctx) => rfc3339(c.now())
 type ProviderInputLike = ProviderInput & { slug?: string }
@@ -2609,6 +2621,7 @@ export const adminRoutes: Route[] = [
     'POST',
     '/api/admin/providers',
     (c) => {
+      if (c.body.type === 'github' && c.body.kind === undefined) return gitHubMoreCreate(c)
       if (c.body.kind === 'gitlab' || c.body.kind === 'gitea' || c.body.type !== undefined) return forgeCreate(c)
       const p = makeProvider(c.body, now(c), A(c).providers.length + 1)
       // Slugs are the server's, whoever owns the provider.
@@ -2619,7 +2632,12 @@ export const adminRoutes: Route[] = [
   [
     'GET',
     '/api/admin/providers/:id',
-    (c) => (isForge(c, c.params.id) ? forgeGet(c) : find(A(c).providers, (p) => p.id === c.params.id, 'the provider')),
+    (c) =>
+      isForge(c, c.params.id)
+        ? forgeGet(c)
+        : isGitHubMore(c, c.params.id)
+          ? gitHubMoreGet(c)
+          : find(A(c).providers, (p) => p.id === c.params.id, 'the provider'),
   ],
   [
     'PATCH',
@@ -2639,16 +2657,19 @@ export const adminRoutes: Route[] = [
     (c) =>
       isForge(c, c.params.id)
         ? forgeDelete(c)
-        : remove(
-            A(c).providers,
-            find(A(c).providers, (p) => p.id === c.params.id, 'the provider'),
-          ),
+        : isGitHubMore(c, c.params.id)
+          ? gitHubMoreDelete(c)
+          : remove(
+              A(c).providers,
+              find(A(c).providers, (p) => p.id === c.params.id, 'the provider'),
+            ),
   ],
   [
     'POST',
     '/api/admin/providers/:id/check',
     (c) => {
       if (isForge(c, c.params.id)) return forgeCheck(c)
+      if (isGitHubMore(c, c.params.id)) return gitHubMoreGet(c)
       const p = find(A(c).providers, (x) => x.id === c.params.id, 'the provider')
       p.status = { ok: true, checked: now(c), message: '' }
       return p
@@ -2666,6 +2687,15 @@ export const adminRoutes: Route[] = [
         name: 'Test Person',
         username: 'tester',
         unresolved: p.kind === 'oauth2' ? ['data.user.avatar'] : [],
+        // A GitHub provider's test sign-in lists the organisations and teams the person is in, by id.
+        ...(p.kind === 'github'
+          ? {
+              groups: [
+                { value: 'org:1000', label: 'kazuhahub' },
+                { value: 'team:1000/55', label: 'kazuhahub/eng (Engineering)' },
+              ],
+            }
+          : {}),
         at: now(c),
       }
       return { url: `/admin/security/providers?provider_test=${p.id}` }

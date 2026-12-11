@@ -33,6 +33,7 @@ import { administers } from '@/lib/access'
 import { t } from '@/i18n'
 import { tg } from '@/i18n/github'
 import { tf } from '@/i18n/forge'
+import { DeviceConnectButton } from './DeviceConnect'
 import { GitHubInstallations } from './GitHubInstallations'
 import { SettingsNote, SettingsRow, SettingsRows, SettingsSection } from './SettingsParts'
 
@@ -138,14 +139,22 @@ export function ConnectionsPanel() {
           {admin ? ` ${tg.account.notConfiguredAdmin}` : ''}
         </SettingsNote>
       ) : (
-        rows.map((p) => <ProviderRow key={p.id} provider={p} admin={admin} />)
+        rows.map((p) => (
+          <ProviderRow
+            key={p.id}
+            provider={p}
+            admin={admin}
+            // The installations of every provider are one list, under the first that has them.
+            installs={p.id === rows.find((r) => r.capabilities.installations)?.id}
+          />
+        ))
       )}
     </div>
   )
 }
 
 // One platform: its reminders of places that did not finish syncing, then the account.
-function ProviderRow({ provider, admin }: { provider: Provider; admin: boolean }) {
+function ProviderRow({ provider, admin, installs }: { provider: Provider; admin: boolean; installs: boolean }) {
   const { app, userAuthorization, connection, leftovers } = provider
   const labels = labelsFor(provider)
   return (
@@ -183,7 +192,7 @@ function ProviderRow({ provider, admin }: { provider: Provider; admin: boolean }
           </p>
         )}
       </SettingsSection>
-      {provider.capabilities.installations && <GitHubInstallations of="mine" returnTo="/settings/connections" />}
+      {installs && <GitHubInstallations of="mine" returnTo="/settings/connections" />}
     </div>
   )
 }
@@ -275,6 +284,7 @@ function Connect({
             {labels.authorizeOnly}
           </Button>
         )}
+        {install && <DeviceConnectButton provider={provider} disabled={busy} />}
       </div>
       <FormMessage>{error}</FormMessage>
     </div>

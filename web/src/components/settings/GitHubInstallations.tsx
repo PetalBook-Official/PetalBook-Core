@@ -4,7 +4,7 @@ import { CircleAlert, ExternalLink, Lock, Plus, RefreshCw, Unlink } from 'lucide
 import { useMutation } from '@tanstack/react-query'
 import { toast } from 'sonner'
 import { ApiError } from '@/api/client'
-import { useProvider, useSession } from '@/api/hooks'
+import { useConnections, useSession } from '@/api/hooks'
 import { useStorageTarget } from '@/api/storageTarget'
 import { useScope } from '@/components/admin/TenantScope'
 import {
@@ -15,7 +15,7 @@ import {
   useGitHubInstallations,
   useGitHubInstallationSpaces,
 } from '@/api/githubInstalls'
-import type { GitHubInstallation, GitHubInstallationsOf, GitHubPendingClaim } from '@/api/types'
+import type { GitHubInstallation, GitHubInstallationsOf, GitHubPendingClaim, Provider } from '@/api/types'
 import { FormMessage } from '@/components/auth/Field'
 import { ErrorState, PageFallback, Spinner } from '@/components/common'
 import {
@@ -32,6 +32,7 @@ import { Badge } from '@/components/ui/badge'
 import { BrandIcon } from '@/components/brand/BrandIcon'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
+import { NativeSelect } from '@/components/ui/native-select'
 import { Label } from '@/components/ui/label'
 import { useFeature } from '@/lib/features'
 import { absoluteTime } from '@/lib/time'
@@ -46,8 +47,13 @@ import { ownTenantOf } from '@/lib/access'
 // saying which spaces lose GitHub access. The server decides who may: this only shows what it allows.
 export function GitHubInstallations({ of, returnTo }: { of: GitHubInstallationsOf; returnTo: string }) {
   const c = tg.installs
-  const provider = useProvider('github')
-  const configured = provider.data?.configured === true
+  const connections = useConnections()
+  // The providers an installation can be made at: set up ones with an App, the organisation's own for the
+  // organisation only (a person does not install at it).
+  const providers = (connections.data?.providers ?? []).filter(
+    (p) => p.capabilities.installations && p.configured && (of === 'org' || p.owner === 'site'),
+  )
+  const configured = providers.length > 0
   // Back from GitHub with a claim that waits for its event: the list is read again a few times (see List).
   const [params] = useSearchParams()
   const [justBack] = useState(() => params.has('connection_pending'))
@@ -59,12 +65,12 @@ export function GitHubInstallations({ of, returnTo }: { of: GitHubInstallationsO
       icon={<BrandIcon type="github" className="size-4" />}
     >
       {of === 'org' && <Returned />}
-      {provider.isPending ? null : !configured ? (
+      {connections.isPending ? null : !configured ? (
         <SettingsNote>{c.notConfigured}</SettingsNote>
       ) : (
         <>
-          <Install of={of} returnTo={returnTo} />
-          <List of={of} justBack={justBack} />
+          <Install of={of} returnTo={returnTo} providers={providers} />
+          <List of={of} justBack={justBack} providers={providers} />
         </>
       )}
     </SettingsSection>
@@ -75,14 +81,23 @@ const orgName = /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})$/
 
 // "Install on GitHub": to the App's installation page; GitHub sends the browser back here. An organisation names its
 // GitHub organisation first: only an installation there is connected to it.
-function Install({ of, returnTo }: { of: GitHubInstallationsOf; returnTo: string }) {
+function Install({ of, returnTo, providers }: { of: GitHubInstallationsOf; returnTo: string; providers: Provider[] }) {
   const c = tg.installs
   const on = useFeature('features.githubConnect')
   const [account, setAccount] = useState('')
   const [error, setError] = useState('')
+  const [chosen, setChosen] = useState('')
   const field = useId()
+  // The first provider unless the person says another (it is the only one on most servers).
+  const provider = providers.some((p) => p.id === chosen) ? chosen : (providers[0]?.id ?? 'github')
   const start = useMutation({
-    mutationFn: () => githubInstallsApi.start(of, returnTo, of === 'org' ? account.trim() : undefined),
+    mutationFn: () =>
+      githubInstallsApi.start(
+        of,
+        returnTo,
+        of === 'org' ? account.trim() : undefined,
+        provider === 'github' ? undefined : provider,
+      ),
     onSuccess: ({ url }) => window.location.assign(url),
     onError: (e) => setError(e instanceof ApiError ? e.message : c.startFailed),
   })
@@ -98,6 +113,24 @@ function Install({ of, returnTo }: { of: GitHubInstallationsOf; returnTo: string
   }
   return (
     <form className="grid grid-cols-1 gap-2" onSubmit={submit} noValidate>
+      {providers.length > 1 && (
+        <div className="grid grid-cols-1 gap-1.5">
+          <Label htmlFor={`${field}-provider`}>{c.provider}</Label>
+          <NativeSelect
+            id={`${field}-provider`}
+            value={provider}
+            onChange={(e) => setChosen(e.target.value)}
+            className="max-w-sm"
+          >
+            {providers.map((p) => (
+              <option key={p.id} value={p.id}>
+                {p.name}
+                {p.host ? ` (${p.host})` : ''}
+              </option>
+            ))}
+          </NativeSelect>
+        </div>
+      )}
       {of === 'org' && (
         <div className="grid grid-cols-1 gap-1.5">
           <Label htmlFor={field}>{c.account}</Label>
@@ -153,7 +186,7 @@ function Returned() {
   return <FormMessage focusRef={ref}>{Object.hasOwn(r, code) ? r[code] : r.unknown}</FormMessage>
 }
 
-function List({ of, justBack }: { of: GitHubInstallationsOf; justBack: boolean }) {
+function List({ of, justBack, providers }: { of: GitHubInstallationsOf; justBack: boolean; providers: Provider[] }) {
   const c = tg.installs
   const list = useGitHubInstallations(of)
   const waiting = list.data?.pending.some((p) => p.error === '') === true
@@ -170,21 +203,26 @@ function List({ of, justBack }: { of: GitHubInstallationsOf; justBack: boolean }
   if (list.isPending) return <PageFallback />
   if (list.isError)
     return <ErrorState message={t.fmt.labelled(c.loadFailed, list.error.message)} onRetry={() => void list.refetch()} />
-  const pending = list.data.pending.filter((p) => !list.data.items.some((i) => i.id === p.id))
+  const pending = list.data.pending.filter(
+    (p) => !list.data.items.some((i) => i.id === p.id && i.provider === p.provider),
+  )
+  // Which provider an installation is of is said only where there is a choice of them.
+  const nameOf = (id: string) => (providers.length > 1 ? (providers.find((p) => p.id === id)?.name ?? id) : '')
   if (list.data.items.length === 0 && pending.length === 0)
     return <p className="text-sm text-muted-foreground">{c.none}</p>
   return (
     <ul className="grid grid-cols-1 gap-3">
       {pending.map((p) => (
         <PendingRow
-          key={`pending-${p.id}`}
+          key={`pending-${p.provider}-${p.id}`}
           claim={p}
+          providerName={nameOf(p.provider)}
           refreshing={list.isFetching}
           onRefresh={() => void list.refetch()}
         />
       ))}
       {list.data.items.map((i) => (
-        <Row key={i.id} of={of} item={i} />
+        <Row key={`${i.provider}-${i.id}`} of={of} item={i} providerName={nameOf(i.provider)} />
       ))}
     </ul>
   )
@@ -194,9 +232,11 @@ function List({ of, justBack }: { of: GitHubInstallationsOf; justBack: boolean }
 // again until it is connected or the claim expires), or that failed when the event came.
 function PendingRow({
   claim: p,
+  providerName,
   refreshing,
   onRefresh,
 }: {
+  providerName: string
   claim: GitHubPendingClaim
   refreshing: boolean
   onRefresh: () => void
@@ -208,6 +248,7 @@ function PendingRow({
     <li className="min-w-0 rounded-md border border-dashed p-3" data-pending={p.id}>
       <div className="flex min-w-0 flex-wrap items-center gap-2">
         <span className="min-w-0 font-medium break-all">{p.account}</span>
+        {providerName && <Badge variant="outline">{providerName}</Badge>}
         <Badge variant={failed ? 'destructive' : 'outline'}>{failed ? c.pendingFailed : c.pending}</Badge>
         {!failed && (
           <Button
@@ -238,7 +279,15 @@ function PendingRow({
   )
 }
 
-function Row({ of, item: i }: { of: GitHubInstallationsOf; item: GitHubInstallation }) {
+function Row({
+  of,
+  item: i,
+  providerName,
+}: {
+  of: GitHubInstallationsOf
+  item: GitHubInstallation
+  providerName: string
+}) {
   const c = tg.installs
   const [repos, setRepos] = useState(false)
   const [confirm, setConfirm] = useState(false)
@@ -247,6 +296,7 @@ function Row({ of, item: i }: { of: GitHubInstallationsOf; item: GitHubInstallat
       <div className="flex min-w-0 flex-wrap items-center gap-2">
         <span className="min-w-0 font-medium break-all">{i.account}</span>
         <Badge variant="secondary">{i.owner.kind === 'person' ? c.ownerPerson : c.ownerOrg}</Badge>
+        {providerName && <Badge variant="outline">{providerName}</Badge>}
       </div>
       <p className="mt-1 text-xs text-muted-foreground">
         {c.connectedAt(absoluteTime(i.connected))} · {c.spaces(i.spaces)}
@@ -271,15 +321,15 @@ function Row({ of, item: i }: { of: GitHubInstallationsOf; item: GitHubInstallat
           {c.disconnect}
         </Button>
       </div>
-      {repos && <Repos of={of} id={i.id} />}
+      {repos && <Repos of={of} id={i.id} provider={i.provider} />}
       {confirm && <Disconnect of={of} item={i} onClose={() => setConfirm(false)} />}
     </li>
   )
 }
 
-function Repos({ of, id }: { of: GitHubInstallationsOf; id: number }) {
+function Repos({ of, id, provider }: { of: GitHubInstallationsOf; id: number; provider: string }) {
   const c = tg.installs
-  const q = useGitHubInstallationRepos(of, id, true)
+  const q = useGitHubInstallationRepos(of, id, provider, true)
   if (q.isPending) return <PageFallback />
   if (q.isError)
     return <ErrorState message={t.fmt.labelled(c.reposFailed, q.error.message)} onRetry={() => void q.refetch()} />
@@ -336,7 +386,7 @@ function Disconnect({
   onClose: () => void
 }) {
   const c = tg.installs
-  const spaces = useGitHubInstallationSpaces(of, i.id, true)
+  const spaces = useGitHubInstallationSpaces(of, i.id, i.provider, true)
   const disconnect = useDisconnectGitHubInstallation(of)
   // The organisation's storage target made through it: the warning says what stops working (docs/api.md, "The
   // tenant's storage target").
@@ -346,7 +396,7 @@ function Disconnect({
   const asTarget = [targets.data?.target, ...(targets.data?.old ?? [])].find((x) => x?.installation === i.id)
   const go = async () => {
     try {
-      await disconnect.mutateAsync(i.id)
+      await disconnect.mutateAsync({ id: i.id, provider: i.provider })
       onClose()
       toast.success(c.disconnected(i.account))
     } catch (e) {

@@ -149,7 +149,14 @@ export const groupsZhCN = {
     claim: '组声明',
     claimOidcHelp: '身份令牌里放组的字段名，默认 groups；值是一个字符串或字符串数组。',
     claimSamlHelp: 'SAML 属性名，取这个属性的所有值，例如 memberOf。',
-    claimGithubHelp: 'GitHub 的组就是这个人所在的组织，这里不能设置。',
+    claimGithubHelp:
+      'GitHub 的组就是这个人所在的组织和团队，用编号表示：org:<组织编号> 和 team:<组织编号>/<团队编号>。不用名字：名字可能换人，编号不会。测试登录会列出你自己的，连同名称。',
+    allowHelpGithub:
+      '每行一个组织编号，写成 org:<组织编号>；团队写成 team:<组织编号>/<团队编号>。不为空时，只有属于其中之一的人才能登录，每次登录都检查，已有的关联也一样；其他人被拒绝。留空则所有人都可通过。',
+    githubValuePlaceholder: 'org:123456 或 team:123456/789',
+    names: '编号旁边的名称',
+    namesHelp: '上面各个编号旁边显示什么：组织的登录名、团队的名称。这是给人看的；服务器只按编号匹配。',
+    namePlaceholder: '例如 acme 或 acme/engineering',
     missing: '没有这个声明时',
     missingKeep: '保持不变（记一条审计）',
     missingClear: '当作空列表，移出所有',

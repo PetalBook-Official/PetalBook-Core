@@ -16,10 +16,13 @@ const owned = (c: Ctx, kind: GitHubInstallation['owner']['kind']) =>
 const ownedOne = (c: Ctx, kind: GitHubInstallation['owner']['kind']) =>
   find(owned(c, kind), (i) => String(i.id) === c.params.id, 'the installation')
 
+const who = (id: string, label: string, baseUrl: string) => ({ id, label, baseUrl, scope: 'site' as const })
+
 function githubView(c: Ctx): AdminGitHub {
   const g = conn(c).github
   return (
     g ?? {
+      ...who('github', 'GitHub', 'https://github.com'),
       configured: false,
       callbackUrl: 'https://notes.example.test/api/account/links/github/callback',
       signinCallbackUrl: 'https://notes.example.test/api/auth/github/github/callback',
@@ -41,6 +44,17 @@ function rows(c: Ctx): AdminProviderRow[] {
       partialSync: 'yes',
       connections: a.github.authorizations,
       spaces: a.github.spaces,
+    })
+  for (const g of a.ghMore)
+    out.push({
+      id: g.id,
+      type: 'github',
+      name: g.label,
+      host: new URL(g.baseUrl).host,
+      configured: g.configured,
+      partialSync: 'yes',
+      connections: g.authorizations,
+      spaces: g.spaces,
     })
   for (const f of a.forges)
     out.push({
@@ -86,6 +100,7 @@ export const connectionRoutes: Route[] = [
       const cur = a.github
       const b = c.body
       const next = {
+        ...who('github', 'GitHub', 'https://github.com'),
         configured: true as const,
         appId: String(b.appId ?? cur?.appId ?? ''),
         clientId: String(b.clientId ?? cur?.clientId ?? ''),
@@ -229,6 +244,101 @@ export const connectionRoutes: Route[] = [
       return { spaces: n }
     },
   ],
+
+  // --- further GitHub providers of the site (the list and the read are routes/admin.ts's, with the forges') ---
+  ['PUT', '/api/admin/providers/:id', (c) => putGitHub(c, conn(c).ghMore, c.params.id, 'site')],
+  ['POST', '/api/admin/providers/:id/manifest', (c) => manifestOf(c, conn(c).ghMore)],
+  [
+    'POST',
+    '/api/admin/providers/:id/manifest/retry',
+    (c) => find(conn(c).ghMore, (g) => g.id === c.params.id, 'the provider'),
+  ],
+  // --- the organisation's own GitHub providers ---
+  [
+    'GET',
+    '/api/admin/github/providers',
+    (c) => ({
+      providers: [
+        ...conn(c)
+          .providers.filter((p) => p.type === 'github' && p.owner === 'site')
+          .map((p) => ({
+            id: p.id,
+            label: p.name,
+            baseUrl: `https://${p.host}`,
+            host: p.host,
+            scope: 'site' as const,
+            configured: p.configured,
+            installUrl: p.app?.installUrl ?? '',
+          })),
+        ...conn(c).orgGh.map((g) => ({ ...g, host: new URL(g.baseUrl).host })),
+      ],
+      own: conn(c).ownGithub,
+    }),
+  ],
+  [
+    'POST',
+    '/api/admin/github/providers',
+    (c) => {
+      if (!conn(c).ownGithub) throw new Refusal(403, 'feature_off', 'features.ownGithub is off')
+      return reply(201, createGitHub(c, conn(c).orgGh, 'organization'))
+    },
+  ],
+  ['GET', '/api/admin/github/providers/:id', (c) => find(conn(c).orgGh, (g) => g.id === c.params.id, 'the provider')],
+  [
+    'PUT',
+    '/api/admin/github/providers/:id',
+    (c) => {
+      if (!conn(c).ownGithub) throw new Refusal(403, 'feature_off', 'features.ownGithub is off')
+      return putGitHub(c, conn(c).orgGh, c.params.id, 'organization')
+    },
+  ],
+  [
+    'DELETE',
+    '/api/admin/github/providers/:id',
+    (c) => {
+      const a = conn(c)
+      remove(
+        a.orgGh,
+        find(a.orgGh, (g) => g.id === c.params.id, 'the provider'),
+      )
+    },
+  ],
+  [
+    'POST',
+    '/api/admin/github/providers/:id/check',
+    (c) => find(conn(c).orgGh, (g) => g.id === c.params.id, 'the provider'),
+  ],
+  ['POST', '/api/admin/github/providers/:id/manifest', (c) => manifestOf(c, conn(c).orgGh)],
+  [
+    'POST',
+    '/api/admin/github/providers/:id/manifest/retry',
+    (c) => find(conn(c).orgGh, (g) => g.id === c.params.id, 'the provider'),
+  ],
+  // --- connecting GitHub with a code ---
+  [
+    'POST',
+    '/api/connections/:provider/device',
+    (c) => {
+      providerOf(c)
+      conn(c).devices[c.params.provider] = { polls: 0 }
+      return { userCode: 'WDJB-MJHT', verificationUri: 'https://github.com/login/device', interval: 5, expiresIn: 900 }
+    },
+  ],
+  [
+    'POST',
+    '/api/connections/:provider/device/poll',
+    (c) => {
+      const p = providerOf(c)
+      const d = conn(c).devices[c.params.provider]
+      if (!d) throw new Refusal(410, 'device_flow_expired', 'there is no sign-in waiting')
+      // The first poll finds GitHub still waiting; the second the approval.
+      if (d.polls++ === 0)
+        return reply(202, { error: 'device_flow_pending', message: 'Waiting for the approval on GitHub.', interval: 5 })
+      delete conn(c).devices[c.params.provider]
+      p.connection = { login: 'tang-gh', accountId: '5001', state: 'ok', connected: rfc3339(c.now()), spaces: 0 }
+      return { connected: true, connection: p.connection }
+    },
+  ],
 ]
 
 // --- the administrators: the hosts with an OAuth application (the routes are the one list of providers: routes/admin.ts) ---
@@ -310,6 +420,128 @@ export function forgeDelete(c: Ctx) {
   remove(
     a.forges,
     find(a.forges, (x) => x.id === c.params.id, 'the host'),
+  )
+  a.providers = a.providers.filter((p) => p.id !== c.params.id)
+}
+
+// --- further GitHub providers ---
+
+type GitHubSet = Extract<AdminGitHub, { configured: true }>
+
+function createGitHub(c: Ctx, into: GitHubSet[], scope: 'site' | 'organization'): GitHubSet {
+  const a = conn(c)
+  const b = c.body
+  const id = String(b.id ?? '')
+  const base = String(b.baseUrl ?? '')
+  if (!/^[a-z0-9](?:[a-z0-9-]{0,38}[a-z0-9])?$/.test(id) || id === 'github' || id === 'git' || id.startsWith('t-'))
+    throw new Refusal(400, 'invalid', 'The id is 1 to 40 lowercase letters, digits and dashes.')
+  let host = ''
+  try {
+    const u = new URL(base)
+    if (u.protocol !== 'https:' || u.pathname !== '/') throw new Error('base')
+    host = u.host
+  } catch {
+    throw new Refusal(400, 'invalid', 'The base URL is https://host.', { reason: 'base_url_invalid' })
+  }
+  if (/^(10\.|127\.|192\.168\.|localhost)/.test(host))
+    throw new Refusal(400, 'invalid', 'Not a public address.', { reason: 'host_not_public' })
+  if ([...a.ghMore, ...a.orgGh].some((g) => g.id === id) || a.providers.some((p) => p.id === id))
+    throw new Refusal(409, 'exists', 'A provider with this id exists already.')
+  const g: GitHubSet = {
+    id,
+    label: typeof b.name === 'string' && b.name.trim() ? b.name.trim() : `GitHub (${host})`,
+    baseUrl: base,
+    scope,
+    ...(scope === 'organization' ? { ownerTenant: '0000000001' } : {}),
+    configured: true,
+    appId: '',
+    clientId: '',
+    name: '',
+    slug: '',
+    htmlUrl: '',
+    installUrl: '',
+    owner: '',
+    privateKey: { set: false, fingerprint: '' },
+    clientSecret: { set: false },
+    webhookSecret: { set: false },
+    webhookUrl: `https://notes.example.test/api/github/${id}/webhook`,
+    callbackUrl: `https://notes.example.test/api/account/links/${id}/callback`,
+    signinCallbackUrl: `https://notes.example.test/api/auth/github/${id}/callback`,
+    permissions: {},
+    missing: [],
+    userAuthorization: false,
+    checked: rfc3339(c.now()),
+    spaces: 0,
+    authorizations: 0,
+    gaps: [],
+    anyAccount: null,
+    events: [],
+    pushEvents: false,
+  }
+  into.push(g)
+  if (scope === 'site')
+    a.providers.push({
+      id,
+      type: 'github',
+      host,
+      name: g.label,
+      owner: 'site',
+      capabilities: {
+        createRepo: true,
+        installations: true,
+        connectAccount: true,
+        storageTarget: true,
+        partialSync: 'yes',
+      },
+      configured: false,
+      app: null,
+      userAuthorization: false,
+      connection: null,
+      leftovers: [],
+    })
+  return g
+}
+
+function putGitHub(c: Ctx, from: GitHubSet[], id: string, scope: 'site' | 'organization'): GitHubSet {
+  const g = find(from, (x) => x.id === id, 'the provider')
+  const b = c.body
+  if (typeof b.appId === 'string' && b.appId) g.appId = b.appId
+  if (typeof b.clientId === 'string') g.clientId = b.clientId
+  if (b.privateKey) g.privateKey = { set: true, fingerprint: 'SHA256:fixtureFingerprint0123456789abcdefghijklmnopq' }
+  if (b.clientSecret) g.clientSecret = { set: true }
+  if (b.webhookSecret) g.webhookSecret = { set: true }
+  g.userAuthorization = g.clientId !== ''
+  g.checked = rfc3339(c.now())
+  if (scope === 'site') {
+    const p = conn(c).providers.find((x) => x.id === id)
+    if (p) p.configured = g.appId !== ''
+  }
+  return g
+}
+
+function manifestOf(c: Ctx, from: GitHubSet[]): GitHubManifestStart {
+  const g = find(from, (x) => x.id === c.params.id, 'the provider')
+  const org = typeof c.body.organization === 'string' ? c.body.organization : ''
+  return {
+    url: `${g.baseUrl}${org ? `/organizations/${org}` : ''}/settings/apps/new?state=fixture`,
+    manifest: {
+      name: 'PetalBook',
+      url: 'https://notes.example.test',
+      redirect_url: `https://notes.example.test/api/providers/${g.id}/manifest/callback`,
+    },
+  }
+}
+
+export const isGitHubMore = (c: Ctx, id: string) => conn(c).ghMore.some((g) => g.id === id)
+export const gitHubMoreGet = (c: Ctx) => find(conn(c).ghMore, (g) => g.id === c.params.id, 'the provider')
+export function gitHubMoreCreate(c: Ctx) {
+  return reply(201, createGitHub(c, conn(c).ghMore, 'site'))
+}
+export function gitHubMoreDelete(c: Ctx) {
+  const a = conn(c)
+  remove(
+    a.ghMore,
+    find(a.ghMore, (g) => g.id === c.params.id, 'the provider'),
   )
   a.providers = a.providers.filter((p) => p.id !== c.params.id)
 }

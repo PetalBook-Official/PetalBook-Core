@@ -182,6 +182,7 @@ export const securityEn: SecurityMessages = {
     testName: 'Name',
     testUsername: 'Username',
     testUnresolved: 'Paths that found nothing',
+    testGroups: 'Groups to map (by id, with their names)',
     testNone: 'There is no test result to show: it was already read, or it expired.',
     testFailed: 'The test sign-in did not work',
     testClose: 'Close',

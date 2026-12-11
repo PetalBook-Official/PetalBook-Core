@@ -1,4 +1,5 @@
 [
+  "account_in_use",
   "account_not_held",
   "already_invited",
   "already_linked",
@@ -28,6 +29,9 @@
   "connection_expired",
   "connection_missing",
   "default_tenant",
+  "device_flow_expired",
+  "device_flow_pending",
+  "different_account",
   "domain_claimed",
   "domain_code_expired",
   "domain_exists",
@@ -119,7 +123,6 @@
   "not_emergency_account",
   "not_fixable",
   "not_found",
-  "not_implemented",
   "not_installer",
   "not_json",
   "oidc_issuer_invalid",

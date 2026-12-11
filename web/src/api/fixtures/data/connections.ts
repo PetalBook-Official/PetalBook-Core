@@ -3,6 +3,7 @@
 
 import type {
   AdminForge,
+  AdminGitHub,
   Connection,
   ConnectionLeftover,
   ConnectionOwner,
@@ -54,6 +55,7 @@ export const installation = (
 ): GitHubInstallation => {
   const person = over.owner?.kind === 'person'
   return {
+    provider: 'github',
     id,
     account,
     accountType: person ? 'User' : 'Organization',
@@ -72,6 +74,10 @@ export const installation = (
 export function githubApp(d: Scene) {
   const c = d.area.connections
   c.github = {
+    id: 'github',
+    label: 'GitHub',
+    baseUrl: 'https://github.com',
+    scope: 'site',
     configured: true,
     appId: '1234567',
     clientId: 'Iv23liMockClientId',
@@ -137,6 +143,71 @@ export function githubProvider(d: Scene, state: GitHubState): Provider {
     c.repos['github:mine'] = [repo(880_000_010, 'tang-gh/journal')]
   }
   return p
+}
+
+// A further GitHub provider of the site, or an organisation's own, with its App set up: an App on another GitHub.
+export function githubProviderMore(
+  d: Scene,
+  id = 'corp',
+  over: Partial<Extract<AdminGitHub, { configured: true }>> = {},
+  org = false,
+) {
+  const c = d.area.connections
+  const base = 'https://ghe.corp.example'
+  const g: Extract<AdminGitHub, { configured: true }> = {
+    id,
+    label: 'Corp GitHub',
+    baseUrl: base,
+    scope: org ? 'organization' : 'site',
+    ...(org ? { ownerTenant: '0000000001' } : {}),
+    configured: true,
+    appId: '77',
+    clientId: 'Iv23liCorp',
+    name: 'Corp Notes',
+    slug: 'corp-notes',
+    htmlUrl: `${base}/github-apps/corp-notes`,
+    installUrl: `${base}/github-apps/corp-notes/installations/new`,
+    owner: 'corp',
+    privateKey: { set: true, fingerprint: 'SHA256:corpFingerprint0123456789abcdefghijklmnopqrstu' },
+    clientSecret: { set: true },
+    webhookSecret: { set: true },
+    webhookUrl: `https://notes.example.test/api/github/${id}/webhook`,
+    callbackUrl: `https://notes.example.test/api/account/links/${id}/callback`,
+    signinCallbackUrl: `https://notes.example.test/api/auth/github/${id}/callback`,
+    permissions: { administration: 'write', contents: 'write', metadata: 'read' },
+    missing: [],
+    userAuthorization: true,
+    checked: SETTLED,
+    spaces: 0,
+    authorizations: 0,
+    gaps: [],
+    anyAccount: true,
+    events: ['push'],
+    pushEvents: true,
+    ...over,
+  }
+  ;(org ? c.orgGh : c.ghMore).push(g)
+  if (!org)
+    c.providers.push({
+      id,
+      type: 'github',
+      host: 'ghe.corp.example',
+      name: g.label,
+      owner: 'site',
+      capabilities: {
+        createRepo: true,
+        installations: true,
+        connectAccount: true,
+        storageTarget: true,
+        partialSync: 'yes',
+      },
+      configured: true,
+      app: { name: g.name, slug: g.slug, htmlUrl: g.htmlUrl, installUrl: g.installUrl },
+      userAuthorization: true,
+      connection: null,
+      leftovers: [],
+    })
+  return g
 }
 
 // An empty repository a failed attempt left, and the reminder of it.
@@ -243,8 +314,17 @@ export function githubInstallations(d: Scene) {
 // refused because someone else installed the App there ("old-team").
 export function githubPendingClaims(d: Scene) {
   d.area.connections.pendingClaims = [
-    { id: 5003, account: 'acme-labs', claimedBy: 'admin-id', started: SETTLED, expires: SETTLED, error: '' },
     {
+      provider: 'github',
+      id: 5003,
+      account: 'acme-labs',
+      claimedBy: 'admin-id',
+      started: SETTLED,
+      expires: SETTLED,
+      error: '',
+    },
+    {
+      provider: 'github',
       id: 5004,
       account: 'old-team',
       claimedBy: 'admin-id',

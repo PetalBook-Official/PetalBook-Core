@@ -296,3 +296,88 @@ describe('the groups mapping of a sign-in provider', () => {
     expect(offered()).toContain('Staff')
   })
 })
+
+describe('the groups of a GitHub provider are ids with their names beside', () => {
+  const open = async () => {
+    m = await mount(routes, {
+      signIn: true,
+      fixtures: {
+        mode: 'accounts',
+        data: (d) => {
+          const staff = addGroup(d, 'Staff', 'synced')
+          addProvider(
+            d,
+            'gh',
+            'Company GitHub',
+            {},
+            {
+              kind: 'github',
+              groups: {
+                enabled: true,
+                claim: '',
+                missing: 'keep',
+                map: [{ value: 'org:1000', groupId: staff.id }],
+                allow: ['org:1000'],
+                labels: { 'org:1000': 'kazuhahub' },
+              },
+            },
+          )
+        },
+      },
+      entries: ['/admin/security/providers'],
+    })
+    await settle(() => text().includes('Company GitHub'), 'the providers')
+    await click(byLabel(tsec.providers.editFor('Company GitHub')))
+    await settle(() => document.querySelector('[data-slot="groups-fields"]') !== null, 'the form')
+  }
+
+  it('shows the name beside each id, and sends only the names that changed', async () => {
+    await open()
+    const fields = () => document.querySelector<HTMLElement>('[data-slot="groups-fields"]')!
+    expect(fields().querySelector('[data-slot="groups-value-name"]')!.textContent).toBe('kazuhahub')
+    const names = fields().querySelector<HTMLElement>('[data-slot="groups-names"]')!
+    expect(names.textContent).toContain('org:1000')
+    expect((names.querySelector('input') as HTMLInputElement).value).toBe('kazuhahub')
+    // A new id with its name; a name for a value no list holds any more is not sent.
+    await click(button(tg.provider.addRow, fields()))
+    await type(fields().querySelector<HTMLInputElement>('#groups-value-1')!, 'team:1000/55')
+    await settle(() => fields().querySelectorAll('[data-slot="groups-names"] input').length === 2, 'its name field')
+    await type(fields().querySelectorAll<HTMLInputElement>('[data-slot="groups-names"] input')[1], 'kazuhahub/eng')
+    await click(button(tsec.providers.save, document.querySelector('[data-slot="provider-form"]')!))
+    await settle(() => m!.requests.some((r) => r.method === 'PATCH' && r.url === '/api/admin/providers/gh'), 'saved')
+    const body = JSON.parse(m!.requests.find((r) => r.method === 'PATCH')!.body!) as {
+      groups: { labels: Record<string, string> }
+    }
+    expect(body.groups.labels).toEqual({ 'org:1000': 'kazuhahub', 'team:1000/55': 'kazuhahub/eng' })
+  })
+
+  it('shows the groups a test sign-in found, to map from', async () => {
+    m = await mount(routes, {
+      signIn: true,
+      fixtures: {
+        mode: 'accounts',
+        data: (d) => {
+          addProvider(d, 'gh', 'Company GitHub', {}, { kind: 'github' })
+          d.admin.providerTests['gh'] = {
+            subject: '7',
+            email: 'mona@example.test',
+            emailTrusted: true,
+            name: 'Mona',
+            username: 'mona',
+            unresolved: [],
+            groups: [
+              { value: 'org:1000', label: 'kazuhahub' },
+              { value: 'team:1000/55', label: 'kazuhahub/eng (Engineering)' },
+            ],
+            at: '2026-11-20T08:00:00Z',
+          }
+        },
+      },
+      entries: ['/admin/security/providers?provider_test=gh'],
+    })
+    await settle(() => document.querySelector('[data-slot="test-groups"]') !== null, 'the groups of the test')
+    const list = document.querySelector<HTMLElement>('[data-slot="test-groups"]')!
+    expect(list.textContent).toContain('org:1000')
+    expect(list.textContent).toContain('kazuhahub/eng (Engineering)')
+  })
+})

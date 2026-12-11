@@ -141,6 +141,8 @@ import type {
   SSOOnlyUncovered,
   GitHubManifestStart,
   PutAdminGitHubInput,
+  CreateGitHubProviderInput,
+  OrgGitHubProviders,
 } from './types'
 
 // A refused trial is a 400 that carries what the trial showed in `result`; it reads as a trial with errors.
@@ -162,6 +164,9 @@ async function tryDaily(
     throw e
   }
 }
+
+// A GitHub provider's address: the site's under /admin/providers, an organisation's own under /admin/github/providers.
+const ghPath = (id: string, org: boolean) => `${org ? '/admin/github/providers' : '/admin/providers'}/${enc(id)}`
 
 export const adminApi = {
   // --- users and invites ---
@@ -749,18 +754,29 @@ export const adminApi = {
     request<AdminForge>(`/admin/providers/${enc(id)}/check`, { method: 'POST', body: {} }),
   deleteAdminForge: (id: string) => request<void>(`/admin/providers/${enc(id)}`, { method: 'DELETE' }),
   // --- the GitHub App of the whole server ---
-  adminGitHub: (signal?: AbortSignal) => request<AdminGitHub>('/admin/providers/github', { signal }),
-  putAdminGitHub: (input: PutAdminGitHubInput) =>
-    request<AdminGitHub>('/admin/providers/github', { method: 'PUT', body: input }),
-  deleteAdminGitHub: () => request<void>('/admin/providers/github', { method: 'DELETE' }),
+  // A GitHub provider's App: the site's, under /admin/providers/{id}, or an organisation's own, under
+  // /admin/github/providers/{id} (in the console's scope). The first provider is `github`.
+  adminGitHub: (id: string, org: boolean, signal?: AbortSignal) => request<AdminGitHub>(ghPath(id, org), { signal }),
+  putAdminGitHub: (id: string, org: boolean, input: PutAdminGitHubInput) =>
+    request<AdminGitHub>(ghPath(id, org), { method: 'PUT', body: input }),
+  deleteAdminGitHub: (id: string, org: boolean) => request<void>(ghPath(id, org), { method: 'DELETE' }),
+  // Makes a provider (an address, and optionally its App).
+  createGitHubProvider: (org: boolean, input: CreateGitHubProviderInput) =>
+    request<AdminGitHub>(org ? '/admin/github/providers' : '/admin/providers', {
+      method: 'POST',
+      body: org ? input : { type: 'github', ...input },
+    }),
+  // The organisation's list: the site's providers, read only, and its own.
+  orgGitHubProviders: (signal?: AbortSignal) => request<OrgGitHubProviders>('/admin/github/providers', { signal }),
   // Reads the App and its installations from GitHub again.
-  checkAdminGitHub: () => request<AdminGitHub>('/admin/providers/github/check', { method: 'POST', body: {} }),
+  checkAdminGitHub: (id: string, org: boolean) =>
+    request<AdminGitHub>(`${ghPath(id, org)}/check`, { method: 'POST', body: {} }),
   // The manifest and the address the browser posts it to, to make the App on GitHub in one click.
-  startGitHubManifest: (input: { organization?: string; name?: string }) =>
-    request<GitHubManifestStart>('/admin/providers/github/manifest', { method: 'POST', body: input }),
+  startGitHubManifest: (id: string, org: boolean, input: { organization?: string; name?: string }) =>
+    request<GitHubManifestStart>(`${ghPath(id, org)}/manifest`, { method: 'POST', body: input }),
   // Saves the App GitHub made when saving it failed at the time (the redirect said `pending=1`).
-  retryGitHubManifest: () =>
-    request<AdminGitHub>('/admin/providers/github/manifest/retry', { method: 'POST', body: {} }),
+  retryGitHubManifest: (id: string, org: boolean) =>
+    request<AdminGitHub>(`${ghPath(id, org)}/manifest/retry`, { method: 'POST', body: {} }),
   putDailyLines: (input: { lang: string } & ({ text: string; format: LinesFormat } | { lines: DailyLine[] })) =>
     request<AdminDailyBody>('/admin/daily/lines', { method: 'PUT', body: input }),
   // How a text would be split into lines, author and source; nothing is kept.
@@ -1960,10 +1976,11 @@ export function useDeleteAdminForge(id: string) {
 
 // --- the GitHub App ----------------------------------------------------------------
 
-export function useAdminGitHub(enabled = true) {
+export function useAdminGitHub(of: GitHubOf = {}, enabled = true) {
+  const id = of.id ?? 'github'
   return useQuery({
-    queryKey: keys.adminGitHub,
-    queryFn: ({ signal }) => adminApi.adminGitHub(signal),
+    queryKey: [...keys.adminGitHub, of.org ? 'org' : 'site', id],
+    queryFn: ({ signal }) => adminApi.adminGitHub(id, !!of.org, signal),
     enabled,
     staleTime: 15_000,
   })
@@ -1975,37 +1992,74 @@ function useGitHubChanged() {
   return () =>
     Promise.all([
       qc.invalidateQueries({ queryKey: keys.adminGitHub }),
+      qc.invalidateQueries({ queryKey: keys.adminConnectionList }),
+      qc.invalidateQueries({ queryKey: keys.orgGitHubProviders }),
       qc.invalidateQueries({ queryKey: keys.connections }),
     ])
 }
 
-export function useSaveAdminGitHub() {
+// Which GitHub provider a hook is for: its id (`github`, the first, unless it says) and whether it is the
+// organisation's own (the console's scope) rather than the site's.
+export interface GitHubOf {
+  id?: string
+  org?: boolean
+}
+
+export function useSaveAdminGitHub(of: GitHubOf = {}) {
   const changed = useGitHubChanged()
   return useMutation({
-    mutationFn: (input: PutAdminGitHubInput) => adminApi.putAdminGitHub(input),
+    mutationFn: (input: PutAdminGitHubInput) => adminApi.putAdminGitHub(of.id ?? 'github', !!of.org, input),
     onSuccess: () => changed(),
   })
 }
 
-export function useCheckAdminGitHub() {
+export function useCheckAdminGitHub(of: GitHubOf = {}) {
   const changed = useGitHubChanged()
-  return useMutation({ mutationFn: () => adminApi.checkAdminGitHub(), onSuccess: () => changed() })
-}
-
-export function useStartGitHubManifest() {
   return useMutation({
-    mutationFn: (input: { organization?: string; name?: string }) => adminApi.startGitHubManifest(input),
+    mutationFn: () => adminApi.checkAdminGitHub(of.id ?? 'github', !!of.org),
+    onSuccess: () => changed(),
   })
 }
 
-export function useRetryGitHubManifest() {
-  const changed = useGitHubChanged()
-  return useMutation({ mutationFn: () => adminApi.retryGitHubManifest(), onSuccess: () => changed() })
+export function useStartGitHubManifest(of: GitHubOf = {}) {
+  return useMutation({
+    mutationFn: (input: { organization?: string; name?: string }) =>
+      adminApi.startGitHubManifest(of.id ?? 'github', !!of.org, input),
+  })
 }
 
-export function useDeleteAdminGitHub() {
+export function useRetryGitHubManifest(of: GitHubOf = {}) {
   const changed = useGitHubChanged()
-  return useMutation({ mutationFn: () => adminApi.deleteAdminGitHub(), onSuccess: () => changed() })
+  return useMutation({
+    mutationFn: () => adminApi.retryGitHubManifest(of.id ?? 'github', !!of.org),
+    onSuccess: () => changed(),
+  })
+}
+
+export function useDeleteAdminGitHub(of: GitHubOf = {}) {
+  const changed = useGitHubChanged()
+  return useMutation({
+    mutationFn: () => adminApi.deleteAdminGitHub(of.id ?? 'github', !!of.org),
+    onSuccess: () => changed(),
+  })
+}
+
+export function useCreateGitHubProvider(org = false) {
+  const changed = useGitHubChanged()
+  return useMutation({
+    mutationFn: (input: CreateGitHubProviderInput) => adminApi.createGitHubProvider(org, input),
+    onSuccess: () => changed(),
+  })
+}
+
+// An organisation's GitHub providers: the site's (read only) and its own.
+export function useOrgGitHubProviders(enabled = true) {
+  return useQuery({
+    queryKey: keys.orgGitHubProviders,
+    queryFn: ({ signal }) => adminApi.orgGitHubProviders(signal),
+    enabled,
+    staleTime: 15_000,
+  })
 }
 
 // --- server storage (docs/api.md, "Server storage") ---

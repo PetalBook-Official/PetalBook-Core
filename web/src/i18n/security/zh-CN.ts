@@ -159,6 +159,7 @@ export const securityZhCN = {
     testName: '姓名',
     testUsername: '用户名',
     testUnresolved: '没有取到值的路径',
+    testGroups: '可映射的组（编号和名称）',
     testNone: '没有可显示的测试结果：已经读取过，或已过期。',
     testFailed: '测试登录没有成功',
     testClose: '关闭',
