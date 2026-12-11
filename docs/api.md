@@ -7550,7 +7550,9 @@ the same machine; the local engine has no drop area).
   the space like any attachment (and is refused by its limits: `413 file_too_large`,
   `507 quota_exceeded`, also while the space is read only over a quota). The item is deleted
   after the page is committed. `409 inbox_unavailable` when the person has no
-  personal space or it is switched off or evicted; nothing changes then.
+  personal space or it is switched off; nothing changes then. A personal space that
+  is evicted is restored first, as for any request to it (`restoring`, with the
+  time to wait).
 - **Expiry.** An item is deleted `expiryDays` after it was made: the person's choice
   of 1, 7 (the default), 30 or `0` for never (`PUT /api/drop/expiry`). A pinned item
   is kept whatever the expiry. The choice is stored with the account in the
@@ -7618,6 +7620,15 @@ the same machine; the local engine has no drop area).
   and used to make spaces read only over a quota. Adding the drop area would make a
   full drop area stop the person's writing, and its numbers are not exact at any
   moment, which a cap on an upload needs. So the drop area has its own total.
+- **Expired items and the room.** An item is gone from the API at its time, but its
+  row and its file stay until the sweep, and count toward the total until then. So
+  that a person's room never waits for the sweep, an upload or an item that is
+  refused for the total or the count first deletes the person's own expired items
+  (up to 500, with their files) and is tried once more.
+- **Without the stream.** The web opens the stream while the drop page is open and
+  the tab is in front, reads the list again whenever it connects and whenever the
+  tab is shown again, and, when the browser has no `EventSource` or the stream fails
+  three times running, asks the list every 20 seconds and says so on the page.
 - **Files are flat on disk**: `DATA/drop/<id>`, as the contract says (ids sort by
   time and are the server's own). One directory holds all of them; a layout in
   sub-directories, for a file system that copes badly with very many entries, is a
