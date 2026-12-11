@@ -84,6 +84,7 @@ import type {
   TenantSettingWritten,
   Group,
   GroupList,
+  GroupPerson,
   GroupPersonList,
   GroupSource,
   GroupSpaceList,
@@ -589,6 +590,9 @@ export const adminApi = {
     }),
   removeGroupPerson: (id: string, userId: string) =>
     request<void>(`/admin/groups/${enc(id)}/members/${enc(userId)}`, { method: 'DELETE' }),
+  // Marks or unmarks a person of the group as its administrator.
+  setGroupAdmin: (id: string, userId: string, admin: boolean) =>
+    request<GroupPerson>(`/admin/groups/${enc(id)}/members/${enc(userId)}`, { method: 'PATCH', body: { admin } }),
   groupSpaces: (id: string, params: { cursor?: string; limit?: number } = {}, signal?: AbortSignal) => {
     const q = new URLSearchParams()
     if (params.cursor) q.set('cursor', params.cursor)
@@ -1706,6 +1710,14 @@ export function useRemoveGroupPerson() {
   const changed = useGroupsChanged()
   return useMutation({
     mutationFn: ({ id, userId }: { id: string; userId: string }) => adminApi.removeGroupPerson(id, userId),
+    onSuccess: changed,
+  })
+}
+export function useSetGroupAdmin() {
+  const changed = useGroupsChanged()
+  return useMutation({
+    mutationFn: ({ id, userId, admin }: { id: string; userId: string; admin: boolean }) =>
+      adminApi.setGroupAdmin(id, userId, admin),
     onSuccess: changed,
   })
 }

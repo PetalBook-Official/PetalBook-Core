@@ -38,11 +38,13 @@ export function addGroup(
     description: '',
     source,
     people: members.length,
+    admins: 0,
     spaces: 0,
     mappedFrom: [],
     created: at,
     updated: at,
     members,
+    adminIds: [],
     spaceRefs: [],
   }
   d.admin.groups.push(group)

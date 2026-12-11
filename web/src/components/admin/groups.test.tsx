@@ -172,6 +172,43 @@ describe('the Groups page', () => {
     await settle(() => !isMember('名 tang'), 'tang is out')
   })
 
+  it("marks and unmarks a group's administrators from a person's menu, in a synced group too", async () => {
+    await openPage((d) => {
+      const tang = addPerson(d, 'tang')
+      addGroup(d, 'Eng', 'local', { members: [tang.id] })
+      addGroup(d, 'Staff', 'synced', { members: [tang.id] })
+    })
+    await settle(() => rows().length === 2, 'the groups')
+    const menuItem = (label: string) =>
+      [...document.querySelectorAll('[role="menuitem"]')].find((e) => e.textContent?.trim() === label)
+    const openMenu = async () => {
+      await click(button(t.fmt.labelled(tp.list.more, '名 tang'), dlg()))
+      await settle(() => document.querySelector('[role="menuitem"]') !== null, 'the menu')
+    }
+    const row = () => [...dlg().querySelectorAll('section[aria-labelledby="group-people-heading"] ul li')][0]
+    await click(button(t_open('Eng')))
+    await settle(() => isMember('名 tang'), 'the group opens')
+    expect(row().textContent).not.toContain(ta.adminBadge)
+    await openMenu()
+    await click(menuItem(ta.makeAdmin))
+    await settle(() => row().textContent!.includes(ta.adminBadge), 'marked')
+    expect(m!.requests.find((r) => r.method === 'PATCH' && /\/members\//.test(r.url))!.body).toBe(
+      JSON.stringify({ admin: true }),
+    )
+    expect(dlg().textContent).toContain(ta.adminsNote(1))
+    await openMenu()
+    await click(menuItem(ta.removeAdmin))
+    await settle(() => !row().textContent!.includes(ta.adminBadge), 'unmarked')
+    await click(button(ta.close, dlg()))
+    // A synced group's people are marked too, but not removed by hand.
+    await click(button(t_open('Staff')))
+    await settle(() => isMember('名 tang'), 'the synced group opens')
+    await openMenu()
+    expect(menuItem(ta.removePerson)).toBeUndefined()
+    await click(menuItem(ta.makeAdmin))
+    await settle(() => row().textContent!.includes(ta.adminBadge), 'marked in the synced group')
+  })
+
   it("shows a synced group's people without a way to change them, and where each came from", async () => {
     await openPage((d) => addGroup(d, 'Staff', 'synced'))
     await settle(() => rows().length === 1, 'the group')

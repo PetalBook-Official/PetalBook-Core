@@ -3,7 +3,7 @@ import { scrollFadeClass, useScrollCurrentIntoView, useScrollFade } from '@/comp
 import { Link, Navigate, useLocation, useNavigate, useParams } from 'react-router'
 import { Dialog as DialogPrimitive } from '@base-ui/react/dialog'
 import { ArrowLeft, X } from 'lucide-react'
-import { useActiveSpace, useSession } from '@/api/hooks'
+import { useAccount, useActiveSpace, useSession } from '@/api/hooks'
 import { can, canWrite } from '@/lib/permissions'
 import { PageFallback } from '@/components/common'
 import { Button } from '@/components/ui/button'
@@ -22,6 +22,7 @@ import { SectionIcon } from './SettingsParts'
 import { groupsOf, resolveSection, settingsPath, visibleSections, type Visibility } from './sections'
 import type { SettingsState } from './useSettings'
 import { SyncPanel } from './SyncPanel'
+import { MyGroupsPanel } from './MyGroupsPanel'
 import { LocalSyncPanel } from './LocalRemote'
 import { isLocalMulti } from '@/lib/localSpaces'
 import { MembersPanel } from './MembersPanel'
@@ -51,14 +52,20 @@ export default function SettingsRoute() {
   const location = useLocation()
   const navigate = useNavigate()
   const session = useSession().data
+  // The groups the person administers decide whether the Groups section is offered (the account is read for it
+  // only in accounts mode: single-user mode has none).
+  const accountQuery = useAccount(session?.mode === 'accounts' && !!session.user)
+  const account = accountQuery.data
   const { id: space, spaces, resolving } = useActiveSpace()
-  const spacesReady = !resolving
+  // An address that names the Groups section waits for the account that says whether the person has it.
+  const spacesReady = !resolving && !accountQuery.isLoading
 
   const current = spaces.find((s) => s.id === space)
   const visibility: Visibility = {
     mode: session?.mode,
     localMulti: isLocalMulti(session),
     signedIn: !!session?.user,
+    administersGroup: account?.groups.some((g) => g.admin) === true,
     hasSpace: !!space,
     canRead: can(current, 'read'),
     canWrite: canWrite(current),
@@ -114,6 +121,9 @@ export default function SettingsRoute() {
         break
       case 'organizations':
         body = <OrganizationsPanel />
+        break
+      case 'groups':
+        body = <MyGroupsPanel />
         break
       case 'connections':
         body = <ConnectionsPanel />

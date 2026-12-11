@@ -152,7 +152,7 @@ export const accountRoutes: Route[] = [
         lastEmergency: a.lastEmergency ?? [],
         groups: c.data.admin.groups
           .filter((g) => g.members.includes(u.id))
-          .map((g) => ({ id: g.id, name: g.name, source: g.source })),
+          .map((g) => ({ id: g.id, name: g.name, source: g.source, admin: g.adminIds.includes(u.id) })),
         emails: emailsOf(c),
         ...(a.emailPending ? { emailPending: a.emailPending } : {}),
       }

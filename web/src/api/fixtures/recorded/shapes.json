@@ -374,6 +374,10 @@
   "error": "string",
   "message": "string"
  },
+ "DELETE /api/groups/{}/members/{} 404": {
+  "error": "string",
+  "message": "string"
+ },
  "DELETE /api/spaces/default/favorites 200": {
   "items": [
    {
@@ -789,6 +793,7 @@
   ],
   "groups": [
    {
+    "admin": "boolean",
     "id": "string",
     "name": "string",
     "source": "string"
@@ -807,15 +812,9 @@
   "passkeys": [],
   "user": {
    "avatar": {
-    "$or": [
-     {
-      "colour": "number",
-      "initials": "string"
-     },
-     {
-      "url": "string"
-     }
-    ]
+    "colour?": "number",
+    "initials?": "string",
+    "url?": "string"
    },
    "created": "string",
    "disabled": "boolean",
@@ -1661,6 +1660,7 @@
  "GET /api/admin/groups 200": {
   "items": [
    {
+    "admins": "number",
     "created": "string",
     "description": "string",
     "id": "string",
@@ -1680,6 +1680,7 @@
   "permission": "string"
  },
  "GET /api/admin/groups/{} 200": {
+  "admins": "number",
   "created": "string",
   "description": "string",
   "id": "string",
@@ -1698,6 +1699,7 @@
   "items": [
    {
     "added": "string",
+    "admin": "boolean",
     "disabled": "boolean",
     "from": [],
     "name": "string",
@@ -3195,6 +3197,45 @@
  "GET /api/groups 400": {
   "error": "string",
   "message": "string"
+ },
+ "GET /api/groups/{} 200": {
+  "admins": "number",
+  "appoint": "boolean",
+  "created": "string",
+  "description": "string",
+  "id": "string",
+  "mappedFrom": [],
+  "name": "string",
+  "people": "number",
+  "source": "string",
+  "spaces": "number",
+  "updated": "string"
+ },
+ "GET /api/groups/{} 403": {
+  "error": "string",
+  "message": "string"
+ },
+ "GET /api/groups/{} 404": {
+  "error": "string",
+  "message": "string"
+ },
+ "GET /api/groups/{}/members 200": {
+  "items": [
+   {
+    "added": "string",
+    "admin": "boolean",
+    "disabled": "boolean",
+    "from": [],
+    "name": "string",
+    "userId": "string",
+    "username": "string"
+   }
+  ],
+  "next": "string"
+ },
+ "GET /api/groups/{}/spaces 200": {
+  "items": [],
+  "next": "string"
  },
  "GET /api/invites 200": {
   "invites": [
@@ -5284,6 +5325,7 @@
   "message": "string"
  },
  "PATCH /api/admin/groups/{} 200": {
+  "admins": "number",
   "created": "string",
   "description": "string",
   "id": "string",
@@ -5295,6 +5337,19 @@
   "updated": "string"
  },
  "PATCH /api/admin/groups/{} 400": {
+  "error": "string",
+  "message": "string"
+ },
+ "PATCH /api/admin/groups/{}/members/{} 200": {
+  "added": "string",
+  "admin": "boolean",
+  "disabled": "boolean",
+  "from": [],
+  "name": "string",
+  "userId": "string",
+  "username": "string"
+ },
+ "PATCH /api/admin/groups/{}/members/{} 404": {
   "error": "string",
   "message": "string"
  },
@@ -5439,6 +5494,19 @@
   }
  },
  "PATCH /api/admin/tenants/{}/roles/{} 409": {
+  "error": "string",
+  "message": "string"
+ },
+ "PATCH /api/groups/{}/members/{} 200": {
+  "added": "string",
+  "admin": "boolean",
+  "disabled": "boolean",
+  "from": [],
+  "name": "string",
+  "userId": "string",
+  "username": "string"
+ },
+ "PATCH /api/groups/{}/members/{} 403": {
   "error": "string",
   "message": "string"
  },
@@ -5987,6 +6055,7 @@
   }
  },
  "POST /api/admin/groups 201": {
+  "admins": "number",
   "created": "string",
   "description": "string",
   "id": "string",
@@ -6591,6 +6660,14 @@
   "message": "string"
  },
  "POST /api/email/confirm 404": {
+  "error": "string",
+  "message": "string"
+ },
+ "POST /api/groups/{}/members 200": {
+  "added": "number",
+  "already": "number"
+ },
+ "POST /api/groups/{}/members 403": {
   "error": "string",
   "message": "string"
  },

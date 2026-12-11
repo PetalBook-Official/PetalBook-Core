@@ -2164,11 +2164,13 @@ export const adminRoutes: Route[] = [
         description: c.body.description ?? '',
         source: c.body.source ?? 'local',
         people: 0,
+        admins: 0,
         spaces: 0,
         mappedFrom: [],
         created: at,
         updated: at,
         members: [],
+        adminIds: [],
         spaceRefs: [],
       })
       return reply(201, groupView(g))
@@ -2204,14 +2206,7 @@ export const adminRoutes: Route[] = [
       const rows = g.members
         .map((id) => c.data.auth.users.find((u) => u.id === id))
         .filter((u): u is UserRec => !!u && has(`${u.username} ${u.name}`, c.query.get('q')))
-        .map((u): GroupPerson => ({
-          userId: u.id,
-          username: u.username,
-          name: u.name,
-          disabled: u.disabled,
-          from: [],
-          added: g.created,
-        }))
+        .map((u) => groupPerson(g, u))
       return page(c, rows)
     },
   ],
@@ -2248,6 +2243,19 @@ export const adminRoutes: Route[] = [
     (c) => {
       const g = find(A(c).groups, (x) => x.id === c.params.id, 'the group')
       g.members = g.members.filter((id) => id !== c.params.user)
+      g.adminIds = g.adminIds.filter((id) => id !== c.params.user)
+    },
+  ],
+  [
+    'PATCH',
+    '/api/admin/groups/:id/members/:user',
+    (c) => {
+      const g = find(A(c).groups, (x) => x.id === c.params.id, 'the group')
+      if (!g.members.includes(c.params.user)) throw new Refusal(404, 'not_found', 'That user is not in this group.')
+      const u = find(c.data.auth.users, (x) => x.id === c.params.user, 'the user')
+      g.adminIds = g.adminIds.filter((id) => id !== u.id)
+      if (c.body.admin === true) g.adminIds.push(u.id)
+      return groupPerson(g, u)
     },
   ],
   [
@@ -3106,8 +3114,21 @@ function builtinApis(providers: AdminDailyBody['providers']): DailyApi[] {
     }))
 }
 
-function groupView({ members, spaceRefs, ...g }: GroupRec): Group {
-  return { ...g, people: members.length, spaces: spaceRefs.length }
+export function groupView({ members, adminIds, spaceRefs, ...g }: GroupRec): Group {
+  return { ...g, people: members.length, admins: adminIds.length, spaces: spaceRefs.length }
+}
+
+// One person of a group as the lists show them.
+export function groupPerson(g: GroupRec, u: UserRec): GroupPerson {
+  return {
+    userId: u.id,
+    username: u.username,
+    name: u.name,
+    disabled: u.disabled,
+    admin: g.adminIds.includes(u.id),
+    from: [],
+    added: g.created,
+  }
 }
 
 function storagePerson(c: Ctx, u: UserRec): StoragePerson {

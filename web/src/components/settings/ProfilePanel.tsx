@@ -63,8 +63,12 @@ function MyGroups({ account }: { account: AccountInfo }) {
         <ul className="flex flex-wrap gap-2" data-slot="my-groups">
           {groups.map((g) => (
             <li key={g.id}>
-              <Badge variant={g.source === 'synced' ? 'secondary' : 'outline'}>
+              <Badge
+                variant={g.source === 'synced' ? 'secondary' : 'outline'}
+                title={g.admin ? tg.account.adminOf : undefined}
+              >
                 {g.name} · {tg.account.source[g.source]}
+                {g.admin && ` · ${tg.admin.adminBadge}`}
               </Badge>
             </li>
           ))}

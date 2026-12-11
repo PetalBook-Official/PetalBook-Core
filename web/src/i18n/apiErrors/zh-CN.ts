@@ -73,6 +73,8 @@ export const apiErrorsZhCN: ApiErrorTexts = {
   group_source_conflict: '这个组由 SCIM 同步。一个组只能由 SCIM 或登录声明二选一来同步，不能两者兼有。',
   scim_token_limit: '一个组织最多有五个 SCIM 令牌，请先撤销一个。',
   group_not_synced: '这个组不是由登录服务同步的，不能这样设置。',
+  group_admin_viewer: '组织里的只读成员不能当组管理员。',
+  group_restricted: '组里带有自定义角色，或者有管理空间或空间成员的权限时，只有组织管理员能改里面的人。',
   member_via_group: '这个人是通过组加入的，请在组里移除。',
   default_tenant: '默认组织不能这样改。',
   template_limit: '一个空间最多 200 个模板，请先删掉不用的。',

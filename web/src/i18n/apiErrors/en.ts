@@ -79,6 +79,9 @@ export const apiErrorsEn: ApiErrorTexts = {
   group_limit: 'The limit on groups is reached.',
   group_synced: 'The members of this group come from the sign-in service and cannot be changed by hand.',
   group_not_synced: 'This group is not synced from the sign-in service, so that cannot be set.',
+  group_admin_viewer: 'A viewer of the organization cannot administer a group.',
+  group_restricted:
+    "Only the organization's administrators change who is in a group that holds custom roles or the right to manage a space or its members.",
   group_source_conflict:
     'This group is fed by SCIM. A group is fed by SCIM or by a sign-in claim, not both: choose one.',
   scim_token_limit: 'An organization has at most five SCIM tokens. Revoke one first.',

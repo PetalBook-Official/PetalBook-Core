@@ -27,7 +27,7 @@ export function RowMenu({ label, actions }: { label: string; actions: RowAction[
       <DropdownMenuTrigger
         aria-label={label}
         title={tp.list.more}
-        className="inline-flex size-10 shrink-0 items-center justify-center rounded-md text-muted-foreground outline-none transition-colors hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50 data-popup-open:bg-muted"
+        className="inline-flex size-11 shrink-0 items-center justify-center rounded-md text-muted-foreground outline-none transition-colors hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50 data-popup-open:bg-muted"
       >
         <Ellipsis className="size-4" aria-hidden="true" />
       </DropdownMenuTrigger>

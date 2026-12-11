@@ -91,11 +91,13 @@ export function addGroup(
     description: '',
     source,
     people: 0,
+    admins: 0,
     spaces: 0,
     mappedFrom: [],
     created: at,
     updated: at,
     members: [],
+    adminIds: [],
     spaceRefs: [],
     ...extra,
   }

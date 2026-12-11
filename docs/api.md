@@ -2190,6 +2190,23 @@ remaining owner; the same goes for `PATCH`): make someone else an owner first.
 Removing someone else whose role holds permissions the caller lacks is `403 forbidden`
 (`outranked`). The removed member's very next request to the space answers `404 not_found`.
 
+### Direct members of a space: audit
+
+Adding a person to a space, changing their role and removing them (or their
+leaving) are audited, in the organisation the space belongs to, as
+`space_member_added`, `space_member_role_changed` and `space_member_removed`
+(the audit table of "Groups"). `via` says how: `member` (a member with `members`
+in the space), `admin` (an administrator of the organisation who is not a member of
+it, `tenant.spaces.manage`), `self` (the person leaving) and `move` (a space
+moved to another organisation: the people who are not people of the target lose
+their place; one row for the space, written in the organisation the space left,
+as `space_moved_tenant`, and for a merge `merge`). A person added by file
+is in the `members_batch` row, which lists each of them; taking over a space, a
+transfer and a space restored are the rows of their own ("Taking over a space"),
+and a person who leaves the organisation or is deleted loses their places with
+the `member_removed`, `member_left` or `user_deleted` row, not one row per space.
+Groups in a space are `space_group_*`.
+
 ## Adding people in batches
 
 The web app adds people from a dialog: a picker (`GET /api/people`, and
@@ -2215,8 +2232,8 @@ already show). Disabled and deleted people are not listed; nothing but the id,
 username and name is.
 
 `GET /api/people?q=&group={id}` searches the people of that group's tenant,
-for who holds `tenant.groups.manage` there; anyone else (and a group that does
-not exist) is `404 not_found`. `GET /api/spaces/{space}/people?q=` searches
+for who holds `tenant.groups.manage` there or administers the group ("Group
+administrators"); anyone else (and a group that does not exist) is `404 not_found`. `GET /api/spaces/{space}/people?q=` searches
 the people of the space's tenant, for who holds `members` in the space (an
 administrator of the whole server managing another tenant's space finds that
 tenant's people); the same rules and rate otherwise. The dialogs of a group
@@ -2317,7 +2334,7 @@ Groups do not nest: a group's people are users, never other groups.
 
 ```json
 {"id": "01JD4A2K9P", "name": "Engineering", "description": "", "source": "synced",
- "people": 214, "spaces": 3,
+ "people": 214, "admins": 2, "spaces": 3,
  "mappedFrom": [{"provider": "company", "value": "5f1c…-engineering"}],
  "created": "2026-11-23T08:30:00Z", "updated": "2026-11-23T08:30:00Z"}
 ```
@@ -2327,8 +2344,9 @@ Groups do not nest: a group's people are users, never other groups.
   folding, the same on SQLite and PostgreSQL, as space names are).
   `description` is at most 500 characters.
 - `source` is `local` or `synced`, fixed once made.
-- `people` is how many users are in it; `spaces` how many spaces it is a member
-  of.
+- `people` is how many users are in it; `admins` how many of them are group
+  administrators ("Group administrators"); `spaces` how many spaces it is a
+  member of.
 - `mappedFrom` (synced groups only; `[]` for a local one) lists the providers'
   claim values that feed it, read from the providers' settings.
 
@@ -2460,8 +2478,96 @@ ignoring case, by name. `q` is required (1 to 80 characters, `400 invalid`
 otherwise); `limit` 1 to 20 (default 20). Never the people of a group, nor its
 mapping.
 
-`GET /api/account` gains `groups`: `[{"id", "name", "source"}]`, the caller's
-groups by name.
+`GET /api/account` gains `groups`: `[{"id", "name", "source", "admin"}]`, the
+caller's groups by name; `admin` is `true` for a group whose administrator
+they are, holding `group.members.manage` on it now (not while their membership
+of its organisation is suspended, or they are a viewer there).
+
+### Group administrators
+
+Milestone 5.10 part 4. A group's member may be its **administrator**
+(`admin: true` on the membership). A group administrator holds the key
+`group.members.manage` on that group (scope `group`: it is not a tenant key,
+no role holds it, and it is not in a token or a custom role): they add and
+remove the people of the group and see the spaces it is a member of with its
+role in each, and nothing else of the organisation's administration. The
+routes below are for them; every one needs a session (an API token is
+`403 token_scope`).
+
+- **Who is one.** The organisation's administrators (`tenant.groups.manage`)
+  mark and unmark a member (`PATCH /api/admin/groups/{group}/members/{user}`
+  `{"admin": true}`), in a local or a synced group. A person who is not in
+  the group is `404 not_found`; a viewer of the organisation is
+  `409 group_admin_viewer` (and a group administrator who becomes a viewer
+  holds nothing here until they are not). Leaving the group, being removed from
+  it (by hand, by SCIM or by a sign-in's sync: the last membership of the
+  person in it) or from the organisation ends the standing; being added again
+  does not bring it back. A synced person keeps it while any of their
+  memberships in the group stands.
+- **Appointing others.** The setting `groups.adminsAppoint` (boolean, default
+  **off**; site and tenant, see "Settings") says whether a group administrator
+  may mark and unmark the group's administrators themselves
+  (`PATCH /api/groups/{group}/members/{user}`); while it is off that route is
+  `403 forbidden` for a group administrator and only the organisation's
+  administrators appoint. A group administrator may unmark themselves in either
+  case (stepping down), and never mark themselves.
+- **A synced group** (SCIM or a sign-in's groups) takes its people only from
+  its source: its administrators see them and cannot add or remove them
+  (`409 group_synced`). They are still marked by the organisation's
+  administrators (and, with `groups.adminsAppoint`, by each other).
+- **What a group administrator cannot do.** A group administrator adds only
+  people who are already people of the group's organisation (anyone else is
+  `404 user_not_found`, as for an organisation's administrator), and it
+  raises nobody beyond being in the group: adding people to a group is
+  refused `403 group_restricted`, nothing added, when the group
+  holds **custom roles of the organisation** (those keys are the
+  administrators'), or is a member of a space with the right to manage the
+  space or its members (`owner`, or a space role with `space.manage` or
+  `space.members.manage`): who is in such a group is decided by the
+  organisation's administrators, who may also name a group administrator
+  there to see and to remove. Removing is never refused for this. A viewer of the
+  organisation is never added to a group that owns a space (`409` as for an
+  administrator). A group administrator never adds or removes another
+  administrator of the group unless `groups.adminsAppoint` is on
+  (`403 forbidden`); they may remove themselves. The limits of "Limits" hold.
+- **Audited** as every change of a group's people ("Audit"), with `via`
+  `group_admin`; marking and unmarking is `group_admin_changed`.
+
+#### `GET /api/groups/{group}`
+
+The group for one of its administrators:
+`{"id", "name", "description", "source", "people", "admins", "spaces",
+"appoint": bool}`, where `appoint` is whether `groups.adminsAppoint` lets them
+appoint. `404 not_found` for a group the caller is not a member of (or that
+does not exist, or is of another organisation: the same answer), `403 forbidden`
+for a member who is not its administrator (or whose membership of the
+organisation is suspended, or is a viewer).
+
+#### `GET /api/groups/{group}/members?q={text}&cursor={cursor}&limit={n}`
+
+As `GET /api/admin/groups/{group}/members`: `{"items": [{"userId", "username",
+"name", "disabled", "admin", "from", "added"}], "next": "…"}`.
+
+#### `POST /api/groups/{group}/members`
+
+As `POST /api/admin/groups/{group}/members` (`{"userIds": […]}` 1 to 500;
+`{"added", "already"}`; all or nothing) without the `reason`. People are found
+with `GET /api/people?q=&group={id}`, which a group administrator may use for
+their group. `409 group_synced`, `403 group_restricted` as above.
+
+#### `PATCH /api/groups/{group}/members/{user}`
+
+`{"admin": true|false}`; `200` with the member (as in the list). Needs
+`groups.adminsAppoint` unless the caller unmarks themselves.
+
+#### `DELETE /api/groups/{group}/members/{user}`
+
+As the administrators' own: `204`; `404 not_found`; `409 group_synced`.
+
+#### `GET /api/groups/{group}/spaces?cursor={cursor}&limit={n}`
+
+As `GET /api/admin/groups/{group}/spaces`: the spaces the group is a member of
+with its role in each (read only: a group administrator never changes a grant).
 
 ### Groups from sign-in
 
@@ -2561,7 +2667,9 @@ These rows join those of "Audit log":
 | `kind` | When | `detail` |
 |---|---|---|
 | `group_created`, `group_changed`, `group_deleted` | an administrator made, renamed or deleted a group | `group`, `name`, `source`; for a change the changed fields; for a delete `people` and `spaces` |
-| `group_member_added`, `group_member_removed` | an administrator changed a local group's people (one row per request) | `group`, `users` (ids, at most 500) |
+| `group_member_added`, `group_member_removed` | **every** change of a group's people (see "Groups and their administrators"): one row per request, SCIM operation or sign-in, only for what really changed | `via` (below) and `group`, `users` (ids, at most 500; `count` is the whole number when there were more); for `signin_sync` and `invite` `groups` (ids) in place of `group` and `users` the one person, and for a sign-in `provider`; when a provider's mapping entry or the provider itself is removed, one row per group with `provider` and `reason` (`mapping_removed`, `provider_deleted`) |
+| `group_admin_changed` | a person was made a group administrator or stopped being one | `group`, `admin` (the new state), `via` (`admin`, `group_admin`); `user` is the person |
+| `space_member_added`, `space_member_role_changed`, `space_member_removed` | a person was added to a space directly, had their role changed, or was removed or left (see "Direct members of a space") | `space`, `via`, and `role` (`{"old", "new"}` for a change; with `roleName` when it is a space role); `user` is the person (`users` ids, at most 500, with `count`, when a move took several) |
 | `members_batch`, `group_members_batch`, `invites_batch` | a batch of people by file was checked or applied ("Adding people in batches") | `dryRun`, `rows`, `counts`, `results` (one per row) and `space`, `group` or `tenant` |
 | `group_self_added` | an administrator added themselves to a group that gave them more in some spaces, or a custom role, with a reason (see "Taking over a space") | `group`, `spaces`, `roles`, `reason` |
 | `groups_synced` | a sign-in changed a person's synced groups | `provider`, `added`, `removed` (group ids) |
@@ -2583,6 +2691,8 @@ The codes of this section, besides those of "Conventions":
 | `group_synced` | 409 | changing a synced group's people by hand |
 | `group_not_synced` | 409 | a mapping entry points to a local group |
 | `group_limit` | 409 | a limit of "Limits" would be passed |
+| `group_admin_viewer` | 409 | marking a viewer of the organisation as a group administrator |
+| `group_restricted` | 403 | a group administrator adding people to a group that holds custom roles of the organisation, or the right to manage a space or its members |
 | `group_in_use` | 409 | deleting a group that is a member of spaces or mapped, without `force=1` (with `{"spaces": n, "mappings": n}`) |
 | `member_via_group` | 409 | leaving a space one reaches only through groups |
 | `user_not_found` | 404 | adding people who do not exist (with `{"missing": [ids]}`; nobody is added) |
@@ -7853,13 +7963,48 @@ its discovery), no redirect followed, an answer of at most 1 MiB, 10 seconds.
 ### Groups and their administrators
 
 - A group may have **group administrators** (a member with `admin` in the
-  group): they add and remove the group's members and see its spaces' grants,
-  without any of the organisation's administration (key `group.members.manage`
-  on that group). A synced group's members come only from its source; its
-  administrators can see but not change them.
+  group, see "Group administrators" under "Groups"): they add and remove the
+  group's members and see its spaces' grants, without any of the
+  organisation's administration (key `group.members.manage` on that group,
+  which no role holds). A synced group's members come only from its source;
+  its administrators can see but not change them. Only the organisation's
+  administrators mark them, unless `groups.adminsAppoint` lets the group's
+  administrators do it too (default off).
 - **Every change of a group's members is audited** (`group_member_added`,
-  `group_member_removed`) with `via`: `admin`, `group_admin`, `scim`,
-  `signin_sync`, `merge`, `move`.
+  `group_member_removed`) with `via`:
+  - `admin`: an organisation's administrator (the routes under
+    `/api/admin/groups`, also by file);
+  - `group_admin`: a group's administrator (`/api/groups/{group}/members`);
+  - `invite`: a person who accepted an invitation, or signed up with one, was
+    put in the groups it named (`groups`, the person as `users`);
+  - `scim`: an identity provider's client (with the token's `token` name in the
+    row; the `scim_group_changed` row remains);
+  - `signin_sync`: a sign-in brought a person's groups up to date, or a
+    provider's mapping or the provider itself went and took with it what it
+    brought: one row per direction and organisation, only when something
+    changed (the `groups_synced` row of a sign-in remains);
+  - `merge`, `move`: none of these changes a group's people (an organisation
+    merged into another keeps its groups and their members whole, and moving a
+    space drops grants, not members), so no group row has them; they are for
+    "Direct members of a space: audit".
+  A person who leaves the organisation or is deleted loses their groups with
+  the `member_removed`, `member_left` or `user_deleted` row. A row lists at most
+  500 people (`users`) and carries the whole number as `count` when there were
+  more.
+- **A group's administrator cannot raise anybody**: only people of the group's
+  organisation can be added; the groups that hold custom roles of the
+  organisation, or the right to manage a space or its members, are changed by
+  the organisation's administrators only (`403 group_restricted`); a viewer is
+  never put in a group that owns a space.
+- **Audit of direct space members** is "Direct members of a space: audit"
+  (`space_member_added`, `space_member_role_changed`, `space_member_removed`).
+- **Web.** The groups editor of an organisation's administrators marks and
+  unmarks administrators (a person's row, with `admin`); a synced group's
+  people are shown read only to its administrators. A person who administers
+  a group finds "My groups" in their account menu: each group's people (add
+  with the picker, remove, and mark when `appoint`) and the spaces it is in,
+  read only.
+
 ## Organisation follow-ups
 
 Owner, 2026-12-10 (5.14, planned whole): an organisation's own address,
@@ -7975,6 +8120,9 @@ whole organisations, and the safeguards of administrators' views.
 
 ### Approving new members
 
+- `groups.adminsAppoint` (Bool, S, T, default `false`): whether a group's
+  administrators may mark and unmark the group's administrators themselves
+  ("Group administrators"). Off, only the organisation's administrators do.
 - `registration.approval` (Bool, S, T, default `false`): when on, **every** new
   membership of the organisation that someone starts themselves waits for an
   administrator: a registration, an SSO sign-in that would join (just in
@@ -13051,6 +13199,7 @@ tenant is set, see "Rules for a tenant"; "S!" is the server's alone):
 | `daily.own`, `daily.api`, `daily.default` | boolean, boolean, document | S, T, Sp |
 | `features.drop`, `drop.maxBytes`, `drop.maxFileBytes` | boolean (default on), limits (1 GiB, 100 MiB) | S, T (see "Drop area") |
 | `features.feedback`, `feedback.publicUrl` | boolean (default on), an `https` address | S, T; S (see "Feedback") |
+| `groups.adminsAppoint` | boolean, default off | S, T (see "Group administrators") |
 | `registration.approval`, `legal.version`, `admin.viewAs.notify`, `admin.viewAs.approval` | boolean, text, choice, boolean | S, T (see "Organisation follow-ups") |
 | `audit.retentionDays` | limit 0 to 3,650 (default 0), a tenant may only lengthen | S, T (see "Administrators' views of people") |
 | `publishing.site`, `publishing.githubPages` | boolean, default off | S, T, Sp (see "Public pages") |
@@ -15097,7 +15246,7 @@ and what the sign-in policy means now.
 
 3.6 part 1 (built). Every route outside spaces names the **permission key** it
 needs in the route table, and one check decides it; no route asks "is this an
-administrator" any more. A key is a name, a scope (`site`, `tenant` or
+administrator" any more. A key is a name, a scope (`site`, `tenant`, `group` or
 `space`), the tenant capability it needs (if any) and a description. The
 registry is in code (`internal/authz`): a key is registered once, and the
 names below, `GET /api/admin/permissions` and the web app's `PermissionKey`
@@ -15153,6 +15302,7 @@ held by the built-in site administrator only: no custom role may hold it.
 | `tenant.daily.manage` | tenant | `features.ownDaily` | See, switch on, write, try and remove the organisation's own daily text interfaces (the built-in ones and its own, with their keys) |
 | `tenant.captcha.manage` | tenant | `features.ownCaptcha` | See, set, try and remove the organisation's own captcha provider (Turnstile, reCAPTCHA, hCaptcha or the built-in image) and its keys |
 | `tenant.roles.manage` | tenant | `features.customRoles` | Make, change, delete and give the organisation's custom roles and the custom roles of its spaces; held by the built-in administrator only |
+| `group.members.manage` | group | — | Add and remove the people of a group one administers, and see the spaces it is a member of; held by a group's administrators on that group only, by no role |
 | `space.read` | space | — | See pages, history, attachments and search |
 | `space.write` | space | — | Create, change, move and delete pages and folders |
 | `space.members.manage` | space | — | Add, change and remove the members of the space |
@@ -17337,9 +17487,10 @@ stay.
 
 #### `GET /api/admin/groups/{group}/members?q={text}&cursor={cursor}&limit={n}`
 
-`{"items": [{"userId", "username", "name", "disabled", "from": [{"provider": "company", "value": "…"}], "added": "…"}], "next": "…"}`,
+`{"items": [{"userId", "username", "name", "disabled", "admin", "from": [{"provider": "company", "value": "…"}], "added": "…"}], "next": "…"}`,
 by username. `from` is `[]` in a local group; in a synced group it is the
-provider and claim value each membership came from.
+provider and claim value each membership came from. `admin` is whether the
+person is a group administrator ("Group administrators").
 
 #### `POST /api/admin/groups/{group}/members`
 
@@ -17357,6 +17508,14 @@ needs `tenant.spaces.takeover` and is audited as `group_self_added` (see
 
 Local groups only (`409 group_synced`). `204`; `404 not_found` when they are not
 in it.
+
+#### `PATCH /api/admin/groups/{group}/members/{user}`
+
+`{"admin": true|false}`: marks or unmarks a group administrator (local or
+synced group; `tenant.groups.manage`). `200` with the member as the list shows
+it; `404 not_found` when they are not in the group; `409 group_admin_viewer` for
+a viewer of the organisation. Audited `group_admin_changed` (`via: admin`).
+Nothing is written, and nothing audited, when it is the state already.
 
 #### `GET /api/admin/groups/{group}/spaces?cursor={cursor}&limit={n}`
 
