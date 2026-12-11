@@ -8,7 +8,7 @@ import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { misfits, routeOf, type Shape } from '../contractShapes'
 import { addNotification, addToken, approveApp, withAuthorizationServer } from './data/area'
-import { githubInstallations, githubProvider, leaveRepository } from './data/connections'
+import { githubInstallations, githubProvider, githubProviderMore, leaveRepository } from './data/connections'
 import { addGroup, addPerson } from './data/scenes'
 import { match } from './kit'
 import { ADMIN_UNRECORDED, adminProbes } from './probesAdmin'
@@ -573,6 +573,10 @@ describe('the fixtures against the recorded shapes', () => {
       withAuthorizationServer(d)
       approveApp(d, 'App')
       addNotification(d, 'invite', 'default', { space: 'S', role: 'editor', by: 'B' })
+      // Further GitHub providers: the site's, and an organisation's own while the site allows it.
+      githubProviderMore(d, 'corp')
+      githubProviderMore(d, 'acme-ghes', {}, true)
+      d.area.connections.ownGithub = true
     },
   })
   const calls = probes(fx)
