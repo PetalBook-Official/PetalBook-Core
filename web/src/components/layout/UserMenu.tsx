@@ -1,6 +1,7 @@
+import { useState } from 'react'
 import { useNavigate } from 'react-router'
 import { useQueryClient } from '@tanstack/react-query'
-import { LogOut, Settings, ShieldCheck } from 'lucide-react'
+import { LogOut, MessageSquareText, Settings, ShieldCheck } from 'lucide-react'
 import { toast } from 'sonner'
 import { api } from '@/api/client'
 import { applySession, useSession } from '@/api/hooks'
@@ -13,11 +14,13 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
 import { Avatar } from '@/components/people/Avatar'
+import { FeedbackDialog, useFeedbackAvailable } from '@/components/feedback/FeedbackDialog'
 import { useOpenSettings } from '@/components/settings/useSettings'
 import { flushAllSaves } from '@/editor/saveController'
 import { syncedPrefs } from '@/lib/syncedPrefs'
 import { adminPath } from '@/lib/urls'
 import { t } from '@/i18n'
+import { tfb } from '@/i18n/feedback'
 
 // Accounts mode only: the person's name, and settings, users (administrators)
 // and sign out behind it. The language and theme live in Settings, Preferences.
@@ -28,6 +31,8 @@ export function UserMenu() {
   const openSettings = useOpenSettings()
   const user = session?.user
   const consoleOpen = useConsoleAccess().open
+  const feedback = useFeedbackAvailable()
+  const [feedbackOpen, setFeedbackOpen] = useState(false)
   if (!user) return null
 
   const signOut = async () => {
@@ -51,31 +56,40 @@ export function UserMenu() {
   }
 
   return (
-    <DropdownMenu>
-      <DropdownMenuTrigger
-        aria-label={t.fmt.labelled(t.userMenu.label, user.name)}
-        className="flex min-w-0 flex-1 items-center gap-2 rounded-md px-1.5 py-1 text-left text-sm outline-none hover:bg-sidebar-accent focus-visible:ring-2 focus-visible:ring-ring/50"
-      >
-        <Avatar id={user.id} name={user.name} username={user.username} avatar={user.avatar} size={24} />
-        <span className="truncate">{user.name}</span>
-      </DropdownMenuTrigger>
-      <DropdownMenuContent align="start" side="top" className="min-w-48">
-        <DropdownMenuItem onClick={() => openSettings(session?.mode === 'accounts' ? 'profile' : 'preferences')}>
-          <Settings />
-          {t.userMenu.settings}
-        </DropdownMenuItem>
-        {consoleOpen && (
-          <DropdownMenuItem onClick={() => navigate(adminPath())}>
-            <ShieldCheck />
-            {t.userMenu.admin}
+    <>
+      <DropdownMenu>
+        <DropdownMenuTrigger
+          aria-label={t.fmt.labelled(t.userMenu.label, user.name)}
+          className="flex min-w-0 flex-1 items-center gap-2 rounded-md px-1.5 py-1 text-left text-sm outline-none hover:bg-sidebar-accent focus-visible:ring-2 focus-visible:ring-ring/50"
+        >
+          <Avatar id={user.id} name={user.name} username={user.username} avatar={user.avatar} size={24} />
+          <span className="truncate">{user.name}</span>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="start" side="top" className="min-w-48">
+          <DropdownMenuItem onClick={() => openSettings(session?.mode === 'accounts' ? 'profile' : 'preferences')}>
+            <Settings />
+            {t.userMenu.settings}
           </DropdownMenuItem>
-        )}
-        <DropdownMenuSeparator />
-        <DropdownMenuItem onClick={() => void signOut()}>
-          <LogOut />
-          {t.userMenu.signOut}
-        </DropdownMenuItem>
-      </DropdownMenuContent>
-    </DropdownMenu>
+          {consoleOpen && (
+            <DropdownMenuItem onClick={() => navigate(adminPath())}>
+              <ShieldCheck />
+              {t.userMenu.admin}
+            </DropdownMenuItem>
+          )}
+          {feedback && (
+            <DropdownMenuItem onClick={() => setFeedbackOpen(true)}>
+              <MessageSquareText />
+              {tfb.menu}
+            </DropdownMenuItem>
+          )}
+          <DropdownMenuSeparator />
+          <DropdownMenuItem onClick={() => void signOut()}>
+            <LogOut />
+            {t.userMenu.signOut}
+          </DropdownMenuItem>
+        </DropdownMenuContent>
+      </DropdownMenu>
+      {feedback && <FeedbackDialog open={feedbackOpen} onOpenChange={setFeedbackOpen} />}
+    </>
   )
 }

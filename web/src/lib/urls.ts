@@ -47,6 +47,7 @@ export const ADMIN_SECTIONS = [
   'settings',
   'tenants',
   'audit',
+  'feedback',
   'status',
 ] as const
 export type AdminSection = (typeof ADMIN_SECTIONS)[number]

@@ -48,6 +48,8 @@ export const notifyEn: NotifyMessages = {
     pages_left_on_github: 'Pages left on GitHub',
     space_moved_tenant: 'Space moved to another organisation',
     tenant_merged: 'Organisation merged',
+    feedback_received: 'New feedback',
+    feedback_reply: 'Reply to your feedback',
     join_approved: 'Joined',
   },
   unreadMark: 'Unread',
@@ -203,6 +205,21 @@ export const notifyEn: NotifyMessages = {
     },
     tenantMerged: {
       title: (from: string, to: string) => `${from} was merged into ${to}`,
+    },
+    feedbackReceived: {
+      title: (site: boolean, n: number) =>
+        n === 1
+          ? site
+            ? 'New feedback for the server’s administrators'
+            : 'New feedback for your organisation'
+          : site
+            ? `${n} new feedback items for the server’s administrators`
+            : `${n} new feedback items for your organisation`,
+    },
+    feedbackReply: {
+      title: (kind: string) => `Your ${kind} was answered`,
+      kinds: { problem: 'problem report', idea: 'idea', question: 'question' } as Record<string, string>,
+      fallbackKind: 'feedback',
     },
   },
   browser: {

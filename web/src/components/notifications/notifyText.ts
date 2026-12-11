@@ -211,6 +211,25 @@ export function describeNotification(n: NotificationItem): Described {
     // The organisation the person was in was merged into another.
     case 'tenant_merged':
       return { title: p2.tenantMerged.title(str(p.from), str(p.to)), body: '', to: '' }
+    // New feedback for the administrators who read it: `count` is how many came in the hour the notification stands for;
+    // `ref` is the organisation's id, or `site`.
+    case 'feedback_received': {
+      const site = str(p.to) === 'site'
+      return {
+        title: p2.feedbackReceived.title(site, Math.max(1, num(p.count))),
+        body: '',
+        to: site ? adminPath('feedback', 'feedback') : adminPath('feedback', 'feedback', n.ref),
+      }
+    }
+    // An administrator closed the person's feedback with a reply.
+    case 'feedback_reply': {
+      const kinds = p2.feedbackReply.kinds
+      return {
+        title: p2.feedbackReply.title(kinds[str(p.kind)] ?? p2.feedbackReply.fallbackKind),
+        body: str(p.reply),
+        to: '',
+      }
+    }
     // Someone else changed the person's name, username or address: the fields, never the values.
     case 'account_changed': {
       const names = p2.accountChanged.fields as Record<string, string>

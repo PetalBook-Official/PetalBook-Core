@@ -2,6 +2,7 @@ import { useEffect } from 'react'
 import { Link } from 'react-router'
 import { forgetSpace, useActiveSpace } from '@/api/hooks'
 import { t } from '@/i18n'
+import { Quietly, SendFeedbackButton } from '@/components/feedback/SendFeedbackButton'
 import { TopBar } from '@/components/layout/TopBar'
 import { spaceUrls } from '@/lib/urls'
 
@@ -25,6 +26,11 @@ export function NotFoundPage({ message = t.notFound }: { message?: string }) {
         >
           {t.editor.backToList}
         </Link>
+        <div className="mt-4 flex justify-center">
+          <Quietly>
+            <SendFeedbackButton />
+          </Quietly>
+        </div>
       </div>
     </>
   )

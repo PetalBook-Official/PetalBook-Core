@@ -8,6 +8,7 @@ import { MOCK_ADMIN } from '@/api/fixtures/data/people'
 import type { FixtureData } from '@/api/fixtures/data/model'
 import { createFixtureServer, type FixtureServer } from '@/api/fixtures/server'
 import { t } from '@/i18n'
+import { tfb } from '@/i18n/feedback'
 import { oa } from '@/i18n/oauth'
 import { keys } from '@/api/hooks'
 import { tg } from '@/i18n/manage'
@@ -137,7 +138,7 @@ describe('the way into the administration', () => {
         text().includes(t.spaces.switcher) || document.querySelector(`[aria-label^="${t.userMenu.label}"]`) !== null,
       'the shell',
     )
-    expect(await openUserMenu()).toEqual([t.userMenu.settings, t.userMenu.admin, t.userMenu.signOut])
+    expect(await openUserMenu()).toEqual([t.userMenu.settings, t.userMenu.admin, tfb.menu, t.userMenu.signOut])
     await click(
       [...document.querySelectorAll('[role="menuitem"]')].find((e) => e.textContent?.trim() === t.userMenu.admin),
     )
@@ -146,7 +147,7 @@ describe('the way into the administration', () => {
 
   it('a member does not have the item', async () => {
     await boot('/s/x/recent', { mode: 'accounts', as: 'dora', scene: (d) => void addPerson(d, 'dora') })
-    expect(await openUserMenu()).toEqual([t.userMenu.settings, t.userMenu.signOut])
+    expect(await openUserMenu()).toEqual([t.userMenu.settings, tfb.menu, t.userMenu.signOut])
   })
 
   it('an accounts server keeps Settings in the account menu: no second button for it in the sidebar footer', async () => {

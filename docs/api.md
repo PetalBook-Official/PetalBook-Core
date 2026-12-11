@@ -7353,6 +7353,8 @@ kinds (a registry in the server's code, `store.NotifyKinds`):
 | `viewed_as` | an administrator viewed the app as the person, when `admin.viewAs.notify` is `after` or `before` (see "Administrators' views of people"); written with the `view_as_started` row, or (`pending: true`, `ref` the view's id, `until` when it starts unless answered) with `view_as_requested`; the person answers it with `POST /api/me/view-requests/{id}` | `{"by", "reason", "until", "pending"?}` |
 | `space_moved_tenant` | a space the person owns or was a member of moved to another organisation (see "Moving spaces and organisations"); `ref` the space | `{"space", "from", "to", "removed": bool}` |
 | `tenant_merged` | the organisation the person was in was merged into another, or (to its administrators) another was merged into theirs (see "Moving spaces and organisations"); `ref` the target's id | `{"from", "to"}` (the organisations' names) |
+| `feedback_received` | feedback arrived for the organisation or the site (see "Feedback"); to its enabled built-in administrators, at most one an hour for each, the count of what came meanwhile added to it; `ref` is the organisation's id or `site` | `{"to": "organisation" \| "site", "count"}` |
+| `feedback_reply` | an administrator closed the person's feedback with a reply; `ref` is the feedback | `{"kind", "reply"}` |
 | `publishing_taken_down` | an administrator took a space's publishing down (see "Public pages"); to each owner of the space, with the `publishing_taken_down` audit row; `ref` is the space | `{"space", "reason"}` |
 | `publishing_failed` | pushing a space's public pages to a GitHub Pages target kept failing for a day (see "Public pages"; written by that target, built after the part served here); to each owner of the space; `ref` is the space | `{"space", "target", "error"}` |
 | `pages_left_on_github` | the files a deleted space had pushed to GitHub Pages could not be removed for a week; to the site's administrators, never to the person whose account was deleted; `ref` is the space | `{"repository", "branch", "error"}` |
@@ -7518,6 +7520,120 @@ Public ideas and votes go to the project's discussion site later (a link,
 - **The web**: "Send feedback" in the account menu and on error pages, a small
   dialog (a bottom sheet on a phone) with the kind, the text, the two
   check boxes and where it goes; the administration gets a "Feedback" list.
+**As built (item 7, 2026-12-10).** What the text above leaves open, as decided
+and tested:
+
+- **Settings.** `features.feedback` is a feature (site and tenant layers,
+  default on, "allow"): an organisation may turn it off for itself unless the
+  site locks it, and while it is off for the caller's organisation both
+  `POST` routes below answer `403 feature_off`. Reading what is already there
+  stays open (the administration's list answers while the feature is off, so
+  nothing kept is out of reach). `feedback.publicUrl` is a site setting (text,
+  empty, `https` only, `400 invalid` otherwise); `GET /api/settings` lists it
+  as `{"key": "feedback.publicUrl", "effective": "…"}` so the dialog can offer
+  the link.
+- **Permission keys.** `tenant.feedback.read` (tenant) and `site.feedback.read`
+  (site), neither bound to a feature. Closing and replying are the same keys:
+  who may read may answer. A site administrator holds both (the built-in roles
+  hold every key), a tenant administrator the tenant key.
+- **Sending** (`POST /api/feedback`, a browser session; a token is
+  `403 token_scope`; not offered in single-user mode). `to` `"organisation"`
+  files it under the organisation the request acts in (the current
+  organisation, as for every request); in the personal home, where a person's
+  own spaces are, it is `400 invalid`, as is an unknown `to` or `kind`, an empty
+  `text` (after trimming) or one over 5,000 characters (counted in characters,
+  not bytes), or a `text` with a NUL. `page` is optional and is an app path:
+  it starts with one `/`, has no `?`, `#`, `\`, space or control character
+  and is at most 300 characters; a path with a query or a fragment is
+  refused (`400 invalid`), the web app cuts them off first, and cuts a
+  path that is longer (as it is written, percent-encoded) to 300 characters. `diagnostics:
+  true` adds `{"version", "userAgent", "screen", "language"}`: the server
+  writes `version` (its own) and `userAgent` (the request's, cut to 300
+  characters); the client sends the other two beside it (`"screen":
+  "1280x720"`, `"language": "en-US"`, both optional, `screen` as digits
+  `WxH`, `language` a tag of letters, digits and `-` of at most 35
+  characters, `400 invalid` otherwise) and shows all four to the person before
+  it sends. `screen` and `language` without `diagnostics` are `400 invalid`.
+  `screenshot` names an upload made by the caller that no feedback holds yet
+  (`400 invalid` for any other id: another person's and one that is used,
+  gone or more than an hour old look the same). `429 rate_limited` with `Retry-After` for the eleventh
+  in 24 hours (a rolling day, counted in the rows of the person); `201
+  {"id"}`. The row, the screenshot's attachment and the audit row
+  `feedback_sent` are written in one transaction.
+- **Uploads** (`POST /api/feedback/uploads`; the body is the image, sent as
+  `application/octet-stream`, `415` for another type of body): the image's type
+  is the bytes' (the PNG or JPEG signature, and a header the standard library
+  reads), never the request's: `415 image_type` for another image, `422 image_invalid`
+  for a header that does not read, `413 image_too_large` (with `limit`,
+  2,097,152) over 2 MiB. `201 {"id", "bytes", "type": "image/png" |
+  "image/jpeg"}`. The file is kept on the server's disk under its own id, never
+  under a name of the person's. A person holds at most 5 uploads no feedback
+  has taken (`429 rate_limited` beyond); those older than an hour are deleted
+  when they upload again and by the daily cleanup, and a file no row names is
+  deleted by it too.
+- **Where it goes, who reads it.** An organisation's feedback is read in that
+  organisation's console only (`PetalBook-Scope: tenant:<id>`, or the
+  administrator's own organisation) by holders of `tenant.feedback.read` there;
+  a tenant never reads another's or the site's. The site's feedback is read in
+  the site's scope by holders of `site.feedback.read`. **A site administrator
+  in the site's scope does not see organisations' feedback** (`GET
+  /api/admin/feedback?to=organisation` there is `400 invalid`: it is read in the
+  organisation's console); entering the organisation's scope, which is audited
+  (`tenant_console_opened`), reads it as that organisation's administrator,
+  and that entry holds no site key, so the site's feedback is `403 forbidden`
+  there.
+- **Reading.** `GET /api/admin/feedback?to=organisation|site&state=open|closed
+  &cursor=` (`to` required, `state` optional: both by default) answers
+  `{"items": [...], "next": null | "cursor"}`, newest first, 50 an item at most,
+  an item being `{"id", "to", "kind", "state", "excerpt", "page",
+  "from": {"id", "username", "name"}, "created", "hasScreenshot",
+  "replied"}` (`excerpt` the first 200 characters, whole text in the detail).
+  `GET /api/admin/feedback/{id}` adds `"text"`, `"diagnostics"` (an object or
+  `null`), `"reply"` (`""` for none), `"closed": {"at", "by": {"id",
+  "username", "name"}} | null` and `"screenshot"`, the address of the
+  screenshot or `null`. `GET …/{id}/screenshot` answers the image with its own
+  `Content-Type` (`image/png` or `image/jpeg`), `X-Content-Type-Options:
+  nosniff`, `Content-Disposition: inline; filename="feedback-{id}.{png|jpg}"`,
+  `Content-Security-Policy: sandbox; default-src 'none'`, `Cache-Control:
+  private, no-store`. An id that is not in the caller's reading (another
+  organisation's, the site's one asked in an organisation's scope, one that is
+  gone) is `404 not_found`. `PATCH …/{id}` `{"state": "closed", "reply"?}`
+  (`reply` at most 2,000 characters; `state` must be `closed`, else `400
+  invalid`; an item that is closed is `409 conflict`) closes it, tells the
+  sender (`feedback_reply`) when a reply is given, and writes the audit row
+  `feedback_closed`; it answers the detail. The text is data: the web app shows
+  every part of it as plain text.
+- **Telling the readers.** A new item notifies `feedback_received` to the
+  enabled built-in administrators of the organisation (`to` `organisation`), or
+  of the site (`site`), the sender excepted, the 50 longest-serving at most (the
+  others, and people who read through a custom role, find it in the list; the
+  bound keeps one item's work the same in an organisation of many
+  administrators). At most one such notification an hour for a
+  reader and a target: while the reader's latest is less than an hour old, the
+  next item adds one to its `count` and makes no new one (its read state is not
+  touched). `ref` is the organisation's id, or `site`; the payload `{"to",
+  "count"}`. `feedback_reply` (`ref` the item's id) is listed wherever the
+  person is.
+- **Kept and deleted.** The daily cleanup deletes items older than 365 days
+  with their screenshots, and, in batches, uploads that no item took after an
+  hour. Purging a person's account (the end of their stay in the recycle bin)
+  deletes their items, uploads and files; deleting an organisation deletes its
+  items. A merge moves the organisation's items to the one it merges into.
+- **Indexes.** The administrator's list reads one index for each target, on
+  (`to_kind, tenant_id, id` descending), and the one with the state in its key
+  (`to_kind, tenant_id, state, id` descending) when a state is asked for, a page
+  being the first 51 rows; the day's count reads the person's index on
+  (`user_id, id`), at most 10 rows. The daily cleanup finds the files in use
+  by a partial index on `screenshot` where it is not empty; the uploads waiting
+  are indexed by (`user_id, created`) for a person's count and sweep and by
+  `created` for the cleanup's; an organisation's items are deleted through the
+  target's index (`to_kind = 'organisation' AND tenant_id = …`).
+- **Audit**: `feedback_sent` (`id`, `to`, `kind`, `tenant`, `screenshot`,
+  `diagnostics`; the text never) is the organisation's own row for `organisation`
+  and the site's for `site` (an organisation's administrators do not see that
+  one); `feedback_closed` (`id`, `to`, `replied`) is the closing
+  administrator's.
+
 ## Identity additions
 
 Owner, 2026-12-10 (5.10, planned whole): what companies expect of sign-in and
@@ -13175,9 +13291,10 @@ tenant is set, see "Rules for a tenant"; "S!" is the server's alone):
 
 | Keys | Kind | Layers |
 |---|---|---|
-| `features.tokens`, `features.mcp`, `features.scim` | boolean | S, T |
+| `features.tokens`, `features.mcp`, `features.scim`, `features.feedback` | boolean | S, T |
 | `features.ownSso`, `.domains`, `.idpAdmins`, `.adminView`, `.auditDownload`, `.tenantAudit`, `.ownCaptcha`, `.ownConnections`, `.ownDaily`, `.githubConnect`, `.ownGithub`, `.customRoles`; `mail.ownSender` | boolean (features) | S + rule |
 | `features.passkeys`, `features.tenancy` | boolean | S! |
+| `feedback.publicUrl` | text: an `https` address, or empty (default) | S! |
 | `signin.social` | list: provider slugs, or `["*"]` (default) | S, T (3.6 d3) |
 | `domains.joinRole` | choice: `member` or `viewer` (the account roles that are not administrator's) | S, T (3.6 d5) |
 | `signin.ssoOnly` | boolean (`true` is stricter; tenant layer only tightens) | S, T (3.6 d4) |
@@ -15274,6 +15391,7 @@ held by the built-in site administrator only: no custom role may hold it.
 | `site.admins.manage` | site | — | Change administrators of the whole server (their accounts, passwords, passkeys, sessions and tokens), delete them, and make or end one |
 | `site.spaces.personal.meta` | site | — | See people's personal spaces in the administration (in lists, the recycle bin and a person's page, with their size), restore them with their person, and manage one without being its member; not their content |
 | `site.spaces.personal.content` | site | — | Open an audited view of a person's personal space and export it; held by the built-in site administrator only |
+| `site.feedback.read` | site | — | Read the feedback sent to the site's administrators, close it and answer it |
 | `tenant.settings.read` | tenant | — | Read the tenant and its settings |
 | `tenant.settings.write` | tenant | — | Change the tenant and its settings |
 | `tenant.users.read` | tenant | — | List people and read their accounts, memberships, sessions, linked accounts and passkeys |
@@ -15307,6 +15425,7 @@ held by the built-in site administrator only: no custom role may hold it.
 | `tenant.daily.manage` | tenant | `features.ownDaily` | See, switch on, write, try and remove the organisation's own daily text interfaces (the built-in ones and its own, with their keys) |
 | `tenant.captcha.manage` | tenant | `features.ownCaptcha` | See, set, try and remove the organisation's own captcha provider (Turnstile, reCAPTCHA, hCaptcha or the built-in image) and its keys |
 | `tenant.roles.manage` | tenant | `features.customRoles` | Make, change, delete and give the organisation's custom roles and the custom roles of its spaces; held by the built-in administrator only |
+| `tenant.feedback.read` | tenant | — | Read the feedback sent to the organisation, close it and answer it |
 | `group.members.manage` | group | — | Add and remove the people of a group one administers, and see the spaces it is a member of; held by a group's administrators on that group only, by no role |
 | `space.read` | space | — | See pages, history, attachments and search |
 | `space.write` | space | — | Create, change, move and delete pages and folders |
@@ -15619,6 +15738,8 @@ SQLite and PostgreSQL.
 | `space_storage_moved` | a space moved between modes or targets | `space`, `from`, `to`, `job` |
 | `space_moved_tenant` | a space moved to another organisation, or to or from the personal home | `space`, `name`, `from`, `to`, `by`, `removed`, `removedCount`, `groups`, `owner`, `job` |
 | `tenant_merged` | an organisation merged into another (the target's row) | `from`, `to`, `by`, `name`, `people`, `job` |
+| `feedback_sent` | a person sent feedback (the text is never in the row); `to: site` is the site's row, not the organisation's | `id`, `to`, `kind`, `tenant`, `screenshot`, `diagnostics` |
+| `feedback_closed` | an administrator closed an item of feedback | `id`, `to`, `replied` |
 | `site_storage_target_changed` | the site's storage organisation set, changed, checked or removed | `action`, `target`, `installation`, `owner`, `state`, `reason` |
 | `space_repo_deleted` | a repository in the site's organisation deleted (a purge, or a move out after `recycle.days`) | `space`, `repository`, `why` |
 | `audit_downloaded` | someone downloaded audit rows as CSV (category `data`) | the filter used (`category`, `kind`, `user`, `actor`, `capacity`, `from`, `to`), `rows`, `truncated` |

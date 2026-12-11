@@ -5,6 +5,7 @@ import { sharedSpace } from './data/model.ts'
 import type { FixtureServer } from './server.ts'
 import { newDomain } from './routes/admin.ts'
 import { makeProvider } from './data/admin.ts'
+import { seedSiteFeedback } from './data/feedback.ts'
 
 const NOT_YET_SAFEGUARDS =
   "not recorded until the server's own contract run has it (5.14, part 4); the shape is docs/api.md's"
@@ -121,6 +122,7 @@ type Call = [method: string, path: string, body?: unknown | (() => unknown)]
 
 export function adminProbes(fx: FixtureServer): Call[] {
   const d = fx.data
+  seedSiteFeedback(d.admin.feedback.items)
   const at = '2026-11-20T08:00:00Z'
   // A second person with a sign-in, a linked sign-in and a passkey, a group, a plan, a tenant, a token and a grant.
   d.auth.users.push({
@@ -650,6 +652,27 @@ export function adminProbes(fx: FixtureServer): Call[] {
     ['GET', '/api/admin/tenant/scim'],
     ['POST', '/api/admin/tenant/scim/tokens', { name: 'probe' }],
     ['DELETE', '/api/admin/tenant/scim/tokens/scim-1'],
+    // In-app feedback (item 7): an upload (the call with no bytes is the stand-in picture), sending with it, the site's list,
+    // an item, its screenshot, and closing one.
+    ['POST', '/api/feedback/uploads'],
+    [
+      'POST',
+      '/api/feedback',
+      () => ({
+        to: 'site',
+        kind: 'problem',
+        text: 'probe',
+        page: '/s/default/recent',
+        diagnostics: true,
+        screen: '1x1',
+        language: 'en',
+        screenshot: fx.data.admin.feedback.uploads[0]?.id,
+      }),
+    ],
+    ['GET', '/api/admin/feedback?to=site&state=open'],
+    ['GET', '/api/admin/feedback/01FBSITE01'],
+    ['GET', '/api/admin/feedback/01FBSITE01/screenshot'],
+    ['PATCH', '/api/admin/feedback/01FBSITE02', { state: 'closed', reply: 'Thank you.' }],
     // Agreeing again to changed terms: the counts of the layer the request acts in, and agreeing to the version in force.
     ['GET', '/api/admin/terms'],
     ['POST', '/api/account/terms', { layer: 'site', version: '' }],

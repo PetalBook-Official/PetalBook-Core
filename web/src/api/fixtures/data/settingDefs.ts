@@ -267,6 +267,20 @@ const DEFS: SiteSetting[] = [
     site: { value: false, lower: { mode: 'allow' } },
   },
   {
+    key: 'features.feedback',
+    kind: 'boolean',
+    layers: ['site', 'tenant'],
+    site: { value: true, lower: { mode: 'allow' } },
+  },
+  // Where the dialog's "Public ideas and votes" link goes: https only, empty for none.
+  {
+    key: 'feedback.publicUrl',
+    kind: 'text',
+    layers: ['site'],
+    serverWide: 'it is a link the whole server shows',
+    site: { value: '', lower: { mode: 'allow' } },
+  },
+  {
     key: 'features.tenancy',
     kind: 'boolean',
     layers: ['site'],
@@ -603,4 +617,5 @@ export const TENANT_KEYS: string[] = [
   'features.tokens',
   'features.mcp',
   'features.scim',
+  'features.feedback',
 ]

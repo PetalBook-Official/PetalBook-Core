@@ -125,6 +125,14 @@ const (
 	// (payload {"from", "to": the organisations' names}; ref is the target's id). Sent
 	// to each person moved into the target, and to the target's administrators.
 	NotifyTenantMerged = "tenant_merged"
+	// NotifyFeedbackReceived: feedback arrived for the organisation or the site
+	// (payload {"to": "organisation" | "site", "count": how many came in the
+	// hour}; ref is the organisation's id or "site"). Sent to its enabled
+	// administrators, at most one an hour each.
+	NotifyFeedbackReceived = "feedback_received"
+	// NotifyFeedbackReply: an administrator closed the person's feedback with a
+	// reply (payload {"kind", "reply"}; ref is the feedback). Sent to the sender.
+	NotifyFeedbackReply = "feedback_reply"
 )
 
 // NotifyKindNames is every kind, in the order the web app lists its filters
@@ -134,7 +142,7 @@ var NotifyKindNames = []string{
 	NotifySpaceRefetched, NotifyAccountChanged, NotifyPasswordSet, NotifyEmailReleased, NotifyViewedAs, NotifyLinkReauth,
 	NotifyDomainLapsed, NotifyJoinRequested, NotifyJoinApproved, NotifyEmergencySignin, NotifyEmergencyUnready, NotifyEmergencyAction,
 	NotifyQuotaNear, NotifyQuotaOver, NotifyAttachmentsAutoRemoved, NotifyPublishingTakenDown, NotifyPublishingFailed, NotifyPagesLeftOnGitHub,
-	NotifySpaceMovedTenant, NotifyTenantMerged,
+	NotifySpaceMovedTenant, NotifyTenantMerged, NotifyFeedbackReceived, NotifyFeedbackReply,
 }
 
 // KnownNotifyKind says whether the registry has the kind.

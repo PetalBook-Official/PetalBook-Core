@@ -23,6 +23,7 @@ export const consoleEn: ConsoleMessages = {
     settings: 'Settings by layer',
     tenants: 'Tenants',
     audit: 'Audit log',
+    feedback: 'Feedback',
     status: 'Server status',
   },
   groups: { people: 'People', content: 'Content', settings: 'Settings', oversight: 'Oversight' },
@@ -201,6 +202,7 @@ export const consoleEn: ConsoleMessages = {
     'settings/settings': 'How each setting applies on the server, tenant and space layers: allow, restrict or lock.',
     'tenants/tenants': 'The tenants, and whether multi-tenancy is on.',
     'audit/audit': 'What administrators have done, newest first.',
+    'feedback/feedback': 'What people sent to the administrators of this server, newest first.',
     'status/status': 'How the server is running right now.',
   },
   pageHelpTenant: {
@@ -208,6 +210,8 @@ export const consoleEn: ConsoleMessages = {
     'spaces/all': (name) => `Every space in ${name ?? 'this organisation'}, its state and who it belongs to.`,
     'storage/usage': (name) => `How much each person in ${name ?? 'this organisation'} uses.`,
     'settings/settings': () => 'How each setting applies in this organisation and its spaces: allow, restrict or lock.',
+    'feedback/feedback': (name) =>
+      `What people in ${name ?? 'this organisation'} sent to its administrators, newest first.`,
   },
   tabs: {
     users: {

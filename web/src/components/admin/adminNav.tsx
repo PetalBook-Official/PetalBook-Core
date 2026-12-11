@@ -9,6 +9,7 @@ import {
   LayoutDashboard,
   LayoutGrid,
   Mail,
+  MessageSquareText,
   Quote,
   Shield,
   Users,
@@ -61,6 +62,8 @@ const AuditSection = lazyNamed(() => import('./AuditSection'), 'AuditSection')
 const OrgDomains = lazyNamed(() => import('./OrgDomains'), 'OrgDomains')
 const OrgHosts = lazyNamed(() => import('./OrgHosts'), 'OrgHosts')
 const OrgScim = lazyNamed(() => import('./OrgScim'), 'OrgScim')
+const SiteFeedback = lazyNamed(() => import('./FeedbackPanel'), 'SiteFeedback')
+const OrgFeedback = lazyNamed(() => import('./FeedbackPanel'), 'OrgFeedback')
 const SiteRequests = lazyNamed(() => import('./SiteRequests'), 'SiteRequests')
 const ApprovalsPanel = lazyNamed(() => import('./ApprovalsPanel'), 'ApprovalsPanel')
 const SiteDomains = lazyNamed(() => import('./SiteDomains'), 'SiteDomains')
@@ -291,6 +294,29 @@ export const NAV: readonly NavSection[] = [
     group: 'oversight',
     Icon: FileText,
     tabs: [{ key: 'audit', label: tc.sections.audit, render: () => later(<AuditSection />) }],
+  },
+  {
+    key: 'feedback',
+    label: tc.sections.feedback,
+    group: 'oversight',
+    Icon: MessageSquareText,
+    // What people sent from the app: the organisation's in its console, the server's in the site's (each by its own key).
+    tabs: [
+      {
+        key: 'feedback',
+        label: tc.sections.feedback,
+        siteOnly: true,
+        needs: 'site.feedback.read',
+        render: () => later(<SiteFeedback />),
+      },
+      {
+        key: 'feedback',
+        label: tc.sections.feedback,
+        orgOnly: true,
+        needs: 'tenant.feedback.read',
+        render: () => later(<OrgFeedback />),
+      },
+    ],
   },
   {
     key: 'status',

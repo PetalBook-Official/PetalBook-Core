@@ -48,6 +48,8 @@ export const notifyZhCN = {
     pages_left_on_github: '页面留在了 GitHub 上',
     space_moved_tenant: '空间迁移到其他组织',
     tenant_merged: '组织已合并',
+    feedback_received: '新的反馈',
+    feedback_reply: '你的反馈有了回复',
     join_approved: '已加入',
   },
   unreadMark: '未读',
@@ -195,6 +197,14 @@ export const notifyZhCN = {
     },
     tenantMerged: {
       title: (from: string, to: string) => `${from} 已合并到 ${to}`,
+    },
+    feedbackReceived: {
+      title: (site: boolean, n: number) => (site ? `${n} 条发给服务器管理员的新反馈` : `${n} 条发给你所在组织的新反馈`),
+    },
+    feedbackReply: {
+      title: (kind: string) => `你的${kind}有了回复`,
+      kinds: { problem: '问题', idea: '想法', question: '疑问' } as Record<string, string>,
+      fallbackKind: '反馈',
     },
   },
   browser: {

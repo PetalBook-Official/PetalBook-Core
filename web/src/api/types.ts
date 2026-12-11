@@ -3479,9 +3479,69 @@ export type FeatureKey =
   | 'features.githubConnect'
   | 'features.customRoles'
   | 'features.scim'
+  | 'features.feedback'
   | 'mail.ownSender'
   | 'accounts.multipleEmails'
   | 'features.orgCreation'
+// In-app feedback (docs/api.md, "Feedback"): sent by anyone signed in, read by the administrators of where it went.
+export type FeedbackTo = 'organisation' | 'site'
+export type FeedbackKind = 'problem' | 'idea' | 'question'
+export type FeedbackState = 'open' | 'closed'
+// POST /api/feedback. `screen` and `language` only with `diagnostics`; the server writes the version and the user agent.
+export interface FeedbackInput {
+  to: FeedbackTo
+  kind: FeedbackKind
+  text: string
+  page?: string
+  diagnostics?: true
+  screen?: string
+  language?: string
+  screenshot?: string
+}
+// POST /api/feedback/uploads.
+export interface FeedbackUpload {
+  id: string
+  bytes: number
+  type: 'image/png' | 'image/jpeg'
+}
+export interface FeedbackPerson {
+  id: string
+  username: string
+  name: string
+}
+// One row of the administration's list.
+export interface FeedbackItem {
+  id: string
+  to: FeedbackTo
+  kind: FeedbackKind
+  state: FeedbackState
+  // The first 200 characters of the text.
+  excerpt: string
+  page: string
+  from: FeedbackPerson
+  created: string
+  hasScreenshot: boolean
+  replied: boolean
+}
+export interface FeedbackDiagnostics {
+  version: string
+  userAgent: string
+  screen?: string
+  language?: string
+}
+export interface FeedbackDetail extends FeedbackItem {
+  text: string
+  diagnostics: FeedbackDiagnostics | null
+  // '' for none.
+  reply: string
+  closed: { at: string; by: FeedbackPerson } | null
+  // The address of the screenshot, or null.
+  screenshot: string | null
+}
+export interface FeedbackList {
+  items: FeedbackItem[]
+  next: string | null
+}
 // What GET /api/settings answers: the features as the caller's tenant has them, and the settings a space or a person can
 // change.
 export interface MySettings {
@@ -3955,6 +4015,8 @@ export const NOTIFY_KINDS = [
   'pages_left_on_github',
   'space_moved_tenant',
   'tenant_merged',
+  'feedback_received',
+  'feedback_reply',
 ] as const
 export type NotifyKind = (typeof NOTIFY_KINDS)[number]
 

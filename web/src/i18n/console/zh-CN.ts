@@ -21,6 +21,7 @@ export const consoleZhCN = {
     settings: '设置分层',
     tenants: '租户',
     audit: '审计日志',
+    feedback: '反馈',
     status: '服务器状态',
   },
   groups: { people: '人员', content: '内容', settings: '设置', oversight: '监督' },
@@ -200,6 +201,7 @@ export const consoleZhCN = {
     'settings/settings': '每个设置在全站、租户、空间各层如何生效：放开、限制或锁定。',
     'tenants/tenants': '租户的列表，以及是否启用多租户。',
     'audit/audit': '管理员做过的事，按时间倒序。',
+    'feedback/feedback': '大家发给这台服务器管理员的反馈，按时间倒序。',
     'status/status': '服务器现在的运行情况。',
   },
   // 租户管理员看到的说明（以及站点管理员进入某个租户的范围时）：说的是这个组织，不是整台服务器。
@@ -208,6 +210,7 @@ export const consoleZhCN = {
     'spaces/all': (name?: string) => `${name ? `${name} ` : '本组织'}的所有空间、它们的状态和归属。`,
     'storage/usage': (name?: string) => `${name ? `${name} ` : '本组织'}里每个人用了多少。`,
     'settings/settings': () => '每个设置在本组织及其空间中如何生效：放开、限制或锁定。',
+    'feedback/feedback': (name?: string) => `${name ? `${name} ` : '本组织'}的成员发给管理员的反馈，按时间倒序。`,
   } as Record<string, (name?: string) => string>,
   tabs: {
     users: { all: '全部用户', invites: '邀请', deleted: '已删除', requests: '加入申请', approvals: '审批' },

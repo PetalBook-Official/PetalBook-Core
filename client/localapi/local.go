@@ -42,14 +42,14 @@ const (
 var localPermissions = []string{
 	"site.settings.manage", "site.security.manage", "site.signin.manage", "site.mail.manage", "site.tenants.manage",
 	"site.connections.manage", "site.daily.manage", "site.status.read", "site.storage.manage", "site.recycle.purge",
-	"site.audit.purge", "site.admins.manage", "site.spaces.personal.meta", "site.spaces.personal.content",
+	"site.audit.purge", "site.admins.manage", "site.spaces.personal.meta", "site.spaces.personal.content", "site.feedback.read",
 	"tenant.settings.read", "tenant.settings.write", "tenant.users.read", "tenant.users.manage", "tenant.users.delete",
 	"tenant.invites.manage", "tenant.groups.read", "tenant.groups.manage", "tenant.spaces.create", "tenant.spaces.read",
 	"tenant.spaces.manage", "tenant.spaces.takeover", "tenant.spaces.delete", "tenant.data.view", "tenant.users.viewAs",
 	"tenant.data.export", "tenant.storage.read", "tenant.recycle.read", "tenant.recycle.restore", "tenant.bulk.run",
 	"tenant.usage.read", "tenant.audit.read", "tenant.tokens.read", "tenant.tokens.revoke", "tenant.permissions.read",
 	"tenant.github.manage", "tenant.storage.manage", "tenant.domains.manage", "tenant.signin.manage", "tenant.mail.manage",
-	"tenant.daily.manage", "tenant.captcha.manage", "tenant.roles.manage",
+	"tenant.daily.manage", "tenant.captcha.manage", "tenant.roles.manage", "tenant.feedback.read",
 }
 
 // localSpacePermissions are what the person may do in the space: everything,

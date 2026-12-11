@@ -8,6 +8,7 @@ import { startRestore } from './archive.ts'
 import { emptySpace, type FixtureData } from './model.ts'
 import { homeWithProblems } from './home.ts'
 import { DEMO_MEMBER } from './people.ts'
+import { seedSiteFeedback } from './feedback.ts'
 
 const demoStorage = {
   cache: 'full' as const,
@@ -28,6 +29,7 @@ const demoStorage = {
 export function seedAdminDemo(d: FixtureData) {
   // The home has something wrong everywhere to look at (MOCK_HOME=clean in dev/mock.ts takes it away).
   homeWithProblems(d)
+  seedSiteFeedback(d.admin.feedback.items)
   const at = '2026-11-20T08:00:00Z'
   const me = d.auth.users[0]
   const carol = { ...DEMO_MEMBER }

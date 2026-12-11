@@ -50,6 +50,7 @@ import type { TenantRun } from './tenantMoves.ts'
 import { emptySafeguards, type SafeguardData } from './safeguards.ts'
 import { newSiteBucket, type SiteBucketState } from './bucket.ts'
 import { newSiteStorage, type SiteStorageState } from './siteStorage.ts'
+import { createFeedback, type FeedbackStore } from './feedback.ts'
 
 export const DEFAULT_TENANT = '0000000000'
 
@@ -144,6 +145,8 @@ export interface AdminData {
   hosts: Record<string, TenantHost[]>
   // The SCIM tokens of each organization (never a secret: the answer that makes one has it).
   scimTokens: Record<string, ScimToken[]>
+  // What people sent to the administrators, and the screenshots waiting for one (data/feedback.ts).
+  feedback: FeedbackStore
   // The hosts whose TXT record "Check now" finds.
   publishedHosts: string[]
   // The site's wildcard base (`{slug}.{base}` serves every organisation) and the host a CNAME points at; '' for none.
@@ -257,6 +260,7 @@ export function createAdminData(now: number, admin: { id: string; username: stri
     siteHost: '',
     hosts: {},
     scimTokens: {},
+    feedback: createFeedback(),
     publishedHosts: [],
     hostBase: '',
     serverHost: '',

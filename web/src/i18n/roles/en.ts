@@ -202,6 +202,7 @@ export const rolesEn: RolesMessages = {
     'tenant.recycle.restore': 'Restore an item of the recycle bin',
     'tenant.bulk.run': 'Confirm and run bulk actions, and follow their jobs',
     'tenant.usage.read': 'Read the usage of the organisation',
+    'tenant.feedback.read': 'Read the feedback sent to the organisation, close it and answer it',
     'tenant.audit.read': 'Read the audit log',
     'tenant.tokens.read': "List people's API tokens and app authorizations",
     'tenant.tokens.revoke': "Revoke people's API tokens and app authorizations",

@@ -126,7 +126,9 @@ function Console({ scope, segments, siteUser }: { scope: string | null; segments
           .map((x) =>
             s.key === 'users' && x.key === 'approvals' && waiting > 0 ? { ...x, label: `${x.label} (${waiting})` } : x,
           ),
-      })),
+      }))
+      // A section whose pages the person holds no key for (the feedback's) is not offered.
+      .filter((s) => s.tabs.length > 0),
   )
   const person = first === 'user' && second !== undefined
   // A tenant's own page: `/admin/tenants/<id>/<tab>`; the section's own pages are tenants, plans and domains.
