@@ -5,7 +5,7 @@ import { SidebarProvider } from '@/components/ui/sidebar'
 import { tc } from '@/i18n/console'
 import { click, installDomShims, locationText, mount, settle, type FxMounted } from '@/testing/harness'
 import type { FixtureData } from '@/api/fixtures/data/model'
-import { addPerson, asTenantAdmin } from '@/testing/adminScene'
+import { addPerson, addTenant, asTenantAdmin } from '@/testing/adminScene'
 import { AdminGate } from './AdminGate'
 
 // The frame of the administration: a sidebar of sections with the pages of each along its top, a drawer on a phone, a
@@ -230,14 +230,16 @@ describe('the trail along the top', () => {
     await settle(() => crumbs().length === 2, 'the trail')
     expect(crumbs()).toEqual([tc.sections.users, tc.tabs.users.invites])
     // The page is the one you are on; the section leads back to its first.
-    expect(bar()!.querySelector('[aria-current="page"]')!.textContent).toBe(tc.tabs.users.invites)
+    // Only the sidebar's item carries aria-current; the last crumb is plain text.
+    expect(bar()!.querySelector('[aria-current]')).toBeNull()
+    expect(document.querySelector('aside nav [aria-current="page"]')).not.toBeNull()
     expect(bar()!.querySelector(`a[href="/admin/users"]`)!.textContent).toBe(tc.sections.users)
     await m.unmount()
     // One page only: the section alone, and it is the page.
     m = await open('/admin/groups')
     await settle(() => crumbs().length === 1, 'the trail')
     expect(crumbs()).toEqual([tc.sections.groups])
-    expect(bar()!.querySelector('[aria-current="page"]')!.textContent).toBe(tc.sections.groups)
+    expect(bar()!.querySelector('[aria-current]')).toBeNull()
     expect(bar()!.querySelector('a')).toBeNull()
   })
 
@@ -247,6 +249,67 @@ describe('the trail along the top', () => {
     await click([...document.querySelectorAll('nav a')].find((a) => a.textContent === tc.tabs.users.deleted))
     await settle(() => crumbs().at(-1) === tc.tabs.users.deleted, 'the trail follows')
     expect(bar()!.querySelector('input')).toBeNull()
+  })
+
+  it('does not repeat the section as its own page, in the trail or in the document title', async () => {
+    // A tenant administrator's settings has several pages, the first named like the section.
+    m = await open('/admin/settings', tenantAdmin)
+    await settle(() => tabs().length > 1, 'the tabs')
+    expect(tabs()[0]).toBe(tc.sections.settings)
+    expect(crumbs().at(-1)).toBe(tc.sections.settings)
+    expect(crumbs().filter((c) => c === tc.sections.settings)).toHaveLength(1)
+    // The one crumb is the page you are on, so it does not link to itself.
+    expect(bar()!.querySelector('a')).toBeNull()
+    expect(document.title).not.toContain(`${tc.sections.settings} · ${tc.sections.settings}`)
+    expect(document.title.startsWith(`${tc.sections.settings} · ${tc.title}`)).toBe(true)
+  })
+
+  describe('on a detail page', () => {
+    const openAt = async (path: (d: FixtureData) => string, scene?: (d: FixtureData) => void) => {
+      let to = ''
+      m = await mount(routes, {
+        signIn: true,
+        fixtures: {
+          mode: 'accounts',
+          data: (d) => {
+            scene?.(d)
+            to = path(d)
+          },
+        },
+        entries: () => [to],
+      })
+    }
+
+    it("leads back to the list from a person's page, and ends in their name", async () => {
+      let name = ''
+      await openAt(
+        (d) => `/admin/user/${d.auth.users[0].id}`,
+        (d) => void (name = d.auth.users[0].name),
+      )
+      await settle(() => crumbs().length === 2 && crumbs()[1] === name, 'the name in the trail')
+      expect(crumbs()[0]).toBe(tc.sections.users)
+      expect(bar()!.querySelector('a[href="/admin/users"]')!.textContent).toBe(tc.sections.users)
+      expect(bar()!.querySelector('[aria-current]')).toBeNull()
+    })
+
+    it("leads back to the list from a tenant's page, and ends in its name", async () => {
+      await openAt(
+        () => '/admin/tenants/01TNACMEXX',
+        (d) => void addTenant(d, 'acme', 'Acme'),
+      )
+      await settle(() => crumbs().at(-1) === 'Acme', 'the name in the trail')
+      expect(crumbs()[0]).toBe(tc.sections.tenants)
+      expect(bar()!.querySelector('a[href="/admin/tenants"]')!.textContent).toBe(tc.sections.tenants)
+    })
+
+    it('says what the page is while the name is not known', async () => {
+      await openAt(
+        () => '/admin/user/01NOSUCHUSERXXXXXXXXXXXXXX',
+        () => {},
+      )
+      await settle(() => crumbs().length === 2, 'the trail')
+      expect(crumbs()[1]).toBe(tc.crumbPerson)
+    })
   })
 
   it('has the home as its one crumb at /admin', async () => {

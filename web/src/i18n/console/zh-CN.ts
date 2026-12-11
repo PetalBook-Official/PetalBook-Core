@@ -4,6 +4,9 @@ export const consoleZhCN = {
   adminTag: '管理',
   // The trail along the top: where the console is (scope, section, page).
   crumbsLabel: '当前位置',
+  // The last crumb of a person's or a tenant's page until their name is known.
+  crumbPerson: '用户',
+  crumbTenant: '租户',
   back: (space: string) => `返回 ${space}`,
   backFallback: '返回',
   nav: '管理后台的栏目',

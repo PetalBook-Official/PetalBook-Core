@@ -6,6 +6,9 @@ export const consoleEn: ConsoleMessages = {
   adminTag: 'Admin',
   // The trail along the top: where the console is (scope, section, page).
   crumbsLabel: 'Where you are',
+  // The last crumb of a person's or a tenant's page until their name is known.
+  crumbPerson: 'User',
+  crumbTenant: 'Tenant',
   back: (space) => `Back to ${space}`,
   backFallback: 'Back',
   nav: 'Sections of the administration',

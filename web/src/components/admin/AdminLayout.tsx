@@ -41,12 +41,15 @@ export function AdminLayout({
   active,
   banner,
   tab,
+  detail,
   children,
 }: {
   sections: NavSection[]
   active: AdminSection | null
   // The label of the page open in the section, for the trail along the top; none where the section has one page.
   tab?: string
+  // The name of the person or the tenant whose page is open (what the page is, until it is known).
+  detail?: string
   // The bar that says the console is in a tenant's scope (ScopeBanner): above everything, and the top bar sits under it.
   // `--banner-h` is the room above the sidebar and the page: that bar, or the one fixed above the app, or nothing.
   banner?: ReactNode
@@ -133,7 +136,7 @@ export function AdminLayout({
             </button>
             <p className="min-w-0 flex-1 truncate text-sm font-medium">{current?.label ?? tc.title}</p>
           </header>
-          <Crumbs section={current} tab={tab} />
+          <Crumbs section={current} tab={tab} detail={detail} />
           <main className="@container/admin mx-auto w-full max-w-6xl min-w-0 flex-1 px-4 py-5 md:px-8 md:py-7">
             {children}
           </main>
@@ -277,15 +280,19 @@ function Nav({
 }
 
 // The trail along the top of a tablet's and a desktop's page: where the console acts, the section, and the page of the
-// section when it has several. The scope is also the card in the sidebar, so it drops out first when the room is short;
-// nothing of it where the selector is not shown (a console with one place only the site).
-function Crumbs({ section, tab }: { section: NavSection | undefined; tab?: string }) {
+// section when it has several, or the person's or tenant's name on a detail page. The scope's name stays from a tablet up
+// (the rail starts folded there), cut short with the whole name in its title; nothing of it where the selector is not shown.
+function Crumbs({ section, tab, detail }: { section: NavSection | undefined; tab?: string; detail?: string }) {
   const scope = useCurrentScope()
   const { path } = useAdminPaths()
-  const trail: { key: string; label: string; to?: string; wide?: boolean }[] = []
-  if (scope) trail.push({ key: 'scope', label: scope.name, wide: true })
-  trail.push({ key: 'section', label: section?.label ?? tc.title, to: tab && section ? path(section.key) : undefined })
-  if (tab) trail.push({ key: 'tab', label: tab })
+  const label = section?.label ?? tc.title
+  // A page named like its section is the section itself: one crumb.
+  const page = tab && tab !== label ? tab : undefined
+  const trail: { key: string; label: string; to?: string; scope?: boolean }[] = []
+  if (scope) trail.push({ key: 'scope', label: scope.name, scope: true })
+  trail.push({ key: 'section', label, to: (page || detail) && section ? path(section.key) : undefined })
+  if (page) trail.push({ key: 'tab', label: page })
+  if (detail) trail.push({ key: 'detail', label: detail })
   return (
     <header
       data-slot="admin-topbar"
@@ -299,7 +306,7 @@ function Crumbs({ section, tab }: { section: NavSection | undefined; tab?: strin
               <li
                 key={c.key}
                 data-crumb={c.key}
-                className={`min-w-0 items-center gap-1.5 ${c.wide ? 'hidden max-w-56 lg:flex' : 'flex'} ${last ? '' : 'shrink-0'}`}
+                className={`flex min-w-0 items-center gap-1.5 ${c.scope ? 'max-w-36 lg:max-w-56' : ''} ${last ? '' : 'shrink-0'}`}
               >
                 {c.to ? (
                   <Link
@@ -309,10 +316,7 @@ function Crumbs({ section, tab }: { section: NavSection | undefined; tab?: strin
                     {c.label}
                   </Link>
                 ) : (
-                  <span
-                    aria-current={last ? 'page' : undefined}
-                    className={`truncate ${last ? 'font-medium text-foreground' : ''}`}
-                  >
+                  <span title={c.label} className={`truncate ${last ? 'font-medium text-foreground' : ''}`}>
                     {c.label}
                   </span>
                 )}

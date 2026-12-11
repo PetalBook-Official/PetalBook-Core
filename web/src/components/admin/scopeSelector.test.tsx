@@ -285,8 +285,13 @@ describe("the console's scope selector", () => {
     const crumb = (k: string) => document.querySelector(`[data-slot="admin-topbar"] [data-crumb="${k}"]`)
     await settle(() => crumb('scope') !== null, 'the trail')
     expect(crumb('scope')!.textContent).toBe(tt.scope.selector.site)
+    // On a tablet too: the rail starts folded there, and the name is in the trail.
+    expect(crumb('scope')!.className).not.toContain('hidden')
+    expect(crumb('scope')!.querySelector('span')!.className).toContain('truncate')
+    expect(crumb('scope')!.className).toContain('max-w-')
     await choose('Acme')
     await settle(() => crumb('scope')?.textContent === 'Acme', 'the trail follows')
+    expect(crumb('scope')!.querySelector('span')!.title).toBe('Acme')
   })
 
   describe('for a member of one tenant who administers another', () => {
