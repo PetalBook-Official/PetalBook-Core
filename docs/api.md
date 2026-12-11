@@ -7845,6 +7845,221 @@ and tested:
   one); `feedback_closed` (`id`, `to`, `replied`) is the closing
   administrator's.
 
+## Welcome pages
+
+Owner, 2026-12-11: a new account starts with a few pages that teach the product
+by doing, as Notion's do. The pages are an ordinary space that an administrator
+picks as the **template**; each new person gets a **copy** of it in their
+personal space. This section is the mechanism. The pages themselves are written
+later, after the interface redesign, and are not part of it. With no template
+set at any level nothing happens, and the existing guided tour stays as it is.
+
+Accounts mode only. In single-user mode there is no sign-up and none of this
+exists (the routes answer `404`, the setting is not offered).
+
+### The setting `welcome.space`
+
+`welcome.space` (S, T): text, the id of a space, or `""` for none (the default).
+It is an ordinary layered setting (see "Settings by layer"): the site's value is
+the default for everyone, an organisation may override it for its own people
+unless the site locks it, and the site may lock it for everyone
+(`PUT /api/admin/settings/welcome.space` with `lower: {"mode": "lock"}`) or for
+one organisation (`siteLock` on `PUT /api/admin/tenants/{tenant}/settings/welcome.space`).
+`lower` takes `allow` and `lock` only (`restrict` and `tighten` are `400
+invalid`: a space id has no order). The value in effect for an organisation is
+the one the layers give, strongest first, as for every setting: the site's lock
+over everyone, the site's rule for the organisation, the organisation's own
+value, the site's value. An organisation that sets none follows the site's.
+
+Which space may be named:
+
+- A space that exists and is **not a personal space** (`400
+  welcome_space_unknown` otherwise). A space in the recycle bin does not exist
+  for this purpose.
+- An organisation's administrator (a tenant key, not a site key) may name **only
+  a space of their own organisation**. A space of another organisation, one of
+  the site's and one that does not exist are all the same `400
+  welcome_space_unknown`: nothing tells them apart. This is judged in the
+  request, not in the setting's check, because the site's own writes for the
+  organisation (a `siteLock` or a site rule) may name any space.
+- A site administrator may name **any space**, whichever organisation it belongs
+  to. They should name a space of the **site's scope** (a space of the default
+  tenant, the server's own, which they administer): that is what the web
+  console offers first, and a space of an organisation they name is shown with
+  the organisation's name beside it. The server does not forbid the other.
+- The space is measured when it is named. Over the caps (below) the setting is
+  refused: `409 welcome_too_large`, with the counts in the message, and nothing
+  is stored. Naming a space needs no membership in it: the check and the copy
+  read the space as the server.
+
+The change is written, locked and audited as any setting's: `setting_changed`
+with `key: "welcome.space"`, the layer and the values. Nothing else about the
+feature has an audit row of its own (see "The job").
+
+### The caps
+
+A template is at most **200 pages** and **50 MiB of attachments** (`welcome.maxPages`
+200 and `welcome.maxBytes` 52,428,800 are constants of the server, not
+settings; `caps` in the status below tells the client). Attachments are counted
+once each: the files a page of the template refers to (`assets/<page id>/…`, in
+its body or as its cover), by size. Past either, the setting is refused (above),
+and a copy that finds the template grown past them since is **skipped**: nothing
+is given (the person's `welcome_given` is set, see below) and the log says why.
+Types, saved views, templates and folder styles of the template space are not
+pages and are not copied.
+
+### What is copied, and where
+
+Into the person's **personal space** (the one made with the account, always in
+the default tenant), in one folder at its top, named **Getting started**, or
+**开始使用** when the person's language is Chinese at that time. The
+language is the `Accept-Language` of the sign-in request that started the
+copy, matched to the languages the server has (`zh-CN`, `zh-SG` and `zh` are
+Chinese; every other is English; the app's own language choice lives in the
+browser and is not known to the server). The template's folders are kept under
+that folder, with the pages' names and order; **nothing is put in a new space**.
+
+- The copy has the template's **pages**, their **folder structure** and the
+  **attachments they use**. Page ids and the links between pages are kept (a
+  link names its target by path and id, so the copied pages link to each other
+  as the template's do; a link to a page outside the template points to
+  nothing, as it would in any other space). A page's `created` date is kept.
+- It is **one commit** in the personal space's repository, authored by the
+  service (the server's own identity, not the template's editors and not the
+  person) with the plain message `Add the welcome pages`. The template's
+  history is not copied. Where the personal space follows a remote, it is one
+  push.
+- A folder or page already there is never replaced: names are made unique as
+  for any page; a page whose id the personal space already holds is made with a
+  new id.
+- The copy reads **only the template space's pages and the attachments of those
+  pages** with the server's rights; no other space, and nothing of the
+  template's members, settings or history. The person need not be a member of
+  the template, and the copy gives them no access to it.
+- If the template space is deleted (or never existed), **nothing is given**, and
+  `GET /api/admin/welcome` shows it as `missing`.
+
+### When it is given (the rule awaiting confirmation)
+
+*This rule is the owner's proposal and awaits his final yes. It is one function
+of the server, `welcomeTemplateFor`, so that changing it changes nothing else.*
+
+- **Once per account.** The account has `welcome_given`, a time, empty until the
+  account has been dealt with. It is set when the copy is committed, and also
+  when there is nothing to give (no template applies, the template is missing,
+  or it is over the caps). Once set, nothing is ever given again: **deleted
+  copies never come back**, and joining another organisation later gives
+  nothing. A copy that has been committed is never made again, even if marking
+  it failed (the retry finds the pages and only marks).
+- **Which template.** The account has `welcome_tenant`, the organisation it was
+  made in (empty for an account of the personal home), written when the account
+  is made. The template is the value of `welcome.space` **in effect for that
+  organisation**: when the site locked its template, it is the site's; otherwise
+  the organisation's own, falling back to the site's; for an account of no
+  organisation, the site's. An organisation whose own value names a space that
+  is gone does **not** fall back to the site's: it gives nothing.
+- **When.** At the account's **first sign-in** (the moment a session starts
+  for it), whoever made the account: a person who registered, joined by an
+  invitation, by the email-domain rule or by single sign-on has their first
+  sign-in as the registration ends, so the copy follows the sign-up at once; an
+  account an administrator made (the command line's `petalbook user add`, `POST
+  /api/admin/users`, SCIM) gets it at its first sign-in, if a template applies
+  by then. It is the template of that moment that counts.
+- Nothing runs in the sign-in or the sign-up itself: they only add a job (below).
+  A person is never waited for.
+
+### The job
+
+Kind `welcome.copy` (not listed by `GET /api/admin/jobs`: the person's own
+background work, in the class of the server's own: at most 2 run at once on the
+server, none per organisation). `params`: `{"user", "lang"}`; the lock key
+`welcome:<user>` lets one be queued or running for a person.
+
+1. Read the account: gone, disabled, deleted, or `welcome_given` set: done.
+2. `welcomeTemplateFor`: none: set `welcome_given`, done.
+3. Measure the template (pages, attachments), reading the space with the server's
+   rights: missing or over a cap: set `welcome_given`, done.
+4. If the personal space already holds the template's first page id (a copy
+   committed earlier, whose marking failed): set `welcome_given`, done.
+5. Copy (above): one commit, flushed before the call returns.
+6. Set `welcome_given`.
+
+**Idempotent, retried a bounded number of times, marked after the commit.** A
+failure of step 3 to 6 (the personal space away or busy, a read error, a full
+disk) is tried again twice more in the same job (after 2 and 10 seconds). A
+job that fails all three adds one to the account's `welcome_tries` (written, so
+the bound survives a restart) and ends failed; the next sign-in queues another
+only while `welcome_tries` is under 3, so at most 9 attempts in all. A restart
+takes a job that was queued or running up again from step 1. `welcome_given` is
+set only after the commit, in steps 2, 3, 4 and 6, and never in a failed one.
+
+The job's result (`{"given": true|false, "reason", "pages", "files"}`) is kept in
+its row.
+
+### Routes
+
+#### `GET /api/admin/welcome`
+
+The site's console (the site's scope). Needs `site.settings.manage`.
+
+#### `GET /api/admin/tenants/{tenant}/welcome`
+
+An organisation's console. Needs `tenant.settings.read` (a site administrator
+too, for any organisation); `404 not_found` for an organisation the caller may
+not see, as `GET …/settings`. Both answer:
+
+```json
+{"own": "01JD3K8Q7Z",
+ "effective": {"space": "01JD3K8Q7Z", "source": "tenant"},
+ "locked": false,
+ "template": {"id": "01JD3K8Q7Z", "name": "Welcome", "state": "ok", "pages": 12, "bytes": 3407872,
+              "tenant": {"id": "01JDT3NANT", "name": "Acme"}},
+ "caps": {"pages": 200, "bytes": 52428800}}
+```
+
+- `own` is the value of the caller's own layer (`""` for none). `effective.space`
+  is what a new person of that scope gets (`""` for none) and `source` the layer
+  it comes from (`site`, `tenant`, or `none`). For the site's route they are the
+  site's own value.
+- `locked`: the value cannot be changed here. In the site's console: the site has
+  locked its own template over everyone. In an organisation's: the site locks it
+  (over everyone, or for this organisation).
+- `template` is the space in effect, or `null` when there is none:
+  `state` `ok`, `missing` (the space is gone; `name` is `""` and the counts 0)
+  or `too_large` (grown past a cap since it was named; the counts say how far).
+  `tenant` is the organisation the space belongs to, `null` for a space of the
+  site's scope.
+- The counts are made by measuring the space now (an evicted or archived space
+  is restored for that, as any read of it would).
+
+Changing the template is the setting's route (`PUT …/settings/welcome.space`),
+which the console uses; `GET /api/admin/settings` and `GET
+/api/admin/tenants/{tenant}/settings` list `welcome.space` with the other
+settings.
+
+### Errors
+
+| Code | Status | When |
+|---|---|---|
+| `welcome_space_unknown` | 400 | naming a space that does not exist, a personal space, or (for an organisation's administrator) a space of another organisation |
+| `welcome_too_large` | 409 | naming a space with more than 200 pages or more than 50 MiB of attachments |
+| `setting_locked` | 409 | the layer above locks the template |
+
+### The web
+
+In the site's console and in an organisation's, a **Welcome pages** section
+(under settings) with one control: a **space picker** (the console's own list of
+spaces, searchable) for the template, and "none". Beside it: the page count and
+the size against the caps ("12 of 200 pages, 3.2 of 50 MiB"), "missing" when the
+space is gone, a notice when the site locks it (and, in the site's console, a
+switch to lock it for everyone), and **Preview what a new person gets**, a link
+that opens the template space. Texts in English and Simplified Chinese; the two
+error codes have texts in both.
+
+### As built
+
+*To be written with the code.*
+
 ## Identity additions
 
 Owner, 2026-12-10 (5.10, planned whole): what companies expect of sign-in and
@@ -13535,6 +13750,7 @@ tenant is set, see "Rules for a tenant"; "S!" is the server's alone):
 | `features.drop`, `drop.maxBytes`, `drop.maxFileBytes` | boolean (default on), limits (1 GiB, 100 MiB) | S, T (see "Drop area") |
 | `features.feedback`, `feedback.publicUrl` | boolean (default on), an `https` address | S, T; S (see "Feedback") |
 | `groups.adminsAppoint` | boolean, default off | S, T (see "Group administrators") |
+| `welcome.space` | text: a space id, or empty (default); `lower` allow or lock only | S, T (see "Welcome pages") |
 | `registration.approval`, `legal.version`, `admin.viewAs.notify`, `admin.viewAs.approval` | boolean, text, choice, boolean | S, T (see "Organisation follow-ups") |
 | `audit.retentionDays` | limit 0 to 3,650 (default 0), a tenant may only lengthen | S, T (see "Administrators' views of people") |
 | `publishing.site`, `publishing.githubPages` | boolean, default off | S, T, Sp (see "Public pages") |
