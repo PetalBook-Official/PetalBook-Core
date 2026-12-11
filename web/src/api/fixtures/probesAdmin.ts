@@ -175,11 +175,13 @@ export function adminProbes(fx: FixtureServer): Call[] {
     description: '',
     source: 'local',
     people: 0,
+    admins: 0,
     spaces: 0,
     mappedFrom: [],
     created: at,
     updated: at,
     members: [d.auth.users[0].id],
+    adminIds: [d.auth.users[0].id],
     spaceRefs: [{ id: 'default', name: '我的笔记', role: 'editor', permissions: ['read', 'write'] }],
   })
   d.admin.tenants.push({
@@ -403,6 +405,8 @@ export function adminProbes(fx: FixtureServer): Call[] {
     },
   ]
   const G = '/api/admin/groups/01GPONE001'
+  // The organization lets a group's administrators appoint, so the person's own PATCH is answered.
+  d.admin.settings.find((x) => x.key === 'groups.adminsAppoint')!.site.value = true
   // Two custom roles of that organization, one of each level, and a space of it that offers its roles.
   d.admin.roles['01TNTWO001'] = [
     {
@@ -779,7 +783,14 @@ export function adminProbes(fx: FixtureServer): Call[] {
     ['GET', G],
     ['PATCH', G, { description: 'x' }],
     ['GET', `${G}/members`],
+    ['GET', '/api/groups/01GPONE001'],
+    ['GET', '/api/groups/01GPONE001/members'],
+    ['GET', '/api/groups/01GPONE001/spaces'],
+    ['POST', '/api/groups/01GPONE001/members', { userIds: ['01FXDAVE01'] }],
+    ['PATCH', '/api/groups/01GPONE001/members/01FXDAVE01', { admin: true }],
+    ['DELETE', '/api/groups/01GPONE001/members/01FXDAVE01'],
     ['POST', `${G}/members`, { userIds: ['01FXDAVE01'] }],
+    ['PATCH', `${G}/members/01FXDAVE01`, { admin: true }],
     ['DELETE', `${G}/members/01FXDAVE01`],
     ['GET', `${G}/spaces`],
     ['POST', `${G}/members/batch`, { rows: [{ user: 'dave' }], dryRun: true }],

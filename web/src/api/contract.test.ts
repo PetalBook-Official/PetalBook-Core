@@ -1522,6 +1522,78 @@ function suite(target: Target) {
           await call(admin, 'DELETE', `/api/admin/groups/${synced.id}`)
         })
 
+        it('a group administrator adds, lists and removes the people of their group and sees its spaces; the organisation marks them; everyone else is refused', async () => {
+          const local = await mkGroup(uniq('Admins'))
+          const boss = await newMember(uniq('ga'))
+          const other = await newMember(uniq('gb'))
+          const outsider = await newMember(uniq('gc'))
+          await call(admin, 'POST', `/api/admin/groups/${local.id}/members`, { userIds: [boss.user.id] })
+          // A member of the group is no administrator of it until the organisation says so; a stranger finds nothing.
+          expect((await call(boss.browser, 'GET', `/api/groups/${local.id}`)).status).toBe(403)
+          expect((await call(outsider.browser, 'GET', `/api/groups/${local.id}`)).status).toBe(404)
+          expect(
+            (await call(admin, 'PATCH', `/api/admin/groups/${local.id}/members/${other.user.id}`, { admin: true }))
+              .status,
+          ).toBe(404)
+          const marked = await call(admin, 'PATCH', `/api/admin/groups/${local.id}/members/${boss.user.id}`, {
+            admin: true,
+          })
+          expect(marked.status).toBe(200)
+          expect(marked.json).toMatchObject({ userId: boss.user.id, admin: true })
+          const mine = await call(boss.browser, 'GET', `/api/groups/${local.id}`)
+          expect(mine.json).toMatchObject({ id: local.id, people: 1, admins: 1, appoint: false })
+          const acct = (await call(boss.browser, 'GET', '/api/account')).json.groups as { id: string; admin: boolean }[]
+          expect(acct.map((g) => [g.id, g.admin])).toEqual([[local.id, true]])
+          const added = await call(boss.browser, 'POST', `/api/groups/${local.id}/members`, {
+            userIds: [other.user.id],
+          })
+          expect([added.status, added.json]).toEqual([200, { added: 1, already: 0 }])
+          const people = await call(boss.browser, 'GET', `/api/groups/${local.id}/members`)
+          expect(
+            (people.json.items as { userId: string; admin: boolean }[]).map((p) => [p.userId, p.admin]).sort(),
+          ).toEqual(
+            [
+              [boss.user.id, true],
+              [other.user.id, false],
+            ].sort(),
+          )
+          expect((await call(boss.browser, 'GET', `/api/groups/${local.id}/spaces`)).json).toEqual({
+            items: [],
+            next: '',
+          })
+          // Appointing is the organisation's unless it lets administrators.
+          expect(
+            (await call(boss.browser, 'PATCH', `/api/groups/${local.id}/members/${other.user.id}`, { admin: true }))
+              .status,
+          ).toBe(403)
+          // With the setting on, they appoint.
+          expect((await call(admin, 'PUT', '/api/admin/settings/groups.adminsAppoint', { value: true })).status).toBe(
+            200,
+          )
+          const appointed = await call(boss.browser, 'PATCH', `/api/groups/${local.id}/members/${other.user.id}`, {
+            admin: true,
+          })
+          expect([appointed.status, appointed.json.admin]).toEqual([200, true])
+          expect(
+            (await call(boss.browser, 'PATCH', `/api/groups/${local.id}/members/${other.user.id}`, { admin: false }))
+              .status,
+          ).toBe(200)
+          expect((await call(admin, 'PUT', '/api/admin/settings/groups.adminsAppoint', { value: false })).status).toBe(
+            200,
+          )
+          expect(
+            (await call(other.browser, 'POST', `/api/groups/${local.id}/members`, { userIds: [outsider.user.id] }))
+              .status,
+          ).toBe(403)
+          expect((await call(boss.browser, 'DELETE', `/api/groups/${local.id}/members/${other.user.id}`)).status).toBe(
+            204,
+          )
+          expect((await call(boss.browser, 'DELETE', `/api/groups/${local.id}/members/${other.user.id}`)).status).toBe(
+            404,
+          )
+          await call(admin, 'DELETE', `/api/admin/groups/${local.id}`)
+        })
+
         it('a group in a space gives its people the role; the union with their own; leaving through a group is refused; removal ends it', async () => {
           const owner = await newMember(uniq('go'))
           const person = await newMember(uniq('gq'))
@@ -3753,7 +3825,7 @@ function suite(target: Target) {
           const l = r.json.permissions as { name: string; scope: string; feature: string; description: string }[]
           expect(l.map((p) => p.name)).toEqual(expect.arrayContaining(['tenant.spaces.takeover', 'space.read']))
           for (const p of l) {
-            expect(['site', 'tenant', 'space']).toContain(p.scope)
+            expect(['site', 'tenant', 'group', 'space']).toContain(p.scope)
             expect(p.name.startsWith(`${p.scope}.`)).toBe(true)
             expect(typeof p.feature).toBe('string')
             expect(p.description).not.toBe('')

@@ -117,6 +117,7 @@ const ICONS: Record<Exclude<SectionId, 'profile'>, typeof User> = {
   connections: Link2,
   usage: Gauge,
   organizations: Building2,
+  groups: Users,
   general: Settings,
   types: Shapes,
   templates: LayoutTemplate,

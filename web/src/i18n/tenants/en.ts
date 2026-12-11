@@ -366,6 +366,7 @@ export const tenantsEn: TenantsMessages = {
       'legal.termsUrl': 'Terms of service link',
       'legal.privacyUrl': 'Privacy policy link',
       'registration.approval': 'New members wait for an administrator',
+      'groups.adminsAppoint': "A group's administrators may appoint administrators",
       'legal.version': 'Terms version',
       'admin.viewAs.notify': 'Tell people when an administrator views the app as them',
       'admin.viewAs.approval': 'A second administrator approves views of people and exports of their data',
@@ -499,6 +500,8 @@ export const tenantsEn: TenantsMessages = {
       'registration.mode':
         "By invitation by default. For the site this governs people who belong to no organization; each organization has its own, which the site's does not bound. Closed also stops invite links and email-domain joins. Password sign-up needs mail.",
       'registration.perHour': 'How many registrations one tenant takes in an hour.',
+      'groups.adminsAppoint':
+        "On: a group's administrators may make other people of the group administrators and take that back. Off (the default): only the organization's administrators do. An administrator can always step down.",
       'registration.approval':
         'On: everyone who starts joining on their own (registering, single sign-on that would join, an email domain that joins people) waits for an administrator to approve. Invitations are not held. They appear under join requests.',
       'legal.version':

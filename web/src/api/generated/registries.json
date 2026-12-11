@@ -330,6 +330,13 @@
       "builtInOnly": true
     },
     {
+      "name": "group.members.manage",
+      "scope": "group",
+      "feature": "",
+      "description": "Add and remove the people of a group one administers, and see the spaces it is a member of; held by a group's administrators on that group only, by no role",
+      "builtInOnly": false
+    },
+    {
       "name": "space.read",
       "scope": "space",
       "feature": "",
@@ -646,6 +653,10 @@
           "site": false
         },
         {
+          "name": "group_admin_changed",
+          "site": false
+        },
+        {
           "name": "group_changed",
           "site": false
         },
@@ -855,6 +866,18 @@
         },
         {
           "name": "space_icon_changed",
+          "site": false
+        },
+        {
+          "name": "space_member_added",
+          "site": false
+        },
+        {
+          "name": "space_member_removed",
+          "site": false
+        },
+        {
+          "name": "space_member_role_changed",
           "site": false
         },
         {
@@ -1129,6 +1152,7 @@
     "registration.domains",
     "registration.perHour",
     "registration.approval",
+    "groups.adminsAppoint",
     "legal.termsUrl",
     "legal.privacyUrl",
     "legal.version",

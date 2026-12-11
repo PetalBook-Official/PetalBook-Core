@@ -968,6 +968,7 @@ export const en: Messages = {
       connections: 'Connected accounts',
       usage: 'Usage',
       organizations: 'Organizations',
+      groups: 'Groups',
       general: 'General',
       types: 'Types',
       templates: 'Templates',

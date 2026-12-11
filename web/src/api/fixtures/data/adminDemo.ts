@@ -51,12 +51,33 @@ export function seedAdminDemo(d: FixtureData) {
     description: '可以改共享空间的人',
     source: 'local',
     people: 0,
+    admins: 0,
     spaces: 0,
     mappedFrom: [],
     created: at,
     updated: at,
     members: [carol.id],
+    adminIds: [],
     spaceRefs: [],
+  })
+  // A group the signed-in person administers: its people and the spaces it is in.
+  d.admin.groups.push({
+    id: '01GPDEMO02',
+    name: '产品组',
+    description: '产品和设计的同事',
+    source: 'local',
+    people: 0,
+    admins: 0,
+    spaces: 0,
+    mappedFrom: [],
+    created: at,
+    updated: at,
+    members: [me.id, carol.id, dave.id],
+    adminIds: [me.id],
+    spaceRefs: [
+      { id: 'sp-product', name: '产品文档', role: 'editor', permissions: ['read', 'write'] },
+      { id: 'sp-design', name: '设计规范', role: 'viewer', permissions: ['read'] },
+    ],
   })
   d.admin.plans.push({
     slug: 'team',

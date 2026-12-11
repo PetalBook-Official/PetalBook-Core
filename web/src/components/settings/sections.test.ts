@@ -15,6 +15,17 @@ const member: Visibility = { mode: 'accounts', signedIn: true, hasSpace: true, c
 const viewer: Visibility = { ...member, canWrite: false }
 const ids = (v: Visibility) => visibleSections(v).map((s) => s.id)
 
+describe('the Groups section', () => {
+  it('is for a signed-in person who administers a group, and no one else', () => {
+    const member: Visibility = { mode: 'accounts', signedIn: true, hasSpace: true, canRead: true, canWrite: true }
+    expect(visibleSections(member).map((s) => s.id)).not.toContain('groups')
+    expect(visibleSections({ ...member, administersGroup: true }).map((s) => s.id)).toContain('groups')
+    expect(visibleSections({ ...member, mode: 'single', administersGroup: true }).map((s) => s.id)).not.toContain(
+      'groups',
+    )
+  })
+})
+
 describe('which sections are shown', () => {
   it("single-user mode has only what applies: preferences, and the space's general, types, templates and import", () => {
     expect(ids(single)).toEqual(['preferences', 'general', 'types', 'templates', 'import'])

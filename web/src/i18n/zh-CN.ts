@@ -946,6 +946,7 @@ export const zhCN = {
       connections: '已连接的账号',
       usage: '用量',
       organizations: '组织',
+      groups: '组',
       general: '常规',
       types: '类型',
       templates: '模板',

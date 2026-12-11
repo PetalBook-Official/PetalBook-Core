@@ -1576,6 +1576,8 @@ export type ErrorCode =
   | 'group_source_conflict'
   | 'scim_token_limit'
   | 'group_not_synced'
+  | 'group_admin_viewer'
+  | 'group_restricted'
   | 'group_limit'
   | 'group_in_use'
   | 'member_via_group'
@@ -1659,7 +1661,7 @@ export type { PermissionKey }
 // One key of the registry (GET /api/admin/permissions).
 export interface PermissionInfo {
   name: PermissionKey
-  scope: 'site' | 'tenant' | 'space'
+  scope: 'site' | 'tenant' | 'group' | 'space'
   // The tenant feature (a features.* setting) the key needs ("" for none).
   feature: string
   description: string
@@ -1892,8 +1894,8 @@ export interface AccountInfo {
   user: User
   hasPassword: boolean
   passkeys: Passkey[]
-  // The groups the person is in, by name.
-  groups: GroupRef[]
+  // The groups the person is in, by name; `admin` where they administer the group now.
+  groups: AccountGroup[]
   // The account's addresses, the primary first: the primary alone while accounts.multipleEmails is off.
   emails?: AccountEmail[]
   // The one list of ways to sign in (docs/api.md, "GET /api/account"): the password, each linked sign-in, each
@@ -2269,10 +2271,16 @@ export interface GroupRef {
   name: string
   source: GroupSource
 }
+// A group of the signed-in person's own account: `admin` says they hold group.members.manage on it.
+export interface AccountGroup extends GroupRef {
+  admin: boolean
+}
 // A group as an administrator sees it.
 export interface Group extends GroupRef {
   description: string
   people: number
+  // How many of its people administer it.
+  admins: number
   spaces: number
   mappedFrom: { provider: string; value: string }[]
   created: string
@@ -2282,11 +2290,18 @@ export interface GroupList {
   items: Group[]
   next: string
 }
+// A group as its own administrator sees it (GET /api/groups/{group}): `appoint` is whether the organisation lets
+// administrators appoint administrators (groups.adminsAppoint).
+export interface MyGroup extends Group {
+  appoint: boolean
+}
 export interface GroupPerson {
   userId: string
   username: string
   name: string
   disabled: boolean
+  // The person administers the group.
+  admin: boolean
   from: { provider: string; value: string }[]
   added: string
 }

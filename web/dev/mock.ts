@@ -241,7 +241,7 @@ function seedAccounts(d: FixtureData) {
   seedSharedPage(team, Date.now(), [olive.name, d.auth.users[0].name, 'Tang'])
   addNotification(d, 'invite', team.info.id, { space: '团队', role: 'editor', by: olive.name })
   addProblems(d, d.spaces[0].info, { no_id: 1 })
-  addGroup(d, 'Engineering', [d.auth.users[0].id, olive.id])
+  addGroup(d, 'Engineering', [d.auth.users[0].id, olive.id]).adminIds.push(d.auth.users[0].id)
   githubProvider(d, process.env.MOCK_GITHUB === 'connected' ? 'connected' : 'app')
   // The App installed on the administrator's own account, and on two GitHub organisations of an organisation.
   githubInstallations(d)

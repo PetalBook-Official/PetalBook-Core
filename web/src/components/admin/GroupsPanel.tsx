@@ -1,6 +1,6 @@
 import { useState, type FormEvent, useRef } from 'react'
 import { scrollFadeTouchClass, useScrollFade } from '@/components/ui/scroll-fade'
-import { Plus, Save, Search, Trash2 } from 'lucide-react'
+import { Plus, Save, Search, ShieldCheck, ShieldOff, Trash2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { ApiError } from '@/api/client'
 import {
@@ -10,6 +10,7 @@ import {
   useGroupPeople,
   useGroupSpaces,
   useRemoveGroupPerson,
+  useSetGroupAdmin,
   useUpdateGroup,
 } from '@/api/admin'
 import { peopleApi, usePickRunner } from '@/api/people'
@@ -52,6 +53,12 @@ export function groupError(e: unknown): string {
       return e.message || ta.errors.groupLimit
     case 'group_synced':
       return ta.errors.groupSynced
+    case 'group_admin_viewer':
+      return ta.errors.adminViewer
+    case 'group_restricted':
+      return ta.errors.restricted
+    case 'forbidden':
+      return ta.errors.forbidden
     case 'user_not_found':
       return ta.errors.userNotFound
     case 'not_found':
@@ -369,10 +376,20 @@ function People({ group }: { group: Group }) {
   const q = useDebounced(text.trim(), 300)
   const people = useGroupPeople(group.id, q)
   const remove = useRemoveGroupPerson()
+  const setAdmin = useSetGroupAdmin()
   const [error, setError] = useState('')
   const [adding, setAdding] = useState(false)
   const items = people.data?.pages.flatMap((p) => p.items) ?? []
   const local = group.source === 'local'
+  const mark = async (userId: string, name: string, admin: boolean) => {
+    setError('')
+    try {
+      await setAdmin.mutateAsync({ id: group.id, userId, admin })
+      toast.success(admin ? ta.adminMarked(name) : ta.adminUnmarked(name))
+    } catch (err) {
+      setError(groupError(err))
+    }
+  }
   const drop = async (userId: string, name: string) => {
     setError('')
     try {
@@ -396,6 +413,9 @@ function People({ group }: { group: Group }) {
         )}
       </div>
       {!local && <p className="text-xs text-muted-foreground">{ta.syncedPeopleNote}</p>}
+      <p className="text-xs text-muted-foreground">
+        {ta.adminsNote(group.admins)} · {ta.adminHelp}
+      </p>
       <Input
         type="search"
         value={text}
@@ -419,6 +439,7 @@ function People({ group }: { group: Group }) {
               <div className="min-w-0 flex-1 basis-40">
                 <div className="flex flex-wrap items-center gap-2">
                   <span className="truncate text-sm font-medium">{p.name}</span>
+                  {p.admin && <Badge variant="secondary">{ta.adminBadge}</Badge>}
                   {p.disabled && <Badge variant="outline">{ta.disabledUser}</Badge>}
                 </div>
                 <div className="truncate text-xs text-muted-foreground">{p.username}</div>
@@ -428,20 +449,28 @@ function People({ group }: { group: Group }) {
                   </div>
                 )}
               </div>
-              {local && (
-                <RowMenu
-                  label={t.fmt.labelled(tp.list.more, p.name)}
-                  actions={[
-                    {
-                      label: ta.removePerson,
-                      icon: <Trash2 />,
-                      destructive: true,
-                      disabled: remove.isPending,
-                      onSelect: () => void drop(p.userId, p.name),
-                    },
-                  ]}
-                />
-              )}
+              <RowMenu
+                label={t.fmt.labelled(tp.list.more, p.name)}
+                actions={[
+                  {
+                    label: p.admin ? ta.removeAdmin : ta.makeAdmin,
+                    icon: p.admin ? <ShieldOff /> : <ShieldCheck />,
+                    disabled: setAdmin.isPending,
+                    onSelect: () => void mark(p.userId, p.name, !p.admin),
+                  },
+                  ...(local
+                    ? [
+                        {
+                          label: ta.removePerson,
+                          icon: <Trash2 />,
+                          destructive: true,
+                          disabled: remove.isPending,
+                          onSelect: () => void drop(p.userId, p.name),
+                        },
+                      ]
+                    : []),
+                ]}
+              />
             </li>
           ))}
         </ul>

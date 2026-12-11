@@ -1,0 +1,285 @@
+import { useState } from 'react'
+import { useSearchParams } from 'react-router'
+import { LogOut, Plus, ShieldCheck, ShieldOff, Trash2 } from 'lucide-react'
+import { toast } from 'sonner'
+import { ApiError } from '@/api/client'
+import { useAccount } from '@/api/hooks'
+import {
+  useMyGroup,
+  useMyGroupAdd,
+  useMyGroupPeople,
+  useMyGroupRemove,
+  useMyGroupSetAdmin,
+  useMyGroupSpaces,
+} from '@/api/myGroups'
+import type { MyGroup } from '@/api/types'
+import { AddPeopleDialog } from '@/components/people/AddPeopleDialog'
+import { RowMenu } from '@/components/people/RowMenu'
+import { FormMessage } from '@/components/auth/Field'
+import { ErrorState, PageFallback } from '@/components/common'
+import { Badge } from '@/components/ui/badge'
+import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
+import { Label } from '@/components/ui/label'
+import { NativeSelect } from '@/components/ui/native-select'
+import { spaceRoleName } from '@/lib/roleNames'
+import { useDebounced } from '@/lib/useDebounced'
+import { t } from '@/i18n'
+import { tg } from '@/i18n/groups'
+import { tp } from '@/i18n/people'
+import { SettingsNote, SettingsSection } from './SettingsParts'
+
+const ta = tg.admin
+const tm = tg.mine
+
+// What a refusal of a call about a group one administers means, in plain words.
+function mineError(e: unknown): string {
+  if (!(e instanceof ApiError)) return ta.failed
+  switch (e.code) {
+    case 'group_synced':
+      return ta.errors.groupSynced
+    case 'group_restricted':
+      return ta.errors.restricted
+    case 'user_not_found':
+      return ta.errors.userNotFound
+    case 'forbidden':
+      return e.message || ta.errors.forbidden
+    case 'not_found':
+      return ta.errors.notFound
+    default:
+      return e.message || ta.failed
+  }
+}
+
+// The groups the person administers (their account lists them with `admin`): the people of the one picked, with
+// adding and removing, and the spaces it is in, read only.
+export function MyGroupsPanel() {
+  const account = useAccount()
+  const mine = (account.data?.groups ?? []).filter((g) => g.admin)
+  const [params, setParams] = useSearchParams()
+  const picked = params.get('group') ?? ''
+  const id = mine.some((g) => g.id === picked) ? picked : (mine[0]?.id ?? '')
+  return (
+    <SettingsSection title={tm.title} id="my-admin-groups-heading" description={tm.help}>
+      {account.isPending ? (
+        <PageFallback />
+      ) : mine.length === 0 ? (
+        <SettingsNote>{tm.none}</SettingsNote>
+      ) : (
+        <>
+          {mine.length > 1 && (
+            <div className="grid max-w-sm gap-1.5">
+              <Label htmlFor="my-group-pick">{tm.pick}</Label>
+              <NativeSelect
+                id="my-group-pick"
+                className="min-h-11"
+                value={id}
+                onChange={(e) => setParams({ group: e.target.value }, { replace: true })}
+              >
+                {mine.map((g) => (
+                  <option key={g.id} value={g.id}>
+                    {g.name}
+                  </option>
+                ))}
+              </NativeSelect>
+            </div>
+          )}
+          <OneGroup key={id} id={id} />
+        </>
+      )}
+    </SettingsSection>
+  )
+}
+
+function OneGroup({ id }: { id: string }) {
+  const group = useMyGroup(id)
+  if (group.isPending) return <PageFallback />
+  if (group.isError && !group.data)
+    return (
+      <ErrorState message={t.fmt.labelled(tm.loadFailed, group.error.message)} onRetry={() => void group.refetch()} />
+    )
+  const g = group.data!
+  return (
+    <div className="grid gap-5">
+      <div className="grid gap-1">
+        <div className="flex flex-wrap items-center gap-2">
+          <h4 className="text-base font-semibold">{g.name}</h4>
+          <Badge variant={g.source === 'synced' ? 'secondary' : 'outline'}>{tg.sourceNames[g.source]}</Badge>
+        </div>
+        {g.description && <p className="text-sm text-muted-foreground">{g.description}</p>}
+        <p className="text-xs text-muted-foreground">{g.appoint ? tm.appointOn : tm.appointOff}</p>
+        {g.source === 'synced' && <p className="text-xs text-muted-foreground">{tm.syncedNote}</p>}
+      </div>
+      <People group={g} />
+      <Spaces group={g} />
+    </div>
+  )
+}
+
+function People({ group }: { group: MyGroup }) {
+  const [text, setText] = useState('')
+  const q = useDebounced(text.trim(), 300)
+  const people = useMyGroupPeople(group.id, q)
+  const add = useMyGroupAdd()
+  const remove = useMyGroupRemove()
+  const setAdmin = useMyGroupSetAdmin()
+  const account = useAccount().data
+  const [error, setError] = useState('')
+  const [adding, setAdding] = useState(false)
+  const items = people.data?.pages.flatMap((p) => p.items) ?? []
+  const local = group.source === 'local'
+  const run = async (fn: () => Promise<unknown>, done: string) => {
+    setError('')
+    try {
+      await fn()
+      toast.success(done)
+    } catch (err) {
+      setError(mineError(err))
+    }
+  }
+  return (
+    <section className="grid gap-3" aria-labelledby="my-group-people-heading">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h4 id="my-group-people-heading" className="text-sm font-semibold">
+          {ta.peopleTitle} <span className="font-normal text-muted-foreground tabular-nums">({group.people})</span>
+        </h4>
+        {local && (
+          <Button type="button" className="min-h-11" onClick={() => setAdding(true)}>
+            <Plus aria-hidden="true" />
+            {tp.add}
+          </Button>
+        )}
+      </div>
+      <Input
+        type="search"
+        value={text}
+        onChange={(e) => setText(e.target.value)}
+        placeholder={ta.peopleSearch}
+        aria-label={ta.peopleSearch}
+        className="min-h-11 max-w-xs"
+        autoComplete="off"
+      />
+      <FormMessage>{error}</FormMessage>
+      {people.isPending ? (
+        <PageFallback />
+      ) : people.isError && !people.data ? (
+        <ErrorState message={people.error.message} onRetry={() => void people.refetch()} />
+      ) : items.length === 0 ? (
+        <p className="text-sm text-muted-foreground">{q ? ta.noPeopleMatch(q) : ta.noPeople}</p>
+      ) : (
+        <ul className="divide-y rounded-lg border">
+          {items.map((p) => {
+            const self = account?.user.id === p.userId
+            const actions = []
+            // Appointing is the organization's choice; stepping down is always allowed.
+            if ((group.appoint && !self) || (self && p.admin))
+              actions.push({
+                label: self ? tm.stepDown : p.admin ? ta.removeAdmin : ta.makeAdmin,
+                icon: p.admin ? <ShieldOff /> : <ShieldCheck />,
+                disabled: setAdmin.isPending,
+                onSelect: () =>
+                  void run(
+                    () => setAdmin.mutateAsync({ id: group.id, userId: p.userId, admin: !p.admin }),
+                    self ? tm.steppedDown : p.admin ? ta.adminUnmarked(p.name) : ta.adminMarked(p.name),
+                  ),
+              })
+            if (local)
+              actions.push({
+                label: self ? tm.removeSelf : ta.removePerson,
+                icon: self ? <LogOut /> : <Trash2 />,
+                destructive: true,
+                disabled: remove.isPending,
+                onSelect: () =>
+                  void run(
+                    () => remove.mutateAsync({ id: group.id, userId: p.userId }),
+                    self ? tm.left : ta.personRemoved(p.name),
+                  ),
+              })
+            return (
+              <li key={p.userId} className="flex flex-wrap items-center gap-x-3 gap-y-1 px-3 py-2">
+                <div className="min-w-0 flex-1 basis-40">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="truncate text-sm font-medium">{p.name}</span>
+                    {p.admin && <Badge variant="secondary">{ta.adminBadge}</Badge>}
+                    {p.disabled && <Badge variant="outline">{ta.disabledUser}</Badge>}
+                  </div>
+                  <div className="truncate text-xs text-muted-foreground">{p.username}</div>
+                </div>
+                <RowMenu label={t.fmt.labelled(tp.list.more, p.name)} actions={actions} large />
+              </li>
+            )
+          })}
+        </ul>
+      )}
+      {people.hasNextPage && (
+        <div>
+          <Button
+            type="button"
+            variant="outline"
+            className="min-h-11"
+            disabled={people.isFetchingNextPage}
+            onClick={() => void people.fetchNextPage()}
+          >
+            {people.isFetchingNextPage ? ta.loadingMore : ta.loadMore}
+          </Button>
+        </div>
+      )}
+      {local && (
+        <AddPeopleDialog
+          open={adding}
+          onOpenChange={setAdding}
+          title={ta.addPeople}
+          description={tm.addHelp}
+          kind="people"
+          excluded={new Set(items.map((p) => p.userId))}
+          scope={{ group: group.id }}
+          pick={async (picks) => {
+            await add.mutateAsync({ id: group.id, userIds: picks.map((p) => p.id) })
+          }}
+        />
+      )}
+    </section>
+  )
+}
+
+function Spaces({ group }: { group: MyGroup }) {
+  const spaces = useMyGroupSpaces(group.id)
+  const items = spaces.data?.pages.flatMap((p) => p.items) ?? []
+  return (
+    <section className="grid gap-2" aria-labelledby="my-group-spaces-heading">
+      <h4 id="my-group-spaces-heading" className="text-sm font-semibold">
+        {ta.spacesTitle} <span className="font-normal text-muted-foreground tabular-nums">({group.spaces})</span>
+      </h4>
+      <p className="text-xs text-muted-foreground">{tm.readOnlySpaces}</p>
+      {spaces.isPending ? (
+        <PageFallback />
+      ) : spaces.isError && !spaces.data ? (
+        <ErrorState message={spaces.error.message} onRetry={() => void spaces.refetch()} />
+      ) : items.length === 0 ? (
+        <p className="text-sm text-muted-foreground">{ta.noSpaces}</p>
+      ) : (
+        <ul className="divide-y rounded-lg border">
+          {items.map((s) => (
+            <li key={s.id} className="flex items-center justify-between gap-3 px-3 py-2 text-sm">
+              <span className="min-w-0 truncate">{s.name}</span>
+              <Badge variant="outline">{spaceRoleName(s.role, s.permissions, undefined, s.roleName)}</Badge>
+            </li>
+          ))}
+        </ul>
+      )}
+      {spaces.hasNextPage && (
+        <div>
+          <Button
+            type="button"
+            variant="outline"
+            className="min-h-11"
+            disabled={spaces.isFetchingNextPage}
+            onClick={() => void spaces.fetchNextPage()}
+          >
+            {spaces.isFetchingNextPage ? ta.loadingMore : ta.loadMore}
+          </Button>
+        </div>
+      )}
+    </section>
+  )
+}

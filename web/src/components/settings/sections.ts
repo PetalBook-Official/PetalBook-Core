@@ -10,6 +10,7 @@ export type SectionId =
   | 'connections'
   | 'usage'
   | 'organizations'
+  | 'groups'
   | 'general'
   | 'types'
   | 'templates'
@@ -34,6 +35,7 @@ export const SECTIONS: readonly SectionDef[] = [
   { id: 'connections', group: 'account' },
   { id: 'usage', group: 'account' },
   { id: 'organizations', group: 'account' },
+  { id: 'groups', group: 'account' },
   { id: 'general', group: 'space' },
   { id: 'types', group: 'space' },
   { id: 'templates', group: 'space' },
@@ -50,6 +52,8 @@ export interface Visibility {
   signedIn: boolean
   // The engine of several local spaces (`serve --data`): its spaces sync with a repository of the person's own.
   localMulti?: boolean
+  // Whether the person administers a group (the account lists one with `admin`): its people are theirs to change.
+  administersGroup?: boolean
   // Whether there is a space to show settings of.
   hasSpace: boolean
   // Whether the person may read that space (the people of a space are for its
@@ -82,6 +86,8 @@ export function visibleSections(v: Visibility): SectionDef[] {
       case 'usage':
       case 'organizations':
         return v.mode === 'accounts' && v.signedIn
+      case 'groups':
+        return v.mode === 'accounts' && v.signedIn && v.administersGroup === true
       case 'preferences':
         return true
       case 'general':

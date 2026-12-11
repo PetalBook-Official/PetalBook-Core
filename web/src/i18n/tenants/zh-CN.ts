@@ -340,6 +340,7 @@ export const tenantsZhCN = {
       'legal.termsUrl': '服务条款链接',
       'legal.privacyUrl': '隐私政策链接',
       'registration.approval': '新成员需管理员批准',
+      'groups.adminsAppoint': '组管理员可以指定管理员',
       'legal.version': '条款版本',
       'admin.viewAs.notify': '管理员以某人身份查看应用时通知本人',
       'admin.viewAs.approval': '以他人身份查看和导出个人数据需另一位管理员批准',
@@ -471,6 +472,8 @@ export const tenantsZhCN = {
       'registration.mode':
         '默认凭邀请。全站的值管不属于任何组织的人；每个组织有自己的值，不受全站的限制。关闭会连邀请链接和邮箱域名加入也停掉。密码注册需要发信。',
       'registration.perHour': '一个租户一小时最多接受多少个注册。',
+      'groups.adminsAppoint':
+        '开启后，组管理员可以把组里的其他人设为管理员，也可以取消。关闭（默认）时只有组织管理员能做。管理员随时可以自己卸任。',
       'registration.approval':
         '开启后，所有自己发起的加入（注册、会加入的单点登录、会加入人的邮箱域名）都要等管理员批准；邀请不受影响。申请在“加入申请”里处理。',
       'legal.version':

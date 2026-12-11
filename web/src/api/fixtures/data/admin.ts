@@ -69,6 +69,8 @@ export interface RoleRec {
 export interface GroupRec extends Group {
   // The people in it (user ids) and the spaces it is a member of.
   members: string[]
+  // The people among them who administer it (a subset of members).
+  adminIds: string[]
   spaceRefs: GroupSpaceRef[]
 }
 
