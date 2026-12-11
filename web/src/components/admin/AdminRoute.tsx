@@ -1,7 +1,7 @@
 import { Navigate, useLocation } from 'react-router'
 import { TriangleAlert } from 'lucide-react'
 import { ApiError } from '@/api/client'
-import { useSiteSettings, useTenant } from '@/api/admin'
+import { useSiteSettings, useTenant, useTenantOverview, useUserRow } from '@/api/admin'
 import { useSession } from '@/api/hooks'
 import { useApprovals } from '@/api/safeguards'
 import { useTenant as usePlace } from '@/components/layout/TenantProvider'
@@ -137,9 +137,12 @@ function Console({ scope, segments, siteUser }: { scope: string | null; segments
   // The console's own address is the home (when it is offered); the first section otherwise.
   const section = person ? sections.find((s) => s.key === 'users') : sections.find((s) => s.key === (first ?? 'home'))
   const tabs = section?.tabs ?? []
+  // The names for the trail of a detail page: the same queries the page itself reads, so no further request.
+  const personRow = useUserRow(second ?? '', person)
+  const tenantRow = useTenantOverview(second ?? '', ofTenant)
   const tab = person || ofTenant ? undefined : (tabs.find((x) => x.key === second) ?? tabs[0])
   useDocumentTitle(
-    `${(person || ofTenant ? section?.label : tab && tabs.length > 1 ? `${tab.label} · ${section?.label}` : section?.label) ?? tc.title} · ${tc.title} · ${t.appName}`,
+    `${(person || ofTenant ? section?.label : tab && tabs.length > 1 && tab.label !== section?.label ? `${tab.label} · ${section?.label}` : section?.label) ?? tc.title} · ${tc.title} · ${t.appName}`,
   )
 
   // A tenant that is not there (or not this person's to manage) is an address that does not exist.
@@ -163,6 +166,14 @@ function Console({ scope, segments, siteUser }: { scope: string | null; segments
     <AdminLayout
       sections={sections}
       active={section.key}
+      tab={!person && !ofTenant && tabs.length > 1 ? tab?.label : undefined}
+      detail={
+        person
+          ? (personRow.data?.user.name ?? tc.crumbPerson)
+          : ofTenant
+            ? (tenantRow.data?.tenant.name ?? tc.crumbTenant)
+            : undefined
+      }
       // A site administrator acting as a tenant's says so, and leads out to its page; a tenant's own administrator is in their console, not acting.
       banner={scope !== null && actsAsSite ? <ScopeBanner tenantId={scope} name={tenant.data?.name} /> : undefined}
     >
@@ -198,11 +209,11 @@ function EmergencyWarning() {
     <div
       role="alert"
       data-slot="emergency-warning"
-      className="mb-3 flex min-w-0 items-start gap-2 rounded-lg border border-destructive/50 bg-destructive/10 p-3 text-sm"
+      className="mb-3 flex min-w-0 items-start gap-2 rounded-lg border border-danger/40 bg-danger-soft p-3 text-sm"
     >
-      <TriangleAlert className="mt-0.5 size-4 shrink-0 text-destructive" aria-hidden="true" />
+      <TriangleAlert className="mt-0.5 size-4 shrink-0 text-danger-text" aria-hidden="true" />
       <div className="min-w-0 space-y-1">
-        <p className="font-medium break-words text-destructive">{tc.emergencyWarning.title}</p>
+        <p className="font-medium break-words text-danger-text">{tc.emergencyWarning.title}</p>
         <p className="break-words text-muted-foreground">{tc.emergencyWarning.body}</p>
       </div>
     </div>

@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
 import { useNavigate } from 'react-router'
-import { Building2, ChevronsUpDown, Globe } from 'lucide-react'
+import { ChevronsUpDown, Globe } from 'lucide-react'
 import { consoleScopesQuery, useTenant } from '@/api/admin'
 import { useSession } from '@/api/hooks'
 import { acrossSite, ownTenantOf } from '@/lib/access'
@@ -12,7 +12,6 @@ import {
   DropdownMenuRadioItem,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
-import { topBarTextButton } from '@/components/layout/topBarStyles'
 import { tt } from '@/i18n/tenants'
 import { useMainClient, useScope } from './TenantScope'
 
@@ -61,14 +60,38 @@ function useChoices(): { choices: Choice[]; current: string } | null {
   return { choices, current: scope ?? (site ? 'site' : (own ?? '')) }
 }
 
-// The selector: a menu to choose from when there is more than one place, else the one tenant's name. `bar` is the strip
-// above the page on a tablet and a desktop; `drawer` is the same control at the top of the phone's menu.
+// Where the console acts now, for the trail along the top; null where the selector is not shown (nothing to choose).
+export function useCurrentScope(): { name: string; sub: string; site: boolean } | null {
+  const state = useChoices()
+  if (!state) return null
+  const now = state.choices.find((c) => c.value === state.current) ?? state.choices[0]
+  return { name: now.name, sub: now.sub, site: now.value === 'site' }
+}
+
+// The scope's mark: a globe for the whole site, the first letter of an organisation's name.
+function Avatar({ name, site, className }: { name: string; site: boolean; className: string }) {
+  return (
+    <span
+      aria-hidden="true"
+      className={`grid shrink-0 place-items-center rounded-md bg-brand/10 font-semibold text-brand ${className}`}
+    >
+      {site ? <Globe className="size-4" strokeWidth={1.75} /> : ([...name.trim()][0]?.toUpperCase() ?? '?')}
+    </span>
+  )
+}
+
+// The selector, a card under the brand at the top of the sidebar: the current scope (its mark, its name, what the person
+// is there) that opens a menu to choose from when there is more than one place, else just the one place. `side` is the
+// sidebar of a tablet and a desktop (`collapsed`: the folded rail shows the mark alone); `drawer` is the same control
+// at the top of the phone's menu.
 export function ScopeSelector({
   variant,
+  collapsed = false,
   active,
   onNavigate,
 }: {
-  variant: 'bar' | 'drawer'
+  variant: 'side' | 'drawer'
+  collapsed?: boolean
   active: AdminSection | null
   onNavigate?: () => void
 }) {
@@ -77,32 +100,45 @@ export function ScopeSelector({
   if (!state) return null
   const { choices, current } = state
   const now = choices.find((c) => c.value === current) ?? choices[0]
-  const Icon = now.value === 'site' ? Globe : Building2
-  const wrap = (children: React.ReactNode) =>
-    variant === 'bar' ? (
-      <div
-        data-slot="scope-bar"
-        className="sticky top-(--banner-h) z-20 hidden h-12 shrink-0 items-center gap-2 border-b bg-background/85 pr-8 pl-8 backdrop-blur md:flex"
-      >
-        {children}
-      </div>
-    ) : (
-      <div data-slot="scope-drawer" className="border-b px-2 py-2">
-        {children}
-      </div>
-    )
+  const site = now.value === 'site'
+  const wrap = (children: React.ReactNode) => (
+    <div data-slot={variant === 'side' ? 'scope-side' : 'scope-drawer'} className="pt-1">
+      {children}
+    </div>
+  )
+  const label = (
+    <>
+      <Avatar name={now.name} site={site} className="size-8" />
+      <span className="grid min-w-0 flex-1 text-left leading-tight">
+        <span data-slot="scope-current" className="truncate text-sm font-medium">
+          {now.name}
+        </span>
+        <span className="truncate text-xs text-muted-foreground">{now.sub}</span>
+      </span>
+    </>
+  )
 
   if (choices.length === 1)
     return wrap(
-      <div
-        role="group"
-        aria-label={tt.scope.selector.label}
-        title={now.name}
-        className="flex h-9 min-w-0 max-w-full items-center gap-2 px-1 text-sm font-medium"
-      >
-        <Icon className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
-        <span className="truncate">{now.name}</span>
-      </div>,
+      collapsed ? (
+        <div
+          role="group"
+          aria-label={`${tt.scope.selector.label}: ${now.name}`}
+          title={now.name}
+          className="mx-auto grid size-10 place-items-center"
+        >
+          <Avatar name={now.name} site={site} className="size-8" />
+        </div>
+      ) : (
+        <div
+          role="group"
+          aria-label={tt.scope.selector.label}
+          title={now.name}
+          className="flex min-w-0 items-center gap-2.5 rounded-lg border bg-background px-2 py-1.5"
+        >
+          {label}
+        </div>
+      ),
     )
 
   return wrap(
@@ -110,13 +146,20 @@ export function ScopeSelector({
       <DropdownMenuTrigger
         aria-label={tt.scope.selector.current(now.name)}
         title={now.name}
-        className={`${topBarTextButton} w-full max-w-72 min-w-0 justify-between sm:w-auto`}
+        className={
+          collapsed
+            ? 'mx-auto grid size-10 place-items-center rounded-md outline-none transition-colors hover:bg-sidebar-accent/60 focus-visible:ring-2 focus-visible:ring-ring/50 data-popup-open:bg-sidebar-accent/60 pointer-coarse:size-11'
+            : 'flex w-full min-w-0 items-center gap-2.5 rounded-lg border bg-background px-2 py-1.5 text-left outline-none transition-colors hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring/50 data-popup-open:bg-accent pointer-coarse:min-h-11'
+        }
       >
-        <Icon className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
-        <span className="min-w-0 truncate">{now.name}</span>
-        <ChevronsUpDown className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+        {collapsed ? <Avatar name={now.name} site={site} className="size-8" /> : label}
+        {!collapsed && <ChevronsUpDown className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />}
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="start" className="w-72 max-w-[calc(100vw-1.5rem)]">
+      <DropdownMenuContent
+        align="start"
+        side={collapsed ? 'right' : 'bottom'}
+        className="w-72 max-w-[calc(100vw-1.5rem)]"
+      >
         <DropdownMenuRadioGroup
           aria-label={tt.scope.selector.label}
           value={now.value}

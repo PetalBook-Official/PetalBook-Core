@@ -3,7 +3,16 @@
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { contrast, mix } from './contrast'
-import { PALETTE_CSS_BEGIN, PALETTE_CSS_END, PALETTE_IDS, palettes, paletteCss, varsOf, type Tones } from './palettes'
+import {
+  PALETTE_CSS_BEGIN,
+  PALETTE_CSS_END,
+  PALETTE_IDS,
+  palettes,
+  paletteCss,
+  STATUS_SOFT_PERCENT,
+  varsOf,
+  type Tones,
+} from './palettes'
 import { TAG_BG_PERCENT, TAG_HUES } from './tagColors'
 
 const AA = 4.5
@@ -138,6 +147,32 @@ describe('palettes', () => {
       }
     })
   }
+
+  for (const { palette, mode, vars } of cases) {
+    it(`${palette} ${mode}: the status colours read on their soft backgrounds, and danger is not the petal`, () => {
+      for (const status of ['danger', 'warning', 'success', 'info'] as const) {
+        // The soft background is mixed in index.css from the status colour and the background; the default mixes its
+        // text 60% toward the status colour, a palette writes its own.
+        const soft = mix(vars[status], STATUS_SOFT_PERCENT, vars.background)
+        const text = vars[`${status}-text`] ?? mix(vars[status], 60, vars.foreground)
+        expect(contrast(text, soft), `${status} text on its soft background`).toBeGreaterThanOrEqual(AA)
+      }
+      // The icon and the dot of a status, on the page.
+      for (const status of ['danger', 'info'] as const)
+        expect(contrast(vars[status], vars.background), `${status} on background`).toBeGreaterThanOrEqual(3)
+      expect(vars.danger, 'danger is not the petal colour').not.toBe(vars.brand)
+      expect(vars.danger, 'danger is not the error colour').not.toBe(vars.destructive)
+    })
+  }
+
+  it('index.css mixes the soft backgrounds and the default text of a status the way the test reads them', () => {
+    for (const status of ['danger', 'warning', 'success', 'info']) {
+      expect(css).toContain(
+        `--${status}-soft: color-mix(in srgb, var(--${status}) ${STATUS_SOFT_PERCENT}%, var(--background));`,
+      )
+      expect(css).toContain(`--${status}-text: color-mix(in srgb, var(--${status}) 60%, var(--foreground));`)
+    }
+  })
 
   it('sets every variable the default sets, so no palette leaves a stray default colour behind', () => {
     const wanted = Object.keys(block(':root'))

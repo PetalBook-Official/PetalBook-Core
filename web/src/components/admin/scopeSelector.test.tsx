@@ -67,8 +67,9 @@ async function open(path: (id: Record<string, string>) => string, scene: (d: Fix
 }
 
 // The selector as a person sees it: its button (or, with one place only, its name).
-const trigger = () => document.querySelector<HTMLElement>('[data-slot="scope-bar"] [data-slot="dropdown-menu-trigger"]')
-const bar = () => document.querySelector<HTMLElement>('[data-slot="scope-bar"]')
+const trigger = () =>
+  document.querySelector<HTMLElement>('[data-slot="scope-side"] [data-slot="dropdown-menu-trigger"]')
+const card = () => document.querySelector<HTMLElement>('[data-slot="scope-side"]')
 const items = () => [...document.querySelectorAll<HTMLElement>('[role="menuitemradio"]')]
 const label = (el: Element) => el.querySelector('[data-slot="scope-name"]')?.textContent
 const choose = async (name: string) => {
@@ -167,10 +168,11 @@ describe("the console's scope selector", () => {
 
   it('shows the one tenant a tenant administrator has as its name, without a menu', async () => {
     await open(() => '/admin/users/all', asTenantAdmin)
-    await settle(() => bar() !== null, 'the strip')
-    expect(bar()!.textContent).toBe('Default')
+    await settle(() => card() !== null, 'the card')
+    expect(card()!.querySelector('[data-slot="scope-current"]')!.textContent).toBe('Default')
+    expect(card()!.textContent).toContain(tt.scope.selector.tenantSub)
     expect(trigger()).toBeNull()
-    expect(bar()!.querySelector('[role="group"]')?.getAttribute('aria-label')).toBe(tt.scope.selector.label)
+    expect(card()!.querySelector('[role="group"]')?.getAttribute('aria-label')).toBe(tt.scope.selector.label)
   })
 
   it("shows a site administrator who administers no tenant of their own nothing, until they enter one's scope", async () => {
@@ -179,7 +181,7 @@ describe("the console's scope selector", () => {
       () => {},
     )
     await settle(() => adminCalls().length > 0, 'the people')
-    expect(bar()).toBeNull()
+    expect(card()).toBeNull()
     // Entered from a tenant's page: the way back is in the menu.
     await open(
       (id) => `/admin/t/${id.acme}/users/all`,
@@ -218,7 +220,78 @@ describe("the console's scope selector", () => {
     await choose(long)
     await settle(() => trigger()?.getAttribute('aria-label') === tt.scope.selector.current(long), 'chosen')
     expect(trigger()!.title).toBe(long)
-    expect(trigger()!.querySelector('span')?.className).toContain('truncate')
+    expect(trigger()!.querySelector('[data-slot="scope-current"]')!.className).toContain('truncate')
+  })
+
+  it('is the card under the brand in the sidebar: the scope, what the person is there, and a menu to change it', async () => {
+    await open(() => '/admin/users/all', dual)
+    await settle(() => trigger() !== null, 'the selector')
+    const aside = document.querySelector('aside')!
+    expect(aside.contains(trigger())).toBe(true)
+    // After the brand row, before the sections.
+    const brand = aside.querySelector('[data-slot="admin-brand"]')!
+    const nav = aside.querySelector('nav')!
+    expect(brand.compareDocumentPosition(card()!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(card()!.compareDocumentPosition(nav) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(trigger()!.querySelector('[data-slot="scope-current"]')!.textContent).toBe(tt.scope.selector.site)
+    expect(trigger()!.textContent).toContain(tt.scope.selector.siteSub)
+    // No strip above the page any more.
+    expect(document.querySelector('[data-slot="scope-bar"]')).toBeNull()
+    // A real button, in the tab order, so the keyboard opens it.
+    expect(trigger()!.tagName).toBe('BUTTON')
+    expect(trigger()!.tabIndex).toBeGreaterThanOrEqual(0)
+    await click(trigger())
+    await settle(() => items().length === 3, 'the menu')
+  })
+
+  it('shows the mark alone on the folded rail, named by its tooltip and label, and still opens the menu', async () => {
+    localStorage.setItem('pb.admin.collapsed', '1')
+    await open(() => '/admin/users/all', dual)
+    await settle(() => trigger() !== null, 'the selector')
+    expect(document.querySelector('aside')!.getAttribute('data-collapsed')).toBe('true')
+    expect(trigger()!.getAttribute('aria-label')).toBe(tt.scope.selector.current(tt.scope.selector.site))
+    expect(trigger()!.title).toBe(tt.scope.selector.site)
+    expect(trigger()!.querySelector('[data-slot="scope-current"]')).toBeNull()
+    await click(trigger())
+    await settle(() => items().length === 3, 'the menu')
+    await click(items().find((i) => label(i) === 'Acme'))
+    await settle(() => locationText() === `/admin/t/${ids.acme}/users`, 'in Acme')
+    await settle(() => trigger()?.getAttribute('aria-label') === tt.scope.selector.current('Acme'), 'Acme chosen')
+    // One place only: the mark, named, no menu.
+    await open(() => '/admin/users/all', asTenantAdmin)
+    await settle(() => card() !== null, 'the card')
+    expect(card()!.querySelector('[role="group"]')!.getAttribute('aria-label')).toContain('Default')
+    expect(card()!.querySelector('[role="group"]')!.getAttribute('title')).toBe('Default')
+    expect(trigger()).toBeNull()
+  })
+
+  it('is the same card at the top of the phone menu, which closes when a scope is chosen', async () => {
+    await open(() => '/admin/users/all', dual)
+    await settle(() => trigger() !== null, 'the selector')
+    await click(document.querySelector(`button[aria-label="${tc.menu}"]`))
+    await settle(() => document.querySelector('[data-slot="scope-drawer"]') !== null, 'the drawer')
+    const inDrawer = () =>
+      document.querySelector<HTMLElement>('[data-slot="scope-drawer"] [data-slot="dropdown-menu-trigger"]')!
+    expect(inDrawer().querySelector('[data-slot="scope-current"]')!.textContent).toBe(tt.scope.selector.site)
+    await click(inDrawer())
+    await settle(() => items().length === 3, 'the menu')
+    await click(items().find((i) => label(i) === 'Beta Labs'))
+    await settle(() => locationText() === `/admin/t/${ids.beta}/users`, 'in Beta')
+    await settle(() => document.querySelector('[data-slot="scope-drawer"]') === null, 'the drawer closed')
+  })
+
+  it('names the scope first in the trail along the top, and follows the choice', async () => {
+    await open(() => '/admin/users/invites', dual)
+    const crumb = (k: string) => document.querySelector(`[data-slot="admin-topbar"] [data-crumb="${k}"]`)
+    await settle(() => crumb('scope') !== null, 'the trail')
+    expect(crumb('scope')!.textContent).toBe(tt.scope.selector.site)
+    // On a tablet too: the rail starts folded there, and the name is in the trail.
+    expect(crumb('scope')!.className).not.toContain('hidden')
+    expect(crumb('scope')!.querySelector('span')!.className).toContain('truncate')
+    expect(crumb('scope')!.className).toContain('max-w-')
+    await choose('Acme')
+    await settle(() => crumb('scope')?.textContent === 'Acme', 'the trail follows')
+    expect(crumb('scope')!.querySelector('span')!.title).toBe('Acme')
   })
 
   describe('for a member of one tenant who administers another', () => {
@@ -269,7 +342,7 @@ describe("the console's scope selector", () => {
       )
       await settle(() => locationText() === `/admin/t/${ids.acme}/users`, 'in Acme')
       await settle(() => adminCalls().some((r) => r.scope === `tenant:${ids.acme}`), "Acme's people, in its scope")
-      expect(bar()!.textContent).toBe('Acme')
+      expect(card()!.querySelector('[data-slot="scope-current"]')!.textContent).toBe('Acme')
       expect(trigger()).toBeNull()
       // They are in their console, not a site administrator acting in a tenant's: no bar that leads to the site's page.
       expect(document.querySelector('[data-slot="scope-banner"]')).toBeNull()

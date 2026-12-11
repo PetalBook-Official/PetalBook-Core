@@ -5,7 +5,7 @@ import { SidebarProvider } from '@/components/ui/sidebar'
 import { tc } from '@/i18n/console'
 import { click, installDomShims, locationText, mount, settle, type FxMounted } from '@/testing/harness'
 import type { FixtureData } from '@/api/fixtures/data/model'
-import { addPerson, asTenantAdmin } from '@/testing/adminScene'
+import { addPerson, addTenant, asTenantAdmin } from '@/testing/adminScene'
 import { AdminGate } from './AdminGate'
 
 // The frame of the administration: a sidebar of sections with the pages of each along its top, a drawer on a phone, a
@@ -43,22 +43,33 @@ const links = (root: ParentNode = document) =>
 const tabs = () => [...document.querySelectorAll(`nav[aria-label="${tc.tabsLabel}"] a`)].map((a) => a.textContent)
 
 describe('the administration frame', () => {
-  it('is a sidebar of sections with its heading and a way back to the space, the open one marked', async () => {
+  it('is a sidebar of sections with a way back to the space in its foot, the open one marked', async () => {
     m = await open('/admin/groups')
     await settle(() => document.querySelector('[data-slot="admin-layout"]') !== null, 'the frame')
     expect(document.querySelector('h1')!.textContent).toBe(tc.sections.groups)
-    expect(sidebar().textContent).toContain(tc.title)
+    expect(sidebar().getAttribute('aria-label')).toBe(tc.nav)
+    expect(sidebar().querySelector(`[data-slot="admin-tag"]`)!.textContent).toBe(tc.adminTag)
     expect(sidebar().className).toContain('w-[232px]')
     const current = document.querySelector('nav [aria-current="page"]')!
     expect(current.textContent).toBe(tc.sections.groups)
-    // The marked item is soft pink: the brand colour, with its icon.
-    expect(current.className).toContain('text-brand')
+    // The marked item is a neutral surface with a ring and the text colour; only its icon is the brand colour.
+    expect(current.className).toContain('bg-background')
+    expect(current.className).toContain('ring-1')
+    expect(current.className).toContain('font-medium')
+    expect(current.className).not.toContain('text-brand')
     expect(current.querySelector('svg')!.getAttribute('class')).toContain('text-brand')
     // Every item has an icon of its own.
     expect(document.querySelectorAll(`nav[aria-label="${tc.nav}"] a svg`)).toHaveLength(links().length)
     const back = [...document.querySelectorAll('aside a')].find((a) =>
       a.getAttribute('aria-label')?.startsWith('返回'),
     )!
+    // In the foot of the sidebar, under the sections (so the sections start higher), above the fold button.
+    const foot = back.parentElement!
+    expect(foot.className).toContain('border-t')
+    expect(
+      sidebar().querySelector('nav')!.compareDocumentPosition(back) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy()
+    expect(foot.querySelector(`button[aria-label="${tc.collapse}"]`)).not.toBeNull()
     expect(back.getAttribute('href')).toMatch(/^\/s\//)
     expect(back.textContent).toMatch(/^返回 /)
     await click(back)
@@ -192,6 +203,119 @@ describe('the administration frame', () => {
     expect(main.className).toContain('min-w-0')
     // The tables scroll in a box of their own.
     await settle(() => document.querySelector('[data-slot="data-table"] .overflow-x-auto') !== null, 'the table')
+  })
+})
+
+describe('the trail along the top', () => {
+  const bar = () => document.querySelector<HTMLElement>('[data-slot="admin-topbar"]')
+  const crumbs = () => [...(bar()?.querySelectorAll('[data-crumb]') ?? [])].map((c) => c.textContent)
+
+  it('is a slim bar above the page, on a tablet and a desktop only, named by its label', async () => {
+    m = await open('/admin/groups')
+    await settle(() => bar() !== null, 'the bar')
+    expect(bar()!.className).toContain('hidden')
+    expect(bar()!.className).toContain('md:flex')
+    expect(bar()!.className).toContain('h-12')
+    expect(bar()!.className).toContain('sticky')
+    // It sits under the banner and the bar fixed above the app, like the sidebar.
+    expect(bar()!.className).toContain('top-(--banner-h)')
+    expect(bar()!.querySelector(`nav[aria-label="${tc.crumbsLabel}"]`)).not.toBeNull()
+    // The phone's bar is the other one, and is not this.
+    expect(document.querySelector('header.md\\:hidden')).not.toBeNull()
+    expect(bar()!.contains(document.querySelector('header.md\\:hidden'))).toBe(false)
+  })
+
+  it('names the section, and the page of it when the section has several', async () => {
+    m = await open('/admin/users/invites')
+    await settle(() => crumbs().length === 2, 'the trail')
+    expect(crumbs()).toEqual([tc.sections.users, tc.tabs.users.invites])
+    // The page is the one you are on; the section leads back to its first.
+    // Only the sidebar's item carries aria-current; the last crumb is plain text.
+    expect(bar()!.querySelector('[aria-current]')).toBeNull()
+    expect(document.querySelector('aside nav [aria-current="page"]')).not.toBeNull()
+    expect(bar()!.querySelector(`a[href="/admin/users"]`)!.textContent).toBe(tc.sections.users)
+    await m.unmount()
+    // One page only: the section alone, and it is the page.
+    m = await open('/admin/groups')
+    await settle(() => crumbs().length === 1, 'the trail')
+    expect(crumbs()).toEqual([tc.sections.groups])
+    expect(bar()!.querySelector('[aria-current]')).toBeNull()
+    expect(bar()!.querySelector('a')).toBeNull()
+  })
+
+  it('follows the page chosen from the tabs, and has no search box', async () => {
+    m = await open('/admin/users')
+    await settle(() => tabs().length === 4, 'the tabs')
+    await click([...document.querySelectorAll('nav a')].find((a) => a.textContent === tc.tabs.users.deleted))
+    await settle(() => crumbs().at(-1) === tc.tabs.users.deleted, 'the trail follows')
+    expect(bar()!.querySelector('input')).toBeNull()
+  })
+
+  it('does not repeat the section as its own page, in the trail or in the document title', async () => {
+    // A tenant administrator's settings has several pages, the first named like the section.
+    m = await open('/admin/settings', tenantAdmin)
+    await settle(() => tabs().length > 1, 'the tabs')
+    expect(tabs()[0]).toBe(tc.sections.settings)
+    expect(crumbs().at(-1)).toBe(tc.sections.settings)
+    expect(crumbs().filter((c) => c === tc.sections.settings)).toHaveLength(1)
+    // The one crumb is the page you are on, so it does not link to itself.
+    expect(bar()!.querySelector('a')).toBeNull()
+    expect(document.title).not.toContain(`${tc.sections.settings} · ${tc.sections.settings}`)
+    expect(document.title.startsWith(`${tc.sections.settings} · ${tc.title}`)).toBe(true)
+  })
+
+  describe('on a detail page', () => {
+    const openAt = async (path: (d: FixtureData) => string, scene?: (d: FixtureData) => void) => {
+      let to = ''
+      m = await mount(routes, {
+        signIn: true,
+        fixtures: {
+          mode: 'accounts',
+          data: (d) => {
+            scene?.(d)
+            to = path(d)
+          },
+        },
+        entries: () => [to],
+      })
+    }
+
+    it("leads back to the list from a person's page, and ends in their name", async () => {
+      let name = ''
+      await openAt(
+        (d) => `/admin/user/${d.auth.users[0].id}`,
+        (d) => void (name = d.auth.users[0].name),
+      )
+      await settle(() => crumbs().length === 2 && crumbs()[1] === name, 'the name in the trail')
+      expect(crumbs()[0]).toBe(tc.sections.users)
+      expect(bar()!.querySelector('a[href="/admin/users"]')!.textContent).toBe(tc.sections.users)
+      expect(bar()!.querySelector('[aria-current]')).toBeNull()
+    })
+
+    it("leads back to the list from a tenant's page, and ends in its name", async () => {
+      await openAt(
+        () => '/admin/tenants/01TNACMEXX',
+        (d) => void addTenant(d, 'acme', 'Acme'),
+      )
+      await settle(() => crumbs().at(-1) === 'Acme', 'the name in the trail')
+      expect(crumbs()[0]).toBe(tc.sections.tenants)
+      expect(bar()!.querySelector('a[href="/admin/tenants"]')!.textContent).toBe(tc.sections.tenants)
+    })
+
+    it('says what the page is while the name is not known', async () => {
+      await openAt(
+        () => '/admin/user/01NOSUCHUSERXXXXXXXXXXXXXX',
+        () => {},
+      )
+      await settle(() => crumbs().length === 2, 'the trail')
+      expect(crumbs()[1]).toBe(tc.crumbPerson)
+    })
+  })
+
+  it('has the home as its one crumb at /admin', async () => {
+    m = await open('/admin')
+    await settle(() => crumbs().length === 1, 'the trail')
+    expect(crumbs()).toEqual([tc.sections.home])
   })
 })
 

@@ -12,6 +12,8 @@
 // used, or a published colour is mixed toward the scheme's own text colour. Those
 // are marked `derived` below and in the report.
 
+import { contrast, mix } from './contrast'
+
 export const PALETTE_IDS = ['default', 'catppuccin', 'nord', 'solarized', 'gruvbox', 'rose-pine'] as const
 export type PaletteId = (typeof PALETTE_IDS)[number]
 export const isPaletteId = (v: unknown): v is PaletteId =>
@@ -39,6 +41,9 @@ export interface Tones {
   success: string
   onSuccess: string
   warning: string
+  // The status colours that are not the petal: an orange-red for danger (never the brand) and a blue for information.
+  danger: string
+  info: string
   charts: [string, string, string, string, string]
 }
 
@@ -85,6 +90,8 @@ export const palettes: Palette[] = [
       success: '#2d7a1c', // derived: green darkened for text on it
       onSuccess: '#ffffff',
       warning: '#df8e1d',
+      danger: '#d94b00', // derived: peach darkened to 3:1 on the page
+      info: '#1e66f5', // blue
       charts: ['#1e66f5', '#8839ef', '#ea76cb', '#fe640b', '#179299'],
     },
     dark: {
@@ -102,6 +109,8 @@ export const palettes: Palette[] = [
       success: '#a6e3a1',
       onSuccess: '#11111b',
       warning: '#f9e2af',
+      danger: '#fab387', // peach
+      info: '#89b4fa', // blue
       charts: ['#89b4fa', '#cba6f7', '#f5c2e7', '#fab387', '#94e2d5'],
     },
   },
@@ -125,6 +134,8 @@ export const palettes: Palette[] = [
       success: '#4a7336', // derived: nord14 darkened
       onSuccess: '#eceff4',
       warning: '#ebcb8b', // nord13
+      danger: '#b8643a', // derived: nord12 darkened to 3:1 on the page
+      info: '#5e81ac', // nord10
       charts: ['#5e81ac', '#81a1c1', '#8fbcbb', '#a3be8c', '#b48ead'],
     },
     dark: {
@@ -142,6 +153,8 @@ export const palettes: Palette[] = [
       success: '#a3be8c', // nord14
       onSuccess: '#2e3440',
       warning: '#ebcb8b',
+      danger: '#d08770', // nord12
+      info: '#88c0d0', // nord8
       charts: ['#88c0d0', '#81a1c1', '#8fbcbb', '#a3be8c', '#b48ead'],
     },
   },
@@ -164,6 +177,8 @@ export const palettes: Palette[] = [
       success: '#5f7000', // derived: green darkened
       onSuccess: '#fdf6e3',
       warning: '#b58900', // yellow
+      danger: '#cb4b16', // orange
+      info: '#268bd2', // blue
       charts: ['#268bd2', '#2aa198', '#859900', '#b58900', '#d33682'],
     },
     dark: {
@@ -181,6 +196,8 @@ export const palettes: Palette[] = [
       success: '#9fb800', // derived: green lightened
       onSuccess: '#001f27',
       warning: '#b58900',
+      danger: '#e8683a', // derived: orange lightened
+      info: '#268bd2', // blue
       charts: ['#268bd2', '#2aa198', '#859900', '#b58900', '#d33682'],
     },
   },
@@ -203,6 +220,8 @@ export const palettes: Palette[] = [
       success: '#6f6a0d', // derived: green (faded) darkened
       onSuccess: '#fbf1c7',
       warning: '#b57614', // yellow (faded)
+      danger: '#af3a03', // orange (faded)
+      info: '#076678', // blue (faded)
       charts: ['#076678', '#427b58', '#79740e', '#b57614', '#8f3f71'],
     },
     dark: {
@@ -220,6 +239,8 @@ export const palettes: Palette[] = [
       success: '#b8bb26', // green
       onSuccess: '#1d2021',
       warning: '#fabd2f', // yellow
+      danger: '#fe8019', // orange
+      info: '#83a598', // blue
       charts: ['#83a598', '#8ec07c', '#b8bb26', '#fabd2f', '#d3869b'],
     },
   },
@@ -242,6 +263,8 @@ export const palettes: Palette[] = [
       success: '#286983',
       onSuccess: '#faf4ed',
       warning: '#ea9d34', // gold
+      danger: '#c2603e', // derived: rose toward orange, darkened
+      info: '#286983', // pine
       charts: ['#286983', '#56949f', '#907aa9', '#d7827e', '#ea9d34'],
     },
     dark: {
@@ -259,12 +282,27 @@ export const palettes: Palette[] = [
       success: '#9ccfd8', // foam
       onSuccess: '#191724',
       warning: '#f6c177', // gold
+      danger: '#f0926f', // derived: love toward gold
+      info: '#7bb3d9', // derived: foam toward blue
       charts: ['#9ccfd8', '#c4a7e7', '#ebbcba', '#f6c177', '#31748f'],
     },
   },
 ]
 
 export const paletteById = (id: PaletteId): Palette => palettes.find((p) => p.id === id) ?? palettes[0]
+
+// How much of its background a status colour tints to make its soft background (index.css: --danger-soft and the others).
+export const STATUS_SOFT_PERCENT = 14
+// The text of a status on its soft background: the status colour, mixed toward the palette's text colour only as far as
+// the text needs to reach 4.6:1 on the soft background (so a pale amber becomes a dark amber, not a grey).
+export function statusInk(status: string, t: Tones): string {
+  const soft = mix(status, STATUS_SOFT_PERCENT, t.bg)
+  for (let share = 100; share > 0; share -= 5) {
+    const ink = mix(status, share, t.fg)
+    if (contrast(ink, soft) >= 4.6) return ink
+  }
+  return t.fg
+}
 
 // The variables of index.css that a palette sets, from its tones.
 export function varsOf(t: Tones): Record<string, string> {
@@ -296,6 +334,12 @@ export function varsOf(t: Tones): Record<string, string> {
     success: t.success,
     'success-foreground': t.onSuccess,
     warning: t.warning,
+    danger: t.danger,
+    info: t.info,
+    'danger-text': statusInk(t.danger, t),
+    'warning-text': statusInk(t.warning, t),
+    'success-text': statusInk(t.success, t),
+    'info-text': statusInk(t.info, t),
     sidebar: t.sidebar,
     'sidebar-foreground': t.fg,
     'sidebar-primary': t.brand,

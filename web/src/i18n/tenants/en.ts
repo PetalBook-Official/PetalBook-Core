@@ -219,7 +219,7 @@ export const tenantsEn: TenantsMessages = {
     },
   },
   settings: {
-    title: 'Settings by layer',
+    title: 'Settings',
     help: 'Settings apply by layer: site → tenant → space → personal. A layer sets its own value or follows the one above, and may allow, restrict or lock the layers below. Forbidden values are kept and marked as not in effect.',
     loadFailed: 'Could not load the settings',
     saveFailed: 'Could not save this setting',

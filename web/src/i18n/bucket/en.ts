@@ -6,7 +6,7 @@ import type { BucketMessages } from '../bucketTypes.ts'
 export const bucketEn: BucketMessages = {
   title: 'Attachment bucket',
   intro:
-    'A site administrator can set up one S3-compatible bucket where spaces keep their attachments (set storage.assets to “In the site’s bucket” under Settings by layer, or let a space’s owner move theirs there in the space’s sync settings). Attachments are always read through the server: the bucket’s address is never given out.',
+    'A site administrator can set up one S3-compatible bucket where spaces keep their attachments (set storage.assets to “In the site’s bucket” under Settings, or let a space’s owner move theirs there in the space’s sync settings). Attachments are always read through the server: the bucket’s address is never given out.',
   loadFailed: 'Could not load the attachment bucket',
   none: 'No bucket yet: attachments can only be kept in the space or in an attachment repository.',
   endpoint: 'Endpoint',

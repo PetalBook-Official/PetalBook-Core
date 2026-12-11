@@ -1104,8 +1104,9 @@ export function useTenant(id: string | null) {
 
 // A tenant's page: the tenant and its numbers in one call. Anything that changes the tenant reads it again (it sits
 // under keys.tenants).
-export function useTenantOverview(id: string) {
+export function useTenantOverview(id: string, enabled = true) {
   return useQuery({
+    enabled,
     queryKey: [...keys.tenants, 'overview', id],
     queryFn: ({ signal }) => adminApi.tenantOverview(id, signal),
     staleTime: 10_000,

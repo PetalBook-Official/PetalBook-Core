@@ -15,7 +15,7 @@ export const adminEn: AdminMessages = {
     storage: 'Storage & sync',
     security: 'Security',
     mail: 'Mail',
-    settings: 'Settings by layer',
+    settings: 'Settings',
     tenants: 'Tenants',
     usage: 'Usage',
     status: 'Server status',

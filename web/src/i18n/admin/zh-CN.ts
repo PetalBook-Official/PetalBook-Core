@@ -16,7 +16,7 @@ export const adminZhCN = {
     storage: '存储与同步',
     security: '安全',
     mail: '发信',
-    settings: '分层设置',
+    settings: '设置',
     tenants: '租户',
     usage: '用量',
     status: '服务器状态',
