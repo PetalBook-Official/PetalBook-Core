@@ -1,13 +1,17 @@
 package space
 
 import (
+	"errors"
 	"fmt"
+	"os"
 	"path"
+	"path/filepath"
 	"strings"
 	"unicode"
 	"unicode/utf8"
 
 	"petalbook.app/core/engine/page"
+	"petalbook.app/core/internal/links"
 )
 
 // ImportAsset is a file an imported page refers to. Token stands for its
@@ -90,25 +94,44 @@ func (s *Space) importPages(by Author, folder string, items []ImportPage, messag
 		}
 	}
 	type made struct{ pages, files int }
-	m, err := mutate(s, by, func(tx *txn) (made, error) {
-		var m made
+	m, err := mutate(s, by, func(tx *txn) (m made, err error) {
 		if message != "" && !tx.remote {
 			// What was pending is committed first: the commit of the import holds nothing else.
 			if err := s.cm.FlushChange(); err != nil {
 				return m, fmt.Errorf("could not commit what was waiting before the import: %w", err)
 			}
 		}
-		for _, it := range items {
-			in := CreateInput{Folder: path.Join(folder, it.Folder)}
-			if it.ID != "" && page.ValidID(it.ID) && !s.idx.HasID(it.ID) {
-				in.id = it.ID
+		// An import is all or nothing. A space that follows a remote has the
+		// change taken back by mutate; a local one takes back here what it made
+		// (the pages, and the files that were not there before), whatever ended
+		// it, the commit included.
+		var madePages, madeFiles []string
+		defer func() {
+			if err == nil || tx.remote {
+				return
 			}
+			if uerr := s.unmakeImportLocked(tx, madePages, madeFiles); uerr != nil {
+				err = fmt.Errorf("%w; and what the import made could not all be taken back: %v", err, uerr)
+			}
+			m = made{}
+		}()
+		ids, renamed, err := s.importIDsLocked(items)
+		if err != nil {
+			return m, err
+		}
+		for k, it := range items {
+			in := CreateInput{Folder: path.Join(folder, it.Folder), id: ids[k]}
 			var meta page.Meta
 			for _, f := range it.Meta {
 				switch f.Key {
 				case "id":
 				case "created":
 					in.created = strings.TrimSpace(page.Meta{f}.String("created"))
+				case "cover":
+					if v, ok := f.Value.(string); ok && len(renamed) > 0 {
+						f.Value = renameAssetDirs(v, renamed)
+					}
+					meta = append(meta, f)
 				default:
 					meta = append(meta, f)
 				}
@@ -123,6 +146,11 @@ func (s *Space) importPages(by Author, folder string, items []ImportPage, messag
 				}
 			}
 			body := it.Body
+			if len(renamed) > 0 {
+				// A page of the import whose id was taken has a new one: the
+				// addresses of its files and the links to it follow.
+				body = renameIDs(body, path.Join(in.Folder, "page.md"), renamed)
+			}
 			assets := it.Assets
 			in.bodyFor = func(id string) string {
 				out := body
@@ -138,6 +166,7 @@ func (s *Space) importPages(by Author, folder string, items []ImportPage, messag
 			if err != nil {
 				return m, err
 			}
+			madePages = append(madePages, p.ID)
 			m.pages++
 			for i, a := range it.Assets {
 				stored, err := s.putAssetLocked(tx, p.ID, names[i], a.Data)
@@ -145,8 +174,12 @@ func (s *Space) importPages(by Author, folder string, items []ImportPage, messag
 					return m, err
 				}
 				if stored.Created {
+					madeFiles = append(madeFiles, stored.Rel)
 					m.files++
 				}
+			}
+			if err := s.stepped("import page made"); err != nil {
+				return m, err
 			}
 		}
 		if message == "" || m.pages == 0 {
@@ -156,12 +189,127 @@ func (s *Space) importPages(by Author, folder string, items []ImportPage, messag
 			tx.message = messageOf(message)
 			return m, nil
 		}
-		if err := s.cm.FlushChangeAs(messageOf(message)); err != nil {
-			return m, fmt.Errorf("the pages were made but could not be committed yet: %w", err)
+		err = s.stepped("import committing")
+		if err == nil {
+			err = s.cm.FlushChangeAs(messageOf(message))
+		}
+		if err != nil {
+			return m, fmt.Errorf("the pages could not be committed: %w", err)
 		}
 		return m, nil
 	})
 	return m.pages, m.files, err
+}
+
+// importIDsLocked gives each item the id its page will have: the one it names
+// when that is a valid id no page of the space has and no item before it
+// keeps, else a new one. renamed maps an id an item named to the new one it
+// gets instead.
+func (s *Space) importIDsLocked(items []ImportPage) (ids []string, renamed map[string]string, err error) {
+	now := s.now().UTC()
+	ids = make([]string, len(items))
+	taken := map[string]bool{}
+	for k, it := range items {
+		if it.ID != "" && page.ValidID(it.ID) && !taken[it.ID] && !s.idx.HasID(it.ID) {
+			ids[k] = it.ID
+			taken[it.ID] = true
+		}
+	}
+	for k, it := range items {
+		if ids[k] != "" {
+			continue
+		}
+		for i := 0; ids[k] == ""; i++ {
+			if id := page.NewID(now); !taken[id] && !s.idx.HasID(id) {
+				ids[k] = id
+			} else if i >= maxNameTries {
+				return nil, nil, errors.New("could not find an unused page id")
+			}
+		}
+		taken[ids[k]] = true
+		if it.ID != "" && page.ValidID(it.ID) {
+			if renamed == nil {
+				renamed = map[string]string{}
+			}
+			if _, ok := renamed[it.ID]; !ok {
+				renamed[it.ID] = ids[k]
+			}
+		}
+	}
+	// An id that one item kept and another (a duplicate) did not still names
+	// the page that kept it.
+	for old := range renamed {
+		if taken[old] {
+			delete(renamed, old)
+		}
+	}
+	return ids, renamed, nil
+}
+
+// renameIDs rewrites, in the body of a page at rel, what names a page whose id
+// changed: the links whose title is its id, and the addresses of its files
+// (assets/<id>/...).
+func renameIDs(body, rel string, renamed map[string]string) string {
+	var edits []links.Edit
+	for _, l := range links.Extract(rel, []byte(body)) {
+		if to, ok := renamed[l.ID]; ok && l.TitleStart >= 0 && l.TitleEnd <= len(body) {
+			title := body[l.TitleStart:l.TitleEnd]
+			edits = append(edits, links.Edit{Start: l.TitleStart, End: l.TitleEnd, Text: strings.Replace(title, l.ID, to, 1)})
+		}
+	}
+	return renameAssetDirs(string(links.Apply([]byte(body), edits)), renamed)
+}
+
+// renameAssetDirs points addresses of files of a renamed page at its new id.
+func renameAssetDirs(s string, renamed map[string]string) string {
+	if !strings.Contains(s, AssetsDir+"/") {
+		return s
+	}
+	for from, to := range renamed {
+		s = strings.ReplaceAll(s, AssetsDir+"/"+from+"/", AssetsDir+"/"+to+"/")
+	}
+	return s
+}
+
+// unmakeImportLocked takes back, in a local space, what an import that failed
+// made: its files, its pages, and the folders it made that are empty again.
+// Removed in the same change, nothing of them is committed: a commit of the
+// paths finds them as they were.
+func (s *Space) unmakeImportLocked(tx *txn, pages, files []string) error {
+	var errs []error
+	for i := len(files) - 1; i >= 0; i-- {
+		if err := s.removeFileIn(tx, files[i]); err != nil {
+			errs = append(errs, err)
+		}
+	}
+	for i := len(pages) - 1; i >= 0; i-- {
+		if err := s.deleteLocked(tx, pages[i]); err != nil && !errors.Is(err, ErrNotFound) {
+			errs = append(errs, err)
+		}
+	}
+	var dirs []string
+	for _, f := range files {
+		dirs = append(dirs, path.Dir(f))
+	}
+	for _, id := range pages {
+		dirs = append(dirs, path.Join(AssetsDir, id))
+	}
+	for _, d := range uniq(dirs) {
+		os.Remove(filepath.Join(s.root, filepath.FromSlash(d))) // fails, rightly, when something is in it
+	}
+	for i := len(tx.created) - 1; i >= 0; i-- {
+		os.Remove(filepath.Join(s.root, filepath.FromSlash(tx.created[i])))
+	}
+	if len(tx.created) > 0 {
+		dirs := append([]string{}, tx.created...)
+		for _, c := range tx.created {
+			dirs = append(dirs, path.Dir(c))
+		}
+		if _, err := s.idx.Refresh(s.src, nil, visibleDirs(dirs)); err != nil {
+			errs = append(errs, err)
+		}
+	}
+	return errors.Join(errs...)
 }
 
 // validStoredName reports whether name can be the name of a file under

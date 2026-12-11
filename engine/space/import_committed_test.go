@@ -1,6 +1,9 @@
 package space
 
 import (
+	"errors"
+	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
@@ -127,3 +130,115 @@ func TestImportWithoutAnIDOrTokenIsAsBefore(t *testing.T) {
 }
 
 func indexQueryAll() index.Query { return index.Query{Limit: 50} }
+
+// welcomeItems is a template of three pages; the first has a file.
+func welcomeItems() []ImportPage {
+	const aID, bID, cID = "01JD3K8Q7Z", "01JD3K8Q80", "01JD3K8Q81"
+	pic := []byte("\x89PNG picture")
+	stored := AssetName("pic.png", pic)
+	return []ImportPage{
+		{ID: aID, Meta: meta("title", "First"), Body: "![pic](/assets/" + aID + "/" + stored + ")\n",
+			Assets: []ImportAsset{{Name: stored, Data: pic, Stored: true}}},
+		{ID: bID, Folder: "More", Meta: meta("title", "Second"), Body: "b\n"},
+		{ID: cID, Meta: meta("title", "Third"), Body: "c\n"},
+	}
+}
+
+// An import that fails part way, at any page or at its commit, leaves nothing of itself behind in a local space,
+// committed or not, and a second try makes all of it.
+func TestImportCommittedThatFailsLeavesNothingAndCanBeMadeAgain(t *testing.T) {
+	t.Parallel()
+	for _, at := range []struct {
+		step string
+		n    int
+	}{{"import page made", 1}, {"import page made", 2}, {"import committing", 1}} {
+		t.Run(fmt.Sprintf("%s %d", at.step, at.n), func(t *testing.T) {
+			t.Parallel()
+			needGit(t)
+			root := t.TempDir()
+			s := openTwoAuthors(t, root)
+			s.Flush()
+			before := len(commitLog(t, root))
+			seen := 0
+			s.step = func(name string) error {
+				if name == at.step {
+					if seen++; seen == at.n {
+						return errors.New("injected")
+					}
+				}
+				return nil
+			}
+			if _, _, err := s.ImportCommitted(svc, "Getting started", welcomeItems(), "Add the welcome pages"); err == nil {
+				t.Fatal("the failure was not reported")
+			}
+			s.step = nil
+			if n, _ := s.PageCount(); n != 0 {
+				t.Fatalf("%d pages left behind", n)
+			}
+			if err := s.Flush(); err != nil {
+				t.Fatal(err)
+			}
+			if got := commitLog(t, root); len(got) != before {
+				t.Fatalf("a commit was made of a failed import: %q", got[0])
+			}
+			if got, _ := gitTry(root, "status", "--porcelain"); got != "" {
+				t.Fatalf("files left behind: %q", got)
+			}
+			if _, err := os.Stat(filepath.Join(root, "Getting started")); !errors.Is(err, fs.ErrNotExist) {
+				t.Fatalf("the folder was left behind: %v", err)
+			}
+			pages, files, err := s.ImportCommitted(svc, "Getting started", welcomeItems(), "Add the welcome pages")
+			if err != nil || pages != 3 || files != 1 {
+				t.Fatalf("the second try: %d %d %v", pages, files, err)
+			}
+			if n, _ := s.PageCount(); n != 3 {
+				t.Fatalf("%d pages", n)
+			}
+		})
+	}
+}
+
+// A page whose id is taken gets a new one; its files are stored under the new id and its body, and the links of
+// the other pages to it, follow.
+func TestImportCommittedRenamedPageKeepsItsFilesAndLinks(t *testing.T) {
+	t.Parallel()
+	s := open(t)
+	mine := mustCreate(t, s, "", meta("title", "Mine"), "m\n")
+	pic := []byte("\x89PNG picture")
+	stored := AssetName("pic.png", pic)
+	const bID = "01JD3K8Q80"
+	items := []ImportPage{
+		{ID: mine.ID, Meta: meta("title", "First", "cover", "/assets/"+mine.ID+"/"+stored),
+			Body:   "![pic](/assets/" + mine.ID + "/" + stored + ")\n\nTo [Second](Second.md \"" + bID + "\").\n",
+			Assets: []ImportAsset{{Name: stored, Data: pic, Stored: true}}},
+		{ID: bID, Meta: meta("title", "Second"), Body: "Back to [First](First.md \"" + mine.ID + "\").\n"},
+	}
+	if _, _, err := s.ImportCommitted(svc, "Copy", items, "Add the welcome pages"); err != nil {
+		t.Fatal(err)
+	}
+	b, err := s.Get(bID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	links, err := s.Links(bID)
+	if err != nil || len(links) != 1 || links[0].Target == nil || links[0].Target.ID == mine.ID {
+		t.Fatalf("the link to the renamed page: %+v %v (%q)", links, err, b.Body)
+	}
+	first, err := s.Get(links[0].Target.ID)
+	if err != nil || first.Meta.Title() != "First" {
+		t.Fatalf("%+v %v", first, err)
+	}
+	want := "/assets/" + first.ID + "/" + stored
+	if !strings.Contains(first.Body, want) || first.Meta.String("cover") != want {
+		t.Fatalf("the addresses of the renamed page's file: %q %q", first.Body, first.Meta.String("cover"))
+	}
+	if data, err := os.ReadFile(filepath.Join(s.root, "assets", first.ID, stored)); err != nil || string(data) != string(pic) {
+		t.Fatalf("the file: %v", err)
+	}
+	if fl, err := s.Links(first.ID); err != nil || len(fl) != 1 || fl[0].Target == nil || fl[0].Target.ID != bID {
+		t.Fatalf("the renamed page's own link: %+v %v", fl, err)
+	}
+	if got, _ := s.Get(mine.ID); got.Meta.Title() != "Mine" {
+		t.Fatalf("the page that was there: %+v", got)
+	}
+}
