@@ -57,12 +57,16 @@ describe('the page header', () => {
 })
 
 describe('the sidebar', () => {
-  it('shows the logo and the name above the way back', async () => {
+  it('shows the logo, the name and the Admin tag at the top', async () => {
     m = await open('/admin/groups')
     await settle(() => document.querySelector('[data-slot="admin-brand"]') !== null, 'the brand')
     const brand = document.querySelector('[data-slot="admin-brand"]')!
     expect(brand.querySelector('img')!.getAttribute('src')).toBe('/favicon.svg')
-    expect(brand.textContent).toBe(t.appName)
+    expect(brand.textContent).toBe(t.appName + tc.adminTag)
+    expect(brand.querySelector('[data-slot="admin-tag"]')!.textContent).toBe(tc.adminTag)
+    // The big "Administration" heading row is gone: the page's own title is the only heading.
+    expect(document.querySelector('aside h1, aside h2')).toBeNull()
+    expect(document.querySelector('aside')!.textContent).not.toContain(tc.title)
   })
 
   it('shows the version to a site administrator, with the commit and the time of the commit in their zone', async () => {

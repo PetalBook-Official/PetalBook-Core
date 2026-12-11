@@ -1,6 +1,6 @@
 import { useId, useState, type ReactNode } from 'react'
 import { Link } from 'react-router'
-import { ArrowLeft, Menu, PanelLeftClose, PanelLeftOpen } from 'lucide-react'
+import { ArrowLeft, ChevronRight, Menu, PanelLeftClose, PanelLeftOpen } from 'lucide-react'
 import { useActiveSpace, useSession } from '@/api/hooks'
 import { can } from '@/lib/access'
 import { Logo } from '@/components/brand/Logo'
@@ -12,7 +12,7 @@ import { tc } from '@/i18n/console'
 import { NAV_GROUPS, type NavSection } from './adminNav'
 import { VersionBadge } from './VersionBadge'
 import { useAdminPaths, useScope } from './TenantScope'
-import { ScopeSelector } from './ScopeSelector'
+import { ScopeSelector, useCurrentScope } from './ScopeSelector'
 
 // A row of the rail. Collapsed, a row is a 40 px square centred in the rail, so the icon is on the rail's centre line and
 // the highlight is a square round it; open, it is a full-width row.
@@ -40,10 +40,13 @@ export function AdminLayout({
   sections,
   active,
   banner,
+  tab,
   children,
 }: {
   sections: NavSection[]
   active: AdminSection | null
+  // The label of the page open in the section, for the trail along the top; none where the section has one page.
+  tab?: string
   // The bar that says the console is in a tenant's scope (ScopeBanner): above everything, and the top bar sits under it.
   // `--banner-h` is the room above the sidebar and the page: that bar, or the one fixed above the app, or nothing.
   banner?: ReactNode
@@ -90,7 +93,7 @@ export function AdminLayout({
             back={back}
             spaceName={space?.name}
             collapsed={collapsed}
-            Title="p"
+            scopeControl={<ScopeSelector variant="side" collapsed={collapsed} active={active} />}
             footer={
               <>
                 <VersionBadge site={site} collapsed={collapsed} />
@@ -130,7 +133,7 @@ export function AdminLayout({
             </button>
             <p className="min-w-0 flex-1 truncate text-sm font-medium">{current?.label ?? tc.title}</p>
           </header>
-          <ScopeSelector variant="bar" active={active} />
+          <Crumbs section={current} tab={tab} />
           <main className="@container/admin mx-auto w-full max-w-6xl min-w-0 flex-1 px-4 py-5 md:px-8 md:py-7">
             {children}
           </main>
@@ -148,8 +151,8 @@ export function AdminLayout({
               back={back}
               spaceName={space?.name}
               collapsed={false}
-              Title="p"
               footer={<VersionBadge site={site} collapsed={false} />}
+              closeRoom
               scopeControl={<ScopeSelector variant="drawer" active={active} onNavigate={() => setOpen(false)} />}
               onNavigate={() => setOpen(false)}
             />
@@ -168,8 +171,8 @@ function Nav({
   collapsed,
   footer,
   scopeControl,
+  closeRoom,
   onNavigate,
-  Title,
 }: {
   sections: NavSection[]
   active: AdminSection | null
@@ -177,11 +180,11 @@ function Nav({
   spaceName?: string
   collapsed: boolean
   footer?: ReactNode
-  // Where the console acts (the phone's menu has it here; a wider screen has a strip above the page).
+  // Where the console acts: the card under the brand.
   scopeControl?: ReactNode
+  // The drawer's close button sits at the top right, over the brand row: leave it room.
+  closeRoom?: boolean
   onNavigate?: () => void
-  // The heading of the page: the sidebar's own, the drawer's is a copy and is none.
-  Title?: 'h1' | 'p'
 }) {
   const { path } = useAdminPaths()
   const backText = spaceName ? tc.back(spaceName) : tc.backFallback
@@ -199,7 +202,7 @@ function Nav({
           aria-current={on ? 'page' : undefined}
           title={collapsed ? label : undefined}
           aria-label={collapsed ? label : undefined}
-          className={`${RAIL_ITEM} ${collapsed ? RAIL_ICON_ONLY : 'gap-3 px-3'} ${on ? 'bg-brand/10 font-medium text-brand' : 'text-sidebar-foreground/80 hover:bg-sidebar-accent/60 hover:text-foreground'}`}
+          className={`${RAIL_ITEM} ${collapsed ? RAIL_ICON_ONLY : 'gap-3 px-3'} ${on ? 'bg-background font-medium text-foreground ring-1 ring-border ring-inset dark:bg-sidebar-accent' : 'text-sidebar-foreground/80 hover:bg-sidebar-accent/60 hover:text-foreground'}`}
         >
           <Icon aria-hidden="true" className={`size-4 shrink-0 ${on ? 'text-brand' : ''}`} strokeWidth={1.75} />
           {!collapsed && <span className="truncate">{label}</span>}
@@ -209,27 +212,26 @@ function Nav({
   }
   return (
     <>
-      <div className="shrink-0 px-2 pt-3">
+      <div className="shrink-0 px-2 pt-3 pb-1">
         <div
           data-slot="admin-brand"
-          className={`flex h-10 items-center ${collapsed ? 'mx-auto w-10 justify-center' : 'gap-2 px-3'}`}
+          className={`flex h-10 items-center ${collapsed ? 'mx-auto w-10 justify-center' : `gap-2 pl-3 ${closeRoom ? 'pr-12' : 'pr-3'}`}`}
         >
           <Logo />
-          {!collapsed && <span className="truncate text-sm font-semibold">{t.appName}</span>}
+          {!collapsed && (
+            <>
+              <span className="truncate text-sm font-semibold">{t.appName}</span>
+              <span
+                data-slot="admin-tag"
+                className="ml-auto shrink-0 rounded-sm border px-1.5 text-[11px] leading-4 text-muted-foreground"
+              >
+                {tc.adminTag}
+              </span>
+            </>
+          )}
         </div>
-        <Link
-          to={back}
-          onClick={onNavigate}
-          title={collapsed ? backText : undefined}
-          aria-label={backText}
-          className={`${RAIL_ITEM} ${collapsed ? RAIL_ICON_ONLY : 'gap-2 px-3'} text-muted-foreground hover:bg-sidebar-accent/60 hover:text-foreground`}
-        >
-          <ArrowLeft className="size-4 shrink-0" aria-hidden="true" />
-          {!collapsed && <span className="truncate">{backText}</span>}
-        </Link>
-        {Title && <Title className={collapsed ? 'sr-only' : 'px-3 pt-4 pb-1 text-lg font-semibold'}>{tc.title}</Title>}
+        {scopeControl}
       </div>
-      {scopeControl}
       <nav aria-label={tc.nav} className="min-h-0 flex-1 overflow-y-auto px-2 py-2">
         <ul className="grid gap-0.5">
           {/* The home stands first, outside every group; the groups follow under their labels. A group none of whose
@@ -257,7 +259,69 @@ function Nav({
           ))}
         </ul>
       </nav>
-      {footer && <div className="grid shrink-0 gap-0.5 border-t p-2">{footer}</div>}
+      <div className="grid shrink-0 gap-0.5 border-t p-2">
+        <Link
+          to={back}
+          onClick={onNavigate}
+          title={collapsed ? backText : undefined}
+          aria-label={backText}
+          className={`${RAIL_ITEM} ${collapsed ? RAIL_ICON_ONLY : 'gap-2 px-3'} text-muted-foreground hover:bg-sidebar-accent/60 hover:text-foreground`}
+        >
+          <ArrowLeft className="size-4 shrink-0" aria-hidden="true" />
+          {!collapsed && <span className="truncate">{backText}</span>}
+        </Link>
+        {footer}
+      </div>
     </>
+  )
+}
+
+// The trail along the top of a tablet's and a desktop's page: where the console acts, the section, and the page of the
+// section when it has several. The scope is also the card in the sidebar, so it drops out first when the room is short;
+// nothing of it where the selector is not shown (a console with one place only the site).
+function Crumbs({ section, tab }: { section: NavSection | undefined; tab?: string }) {
+  const scope = useCurrentScope()
+  const { path } = useAdminPaths()
+  const trail: { key: string; label: string; to?: string; wide?: boolean }[] = []
+  if (scope) trail.push({ key: 'scope', label: scope.name, wide: true })
+  trail.push({ key: 'section', label: section?.label ?? tc.title, to: tab && section ? path(section.key) : undefined })
+  if (tab) trail.push({ key: 'tab', label: tab })
+  return (
+    <header
+      data-slot="admin-topbar"
+      className="sticky top-(--banner-h) z-20 hidden h-12 shrink-0 items-center border-b bg-background/85 pr-[max(2rem,env(safe-area-inset-right))] pl-8 backdrop-blur md:flex"
+    >
+      <nav aria-label={tc.crumbsLabel} className="min-w-0">
+        <ol className="flex min-w-0 items-center gap-1.5 text-sm text-muted-foreground">
+          {trail.map((c, i) => {
+            const last = i === trail.length - 1
+            return (
+              <li
+                key={c.key}
+                data-crumb={c.key}
+                className={`min-w-0 items-center gap-1.5 ${c.wide ? 'hidden max-w-56 lg:flex' : 'flex'} ${last ? '' : 'shrink-0'}`}
+              >
+                {c.to ? (
+                  <Link
+                    to={c.to}
+                    className="truncate rounded-sm outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50"
+                  >
+                    {c.label}
+                  </Link>
+                ) : (
+                  <span
+                    aria-current={last ? 'page' : undefined}
+                    className={`truncate ${last ? 'font-medium text-foreground' : ''}`}
+                  >
+                    {c.label}
+                  </span>
+                )}
+                {!last && <ChevronRight className="size-3.5 shrink-0 opacity-60" aria-hidden="true" />}
+              </li>
+            )
+          })}
+        </ol>
+      </nav>
+    </header>
   )
 }

@@ -2,6 +2,10 @@ import type { ConsoleMessages } from '../consoleTypes.ts'
 
 export const consoleEn: ConsoleMessages = {
   title: 'Administration',
+  // The small tag beside the brand in the sidebar.
+  adminTag: 'Admin',
+  // The trail along the top: where the console is (scope, section, page).
+  crumbsLabel: 'Where you are',
   back: (space) => `Back to ${space}`,
   backFallback: 'Back',
   nav: 'Sections of the administration',
@@ -20,13 +24,13 @@ export const consoleEn: ConsoleMessages = {
     security: 'Sign-in & security',
     mail: 'Mail',
     daily: 'Daily text',
-    settings: 'Settings by layer',
+    settings: 'Settings',
     tenants: 'Tenants',
     audit: 'Audit log',
     feedback: 'Feedback',
     status: 'Server status',
   },
-  groups: { people: 'People', content: 'Content', settings: 'Settings', oversight: 'Oversight' },
+  groups: { people: 'People', content: 'Content', settings: 'Configuration', oversight: 'Oversight' },
   dashboard: {
     loadFailed: 'Could not load the overview',
     attention: {

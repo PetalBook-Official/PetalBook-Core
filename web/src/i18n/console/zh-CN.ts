@@ -1,5 +1,9 @@
 export const consoleZhCN = {
   title: '管理后台',
+  // The small tag beside the brand in the sidebar.
+  adminTag: '管理',
+  // The trail along the top: where the console is (scope, section, page).
+  crumbsLabel: '当前位置',
   back: (space: string) => `返回 ${space}`,
   backFallback: '返回',
   nav: '管理后台的栏目',
@@ -18,13 +22,13 @@ export const consoleZhCN = {
     security: '登录与安全',
     mail: '发信',
     daily: '每日文案',
-    settings: '设置分层',
+    settings: '设置',
     tenants: '租户',
     audit: '审计日志',
     feedback: '反馈',
     status: '服务器状态',
   },
-  groups: { people: '人员', content: '内容', settings: '设置', oversight: '监督' },
+  groups: { people: '人员', content: '内容', settings: '配置', oversight: '监督' },
   dashboard: {
     loadFailed: '无法载入概览',
     attention: {
