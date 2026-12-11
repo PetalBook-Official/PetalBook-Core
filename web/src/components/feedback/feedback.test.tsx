@@ -267,6 +267,31 @@ describe('the dialog', () => {
     expect(bodyOf(feedbackPosts()[0]!).page).toBe('/s/default/recent')
   })
 
+  it('cuts a long path, as it is encoded, to what the server takes (300 characters), never inside an escape', async () => {
+    await boot(undefined, { entry: '/s/' + encodeURIComponent('文'.repeat(100)) })
+    await openDialog()
+    await typeText('A long Chinese path')
+    const shown = form()!.querySelector('[data-slot="feedback-page"] code')!.textContent!
+    await click(sendButton())
+    await settle(() => feedbackPosts().length === 1, 'the feedback')
+    const page = bodyOf(feedbackPosts()[0]!).page as string
+    expect(page.length).toBeLessThanOrEqual(300)
+    expect(page).toMatch(/^\/s\/(%E6%96%87)+$/)
+    // What the dialog shows is what is sent.
+    expect(shown).toBe(page)
+  })
+
+  it('sends no page when nothing of it fits', async () => {
+    await boot(undefined, { entry: '/' + 'a'.repeat(400) })
+    await openDialog()
+    await typeText('A long path')
+    await click(sendButton())
+    await settle(() => feedbackPosts().length === 1, 'the feedback')
+    const page = bodyOf(feedbackPosts()[0]!).page as string | undefined
+    expect(page === undefined || (page.length <= 300 && page.startsWith('/'))).toBe(true)
+    expect(feedbackPosts()).toHaveLength(1)
+  })
+
   it('sends the diagnostics only when asked, and shows all of them first', async () => {
     vi.stubGlobal('screen', { width: 1280, height: 720 })
     await boot()
@@ -302,6 +327,45 @@ describe('the dialog', () => {
     expect(body).toMatchObject({ diagnostics: true, screen: '1280x720', language: navigator.language })
     expect(body).not.toHaveProperty('version')
     expect(body).not.toHaveProperty('userAgent')
+  })
+
+  it('shows the user agent cut as the server keeps it (300 bytes, no broken character)', async () => {
+    const ua = 'a' + 'é'.repeat(200)
+    vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue(ua)
+    await boot()
+    await openDialog()
+    await click(checkbox(tfb.diagnostics.label))
+    await settle(() => form()!.querySelector('[data-slot="feedback-diagnostics"]') !== null, 'the diagnostics')
+    const shown = [...form()!.querySelectorAll('dt')].find((e) => e.textContent === tfb.diagnostics.userAgent)!
+      .nextElementSibling!.textContent!
+    expect(shown).toBe('a' + 'é'.repeat(149))
+    vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue('x'.repeat(400))
+    await m!.unmount()
+    await boot()
+    await openDialog()
+    await click(checkbox(tfb.diagnostics.label))
+    await settle(() => form()!.querySelector('[data-slot="feedback-diagnostics"]') !== null, 'the diagnostics')
+    const plain = [...form()!.querySelectorAll('dt')].find((e) => e.textContent === tfb.diagnostics.userAgent)!
+      .nextElementSibling!.textContent!
+    expect(plain).toBe('x'.repeat(300))
+  })
+
+  it('uploads the screenshot again when the server no longer has the one a refused send named', async () => {
+    await boot()
+    await openDialog()
+    await click(checkbox(tfb.screenshot.label))
+    await choose(pngFile('shot.png'))
+    await typeText('The upload will be gone')
+    m!.fx.fail('POST', '/api/feedback', 400, { code: 'invalid' }, { times: 1 })
+    await click(sendButton())
+    await settle(() => form()!.textContent!.includes(tfb.errors.invalid), 'the refusal')
+    // The server swept the upload meanwhile.
+    m!.fx.data.admin.feedback.uploads.length = 0
+    await click(sendButton())
+    await settle(() => feedbackPosts().length === 2, 'the second send')
+    await settle(() => m!.fx.data.admin.feedback.items.length === 1, 'the feedback kept')
+    expect(m!.requests.filter((r) => r.url === '/api/feedback/uploads')).toHaveLength(2)
+    expect(m!.fx.data.admin.feedback.items[0]).toMatchObject({ hasScreenshot: true })
   })
 
   it('refuses a screenshot that is not a PNG or JPEG, or over 2 MiB, before any upload', async () => {

@@ -45,6 +45,36 @@ export function useFeedbackAvailable(): boolean {
   return session?.mode === 'accounts' && !!session.user && viewAsId() === null && on !== false
 }
 
+// The most characters of a page and of a user agent the server keeps (docs/api.md, "Feedback").
+const MAX_PAGE = 300
+const MAX_AGENT = 300
+
+// The page as it is sent: the path, cut so that it is no more than the server takes (as it is written: an address's
+// non-ASCII characters are percent-encoded, nine characters for one of Chinese), and never inside an escape.
+export function fitPage(path: string): string {
+  const chars = [...path]
+  if (chars.length <= MAX_PAGE) return path
+  let cut = chars.slice(0, MAX_PAGE).join('')
+  for (;;) {
+    cut = cut.replace(/%[0-9A-Fa-f]?$/, '')
+    try {
+      decodeURI(cut)
+      return cut
+    } catch {
+      // Inside a multi-byte character: take back one escape.
+      cut = cut.replace(/%[0-9A-Fa-f]{2}$/, '')
+      if (cut === '') return ''
+    }
+  }
+}
+
+// The user agent as the server keeps it: its first 300 bytes, a broken character at the end dropped.
+export function keptAgent(agent: string): string {
+  const bytes = new TextEncoder().encode(agent)
+  if (bytes.length <= MAX_AGENT) return agent
+  return new TextDecoder().decode(bytes.slice(0, MAX_AGENT)).replace(/\uFFFD+$/, '')
+}
+
 // The words a failure is told in. The server's own text for "too many" is about attempts, so the two limits get theirs.
 function failure(e: unknown, uploading: boolean): string {
   if (!(e instanceof ApiError)) return tfb.errors.failed
@@ -176,7 +206,7 @@ function FeedbackForm({ onDone }: { onDone: () => void }) {
   const fileInput = useRef<HTMLInputElement>(null)
   const facts = useMemo(() => browserFacts(), [])
   // The page as the person sees it: the path, never the query or the fragment.
-  const page = location.pathname
+  const page = useMemo(() => fitPage(location.pathname), [location.pathname])
 
   const meta = useQuery({
     queryKey: META_KEY,
@@ -241,7 +271,7 @@ function FeedbackForm({ onDone }: { onDone: () => void }) {
         to,
         kind,
         text: text.trim(),
-        page,
+        ...(page ? { page } : {}),
         ...(diagnostics
           ? {
               diagnostics: true as const,
@@ -255,6 +285,9 @@ function FeedbackForm({ onDone }: { onDone: () => void }) {
       toast.success(tfb.sent)
       onDone()
     } catch (err) {
+      // The server answered 400 to a send that named the screenshot: its upload is gone (it waits an hour), so the next
+      // send uploads the picture again.
+      if (err instanceof ApiError && err.status === 400 && !uploading) uploaded.current = null
       setError(failure(err, uploading))
       setPending(false)
     }
@@ -328,7 +361,7 @@ function FeedbackForm({ onDone }: { onDone: () => void }) {
               <dt className="text-muted-foreground">{tfb.diagnostics.version}</dt>
               <dd className="break-words">{version}</dd>
               <dt className="text-muted-foreground">{tfb.diagnostics.userAgent}</dt>
-              <dd className="break-words">{globalThis.navigator?.userAgent || unknown}</dd>
+              <dd className="break-words">{keptAgent(globalThis.navigator?.userAgent ?? '') || unknown}</dd>
               <dt className="text-muted-foreground">{tfb.diagnostics.screen}</dt>
               <dd className="break-words">{facts.screen || unknown}</dd>
               <dt className="text-muted-foreground">{tfb.diagnostics.language}</dt>

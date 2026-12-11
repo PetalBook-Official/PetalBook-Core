@@ -7545,7 +7545,8 @@ and tested:
   not bytes), or a `text` with a NUL. `page` is optional and is an app path:
   it starts with one `/`, has no `?`, `#`, `\`, space or control character
   and is at most 300 characters; a path with a query or a fragment is
-  refused (`400 invalid`), the web app cuts them off first. `diagnostics:
+  refused (`400 invalid`), the web app cuts them off first, and cuts a
+  path that is longer (as it is written, percent-encoded) to 300 characters. `diagnostics:
   true` adds `{"version", "userAgent", "screen", "language"}`: the server
   writes `version` (its own) and `userAgent` (the request's, cut to 300
   characters); the client sends the other two beside it (`"screen":
@@ -7554,8 +7555,8 @@ and tested:
   characters, `400 invalid` otherwise) and shows all four to the person before
   it sends. `screen` and `language` without `diagnostics` are `400 invalid`.
   `screenshot` names an upload made by the caller that no feedback holds yet
-  (`400 invalid` for any other id: another person's and one that is used or
-  gone look the same). `429 rate_limited` with `Retry-After` for the eleventh
+  (`400 invalid` for any other id: another person's and one that is used,
+  gone or more than an hour old look the same). `429 rate_limited` with `Retry-After` for the eleventh
   in 24 hours (a rolling day, counted in the rows of the person); `201
   {"id"}`. The row, the screenshot's attachment and the audit row
   `feedback_sent` are written in one transaction.
@@ -7618,10 +7619,15 @@ and tested:
   hour. Purging a person's account (the end of their stay in the recycle bin)
   deletes their items, uploads and files; deleting an organisation deletes its
   items. A merge moves the organisation's items to the one it merges into.
-- **Indexes.** The administrator's list reads a partial index for each target
-  (`tenant_id, id` of the organisation's, `id` of the site's) with the state
-  in the key, a page being the first 51 rows; the day's count reads the person's
-  index on (`user_id, id`), at most 11 rows.
+- **Indexes.** The administrator's list reads one index for each target, on
+  (`to_kind, tenant_id, id` descending), and the one with the state in its key
+  (`to_kind, tenant_id, state, id` descending) when a state is asked for, a page
+  being the first 51 rows; the day's count reads the person's index on
+  (`user_id, id`), at most 10 rows. The daily cleanup finds the files in use
+  by a partial index on `screenshot` where it is not empty; the uploads waiting
+  are indexed by (`user_id, created`) for a person's count and sweep and by
+  `created` for the cleanup's; an organisation's items are deleted through the
+  target's index (`to_kind = 'organisation' AND tenant_id = …`).
 - **Audit**: `feedback_sent` (`id`, `to`, `kind`, `tenant`, `screenshot`,
   `diagnostics`; the text never) is the organisation's own row for `organisation`
   and the site's for `site` (an organisation's administrators do not see that
