@@ -1,10 +1,10 @@
-import { useId, useMemo, useState } from 'react'
+import { useId, useState } from 'react'
 import { Link } from 'react-router'
 import { ExternalLink } from 'lucide-react'
-import { useAdminSpaces, usePutSetting, useTenants, useWelcome } from '@/api/admin'
+import { useAdminSpaces, usePutSetting, useWelcome } from '@/api/admin'
 import { ApiError } from '@/api/client'
 import { useSession } from '@/api/hooks'
-import type { WelcomeStatus } from '@/api/types'
+import type { WelcomeState, WelcomeStatus } from '@/api/types'
 import { FormMessage } from '@/components/auth/Field'
 import { ErrorState, PageFallback } from '@/components/common'
 import { SettingsSection } from '@/components/settings/SettingsParts'
@@ -17,6 +17,7 @@ import { apiErrorText } from '@/i18n/apiErrors'
 import { tw } from '@/i18n/welcome'
 import { ownTenantOf } from '@/lib/access'
 import { formatBytes } from '@/lib/bytes'
+import { HOME_TENANT } from '@/lib/currentTenant'
 import { spaceUrls } from '@/lib/urls'
 import { useAcrossSite, useScope } from './TenantScope'
 
@@ -60,20 +61,20 @@ function Welcome({ tenant }: { tenant: string | undefined }) {
 function Form({ tenant, status }: { tenant: string | undefined; status: WelcomeStatus }) {
   const ids = { pick: useId(), lock: useId(), search: useId(), hint: useId() }
   const [search, setSearch] = useState('')
-  // What the layer holds: a space id, "" for none, and for an organisation null (follow the site) is FOLLOW.
-  const start = tenant && status.own === '' && status.effective.source !== 'tenant' ? FOLLOW : status.own
+  // What the layer holds: a space id, "" for none, and for an organisation that holds nothing (follows the site) FOLLOW.
+  // The server says which (`follows`): "" alone cannot tell none from following.
+  const start = tenant && status.follows ? FOLLOW : status.own
   const [value, setValue] = useState(start)
   const ownLocked = !tenant && status.locked
   const [lock, setLock] = useState(ownLocked)
   const [message, setMessage] = useState<{ tone: 'error' | 'info'; text: string } | null>(null)
   const put = usePutSetting()
   const spaces = useAdminSpaces(search)
-  const tenants = useTenants(!tenant)
-  const orgName = useMemo(
-    () => new Map((tenants.data ?? []).filter((t) => !t.default).map((t) => [t.id, t.name])),
-    [tenants.data],
+  // The spaces a layer may name: the site's scope for the site's own value; that and the organisation's own for an
+  // organisation's (the server judges the rest, the caller's access to the space included).
+  const listed = (spaces.data?.pages.flatMap((p) => p.items) ?? []).filter(
+    (s) => !s.personal && ((s.tenant ?? HOME_TENANT) === HOME_TENANT || (!!tenant && s.tenant === tenant)),
   )
-  const listed = (spaces.data?.pages.flatMap((p) => p.items) ?? []).filter((s) => !s.personal)
   const current = status.template
   const blocked = !!tenant && status.locked
   const dirty = value !== start || (!tenant && lock !== ownLocked)
@@ -94,8 +95,6 @@ function Form({ tenant, status }: { tenant: string | undefined; status: WelcomeS
         }),
     })
   }
-  const label = (name: string, tenantId?: string) =>
-    name + (!tenant && tenantId && orgName.has(tenantId) ? tw.inOrg(orgName.get(tenantId)!) : '')
   return (
     <SettingsSection title={tw.title} id="welcome-heading">
       <div className="grid gap-4" data-slot="welcome-form">
@@ -134,7 +133,7 @@ function Form({ tenant, status }: { tenant: string | undefined; status: WelcomeS
             )}
             {listed.map((s) => (
               <option key={s.id} value={s.id}>
-                {label(s.name, s.tenant)}
+                {s.name}
               </option>
             ))}
           </NativeSelect>
@@ -189,7 +188,7 @@ function Template({ status, tenant }: { status: WelcomeStatus; tenant: string | 
       <h4 className="font-medium">{tw.status.heading}</h4>
       {!t ? (
         <p className="text-muted-foreground" data-slot="welcome-unset">
-          {tw.status.unset}
+          {tenant && !status.follows && status.effective.source !== 'site' ? tw.status.noneOwn : tw.status.unset}
         </p>
       ) : (
         <>
@@ -200,16 +199,18 @@ function Template({ status, tenant }: { status: WelcomeStatus; tenant: string | 
               — {t.state === 'ok' ? tw.status.ok : tw.status[t.state]}
             </span>
           </p>
-          {t.state !== 'missing' && (
+          {measured(t.state) && (
             <p className="text-muted-foreground" data-slot="welcome-size">
               {tw.status.pages(t.pages, status.caps.pages)} ·{' '}
               {tw.status.size(formatBytes(t.bytes), formatBytes(status.caps.bytes))}
             </p>
           )}
           {tenant && (
-            <p className="text-xs text-muted-foreground">{source === 'site' ? tw.status.site : tw.status.own}</p>
+            <p className="text-xs text-muted-foreground" data-slot="welcome-source">
+              {source === 'site' ? tw.status.site : tw.status.own}
+            </p>
           )}
-          {t.state !== 'missing' && (
+          {t.state !== 'missing' && t.state !== 'not_allowed' && t.id !== '' && (
             <Link
               to={spaceUrls(t.id).home()}
               className="inline-flex min-h-11 items-center gap-1 text-primary underline-offset-4 hover:underline lg:min-h-8"
@@ -226,3 +227,6 @@ function Template({ status, tenant }: { status: WelcomeStatus; tenant: string | 
     </div>
   )
 }
+
+// The states in which the counts were measured now (an evicted or archived template is not restored to be counted).
+const measured = (state: WelcomeState) => state === 'ok' || state === 'too_large'

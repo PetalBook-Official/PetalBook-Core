@@ -16,9 +16,8 @@ export const welcomeEn: WelcomeMessages = {
   searchLabel: 'Search spaces by name',
   none: 'None (keep the existing guided tour)',
   noMatch: 'No space matches.',
-  personalHint: 'Only shared spaces can be picked, not personal ones.',
-  siteHint:
-    'Prefer a space of the site’s own scope. A space of an organisation can be picked too; its name is shown beside it.',
+  personalHint: 'Only a shared space you can read yourself can be picked, not a personal one.',
+  siteHint: 'Only spaces of the site’s own scope are offered.',
   inOrg: (org: string) => ` (${org})`,
   save: 'Save',
   saved: 'Saved.',
@@ -26,6 +25,7 @@ export const welcomeEn: WelcomeMessages = {
   status: {
     heading: 'The template now',
     unset: 'No template is set, so new accounts get no welcome pages.',
+    noneOwn: 'This organisation chose none: its new people get no welcome pages, whatever the site’s template.',
     inherited: 'This organisation sets none of its own and follows the site’s template.',
     own: 'This organisation’s own template.',
     site: 'The site’s template.',
@@ -33,6 +33,10 @@ export const welcomeEn: WelcomeMessages = {
     missing: 'Missing: the space was deleted, so nobody is given welcome pages now.',
     too_large: 'Over the limits: the space has grown, so the copy is skipped.',
     disabled: 'The space is switched off, so it cannot be copied for now.',
+    not_allowed:
+      'Not allowed here: the space belongs to another organisation, so nobody is given welcome pages until another is picked.',
+    evicted: 'The space is not on this server right now; it is measured again once it is opened.',
+    archived: 'The space is archived; it is measured again once it is restored.',
     pages: (n: number, max: number) => `${n} of ${max} pages`,
     size: (used: string, max: string) => `${used} of ${max} of attachments`,
     capsNote: 'A template holds at most 200 pages and 50 MB of attachments.',

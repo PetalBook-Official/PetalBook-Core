@@ -132,6 +132,14 @@ describe('the Welcome pages of the site’s console', () => {
     expect(status().textContent).toContain(tw.status.unset)
   })
 
+  it('offers only spaces of the site’s own scope', async () => {
+    await open('site')
+    const names = [...pick().options].map((o) => o.textContent)
+    expect(names).toContain('Site welcome')
+    expect(names).not.toContain('Acme welcome')
+    expect(names.some((n) => n?.includes('Acme'))).toBe(false)
+  })
+
   it('lists no personal space', async () => {
     await open('site', (d) => addSpace(d, 'Mine alone', { personal: true }))
     const names = [...pick().options].map((o) => o.textContent)
@@ -176,6 +184,40 @@ describe('the Welcome pages of an organisation’s console', () => {
     await click(saveButton())
     await settle(() => writes().length === 1, 'the write')
     expect(JSON.parse(writes()[0]!.body!)).toEqual({ value: '' })
+  })
+
+  it('shows none, not following the site, for an organisation that chose none (after a reload too)', async () => {
+    await open('org', (d) => {
+      setSite(d, 'welcome.space', siteSpace)
+      ownRule(d, tenant, 'welcome.space', { value: '' })
+    })
+    expect(pick().value).toBe('')
+    expect(status().textContent).toContain(tw.status.noneOwn)
+    expect(status().textContent).not.toContain('Site welcome')
+    // Following the site again stores nothing of the organisation's own.
+    await type(pick(), '__follow__')
+    await click(saveButton())
+    await settle(() => writes().length === 1, 'the write')
+    expect(JSON.parse(writes()[0]!.body!)).toEqual({ value: null })
+    await settle(() => status().textContent!.includes('Site welcome'), 'the site’s template')
+    expect(pick().value).toBe('__follow__')
+  })
+
+  it('never shows another organisation’s space, id or name', async () => {
+    let other = ''
+    await open('org', (d) => {
+      const t = addTenant(d, 'globex', 'Globex')
+      const s = addSpace(d, 'Globex secrets', { outside: true })
+      s.tenant = t.id
+      addPage(s, 'Plans')
+      other = s.info.id
+      setSite(d, 'welcome.space', other)
+    })
+    expect(document.querySelector('[data-slot="welcome-state"]')!.getAttribute('data-state')).toBe('not_allowed')
+    expect(status().textContent).not.toContain('Globex')
+    expect(status().textContent).not.toContain(other)
+    expect(document.querySelector('[data-slot="welcome-preview"]')).toBeNull()
+    expect(document.querySelector('[data-slot="welcome-size"]')).toBeNull()
   })
 
   it('shows the server’s refusal of a space that is not the organisation’s (the same for one that is not there)', async () => {
