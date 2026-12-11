@@ -282,6 +282,13 @@ const DEFS: SiteSetting[] = [
     serverWide: 'it is a link the whole server shows',
     site: { value: '', lower: { mode: 'allow' } },
   },
+  // The space whose pages are copied into each new person's personal space (docs/api.md, "Welcome pages"): a space id, empty for none.
+  {
+    key: 'welcome.space',
+    kind: 'text',
+    layers: ['site', 'tenant'],
+    site: { value: '', lower: { mode: 'allow' } },
+  },
   {
     key: 'features.tenancy',
     kind: 'boolean',
@@ -545,6 +552,7 @@ export const SETTING_DEFS: SiteSetting[] = DEFS.map((d) =>
 // The settings a tenant has a rule for (the ones with a tenant layer, and the site's own that a site administrator
 // may set for one tenant).
 export const TENANT_KEYS: string[] = [
+  'welcome.space',
   'registration.mode',
   'registration.domains',
   'registration.perHour',

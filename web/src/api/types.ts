@@ -1408,6 +1408,8 @@ export type ErrorCode =
   | 'setting_above_max'
   | 'mail_not_configured'
   | 'needs_mail'
+  | 'welcome_space_unknown'
+  | 'welcome_too_large'
   | 'needs_tenancy'
   | 'slug_taken'
   | 'publishing_off'
@@ -4407,4 +4409,24 @@ export interface DropMoved {
 export interface DropEvent {
   id: string
   kind: DropKind
+}
+
+// The welcome pages (docs/api.md, "Welcome pages"): the template in effect for the console's scope, measured against
+// the caps. `own` is this layer's value ("" for none); `effective` is what a new person of the scope gets.
+export type WelcomeState = 'ok' | 'missing' | 'too_large' | 'disabled'
+export interface WelcomeTemplate {
+  id: string
+  name: string
+  state: WelcomeState
+  pages: number
+  bytes: number
+  // The organisation the space belongs to; null for a space of the site's own scope.
+  tenant: { id: string; name: string } | null
+}
+export interface WelcomeStatus {
+  own: string
+  effective: { space: string; source: 'site' | 'tenant' | 'none' }
+  locked: boolean
+  template: WelcomeTemplate | null
+  caps: { pages: number; bytes: number }
 }

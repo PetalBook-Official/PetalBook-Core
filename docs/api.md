@@ -7914,7 +7914,7 @@ Into the person's **personal space** (the one made with the account, always in
 the default tenant), in one folder at its top, named **Getting started**, or
 **开始使用** when the person's language is Chinese at that time. The
 language is the `Accept-Language` of the sign-in request that started the
-copy, matched to the languages the server has (`zh-CN`, `zh-SG` and `zh` are
+copy, matched to the languages the server has (every Chinese tag, `zh-CN`, `zh-SG`, `zh-TW` and `zh` among them, is
 Chinese; every other is English; the app's own language choice lives in the
 browser and is not known to the server). The template's folders are kept under
 that folder, with the pages' names and order; **nothing is put in a new space**.
@@ -8025,8 +8025,9 @@ not see, as `GET …/settings`. Both answer:
   locked its own template over everyone. In an organisation's: the site locks it
   (over everyone, or for this organisation).
 - `template` is the space in effect, or `null` when there is none:
-  `state` `ok`, `missing` (the space is gone; `name` is `""` and the counts 0)
-  or `too_large` (grown past a cap since it was named; the counts say how far).
+  `state` `ok`, `missing` (the space is gone; `name` is `""` and the counts 0),
+  `too_large` (grown past a cap since it was named; the counts say how far) or
+  `disabled` (the space is switched off).
   `tenant` is the organisation the space belongs to, `null` for a space of the
   site's scope.
 - The counts are made by measuring the space now (an evicted or archived space
@@ -8058,7 +8059,70 @@ error codes have texts in both.
 
 ### As built
 
-*To be written with the code.*
+**As built (welcome pages, 2026-12-11).** What the text above leaves open, as
+decided and tested:
+
+- **The rule is a proposal.** Which template a person is given, and when, is the
+  owner's proposal and **awaits his final yes**. It is one function, the
+  server's `welcomeTemplateFor` (`internal/api/welcome.go`), which answers with
+  the value of `welcome.space` in effect for the organisation the account was
+  made in (`users.welcome_tenant`; the site's value for an account of none).
+  The settings' own layers already give "the site's lock, else the
+  organisation's, falling back to the site's", so the function reads one
+  value. Everything else (once per account, the first sign-in, the marking
+  after the commit) is the job's and does not depend on the rule. To change who
+  gets what, change that function (and the contract above).
+- **Where `welcome_tenant` comes from.** `auth.CreateUser` writes it in the
+  transaction that makes the account, for every account made in an organisation
+  (an invitation, the email-domain rule, single sign-on, an administrator's
+  create, SCIM, a person registering their own organisation), whatever the way
+  in; an account of the personal home leaves it empty. A person who joins an
+  organisation later has it unchanged.
+- **The first sign-in.** The hook is the one that already tells the spaces
+  manager that someone signed in (`auth.OnSignIn`, after every session that is
+  not held for a new password). It reads the account's welcome columns in the
+  background (one primary-key read, off the request) and queues the job only for
+  a live account that has no `welcome_given` and fewer than 3 `welcome_tries`.
+  A sign-in that finds nothing to do costs that read and no more. The language is
+  the `Accept-Language` of the request that started the session
+  (`auth.WithSignInLanguage`, set on the public routes where sessions start):
+  `zh-Hans` for any Chinese tag, else `en`.
+- **No template is also "given".** An account that signs in with no template in
+  effect is marked at once by the job (no copy, `reason: "no_template"`), so a
+  template named later never reaches accounts that already exist. This is the
+  rule's "once per account".
+- **Measuring.** `spaces.Manager.MeasureWelcome` opens the template quietly (it
+  does not count as use of the space; an evicted or archived one is restored),
+  counts the pages from the index and adds up, once each, the attachments the
+  pages refer to under `assets/<page id>/` where the id is a page of the
+  template (an attachment of a page outside the template is not copied). It
+  stops at the first cap passed. The setting's check, the status route and the
+  copy use it, so they agree. A space that has no row, is a personal space, or
+  is in the recycle bin is missing; a switched-off one is `disabled` in the
+  status and makes the copy fail (it is tried again; it is not marked).
+- **The copy** is `space.ImportCommitted` of Core's engine (new in this round):
+  `Import` with the page ids kept (`ImportPage.ID`), attachments stored under
+  their stored names (`ImportAsset.Stored`), what was waiting committed first
+  by its own authors, and the import committed at once with the message, by
+  the service. Because ids and stored names are kept, the links between pages
+  and the addresses of attachments in the bodies are the template's own. Not
+  copied: the template's saved views, types, page templates, folder styles,
+  pins and manual order, and folders that hold no page.
+- **The job.** `welcome.copy`, class `welcome` (`jobs.Class.Own`: 2 at once on the
+  server, counted apart from `jobs.maxRunning`). Not in `GET /api/admin/jobs`'
+  kinds and with no audit row: a failure is logged, and the job's row (result
+  `{"given", "reason", "pages", "files"}`, `reason` one of `copied`,
+  `no_template`, `missing`, `too_large`, `empty`, `already_copied`) is in the
+  database. A restart resumes it from step 1.
+- **Errors and statuses.** `welcome_space_unknown` is `400`, `welcome_too_large`
+  `409` (the counts are in the message); both come out of the settings' PUT
+  routes. An organisation's administrator naming a space of another
+  organisation, of the site, a personal one or none gets the first.
+- **The console.** One tab, Settings → "Welcome pages" (`/admin/settings/welcome`,
+  and `/admin/t/{id}/settings/welcome`), in both consoles. The generic list of
+  settings leaves `welcome.space` out. An organisation's picker has three kinds
+  of value: follow the site's (stores nothing), none (stores `""`, which
+  overrides the site's), or a space.
 
 ## Identity additions
 

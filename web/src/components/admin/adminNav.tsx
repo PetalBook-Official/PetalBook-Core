@@ -21,6 +21,7 @@ import { tc } from '@/i18n/console'
 import { tdom } from '@/i18n/domains'
 import { thost } from '@/i18n/hosts'
 import { tscim } from '@/i18n/scim'
+import { tw } from '@/i18n/welcome'
 import { tm } from '@/i18n/mail'
 import type { AdminSection } from '@/lib/urls'
 import { GroupsPanel } from './GroupsPanel'
@@ -62,6 +63,7 @@ const AuditSection = lazyNamed(() => import('./AuditSection'), 'AuditSection')
 const OrgDomains = lazyNamed(() => import('./OrgDomains'), 'OrgDomains')
 const OrgHosts = lazyNamed(() => import('./OrgHosts'), 'OrgHosts')
 const OrgScim = lazyNamed(() => import('./OrgScim'), 'OrgScim')
+const WelcomePanel = lazyNamed(() => import('./WelcomePanel'), 'WelcomePanel')
 const SiteFeedback = lazyNamed(() => import('./FeedbackPanel'), 'SiteFeedback')
 const OrgFeedback = lazyNamed(() => import('./FeedbackPanel'), 'OrgFeedback')
 const SiteRequests = lazyNamed(() => import('./SiteRequests'), 'SiteRequests')
@@ -258,6 +260,8 @@ export const NAV: readonly NavSection[] = [
       { key: 'captcha', label: tm.orgCaptcha.tab, orgOnly: true, render: () => later(<OrgCaptcha />) },
       // Its own daily text interfaces (3.6) and whether it may borrow the site's.
       { key: 'daily', label: tm.orgDaily.tab, orgOnly: true, render: () => later(<OrgDaily />) },
+      // The space whose pages a new person is given a copy of (docs/api.md, "Welcome pages"): the site's, and each organisation's.
+      { key: 'welcome', label: tw.tab, render: () => later(<WelcomePanel />) },
     ],
   },
   {

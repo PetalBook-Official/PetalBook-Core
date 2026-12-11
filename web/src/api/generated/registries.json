@@ -1208,6 +1208,7 @@
     "features.scim",
     "features.feedback",
     "feedback.publicUrl",
+    "welcome.space",
     "features.tenancy",
     "features.passkeys",
     "tenants.newAuditDefault",
