@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { Check, Copy, ExternalLink, KeyRound } from 'lucide-react'
 import { toast } from 'sonner'
@@ -21,85 +21,84 @@ type Phase =
 // at the pace the server says until the person has approved.
 export function DeviceConnectButton({ provider, disabled }: { provider: string; disabled?: boolean }) {
   const [open, setOpen] = useState(false)
-  return (
-    <>
-      <Button type="button" variant="ghost" size="sm" disabled={disabled} onClick={() => setOpen(true)}>
-        <KeyRound aria-hidden="true" />
-        {tg.device.open}
-      </Button>
-      {open && <DeviceConnectDialog provider={provider} onClose={() => setOpen(false)} />}
-    </>
-  )
-}
-
-export function DeviceConnectDialog({ provider, onClose }: { provider: string; onClose: () => void }) {
-  const d = tg.device
   const qc = useQueryClient()
   const [phase, setPhase] = useState<Phase>({ at: 'starting' })
-  const [copied, setCopied] = useState(false)
-  // The run that is current: a closed or restarted dialog ends the older one, whatever it still has in flight.
-  const run = useRef(0)
-  const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
+  // The run that is current and its timer: a closed or restarted dialog ends the older run, whatever it still has in flight.
+  const flow = useRef<{ run: number; timer?: ReturnType<typeof setTimeout> }>({ run: 0 })
+  const d = tg.device
 
-  const poll = useCallback(
-    async (mine: number) => {
+  useEffect(() => {
+    const f = flow.current
+    return () => {
+      f.run++
+      clearTimeout(f.timer)
+    }
+  }, [])
+
+  const stop = () => {
+    flow.current.run++
+    clearTimeout(flow.current.timer)
+    setOpen(false)
+  }
+
+  const begin = async () => {
+    const f = flow.current
+    const mine = ++f.run
+    clearTimeout(f.timer)
+    setOpen(true)
+    setPhase({ at: 'starting' })
+    const ended = (why: 'expired' | 'denied' | 'off' | 'other', message: string) =>
+      setPhase({ at: 'ended', why, message })
+    async function poll() {
       try {
         const r = await deviceApi.poll(provider)
-        if (run.current !== mine) return
+        if (f.run !== mine) return
         if ('connected' in r) {
           await Promise.all([
             qc.invalidateQueries({ queryKey: keys.connections }),
             qc.invalidateQueries({ queryKey: keys.spaces }),
           ])
           toast.success(d.done)
-          onClose()
+          setOpen(false)
           return
         }
-        timer.current = setTimeout(() => void poll(mine), Math.max(1, r.interval) * 1000)
+        f.timer = setTimeout(() => void poll(), Math.max(1, r.interval) * 1000)
       } catch (e) {
-        if (run.current !== mine) return
-        if (e instanceof ApiError && e.status === 410) setPhase({ at: 'ended', why: 'expired', message: d.expired })
-        else if (e instanceof ApiError && e.code === 'provider_refused')
-          setPhase({ at: 'ended', why: 'denied', message: e.message || d.denied })
-        else if (e instanceof ApiError && e.code === 'account_in_use')
-          setPhase({ at: 'ended', why: 'other', message: d.accountInUse })
-        else if (e instanceof ApiError && e.code === 'different_account')
-          setPhase({ at: 'ended', why: 'other', message: d.differentAccount })
-        else setPhase({ at: 'ended', why: 'other', message: e instanceof ApiError ? e.message : d.failed })
+        if (f.run !== mine) return
+        if (e instanceof ApiError && e.status === 410) ended('expired', d.expired)
+        else if (e instanceof ApiError && e.code === 'provider_refused') ended('denied', e.message || d.denied)
+        else if (e instanceof ApiError && e.code === 'account_in_use') ended('other', d.accountInUse)
+        else if (e instanceof ApiError && e.code === 'different_account') ended('other', d.differentAccount)
+        else ended('other', e instanceof ApiError ? e.message : d.failed)
       }
-    },
-    [provider, qc, onClose, d],
-  )
-
-  const begin = useCallback(async () => {
-    const mine = ++run.current
-    clearTimeout(timer.current)
-    setPhase({ at: 'starting' })
-    setCopied(false)
+    }
     try {
       const start = await deviceApi.start(provider)
-      if (run.current !== mine) return
+      if (f.run !== mine) return
       setPhase({ at: 'waiting', start })
       // GitHub asks to be left alone for the interval before the first poll.
-      timer.current = setTimeout(() => void poll(mine), Math.max(1, start.interval) * 1000)
+      f.timer = setTimeout(() => void poll(), Math.max(1, start.interval) * 1000)
     } catch (e) {
-      if (run.current !== mine) return
-      if (e instanceof ApiError && e.code === 'provider_refused')
-        setPhase({ at: 'ended', why: 'off', message: e.message || d.off })
-      else setPhase({ at: 'ended', why: 'other', message: e instanceof ApiError ? e.message : d.failed })
+      if (f.run !== mine) return
+      if (e instanceof ApiError && e.code === 'provider_refused') ended('off', e.message || d.off)
+      else ended('other', e instanceof ApiError ? e.message : d.failed)
     }
-  }, [provider, poll, d])
+  }
 
-  useEffect(() => {
-    void begin()
-    return () => {
-      run.current++
-      clearTimeout(timer.current)
-    }
-    // Once, when the dialog opens.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [])
+  return (
+    <>
+      <Button type="button" variant="ghost" size="sm" disabled={disabled} onClick={() => void begin()}>
+        <KeyRound aria-hidden="true" />
+        {d.open}
+      </Button>
+      {open && <DeviceDialog phase={phase} onAgain={() => void begin()} onClose={stop} />}
+    </>
+  )
+}
 
+function DeviceDialog({ phase, onAgain, onClose }: { phase: Phase; onAgain: () => void; onClose: () => void }) {
+  const d = tg.device
+  const [copied, setCopied] = useState(false)
   const copy = async (code: string) => {
     try {
       await navigator.clipboard.writeText(code)
@@ -171,7 +170,7 @@ export function DeviceConnectDialog({ provider, onClose }: { provider: string; o
             </p>
             {phase.why !== 'off' && (
               <div>
-                <Button type="button" variant="outline" onClick={() => void begin()}>
+                <Button type="button" variant="outline" className="pointer-coarse:min-h-11" onClick={onAgain}>
                   {d.again}
                 </Button>
               </div>

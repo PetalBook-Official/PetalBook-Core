@@ -435,7 +435,7 @@ function createGitHub(c: Ctx, into: GitHubSet[], scope: 'site' | 'organization')
   const base = String(b.baseUrl ?? '')
   if (!/^[a-z0-9](?:[a-z0-9-]{0,38}[a-z0-9])?$/.test(id) || id === 'github' || id === 'git' || id.startsWith('t-'))
     throw new Refusal(400, 'invalid', 'The id is 1 to 40 lowercase letters, digits and dashes.')
-  let host = ''
+  let host: string
   try {
     const u = new URL(base)
     if (u.protocol !== 'https:' || u.pathname !== '/') throw new Error('base')
