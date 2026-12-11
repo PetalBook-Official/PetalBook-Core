@@ -65,6 +65,13 @@ export const dropEn: DropMessages = {
     d30: '30 days',
     never: 'Never',
     saved: 'Saved',
+    confirmTitle: 'Delete items now?',
+    confirmBody: (n: number, more: boolean) =>
+      more
+        ? `A shorter time deletes at least ${n} of the items now, for good. More may be past it than the list has loaded.`
+        : `A shorter time deletes ${n === 1 ? '1 item' : `${n} items`} now, for good.`,
+    confirmAction: 'Delete and change',
+    cancel: 'Cancel',
   },
   stream: {
     offline: 'Live updates are not available; the list refreshes now and then.',

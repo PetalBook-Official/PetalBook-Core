@@ -63,6 +63,13 @@ export const dropZhCN = {
     d30: '30 天后',
     never: '不自动删除',
     saved: '已保存',
+    confirmTitle: '现在就删除这些项目吗？',
+    confirmBody: (n: number, more: boolean) =>
+      more
+        ? `改短后，现在就会永久删除至少 ${n} 项；列表还没有全部加载，超过时间的可能更多。`
+        : `改短后，现在就会永久删除 ${n} 项。`,
+    confirmAction: '删除并修改',
+    cancel: '取消',
   },
   stream: {
     offline: '无法实时同步，正在定时刷新。',

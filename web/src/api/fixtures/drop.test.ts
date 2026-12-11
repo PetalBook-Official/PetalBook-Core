@@ -112,6 +112,53 @@ describe('what is kept and shown', () => {
     expect(handle(fx, 'GET', `/api/drop/${post(fx, { kind: 'text', text: 'x' }).body.id}/file`).status).toBe(404)
   })
 
+  it('writes the name of a download as the server does: every byte but the attribute characters is %XX', () => {
+    const fx = server()
+    const id = upload(fx, "a'b(c)d*e!f#g$h&i+j^k`l|m~n é.png", PNG).body.id
+    const d = handle(fx, 'GET', `/api/drop/${id}/file`)
+    expect(d.headers!['Content-Disposition']).toContain(
+      "filename*=UTF-8''a%27b%28c%29d%2Ae!f#g$h&i+j^k`l|m~n%20%C3%A9.png",
+    )
+  })
+
+  it('puts the picture mark in front of the link of a moved file only for png, jpeg, gif and webp', () => {
+    const fx = server()
+    const move = (name: string, bytes: Uint8Array) => {
+      const id = upload(fx, name, bytes).body.id
+      const r = handle(fx, 'POST', `/api/drop/${id}/inbox`, '{}', json)
+      return handle(fx, 'GET', `/api/spaces/${r.body.space}/pages/${r.body.page}`).body.body as string
+    }
+    const GIF = Uint8Array.from([0x47, 0x49, 0x46, 0x38, 0x39, 0x61, 0, 0])
+    const BMP = Uint8Array.from([0x42, 0x4d, 0, 0, 0, 0, 0, 0])
+    const WEBP = Uint8Array.from([0x52, 0x49, 0x46, 0x46, 0, 0, 0, 0, 0x57, 0x45, 0x42, 0x50])
+    expect(move('a.png', PNG)).toMatch(/^!\[a\.png\]/)
+    expect(move('a.gif', GIF)).toMatch(/^!\[a\.gif\]/)
+    expect(move('a.webp', WEBP)).toMatch(/^!\[a\.webp\]/)
+    expect(move('a.pdf', Uint8Array.from([0x25, 0x50, 0x44, 0x46, 0x2d]))).toMatch(/^\[a\.pdf\]/)
+    // The sniffer of the fixture does not know a bitmap: it is octet-stream, and not a picture either way.
+    expect(move('a.bmp', BMP)).toMatch(/^\[a\.bmp\]/)
+    // A type that starts with image/ but is not one of the four is no picture: the record is set up by hand.
+    const id = upload(fx, 'a.svg', PNG).body.id
+    const rec = fx.data.drop.byUser[fx.data.auth.users[0]!.id]!.items.find((x) => x.id === id)!
+    rec.type = 'image/svg+xml'
+    const r = handle(fx, 'POST', `/api/drop/${id}/inbox`, '{}', json)
+    expect(handle(fx, 'GET', `/api/spaces/${r.body.space}/pages/${r.body.page}`).body.body).toMatch(/^\[a\.svg\]/)
+  })
+
+  it('keeps the fresh start of an unpinned item when the expiry changes, as the server does', () => {
+    let t = 1_000_000
+    const fx = server(undefined, () => t)
+    const id = post(fx, { kind: 'text', text: 'x' }).body.id
+    handle(fx, 'PATCH', `/api/drop/${id}`, JSON.stringify({ pinned: true }), json)
+    t += 3 * 24 * 3_600_000
+    const un = handle(fx, 'PATCH', `/api/drop/${id}`, JSON.stringify({ pinned: false }), json)
+    expect(Date.parse(un.body.expires)).toBe(t + 7 * 24 * 3_600_000)
+    // One day from the unpinning, not from the day it was made (which is already past).
+    handle(fx, 'PUT', '/api/drop/expiry', JSON.stringify({ days: 1 }), json)
+    expect(list(fx).body.items).toHaveLength(1)
+    expect(Date.parse(list(fx).body.items[0].expires)).toBe(t + 24 * 3_600_000)
+  })
+
   it('does not show an expired item, and a change of expiry applies to the ones there', () => {
     let t = 1_000_000
     const fx = server(undefined, () => t)

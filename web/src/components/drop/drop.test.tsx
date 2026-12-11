@@ -339,6 +339,79 @@ describe('the buttons of an item', () => {
   })
 })
 
+describe('shortening the expiry', () => {
+  const dialog = () => document.querySelector<HTMLElement>('[role="alertdialog"]')
+  const put = () => m!.requests.filter((r) => r.method === 'PUT' && r.url === '/api/drop/expiry')
+  const dialogButton = (label: string) =>
+    [...dialog()!.querySelectorAll<HTMLElement>('button')].find((b) => b.textContent === label)!
+
+  it('asks first when the new choice would delete items now, says how many, and changes nothing on cancel', async () => {
+    await boot()
+    const select = document.querySelector<HTMLSelectElement>('select')!
+    // The one item made 26 hours ago is past one day; the pinned one and the younger ones are not.
+    await type(select, '1')
+    await settle(() => dialog() !== null, 'the question')
+    expect(dialog()!.textContent).toContain(tdr.expiry.confirmBody(1, false))
+    expect(put()).toHaveLength(0)
+    await click(dialogButton(tdr.expiry.cancel))
+    await settle(() => dialog() === null, 'the question to close')
+    expect(put()).toHaveLength(0)
+    expect(document.querySelector<HTMLSelectElement>('select')!.value).toBe('7')
+  })
+
+  it('changes the choice when the question is confirmed', async () => {
+    await boot()
+    await type(document.querySelector<HTMLSelectElement>('select')!, '1')
+    await settle(() => dialog() !== null, 'the question')
+    await click(dialogButton(tdr.expiry.confirmAction))
+    await settle(() => put().length === 1, 'the put')
+    expect(JSON.parse(put()[0].body!)).toEqual({ days: 1 })
+    await settle(() => document.querySelector<HTMLSelectElement>('select')!.value === '1', 'the choice')
+  })
+
+  it('does not ask for a longer choice, for never, or when nothing would go', async () => {
+    await boot()
+    const select = () => document.querySelector<HTMLSelectElement>('select')!
+    await type(select(), '30')
+    await settle(() => put().length === 1, 'the longer choice')
+    await settle(() => select().value === '30', 'the choice')
+    await type(select(), '0')
+    await settle(() => put().length === 2, 'never')
+    expect(dialog()).toBeNull()
+  })
+
+  it('counts from the fresh start of an item that was unpinned lately, not from when it was made', async () => {
+    await boot((d) => {
+      // Made 26 hours ago, unpinned just now: it has 7 days from now, so one day does not delete it.
+      const it = d.drop.byUser[d.auth.users[0]!.id]!.items.find((x) => x.id === '01FDROP005')!
+      it.expiresAt = Date.now() + 7 * 24 * 3_600_000
+    })
+    await type(document.querySelector<HTMLSelectElement>('select')!, '1')
+    await settle(() => put().length === 1, 'the put')
+    expect(dialog()).toBeNull()
+  })
+
+  it('says "at least" when more items are not loaded yet', async () => {
+    await boot((d) => {
+      const p = d.drop.byUser[d.auth.users[0]!.id]!
+      for (let i = 0; i < 60; i++)
+        p.items.push({
+          id: `01FDOLD${String(i).padStart(3, '0')}`,
+          kind: 'text',
+          text: 'old',
+          bytes: 3,
+          pinned: false,
+          created: Date.now() - 5 * 24 * 3_600_000 - i,
+          expiresAt: Date.now() + 2 * 24 * 3_600_000 - i,
+        })
+    })
+    await type(document.querySelector<HTMLSelectElement>('select')!, '1')
+    await settle(() => dialog() !== null, 'the question')
+    // The first page holds 50 items: 45 of the old ones and the one made 26 hours ago are past one day.
+    expect(dialog()!.textContent).toContain(tdr.expiry.confirmBody(46, true))
+  })
+})
+
 describe('the live stream', () => {
   it('reads the list again when another device changes something, and closes with the page', async () => {
     await boot()
@@ -362,6 +435,51 @@ describe('the live stream', () => {
     await m!.unmount()
     m = undefined
     expect(FakeSource.all.every((s) => s.closed)).toBe(true)
+  })
+
+  it('does not reconnect after the server evicts it, until the tab gets focus', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    try {
+      await boot()
+      expect(FakeSource.all).toHaveLength(1)
+      // The server sends "evicted" and ends the stream: the browser then reports an error.
+      await act(async () => {
+        FakeSource.all[0].emit('evicted')
+        FakeSource.all[0].onerror?.()
+      })
+      await act(async () => void (await vi.advanceTimersByTimeAsync(10 * 60_000)))
+      expect(FakeSource.all).toHaveLength(1)
+      expect(FakeSource.all[0].closed).toBe(true)
+      // The list is still read now and then, as without a stream.
+      await act(async () => void window.dispatchEvent(new Event('focus')))
+      expect(FakeSource.all).toHaveLength(2)
+      expect(FakeSource.all[1].closed).toBe(false)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('does not reconnect after an eviction until the tab is shown again', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    let state: DocumentVisibilityState = 'visible'
+    vi.spyOn(document, 'visibilityState', 'get').mockImplementation(() => state)
+    try {
+      await boot()
+      await act(async () => {
+        FakeSource.all[0].emit('evicted')
+        FakeSource.all[0].onerror?.()
+      })
+      await act(async () => void (await vi.advanceTimersByTimeAsync(5 * 60_000)))
+      expect(FakeSource.all).toHaveLength(1)
+      state = 'hidden'
+      await act(async () => void document.dispatchEvent(new Event('visibilitychange')))
+      expect(FakeSource.all).toHaveLength(1)
+      state = 'visible'
+      await act(async () => void document.dispatchEvent(new Event('visibilitychange')))
+      expect(FakeSource.all).toHaveLength(2)
+    } finally {
+      vi.useRealTimers()
+    }
   })
 
   it('polls instead when the browser has no EventSource', async () => {

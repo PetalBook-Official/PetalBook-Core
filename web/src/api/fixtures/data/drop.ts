@@ -7,6 +7,8 @@ import type { DropExpiryDays, DropItem } from '../../types.ts'
 export interface DropRec extends Omit<DropItem, 'expires' | 'created'> {
   created: number
   expiresAt: number | null
+  // When the item's days began: the time it was made, or the time it was unpinned (never before the first). Not in the API.
+  fresh?: number
   bytesData?: Uint8Array
 }
 

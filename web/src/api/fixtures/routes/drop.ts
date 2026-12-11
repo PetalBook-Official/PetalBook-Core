@@ -26,8 +26,9 @@ const chars = (s: string) => [...s].length
 const invalid = (m: string) => new Refusal(400, 'invalid', m)
 
 const view = (r: DropRec) => {
-  const { created, expiresAt, bytesData: _bytes, ...rest } = r
+  const { created, expiresAt, fresh: _fresh, bytesData: _bytes, ...rest } = r
   void _bytes
+  void _fresh
   return { ...rest, expires: expiresAt === null ? null : rfc3339(expiresAt), created: rfc3339(created) }
 }
 
@@ -103,6 +104,18 @@ function sniff(b: Uint8Array): string {
     ? 'text/plain'
     : 'application/octet-stream'
 }
+
+// A name as filename* writes it (RFC 6266 and 5987), as the server does: UTF-8, every byte but a letter, a digit and
+// !#$&+-.^_`|~ as %XX. (encodeURIComponent leaves '()* alone and encodes #$&+^`|, so it is not the same.)
+const filenameStar = (n: string) =>
+  Array.from(new TextEncoder().encode(n), (b) =>
+    /[0-9A-Za-z]/.test(String.fromCharCode(b)) || '!#$&+-.^_`|~'.includes(String.fromCharCode(b))
+      ? String.fromCharCode(b)
+      : `%${b.toString(16).toUpperCase().padStart(2, '0')}`,
+  ).join('')
+
+// The types a file may be shown inline as, and linked with the picture mark: by its first bytes, never by its name.
+const IMAGES = ['image/png', 'image/jpeg', 'image/gif', 'image/webp']
 
 const fileName = (raw: string) => {
   const last = raw.split(/[\\/]/).pop() ?? ''
@@ -188,7 +201,7 @@ export const dropRoutes: Route[] = [
       if (!CHOICES.includes(days)) throw invalid('"days" is 1, 7, 30, or 0 for never.')
       const p = personOf(c.data.drop, u.id)
       p.expiryDays = days as DropExpiryDays
-      for (const x of p.items) if (!x.pinned) x.expiresAt = days === 0 ? null : x.created + days * DAY
+      for (const x of p.items) if (!x.pinned) x.expiresAt = days === 0 ? null : (x.fresh ?? x.created) + days * DAY
       return { expiryDays: p.expiryDays }
     },
   ],
@@ -200,6 +213,8 @@ export const dropRoutes: Route[] = [
       if (typeof c.body?.pinned !== 'boolean') throw invalid('Send "pinned": true or false.')
       r.pinned = c.body.pinned
       r.expiresAt = r.pinned ? null : expiryFor(c, c.now())
+      // The days of an unpinned item begin again, and a later change of the expiry counts from here.
+      if (!r.pinned) r.fresh = c.now()
       return view(r)
     },
   ],
@@ -220,7 +235,7 @@ export const dropRoutes: Route[] = [
       const r = mine(c, c.params.id)
       if (r.kind !== 'file') throw new Refusal(404, 'not_found', 'That item has no file.')
       const inline = (c.query.get('inline') ?? '') !== '' && c.query.get('inline') !== '0'
-      const safe = inline && ['image/png', 'image/jpeg', 'image/gif', 'image/webp'].includes(r.type ?? '')
+      const safe = inline && IMAGES.includes(r.type ?? '')
       const ascii = (r.name ?? '').replace(/[^\x20-\x7e]|["\\%]/g, '_')
       return Object.assign(reply(200), {
         bytes: r.bytesData ?? new Uint8Array(),
@@ -228,7 +243,7 @@ export const dropRoutes: Route[] = [
           'Content-Type': safe ? (r.type as string) : 'application/octet-stream',
           'Content-Disposition': safe
             ? 'inline'
-            : `attachment; filename="${ascii}"; filename*=UTF-8''${encodeURIComponent(r.name ?? '')}`,
+            : `attachment; filename="${ascii}"; filename*=UTF-8''${filenameStar(r.name ?? '')}`,
           'X-Content-Type-Options': 'nosniff',
           'Content-Security-Policy': "sandbox; default-src 'none'",
           'Cache-Control': 'private, no-store',
@@ -260,7 +275,7 @@ export const dropRoutes: Route[] = [
           ? (r.text ?? '')
           : r.kind === 'link'
             ? `[${r.title || r.url}](${r.url})\n`
-            : `${r.type?.startsWith('image/') ? '!' : ''}[${r.name}](/assets/page/${encodeURIComponent(r.name ?? '')})\n`
+            : `${IMAGES.includes(r.type ?? '') ? '!' : ''}[${r.name}](/assets/page/${encodeURIComponent(r.name ?? '')})\n`
       const made = c.fx.call('POST', `/api/spaces/${space.info.id}/pages`, {
         folder,
         meta: title ? { title } : {},

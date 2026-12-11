@@ -27,6 +27,16 @@ import type { DropExpiryDays } from '@/api/types'
 import { ErrorState, PageFallback, Spinner } from '@/components/common'
 import { TopBar } from '@/components/layout/TopBar'
 import { topBarButton } from '@/components/layout/topBarStyles'
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from '@/components/ui/alert-dialog'
 import { Button } from '@/components/ui/button'
 import { NativeSelect } from '@/components/ui/native-select'
 import { Textarea } from '@/components/ui/textarea'
@@ -34,7 +44,7 @@ import { NotFoundPage } from '@/pages/NotFoundPage'
 import { formatBytes } from '@/lib/bytes'
 import { useDocumentTitle } from '@/lib/useDocumentTitle'
 import { tdr } from '@/i18n/drop'
-import { asLink, dragCarries, pastedName } from './helpers'
+import { asLink, dragCarries, expiringNow, pastedName } from './helpers'
 import { DropRow, type RowActions } from './DropRow'
 
 const EXPIRY: { days: DropExpiryDays; label: () => string }[] = [
@@ -69,6 +79,8 @@ export default function DropPage() {
   const [draft, setDraft] = useState('')
   const [sending, setSending] = useState<{ key: number; name: string }[]>([])
   const [dragging, setDragging] = useState(false)
+  // A shorter expiry that would delete items now, waiting for the person's yes.
+  const [asking, setAsking] = useState<{ days: DropExpiryDays; count: number } | null>(null)
   const box = useRef<HTMLTextAreaElement>(null)
   const picker = useRef<HTMLInputElement>(null)
   const depth = useRef(0)
@@ -81,6 +93,17 @@ export default function DropPage() {
   const expiryDays = first?.expiryDays ?? 7
   // What the next upload is judged by in the page, before the server judges it again.
   const maxFile = usage?.maxFileBytes ?? 0
+
+  const changeExpiry = (days: DropExpiryDays) =>
+    expiry.mutate(days, {
+      onSuccess: () => toast.success(tdr.expiry.saved, { duration: 1200 }),
+      onError: (err) => toast.error(messageOf(err)),
+    })
+  const chooseExpiry = (days: DropExpiryDays) => {
+    const count = expiringNow(items, expiryDays, days, Date.now())
+    if (count > 0) setAsking({ days, count })
+    else changeExpiry(days)
+  }
 
   const addText = useCallback(
     async (text: string) => {
@@ -298,12 +321,7 @@ export default function DropPage() {
             <NativeSelect
               value={String(expiryDays)}
               disabled={!first || expiry.isPending}
-              onChange={(e) =>
-                expiry.mutate(Number(e.target.value) as DropExpiryDays, {
-                  onSuccess: () => toast.success(tdr.expiry.saved, { duration: 1200 }),
-                  onError: (err) => toast.error(messageOf(err)),
-                })
-              }
+              onChange={(e) => chooseExpiry(Number(e.target.value) as DropExpiryDays)}
             >
               {EXPIRY.map((o) => (
                 <option key={o.days} value={o.days}>
@@ -352,6 +370,29 @@ export default function DropPage() {
           </div>
         )}
       </main>
+
+      <AlertDialog open={asking !== null} onOpenChange={(o) => !o && setAsking(null)}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>{tdr.expiry.confirmTitle}</AlertDialogTitle>
+            <AlertDialogDescription>
+              {tdr.expiry.confirmBody(asking?.count ?? 0, list.hasNextPage)}
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>{tdr.expiry.cancel}</AlertDialogCancel>
+            <AlertDialogAction
+              variant="destructive"
+              onClick={() => {
+                if (asking) changeExpiry(asking.days)
+                setAsking(null)
+              }}
+            >
+              {tdr.expiry.confirmAction}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
 
       {dragging && (
         <div

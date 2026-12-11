@@ -64,7 +64,9 @@ const RETRY_MAX = 60_000
 
 // The live stream: while the page is open and the tab is in front, the list is read again whenever the server says
 // another device changed something. Where the browser has no EventSource, or the stream keeps failing, `live` is false
-// and the caller polls. The stream ends by itself after ten minutes; it is opened again at once.
+// and the caller polls. The stream ends by itself after ten minutes; it is opened again at once. When the server ends it
+// with `evicted` (the person has more tabs open than it keeps streams for, and this one is the oldest) the tab stays
+// without one, and polls, until it is shown again or gets focus: reconnecting at once would only evict another tab.
 export function useDropLive(enabled: boolean): boolean {
   const changed = useChanged()
   const supported = typeof EventSource !== 'undefined'
@@ -76,6 +78,7 @@ export function useDropLive(enabled: boolean): boolean {
     let timer: ReturnType<typeof setTimeout> | undefined
     let delay = RETRY_FIRST
     let failures = 0
+    let evicted = false
     const close = () => {
       source?.close()
       source = null
@@ -83,6 +86,7 @@ export function useDropLive(enabled: boolean): boolean {
     }
     const open = () => {
       close()
+      evicted = false
       if (document.visibilityState === 'hidden') return
       const es = new EventSource(`${API_BASE}/drop/events`)
       source = es
@@ -94,7 +98,13 @@ export function useDropLive(enabled: boolean): boolean {
         void changed()
       }
       for (const ev of ['added', 'changed', 'removed', 'resync']) es.addEventListener(ev, () => void changed())
+      es.addEventListener('evicted', () => {
+        evicted = true
+        close()
+        setDown(true)
+      })
       es.onerror = () => {
+        if (evicted) return
         // The browser retries by itself only while the connection was open; a refusal or an end is ours to handle.
         close()
         failures++
@@ -107,10 +117,16 @@ export function useDropLive(enabled: boolean): boolean {
       if (document.visibilityState === 'hidden') close()
       else open()
     }
+    // An evicted tab comes back when the person does: shown again, or focused.
+    const focused = () => {
+      if (evicted) open()
+    }
     document.addEventListener('visibilitychange', visibility)
+    window.addEventListener('focus', focused)
     open()
     return () => {
       document.removeEventListener('visibilitychange', visibility)
+      window.removeEventListener('focus', focused)
       close()
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps

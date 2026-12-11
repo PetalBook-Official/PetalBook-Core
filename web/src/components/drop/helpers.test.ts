@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { copyText } from './clipboard'
-import { asLink, dragCarries, isShown, pastedName, safeHref } from './helpers'
+import { asLink, dragCarries, expiringNow, isShown, pastedName, safeHref } from './helpers'
 
 describe('what is a link', () => {
   it.each([
@@ -67,5 +67,32 @@ describe('copying text where browsers differ', () => {
     document.execCommand = vi.fn(() => false)
     vi.stubGlobal('navigator', {})
     expect(await copyText('w')).toBe(false)
+  })
+})
+
+describe('what a shorter expiry deletes now', () => {
+  const DAY = 24 * 3_600_000
+  const now = Date.parse('2026-12-11T12:00:00Z')
+  const at = (ms: number) => new Date(ms).toISOString()
+  // An item made `age` days ago under 7 days (its expiry is made + 7 days).
+  const item = (age: number, pinned = false) => ({
+    pinned,
+    created: at(now - age * DAY),
+    expires: pinned ? null : at(now - age * DAY + 7 * DAY),
+  })
+  it('counts the unpinned items older than the new choice', () => {
+    expect(expiringNow([item(0.5), item(2), item(5), item(9, true)], 7, 1, now)).toBe(2)
+    expect(expiringNow([item(0.5), item(2), item(5)], 7, 30, now)).toBe(0)
+  })
+  it('deletes nothing for never, and counts from the made time when there was no expiry', () => {
+    expect(expiringNow([item(5)], 7, 0, now)).toBe(0)
+    const never = { pinned: false, created: at(now - 5 * DAY), expires: null }
+    expect(expiringNow([never], 0, 7, now)).toBe(0)
+    expect(expiringNow([never], 0, 1, now)).toBe(1)
+  })
+  it('counts from the last unpinning, which the expiry carries', () => {
+    // Made 5 days ago, unpinned an hour ago: its expiry is 7 days from the hour.
+    const unpinned = { pinned: false, created: at(now - 5 * DAY), expires: at(now - 3_600_000 + 7 * DAY) }
+    expect(expiringNow([unpinned], 7, 1, now)).toBe(0)
   })
 })

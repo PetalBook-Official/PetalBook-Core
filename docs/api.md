@@ -7499,7 +7499,10 @@ the same machine; the local engine has no drop area).
     the item into a page (below) and deletes the item.
   - `PUT /api/drop/expiry` `{"days": 1 | 7 | 30 | 0}` → `200 {"expiryDays"}`: the
     person's expiry (`0` is never). It applies to the items that are not pinned,
-    at once and to those already there (`expires` becomes created + days).
+    at once and to those already there (`expires` becomes the item's start +
+    days, the start being when it was made or, if it was pinned, when it was last
+    unpinned: an unpinned item keeps its fresh start). A shorter choice deletes
+    what is past it at once; the web asks first.
   - `GET /api/drop/events`: the live stream (below).
   An id that is not the caller's, one that is gone and one that has expired are
   all `404 not_found`: nothing tells them apart.
@@ -7535,11 +7538,16 @@ the same machine; the local engine has no drop area).
   caller's own items: `event: added | changed | removed`, `data: {"id", "kind"}`
   (the item's id and its kind, nothing else: the other device asks `GET /api/drop`
   again), `event: resync` `data: {}` when events may have been missed (the client
-  asks again, too, whenever the stream connects), and a comment line every 25
-  seconds. It is in-memory: nothing is stored per stream (see "Data directory":
+  asks again, too, whenever the stream connects), `event: evicted` `data: {}`
+  as the last thing a stream says when the person's ninth stream pushes it out
+  (the client then stays without a stream until its tab is shown again or gets
+  focus, and polls meanwhile), and a comment line every 25 seconds. It is in-memory: nothing is stored per stream (see "Data directory":
   one process), at most 8 streams a person (the oldest closes), and a stream ends
-  by itself after 10 minutes so that a sign-out or a disabled account takes effect
-  (the browser reconnects). Only the caller's own changes are sent to the caller's
+  by itself after 10 minutes, and its session and person are checked every 60
+  seconds, so that a sign-out or a disabled account takes effect within a minute
+  (the browser reconnects). `PUT /api/drop/expiry`, the daily cleanup and the
+  clearing of expired items that makes room send `resync` to the streams of the
+  persons whose items they deleted or changed. Only the caller's own changes are sent to the caller's
   streams.
 - **Move to inbox.** The item becomes a page in the **inbox of the person's personal
   space** (`inbox` of the space, default `Inbox`), written as the person: a text is
@@ -7655,6 +7663,39 @@ the same machine; the local engine has no drop area).
   would work without one, but it puts what is shared into an address that the history
   and the server's request line keep; for a private place that is a worse trade than
   waiting. Nothing is added to the manifest, so it is untested on a phone.
+- **Review changes (2026-12-11).**
+  - **The shutdown does not wait for streams.** The server ends every open stream as
+    the shutdown begins (a stream never ends by itself, so waiting for it would run
+    the shutdown's grace out), before it waits for the requests that are running.
+  - **A full disk refuses files.** In the critical band (see "What people are told")
+    `POST /api/drop/files` and the move of a **file** to the inbox answer `503
+    temporarily_unavailable` with `"action": "upload_attachment"`, and change nothing.
+    A text and a link are text saves, which are never refused, so adding one and
+    moving one to the inbox work.
+  - **One move at a time.** A person's moves to the inbox run one after the other in
+    the process, and the item is looked up inside that: of two moves of one item the
+    second answers `404 not_found`, and one page is made.
+  - **A move that fails half way leaves nothing to repeat.** If the commit that writes
+    the body of a file's page fails, the page is deleted again (the item stays, so the
+    move can be tried again and makes one page). The file is then an attachment of the
+    space that no page names, which the space's own cleanup of unreferenced attachments
+    removes.
+  - **An unpin reads the expiry under the person's lock**, the one a change of the
+    expiry takes, so an unpin that races with a change never writes the old time.
+  - **The start of an item's days.** `drop_items.fresh` is when the item was made or
+    last unpinned; `PUT /api/drop/expiry` sets `expires = fresh + days`, so an item
+    unpinned an hour ago keeps its fresh start when the choice is shortened. The web
+    reads the start back from `expires` (its value less the old days; with no expiry,
+    `created`), asks before a shorter choice that deletes items now, and says how many
+    of the listed ones (at least that many while there are more pages).
+  - **Streams.** `resync` is also sent to a person's streams when they change the
+    expiry, when the daily cleanup deletes their items (once per batch of 500, to each
+    person in it) and when an addition clears their expired items to make room. A
+    stream asks `auth.Authenticate` for its session again every 60 seconds (a lookup in
+    the session cache) and ends when the session or the person is gone. A stream that
+    the person's ninth pushes out says `evicted` and ends; the web does not reconnect
+    that tab until it is shown again or focused (it polls meanwhile), which stops tabs
+    from pushing each other out in a loop.
 - **Errors**: `drop_file_too_large`, `drop_quota_exceeded`, `drop_full`,
   `inbox_unavailable`.
 
@@ -12717,7 +12758,9 @@ administrators only.**
   an import with attachments, or a new space:
   `{"error": "temporarily_unavailable", "action": "upload_attachment" | "create_space"}`.
   The body has no storage, budget or capacity words; nothing in the answer
-  shows that the server is full. Text saves are never refused.
+  shows that the server is full. Text saves are never refused. An upload to the
+  drop area and the move of a drop-area file to the inbox are refused as an
+  attachment is (`upload_attachment`); a text or a link in the drop area is a text.
 - The app shows the message only when the person tries; no persistent banner:
 
   | `action` | zh | en |
