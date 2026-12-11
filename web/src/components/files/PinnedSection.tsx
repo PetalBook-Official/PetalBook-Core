@@ -6,6 +6,7 @@ import type { FileItem } from '@/lib/folders'
 import type { SpaceUrls } from '@/lib/urls'
 import { t } from '@/i18n'
 import { PageCard, PageRow, pageItem, type EntryState } from './Entries'
+import { NarrowList } from './NarrowRows'
 import { usePinList } from './usePinList'
 
 // A 32 px button that is 44 px on a phone and on a touch screen. It shows when its row is hovered or has the keyboard,
@@ -23,6 +24,7 @@ export function PinnedSection({
   cards,
   urls,
   stateOf,
+  narrow = false,
 }: {
   folder: string
   pinned: readonly PageSummary[]
@@ -30,6 +32,8 @@ export function PinnedSection({
   cards: boolean
   urls: SpaceUrls
   stateOf: (item: FileItem) => EntryState
+  // A phone, or a column too narrow for the wide rows: the pinned rows are the narrow rows every list has there.
+  narrow?: boolean
 }) {
   const { write } = useSpacePermissions()
   const list = usePinList(folder, pinned, rev)
@@ -84,20 +88,30 @@ export function PinnedSection({
               {...(write ? { ...list.dragProps(p.id), ...list.keyProps(p.id) } : {})}
             >
               {/* The row or card is its own list item; it sits in a list of its own beside the buttons. */}
-              <ul className="min-w-0 flex-1">
-                {cards ? (
-                  <PageCard page={p} urls={urls} state={stateOf(pageItem(p))} marked={false} />
-                ) : (
-                  <PageRow
-                    page={p}
-                    index={i}
-                    showFolder={false}
-                    urls={urls}
-                    state={stateOf(pageItem(p))}
-                    marked={false}
+              {narrow && !cards ? (
+                <div className="min-w-0 flex-1">
+                  <NarrowList
+                    rows={[{ kind: 'page', page: p }]}
+                    spansFolders={false}
+                    stateOf={() => stateOf(pageItem(p))}
                   />
-                )}
-              </ul>
+                </div>
+              ) : (
+                <ul className="min-w-0 flex-1">
+                  {cards ? (
+                    <PageCard page={p} urls={urls} state={stateOf(pageItem(p))} marked={false} />
+                  ) : (
+                    <PageRow
+                      page={p}
+                      index={i}
+                      showFolder={false}
+                      urls={urls}
+                      state={stateOf(pageItem(p))}
+                      marked={false}
+                    />
+                  )}
+                </ul>
+              )}
               {controls}
             </li>
           )

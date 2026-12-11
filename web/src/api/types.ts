@@ -1583,6 +1583,7 @@ export type ErrorCode =
   | 'scim_token_limit'
   | 'group_not_synced'
   | 'group_admin_viewer'
+  | 'group_admin_inactive'
   | 'group_restricted'
   | 'group_limit'
   | 'group_in_use'

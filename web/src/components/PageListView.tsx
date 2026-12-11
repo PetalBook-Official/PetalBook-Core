@@ -873,6 +873,7 @@ function Listing({ source, above }: { source: ListSource; above?: ReactNode }) {
                 cards={mode === 'cards'}
                 urls={urls}
                 stateOf={stateOf}
+                narrow={mobile}
               />
             )}
             {!filesTable &&

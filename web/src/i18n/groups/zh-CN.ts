@@ -97,6 +97,7 @@ export const groupsZhCN = {
       notFound: '没有这个组，或者已经被删除了。',
       invalid: '填写的内容不对。',
       adminViewer: '组织里的只读成员不能当组管理员。',
+      adminInactive: '只有组织里正常的成员才能当组管理员。',
       restricted: '组里带有自定义角色，或者有管理空间或空间成员的权限时，只有组织管理员能改里面的人。',
       forbidden: '你不能对这个组做这件事。',
     },

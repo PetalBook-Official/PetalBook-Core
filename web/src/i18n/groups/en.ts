@@ -98,6 +98,7 @@ export const groupsEn: GroupsMessages = {
       notFound: 'There is no such group, or it was deleted.',
       invalid: 'Something in the form is not right.',
       adminViewer: 'A viewer of the organization cannot administer a group.',
+      adminInactive: 'Only an active member of the organization can administer a group.',
       restricted:
         "Only the organization's administrators change who is in a group that holds custom roles or the right to manage a space or its members.",
       forbidden: 'You may not do that to this group.',

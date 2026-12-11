@@ -55,6 +55,8 @@ export function groupError(e: unknown): string {
       return ta.errors.groupSynced
     case 'group_admin_viewer':
       return ta.errors.adminViewer
+    case 'group_admin_inactive':
+      return ta.errors.adminInactive
     case 'group_restricted':
       return ta.errors.restricted
     case 'forbidden':
