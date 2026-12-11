@@ -3097,6 +3097,40 @@
   "message": "string",
   "permission": "string"
  },
+ "GET /api/admin/tenants/{}/welcome 200": {
+  "caps": {
+   "bytes": "number",
+   "pages": "number"
+  },
+  "effective": {
+   "source": "string",
+   "space": "string"
+  },
+  "follows": "boolean",
+  "locked": "boolean",
+  "own": "string",
+  "template": {
+   "$or": [
+    "null",
+    {
+     "bytes": "number",
+     "id": "string",
+     "name": "string",
+     "pages": "number",
+     "state": "string",
+     "tenant": {
+      "$or": [
+       "null",
+       {
+        "id": "string",
+        "name": "string"
+       }
+      ]
+     }
+    }
+   ]
+  }
+ },
  "GET /api/admin/tokens 200": {
   "items": [
    {
@@ -3221,6 +3255,40 @@
   "user": {
    "id": "string",
    "username": "string"
+  }
+ },
+ "GET /api/admin/welcome 200": {
+  "caps": {
+   "bytes": "number",
+   "pages": "number"
+  },
+  "effective": {
+   "source": "string",
+   "space": "string"
+  },
+  "follows": "boolean",
+  "locked": "boolean",
+  "own": "string",
+  "template": {
+   "$or": [
+    "null",
+    {
+     "bytes": "number",
+     "id": "string",
+     "name": "string",
+     "pages": "number",
+     "state": "string",
+     "tenant": {
+      "$or": [
+       "null",
+       {
+        "id": "string",
+        "name": "string"
+       }
+      ]
+     }
+    }
+   ]
   }
  },
  "GET /api/auth/providers 200": {

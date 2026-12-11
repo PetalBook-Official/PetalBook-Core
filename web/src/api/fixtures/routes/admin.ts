@@ -45,6 +45,7 @@ import type {
 import registries from '../../generated/registries.json' with { type: 'json' }
 import { isLooser } from '../../strictness.ts'
 import { TENANT_KEYS } from '../data/settingDefs.ts'
+import { welcomeCheck, WELCOME_KEY } from './welcome.ts'
 import { DAILY_PROVIDERS } from '../data/dailyRegistry.ts'
 import { isBand, pressureOf } from '../data/pressure.ts'
 import { restoreNote, settleRestore, startRestore } from '../data/archive.ts'
@@ -1834,6 +1835,7 @@ export const adminRoutes: Route[] = [
       capabilityRefusal(c, c.params.id)
       const def = siteOf(c, c.params.key)
       noticeRefusal(c)
+      if (def.key === WELCOME_KEY) welcomeCheck(c, c.params.id, c.body.value ?? c.body.siteRule?.value)
       const rules = (A(c).tenantRules[c.params.id] ??= {})
       const own = (rules[def.key] ??= { value: null, lower: null, inEffect: true, siteLocked: false })
       const b = c.body
@@ -2071,6 +2073,7 @@ export const adminRoutes: Route[] = [
       capabilityRefusal(c)
       const s = siteOf(c, c.params.key)
       noticeRefusal(c)
+      if (s.key === WELCOME_KEY && 'value' in c.body) welcomeCheck(c, '', c.body.value)
       const before = s.site.value
       if ('value' in c.body)
         s.site.value = s.key === 'storage.advanced' ? mergedAdvanced(s.site.value, c.body.value) : c.body.value

@@ -96,6 +96,7 @@ import type {
   AdminDailyBody,
   TenantDaily,
   AdminSpaceList,
+  WelcomeStatus,
   AuditFilters,
   AuditKinds,
   AuditList,
@@ -494,6 +495,9 @@ export const adminApi = {
     const qs = q.toString()
     return request<JoinRequestList>(`/admin/tenants/${enc(tenant)}/join-requests${qs ? `?${qs}` : ''}`, { signal })
   },
+  // The welcome template in effect for the site (no tenant) or for one organisation.
+  welcome: (tenant: string | undefined, signal?: AbortSignal) =>
+    request<WelcomeStatus>(tenant ? `/admin/tenants/${enc(tenant)}/welcome` : '/admin/welcome', { signal }),
   // The feedback sent to the organisation the console acts in (`organisation`) or to the site (`site`), newest first.
   feedbackList: (
     params: { to: FeedbackTo; state?: FeedbackState; cursor?: string },
@@ -1401,6 +1405,17 @@ export function useFeedbackList(to: FeedbackTo, state: FeedbackState) {
     staleTime: 10_000,
   })
 }
+// The welcome template of the site (no tenant) or of one organisation. It is under the settings' keys: a change of
+// the setting reads it again.
+export function useWelcome(tenant: string | undefined, enabled = true) {
+  return useQuery({
+    queryKey: ['admin', 'settings', 'welcome', tenant ?? ''],
+    queryFn: ({ signal }) => adminApi.welcome(tenant, signal),
+    enabled,
+    staleTime: 10_000,
+  })
+}
+
 export function useFeedbackItem(id: string) {
   return useQuery({
     queryKey: [...keys.feedback, 'item', id],

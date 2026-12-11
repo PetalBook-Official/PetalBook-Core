@@ -116,6 +116,8 @@ export const apiErrorsZhCN: ApiErrorTexts = {
   setting_rule_needs_max: '套餐或计费给这个设置的规则必须设上限或锁定。',
   mail_not_configured: '还没有配置发信，所以不能这样做。',
   needs_mail: '还没有配置发信，所以现在不能开启。',
+  welcome_space_unknown: '找不到这个可用作欢迎页面的空间。请选择本组织的一个共享空间。',
+  welcome_too_large: '这个空间太大，不能用作欢迎页面：最多 200 页、50 MB 附件。',
   needs_tenancy: '还没有开启多组织，所以现在不能开启。',
   slug_reserved: '这个名字是保留的，换一个吧。',
   slug_taken: '这个地址已被占用，换一个吧。',

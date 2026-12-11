@@ -136,6 +136,9 @@ export const apiErrorsEn: ApiErrorTexts = {
   setting_rule_needs_max: 'A plan or billing rule for this setting must set a maximum or a lock.',
   mail_not_configured: 'Mail is not set up, so that cannot be done.',
   needs_mail: 'Mail is not set up, so that cannot be turned on yet.',
+  welcome_space_unknown:
+    'There is no such space to use for the welcome pages. Pick a shared space of this organisation.',
+  welcome_too_large: 'That space is too large for welcome pages: at most 200 pages and 50 MB of attachments.',
   needs_tenancy: 'Multiple organisations are not turned on, so that cannot be turned on yet.',
   slug_reserved: 'That name is reserved. Choose another.',
   slug_taken: 'That address is taken. Choose another.',

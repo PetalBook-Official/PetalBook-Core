@@ -60,6 +60,9 @@ function forTenant(key: string, value: unknown): unknown {
   return Object.fromEntries(CAPTCHA_TENANT_FORMS.filter((f) => doc[f] !== undefined).map((f) => [f, doc[f]]))
 }
 
+// Settings with a page of their own (the welcome pages' space is picked there, not typed as an id).
+const OWN_PAGE = new Set(['welcome.space'])
+
 // The most characters of a rule's note.
 export const NOTE_MAX = 200
 
@@ -834,7 +837,7 @@ function SiteLayer() {
   return (
     <SettingsSection title={ts.siteLayer} id="settings-site-heading" description={ts.siteHelp}>
       <Grouped
-        items={q.data.settings}
+        items={q.data.settings.filter((s) => !OWN_PAGE.has(s.key))}
         idPrefix="site"
         render={(s) => <SiteRow key={`${s.key}:${JSON.stringify(s.site)}`} s={s} />}
       />
@@ -850,7 +853,7 @@ export function TenantLayer({ tenant, name, isSite }: { tenant: string; name: st
     <SettingsSection title={ts.tenantLayer(name)} id="settings-tenant-heading" description={ts.tenantHelp}>
       {/* A site-only setting the site may set for one tenant is in the list too; its own editor comes later. */}
       <Grouped
-        items={q.data.settings.filter((s) => s.layers.includes('tenant'))}
+        items={q.data.settings.filter((s) => s.layers.includes('tenant') && !OWN_PAGE.has(s.key))}
         idPrefix="tenant"
         render={(s) => (
           <TenantRow
