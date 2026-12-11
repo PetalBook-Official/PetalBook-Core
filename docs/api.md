@@ -2498,8 +2498,9 @@ routes below are for them; every one needs a session (an API token is
   mark and unmark a member (`PATCH /api/admin/groups/{group}/members/{user}`
   `{"admin": true}`), in a local or a synced group. A person who is not in
   the group is `404 not_found`; a viewer of the organisation is
-  `409 group_admin_viewer` (and a group administrator who becomes a viewer
-  holds nothing here until they are not). Leaving the group, being removed from
+  `409 group_admin_viewer`, and a member whose membership is suspended is
+  `409 group_admin_inactive` (a group administrator who becomes a viewer or is
+  suspended holds nothing here until they are not; unmarking is never refused). Leaving the group, being removed from
   it (by hand, by SCIM or by a sign-in's sync: the last membership of the
   person in it) or from the organisation ends the standing; being added again
   does not bring it back. A synced person keeps it while any of their
@@ -2695,6 +2696,7 @@ The codes of this section, besides those of "Conventions":
 | `group_not_synced` | 409 | a mapping entry points to a local group |
 | `group_limit` | 409 | a limit of "Limits" would be passed |
 | `group_admin_viewer` | 409 | marking a viewer of the organisation as a group administrator |
+| `group_admin_inactive` | 409 | marking a member whose membership of the organisation is suspended as a group administrator |
 | `group_restricted` | 403 | a group administrator adding people to a group that holds custom roles of the organisation, or the right to manage a space or its members |
 | `group_in_use` | 409 | deleting a group that is a member of spaces or mapped, without `force=1` (with `{"spaces": n, "mappings": n}`) |
 | `member_via_group` | 409 | leaving a space one reaches only through groups |
@@ -18221,7 +18223,8 @@ in it.
 `{"admin": true|false}`: marks or unmarks a group administrator (local or
 synced group; `tenant.groups.manage`). `200` with the member as the list shows
 it; `404 not_found` when they are not in the group; `409 group_admin_viewer` for
-a viewer of the organisation. Audited `group_admin_changed` (`via: admin`).
+a viewer of the organisation, `409 group_admin_inactive` for a member whose
+membership is suspended. Audited `group_admin_changed` (`via: admin`).
 Nothing is written, and nothing audited, when it is the state already.
 
 #### `GET /api/admin/groups/{group}/spaces?cursor={cursor}&limit={n}`

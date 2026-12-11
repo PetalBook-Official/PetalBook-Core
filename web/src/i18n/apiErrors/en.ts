@@ -85,6 +85,7 @@ export const apiErrorsEn: ApiErrorTexts = {
   group_synced: 'The members of this group come from the sign-in service and cannot be changed by hand.',
   group_not_synced: 'This group is not synced from the sign-in service, so that cannot be set.',
   group_admin_viewer: 'A viewer of the organization cannot administer a group.',
+  group_admin_inactive: 'Only an active member of the organization can administer a group.',
   group_restricted:
     "Only the organization's administrators change who is in a group that holds custom roles or the right to manage a space or its members.",
   group_source_conflict:

@@ -64,6 +64,7 @@
   "file_too_large",
   "forbidden",
   "github_app_client",
+  "group_admin_inactive",
   "group_admin_viewer",
   "group_in_use",
   "group_limit",

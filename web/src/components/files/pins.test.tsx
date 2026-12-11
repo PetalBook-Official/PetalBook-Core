@@ -350,7 +350,7 @@ describe('on a phone and a tablet', () => {
       // One flex row that may shrink, the row or card beside the buttons, and nothing that scrolls sideways.
       expect(row.className).toMatch(/\bflex\b/)
       expect(row.className).toMatch(/\bmin-w-0\b/)
-      expect(row.querySelector(':scope > ul')!.className).toMatch(/\bmin-w-0\b/)
+      expect(row.querySelector(':scope > ul, :scope > div:not([role])')!.className).toMatch(/\bmin-w-0\b/)
       for (const b of row.querySelectorAll('[data-pin-action]')) {
         expect(b.className).toMatch(/max-md:size-11/)
         expect(b.className).toMatch(/pointer-coarse:size-11/)
@@ -366,6 +366,28 @@ describe('on a phone and a tablet', () => {
     width(375)
     await open({ pin: [0, 1] })
     check()
+  })
+
+  it('375 px: a pinned page is the narrow row every list has there, with its own 44 px menu button', async () => {
+    width(375)
+    const s = await open({ pin: [0, 1] })
+    const rows = [...section()!.querySelectorAll<HTMLElement>('li[data-pin]')]
+    for (const row of rows) {
+      expect(row.querySelectorAll('[data-slot="narrow-row"]')).toHaveLength(1)
+      const more = row.querySelector<HTMLElement>(
+        '[data-slot="narrow-row"] button[aria-label^="' + t.manage.more + '"]',
+      )
+      expect(more?.className).toMatch(/\bsize-11\b/)
+    }
+    expect(pinnedIds()).toEqual([s.ids[0], s.ids[1]])
+    // The buttons that put the pins in order are still there, beside each row.
+    expect(action(s.ids[0], 'down').disabled).toBe(false)
+  })
+
+  it('768 px: the wide rows, as before', async () => {
+    width(768)
+    await open({ pin: [0, 1] })
+    expect(section()!.querySelectorAll('[data-slot="narrow-row"]')).toHaveLength(0)
   })
 
   it('768 px: the same rows, with buttons of 44 px on a touch screen', async () => {
