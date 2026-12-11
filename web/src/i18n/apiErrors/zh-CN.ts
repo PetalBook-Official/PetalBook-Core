@@ -39,6 +39,11 @@ export const apiErrorsZhCN: ApiErrorTexts = {
     p.name && p.size
       ? `“${p.name}”（${p.size}）超过了单个文件的上限${p.limit ? ` ${p.limit}` : ''}。`
       : `文件超过了单个文件的上限${p.limit ? ` ${p.limit}` : ''}。`,
+  drop_file_too_large: (p) => `这个文件超过了中转站单个文件的上限${p.limit ? `（${p.limit}）` : ''}。`,
+  drop_quota_exceeded: (p) =>
+    `中转站放不下了${p.limit ? `（${p.used ? `已用 ${p.used}，` : ''}上限 ${p.limit}）` : ''}。请删掉一些，或等它们到期。`,
+  drop_full: '中转站里的项目已经到上限了。请删掉一些，或等它们到期。',
+  inbox_unavailable: '现在没有可以接收它的个人空间，什么都没有改动。',
   image_too_large: (p) => `图片太大了${p.limit ? `（上限 ${p.limit}）` : ''}：最大 1 MB，且不超过 4000 万像素。`,
   image_type: '只能用 PNG、JPEG、WebP 或 GIF 图片（不支持 SVG）。',
   image_invalid: '这张图片读不出来，可能已经损坏。请换一张。',

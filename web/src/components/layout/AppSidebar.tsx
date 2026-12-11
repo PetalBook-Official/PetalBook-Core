@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { Logo } from '@/components/brand/Logo'
 import { NavLink, useLocation } from 'react-router'
 import {
+  ArrowRightLeft,
   ChevronRight,
   Clock,
   Folder,
@@ -62,6 +63,8 @@ import { ThemeToggle } from './ThemeToggle'
 import { UserMenu } from './UserMenu'
 import { viewAsId } from '@/lib/viewAs'
 import { exitViewAs } from '@/components/viewas/Banner'
+import { useDropAvailable } from '@/components/drop/DropShortcut'
+import { tdr } from '@/i18n/drop'
 
 const OPEN_KEY = 'pb.folders.open'
 // A folder that would accept what is being dragged.
@@ -475,6 +478,7 @@ export function AppSidebar() {
   const { write } = useSpacePermissions()
   const openSettings = useOpenSettings()
   const accounts = session?.mode === 'accounts'
+  const dropAvailable = useDropAvailable()
   const switcher = accounts || isLocalMulti(session)
   const activeFolder = pathAfter(pathname, `${urls.base}/f`)
   const activeTag = pathAfter(pathname, `${urls.base}/t`)
@@ -524,6 +528,18 @@ export function AppSidebar() {
                   <span>{t.nav.recent}</span>
                 </SidebarMenuButton>
               </SidebarMenuItem>
+              {dropAvailable && (
+                <SidebarMenuItem>
+                  <SidebarMenuButton
+                    isActive={pathname === '/drop'}
+                    render={<NavLink to="/drop" />}
+                    title={`${tdr.nav} (${tdr.shortcut})`}
+                  >
+                    <ArrowRightLeft />
+                    <span>{tdr.nav}</span>
+                  </SidebarMenuButton>
+                </SidebarMenuItem>
+              )}
             </SidebarMenu>
           </SidebarGroupContent>
         </SidebarGroup>

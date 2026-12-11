@@ -7448,9 +7448,11 @@ the same machine; the local engine has no drop area).
   organisation or the site. Every route below acts on the caller's own items and
   takes no user or organisation: nobody else's can be named. **No administrator
   API reads another person's drop area**, in the site's scope, in an
-  organisation's console (entering one changes nothing: the routes do not act in
-  an organisation, and the person's items are the same in every context) or in a
-  view as a person (`403 view_as_read_only`). An API token gets no access in this
+  organisation's console (`PetalBook-Scope` belongs to the administration's
+  routes: on a drop route it is `400 invalid`, so entering a console reaches
+  nothing here) or in a view as a person (`403 view_as_read_only`). The routes
+  act in no organisation: a person's items are the same whichever one the app is
+  in, and no organisation's proof is asked for them. An API token gets no access in this
   round (`403 token_scope`, as for `/api/prefs`), nor does an OAuth access token
   for `/mcp`. A session made by an organisation's single sign-on by the domain
   rule is for that organisation only and does not reach it (`403`, as for the
@@ -7461,8 +7463,8 @@ the same machine; the local engine has no drop area).
   text's length in UTF-8 bytes, a link's address and title, a file's size.
   `expires` is when the sweep will delete it (`null` for never, and always for a
   pinned item).
-  - **text**: 1 to 20,000 characters (counted in characters, not bytes), no NUL;
-    kept as it is, never trimmed.
+  - **text**: 1 to 20,000 characters (counted in characters, not bytes), no NUL,
+    and something other than white space; kept as it is, never trimmed.
   - **link**: `url`, one `http` or `https` address of at most 2,048 characters
     with a host (`400 invalid` for any other scheme, `javascript:` and `data:`
     included), and an optional `title` of at most 200 characters. The server never

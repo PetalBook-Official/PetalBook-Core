@@ -1,0 +1,369 @@
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ChangeEvent,
+  type DragEvent,
+  type FormEvent,
+} from 'react'
+import { Link, useNavigate } from 'react-router'
+import { toast } from 'sonner'
+import { ArrowLeft, FilePlus2, Plus } from 'lucide-react'
+import { ApiError } from '@/api/client'
+import {
+  useDropAdd,
+  useDropDelete,
+  useDropExpiry,
+  useDropList,
+  useDropLive,
+  useDropPin,
+  useDropToInbox,
+  useDropUpload,
+} from '@/api/drop'
+import { useSession } from '@/api/hooks'
+import type { DropExpiryDays } from '@/api/types'
+import { ErrorState, PageFallback, Spinner } from '@/components/common'
+import { TopBar } from '@/components/layout/TopBar'
+import { topBarButton } from '@/components/layout/topBarStyles'
+import { Button } from '@/components/ui/button'
+import { NativeSelect } from '@/components/ui/native-select'
+import { Textarea } from '@/components/ui/textarea'
+import { NotFoundPage } from '@/pages/NotFoundPage'
+import { formatBytes } from '@/lib/bytes'
+import { useDocumentTitle } from '@/lib/useDocumentTitle'
+import { tdr } from '@/i18n/drop'
+import { asLink, dragCarries, pastedName } from './helpers'
+import { DropRow, type RowActions } from './DropRow'
+
+const EXPIRY: { days: DropExpiryDays; label: () => string }[] = [
+  { days: 1, label: () => tdr.expiry.d1 },
+  { days: 7, label: () => tdr.expiry.d7 },
+  { days: 30, label: () => tdr.expiry.d30 },
+  { days: 0, label: () => tdr.expiry.never },
+]
+// While the live stream is not there the list asks again this often.
+const POLL_MS = 20_000
+
+const messageOf = (e: unknown) => (e instanceof ApiError || e instanceof Error ? e.message : String(e))
+
+// The drop area (docs/api.md, "Drop area"): the person's own place for a text, a link or a file to take to another device.
+// Text and links are typed or pasted into the box (a link is told from a text by what it is); a picture or a file is pasted
+// anywhere on the page, dragged in or chosen; each item has its own buttons. The page follows the server's live stream, so
+// what one device adds shows on the others.
+export default function DropPage() {
+  useDocumentTitle(tdr.title)
+  const session = useSession()
+  const accounts = session.data?.mode === 'accounts' && !!session.data.user
+  const live = useDropLive(accounts)
+  const list = useDropList(accounts, live ? false : POLL_MS)
+  const add = useDropAdd()
+  const upload = useDropUpload()
+  const pin = useDropPin()
+  const del = useDropDelete()
+  const expiry = useDropExpiry()
+  const inbox = useDropToInbox()
+  const navigate = useNavigate()
+
+  const [draft, setDraft] = useState('')
+  const [sending, setSending] = useState<{ key: number; name: string }[]>([])
+  const [dragging, setDragging] = useState(false)
+  const box = useRef<HTMLTextAreaElement>(null)
+  const picker = useRef<HTMLInputElement>(null)
+  const depth = useRef(0)
+  const seq = useRef(0)
+  const chain = useRef<Promise<void>>(Promise.resolve())
+
+  const items = useMemo(() => list.data?.pages.flatMap((p) => p.items) ?? [], [list.data])
+  const first = list.data?.pages[0]
+  const usage = first?.usage
+  const expiryDays = first?.expiryDays ?? 7
+  // What the next upload is judged by in the page, before the server judges it again.
+  const maxFile = usage?.maxFileBytes ?? 0
+
+  const addText = useCallback(
+    async (text: string) => {
+      const link = asLink(text)
+      try {
+        await add.mutateAsync(link ? { kind: 'link', url: link } : { kind: 'text', text })
+        toast.success(tdr.add.added, { duration: 1500 })
+        return true
+      } catch (e) {
+        toast.error(messageOf(e))
+        return false
+      }
+    },
+    [add],
+  )
+
+  const sendFiles = useCallback(
+    (files: File[]) => {
+      for (const f of files) {
+        const name = pastedName(f)
+        if (maxFile > 0 && f.size > maxFile) {
+          toast.error(tdr.tooLarge(name, formatBytes(f.size), formatBytes(maxFile)))
+          continue
+        }
+        const key = ++seq.current
+        setSending((s) => [...s, { key, name }])
+        // One after the other: the server takes a few at once, and the order is the order they were given.
+        chain.current = chain.current.then(async () => {
+          try {
+            await upload.mutateAsync({ file: f, name })
+          } catch (e) {
+            toast.error(messageOf(e))
+          } finally {
+            setSending((s) => s.filter((x) => x.key !== key))
+          }
+        })
+      }
+    },
+    [upload, maxFile],
+  )
+
+  // Paste anywhere on the page: a picture or file is sent; a text that is not typed into a field is added at once. Pasted
+  // into the box a text stays there, to be looked at and added.
+  useEffect(() => {
+    const onPaste = (e: ClipboardEvent) => {
+      const target = e.target as HTMLElement | null
+      const inBox = target === box.current
+      if (!inBox && target?.closest?.('input, textarea, select, [contenteditable="true"], [contenteditable=""]')) return
+      const files = Array.from(e.clipboardData?.files ?? [])
+      if (files.length > 0) {
+        e.preventDefault()
+        sendFiles(files)
+        return
+      }
+      if (inBox) return
+      const text = e.clipboardData?.getData('text/plain') ?? ''
+      if (text.trim() !== '') {
+        e.preventDefault()
+        void addText(text)
+      }
+    }
+    window.addEventListener('paste', onPaste)
+    return () => window.removeEventListener('paste', onPaste)
+  }, [addText, sendFiles])
+
+  const submit = async (e?: FormEvent) => {
+    e?.preventDefault()
+    if (draft.trim() === '') {
+      toast.message(tdr.add.needText)
+      box.current?.focus()
+      return
+    }
+    if (await addText(draft)) setDraft('')
+  }
+
+  const onDragEnter = (e: DragEvent) => {
+    if (!dragCarries(e.dataTransfer)) return
+    e.preventDefault()
+    depth.current++
+    setDragging(true)
+  }
+  const onDragOver = (e: DragEvent) => {
+    if (!dragCarries(e.dataTransfer)) return
+    e.preventDefault()
+    e.dataTransfer.dropEffect = 'copy'
+  }
+  const onDragLeave = () => {
+    depth.current = Math.max(0, depth.current - 1)
+    if (depth.current === 0) setDragging(false)
+  }
+  const onDrop = (e: DragEvent) => {
+    depth.current = 0
+    setDragging(false)
+    if (!dragCarries(e.dataTransfer)) return
+    e.preventDefault()
+    const files = Array.from(e.dataTransfer.files)
+    if (files.length > 0) return sendFiles(files)
+    const text =
+      e.dataTransfer
+        .getData('text/uri-list')
+        .split('\n')
+        .find((l) => l && !l.startsWith('#')) || e.dataTransfer.getData('text/plain')
+    if (text.trim() !== '') void addText(text.trim())
+  }
+
+  const chosen = (e: ChangeEvent<HTMLInputElement>) => {
+    sendFiles(Array.from(e.target.files ?? []))
+    e.target.value = ''
+  }
+
+  const actions: RowActions = {
+    busy: pin.isPending || del.isPending || inbox.isPending,
+    pin: (id, pinned) => pin.mutate({ id, pinned }, { onError: (e) => toast.error(messageOf(e)) }),
+    remove: (id) =>
+      del.mutate(id, {
+        onSuccess: () => toast.success(tdr.item.deleted, { duration: 1500 }),
+        onError: (e) => toast.error(messageOf(e)),
+      }),
+    toInbox: (id) =>
+      inbox.mutate(id, {
+        onSuccess: (r) =>
+          toast.success(tdr.item.movedToInbox, {
+            action: { label: tdr.item.openPage, onClick: () => void navigate(`/s/${r.space}/p/${r.page}`) },
+          }),
+        onError: (e) => toast.error(messageOf(e)),
+      }),
+  }
+
+  if (session.data && !accounts) return <NotFoundPage />
+
+  const fill = usage && usage.maxBytes > 0 ? Math.min(100, Math.round((usage.bytes / usage.maxBytes) * 100)) : 0
+  return (
+    <div
+      className="flex min-h-svh flex-col"
+      data-slot="drop-page"
+      onDragEnter={onDragEnter}
+      onDragOver={onDragOver}
+      onDragLeave={onDragLeave}
+      onDrop={onDrop}
+    >
+      <TopBar>
+        <Link to="/" aria-label={tdr.title} className={`${topBarButton} md:hidden`}>
+          <ArrowLeft className="size-5" />
+        </Link>
+        <h1 className="truncate text-base font-semibold">{tdr.title}</h1>
+      </TopBar>
+      <main className="mx-auto w-full max-w-2xl flex-1 px-4 py-4">
+        <p className="mb-4 text-sm text-muted-foreground">{tdr.description}</p>
+
+        <form onSubmit={(e) => void submit(e)} className="mb-4 space-y-2" aria-label={tdr.add.label}>
+          <Textarea
+            ref={box}
+            value={draft}
+            onChange={(e) => setDraft(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' && (e.metaKey || e.ctrlKey) && !e.nativeEvent.isComposing) {
+                e.preventDefault()
+                void submit()
+              }
+            }}
+            rows={3}
+            placeholder={tdr.add.placeholder}
+            aria-label={tdr.add.label}
+            className="min-h-24 text-base md:text-sm"
+          />
+          <div className="flex flex-wrap items-center gap-2">
+            <Button type="submit" disabled={add.isPending}>
+              <Plus aria-hidden="true" />
+              {tdr.add.button}
+            </Button>
+            <Button type="button" variant="outline" onClick={() => picker.current?.click()}>
+              <FilePlus2 aria-hidden="true" />
+              {tdr.add.files}
+            </Button>
+            <input
+              ref={picker}
+              type="file"
+              multiple
+              className="sr-only"
+              tabIndex={-1}
+              aria-hidden="true"
+              data-slot="drop-file-input"
+              onChange={chosen}
+            />
+          </div>
+        </form>
+
+        <div
+          className="mb-4 flex flex-wrap items-end justify-between gap-x-4 gap-y-3 rounded-xl border bg-card p-3"
+          data-slot="drop-usage"
+        >
+          {usage ? (
+            <div className="min-w-40 flex-1">
+              <div className="mb-1 flex justify-between gap-2 text-xs text-muted-foreground">
+                <span>{tdr.usage.label}</span>
+                <span>{tdr.usage.of(formatBytes(usage.bytes), formatBytes(usage.maxBytes))}</span>
+              </div>
+              <div
+                role="progressbar"
+                aria-label={tdr.usage.label}
+                aria-valuemin={0}
+                aria-valuemax={usage.maxBytes}
+                aria-valuenow={usage.bytes}
+                className="h-2 overflow-hidden rounded-full bg-muted"
+              >
+                <div className={`h-full ${fill >= 90 ? 'bg-destructive' : 'bg-brand'}`} style={{ width: `${fill}%` }} />
+              </div>
+              <p className="mt-1 text-xs text-muted-foreground">{tdr.usage.count(usage.items, usage.maxItems)}</p>
+            </div>
+          ) : (
+            <div className="min-w-40 flex-1" />
+          )}
+          <label className="flex min-w-40 flex-1 flex-col gap-1 text-xs text-muted-foreground sm:max-w-56">
+            <span>{tdr.expiry.label}</span>
+            <NativeSelect
+              value={String(expiryDays)}
+              disabled={!first || expiry.isPending}
+              onChange={(e) =>
+                expiry.mutate(Number(e.target.value) as DropExpiryDays, {
+                  onSuccess: () => toast.success(tdr.expiry.saved, { duration: 1200 }),
+                  onError: (err) => toast.error(messageOf(err)),
+                })
+              }
+            >
+              {EXPIRY.map((o) => (
+                <option key={o.days} value={o.days}>
+                  {o.label()}
+                </option>
+              ))}
+            </NativeSelect>
+          </label>
+          <p className="basis-full text-xs text-muted-foreground">{tdr.expiry.hint}</p>
+        </div>
+
+        {!live && accounts && <p className="mb-3 text-xs text-muted-foreground">{tdr.stream.offline}</p>}
+
+        {list.isPending && accounts && <PageFallback />}
+        {list.isError && !list.data && <ErrorState message={tdr.list.failed} onRetry={() => void list.refetch()} />}
+        {(items.length > 0 || sending.length > 0) && (
+          <ul className="space-y-2" aria-label={tdr.list.label}>
+            {sending.map((s) => (
+              <li
+                key={`sending-${s.key}`}
+                className="flex items-center gap-2 rounded-xl border border-dashed bg-card px-3 py-3 text-sm text-muted-foreground"
+                aria-busy="true"
+              >
+                <Spinner />
+                <span className="min-w-0 [overflow-wrap:anywhere]">{tdr.add.sending(s.name)}</span>
+              </li>
+            ))}
+            {items.map((it) => (
+              <DropRow key={it.id} item={it} actions={actions} />
+            ))}
+          </ul>
+        )}
+        {list.isSuccess && items.length === 0 && sending.length === 0 && (
+          <div
+            className="rounded-xl border px-4 py-10 text-center text-sm text-muted-foreground"
+            data-slot="drop-empty"
+          >
+            {tdr.list.empty}
+          </div>
+        )}
+        {list.hasNextPage && (
+          <div className="mt-4 flex justify-center">
+            <Button variant="outline" disabled={list.isFetchingNextPage} onClick={() => void list.fetchNextPage()}>
+              {list.isFetchingNextPage ? tdr.list.loading : tdr.list.more}
+            </Button>
+          </div>
+        )}
+      </main>
+
+      {dragging && (
+        <div
+          className="pointer-events-none fixed inset-0 z-50 flex items-center justify-center bg-background/80 p-6 text-center text-base font-medium backdrop-blur-sm"
+          data-slot="drop-overlay"
+          aria-hidden="true"
+        >
+          <div className="rounded-2xl border-2 border-dashed border-brand px-8 py-10 text-brand">
+            {tdr.add.dropHere}
+          </div>
+        </div>
+      )}
+    </div>
+  )
+}

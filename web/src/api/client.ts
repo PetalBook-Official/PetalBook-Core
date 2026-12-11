@@ -67,6 +67,11 @@ import type {
   Provider,
   EndedReason,
   ErrorCode,
+  DropExpiryDays,
+  DropInput,
+  DropItem,
+  DropList,
+  DropMoved,
   FeedbackInput,
   FeedbackUpload,
   Passkey,
@@ -959,6 +964,10 @@ export function spaceApi(space: string) {
 }
 export type SpaceApi = ReturnType<typeof spaceApi>
 
+// The address of a drop item's file (a download; `inline` asks to show an image, which only a picture is shown as).
+export const dropFileUrl = (id: string, inline = false) =>
+  `${API_BASE}/drop/${encodeURIComponent(id)}/file${inline ? '?inline=1' : ''}`
+
 export const api = {
   meta: (signal?: AbortSignal) => request<MetaResponse>('/meta', { signal }),
   // In-app feedback (docs/api.md, "Feedback"). The screenshot is uploaded first, as its bytes, and named by its id.
@@ -966,6 +975,22 @@ export const api = {
     request<{ id: string }>('/feedback', { method: 'POST', body: input, signal }),
   uploadFeedbackScreenshot: (file: Blob, signal?: AbortSignal) =>
     request<FeedbackUpload>('/feedback/uploads', { method: 'POST', blob: file, signal }),
+
+  // The drop area (docs/api.md, "Drop area"). A file is sent as its bytes with its name; it is never part of a path.
+  drop: (cursor?: string, signal?: AbortSignal) =>
+    request<DropList>(`/drop${cursor ? `?cursor=${encodeURIComponent(cursor)}` : ''}`, { signal }),
+  dropAdd: (input: DropInput, signal?: AbortSignal) =>
+    request<DropItem>('/drop', { method: 'POST', body: input, signal }),
+  dropUpload: (file: Blob, name: string, signal?: AbortSignal) =>
+    request<DropItem>(`/drop/files?name=${encodeURIComponent(name)}`, { method: 'POST', blob: file, signal }),
+  dropPin: (id: string, pinned: boolean, signal?: AbortSignal) =>
+    request<DropItem>(`/drop/${encodeURIComponent(id)}`, { method: 'PATCH', body: { pinned }, signal }),
+  dropDelete: (id: string, signal?: AbortSignal) =>
+    request<void>(`/drop/${encodeURIComponent(id)}`, { method: 'DELETE', signal }),
+  dropExpiry: (days: DropExpiryDays, signal?: AbortSignal) =>
+    request<{ expiryDays: DropExpiryDays }>('/drop/expiry', { method: 'PUT', body: { days }, signal }),
+  dropToInbox: (id: string, signal?: AbortSignal) =>
+    request<DropMoved>(`/drop/${encodeURIComponent(id)}/inbox`, { method: 'POST', signal }),
 
   // --- session and signing in ---
   session: async (signal?: AbortSignal) => {

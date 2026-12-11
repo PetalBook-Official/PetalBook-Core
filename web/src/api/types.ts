@@ -1375,6 +1375,10 @@ export type ErrorCode =
   | 'template_limit'
   | 'template_too_large'
   | 'file_too_large'
+  | 'drop_file_too_large'
+  | 'drop_quota_exceeded'
+  | 'drop_full'
+  | 'inbox_unavailable'
   | 'image_too_large'
   | 'image_type'
   | 'image_invalid'
@@ -4356,4 +4360,51 @@ export interface TenantMergePlan {
     roles: number
     storageTargets: number
   }
+}
+
+// The drop area (docs/api.md, "Drop area"): a person's own place for a text, a link or a file to take to another device.
+export type DropKind = 'text' | 'link' | 'file'
+export interface DropItem {
+  id: string
+  kind: DropKind
+  text?: string
+  url?: string
+  title?: string
+  // A file's name to show, and the type of its first bytes.
+  name?: string
+  type?: string
+  // What the item takes of the person's room.
+  bytes: number
+  pinned: boolean
+  // When it is deleted (null for never, and always while pinned).
+  expires: string | null
+  created: string
+}
+export interface DropUsage {
+  bytes: number
+  items: number
+  maxBytes: number
+  maxFileBytes: number
+  maxItems: number
+}
+// GET /api/drop: a page, pinned first and then newest first.
+export interface DropList {
+  items: DropItem[]
+  next: string | null
+  usage: DropUsage
+  expiryDays: DropExpiryDays
+}
+export type DropExpiryDays = 0 | 1 | 7 | 30
+// POST /api/drop: a text or a link.
+export type DropInput = { kind: 'text'; text: string } | { kind: 'link'; url: string; title?: string }
+// POST /api/drop/{id}/inbox.
+export interface DropMoved {
+  space: string
+  page: string
+  removed: boolean
+}
+// One event of GET /api/drop/events: what changed and the item's id and kind, never its content.
+export interface DropEvent {
+  id: string
+  kind: DropKind
 }

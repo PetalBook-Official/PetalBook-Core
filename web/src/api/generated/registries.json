@@ -1193,6 +1193,8 @@
     "recycle.days",
     "exports.days",
     "exports.maxBytes",
+    "drop.maxBytes",
+    "drop.maxFileBytes",
     "jobs.maxRunning",
     "jobs.perTenant",
     "users.emailNonAscii",

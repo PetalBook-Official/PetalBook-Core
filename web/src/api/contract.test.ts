@@ -452,6 +452,11 @@ function suite(target: Target) {
         ['GET', '/api/admin/tokens'],
         ['GET', '/api/account/grants'],
         ['DELETE', '/api/account/grants/NOSUCHGRANT'],
+        // The drop area (中转站) is a person's own: accounts only.
+        ['GET', '/api/drop'],
+        ['POST', '/api/drop', { kind: 'text', text: 'x' }],
+        ['GET', '/api/drop/events'],
+        ['PUT', '/api/drop/expiry', { days: 7 }],
         ['GET', '/api/oauth/consent?req=x'],
         ['POST', '/api/oauth/consent', { req: 'x', approve: false }],
         ['GET', '/api/admin/grants'],
@@ -7534,6 +7539,62 @@ function suite(target: Target) {
   })
 
   // Public pages (docs/api.md, "Public pages"): accounts mode only, where the server serves them.
+  describe.skipIf(!accounts)("the drop area (中转站): a person's own place to take things to another device", () => {
+    it('keeps a text, a link and a file, lists them pinned first, serves the file safely, moves one to the inbox, and deletes', async () => {
+      const made: string[] = []
+      let pageId = ''
+      try {
+        const text = await call(admin, 'POST', '/api/drop', { kind: 'text', text: `note ${run}\nsecond line` })
+        expect(text.status, JSON.stringify(text.json)).toBe(201)
+        made.push(text.json.id)
+        const link = await call(admin, 'POST', '/api/drop', {
+          kind: 'link',
+          url: `https://example.org/${run}`,
+          title: 'A link',
+        })
+        expect(link.status).toBe(201)
+        made.push(link.json.id)
+        // A file is its bytes with its name; its type is the bytes', never the name's.
+        const file = await call(
+          admin,
+          'POST',
+          `/api/drop/files?name=${encodeURIComponent(`d-${run}.png`)}`,
+          'plain words',
+          {
+            'Content-Type': 'application/octet-stream',
+          },
+        )
+        expect(file.status, JSON.stringify(file.json)).toBe(201)
+        expect([file.json.kind, file.json.type, file.json.bytes]).toEqual(['file', 'text/plain', 11])
+        made.push(file.json.id)
+        expect((await call(admin, 'PATCH', `/api/drop/${text.json.id}`, { pinned: true })).json.expires).toBeNull()
+        const list = await call(admin, 'GET', '/api/drop')
+        expect(list.status).toBe(200)
+        expect(list.json.items[0].id).toBe(text.json.id)
+        expect(list.json.usage.maxItems).toBe(1000)
+        expect((await call(admin, 'PUT', '/api/drop/expiry', { days: 30 })).json).toEqual({ expiryDays: 30 })
+        expect((await call(admin, 'PUT', '/api/drop/expiry', { days: 7 })).json).toEqual({ expiryDays: 7 })
+        expect((await call(admin, 'PUT', '/api/drop/expiry', { days: 3 })).status).toBe(400)
+        // The file is a download with the safe headers, even when asked to be shown.
+        const dl = await call(admin, 'GET', `/api/drop/${file.json.id}/file?inline=1`)
+        expect(dl.status).toBe(200)
+        expect(dl.headers.get('Content-Disposition')).toMatch(/^attachment; filename="d-/)
+        expect(dl.headers.get('X-Content-Type-Options')).toBe('nosniff')
+        expect(dl.headers.get('Content-Security-Policy')).toContain('sandbox')
+        // A link becomes a page in the inbox of the personal space, and the item goes.
+        const moved = await call(admin, 'POST', `/api/drop/${link.json.id}/inbox`, {})
+        expect(moved.status, JSON.stringify(moved.json)).toBe(200)
+        expect(moved.json.removed).toBe(true)
+        pageId = moved.json.page
+        made.splice(made.indexOf(link.json.id), 1)
+        expect((await call(admin, 'GET', `/api/drop/${link.json.id}/file`)).status).toBe(404)
+      } finally {
+        for (const id of made) await call(admin, 'DELETE', `/api/drop/${id}`)
+        if (pageId) await call(admin, 'DELETE', `/api/spaces/${spaceId}/pages/${pageId}`)
+      }
+    })
+  })
+
   describe.skipIf(!accounts)('public pages', () => {
     const name = `c${run}`
     const url = () => `/api/spaces/${spaceId}/publishing`

@@ -397,6 +397,8 @@ export const tenantsEn: TenantsMessages = {
       'audit.keepDays.downloads': 'Days Downloads rows are kept',
       'audit.keepDays.api': 'Days API calls rows are kept',
       'recycle.days': 'Days the recycle bin keeps things',
+      'drop.maxBytes': 'Room one person’s drop area may take (bytes)',
+      'drop.maxFileBytes': 'Largest file in a drop area (bytes)',
       'jobs.maxRunning': 'Background jobs running at once on the server',
       'jobs.perTenant': 'Background jobs running at once for one organisation',
       'users.emailNonAscii': 'Allow email addresses with characters outside ASCII',
@@ -571,6 +573,9 @@ export const tenantsEn: TenantsMessages = {
         'How many bulk actions, exports and moves run at the same time on the whole server; the others wait their turn. Lowering it stops nothing that is running. Site administrators only.',
       'jobs.perTenant':
         'How many of those one organisation may run at the same time (1 by default). A site rule or a plan can raise or cap it for one organisation; organisations cannot change it themselves.',
+      'drop.maxBytes':
+        'How many bytes one person’s drop area may hold in all, texts and links included. It is the person’s own and counts apart from their spaces. Site administrators only.',
+      'drop.maxFileBytes': 'The largest single file a person may put in their drop area. Site administrators only.',
       'recycle.days':
         'How many days deleted spaces and people stay in the recycle bin before they are purged. Site administrators only.',
       'accounts.multipleEmails':

@@ -22,6 +22,7 @@ import { adminRoutes } from './routes/admin.ts'
 import { hostRoutes } from './routes/hosts.ts'
 import { scimRoutes } from './routes/scim.ts'
 import { feedbackRoutes } from './routes/feedback.ts'
+import { dropRoutes } from './routes/drop.ts'
 import { groupAdminRoutes } from './routes/groupAdmin.ts'
 import { avatarRoutes } from './routes/avatars.ts'
 import { settleMoves } from './data/moves.ts'
@@ -111,6 +112,7 @@ export function createFixtureServer(options: FixtureOptions = {}): FixtureServer
     ...hostRoutes,
     ...scimRoutes,
     ...feedbackRoutes,
+    ...dropRoutes,
     ...groupAdminRoutes,
     ...termsRoutes,
     ...safeguardRoutes,
