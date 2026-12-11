@@ -70,6 +70,8 @@ export const apiErrorsZhCN: ApiErrorTexts = {
   group_in_use: (p) => `这个组还在使用${p.spaces ? `（${p.spaces} 个空间）` : ''}，请先移除它的用法。`,
   group_limit: '组的数量已达上限。',
   group_synced: '这个组的成员由登录服务同步，不能手动修改。',
+  group_source_conflict: '这个组由 SCIM 同步。一个组只能由 SCIM 或登录声明二选一来同步，不能两者兼有。',
+  scim_token_limit: '一个组织最多有五个 SCIM 令牌，请先撤销一个。',
   group_not_synced: '这个组不是由登录服务同步的，不能这样设置。',
   member_via_group: '这个人是通过组加入的，请在组里移除。',
   default_tenant: '默认组织不能这样改。',

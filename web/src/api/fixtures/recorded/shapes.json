@@ -3505,6 +3505,7 @@
    "features.ownConnections": "boolean",
    "features.ownDaily": "boolean",
    "features.ownSso": "boolean",
+   "features.scim": "boolean",
    "features.passkeys": "boolean",
    "features.tenancy": "boolean",
    "features.tenantAudit": "boolean",

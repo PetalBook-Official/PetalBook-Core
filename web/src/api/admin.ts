@@ -71,6 +71,8 @@ import type {
   TenantDomainList,
   TenantHost,
   TenantHostList,
+  ScimState,
+  CreatedScimToken,
   Tenancy,
   ConsoleScope,
   Dashboard,
@@ -470,6 +472,10 @@ export const adminApi = {
   addHost: (host: string) => request<TenantHost>('/admin/tenant/hosts', { method: 'POST', body: { host } }),
   checkHost: (host: string) => request<TenantHost>(`/admin/tenant/hosts/${enc(host)}/check`, { method: 'POST' }),
   deleteHost: (host: string) => request<void>(`/admin/tenant/hosts/${enc(host)}`, { method: 'DELETE' }),
+  scim: (signal?: AbortSignal) => request<ScimState>('/admin/tenant/scim', { signal }),
+  makeScimToken: (name: string) =>
+    request<CreatedScimToken>('/admin/tenant/scim/tokens', { method: 'POST', body: { name } }),
+  revokeScimToken: (id: string) => request<void>(`/admin/tenant/scim/tokens/${enc(id)}`, { method: 'DELETE' }),
   // A tenant's requests to join by domain (3.6 d5): the waiting ones, or all; approve or deny one.
   joinRequests: (tenant: string, params: { state?: 'pending' | 'all'; cursor?: string } = {}, signal?: AbortSignal) => {
     const q = new URLSearchParams()
@@ -1305,6 +1311,27 @@ export function useHostChange(tenant: string) {
     },
     // A refused check may still have changed the host (another organisation took it, the code ran out): read again.
     onError: () => void qc.invalidateQueries({ queryKey: keys.tenantHosts(tenant) }),
+  })
+}
+
+// The organisation's SCIM provisioning (docs/api.md, "SCIM 2.0"), for the organisation the console acts in: whether it
+// is on, the address to give the identity provider and its tokens. The secret of a token is only in the answer that
+// makes it, which the page that asked keeps for as long as it shows it.
+export function useScim(tenant: string) {
+  return useQuery({
+    queryKey: keys.scim(tenant),
+    queryFn: ({ signal }) => adminApi.scim(signal),
+    enabled: tenant !== '',
+    staleTime: 10_000,
+  })
+}
+export function useScimChange(tenant: string) {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (a: { op: 'make'; name: string } | { op: 'revoke'; id: string }): Promise<CreatedScimToken | null> =>
+      a.op === 'make' ? adminApi.makeScimToken(a.name) : adminApi.revokeScimToken(a.id).then(() => null),
+    // Whatever happened, the list may have moved on (a token revoked elsewhere, the sixth refused).
+    onSettled: () => qc.invalidateQueries({ queryKey: keys.scim(tenant) }),
   })
 }
 

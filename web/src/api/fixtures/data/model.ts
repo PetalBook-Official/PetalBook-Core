@@ -229,6 +229,7 @@ export const DEFAULT_FEATURES: Record<string, boolean> = {
   'features.githubConnect': true,
   'features.idpAdmins': false,
   'features.mcp': false,
+  'features.scim': false,
   'features.orgCreation': false,
   'features.ownCaptcha': false,
   'features.ownConnections': false,

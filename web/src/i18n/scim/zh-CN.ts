@@ -1,0 +1,55 @@
+// 组织的 SCIM 自动同步（docs/api.md，“Identity additions”，“SCIM 2.0”）：开关、地址，以及身份提供方（Entra ID、Okta）用来创建和移除成员与组的令牌。
+
+export const scimZhCN = {
+  tab: '自动同步',
+  title: 'SCIM 自动同步',
+  help: '让身份提供方（Microsoft Entra ID、Okta）自动创建和移除这个组织的成员与组。被同步进来的人只是组织的成员，账号仍然归他们自己；在这里移除成员也不会删除账号。在身份提供方里停用某人，他在组织里的位置会立刻被暂停。',
+  loadFailed: '无法读取这个组织的自动同步设置',
+  enable: {
+    label: '允许 SCIM 自动同步',
+    help: '关闭时，身份提供方会被拒绝，令牌也不起作用。',
+    on: 'SCIM 自动同步已开启。',
+    off: 'SCIM 自动同步已关闭。',
+    failed: '无法修改这项设置。',
+  },
+  endpoint: {
+    title: '填到身份提供方里的地址',
+    label: 'SCIM 基础地址',
+    help: '在 Entra ID 里填作“租户 URL”，在 Okta 里填作 SCIM 连接器的基础地址；下面的令牌填作密钥令牌（Bearer token）。',
+  },
+  sync: {
+    last: (when: string) => `身份提供方最近一次请求：${when}`,
+    never: '身份提供方还没有来过。',
+  },
+  tokens: {
+    title: '令牌',
+    help: '一个令牌只让一个身份提供方连接代表这个组织行事。令牌只在创建时显示一次，服务器只保存它的指纹：丢了就撤销，再做一个。',
+    empty: '还没有令牌。',
+    prefix: '开头',
+    by: (name: string) => `${name} 创建`,
+    created: (when: string) => `创建于 ${when}`,
+    used: (when: string) => `最近使用 ${when}`,
+    unused: '从未使用',
+    revoke: '撤销',
+    revokeLabel: (name: string) => `撤销令牌 ${name}`,
+    revokeTitle: (name: string) => `撤销令牌 ${name}？`,
+    revokeBody: '用它的身份提供方从此刻起被拒绝，不能再创建或移除成员和组。',
+    revoked: (name: string) => `已撤销 ${name}。`,
+    cancel: '取消',
+    full: (max: number) => `一个组织最多有 ${max} 个令牌。先撤销一个，才能再做新的。`,
+  },
+  make: {
+    label: '名称',
+    placeholder: 'Entra ID',
+    submit: '创建令牌',
+    making: '正在创建…',
+    failed: '无法创建令牌。',
+  },
+  fresh: {
+    title: (name: string) => `令牌 ${name}`,
+    help: '现在就复制：之后不会再显示。',
+    label: '令牌',
+    done: '完成',
+  },
+  failed: '出错了，请重试。',
+}

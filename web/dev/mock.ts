@@ -421,6 +421,31 @@ function seedAccounts(d: FixtureData) {
       // Acme has custom roles (the Roles page): two of its own and two of its spaces, one held by a member of its space.
       if (slug === 'acme') {
         d.features['features.customRoles'] = true
+        // Acme's identity provider provisions it by SCIM (Settings, Provisioning): the switch on, a token that has been used and one that has not.
+        ;(d.admin.tenantRules[id] ??= {})['features.scim'] = {
+          value: true,
+          lower: null,
+          inEffect: true,
+          siteLocked: false,
+        }
+        d.admin.scimTokens[id] = [
+          {
+            id: '01SCIMA001',
+            name: 'Entra ID',
+            prefix: 'pbs_Zk3QxR7a',
+            createdBy: 'kazuha',
+            created: '2026-11-20T08:00:00Z',
+            lastUsed: '2026-12-09T22:15:00Z',
+          },
+          {
+            id: '01SCIMA002',
+            name: 'Okta (staging)',
+            prefix: 'pbs_M9wTe4Lc',
+            createdBy: 'kazuha',
+            created: '2026-12-01T10:30:00Z',
+            lastUsed: null,
+          },
+        ]
         const at = '2026-11-20T08:00:00Z'
         const make = (
           r: { name: string; scope: 'tenant' | 'space'; description: string; keys: string[]; people?: string[] },

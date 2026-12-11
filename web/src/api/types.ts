@@ -1506,6 +1506,8 @@ export type ErrorCode =
   | 'provider_in_use'
   | 'group_not_found'
   | 'group_synced'
+  | 'group_source_conflict'
+  | 'scim_token_limit'
   | 'group_not_synced'
   | 'group_limit'
   | 'group_in_use'
@@ -3367,6 +3369,7 @@ export type FeatureKey =
   | 'features.ownDaily'
   | 'features.githubConnect'
   | 'features.customRoles'
+  | 'features.scim'
   | 'mail.ownSender'
   | 'accounts.multipleEmails'
   | 'features.orgCreation'
@@ -3963,6 +3966,26 @@ export interface TenantHost {
   created: string
   // Where the organisation is served at it, when it is verified.
   url: string | null
+}
+// An organization's SCIM provisioning (docs/api.md, "Identity additions", "SCIM 2.0"): the tokens of its identity
+// provider's client. The secret is in the answer that makes a token and in no other.
+export interface ScimToken {
+  id: string
+  name: string
+  prefix: string
+  createdBy: string
+  created: string
+  lastUsed: string | null
+}
+export interface ScimState {
+  enabled: boolean
+  endpoint: string
+  tokens: ScimToken[]
+  max: number
+  lastSync: string | null
+}
+export interface CreatedScimToken extends ScimToken {
+  token: string
 }
 export interface TenantHostList {
   hosts: TenantHost[]

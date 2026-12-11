@@ -13,6 +13,8 @@ export const ADMIN_UNRECORDED: Record<string, string> = {
   'GET /api/admin/tenant/hosts 200': "not recorded until the server's own contract run has them (5.14)",
   'POST /api/admin/tenant/hosts 201': "not recorded until the server's own contract run has them (5.14)",
   'POST /api/admin/tenant/hosts/{}/check 200': "not recorded until the server's own contract run has them (5.14)",
+  'GET /api/admin/tenant/scim 200': "not recorded until the server's own contract run has it (5.10)",
+  'POST /api/admin/tenant/scim/tokens 201': "not recorded until the server's own contract run has it (5.10)",
   'GET /api/admin/terms 200':
     "not recorded until the server's own contract run has it (5.14); the shape is docs/api.md's",
   'POST /api/account/terms 200':
@@ -594,6 +596,10 @@ export function adminProbes(fx: FixtureServer): Call[] {
     ['POST', '/api/admin/tenant/hosts/docs.probe.example/check'],
     ['GET', '/api/admin/tenant/hosts'],
     ['DELETE', '/api/admin/tenant/hosts/docs.probe.example'],
+    // SCIM provisioning (5.10): the page, a token made and the same token revoked.
+    ['GET', '/api/admin/tenant/scim'],
+    ['POST', '/api/admin/tenant/scim/tokens', { name: 'probe' }],
+    ['DELETE', '/api/admin/tenant/scim/tokens/scim-1'],
     // Agreeing again to changed terms: the counts of the layer the request acts in, and agreeing to the version in force.
     ['GET', '/api/admin/terms'],
     ['POST', '/api/account/terms', { layer: 'site', version: '' }],

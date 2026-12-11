@@ -407,6 +407,7 @@ export const tenantsZhCN = {
       'rate.outboundPerMinute': '每分钟的对外调用',
       'features.tokens': '允许创建和使用 API 令牌',
       'features.mcp': 'MCP 和给 MCP 客户端用的 OAuth',
+      'features.scim': '允许组织的身份提供方自动同步成员（SCIM）',
       'features.tenancy': '允许存在默认租户以外的租户',
       'tenants.newAuditDefault': '新组织开放审计日志',
       'features.orgCreation': '允许大家自己创建组织',
@@ -449,6 +450,8 @@ export const tenantsZhCN = {
         '默认开启。关闭后，租户里没人能创建或使用 API 令牌；令牌会保留，再打开就恢复。租户可以给自己关掉，全站也可以为某个租户强制。',
       'features.mcp':
         '默认开启。关闭后，/mcp 和授权服务对这个租户答 404；已连接的应用会保留。租户可以给自己关掉，全站也可以为某个租户强制。',
+      'features.scim':
+        '默认关闭。关闭后，/scim/v2/ 对这个组织的令牌答 403 feature_off；成员和组会保留。组织可以自己打开，除非全站把它锁住。',
       'tenants.newAuditDefault':
         '默认关闭。新建组织时“组织管理员查看本组织的审计日志”取这个值，并且被锁定：组织自己改不了。只影响设置之后新建的组织；已有的组织请到它自己的页面里改。审计记录照常写入，站点管理员始终能看到所有组织的记录。',
       'features.orgCreation':

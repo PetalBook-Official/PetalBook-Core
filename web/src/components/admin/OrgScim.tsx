@@ -1,0 +1,274 @@
+import { useId, useState, type FormEvent } from 'react'
+import { KeyRound, Plus, Trash2 } from 'lucide-react'
+import { useQueryClient } from '@tanstack/react-query'
+import { toast } from 'sonner'
+import { usePutSetting, useScim, useScimChange } from '@/api/admin'
+import { ApiError } from '@/api/client'
+import { keys, useSession } from '@/api/hooks'
+import type { CreatedScimToken, ScimToken } from '@/api/types'
+import { FormMessage } from '@/components/auth/Field'
+import { ErrorState, PageFallback } from '@/components/common'
+import { SettingsRow, SettingsRows, SettingsSection } from '@/components/settings/SettingsParts'
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from '@/components/ui/alert-dialog'
+import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
+import { Label } from '@/components/ui/label'
+import { Switch } from '@/components/ui/switch'
+import { ownTenantOf } from '@/lib/access'
+import { relativeTime } from '@/lib/time'
+import { tscim } from '@/i18n/scim'
+import { RecordField } from './DomainsSection'
+import { useScope } from './TenantScope'
+
+const ts = tscim
+
+// The client already put the refusal in the page's words (apiErrors).
+const explain = (e: unknown, fallback: string): string => (e instanceof ApiError ? e.message || fallback : fallback)
+
+// The organization's SCIM provisioning, in its console (Settings, Provisioning): the tenant whose scope the console is
+// in, or the administrator's own.
+export function OrgScim() {
+  const scope = useScope()
+  const own = ownTenantOf(useSession().data?.user)?.id ?? ''
+  return (
+    <div className="max-w-3xl">
+      <ScimSection tenant={scope ?? own} />
+    </div>
+  )
+}
+
+// The switch, the address to give the identity provider, when it last called, and the tokens it calls with. A new
+// token's secret is shown only by the answer that makes it, so it is kept here, in the page, until it is dismissed.
+export function ScimSection({ tenant }: { tenant: string }) {
+  const q = useScim(tenant)
+  const [fresh, setFresh] = useState<CreatedScimToken | null>(null)
+  if (q.isPending) return <PageFallback />
+  if (q.isError) return <ErrorState message={ts.loadFailed} onRetry={() => void q.refetch()} />
+  const { enabled, endpoint, tokens, max, lastSync } = q.data
+  return (
+    <SettingsSection title={ts.title} description={ts.help} id={`scim-${tenant}`}>
+      <div className="grid min-w-0 gap-4" data-slot="scim">
+        <EnableRow tenant={tenant} enabled={enabled} />
+        <div className="grid min-w-0 gap-2 rounded-lg border p-4" data-slot="scim-endpoint">
+          <h4 className="text-sm font-medium">{ts.endpoint.title}</h4>
+          <RecordField label={ts.endpoint.label} text={endpoint} />
+          <p className="text-xs text-muted-foreground">{ts.endpoint.help}</p>
+          <p className="text-xs" data-slot="scim-sync" data-synced={lastSync ? 'yes' : 'no'}>
+            {lastSync ? ts.sync.last(relativeTime(lastSync)) : ts.sync.never}
+          </p>
+        </div>
+        <div className="grid min-w-0 gap-3">
+          <div className="grid gap-0.5">
+            <h4 className="text-sm font-medium">{ts.tokens.title}</h4>
+            <p className="text-xs text-muted-foreground">{ts.tokens.help}</p>
+          </div>
+          {fresh && <FreshToken created={fresh} onDone={() => setFresh(null)} />}
+          {tokens.length === 0 ? (
+            <p className="text-sm text-muted-foreground" data-slot="scim-empty">
+              {ts.tokens.empty}
+            </p>
+          ) : (
+            <ul className="grid min-w-0 gap-3" data-slot="scim-tokens">
+              {tokens.map((t) => (
+                <TokenCard
+                  key={t.id}
+                  tenant={tenant}
+                  t={t}
+                  onRevoked={() => setFresh((f) => (f?.id === t.id ? null : f))}
+                />
+              ))}
+            </ul>
+          )}
+          <MakeForm tenant={tenant} full={tokens.length >= max} max={max} onMade={setFresh} />
+        </div>
+      </div>
+    </SettingsSection>
+  )
+}
+
+// Turning it on is the organization's own setting (features.scim), which the site may lock.
+function EnableRow({ tenant, enabled }: { tenant: string; enabled: boolean }) {
+  const put = usePutSetting()
+  const qc = useQueryClient()
+  const id = useId()
+  const [error, setError] = useState('')
+  const change = (on: boolean) => {
+    setError('')
+    put.mutate(
+      { tenant, key: 'features.scim', value: on },
+      {
+        onSuccess: () => {
+          // What the page reads is the answer of its own route, which the setting's change does not move.
+          void qc.invalidateQueries({ queryKey: keys.scim(tenant) })
+          toast.success(on ? ts.enable.on : ts.enable.off)
+        },
+        onError: (e) => setError(explain(e, ts.enable.failed)),
+      },
+    )
+  }
+  return (
+    <div className="grid min-w-0 gap-1" data-slot="scim-enable">
+      <SettingsRows>
+        <SettingsRow title={ts.enable.label} help={ts.enable.help} controlId={id}>
+          <Switch id={id} checked={enabled} disabled={put.isPending} onCheckedChange={change} />
+        </SettingsRow>
+      </SettingsRows>
+      <FormMessage>{error}</FormMessage>
+    </div>
+  )
+}
+
+function MakeForm({
+  tenant,
+  full,
+  max,
+  onMade,
+}: {
+  tenant: string
+  full: boolean
+  max: number
+  onMade: (t: CreatedScimToken) => void
+}) {
+  const change = useScimChange(tenant)
+  const [name, setName] = useState('')
+  const [error, setError] = useState('')
+  const id = useId()
+  const submit = (e: FormEvent) => {
+    e.preventDefault()
+    setError('')
+    change.mutate(
+      { op: 'make', name: name.trim() },
+      {
+        onSuccess: (t) => {
+          setName('')
+          if (t) onMade(t)
+        },
+        onError: (err) => setError(explain(err, ts.make.failed)),
+      },
+    )
+  }
+  return (
+    <form onSubmit={submit} className="grid min-w-0 gap-1.5" data-slot="scim-make">
+      <Label htmlFor={id}>{ts.make.label}</Label>
+      <div className="flex min-w-0 flex-col gap-2 @xl:flex-row">
+        <Input
+          id={id}
+          value={name}
+          onChange={(e) => setName(e.target.value)}
+          placeholder={ts.make.placeholder}
+          autoComplete="off"
+          maxLength={80}
+          disabled={full}
+          className="min-w-0 text-base @xl:max-w-sm sm:text-sm"
+          aria-invalid={error ? true : undefined}
+        />
+        <Button
+          type="submit"
+          className="h-10 pointer-coarse:min-h-11 sm:h-9"
+          disabled={full || change.isPending || name.trim() === ''}
+        >
+          <Plus aria-hidden="true" />
+          {change.isPending ? ts.make.making : ts.make.submit}
+        </Button>
+      </div>
+      {full && (
+        <p className="text-xs text-muted-foreground" data-slot="scim-full">
+          {ts.tokens.full(max)}
+        </p>
+      )}
+      <FormMessage>{error}</FormMessage>
+    </form>
+  )
+}
+
+// The secret of the token just made: shown once, with its copy button.
+function FreshToken({ created, onDone }: { created: CreatedScimToken; onDone: () => void }) {
+  return (
+    <div
+      className="grid min-w-0 gap-2 rounded-lg border border-brand/40 bg-brand/5 p-3"
+      role="group"
+      aria-label={ts.fresh.title(created.name)}
+      data-slot="scim-fresh"
+    >
+      <h5 className="text-sm font-medium break-words">{ts.fresh.title(created.name)}</h5>
+      <p className="text-xs text-muted-foreground">{ts.fresh.help}</p>
+      <RecordField label={ts.fresh.label} text={created.token} />
+      <div>
+        <Button type="button" variant="ghost" className="h-10 pointer-coarse:min-h-11 sm:h-9" onClick={onDone}>
+          {ts.fresh.done}
+        </Button>
+      </div>
+    </div>
+  )
+}
+
+function TokenCard({ tenant, t, onRevoked }: { tenant: string; t: ScimToken; onRevoked: () => void }) {
+  const change = useScimChange(tenant)
+  const [revoking, setRevoking] = useState(false)
+  const revoke = () =>
+    change.mutate(
+      { op: 'revoke', id: t.id },
+      {
+        onSuccess: () => {
+          onRevoked()
+          toast.success(ts.tokens.revoked(t.name))
+        },
+        onError: (e) => toast.error(explain(e, ts.failed)),
+      },
+    )
+  return (
+    <li className="grid min-w-0 gap-2 rounded-lg border p-4" data-slot="scim-token" data-token={t.id}>
+      <div className="flex min-w-0 flex-wrap items-center gap-2">
+        <KeyRound className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+        <span className="min-w-0 text-sm font-medium break-words">{t.name}</span>
+        <code className="font-mono text-xs break-all text-muted-foreground" data-slot="scim-prefix">
+          {t.prefix}…
+        </code>
+      </div>
+      <p className="text-xs text-muted-foreground">
+        {ts.tokens.created(relativeTime(t.created))}
+        {t.createdBy ? `, ${ts.tokens.by(t.createdBy)}` : ''}
+      </p>
+      <p className="text-xs text-muted-foreground" data-slot="scim-used" data-used={t.lastUsed ? 'yes' : 'no'}>
+        {t.lastUsed ? ts.tokens.used(relativeTime(t.lastUsed)) : ts.tokens.unused}
+      </p>
+      <div>
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          className="h-10 pointer-coarse:min-h-11 sm:h-8"
+          disabled={change.isPending}
+          aria-label={ts.tokens.revokeLabel(t.name)}
+          onClick={() => setRevoking(true)}
+        >
+          <Trash2 aria-hidden="true" />
+          {ts.tokens.revoke}
+        </Button>
+      </div>
+      <AlertDialog open={revoking} onOpenChange={setRevoking}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle className="break-words">{ts.tokens.revokeTitle(t.name)}</AlertDialogTitle>
+            <AlertDialogDescription>{ts.tokens.revokeBody}</AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>{ts.tokens.cancel}</AlertDialogCancel>
+            <AlertDialogAction variant="destructive" onClick={revoke}>
+              {ts.tokens.revoke}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+    </li>
+  )
+}
