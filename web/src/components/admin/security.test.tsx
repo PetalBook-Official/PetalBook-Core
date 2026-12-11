@@ -7,6 +7,7 @@ import { SidebarProvider } from '@/components/ui/sidebar'
 import { tc } from '@/i18n/console'
 import { ta } from '@/i18n/admin'
 import { tsec } from '@/i18n/security'
+import { tg } from '@/i18n/groups'
 import {
   byLabel,
   byText,
@@ -19,6 +20,7 @@ import {
   type FxMounted,
 } from '@/testing/harness'
 import type { FixtureData } from '@/api/fixtures/data/model'
+import { makeProvider } from '@/api/fixtures/data/admin'
 import type { FixtureServer } from '@/api/fixtures/server'
 import type { ProviderInput, AuthProvider, SecurityNotice } from '@/api/types'
 import { addPerson, addProvider, setSite } from '@/testing/adminScene'
@@ -693,6 +695,99 @@ describe('the sign-in providers', () => {
     expect(
       (ro.querySelector('[aria-label="' + tsec.providers.saml.certificate + '"]') as HTMLTextAreaElement).value,
     ).toContain('BEGIN CERTIFICATE')
+  })
+
+  it('SAML: single logout, the identity provider’s certificates and the rotation of this service’s signing key', async () => {
+    await openProviders({
+      providers: [
+        {
+          slug: 'campus',
+          name: 'Campus login',
+          input: { kind: 'saml', saml: { metadataUrl: 'https://idp.example/m' } },
+          extra: {
+            saml: {
+              ...makeProvider(
+                { slug: 'campus', kind: 'saml', saml: { metadataUrl: 'https://idp.example/m' } },
+                '2026-11-20T08:00:00Z',
+                1,
+              ).saml!,
+              idpSloUrl: 'https://idp.example/slo',
+              idpCertificates: [{ fingerprint: 'ab'.repeat(32), expires: '2027-01-01T00:00:00Z', subject: 'CN=idp' }],
+            },
+          },
+        },
+      ],
+    })
+    await settle(() => listed().length === 1, 'the list')
+    await click(byLabel(tsec.providers.editFor('Campus login')))
+    await settle(() => q('[data-slot="saml-readonly"]') !== null, 'the SAML fields')
+    const ro = q('[data-slot="saml-readonly"]')!
+    const sa = tsec.providers.saml
+    expect((ro.querySelector('[aria-label="' + sa.sloUrl + '"]') as HTMLInputElement).value).toContain('/slo')
+    expect((ro.querySelector('[aria-label="' + sa.idpSloUrl + '"]') as HTMLInputElement).value).toBe(
+      'https://idp.example/slo',
+    )
+    expect(q('[data-slot="idp-certificates"]')!.textContent).toContain('ab'.repeat(32))
+    // Single logout is on; turning it off is the one change sent.
+    const sw = form().querySelector<HTMLElement>(`[aria-label="${sa.singleLogout}"]`)!
+    expect(sw.getAttribute('aria-checked')).toBe('true')
+    await click(sw)
+    await click(buttonWith(tsec.providers.save))
+    await settle(() => calls('PATCH', '/api/admin/providers/campus').length === 1, 'the change')
+    expect(JSON.parse(calls('PATCH', '/api/admin/providers/campus')[0].body!)).toEqual({
+      saml: { singleLogout: false },
+    })
+
+    // Rotation: start (the next certificate shows), finish too early (held), finish now, and the new key is the current one.
+    await click(byLabel(tsec.providers.editFor('Campus login')))
+    await settle(() => q('[data-slot="saml-rotation"]') !== null, 'the rotation')
+    const rot = () => q('[data-slot="saml-rotation"]')!
+    const inRot = (label: string) => [...rot().querySelectorAll('button')].find((b) => b.textContent?.trim() === label)
+    await click(inRot(sa.rotation.start))
+    await settle(() => rot().textContent!.includes(sa.rotation.nextCertificate), 'the next certificate')
+    expect(calls('POST', '/api/admin/providers/campus/saml/rotate')).toHaveLength(1)
+    await click(inRot(sa.rotation.finish))
+    await settle(() => inRot(sa.rotation.finishNow) !== undefined, 'the hold')
+    expect(rot().textContent).toContain(sa.rotation.tooEarly)
+    await click(inRot(sa.rotation.finishNow))
+    await settle(() => !rot().textContent!.includes(sa.rotation.nextCertificate), 'the finish')
+    const fin = calls('POST', '/api/admin/providers/campus/saml/rotate/finish')
+    expect(fin.map((r) => JSON.parse(r.body!))).toEqual([{ force: false }, { force: true }])
+    // Cancelling drops a rotation that is under way.
+    await click(inRot(sa.rotation.start))
+    await settle(() => inRot(sa.rotation.cancel) !== undefined, 'cancel offered')
+    await click(inRot(sa.rotation.cancel))
+    await settle(() => inRot(sa.rotation.start) !== undefined, 'the cancel')
+    expect(calls('DELETE', '/api/admin/providers/campus/saml/rotate')).toHaveLength(1)
+  })
+
+  it('an Entra ID provider may read the groups of an overage from Microsoft Graph; no other provider is offered it', async () => {
+    await openProviders({
+      providers: [
+        {
+          slug: 'entra',
+          name: 'Entra',
+          input: {
+            kind: 'oidc',
+            oidc: { issuer: 'https://login.microsoftonline.com/t1/v2.0', clientId: 'c', clientSecret: 'x' },
+          },
+        },
+        company,
+      ],
+    })
+    await settle(() => listed().length === 2, 'the list')
+    await click(byLabel(tsec.providers.editFor('Company SSO')))
+    await settle(() => q('[data-slot="groups-fields"]') !== null, 'the groups')
+    expect(q('[data-slot="groups-fields"]')!.textContent).not.toContain(tg.provider.overage)
+    await click(buttonWith(tsec.providers.cancel))
+    await click(byLabel(tsec.providers.editFor('Entra')))
+    await settle(() => q('[data-slot="groups-fields"]') !== null, 'the groups')
+    const sw = q('[data-slot="groups-fields"]')!.querySelector<HTMLElement>(`[aria-label="${tg.provider.overage}"]`)!
+    expect(sw.getAttribute('aria-checked')).toBe('false')
+    await click(sw)
+    await click(buttonWith(tsec.providers.save))
+    await settle(() => calls('PATCH', '/api/admin/providers/entra').length === 1, 'the change')
+    expect(JSON.parse(calls('PATCH', '/api/admin/providers/entra')[0].body!)).toEqual({ groups: { overage: 'graph' } })
   })
 
   it('maps the refusals to words: a taken slug, an issuer in use, a GitHub provider that creates accounts without an organisation', async () => {

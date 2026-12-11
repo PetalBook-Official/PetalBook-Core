@@ -87,6 +87,10 @@ export const signinEn: SigninMessages = {
     saml_no_email:
       'Sign-in was refused because the identity provider sent no email address. Ask your administrator to map an email attribute.',
     saml_assertion_rejected: 'The SAML response did not validate (signature, audience or time).',
+    groups_too_many:
+      'You are in more groups than can be read at sign-in, so you cannot sign in this way. Ask your administrator.',
+    groups_unavailable:
+      'Your groups could not be read from the identity provider, so you cannot sign in right now. Try again, or ask your administrator.',
     internal: 'Something failed on the server. The details are in its log.',
     unknown: 'Single sign-on did not work.',
   },

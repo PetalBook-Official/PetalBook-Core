@@ -233,6 +233,11 @@ export const apiErrorsZhCN: ApiErrorTexts = {
   provider_in_use: (p) =>
     `还有账号在通过这个平台登录或连接${p.accounts ? `（${p.accounts} 个账号）` : ''}，请先处理它们。`,
   provider_limit: '这种平台的数量已达上限。',
+  rotation_in_progress: '已经有一次密钥轮换在进行。请先完成它，或取消它。',
+  no_rotation: '现在没有进行中的密钥轮换。',
+  rotation_too_early: '身份提供方需要时间读取下一张证书。请一天后再完成；如果已经把证书给了它，也可以立即完成。',
+  secret_unreadable: '这台服务器的密钥无法读取该提供方的签名密钥。',
+  saml_logout_refused: '登出请求被拒绝了。',
   provider_host_mismatch:
     '已有人在这个 GitHub 提供方当前的主机上关联了账号，所以它不能换到另一个 GitHub 主机。请先删除这个提供方，或移除它已关联的账号。',
   subject_fixed:

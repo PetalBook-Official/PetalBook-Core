@@ -209,6 +209,8 @@ describe('a failed single sign-on says why', () => {
         'saml_transient_nameid',
         'saml_no_nameid',
         'saml_assertion_rejected',
+        'groups_too_many',
+        'groups_unavailable',
         'internal',
       ]),
     )

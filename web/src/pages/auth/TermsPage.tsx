@@ -106,13 +106,16 @@ export default function TermsPage({ needed }: { needed: TermsNeeded }) {
   const signOut = async () => {
     setBusy(true)
     setError('')
+    let idp: string | null
     try {
-      await api.logout()
+      idp = await api.logout()
     } catch (e) {
       setBusy(false)
       return setError(e instanceof ApiError ? e.message : t.auth.failed)
     }
     applySession(qc, null)
+    // A SAML identity provider's own logout comes next, and sends the browser back to the sign-in page.
+    if (idp) return window.location.assign(idp)
     navigate('/login', { replace: true })
   }
 

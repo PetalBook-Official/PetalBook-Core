@@ -78,6 +78,8 @@ export const signinZhCN = {
     saml_no_nameid: 'SAML 断言里没有 NameID。',
     saml_no_email: '登录被拒绝：身份提供方没有发来邮箱地址。请让管理员映射一个邮箱属性。',
     saml_assertion_rejected: 'SAML 回应没有通过验证（签名、受众或时间不对）。',
+    groups_too_many: '你所在的组太多，登录时读不完，所以不能用这种方式登录。请联系管理员。',
+    groups_unavailable: '没能从身份提供方读到你的组，所以现在不能登录。请再试一次，或联系管理员。',
     internal: '服务器出了问题，详情在它的日志里。',
     unknown: '单点登录没有成功。',
   } as Record<string, string>,

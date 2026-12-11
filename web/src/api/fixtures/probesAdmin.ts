@@ -4,6 +4,7 @@
 import { sharedSpace } from './data/model.ts'
 import type { FixtureServer } from './server.ts'
 import { newDomain } from './routes/admin.ts'
+import { makeProvider } from './data/admin.ts'
 
 const NOT_YET_SAFEGUARDS =
   "not recorded until the server's own contract run has it (5.14, part 4); the shape is docs/api.md's"
@@ -80,6 +81,12 @@ export const ADMIN_UNRECORDED: Record<string, string> = {
   'GET /api/admin/providers 200': 'needs a provider',
   'POST /api/admin/providers 201': 'needs a provider',
   'PATCH /api/admin/providers/other 200': 'needs a provider',
+  'POST /api/admin/providers/campus/saml/rotate 200': 'needs a SAML provider',
+  'DELETE /api/admin/providers/campus/saml/rotate 200': 'needs a SAML provider',
+  'POST /api/admin/providers/campus/saml/rotate/finish 200': 'needs a SAML provider',
+  'POST /api/admin/tenants/{}/providers/{}/saml/rotate 200': 'needs a SAML provider',
+  'DELETE /api/admin/tenants/{}/providers/{}/saml/rotate 200': 'needs a SAML provider',
+  'POST /api/admin/tenants/{}/providers/{}/saml/rotate/finish 200': 'needs a SAML provider',
   'POST /api/admin/providers/company/check 200': 'needs a provider',
   'POST /api/admin/providers/company/test 200': 'needs a provider',
   'GET /api/admin/providers/company/test 200': 'needs a provider',
@@ -257,6 +264,21 @@ export function adminProbes(fx: FixtureServer): Call[] {
     name: 'Two SSO',
     tenant: '01TNTWO001',
     tenants: null,
+  })
+  // SAML providers, the site's and a tenant's, for the rotation of a signing key.
+  const saml = makeProvider(
+    { slug: 'campus', kind: 'saml', name: 'Campus', saml: { metadataUrl: 'https://idp.example/m' } },
+    at,
+    3,
+  )
+  d.admin.providers.push(saml, {
+    ...saml,
+    id: '01SSPROBE2',
+    owner: '01TNTWO001',
+    slug: 'team-saml',
+    tenant: '01TNTWO001',
+    tenants: null,
+    saml: { ...saml.saml! },
   })
   const extra = sharedSpace(d, 'editor').info.id
   const me = { id: d.auth.users[0].id, username: d.auth.users[0].username }
@@ -681,6 +703,10 @@ export function adminProbes(fx: FixtureServer): Call[] {
     ['POST', `${T}/providers/01SSPROBE1/test`, { return: '/admin/t/01TNTWO001/settings/signin' }],
     ['GET', `${T}/providers/01SSPROBE1/test`],
     ['PATCH', `${T}/domains/probe.example`, { provider: null }],
+    ['POST', `${T}/providers/01SSPROBE2/saml/rotate`],
+    ['DELETE', `${T}/providers/01SSPROBE2/saml/rotate`],
+    ['POST', `${T}/providers/01SSPROBE2/saml/rotate`],
+    ['POST', `${T}/providers/01SSPROBE2/saml/rotate/finish`, { force: true }],
     ['DELETE', `${T}/providers/01SSPROBE1`],
     ['DELETE', `${T}/domains/probe.example`],
     ['GET', `${T}/secrets`],
@@ -770,6 +796,10 @@ export function adminProbes(fx: FixtureServer): Call[] {
     ['POST', '/api/admin/providers/company/check'],
     ['POST', '/api/admin/providers/company/test'],
     ['GET', '/api/admin/providers/company/test'],
+    ['POST', '/api/admin/providers/campus/saml/rotate'],
+    ['DELETE', '/api/admin/providers/campus/saml/rotate'],
+    ['POST', '/api/admin/providers/campus/saml/rotate'],
+    ['POST', '/api/admin/providers/campus/saml/rotate/finish', { force: true }],
     ['DELETE', '/api/admin/providers/other'],
     ['GET', '/api/admin/audit'],
     ['GET', '/api/admin/audit/kinds'],

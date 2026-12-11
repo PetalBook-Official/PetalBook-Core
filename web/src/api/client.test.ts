@@ -437,6 +437,23 @@ describe('being signed out', () => {
     expect(isSignedOut()).toBe(false)
   })
 
+  it('signing out answers where to go on when the session came through a SAML provider with a logout service', async () => {
+    const answer = (status: number, body: unknown) => async () =>
+      new Response(body === undefined ? null : JSON.stringify(body), {
+        status,
+        headers: { 'Content-Type': 'application/json' },
+      })
+    globalThis.fetch = answer(200, { idpLogout: 'https://idp.example/slo?SAMLRequest=x' })
+    expect(await accountApi.logout()).toBe('https://idp.example/slo?SAMLRequest=x')
+    globalThis.fetch = answer(204, undefined)
+    expect(await accountApi.logout()).toBeNull()
+    // Only an https address is gone to.
+    globalThis.fetch = answer(200, { idpLogout: 'javascript:alert(1)' })
+    expect(await accountApi.logout()).toBeNull()
+    globalThis.fetch = answer(200, { idpLogout: 'http://idp.example/slo' })
+    expect(await accountApi.logout()).toBeNull()
+  })
+
   it('signing in re-opens the door, and a session that shows a user does too', async () => {
     await api.tags().catch(() => undefined)
     expect(isSignedOut()).toBe(true)

@@ -161,6 +161,9 @@ export const groupsZhCN = {
     missingKeep: '保持不变（记一条审计）',
     missingClear: '当作空列表，移出所有',
     missingHelp: 'Entra ID 的组太多时只给一个指针而不是列表，也算没有这个声明。',
+    overage: '组数过多时从 Microsoft Graph 读取',
+    overageHelp:
+      'Entra ID 在一个人的组太多时只给一个指针而不是列表。打开后，服务器用这次登录的访问令牌向 Microsoft Graph 读取他的安全组（应用需要 GroupMember.Read.All 委托权限）。组数超过 1,000，或读取失败，都会拒绝登录：绝不会只映射一部分。',
     map: '映射',
     mapHelp:
       '声明里的值（精确匹配，最长 256 字节）对应哪个同步组。一个值只能映射一次；一个组可以被几个值映射。删掉一项会立刻把它带来的成员关系删掉。',

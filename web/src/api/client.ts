@@ -1022,12 +1022,15 @@ export const api = {
       method: 'POST',
       body: { layer, version },
     }),
-  logout: async () => {
-    await request<void>('/logout', { method: 'POST' })
+  // Ends the session. A session made through a SAML provider that has a logout service of its own answers where to
+  // go on to sign out there (a signed request): that address, else null.
+  logout: async (): Promise<string | null> => {
+    const r = await request<{ idpLogout?: string } | undefined>('/logout', { method: 'POST' })
     setTermsNeeded(null)
     // On purpose: the browser forgets who it was too (a session that ended by itself keeps it).
     forgetLastAccount()
     knownUser = null
+    return typeof r?.idpLogout === 'string' && r.idpLogout.startsWith('https://') ? r.idpLogout : null
   },
   // What the sign-in page draws: the enabled providers, the mode in effect and whether passkeys work.
   providers: (signal?: AbortSignal, tenant?: string) =>
