@@ -205,7 +205,7 @@ function People({ group }: { group: MyGroup }) {
                   </div>
                   <div className="truncate text-xs text-muted-foreground">{p.username}</div>
                 </div>
-                <RowMenu label={t.fmt.labelled(tp.list.more, p.name)} actions={actions} />
+                <RowMenu label={t.fmt.labelled(tp.list.more, p.name)} actions={actions} large />
               </li>
             )
           })}
