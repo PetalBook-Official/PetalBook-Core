@@ -6,6 +6,7 @@ import { tc } from '@/i18n/console'
 import { t } from '@/i18n'
 import { tsec } from '@/i18n/security'
 import {
+  asPhone,
   byLabel,
   chooseChip,
   click,
@@ -319,6 +320,75 @@ describe("a person's page", () => {
     expect(new URL(asked.url, 'http://x').searchParams.get('user')).toMatch(/.+/)
     expect(new URL(asked.url, 'http://x').searchParams.get('limit')).toBe('50')
     expect(text()).toContain(tsec.audit.kinds.user_changed)
+  })
+})
+
+describe("a person's audit rows, drawn as the audit log draws them", () => {
+  const scene = (d: FixtureData) => {
+    const amy = addPerson(d, 'amy')
+    d.admin.audit.push(
+      {
+        id: 'A0000020',
+        at: '2026-11-20T08:00:00Z',
+        kind: 'user_changed',
+        category: 'admin',
+        capacity: 'site_admin',
+        actor: d.auth.users[0].id,
+        user: amy.id,
+        username: 'amy',
+        ip: '203.0.113.7',
+        sensitive: true,
+        detail: { fields: ['email'] },
+      },
+      {
+        id: 'A0000021',
+        at: '2026-11-20T07:00:00Z',
+        kind: 'user_changed',
+        category: 'admin',
+        capacity: 'site_admin',
+        actor: null,
+        user: amy.id,
+        username: 'amy',
+        ip: '203.0.113.8',
+        sensitive: false,
+        detail: {},
+      },
+    )
+    return `/admin/user/${amy.id}/audit`
+  }
+  const audit = (id: string) => document.querySelector<HTMLElement>(`[data-slot="person-audit"] [data-audit="${id}"]`)!
+
+  it('marks a sensitive row with the danger tone from its flag, and says who did it only when it has an actor', async () => {
+    await open('/admin', scene)
+    await settle(() => document.querySelectorAll('[data-slot="person-audit"] tr[data-audit]').length === 2, 'rows')
+    expect(audit('A0000020').getAttribute('data-tone')).toBe('danger')
+    expect(audit('A0000021').getAttribute('data-tone')).toBe('neutral')
+    // A row with no actor says "—", never the person it was about.
+    expect(audit('A0000021').textContent).toContain('—')
+  })
+
+  it('opens the same drawer as the audit log, from the row', async () => {
+    await open('/admin', scene)
+    await settle(() => document.querySelectorAll('[data-slot="person-audit"] tr[data-audit]').length === 2, 'rows')
+    await click(audit('A0000020').querySelector('button'))
+    await settle(() => document.querySelector('[data-slot="audit-drawer"]') !== null, 'the drawer')
+    expect(document.querySelector('[data-slot="audit-drawer"]')!.textContent).toContain(tsec.audit.toneDanger)
+  })
+
+  it('is stacked cards on a phone, a tap opening the drawer', async () => {
+    const back = asPhone()
+    try {
+      await open('/admin', scene)
+      await settle(
+        () => document.querySelectorAll('[data-slot="person-audit"] [data-slot="data-cards"] li').length === 2,
+        'cards',
+      )
+      expect(document.querySelector('[data-slot="person-audit"] table')).toBeNull()
+      await click(audit('A0000020').querySelector('button'))
+      await settle(() => document.querySelector('[data-slot="audit-drawer"]') !== null, 'the drawer')
+    } finally {
+      back()
+    }
   })
 })
 
