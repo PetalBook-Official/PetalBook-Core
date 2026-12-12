@@ -265,3 +265,46 @@ export async function openTenantPage(openLabel: string, tabLabel?: string) {
   await settle(() => tab() !== undefined, `the ${tabLabel} tab`)
   await click(tab())
 }
+
+// Makes the screen a phone (under 640px) for a test; returns what puts the browser's own back.
+export function asPhone(): () => void {
+  const real = window.matchMedia
+  window.matchMedia = ((query: string) => ({
+    matches: query.includes('max-width: 639px'),
+    media: query,
+    addEventListener() {},
+    removeEventListener() {},
+    addListener() {},
+    removeListener() {},
+    dispatchEvent: () => false,
+    onchange: null,
+  })) as typeof window.matchMedia
+  return () => {
+    window.matchMedia = real
+  }
+}
+
+// The words of the actions in a row's "⋯" menu (opens it, reads it, and closes it with Escape).
+export async function menuOf(row: Element | null | undefined): Promise<string[]> {
+  const trigger = row?.querySelector<HTMLElement>('button[aria-haspopup="menu"]')
+  if (!trigger) throw new Error('no menu in the row')
+  await click(trigger)
+  await settle(() => document.querySelector('[role="menuitem"]') !== null, 'the row menu')
+  const words = [...document.querySelectorAll('[role="menuitem"]')].map((i) => i.textContent ?? '')
+  await act(async () => {
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
+  })
+  await settle(() => document.querySelector('[role="menuitem"]') === null, 'the menu closing')
+  return words
+}
+
+// Opens a row's "⋯" menu and picks the action written `item`.
+export async function pickFromMenu(row: Element | null | undefined, item: string) {
+  const trigger = row?.querySelector<HTMLElement>('button[aria-haspopup="menu"]')
+  if (!trigger) throw new Error('no menu in the row')
+  await click(trigger)
+  await settle(() => document.querySelector('[role="menuitem"]') !== null, 'the row menu')
+  const el = [...document.querySelectorAll('[role="menuitem"]')].find((i) => i.textContent?.trim() === item)
+  if (!el) throw new Error(`no "${item}" in the menu`)
+  await click(el)
+}

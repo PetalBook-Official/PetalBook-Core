@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { Download, RotateCcw, Search, Trash2 } from 'lucide-react'
+import { Download, RotateCcw, Trash2 } from 'lucide-react'
 import { Link } from 'react-router'
 import { ApiError } from '@/api/client'
 import {
@@ -11,12 +11,13 @@ import {
   useRecycle,
   useRestore,
 } from '@/api/manage'
-import type { ConfirmAction, RecycleItem, RestoreResult, User } from '@/api/types'
+import type { ConfirmAction, ExportRec, RecycleItem, RestoreResult, User } from '@/api/types'
 import { FormMessage } from '@/components/auth/Field'
-import { ErrorState, PageFallback, Spinner } from '@/components/common'
-import { SettingsSection } from '@/components/settings/SettingsParts'
-import { Badge } from '@/components/ui/badge'
+import { Spinner } from '@/components/common'
 import { Button } from '@/components/ui/button'
+import { DataTable, RowAction, type Column } from '@/components/ui/data-table'
+import { FilterChip } from '@/components/ui/filter-chip'
+import { ListToolbar } from '@/components/ui/list-toolbar'
 import {
   Dialog,
   DialogContent,
@@ -27,11 +28,15 @@ import {
 } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
-import { NativeSelect } from '@/components/ui/native-select'
 import { formatBytes } from '@/lib/bytes'
 import { spaceUrls } from '@/lib/urls'
 import { absoluteTime } from '@/lib/time'
 import { useDebounced } from '@/lib/useDebounced'
+import { useTablePrefs } from '@/lib/tablePrefs'
+import { tc } from '@/i18n/console'
+import { RowActionsMenu } from '../RowActionsMenu'
+import { StatusDot } from '../StatusDot'
+import type { StatusTone } from '../StatusBadge'
 import { tg } from '@/i18n/manage'
 import { BulkBar } from './BulkBar'
 import { BulkDialog } from './BulkDialog'
@@ -66,8 +71,14 @@ export function DeletedSpaces() {
   )
 }
 
+const tl = tc.lists.recycle
+
+// A days-left count as a dot: the last days are the dangerous ones.
+const leftTone = (left: number): StatusTone => (left <= 3 ? 'danger' : left <= 7 ? 'warning' : 'neutral')
+
 function Bin({ initialKind = '' }: { initialKind?: '' | 'user' | 'space' }) {
   const site = useIsSite()
+  const prefs = useTablePrefs('recycle')
   const [text, setText] = useState('')
   const q = useDebounced(text.trim(), 300)
   const [kind, setKind] = useState<string>(initialKind)
@@ -78,179 +89,184 @@ function Bin({ initialKind = '' }: { initialKind?: '' | 'user' | 'space' }) {
   const [exporting, setExporting] = useState<RecycleItem | null>(null)
   const [picked, setPicked] = useState<Set<string>>(new Set())
   const [bulk, setBulk] = useState<ConfirmAction | null>(null)
-  const toggle = (id: string) =>
-    setPicked((prev) => {
-      const next = new Set(prev)
-      if (!next.delete(id)) next.add(id)
-      return next
-    })
-  const allPicked = items.length > 0 && items.every((i) => picked.has(i.id))
+
+  const left = (i: RecycleItem) => daysLeft(i.purgeAt)
+  const leftDot = (i: RecycleItem) => (
+    <span data-slot="days-left" title={tg.recycle.leftOn(absoluteTime(i.purgeAt))} className="inline-flex min-w-0">
+      <StatusDot tone={leftTone(left(i))}>{tg.recycle.left(left(i))}</StatusDot>
+    </span>
+  )
+  const kindLine = (i: RecycleItem) => (
+    <>
+      {tg.recycle.kinds[i.kind]}
+      {i.space?.personal && ` · ${tg.recycle.personal}`}
+    </>
+  )
+  // What else is true of an item, under its name: why, what is wrong, what is going on.
+  const notes = (i: RecycleItem) => {
+    const beingPurged = i.state === 'purging'
+    return (
+      <>
+        {i.reason && <div className="text-xs text-muted-foreground">{tg.recycle.reason(i.reason)}</div>}
+        {i.kind === 'tenant' && (
+          <div className="text-xs text-muted-foreground" data-slot="tenant-note">
+            {tg.recycle.tenantNote}
+          </div>
+        )}
+        {!i.restorable && !beingPurged && i.kind !== 'tenant' && (
+          <div className="text-xs text-warning-text">
+            {tg.recycle.notRestorable}：{i.problems.join('；')}
+          </div>
+        )}
+        {beingPurged && (
+          <div role="status" className="text-xs text-muted-foreground">
+            {tg.recycle.purging}
+          </div>
+        )}
+        {i.job && i.state !== 'ready' && (
+          <div className="mt-1 max-w-sm" data-slot="item-job">
+            <JobWatch id={i.job} />
+          </div>
+        )}
+      </>
+    )
+  }
+  const deletedLine = (i: RecycleItem) =>
+    `${tg.recycle.deletedBy(i.deletedBy.username, absoluteTime(i.deletedAt))}${i.with.length > 0 ? ` · ${tg.recycle.with(i.with.length)}` : ''}`
+
+  const columns: Column<RecycleItem>[] = [
+    {
+      id: 'name',
+      header: tl.cols.name,
+      required: true,
+      min: 220,
+      weight: 4,
+      cell: (i) => (
+        <div className="min-w-0 py-1">
+          <div className="truncate font-medium">{nameOf(i)}</div>
+          <div className="truncate text-xs text-muted-foreground">{kindLine(i)}</div>
+          {notes(i)}
+        </div>
+      ),
+    },
+    { id: 'left', header: tl.cols.left, min: 130, weight: 1.5, priority: 1, cell: leftDot },
+    { id: 'size', header: tl.cols.size, min: 90, weight: 1, priority: 3, cell: (i) => formatBytes(i.bytes) },
+    { id: 'deleted', header: tl.cols.deleted, min: 220, weight: 3, priority: 2, cell: deletedLine },
+  ]
+
+  // The common, harmless action is the icon; exporting and purging early are under "⋯".
+  const restoreIcon = (i: RecycleItem) =>
+    i.kind !== 'tenant' ? (
+      <RowAction
+        iconOnly
+        icon={<RotateCcw aria-hidden="true" />}
+        label={tg.recycle.restore}
+        ariaLabel={tg.recycle.restoreFor(nameOf(i))}
+        disabled={!i.restorable || i.state === 'purging'}
+        onClick={() => setRestoring(i)}
+      />
+    ) : null
+  const menu = (i: RecycleItem) => (
+    <RowActionsMenu
+      label={tl.pickLabel(nameOf(i))}
+      actions={[
+        {
+          label: tg.recycle.export,
+          icon: <Download />,
+          hidden: i.kind !== 'space',
+          disabled: i.state === 'purging',
+          onSelect: () => setExporting(i),
+        },
+        {
+          label: tg.recycle.purge,
+          icon: <Trash2 />,
+          danger: true,
+          separated: true,
+          hidden: !site,
+          disabled: i.state === 'purging',
+          onSelect: () => setPurge(i),
+        },
+      ]}
+    />
+  )
+  const both = (i: RecycleItem) => (
+    <>
+      {restoreIcon(i)}
+      {menu(i)}
+    </>
+  )
 
   return (
-    <SettingsSection title={tg.recycle.title} id="recycle-heading" description={tg.recycle.help}>
-      <div className="flex flex-wrap items-center gap-3">
-        <div className="relative w-full max-w-xs min-w-0">
-          <Search
-            aria-hidden="true"
-            className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground"
-          />
-          <Input
-            type="search"
-            value={text}
-            onChange={(e) => setText(e.target.value)}
-            placeholder={tg.recycle.search}
-            aria-label={tg.recycle.search}
-            className="pl-8"
-            autoComplete="off"
-          />
-        </div>
-        <NativeSelect
-          aria-label={tg.people.filter}
-          value={kind}
-          onChange={(e) => setKind(e.target.value)}
-          wrapperClassName="w-48 @max-xl:w-full"
-          className="h-10"
-        >
-          <option value="">{tg.recycle.kindAll}</option>
-          <option value="space">{tg.recycle.kinds.space}</option>
-          <option value="user">{tg.recycle.kinds.user}</option>
-          {site && <option value="tenant">{tg.recycle.kinds.tenant}</option>}
-        </NativeSelect>
-      </div>
-      {list.isPending ? (
-        <PageFallback />
-      ) : list.isError && !list.data ? (
-        <ErrorState message={tg.recycle.loadFailed} onRetry={() => void list.refetch()} />
-      ) : items.length === 0 ? (
-        <p className="py-8 text-center text-sm text-muted-foreground">{q ? tg.recycle.noMatch(q) : tg.recycle.empty}</p>
-      ) : (
-        <>
-          <div className="flex items-center gap-2 text-xs text-muted-foreground">
-            <input
-              type="checkbox"
-              aria-label={tg.recycle.selectAll}
-              checked={allPicked}
-              onChange={() => setPicked(allPicked ? new Set() : new Set(items.map((i) => i.id)))}
-              className="size-4 accent-[var(--color-primary)]"
+    <section aria-label={tg.recycle.title} data-slot="recycle" className="min-w-0 space-y-3">
+      <DataTable
+        toolbar={
+          <ListToolbar
+            search={{ value: text, onChange: setText, label: tg.recycle.search, placeholder: tg.recycle.search }}
+            help={<p>{tg.recycle.help}</p>}
+            active={kind !== ''}
+            onClear={() => setKind('')}
+          >
+            <FilterChip
+              name="kind"
+              label={tl.kind}
+              allLabel={tg.recycle.kindAll}
+              value={kind}
+              onChange={setKind}
+              options={[
+                { value: 'space', label: tg.recycle.kinds.space },
+                { value: 'user', label: tg.recycle.kinds.user },
+                ...(site ? [{ value: 'tenant', label: tg.recycle.kinds.tenant }] : []),
+              ]}
             />
-          </div>
-          <ul className="divide-y rounded-lg border" data-slot="recycle-list">
-            {items.map((i) => {
-              const left = daysLeft(i.purgeAt)
-              const beingPurged = i.state === 'purging'
-              return (
-                <li
-                  key={i.id}
-                  className="flex flex-wrap items-start gap-x-4 gap-y-2 px-3 py-3 transition-colors hover:bg-muted/40"
-                  data-item={i.id}
-                  data-kind={i.kind}
-                >
-                  <input
-                    type="checkbox"
-                    aria-label={tg.recycle.selectFor(nameOf(i))}
-                    checked={picked.has(i.id)}
-                    onChange={() => toggle(i.id)}
-                    className="mt-1 size-4 accent-[var(--color-primary)]"
-                  />
-                  <div className="min-w-0 flex-1 basis-56">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <span className="truncate text-sm font-medium">{nameOf(i)}</span>
-                      <Badge variant="outline">{tg.recycle.kinds[i.kind]}</Badge>
-                      {i.space?.personal && <Badge variant="outline">{tg.recycle.personal}</Badge>}
-                      <Badge
-                        variant={left <= 3 ? 'destructive' : 'secondary'}
-                        data-slot="days-left"
-                        title={tg.recycle.leftOn(absoluteTime(i.purgeAt))}
-                      >
-                        {tg.recycle.left(left)}
-                      </Badge>
-                    </div>
-                    <div className="text-xs text-muted-foreground">
-                      {formatBytes(i.bytes)} · {tg.recycle.deletedBy(i.deletedBy.username, absoluteTime(i.deletedAt))}
-                      {i.with.length > 0 && ` · ${tg.recycle.with(i.with.length)}`}
-                    </div>
-                    {i.reason && <div className="text-xs text-muted-foreground">{tg.recycle.reason(i.reason)}</div>}
-                    {i.kind === 'tenant' && (
-                      <div className="text-xs text-muted-foreground" data-slot="tenant-note">
-                        {tg.recycle.tenantNote}
-                      </div>
-                    )}
-                    {!i.restorable && !beingPurged && i.kind !== 'tenant' && (
-                      <div className="text-xs text-warning">
-                        {tg.recycle.notRestorable}：{i.problems.join('；')}
-                      </div>
-                    )}
-                    {beingPurged && (
-                      <div role="status" className="text-xs text-muted-foreground">
-                        {tg.recycle.purging}
-                      </div>
-                    )}
-                    {i.job && i.state !== 'ready' && (
-                      <div className="mt-1 max-w-sm" data-slot="item-job">
-                        <JobWatch id={i.job} />
-                      </div>
-                    )}
-                  </div>
-                  <div className="flex flex-wrap items-center gap-1">
-                    {i.kind !== 'tenant' && (
-                      <Button
-                        className={tapTarget}
-                        type="button"
-                        variant="outline"
-                        size="sm"
-                        aria-label={tg.recycle.restoreFor(nameOf(i))}
-                        disabled={!i.restorable || beingPurged}
-                        onClick={() => setRestoring(i)}
-                      >
-                        <RotateCcw aria-hidden="true" />
-                        {tg.recycle.restore}
-                      </Button>
-                    )}
-                    {i.kind === 'space' && (
-                      <Button
-                        className={tapTarget}
-                        type="button"
-                        variant="ghost"
-                        size="sm"
-                        disabled={beingPurged}
-                        onClick={() => setExporting(i)}
-                      >
-                        <Download aria-hidden="true" />
-                        {tg.recycle.export}
-                      </Button>
-                    )}
-                    {site && (
-                      <Button
-                        className={tapTarget}
-                        type="button"
-                        variant="ghost"
-                        size="sm"
-                        aria-label={tg.recycle.purgeFor(nameOf(i))}
-                        disabled={beingPurged}
-                        onClick={() => setPurge(i)}
-                      >
-                        <Trash2 aria-hidden="true" />
-                        {tg.recycle.purge}
-                      </Button>
-                    )}
-                  </div>
-                </li>
-              )
-            })}
-          </ul>
-          <ListFooter
-            shown={items.length}
-            more={!!list.hasNextPage}
-            loading={list.isFetchingNextPage}
-            onMore={() => void list.fetchNextPage()}
+          </ListToolbar>
+        }
+        card={{
+          render: (i) => (
+            <>
+              <div className="truncate font-medium">{nameOf(i)}</div>
+              <div className="mt-1 flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-muted-foreground">
+                {leftDot(i)}
+                <span aria-hidden="true">·</span>
+                <span>{kindLine(i)}</span>
+                <span aria-hidden="true">·</span>
+                <span>{formatBytes(i.bytes)}</span>
+              </div>
+              <div className="text-xs text-muted-foreground">{deletedLine(i)}</div>
+              {notes(i)}
+            </>
+          ),
+          actions: both,
+        }}
+        prefs={prefs}
+        columns={columns}
+        rows={items}
+        rowId={(i) => i.id}
+        rowLabel={nameOf}
+        rowAttrs={(i) => ({ 'data-item': i.id, 'data-kind': i.kind })}
+        loading={list.isPending}
+        error={list.isError && !list.data ? tg.recycle.loadFailed : undefined}
+        onRetry={() => void list.refetch()}
+        empty={q ? tg.recycle.noMatch(q) : tg.recycle.empty}
+        selection={{ selected: picked, onChange: setPicked }}
+        bulk={
+          <BulkBar
+            count={picked.size}
+            actions={site ? ['restore', 'purge'] : ['restore']}
+            onAction={setBulk}
+            onClear={() => setPicked(new Set())}
           />
-        </>
-      )}
-      <BulkBar
-        count={picked.size}
-        actions={site ? ['restore', 'purge'] : ['restore']}
-        onAction={setBulk}
-        onClear={() => setPicked(new Set())}
+        }
+        actions={both}
+        footer={
+          items.length > 0 ? (
+            <ListFooter
+              shown={items.length}
+              more={!!list.hasNextPage}
+              loading={list.isFetchingNextPage}
+              onMore={() => void list.fetchNextPage()}
+            />
+          ) : undefined
+        }
       />
       {restoring && <RestoreDialog item={restoring} onClose={() => setRestoring(null)} />}
       {purge && <PurgeDialog item={purge} onClose={() => setPurge(null)} />}
@@ -268,7 +284,7 @@ function Bin({ initialKind = '' }: { initialKind?: '' | 'user' | 'space' }) {
           }}
         />
       )}
-    </SettingsSection>
+    </section>
   )
 }
 
@@ -307,7 +323,7 @@ function RestoreDialog({ item, onClose }: { item: RecycleItem; onClose: () => vo
             {done.skipped.length > 0 && (
               <section
                 role="alert"
-                className="grid gap-1 rounded-lg border border-warning/50 bg-warning/5 p-3 text-sm"
+                className="grid gap-1 rounded-lg border border-warning/50 bg-warning-soft p-3 text-sm"
                 data-slot="restore-skipped"
               >
                 <h4 className="font-medium">{tg.recycle.restoreSkipped}</h4>
@@ -499,98 +515,168 @@ function PurgeDialog({ item, onClose }: { item: RecycleItem; onClose: () => void
   )
 }
 
+const EXPORT_TONE: Record<ExportRec['state'], StatusTone> = {
+  queued: 'neutral',
+  running: 'info',
+  ready: 'success',
+  failed: 'danger',
+}
+
 function ExportsSection() {
   const list = useExports()
   const del = useDeleteExport()
+  const prefs = useTablePrefs('exports')
   const items = list.data?.pages.flatMap((p) => p.items) ?? []
+  const names = (e: ExportRec) =>
+    e.spaces.map((s, i) => (
+      <span key={`${s.spaceId}:${i}`}>
+        {i > 0 && '、'}
+        {s.open ? (
+          <Link
+            to={spaceUrls(s.spaceId).home()}
+            className="underline underline-offset-4 hover:text-primary"
+            data-slot="export-space-link"
+          >
+            {s.name || s.spaceId}
+          </Link>
+        ) : (
+          s.name || s.spaceId
+        )}
+      </span>
+    ))
+  const plain = (e: ExportRec) => e.spaces.map((s) => s.name || s.spaceId).join('、')
+  const state = (e: ExportRec) => <StatusDot tone={EXPORT_TONE[e.state]}>{tg.exports.state[e.state]}</StatusDot>
+  const notes = (e: ExportRec) => (
+    <>
+      {(e.state === 'queued' || e.state === 'running') && (
+        <div className="mt-1 max-w-sm" data-slot="export-job">
+          <JobWatch id={e.id} />
+        </div>
+      )}
+      {e.state === 'failed' && e.error && <div className="text-xs text-danger-text">{e.error}</div>}
+      {e.warnings.length > 0 && (
+        <div className="text-xs text-warning-text" data-slot="export-warnings">
+          {tg.exports.warnings}：{e.warnings.join('；')}
+        </div>
+      )}
+    </>
+  )
+  const download = (e: ExportRec) =>
+    e.state === 'ready' ? (
+      <RowAction
+        iconOnly
+        icon={<Download aria-hidden="true" />}
+        label={tg.exports.download}
+        ariaLabel={tg.exports.downloadFor(e.id)}
+        render={<a href={exportDownloadUrl(e.id)} download />}
+      />
+    ) : null
+  const menu = (e: ExportRec) => (
+    <RowActionsMenu
+      label={tl.pickLabel(plain(e))}
+      actions={[
+        {
+          label: tg.exports.delete,
+          icon: <Trash2 />,
+          danger: true,
+          disabled: del.isPending,
+          onSelect: () => del.mutate(e.id),
+        },
+      ]}
+    />
+  )
+  const both = (e: ExportRec) => (
+    <>
+      {download(e)}
+      {menu(e)}
+    </>
+  )
+  const columns: Column<ExportRec>[] = [
+    {
+      id: 'spaces',
+      header: tl.exportCols.spaces,
+      required: true,
+      min: 220,
+      weight: 4,
+      cell: (e) => (
+        <div className="min-w-0 py-1">
+          <div className="truncate font-medium">{names(e)}</div>
+          {e.history && <div className="text-xs text-muted-foreground">{tg.exports.history}</div>}
+          {notes(e)}
+        </div>
+      ),
+    },
+    { id: 'state', header: tl.exportCols.state, min: 150, weight: 1.5, priority: 1, cell: state },
+    {
+      id: 'size',
+      header: tl.exportCols.size,
+      min: 90,
+      weight: 1,
+      priority: 3,
+      cell: (e) => (e.state === 'ready' ? formatBytes(e.bytes) : ''),
+    },
+    {
+      id: 'expires',
+      header: tl.exportCols.expires,
+      min: 150,
+      weight: 1.5,
+      priority: 2,
+      cell: (e) => <span data-slot="export-expires">{tg.exports.expires(daysLeft(e.expires))}</span>,
+    },
+    {
+      id: 'by',
+      header: tl.exportCols.by,
+      min: 200,
+      weight: 2.5,
+      priority: 4,
+      cell: (e) => tg.exports.madeBy(e.madeBy.username, absoluteTime(e.created)),
+    },
+  ]
   return (
-    <SettingsSection title={tg.exports.title} id="exports-heading" description={tg.exports.help}>
-      {list.isPending ? (
-        <PageFallback />
-      ) : list.isError && !list.data ? (
-        <ErrorState message={tg.exports.loadFailed} onRetry={() => void list.refetch()} />
-      ) : items.length === 0 ? (
-        <p className="py-4 text-center text-sm text-muted-foreground">{tg.exports.empty}</p>
-      ) : (
-        <ul className="divide-y rounded-lg border" data-slot="export-list">
-          {items.map((e) => (
-            <li
-              key={e.id}
-              className="flex flex-wrap items-start gap-x-4 gap-y-2 px-3 py-3 transition-colors hover:bg-muted/40"
-              data-export={e.id}
-              data-state={e.state}
-            >
-              <div className="min-w-0 flex-1 basis-56">
-                <div className="flex flex-wrap items-center gap-2">
-                  <span className="truncate text-sm font-medium">
-                    {e.spaces.map((s, i) => (
-                      <span key={`${s.spaceId}:${i}`}>
-                        {i > 0 && '、'}
-                        {s.open ? (
-                          <Link
-                            to={spaceUrls(s.spaceId).home()}
-                            className="underline underline-offset-4 hover:text-primary"
-                            data-slot="export-space-link"
-                          >
-                            {s.name || s.spaceId}
-                          </Link>
-                        ) : (
-                          s.name || s.spaceId
-                        )}
-                      </span>
-                    ))}
-                  </span>
-                  <Badge variant={e.state === 'failed' ? 'destructive' : e.state === 'ready' ? 'secondary' : 'outline'}>
-                    {tg.exports.state[e.state]}
-                  </Badge>
-                  {e.history && <Badge variant="outline">{tg.exports.history}</Badge>}
+    <section aria-labelledby="exports-heading" className="min-w-0 space-y-3">
+      <h2 id="exports-heading" className="text-base font-semibold">
+        {tg.exports.title}
+      </h2>
+      <div data-slot="export-list" className="min-w-0">
+        <DataTable
+          toolbar={<ListToolbar help={<p>{tg.exports.help}</p>} />}
+          card={{
+            render: (e) => (
+              <>
+                <div className="truncate font-medium">{names(e)}</div>
+                {e.history && <div className="text-xs text-muted-foreground">{tg.exports.history}</div>}
+                <div className="mt-1 flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-muted-foreground">
+                  {state(e)}
+                  {e.state === 'ready' && (
+                    <>
+                      <span aria-hidden="true">·</span>
+                      <span>{formatBytes(e.bytes)}</span>
+                    </>
+                  )}
+                  <span aria-hidden="true">·</span>
+                  <span>{tg.exports.expires(daysLeft(e.expires))}</span>
                 </div>
-                <div className="text-xs text-muted-foreground">
-                  {e.state === 'ready' && `${formatBytes(e.bytes)} · `}
-                  <span data-slot="export-expires">{tg.exports.expires(daysLeft(e.expires))}</span> ·{' '}
+                <div className="mt-0.5 truncate text-xs text-muted-foreground">
                   {tg.exports.madeBy(e.madeBy.username, absoluteTime(e.created))}
                 </div>
-                {(e.state === 'queued' || e.state === 'running') && (
-                  <div className="mt-1 max-w-sm" data-slot="export-job">
-                    <JobWatch id={e.id} />
-                  </div>
-                )}
-                {e.state === 'failed' && e.error && <div className="text-xs text-destructive">{e.error}</div>}
-                {e.warnings.length > 0 && (
-                  <div className="text-xs text-warning" data-slot="export-warnings">
-                    {tg.exports.warnings}：{e.warnings.join('；')}
-                  </div>
-                )}
-              </div>
-              <div className="flex items-center gap-1">
-                {e.state === 'ready' && (
-                  <Button
-                    className={tapTarget}
-                    variant="outline"
-                    size="sm"
-                    render={<a href={exportDownloadUrl(e.id)} download aria-label={tg.exports.downloadFor(e.id)} />}
-                  >
-                    <Download aria-hidden="true" />
-                    {tg.exports.download}
-                  </Button>
-                )}
-                <Button
-                  className={tapTarget}
-                  type="button"
-                  variant="ghost"
-                  size="sm"
-                  aria-label={tg.exports.deleteFor(e.id)}
-                  disabled={del.isPending}
-                  onClick={() => del.mutate(e.id)}
-                >
-                  <Trash2 aria-hidden="true" />
-                  {tg.exports.delete}
-                </Button>
-              </div>
-            </li>
-          ))}
-        </ul>
-      )}
-    </SettingsSection>
+                {notes(e)}
+              </>
+            ),
+            actions: both,
+          }}
+          prefs={prefs}
+          columns={columns}
+          rows={items}
+          rowId={(e) => e.id}
+          rowLabel={plain}
+          rowAttrs={(e) => ({ 'data-export': e.id, 'data-state': e.state })}
+          loading={list.isPending}
+          error={list.isError && !list.data ? tg.exports.loadFailed : undefined}
+          onRetry={() => void list.refetch()}
+          empty={tg.exports.empty}
+          actions={both}
+        />
+      </div>
+    </section>
   )
 }

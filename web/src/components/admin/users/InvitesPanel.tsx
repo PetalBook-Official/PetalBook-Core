@@ -6,13 +6,13 @@ import { ApiError } from '@/api/client'
 import { adminApi, useInvites, useUserRow } from '@/api/admin'
 import { keys } from '@/api/hooks'
 import { peopleApi } from '@/api/people'
-import type { CreatedInvite, Role } from '@/api/types'
+import type { CreatedInvite, Invite, Role } from '@/api/types'
 import { FormMessage } from '@/components/auth/Field'
-import { SettingsSection } from '@/components/settings/SettingsParts'
-import { ErrorState } from '@/components/common'
 import { AddPeopleDialog } from '@/components/people/AddPeopleDialog'
-import { RowMenu } from '@/components/people/RowMenu'
 import { Button } from '@/components/ui/button'
+import { DataTable, type Column } from '@/components/ui/data-table'
+import { FilterChip } from '@/components/ui/filter-chip'
+import { ListToolbar } from '@/components/ui/list-toolbar'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { NativeSelect } from '@/components/ui/native-select'
@@ -21,6 +21,13 @@ import { adminPath } from '@/lib/urls'
 import { t } from '@/i18n'
 import { tp } from '@/i18n/people'
 import { useInScope } from '@/lib/scopedClient'
+import { useTablePrefs } from '@/lib/tablePrefs'
+import { tc } from '@/i18n/console'
+import { AdminPageActions } from '../AdminPageHeader'
+import { RowActionsMenu } from '../RowActionsMenu'
+import { StatusDot } from '../StatusDot'
+
+const tl = tc.lists.invites
 
 // The name of whoever made an invite: one person by their id (cached), their id until it is read.
 function CreatedBy({ id }: { id: string }) {
@@ -32,7 +39,9 @@ export function InvitesPanel() {
   const qc = useQueryClient()
   const inScope = useInScope()
   const invites = useInvites()
+  const prefs = useTablePrefs('invites')
   const [adding, setAdding] = useState(false)
+  const [role, setRole] = useState<'' | Role>('')
 
   const revoke = async (id: string) => {
     try {
@@ -47,48 +56,82 @@ export function InvitesPanel() {
     }
   }
 
+  const all = invites.data?.invites ?? []
+  const rows = role ? all.filter((i) => i.role === role) : all
+  const soon = (i: Invite) => Date.parse(i.expires) - Date.now() < 86_400_000
+  const state = (i: Invite) =>
+    soon(i) ? <StatusDot tone="warning">{tl.soon}</StatusDot> : <StatusDot tone="info">{tl.open}</StatusDot>
+  const rowName = (i: Invite) => `${t.roles[i.role]}, ${absoluteTime(i.expires)}`
+  const menu = (i: Invite) => (
+    <RowActionsMenu
+      label={t.fmt.labelled(t.users.revoke, rowName(i))}
+      actions={[{ label: t.users.revoke, icon: <Ban />, danger: true, onSelect: () => void revoke(i.id) }]}
+    />
+  )
+  const columns: Column<Invite>[] = [
+    { id: 'role', header: tl.cols.role, required: true, min: 120, weight: 2, cell: (i) => t.roles[i.role] },
+    { id: 'status', header: tl.cols.status, min: 120, weight: 1.5, priority: 1, cell: state },
+    {
+      id: 'expires',
+      header: tl.cols.expires,
+      min: 150,
+      weight: 2,
+      priority: 2,
+      cell: (i) => <time dateTime={i.expires}>{absoluteTime(i.expires)}</time>,
+    },
+    { id: 'by', header: tl.cols.by, min: 130, weight: 2, priority: 3, cell: (i) => <CreatedBy id={i.createdBy} /> },
+  ]
+
   return (
-    <SettingsSection title={t.users.invites} id="invites-heading">
-      <p className="text-sm text-muted-foreground">{t.users.invitesHelp}</p>
-      <div className="flex justify-end">
-        <Button type="button" onClick={() => setAdding(true)}>
+    <div className="min-w-0 space-y-4">
+      <AdminPageActions>
+        <Button type="button" className="h-10" onClick={() => setAdding(true)}>
           <Plus aria-hidden="true" />
           {tp.add}
         </Button>
-      </div>
+      </AdminPageActions>
       <AddMembersDialog open={adding} onOpenChange={setAdding} />
-
-      <h3 className="mt-2 text-sm font-medium">{t.users.open}</h3>
-      {invites.isPending ? (
-        <div aria-busy="true" className="h-12 animate-pulse rounded-lg bg-muted" />
-      ) : invites.isError ? (
-        <ErrorState message={invites.error.message} onRetry={() => void invites.refetch()} />
-      ) : invites.data.invites.length === 0 ? (
-        <p className="text-sm text-muted-foreground">{t.users.noInvites}</p>
-      ) : (
-        <ul className="divide-y rounded-lg border">
-          {invites.data.invites.map((i) => (
-            <li
-              key={i.id}
-              className="flex flex-wrap items-center gap-x-4 gap-y-1 px-3 py-1.5 transition-colors hover:bg-muted/40"
-            >
-              <div className="min-w-0 flex-1 basis-48">
-                <div className="text-sm font-medium">{t.roles[i.role]}</div>
-                <div className="text-xs text-muted-foreground">
-                  {t.users.expires(absoluteTime(i.expires))} · <CreatedBy id={i.createdBy} />
-                </div>
+      <DataTable
+        toolbar={
+          <ListToolbar help={<p>{t.users.invitesHelp}</p>} active={role !== ''} onClear={() => setRole('')}>
+            <FilterChip
+              name="role"
+              label={tl.role}
+              allLabel={tl.roleAll}
+              value={role}
+              onChange={(v) => setRole(v as typeof role)}
+              options={(['member', 'viewer', 'admin'] as const).map((r) => ({ value: r, label: t.roles[r] }))}
+            />
+          </ListToolbar>
+        }
+        card={{
+          render: (i) => (
+            <>
+              <div className="truncate font-medium">{t.roles[i.role]}</div>
+              <div className="mt-1 flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-muted-foreground">
+                {state(i)}
+                <span aria-hidden="true">·</span>
+                <span>{t.users.expires(absoluteTime(i.expires))}</span>
+                <span aria-hidden="true">·</span>
+                <CreatedBy id={i.createdBy} />
               </div>
-              <RowMenu
-                label={t.fmt.labelled(t.users.revoke, `${t.roles[i.role]}, ${absoluteTime(i.expires)}`)}
-                actions={[
-                  { label: t.users.revoke, icon: <Ban />, destructive: true, onSelect: () => void revoke(i.id) },
-                ]}
-              />
-            </li>
-          ))}
-        </ul>
-      )}
-    </SettingsSection>
+            </>
+          ),
+          actions: menu,
+        }}
+        prefs={prefs}
+        columns={columns}
+        rows={rows}
+        rowId={(i) => i.id}
+        rowLabel={rowName}
+        rowAttrs={(i) => ({ 'data-invite': i.id })}
+        loading={invites.isPending}
+        error={invites.isError ? invites.error.message : undefined}
+        onRetry={() => void invites.refetch()}
+        empty={role ? tl.noMatch : t.users.noInvites}
+        actions={menu}
+      />
+    </div>
   )
 }
 
@@ -207,7 +250,7 @@ function FreshInvite({ invite, onDismiss }: { invite: CreatedInvite; onDismiss: 
 
   return (
     <div
-      className="grid gap-2 rounded-lg border border-brand/40 bg-brand/5 p-3"
+      className="grid gap-2 rounded-lg border border-info/40 bg-info-soft p-3"
       role="group"
       aria-labelledby="fresh-invite-title"
     >
@@ -232,7 +275,7 @@ function FreshInvite({ invite, onDismiss }: { invite: CreatedInvite; onDismiss: 
           {t.users.dismiss}
         </Button>
       </div>
-      <span role="status" className="text-xs text-destructive">
+      <span role="status" className="text-xs text-danger-text">
         {failed ? t.users.copyFailed : ''}
       </span>
     </div>

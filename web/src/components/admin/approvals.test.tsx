@@ -6,7 +6,18 @@ import type { ApprovalRec } from '@/api/fixtures/data/safeguards'
 import { SidebarProvider } from '@/components/ui/sidebar'
 import { tc } from '@/i18n/console'
 import { tsg } from '@/i18n/safeguards'
-import { click, installDomShims, mount, settle, type FxMounted } from '@/testing/harness'
+import {
+  asPhone,
+  chooseChip,
+  click,
+  installDomShims,
+  menuOf,
+  mount,
+  pickFromMenu,
+  settle,
+  type,
+  type FxMounted,
+} from '@/testing/harness'
 import { AdminGate } from './AdminGate'
 
 // The approvals list (5.14 part 4): the requests another administrator made that wait for the signed-in one, as a tab
@@ -122,10 +133,10 @@ describe('the approvals list', () => {
     await settle(() => document.querySelector('[data-slot="approvals-empty"]') !== null, 'the empty state')
   })
 
-  it('approves with one click and takes the request off the list', async () => {
+  it('approves from the row menu and takes the request off the list', async () => {
     await open((d) => d.admin.safeguards.approvals.push(waiting('ap_A'), waiting('ap_B', { reason: 'second' })))
     await settle(() => items().length === 2, 'the requests')
-    await click(button(tsg.approvals.approve, items()[0]))
+    await pickFromMenu(items()[0], tsg.approvals.approve)
     await settle(() => items().length === 1, 'the list shorter')
     const sent = m!.requests.filter((r) => r.method === 'POST' && r.url === '/api/admin/approvals/ap_A')
     expect(sent.map((r) => JSON.parse(r.body!))).toEqual([{ approve: true }])
@@ -136,7 +147,7 @@ describe('the approvals list', () => {
   it('denies only after the question is answered', async () => {
     await open((d) => d.admin.safeguards.approvals.push(waiting('ap_A')))
     await settle(() => items().length === 1, 'the request')
-    await click(button(tsg.approvals.deny, items()[0]))
+    await pickFromMenu(items()[0], tsg.approvals.deny)
     expect(m!.requests.some((r) => r.method === 'POST' && r.url === '/api/admin/approvals/ap_A')).toBe(false)
     await settle(() => document.querySelector('[role="alertdialog"]') !== null, 'the question')
     await click(button(tsg.approvals.deny, document.querySelector('[role="alertdialog"]')!))
@@ -148,8 +159,89 @@ describe('the approvals list', () => {
     await open((d) => d.admin.safeguards.approvals.push(waiting('ap_A')))
     await settle(() => items().length === 1, 'the request')
     m!.fx.data.admin.safeguards.approvals[0].state = 'approved'
-    await click(button(tsg.approvals.approve, items()[0]))
+    await pickFromMenu(items()[0], tsg.approvals.approve)
     await settle(() => document.querySelector('[data-slot="approvals-empty"]') !== null, 'the list read again')
+  })
+})
+
+describe('the approvals list as a list', () => {
+  it('has no decision as a visible button: both are under the row menu, and denying asks first', async () => {
+    await open((d) => d.admin.safeguards.approvals.push(waiting('ap_A')))
+    await settle(() => items().length === 1, 'the request')
+    expect(button(tsg.approvals.approve, items()[0])).toBeNull()
+    expect(button(tsg.approvals.deny, items()[0])).toBeNull()
+    expect(items()[0].querySelectorAll('button')).toHaveLength(1)
+    expect(await menuOf(items()[0])).toEqual([tsg.approvals.approve, tsg.approvals.deny])
+    expect(m!.requests.some((r) => r.method === 'POST' && r.url.startsWith('/api/admin/approvals'))).toBe(false)
+  })
+
+  it('narrows by kind with a chip and by person with the search', async () => {
+    await open((d) =>
+      d.admin.safeguards.approvals.push(
+        waiting('ap_A'),
+        waiting('ap_B', { kind: 'export', requester: { id: 'u4', name: 'Pam' } }),
+      ),
+    )
+    await settle(() => items().length === 2, 'the requests')
+    await chooseChip('kind', tsg.approvals.kinds.export)
+    expect(items()).toHaveLength(1)
+    expect(items()[0].textContent).toContain('Pam')
+    await chooseChip('kind', tc.lists.approvals.kindAll)
+    await type(document.querySelector<HTMLInputElement>('input[type="search"]')!, 'olive')
+    await settle(() => items().length === 1 && items()[0].textContent!.includes('Olive'), 'the search')
+  })
+
+  it('shows a request that lapses within a day with a warning dot', async () => {
+    await open((d) =>
+      d.admin.safeguards.approvals.push(waiting('ap_A'), waiting('ap_B', { expires: Date.now() + 5 * 86_400_000 })),
+    )
+    await settle(() => items().length === 2, 'the requests')
+    expect(items()[0].querySelector('[data-slot="status-dot"]')!.getAttribute('data-tone')).toBe('warning')
+    expect(items()[1].querySelector('[data-slot="status-dot"]')).toBeNull()
+  })
+
+  it('shows a long reason in full, in the table and on a card, and the soon word beside the dot', async () => {
+    const long = 'Customer asked for this export because of a legal hold on ticket 12, see the thread of Monday'
+    await open((d) =>
+      d.admin.safeguards.approvals.push(waiting('ap_A', { reason: long, expires: Date.now() + 3_600_000 })),
+    )
+    await settle(() => items().length === 1, 'the request')
+    const reason = [...items()[0].querySelectorAll<HTMLElement>('div')].find(
+      (e) => e.textContent === tsg.approvals.reason(long),
+    )!
+    expect(reason.className).not.toContain('truncate')
+    expect(items()[0].textContent).toContain(tc.lists.approvals.soon('').trim())
+  })
+
+  it('shows a long reason in full on a phone card too', async () => {
+    const long = 'Customer asked for this export because of a legal hold on ticket 12, see the thread of Monday'
+    const back = asPhone()
+    try {
+      await open((d) => d.admin.safeguards.approvals.push(waiting('ap_A', { reason: long })))
+      await settle(() => document.querySelector('[data-slot="data-cards"] li[data-row]') !== null, 'the card')
+      const card = document.querySelector<HTMLElement>('[data-slot="data-cards"] li[data-row]')!
+      const line = [...card.querySelectorAll<HTMLElement>('div')].find(
+        (e) => e.textContent === tsg.approvals.reason(long),
+      )!
+      expect(line.className).not.toContain('truncate')
+    } finally {
+      back()
+    }
+  })
+
+  it('is stacked cards on a phone, with the menu on each', async () => {
+    const back = asPhone()
+    try {
+      await open((d) => d.admin.safeguards.approvals.push(waiting('ap_A')))
+      await settle(() => document.querySelector('[data-slot="data-cards"] li[data-row]') !== null, 'the card')
+      expect(document.querySelector('table')).toBeNull()
+      expect(document.querySelector('[data-slot="columns-hidden"]')).toBeNull()
+      const card = document.querySelector<HTMLElement>('[data-slot="data-cards"] li[data-row]')!
+      expect(card.textContent).toContain('Olive')
+      expect(await menuOf(card)).toEqual([tsg.approvals.approve, tsg.approvals.deny])
+    } finally {
+      back()
+    }
   })
 })
 

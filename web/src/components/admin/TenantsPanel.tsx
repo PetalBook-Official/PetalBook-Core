@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from 'react'
 import { Link } from 'react-router'
-import { CircleCheck, Copy, Eye, GitMerge, Package, Plus, Save, Trash2 } from 'lucide-react'
+import { CircleCheck, Copy, Eye, GitMerge, Package, Plus, Save, Trash2, UserCog } from 'lucide-react'
 import { ApiError } from '@/api/client'
 import {
   useCreateTenant,
@@ -26,6 +26,9 @@ import { NativeSelect } from '@/components/ui/native-select'
 import { Label } from '@/components/ui/label'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
+import { DataTable, RowAction, type Column } from '@/components/ui/data-table'
+import { FilterChip } from '@/components/ui/filter-chip'
+import { ListToolbar } from '@/components/ui/list-toolbar'
 import {
   Dialog,
   DialogContent,
@@ -35,8 +38,11 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog'
 import { Switch } from '@/components/ui/switch'
-import { adminTenantPath } from '@/lib/urls'
-import { ManageAsButton } from './TenantScope'
+import { adminPath, adminTenantPath } from '@/lib/urls'
+import { useTablePrefs } from '@/lib/tablePrefs'
+import { tc } from '@/i18n/console'
+import { RowActionsMenu } from './RowActionsMenu'
+import { StatusDot } from './StatusDot'
 import { UsageExport } from './UsageExport'
 import { MergeTenantDialog } from './manage/MergeTenantDialog'
 import { tmv } from '@/i18n/tenantMoves'
@@ -110,95 +116,151 @@ export function TenantsPanel() {
 function TenantList({ enabled }: { enabled: boolean }) {
   const list = useTenants()
   const selfList = useTenants(true, false, 'self')
+  const prefs = useTablePrefs('tenants')
   const [creating, setCreating] = useState(false)
   const [made, setMade] = useState<CreatedTenant | null>(null)
   const [onlySelf, setOnlySelf] = useState(false)
+  const [text, setText] = useState('')
   if (list.isPending) return <PageFallback />
   if (list.isError) return <ErrorState message={tl.loadFailed} onRetry={() => void list.refetch()} />
   // Organisations people made themselves can be told apart: a filter appears once there is one.
   // The server filters (?origin=self); a failed or pending filter query shows nothing made rather than a guess.
   const selfMade = selfList.data?.length ?? 0
-  const shown = onlySelf ? (selfList.data ?? []) : list.data
+  const needle = text.trim().toLowerCase()
+  const shown = (onlySelf ? (selfList.data ?? []) : list.data).filter(
+    (tn) => !needle || tn.name.toLowerCase().includes(needle) || tn.slug.toLowerCase().includes(needle),
+  )
+  const state = (tn: Tenant) =>
+    tn.disabled ? (
+      <StatusDot tone="warning">{tl.disabled}</StatusDot>
+    ) : (
+      <StatusDot tone="success">{tl.active}</StatusDot>
+    )
+  const tags = (tn: Tenant) => (
+    <>
+      {tn.default && <Badge variant="secondary">{tl.default}</Badge>}
+      {tn.origin === 'self' && <Badge variant="outline">{tl.originSelf}</Badge>}
+    </>
+  )
+  // Opening the tenant's page is the harmless icon; entering its console as its administrator is under "⋯".
+  const menu = (tn: Tenant) => (
+    <RowActionsMenu
+      label={tc.lists.tenants.pickLabel(tn.name)}
+      actions={[{ label: tt.scope.manageAs, icon: <UserCog />, href: adminPath('users', 'all', tn.id) }]}
+    />
+  )
+  const open = (tn: Tenant) => (
+    <RowAction
+      iconOnly
+      icon={<Eye aria-hidden="true" />}
+      label={tl.open}
+      ariaLabel={`${tl.open}: ${tn.name}`}
+      render={<Link to={adminTenantPath(tn.id)} />}
+    />
+  )
+  const columns: Column<Tenant>[] = [
+    {
+      id: 'name',
+      header: tl.name,
+      required: true,
+      min: 220,
+      weight: 4,
+      cell: (tn) => (
+        <div className="flex min-w-0 items-center gap-3">
+          <OrgLogo logo={tn.logo} name={tn.name} size={32} letter />
+          <div className="min-w-0">
+            <Link
+              data-row-link=""
+              to={adminTenantPath(tn.id)}
+              className="-my-2.5 block truncate rounded-sm py-2.5 font-medium outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring/50"
+            >
+              {tn.name}
+            </Link>
+            <div className="truncate text-xs text-muted-foreground">{tn.slug}</div>
+          </div>
+        </div>
+      ),
+    },
+    { id: 'status', header: tl.status, min: 110, weight: 1.2, priority: 1, cell: state },
+    {
+      id: 'tags',
+      header: tc.lists.tenants.tags,
+      min: 150,
+      weight: 2,
+      priority: 2,
+      cell: (tn) => <span className="flex flex-wrap items-center gap-1.5">{tags(tn)}</span>,
+    },
+  ]
   return (
     <SettingsSection title={tl.title} id="tenants-heading">
-      <div className="flex flex-wrap items-center gap-3">
-        {!enabled && <p className="text-xs text-muted-foreground">{tl.off}</p>}
-        {enabled && (
-          <AdminPageActions>
-            <Button type="button" onClick={() => setCreating(true)}>
-              <Plus aria-hidden="true" />
-              {tl.create}
-            </Button>
-          </AdminPageActions>
-        )}
-      </div>
-      {made?.invite && <InviteNotice tenant={made} onClose={() => setMade(null)} />}
-      {(selfMade > 0 || onlySelf) && (
-        <div role="group" aria-label={tl.filterLabel} className="flex flex-wrap gap-2" data-slot="tenant-filter">
-          <Button
-            type="button"
-            size="sm"
-            variant={onlySelf ? 'outline' : 'secondary'}
-            aria-pressed={!onlySelf}
-            onClick={() => setOnlySelf(false)}
-          >
-            {tl.filterAll}
+      {!enabled && <p className="text-xs text-muted-foreground">{tl.off}</p>}
+      {enabled && (
+        <AdminPageActions>
+          <Button type="button" className="h-10" onClick={() => setCreating(true)}>
+            <Plus aria-hidden="true" />
+            {tl.create}
           </Button>
-          <Button
-            type="button"
-            size="sm"
-            variant={onlySelf ? 'secondary' : 'outline'}
-            aria-pressed={onlySelf}
-            onClick={() => setOnlySelf(true)}
-          >
-            {tl.filterSelf(selfMade)}
-          </Button>
-        </div>
+        </AdminPageActions>
       )}
-      {shown.length === 0 ? (
-        <p className="text-sm text-muted-foreground">{tl.empty}</p>
-      ) : (
-        <ul className="divide-y rounded-lg border" data-slot="tenant-list">
-          {shown.map((tn) => (
-            <li key={tn.id} className="px-3 py-2.5 transition-colors has-[a[data-row-link]:hover]:bg-muted/40">
-              <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-                <div className="flex min-w-0 flex-1 basis-48 items-center gap-3">
-                  <OrgLogo logo={tn.logo} name={tn.name} size={32} letter />
-                  <div className="min-w-0 flex-1">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <Link
-                        data-row-link=""
-                        to={adminTenantPath(tn.id)}
-                        className="truncate rounded-sm text-sm font-medium outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring/50"
-                      >
-                        {tn.name}
-                      </Link>
-                      {tn.default && <Badge variant="secondary">{tl.default}</Badge>}
-                      {tn.disabled && <Badge variant="secondary">{tl.disabled}</Badge>}
-                      {tn.origin === 'self' && <Badge variant="outline">{tl.originSelf}</Badge>}
-                    </div>
-                    <div className="truncate text-xs text-muted-foreground">{tn.slug}</div>
+      {made?.invite && <InviteNotice tenant={made} onClose={() => setMade(null)} />}
+      <div data-slot="tenant-list" className="min-w-0">
+        <DataTable
+          toolbar={
+            <ListToolbar
+              search={{
+                value: text,
+                onChange: setText,
+                label: tc.lists.tenants.search,
+                placeholder: tc.lists.tenants.searchPlaceholder,
+              }}
+              active={onlySelf}
+              onClear={() => setOnlySelf(false)}
+            >
+              {(selfMade > 0 || onlySelf) && (
+                <FilterChip
+                  name="origin"
+                  label={tl.filterLabel}
+                  allLabel={tl.filterAll}
+                  value={onlySelf ? 'self' : ''}
+                  onChange={(v) => setOnlySelf(v === 'self')}
+                  options={[{ value: 'self', label: tl.filterSelf(selfMade) }]}
+                />
+              )}
+            </ListToolbar>
+          }
+          card={{
+            href: (tn) => adminTenantPath(tn.id),
+            render: (tn) => (
+              <div className="flex min-w-0 items-center gap-3">
+                <OrgLogo logo={tn.logo} name={tn.name} size={32} letter />
+                <div className="min-w-0">
+                  <div className="truncate font-medium">{tn.name}</div>
+                  <div className="mt-0.5 flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-muted-foreground">
+                    {state(tn)}
+                    <span aria-hidden="true">·</span>
+                    <span className="truncate">{tn.slug}</span>
+                    {tags(tn)}
                   </div>
                 </div>
-                <div className="flex shrink-0 flex-wrap items-center gap-2">
-                  <Button
-                    render={<Link to={adminTenantPath(tn.id)} />}
-                    nativeButton={false}
-                    variant="outline"
-                    size="sm"
-                    className="h-10 lg:h-8"
-                    aria-label={`${tl.open}: ${tn.name}`}
-                  >
-                    <Eye aria-hidden="true" />
-                    {tl.open}
-                  </Button>
-                  <ManageAsButton tenant={tn.id} size="sm" />
-                </div>
               </div>
-            </li>
-          ))}
-        </ul>
-      )}
+            ),
+            actions: menu,
+          }}
+          prefs={prefs}
+          columns={columns}
+          rows={shown}
+          rowId={(tn) => tn.id}
+          rowLabel={(tn) => tn.name}
+          rowAttrs={(tn) => ({ 'data-tenant': tn.id })}
+          empty={needle || onlySelf ? tc.lists.noMatch : tl.empty}
+          actions={(tn) => (
+            <>
+              {open(tn)}
+              {menu(tn)}
+            </>
+          )}
+        />
+      </div>
       {creating && (
         <CreateDialog
           onClose={() => setCreating(false)}
@@ -435,14 +497,14 @@ export function TenantUsageBlock({ tenant }: { tenant: Tenant }) {
         </div>
         <dl className="grid min-w-0 grid-cols-2 gap-x-4 gap-y-1 text-sm @xl:grid-cols-4" data-slot="tenant-numbers">
           {(['people', 'spaces', 'bytes', 'pages'] as const).map((k) => (
-            <div key={k} className={`min-w-0 ${u.over.includes(k) ? 'text-destructive' : ''}`} data-quota={k}>
+            <div key={k} className={`min-w-0 ${u.over.includes(k) ? 'text-danger-text' : ''}`} data-quota={k}>
               <dt className="text-xs text-muted-foreground">{tu.quotas[k]}</dt>
               <dd className="tabular-nums break-words">{formatUsed(k, u[k])}</dd>
             </div>
           ))}
         </dl>
         {u.over.length > 0 && (
-          <p className="text-xs text-destructive">{tu.tenant.over(joinList(u.over.map((k) => tu.quotas[k])))}</p>
+          <p className="text-xs text-danger-text">{tu.tenant.over(joinList(u.over.map((k) => tu.quotas[k])))}</p>
         )}
       </div>
       <UsageExport tenant={tenant.id} />
@@ -551,7 +613,7 @@ export function TenantPlanBlock({ tenant }: { tenant: Tenant }) {
                 {tp.rulesLoading}
               </p>
             ) : sheet.isError ? (
-              <p className="text-sm text-destructive" role="alert" data-slot="rules-failed">
+              <p className="text-sm text-danger-text" role="alert" data-slot="rules-failed">
                 {tp.rulesFailed}
               </p>
             ) : manual.length === 0 ? (

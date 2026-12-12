@@ -17,7 +17,6 @@ import {
   Pin,
   PinOff,
   RefreshCw,
-  Search,
   ShieldCheck,
   ShieldOff,
   Building2,
@@ -42,7 +41,6 @@ import {
 import type { AdminSpace, CacheState, ConfirmAction, SpaceSort, User } from '@/api/types'
 import { FormMessage } from '@/components/auth/Field'
 import { Spinner } from '@/components/common'
-import { SettingsSection } from '@/components/settings/SettingsParts'
 import {
   AlertDialog,
   AlertDialogCancel,
@@ -70,7 +68,9 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
 import { DataTable, RowAction, type Column } from '@/components/ui/data-table'
+import { FilterChip, ToggleChip } from '@/components/ui/filter-chip'
 import { Input } from '@/components/ui/input'
+import { ListToolbar } from '@/components/ui/list-toolbar'
 import { Label } from '@/components/ui/label'
 import { NativeSelect } from '@/components/ui/native-select'
 import { formatBytes } from '@/lib/bytes'
@@ -82,6 +82,7 @@ import { DeleteSpaceDialog } from './manage/DeleteSpaceDialog'
 import { ExportDialog } from './manage/ExportDialog'
 import { MoveSpaceTenantDialog } from './manage/MoveSpaceTenantDialog'
 import { LocationBadge, useIsSite } from './manage/shared'
+import { StatusDot } from './StatusDot'
 import { useFeature } from '@/lib/features'
 import { ViewDialog } from './manage/ViewDialog'
 import { spaceUrls } from '@/lib/urls'
@@ -121,6 +122,16 @@ function actionError(e: unknown): string {
       return e.message || ta.spaces.failed
   }
 }
+
+// A space is active, switched off by an administrator, or has its public pages taken down.
+const statusDot = (s: AdminSpace) =>
+  s.disabled ? (
+    <StatusDot tone="warning">{ta.spaces.disabled}</StatusDot>
+  ) : s.publishing?.takenDown ? (
+    <StatusDot tone="warning">{tp.admin.badge}</StatusDot>
+  ) : (
+    <StatusDot tone="success">{ta.spaces.active}</StatusDot>
+  )
 
 // What the remote filter offers (and what an address may seed it with).
 const REMOTE_FILTERS = ['', 'none', 'ok', 'offline', 'error', 'rescued'] as const
@@ -292,14 +303,7 @@ export function SpacesPanel() {
         min: 90,
         weight: 1,
         priority: 2,
-        cell: (s) =>
-          s.disabled ? (
-            <Badge variant="secondary">{ta.spaces.disabled}</Badge>
-          ) : s.publishing?.takenDown ? (
-            <Badge variant="secondary">{tp.admin.badge}</Badge>
-          ) : (
-            <span className="text-muted-foreground">{ta.spaces.active}</span>
-          ),
+        cell: statusDot,
       },
       {
         id: 'cache',
@@ -326,86 +330,107 @@ export function SpacesPanel() {
     [],
   )
 
+  const filtered = filter !== '' || remote !== '' || idle !== '' || pinnedOnly || exemptOnly
+  const rowActions = (s: AdminSpace, menuOnly = false) => (
+    <RowActions
+      menuOnly={menuOnly}
+      space={s}
+      site={site}
+      onAction={(kind) => (kind === 'lift' ? void lift(s) : setAction({ kind, space: s }))}
+      onEnable={() => void enable(s)}
+      onPin={() =>
+        void changeStorage(
+          s,
+          { pin: !s.storage.pinned },
+          s.storage.pinned ? ts.spaces.unpinnedDone : ts.spaces.pinnedDone,
+        )
+      }
+      onExempt={() => void changeStorage(s, { exempt: !s.storage.exempt }, ts.spaces.exemptDone)}
+      onKeep={() =>
+        void changeStorage(s, { keep: !s.storage.kept }, s.storage.kept ? ts.spaces.unkeepDone : ts.spaces.keepDone)
+      }
+      onRestore={() => void restore(s)}
+    />
+  )
   return (
-    <SettingsSection title={ta.spaces.title} id="admin-spaces-heading" description={ta.spaces.help}>
-      <div className="flex flex-wrap items-center gap-3">
-        <div className="relative w-full max-w-sm min-w-0">
-          <Search
-            aria-hidden="true"
-            className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground"
-          />
-          <Input
-            type="search"
-            value={text}
-            onChange={(e) => setText(e.target.value)}
-            placeholder={ta.spaces.searchPlaceholder}
-            aria-label={ta.spaces.search}
-            className="pl-8"
-            autoComplete="off"
-          />
-        </div>
-        <NativeSelect
-          aria-label={ts.spaces.filter}
-          value={filter}
-          onChange={(e) => setFilter(e.target.value)}
-          wrapperClassName="w-48 @max-xl:w-full"
-          className="h-10"
-        >
-          <option value="">{ts.spaces.filterAll}</option>
-          <option value="overdue">{ts.spaces.filterOverdue}</option>
-          {(['local', 'full', 'partial', 'evicted', 'archived'] as const).map((c) => (
-            <option key={c} value={c}>
-              {ts.spaces.caches[c]}
-            </option>
-          ))}
-        </NativeSelect>
-        <NativeSelect
-          aria-label={tg.spaces.remote}
-          value={remote}
-          onChange={(e) => setRemote(e.target.value)}
-          wrapperClassName="w-48 @max-xl:w-full"
-          className="h-10"
-        >
-          {REMOTE_FILTERS.map((k) => (
-            <option key={k} value={k}>
-              {tg.spaces.remote}：{tg.spaces.remotes[k]}
-            </option>
-          ))}
-        </NativeSelect>
-        <NativeSelect
-          aria-label={tg.spaces.idle}
-          value={idle}
-          onChange={(e) => setIdle(e.target.value)}
-          wrapperClassName="w-48 @max-xl:w-full"
-          className="h-10"
-        >
-          {(['', '30', '90', '180'] as const).map((k) => (
-            <option key={k} value={k}>
-              {k === '' ? `${tg.spaces.idle}：${tg.spaces.idles['']}` : tg.spaces.idles[k]}
-            </option>
-          ))}
-        </NativeSelect>
-        <label className="flex min-h-10 items-center gap-1.5 text-xs">
-          <input
-            type="checkbox"
-            className="size-4 accent-[var(--color-primary)]"
-            checked={pinnedOnly}
-            onChange={(e) => setPinnedOnly(e.target.checked)}
-          />
-          {tg.spaces.pinned}
-        </label>
-        <label className="flex min-h-10 items-center gap-1.5 text-xs">
-          <input
-            type="checkbox"
-            className="size-4 accent-[var(--color-primary)]"
-            checked={exemptOnly}
-            onChange={(e) => setExemptOnly(e.target.checked)}
-          />
-          {tg.spaces.exempt}
-        </label>
-      </div>
-      {!site && <p className="text-xs text-muted-foreground">{tg.spaces.personalNote}</p>}
+    <div className="min-w-0 space-y-4">
       <DataTable
+        toolbar={
+          <ListToolbar
+            search={{
+              value: text,
+              onChange: setText,
+              label: ta.spaces.search,
+              placeholder: ta.spaces.searchPlaceholder,
+            }}
+            help={
+              <>
+                <p>{ta.spaces.help}</p>
+                {!site && <p className="mt-2">{tg.spaces.personalNote}</p>}
+              </>
+            }
+            active={filtered}
+            onClear={() => {
+              setFilter('')
+              setRemote('')
+              setIdle('')
+              setPinnedOnly(false)
+              setExemptOnly(false)
+            }}
+          >
+            <FilterChip
+              name="filter"
+              label={ts.spaces.filter}
+              allLabel={ts.spaces.filterAll}
+              value={filter}
+              onChange={setFilter}
+              options={[
+                { value: 'overdue', label: ts.spaces.filterOverdue },
+                ...(['local', 'full', 'partial', 'evicted', 'archived'] as const).map((c) => ({
+                  value: c,
+                  label: ts.spaces.caches[c],
+                })),
+              ]}
+            />
+            <FilterChip
+              name="remote"
+              label={tg.spaces.remote}
+              allLabel={tg.spaces.remotes['']}
+              value={remote}
+              onChange={setRemote}
+              options={REMOTE_FILTERS.filter((k) => k !== '').map((k) => ({ value: k, label: tg.spaces.remotes[k] }))}
+            />
+            <FilterChip
+              name="idle"
+              label={tg.spaces.idle}
+              allLabel={tg.spaces.idles['']}
+              value={idle}
+              onChange={setIdle}
+              options={(['30', '90', '180'] as const).map((k) => ({ value: k, label: tg.spaces.idles[k] }))}
+            />
+            <ToggleChip name="pinned" label={tg.spaces.pinned} on={pinnedOnly} onChange={setPinnedOnly} />
+            <ToggleChip name="exempt" label={tg.spaces.exempt} on={exemptOnly} onChange={setExemptOnly} />
+          </ListToolbar>
+        }
+        card={{
+          href: (s) => spaceUrls(s.id).home(),
+          render: (s) => (
+            <>
+              <div className="flex min-w-0 items-center gap-x-2">
+                <span className="truncate font-medium">{s.name}</span>
+                {s.personal && <Badge variant="outline">{ta.spaces.personal}</Badge>}
+              </div>
+              <div className="mt-1 flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-muted-foreground">
+                {statusDot(s)}
+                <span aria-hidden="true">·</span>
+                <span>{s.sizeBytes !== null ? formatBytes(s.sizeBytes) : ta.spaces.notMeasured}</span>
+                <span aria-hidden="true">·</span>
+                <span className="truncate">{s.owner ? s.owner.name : ta.spaces.noOwner}</span>
+              </div>
+            </>
+          ),
+          actions: (s) => rowActions(s, true),
+        }}
         prefs={prefs}
         columns={columns}
         rows={items}
@@ -416,7 +441,7 @@ export function SpacesPanel() {
         fetching={spaces.isFetching && !spaces.isPending}
         error={spaces.isError ? t.fmt.labelled(ta.spaces.loadFailed, spaces.error.message) : undefined}
         onRetry={() => void spaces.refetch()}
-        empty={q ? ta.spaces.noMatch(q) : ta.spaces.empty}
+        empty={q ? ta.spaces.noMatch(q) : filtered ? tc.lists.noMatch : ta.spaces.empty}
         paging={{
           page: pages.page,
           hasPrev: pages.hasPrev,
@@ -439,30 +464,7 @@ export function SpacesPanel() {
             onClear={() => setPicked(new Set())}
           />
         }
-        actions={(s) => (
-          <RowActions
-            space={s}
-            site={site}
-            onAction={(kind) => (kind === 'lift' ? void lift(s) : setAction({ kind, space: s }))}
-            onEnable={() => void enable(s)}
-            onPin={() =>
-              void changeStorage(
-                s,
-                { pin: !s.storage.pinned },
-                s.storage.pinned ? ts.spaces.unpinnedDone : ts.spaces.pinnedDone,
-              )
-            }
-            onExempt={() => void changeStorage(s, { exempt: !s.storage.exempt }, ts.spaces.exemptDone)}
-            onKeep={() =>
-              void changeStorage(
-                s,
-                { keep: !s.storage.kept },
-                s.storage.kept ? ts.spaces.unkeepDone : ts.spaces.keepDone,
-              )
-            }
-            onRestore={() => void restore(s)}
-          />
-        )}
+        actions={(s) => rowActions(s)}
       />
 
       {action?.kind === 'transfer' && <TransferDialog space={action.space} onClose={() => setAction(null)} />}
@@ -500,11 +502,12 @@ export function SpacesPanel() {
       )}
       {action?.kind === 'evict' && <EvictDialog space={action.space} onClose={() => setAction(null)} />}
       {action?.kind === 'archive' && <ArchiveDialog space={action.space} onClose={() => setAction(null)} />}
-    </SettingsSection>
+    </div>
   )
 }
 
 function RowActions({
+  menuOnly = false,
   space: s,
   site,
   onAction,
@@ -514,6 +517,8 @@ function RowActions({
   onKeep,
   onRestore,
 }: {
+  // The card of a phone is itself the way to open the space.
+  menuOnly?: boolean
   space: AdminSpace
   site: boolean
   onAction: (kind: Action['kind']) => void
@@ -527,12 +532,15 @@ function RowActions({
   const viewing = useFeature('features.adminView')
   return (
     <>
-      <RowAction
-        icon={<ExternalLink aria-hidden="true" />}
-        label={sp.open}
-        ariaLabel={t.fmt.labelled(sp.open, s.name)}
-        render={<Link to={spaceUrls(s.id).home()} />}
-      />
+      {!menuOnly && (
+        <RowAction
+          iconOnly
+          icon={<ExternalLink aria-hidden="true" />}
+          label={sp.open}
+          ariaLabel={t.fmt.labelled(sp.open, s.name)}
+          render={<Link to={spaceUrls(s.id).home()} />}
+        />
+      )}
       <DropdownMenu>
         <DropdownMenuTrigger render={<Button variant="ghost" className="size-10" aria-label={sp.moreFor(s.name)} />}>
           <MoreHorizontal />
@@ -676,7 +684,7 @@ function CacheCell({ space: s }: { space: AdminSpace }) {
         <span className="text-xs text-muted-foreground">{c.assetsIn(formatBytes(st.assetCacheBytes))}</span>
       )}
       {st.remote && (
-        <span className={`text-xs ${st.remote.overdue ? 'text-destructive' : 'text-warning'}`}>
+        <span className={`text-xs ${st.remote.overdue ? 'text-danger-text' : 'text-warning-text'}`}>
           {c.deadline(absoluteTime(st.remote.deadline), st.remote.overdue)}
         </span>
       )}
@@ -881,7 +889,7 @@ function TransferDialog({ space, onClose }: { space: AdminSpace; onClose: () => 
               ))}
             </NativeSelect>
             {found.isError ? (
-              <p className="text-xs text-destructive">{t.fmt.labelled(sp.transferSearchFailed, found.error.message)}</p>
+              <p className="text-xs text-danger-text">{t.fmt.labelled(sp.transferSearchFailed, found.error.message)}</p>
             ) : (
               !found.isPending && (
                 <p className="text-xs text-muted-foreground">

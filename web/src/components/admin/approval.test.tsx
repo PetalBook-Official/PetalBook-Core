@@ -6,7 +6,7 @@ import type { JoinRequest } from '@/api/types'
 import { SidebarProvider } from '@/components/ui/sidebar'
 import { tc } from '@/i18n/console'
 import { tdom } from '@/i18n/domains'
-import { click, installDomShims, mount, settle, type FxMounted } from '@/testing/harness'
+import { asPhone, chooseChip, click, installDomShims, menuOf, mount, settle, type FxMounted } from '@/testing/harness'
 import { addTenant, ownRule, setSite, tenancyOn } from '@/testing/adminScene'
 import { AdminGate } from './AdminGate'
 
@@ -75,7 +75,7 @@ describe("an organisation's requests to join", () => {
         d.admin.joinRequests[id] = [waiting('01JRWAIT01', 'bob')]
       },
     )
-    await settle(() => requestsList() !== null, 'the requests')
+    await settle(() => document.querySelector('[data-slot="join-request"]') !== null, 'the requests')
     expect(requestsList()!.textContent).toContain('bob')
     expect(sectionOf(tenant)!.textContent).toContain(tdom.requests.title)
   })
@@ -128,7 +128,7 @@ describe("the site's requests to join", () => {
     )
     await settle(() => tab() !== null, 'the tab')
     await click(tab())
-    await settle(() => requestsList() !== null, 'the list')
+    await settle(() => document.querySelector('[data-slot="join-request"]') !== null, 'the list')
     expect(requestsList()!.textContent).toContain('dana')
     expect(m!.requests.some((r) => r.url.startsWith('/api/admin/tenants/0000000000/join-requests'))).toBe(true)
   })
@@ -154,5 +154,51 @@ describe("the site's requests to join", () => {
     await open(() => '/admin/users/requests')
     await settle(() => document.querySelector('a[href="/admin/users/invites"]') !== null, 'the users page')
     expect(requestsList()).toBeNull()
+  })
+})
+
+describe('the requests to join as a list', () => {
+  const site = (d: FixtureData) => {
+    setSite(d, 'registration.approval', true)
+    d.admin.joinRequests['0000000000'] = [
+      waiting('01JRHOME001', 'dana'),
+      { ...waiting('01JRHOME002', 'eli'), state: 'denied', decidedAt: '2026-12-03T08:00:00Z', decidedBy: null },
+    ]
+  }
+  const rows = () => [...document.querySelectorAll<HTMLElement>('[data-slot="join-request"]')]
+
+  it('shows what waits, a chip adds the decided ones, and each state is a dot in its own tone', async () => {
+    await open(() => '/admin/users/requests', site)
+    await settle(() => rows().length === 1, 'the waiting one')
+    expect(rows()[0].querySelector('[data-slot="status-dot"]')!.getAttribute('data-tone')).toBe('warning')
+    await chooseChip('show', tdom.requests.showAll)
+    await settle(() => rows().length === 2, 'both')
+    const eli = rows().find((r) => r.textContent!.includes('eli'))!
+    expect(eli.querySelector('[data-slot="status-dot"]')!.getAttribute('data-tone')).toBe('danger')
+    // A decided request has nothing left to decide: no menu.
+    expect(eli.querySelector('button[aria-haspopup="menu"]')).toBeNull()
+  })
+
+  it('keeps the decisions under the row menu, with no button of their own', async () => {
+    await open(() => '/admin/users/requests', site)
+    await settle(() => rows().length === 1, 'the waiting one')
+    expect([...rows()[0].querySelectorAll('button')]).toHaveLength(1)
+    expect(await menuOf(rows()[0])).toEqual([tdom.requests.approve, tdom.requests.deny])
+  })
+
+  it('is stacked cards on a phone', async () => {
+    const back = asPhone()
+    try {
+      await open(() => '/admin/users/requests', site)
+      await settle(() => document.querySelector('[data-slot="data-cards"] li[data-row]') !== null, 'the card')
+      expect(document.querySelector('table')).toBeNull()
+      expect(document.querySelector('[data-slot="columns-hidden"]')).toBeNull()
+      const card = document.querySelector<HTMLElement>('[data-slot="data-cards"] li[data-row]')!
+      expect(card.textContent).toContain('dana')
+      expect(card.querySelector('[data-slot="status-dot"]')).not.toBeNull()
+      expect(await menuOf(card)).toEqual([tdom.requests.approve, tdom.requests.deny])
+    } finally {
+      back()
+    }
   })
 })

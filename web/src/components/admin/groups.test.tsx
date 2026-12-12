@@ -8,7 +8,17 @@ import { t } from '@/i18n'
 import { tg } from '@/i18n/groups'
 import { tp } from '@/i18n/people'
 import { tsec } from '@/i18n/security'
-import { byLabel, click, installDomShims, mount, settle, type, type FxMounted } from '@/testing/harness'
+import {
+  asPhone,
+  byLabel,
+  chooseChip,
+  click,
+  installDomShims,
+  mount,
+  settle,
+  type,
+  type FxMounted,
+} from '@/testing/harness'
 import { addGroup, addPerson, addProvider } from '@/testing/adminScene'
 import { AdminGate } from './AdminGate'
 
@@ -33,7 +43,9 @@ const routes = (
   </SidebarProvider>
 )
 const text = () => document.body.textContent ?? ''
-const rows = () => [...document.querySelectorAll<HTMLElement>('tbody tr[data-group]')]
+const rows = () => [
+  ...document.querySelectorAll<HTMLElement>('tbody tr[data-group], [data-slot="data-cards"] li[data-group]'),
+]
 const rowOf = (name: string) => rows().find((r) => r.querySelector('th')?.textContent?.includes(name))!
 const button = (label: string, root: ParentNode = document) =>
   [...root.querySelectorAll('button')].find(
@@ -114,13 +126,39 @@ describe('the Groups page', () => {
       addGroup(d, 'Beta', 'synced')
     })
     await settle(() => rows().length === 2, 'both groups')
-    await type(document.querySelector<HTMLSelectElement>(`select[aria-label="${ta.source}"]`)!, 'synced')
+    await chooseChip('source', tg.sourceNames.synced)
     await settle(() => rows().length === 1 && rows()[0].textContent!.includes('Beta'), 'only the synced one')
-    await type(document.querySelector<HTMLSelectElement>(`select[aria-label="${ta.source}"]`)!, '')
+    await chooseChip('source', ta.sourceAll)
     await type(document.querySelector<HTMLInputElement>(`input[aria-label="${ta.search}"]`)!, 'alp')
     await settle(() => rows().length === 1 && rows()[0].textContent!.includes('Alpha'), 'only Alpha')
     await type(document.querySelector<HTMLInputElement>(`input[aria-label="${ta.search}"]`)!, 'zzz')
     await settle(() => text().includes(ta.noMatch('zzz')), 'no match')
+  })
+
+  it('opens a group from its name or from the one icon at the row end, which is the only button there', async () => {
+    await openPage((d) => addGroup(d, 'Alpha'))
+    await settle(() => rows().length === 1, 'the group')
+    expect([...rows()[0].querySelectorAll('button')].map((b) => b.getAttribute('aria-label') ?? b.textContent)).toEqual(
+      ['Alpha', t_open('Alpha')],
+    )
+    await click(byLabel(t_open('Alpha')))
+    await settle(() => dlg() !== null, 'the group opens')
+  })
+
+  it('is stacked cards on a phone, and a tap opens the group', async () => {
+    const back = asPhone()
+    try {
+      await openPage((d) => addGroup(d, 'Alpha', 'synced'))
+      await settle(() => document.querySelector('[data-slot="data-cards"] li[data-row]') !== null, 'the card')
+      expect(document.querySelector('table')).toBeNull()
+      expect(document.querySelector('[data-slot="columns-hidden"]')).toBeNull()
+      const card = document.querySelector<HTMLElement>('[data-slot="data-cards"] li[data-row]')!
+      expect(card.textContent).toContain(tg.sourceNames.synced)
+      await click(card.querySelector('button'))
+      await settle(() => dlg() !== null, 'the group opens')
+    } finally {
+      back()
+    }
   })
 
   it('adds people by picking them and from a file, checked first, and takes one out', async () => {

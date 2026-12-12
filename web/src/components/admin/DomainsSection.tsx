@@ -19,6 +19,7 @@ import {
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog'
 import { Badge } from '@/components/ui/badge'
+import { StatusBadge } from './StatusBadge'
 import { Button } from '@/components/ui/button'
 import {
   Dialog,
@@ -167,10 +168,9 @@ function ClaimForm({ tenant }: { tenant: string }) {
 export function MixedBadge({ d }: { d: TenantDomain }) {
   if (!d.mixedScript) return null
   return (
-    <Badge variant="destructive" data-slot="mixed-script" title={td.mixedHelp}>
-      <TriangleAlert aria-hidden="true" />
+    <StatusBadge tone="danger" icon={TriangleAlert} data-slot="mixed-script" title={td.mixedHelp}>
       {td.mixedBadge}
-    </Badge>
+    </StatusBadge>
   )
 }
 
@@ -178,28 +178,27 @@ export function StateBadge({ d }: { d: TenantDomain }) {
   switch (d.state) {
     case 'verified':
       return (
-        <Badge data-slot="domain-state" data-state="verified">
-          <ShieldCheck aria-hidden="true" />
+        <StatusBadge tone="success" icon={ShieldCheck} data-slot="domain-state" data-state="verified">
           {td.states.verified}
-        </Badge>
+        </StatusBadge>
       )
     case 'missing':
       return (
-        <Badge variant="destructive" data-slot="domain-state" data-state="missing">
+        <StatusBadge tone="danger" data-slot="domain-state" data-state="missing">
           {td.states.missing(d.missingSince ? absoluteTime(d.missingSince) : '')}
-        </Badge>
+        </StatusBadge>
       )
     case 'lapsed':
       return (
-        <Badge variant="destructive" data-slot="domain-state" data-state="lapsed">
+        <StatusBadge tone="danger" data-slot="domain-state" data-state="lapsed">
           {td.states.lapsed}
-        </Badge>
+        </StatusBadge>
       )
     default:
       return (
-        <Badge variant="outline" data-slot="domain-state" data-state="unverified">
+        <StatusBadge tone="warning" data-slot="domain-state" data-state="unverified">
           {td.states.unverified}
-        </Badge>
+        </StatusBadge>
       )
   }
 }
@@ -283,7 +282,7 @@ function CheckLine({ c }: { c: DomainCheck }) {
   return (
     <div className="grid min-w-0 gap-0.5 text-xs" data-slot="domain-check" data-result={c.result}>
       <p className="text-muted-foreground">{td.check.last(relativeTime(c.at), td.check.by[c.by])}</p>
-      <p className={c.result === 'found' ? '' : 'text-destructive'}>{text}</p>
+      <p className={c.result === 'found' ? '' : 'text-danger-text'}>{text}</p>
       {c.result === 'wrong_value' &&
         c.seen.map((v) => (
           <code key={v} className="font-mono break-all text-muted-foreground">
@@ -407,12 +406,12 @@ function DomainCard({
       {d.display !== d.domain && (
         <p className="-mt-2 font-mono text-xs break-all text-muted-foreground">{td.punycode(d.domain)}</p>
       )}
-      {d.state === 'lapsed' && <p className="text-xs text-destructive">{td.check.lapsedHelp}</p>}
-      {d.state === 'missing' && <p className="text-xs text-destructive">{td.check.missingHelp}</p>}
+      {d.state === 'lapsed' && <p className="text-xs text-danger-text">{td.check.lapsedHelp}</p>}
+      {d.state === 'missing' && <p className="text-xs text-danger-text">{td.check.missingHelp}</p>}
       {!held && <Records d={d} />}
       {!held && d.codeExpires && (
         <p
-          className={`text-xs ${d.codeExpired ? 'text-destructive' : 'text-muted-foreground'}`}
+          className={`text-xs ${d.codeExpired ? 'text-danger-text' : 'text-muted-foreground'}`}
           data-slot="domain-code"
         >
           {d.codeExpired ? td.code.expired : td.code.validUntil(absoluteTime(d.codeExpires))}

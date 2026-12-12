@@ -141,16 +141,29 @@ export const NAV: readonly NavSection[] = [
     Icon: Users,
     tabs: [
       { key: 'all', label: tc.tabs.users.all, wide: true, render: () => <UsersList /> },
-      { key: 'invites', label: tc.tabs.users.invites, render: () => <InvitesPanel /> },
+      { key: 'invites', label: tc.tabs.users.invites, wide: true, render: () => <InvitesPanel /> },
       // A deleted person's item is their account's, which an organisation's console never acts on (3.7).
-      { key: 'deleted', label: tc.tabs.users.deleted, siteOnly: true, render: () => later(<DeletedPeople />) },
+      {
+        key: 'deleted',
+        label: tc.tabs.users.deleted,
+        siteOnly: true,
+        wide: true,
+        render: () => later(<DeletedPeople />),
+      },
       // Who asked to join the site and waits for its administrators: offered while registration.approval is on.
-      { key: 'requests', label: tc.tabs.users.requests, siteOnly: true, render: () => later(<SiteRequests />) },
+      {
+        key: 'requests',
+        label: tc.tabs.users.requests,
+        siteOnly: true,
+        wide: true,
+        render: () => later(<SiteRequests />),
+      },
       // Views of a person and exports of their data that wait for a second administrator (5.14): for those who may decide.
       {
         key: 'approvals',
         label: tc.tabs.users.approvals,
         needsAny: ['tenant.users.viewAs', 'tenant.data.export'],
+        wide: true,
         render: () => later(<ApprovalsPanel />),
       },
     ],
@@ -160,7 +173,7 @@ export const NAV: readonly NavSection[] = [
     label: tc.sections.groups,
     group: 'people',
     Icon: UsersRound,
-    tabs: [{ key: 'groups', label: tc.sections.groups, render: () => <GroupsPanel /> }],
+    tabs: [{ key: 'groups', label: tc.sections.groups, wide: true, render: () => <GroupsPanel /> }],
   },
   {
     key: 'roles',
@@ -177,9 +190,9 @@ export const NAV: readonly NavSection[] = [
     Icon: Building2,
     siteOnly: true,
     tabs: [
-      { key: 'tenants', label: tc.tabs.tenants.tenants, render: () => <TenantsPanel /> },
-      { key: 'plans', label: tc.tabs.tenants.plans, render: () => later(<PlansPanel />) },
-      { key: 'domains', label: tdom.site.title, render: () => later(<SiteDomains />) },
+      { key: 'tenants', label: tc.tabs.tenants.tenants, wide: true, render: () => <TenantsPanel /> },
+      { key: 'plans', label: tc.tabs.tenants.plans, wide: true, render: () => later(<PlansPanel />) },
+      { key: 'domains', label: tdom.site.title, wide: true, render: () => later(<SiteDomains />) },
     ],
   },
   {
@@ -188,8 +201,8 @@ export const NAV: readonly NavSection[] = [
     group: 'content',
     Icon: LayoutGrid,
     tabs: [
-      { key: 'all', label: tc.tabs.spaces.all, render: () => <SpacesPanel /> },
-      { key: 'deleted', label: tc.tabs.spaces.deleted, render: () => later(<DeletedSpaces />) },
+      { key: 'all', label: tc.tabs.spaces.all, wide: true, render: () => <SpacesPanel /> },
+      { key: 'deleted', label: tc.tabs.spaces.deleted, wide: true, render: () => later(<DeletedSpaces />) },
     ],
   },
   {
@@ -198,7 +211,7 @@ export const NAV: readonly NavSection[] = [
     group: 'content',
     Icon: Database,
     tabs: [
-      { key: 'manage', label: tc.tabs.storage.manage, render: () => later(<ManagePanel />) },
+      { key: 'manage', label: tc.tabs.storage.manage, wide: true, render: () => later(<ManagePanel />) },
       { key: 'usage', label: tc.tabs.storage.usage, render: () => <UsagePanel /> },
       // A tenant's own usage and waits, in an organisation's console; the site's page is the budget.
       {
@@ -313,6 +326,7 @@ export const NAV: readonly NavSection[] = [
         label: tc.sections.feedback,
         siteOnly: true,
         needs: 'site.feedback.read',
+        wide: true,
         render: () => later(<SiteFeedback />),
       },
       {
@@ -320,6 +334,7 @@ export const NAV: readonly NavSection[] = [
         label: tc.sections.feedback,
         orgOnly: true,
         needs: 'tenant.feedback.read',
+        wide: true,
         render: () => later(<OrgFeedback />),
       },
     ],

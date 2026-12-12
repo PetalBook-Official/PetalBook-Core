@@ -8,7 +8,7 @@ import { tc } from '@/i18n/console'
 import { tfba } from '@/i18n/feedbackAdmin'
 import { absoluteTime } from '@/lib/time'
 import { addTenant } from '@/testing/adminScene'
-import { click, installDomShims, mount, settle, type, type FxMounted } from '@/testing/harness'
+import { asPhone, chooseChip, click, installDomShims, mount, settle, type, type FxMounted } from '@/testing/harness'
 import { AdminGate } from './AdminGate'
 
 // The administration's Feedback list (docs/api.md, "Feedback"): in the site's console what was sent to the site, in an
@@ -55,7 +55,7 @@ async function open(path: 'site' | 'org', scene?: (d: FixtureData, tenant: strin
   if (!list) return await settle(() => document.querySelector('nav') !== null, 'the console')
   await settle(
     () =>
-      panel() !== null && document.querySelector('[data-slot="feedback-list"], [data-slot="feedback-empty"]') !== null,
+      panel() !== null && document.querySelector('[data-slot="feedback-row"], [data-slot="feedback-empty"]') !== null,
     'the list',
   )
 }
@@ -63,7 +63,6 @@ const panel = () => document.querySelector<HTMLElement>('[data-slot="feedback-pa
 const rowIds = () =>
   [...document.querySelectorAll<HTMLElement>('[data-slot="feedback-row"]')].map((r) => r.dataset.feedback)
 const row = (id: string) => document.querySelector<HTMLElement>(`[data-slot="feedback-row"][data-feedback="${id}"]`)!
-const filter = (s: 'open' | 'closed') => panel()!.querySelector<HTMLElement>(`[data-state-filter="${s}"]`)
 const detail = () => document.querySelector<HTMLElement>('[data-slot="feedback-body"]')
 const reads = () => m!.requests.filter((r) => r.method === 'GET' && r.url.startsWith('/api/admin/feedback?'))
 async function openItem(id: string) {
@@ -84,11 +83,13 @@ describe('the Feedback page of the site’s console', () => {
 
   it('shows the closed ones with the other filter', async () => {
     await open('site')
-    await click(filter('closed'))
+    await chooseChip('state', tfba.filter.closed)
     await settle(() => rowIds().includes('01FBSITE04'), 'the closed')
     expect(rowIds()).toEqual(['01FBSITE04', '01FBSITE05'])
     expect(reads().at(-1)!.url).toBe('/api/admin/feedback?to=site&state=closed')
-    expect(filter('closed')!.getAttribute('aria-pressed')).toBe('true')
+    expect(document.querySelector('[data-chip="state"]')!.textContent).toContain(
+      tc.chips.set(tfba.filter.label, tfba.filter.closed),
+    )
   })
 
   it('shows a row’s kind, excerpt, sender, date, screenshot and replied marks', async () => {
@@ -96,14 +97,44 @@ describe('the Feedback page of the site’s console', () => {
     const r = row('01FBSITE01')
     expect(r.textContent).toContain(tfba.kinds.problem)
     expect(r.textContent).toContain('The page list is slow')
-    expect(r.textContent).toContain(tfba.row.from('Ada Lovelace'))
+    // The "From" column says the name; the header says what it is.
+    expect(r.textContent).toContain('Ada Lovelace')
     expect(r.querySelector('time')!.getAttribute('datetime')).toBe('2026-12-09T18:20:00Z')
     expect(r.querySelector('[data-slot="feedback-shot"]')).not.toBeNull()
     expect(row('01FBSITE02').querySelector('[data-slot="feedback-shot"]')).toBeNull()
-    await click(filter('closed'))
+    await chooseChip('state', tfba.filter.closed)
     await settle(() => rowIds().includes('01FBSITE04'), 'the closed')
     expect(row('01FBSITE04').querySelector('[data-slot="feedback-replied"]')).not.toBeNull()
     expect(row('01FBSITE05').querySelector('[data-slot="feedback-replied"]')).toBeNull()
+  })
+
+  it('keeps the state as a chip that is always set, with no way to clear it to "all"', async () => {
+    await open('site')
+    const chip = document.querySelector('[data-chip="state"]')!
+    expect(chip.textContent).toContain(tc.chips.set(tfba.filter.label, tfba.filter.open))
+    expect(chip.querySelector(`button[aria-label="${tc.chips.clear(tfba.filter.label)}"]`)).toBeNull()
+  })
+
+  it('shows each item with its state as a dot, open ones as a warning', async () => {
+    await open('site')
+    expect(row('01FBSITE01').querySelector('[data-slot="status-dot"]')!.getAttribute('data-tone')).toBe('warning')
+    await chooseChip('state', tfba.filter.closed)
+    await settle(() => rowIds().includes('01FBSITE04'), 'the closed')
+    expect(row('01FBSITE04').querySelector('[data-slot="status-dot"]')!.getAttribute('data-tone')).toBe('neutral')
+  })
+
+  it('is stacked cards on a phone, a tap opening the item', async () => {
+    const back = asPhone()
+    try {
+      await open('site')
+      expect(document.querySelector('table')).toBeNull()
+      expect(document.querySelector('[data-slot="columns-hidden"]')).toBeNull()
+      expect(row('01FBSITE01').closest('[data-slot="data-cards"]')).not.toBeNull()
+      await click(row('01FBSITE01').querySelector('button'))
+      await settle(() => detail() !== null, 'the detail')
+    } finally {
+      back()
+    }
   })
 
   it('loads more with the next cursor', async () => {
@@ -215,7 +246,7 @@ describe('the Feedback page of the site’s console', () => {
 
   it('shows a closed item’s reply and closer', async () => {
     await open('site')
-    await click(filter('closed'))
+    await chooseChip('state', tfba.filter.closed)
     await settle(() => rowIds().includes('01FBSITE04'), 'the closed')
     await openItem('01FBSITE04')
     const closed = detail()!.querySelector('[data-slot="feedback-closed"]')!

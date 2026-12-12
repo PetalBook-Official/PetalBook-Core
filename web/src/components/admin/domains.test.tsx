@@ -4,9 +4,21 @@ import { Route, Routes } from 'react-router'
 import type { FixtureData } from '@/api/fixtures/data/model'
 import { newDomain } from '@/api/fixtures/routes/admin'
 import { SidebarProvider } from '@/components/ui/sidebar'
+import { tc } from '@/i18n/console'
 import { tdom } from '@/i18n/domains'
 import { tt } from '@/i18n/tenants'
-import { click, installDomShims, mount, settle, type, type FxMounted } from '@/testing/harness'
+import {
+  asPhone,
+  chooseChip,
+  click,
+  installDomShims,
+  menuOf,
+  mount,
+  pickFromMenu,
+  settle,
+  type,
+  type FxMounted,
+} from '@/testing/harness'
 import { addTenant, tenancyOn } from '@/testing/adminScene'
 import { AdminGate } from './AdminGate'
 
@@ -225,9 +237,12 @@ describe("a tenant's email domains", () => {
     )
     const rows = () => [...document.querySelectorAll<HTMLElement>('[data-slot="join-request"]')]
     await settle(() => rows().length === 2, 'the requests')
-    await click(buttonIn(rows()[0], tdom.requests.approveLabel('bob')))
+    // Both decisions are under the row's "⋯", never a visible button.
+    expect(buttonIn(rows()[0], tdom.requests.approve)).toBeNull()
+    expect(await menuOf(rows()[0])).toEqual([tdom.requests.approve, tdom.requests.deny])
+    await pickFromMenu(rows()[0], tdom.requests.approve)
     await settle(() => rows().length === 1, 'approved')
-    await click(buttonIn(rows()[0], tdom.requests.denyLabel('eve')))
+    await pickFromMenu(rows()[0], tdom.requests.deny)
     await settle(() => document.querySelector('[role="alertdialog"]') !== null, 'the question')
     await click(buttonIn(document.querySelector('[role="alertdialog"]'), tdom.requests.deny))
     await settle(() => document.querySelector('[data-slot="join-requests-empty"]') !== null, 'none waits')
@@ -248,6 +263,77 @@ describe("a tenant's email domains", () => {
     expect([...select.options].map((o) => o.value)).toEqual(['member', 'viewer'])
     expect(select.value).toBe('member')
     expect(document.body.textContent).toContain(tdom.joinRole.title)
+  })
+
+  it("the site's list shows each state as a dot, keeps transfer under the menu, and narrows by state with a chip", async () => {
+    await open(
+      () => '/admin/tenants/domains',
+      (d, id) => {
+        addTenant(d, 'beta', 'Beta')
+        d.admin.domains[id] = [
+          { ...newDomain('ok.example', at, at), state: 'verified', verifiedAt: at },
+          { ...newDomain('wait.example', at, at), state: 'unverified' },
+          { ...newDomain('gone.example', at, at), state: 'lapsed' },
+        ]
+      },
+    )
+    const row = (d: string) => document.querySelector<HTMLElement>(`[data-slot="site-domain"][data-domain="${d}"]`)!
+    await settle(() => row('ok.example') !== null, 'the site list')
+    const tone = (d: string) => row(d).querySelector('[data-slot="status-dot"]')!.getAttribute('data-tone')
+    expect([tone('ok.example'), tone('wait.example'), tone('gone.example')]).toEqual(['success', 'warning', 'danger'])
+    // Moving a domain is a choice made in the menu; a domain that is not verified has none.
+    expect(row('ok.example').textContent).not.toContain(tdom.site.transfer)
+    expect(await menuOf(row('ok.example'))).toEqual([tdom.site.transfer])
+    expect(row('wait.example').querySelector('button[aria-haspopup="menu"]')).toBeNull()
+    await chooseChip('state', tdom.states.lapsed)
+    expect(document.querySelectorAll('[data-slot="site-domain"]')).toHaveLength(1)
+  })
+
+  it("the site's list says it filters only what is loaded, and keeps Load more when nothing matches", async () => {
+    await open(
+      () => '/admin/tenants/domains',
+      (d, id) => {
+        d.admin.domains[id] = Array.from({ length: 105 }, (_, i) => ({
+          ...newDomain(`d${String(i).padStart(3, '0')}.example`, at, at),
+          state: 'verified' as const,
+          verifiedAt: at,
+        }))
+      },
+    )
+    const more = () => [...document.querySelectorAll('button')].find((b) => b.textContent === tdom.site.more)
+    await settle(() => more() !== undefined, 'the first page')
+    await type(document.querySelector<HTMLInputElement>('input[type="search"]')!, 'd104')
+    await settle(() => document.querySelectorAll('[data-slot="site-domain"]').length === 0, 'no match yet')
+    expect(more()).toBeDefined()
+    expect(document.querySelector('[data-slot="site-domains"]')!.textContent).toContain(tc.lists.domains.partial(100))
+    await click(more())
+    await settle(
+      () => document.querySelectorAll('[data-slot="site-domain"]').length === 1,
+      'the match after loading more',
+    )
+    expect(document.querySelector('[data-slot="site-domains"]')!.textContent).not.toContain(
+      tc.lists.domains.partial(105),
+    )
+  })
+
+  it("the site's list is stacked cards on a phone", async () => {
+    const back = asPhone()
+    try {
+      await open(
+        () => '/admin/tenants/domains',
+        (d, id) => {
+          d.admin.domains[id] = [{ ...newDomain('ok.example', at, at), state: 'verified', verifiedAt: at }]
+        },
+      )
+      await settle(() => document.querySelector('[data-slot="data-cards"] [data-domain]') !== null, 'the card')
+      expect(document.querySelector('table')).toBeNull()
+      expect(document.querySelector('[data-slot="columns-hidden"]')).toBeNull()
+      const card = document.querySelector<HTMLElement>('[data-slot="data-cards"] [data-domain]')!
+      expect(card.querySelector('[data-slot="status-dot"]')).not.toBeNull()
+      expect(await menuOf(card)).toEqual([tdom.site.transfer])
+    } finally {
+      back()
+    }
   })
 
   it("the site's list warns of a mixed-script domain, there and in the transfer, which moves it", async () => {
@@ -274,7 +360,7 @@ describe("a tenant's email domains", () => {
       tdom.mixedBadge,
     )
     expect(row('plain.example')!.querySelector('[data-slot="mixed-script"]')).toBeNull()
-    await click(buttonIn(row('xn--pple-43d.example'), tdom.site.transferLabel('аpple.example')))
+    await pickFromMenu(row('xn--pple-43d.example'), tdom.site.transfer)
     const dlg = () => document.querySelector<HTMLElement>('[role="dialog"]')
     await settle(() => dlg()?.querySelector('select option[value]:not([value=""])') != null, 'the tenants')
     expect(dlg()!.querySelector('[data-slot="transfer-mixed"]')!.textContent).toContain(tdom.mixedHelp)

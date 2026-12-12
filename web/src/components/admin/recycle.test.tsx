@@ -8,8 +8,22 @@ import type { FixtureData } from '@/api/fixtures/data/model'
 import { SpaceGate } from '@/components/layout/SpaceGate'
 import { SidebarProvider } from '@/components/ui/sidebar'
 import { ta } from '@/i18n/admin'
+import { tc } from '@/i18n/console'
 import { tg } from '@/i18n/manage'
-import { byLabel, click, installDomShims, locationText, mount, settle, type, type FxMounted } from '@/testing/harness'
+import {
+  asPhone,
+  byLabel,
+  chooseChip,
+  click,
+  menuOf,
+  pickFromMenu,
+  installDomShims,
+  locationText,
+  mount,
+  settle,
+  type,
+  type FxMounted,
+} from '@/testing/harness'
 import { addPerson, addRecycled, addSpace, asTenantAdmin } from '@/testing/adminScene'
 import { AdminGate } from './AdminGate'
 
@@ -47,17 +61,17 @@ const dlg = () => document.querySelector<HTMLElement>('[role="dialog"]')!
 const buttonIn = (root: ParentNode | null | undefined, label: string) =>
   [...(root?.querySelectorAll('button') ?? [])].find((b) => b.textContent?.trim() === label) as
     HTMLButtonElement | undefined
-const items = () => [...document.querySelectorAll<HTMLElement>('[data-slot="recycle-list"] > li')]
+const items = () => [...document.querySelectorAll<HTMLElement>('[data-slot="recycle"] [data-item]')]
 const itemOf = (name: string) => items().find((i) => i.textContent?.includes(name))!
-const exportsList = () => [...document.querySelectorAll<HTMLElement>('[data-slot="export-list"] > li')]
+const exportsList = () => [...document.querySelectorAll<HTMLElement>('[data-slot="export-list"] [data-export]')]
 const requests = (method: string, prefix: string) =>
   m!.requests.filter((r) => r.method === method && r.url.startsWith(prefix))
 
 // A page of the bin opens on one kind; `all` shows both.
 async function openAll(path: string, scene?: (d: FixtureData) => void, setup?: (fx: FxMounted['fx']) => void) {
   await open(path, scene, setup)
-  await settle(() => document.querySelector('[data-slot="native-select"]') !== null, 'the filter')
-  await type(document.querySelector<HTMLSelectElement>('[data-slot="native-select"]')!, '')
+  await settle(() => document.querySelector('[data-chip="kind"]') !== null, 'the filter')
+  await chooseChip('kind', tg.recycle.kindAll)
 }
 
 async function open(path: string, scene?: (d: FixtureData) => void, setup?: (fx: FxMounted['fx']) => void) {
@@ -79,7 +93,8 @@ describe('the recycle bin', () => {
     expect(row.querySelector('[data-slot="days-left"]')!.textContent).toBe(tg.recycle.left(30))
     expect(row.textContent).toContain(tg.recycle.deletedBy('admin', '').split(',')[0].slice(0, 5))
     expect(row.textContent).toContain(tg.recycle.reason('搬家了'))
-    expect(text()).toContain(tg.recycle.title)
+    // The tab already says what the page is: the list is a region of that name, with no second title.
+    expect(document.querySelector('[data-slot="recycle"]')!.getAttribute('aria-label')).toBe(tg.recycle.title)
   })
 
   it('restores a space, and the list is empty again', async () => {
@@ -157,7 +172,7 @@ describe('the recycle bin', () => {
   it('purges early for a site administrator: a fresh confirmation, the name typed, then progress until it is gone', async () => {
     await open('/admin/spaces/deleted', (d) => void addRecycled(d, 'space', '清掉我'))
     await settle(() => items().length === 1, 'the item')
-    await click(byLabel(tg.recycle.purgeFor('清掉我')))
+    await pickFromMenu(itemOf('清掉我'), tg.recycle.purge)
     await settle(() => document.querySelector('#purge-name') !== null, 'the dialog')
     await settle(() => requests('POST', '/api/admin/confirm').length === 1, 'the confirmation is asked for')
     const go = () => buttonIn(dlg(), tg.recycle.purgeConfirm)!
@@ -181,17 +196,17 @@ describe('the recycle bin', () => {
       asTenantAdmin(d)
     })
     await settle(() => items().length === 2, 'the items')
-    expect(document.querySelector(`button[aria-label="${tg.recycle.purgeFor('团队的')}"]`)).toBeNull()
+    expect(await menuOf(itemOf('团队的'))).toEqual([tg.recycle.export])
     expect(text()).not.toContain(tg.recycle.purge)
     // The person's own item does not say it has their personal space.
     expect(itemOf('tang').textContent).not.toContain(tg.recycle.with(1))
-    await click(byLabel(tg.recycle.selectFor('团队的')))
+    await click(byLabel(tc.table.selectRow('团队的')))
     const labels = [...document.querySelectorAll('[data-slot="bulk-bar"] button')].map((b) => b.textContent)
     expect(labels).toContain(tg.bulk.actions.restore)
     expect(labels).not.toContain(tg.bulk.actions.purge)
     // The bar floats at the bottom of the screen, so it comes after the list it acts on (a sticky bar above it would scroll away).
     const bar = document.querySelector('[data-slot="bulk-bar"]')!
-    const list = document.querySelector('[data-slot="recycle-list"]')!
+    const list = document.querySelector('[data-slot="recycle"] table')!
     expect(list.compareDocumentPosition(bar) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
   })
 
@@ -200,8 +215,8 @@ describe('the recycle bin', () => {
       for (const n of ['一', '二']) addRecycled(d, 'space', n)
     })
     await settle(() => items().length === 2, 'the items')
-    await click(byLabel(tg.recycle.selectFor('一')))
-    await click(byLabel(tg.recycle.selectFor('二')))
+    await click(byLabel(tc.table.selectRow('一')))
+    await click(byLabel(tc.table.selectRow('二')))
     await click(buttonIn(document.querySelector('[data-slot="bulk-bar"]'), tg.bulk.actions.restore))
     await settle(() => document.querySelector('#bulk-count') !== null, 'the plan')
     await type(document.querySelector<HTMLInputElement>('#bulk-count')!, '2')
@@ -225,7 +240,7 @@ describe('an organisation merged into another, in the bin', () => {
     expect(row.textContent).toContain(tg.recycle.tenantNote)
     expect(byLabel(tg.recycle.restoreFor('Acme'))).toBeNull()
     expect(buttonIn(row, tg.recycle.restore)).toBeUndefined()
-    expect(byLabel(tg.recycle.purgeFor('Acme'))).not.toBeNull()
+    expect(await menuOf(row)).toEqual([tg.recycle.purge])
     // The space beside it keeps its restore.
     expect(byLabel(tg.recycle.restoreFor('一个空间'))).not.toBeNull()
   })
@@ -233,9 +248,51 @@ describe('an organisation merged into another, in the bin', () => {
   it('is purged like any other item, after the confirmation', async () => {
     await openAll('/admin/spaces/deleted', (d) => void addRecycled(d, 'tenant', 'Acme'))
     await settle(() => items().length === 1, 'the item')
-    await click(byLabel(tg.recycle.purgeFor('Acme')))
+    await pickFromMenu(itemOf('Acme'), tg.recycle.purge)
     await settle(() => dlg() !== null, 'the purge dialog')
     expect(dlg().textContent).toContain('Acme')
+  })
+})
+
+describe('the bin as a list', () => {
+  it('has one icon for the harmless action, and everything that destroys or copies is under the menu', async () => {
+    await open('/admin/spaces/deleted', (d) => void addRecycled(d, 'space', '一个'))
+    await settle(() => items().length === 1, 'the item')
+    const row = itemOf('一个')
+    expect(row.querySelector(`button[aria-label="${tg.recycle.restoreFor('一个')}"]`)).not.toBeNull()
+    // The restore icon and the menu are the row's only buttons besides the tick.
+    expect([...row.querySelectorAll('button')]).toHaveLength(2)
+    expect(await menuOf(row)).toEqual([tg.recycle.export, tg.recycle.purge])
+    expect(requests('DELETE', '/api/admin/recycle/')).toHaveLength(0)
+  })
+
+  it('says how long is left as a dot, in the danger tone for the last days', async () => {
+    await open('/admin/spaces/deleted', (d) => {
+      addRecycled(d, 'space', '快没了')
+      d.admin.recycle.at(-1)!.purgeAt = new Date(Date.now() + 2 * 86_400_000).toISOString()
+      addRecycled(d, 'space', '还久')
+    })
+    await settle(() => items().length === 2, 'the items')
+    const tone = (name: string) =>
+      itemOf(name).querySelector('[data-slot="days-left"] [data-slot="status-dot"]')!.getAttribute('data-tone')
+    expect(tone('快没了')).toBe('danger')
+    expect(tone('还久')).toBe('neutral')
+  })
+
+  it('is stacked cards on a phone, with the restore icon and the menu on each', async () => {
+    const back = asPhone()
+    try {
+      await open('/admin/spaces/deleted', (d) => void addRecycled(d, 'space', '手机上'))
+      await settle(() => document.querySelector('[data-slot="data-cards"] li[data-row]') !== null, 'the card')
+      expect(document.querySelector('table')).toBeNull()
+      expect(document.querySelector('[data-slot="columns-hidden"]')).toBeNull()
+      const card = document.querySelector<HTMLElement>('[data-slot="data-cards"] li[data-row]')!
+      expect(card.textContent).toContain('手机上')
+      expect(card.querySelector(`button[aria-label="${tg.recycle.restoreFor('手机上')}"]`)).not.toBeNull()
+      expect(await menuOf(card)).toEqual([tg.recycle.export, tg.recycle.purge])
+    } finally {
+      back()
+    }
   })
 })
 
@@ -271,8 +328,37 @@ describe('exports', () => {
     expect(row.querySelector('[data-slot="export-expires"]')!.textContent).toBe(tg.exports.expires(7))
     const link = row.querySelector<HTMLAnchorElement>('a[download]')!
     expect(link.getAttribute('href')).toMatch(/^\/api\/admin\/exports\/[^/]+\/download$/)
-    await click(byLabel(tg.exports.deleteFor(row.dataset.export!)))
+    await pickFromMenu(row, tg.exports.delete)
     await settle(() => exportsList().length === 0 && text().includes(tg.exports.empty), 'deleted')
+  })
+
+  it('shows who made an export and that it holds the history, on a phone card too', async () => {
+    const back = asPhone()
+    try {
+      await open('/admin/spaces/deleted', (d) => {
+        d.admin.exports.push({
+          id: 'EXDONE',
+          tenant: '0000000000',
+          madeBy: { id: d.auth.users[0].id, username: 'admin' },
+          spaces: [{ space: 'x', name: '留底的', spaceId: 'x', open: false }],
+          history: true,
+          state: 'ready',
+          warnings: [],
+          bytes: 2048,
+          created: new Date().toISOString(),
+          expires: new Date(Date.now() + 7 * 86_400_000).toISOString(),
+          total: 1,
+          done: 1,
+          bytesDone: 2048,
+        })
+      })
+      await settle(() => document.querySelector('[data-slot="export-list"] li[data-export]') !== null, 'the card')
+      const card = document.querySelector<HTMLElement>('[data-slot="export-list"] li[data-export]')!
+      expect(card.textContent).toContain(tg.exports.history)
+      expect(card.textContent).toContain(tg.exports.madeBy('admin', '').trim().split(' ')[0])
+    } finally {
+      back()
+    }
   })
 
   it('shows the progress of an export that is being made, from its job', async () => {

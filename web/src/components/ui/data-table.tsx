@@ -138,6 +138,8 @@ export interface DataTableProps<T> {
     render: (row: T) => ReactNode
     href?: (row: T) => string
     onOpen?: (row: T) => void
+    // Whether a tap on this row opens anything (default: yes, when `onOpen` is set); a row that cannot is drawn as plain text.
+    canOpen?: (row: T) => boolean
     actions?: (row: T) => ReactNode
   }
 }
@@ -162,6 +164,7 @@ export function RowAction({
   render,
   onClick,
   iconOnly = false,
+  disabled = false,
 }: {
   icon?: ReactNode
   label: string
@@ -170,6 +173,7 @@ export function RowAction({
   onClick?: () => void
   // Always just the icon (the label stays as its name and tooltip): the row's one icon button.
   iconOnly?: boolean
+  disabled?: boolean
 }) {
   const narrow = useContext(NarrowContext) || iconOnly
   const name = ariaLabel ?? label
@@ -183,6 +187,7 @@ export function RowAction({
       render={render && cloneElement(render, { 'aria-label': name, title: narrow ? label : undefined })}
       nativeButton={render ? false : undefined}
       onClick={onClick}
+      disabled={disabled || undefined}
     >
       {icon}
       {!narrow && label}
@@ -945,10 +950,11 @@ export function DataTable<T>(props: DataTableProps<T>) {
               rows.map((row) => {
                 const rid = rowId(row)
                 const href = card.href?.(row)
+                const opens = card.onOpen !== undefined && (card.canOpen?.(row) ?? true)
                 const body = (
                   <>
                     <div className="min-w-0 flex-1">{card.render(row)}</div>
-                    {(href || card.onOpen) && (
+                    {(href || opens) && (
                       <ChevronRight className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
                     )}
                   </>
@@ -978,7 +984,7 @@ export function DataTable<T>(props: DataTableProps<T>) {
                       <Link to={href} className={`${face} ${selection ? 'pl-0' : ''}`}>
                         {body}
                       </Link>
-                    ) : card.onOpen ? (
+                    ) : opens ? (
                       <button
                         type="button"
                         onClick={() => card.onOpen?.(row)}

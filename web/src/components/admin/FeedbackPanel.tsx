@@ -8,11 +8,18 @@ import { FormMessage } from '@/components/auth/Field'
 import { ErrorState, PageFallback, Spinner } from '@/components/common'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
+import { DataTable, type Column } from '@/components/ui/data-table'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import { FilterChip } from '@/components/ui/filter-chip'
+import { ListToolbar } from '@/components/ui/list-toolbar'
 import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
 import { absoluteTime, relativeTime } from '@/lib/time'
 import { tfba } from '@/i18n/feedbackAdmin'
+import { tc } from '@/i18n/console'
+import { useTablePrefs } from '@/lib/tablePrefs'
+import { StatusBadge } from './StatusBadge'
+import { StatusDot } from './StatusDot'
 import { useScope } from './TenantScope'
 
 // What people sent from the app's "Send feedback" (docs/api.md, "Feedback"), in the console that reads it: the site's
@@ -27,104 +34,147 @@ const STATES: FeedbackState[] = ['open', 'closed']
 export const SiteFeedback = () => <FeedbackPanel to="site" />
 export const OrgFeedback = () => <FeedbackPanel to="organisation" />
 
+const tl = tc.lists.feedback
+
 function FeedbackPanel({ to }: { to: FeedbackTo }) {
+  const prefs = useTablePrefs(`feedback-${to}`)
   const [state, setState] = useState<FeedbackState>('open')
   const [opened, setOpened] = useState<string | null>(null)
   const q = useFeedbackList(to, state)
   const items = q.data?.pages.flatMap((p) => p.items) ?? []
-  return (
-    <div className="grid min-w-0 max-w-3xl gap-4" data-slot="feedback-panel">
-      <div role="group" aria-label={tfba.filter.label} className="flex min-w-0 flex-wrap gap-2">
-        {STATES.map((s) => (
-          <Button
-            key={s}
-            type="button"
-            size="sm"
-            variant={state === s ? 'default' : 'outline'}
-            aria-pressed={state === s}
-            data-state-filter={s}
-            onClick={() => setState(s)}
-          >
-            {tfba.filter[s]}
-          </Button>
-        ))}
-      </div>
-      {q.isPending ? (
-        <PageFallback />
-      ) : q.isError ? (
-        <ErrorState message={tfba.loadFailed} onRetry={() => void q.refetch()} />
-      ) : items.length === 0 ? (
-        <p className="text-sm text-muted-foreground" data-slot="feedback-empty">
-          {tfba.empty[state]}
-        </p>
-      ) : (
-        <ul className="grid min-w-0 gap-2" data-slot="feedback-list">
-          {items.map((f) => (
-            <Row key={f.id} f={f} onOpen={() => setOpened(f.id)} />
-          ))}
-        </ul>
-      )}
-      {q.hasNextPage && (
-        <Button
-          type="button"
-          variant="outline"
-          className="justify-self-start"
-          disabled={q.isFetchingNextPage}
-          onClick={() => void q.fetchNextPage()}
+  const dot = (f: FeedbackItem) => (
+    <StatusDot tone={f.state === 'open' ? 'warning' : 'neutral'}>{tfba.detail.state[f.state]}</StatusDot>
+  )
+  // The marks of a row: a screenshot was sent, a reply was given.
+  const marks = (f: FeedbackItem) => (
+    <>
+      {f.hasScreenshot && (
+        <span
+          className="inline-flex items-center text-muted-foreground"
+          data-slot="feedback-shot"
+          title={tfba.row.screenshot}
         >
-          {q.isFetchingNextPage ? <Spinner /> : null}
-          {tfba.more}
-        </Button>
+          <ImageIcon className="size-4" aria-hidden="true" />
+          <span className="sr-only">{tfba.row.screenshot}</span>
+        </span>
       )}
+      {f.replied && (
+        <span className="inline-flex items-center gap-1 text-xs text-muted-foreground" data-slot="feedback-replied">
+          <Reply className="size-3.5" aria-hidden="true" />
+          {tfba.row.replied}
+        </span>
+      )}
+    </>
+  )
+  const columns: Column<FeedbackItem>[] = [
+    {
+      id: 'message',
+      header: tl.cols.message,
+      required: true,
+      min: 260,
+      weight: 5,
+      cell: (f) => (
+        <div className="flex min-w-0 items-center gap-2">
+          <Badge variant="secondary" data-kind={f.kind}>
+            {tfba.kinds[f.kind]}
+          </Badge>
+          <button
+            type="button"
+            onClick={() => setOpened(f.id)}
+            aria-label={tfba.row.open(tfba.kinds[f.kind], f.from.name)}
+            className="-my-2.5 min-w-0 truncate py-2.5 text-left outline-none hover:underline focus-visible:underline"
+          >
+            {f.excerpt}
+          </button>
+          {marks(f)}
+        </div>
+      ),
+    },
+    { id: 'from', header: tl.cols.from, min: 140, weight: 1.5, priority: 1, cell: (f) => f.from.name },
+    {
+      id: 'sent',
+      header: tl.cols.sent,
+      min: 120,
+      weight: 1.2,
+      priority: 2,
+      cell: (f) => (
+        <time dateTime={f.created} title={absoluteTime(f.created)}>
+          {relativeTime(f.created)}
+        </time>
+      ),
+    },
+    { id: 'status', header: tl.cols.status, min: 100, weight: 1, priority: 3, cell: dot },
+  ]
+  return (
+    <div className="min-w-0" data-slot="feedback-panel">
+      <div data-slot="feedback-list" className="min-w-0">
+        <DataTable
+          toolbar={
+            <ListToolbar>
+              <FilterChip
+                required
+                name="state"
+                label={tfba.filter.label}
+                allLabel={tfba.filter.open}
+                value={state}
+                onChange={(v) => setState(v as FeedbackState)}
+                options={STATES.map((s) => ({ value: s, label: tfba.filter[s] }))}
+              />
+            </ListToolbar>
+          }
+          card={{
+            onOpen: (f) => setOpened(f.id),
+            render: (f) => (
+              <>
+                <div className="flex min-w-0 items-center gap-2">
+                  <Badge variant="secondary" data-kind={f.kind}>
+                    {tfba.kinds[f.kind]}
+                  </Badge>
+                  {marks(f)}
+                </div>
+                <div className="mt-1 text-sm break-words whitespace-pre-line line-clamp-2">{f.excerpt}</div>
+                <div className="mt-1 flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-muted-foreground">
+                  {dot(f)}
+                  <span aria-hidden="true">·</span>
+                  <span className="min-w-0 break-words">{tfba.row.from(f.from.name)}</span>
+                  <span aria-hidden="true">·</span>
+                  <time dateTime={f.created}>{relativeTime(f.created)}</time>
+                </div>
+              </>
+            ),
+          }}
+          prefs={prefs}
+          columns={columns}
+          rows={items}
+          rowId={(f) => f.id}
+          rowLabel={(f) => `${tfba.kinds[f.kind]} · ${f.from.name}`}
+          rowAttrs={(f) => ({ 'data-slot': 'feedback-row', 'data-feedback': f.id, 'data-state': f.state })}
+          loading={q.isPending}
+          error={q.isError ? tfba.loadFailed : undefined}
+          onRetry={() => void q.refetch()}
+          empty={<span data-slot="feedback-empty">{tfba.empty[state]}</span>}
+          footer={
+            q.hasNextPage ? (
+              <Button
+                type="button"
+                variant="outline"
+                className="justify-self-start"
+                disabled={q.isFetchingNextPage}
+                onClick={() => void q.fetchNextPage()}
+              >
+                {q.isFetchingNextPage ? <Spinner /> : null}
+                {tfba.more}
+              </Button>
+            ) : undefined
+          }
+        />
+      </div>
       <Dialog open={opened !== null} onOpenChange={(o) => !o && setOpened(null)}>
         <DialogContent sheet className="sm:max-w-2xl" data-slot="feedback-detail">
           {opened !== null && <Detail id={opened} />}
         </DialogContent>
       </Dialog>
     </div>
-  )
-}
-
-function Row({ f, onOpen }: { f: FeedbackItem; onOpen: () => void }) {
-  const kind = tfba.kinds[f.kind]
-  return (
-    <li data-slot="feedback-row" data-feedback={f.id} data-state={f.state}>
-      <button
-        type="button"
-        onClick={onOpen}
-        aria-label={tfba.row.open(kind, f.from.name)}
-        className="grid min-h-11 w-full min-w-0 gap-1.5 rounded-lg border p-3 text-left outline-none hover:bg-muted/50 focus-visible:ring-2 focus-visible:ring-ring/50"
-      >
-        <span className="flex min-w-0 flex-wrap items-center gap-2">
-          <Badge variant="secondary" data-kind={f.kind}>
-            {kind}
-          </Badge>
-          {f.hasScreenshot && (
-            <span
-              className="inline-flex items-center text-muted-foreground"
-              data-slot="feedback-shot"
-              title={tfba.row.screenshot}
-            >
-              <ImageIcon className="size-4" aria-hidden="true" />
-              <span className="sr-only">{tfba.row.screenshot}</span>
-            </span>
-          )}
-          {f.replied && (
-            <span className="inline-flex items-center gap-1 text-xs text-muted-foreground" data-slot="feedback-replied">
-              <Reply className="size-3.5" aria-hidden="true" />
-              {tfba.row.replied}
-            </span>
-          )}
-        </span>
-        <span className="min-w-0 text-sm break-words whitespace-pre-line line-clamp-3">{f.excerpt}</span>
-        <span className="flex min-w-0 flex-wrap gap-x-3 text-xs text-muted-foreground">
-          <span className="min-w-0 break-words">{tfba.row.from(f.from.name)}</span>
-          <time dateTime={f.created} title={absoluteTime(f.created)}>
-            {relativeTime(f.created)}
-          </time>
-        </span>
-      </button>
-    </li>
   )
 }
 
@@ -158,7 +208,7 @@ function Body({ f }: { f: FeedbackDetail }) {
       <DialogHeader>
         <DialogTitle className="flex flex-wrap items-center gap-2">
           <Badge variant="secondary">{tfba.kinds[f.kind]}</Badge>
-          <Badge variant={f.state === 'open' ? 'default' : 'outline'}>{d.state[f.state]}</Badge>
+          <StatusBadge tone={f.state === 'open' ? 'warning' : 'neutral'}>{d.state[f.state]}</StatusBadge>
         </DialogTitle>
         <DialogDescription>{tfba.row.from(f.from.name)}</DialogDescription>
       </DialogHeader>
@@ -277,7 +327,7 @@ function Close({ f }: { f: FeedbackDetail }) {
         aria-invalid={tooLong || undefined}
         className="max-h-[30dvh] min-h-20 break-words"
       />
-      <p className={`text-xs ${tooLong ? 'text-destructive' : 'text-muted-foreground'}`}>
+      <p className={`text-xs ${tooLong ? 'text-danger-text' : 'text-muted-foreground'}`}>
         {tooLong ? `${tfba.close.tooLong(MAX_REPLY)} ` : ''}
         {tfba.close.counter(n, MAX_REPLY)}
       </p>

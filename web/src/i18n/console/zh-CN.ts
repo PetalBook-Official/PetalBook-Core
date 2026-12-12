@@ -547,4 +547,72 @@ export const consoleZhCN = {
       loadFailed: '无法读取审计记录',
     },
   },
+  // 控制台的各个列表页(邀请、申请、审批、群组、租户、套餐、空间、反馈……)。
+  lists: {
+    more: '更多操作',
+    noMatch: '没有符合这些筛选条件的内容。',
+    invites: {
+      cols: { role: '角色', status: '状态', expires: '到期', by: '创建人' },
+      open: '未使用',
+      soon: '即将到期',
+      role: '角色',
+      roleAll: '全部角色',
+      noMatch: '没有这个角色的邀请。',
+    },
+    requests: {
+      show: '显示',
+      waitingOnly: '仅待处理',
+      cols: { person: '申请人', state: '状态', asked: '申请时间', ends: '到期或处理' },
+      pickLabel: (name: string) => `${name} 的操作`,
+    },
+    approvals: {
+      search: '搜索申请',
+      searchPlaceholder: '按人员搜索',
+      kind: '类型',
+      kindAll: '全部类型',
+      noMatch: '没有符合的申请。',
+      soon: (when: string) => `${when} 失效`,
+      cols: {
+        kind: '申请',
+        requester: '申请人',
+        subject: '涉及的人',
+        org: '组织',
+        asked: '申请时间',
+        expires: '失效时间',
+      },
+      pickLabel: (who: string) => `${who} 的申请的操作`,
+    },
+    recycle: {
+      kind: '类型',
+      cols: { name: '名称', left: '剩余时间', size: '大小', deleted: '删除' },
+      exportCols: { spaces: '空间', state: '状态', size: '大小', expires: '到期', by: '导出人' },
+      pickLabel: (name: string) => `${name} 的更多操作`,
+    },
+    tenants: {
+      search: '搜索租户',
+      searchPlaceholder: '名称或标识',
+      tags: '标签',
+      pickLabel: (name: string) => `${name} 的更多操作`,
+    },
+    plans: {
+      search: '搜索套餐',
+      searchPlaceholder: '名称或标识',
+      noMatch: '没有符合的套餐。',
+      pickLabel: (name: string) => `${name} 的更多操作`,
+      rulePick: (key: string) => `规则 ${key} 的更多操作`,
+    },
+    feedback: {
+      cols: { message: '内容', from: '发送人', sent: '发送时间', status: '状态' },
+    },
+    domains: {
+      search: '搜索域名',
+      searchPlaceholder: '域名或组织',
+      state: '状态',
+      stateAll: '任何状态',
+      partial: (n: number) => `只在已加载的 ${n} 条中筛选，加载更多才能搜索全部。`,
+      cols: { domain: '域名', status: '状态', tenant: '组织' },
+      pickLabel: (domain: string) => `${domain} 的更多操作`,
+    },
+    // LISTS-END
+  },
 }

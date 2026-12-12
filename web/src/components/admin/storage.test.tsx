@@ -12,7 +12,17 @@ import { ta } from '@/i18n/admin'
 import { tc } from '@/i18n/console'
 import { ts } from '@/i18n/storage'
 import { tt } from '@/i18n/tenants'
-import { byLabel, click, installDomShims, mount, press, settle, type, type FxMounted } from '@/testing/harness'
+import {
+  byLabel,
+  chooseChip,
+  click,
+  installDomShims,
+  mount,
+  press,
+  settle,
+  type,
+  type FxMounted,
+} from '@/testing/harness'
 import { AdminGate } from './AdminGate'
 
 // The administrators' page for the storage policy, what the spaces list shows of each space's copy
@@ -325,13 +335,13 @@ describe('the spaces list and the copy of each space', () => {
     await m.qc.invalidateQueries({ queryKey: ['admin', 'spaces'] })
     await settle(
       () =>
-        text().includes(ts.spaces.deadline('', true).slice(-2)) || document.querySelector('.text-destructive') !== null,
+        text().includes(ts.spaces.deadline('', true).slice(-2)) || document.querySelector('.text-danger-text') !== null,
       'the deadline of the personal space',
     )
-    await type(byLabel(ts.spaces.filter) as HTMLSelectElement, 'overdue')
+    await chooseChip('filter', ts.spaces.filterOverdue)
     await settle(() => rows().length === 1, 'only the overdue space')
     expect(rows()[0].textContent).not.toContain('团队空间')
-    await type(byLabel(ts.spaces.filter) as HTMLSelectElement, 'evicted')
+    await chooseChip('filter', ts.spaces.caches.evicted)
     await settle(() => text().includes(ta.spaces.empty) || rows().length === 0, 'none evicted')
   })
 })

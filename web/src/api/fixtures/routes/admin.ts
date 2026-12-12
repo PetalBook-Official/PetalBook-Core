@@ -2009,7 +2009,12 @@ export const adminRoutes: Route[] = [
         return list.map((d) => ({ ...listed(d), tenant: { id, slug: t?.slug ?? '', name: t?.name ?? '' } }))
       })
       const shown = c.query.get('verified') === 'true' ? rows.filter((d) => d.verifiedAt) : rows
-      return { domains: shown.sort((a, b) => (a.domain < b.domain ? -1 : 1)), next: null }
+      const out = paged(
+        shown.sort((a, b) => (a.domain < b.domain ? -1 : 1)),
+        c.query,
+        100,
+      )
+      return { domains: out.items, next: out.next || null }
     },
   ],
   [

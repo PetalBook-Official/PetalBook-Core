@@ -6,7 +6,19 @@ import { newDomain } from '@/api/fixtures/routes/admin'
 import { SidebarProvider } from '@/components/ui/sidebar'
 import { tdom } from '@/i18n/domains'
 import { tt } from '@/i18n/tenants'
-import { click, installDomShims, mount, settle, type, type FxMounted, openTenantPage } from '@/testing/harness'
+import { tc } from '@/i18n/console'
+import {
+  asPhone,
+  click,
+  installDomShims,
+  menuOf,
+  mount,
+  pickFromMenu,
+  settle,
+  type,
+  type FxMounted,
+  openTenantPage,
+} from '@/testing/harness'
 import { addPlan, ownRule, tenancyOn, DEFAULT_TENANT } from '@/testing/adminScene'
 import { AdminGate } from './AdminGate'
 
@@ -100,7 +112,7 @@ describe('the plans page', () => {
     })
     await settle(() => document.querySelector('[data-key="registration.perHour"]') !== null, 'the rule in the list')
     // Taking it out sends null for the key.
-    await click(button(tp.removeFor('registration.perHour')))
+    await pickFromMenu(document.querySelector('[data-key="registration.perHour"]'), tp.remove)
     // It leaves every tenant on the plan, so it asks first, naming the setting and the tenants.
     await settle(() => document.querySelector('[data-slot="rule-remove"]') !== null, 'the confirmation')
     expect(dlg().textContent).toContain(tp.removeTitle(tt.settings.names['registration.perHour']))
@@ -110,11 +122,74 @@ describe('the plans page', () => {
     await click(button(tp.cancel, dlg()))
     await settle(() => document.querySelector('[data-slot="rule-remove"]') === null, 'cancelled')
     expect(writes('PATCH', '/api/admin/plans/team')).toHaveLength(1)
-    await click(button(tp.removeFor('registration.perHour')))
+    await pickFromMenu(document.querySelector('[data-key="registration.perHour"]'), tp.remove)
     await settle(() => document.querySelector('[data-slot="rule-remove"]') !== null, 'asked again')
     await click(button(tp.remove, dlg()))
     await settle(() => document.querySelector('[data-key="registration.perHour"]') === null, 'removed')
     expect(writes('PATCH', '/api/admin/plans/team')[1]).toEqual({ rules: { 'registration.perHour': null } })
+  })
+
+  it('has one icon in a plan row, and deleting is under the menu, asking first', async () => {
+    await open('/admin/tenants/plans', (d) => void addPlan(d, 'team', 'Team'))
+    await settle(() => document.querySelector('[data-plan="team"]') !== null, 'the list')
+    const row = document.querySelector<HTMLElement>('[data-plan="team"]')!
+    expect([...row.querySelectorAll('button')].map((b) => b.getAttribute('aria-label'))).toEqual([
+      tp.manageFor('Team'),
+      tc.lists.plans.pickLabel('Team'),
+    ])
+    expect(await menuOf(row)).toEqual([tp.delete])
+    expect(writes('DELETE', '/api/admin/plans/team')).toHaveLength(0)
+    await pickFromMenu(row, tp.delete)
+    await settle(() => dlg() !== null, 'the question')
+    expect(writes('DELETE', '/api/admin/plans/team')).toHaveLength(0)
+  })
+
+  it('searches the plans and is stacked cards on a phone, a tap opening the plan', async () => {
+    const back = asPhone()
+    try {
+      await open('/admin/tenants/plans', (d) => {
+        addPlan(d, 'team', 'Team')
+        addPlan(d, 'solo', 'Solo')
+      })
+      await settle(() => document.querySelectorAll('[data-slot="data-cards"] li[data-row]').length === 2, 'the cards')
+      expect(document.querySelector('table')).toBeNull()
+      expect(document.querySelector('[data-slot="columns-hidden"]')).toBeNull()
+      await type(document.querySelector<HTMLInputElement>('input[type="search"]')!, 'sol')
+      await settle(() => document.querySelectorAll('[data-slot="data-cards"] li[data-row]').length === 1, 'one match')
+      await click(document.querySelector('[data-slot="data-cards"] li[data-row] button'))
+      await settle(() => document.querySelector('[data-slot="plan-detail"][data-plan="solo"]') !== null, 'its page')
+    } finally {
+      back()
+    }
+  })
+
+  it("draws a plan's rule that cannot be edited here as plain text on a phone, not as a button", async () => {
+    const back = asPhone()
+    try {
+      await open('/admin/tenants/plans', (d) =>
+        addPlan(d, 'team', 'Team', {
+          rules: {
+            'registration.perHour': { value: 20, lower: { mode: 'lock' } },
+            'registration.domains': { value: ['a.example'], lower: { mode: 'lock' } },
+          },
+        }),
+      )
+      await settle(() => document.querySelector('[data-slot="data-cards"] li[data-row] button') !== null, 'the plans')
+      await click(document.querySelector('[data-slot="data-cards"] li[data-row] button'))
+      await settle(
+        () => document.querySelector('[data-slot="plan-detail"] [data-key="registration.perHour"]') !== null,
+        'rules',
+      )
+      const card = (k: string) => document.querySelector<HTMLElement>(`[data-slot="data-cards"] [data-key="${k}"]`)!
+      expect(card('registration.perHour').querySelector(':scope > button:not([aria-haspopup])')).not.toBeNull()
+      // The kinds come with the settings, a moment after the rules.
+      await settle(
+        () => card('registration.domains').querySelector(':scope > button:not([aria-haspopup])') === null,
+        'the rule drawn as text',
+      )
+    } finally {
+      back()
+    }
   })
 
   it('refuses a plan a tenant still uses, with the count', async () => {
@@ -125,7 +200,7 @@ describe('the plans page', () => {
     // The server refuses to delete a plan a tenant has, and counts them.
     m!.fx.fail('DELETE', '/api/admin/plans/team', 409, { code: 'plan_in_use', tenants: 1 })
     await settle(() => document.querySelector('[data-plan="team"]') !== null, 'the list')
-    await click(button(tp.deleteFor('Team')))
+    await pickFromMenu(document.querySelector('[data-plan="team"]'), tp.delete)
     await settle(() => dlg() !== null, 'the dialog')
     await click(button(tp.delete, dlg()))
     await settle(() => dlg().textContent!.includes(tp.inUse(1)), 'the refusal')
