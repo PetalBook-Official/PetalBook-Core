@@ -189,6 +189,10 @@ describe('the recycle bin', () => {
     const labels = [...document.querySelectorAll('[data-slot="bulk-bar"] button')].map((b) => b.textContent)
     expect(labels).toContain(tg.bulk.actions.restore)
     expect(labels).not.toContain(tg.bulk.actions.purge)
+    // The bar floats at the bottom of the screen, so it comes after the list it acts on (a sticky bar above it would scroll away).
+    const bar = document.querySelector('[data-slot="bulk-bar"]')!
+    const list = document.querySelector('[data-slot="recycle-list"]')!
+    expect(list.compareDocumentPosition(bar) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
   })
 
   it('restores several at once through a confirmation and a job', async () => {

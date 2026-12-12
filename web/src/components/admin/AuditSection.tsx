@@ -27,6 +27,8 @@ import {
   nameIndex,
   rangeFrom,
   rangeOf,
+  RANGE_PARAM,
+  shortId,
   targetOf,
   type AuditRange,
 } from './auditView'
@@ -40,7 +42,8 @@ const ta = tsec.audit
 
 const CATEGORIES: AuditCategory[] = ['security', 'admin', 'data', 'system', 'signins', 'reads', 'downloads', 'api']
 const CAPACITIES: AuditCapacity[] = ['site_admin', 'tenant_admin']
-const DAY = /^\d{4}-\d{2}-\d{2}$/
+// A day, or a time (RFC 3339: the presets send one, and the server takes both).
+const DAY = /^\d{4}-\d{2}-\d{2}(T\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:\d{2}))?$/
 
 const show = (v: unknown): string => (typeof v === 'string' ? v : JSON.stringify(v))
 
@@ -94,7 +97,9 @@ const NO_FILTERS: Partial<AuditFilters> = {
 export function AuditSection() {
   const [params, setParams] = useSearchParams()
   const filters = useMemo(() => auditFiltersOf(params), [params])
-  const set = (patch: Partial<AuditFilters>) =>
+  // `range` is the preset a change of `from` was made by (kept in the address so a preset stays one); any other change of
+  // the days leaves it out, and a change of something else leaves it as it is.
+  const set = (patch: Partial<AuditFilters>, range?: AuditRange | null) =>
     setParams(
       (prev) => {
         const next = new URLSearchParams(prev)
@@ -102,10 +107,13 @@ export function AuditSection() {
         for (const k of ['category', 'kind', 'user', 'actor', 'capacity', 'from', 'to', 'tenant', 'sensitive'])
           next.delete(k)
         for (const [k, v] of auditQuery(merged)) next.set(k, v)
+        if (range !== undefined || 'from' in patch || 'to' in patch) next.delete('range')
+        if (range) next.set('range', RANGE_PARAM[range])
         return next
       },
       { replace: true },
     )
+  const rangeParam = params.get('range')
   const log = useAuditLog(filters)
   const kinds = useAuditKinds()
   const rows = useMemo(() => log.data?.pages.flatMap((p) => p.items) ?? [], [log.data])
@@ -126,9 +134,9 @@ export function AuditSection() {
 
   // The kinds of the chosen categories (all of them when none is), in the registry's order.
   const kindOptions = useMemo<ChipOption[]>(() => {
-    const out = (kinds.data?.categories ?? [])
+    const out: ChipOption[] = (kinds.data?.categories ?? [])
       .filter((c) => filters.category.length === 0 || filters.category.includes(c.id))
-      .flatMap((c) => c.kinds.map((k) => ({ value: k.name, label: kindLabel(k.name) })))
+      .flatMap((c) => c.kinds.map((k) => ({ value: k.name, label: kindLabel(k.name), group: categoryLabel(c.id) })))
     if (filters.kind !== '' && !out.some((o) => o.value === filters.kind))
       out.push({ value: filters.kind, label: kindLabel(filters.kind) })
     return out
@@ -159,7 +167,7 @@ export function AuditSection() {
         onClear={() => set(NO_FILTERS)}
         trailing={
           <>
-            <Range filters={filters} set={set} asked={customOpen} setAsked={setCustomOpen} />
+            <Range filters={filters} set={set} param={rangeParam} asked={customOpen} setAsked={setCustomOpen} />
             <Button
               type="button"
               variant="ghost"
@@ -198,7 +206,7 @@ export function AuditSection() {
           name="user"
           label={ta.target}
           value={filters.user}
-          shown={names.get(filters.user)}
+          shown={names.get(filters.user) ?? (filters.user ? shortId(filters.user) : undefined)}
           placeholder={ta.userPlaceholder}
           onChange={(v) => set({ user: v })}
         />
@@ -206,7 +214,7 @@ export function AuditSection() {
           name="actor"
           label={ta.actorLabel}
           value={filters.actor}
-          shown={names.get(filters.actor)}
+          shown={names.get(filters.actor) ?? (filters.actor ? shortId(filters.actor) : undefined)}
           placeholder={ta.actorPlaceholder}
           onChange={(v) => set({ actor: v })}
         />
@@ -221,7 +229,7 @@ export function AuditSection() {
           />
         )}
       </ListToolbar>
-      {(customOpen || rangeOf(filters) === 'custom') && <Custom filters={filters} set={set} />}
+      {(customOpen || rangeOf(filters, rangeParam) === 'custom') && <Custom filters={filters} set={set} />}
       {log.isPending ? (
         <div aria-busy="true" className="h-16 animate-pulse rounded-lg bg-muted" />
       ) : log.isError ? (
@@ -310,19 +318,22 @@ export function AuditSection() {
 function Range({
   filters,
   set,
+  param,
   asked,
   setAsked,
 }: {
   filters: AuditFilters
-  set: (p: Partial<AuditFilters>) => void
+  set: (p: Partial<AuditFilters>, range?: AuditRange | null) => void
+  param: string | null
   asked: boolean
   setAsked: (v: boolean) => void
 }) {
-  const range = rangeOf(filters)
+  const range = rangeOf(filters, param)
   const custom = range === 'custom' || asked
   const pick = (r: AuditRange) => {
     setAsked(false)
-    set({ from: range === r ? '' : rangeFrom(r), to: '' })
+    if (range === r) set({ from: '', to: '' })
+    else set({ from: rangeFrom(r), to: '' }, r)
   }
   const btn = (pressed: boolean) =>
     `h-10 px-3 text-sm outline-none transition-colors first:rounded-l-lg last:rounded-r-lg focus-visible:z-10 focus-visible:ring-2 focus-visible:ring-ring/50 sm:h-8 pointer-coarse:h-11 ${pressed ? 'bg-secondary font-medium text-foreground' : 'text-muted-foreground hover:bg-muted hover:text-foreground'}`
@@ -338,8 +349,8 @@ function Range({
           key={r}
           type="button"
           data-range={r}
-          aria-pressed={range === r && !asked}
-          className={btn(range === r && !asked)}
+          aria-pressed={range === r}
+          className={btn(range === r)}
           onClick={() => pick(r)}
         >
           {ta.ranges[r]}
@@ -351,10 +362,13 @@ function Range({
         aria-pressed={custom}
         className={btn(custom)}
         onClick={() => {
-          if (custom) {
+          // From a preset, Custom keeps the days it set (as a custom range); with no days it opens the two empty dates.
+          // It never throws days away: the pressed preset, or "Clear filters", does that.
+          if (range === '') setAsked(!asked)
+          else {
             setAsked(false)
-            set({ from: '', to: '' })
-          } else setAsked(true)
+            if (range !== 'custom') set({}, null)
+          }
         }}
       >
         {ta.ranges.custom}
@@ -373,8 +387,8 @@ function Custom({ filters, set }: { filters: AuditFilters; set: (p: Partial<Audi
           id="audit-from"
           type="date"
           className="h-10 w-44"
-          value={filters.from}
-          max={filters.to || undefined}
+          value={filters.from.slice(0, 10)}
+          max={filters.to.slice(0, 10) || undefined}
           onChange={(e) => set({ from: e.target.value })}
         />
       </div>
@@ -384,11 +398,14 @@ function Custom({ filters, set }: { filters: AuditFilters; set: (p: Partial<Audi
           id="audit-to"
           type="date"
           className="h-10 w-44"
-          value={filters.to}
-          min={filters.from || undefined}
+          value={filters.to.slice(0, 10)}
+          min={filters.from.slice(0, 10) || undefined}
           onChange={(e) => set({ to: e.target.value })}
         />
       </div>
+      <p className="pb-2.5 text-xs text-muted-foreground" data-slot="audit-custom-hint">
+        {ta.customHint}
+      </p>
     </div>
   )
 }
@@ -466,10 +483,11 @@ function Chips({
 // Under 640px the actor and the target move under the action's name; the category and the address wait for room (they
 // are in the drawer).
 function Row({ r, names, onOpen }: { r: AuditItem; names: ReadonlyMap<string, string>; onOpen: () => void }) {
-  const tone = auditTone(r.kind, r.category)
+  const tone = auditTone(r)
   const actor = actorOf(r, names)
   const target = targetOf(r)
   const label = kindLabel(r.kind)
+  const mono = actor.kind === 'id' ? 'font-mono text-xs' : ''
   return (
     <tr
       className="cursor-pointer transition-colors hover:bg-muted/40"
@@ -484,8 +502,12 @@ function Row({ r, names, onOpen }: { r: AuditItem; names: ReadonlyMap<string, st
         </time>
       </td>
       <td className="hidden max-w-48 px-3 py-2.5 align-top sm:table-cell">
-        <span className="block truncate" title={actor}>
-          {actor}
+        <span
+          className={`block truncate ${mono} ${actor.kind === 'none' ? 'text-muted-foreground' : ''}`}
+          title={actor.title}
+          data-actor={actor.kind}
+        >
+          {actor.text}
         </span>
       </td>
       <th scope="row" className="min-w-0 px-3 py-2.5 text-left align-top font-normal">
@@ -508,7 +530,7 @@ function Row({ r, names, onOpen }: { r: AuditItem; names: ReadonlyMap<string, st
               <span className="sr-only">{tone === 'danger' ? ta.toneDanger : ta.toneWarning}</span>
             )}
             <span className="mt-0.5 block truncate text-xs text-muted-foreground sm:hidden">
-              {[actor, target].filter(Boolean).join(' → ')}
+              {[actor.kind === 'none' ? '' : actor.text, target].filter(Boolean).join(' → ')}
             </span>
           </span>
         </button>

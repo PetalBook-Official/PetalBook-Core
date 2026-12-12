@@ -31,9 +31,9 @@ export function AdminPageHeader({
       <div className="min-w-0 space-y-5">
         <header
           data-slot="admin-page-header"
-          className="flex min-w-0 flex-col gap-3 @xl:flex-row @xl:items-start @xl:justify-between"
+          className="flex min-w-0 flex-wrap items-start justify-between gap-x-3 gap-y-3"
         >
-          <div className="flex min-w-0 items-center gap-3">
+          <div className="flex min-w-0 flex-1 basis-60 items-center gap-3">
             {leading}
             <div className="min-w-0">
               <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
@@ -50,7 +50,7 @@ export function AdminPageHeader({
           <div
             ref={setSlot}
             data-slot="admin-page-actions"
-            className="flex shrink-0 flex-wrap items-center gap-2 empty:hidden"
+            className="ml-auto flex shrink-0 flex-wrap items-center justify-end gap-2 empty:hidden"
           >
             {actions}
           </div>

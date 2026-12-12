@@ -233,8 +233,7 @@ export function MembersList({ tenant }: { tenant: string }) {
       ? void change(m, { state: 'active' }, tm.resumed(m.name))
       : void change(m, { state: 'suspended' }, tm.suspended(m.name))
 
-  // A row's menu under "⋯". In a table the role is a column and suspending is the row's icon button; on a phone's card
-  // (`onCard`) neither is there, so the menu holds them.
+  // A row's menu under "⋯". In a table the role is a column; on a phone's card (`onCard`) it is not, so the menu holds it.
   const memberMenu = (m: OrgMember, onCard: boolean) =>
     canManage || canSettings || rolesOn ? (
       <DropdownMenu>
@@ -290,15 +289,13 @@ export function MembersList({ tenant }: { tenant: string }) {
               {canManage && <DropdownMenuSeparator />}
             </>
           )}
-          {onCard && canManage && (
-            <DropdownMenuItem className="min-h-10" disabled={busy === m.userId} onClick={() => toggleState(m)}>
-              {m.state === 'suspended' ? <CircleCheck /> : <Ban />}
-              {m.state === 'suspended' ? tm.resume : tm.suspend}
-            </DropdownMenuItem>
-          )}
           {canManage && (
             <>
-              {onCard && <DropdownMenuSeparator />}
+              <DropdownMenuItem className="min-h-10" disabled={busy === m.userId} onClick={() => toggleState(m)}>
+                {m.state === 'suspended' ? <CircleCheck /> : <Ban />}
+                {m.state === 'suspended' ? tm.resume : tm.suspend}
+              </DropdownMenuItem>
+              <DropdownMenuSeparator />
               <DropdownMenuItem className="min-h-10 text-danger-text" onClick={() => setRemoving(m)}>
                 <UserMinus />
                 {tm.remove}
@@ -419,9 +416,12 @@ export function MembersList({ tenant }: { tenant: string }) {
             <>
               <div className="flex min-w-0 items-center gap-3">
                 <Avatar id={m.userId} name={m.name} username={m.username} avatar={m.you ? me?.avatar : undefined} />
-                <div className="flex min-w-0 items-center gap-1.5">
-                  <span className="truncate font-medium">{m.name}</span>
-                  {m.you && <span className="shrink-0 text-xs text-muted-foreground">{tm.you}</span>}
+                <div className="min-w-0">
+                  <div className="flex min-w-0 items-center gap-1.5">
+                    <span className="truncate font-medium">{m.name}</span>
+                    {m.you && <span className="shrink-0 text-xs text-muted-foreground">{tm.you}</span>}
+                  </div>
+                  <div className="truncate text-xs text-muted-foreground">{m.username}</div>
                 </div>
               </div>
               <div className="mt-1 flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5 pl-11 text-xs text-muted-foreground">
@@ -459,13 +459,15 @@ export function MembersList({ tenant }: { tenant: string }) {
         }}
         actions={(m) => (
           <>
-            {canManage && (
+            {/* The visible icon is a harmless one: opening the person's roles. What changes or removes a membership is
+                under "⋯", where a click is a deliberate choice. */}
+            {rolesOn && (
               <RowAction
                 iconOnly
-                icon={m.state === 'suspended' ? <CircleCheck aria-hidden="true" /> : <Ban aria-hidden="true" />}
-                label={m.state === 'suspended' ? tm.resume : tm.suspend}
-                ariaLabel={t.fmt.labelled(m.state === 'suspended' ? tm.resume : tm.suspend, m.name)}
-                onClick={() => toggleState(m)}
+                icon={<BadgeCheck aria-hidden="true" />}
+                label={tr.subject.manage}
+                ariaLabel={t.fmt.labelled(tr.subject.manage, m.name)}
+                onClick={() => setRolesOf(m)}
               />
             )}
             {memberMenu(m, false)}

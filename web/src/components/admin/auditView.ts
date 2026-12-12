@@ -7,14 +7,74 @@ const ta = tsec.audit
 
 export type AuditTone = 'danger' | 'warning' | 'neutral'
 
-// The actions that delete, purge, refuse or flag something are marked as sensitive (the danger tone); the rest of the
-// security category is marked as a security event (the warning tone). The server holds the authoritative list for the
-// "Sensitive actions" filter; a row carries no flag, so this is the console's own reading of the kind.
-const DANGER =
-  /(^|_)(deleted|purged)$|^(login_failed|lockout|passkey_clone|dropped|rate_limited|view_as_declined|join_denied|scim_user_removed|scim_user_suspended|password_set_by_admin|sessions_ended)$/
-export function auditTone(kind: string, category: string): AuditTone {
-  if (DANGER.test(kind)) return 'danger'
-  return category === 'security' ? 'warning' : 'neutral'
+// The kinds the server flags as sensitive whenever it writes them (auditlog.IsSensitive, internal/auditlog/kinds.go).
+// The audit kinds endpoint does not carry the flag and a row has none, so the console keeps the list; a test reads the
+// list in docs/api.md ("Audit log") and fails when the two differ. The last five are in the server's registry but not yet
+// in that paragraph of the docs.
+export const SENSITIVE_KINDS: readonly string[] = [
+  'space_taken_over',
+  'space_transferred',
+  'space_viewed',
+  'view_as_started',
+  'role_created',
+  'role_changed',
+  'role_deleted',
+  'role_granted',
+  'role_revoked',
+  'emergency_set',
+  'emergency_cleared',
+  'emergency_signin',
+  'emergency_action',
+  'provider_created',
+  'provider_changed',
+  'provider_deleted',
+  'tenant_provider_created',
+  'tenant_provider_changed',
+  'tenant_provider_deleted',
+  'provider_saml_key',
+  'tenant_provider_saml_key',
+  'password_set_by_admin',
+  // In the registry, not (yet) in the docs' list:
+  'scim_token_created',
+  'scim_token_revoked',
+  'publishing_taken_down',
+  'view_as_requested',
+  'approval_decided',
+]
+const SENSITIVE = new Set(SENSITIVE_KINDS)
+
+// Whether a row is a sensitive action: one of the kinds above, or a kind that is when its detail says so (the server
+// decides these the same way: a member's role moving to or from admin, a change that names the site-administrator flag, an
+// account made as an administrator, a domain's sign-in provider changing, a sign-in setting).
+export function isSensitive(r: Pick<AuditItem, 'kind' | 'detail'>): boolean {
+  if (SENSITIVE.has(r.kind)) return true
+  const d = r.detail ?? {}
+  switch (r.kind) {
+    case 'member_changed': {
+      const role = d.role as { from?: unknown; to?: unknown } | undefined
+      return role?.from === 'admin' || role?.to === 'admin'
+    }
+    case 'user_changed':
+      return 'siteAdmin' in d
+    case 'user_created': {
+      // The row's detail (what the server wrote), not a person's role: the helper for roles is lib/access.
+      const made = d.role
+      return made === 'admin' || Boolean(d.siteAdmin)
+    }
+    case 'domain_changed':
+      return 'provider' in d
+    case 'setting_changed':
+      return typeof d.key === 'string' && d.key.startsWith('signin.')
+    default:
+      return false
+  }
+}
+
+// Sensitive actions are marked with the danger tone; the other events of the security category (refused sign-ins, limits,
+// lockouts) with the warning tone, and are not called sensitive.
+export function auditTone(r: Pick<AuditItem, 'kind' | 'category' | 'detail'>): AuditTone {
+  if (isSensitive(r)) return 'danger'
+  return r.category === 'security' ? 'warning' : 'neutral'
 }
 
 export const kindLabel = (kind: string): string => ta.kinds[kind] ?? kind
@@ -58,21 +118,25 @@ export function groupByDay(rows: readonly AuditItem[], now: Date = new Date()): 
 }
 
 export type AuditRange = 'h24' | 'd7' | 'd30'
-const BACK: Record<AuditRange, number> = { h24: 1, d7: 7, d30: 30 }
+const BACK_MS: Record<AuditRange, number> = { h24: 86_400_000, d7: 7 * 86_400_000, d30: 30 * 86_400_000 }
+// What the address says for a preset (`range=`), next to the `from` it sets.
+export const RANGE_PARAM: Record<AuditRange, string> = { h24: '24h', d7: '7d', d30: '30d' }
+export const rangeOfParam = (v: string | null): AuditRange | null =>
+  (Object.keys(RANGE_PARAM) as AuditRange[]).find((r) => RANGE_PARAM[r] === v) ?? null
 
-// The first day a preset covers: that many days back from now (the date filters are whole days, both ends included).
+// The start of a preset: that long before now, as a time (RFC 3339, which the server takes as it is; a bare day it reads as
+// UTC midnight, which is not "the last 24 hours").
 export function rangeFrom(range: AuditRange, now: Date = new Date()): string {
-  const d = new Date(now)
-  d.setDate(d.getDate() - BACK[range])
-  return dayOf(d)
+  return new Date(now.getTime() - BACK_MS[range]).toISOString().replace(/\.\d{3}Z$/, 'Z')
 }
 
-// Which preset the filters are: one of the three when they are exactly that, `custom` when a day is set otherwise, and
-// '' when the log is not narrowed by time.
-export function rangeOf(f: Pick<AuditFilters, 'from' | 'to'>, now: Date = new Date()): AuditRange | 'custom' | '' {
+// Which preset is on: the one the address names (`range=`) while it still has its `from` and no `to`; `custom` when any
+// other day is set; '' when the log is not narrowed by time. Matching the address, not the clock, keeps a preset a preset
+// when the page stays open past midnight.
+export function rangeOf(f: Pick<AuditFilters, 'from' | 'to'>, param: string | null = null): AuditRange | 'custom' | '' {
   if (!f.from && !f.to) return ''
-  if (!f.to) for (const r of Object.keys(BACK) as AuditRange[]) if (f.from === rangeFrom(r, now)) return r
-  return 'custom'
+  const named = rangeOfParam(param)
+  return named && f.from && !f.to ? named : 'custom'
 }
 
 // A person's name from what the page already holds: the rows' own `username` for their `user`, and the signed-in person.
@@ -83,11 +147,25 @@ export function nameIndex(rows: readonly AuditItem[], me?: { id: string; name: s
   return names
 }
 
-// Who did it. A row with no actor was done by the person themselves (a sign-in) or by the server; the command line says so.
-export function actorOf(r: AuditItem, names: ReadonlyMap<string, string>): string {
-  if (r.actor) return names.get(r.actor) ?? ta.otherAdmin
-  if (r.detail?.by === 'cli') return ta.cli
-  return r.username || ta.system
+export const shortId = (id: string): string => id.slice(0, 8)
+
+// Who did it. Only an actor id makes an actor: `username` on a row is the person acted on (or what someone typed on a
+// refused sign-in), so it is never read as the actor. A name is known when the same person is the target of another row
+// the page holds (or is the signed-in person); otherwise the actor is their short id, with the whole id as the tooltip. A
+// row with no actor says so, except the server's own doings (the system category) and the command line.
+export interface ActorView {
+  kind: 'name' | 'id' | 'cli' | 'system' | 'none'
+  text: string
+  title?: string
+}
+export function actorOf(r: AuditItem, names: ReadonlyMap<string, string>): ActorView {
+  if (r.actor) {
+    const name = names.get(r.actor)
+    return name ? { kind: 'name', text: name, title: r.actor } : { kind: 'id', text: shortId(r.actor), title: r.actor }
+  }
+  if (r.detail?.by === 'cli') return { kind: 'cli', text: ta.cli }
+  if (r.category === 'system') return { kind: 'system', text: ta.system }
+  return { kind: 'none', text: '—', title: ta.noActor }
 }
 
 const NAME_KEYS = ['name', 'title', 'username', 'domain', 'slug'] as const

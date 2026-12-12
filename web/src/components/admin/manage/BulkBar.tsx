@@ -1,3 +1,4 @@
+import { useEffect } from 'react'
 import {
   ArrowRightLeft,
   Ban,
@@ -46,7 +47,14 @@ export function BulkBar({
   onAction: (a: ConfirmAction) => void
   onClear: () => void
 }) {
-  if (count === 0) return null
+  const shown = count > 0
+  // While the bar is up, a toast is lifted above it (index.css): it would cover the bar's buttons on a phone.
+  useEffect(() => {
+    if (!shown) return
+    document.documentElement.setAttribute('data-bulk-bar', '')
+    return () => document.documentElement.removeAttribute('data-bulk-bar')
+  }, [shown])
+  if (!shown) return null
   return (
     <div
       role="toolbar"

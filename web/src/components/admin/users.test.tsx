@@ -196,6 +196,8 @@ describe('the list of people', () => {
       expect(card.querySelector('a')!.getAttribute('href')).toMatch(/^\/admin\/user\/[^/]+$/)
       expect(card.querySelector('[data-slot="status-dot"]')!.getAttribute('data-tone')).toBe('warning')
       expect(card.textContent).toContain(tc.users.stateDisabled)
+      // The address (the username where there is none) tells apart two people of one name.
+      expect(card.textContent).toContain('amy@')
       // The less common actions are under "⋯", a 40px button.
       expect(card.querySelector(`button[aria-label="${t.fmt.labelled(tc.table.more, '名 amy')}"]`)).not.toBeNull()
     } finally {

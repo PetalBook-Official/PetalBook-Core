@@ -200,6 +200,16 @@ describe('rows on a phone', () => {
     expect(document.querySelector('[data-slot="bulk-bar"]')).toBeNull()
   })
 
+  it('lifts the toasts above the bar while it is up, and lets them down when it goes', async () => {
+    asPhone(true)
+    m = await mount(<Page />, { fixtures: true })
+    expect(document.documentElement.hasAttribute('data-bulk-bar')).toBe(false)
+    await click(byLabel(tc.table.selectRow('Ann')))
+    expect(document.documentElement.hasAttribute('data-bulk-bar')).toBe(true)
+    await click(byLabel(tc.table.selectRow('Ann')))
+    expect(document.documentElement.hasAttribute('data-bulk-bar')).toBe(false)
+  })
+
   it('a wider screen keeps the table, with its columns and no cards', async () => {
     asPhone(false)
     m = await mount(<Page />, { fixtures: true })

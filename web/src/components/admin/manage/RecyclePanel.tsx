@@ -117,12 +117,6 @@ function Bin({ initialKind = '' }: { initialKind?: '' | 'user' | 'space' }) {
           {site && <option value="tenant">{tg.recycle.kinds.tenant}</option>}
         </NativeSelect>
       </div>
-      <BulkBar
-        count={picked.size}
-        actions={site ? ['restore', 'purge'] : ['restore']}
-        onAction={setBulk}
-        onClear={() => setPicked(new Set())}
-      />
       {list.isPending ? (
         <PageFallback />
       ) : list.isError && !list.data ? (
@@ -252,6 +246,12 @@ function Bin({ initialKind = '' }: { initialKind?: '' | 'user' | 'space' }) {
           />
         </>
       )}
+      <BulkBar
+        count={picked.size}
+        actions={site ? ['restore', 'purge'] : ['restore']}
+        onAction={setBulk}
+        onClear={() => setPicked(new Set())}
+      />
       {restoring && <RestoreDialog item={restoring} onClose={() => setRestoring(null)} />}
       {purge && <PurgeDialog item={purge} onClose={() => setPurge(null)} />}
       {exporting && (

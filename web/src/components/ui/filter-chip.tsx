@@ -4,6 +4,8 @@ import { Button } from '@/components/ui/button'
 import {
   DropdownMenu,
   DropdownMenuContent,
+  DropdownMenuGroup,
+  DropdownMenuLabel,
   DropdownMenuRadioGroup,
   DropdownMenuRadioItem,
   DropdownMenuTrigger,
@@ -53,6 +55,19 @@ function ClearChip({ label, onClear }: { label: string; onClear: () => void }) {
 export interface ChipOption {
   value: string
   label: string
+  // A heading the option is listed under (options of one group are next to each other).
+  group?: string
+}
+
+// The options in runs of one group, each run under its heading (options with no group are one run with none).
+function sections(options: readonly ChipOption[]): { group?: string; options: ChipOption[] }[] {
+  const out: { group?: string; options: ChipOption[] }[] = []
+  for (const o of options) {
+    const last = out.at(-1)
+    if (last && last.group === o.group) last.options.push(o)
+    else out.push({ group: o.group, options: [o] })
+  }
+  return out
 }
 
 // A filter of one choice among a few. `value` '' is unset; `allLabel` is the menu's own way back to it.
@@ -90,10 +105,15 @@ export function FilterChip({
             <DropdownMenuRadioItem value="" className="min-h-10" closeOnClick>
               {allLabel}
             </DropdownMenuRadioItem>
-            {options.map((o) => (
-              <DropdownMenuRadioItem key={o.value} value={o.value} className="min-h-10" closeOnClick>
-                {o.label}
-              </DropdownMenuRadioItem>
+            {sections(options).map((sec) => (
+              <DropdownMenuGroup key={sec.group ?? ''}>
+                {sec.group && <DropdownMenuLabel>{sec.group}</DropdownMenuLabel>}
+                {sec.options.map((o) => (
+                  <DropdownMenuRadioItem key={o.value} value={o.value} className="min-h-10" closeOnClick>
+                    {o.label}
+                  </DropdownMenuRadioItem>
+                ))}
+              </DropdownMenuGroup>
             ))}
           </DropdownMenuRadioGroup>
         </DropdownMenuContent>

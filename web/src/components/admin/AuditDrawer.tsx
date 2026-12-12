@@ -6,14 +6,26 @@ import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetT
 import { zonedTime } from '@/lib/time'
 import { tsec } from '@/i18n/security'
 import { StatusBadge } from './StatusBadge'
-import { actorOf, auditTone, categoryLabel, kindLabel, targetOf } from './auditView'
+import { actorOf, type ActorView, auditTone, categoryLabel, kindLabel, shortId, targetOf } from './auditView'
 
 const ta = tsec.audit
 const td = ta.drawer
 
+// An identifier shortened (the whole one is its tooltip), with a button that copies the whole.
+function ShortId({ label, value }: { label: string; value: string }) {
+  return (
+    <span className="flex min-w-0 items-center gap-2">
+      <code className="font-mono text-xs" title={value}>
+        {shortId(value)}
+      </code>
+      <CopyButton label={label} value={value} />
+    </span>
+  )
+}
+
 // A value with a button that copies it: the button says "Copied" for a moment. Where the browser will not copy (no
 // permission), the value is still there to select.
-function Copyable({ label, value }: { label: string; value: string }) {
+function CopyButton({ label, value }: { label: string; value: string }) {
   const [done, setDone] = useState(false)
   const copy = async () => {
     try {
@@ -25,8 +37,7 @@ function Copyable({ label, value }: { label: string; value: string }) {
     }
   }
   return (
-    <div className="flex min-w-0 items-center gap-2">
-      <code className="min-w-0 flex-1 rounded-md bg-muted px-2 py-1.5 text-xs break-all select-all">{value}</code>
+    <>
       <Button
         type="button"
         variant="outline"
@@ -40,6 +51,15 @@ function Copyable({ label, value }: { label: string; value: string }) {
       <span role="status" className="sr-only">
         {done ? td.copied : ''}
       </span>
+    </>
+  )
+}
+
+function Copyable({ label, value }: { label: string; value: string }) {
+  return (
+    <div className="flex min-w-0 items-center gap-2">
+      <code className="min-w-0 flex-1 rounded-md bg-muted px-2 py-1.5 text-xs break-all select-all">{value}</code>
+      <CopyButton label={label} value={value} />
     </div>
   )
 }
@@ -70,8 +90,9 @@ export function AuditDrawer({
   const [shown, setShown] = useState<AuditItem | null>(null)
   if (row && row !== shown) setShown(row)
   const r = row ?? shown
-  const tone = r ? auditTone(r.kind, r.category) : 'neutral'
+  const tone = r ? auditTone(r) : 'neutral'
   const target = r ? targetOf(r) : ''
+  const actor: ActorView = r ? actorOf(r, names) : { kind: 'none', text: '' }
   const hasDetail = r !== null && Object.keys(r.detail ?? {}).length > 0
   return (
     <Sheet open={row !== null} onOpenChange={(o) => !o && onClose()}>
@@ -99,8 +120,16 @@ export function AuditDrawer({
                   <Field label={ta.columns.time}>
                     <time dateTime={r.at}>{zonedTime(r.at)}</time>
                   </Field>
-                  <Field label={ta.columns.actor}>{actorOf(r, names)}</Field>
-                  <Field label={ta.columns.target}>{target || ta.noPerson}</Field>
+                  <Field label={ta.columns.actor}>
+                    {actor.kind === 'id' && r.actor ? (
+                      <ShortId label={td.actorId} value={r.actor} />
+                    ) : (
+                      <span title={actor.title}>{actor.text}</span>
+                    )}
+                  </Field>
+                  <Field label={ta.columns.target}>
+                    {target ? target : r.user ? <ShortId label={td.targetId} value={r.user} /> : ta.noPerson}
+                  </Field>
                   <Field label={ta.columns.category}>{categoryLabel(r.category)}</Field>
                   {r.capacity && <Field label={ta.capacity}>{ta.capacities[r.capacity] ?? r.capacity}</Field>}
                   {r.ip && <Field label={ta.columns.ip}>{r.ip}</Field>}

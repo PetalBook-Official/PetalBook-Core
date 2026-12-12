@@ -2,6 +2,7 @@
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { Route, Routes } from 'react-router'
 import { SidebarProvider } from '@/components/ui/sidebar'
+import type { FixtureData } from '@/api/fixtures/data/model'
 import { tc } from '@/i18n/console'
 import { tsec } from '@/i18n/security'
 import { chooseChip, click, installDomShims, mount, settle, type, type FxMounted } from '@/testing/harness'
@@ -30,11 +31,17 @@ const chip = (c: string) => q<HTMLButtonElement>(`[data-slot="audit-categories"]
 const listCalls = () => m!.requests.filter((r) => r.method === 'GET' && r.url.startsWith('/api/admin/audit?'))
 const lastList = () => listCalls().at(-1)?.url ?? ''
 
-async function open(path: string) {
+async function open(path: string, scene?: (d: FixtureData) => void) {
   m = await mount(routes, {
     entries: [path],
     signIn: true,
-    fixtures: { mode: 'accounts', data: (d) => void (d.features['features.auditDownload'] = true) },
+    fixtures: {
+      mode: 'accounts',
+      data: (d) => {
+        d.features['features.auditDownload'] = true
+        scene?.(d)
+      },
+    },
   })
   await settle(() => q('[data-chip="kind"]') !== null && lastList() !== '', 'the audit log')
 }
@@ -108,6 +115,9 @@ describe('the filters of the audit log page', () => {
     const offered = [...document.querySelectorAll('[role="menuitemradio"]')].map((i) => i.textContent)
     expect(offered).toContain(tsec.audit.kinds.space_deleted)
     expect(offered).not.toContain(tsec.audit.kinds.login)
+    // Grouped under the categories' headings, in the registry's order.
+    const groups = [...document.querySelectorAll('[data-slot="dropdown-menu-label"]')].map((g) => g.textContent)
+    expect(groups).toEqual([tsec.audit.categories.admin, tsec.audit.categories.data])
     document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
     await settle(() => document.querySelector('[role="menuitemradio"]') === null, 'the menu closing')
     await chooseChip('kind', tsec.audit.kinds.space_deleted)
@@ -238,20 +248,120 @@ describe('the table of the audit log', () => {
     expect(q('[data-chip="user"]')!.hasAttribute('data-set')).toBe(true)
   })
 
-  it('narrows by time with presets that set the days, and Custom shows the dates', async () => {
+  it('narrows by time with presets that send a time, and Custom keeps the days they set', async () => {
     await open('/admin/audit')
     expect(q('#audit-from')).toBeNull()
     await click(q('[data-range="d7"]'))
-    await settle(() => /[?&]from=\d{4}-\d{2}-\d{2}/.test(lastList()), 'the seven days')
+    // A time (RFC 3339), not a day: a bare day is UTC midnight to the server, which is not "the last 7 days".
+    await settle(() => /[?&]from=\d{4}-\d{2}-\d{2}T\d{2}%3A\d{2}%3A\d{2}Z/.test(lastList()), 'the seven days')
     expect(lastList()).not.toContain('to=')
     expect(q('[data-range="d7"]')!.getAttribute('aria-pressed')).toBe('true')
-    // Custom keeps the days and shows them.
+    // Custom keeps what is set, and shows the day of it.
+    const sent = lastList()
     await click(q('[data-range="custom"]'))
     await settle(() => q('#audit-from') !== null, 'the dates')
     expect(q<HTMLInputElement>('#audit-from')!.value).toMatch(/^\d{4}-\d{2}-\d{2}$/)
-    // Pressing the preset that is on takes the range off.
-    await click(q('[data-range="custom"]'))
-    await settle(() => q('#audit-from') === null, 'the dates going')
     expect(q('[data-range="d7"]')!.getAttribute('aria-pressed')).toBe('false')
+    expect(q('[data-range="custom"]')!.getAttribute('aria-pressed')).toBe('true')
+    expect(q('[data-slot="audit-custom-hint"]')!.textContent).toBe(tsec.audit.customHint)
+    expect(lastList()).toBe(sent)
+    // Pressing Custom again does not throw the days away.
+    await click(q('[data-range="custom"]'))
+    expect(q<HTMLInputElement>('#audit-from')!.value).toMatch(/^\d{4}-\d{2}-\d{2}$/)
+  })
+
+  it('stays on its preset when the address names it, however old the time in it is', async () => {
+    await open('/admin/audit?range=24h&from=2026-01-01T00:00:00Z')
+    expect(lastList()).toContain('from=2026-01-01T00%3A00%3A00Z')
+    expect(q('[data-range="h24"]')!.getAttribute('aria-pressed')).toBe('true')
+    expect(q('[data-range="custom"]')!.getAttribute('aria-pressed')).toBe('false')
+    expect(q('#audit-from')).toBeNull()
+  })
+
+  it('a deep link with its own days opens on Custom with them', async () => {
+    await open('/admin/audit?from=2026-11-01&to=2026-11-09')
+    expect(q('[data-range="custom"]')!.getAttribute('aria-pressed')).toBe('true')
+    expect(q<HTMLInputElement>('#audit-to')!.value).toBe('2026-11-09')
+  })
+
+  it('reads the actor only from an actor id, never from the person the row is about', async () => {
+    await open('/admin/audit', (d) => {
+      const base = { capacity: null, ip: '', detail: {}, category: 'security' as const }
+      d.admin.audit.push(
+        {
+          ...base,
+          id: 'AX1',
+          at: new Date().toISOString(),
+          kind: 'login_failed',
+          actor: null,
+          user: null,
+          username: 'alice',
+        },
+        {
+          ...base,
+          id: 'AX2',
+          at: new Date().toISOString(),
+          kind: 'view_as_started',
+          actor: '01HXYZABCDEFGH',
+          user: null,
+          username: '',
+        },
+      )
+    })
+    await settle(() => tr().length === 7, 'the rows')
+    const refused = tr().find((r) => r.dataset.audit === 'AX1')!
+    const actor = refused.querySelector<HTMLElement>('[data-actor]')!
+    expect(actor.dataset.actor).toBe('none')
+    expect(actor.textContent).toBe('—')
+    expect(actor.getAttribute('title')).toBe(tsec.audit.noActor)
+    // alice is who was typed: the target.
+    expect(refused.textContent).toContain('alice')
+    expect(refused.querySelector('td:nth-of-type(3)')!.textContent).toContain('alice')
+    // A refused sign-in is a security event (warning), not a sensitive action.
+    expect(refused.dataset.tone).toBe('warning')
+    expect(refused.textContent).toContain(tsec.audit.toneWarning)
+    expect(refused.textContent).not.toContain(tsec.audit.toneDanger)
+    // An actor nobody names is its short id, in mono, with the whole id as the tooltip: never a role.
+    const unknown = tr().find((r) => r.dataset.audit === 'AX2')!
+    const who = unknown.querySelector<HTMLElement>('[data-actor]')!
+    expect(who.textContent).toBe('01HXYZAB')
+    expect(who.getAttribute('title')).toBe('01HXYZABCDEFGH')
+    expect(who.className).toContain('font-mono')
+    expect(unknown.dataset.tone).toBe('danger')
+    expect(unknown.textContent).toContain(tsec.audit.toneDanger)
+  })
+
+  it('shows the short id of a target nobody has a name for, with a copy button', async () => {
+    await open('/admin/audit', (d) => {
+      d.admin.audit.push({
+        id: 'AX3',
+        at: new Date().toISOString(),
+        kind: 'user_changed',
+        category: 'admin',
+        capacity: null,
+        actor: null,
+        user: '01JTARGETIDLONG',
+        username: '',
+        ip: '',
+        detail: {},
+      })
+    })
+    await settle(() => tr().some((r) => r.dataset.audit === 'AX3'), 'the row')
+    await click(tr().find((r) => r.dataset.audit === 'AX3'))
+    await settle(() => q('[data-slot="audit-drawer"]') !== null, 'the drawer')
+    const drawer = q('[data-slot="audit-drawer"]')!
+    expect(drawer.textContent).not.toContain(tsec.audit.noPerson)
+    expect(drawer.querySelector('code[title="01JTARGETIDLONG"]')!.textContent).toBe('01JTARGE')
+    expect(
+      drawer.querySelectorAll(`button[aria-label="${tsec.audit.drawer.copy(tsec.audit.drawer.targetId)}"]`).length,
+    ).toBeGreaterThan(1)
+  })
+
+  it('keeps the header\'s "⋯" on the title row: the title takes the room and the actions sit at the right', async () => {
+    await open('/admin/audit')
+    const header = q('[data-slot="admin-page-header"]')!
+    expect(header.className).toContain('flex-wrap')
+    expect(header.firstElementChild!.className).toContain('basis-60')
+    expect(q('[data-slot="admin-page-actions"]')!.className).toContain('ml-auto')
   })
 })

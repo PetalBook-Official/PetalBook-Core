@@ -319,9 +319,12 @@ function AccountsList() {
             <>
               <div className="flex min-w-0 items-center gap-3">
                 <Avatar id={u.id} name={u.name} username={u.username} avatar={u.avatar} />
-                <div className="flex min-w-0 items-center gap-1.5">
-                  <span className="truncate font-medium">{u.name}</span>
-                  {u.id === me?.id && <span className="shrink-0 text-xs text-muted-foreground">{tc.users.you}</span>}
+                <div className="min-w-0">
+                  <div className="flex min-w-0 items-center gap-1.5">
+                    <span className="truncate font-medium">{u.name}</span>
+                    {u.id === me?.id && <span className="shrink-0 text-xs text-muted-foreground">{tc.users.you}</span>}
+                  </div>
+                  <div className="truncate text-xs text-muted-foreground">{u.email || u.username}</div>
                 </div>
               </div>
               <div className="mt-1 flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5 pl-11 text-xs text-muted-foreground">

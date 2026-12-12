@@ -70,13 +70,12 @@ describe('the members of an organization', () => {
     await click(row()!.querySelector(`button[aria-label*="${tc.members.more}"]`))
     await settle(() => items().length > 0, 'the menu')
     const texts = items().map((i) => i.textContent)
-    // Suspending is the row's one icon button; the rest are under "⋯", and no account action is offered.
+    expect(texts).toContain(tc.members.suspend)
     expect(texts).toContain(tc.members.remove)
-    expect(texts).not.toContain(tc.members.suspend)
     expect(texts).not.toContain(tc.users.disable)
-    document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
-    await settle(() => items().length === 0, 'the menu closing')
-    await click(row()!.querySelector(`button[aria-label*="${tc.members.suspend}"]`))
+    // Nothing that changes a membership is a bare icon in the row: a click there would be one tap with no second look.
+    expect(row()!.querySelector(`button[aria-label*="${tc.members.suspend}"]`)).toBeNull()
+    await click(items().find((i) => i.textContent === tc.members.suspend))
     await settle(
       () => m!.requests.some((r) => r.method === 'PATCH' && r.url === `/api/admin/tenants/${tenant}/members/${person}`),
       'the state written',
@@ -102,6 +101,8 @@ describe('the members of an organization', () => {
       expect(document.querySelector('table')).toBeNull()
       // A member has no page of their own here: the card is not a link.
       expect(row()!.querySelector('a')).toBeNull()
+      // Two people may share a name: the username tells them apart.
+      expect(row()!.textContent).toContain('bob')
       await click(row()!.querySelector(`button[aria-label*="${tc.members.more}"]`))
       await settle(() => items().length > 0 || document.querySelector('[role="menuitemradio"]') !== null, 'the menu')
       expect(document.querySelectorAll('[role="menuitemradio"]')).toHaveLength(3)
