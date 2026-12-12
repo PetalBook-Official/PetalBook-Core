@@ -931,6 +931,7 @@ describe('the sign-in providers', () => {
             user: null,
             username: null,
             ip: '203.0.113.7',
+            sensitive: true,
             detail: { key: 'signin.perMinute' },
           })
       },

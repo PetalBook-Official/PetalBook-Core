@@ -7,73 +7,11 @@ const ta = tsec.audit
 
 export type AuditTone = 'danger' | 'warning' | 'neutral'
 
-// The kinds the server flags as sensitive whenever it writes them (auditlog.IsSensitive, internal/auditlog/kinds.go).
-// The audit kinds endpoint does not carry the flag and a row has none, so the console keeps the list; a test reads the
-// list in docs/api.md ("Audit log") and fails when the two differ. The last five are in the server's registry but not yet
-// in that paragraph of the docs.
-export const SENSITIVE_KINDS: readonly string[] = [
-  'space_taken_over',
-  'space_transferred',
-  'space_viewed',
-  'view_as_started',
-  'role_created',
-  'role_changed',
-  'role_deleted',
-  'role_granted',
-  'role_revoked',
-  'emergency_set',
-  'emergency_cleared',
-  'emergency_signin',
-  'emergency_action',
-  'provider_created',
-  'provider_changed',
-  'provider_deleted',
-  'tenant_provider_created',
-  'tenant_provider_changed',
-  'tenant_provider_deleted',
-  'provider_saml_key',
-  'tenant_provider_saml_key',
-  'password_set_by_admin',
-  // In the registry, not (yet) in the docs' list:
-  'scim_token_created',
-  'scim_token_revoked',
-  'publishing_taken_down',
-  'view_as_requested',
-  'approval_decided',
-]
-const SENSITIVE = new Set(SENSITIVE_KINDS)
-
-// Whether a row is a sensitive action: one of the kinds above, or a kind that is when its detail says so (the server
-// decides these the same way: a member's role moving to or from admin, a change that names the site-administrator flag, an
-// account made as an administrator, a domain's sign-in provider changing, a sign-in setting).
-export function isSensitive(r: Pick<AuditItem, 'kind' | 'detail'>): boolean {
-  if (SENSITIVE.has(r.kind)) return true
-  const d = r.detail ?? {}
-  switch (r.kind) {
-    case 'member_changed': {
-      const role = d.role as { from?: unknown; to?: unknown } | undefined
-      return role?.from === 'admin' || role?.to === 'admin'
-    }
-    case 'user_changed':
-      return 'siteAdmin' in d
-    case 'user_created': {
-      // The row's detail (what the server wrote), not a person's role: the helper for roles is lib/access.
-      const made = d.role
-      return made === 'admin' || Boolean(d.siteAdmin)
-    }
-    case 'domain_changed':
-      return 'provider' in d
-    case 'setting_changed':
-      return typeof d.key === 'string' && d.key.startsWith('signin.')
-    default:
-      return false
-  }
-}
-
-// Sensitive actions are marked with the danger tone; the other events of the security category (refused sign-ins, limits,
-// lockouts) with the warning tone, and are not called sensitive.
-export function auditTone(r: Pick<AuditItem, 'kind' | 'category' | 'detail'>): AuditTone {
-  if (isSensitive(r)) return 'danger'
+// Sensitive actions are marked with the danger tone, on the server's flag (`sensitive` on the row, set when it was written);
+// the other events of the security category (refused sign-ins, limits, lockouts) get the warning tone, and are not called
+// sensitive.
+export function auditTone(r: Pick<AuditItem, 'category' | 'sensitive'>): AuditTone {
+  if (r.sensitive) return 'danger'
   return r.category === 'security' ? 'warning' : 'neutral'
 }
 

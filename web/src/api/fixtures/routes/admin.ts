@@ -2932,6 +2932,7 @@ export const adminRoutes: Route[] = [
         user: null,
         username: '',
         ip: '',
+        sensitive: false,
         detail: { category, before: now(c), deleted: count },
       })
       // The purge is a job, done at once here.

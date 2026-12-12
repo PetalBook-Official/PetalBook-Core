@@ -309,6 +309,7 @@ describe("a person's page", () => {
           user: amy.id,
           username: 'amy',
           ip: '203.0.113.7',
+          sensitive: false,
           detail: { fields: ['email'] },
         })
       return `/admin/user/${amy.id}/audit`

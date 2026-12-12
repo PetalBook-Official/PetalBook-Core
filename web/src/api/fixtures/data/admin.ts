@@ -298,6 +298,7 @@ export function createAdminData(now: number, admin: { id: string; username: stri
         user: admin.id,
         username: admin.username,
         ip: '203.0.113.7',
+        sensitive: false,
         detail: { method: 'password' },
       },
       // Older rows of other categories, for the purge to count.
@@ -318,6 +319,7 @@ export function createAdminData(now: number, admin: { id: string; username: stri
         user: null,
         username: '',
         ip: '203.0.113.7',
+        sensitive: false,
         detail: {},
       })),
     ],

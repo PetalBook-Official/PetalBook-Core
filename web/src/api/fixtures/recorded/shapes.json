@@ -1289,6 +1289,7 @@
     "id": "string",
     "ip": "string",
     "kind": "string",
+    "sensitive": "boolean",
     "user": "null|string",
     "username": "string"
    }
@@ -1320,6 +1321,7 @@
     "kinds": [
      {
       "name": "string",
+      "sensitive": "boolean",
       "site": "boolean"
      }
     ],

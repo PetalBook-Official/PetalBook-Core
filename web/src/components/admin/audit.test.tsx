@@ -286,7 +286,7 @@ describe('the table of the audit log', () => {
 
   it('reads the actor only from an actor id, never from the person the row is about', async () => {
     await open('/admin/audit', (d) => {
-      const base = { capacity: null, ip: '', detail: {}, category: 'security' as const }
+      const base = { capacity: null, ip: '', detail: {}, category: 'security' as const, sensitive: false }
       d.admin.audit.push(
         {
           ...base,
@@ -302,6 +302,7 @@ describe('the table of the audit log', () => {
           id: 'AX2',
           at: new Date().toISOString(),
           kind: 'view_as_started',
+          sensitive: true,
           actor: '01HXYZABCDEFGH',
           user: null,
           username: '',
@@ -331,6 +332,24 @@ describe('the table of the audit log', () => {
     expect(unknown.textContent).toContain(tsec.audit.toneDanger)
   })
 
+  it("takes the danger tone from the row's own flag, not from its kind", async () => {
+    await open('/admin/audit', (d) => {
+      const base = { category: 'admin' as const, capacity: null, actor: null, user: null, username: '', ip: '' }
+      const at = new Date().toISOString()
+      d.admin.audit.push(
+        { ...base, id: 'AS1', at, kind: 'setting_changed', sensitive: true, detail: { key: 'signin.mode' } },
+        { ...base, id: 'AS2', at, kind: 'setting_changed', sensitive: false, detail: { key: 'audit.reads' } },
+        // A kind the registry always flags, on a row written without the flag: the row decides.
+        { ...base, id: 'AS3', at, kind: 'space_viewed', sensitive: false, detail: {} },
+      )
+    })
+    await settle(() => tr().some((r) => r.dataset.audit === 'AS3'), 'the rows')
+    const tone = (id: string) => tr().find((r) => r.dataset.audit === id)!.dataset.tone
+    expect(tone('AS1')).toBe('danger')
+    expect(tone('AS2')).toBe('neutral')
+    expect(tone('AS3')).toBe('neutral')
+  })
+
   it('shows the short id of a target nobody has a name for, with a copy button', async () => {
     await open('/admin/audit', (d) => {
       d.admin.audit.push({
@@ -343,6 +362,7 @@ describe('the table of the audit log', () => {
         user: '01JTARGETIDLONG',
         username: '',
         ip: '',
+        sensitive: false,
         detail: {},
       })
     })

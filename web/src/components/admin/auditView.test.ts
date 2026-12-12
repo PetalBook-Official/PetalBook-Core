@@ -1,19 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import docs from '../../../../docs/api.md?raw'
+import registries from '@/api/generated/registries.json'
 import type { AuditItem } from '@/api/types'
 import { tsec } from '@/i18n/security'
-import {
-  actorOf,
-  auditTone,
-  dayLabel,
-  dayOf,
-  groupByDay,
-  nameIndex,
-  rangeFrom,
-  rangeOf,
-  SENSITIVE_KINDS,
-  targetOf,
-} from './auditView'
+import { actorOf, auditTone, dayLabel, dayOf, groupByDay, nameIndex, rangeFrom, rangeOf, targetOf } from './auditView'
 
 const ta = tsec.audit
 const row = (id: string, at: Date, extra: Partial<AuditItem> = {}): AuditItem => ({
@@ -26,6 +16,7 @@ const row = (id: string, at: Date, extra: Partial<AuditItem> = {}): AuditItem =>
   user: null,
   username: null,
   ip: '',
+  sensitive: false,
   detail: {},
   ...extra,
 })
@@ -75,42 +66,27 @@ describe('the days of the audit log', () => {
 })
 
 describe('what a row says', () => {
-  it('marks the sensitive actions the server flags as danger, other security events as warning, the rest plain', () => {
-    const of = (kind: string, category: string, detail: Record<string, unknown> = {}) =>
-      auditTone({ kind, category: category as AuditItem['category'], detail })
-    for (const k of ['view_as_started', 'space_taken_over', 'role_granted', 'emergency_action', 'provider_changed'])
-      expect(of(k, 'security')).toBe('danger')
+  it('marks the rows the server flags sensitive as danger, other security events as warning, the rest plain', () => {
+    const of = (category: string, sensitive = false) =>
+      auditTone({ category: category as AuditItem['category'], sensitive })
+    expect(of('security', true)).toBe('danger')
+    expect(of('admin', true)).toBe('danger')
     // What the server does not flag is not "sensitive": a refused sign-in, a limit, ended sessions, a plain delete.
-    for (const k of ['login_failed', 'rate_limited', 'lockout', 'join_denied', 'sessions_ended'])
-      expect(of(k, 'security')).toBe('warning')
-    expect(of('space_deleted', 'data')).toBe('neutral')
-    expect(of('login', 'signins')).toBe('neutral')
-    // Some kinds are sensitive by their detail, as the server decides.
-    expect(of('member_changed', 'admin', { role: { from: 'member', to: 'admin' } })).toBe('danger')
-    expect(of('member_changed', 'admin', { role: { from: 'viewer', to: 'member' } })).toBe('neutral')
-    expect(of('user_changed', 'admin', { siteAdmin: { from: false, to: true } })).toBe('danger')
-    expect(of('user_changed', 'admin', { name: { from: 'a', to: 'b' } })).toBe('neutral')
-    expect(of('user_created', 'admin', { role: 'admin' })).toBe('danger')
-    expect(of('setting_changed', 'admin', { key: 'signin.perMinute' })).toBe('danger')
-    expect(of('setting_changed', 'admin', { key: 'audit.reads' })).toBe('neutral')
-    expect(of('domain_changed', 'security', { provider: 'p' })).toBe('danger')
+    expect(of('security')).toBe('warning')
+    expect(of('data')).toBe('neutral')
+    expect(of('signins')).toBe('neutral')
   })
 
-  it('keeps its list of sensitive kinds in step with the docs', () => {
+  it("has the docs' list of always-sensitive kinds equal to the kinds the recorded registry flags", () => {
     const para = docs.slice(docs.indexOf('Always sensitive:'), docs.indexOf('By the row'))
-    const documented = [...para.matchAll(/`([a-z_]+)`/g)].map((m) => m[1])
+    const documented = [...para.matchAll(/`([a-z_]+)`/g)].map((m) => m[1]).sort()
+    const flagged = registries.auditCategories
+      .flatMap((c) => c.kinds)
+      .filter((k) => k.sensitive)
+      .map((k) => k.name)
+      .sort()
     expect(documented.length).toBeGreaterThan(15)
-    // Every kind the docs list is in ours; ours has the server registry's extra ones, named here so that a change is seen.
-    expect(documented.filter((k) => !SENSITIVE_KINDS.includes(k))).toEqual([])
-    expect(SENSITIVE_KINDS.filter((k) => !documented.includes(k)).sort()).toEqual(
-      [
-        'approval_decided',
-        'publishing_taken_down',
-        'scim_token_created',
-        'scim_token_revoked',
-        'view_as_requested',
-      ].sort(),
-    )
+    expect(flagged).toEqual(documented)
   })
 
   it('reads an actor only from an actor id: the username on a row is who it was done to, never who did it', () => {
