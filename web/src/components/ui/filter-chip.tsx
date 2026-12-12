@@ -78,6 +78,7 @@ export function FilterChip({
   onChange,
   allLabel,
   name,
+  required = false,
 }: {
   label: string
   value: string
@@ -86,6 +87,8 @@ export function FilterChip({
   allLabel: string
   // A hook for tests and styling: which filter this is.
   name?: string
+  // One of the choices always applies (open or closed): there is no "all" and nothing to clear.
+  required?: boolean
 }) {
   const current = options.find((o) => o.value === value)
   const set = value !== ''
@@ -102,9 +105,11 @@ export function FilterChip({
         </DropdownMenuTrigger>
         <DropdownMenuContent align="start" className="max-h-80 min-w-44">
           <DropdownMenuRadioGroup value={value} onValueChange={(v) => onChange(String(v))}>
-            <DropdownMenuRadioItem value="" className="min-h-10" closeOnClick>
-              {allLabel}
-            </DropdownMenuRadioItem>
+            {!required && (
+              <DropdownMenuRadioItem value="" className="min-h-10" closeOnClick>
+                {allLabel}
+              </DropdownMenuRadioItem>
+            )}
             {sections(options).map((sec) => (
               <DropdownMenuGroup key={sec.group ?? ''}>
                 {sec.group && <DropdownMenuLabel>{sec.group}</DropdownMenuLabel>}
@@ -118,7 +123,7 @@ export function FilterChip({
           </DropdownMenuRadioGroup>
         </DropdownMenuContent>
       </DropdownMenu>
-      {set && <ClearChip label={label} onClear={() => onChange('')} />}
+      {set && !required && <ClearChip label={label} onClear={() => onChange('')} />}
     </span>
   )
 }

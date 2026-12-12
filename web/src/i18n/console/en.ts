@@ -614,6 +614,9 @@ export const consoleEn: ConsoleMessages = {
       pickLabel: (name: string) => `More actions for ${name}`,
       rulePick: (key: string) => `More actions for the rule ${key}`,
     },
+    feedback: {
+      cols: { message: 'Message', from: 'From', sent: 'Sent', status: 'Status' },
+    },
     // LISTS-END
   },
 }

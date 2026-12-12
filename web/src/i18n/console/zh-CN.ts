@@ -601,6 +601,9 @@ export const consoleZhCN = {
       pickLabel: (name: string) => `${name} 的更多操作`,
       rulePick: (key: string) => `规则 ${key} 的更多操作`,
     },
+    feedback: {
+      cols: { message: '内容', from: '发送人', sent: '发送时间', status: '状态' },
+    },
     // LISTS-END
   },
 }
