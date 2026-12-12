@@ -323,7 +323,7 @@ function RestoreDialog({ item, onClose }: { item: RecycleItem; onClose: () => vo
             {done.skipped.length > 0 && (
               <section
                 role="alert"
-                className="grid gap-1 rounded-lg border border-warning/50 bg-warning/5 p-3 text-sm"
+                className="grid gap-1 rounded-lg border border-warning/50 bg-warning-soft p-3 text-sm"
                 data-slot="restore-skipped"
               >
                 <h4 className="font-medium">{tg.recycle.restoreSkipped}</h4>

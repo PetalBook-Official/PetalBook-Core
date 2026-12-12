@@ -63,7 +63,6 @@ const button = (label: string) =>
 const rows = () => [...document.querySelectorAll<HTMLElement>('tbody tr[data-space]')]
 const rowOf = (name: string) => rows().find((r) => r.querySelector('th')?.textContent?.includes(name))!
 const personRows = () => [...document.querySelectorAll<HTMLElement>('tbody tr[data-person]')]
-const select = (label: string) => document.querySelector<HTMLSelectElement>(`select[aria-label="${label}"]`)!
 const menuItem = (label: string) =>
   [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].findLast((e) => e.textContent?.trim() === label)!
 const queries = (prefix: string) =>
