@@ -1,6 +1,5 @@
-import { useState, type FormEvent, useRef } from 'react'
-import { scrollFadeTouchClass, useScrollFade } from '@/components/ui/scroll-fade'
-import { Plus, Save, Search, ShieldCheck, ShieldOff, Trash2 } from 'lucide-react'
+import { useState, type FormEvent } from 'react'
+import { Plus, Save, Settings2, ShieldCheck, ShieldOff, Trash2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { ApiError } from '@/api/client'
 import {
@@ -21,9 +20,11 @@ import { Field, FormMessage } from '@/components/auth/Field'
 import { ErrorState, PageFallback, Spinner } from '@/components/common'
 import { AdminPageActions } from './AdminPageHeader'
 import { GroupRoles } from './roles/SubjectRoles'
-import { SettingsSection } from '@/components/settings/SettingsParts'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
+import { DataTable, RowAction, type Column } from '@/components/ui/data-table'
+import { FilterChip } from '@/components/ui/filter-chip'
+import { ListToolbar } from '@/components/ui/list-toolbar'
 import {
   Dialog,
   DialogContent,
@@ -36,8 +37,10 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { NativeSelect } from '@/components/ui/native-select'
 import { useDebounced } from '@/lib/useDebounced'
+import { useTablePrefs } from '@/lib/tablePrefs'
 import { spaceRoleName } from '@/lib/roleNames'
 import { t } from '@/i18n'
+import { tc } from '@/i18n/console'
 import { tg } from '@/i18n/groups'
 import { tp } from '@/i18n/people'
 
@@ -77,8 +80,7 @@ export function groupError(e: unknown): string {
 // people and the spaces it is in; deleting is asked about, and forced only when
 // the group is still in use.
 export function GroupsPanel() {
-  const fadeRef = useRef<HTMLDivElement>(null)
-  useScrollFade(fadeRef)
+  const prefs = useTablePrefs('groups')
   const [text, setText] = useState('')
   const [source, setSource] = useState<GroupSource | ''>('')
   const q = useDebounced(text.trim(), 300)
@@ -89,128 +91,129 @@ export function GroupsPanel() {
   // The group being managed is read from the list, so a change shows at once.
   const open = items.find((g) => g.id === openId) ?? null
 
-  return (
-    <SettingsSection title={ta.title} id="admin-groups-heading" description={ta.help}>
-      <div className="flex flex-wrap items-end gap-3">
-        <div className="relative min-w-48 max-w-sm flex-1">
-          <Search
-            aria-hidden="true"
-            className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground"
-          />
-          <Input
-            type="search"
-            value={text}
-            onChange={(e) => setText(e.target.value)}
-            placeholder={ta.searchPlaceholder}
-            aria-label={ta.search}
-            className="pl-8"
-            autoComplete="off"
-          />
-        </div>
-        <div className="w-40">
-          <NativeSelect
-            aria-label={ta.source}
-            value={source}
-            onChange={(e) => setSource(e.target.value as GroupSource | '')}
+  const columns: Column<Group>[] = [
+    {
+      id: 'name',
+      header: ta.name,
+      required: true,
+      min: 200,
+      weight: 4,
+      cell: (g) => (
+        <div className="min-w-0">
+          <button
+            type="button"
+            className="-my-2.5 block max-w-full truncate py-2.5 text-left font-medium underline-offset-4 outline-none hover:underline focus-visible:underline"
+            onClick={() => setOpenId(g.id)}
           >
-            <option value="">{ta.sourceAll}</option>
-            <option value="local">{tg.sourceNames.local}</option>
-            <option value="synced">{tg.sourceNames.synced}</option>
-          </NativeSelect>
+            {g.name}
+          </button>
+          {g.description && <div className="truncate text-xs text-muted-foreground">{g.description}</div>}
         </div>
-        <AdminPageActions>
-          <Button type="button" onClick={() => setCreating(true)}>
-            <Plus aria-hidden="true" />
-            {ta.create}
-          </Button>
-        </AdminPageActions>
-      </div>
+      ),
+    },
+    {
+      id: 'source',
+      header: ta.source,
+      min: 110,
+      weight: 1.2,
+      priority: 1,
+      cell: (g) => <Badge variant={g.source === 'synced' ? 'secondary' : 'outline'}>{tg.sourceNames[g.source]}</Badge>,
+    },
+    { id: 'people', header: ta.people, min: 90, weight: 1, priority: 2, align: 'right', cell: (g) => g.people },
+    { id: 'spaces', header: ta.spaces, min: 90, weight: 1, priority: 3, align: 'right', cell: (g) => g.spaces },
+  ]
 
-      {groups.isPending ? (
-        <PageFallback />
-      ) : groups.isError && !groups.data ? (
-        <ErrorState
-          message={t.fmt.labelled(ta.loadFailed, groups.error.message)}
-          onRetry={() => void groups.refetch()}
-        />
-      ) : items.length === 0 ? (
-        <p className="py-8 text-center text-sm text-muted-foreground">{q ? ta.noMatch(q) : ta.empty}</p>
-      ) : (
-        <>
-          <div ref={fadeRef} className={`${scrollFadeTouchClass} rounded-lg border`}>
-            <table className="w-full min-w-[36rem] text-left text-sm">
-              <thead className="border-b bg-muted/40 text-xs text-muted-foreground">
-                <tr>
-                  <th scope="col" className="px-3 py-2 font-medium">
-                    {ta.name}
-                  </th>
-                  <th scope="col" className="px-3 py-2 font-medium">
-                    {ta.source}
-                  </th>
-                  <th scope="col" className="px-3 py-2 text-right font-medium">
-                    {ta.people}
-                  </th>
-                  <th scope="col" className="px-3 py-2 text-right font-medium">
-                    {ta.spaces}
-                  </th>
-                  <th scope="col" className="px-3 py-2 text-right font-medium">
-                    {ta.actions}
-                  </th>
-                </tr>
-              </thead>
-              <tbody className="divide-y">
-                {items.map((g) => (
-                  <tr key={g.id} data-group={g.id} className="transition-colors hover:bg-muted/40">
-                    <th scope="row" className="max-w-64 px-3 py-2.5 font-normal">
-                      <div className="truncate font-medium">{g.name}</div>
-                      {g.description && <div className="truncate text-xs text-muted-foreground">{g.description}</div>}
-                    </th>
-                    <td className="px-3 py-2.5 whitespace-nowrap">
-                      <Badge variant={g.source === 'synced' ? 'secondary' : 'outline'}>
-                        {tg.sourceNames[g.source]}
-                      </Badge>
-                    </td>
-                    <td className="px-3 py-2.5 text-right tabular-nums">{g.people}</td>
-                    <td className="px-3 py-2.5 text-right tabular-nums">{g.spaces}</td>
-                    <td className="px-3 py-2.5 text-right">
-                      <Button
-                        type="button"
-                        variant="outline"
-                        size="sm"
-                        aria-label={t.fmt.labelled(ta.open, g.name)}
-                        onClick={() => setOpenId(g.id)}
-                      >
-                        {ta.open}
-                      </Button>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-          <div className="flex flex-col items-center gap-2">
-            {groups.hasNextPage && (
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                disabled={groups.isFetchingNextPage}
-                onClick={() => void groups.fetchNextPage()}
-              >
-                {groups.isFetchingNextPage && <Spinner />}
-                {groups.isFetchingNextPage ? ta.loadingMore : ta.loadMore}
-              </Button>
-            )}
-            <span className="text-xs text-muted-foreground">
-              {groups.hasNextPage ? ta.loaded(items.length) : ta.allLoaded(items.length)}
-            </span>
-          </div>
-        </>
-      )}
-
+  return (
+    <div className="min-w-0 space-y-4">
+      <AdminPageActions>
+        <Button type="button" className="h-10" onClick={() => setCreating(true)}>
+          <Plus aria-hidden="true" />
+          {ta.create}
+        </Button>
+      </AdminPageActions>
+      <DataTable
+        toolbar={
+          <ListToolbar
+            search={{ value: text, onChange: setText, label: ta.search, placeholder: ta.searchPlaceholder }}
+            help={<p>{ta.help}</p>}
+            active={source !== ''}
+            onClear={() => setSource('')}
+          >
+            <FilterChip
+              name="source"
+              label={ta.source}
+              allLabel={ta.sourceAll}
+              value={source}
+              onChange={(v) => setSource(v as GroupSource | '')}
+              options={[
+                { value: 'local', label: tg.sourceNames.local },
+                { value: 'synced', label: tg.sourceNames.synced },
+              ]}
+            />
+          </ListToolbar>
+        }
+        card={{
+          onOpen: (g) => setOpenId(g.id),
+          render: (g) => (
+            <>
+              <div className="truncate font-medium">{g.name}</div>
+              <div className="mt-1 flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-muted-foreground">
+                <Badge variant={g.source === 'synced' ? 'secondary' : 'outline'}>{tg.sourceNames[g.source]}</Badge>
+                <span>
+                  {ta.people}: {g.people}
+                </span>
+                <span aria-hidden="true">·</span>
+                <span>
+                  {ta.spaces}: {g.spaces}
+                </span>
+              </div>
+            </>
+          ),
+        }}
+        prefs={prefs}
+        columns={columns}
+        rows={items}
+        rowId={(g) => g.id}
+        rowLabel={(g) => g.name}
+        rowAttrs={(g) => ({ 'data-group': g.id })}
+        loading={groups.isPending}
+        error={groups.isError && !groups.data ? t.fmt.labelled(ta.loadFailed, groups.error.message) : undefined}
+        onRetry={() => void groups.refetch()}
+        empty={q ? ta.noMatch(q) : source ? tc.lists.noMatch : ta.empty}
+        actions={(g) => (
+          <RowAction
+            iconOnly
+            icon={<Settings2 aria-hidden="true" />}
+            label={ta.open}
+            ariaLabel={t.fmt.labelled(ta.open, g.name)}
+            onClick={() => setOpenId(g.id)}
+          />
+        )}
+        footer={
+          items.length > 0 ? (
+            <div className="flex flex-col items-center gap-2">
+              {groups.hasNextPage && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  disabled={groups.isFetchingNextPage}
+                  onClick={() => void groups.fetchNextPage()}
+                >
+                  {groups.isFetchingNextPage && <Spinner />}
+                  {groups.isFetchingNextPage ? ta.loadingMore : ta.loadMore}
+                </Button>
+              )}
+              <span className="text-xs text-muted-foreground">
+                {groups.hasNextPage ? ta.loaded(items.length) : ta.allLoaded(items.length)}
+              </span>
+            </div>
+          ) : undefined
+        }
+      />
       {creating && <CreateDialog onClose={() => setCreating(false)} onCreated={(g) => setOpenId(g.id)} />}
       {open && <GroupDialog group={open} onClose={() => setOpenId(null)} />}
-    </SettingsSection>
+    </div>
   )
 }
 
@@ -307,7 +310,7 @@ function GroupDialog({ group, onClose }: { group: Group; onClose: () => void }) 
         <GroupRoles id={group.id} name={group.name} />
         <GroupSpaces group={group} />
         <DialogFooter className="sm:justify-between">
-          <Button type="button" variant="outline" className="text-destructive" onClick={() => setAsking(true)}>
+          <Button type="button" variant="outline" className="text-danger-text" onClick={() => setAsking(true)}>
             {ta.delete}
           </Button>
           <Button type="button" variant="outline" onClick={onClose}>

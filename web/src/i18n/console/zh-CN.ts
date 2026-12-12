@@ -550,6 +550,7 @@ export const consoleZhCN = {
   // 控制台的各个列表页(邀请、申请、审批、群组、租户、套餐、空间、反馈……)。
   lists: {
     more: '更多操作',
+    noMatch: '没有符合这些筛选条件的内容。',
     invites: {
       cols: { role: '角色', status: '状态', expires: '到期', by: '创建人' },
       open: '未使用',
@@ -580,6 +581,12 @@ export const consoleZhCN = {
         expires: '失效时间',
       },
       pickLabel: (who: string) => `${who} 的申请的操作`,
+    },
+    recycle: {
+      kind: '类型',
+      cols: { name: '名称', left: '剩余时间', size: '大小', deleted: '删除' },
+      exportCols: { spaces: '空间', state: '状态', size: '大小', expires: '到期', by: '导出人' },
+      pickLabel: (name: string) => `${name} 的更多操作`,
     },
     // LISTS-END
   },

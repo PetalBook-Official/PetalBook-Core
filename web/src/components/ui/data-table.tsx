@@ -162,6 +162,7 @@ export function RowAction({
   render,
   onClick,
   iconOnly = false,
+  disabled = false,
 }: {
   icon?: ReactNode
   label: string
@@ -170,6 +171,7 @@ export function RowAction({
   onClick?: () => void
   // Always just the icon (the label stays as its name and tooltip): the row's one icon button.
   iconOnly?: boolean
+  disabled?: boolean
 }) {
   const narrow = useContext(NarrowContext) || iconOnly
   const name = ariaLabel ?? label
@@ -183,6 +185,7 @@ export function RowAction({
       render={render && cloneElement(render, { 'aria-label': name, title: narrow ? label : undefined })}
       nativeButton={render ? false : undefined}
       onClick={onClick}
+      disabled={disabled || undefined}
     >
       {icon}
       {!narrow && label}

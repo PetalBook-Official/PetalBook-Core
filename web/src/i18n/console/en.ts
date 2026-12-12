@@ -563,6 +563,7 @@ export const consoleEn: ConsoleMessages = {
   // The list pages of the console (invitations, requests, approvals, groups, tenants, plans, spaces, feedback…).
   lists: {
     more: 'More actions',
+    noMatch: 'Nothing matches these filters.',
     invites: {
       cols: { role: 'Role', status: 'Status', expires: 'Expires', by: 'Created by' },
       open: 'Open',
@@ -593,6 +594,12 @@ export const consoleEn: ConsoleMessages = {
         expires: 'Lapses',
       },
       pickLabel: (who: string) => `Actions for the request of ${who}`,
+    },
+    recycle: {
+      kind: 'Kind',
+      cols: { name: 'Name', left: 'Time left', size: 'Size', deleted: 'Deleted' },
+      exportCols: { spaces: 'Spaces', state: 'Status', size: 'Size', expires: 'Expires', by: 'Made by' },
+      pickLabel: (name: string) => `More actions for ${name}`,
     },
     // LISTS-END
   },
