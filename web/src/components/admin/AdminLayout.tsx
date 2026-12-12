@@ -42,6 +42,7 @@ export function AdminLayout({
   banner,
   tab,
   detail,
+  wide,
   children,
 }: {
   sections: NavSection[]
@@ -50,6 +51,8 @@ export function AdminLayout({
   tab?: string
   // The name of the person or the tenant whose page is open (what the page is, until it is known).
   detail?: string
+  // A list page uses the room it is given (up to 1600px); forms and settings keep a readable width.
+  wide?: boolean
   // The bar that says the console is in a tenant's scope (ScopeBanner): above everything, and the top bar sits under it.
   // `--banner-h` is the room above the sidebar and the page: that bar, or the one fixed above the app, or nothing.
   banner?: ReactNode
@@ -137,7 +140,10 @@ export function AdminLayout({
             <p className="min-w-0 flex-1 truncate text-sm font-medium">{current?.label ?? tc.title}</p>
           </header>
           <Crumbs section={current} tab={tab} detail={detail} />
-          <main className="@container/admin mx-auto w-full max-w-6xl min-w-0 flex-1 px-4 py-5 md:px-8 md:py-7">
+          <main
+            data-wide={wide ? '' : undefined}
+            className={`@container/admin mx-auto w-full min-w-0 flex-1 px-4 py-5 md:px-8 md:py-7 ${wide ? 'max-w-[1600px]' : 'max-w-6xl'}`}
+          >
             {children}
           </main>
         </div>

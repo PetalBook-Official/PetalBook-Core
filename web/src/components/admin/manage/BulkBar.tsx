@@ -1,3 +1,4 @@
+import { useEffect } from 'react'
 import {
   ArrowRightLeft,
   Ban,
@@ -32,7 +33,9 @@ const ICONS: Record<ConfirmAction, LucideIcon> = {
   move_storage: ArrowRightLeft,
 }
 
-// The actions on what is ticked in a list.
+// The actions on what is ticked in a list: a bar that floats at the bottom of the screen while the rows scroll (it is
+// sticky inside the list, so it never covers what is below the list), with the count, the actions and a way to clear the
+// ticks. It keeps clear of the home indicator of a phone.
 export function BulkBar({
   count,
   actions,
@@ -44,23 +47,34 @@ export function BulkBar({
   onAction: (a: ConfirmAction) => void
   onClear: () => void
 }) {
-  if (count === 0) return null
+  const shown = count > 0
+  // While the bar is up, a toast is lifted above it (index.css): it would cover the bar's buttons on a phone.
+  useEffect(() => {
+    if (!shown) return
+    document.documentElement.setAttribute('data-bulk-bar', '')
+    return () => document.documentElement.removeAttribute('data-bulk-bar')
+  }, [shown])
+  if (!shown) return null
   return (
     <div
       role="toolbar"
+      aria-label={tg.bulk.selected(count)}
       data-slot="bulk-bar"
-      className="flex flex-wrap items-center gap-2 rounded-lg border bg-muted/40 px-3 py-2"
+      className="sticky bottom-[max(1rem,env(safe-area-inset-bottom))] z-30 mx-auto flex w-max max-w-full flex-wrap items-center justify-center gap-1.5 rounded-xl border bg-popover p-1.5 pl-3 text-popover-foreground shadow-lg ring-1 ring-foreground/5"
     >
-      <span className="text-sm font-medium">{tg.bulk.selected(count)}</span>
+      <span className="pr-1 text-sm font-medium" aria-live="polite">
+        {tg.bulk.selected(count)}
+      </span>
       {actions.map((a) => {
         const Icon = ICONS[a]
+        const danger = a.startsWith('delete') || a === 'purge'
         return (
           <Button
-            className={tapTarget}
+            className={`${tapTarget} ${danger ? 'text-danger-text hover:bg-danger-soft hover:text-danger-text' : ''}`}
             key={a}
             type="button"
             size="sm"
-            variant={a.startsWith('delete') || a === 'purge' ? 'destructive' : 'outline'}
+            variant="ghost"
             onClick={() => onAction(a)}
           >
             <Icon aria-hidden="true" />

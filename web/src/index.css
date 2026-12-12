@@ -1900,3 +1900,9 @@ html[data-keyboard-shell] {
     max-width: 100%;
     box-sizing: border-box;
 }
+
+/* A toast keeps clear of the floating bar of a list's ticked rows (BulkBar). */
+html[data-bulk-bar] [data-sonner-toaster] {
+    --offset-bottom: 6rem !important;
+    --mobile-offset-bottom: 6rem !important;
+}

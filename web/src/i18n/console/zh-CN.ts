@@ -239,6 +239,15 @@ export const consoleZhCN = {
     tenants: { tenants: '租户', plans: '套餐' },
     status: { status: '状态' },
   },
+  // The filter chips above a list, and the "?" that holds a page's longer explanation.
+  chips: {
+    clear: (label: string) => `清除${label}`,
+    clearAll: '清除筛选',
+    set: (label: string, value: string) => `${label}：${value}`,
+    add: (label: string) => `+ ${label}`,
+    applyText: '应用',
+  },
+  help: { label: '关于这个页面' },
   table: {
     settings: '表格设置',
     columns: '显示的列',
@@ -266,6 +275,9 @@ export const consoleZhCN = {
     view: '查看',
     more: '更多操作',
     actions: '操作',
+    sort: '排序方式',
+    sortAscending: '升序',
+    sortDescending: '降序',
     hiddenNarrow: (n: number) => `屏幕太窄，已收起 ${n} 列。你选择显示的列会保留，可左右滑动查看；可在表格设置里调整。`,
   },
   users: {
@@ -380,8 +392,9 @@ export const consoleZhCN = {
     emergencyCount: (n: number) => `${n} / 2`,
     waiting: (n: number, more: boolean) => `有 ${more ? `${n} 位以上` : `${n} 位`}申请加入的人在等你决定。`,
     waitingReview: '去处理申请',
-    emergencyHelp:
-      '一到两位管理员，在单点登录用不了时，用密码加通行密钥进入这个组织。进入后只持续一小时、只能使用管理功能，每次使用都会记录，并通知其他管理员。',
+    emergencyHelp: '一到两位管理员，在单点登录用不了时仍能进入这个组织。',
+    emergencyMore:
+      '他们用密码加通行密钥登录。进入后只持续一小时、只能使用管理功能，每次使用都会记录，并通知其他管理员。',
     emergencyNone: '还没有应急账号。要让这个组织只许单点登录，至少要先指定一个。',
     emergencyRequired:
       '这个组织要求单点登录，却没有可用的应急账号：身份提供方出问题时，没有人能进来管理。请现在指定一个。',

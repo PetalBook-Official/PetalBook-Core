@@ -5,7 +5,17 @@ import { SidebarProvider } from '@/components/ui/sidebar'
 import { tc } from '@/i18n/console'
 import { t } from '@/i18n'
 import { tsec } from '@/i18n/security'
-import { byLabel, click, installDomShims, locationText, mount, settle, type, type FxMounted } from '@/testing/harness'
+import {
+  byLabel,
+  chooseChip,
+  click,
+  installDomShims,
+  locationText,
+  mount,
+  settle,
+  type,
+  type FxMounted,
+} from '@/testing/harness'
 import type { FixtureData } from '@/api/fixtures/data/model'
 import { addGroup, addPerson, addSpace, asTenantAdmin } from '@/testing/adminScene'
 import { AdminGate } from './AdminGate'
@@ -39,7 +49,6 @@ const userCalls = () =>
     .map((r) => new URL(r.url, 'http://x').searchParams)
 const button = (label: string) =>
   [...document.querySelectorAll('button')].find((b) => b.textContent === label) as HTMLButtonElement
-const select = (label: string) => document.querySelector<HTMLSelectElement>(`select[aria-label="${label}"]`)!
 
 async function open(path: string, scene?: (d: FixtureData) => unknown) {
   let where: unknown
@@ -92,16 +101,23 @@ describe('the list of people', () => {
     await settle(() => userCalls().some((q) => q.get('q') === 'am'), 'the search')
     await settle(() => rows().length === 1, 'one match')
     await type(document.querySelector<HTMLInputElement>(`input[aria-label="${tc.users.search}"]`)!, '')
-    await type(select(tc.users.role), 'admin')
+    await chooseChip('role', tc.users.roleAdmin)
     await settle(() => userCalls().some((q) => q.get('role') === 'admin'), 'the role')
-    await type(select(tc.users.role), '')
-    await type(select(tc.users.state), 'disabled')
+    // A chip that is set says so ("Role: Administrator"), and its × clears it.
+    expect(document.querySelector('[data-chip="role"]')!.textContent).toContain(
+      tc.chips.set(tc.users.role, tc.users.roleAdmin),
+    )
+    await click(byLabel(tc.chips.clear(tc.users.role)))
+    expect(document.querySelector('[data-chip="role"]')!.hasAttribute('data-set')).toBe(false)
+    await chooseChip('state', tc.users.stateDisabled)
     await settle(() => userCalls().some((q) => q.get('state') === 'disabled'), 'the state')
     await settle(() => rows().length === 1 && rows()[0].textContent!.includes('carol'), 'the disabled one')
-    await type(select(tc.users.state), '')
-    await type(select(tc.users.active), 'inactive')
+    await chooseChip('state', tc.users.stateAll)
+    await chooseChip('active', tc.users.inactive(90))
     await settle(() => userCalls().some((q) => q.get('inactiveDays') === '90'), 'the last active filter')
-    await type(select(tc.users.active), '')
+    // "Clear filters" takes every chip off at once.
+    await click(button(tc.chips.clearAll))
+    expect(document.querySelectorAll('[data-chip][data-set]')).toHaveLength(0)
     const header = () => document.querySelector(`button[aria-label="${tc.table.sortBy(tc.users.cols.user)}"]`)
     await click(header())
     await settle(() => userCalls().some((q) => q.get('sort') === 'name' && q.get('order') === 'asc'), 'sorted')
@@ -147,13 +163,62 @@ describe('the list of people', () => {
     expect(document.querySelector('[data-slot="bulk-bar"]')).not.toBeNull()
   })
 
+  it('uses the full width of the console, where the settings keep a readable one', async () => {
+    await open('/admin/users')
+    await settle(() => rows().length >= 1, 'people')
+    expect(document.querySelector('main')!.hasAttribute('data-wide')).toBe(true)
+    await m!.unmount()
+    await open('/admin/settings')
+    await settle(() => document.querySelector('main') !== null && text().length > 0, 'the settings')
+    expect(document.querySelector('main')!.hasAttribute('data-wide')).toBe(false)
+  })
+
+  it('is a stack of cards on a phone, each a link to the person, with the state as a dot and the role', async () => {
+    const real = window.matchMedia
+    window.matchMedia = ((query: string) => ({
+      matches: query.includes('max-width: 639px'),
+      media: query,
+      addEventListener() {},
+      removeEventListener() {},
+      addListener() {},
+      removeListener() {},
+      dispatchEvent: () => false,
+      onchange: null,
+    })) as typeof window.matchMedia
+    try {
+      await open('/admin/users', (d) => void addPerson(d, 'amy', { disabled: true }))
+      await settle(() => document.querySelectorAll('[data-slot="data-cards"] li[data-row]').length === 2, 'the cards')
+      expect(document.querySelector('table')).toBeNull()
+      expect(document.querySelector('[data-slot="columns-hidden"]')).toBeNull()
+      const card = [...document.querySelectorAll('[data-slot="data-cards"] li[data-row]')].find((c) =>
+        c.textContent!.includes('amy'),
+      )!
+      expect(card.querySelector('a')!.getAttribute('href')).toMatch(/^\/admin\/user\/[^/]+$/)
+      expect(card.querySelector('[data-slot="status-dot"]')!.getAttribute('data-tone')).toBe('warning')
+      expect(card.textContent).toContain(tc.users.stateDisabled)
+      // The address (the username where there is none) tells apart two people of one name.
+      expect(card.textContent).toContain('amy@')
+      // The less common actions are under "⋯", a 40px button.
+      expect(card.querySelector(`button[aria-label="${t.fmt.labelled(tc.table.more, '名 amy')}"]`)).not.toBeNull()
+    } finally {
+      window.matchMedia = real
+    }
+  })
+
   it('a tenant administrator is not offered the site administrators as a role to look for', async () => {
     await open('/admin/users', (d) => {
       addPerson(d, 'second', { role: 'admin', siteAdmin: true })
       asTenantAdmin(d)
     })
     await settle(() => rows().length >= 1, 'people')
-    expect([...select(tc.users.role).options].map((o) => o.value)).toEqual(['', 'member', 'viewer', 'admin'])
+    await click(document.querySelector('[data-chip="role"] button'))
+    await settle(() => document.querySelector('[role="menuitemradio"]') !== null, 'the role menu')
+    expect([...document.querySelectorAll('[role="menuitemradio"]')].map((i) => i.textContent)).toEqual([
+      tc.users.roleAll,
+      tc.users.roleMember,
+      tc.users.roleViewer,
+      tc.users.roleAdmin,
+    ])
   })
 })
 
@@ -244,6 +309,7 @@ describe("a person's page", () => {
           user: amy.id,
           username: 'amy',
           ip: '203.0.113.7',
+          sensitive: false,
           detail: { fields: ['email'] },
         })
       return `/admin/user/${amy.id}/audit`

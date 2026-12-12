@@ -3161,6 +3161,8 @@ export interface AuditItem {
   user: string | null
   username: string | null
   ip: string
+  // Flagged when the server wrote the row (always-sensitive kinds, or by the row's detail); never worked out here.
+  sensitive: boolean
   detail: Record<string, unknown>
 }
 // The filters of GET /api/admin/audit and of its CSV download; the audit page keeps them in its address.
@@ -3186,7 +3188,8 @@ export interface AuditCategoryInfo {
   setting: string | null
   // Whether an optional category is written in the caller's scope.
   on: boolean
-  kinds: { name: string; site: boolean }[]
+  // `sensitive`: the kind is always sensitive (rows of some other kinds are flagged by their detail).
+  kinds: { name: string; site: boolean; sensitive: boolean }[]
 }
 export interface AuditKinds {
   categories: AuditCategoryInfo[]

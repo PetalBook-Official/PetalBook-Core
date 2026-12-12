@@ -194,17 +194,19 @@ export function seedAdminDemo(d: FixtureData) {
     state: 'active',
     owner: { id: carol.id, username: carol.username, name: carol.name },
   })
-  for (const [i, kind] of ['login', 'space_created', 'user_changed'].entries())
+  // space_viewed and view_as_started are always sensitive on the server (the registry's flag), so the console shows the tone.
+  for (const [i, kind] of ['login', 'space_created', 'user_changed', 'space_viewed', 'view_as_started'].entries())
     d.admin.audit.push({
       id: `A0DEMO00${i}`,
       at,
       kind,
-      category: kind === 'login' ? 'signins' : 'admin',
+      category: kind === 'login' ? 'signins' : kind === 'space_viewed' || kind === 'view_as_started' ? 'data' : 'admin',
       capacity: kind === 'login' ? null : 'site_admin',
       actor: me.id,
       user: carol.id,
       username: carol.username,
       ip: '203.0.113.7',
+      sensitive: kind === 'space_viewed' || kind === 'view_as_started',
       detail: {},
     })
   // The default tenant's email domains, one in each state; acme.example's record is published, so "Check now" finds it.

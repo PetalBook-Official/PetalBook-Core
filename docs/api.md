@@ -1123,7 +1123,9 @@ events exist.
 A row is also flagged **sensitive** when it is written (`audit_log.sensitive`,
 decided by `auditlog.IsSensitive`, never when it is read). Always sensitive:
 `space_taken_over`, `space_transferred`, `space_viewed`, `view_as_started`,
+`view_as_requested`, `publishing_taken_down`, `approval_decided`,
 `role_created`, `role_changed`, `role_deleted`, `role_granted`, `role_revoked`,
+`scim_token_created`, `scim_token_revoked`,
 `emergency_set`, `emergency_cleared`, `emergency_signin`, `emergency_action`,
 `provider_created`, `provider_changed`, `provider_deleted`,
 `tenant_provider_created`, `tenant_provider_changed`, `tenant_provider_deleted`,
@@ -18238,9 +18240,14 @@ The audit log (see "Audit log" under "Signing in"), newest first:
 
 ```json
 {"items": [{"id": "01JD3P...", "at": "2026-11-23T08:30:00Z", "kind": "lockout", "category": "security", "capacity": null,
-            "actor": null, "user": null, "username": "kazuha", "ip": "203.0.113.7", "detail": {"scope": "ip_account", "minutes": 15}}],
+            "actor": null, "user": null, "username": "kazuha", "ip": "203.0.113.7", "sensitive": false,
+            "detail": {"scope": "ip_account", "minutes": 15}}],
  "next": "01JD3O..."}
 ```
+
+`sensitive` is the flag the row was written with (`audit_log.sensitive`, see
+"Audit log"): the server's own decision, by kind and by the row's detail, never
+worked out by a client.
 
 The filters combine, and each is answered by an index that ends in the row's
 id:
@@ -18266,14 +18273,17 @@ The registry of kinds, for the filters of the web:
 
 ```json
 {"categories": [{"id": "security", "core": true, "setting": null, "on": true,
-                 "kinds": [{"name": "login_failed", "site": false}]},
+                 "kinds": [{"name": "login_failed", "site": false, "sensitive": false}]},
                 {"id": "reads", "core": false, "setting": "audit.reads", "on": false, "kinds": []}]}
 ```
 
 `on` says whether an optional category is written in the caller's scope (the
 tenant's value, or the site's for a site administrator without `?tenant=`).
 `site` marks a kind only the server's administrators see; a tenant's
-administrators are not given those.
+administrators are not given those. `sensitive` is true for a kind that is
+always sensitive (the registry's flag, the list under "Audit log"); a kind that
+is `false` can still write a sensitive row, by its detail, which only the row's
+own `sensitive` says.
 
 ### The sign-in policy of a tenant
 

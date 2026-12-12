@@ -246,6 +246,15 @@ export const consoleEn: ConsoleMessages = {
     tenants: { tenants: 'Tenants', plans: 'Plans' },
     status: { status: 'Status' },
   },
+  // The filter chips above a list, and the "?" that holds a page's longer explanation.
+  chips: {
+    clear: (label) => `Clear ${label}`,
+    clearAll: 'Clear filters',
+    set: (label, value) => `${label}: ${value}`,
+    add: (label) => `+ ${label}`,
+    applyText: 'Apply',
+  },
+  help: { label: 'About this page' },
   table: {
     settings: 'Table settings',
     columns: 'Visible columns',
@@ -273,6 +282,9 @@ export const consoleEn: ConsoleMessages = {
     view: 'View',
     more: 'More actions',
     actions: 'Actions',
+    sort: 'Sort by',
+    sortAscending: 'Ascending',
+    sortDescending: 'Descending',
     hiddenNarrow: (n) =>
       `The screen is narrow, so ${n} columns are hidden. Columns you chose stay and scroll; change this in the table settings.`,
   },
@@ -391,8 +403,9 @@ export const consoleEn: ConsoleMessages = {
     waiting: (n: number, more: boolean) =>
       `${more ? `${n}+` : n} ${n === 1 && !more ? 'person has' : 'people have'} asked to join and ${n === 1 && !more ? 'is' : 'are'} waiting for a decision.`,
     waitingReview: 'Review requests',
-    emergencyHelp:
-      'One or two administrators who get into this organization with a password and a passkey when single sign-on does not work. The entry lasts one hour and opens administration only; every use is recorded and the other administrators are told.',
+    emergencyHelp: 'Up to two administrators who can still get in when single sign-on does not work.',
+    emergencyMore:
+      'They sign in with a password and a passkey. The entry lasts one hour and opens administration only; every use is recorded and the other administrators are told.',
     emergencyNone:
       'No emergency account yet. Name one before this organization requires single sign-on: it is the way back in if the identity provider fails.',
     emergencyRequired:
