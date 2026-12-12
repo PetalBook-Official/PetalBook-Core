@@ -5,8 +5,6 @@ import { useApprovals, useDecideApproval } from '@/api/safeguards'
 import { ApiError } from '@/api/client'
 import type { ApprovalExport, ApprovalRequest } from '@/api/types'
 import { FormMessage } from '@/components/auth/Field'
-import { ErrorState, PageFallback } from '@/components/common'
-import { SettingsSection } from '@/components/settings/SettingsParts'
 import {
   AlertDialog,
   AlertDialogAction,
@@ -17,10 +15,15 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog'
-import { Badge } from '@/components/ui/badge'
-import { Button } from '@/components/ui/button'
+import { DataTable, type Column } from '@/components/ui/data-table'
+import { FilterChip } from '@/components/ui/filter-chip'
+import { ListToolbar } from '@/components/ui/list-toolbar'
 import { tsg } from '@/i18n/safeguards'
 import { absoluteTime, relativeTime } from '@/lib/time'
+import { useTablePrefs } from '@/lib/tablePrefs'
+import { tc } from '@/i18n/console'
+import { RowActionsMenu } from './RowActionsMenu'
+import { StatusDot } from './StatusDot'
 
 // What waits for a second administrator (docs/api.md, "Administrators' views of people"): views of a person and
 // exports of their data that another administrator asked for. The one asking never sees their own request here and
@@ -35,32 +38,158 @@ const explain = (e: unknown): string =>
       ? e.message || ta.failed
       : ta.failed
 
+const tl = tc.lists.approvals
+const DAY = 86_400_000
+
 export function ApprovalsPanel() {
   const q = useApprovals()
-  const items = q.data?.approvals ?? []
+  const decide = useDecideApproval()
+  const prefs = useTablePrefs('approvals')
+  const [text, setText] = useState('')
+  const [kind, setKind] = useState('')
+  const [denying, setDenying] = useState<ApprovalRequest | null>(null)
+  const [error, setError] = useState('')
+  const all = q.data?.approvals ?? []
+  const needle = text.trim().toLowerCase()
+  const items = all.filter(
+    (a) =>
+      (!kind || a.kind === kind) &&
+      (!needle || [a.requester.name, a.subject.name, a.tenant.name].some((n) => n.toLowerCase().includes(needle))),
+  )
+  const go = (a: ApprovalRequest, approve: boolean) => {
+    setError('')
+    decide.mutate(
+      { id: a.id, approve },
+      {
+        onSuccess: () => toast.success(approve ? ta.approved(a.requester.name) : ta.denied(a.requester.name)),
+        onError: (e) => setError(explain(e)),
+      },
+    )
+  }
+  const menu = (a: ApprovalRequest) => (
+    <RowActionsMenu
+      label={tl.pickLabel(a.requester.name)}
+      actions={[
+        { label: ta.approve, icon: <Check />, disabled: decide.isPending, onSelect: () => go(a, true) },
+        { label: ta.deny, icon: <X />, danger: true, disabled: decide.isPending, onSelect: () => setDenying(a) },
+      ]}
+    />
+  )
+  // A request that lapses within a day is a warning: it is gone if nobody decides.
+  const lapses = (a: ApprovalRequest) =>
+    Date.parse(a.expires) - Date.now() < DAY ? (
+      <StatusDot tone="warning">{absoluteTime(a.expires)}</StatusDot>
+    ) : (
+      <time dateTime={a.expires}>{absoluteTime(a.expires)}</time>
+    )
+  const columns: Column<ApprovalRequest>[] = [
+    {
+      id: 'kind',
+      header: tl.cols.kind,
+      required: true,
+      min: 220,
+      weight: 4,
+      cell: (a) => (
+        <div className="min-w-0 py-1">
+          <div className="truncate font-medium">{ta.kinds[a.kind] ?? a.kind}</div>
+          {a.reason !== '' && <div className="truncate text-xs text-muted-foreground">{ta.reason(a.reason)}</div>}
+          {a.export && <ExportHolds e={a.export} />}
+        </div>
+      ),
+    },
+    { id: 'requester', header: tl.cols.requester, min: 120, weight: 1.5, priority: 1, cell: (a) => a.requester.name },
+    { id: 'subject', header: tl.cols.subject, min: 120, weight: 1.5, priority: 1, cell: (a) => a.subject.name },
+    { id: 'org', header: tl.cols.org, min: 120, weight: 1.5, priority: 3, cell: (a) => a.tenant.name },
+    {
+      id: 'asked',
+      header: tl.cols.asked,
+      min: 110,
+      weight: 1.2,
+      priority: 4,
+      cell: (a) => <time dateTime={a.created}>{relativeTime(a.created)}</time>,
+    },
+    { id: 'expires', header: tl.cols.expires, min: 160, weight: 1.8, priority: 2, cell: lapses },
+  ]
   return (
-    <div className="max-w-3xl">
-      <SettingsSection
-        title={ta.title}
-        description={`${ta.help}${items.length > 0 ? ` ${ta.count(items.length)}.` : ''}`}
-        id="approvals"
-      >
-        {q.isPending ? (
-          <PageFallback />
-        ) : q.isError ? (
-          <ErrorState message={ta.loadFailed} onRetry={() => void q.refetch()} />
-        ) : items.length === 0 ? (
-          <p className="text-sm text-muted-foreground" data-slot="approvals-empty">
-            {ta.empty}
-          </p>
-        ) : (
-          <ul className="grid min-w-0 gap-3" data-slot="approvals">
-            {items.map((a) => (
-              <ApprovalRow key={a.id} a={a} />
-            ))}
-          </ul>
-        )}
-      </SettingsSection>
+    <div className="min-w-0 space-y-4" data-slot="approvals">
+      <FormMessage>{error}</FormMessage>
+      <DataTable
+        toolbar={
+          <ListToolbar
+            search={{ value: text, onChange: setText, label: tl.search, placeholder: tl.searchPlaceholder }}
+            help={<p>{ta.help}</p>}
+            active={kind !== ''}
+            onClear={() => setKind('')}
+            trailing={
+              all.length > 0 ? <span className="px-2 text-sm text-muted-foreground">{ta.count(all.length)}</span> : null
+            }
+          >
+            <FilterChip
+              name="kind"
+              label={tl.kind}
+              allLabel={tl.kindAll}
+              value={kind}
+              onChange={setKind}
+              options={Object.entries(ta.kinds).map(([value, label]) => ({ value, label }))}
+            />
+          </ListToolbar>
+        }
+        card={{
+          render: (a) => (
+            <>
+              <div className="truncate font-medium">{ta.kinds[a.kind] ?? a.kind}</div>
+              <div className="truncate text-xs text-muted-foreground">
+                {ta.requester(a.requester.name)} · {ta.subject(a.subject.name)}
+              </div>
+              {a.reason !== '' && <div className="truncate text-xs text-muted-foreground">{ta.reason(a.reason)}</div>}
+              {a.export && <ExportHolds e={a.export} />}
+              <div className="mt-1 flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-muted-foreground">
+                {Date.parse(a.expires) - Date.now() < DAY ? (
+                  <StatusDot tone="warning">{tl.soon(absoluteTime(a.expires))}</StatusDot>
+                ) : (
+                  <span>{ta.expires(absoluteTime(a.expires))}</span>
+                )}
+                <span aria-hidden="true">·</span>
+                <span>{a.tenant.name}</span>
+              </div>
+            </>
+          ),
+          actions: menu,
+        }}
+        prefs={prefs}
+        columns={columns}
+        rows={items}
+        rowId={(a) => a.id}
+        rowLabel={(a) => a.requester.name}
+        rowAttrs={(a) => ({ 'data-slot': 'approval', 'data-kind': a.kind })}
+        loading={q.isPending}
+        error={q.isError ? ta.loadFailed : undefined}
+        onRetry={() => void q.refetch()}
+        empty={all.length === 0 ? <span data-slot="approvals-empty">{ta.empty}</span> : tl.noMatch}
+        actions={menu}
+      />
+      <AlertDialog open={denying !== null} onOpenChange={(o) => !o && setDenying(null)}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle className="break-words">
+              {denying ? ta.denyTitle(denying.requester.name) : ''}
+            </AlertDialogTitle>
+            <AlertDialogDescription>{ta.denyBody}</AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>{ta.cancel}</AlertDialogCancel>
+            <AlertDialogAction
+              variant="destructive"
+              onClick={() => {
+                if (denying) go(denying, false)
+                setDenying(null)
+              }}
+            >
+              {ta.deny}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   )
 }
@@ -83,77 +212,5 @@ function ExportHolds({ e }: { e: ApprovalExport }) {
       )}
       {e.history && <div className="min-w-0 font-medium">{ta.history}</div>}
     </dl>
-  )
-}
-
-function ApprovalRow({ a }: { a: ApprovalRequest }) {
-  const decide = useDecideApproval()
-  const [denying, setDenying] = useState(false)
-  const [error, setError] = useState('')
-  const go = (approve: boolean) => {
-    setError('')
-    decide.mutate(
-      { id: a.id, approve },
-      {
-        onSuccess: () => toast.success(approve ? ta.approved(a.requester.name) : ta.denied(a.requester.name)),
-        onError: (e) => setError(explain(e)),
-      },
-    )
-  }
-  return (
-    <li className="grid min-w-0 gap-2 rounded-lg border p-4" data-slot="approval" data-kind={a.kind}>
-      <div className="flex min-w-0 flex-wrap items-center gap-2">
-        <span className="min-w-0 text-sm font-medium break-words">{ta.kinds[a.kind] ?? a.kind}</span>
-        <Badge variant="outline">{ta.org(a.tenant.name)}</Badge>
-      </div>
-      <p className="min-w-0 text-sm break-words">
-        {ta.requester(a.requester.name)} · {ta.subject(a.subject.name)}
-      </p>
-      {a.export && <ExportHolds e={a.export} />}
-      {a.reason !== '' && <p className="min-w-0 text-sm break-words">{ta.reason(a.reason)}</p>}
-      <p className="text-xs text-muted-foreground">
-        {ta.asked(relativeTime(a.created))} · {ta.expires(absoluteTime(a.expires))}
-      </p>
-      <FormMessage>{error}</FormMessage>
-      <div className="flex min-w-0 flex-col gap-2 @xl:flex-row">
-        <Button
-          type="button"
-          size="sm"
-          className="h-10 sm:h-8"
-          disabled={decide.isPending}
-          aria-label={ta.approveLabel(a.requester.name)}
-          onClick={() => go(true)}
-        >
-          <Check aria-hidden="true" />
-          {ta.approve}
-        </Button>
-        <Button
-          type="button"
-          variant="outline"
-          size="sm"
-          className="h-10 sm:h-8"
-          disabled={decide.isPending}
-          aria-label={ta.denyLabel(a.requester.name)}
-          onClick={() => setDenying(true)}
-        >
-          <X aria-hidden="true" />
-          {ta.deny}
-        </Button>
-      </div>
-      <AlertDialog open={denying} onOpenChange={setDenying}>
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle className="break-words">{ta.denyTitle(a.requester.name)}</AlertDialogTitle>
-            <AlertDialogDescription>{ta.denyBody}</AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel>{ta.cancel}</AlertDialogCancel>
-            <AlertDialogAction variant="destructive" onClick={() => go(false)}>
-              {ta.deny}
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
-    </li>
   )
 }

@@ -560,4 +560,40 @@ export const consoleEn: ConsoleMessages = {
       loadFailed: 'Could not load the audit records',
     },
   },
+  // The list pages of the console (invitations, requests, approvals, groups, tenants, plans, spaces, feedback…).
+  lists: {
+    more: 'More actions',
+    invites: {
+      cols: { role: 'Role', status: 'Status', expires: 'Expires', by: 'Created by' },
+      open: 'Open',
+      soon: 'Expires soon',
+      role: 'Role',
+      roleAll: 'All roles',
+      noMatch: 'No invitation has this role.',
+    },
+    requests: {
+      show: 'Show',
+      waitingOnly: 'Waiting only',
+      cols: { person: 'Person', state: 'Status', asked: 'Asked', ends: 'Expires or decided' },
+      pickLabel: (name: string) => `Actions for ${name}`,
+    },
+    approvals: {
+      search: 'Search requests',
+      searchPlaceholder: 'Search by person',
+      kind: 'Kind',
+      kindAll: 'All kinds',
+      noMatch: 'No request matches.',
+      soon: (when: string) => `Lapses ${when}`,
+      cols: {
+        kind: 'Request',
+        requester: 'Asked by',
+        subject: 'About',
+        org: 'Organisation',
+        asked: 'Asked',
+        expires: 'Lapses',
+      },
+      pickLabel: (who: string) => `Actions for the request of ${who}`,
+    },
+    // LISTS-END
+  },
 }

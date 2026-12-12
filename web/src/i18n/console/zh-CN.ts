@@ -547,4 +547,40 @@ export const consoleZhCN = {
       loadFailed: '无法读取审计记录',
     },
   },
+  // 控制台的各个列表页(邀请、申请、审批、群组、租户、套餐、空间、反馈……)。
+  lists: {
+    more: '更多操作',
+    invites: {
+      cols: { role: '角色', status: '状态', expires: '到期', by: '创建人' },
+      open: '未使用',
+      soon: '即将到期',
+      role: '角色',
+      roleAll: '全部角色',
+      noMatch: '没有这个角色的邀请。',
+    },
+    requests: {
+      show: '显示',
+      waitingOnly: '仅待处理',
+      cols: { person: '申请人', state: '状态', asked: '申请时间', ends: '到期或处理' },
+      pickLabel: (name: string) => `${name} 的操作`,
+    },
+    approvals: {
+      search: '搜索申请',
+      searchPlaceholder: '按人员搜索',
+      kind: '类型',
+      kindAll: '全部类型',
+      noMatch: '没有符合的申请。',
+      soon: (when: string) => `${when} 失效`,
+      cols: {
+        kind: '申请',
+        requester: '申请人',
+        subject: '涉及的人',
+        org: '组织',
+        asked: '申请时间',
+        expires: '失效时间',
+      },
+      pickLabel: (who: string) => `${who} 的申请的操作`,
+    },
+    // LISTS-END
+  },
 }

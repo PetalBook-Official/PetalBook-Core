@@ -141,16 +141,23 @@ export const NAV: readonly NavSection[] = [
     Icon: Users,
     tabs: [
       { key: 'all', label: tc.tabs.users.all, wide: true, render: () => <UsersList /> },
-      { key: 'invites', label: tc.tabs.users.invites, render: () => <InvitesPanel /> },
+      { key: 'invites', label: tc.tabs.users.invites, wide: true, render: () => <InvitesPanel /> },
       // A deleted person's item is their account's, which an organisation's console never acts on (3.7).
       { key: 'deleted', label: tc.tabs.users.deleted, siteOnly: true, render: () => later(<DeletedPeople />) },
       // Who asked to join the site and waits for its administrators: offered while registration.approval is on.
-      { key: 'requests', label: tc.tabs.users.requests, siteOnly: true, render: () => later(<SiteRequests />) },
+      {
+        key: 'requests',
+        label: tc.tabs.users.requests,
+        siteOnly: true,
+        wide: true,
+        render: () => later(<SiteRequests />),
+      },
       // Views of a person and exports of their data that wait for a second administrator (5.14): for those who may decide.
       {
         key: 'approvals',
         label: tc.tabs.users.approvals,
         needsAny: ['tenant.users.viewAs', 'tenant.data.export'],
+        wide: true,
         render: () => later(<ApprovalsPanel />),
       },
     ],

@@ -6,7 +6,7 @@ import { newDomain } from '@/api/fixtures/routes/admin'
 import { SidebarProvider } from '@/components/ui/sidebar'
 import { tdom } from '@/i18n/domains'
 import { tt } from '@/i18n/tenants'
-import { click, installDomShims, mount, settle, type, type FxMounted } from '@/testing/harness'
+import { click, installDomShims, menuOf, mount, pickFromMenu, settle, type, type FxMounted } from '@/testing/harness'
 import { addTenant, tenancyOn } from '@/testing/adminScene'
 import { AdminGate } from './AdminGate'
 
@@ -225,9 +225,12 @@ describe("a tenant's email domains", () => {
     )
     const rows = () => [...document.querySelectorAll<HTMLElement>('[data-slot="join-request"]')]
     await settle(() => rows().length === 2, 'the requests')
-    await click(buttonIn(rows()[0], tdom.requests.approveLabel('bob')))
+    // Both decisions are under the row's "⋯", never a visible button.
+    expect(buttonIn(rows()[0], tdom.requests.approve)).toBeNull()
+    expect(await menuOf(rows()[0])).toEqual([tdom.requests.approve, tdom.requests.deny])
+    await pickFromMenu(rows()[0], tdom.requests.approve)
     await settle(() => rows().length === 1, 'approved')
-    await click(buttonIn(rows()[0], tdom.requests.denyLabel('eve')))
+    await pickFromMenu(rows()[0], tdom.requests.deny)
     await settle(() => document.querySelector('[role="alertdialog"]') !== null, 'the question')
     await click(buttonIn(document.querySelector('[role="alertdialog"]'), tdom.requests.deny))
     await settle(() => document.querySelector('[data-slot="join-requests-empty"]') !== null, 'none waits')
