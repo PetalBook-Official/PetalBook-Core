@@ -588,6 +588,19 @@ export const consoleZhCN = {
       exportCols: { spaces: '空间', state: '状态', size: '大小', expires: '到期', by: '导出人' },
       pickLabel: (name: string) => `${name} 的更多操作`,
     },
+    tenants: {
+      search: '搜索租户',
+      searchPlaceholder: '名称或标识',
+      tags: '标签',
+      pickLabel: (name: string) => `${name} 的更多操作`,
+    },
+    plans: {
+      search: '搜索套餐',
+      searchPlaceholder: '名称或标识',
+      noMatch: '没有符合的套餐。',
+      pickLabel: (name: string) => `${name} 的更多操作`,
+      rulePick: (key: string) => `规则 ${key} 的更多操作`,
+    },
     // LISTS-END
   },
 }

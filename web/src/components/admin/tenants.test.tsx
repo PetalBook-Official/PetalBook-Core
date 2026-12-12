@@ -7,7 +7,18 @@ import { keys } from '@/api/hooks'
 import { tc } from '@/i18n/console'
 import { t } from '@/i18n'
 import { tt } from '@/i18n/tenants'
-import { click, installDomShims, mount, settle, type, type FxMounted, openTenantPage } from '@/testing/harness'
+import {
+  asPhone,
+  chooseChip,
+  click,
+  installDomShims,
+  menuOf,
+  mount,
+  settle,
+  type,
+  type FxMounted,
+  openTenantPage,
+} from '@/testing/harness'
 import { addPerson, addTenant, asTenantAdmin, ownRule, setting, setSite, tenancyOn } from '@/testing/adminScene'
 import { AdminGate } from './AdminGate'
 
@@ -80,9 +91,9 @@ describe('the Tenants page', () => {
     expect(m!.requests.find((r) => r.method === 'POST' && r.url === '/api/admin/tenants')!.body).toBe(
       JSON.stringify({ name: 'Acme', slug: 'acme', admin: { username: 'wu' } }),
     )
-    await settle(() => document.querySelectorAll('[data-slot="tenant-list"] li').length === 2, 'the list')
+    await settle(() => document.querySelectorAll('[data-slot="tenant-list"] [data-tenant]').length === 2, 'the list')
     // The default tenant is first and cannot be disabled or deleted.
-    const items = [...document.querySelectorAll('[data-slot="tenant-list"] li')]
+    const items = [...document.querySelectorAll('[data-slot="tenant-list"] [data-tenant]')]
     expect(items[0].textContent).toContain(tt.list.default)
     await openTenantPage(`${tt.list.open}: Default`, tt.detail.tabs.danger)
     await settle(() => document.querySelector('main form') !== null, "the default tenant's details")
@@ -101,7 +112,7 @@ describe('the Tenants page', () => {
       },
       (fx) => fx.fail('PATCH', '/api/admin/tenants/:id', 409, { code: 'exists' }, { times: 1 }),
     )
-    await settle(() => document.querySelectorAll('[data-slot="tenant-list"] li').length === 3, 'the tenants')
+    await settle(() => document.querySelectorAll('[data-slot="tenant-list"] [data-tenant]').length === 3, 'the tenants')
     await openTenantPage(`${tt.list.open}: Acme`, tt.detail.tabs.danger)
     await settle(() => button(tt.list.disable) !== null, 'the details')
     const li = document.querySelector<HTMLElement>('main')!
@@ -118,7 +129,7 @@ describe('the Tenants page', () => {
     await click(button(tt.list.delete, li))
     await settle(() => dlg()?.textContent?.includes(tt.list.deleteTitle('Acme')) === true, 'asked')
     await click(button(tt.list.delete, dlg()))
-    await settle(() => document.querySelectorAll('[data-slot="tenant-list"] li').length === 2, 'gone')
+    await settle(() => document.querySelectorAll('[data-slot="tenant-list"] [data-tenant]').length === 2, 'gone')
   })
 
   it('tells the organisations people made themselves from the others, and the filter shows only those', async () => {
@@ -127,14 +138,73 @@ describe('the Tenants page', () => {
       addTenant(d, 'acme', 'Acme')
       addTenant(d, 'bee-co', 'Bee Co', { origin: 'self' })
     })
-    await settle(() => document.querySelectorAll('[data-slot="tenant-list"] li').length === 3, 'the tenants')
-    expect(document.querySelectorAll('[data-slot="tenant-list"] li')[2].textContent).toContain(tt.list.originSelf)
-    expect(document.querySelectorAll('[data-slot="tenant-list"] li')[1].textContent).not.toContain(tt.list.originSelf)
-    await click(button(tt.list.filterSelf(1)))
-    await settle(() => document.querySelectorAll('[data-slot="tenant-list"] li').length === 1, 'only the made ones')
+    await settle(() => document.querySelectorAll('[data-slot="tenant-list"] [data-tenant]').length === 3, 'the tenants')
+    expect(document.querySelectorAll('[data-slot="tenant-list"] [data-tenant]')[2].textContent).toContain(
+      tt.list.originSelf,
+    )
+    expect(document.querySelectorAll('[data-slot="tenant-list"] [data-tenant]')[1].textContent).not.toContain(
+      tt.list.originSelf,
+    )
+    await chooseChip('origin', tt.list.filterSelf(1))
+    await settle(
+      () => document.querySelectorAll('[data-slot="tenant-list"] [data-tenant]').length === 1,
+      'only the made ones',
+    )
     expect(text()).toContain('Bee Co')
     // The server did the filtering: its own list is cached under the origin.
     expect(m!.qc.getQueryData([...keys.tenants, 'self'])).toHaveLength(1)
+  })
+
+  it('has one icon in a row (open the tenant), and entering its console as administrator under the menu', async () => {
+    await open('tenants', (d) => {
+      tenancyOn(d)
+      addTenant(d, 'acme', 'Acme')
+    })
+    await settle(() => document.querySelectorAll('[data-slot="tenant-list"] [data-tenant]').length === 2, 'the tenants')
+    const row = document.querySelector<HTMLElement>('[data-slot="tenant-list"] [data-tenant]:last-child')!
+    expect([...row.querySelectorAll('a, button')].map((e) => e.getAttribute('aria-label') ?? e.textContent)).toEqual([
+      'Acme',
+      `${tt.list.open}: Acme`,
+      tc.lists.tenants.pickLabel('Acme'),
+    ])
+    expect(await menuOf(row)).toEqual([tt.scope.manageAs])
+    expect(row.querySelector('button[class*="bg-primary"]')).toBeNull()
+  })
+
+  it('shows a disabled tenant with a warning dot and the others as active', async () => {
+    await open('tenants', (d) => {
+      tenancyOn(d)
+      addTenant(d, 'acme', 'Acme', { disabled: true })
+    })
+    await settle(() => document.querySelectorAll('[data-slot="tenant-list"] [data-tenant]').length === 2, 'the tenants')
+    const tone = (i: number) =>
+      document
+        .querySelectorAll('[data-slot="tenant-list"] [data-tenant]')
+        [i].querySelector('[data-slot="status-dot"]')!
+        .getAttribute('data-tone')
+    expect(tone(0)).toBe('success')
+    expect(tone(1)).toBe('warning')
+  })
+
+  it('is stacked cards on a phone, each a link to the tenant', async () => {
+    const back = asPhone()
+    try {
+      await open('tenants', (d) => {
+        tenancyOn(d)
+        addTenant(d, 'acme', 'Acme')
+      })
+      await settle(() => document.querySelectorAll('[data-slot="data-cards"] li[data-row]').length === 2, 'the cards')
+      expect(document.querySelector('table')).toBeNull()
+      expect(document.querySelector('[data-slot="columns-hidden"]')).toBeNull()
+      const card = [...document.querySelectorAll<HTMLElement>('[data-slot="data-cards"] li[data-row]')].find((c) =>
+        c.textContent!.includes('Acme'),
+      )!
+      expect(card.querySelector('a')!.getAttribute('href')).toMatch(/^\/admin\/tenants\//)
+      expect(card.querySelector('[data-slot="status-dot"]')).not.toBeNull()
+      expect(await menuOf(card)).toEqual([tt.scope.manageAs])
+    } finally {
+      back()
+    }
   })
 
   it('nothing on it can be wider than a phone', async () => {
@@ -142,8 +212,7 @@ describe('the Tenants page', () => {
     await settle(() => button(tt.list.create) !== null, 'the page')
     const has = (el: Element | null, ...c: string[]) => c.every((x) => el?.classList.contains(x))
     // The page column may shrink, rows wrap, and the long help texts break.
-    for (const li of document.querySelectorAll('[data-slot="tenant-list"] li > div:first-child'))
-      expect(has(li, 'flex-wrap')).toBe(true)
+    expect(has(document.querySelector('[data-slot="tenant-list"]'), 'min-w-0')).toBe(true)
     for (const id of ['tenancy-heading', 'tenants-heading'])
       expect(document.querySelector(`section[aria-labelledby="${id}"]`)!.classList.contains('grid-cols-1')).toBe(true)
     // The rows of the settings wrap as well (see the Settings page).

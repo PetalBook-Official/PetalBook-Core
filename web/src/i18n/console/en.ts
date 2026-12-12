@@ -601,6 +601,19 @@ export const consoleEn: ConsoleMessages = {
       exportCols: { spaces: 'Spaces', state: 'Status', size: 'Size', expires: 'Expires', by: 'Made by' },
       pickLabel: (name: string) => `More actions for ${name}`,
     },
+    tenants: {
+      search: 'Search tenants',
+      searchPlaceholder: 'Name or slug',
+      tags: 'Tags',
+      pickLabel: (name: string) => `More actions for ${name}`,
+    },
+    plans: {
+      search: 'Search plans',
+      searchPlaceholder: 'Name or slug',
+      noMatch: 'No plan matches.',
+      pickLabel: (name: string) => `More actions for ${name}`,
+      rulePick: (key: string) => `More actions for the rule ${key}`,
+    },
     // LISTS-END
   },
 }

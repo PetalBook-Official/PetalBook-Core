@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react'
+import { Link } from 'react-router'
 import { Ellipsis } from 'lucide-react'
 import { rowMenuTrigger } from '@/components/ui/data-table'
 import {
@@ -13,7 +14,9 @@ import { tc } from '@/i18n/console'
 export interface MenuAction {
   label: string
   icon?: ReactNode
-  onSelect: () => void
+  onSelect?: () => void
+  // Goes to a page (a link) instead of doing something.
+  href?: string
   // A one-way or destructive action: drawn in the danger colour.
   danger?: boolean
   disabled?: boolean
@@ -41,6 +44,7 @@ export function RowActionsMenu({ label, actions }: { label: string; actions: rea
               className={`min-h-10 ${a.danger ? 'text-danger-text' : ''}`}
               disabled={a.disabled}
               onClick={a.onSelect}
+              render={a.href ? <Link to={a.href} /> : undefined}
             >
               {a.icon}
               {a.label}

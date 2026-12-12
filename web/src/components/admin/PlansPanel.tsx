@@ -8,6 +8,7 @@ import { ErrorState, PageFallback } from '@/components/common'
 import { SettingsSection } from '@/components/settings/SettingsParts'
 import { Button } from '@/components/ui/button'
 import { DataTable, RowAction, type Column } from '@/components/ui/data-table'
+import { ListToolbar } from '@/components/ui/list-toolbar'
 import {
   Dialog,
   DialogContent,
@@ -20,6 +21,8 @@ import { Label } from '@/components/ui/label'
 import { NativeSelect } from '@/components/ui/native-select'
 import { useTablePrefs } from '@/lib/tablePrefs'
 import { tt } from '@/i18n/tenants'
+import { tc } from '@/i18n/console'
+import { RowActionsMenu } from './RowActionsMenu'
 import { AdminPageActions } from './AdminPageHeader'
 import { RuleDialog, nameOf } from './RuleDialog'
 import { settingError } from './SettingsPanel'
@@ -47,6 +50,7 @@ export function PlansPanel() {
   const [open, setOpen] = useState<string | null>(null)
   const [creating, setCreating] = useState(false)
   const [deleting, setDeleting] = useState<Plan | null>(null)
+  const [text, setText] = useState('')
   if (q.isPending) return <PageFallback />
   if (q.isError) return <ErrorState message={tp.loadFailed} onRetry={() => void q.refetch()} />
   const plan = open ? q.data.find((p) => p.slug === open) : undefined
@@ -83,36 +87,80 @@ export function PlansPanel() {
       cell: (p) => <span className="tabular-nums">{tp.tenantsCount(p.tenants)}</span>,
     },
   ]
+  const needle = text.trim().toLowerCase()
+  const rows = q.data.filter(
+    (p) => !needle || p.name.toLowerCase().includes(needle) || p.slug.toLowerCase().includes(needle),
+  )
+  // Opening a plan is the harmless icon; deleting it is under "⋯", and asks first.
+  const menu = (p: Plan) => (
+    <RowActionsMenu
+      label={tc.lists.plans.pickLabel(p.name)}
+      actions={[
+        {
+          label: tp.delete,
+          icon: <Trash2 />,
+          danger: true,
+          onSelect: () => setDeleting(p),
+        },
+      ]}
+    />
+  )
+  const openIcon = (p: Plan) => (
+    <RowAction
+      iconOnly
+      icon={<Pencil aria-hidden="true" />}
+      label={tp.manage}
+      ariaLabel={tp.manageFor(p.name)}
+      onClick={() => setOpen(p.slug)}
+    />
+  )
   return (
-    <SettingsSection title={tp.title} id="plans-heading" description={tp.help}>
+    <div className="min-w-0 space-y-4">
       <AdminPageActions>
-        <Button type="button" onClick={() => setCreating(true)}>
+        <Button type="button" className="h-10" onClick={() => setCreating(true)}>
           <Plus aria-hidden="true" />
           {tp.create}
         </Button>
       </AdminPageActions>
       <DataTable
+        toolbar={
+          <ListToolbar
+            search={{
+              value: text,
+              onChange: setText,
+              label: tc.lists.plans.search,
+              placeholder: tc.lists.plans.searchPlaceholder,
+            }}
+            help={<p>{tp.help}</p>}
+          />
+        }
+        card={{
+          onOpen: (p) => setOpen(p.slug),
+          render: (p) => (
+            <>
+              <div className="truncate font-medium">{p.name}</div>
+              <div className="mt-0.5 flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-muted-foreground">
+                <span className="font-mono">{p.slug}</span>
+                <span aria-hidden="true">·</span>
+                <span>{tp.rulesCount(Object.keys(p.rules).length)}</span>
+                <span aria-hidden="true">·</span>
+                <span>{tp.tenantsCount(p.tenants)}</span>
+              </div>
+            </>
+          ),
+          actions: menu,
+        }}
         prefs={prefs}
         columns={columns}
-        rows={q.data}
+        rows={rows}
         rowId={(p) => p.slug}
         rowLabel={(p) => p.name}
         rowAttrs={(p) => ({ 'data-plan': p.slug })}
-        empty={tp.empty}
+        empty={needle ? tc.lists.plans.noMatch : tp.empty}
         actions={(p) => (
           <>
-            <RowAction
-              icon={<Pencil aria-hidden="true" />}
-              label={tp.manage}
-              ariaLabel={tp.manageFor(p.name)}
-              onClick={() => setOpen(p.slug)}
-            />
-            <RowAction
-              icon={<Trash2 aria-hidden="true" />}
-              label={tp.delete}
-              ariaLabel={tp.deleteFor(p.name)}
-              onClick={() => setDeleting(p)}
-            />
+            {openIcon(p)}
+            {menu(p)}
           </>
         )}
       />
@@ -126,7 +174,7 @@ export function PlansPanel() {
         />
       )}
       {deleting && <DeletePlan plan={deleting} onClose={() => setDeleting(null)} onDone={() => setDeleting(null)} />}
-    </SettingsSection>
+    </div>
   )
 }
 
@@ -320,6 +368,27 @@ function PlanDetail({ plan, onBack }: { plan: Plan; onBack: () => void }) {
       cell: (r) => <span className="text-sm [overflow-wrap:anywhere]">{lowerText(r, r.rule.lower ?? null)}</span>,
     },
   ]
+  // Editing a rule is the harmless icon; taking it away is under "⋯", and asks first.
+  const ruleActions = (r: RuleRow) => (
+    <>
+      {r.kind !== 'list' && r.kind !== 'doc' && (
+        <RowAction
+          iconOnly
+          icon={<Pencil aria-hidden="true" />}
+          label={tp.edit}
+          ariaLabel={tp.editFor(r.key)}
+          onClick={() => {
+            setRuleError('')
+            setEditing({ key: r.key, adding: false })
+          }}
+        />
+      )}
+      <RowActionsMenu
+        label={tc.lists.plans.rulePick(r.key)}
+        actions={[{ label: tp.remove, icon: <Trash2 />, danger: true, onSelect: () => setRemoving(r.key) }]}
+      />
+    </>
+  )
   const editRow = editing ? rows.find((r) => r.key === editing.key) : undefined
   return (
     <div className="grid min-w-0 gap-8" data-slot="plan-detail" data-plan={plan.slug}>
@@ -348,21 +417,46 @@ function PlanDetail({ plan, onBack }: { plan: Plan; onBack: () => void }) {
           </div>
         </form>
       </SettingsSection>
-      <SettingsSection title={tp.rulesTitle} id="plan-rules-heading" description={tp.rulesHelp}>
-        <div>
-          <Button
-            type="button"
-            size="sm"
-            onClick={() => {
-              setRuleError('')
-              setEditing({ key: '', adding: true })
-            }}
-          >
-            <Plus aria-hidden="true" />
-            {tp.addRule}
-          </Button>
-        </div>
+      <SettingsSection title={tp.rulesTitle} id="plan-rules-heading">
         <DataTable
+          toolbar={
+            <ListToolbar
+              help={<p>{tp.rulesHelp}</p>}
+              trailing={
+                <Button
+                  type="button"
+                  variant="outline"
+                  className="h-10"
+                  onClick={() => {
+                    setRuleError('')
+                    setEditing({ key: '', adding: true })
+                  }}
+                >
+                  <Plus aria-hidden="true" />
+                  {tp.addRule}
+                </Button>
+              }
+            />
+          }
+          card={{
+            onOpen: (r) => {
+              if (r.kind === 'list' || r.kind === 'doc') return
+              setRuleError('')
+              setEditing({ key: r.key, adding: false })
+            },
+            render: (r) => (
+              <>
+                <div className="truncate font-medium">{nameOf(r.key)}</div>
+                <div className="truncate font-mono text-xs text-muted-foreground">{r.key}</div>
+                <div className="text-xs text-muted-foreground">
+                  {r.rule.value === undefined || r.rule.value === null ? tp.noValue : showValue(r, r.rule.value)}
+                  {' · '}
+                  {lowerText(r, r.rule.lower ?? null)}
+                </div>
+              </>
+            ),
+            actions: (r) => ruleActions(r),
+          }}
           prefs={prefs}
           columns={columns}
           rows={rows}
@@ -371,27 +465,7 @@ function PlanDetail({ plan, onBack }: { plan: Plan; onBack: () => void }) {
           rowAttrs={(r) => ({ 'data-key': r.key })}
           loading={settings.isPending}
           empty={tp.noRules}
-          actions={(r) => (
-            <>
-              {r.kind !== 'list' && r.kind !== 'doc' && (
-                <RowAction
-                  icon={<Pencil aria-hidden="true" />}
-                  label={tp.edit}
-                  ariaLabel={tp.editFor(r.key)}
-                  onClick={() => {
-                    setRuleError('')
-                    setEditing({ key: r.key, adding: false })
-                  }}
-                />
-              )}
-              <RowAction
-                icon={<Trash2 aria-hidden="true" />}
-                label={tp.remove}
-                ariaLabel={tp.removeFor(r.key)}
-                onClick={() => setRemoving(r.key)}
-              />
-            </>
-          )}
+          actions={(r) => ruleActions(r)}
         />
       </SettingsSection>
       {removing !== null && (
