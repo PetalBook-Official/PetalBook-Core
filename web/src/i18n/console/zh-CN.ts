@@ -609,6 +609,7 @@ export const consoleZhCN = {
       searchPlaceholder: '域名或组织',
       state: '状态',
       stateAll: '任何状态',
+      partial: (n: number) => `只在已加载的 ${n} 条中筛选，加载更多才能搜索全部。`,
       cols: { domain: '域名', status: '状态', tenant: '组织' },
       pickLabel: (domain: string) => `${domain} 的更多操作`,
     },

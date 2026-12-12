@@ -38,7 +38,7 @@ export function RowActionsMenu({ label, actions }: { label: string; actions: rea
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="min-w-44">
         {shown.map((a, i) => (
-          <div key={a.label}>
+          <div key={i}>
             {a.separated && i > 0 && <DropdownMenuSeparator />}
             <DropdownMenuItem
               className={`min-h-10 ${a.danger ? 'text-danger-text' : ''}`}

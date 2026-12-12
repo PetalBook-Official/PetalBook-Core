@@ -4,6 +4,7 @@ import { Route, Routes } from 'react-router'
 import type { FixtureData } from '@/api/fixtures/data/model'
 import { newDomain } from '@/api/fixtures/routes/admin'
 import { SidebarProvider } from '@/components/ui/sidebar'
+import { tc } from '@/i18n/console'
 import { tdom } from '@/i18n/domains'
 import { tt } from '@/i18n/tenants'
 import {
@@ -286,6 +287,33 @@ describe("a tenant's email domains", () => {
     expect(row('wait.example').querySelector('button[aria-haspopup="menu"]')).toBeNull()
     await chooseChip('state', tdom.states.lapsed)
     expect(document.querySelectorAll('[data-slot="site-domain"]')).toHaveLength(1)
+  })
+
+  it("the site's list says it filters only what is loaded, and keeps Load more when nothing matches", async () => {
+    await open(
+      () => '/admin/tenants/domains',
+      (d, id) => {
+        d.admin.domains[id] = Array.from({ length: 105 }, (_, i) => ({
+          ...newDomain(`d${String(i).padStart(3, '0')}.example`, at, at),
+          state: 'verified' as const,
+          verifiedAt: at,
+        }))
+      },
+    )
+    const more = () => [...document.querySelectorAll('button')].find((b) => b.textContent === tdom.site.more)
+    await settle(() => more() !== undefined, 'the first page')
+    await type(document.querySelector<HTMLInputElement>('input[type="search"]')!, 'd104')
+    await settle(() => document.querySelectorAll('[data-slot="site-domain"]').length === 0, 'no match yet')
+    expect(more()).toBeDefined()
+    expect(document.querySelector('[data-slot="site-domains"]')!.textContent).toContain(tc.lists.domains.partial(100))
+    await click(more())
+    await settle(
+      () => document.querySelectorAll('[data-slot="site-domain"]').length === 1,
+      'the match after loading more',
+    )
+    expect(document.querySelector('[data-slot="site-domains"]')!.textContent).not.toContain(
+      tc.lists.domains.partial(105),
+    )
   })
 
   it("the site's list is stacked cards on a phone", async () => {

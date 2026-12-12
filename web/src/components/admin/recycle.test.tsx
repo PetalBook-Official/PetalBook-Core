@@ -332,6 +332,35 @@ describe('exports', () => {
     await settle(() => exportsList().length === 0 && text().includes(tg.exports.empty), 'deleted')
   })
 
+  it('shows who made an export and that it holds the history, on a phone card too', async () => {
+    const back = asPhone()
+    try {
+      await open('/admin/spaces/deleted', (d) => {
+        d.admin.exports.push({
+          id: 'EXDONE',
+          tenant: '0000000000',
+          madeBy: { id: d.auth.users[0].id, username: 'admin' },
+          spaces: [{ space: 'x', name: '留底的', spaceId: 'x', open: false }],
+          history: true,
+          state: 'ready',
+          warnings: [],
+          bytes: 2048,
+          created: new Date().toISOString(),
+          expires: new Date(Date.now() + 7 * 86_400_000).toISOString(),
+          total: 1,
+          done: 1,
+          bytesDone: 2048,
+        })
+      })
+      await settle(() => document.querySelector('[data-slot="export-list"] li[data-export]') !== null, 'the card')
+      const card = document.querySelector<HTMLElement>('[data-slot="export-list"] li[data-export]')!
+      expect(card.textContent).toContain(tg.exports.history)
+      expect(card.textContent).toContain(tg.exports.madeBy('admin', '').trim().split(' ')[0])
+    } finally {
+      back()
+    }
+  })
+
   it('shows the progress of an export that is being made, from its job', async () => {
     await open('/admin/spaces/deleted', (d) => {
       const me = { id: d.auth.users[0].id, username: 'admin' }

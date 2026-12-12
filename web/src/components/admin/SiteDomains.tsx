@@ -166,20 +166,25 @@ export function SiteDomains() {
         onRetry={() => void q.refetch()}
         empty={text || state ? tc.lists.noMatch : ts.empty}
         actions={menu}
-        footer={
-          q.hasNextPage ? (
-            <Button
-              type="button"
-              variant="outline"
-              className="h-10 sm:h-9"
-              disabled={q.isFetchingNextPage}
-              onClick={() => void q.fetchNextPage()}
-            >
-              {ts.more}
-            </Button>
-          ) : undefined
-        }
       />
+      {q.hasNextPage && (
+        <div className="flex flex-wrap items-center gap-3">
+          {(text !== '' || state !== '') && (
+            <p className="text-xs text-muted-foreground" data-slot="site-domains-partial">
+              {tl.partial(all.length)}
+            </p>
+          )}
+          <Button
+            type="button"
+            variant="outline"
+            className="h-10 sm:h-9"
+            disabled={q.isFetchingNextPage}
+            onClick={() => void q.fetchNextPage()}
+          >
+            {ts.more}
+          </Button>
+        </div>
+      )}
       <Dialog open={moving !== null} onOpenChange={(open) => !open && setMoving(null)}>
         <DialogContent>
           {moving && <TransferForm key={moving.domain} d={moving} onClose={() => setMoving(null)} />}

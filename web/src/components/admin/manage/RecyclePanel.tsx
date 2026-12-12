@@ -644,6 +644,7 @@ function ExportsSection() {
             render: (e) => (
               <>
                 <div className="truncate font-medium">{names(e)}</div>
+                {e.history && <div className="text-xs text-muted-foreground">{tg.exports.history}</div>}
                 <div className="mt-1 flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-muted-foreground">
                   {state(e)}
                   {e.state === 'ready' && (
@@ -654,6 +655,9 @@ function ExportsSection() {
                   )}
                   <span aria-hidden="true">·</span>
                   <span>{tg.exports.expires(daysLeft(e.expires))}</span>
+                </div>
+                <div className="mt-0.5 truncate text-xs text-muted-foreground">
+                  {tg.exports.madeBy(e.madeBy.username, absoluteTime(e.created))}
                 </div>
                 {notes(e)}
               </>

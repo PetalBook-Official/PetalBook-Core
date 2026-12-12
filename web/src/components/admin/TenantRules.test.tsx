@@ -133,6 +133,22 @@ describe('the rules of a tenant', () => {
     }
   })
 
+  it('draws a card whose rule cannot be edited here as plain text, not as a button', async () => {
+    const back = asPhone()
+    try {
+      await openSheet((d) => {
+        ownRule(d, DEFAULT_TENANT, 'quota.people', { value: 7 })
+        ownRule(d, DEFAULT_TENANT, 'registration.domains', { value: ['a.example'] })
+      }, true)
+      const card = (k: string) => sheet().querySelector<HTMLElement>(`[data-slot="data-cards"] [data-key="${k}"]`)!
+      await settle(() => card('registration.domains') !== null, 'the cards')
+      expect(card('quota.people').querySelector('button')).not.toBeNull()
+      expect(card('registration.domains').querySelector('button')).toBeNull()
+    } finally {
+      back()
+    }
+  })
+
   it('edits one setting in a dialog that starts from the manual rule, and removes it', async () => {
     await openSheet((d) => {
       ownRule(d, DEFAULT_TENANT, 'quota.people', {

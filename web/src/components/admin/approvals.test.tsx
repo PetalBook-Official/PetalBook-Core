@@ -200,6 +200,35 @@ describe('the approvals list as a list', () => {
     expect(items()[1].querySelector('[data-slot="status-dot"]')).toBeNull()
   })
 
+  it('shows a long reason in full, in the table and on a card, and the soon word beside the dot', async () => {
+    const long = 'Customer asked for this export because of a legal hold on ticket 12, see the thread of Monday'
+    await open((d) =>
+      d.admin.safeguards.approvals.push(waiting('ap_A', { reason: long, expires: Date.now() + 3_600_000 })),
+    )
+    await settle(() => items().length === 1, 'the request')
+    const reason = [...items()[0].querySelectorAll<HTMLElement>('div')].find(
+      (e) => e.textContent === tsg.approvals.reason(long),
+    )!
+    expect(reason.className).not.toContain('truncate')
+    expect(items()[0].textContent).toContain(tc.lists.approvals.soon('').trim())
+  })
+
+  it('shows a long reason in full on a phone card too', async () => {
+    const long = 'Customer asked for this export because of a legal hold on ticket 12, see the thread of Monday'
+    const back = asPhone()
+    try {
+      await open((d) => d.admin.safeguards.approvals.push(waiting('ap_A', { reason: long })))
+      await settle(() => document.querySelector('[data-slot="data-cards"] li[data-row]') !== null, 'the card')
+      const card = document.querySelector<HTMLElement>('[data-slot="data-cards"] li[data-row]')!
+      const line = [...card.querySelectorAll<HTMLElement>('div')].find(
+        (e) => e.textContent === tsg.approvals.reason(long),
+      )!
+      expect(line.className).not.toContain('truncate')
+    } finally {
+      back()
+    }
+  })
+
   it('is stacked cards on a phone, with the menu on each', async () => {
     const back = asPhone()
     try {

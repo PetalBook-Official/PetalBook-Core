@@ -622,6 +622,7 @@ export const consoleEn: ConsoleMessages = {
       searchPlaceholder: 'Domain or organisation',
       state: 'Status',
       stateAll: 'Any status',
+      partial: (n: number) => `Filtering the ${n} loaded so far. Load more to search all.`,
       cols: { domain: 'Domain', status: 'Status', tenant: 'Organisation' },
       pickLabel: (domain: string) => `More actions for ${domain}`,
     },

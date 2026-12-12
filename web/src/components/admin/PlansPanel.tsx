@@ -439,8 +439,8 @@ function PlanDetail({ plan, onBack }: { plan: Plan; onBack: () => void }) {
             />
           }
           card={{
+            canOpen: (r) => r.kind !== 'list' && r.kind !== 'doc',
             onOpen: (r) => {
-              if (r.kind === 'list' || r.kind === 'doc') return
               setRuleError('')
               setEditing({ key: r.key, adding: false })
             },

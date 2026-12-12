@@ -197,7 +197,8 @@ export function TenantRulesBlock({ tenant }: { tenant: Tenant }) {
       {notice && <FormMessage tone="info">{notice}</FormMessage>}
       <DataTable
         card={{
-          onOpen: (s) => (editable(s) ? edit(s) : undefined),
+          canOpen: editable,
+          onOpen: edit,
           render: (s) => {
             const m = made(s)
             return (

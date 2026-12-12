@@ -163,6 +163,31 @@ describe('the plans page', () => {
     }
   })
 
+  it("draws a plan's rule that cannot be edited here as plain text on a phone, not as a button", async () => {
+    const back = asPhone()
+    try {
+      await open('/admin/tenants/plans', (d) =>
+        addPlan(d, 'team', 'Team', {
+          rules: {
+            'registration.perHour': { value: 20, lower: { mode: 'lock' } },
+            'registration.domains': { value: ['a.example'], lower: { mode: 'lock' } },
+          },
+        }),
+      )
+      await settle(() => document.querySelector('[data-slot="data-cards"] li[data-row] button') !== null, 'the plans')
+      await click(document.querySelector('[data-slot="data-cards"] li[data-row] button'))
+      await settle(
+        () => document.querySelector('[data-slot="plan-detail"] [data-key="registration.perHour"]') !== null,
+        'rules',
+      )
+      const card = (k: string) => document.querySelector<HTMLElement>(`[data-slot="data-cards"] [data-key="${k}"]`)!
+      expect(card('registration.perHour').querySelector(':scope > button:not([aria-haspopup])')).not.toBeNull()
+      expect(card('registration.domains').querySelector(':scope > button:not([aria-haspopup])')).toBeNull()
+    } finally {
+      back()
+    }
+  })
+
   it('refuses a plan a tenant still uses, with the count', async () => {
     await open('/admin/tenants/plans', (d) => {
       addPlan(d, 'team', 'Team')

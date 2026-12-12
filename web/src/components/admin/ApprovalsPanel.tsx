@@ -78,7 +78,7 @@ export function ApprovalsPanel() {
   // A request that lapses within a day is a warning: it is gone if nobody decides.
   const lapses = (a: ApprovalRequest) =>
     Date.parse(a.expires) - Date.now() < DAY ? (
-      <StatusDot tone="warning">{absoluteTime(a.expires)}</StatusDot>
+      <StatusDot tone="warning">{tl.soon(absoluteTime(a.expires))}</StatusDot>
     ) : (
       <time dateTime={a.expires}>{absoluteTime(a.expires)}</time>
     )
@@ -92,7 +92,11 @@ export function ApprovalsPanel() {
       cell: (a) => (
         <div className="min-w-0 py-1">
           <div className="truncate font-medium">{ta.kinds[a.kind] ?? a.kind}</div>
-          {a.reason !== '' && <div className="truncate text-xs text-muted-foreground">{ta.reason(a.reason)}</div>}
+          {a.reason !== '' && (
+            <div className="text-xs break-words text-muted-foreground [overflow-wrap:anywhere]">
+              {ta.reason(a.reason)}
+            </div>
+          )}
           {a.export && <ExportHolds e={a.export} />}
         </div>
       ),
@@ -141,7 +145,11 @@ export function ApprovalsPanel() {
               <div className="truncate text-xs text-muted-foreground">
                 {ta.requester(a.requester.name)} · {ta.subject(a.subject.name)}
               </div>
-              {a.reason !== '' && <div className="truncate text-xs text-muted-foreground">{ta.reason(a.reason)}</div>}
+              {a.reason !== '' && (
+                <div className="text-xs break-words text-muted-foreground [overflow-wrap:anywhere]">
+                  {ta.reason(a.reason)}
+                </div>
+              )}
               {a.export && <ExportHolds e={a.export} />}
               <div className="mt-1 flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-muted-foreground">
                 {Date.parse(a.expires) - Date.now() < DAY ? (
