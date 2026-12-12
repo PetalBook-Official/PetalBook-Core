@@ -211,7 +211,7 @@ export const NAV: readonly NavSection[] = [
     group: 'content',
     Icon: Database,
     tabs: [
-      { key: 'manage', label: tc.tabs.storage.manage, render: () => later(<ManagePanel />) },
+      { key: 'manage', label: tc.tabs.storage.manage, wide: true, render: () => later(<ManagePanel />) },
       { key: 'usage', label: tc.tabs.storage.usage, render: () => <UsagePanel /> },
       // A tenant's own usage and waits, in an organisation's console; the site's page is the budget.
       {

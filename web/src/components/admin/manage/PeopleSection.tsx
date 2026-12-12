@@ -1,17 +1,17 @@
 import { useMemo, useState } from 'react'
 import { Link } from 'react-router'
-import { Ellipsis, Eye, Search, Trash2 } from 'lucide-react'
+import { Eye, Trash2 } from 'lucide-react'
 import { usePeoplePage } from '@/api/manage'
 import type { ConfirmAction, PeopleParams, PeopleSort, StoragePerson } from '@/api/types'
 import { SettingsSection } from '@/components/settings/SettingsParts'
-import { Badge } from '@/components/ui/badge'
 import { DataTable, RowAction, type Column } from '@/components/ui/data-table'
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
-import { Input } from '@/components/ui/input'
-import { NativeSelect } from '@/components/ui/native-select'
+import { FilterChip } from '@/components/ui/filter-chip'
+import { ListToolbar } from '@/components/ui/list-toolbar'
 import { formatBytes } from '@/lib/bytes'
 import { absoluteTime } from '@/lib/time'
 import { useAdminPaths } from '../TenantScope'
+import { RowActionsMenu } from '../RowActionsMenu'
+import { StatusDot } from '../StatusDot'
 import { useCursorPages } from '@/lib/useCursorPages'
 import { useDebounced } from '@/lib/useDebounced'
 import { useTablePrefs } from '@/lib/tablePrefs'
@@ -49,6 +49,14 @@ function paramsOf(filter: Filter): Partial<PeopleParams> {
 
 // Every person and what they hold, a page at a time, in the order asked for (a click on a header). The numbers are
 // stored measurements; the person's own page has the rest.
+// A person who has been idle for long, and an account that is switched off, each as a dot with its word.
+const statusDots = (p: StoragePerson) => (
+  <>
+    {p.dormant && <StatusDot tone="warning">{tg.people.isDormant}</StatusDot>}
+    {p.user.disabled && <StatusDot tone="neutral">{tg.people.isDisabled}</StatusDot>}
+  </>
+)
+
 export function PeopleSection() {
   const { userPath: adminUserPath } = useAdminPaths()
   const prefs = useTablePrefs('storage-people')
@@ -148,54 +156,83 @@ export function PeopleSection() {
         min: 110,
         weight: 1.2,
         priority: 5,
-        cell: (p) => (
-          <div className="flex flex-wrap gap-1">
-            {p.dormant && <Badge variant="outline">{tg.people.isDormant}</Badge>}
-            {p.user.disabled && <Badge variant="secondary">{tg.people.isDisabled}</Badge>}
-          </div>
-        ),
+        cell: statusDots,
       },
     ],
     [],
   )
 
+  const menu = (p: StoragePerson) => (
+    <RowActionsMenu
+      label={t.fmt.labelled(tc.table.more, p.user.name)}
+      actions={[{ label: tg.people.deletePerson, icon: <Trash2 />, danger: true, onSelect: () => setDeleting(p) }]}
+    />
+  )
+  const view = (p: StoragePerson) => (
+    <RowAction
+      iconOnly
+      icon={<Eye aria-hidden="true" />}
+      label={tc.table.view}
+      ariaLabel={tg.people.openFor(p.user.name)}
+      render={<Link to={adminUserPath(p.user.id, 'usage')} />}
+    />
+  )
   return (
-    <SettingsSection title={tg.people.title} id="manage-people-heading" description={tg.people.help}>
-      <div className="flex flex-wrap items-center gap-3">
-        <div className="relative w-full max-w-xs min-w-0">
-          <Search
-            aria-hidden="true"
-            className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground"
-          />
-          <Input
-            type="search"
-            value={text}
-            onChange={(e) => setText(e.target.value)}
-            placeholder={tg.people.searchPlaceholder}
-            aria-label={tg.people.search}
-            className="h-10 pl-8"
-            autoComplete="off"
-          />
-        </div>
-        <div className="w-56 @max-xl:w-full">
-          <NativeSelect
-            className="h-10"
-            aria-label={tg.people.filter}
-            value={filter}
-            onChange={(e) => setFilter(e.target.value as Filter)}
-          >
-            <option value="">{tg.people.all}</option>
-            <option value="dormant">{tg.people.dormant}</option>
-            <option value="some">{tg.people.withRemote}</option>
-            <option value="none">{tg.people.noRemote}</option>
-            <option value="grace">{tg.people.grace}</option>
-            <option value="overdue">{tg.people.overdue}</option>
-            <option value="inactive">{tg.people.inactive(INACTIVE_DAYS)}</option>
-            <option value="disabled">{tg.people.disabled}</option>
-          </NativeSelect>
-        </div>
-      </div>
+    <SettingsSection title={tg.people.title} id="manage-people-heading">
       <DataTable
+        toolbar={
+          <ListToolbar
+            search={{
+              value: text,
+              onChange: setText,
+              label: tg.people.search,
+              placeholder: tg.people.searchPlaceholder,
+            }}
+            help={<p>{tg.people.help}</p>}
+            active={filter !== ''}
+            onClear={() => setFilter('')}
+          >
+            <FilterChip
+              name="filter"
+              label={tg.people.filter}
+              allLabel={tg.people.all}
+              value={filter}
+              onChange={(v) => setFilter(v as Filter)}
+              options={[
+                { value: 'dormant', label: tg.people.dormant },
+                { value: 'some', label: tg.people.withRemote },
+                { value: 'none', label: tg.people.noRemote },
+                { value: 'grace', label: tg.people.grace },
+                { value: 'overdue', label: tg.people.overdue },
+                { value: 'inactive', label: tg.people.inactive(INACTIVE_DAYS) },
+                { value: 'disabled', label: tg.people.disabled },
+              ]}
+            />
+          </ListToolbar>
+        }
+        card={{
+          href: (p) => adminUserPath(p.user.id, 'usage'),
+          render: (p) => (
+            <>
+              <div className="flex min-w-0 items-center gap-3">
+                <Avatar id={p.user.id} name={p.user.name} username={p.user.username} />
+                <div className="min-w-0">
+                  <div className="truncate font-medium">{p.user.name}</div>
+                  <div className="truncate text-xs text-muted-foreground">{p.user.username}</div>
+                </div>
+              </div>
+              <div className="mt-1 flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5 pl-11 text-xs text-muted-foreground">
+                <span>{formatBytes(p.heldBytes)}</span>
+                <span aria-hidden="true">·</span>
+                <span>
+                  {tg.people.spaces}: {p.spaces}
+                </span>
+                {statusDots(p)}
+              </div>
+            </>
+          ),
+          actions: menu,
+        }}
         prefs={prefs}
         columns={columns}
         rows={rows}
@@ -206,7 +243,7 @@ export function PeopleSection() {
         fetching={list.isFetching && !list.isPending}
         error={list.isError ? tg.people.loadFailed : undefined}
         onRetry={() => void list.refetch()}
-        empty={q ? tg.people.noMatch(q) : tg.people.empty}
+        empty={q ? tg.people.noMatch(q) : filter ? tc.lists.noMatch : tg.people.empty}
         paging={{
           page: pages.page,
           hasPrev: pages.hasPrev,
@@ -227,26 +264,8 @@ export function PeopleSection() {
         }
         actions={(p) => (
           <>
-            <RowAction
-              icon={<Eye aria-hidden="true" />}
-              label={tc.table.view}
-              ariaLabel={tg.people.openFor(p.user.name)}
-              render={<Link to={adminUserPath(p.user.id, 'usage')} />}
-            />
-            <DropdownMenu>
-              <DropdownMenuTrigger
-                aria-label={t.fmt.labelled(tc.table.more, p.user.name)}
-                className="inline-flex size-10 items-center justify-center rounded-md text-muted-foreground outline-none transition-colors hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50 data-popup-open:bg-muted"
-              >
-                <Ellipsis className="size-4" aria-hidden="true" />
-              </DropdownMenuTrigger>
-              <DropdownMenuContent align="end" className="min-w-44">
-                <DropdownMenuItem className="min-h-10 text-destructive" onClick={() => setDeleting(p)}>
-                  <Trash2 />
-                  {tg.people.deletePerson}
-                </DropdownMenuItem>
-              </DropdownMenuContent>
-            </DropdownMenu>
+            {view(p)}
+            {menu(p)}
           </>
         )}
       />

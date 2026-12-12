@@ -10,7 +10,18 @@ import { ta } from '@/i18n/admin'
 import { t } from '@/i18n'
 import { tc } from '@/i18n/console'
 import { tg } from '@/i18n/manage'
-import { byLabel, click, installDomShims, mount, settle, type, type FxMounted } from '@/testing/harness'
+import {
+  asPhone,
+  byLabel,
+  chooseChip,
+  click,
+  installDomShims,
+  menuOf,
+  mount,
+  settle,
+  type,
+  type FxMounted,
+} from '@/testing/harness'
 import { addPerson, addSpace, asTenantAdmin } from '@/testing/adminScene'
 import { AdminGate } from './AdminGate'
 import { fitScreen, tapTarget } from './manage/shared'
@@ -157,7 +168,7 @@ describe('the summary and the list of people', () => {
       () => queries('/api/admin/storage/people').some((q) => q.get('sort') === 'created' && q.get('order') === 'desc'),
       'the order',
     )
-    await type(select(tg.people.filter), 'dormant')
+    await chooseChip('filter', tg.people.dormant)
     await settle(() => queries('/api/admin/storage/people').some((q) => q.get('dormant') === '1'), 'the filter')
   })
 
@@ -277,6 +288,38 @@ describe('deleting a space', () => {
     expect(sent('DELETE', '/api/admin/spaces/')).toHaveLength(1)
     await click(buttonIn(dlg(), tg.bulk.close))
     await settle(() => rows().length === 2, 'out of the list')
+  })
+})
+
+describe('the list of people as a list', () => {
+  it('has the view as its one icon, and deleting a person only under the menu', async () => {
+    await open('storage/manage', (d) => void addPerson(d, 'tang'))
+    await settle(() => personRows().length === 2, 'people')
+    const row = personRows().find((r) => r.textContent!.includes('tang'))!
+    expect(row.querySelector(`a[aria-label="${tg.people.openFor('名 tang')}"]`)).not.toBeNull()
+    expect(row.textContent).not.toContain(tg.people.deletePerson)
+    expect(await menuOf(row)).toEqual([tg.people.deletePerson])
+  })
+
+  it('is stacked cards on a phone, each a link to the person, with ticks for the floating bar', async () => {
+    const back = asPhone()
+    try {
+      await open('storage/manage', (d) => void addPerson(d, 'tang'))
+      await settle(
+        () => document.querySelectorAll('[data-slot="data-cards"] li[data-person]').length === 2,
+        'the cards',
+      )
+      expect(document.querySelector('table')).toBeNull()
+      expect(document.querySelector('[data-slot="columns-hidden"]')).toBeNull()
+      const card = [...document.querySelectorAll<HTMLElement>('[data-slot="data-cards"] li[data-person]')].find((c) =>
+        c.textContent!.includes('tang'),
+      )!
+      expect(card.querySelector('a')!.getAttribute('href')).toMatch(/usage$/)
+      await click(byLabel(tc.table.selectRow('名 tang')))
+      expect(document.querySelector('[data-slot="bulk-bar"]')).not.toBeNull()
+    } finally {
+      back()
+    }
   })
 })
 

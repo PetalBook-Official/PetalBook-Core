@@ -6,7 +6,7 @@ import { SidebarProvider } from '@/components/ui/sidebar'
 import { tt } from '@/i18n/tenants'
 import { absoluteTime } from '@/lib/time'
 import { ownRule, tenancyOn, DEFAULT_TENANT } from '@/testing/adminScene'
-import { click, installDomShims, mount, settle, type, type FxMounted, openTenantPage } from '@/testing/harness'
+import { asPhone, click, installDomShims, mount, settle, type, type FxMounted, openTenantPage } from '@/testing/harness'
 import { AdminGate } from './AdminGate'
 
 // A tenant's rules: each setting with where its value comes from and its window, the edit dialog, and the warning
@@ -39,9 +39,9 @@ const button = (label: string, root: ParentNode = document) =>
 const dlg = () => document.querySelector<HTMLElement>('[role="dialog"]')!
 const sheet = () => document.querySelector<HTMLElement>('[data-slot="tenant-rules"]')!
 // The table is the wide layout's, the list the phone's: the same key is in both, so look in the table's.
-const rowOf = (key: string) => sheet().querySelector<HTMLElement>(`.\\@max-xl\\:hidden [data-key="${key}"]`)!
+const rowOf = (key: string) => sheet().querySelector<HTMLElement>(`table [data-key="${key}"]`)!
 
-async function openSheet(scene: (d: FixtureData) => void) {
+async function openSheet(scene: (d: FixtureData) => void, direct = false) {
   m = await mount(routes, {
     signIn: true,
     fixtures: {
@@ -52,9 +52,9 @@ async function openSheet(scene: (d: FixtureData) => void) {
         scene(d)
       },
     },
-    entries: ['/admin/tenants'],
+    entries: [direct ? '/admin/tenants/0000000000/plan' : '/admin/tenants'],
   })
-  await openTenantPage(`${tt.list.open}: Default`, tt.detail.tabs.plan)
+  if (!direct) await openTenantPage(`${tt.list.open}: Default`, tt.detail.tabs.plan)
   await settle(
     () => document.querySelector('[data-slot="tenant-rules"] [data-key="quota.people"]') !== null,
     'the rules',
@@ -102,6 +102,35 @@ describe('the rules of a tenant', () => {
     // A setting nobody set for the tenant follows the site, with no window lines.
     expect(rowOf('quota.bytes').getAttribute('data-source')).toBe('site')
     expect(rowOf('quota.bytes').textContent).not.toContain(tx.window.from(absoluteTime(FROM)))
+  })
+
+  it('has the edit as one icon-only button per row, and a manual rule as an info tag, never the brand colour', async () => {
+    await openSheet((d) => {
+      ownRule(d, DEFAULT_TENANT, 'quota.people', {
+        value: 7,
+        rules: [{ source: 'manual', value: 7, lower: null, inEffect: true }],
+      })
+    })
+    const edit = button(tx.editFor('quota.people'), rowOf('quota.people'))!
+    expect(edit.textContent?.trim()).toBe('')
+    expect(rowOf('quota.people').querySelectorAll('button')).toHaveLength(1)
+    expect(rowOf('quota.people').querySelector('[class*="bg-primary"]')).toBeNull()
+  })
+
+  it('is stacked cards on a phone, a tap opening the editor', async () => {
+    const back = asPhone()
+    try {
+      await openSheet((d) => {
+        ownRule(d, DEFAULT_TENANT, 'quota.people', { value: 7 })
+      }, true)
+      expect(sheet().querySelector('table')).toBeNull()
+      expect(sheet().querySelector('[data-slot="columns-hidden"]')).toBeNull()
+      const card = sheet().querySelector<HTMLElement>('[data-slot="data-cards"] [data-key="quota.people"]')!
+      await click(card.querySelector('button'))
+      await settle(() => dlg()?.querySelector('[data-slot="rule-form"]') !== null, 'the form')
+    } finally {
+      back()
+    }
   })
 
   it('edits one setting in a dialog that starts from the manual rule, and removes it', async () => {

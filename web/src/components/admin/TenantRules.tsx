@@ -50,9 +50,9 @@ export function windowText(from?: string | null, until?: string | null): string 
   return ''
 }
 
-const SOURCE_VARIANT: Record<Source, 'default' | 'secondary' | 'outline'> = {
-  manual: 'default',
-  billing: 'default',
+const SOURCE_VARIANT: Record<Source, 'info' | 'secondary' | 'outline'> = {
+  manual: 'info',
+  billing: 'info',
   plan: 'secondary',
   tenant: 'outline',
   site: 'outline',
@@ -111,6 +111,7 @@ function EditButton({ s, onEdit }: { s: TenantSetting; onEdit: (s: TenantSetting
   if (!editable(s)) return null
   return (
     <RowAction
+      iconOnly
       icon={<Pencil aria-hidden="true" />}
       label={tx.edit}
       ariaLabel={tx.editFor(s.key)}
@@ -194,15 +195,13 @@ export function TenantRulesBlock({ tenant }: { tenant: Tenant }) {
         <p className="text-xs text-muted-foreground">{tx.help}</p>
       </div>
       {notice && <FormMessage tone="info">{notice}</FormMessage>}
-      {/* On a phone the table has room for the key and little else: each setting is a row of its own there. */}
-      <ul className="divide-y rounded-lg border @xl:hidden" data-slot="tenant-rules-list">
-        {sheet.isPending && <li className="px-3 py-3 text-sm text-muted-foreground">…</li>}
-        {sheet.isError && <li className="px-3 py-3 text-sm text-destructive">{tx.loadFailed}</li>}
-        {rows.map((s) => {
-          const m = made(s)
-          return (
-            <li key={s.key} className="flex items-start gap-2 px-3 py-2.5" data-key={s.key} data-source={m.source}>
-              <div className="min-w-0 flex-1">
+      <DataTable
+        card={{
+          onOpen: (s) => (editable(s) ? edit(s) : undefined),
+          render: (s) => {
+            const m = made(s)
+            return (
+              <>
                 <div className="text-sm [overflow-wrap:anywhere]">{nameOf(s.key)}</div>
                 <div className="font-mono text-xs text-muted-foreground [overflow-wrap:anywhere]">{s.key}</div>
                 <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs">
@@ -213,27 +212,22 @@ export function TenantRulesBlock({ tenant }: { tenant: Tenant }) {
                   )}
                 </div>
                 <WindowLines s={s} m={m} next={s.tenant?.next} />
-              </div>
-              <EditButton s={s} onEdit={edit} />
-            </li>
-          )
-        })}
-      </ul>
-      <div className="@max-xl:hidden">
-        <DataTable
-          prefs={prefs}
-          columns={columns}
-          rows={rows}
-          rowId={(s) => s.key}
-          rowLabel={(s) => s.key}
-          rowAttrs={(s) => ({ 'data-key': s.key, 'data-source': made(s).source })}
-          loading={sheet.isPending}
-          error={sheet.isError ? tx.loadFailed : undefined}
-          onRetry={() => void sheet.refetch()}
-          empty={tx.empty}
-          actions={(s) => <EditButton s={s} onEdit={edit} />}
-        />
-      </div>
+              </>
+            )
+          },
+        }}
+        prefs={prefs}
+        columns={columns}
+        rows={rows}
+        rowId={(s) => s.key}
+        rowLabel={(s) => s.key}
+        rowAttrs={(s) => ({ 'data-key': s.key, 'data-source': made(s).source })}
+        loading={sheet.isPending}
+        error={sheet.isError ? tx.loadFailed : undefined}
+        onRetry={() => void sheet.refetch()}
+        empty={tx.empty}
+        actions={(s) => <EditButton s={s} onEdit={edit} />}
+      />
       {editing && (
         <TenantRuleDialog
           tenant={tenant}
