@@ -200,14 +200,7 @@ export function seedAdminDemo(d: FixtureData) {
       id: `A0DEMO00${i}`,
       at,
       kind,
-      category:
-        kind === 'login'
-          ? 'signins'
-          : kind === 'space_viewed'
-            ? 'data'
-            : kind.startsWith('view_as')
-              ? 'security'
-              : 'admin',
+      category: kind === 'login' ? 'signins' : kind === 'space_viewed' || kind === 'view_as_started' ? 'data' : 'admin',
       capacity: kind === 'login' ? null : 'site_admin',
       actor: me.id,
       user: carol.id,

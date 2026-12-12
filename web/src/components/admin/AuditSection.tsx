@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useSearchParams } from 'react-router'
 import { useQueryClient } from '@tanstack/react-query'
 import { Download, Ellipsis, RefreshCw, Trash2 } from 'lucide-react'
@@ -27,6 +27,7 @@ import {
   nameIndex,
   rangeFrom,
   rangeOf,
+  rangeOfParam,
   RANGE_PARAM,
   shortId,
   targetOf,
@@ -43,7 +44,7 @@ const ta = tsec.audit
 const CATEGORIES: AuditCategory[] = ['security', 'admin', 'data', 'system', 'signins', 'reads', 'downloads', 'api']
 const CAPACITIES: AuditCapacity[] = ['site_admin', 'tenant_admin']
 // A day, or a time (RFC 3339: the presets send one, and the server takes both).
-const DAY = /^\d{4}-\d{2}-\d{2}(T\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:\d{2}))?$/
+const DAY = /^\d{4}-\d{2}-\d{2}(T\d{2}:\d{2}:\d{2}(\.\d+)?(Z|[+-]\d{2}:\d{2}))?$/
 
 const show = (v: unknown): string => (typeof v === 'string' ? v : JSON.stringify(v))
 
@@ -114,6 +115,15 @@ export function AuditSection() {
       { replace: true },
     )
   const rangeParam = params.get('range')
+  // A preset is "the last N" from now: an address that names one (a reload, a shared link) starts it again from now,
+  // and so does Refresh, rather than keeping the time it was first pressed at.
+  const restart = () => {
+    const named = rangeOfParam(rangeParam)
+    if (named && !filters.to) set({ from: rangeFrom(named) }, named)
+  }
+  // Once, when the page opens: later presses set a fresh time themselves.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  useEffect(restart, [])
   const log = useAuditLog(filters)
   const kinds = useAuditKinds()
   const rows = useMemo(() => log.data?.pages.flatMap((p) => p.items) ?? [], [log.data])
@@ -174,7 +184,10 @@ export function AuditSection() {
               className="size-10 px-0"
               aria-label={ta.refresh}
               title={ta.refresh}
-              onClick={() => void log.refetch()}
+              onClick={() => {
+                if (rangeOfParam(rangeParam) && !filters.to) restart()
+                else void log.refetch()
+              }}
             >
               <RefreshCw aria-hidden="true" className={log.isFetching && !log.isPending ? 'animate-spin' : ''} />
             </Button>

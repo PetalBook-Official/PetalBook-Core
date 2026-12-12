@@ -270,9 +270,11 @@ describe('the table of the audit log', () => {
     expect(q<HTMLInputElement>('#audit-from')!.value).toMatch(/^\d{4}-\d{2}-\d{2}$/)
   })
 
-  it('stays on its preset when the address names it, however old the time in it is', async () => {
+  it('a preset named in the address starts again from now, however old the time in it is', async () => {
     await open('/admin/audit?range=24h&from=2026-01-01T00:00:00Z')
-    expect(lastList()).toContain('from=2026-01-01T00%3A00%3A00Z')
+    await settle(() => !lastList().includes('from=2026-01-01'), 'the preset restarted from now')
+    const from = new URLSearchParams(lastList().split('?')[1]).get('from')!
+    expect(Math.abs(Date.now() - 86_400_000 - Date.parse(from))).toBeLessThan(120_000)
     expect(q('[data-range="h24"]')!.getAttribute('aria-pressed')).toBe('true')
     expect(q('[data-range="custom"]')!.getAttribute('aria-pressed')).toBe('false')
     expect(q('#audit-from')).toBeNull()
