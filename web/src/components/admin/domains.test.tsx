@@ -6,7 +6,18 @@ import { newDomain } from '@/api/fixtures/routes/admin'
 import { SidebarProvider } from '@/components/ui/sidebar'
 import { tdom } from '@/i18n/domains'
 import { tt } from '@/i18n/tenants'
-import { click, installDomShims, menuOf, mount, pickFromMenu, settle, type, type FxMounted } from '@/testing/harness'
+import {
+  asPhone,
+  chooseChip,
+  click,
+  installDomShims,
+  menuOf,
+  mount,
+  pickFromMenu,
+  settle,
+  type,
+  type FxMounted,
+} from '@/testing/harness'
 import { addTenant, tenancyOn } from '@/testing/adminScene'
 import { AdminGate } from './AdminGate'
 
@@ -253,6 +264,50 @@ describe("a tenant's email domains", () => {
     expect(document.body.textContent).toContain(tdom.joinRole.title)
   })
 
+  it("the site's list shows each state as a dot, keeps transfer under the menu, and narrows by state with a chip", async () => {
+    await open(
+      () => '/admin/tenants/domains',
+      (d, id) => {
+        addTenant(d, 'beta', 'Beta')
+        d.admin.domains[id] = [
+          { ...newDomain('ok.example', at, at), state: 'verified', verifiedAt: at },
+          { ...newDomain('wait.example', at, at), state: 'unverified' },
+          { ...newDomain('gone.example', at, at), state: 'lapsed' },
+        ]
+      },
+    )
+    const row = (d: string) => document.querySelector<HTMLElement>(`[data-slot="site-domain"][data-domain="${d}"]`)!
+    await settle(() => row('ok.example') !== null, 'the site list')
+    const tone = (d: string) => row(d).querySelector('[data-slot="status-dot"]')!.getAttribute('data-tone')
+    expect([tone('ok.example'), tone('wait.example'), tone('gone.example')]).toEqual(['success', 'warning', 'danger'])
+    // Moving a domain is a choice made in the menu; a domain that is not verified has none.
+    expect(row('ok.example').textContent).not.toContain(tdom.site.transfer)
+    expect(await menuOf(row('ok.example'))).toEqual([tdom.site.transfer])
+    expect(row('wait.example').querySelector('button[aria-haspopup="menu"]')).toBeNull()
+    await chooseChip('state', tdom.states.lapsed)
+    expect(document.querySelectorAll('[data-slot="site-domain"]')).toHaveLength(1)
+  })
+
+  it("the site's list is stacked cards on a phone", async () => {
+    const back = asPhone()
+    try {
+      await open(
+        () => '/admin/tenants/domains',
+        (d, id) => {
+          d.admin.domains[id] = [{ ...newDomain('ok.example', at, at), state: 'verified', verifiedAt: at }]
+        },
+      )
+      await settle(() => document.querySelector('[data-slot="data-cards"] [data-domain]') !== null, 'the card')
+      expect(document.querySelector('table')).toBeNull()
+      expect(document.querySelector('[data-slot="columns-hidden"]')).toBeNull()
+      const card = document.querySelector<HTMLElement>('[data-slot="data-cards"] [data-domain]')!
+      expect(card.querySelector('[data-slot="status-dot"]')).not.toBeNull()
+      expect(await menuOf(card)).toEqual([tdom.site.transfer])
+    } finally {
+      back()
+    }
+  })
+
   it("the site's list warns of a mixed-script domain, there and in the transfer, which moves it", async () => {
     let beta = ''
     await open(
@@ -277,7 +332,7 @@ describe("a tenant's email domains", () => {
       tdom.mixedBadge,
     )
     expect(row('plain.example')!.querySelector('[data-slot="mixed-script"]')).toBeNull()
-    await click(buttonIn(row('xn--pple-43d.example'), tdom.site.transferLabel('аpple.example')))
+    await pickFromMenu(row('xn--pple-43d.example'), tdom.site.transfer)
     const dlg = () => document.querySelector<HTMLElement>('[role="dialog"]')
     await settle(() => dlg()?.querySelector('select option[value]:not([value=""])') != null, 'the tenants')
     expect(dlg()!.querySelector('[data-slot="transfer-mixed"]')!.textContent).toContain(tdom.mixedHelp)

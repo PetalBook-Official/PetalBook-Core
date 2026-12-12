@@ -192,7 +192,7 @@ export const NAV: readonly NavSection[] = [
     tabs: [
       { key: 'tenants', label: tc.tabs.tenants.tenants, wide: true, render: () => <TenantsPanel /> },
       { key: 'plans', label: tc.tabs.tenants.plans, wide: true, render: () => later(<PlansPanel />) },
-      { key: 'domains', label: tdom.site.title, render: () => later(<SiteDomains />) },
+      { key: 'domains', label: tdom.site.title, wide: true, render: () => later(<SiteDomains />) },
     ],
   },
   {

@@ -617,6 +617,14 @@ export const consoleEn: ConsoleMessages = {
     feedback: {
       cols: { message: 'Message', from: 'From', sent: 'Sent', status: 'Status' },
     },
+    domains: {
+      search: 'Search domains',
+      searchPlaceholder: 'Domain or organisation',
+      state: 'Status',
+      stateAll: 'Any status',
+      cols: { domain: 'Domain', status: 'Status', tenant: 'Organisation' },
+      pickLabel: (domain: string) => `More actions for ${domain}`,
+    },
     // LISTS-END
   },
 }

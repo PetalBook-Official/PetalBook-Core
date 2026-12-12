@@ -5,9 +5,10 @@ import { useAssignDomain, useSiteDomains, useTenants } from '@/api/admin'
 import { ApiError } from '@/api/client'
 import type { TenantDomain } from '@/api/types'
 import { FormMessage } from '@/components/auth/Field'
-import { ErrorState, PageFallback } from '@/components/common'
-import { SettingsSection } from '@/components/settings/SettingsParts'
 import { Button } from '@/components/ui/button'
+import { DataTable, type Column } from '@/components/ui/data-table'
+import { FilterChip } from '@/components/ui/filter-chip'
+import { ListToolbar } from '@/components/ui/list-toolbar'
 import {
   Dialog,
   DialogContent,
@@ -19,79 +20,172 @@ import {
 import { Label } from '@/components/ui/label'
 import { NativeSelect } from '@/components/ui/native-select'
 import { tdom } from '@/i18n/domains'
-import { MixedBadge, StateBadge } from './DomainsSection'
+import { tc } from '@/i18n/console'
+import { absoluteTime } from '@/lib/time'
+import { useTablePrefs } from '@/lib/tablePrefs'
+import { MixedBadge } from './DomainsSection'
+import { RowActionsMenu } from './RowActionsMenu'
+import { StatusDot } from './StatusDot'
+import type { StatusTone } from './StatusBadge'
 
 // The site's list of every organization's email domains (Tenants, Email domains), and the transfer of a verified one
 // to another organization. A domain whose label mixes scripts carries a warning here and in the transfer dialog.
 
 const ts = tdom.site
 
+const tl = tc.lists.domains
+const TONE: Record<TenantDomain['state'], StatusTone> = {
+  verified: 'success',
+  missing: 'danger',
+  lapsed: 'danger',
+  unverified: 'warning',
+}
+
+// A domain's state as a dot and its word (the word of a missing one says since when).
+function DomainDot({ d }: { d: TenantDomain }) {
+  const word =
+    d.state === 'missing'
+      ? tdom.states.missing(d.missingSince ? absoluteTime(d.missingSince) : '')
+      : tdom.states[d.state]
+  return (
+    <span data-slot="domain-state" data-state={d.state} className="inline-flex min-w-0">
+      <StatusDot tone={TONE[d.state]}>{word}</StatusDot>
+    </span>
+  )
+}
+
 export function SiteDomains() {
   const q = useSiteDomains()
+  const prefs = useTablePrefs('site-domains')
   const [moving, setMoving] = useState<TenantDomain | null>(null)
-  if (q.isPending) return <PageFallback />
-  if (q.isError) return <ErrorState message={ts.loadFailed} onRetry={() => void q.refetch()} />
-  const rows = q.data.pages.flatMap((p) => p.domains)
+  const [text, setText] = useState('')
+  const [state, setState] = useState('')
+  const needle = text.trim().toLowerCase()
+  const all = q.data?.pages.flatMap((p) => p.domains) ?? []
+  const rows = all.filter(
+    (d) =>
+      (!state || d.state === state) &&
+      (!needle ||
+        d.domain.toLowerCase().includes(needle) ||
+        d.display.toLowerCase().includes(needle) ||
+        (d.tenant?.name ?? '').toLowerCase().includes(needle)),
+  )
+  // Moving a domain to another organization is under "⋯", and asks which one in its dialog.
+  const menu = (d: TenantDomain) =>
+    d.state === 'verified' || d.state === 'missing' ? (
+      <RowActionsMenu
+        label={tl.pickLabel(d.display)}
+        actions={[{ label: ts.transfer, icon: <ArrowRightLeft />, onSelect: () => setMoving(d) }]}
+      />
+    ) : null
+  const columns: Column<TenantDomain>[] = [
+    {
+      id: 'domain',
+      header: tl.cols.domain,
+      required: true,
+      min: 220,
+      weight: 4,
+      cell: (d) => (
+        <div className="min-w-0">
+          <div className="truncate font-medium">{d.display}</div>
+          {d.display !== d.domain && (
+            <div className="truncate font-mono text-xs text-muted-foreground">{tdom.punycode(d.domain)}</div>
+          )}
+        </div>
+      ),
+    },
+    {
+      id: 'status',
+      header: tl.cols.status,
+      min: 160,
+      weight: 2,
+      priority: 1,
+      cell: (d) => (
+        <span className="flex flex-wrap items-center gap-1.5">
+          <DomainDot d={d} />
+          <MixedBadge d={d} />
+        </span>
+      ),
+    },
+    {
+      id: 'tenant',
+      header: tl.cols.tenant,
+      min: 140,
+      weight: 2,
+      priority: 2,
+      cell: (d) => d.tenant?.name ?? d.tenant?.id ?? '',
+    },
+  ]
   return (
-    <SettingsSection title={ts.title} description={ts.help} id="site-domains">
-      {rows.length === 0 ? (
-        <p className="text-sm text-muted-foreground">{ts.empty}</p>
-      ) : (
-        <ul className="w-full min-w-0 divide-y rounded-lg border" data-slot="site-domains">
-          {rows.map((d) => (
-            <li
-              key={`${d.domain}/${d.tenant?.id ?? ''}`}
-              data-slot="site-domain"
-              data-domain={d.domain}
-              className="grid min-w-0 gap-2 px-4 py-3 @xl:grid-cols-[minmax(0,1fr)_auto] @xl:items-center"
-            >
-              <div className="grid min-w-0 gap-1">
-                <div className="flex min-w-0 flex-wrap items-center gap-2">
-                  <span className="min-w-0 text-sm font-medium break-all">{d.display}</span>
-                  <StateBadge d={d} />
-                  <MixedBadge d={d} />
-                </div>
-                {d.display !== d.domain && (
-                  <p className="font-mono text-xs break-all text-muted-foreground">{tdom.punycode(d.domain)}</p>
-                )}
-                <p className="text-xs break-words text-muted-foreground">
-                  {ts.tenant(d.tenant?.name ?? d.tenant?.id ?? '')}
-                </p>
+    <div className="min-w-0 space-y-4" data-slot="site-domains">
+      <DataTable
+        toolbar={
+          <ListToolbar
+            search={{ value: text, onChange: setText, label: tl.search, placeholder: tl.searchPlaceholder }}
+            help={<p>{ts.help}</p>}
+            active={state !== ''}
+            onClear={() => setState('')}
+          >
+            <FilterChip
+              name="state"
+              label={tl.state}
+              allLabel={tl.stateAll}
+              value={state}
+              onChange={setState}
+              options={[
+                { value: 'verified', label: tdom.states.verified },
+                { value: 'unverified', label: tdom.states.unverified },
+                { value: 'lapsed', label: tdom.states.lapsed },
+                { value: 'missing', label: tdom.states.missing('').trim() },
+              ]}
+            />
+          </ListToolbar>
+        }
+        card={{
+          render: (d) => (
+            <>
+              <div className="truncate font-medium">{d.display}</div>
+              <div className="mt-1 flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-muted-foreground">
+                <DomainDot d={d} />
+                <MixedBadge d={d} />
+                <span aria-hidden="true">·</span>
+                <span className="truncate">{d.tenant?.name ?? d.tenant?.id ?? ''}</span>
               </div>
-              {(d.state === 'verified' || d.state === 'missing') && (
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  className="h-10 @max-xl:w-full sm:h-8"
-                  aria-label={ts.transferLabel(d.display)}
-                  onClick={() => setMoving(d)}
-                >
-                  <ArrowRightLeft aria-hidden="true" />
-                  {ts.transfer}
-                </Button>
-              )}
-            </li>
-          ))}
-        </ul>
-      )}
-      {q.hasNextPage && (
-        <Button
-          type="button"
-          variant="outline"
-          className="h-10 w-full sm:h-9 @xl:w-fit"
-          disabled={q.isFetchingNextPage}
-          onClick={() => void q.fetchNextPage()}
-        >
-          {ts.more}
-        </Button>
-      )}
+            </>
+          ),
+          actions: menu,
+        }}
+        prefs={prefs}
+        columns={columns}
+        rows={rows}
+        rowId={(d) => `${d.domain}/${d.tenant?.id ?? ''}`}
+        rowLabel={(d) => d.display}
+        rowAttrs={(d) => ({ 'data-slot': 'site-domain', 'data-domain': d.domain })}
+        loading={q.isPending}
+        error={q.isError ? ts.loadFailed : undefined}
+        onRetry={() => void q.refetch()}
+        empty={text || state ? tc.lists.noMatch : ts.empty}
+        actions={menu}
+        footer={
+          q.hasNextPage ? (
+            <Button
+              type="button"
+              variant="outline"
+              className="h-10 sm:h-9"
+              disabled={q.isFetchingNextPage}
+              onClick={() => void q.fetchNextPage()}
+            >
+              {ts.more}
+            </Button>
+          ) : undefined
+        }
+      />
       <Dialog open={moving !== null} onOpenChange={(open) => !open && setMoving(null)}>
         <DialogContent>
           {moving && <TransferForm key={moving.domain} d={moving} onClose={() => setMoving(null)} />}
         </DialogContent>
       </Dialog>
-    </SettingsSection>
+    </div>
   )
 }
 
@@ -122,7 +216,7 @@ function TransferForm({ d, onClose }: { d: TenantDomain; onClose: () => void }) 
         <DialogDescription>{ts.transferHelp}</DialogDescription>
       </DialogHeader>
       {d.mixedScript && (
-        <div className="grid gap-1 rounded-md border border-destructive/40 p-3" data-slot="transfer-mixed">
+        <div className="grid gap-1 rounded-md border border-danger/40 bg-danger-soft p-3" data-slot="transfer-mixed">
           <MixedBadge d={d} />
           <p className="text-sm break-words">{tdom.mixedHelp}</p>
         </div>

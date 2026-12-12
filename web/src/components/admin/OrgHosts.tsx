@@ -26,6 +26,7 @@ import { ownTenantOf } from '@/lib/access'
 import { absoluteTime, relativeTime } from '@/lib/time'
 import { tdom } from '@/i18n/domains'
 import { thost } from '@/i18n/hosts'
+import { StatusBadge } from './StatusBadge'
 import { RecordField, secondsUntil, useNowUntil } from './DomainsSection'
 import { useScope } from './TenantScope'
 
@@ -184,21 +185,20 @@ function AddForm({
 function StateBadge({ h }: { h: TenantHost }) {
   if (h.state === 'verified')
     return (
-      <Badge data-slot="host-state" data-state="verified">
-        <ShieldCheck aria-hidden="true" />
+      <StatusBadge tone="success" icon={ShieldCheck} data-slot="host-state" data-state="verified">
         {th.states.verified}
-      </Badge>
+      </StatusBadge>
     )
   if (h.state === 'missing')
     return (
-      <Badge variant="destructive" data-slot="host-state" data-state="missing">
+      <StatusBadge tone="danger" data-slot="host-state" data-state="missing">
         {th.states.missing(h.missingSince ? absoluteTime(h.missingSince) : '')}
-      </Badge>
+      </StatusBadge>
     )
   return (
-    <Badge variant="outline" data-slot="host-state" data-state="unverified">
+    <StatusBadge tone="warning" data-slot="host-state" data-state="unverified">
       {th.states.unverified}
-    </Badge>
+    </StatusBadge>
   )
 }
 
@@ -211,7 +211,7 @@ function CheckLine({ c }: { c: NonNullable<TenantHost['lastCheck']> }) {
       <p className="text-muted-foreground">
         {td.check.last(relativeTime(c.at), td.check.by[c.by as DomainCheck['by']] ?? c.by)}
       </p>
-      <p className={c.result === 'found' ? '' : 'text-destructive'}>{text}</p>
+      <p className={c.result === 'found' ? '' : 'text-danger-text'}>{text}</p>
       {c.result === 'wrong_value' &&
         c.seen.map((v) => (
           <code key={v} className="font-mono break-all text-muted-foreground">
@@ -256,7 +256,7 @@ function DnsHelp({ h, fresh, serverHost }: { h: TenantHost; fresh?: TenantHost; 
         )}
       </div>
       {h.state === 'unverified' && h.codeExpires && (
-        <p className={`text-xs ${h.codeExpired ? 'text-destructive' : 'text-muted-foreground'}`} data-slot="host-code">
+        <p className={`text-xs ${h.codeExpired ? 'text-danger-text' : 'text-muted-foreground'}`} data-slot="host-code">
           {h.codeExpired ? th.dns.expired : th.dns.valid(absoluteTime(h.codeExpires))}
         </p>
       )}
@@ -334,7 +334,7 @@ function HostCard({
           </a>
         )}
       </div>
-      {h.state === 'missing' && <p className="text-xs text-destructive">{td.check.missingHelp}</p>}
+      {h.state === 'missing' && <p className="text-xs text-danger-text">{td.check.missingHelp}</p>}
       {h.state !== 'verified' && <DnsHelp h={h} fresh={fresh} serverHost={serverHost} />}
       {h.lastCheck && <CheckLine c={h.lastCheck} />}
       {held && h.nextCheckAt && (

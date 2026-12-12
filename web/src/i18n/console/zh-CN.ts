@@ -604,6 +604,14 @@ export const consoleZhCN = {
     feedback: {
       cols: { message: '内容', from: '发送人', sent: '发送时间', status: '状态' },
     },
+    domains: {
+      search: '搜索域名',
+      searchPlaceholder: '域名或组织',
+      state: '状态',
+      stateAll: '任何状态',
+      cols: { domain: '域名', status: '状态', tenant: '组织' },
+      pickLabel: (domain: string) => `${domain} 的更多操作`,
+    },
     // LISTS-END
   },
 }
