@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from 'react'
-import { ChevronDown, Plus, X } from 'lucide-react'
+import { Check, ChevronDown, Plus, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import {
   DropdownMenu,
@@ -179,6 +179,37 @@ export function TextFilterChip({
         </PopoverContent>
       </Popover>
       {set && <ClearChip label={label} onClear={() => onChange('')} />}
+    </span>
+  )
+}
+
+// A yes-or-no filter (only the pinned ones, say) as a chip that is pressed while it is on: one tap sets it, another clears it.
+export function ToggleChip({
+  label,
+  on,
+  onChange,
+  name,
+}: {
+  label: string
+  on: boolean
+  onChange: (on: boolean) => void
+  name?: string
+}) {
+  return (
+    <span
+      data-slot="filter-chip"
+      data-chip={name}
+      data-set={on ? '' : undefined}
+      className={`${FRAME} ${on ? SET : UNSET}`}
+    >
+      <button type="button" aria-pressed={on} onClick={() => onChange(!on)} className={BODY}>
+        {on ? (
+          <Check className="size-3.5 shrink-0" aria-hidden="true" />
+        ) : (
+          <Plus className="size-3.5 shrink-0" aria-hidden="true" />
+        )}
+        <span className="truncate">{label}</span>
+      </button>
     </span>
   )
 }

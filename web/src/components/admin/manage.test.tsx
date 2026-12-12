@@ -58,6 +58,8 @@ const dlg = () => document.querySelector<HTMLElement>('[role="dialog"]')!
 const buttonIn = (root: ParentNode | null | undefined, label: string) =>
   [...(root?.querySelectorAll('button') ?? [])].find((b) => b.textContent?.trim() === label) as
     HTMLButtonElement | undefined
+const button = (label: string) =>
+  [...document.querySelectorAll('button')].find((b) => b.textContent === label) as HTMLButtonElement
 const rows = () => [...document.querySelectorAll<HTMLElement>('tbody tr[data-space]')]
 const rowOf = (name: string) => rows().find((r) => r.querySelector('th')?.textContent?.includes(name))!
 const personRows = () => [...document.querySelectorAll<HTMLElement>('tbody tr[data-person]')]
@@ -231,9 +233,9 @@ describe('the list of spaces', () => {
       () => queries('/api/admin/spaces').some((q) => q.get('sort') === 'name' && q.get('order') === 'asc'),
       'sorted by name',
     )
-    await type(select(tg.spaces.remote), 'none')
+    await chooseChip('remote', tg.spaces.remotes.none)
     await settle(() => queries('/api/admin/spaces').some((q) => q.get('remote') === 'none'), 'filtered by remote')
-    await type(select(tg.spaces.idle), '30')
+    await chooseChip('idle', tg.spaces.idles['30'])
     await settle(() => queries('/api/admin/spaces').some((q) => q.get('idleDays') === '30'), 'filtered by idle days')
   })
 
@@ -243,8 +245,10 @@ describe('the list of spaces', () => {
     const first = queries('/api/admin/spaces').at(-1)!
     expect(first.get('remote')).toBe('rescued')
     expect(first.get('overdue')).toBe('1')
-    expect((select(tg.spaces.remote) as HTMLSelectElement).value).toBe('rescued')
-    expect([...(select(tg.spaces.remote) as HTMLSelectElement).options].map((o) => o.value)).toContain('rescued')
+    // The chip says what the address seeded.
+    expect(document.querySelector('[data-chip="remote"]')!.textContent).toContain(
+      tc.chips.set(tg.spaces.remote, tg.spaces.remotes.rescued),
+    )
     // A value the list does not have is left out.
     await m!.unmount()
     await open('spaces/all?remote=nonsense')
@@ -258,7 +262,9 @@ describe('the list of spaces', () => {
       asTenantAdmin(d)
     })
     await settle(() => rows().some((r) => r.textContent!.includes('团队')), 'the shared space')
-    expect(text()).toContain(tg.spaces.personalNote)
+    // The note about personal spaces is in the page's help.
+    await click(byLabel(tc.help.label))
+    await settle(() => text().includes(tg.spaces.personalNote), 'the note')
     await openMenu('团队')
     expect(menuItem('常驻服务器')).toBeUndefined()
     await click(byLabel(tg.spaces.selectFor('团队')))
@@ -288,6 +294,64 @@ describe('deleting a space', () => {
     expect(sent('DELETE', '/api/admin/spaces/')).toHaveLength(1)
     await click(buttonIn(dlg(), tg.bulk.close))
     await settle(() => rows().length === 2, 'out of the list')
+  })
+})
+
+describe('the list of spaces as a list', () => {
+  it('has the pinned and exempt filters as chips that send their parameter, and the rest as chips too', async () => {
+    await open('spaces', (d) => void addSpace(d, '团队', { owner: addPerson(d, 'tang') }))
+    await settle(() => rows().length >= 1, 'spaces')
+    expect(document.querySelectorAll('select[aria-label]')).toHaveLength(0)
+    const chip = (n: string) => document.querySelector<HTMLElement>(`[data-chip="${n}"] button`)!
+    await click(chip('pinned'))
+    await settle(() => queries('/api/admin/spaces').some((q) => q.get('pinned') === '1'), 'pinned asked')
+    expect(chip('pinned').getAttribute('aria-pressed')).toBe('true')
+    await click(chip('exempt'))
+    await settle(() => queries('/api/admin/spaces').some((q) => q.get('exempt') === '1'), 'exempt asked')
+    await click(button(tc.chips.clearAll))
+    expect(document.querySelectorAll('[data-chip][data-set]')).toHaveLength(0)
+  })
+
+  it('shows what a space is as a dot: active, or switched off', async () => {
+    await open('spaces', (d) => {
+      const o = addPerson(d, 'tang')
+      addSpace(d, '好的', { owner: o })
+      addSpace(d, '关掉的', { owner: o, extra: { disabled: true } })
+    })
+    await settle(() => rows().length >= 2, 'spaces')
+    const tone = (n: string) => rowOf(n).querySelector('[data-slot="status-dot"]')!.getAttribute('data-tone')
+    expect(tone('好的')).toBe('success')
+    expect(tone('关掉的')).toBe('warning')
+  })
+
+  it('has "open" as its one icon, with every action that changes the space under the menu', async () => {
+    await open('spaces', (d) => void addSpace(d, '团队', { owner: addPerson(d, 'tang') }))
+    await settle(() => rows().length >= 1, 'spaces')
+    const row = rowOf('团队')
+    const open_ = row.querySelector(`a[aria-label="${t.fmt.labelled(ta.spaces.open, '团队')}"]`)!
+    expect(open_.textContent?.trim()).toBe('')
+    await openMenu('团队')
+    expect(menuItem(tg.spaces.delete)).toBeDefined()
+    expect(row.textContent).not.toContain(tg.spaces.delete)
+  })
+
+  it('is stacked cards on a phone, each a link to the space, with the menu', async () => {
+    const back = asPhone()
+    try {
+      await open('spaces', (d) => void addSpace(d, '团队', { owner: addPerson(d, 'tang') }))
+      await settle(() => document.querySelectorAll('[data-slot="data-cards"] li[data-space]').length >= 1, 'the cards')
+      expect(document.querySelector('table')).toBeNull()
+      expect(document.querySelector('[data-slot="columns-hidden"]')).toBeNull()
+      const card = [...document.querySelectorAll<HTMLElement>('[data-slot="data-cards"] li[data-space]')].find((c) =>
+        c.textContent!.includes('团队'),
+      )!
+      expect(card.querySelector('a')!.getAttribute('href')).toMatch(/^\/s\//)
+      expect(card.querySelector('[data-slot="status-dot"]')).not.toBeNull()
+      await openMenu('团队')
+      expect(menuItem(tg.spaces.delete)).toBeDefined()
+    } finally {
+      back()
+    }
   })
 })
 
