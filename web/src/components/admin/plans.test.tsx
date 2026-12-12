@@ -182,7 +182,11 @@ describe('the plans page', () => {
       )
       const card = (k: string) => document.querySelector<HTMLElement>(`[data-slot="data-cards"] [data-key="${k}"]`)!
       expect(card('registration.perHour').querySelector(':scope > button:not([aria-haspopup])')).not.toBeNull()
-      expect(card('registration.domains').querySelector(':scope > button:not([aria-haspopup])')).toBeNull()
+      // The kinds come with the settings, a moment after the rules.
+      await settle(
+        () => card('registration.domains').querySelector(':scope > button:not([aria-haspopup])') === null,
+        'the rule drawn as text',
+      )
     } finally {
       back()
     }
