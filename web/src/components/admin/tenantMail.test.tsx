@@ -143,6 +143,21 @@ describe("an organisation's own mail server", () => {
     expect(sw(to.useSite.label)!.getAttribute('aria-checked')).toBe('false')
   })
 
+  it('decides on the switch after the own server even where the switch is drawn first', async () => {
+    await open(allowed)
+    await settle(() => field(to.host) !== undefined, 'the form')
+    await type(field(to.host), '127.0.0.1')
+    await click(sw(to.useSite.label))
+    // Draw the switch above the form: the order of the page no longer puts the form first.
+    const wrap = document.querySelector<HTMLElement>('[data-slot="tenant-mail"]')!
+    const switchPart = [...wrap.children].find((c) => c.contains(sw(to.useSite.label)!))!
+    wrap.insertBefore(switchPart, wrap.firstChild)
+    await savePage()
+    await settle(() => text().includes(to.errors.mail_host_not_public), 'the refusal')
+    expect(m!.requests.some((r) => r.method === 'PUT' && r.url.endsWith('/settings/mail.useSite'))).toBe(false)
+    expect(text()).toContain(tt.settings.skippedAfter)
+  })
+
   it('sends the switch for borrowing when the own server went through', async () => {
     await open(allowed)
     await settle(() => field(to.host) !== undefined, 'the form')

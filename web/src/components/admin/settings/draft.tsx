@@ -266,6 +266,17 @@ export function SettingsDraft({
           }
         }
       }
+      // An entry that depends on another goes after it, wherever the page draws the two: whether it is sent is decided
+      // by how the other one went.
+      for (const job of [...jobs]) {
+        if (!job.after) continue
+        const target = jobs.findIndex((j) => j.ids.includes(job.after!))
+        const at = jobs.indexOf(job)
+        if (target > at) {
+          jobs.splice(at, 1)
+          jobs.splice(target, 0, job)
+        }
+      }
       const saved = (id: string, n?: number) => {
         store.setEdit(id, undefined)
         store.setMessage(id, { tone: 'info', text: n ? ts.affected(n) : ts.saved })
