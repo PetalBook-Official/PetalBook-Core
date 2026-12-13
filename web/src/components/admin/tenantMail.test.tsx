@@ -33,8 +33,12 @@ const routes = (
 )
 
 let tenant = ''
-async function open(scene?: (d: FixtureData, tenantId: string) => void) {
+async function open(
+  scene?: (d: FixtureData, tenantId: string) => void,
+  delay?: (method: string, url: string) => number,
+) {
   m = await mount(routes, {
+    delay,
     signIn: true,
     fixtures: {
       mode: 'accounts',
@@ -122,6 +126,59 @@ describe("an organisation's own mail server", () => {
     expect(field(to.host).value).toBe('')
     expect(sw(to.useSite.label)!.getAttribute('aria-checked')).toBe('true')
     expect(m!.requests.some((r) => r.method === 'PUT')).toBe(false)
+  })
+
+  it("does not stop borrowing the site's mail while the own server of the same save was refused", async () => {
+    await open(allowed)
+    await settle(() => field(to.host) !== undefined, 'the form')
+    await type(field(to.host), '127.0.0.1')
+    await click(sw(to.useSite.label))
+    await savePage()
+    await settle(() => text().includes(to.errors.mail_host_not_public), 'the refusal')
+    // The organisation would be left with no sender at all: the switch is not sent, stays changed and says why.
+    expect(m!.requests.some((r) => r.method === 'PUT' && r.url.endsWith('/settings/mail.useSite'))).toBe(false)
+    expect(saveBar()!.textContent).toContain(tt.settings.unsaved(2))
+    expect(text()).toContain(tt.settings.skippedAfter)
+    expect(sw(to.useSite.label)!.closest('[data-changed]')).not.toBeNull()
+    expect(sw(to.useSite.label)!.getAttribute('aria-checked')).toBe('false')
+  })
+
+  it('sends the switch for borrowing when the own server went through', async () => {
+    await open(allowed)
+    await settle(() => field(to.host) !== undefined, 'the form')
+    await type(field(to.host), 'smtp.acme.example')
+    await type(field(to.from), 'hello@acme.example')
+    await click(sw(to.useSite.label))
+    await savePage()
+    await settle(() => saveBar() === null, 'saved')
+    expect(m!.requests.some((r) => r.method === 'PUT' && r.url.endsWith('/settings/mail.useSite'))).toBe(true)
+  })
+
+  it('lets a switch that the site only allows off be turned on again before saving', async () => {
+    await open((d, id) => {
+      allowed(d, id)
+      ownRule(d, id, 'mail.useSite', {
+        value: true,
+        rules: [{ source: 'manual', value: true, lower: { mode: 'restrict' }, inEffect: true, setBy: 'root' }],
+      })
+    })
+    await settle(() => sw(to.useSite.label) !== null, 'the switch')
+    await click(sw(to.useSite.label))
+    await settle(() => sw(to.useSite.label)!.getAttribute('aria-checked') === 'false', 'off')
+    expect(sw(to.useSite.label)!.getAttribute('aria-disabled')).not.toBe('true')
+    await click(sw(to.useSite.label))
+    await settle(() => sw(to.useSite.label)!.getAttribute('aria-checked') === 'true', 'on again')
+    expect(saveBar()).toBeNull()
+  })
+
+  it('disables the form while the page saves, so that nothing typed is lost', async () => {
+    await open(allowed, (method) => (method === 'PUT' ? 300 : 0))
+    await settle(() => field(to.host) !== undefined, 'the form')
+    await type(field(to.host), 'smtp.acme.example')
+    await pressSave()
+    await settle(() => field(to.host).disabled, 'the field is disabled')
+    await settle(() => saveBar() === null, 'saved')
+    expect(field(to.host).disabled).toBe(false)
   })
 
   it('security is starttls or tls only, and a refusal is shown in words', async () => {

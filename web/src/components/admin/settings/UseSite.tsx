@@ -25,11 +25,14 @@ export function UseSite({
   setting,
   words,
   slot,
+  dependsOn,
 }: {
   tenant: string
   setting: TenantSetting
   words: UseSiteWords
   slot: string
+  // The id of the form of the page that has to be saved first when this is turned off (the own server it makes up for).
+  dependsOn?: string
 }) {
   const id = `tenant:${tenant}:${setting.key}`
   const { edit, update, message } = useRowEdit<{ value?: boolean }>(id)
@@ -41,7 +44,7 @@ export function UseSite({
     if (edit.value !== undefined && edit.value === server) update(() => ({}))
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [edit.value, server])
-  const { saving } = useDraftRow(id, dirty, () => ({ tenant, key: setting.key, value: on }))
+  const { saving } = useDraftRow(id, dirty, () => ({ tenant, key: setting.key, value: on }), on ? undefined : dependsOn)
   const rule = setting.reason
   const locked = rule?.mode === 'lock'
   const onlyOff = rule?.mode === 'restrict'
@@ -59,7 +62,7 @@ export function UseSite({
           <Switch
             checked={on}
             onCheckedChange={(next) => update(() => (next === server ? {} : { value: next }))}
-            disabled={saving || locked || (onlyOff && !on)}
+            disabled={saving || locked || (onlyOff && !server)}
             aria-label={words.label}
             className="mt-0.5"
           />

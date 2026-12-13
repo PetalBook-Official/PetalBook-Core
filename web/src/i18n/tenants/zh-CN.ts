@@ -330,6 +330,7 @@ export const tenantsZhCN = {
     saveAll: (n: number) => `保存 ${n} 项`,
     savedCount: (n: number) => `已保存 ${n} 项`,
     savedSome: (saved: number, attention: number) => `已保存 ${saved} 项，${attention} 项需要处理`,
+    skippedAfter: '没有发出：它依赖本页上另一项没能保存的修改。先处理那一项，再保存。',
     leaveUnsaved: (n: number) => `还有 ${n} 项修改没有保存。离开会丢掉它们，确定吗？`,
     lockedValue: (what: string) => `全站锁定了这一项：${what}`,
     errors: {

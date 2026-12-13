@@ -69,7 +69,15 @@ export function TenantMail({ tenant }: { tenant: string }) {
       ) : (
         <OwnServer tenant={tenant} />
       )}
-      {useSite && <UseSite tenant={tenant} setting={useSite} words={to.useSite} slot="org-mail-usesite" />}
+      {useSite && (
+        <UseSite
+          tenant={tenant}
+          setting={useSite}
+          words={to.useSite}
+          slot="org-mail-usesite"
+          dependsOn={`org-mail:${tenant}`}
+        />
+      )}
     </SettingsDraft>
   )
 }
@@ -127,7 +135,7 @@ function ServerForm({ tenant, mail }: { tenant: string; mail: TenantMailSettings
   const part = `org-mail:${tenant}`
   const [removing, setRemoving] = useState(false)
 
-  useDraftBlock(
+  const { saving } = useDraftBlock(
     form.changed.length > 0 ? [part] : [],
     () => {
       const patch: TenantMailPatch = {
@@ -195,6 +203,7 @@ function ServerForm({ tenant, mail }: { tenant: string; mail: TenantMailSettings
           <Changed on={changed('enabled')}>
             <label className="flex items-start gap-3 text-sm">
               <Switch
+                disabled={saving}
                 checked={enabled}
                 onCheckedChange={(on) => set({ enabled: on })}
                 aria-label={to.enabled}
@@ -209,6 +218,7 @@ function ServerForm({ tenant, mail }: { tenant: string; mail: TenantMailSettings
           <div className="grid gap-4 @xl:grid-cols-[1fr_8rem]">
             <Changed on={changed('host')}>
               <Field
+                disabled={saving}
                 label={to.host}
                 value={host}
                 onChange={(e) => set({ host: e.target.value })}
@@ -218,6 +228,7 @@ function ServerForm({ tenant, mail }: { tenant: string; mail: TenantMailSettings
             </Changed>
             <Changed on={changed('port')}>
               <Field
+                disabled={saving}
                 label={to.port}
                 type="number"
                 min={1}
@@ -233,6 +244,7 @@ function ServerForm({ tenant, mail }: { tenant: string; mail: TenantMailSettings
               {to.security}
             </label>
             <NativeSelect
+              disabled={saving}
               id={`org-mail-security-${tenant}`}
               value={security}
               onChange={(e) => set({ security: e.target.value as TenantMailSecurity })}
@@ -248,6 +260,7 @@ function ServerForm({ tenant, mail }: { tenant: string; mail: TenantMailSettings
           <div className="grid gap-4 @xl:grid-cols-2">
             <Changed on={changed('username')}>
               <Field
+                disabled={saving}
                 label={to.username}
                 value={username}
                 onChange={(e) => set({ username: e.target.value })}
@@ -258,6 +271,7 @@ function ServerForm({ tenant, mail }: { tenant: string; mail: TenantMailSettings
             </Changed>
             <Changed on={changed('password') || changed('clear')}>
               <Field
+                disabled={saving}
                 label={to.password}
                 type="password"
                 value={password}
@@ -271,6 +285,7 @@ function ServerForm({ tenant, mail }: { tenant: string; mail: TenantMailSettings
           {mail.hasPassword && (
             <label className="flex items-center gap-2 text-xs text-muted-foreground">
               <input
+                disabled={saving}
                 type="checkbox"
                 checked={clear}
                 onChange={(e) => set(e.target.checked ? { clear: true, password: '' } : { clear: false })}
@@ -281,6 +296,7 @@ function ServerForm({ tenant, mail }: { tenant: string; mail: TenantMailSettings
           <div className="grid gap-4 @xl:grid-cols-2">
             <Changed on={changed('from')}>
               <Field
+                disabled={saving}
                 label={to.from}
                 type="email"
                 value={from}
@@ -291,6 +307,7 @@ function ServerForm({ tenant, mail }: { tenant: string; mail: TenantMailSettings
             </Changed>
             <Changed on={changed('fromName')}>
               <Field
+                disabled={saving}
                 label={to.fromName}
                 value={fromName}
                 onChange={(e) => set({ fromName: e.target.value })}
@@ -300,6 +317,7 @@ function ServerForm({ tenant, mail }: { tenant: string; mail: TenantMailSettings
           </div>
           <Changed on={changed('replyTo')}>
             <Field
+              disabled={saving}
               label={to.replyTo}
               type="email"
               value={replyTo}

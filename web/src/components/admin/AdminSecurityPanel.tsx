@@ -120,7 +120,7 @@ function SettingsForm({ settings }: { settings: SecuritySettings }) {
   // the server accepts (securityDraft), and the first refusal stops the rest and shows under its part. What was written
   // before it stays written: the page reads again and the form follows the server.
   const parts = [...new Set(form.changed.map((k) => PART_OF_FIELD[k]))]
-  useDraftBlock(
+  const { saving } = useDraftBlock(
     parts.map(partId),
     () => {
       const steps = buildSteps(settings, draft)
@@ -130,11 +130,22 @@ function SettingsForm({ settings }: { settings: SecuritySettings }) {
         if (steps.length === 0) return true
         try {
           await write.mutateAsync(steps)
-          // A secret is never read back: what was typed is written, and the field is the stored one again.
-          form.set({ secret: null })
+          // The form is what the server has now (what was typed may be shown another way: "05" is 5), and a secret is
+          // never read back: the field is the stored one again.
+          form.reset()
           setReplacing(false)
           return true
         } catch (e) {
+          // The steps before the refused one were written: their parts are no longer changes, the others are kept as typed.
+          const at = steps.findIndex((s) => 'key' in s && s.key === failedKey(e))
+          const written = at < 0 ? [] : steps.slice(0, at)
+          const partOfStep = (s: (typeof steps)[number]) => ('key' in s ? partOf('', s.key) : 'captcha')
+          const pending = new Set(steps.slice(Math.max(at, 0)).map(partOfStep))
+          const gone = new Set(written.map(partOfStep).filter((p) => !pending.has(p)))
+          const fields = (Object.keys(PART_OF_FIELD) as (keyof Draft)[]).filter((k) => gone.has(PART_OF_FIELD[k]))
+          // A secret that was sent is not pending, whatever else of its part was refused.
+          if (written.some((s) => 'credentials' in s)) fields.push('secret')
+          form.drop(fields)
           const code = e instanceof ApiError ? e.code : 'unknown'
           const known = Object.hasOwn(tsec.errors, code) ? tsec.errors[code] : undefined
           const message = known && code !== 'invalid' ? known : e instanceof ApiError ? e.message : tsec.errors.unknown
@@ -154,6 +165,7 @@ function SettingsForm({ settings }: { settings: SecuritySettings }) {
   const err = (part: Part): ReactNode => <BlockError id={partId(part)} />
   const num = (value: string, on: (v: string) => void, id: string, label: string) => (
     <Input
+      disabled={saving}
       id={id}
       aria-label={label}
       className="w-full min-w-0 @xl:w-32"
@@ -180,6 +192,7 @@ function SettingsForm({ settings }: { settings: SecuritySettings }) {
             >
               <div className={field}>
                 <NativeSelect
+                  disabled={saving}
                   id="security-mode"
                   value={draft.mode}
                   onChange={(e) => set({ mode: e.target.value as LoginMode })}
@@ -198,7 +211,12 @@ function SettingsForm({ settings }: { settings: SecuritySettings }) {
               controlId="security-ssoonly"
               changed={differs(draft.ssoOnly, base.ssoOnly)}
             >
-              <Switch id="security-ssoonly" checked={draft.ssoOnly} onCheckedChange={(on) => set({ ssoOnly: on })} />
+              <Switch
+                disabled={saving}
+                id="security-ssoonly"
+                checked={draft.ssoOnly}
+                onCheckedChange={(on) => set({ ssoOnly: on })}
+              />
             </SettingsRow>
           </SettingsRows>
           {noProvider && (
@@ -235,6 +253,7 @@ function SettingsForm({ settings }: { settings: SecuritySettings }) {
               changed={differs(draft.pkEnabled, base.pkEnabled)}
             >
               <Switch
+                disabled={saving}
                 id="security-pk-enabled"
                 checked={draft.pkEnabled}
                 onCheckedChange={(on) => set({ pkEnabled: on })}
@@ -247,6 +266,7 @@ function SettingsForm({ settings }: { settings: SecuritySettings }) {
             >
               <div className={field}>
                 <NativeSelect
+                  disabled={saving}
                   id="security-pk-roles"
                   value={draft.pkRoles}
                   onChange={(e) => set({ pkRoles: e.target.value as RoleChoice })}
@@ -275,6 +295,7 @@ function SettingsForm({ settings }: { settings: SecuritySettings }) {
             >
               <div className={field}>
                 <NativeSelect
+                  disabled={saving}
                   id="security-captcha-provider"
                   value={draft.provider}
                   onChange={(e) => {
@@ -306,6 +327,7 @@ function SettingsForm({ settings }: { settings: SecuritySettings }) {
                   required
                 >
                   <Input
+                    disabled={saving}
                     id="security-sitekey"
                     aria-required="true"
                     className={`${field} break-all`}
@@ -335,7 +357,13 @@ function SettingsForm({ settings }: { settings: SecuritySettings }) {
                             {tsec.captcha.replace}
                           </button>
                         </p>
-                        <Button type="button" variant="outline" size="sm" onClick={() => set({ secret: '' })}>
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          disabled={saving}
+                          onClick={() => set({ secret: '' })}
+                        >
                           <Eraser aria-hidden="true" />
                           {tsec.captcha.clear}
                         </Button>
@@ -353,6 +381,7 @@ function SettingsForm({ settings }: { settings: SecuritySettings }) {
                       </p>
                     ) : (
                       <Input
+                        disabled={saving}
                         id="security-secret"
                         aria-required="true"
                         type="password"
@@ -380,6 +409,7 @@ function SettingsForm({ settings }: { settings: SecuritySettings }) {
                   >
                     <label className="flex items-center gap-2 text-sm font-medium">
                       <Switch
+                        disabled={saving}
                         checked={x.on}
                         onCheckedChange={(on) => setContext(c, { on })}
                         aria-label={`${tsec.captcha.context[c]}: ${tsec.captcha.on}`}
@@ -390,7 +420,7 @@ function SettingsForm({ settings }: { settings: SecuritySettings }) {
                       className="w-full @xl:w-44"
                       aria-label={`${tsec.captcha.context[c]}: ${tsec.captcha.when}`}
                       value={x.when}
-                      disabled={!x.on}
+                      disabled={!x.on || saving}
                       onChange={(e) => setContext(c, { when: e.target.value as CaptchaWhen })}
                     >
                       <option value="always">{tsec.captcha.whens.always}</option>
@@ -402,7 +432,7 @@ function SettingsForm({ settings }: { settings: SecuritySettings }) {
                         type="number"
                         inputMode="numeric"
                         aria-label={`${tsec.captcha.context[c]}: ${tsec.captcha.failures}`}
-                        disabled={!x.on}
+                        disabled={!x.on || saving}
                         value={x.failures}
                         onChange={(e) => setContext(c, { failures: e.target.value })}
                       />
@@ -428,6 +458,7 @@ function SettingsForm({ settings }: { settings: SecuritySettings }) {
               changed={differs(draft.lockEnabled, base.lockEnabled)}
             >
               <Switch
+                disabled={saving}
                 id="security-lock-enabled"
                 checked={draft.lockEnabled}
                 onCheckedChange={(on) => set({ lockEnabled: on })}
@@ -448,6 +479,7 @@ function SettingsForm({ settings }: { settings: SecuritySettings }) {
             >
               <div className={field}>
                 <NativeSelect
+                  disabled={saving}
                   id="security-lock-scope"
                   value={draft.scope}
                   onChange={(e) => {

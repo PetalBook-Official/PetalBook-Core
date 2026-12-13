@@ -98,8 +98,8 @@ async function openMenu(name: string) {
   if (!open()) throw new Error('never happened: the actions')
 }
 
-const storagePage = () =>
-  mount(routes, { entries: ['/admin/storage/rules'], signIn: true, fixtures: { mode: 'accounts' } })
+const storagePage = (delay?: (method: string) => number) =>
+  mount(routes, { entries: ['/admin/storage/rules'], signIn: true, fixtures: { mode: 'accounts' }, delay })
 
 describe('the storage page', () => {
   it('is a section of the administration, with the defaults of the policy', async () => {
@@ -138,6 +138,16 @@ describe('the storage page', () => {
     // Saved: nothing is changed any more, so there is no bar and nothing more is sent.
     await settle(() => saveBar() === null, 'the bar gone')
     expect(puts()).toHaveLength(4)
+  })
+
+  it('disables the form while the page saves, so that nothing typed is lost', async () => {
+    m = await storagePage((method: string) => (method === 'PUT' ? 300 : 0))
+    await settle(() => byLabel(ts.admin.local.maxBytes) !== null, 'the form')
+    await type(byLabel(ts.admin.local.maxBytes) as HTMLInputElement, '5')
+    await pressSave()
+    await settle(() => (byLabel(ts.admin.local.maxBytes) as HTMLInputElement).disabled, 'the field is disabled')
+    await settle(() => saveBar() === null, 'saved')
+    expect((byLabel(ts.admin.local.maxBytes) as HTMLInputElement).disabled).toBe(false)
   })
 
   it('marks the fields that differ, and Discard puts them back without a request', async () => {

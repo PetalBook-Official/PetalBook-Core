@@ -37,9 +37,15 @@ let siteSpace = ''
 let orgSpace = ''
 let bigSpace = ''
 
-async function open(path: 'site' | 'org', scene?: (d: FixtureData) => void, as?: 'tenantAdmin') {
+async function open(
+  path: 'site' | 'org',
+  scene?: (d: FixtureData) => void,
+  as?: 'tenantAdmin',
+  delay?: (method: string) => number,
+) {
   await m?.unmount()
   m = await mount(routes, {
+    delay,
     signIn: true,
     fixtures: {
       mode: 'accounts',
@@ -108,6 +114,15 @@ describe('the Welcome pages of the site’s console', () => {
     expect(document.querySelector<HTMLAnchorElement>('[data-slot="welcome-preview"]')!.getAttribute('href')).toBe(
       `/s/${siteSpace}/`,
     )
+  })
+
+  it('disables the picker while the page saves, so that nothing is lost', async () => {
+    await open('site', undefined, undefined, (method) => (method === 'PUT' ? 300 : 0))
+    await type(pick(), siteSpace)
+    await pressSave()
+    await settle(() => pick().disabled, 'the picker is disabled')
+    await settle(() => saveBar() === null, 'saved')
+    expect(pick().disabled).toBe(false)
   })
 
   it('Discard puts the picker and the lock back, and nothing is written', async () => {

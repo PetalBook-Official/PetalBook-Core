@@ -33,8 +33,9 @@ const routes = (
 )
 
 let tenant = ''
-async function open(scene?: (d: FixtureData, tenantId: string) => void) {
+async function open(scene?: (d: FixtureData, tenantId: string) => void, delay?: (method: string) => number) {
   m = await mount(routes, {
+    delay,
     signIn: true,
     fixtures: {
       mode: 'accounts',
@@ -193,6 +194,16 @@ describe("an organisation's own captcha provider", () => {
     expect(saveBar()).toBeNull()
     expect(provider().value).toBe('image')
     expect(m!.requests.some((r) => r.method === 'PUT')).toBe(false)
+  })
+
+  it('disables the form while the page saves, so that nothing typed is lost', async () => {
+    await open(undefined, (method: string) => (method === 'PUT' ? 300 : 0))
+    await settle(() => document.querySelector('[data-slot="org-captcha-form"]') !== null, 'the form')
+    await click(document.querySelector('[data-slot="org-captcha-form"] [role="switch"]'))
+    await pressSave()
+    await settle(() => provider().disabled, 'the provider is disabled')
+    await settle(() => saveBar() === null, 'saved')
+    expect(provider().disabled).toBe(false)
   })
 
   it('has nothing to try for the built-in image, and asks for the keys first for a service', async () => {

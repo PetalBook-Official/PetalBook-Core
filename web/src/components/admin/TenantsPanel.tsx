@@ -113,7 +113,7 @@ function TenancySwitch({ enabled, tenants }: { enabled: boolean; tenants: number
   const store = useSettingsDraft()?.store
   const form = useFormValues<{ on: boolean }>({ on: enabled })
   const { on } = form.values
-  useDraftBlock(
+  const { saving } = useDraftBlock(
     form.changed.length > 0 ? [TENANCY_PART] : [],
     () => async () => {
       store?.setMessage(TENANCY_PART, null)
@@ -133,6 +133,7 @@ function TenancySwitch({ enabled, tenants }: { enabled: boolean; tenants: number
         <Changed on={form.changed.length > 0}>
           <label className="flex items-start gap-3 rounded-lg border px-3 py-3">
             <Switch
+              disabled={saving}
               checked={on}
               aria-label={tt.tenancy.switchLabel}
               onCheckedChange={(next) => form.set({ on: next })}

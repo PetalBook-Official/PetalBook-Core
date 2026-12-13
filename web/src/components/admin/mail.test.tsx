@@ -38,8 +38,8 @@ const field = (label: string) =>
   [...document.querySelectorAll<HTMLInputElement>('input')].find(
     (i) => document.querySelector(`label[for="${i.id}"]`)?.textContent?.trim() === label,
   )!
-async function open(section: string) {
-  m = await mount(routes, { signIn: true, fixtures: { mode: 'accounts' }, entries: [`/admin/${section}`] })
+async function open(section: string, delay?: (method: string) => number) {
+  m = await mount(routes, { signIn: true, fixtures: { mode: 'accounts' }, entries: [`/admin/${section}`], delay })
 }
 
 describe('the Mail page', () => {
@@ -79,6 +79,17 @@ describe('the Mail page', () => {
     expect(JSON.stringify(stored)).not.toContain('hunter2')
     expect(field(tm.admin.password).value).toBe('')
     expect(field(tm.admin.password).placeholder).toBe(tm.admin.passwordSet)
+  })
+
+  it('disables the form while the page saves, so that nothing typed is lost', async () => {
+    await open('mail', (method: string) => (method === 'PUT' ? 300 : 0))
+    await settle(() => field(tm.admin.host) !== undefined, 'the form')
+    await type(field(tm.admin.host), 'smtp.example.test')
+    await pressSave()
+    await settle(() => field(tm.admin.host).disabled, 'the field is disabled')
+    expect(document.querySelector<HTMLInputElement>('[role="switch"]')?.hasAttribute('data-disabled')).toBe(true)
+    await settle(() => saveBar() === null, 'saved')
+    expect(field(tm.admin.host).disabled).toBe(false)
   })
 
   it('Discard puts the form back to what the server has, and the password is not kept', async () => {

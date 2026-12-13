@@ -25,7 +25,7 @@ import { makeProvider } from '@/api/fixtures/data/admin'
 import type { FixtureServer } from '@/api/fixtures/server'
 import type { ProviderInput, AuthProvider, SecurityNotice } from '@/api/types'
 import { addPerson, addProvider, setSite } from '@/testing/adminScene'
-import { pressSave, saveBar } from '@/testing/settingsPage'
+import { pressSave, saveBar, savePage } from '@/testing/settingsPage'
 import { tt } from '@/i18n/tenants'
 import { ssoErrorMessage } from '@/pages/auth/LoginPage'
 import { AdminGate } from './AdminGate'
@@ -79,6 +79,7 @@ interface Scene {
   notices?: SecurityNotice[]
   data?: (d: FixtureData) => void
   setup?: (fx: FixtureServer) => void
+  delay?: (method: string) => number
 }
 const sceneOf = (o: Scene) => (d: FixtureData) => {
   if (o.mode) setSite(d, 'signin.mode', o.mode)
@@ -101,6 +102,7 @@ async function open(o: Scene = {}) {
       return ['/admin/security']
     },
     signIn: true,
+    delay: o.delay,
     fixtures: { mode: 'accounts', data: sceneOf(o) },
   })
   await settle(() => q('[data-slot="security-form"]') !== null, 'the security form')
@@ -287,6 +289,42 @@ describe('the security page', () => {
     ])
     await settle(() => saveBar() === null, 'saved')
     expect(q<HTMLSelectElement>('#security-mode')!.value).toBe('sso_redirect')
+  })
+
+  it('disables the form while the page saves, so that nothing typed is lost', async () => {
+    await open({ delay: (method) => (method === 'PUT' ? 300 : 0) })
+    await type(q<HTMLInputElement>('#security-limit-maxFailures')!, '12')
+    await pressSave()
+    await settle(() => q<HTMLInputElement>('#security-limit-maxFailures')!.disabled, 'the field is disabled')
+    expect(q<HTMLSelectElement>('#security-mode')!.disabled).toBe(true)
+    await settle(() => saveBar() === null, 'saved')
+    expect(q<HTMLInputElement>('#security-limit-maxFailures')!.disabled).toBe(false)
+  })
+
+  it('is back to the server after a save whose numbers the server shows another way ("05" is 5)', async () => {
+    await open()
+    await type(q<HTMLInputElement>('#security-limit-maxFailures')!, '05')
+    await savePage()
+    await settle(() => writes().length === 1, 'the save')
+    expect(writes()).toEqual([['signin.maxFailures', 5]])
+    await settle(() => saveBar() === null, 'no change is left')
+    expect(q<HTMLInputElement>('#security-limit-maxFailures')!.value).toBe('5')
+    expect(document.querySelector('[data-changed]')).toBeNull()
+  })
+
+  it('after a partly refused save keeps the part that was refused and drops what went through', async () => {
+    await open({
+      setup: (fx) => fx.fail('PUT', '/api/admin/settings/sessions.idleDays', 400, { code: 'invalid', message: 'idle' }),
+    })
+    await type(q<HTMLInputElement>('#security-limit-maxFailures')!, '05')
+    await type(q<HTMLSelectElement>('#security-mode')!, 'sso_redirect')
+    await type(q<HTMLInputElement>('#security-limit-sessionIdleDays')!, '9999')
+    await savePage()
+    await settle(() => text().includes('idle'), 'the refusal')
+    // The sign-in part went through and is no longer a change; the limits part is kept as typed.
+    await settle(() => saveBar()?.textContent?.includes(tt.settings.unsaved(1)) === true, 'one part is left')
+    expect(q<HTMLInputElement>('#security-limit-sessionIdleDays')!.value).toBe('9999')
+    expect(q('#security-mode')!.closest('[data-slot="settings-row"]')!.hasAttribute('data-changed')).toBe(false)
   })
 
   it('Discard puts every field back, the secret too, and the bar goes', async () => {

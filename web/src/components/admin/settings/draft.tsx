@@ -42,6 +42,9 @@ export function settingError(e: unknown): string {
 // What a row gives the page: the request its change comes to now.
 export interface DraftRow {
   change: () => RowChange
+  // The id of an entry of the page this one depends on: if that one was refused or cancelled in the same Save, this one
+  // is not sent and stays changed (turning off the borrowing of the site's mail, when the own mail server was refused).
+  after?: () => string | undefined
 }
 
 // What a form that is not a row of settings (its own request, or several) gives the page: `prepare` takes what is typed
@@ -246,13 +249,13 @@ export function SettingsDraft({
       // What every changed row comes to, taken before the first request: a request moves what the others show (a row
       // may be drawn anew with the server's new values), and what is sent is what was there when Save was pressed. A
       // form that is changed in several parts is one job under all their ids.
-      type Job = { ids: string[]; change?: RowChange; run?: () => Promise<boolean> }
+      type Job = { ids: string[]; change?: RowChange; run?: () => Promise<boolean>; after?: string }
       const jobs: Job[] = []
       const ofBlock = new Map<Registered, Job>()
       for (const id of inPageOrder(now.current)) {
         const row = rows.current.get(id)
         if (!row) continue
-        if ('change' in row) jobs.push({ ids: [id], change: row.change() })
+        if ('change' in row) jobs.push({ ids: [id], change: row.change(), after: row.after?.() })
         else {
           const known = ofBlock.get(row)
           if (known) known.ids.push(id)
@@ -281,6 +284,12 @@ export function SettingsDraft({
         const id = job.ids[0]
         const change = job.change!
         store.setMessage(id, null)
+        // What this one depends on did not go through: sending it alone would leave things worse than before.
+        if (job.after && failed.includes(job.after)) {
+          store.setMessage(id, { tone: 'error', text: ts.skippedAfter })
+          failed.push(id)
+          continue
+        }
         try {
           const r = await send.current(change)
           saved(id, r.affected)
@@ -382,16 +391,18 @@ export function useRowEdit<E extends object>(id: string) {
 // A row's side of the draft: it reports whether it is changed, and gives the page the request its change comes to.
 // Returns whether the page owns the saving (otherwise the row shows a Save button of its own), and whether it is being
 // saved.
-export function useDraftRow(id: string, changed: boolean, change: () => RowChange) {
+export function useDraftRow(id: string, changed: boolean, change: () => RowChange, after?: string) {
   const draft = useSettingsDraft()
   const latest = useRef(change)
+  const latestAfter = useRef(after)
   useEffect(() => {
     latest.current = change
+    latestAfter.current = after
   })
   const register = draft?.register
   const setChanged = draft?.setChanged
   // The page asks whatever the row is now, not what it was when it registered.
-  const stable = useMemo<DraftRow>(() => ({ change: () => latest.current() }), [])
+  const stable = useMemo<DraftRow>(() => ({ change: () => latest.current(), after: () => latestAfter.current }), [])
   useEffect(() => register?.(id, stable), [register, id, stable])
   useEffect(() => {
     setChanged?.(id, changed)
@@ -463,5 +474,10 @@ export function useFormValues<V extends object>(initial: V) {
         return Object.fromEntries(keep.map((k) => [k, next[k]])) as Partial<V>
       }),
     reset: () => setEdit({}),
+    // Forgets what was typed in these fields (what the server took of it is the server's now).
+    drop: (fields: readonly (keyof V)[]) =>
+      setEdit(
+        (e) => Object.fromEntries(Object.entries(e).filter(([k]) => !fields.includes(k as keyof V))) as Partial<V>,
+      ),
   }
 }

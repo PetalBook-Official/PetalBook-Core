@@ -81,7 +81,7 @@ function Form({ tenant, status }: { tenant: string | undefined; status: WelcomeS
   )
   const current = status.template
   const blocked = !!tenant && status.locked
-  useDraftBlock(
+  const { saving } = useDraftBlock(
     form.changed.length > 0 && !blocked ? [PART] : [],
     () => {
       const body: { tenant?: string; key: string; value?: unknown; lower?: { mode: 'allow' | 'lock' } } = {
@@ -123,7 +123,7 @@ function Form({ tenant, status }: { tenant: string | undefined; status: WelcomeS
               value={search}
               placeholder={tw.search}
               className="min-h-11 lg:min-h-8"
-              disabled={blocked}
+              disabled={blocked || saving}
               onChange={(e) => setSearch(e.target.value)}
             />
           </div>
@@ -133,7 +133,7 @@ function Form({ tenant, status }: { tenant: string | undefined; status: WelcomeS
               id={ids.pick}
               aria-describedby={ids.hint}
               value={value}
-              disabled={blocked}
+              disabled={blocked || saving}
               className="min-h-11 lg:min-h-8"
               onChange={(e) => form.set({ value: e.target.value })}
             >
@@ -162,6 +162,7 @@ function Form({ tenant, status }: { tenant: string | undefined; status: WelcomeS
             <Changed on={form.changed.includes('lock')}>
               <label className="flex min-h-11 cursor-pointer items-start gap-3 py-1" htmlFor={ids.lock}>
                 <Switch
+                  disabled={saving}
                   id={ids.lock}
                   checked={lock}
                   onCheckedChange={(on) => form.set({ lock: on })}

@@ -124,7 +124,7 @@ function StorageForm({ data }: { data: AdminStorage }) {
   // Save writes what differs from the server, one setting after the other; a number out of its range is refused here,
   // before the server is asked, and the first refusal stops the rest. What was written before it stays written.
   const parts = [...new Set(form.changed.map((k) => PART_OF_FIELD[k]))]
-  useDraftBlock(
+  const { saving } = useDraftBlock(
     parts.map(partId),
     () => {
       const v = form.values
@@ -183,6 +183,7 @@ function StorageForm({ data }: { data: AdminStorage }) {
           <SettingsRows>
             <SettingsRow title={a.remotes.require} help={a.remotes.requireHelp} changed={isChanged('require')}>
               <NativeSelect
+                disabled={saving}
                 aria-label={a.remotes.require}
                 value={require}
                 onChange={(e) => set({ require: e.target.value })}
@@ -201,7 +202,7 @@ function StorageForm({ data }: { data: AdminStorage }) {
                 aria-label={a.remotes.scope}
                 value={scope}
                 onChange={(e) => set({ scope: e.target.value })}
-                disabled={require === ''}
+                disabled={require === '' || saving}
               >
                 <option value="new">{a.remotes.scopeOptions.new}</option>
                 <option value="all">{a.remotes.scopeOptions.all}</option>
@@ -214,7 +215,7 @@ function StorageForm({ data }: { data: AdminStorage }) {
                 value={grace}
                 onChange={(e) => set({ grace: e.target.value })}
                 className="w-28"
-                disabled={require === ''}
+                disabled={require === '' || saving}
               />
             </SettingsRow>
           </SettingsRows>
@@ -239,7 +240,7 @@ function StorageForm({ data }: { data: AdminStorage }) {
               rows={4}
               value={hosts}
               onChange={(e) => set({ hosts: e.target.value })}
-              disabled={data.hosts.fromFlag}
+              disabled={data.hosts.fromFlag || saving}
               className="w-full max-w-md font-mono text-xs"
               autoComplete="off"
               spellCheck={false}
@@ -255,6 +256,7 @@ function StorageForm({ data }: { data: AdminStorage }) {
           <SettingsRows>
             <SettingsRow title={a.local.maxBytes} help={a.local.maxHelp} changed={isChanged('maxMiB')}>
               <Input
+                disabled={saving}
                 aria-label={a.local.maxBytes}
                 inputMode="numeric"
                 value={maxMiB}

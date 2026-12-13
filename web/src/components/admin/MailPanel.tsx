@@ -75,7 +75,7 @@ function MailForm({ mail }: { mail: MailSettings }) {
   const set = form.set
   const changed = (k: keyof Values) => form.changed.includes(k)
 
-  useDraftBlock(
+  const { saving } = useDraftBlock(
     form.changed.length > 0 ? [PART] : [],
     () => {
       const patch: MailPatch = {
@@ -114,6 +114,7 @@ function MailForm({ mail }: { mail: MailSettings }) {
           <Changed on={changed('enabled')}>
             <label className="flex items-start gap-3 text-sm">
               <Switch
+                disabled={saving}
                 checked={enabled}
                 onCheckedChange={(on) => set({ enabled: on })}
                 aria-label={tm.admin.enabled}
@@ -128,6 +129,7 @@ function MailForm({ mail }: { mail: MailSettings }) {
           <div className="grid gap-4 @xl:grid-cols-[1fr_8rem]">
             <Changed on={changed('host')}>
               <Field
+                disabled={saving}
                 label={tm.admin.host}
                 value={host}
                 onChange={(e) => set({ host: e.target.value })}
@@ -137,6 +139,7 @@ function MailForm({ mail }: { mail: MailSettings }) {
             </Changed>
             <Changed on={changed('port')}>
               <Field
+                disabled={saving}
                 label={tm.admin.port}
                 type="number"
                 min={1}
@@ -151,6 +154,7 @@ function MailForm({ mail }: { mail: MailSettings }) {
               {tm.admin.security}
             </label>
             <NativeSelect
+              disabled={saving}
               id="mail-security"
               value={security}
               onChange={(e) => set({ security: e.target.value as MailSecurity })}
@@ -166,6 +170,7 @@ function MailForm({ mail }: { mail: MailSettings }) {
           <div className="grid gap-4 @xl:grid-cols-2">
             <Changed on={changed('username')}>
               <Field
+                disabled={saving}
                 label={tm.admin.username}
                 value={username}
                 onChange={(e) => set({ username: e.target.value })}
@@ -176,6 +181,7 @@ function MailForm({ mail }: { mail: MailSettings }) {
             </Changed>
             <Changed on={changed('password') || changed('clear')}>
               <Field
+                disabled={saving}
                 label={tm.admin.password}
                 type="password"
                 value={password}
@@ -189,6 +195,7 @@ function MailForm({ mail }: { mail: MailSettings }) {
           {mail.hasPassword && (
             <label className="flex items-center gap-2 text-xs text-muted-foreground">
               <input
+                disabled={saving}
                 type="checkbox"
                 checked={clear}
                 onChange={(e) => set(e.target.checked ? { clear: true, password: '' } : { clear: false })}
@@ -199,6 +206,7 @@ function MailForm({ mail }: { mail: MailSettings }) {
           <div className="grid gap-4 @xl:grid-cols-2">
             <Changed on={changed('from')}>
               <Field
+                disabled={saving}
                 label={tm.admin.from}
                 type="email"
                 value={from}
@@ -208,6 +216,7 @@ function MailForm({ mail }: { mail: MailSettings }) {
             </Changed>
             <Changed on={changed('fromName')}>
               <Field
+                disabled={saving}
                 label={tm.admin.fromName}
                 value={fromName}
                 onChange={(e) => set({ fromName: e.target.value })}
@@ -217,6 +226,7 @@ function MailForm({ mail }: { mail: MailSettings }) {
           </div>
           <Changed on={changed('replyTo')}>
             <Field
+              disabled={saving}
               label={tm.admin.replyTo}
               type="email"
               value={replyTo}

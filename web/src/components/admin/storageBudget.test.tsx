@@ -46,8 +46,13 @@ const puts = () =>
     .map((r) => [r.url.slice(SETTING.length), JSON.parse(r.body!).value])
 const button = (label: string, root: ParentNode = document) =>
   [...root.querySelectorAll<HTMLButtonElement>('button')].find((b) => b.textContent?.trim() === label)
-const page = (band: PressureBand = 'elevated', scene: (d: FxMounted['fx']['data']) => void = () => {}) =>
+const page = (
+  band: PressureBand = 'elevated',
+  scene: (d: FxMounted['fx']['data']) => void = () => {},
+  delay?: (method: string) => number,
+) =>
   mount(routes, {
+    delay,
     entries: ['/admin/storage/budget'],
     signIn: true,
     fixtures: {
@@ -108,6 +113,20 @@ describe('the storage budget part', () => {
     expect(document.querySelector('[data-slot="storage-overcommit"]')).not.toBeNull()
     // The budget is the disk's 80% until set.
     expect(document.querySelector('[data-slot="storage-budget-current"]')!.textContent).toContain(tp.budget.fromDisk)
+  })
+
+  it('disables the budget while the page saves, so that nothing typed is lost', async () => {
+    m = await page(
+      'elevated',
+      () => {},
+      (method: string) => (method === 'PUT' ? 300 : 0),
+    )
+    await ready()
+    await type(byLabel(tp.budget.label) as HTMLInputElement, '2')
+    await pressSave()
+    await settle(() => (byLabel(tp.budget.label) as HTMLInputElement).disabled, 'the field is disabled')
+    await settle(() => saveBar() === null, 'saved')
+    expect((byLabel(tp.budget.label) as HTMLInputElement).disabled).toBe(false)
   })
 
   it('is not offered to a tenant administrator', async () => {

@@ -191,7 +191,7 @@ function BudgetForm({ p, saved, ready }: { p: StoragePressure; saved: number | n
   const { value, unit } = form.values
   const bytesNow = value.trim() === '' ? null : parseBudget(value, unit)
 
-  useDraftBlock(
+  const { saving } = useDraftBlock(
     form.changed.length > 0 ? [BUDGET_PART] : [],
     () => {
       const bytes = value.trim() === '' ? null : parseBudget(value, unit)
@@ -228,6 +228,7 @@ function BudgetForm({ p, saved, ready }: { p: StoragePressure; saved: number | n
           <Changed on={form.changed.length > 0}>
             <div className="flex flex-wrap items-center gap-2">
               <Input
+                disabled={saving}
                 aria-label={b.label}
                 inputMode="decimal"
                 autoComplete="off"
@@ -238,6 +239,7 @@ function BudgetForm({ p, saved, ready }: { p: StoragePressure; saved: number | n
                 aria-invalid={bytesNow === undefined || undefined}
               />
               <NativeSelect
+                disabled={saving}
                 aria-label={b.unit}
                 value={unit}
                 onChange={(e) => form.set({ unit: e.target.value as BudgetUnit })}
@@ -250,7 +252,7 @@ function BudgetForm({ p, saved, ready }: { p: StoragePressure; saved: number | n
               <Button
                 type="button"
                 variant="outline"
-                disabled={!ready || value.trim() === ''}
+                disabled={!ready || value.trim() === '' || saving}
                 onClick={() => form.set({ value: '', unit: 'GiB' })}
                 className="pointer-coarse:h-11"
               >
@@ -392,7 +394,7 @@ function AdvancedForm({ doc }: { doc: StorageAdvancedDoc }) {
   const now = patchOf(doc, d)
   const dirty = !now.ok || Object.keys(now.patch).length > 0
 
-  useDraftBlock(
+  const { saving } = useDraftBlock(
     dirty ? [ADVANCED_PART] : [],
     () => {
       const r = patchOf(doc, d)
@@ -425,6 +427,7 @@ function AdvancedForm({ doc }: { doc: StorageAdvancedDoc }) {
         <SettingsRows>
           <SettingsRow title={a.preset} changed={d.preset !== draftOf(doc).preset}>
             <NativeSelect
+              disabled={saving}
               aria-label={a.preset}
               value={d.preset}
               onChange={(e) => patch({ preset: e.target.value as PresetName })}
@@ -440,6 +443,7 @@ function AdvancedForm({ doc }: { doc: StorageAdvancedDoc }) {
           </SettingsRow>
           <SettingsRow title={a.mode} changed={d.mode !== draftOf(doc).mode}>
             <NativeSelect
+              disabled={saving}
               aria-label={a.mode}
               value={d.mode}
               onChange={(e) => patch({ mode: e.target.value as 'auto' | 'manual' })}
@@ -456,6 +460,7 @@ function AdvancedForm({ doc }: { doc: StorageAdvancedDoc }) {
             changed={d.prefetchEnabled !== draftOf(doc).prefetchEnabled}
           >
             <Switch
+              disabled={saving}
               aria-label={a.prefetch}
               checked={d.prefetchEnabled}
               onCheckedChange={(on) => patch({ prefetchEnabled: on })}
@@ -502,10 +507,12 @@ function FieldRow({
   onReset: () => void
 }) {
   const a = tp.advanced
+  const saving = useSettingsDraft()?.saving ?? false
   return (
     <SettingsRow title={label} help={help} changed={changed}>
       <div className="flex flex-wrap items-center gap-2">
         <Input
+          disabled={saving}
           aria-label={label}
           inputMode="decimal"
           autoComplete="off"
@@ -519,6 +526,7 @@ function FieldRow({
             variant="outline"
             size="sm"
             aria-label={a.resetFor(label)}
+            disabled={saving}
             onClick={onReset}
             className="pointer-coarse:h-11"
           >

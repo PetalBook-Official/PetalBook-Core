@@ -122,7 +122,7 @@ function ProviderForm({ tenant, captcha }: { tenant: string; captcha: TenantCapt
   const pick = (next: CaptchaProvider) =>
     set({ provider: next, siteKey: next === captcha.provider ? captcha.siteKey : '', secret: '', clear: false })
 
-  useDraftBlock(
+  const { saving } = useDraftBlock(
     form.changed.length > 0 ? [part] : [],
     () => {
       const patch: TenantCaptchaPatch = { enabled, provider }
@@ -181,6 +181,7 @@ function ProviderForm({ tenant, captcha }: { tenant: string; captcha: TenantCapt
           <Changed on={changed('enabled')}>
             <label className="flex items-start gap-3 text-sm">
               <Switch
+                disabled={saving}
                 checked={enabled}
                 onCheckedChange={(on) => set({ enabled: on })}
                 aria-label={to.enabled}
@@ -197,6 +198,7 @@ function ProviderForm({ tenant, captcha }: { tenant: string; captcha: TenantCapt
               {to.provider}
             </label>
             <NativeSelect
+              disabled={saving}
               id={`org-captcha-provider-${tenant}`}
               value={provider}
               onChange={(e) => pick(e.target.value as CaptchaProvider)}
@@ -213,6 +215,7 @@ function ProviderForm({ tenant, captcha }: { tenant: string; captcha: TenantCapt
             <>
               <Changed on={changed('siteKey')}>
                 <Field
+                  disabled={saving}
                   label={to.siteKey}
                   value={siteKey}
                   onChange={(e) => set({ siteKey: e.target.value })}
@@ -225,6 +228,7 @@ function ProviderForm({ tenant, captcha }: { tenant: string; captcha: TenantCapt
               </Changed>
               <Changed on={changed('secret') || changed('clear')}>
                 <Field
+                  disabled={saving}
                   label={to.secret}
                   type="password"
                   value={secret}
@@ -237,6 +241,7 @@ function ProviderForm({ tenant, captcha }: { tenant: string; captcha: TenantCapt
               {hasSecret && (
                 <label className="flex items-center gap-2 text-xs text-muted-foreground">
                   <input
+                    disabled={saving}
                     type="checkbox"
                     checked={clear}
                     onChange={(e) => set(e.target.checked ? { clear: true, secret: '' } : { clear: false })}
