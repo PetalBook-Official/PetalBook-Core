@@ -1,12 +1,14 @@
 // @vitest-environment jsdom
-import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act } from 'react'
 import { Route, Routes } from 'react-router'
 import { SidebarProvider } from '@/components/ui/sidebar'
 import { t } from '@/i18n'
 import { tc } from '@/i18n/console'
 import { ta } from '@/i18n/admin'
-import { click, installDomShims, mount, settle, type, type FxMounted } from '@/testing/harness'
+import { chooseChip, click, installDomShims, mount, settle, type, type FxMounted } from '@/testing/harness'
+import { pressSave, saveBar } from '@/testing/settingsPage'
+import { tt } from '@/i18n/tenants'
 import { AdminGate } from './AdminGate'
 
 beforeAll(installDomShims)
@@ -29,17 +31,44 @@ const routes = (
 )
 // The scene is made through the fixture's own routes, before the page opens: what a person would have saved.
 type Admin = (method: string, path: string, body?: unknown) => unknown
-const open = async (scene?: (admin: Admin) => void) => {
+const SETTINGS = '/admin/daily/settings'
+const SOURCES = '/admin/daily/sources'
+const open = async (scene?: (admin: Admin) => void, at = SETTINGS) => {
   m = await mount(routes, {
     entries: (fx) => {
       scene?.((method, path, body) => fx.call(method, path, body))
-      return ['/admin/daily']
+      return [at]
     },
     signIn: true,
     fixtures: { mode: 'accounts' },
   })
-  await settle(() => document.querySelector('[data-slot="admin-daily"]') !== null, 'the page')
+  await settle(
+    () =>
+      document.querySelector(at === SOURCES ? '[data-slot="daily-sources"]' : '[data-slot="daily-settings-form"]') !==
+      null,
+    'the page',
+  )
 }
+const onSources = (scene?: (admin: Admin) => void) => open(scene, SOURCES)
+// Saves the settings page and waits until the requests are done.
+const saveSettings = async () => {
+  await pressSave()
+  await settle(() => saveBar() === null, 'the settings saved')
+}
+// The menu items of an open menu; the last one with the text is the one on top.
+const menuItem = (label: string) =>
+  [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].findLast((e) => e.textContent?.trim() === label) ??
+  null
+const pickMenu = async (trigger: Element | null, label: string) => {
+  await click(trigger)
+  await settle(() => menuItem(label) !== null, `the menu item ${label}`)
+  await click(menuItem(label))
+}
+// The page's "Add source" menu (the site's list), or the one button of an organisation's.
+const addApi = () => pickMenu(byText('button', d.list.add), d.list.addApi)
+const addLines = () => pickMenu(byText('button', d.list.add), d.list.addLines)
+const rowMenu = (id: string, name: string) =>
+  document.querySelector<HTMLElement>(`[data-api="${id}"] [aria-label="${d.list.menuFor(name)}"]`)
 // What the page wrote. The default, the languages and what spaces may do are the settings daily.default, daily.languages,
 // daily.own and daily.api (PUT /api/admin/settings/{key}); each is listed here as one write to /api/admin/daily with the
 // field it is, so the tests say what was written and not how many requests it took.
@@ -65,8 +94,7 @@ const calls = () =>
 const byText = (selector: string, text: string) =>
   [...document.querySelectorAll<HTMLElement>(selector)].find((e) => e.textContent?.trim() === text) ?? null
 // The save button of the interface form when one is open (the sections above have their own).
-const formSave = () =>
-  document.querySelector<HTMLElement>('[data-slot="api-form"] button[type="submit"]') ?? byText('button', d.save)
+const formSave = () => document.querySelector<HTMLElement>('[data-slot="api-form"] button[type="submit"]')
 const api = (id: string) => document.querySelector<HTMLElement>(`[data-api="${id}"]`)
 const input = (id: string) => document.getElementById(id) as HTMLInputElement
 const GOOD = {
@@ -94,12 +122,25 @@ describe("the administrators' daily text page", () => {
     await m!.unmount()
     // A member never gets it, nor fetches it.
     m = await mount(routes, { entries: ['/admin/daily'], fixtures: { mode: 'accounts' } })
-    expect(document.querySelector('[data-slot="admin-daily"]')).toBeNull()
+    expect(document.querySelector('[data-slot="daily-settings-form"]')).toBeNull()
+  })
+
+  it('has two pages, Settings and Sources, and the old address of the one page lands on the first', async () => {
+    await open(undefined, '/admin/daily/daily')
+    expect(document.querySelector('[data-slot="daily-settings-form"]')).not.toBeNull()
+    const strip = document.querySelector('nav[aria-label="' + tc.tabsLabel + '"]')!
+    const tabs = [...strip.querySelectorAll('a')]
+    expect(tabs.map((a) => a.textContent?.trim())).toEqual([tc.tabs.daily.settings, tc.tabs.daily.sources])
+    expect(strip.querySelector('[aria-current="page"]')?.textContent).toBe(tc.tabs.daily.settings)
+    await click(tabs[1])
+    await settle(() => document.querySelector('[data-slot="daily-sources"]') !== null, 'the sources')
   })
 
   it('shows the two switches spaces are limited by, on and usable once the server sends them', async () => {
     await open()
-    const [own, apiSwitch] = [...document.querySelectorAll<HTMLElement>('[data-slot="admin-daily"] [role="switch"]')]
+    const [own, apiSwitch] = [
+      ...document.querySelectorAll<HTMLElement>('[data-slot="daily-settings-form"] [role="switch"]'),
+    ]
     expect(own.getAttribute('aria-checked')).toBe('true')
     expect(own.hasAttribute('data-disabled')).toBe(false)
     expect(apiSwitch.hasAttribute('data-disabled')).toBe(false)
@@ -107,17 +148,37 @@ describe("the administrators' daily text page", () => {
     expect(document.body.textContent).toContain(d.allowApi)
   })
 
-  it('the languages are tabs: pick one from the known ones, search them, type any valid tag, take one away', async () => {
+  it('what spaces may do is a change of the page: marked as changed, written with the bar, and put back by Discard', async () => {
+    await open()
+    const own = () => document.querySelector<HTMLElement>('[data-slot="daily-settings-form"] [role="switch"]')!
+    await click(own())
+    // Nothing is written until the bar's Save; the row says it is changed.
+    expect(own().getAttribute('aria-checked')).toBe('false')
+    expect(document.querySelector('[data-slot="settings-row"][data-changed]')).not.toBeNull()
+    expect(saveBar()).not.toBeNull()
+    expect(calls()).toEqual([])
+    await click(saveBar()!.querySelector('[data-slot="save-bar-discard"]'))
+    expect(own().getAttribute('aria-checked')).toBe('true')
+    expect(saveBar()).toBeNull()
+    await click(own())
+    await saveSettings()
+    expect(calls()).toEqual([{ method: 'PUT', url: '/api/admin/daily', body: { allow: { own: false } } }])
+    await settle(() => own().getAttribute('aria-checked') === 'false', 'the saved value')
+    expect(document.querySelector('[data-slot="settings-row"][data-changed]')).toBeNull()
+  })
+
+  it('the languages: pick one from the known ones, search them, type any valid tag, take one away; written with the page', async () => {
     await open()
     expect(
       [
         ...document.querySelectorAll(
-          '[data-slot="admin-daily"] ul[aria-label="' + d.languagesTitle + '"]:not([role="listbox"]) li',
+          '[data-slot="daily-settings-form"] ul[aria-label="' + d.languagesTitle + '"]:not([role="listbox"]) li',
         ),
       ].map((l) => l.textContent?.trim()),
     ).toEqual([d.allLanguages, 'zh-Hans', 'en'])
     // The known languages are offered by tag, native name and English name, searchable.
-    const picker = () => document.querySelector<HTMLElement>('[data-slot="admin-daily"] [data-slot="language-picker"]')!
+    const picker = () =>
+      document.querySelector<HTMLElement>('[data-slot="daily-settings-form"] [data-slot="language-picker"]')!
     expect(picker().querySelector('[data-tag="pt-BR"]')).not.toBeNull()
     expect(picker().querySelector('[data-tag="en"]')).toBeNull() // already a tab
     await type(input('daily-lang'), 'portug')
@@ -132,12 +193,9 @@ describe("the administrators' daily text page", () => {
     ])
     await type(input('daily-lang'), 'pt-br')
     await click(picker().querySelector('[data-tag="pt-BR"]'))
-    await settle(
-      () =>
-        calls().some((c) => c.method === 'PUT' && c.url === '/api/admin/daily' && c.body.languages?.includes('pt-BR')),
-      'saved',
-    )
-    expect(m!.requests.some((r) => r.method === 'PUT' && r.url === '/api/admin/settings/daily.languages')).toBe(true)
+    // The language is on the page's list at once and marked as changed; nothing is written before the bar's Save.
+    expect(calls()).toEqual([])
+    expect(document.querySelector('[data-slot="changed-mark"]')).not.toBeNull()
     await settle(
       () => document.querySelector('button[aria-label="' + d.removeLanguage('pt-BR') + '"]') !== null,
       'the new one',
@@ -155,13 +213,37 @@ describe("the administrators' daily text page", () => {
     expect(picker().querySelector('[data-slot="language-none"]')!.textContent).toBe(d.languageBad)
     await click(document.querySelector('button[aria-label="' + d.removeLanguage('en') + '"]'))
     await settle(() => document.querySelector('button[aria-label="' + d.removeLanguage('en') + '"]') === null, 'gone')
-    expect(calls().at(-1)!.body).toEqual({ languages: ['zh-Hans', 'pt-BR', 'sv-FI'] })
-    // A tab for the new language is among those of the lines.
-    expect(document.querySelector('[role="tablist"] [data-lang="pt-BR"]')).not.toBeNull()
+    expect(calls()).toEqual([])
+    await saveSettings()
+    expect(calls()).toEqual([
+      { method: 'PUT', url: '/api/admin/daily', body: { languages: ['zh-Hans', 'pt-BR', 'sv-FI'] } },
+    ])
+    expect(m!.requests.some((r) => r.method === 'PUT' && r.url === '/api/admin/settings/daily.languages')).toBe(true)
   })
 
-  it('the pasted lines are saved for the language of the tab, and deleted', async () => {
+  it('a language that is taken away and put back is no change; a typed tag that is taken is not offered again', async () => {
     await open()
+    await click(document.querySelector('button[aria-label="' + d.removeLanguage('en') + '"]'))
+    expect(saveBar()).not.toBeNull()
+    await type(input('daily-lang'), 'en')
+    await click(document.querySelector('[data-slot="language-picker"] [data-tag="en"]'))
+    // Same languages, in another order, is a change; the same order is not.
+    expect(document.querySelector('button[aria-label="' + d.removeLanguage('en') + '"]')).not.toBeNull()
+    expect(saveBar()).toBeNull()
+    // Enter takes the first match, and a tag already there is not added twice.
+    await type(input('daily-lang'), 'zh-Hans')
+    expect(document.querySelector('[data-slot="language-picker"] [data-tag="zh-Hans"]')).toBeNull()
+    expect(calls()).toEqual([])
+  })
+
+  it('the pasted lines are saved for the language of the tab, listed as a source, and deleted after a second confirmation', async () => {
+    await onSources()
+    // No row while a language has no lines.
+    expect(document.querySelector('[data-lines]')).toBeNull()
+    await addLines()
+    await settle(() => document.querySelector('[data-slot="lines-drawer"]') !== null, 'the drawer')
+    const tabs = [...document.querySelectorAll('[role="tablist"][aria-label="' + d.linesTitle + '"] [data-lang]')]
+    expect(tabs.map((x) => x.getAttribute('data-lang'))).toEqual(['', 'zh-Hans', 'en'])
     const lines = [...document.querySelectorAll('textarea')].find((t) => t.getAttribute('aria-label') === d.linesText)!
     await click(document.querySelector('[role="tablist"][aria-label="' + d.linesTitle + '"] [data-lang="en"]'))
     await type(lines, 'Keep going\tSomeone\nAnother one')
@@ -173,24 +255,116 @@ describe("the administrators' daily text page", () => {
       format: 'lines',
     })
     await settle(() => document.body.textContent!.includes(d.linesOfLang(2)), 'two lines')
+    // The language is a row of the list now, with its count.
+    await settle(() => document.querySelector('[data-lines="en"]') !== null, 'the row')
+    expect(document.querySelector('[data-lines="en"]')!.textContent).toContain(d.list.linesCount(2))
+    // Deleting asks again first.
     await click(byText('button', d.linesDelete))
+    expect(calls().some((c) => c.method === 'DELETE')).toBe(false)
+    await click(byText('button', d.deleteConfirm))
     await settle(
       () => calls().some((c) => c.method === 'DELETE' && c.url === '/api/admin/daily/lines?lang=en'),
       'deleted',
     )
+    await settle(() => document.querySelector('[data-lines="en"]') === null, 'the row gone')
+  })
+
+  it('the lines of a language are edited from their row, and deleted from its menu after the question', async () => {
+    await onSources((admin) =>
+      admin('PUT', '/api/admin/daily/lines', { lang: 'zh-Hans', text: 'a\nb\nc', format: 'lines' }),
+    )
+    await settle(() => document.querySelector('[data-lines="zh-Hans"]') !== null, 'the row')
+    const row = () => document.querySelector<HTMLElement>('[data-lines="zh-Hans"]')!
+    expect(row().textContent).toContain(d.list.linesName('zh-Hans'))
+    expect(row().textContent).toContain(d.list.types.lines)
+    expect(document.querySelector('[data-slot="lines-total"]')!.textContent).toBe(d.linesTotal(3, 5000))
+    // Its pencil opens the drawer on that language.
+    await click(row().querySelector('button[aria-label="' + d.list.editFor(d.list.linesName('zh-Hans')) + '"]'))
+    await settle(() => document.querySelector('[data-slot="lines-drawer"]') !== null, 'the drawer')
+    expect(document.body.textContent).toContain(d.linesOfLang(3))
+    await click(byText('button', d.cancel))
+    await settle(() => document.querySelector('[data-slot="lines-drawer"]') === null, 'closed')
+    // The menu has the delete, which asks.
+    await pickMenu(
+      row().querySelector('[aria-label="' + d.list.menuFor(d.list.linesName('zh-Hans')) + '"]'),
+      d.list.deleteLines,
+    )
+    await settle(() => document.querySelector('[data-slot="daily-delete"]') !== null, 'the question')
+    expect(document.querySelector('[data-slot="daily-delete"]')!.textContent).toContain(d.list.deleteLinesHelp(3))
+    expect(calls().some((c) => c.method === 'DELETE')).toBe(false)
+    await click(byText('button', d.delete))
+    await settle(
+      () => calls().some((c) => c.method === 'DELETE' && c.url === '/api/admin/daily/lines?lang=zh-Hans'),
+      'deleted',
+    )
+    await settle(() => document.querySelector('[data-lines="zh-Hans"]') === null, 'the row gone')
   })
 
   it('the default can be the lines, or a space, with the warning that everybody sees it', async () => {
     await open()
     const radios = () => [...document.querySelectorAll<HTMLInputElement>('input[name="daily-default"]')]
     await click(radios()[1])
-    await click(formSave())
-    await settle(() => calls().some((c) => c.body?.default?.kind === 'list'), 'list default')
+    // The default is a change of the page like the rest: nothing is written before the bar's Save.
+    expect(calls()).toEqual([])
+    await saveSettings()
+    expect(calls()).toEqual([{ method: 'PUT', url: '/api/admin/daily', body: { default: { kind: 'list' } } }])
     await click(radios()[2])
     expect(document.body.textContent).toContain(d.spaceWarning)
     // Without a space and a source it is not sent.
-    await click(formSave())
+    await pressSave()
     await settle(() => document.body.textContent!.includes(d.defaultSpaceIncomplete), 'asked for more')
+    // The question is under the default, and nothing more was written.
+    expect(document.querySelector('[data-setting-id="daily:default"]')!.textContent).toContain(d.defaultSpaceIncomplete)
+    expect(calls()).toHaveLength(1)
+    expect(saveBar()).not.toBeNull()
+  })
+
+  it('a default that is not complete is not sent while the rest of the page is, and the question stays under the default', async () => {
+    await open()
+    await click(document.querySelector('#daily-allow-own, [data-slot="daily-settings-form"] [role="switch"]'))
+    await click([...document.querySelectorAll<HTMLInputElement>('input[name="daily-default"]')][3])
+    await pressSave()
+    await settle(
+      () =>
+        document.querySelector('[data-setting-id="daily:default"]')?.textContent?.includes(d.defaultApiIncomplete) ===
+        true,
+      'the question',
+    )
+    // What was complete went through, and is no longer a change; the default stays one.
+    expect(calls()).toEqual([{ method: 'PUT', url: '/api/admin/daily', body: { allow: { own: false } } }])
+    await settle(() => saveBar()?.textContent?.includes(tt.settings.unsaved(1)) === true, 'one change left')
+    expect(
+      document.querySelector('[data-slot="daily-settings-form"] [role="switch"]')!.getAttribute('aria-checked'),
+    ).toBe('false')
+  })
+
+  it("a refusal of the server is said under the part it is about, in the page's words, and keeps what was typed", async () => {
+    await open()
+    m!.fx.fail('PUT', '/api/admin/settings/daily.languages', 400, {
+      code: 'invalid',
+      error: 'bad_language',
+      message: 'x',
+    })
+    await type(input('daily-lang'), 'portug')
+    await click(document.querySelector('[data-slot="language-picker"] [data-tag="pt-BR"]'))
+    await pressSave()
+    await settle(
+      () => document.querySelector('[data-setting-id="daily:languages"]')?.querySelector('[role="alert"]') != null,
+      'the refusal',
+    )
+    expect(document.querySelector('button[aria-label="' + d.removeLanguage('pt-BR') + '"]')).not.toBeNull()
+    expect(saveBar()).not.toBeNull()
+  })
+
+  it('Discard puts the default back to what the server has', async () => {
+    await open()
+    const radios = () => [...document.querySelectorAll<HTMLInputElement>('input[name="daily-default"]')]
+    await click(radios()[1])
+    expect(radios()[1].checked).toBe(true)
+    await click(saveBar()!.querySelector('[data-slot="save-bar-discard"]'))
+    expect(radios()[0].checked).toBe(true)
+    expect(saveBar()).toBeNull()
+    expect(calls()).toEqual([])
   })
 
   it('the default can be an interface for each language, with one for the rest', async () => {
@@ -198,16 +372,16 @@ describe("the administrators' daily text page", () => {
       admin('PUT', '/api/admin/daily/apis/quotes', GOOD)
       admin('PUT', '/api/admin/daily/apis/english', { ...GOOD, id: 'english', name: 'English quotes', lang: 'en' })
     })
-    await settle(() => api('english') !== null, 'the interfaces')
     const radios = () => [...document.querySelectorAll<HTMLInputElement>('input[name="daily-default"]')]
     await click(radios()[3])
     const select = (l: string) => document.getElementById(`daily-default-api-${l}`) as unknown as HTMLSelectElement
     // Nothing chosen is not sent.
-    await click(formSave())
+    await pressSave()
     await settle(() => document.body.textContent!.includes(d.defaultApiIncomplete), 'asked for more')
+    expect(calls()).toEqual([])
     await type(select('zh-Hans'), 'quotes')
     await type(select('rest'), 'english')
-    await click(formSave())
+    await pressSave()
     await settle(() => calls().some((c) => c.body?.default?.kind === 'api'), 'saved')
     expect(calls().find((c) => c.body?.default?.kind === 'api')!.body).toEqual({
       default: { kind: 'api', apis: { 'zh-Hans': ['quotes'], '': ['english'] } },
@@ -221,7 +395,6 @@ describe("the administrators' daily text page", () => {
       admin('PUT', '/api/admin/daily/apis/quotes', GOOD)
       admin('PUT', '/api/admin/daily/providers/hitokoto', { enabled: true })
     })
-    await settle(() => api('quotes') !== null, 'the interfaces')
     await click([...document.querySelectorAll<HTMLInputElement>('input[name="daily-default"]')][3])
     const select = (l: string) => document.getElementById(`daily-default-api-${l}`) as unknown as HTMLSelectElement
     await type(select('zh-Hans'), 'quotes')
@@ -244,7 +417,7 @@ describe("the administrators' daily text page", () => {
     await click(box('i'))
     await click(box('d'))
     expect(box('').checked).toBe(false)
-    await click(formSave())
+    await pressSave()
     await settle(() => calls().some((c) => c.body?.default?.kind === 'api'), 'saved')
     expect(calls().find((c) => c.body?.default?.kind === 'api')!.body).toEqual({
       default: {
@@ -259,7 +432,9 @@ describe("the administrators' daily text page", () => {
   })
 
   it('lines are split into text, author and source for a preview that can be corrected before it is kept', async () => {
-    await open()
+    await onSources()
+    await addLines()
+    await settle(() => document.querySelector('[data-slot="lines-drawer"]') !== null, 'the drawer')
     const lines = [...document.querySelectorAll('textarea')].find((t) => t.getAttribute('aria-label') === d.linesText)!
     // The server splits a line into its text, its author and its source (a dash inside a sentence is not a split).
     m!.fx.reply('POST', '/api/admin/daily/lines/preview', {
@@ -304,7 +479,6 @@ describe("the administrators' daily text page", () => {
 
   it('the default can list sources of several kinds for a language, one text at a time', async () => {
     await open((admin) => admin('PUT', '/api/admin/daily/apis/quotes', GOOD))
-    await settle(() => api('quotes') !== null, 'the interface')
     await click([...document.querySelectorAll<HTMLInputElement>('input[name="daily-default"]')][3])
     const add = (l: string) => document.getElementById(`daily-default-api-${l}`) as unknown as HTMLSelectElement
     await type(add('rest'), 'quotes')
@@ -317,7 +491,7 @@ describe("the administrators' daily text page", () => {
       ),
     ).toEqual(['api', 'list'])
     await click(document.querySelector<HTMLElement>('[data-lang=""] [data-source-kind="list"] [data-action="up"]')!)
-    await click(formSave())
+    await pressSave()
     await settle(() => calls().some((c) => c.body?.default?.kind === 'sources'), 'saved')
     expect(calls().find((c) => c.body?.default?.kind === 'sources')!.body).toEqual({
       default: { kind: 'sources', sources: { '': [{ kind: 'list' }, { kind: 'api', id: 'quotes' }] } },
@@ -326,8 +500,8 @@ describe("the administrators' daily text page", () => {
 
   describe('the built-in interfaces', () => {
     it('are listed with switches, off until switched on, and nothing is edited in them', async () => {
-      await open()
-      const rows = [...document.querySelectorAll<HTMLElement>('[data-slot="builtin"] [data-provider]')]
+      await onSources()
+      const rows = [...document.querySelectorAll<HTMLElement>('[data-slot="daily-sources"] [data-provider]')]
       expect(rows.map((r) => r.getAttribute('data-provider'))).toEqual([
         'hitokoto',
         'zenquotes',
@@ -339,30 +513,81 @@ describe("the administrators' daily text page", () => {
         'iciba',
       ])
       expect(rows[0].textContent).toContain('一言')
-      expect(rows[0].textContent).toContain(d.builtinLanguages('zh-Hans, zh-Hant'))
+      expect(rows[0].textContent).toContain('zh-Hans, zh-Hant')
+      expect(rows[0].textContent).toContain(d.list.types.builtin)
+      expect(rows[0].textContent).toContain(d.enabledOff)
       expect(rows[0].querySelector('a')!.getAttribute('href')).toBe('https://hitokoto.cn')
       const sw = (id: string) => document.querySelector<HTMLElement>(`[data-provider="${id}"] [role="switch"]`)!
       expect(sw('hitokoto').getAttribute('aria-checked')).toBe('false')
       expect(document.querySelectorAll('[data-api]')).toHaveLength(0)
-      expect(byText('button', d.addApi)).not.toBeNull()
+      expect(byText('button', d.list.add)).not.toBeNull()
       expect(document.body.textContent).not.toContain('usePreset')
       expect(calls()).toEqual([])
       await click(sw('hitokoto'))
       await settle(() => sw('hitokoto').getAttribute('aria-checked') === 'true', 'on')
       expect(calls()).toEqual([{ method: 'PUT', url: '/api/admin/daily/providers/hitokoto', body: { enabled: true } }])
+      // A switch acts at once, and says so; the row says it is on.
+      await settle(() => document.body.textContent!.includes(d.list.switchedOn('一言')), 'the toast')
+      expect(document.querySelector('[data-provider="hitokoto"]')!.textContent).toContain(d.enabledOn)
       // It is an interface among the others for the default, and not one to edit.
       expect(document.querySelectorAll('[data-api]')).toHaveLength(0)
+      expect(
+        document.querySelector('[data-provider="hitokoto"] [aria-label="' + d.list.menuFor('一言') + '"]'),
+      ).toBeNull()
       await click(sw('hitokoto'))
       await settle(() => sw('hitokoto').getAttribute('aria-checked') === 'false', 'off')
       expect(calls().at(-1)!.body).toEqual({ enabled: false })
+    })
+
+    it('a refusal of a switch stays above the list, and the switch is what the server has', async () => {
+      await onSources()
+      m!.fx.fail('PUT', '/api/admin/daily/providers/hitokoto', 500, { code: 'internal', message: 'no' })
+      await click(document.querySelector('[data-provider="hitokoto"] [role="switch"]'))
+      await settle(() => document.querySelector('[data-slot="daily-sources"] [role="alert"]') !== null, 'the refusal')
+      expect(document.querySelector('[data-provider="hitokoto"] [role="switch"]')!.getAttribute('aria-checked')).toBe(
+        'false',
+      )
+    })
+
+    it('can be filtered by type and by status, and searched', async () => {
+      await onSources((admin) => {
+        admin('PUT', '/api/admin/daily/providers/hitokoto', { enabled: true })
+        admin('PUT', '/api/admin/daily/apis/quotes', GOOD)
+      })
+      await settle(() => api('quotes') !== null, 'the interface')
+      const shown = () =>
+        [...document.querySelectorAll('[data-slot="daily-sources"] [data-row]')].map((r) => r.getAttribute('data-row'))
+      expect(shown()).toHaveLength(9)
+      await chooseChip('type', d.list.types.api)
+      expect(shown()).toEqual(['quotes'])
+      await chooseChip('type', d.list.typeAll)
+      await chooseChip('state', d.list.statusOn)
+      expect(shown()).toEqual(['hitokoto', 'quotes'])
+      await chooseChip('state', d.list.statusOff)
+      expect(shown()).toHaveLength(7)
+      await chooseChip('state', d.list.statusAll)
+      await type(document.querySelector<HTMLInputElement>('input[type="search"]')!, 'zenq')
+      expect(shown()).toEqual(['zenquotes'])
+      await type(document.querySelector<HTMLInputElement>('input[type="search"]')!, 'nothing like it')
+      expect(document.querySelector('[data-slot="daily-sources"]')!.textContent).toContain(d.list.noMatch)
+    })
+
+    it('says in one line that spaces cannot choose the interfaces while that is off, with a way to the setting', async () => {
+      await onSources((admin) => admin('PUT', '/api/admin/settings/daily.api', { value: false }))
+      await settle(() => document.querySelector('[data-slot="daily-api-locked"]') !== null, 'the note')
+      const note = document.querySelector('[data-slot="daily-api-locked"]')!
+      expect(note.textContent).toContain(d.list.apiLocked)
+      expect(note.querySelector('a')!.getAttribute('href')).toBe('/admin/daily/settings')
+      // Nothing that is listed is hidden by it.
+      expect(document.querySelectorAll('[data-provider]')).toHaveLength(8)
     })
   })
 
   describe('an interface', () => {
     it('makes any number of them, edits and deletes', async () => {
-      await open((admin) => admin('PUT', '/api/admin/daily/apis/quotes', GOOD))
+      await onSources((admin) => admin('PUT', '/api/admin/daily/apis/quotes', GOOD))
       await settle(() => api('quotes') !== null, 'the interface')
-      await click(byText('button', d.addApi))
+      await addApi()
       await type(input('api-id'), 'second')
       await type(input('api-name'), '第二个')
       await type(input('api-url'), 'https://example.net/x')
@@ -394,8 +619,39 @@ describe("the administrators' daily text page", () => {
       expect(calls().at(-1)).toMatchObject({ method: 'DELETE', url: '/api/admin/daily/apis/quotes' })
     })
 
+    it('has a switch in its row that saves it as it is (a stored header keeps its value), and a menu to switch it and to delete it, which asks first', async () => {
+      await onSources((admin) =>
+        admin('PUT', '/api/admin/daily/apis/quotes', { ...GOOD, headers: [{ name: 'X-Api-Key', value: 'old' }] }),
+      )
+      await settle(() => api('quotes') !== null, 'the interface')
+      const sw = () => api('quotes')!.querySelector<HTMLElement>('[role="switch"]')!
+      expect(sw().getAttribute('aria-checked')).toBe('true')
+      expect(api('quotes')!.textContent).toContain(d.enabledOn)
+      await click(sw())
+      await settle(() => sw().getAttribute('aria-checked') === 'false', 'off')
+      const put = calls().find((c) => c.url === '/api/admin/daily/apis/quotes')!
+      expect(put.body).toMatchObject({ id: 'quotes', enabled: false, headers: [{ name: 'X-Api-Key' }] })
+      expect(JSON.stringify(put.body.headers)).not.toContain('old')
+      expect(api('quotes')!.textContent).toContain(d.enabledOff)
+      // The menu says what it does now.
+      await pickMenu(rowMenu('quotes', '语录'), d.list.switchOn)
+      await settle(() => sw().getAttribute('aria-checked') === 'true', 'on again')
+      // Delete asks first, and only then removes.
+      await pickMenu(rowMenu('quotes', '语录'), d.delete)
+      await settle(() => document.querySelector('[data-slot="daily-delete"]') !== null, 'the question')
+      expect(calls().some((c) => c.method === 'DELETE')).toBe(false)
+      await click(byText('button', d.cancel))
+      await settle(() => document.querySelector('[data-slot="daily-delete"]') === null, 'closed')
+      expect(api('quotes')).not.toBeNull()
+      await pickMenu(rowMenu('quotes', '语录'), d.delete)
+      await settle(() => document.querySelector('[data-slot="daily-delete"]') !== null, 'the question again')
+      await click(byText('button', d.delete))
+      await settle(() => api('quotes') === null, 'deleted')
+      expect(calls().at(-1)).toMatchObject({ method: 'DELETE', url: '/api/admin/daily/apis/quotes' })
+    })
+
     it('shows a header\'s value never: "saved · change", and an untouched one keeps its value', async () => {
-      await open((admin) =>
+      await onSources((admin) =>
         admin('PUT', '/api/admin/daily/apis/quotes', {
           ...GOOD,
           headers: [{ name: 'X-Api-Key', value: 'secret-value-123' }],
@@ -419,7 +675,7 @@ describe("the administrators' daily text page", () => {
     })
 
     it('changing a header is typing a new value, which is sent; a new header has a value box', async () => {
-      await open((admin) =>
+      await onSources((admin) =>
         admin('PUT', '/api/admin/daily/apis/quotes', { ...GOOD, headers: [{ name: 'X-Api-Key', value: 'old' }] }),
       )
       await settle(() => api('quotes') !== null, 'the interface')
@@ -441,7 +697,7 @@ describe("the administrators' daily text page", () => {
     })
 
     it('pressing Change and saving without typing keeps the stored value: only the name is sent', async () => {
-      await open((admin) =>
+      await onSources((admin) =>
         admin('PUT', '/api/admin/daily/apis/quotes', { ...GOOD, headers: [{ name: 'X-Api-Key', value: 'old' }] }),
       )
       await settle(() => api('quotes') !== null, 'the interface')
@@ -459,7 +715,7 @@ describe("the administrators' daily text page", () => {
     })
 
     it('another address than the saved one means the saved header values are not kept: they are typed again', async () => {
-      await open((admin) =>
+      await onSources((admin) =>
         admin('PUT', '/api/admin/daily/apis/quotes', { ...GOOD, headers: [{ name: 'X-Api-Key', value: 'old' }] }),
       )
       await settle(() => api('quotes') !== null, 'the interface')
@@ -486,7 +742,7 @@ describe("the administrators' daily text page", () => {
     })
 
     it('an address put back as saved gets the saved value back', async () => {
-      await open((admin) =>
+      await onSources((admin) =>
         admin('PUT', '/api/admin/daily/apis/quotes', { ...GOOD, headers: [{ name: 'X-Api-Key', value: 'old' }] }),
       )
       await settle(() => api('quotes') !== null, 'the interface')
@@ -499,7 +755,7 @@ describe("the administrators' daily text page", () => {
     })
 
     it("the link template says that request headers cannot be used in it, and a refusal by code is shown in the page's language", async () => {
-      await open()
+      await onSources()
       // The server refuses a link that uses a header, by code.
       m!.fx.reply(
         'PUT',
@@ -507,7 +763,7 @@ describe("the administrators' daily text page", () => {
         { error: 'link_uses_header', message: 'x', field: 'link' },
         { status: 400 },
       )
-      await click(byText('button', d.addApi))
+      await addApi()
       await settle(() => input('api-link') !== null, 'form')
       expect(input('api-link').parentElement!.textContent).toContain(d.fieldLinkNoHeaders)
       await type(input('api-id'), 'quotes')
@@ -520,7 +776,7 @@ describe("the administrators' daily text page", () => {
     })
 
     it("needs no list of hosts: a trial of another address is just made, and a refusal by code is said in the page's language", async () => {
-      await open((admin) => admin('PUT', '/api/admin/daily/apis/quotes', GOOD))
+      await onSources((admin) => admin('PUT', '/api/admin/daily/apis/quotes', GOOD))
       await settle(() => api('quotes') !== null, 'the interface')
       await click(api('quotes')!.querySelector('button'))
       await settle(() => input('api-url') !== null, 'form')
@@ -535,7 +791,9 @@ describe("the administrators' daily text page", () => {
     })
 
     it('the language is picked from the known ones (or typed), and a language mapping turns tags into codes', async () => {
-      await open((admin) => admin('PUT', '/api/admin/daily/apis/quotes', { ...GOOD, langMap: { 'zh-Hans': 'zh' } }))
+      await onSources((admin) =>
+        admin('PUT', '/api/admin/daily/apis/quotes', { ...GOOD, langMap: { 'zh-Hans': 'zh' } }),
+      )
       await settle(() => api('quotes') !== null, 'the interface')
       await click(api('quotes')!.querySelector('button'))
       await settle(() => input('api-url') !== null, 'form')
@@ -574,7 +832,7 @@ describe("the administrators' daily text page", () => {
     })
 
     it('"Try it" shows the raw answer and the fields the paths found, for the form as it is', async () => {
-      await open((admin) => admin('PUT', '/api/admin/daily/apis/quotes', GOOD))
+      await onSources((admin) => admin('PUT', '/api/admin/daily/apis/quotes', GOOD))
       await click(
         await (async () => {
           await settle(() => api('quotes') !== null, 'the interface')
@@ -603,7 +861,7 @@ describe("the administrators' daily text page", () => {
     })
 
     it('a text path that finds nothing is said; the others are still shown', async () => {
-      await open((admin) => admin('PUT', '/api/admin/daily/apis/quotes', GOOD))
+      await onSources((admin) => admin('PUT', '/api/admin/daily/apis/quotes', GOOD))
       await settle(() => api('quotes') !== null, 'the interface')
       await click(api('quotes')!.querySelector('button'))
       await settle(() => input('api-text') !== null, 'form')
@@ -625,7 +883,7 @@ describe("the administrators' daily text page", () => {
     })
 
     it('a source or author with no value (a null) is no error: the text and the rest are shown', async () => {
-      await open((admin) => admin('PUT', '/api/admin/daily/apis/quotes', GOOD))
+      await onSources((admin) => admin('PUT', '/api/admin/daily/apis/quotes', GOOD))
       await settle(() => api('quotes') !== null, 'the interface')
       await click(api('quotes')!.querySelector('button'))
       await settle(() => input('api-author') !== null, 'form')
@@ -647,7 +905,7 @@ describe("the administrators' daily text page", () => {
     })
 
     it('marks what is required with a star and aria-required, and what is optional in words', async () => {
-      await open((admin) => admin('PUT', '/api/admin/daily/apis/quotes', GOOD))
+      await onSources((admin) => admin('PUT', '/api/admin/daily/apis/quotes', GOOD))
       await settle(() => api('quotes') !== null, 'the interface')
       await click(api('quotes')!.querySelector('button'))
       await settle(() => input('api-text') !== null, 'form')
@@ -663,14 +921,11 @@ describe("the administrators' daily text page", () => {
         expect(input(id).getAttribute('aria-required')).toBeNull()
       }
       expect(document.querySelector('[data-slot="api-form"] legend [data-slot="optional-mark"]')).not.toBeNull()
-      // The other forms of the page: the language tag, the interface-independent default's space.
-      expect(document.getElementById('daily-lang')!.getAttribute('aria-required')).toBe('true')
-      expect(label('daily-lang').querySelector('[data-slot="required-mark"]')).not.toBeNull()
     })
 
     it('nothing on the page can be wider than a phone: long text wraps and the raw answer scrolls inside itself', async () => {
       const long = 'https://example.org/' + 'a'.repeat(300)
-      await open((admin) => admin('PUT', '/api/admin/daily/apis/quotes', { ...GOOD, url: long }))
+      await onSources((admin) => admin('PUT', '/api/admin/daily/apis/quotes', { ...GOOD, url: long }))
       await settle(() => api('quotes') !== null, 'the interface')
       await click(api('quotes')!.querySelector('button'))
       await settle(() => byText('button', d.tryButton) !== null, 'try')
@@ -683,7 +938,7 @@ describe("the administrators' daily text page", () => {
       })
       await click(byText('button', d.tryButton))
       await settle(() => document.querySelector('[data-slot="try-result"]') !== null, 'the result')
-      const page = document.querySelector<HTMLElement>('[data-slot="admin-daily"]')!
+      const page = document.querySelector<HTMLElement>('[data-slot="admin-daily-sources"]')!
       expect(page.className).toContain('min-w-0')
       const has = (el: Element | null, ...c: string[]) => c.every((x) => el?.classList.contains(x))
       // The address the trial used, and the raw answer.
@@ -694,7 +949,8 @@ describe("the administrators' daily text page", () => {
       // The inputs fill their column and may shrink; the editor's grids have a column that may shrink.
       for (const id of ['api-id', 'api-name', 'api-url', 'api-text', 'api-source', 'api-author', 'api-link'])
         expect(has(input(id), 'w-full', 'min-w-0')).toBe(true)
-      expect(has(document.querySelector('[data-slot="api-form"]'), 'grid-cols-1', 'min-w-0')).toBe(true)
+      expect(has(document.querySelector('[data-slot="api-form"]'), 'min-w-0')).toBe(true)
+      expect(has(document.querySelector('[data-slot="api-form-body"]'), 'grid-cols-1', 'min-w-0')).toBe(true)
       expect(has(document.querySelector('[data-slot="api-try"]'), 'grid-cols-1', 'min-w-0')).toBe(true)
       // Help texts wrap.
       const helps = [
@@ -702,18 +958,35 @@ describe("the administrators' daily text page", () => {
       ]
       expect(helps.length).toBeGreaterThan(2)
       for (const h of helps) expect(h.classList.contains('break-words')).toBe(true)
-      expect(has(page.querySelector(':scope > p'), 'break-words')).toBe(true)
+      // The language picker of the form wraps and shrinks too.
+      for (const l of document.querySelectorAll('[data-slot="api-form"] [data-slot="language-picker"] ul'))
+        expect(has(l, 'min-w-0', 'max-w-sm')).toBe(true)
+    })
+
+    it('nothing on the settings page can be wider than a phone either: sections, pickers and the default wrap and shrink', async () => {
+      await open()
+      const page = document.querySelector<HTMLElement>('[data-slot="admin-daily-settings"]')!
+      const has = (el: Element | null, ...c: string[]) => c.every((x) => el?.classList.contains(x))
+      expect(has(page, 'min-w-0')).toBe(true)
+      expect(has(document.querySelector('[data-slot="daily-settings-form"]'), 'min-w-0')).toBe(true)
       for (const s of page.querySelectorAll('section')) expect(s.classList.contains('grid-cols-1')).toBe(true)
-      // The language pickers and the built-in interfaces wrap and shrink too.
       for (const l of page.querySelectorAll('[data-slot="language-picker"] ul'))
         expect(has(l, 'min-w-0', 'max-w-sm')).toBe(true)
-      for (const li of page.querySelectorAll('[data-slot="builtin"] li')) expect(has(li, 'min-w-0')).toBe(true)
-      for (const b of page.querySelectorAll('[data-slot="builtin"] a'))
-        expect(b.classList.contains('break-all')).toBe(true)
+      // The language tag is a required field.
+      expect(input('daily-lang').getAttribute('aria-required')).toBe('true')
+      expect(
+        document.querySelector('label[for="daily-lang"]')!.querySelector('[data-slot="required-mark"]'),
+      ).not.toBeNull()
+      // The default's per-language lists.
+      await click([...document.querySelectorAll<HTMLInputElement>('input[name="daily-default"]')][3])
+      for (const row of page.querySelectorAll('[data-slot="default-apis"] [data-lang]'))
+        expect(has(row, 'min-w-0', 'grid-cols-1')).toBe(true)
     })
 
     it('an interface that did not answer says why', async () => {
-      await open((admin) => admin('PUT', '/api/admin/daily/apis/quotes', { ...GOOD, url: 'https://example.org/down' }))
+      await onSources((admin) =>
+        admin('PUT', '/api/admin/daily/apis/quotes', { ...GOOD, url: 'https://example.org/down' }),
+      )
       await settle(() => api('quotes') !== null, 'the interface')
       await click(api('quotes')!.querySelector('button'))
       await settle(() => byText('button', d.tryButton) !== null, 'try')
@@ -729,13 +1002,13 @@ describe("the administrators' daily text page", () => {
     })
 
     it("a refused interface (an address on the network inside) shows the server's reason and creates nothing", async () => {
-      await open()
+      await onSources()
       // The server refuses an address on the network inside, and says why.
       m!.fx.fail('PUT', '/api/admin/daily/apis/bad', 400, {
         code: 'invalid',
         message: '这个地址在内网，不能用作每日文案的来源',
       })
-      await click(byText('button', d.addApi))
+      await addApi()
       await type(input('api-id'), 'bad')
       await type(input('api-name'), 'x')
       await type(input('api-url'), 'https://localhost/x')
@@ -747,8 +1020,8 @@ describe("the administrators' daily text page", () => {
     })
 
     it('every minute counts: the minutes box shows for "every N minutes" and is sent', async () => {
-      await open()
-      await click(byText('button', d.addApi))
+      await onSources()
+      await addApi()
       await type(input('api-id'), 'm1')
       await type(input('api-name'), 'm')
       await type(input('api-url'), 'https://example.org/m')
@@ -771,10 +1044,132 @@ describe('the hint on a server where nothing is switched on', () => {
   const hint = () => document.querySelector('[data-slot="daily-off-hint"]')
 
   it('says the daily text is off by default, until a built-in interface is switched on', async () => {
-    await open()
+    await onSources()
     expect(hint()?.textContent).toBe('每日文案默认关闭。打开内置接口或添加自己的文案后，首页就会显示。')
-    const hitokoto = document.querySelector<HTMLElement>('[data-slot="builtin"] [role="switch"]')!
+    expect(hint()!.classList.contains('break-words')).toBe(true)
+    const hitokoto = document.querySelector<HTMLElement>('[data-provider="hitokoto"] [role="switch"]')!
     await click(hitokoto)
     await settle(() => hint() === null, 'the hint to go')
+  })
+})
+
+describe('what a built-in interface says about itself', () => {
+  const asPhone = () => {
+    window.matchMedia = ((query: string) => ({
+      matches: query.includes('max-width: 639px'),
+      media: query,
+      addEventListener() {},
+      removeEventListener() {},
+      addListener() {},
+      removeListener() {},
+      dispatchEvent: () => false,
+      onchange: null,
+    })) as typeof window.matchMedia
+  }
+  let real: typeof window.matchMedia
+  beforeEach(() => void (real = window.matchMedia))
+  afterEach(() => void (window.matchMedia = real))
+  const note = (id: string) =>
+    (
+      m!.fx.call('GET', '/api/admin/daily').body as { providers: { id: string; note: string; site: string }[] }
+    ).providers.find((p) => p.id === id)!
+
+  it('shows the note in full and the website link in the table row, nothing only on hover', async () => {
+    await onSources()
+    const p = note('hitokoto')
+    const row = document.querySelector<HTMLElement>('[data-provider="hitokoto"]')!
+    const text = [...row.querySelectorAll<HTMLElement>('div')].find((e) => e.textContent === p.note)!
+    expect(text).toBeDefined()
+    expect(text.hasAttribute('title')).toBe(false)
+    expect(text.classList.contains('truncate')).toBe(false)
+    expect(text.classList.contains('break-words')).toBe(true)
+    const a = row.querySelector('a')!
+    expect(a.getAttribute('href')).toBe(p.site)
+    expect(a.classList.contains('break-all')).toBe(true)
+  })
+
+  it('shows them on a phone card too', async () => {
+    asPhone()
+    await onSources()
+    await settle(
+      () => document.querySelector('[data-slot="data-cards"] [data-provider="hitokoto"]') !== null,
+      'the cards',
+    )
+    const p = note('hitokoto')
+    const card = document.querySelector<HTMLElement>('[data-slot="data-cards"] [data-provider="hitokoto"]')!
+    expect(card.textContent).toContain(p.note)
+    const a = card.querySelector('a')!
+    expect(a.getAttribute('href')).toBe(p.site)
+    expect(a.classList.contains('break-all')).toBe(true)
+  })
+})
+
+describe('closing a drawer with input in it', () => {
+  afterEach(() => vi.restoreAllMocks())
+  const esc = () =>
+    act(() => {
+      document.activeElement?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
+    })
+  const linesBox = () =>
+    [...document.querySelectorAll('textarea')].find((t) => t.getAttribute('aria-label') === d.linesText)!
+  const openLines = async () => {
+    await onSources()
+    await addLines()
+    await settle(() => document.querySelector('[data-slot="lines-drawer"]') !== null, 'the drawer')
+  }
+  const gone = (slot: string) => document.querySelector(`[data-slot="${slot}"]`) === null
+
+  it('lines: Esc and Cancel ask first when something is typed, and keep the text on no', async () => {
+    const ask = vi.spyOn(window, 'confirm').mockReturnValue(false)
+    await openLines()
+    await type(linesBox(), 'half a line')
+    esc()
+    await click(byText('button', d.cancel))
+    expect(ask).toHaveBeenCalledTimes(2)
+    expect(ask).toHaveBeenCalledWith(d.discardInput)
+    expect(gone('lines-drawer')).toBe(false)
+    expect(linesBox().value).toBe('half a line')
+    ask.mockReturnValue(true)
+    await click(byText('button', d.cancel))
+    await settle(() => gone('lines-drawer'), 'closed')
+  })
+
+  it('lines: closes without asking when nothing is typed', async () => {
+    const ask = vi.spyOn(window, 'confirm').mockReturnValue(false)
+    await openLines()
+    await click(byText('button', d.cancel))
+    await settle(() => gone('lines-drawer'), 'closed')
+    expect(ask).not.toHaveBeenCalled()
+  })
+
+  it('interface: Esc and Cancel ask first when the form was changed, and close freely when it was not', async () => {
+    const ask = vi.spyOn(window, 'confirm').mockReturnValue(false)
+    await onSources()
+    await addApi()
+    await settle(() => input('api-name') !== null, 'form')
+    await click(byText('button', d.cancel))
+    await settle(() => gone('api-drawer'), 'closed')
+    expect(ask).not.toHaveBeenCalled()
+    await addApi()
+    await settle(() => input('api-name') !== null, 'form')
+    await type(input('api-name'), 'Quotes')
+    esc()
+    await click(byText('button', d.cancel))
+    expect(ask).toHaveBeenCalledTimes(2)
+    expect(ask).toHaveBeenCalledWith(d.discardInput)
+    expect(gone('api-drawer')).toBe(false)
+    expect(input('api-name').value).toBe('Quotes')
+    ask.mockReturnValue(true)
+    await click(byText('button', d.cancel))
+    await settle(() => gone('api-drawer'), 'closed')
+  })
+})
+
+describe('the settings tab', () => {
+  it('has the page help behind a "?" like the sources tab', async () => {
+    await open()
+    const help = document.querySelector('[data-slot="daily-settings-form"] [data-slot="help-popover"]')
+    expect(help).not.toBeNull()
+    expect(help!.getAttribute('aria-label')).toBe(tc.help.label)
   })
 })
