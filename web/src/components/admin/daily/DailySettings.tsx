@@ -5,6 +5,7 @@ import { dailyWrites } from '@/api/settingsFold'
 import type { AdminDaily } from '@/api/types'
 import { ErrorState, PageFallback } from '@/components/common'
 import { SettingsRow, SettingsRows, SettingsSection } from '@/components/settings/SettingsParts'
+import { HelpPopover } from '@/components/ui/list-toolbar'
 import { Label } from '@/components/ui/label'
 import { RequiredMark } from '@/components/ui/field-mark'
 import { Switch } from '@/components/ui/switch'
@@ -114,6 +115,9 @@ function Form({ data }: { data: AdminDaily }) {
 
   return (
     <div className="min-w-0 space-y-10" data-slot="daily-settings-form">
+      <div className="-mb-6 flex justify-end">
+        <HelpPopover>{d.help}</HelpPopover>
+      </div>
       <BlockPart id={partId('allow')}>
         <SettingsSection title={d.allowTitle}>
           <BlockError id={partId('allow')} />
