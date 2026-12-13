@@ -155,7 +155,16 @@ function BlockNavigation({ left }: { left: { current: number } }) {
 // One page of settings saves as one: the page keeps what is typed in each row, each row tells the page when that differs
 // from the server, and the page's Save sends each changed row's own request (there is no batch endpoint). The save bar,
 // the leave check, the count of changes and the confirmation of a feature switched off are the page's.
-export function SettingsDraft({ children, className }: { children: ReactNode; className?: string }) {
+export function SettingsDraft({
+  children,
+  className,
+  slot = 'settings-draft',
+}: {
+  children: ReactNode
+  className?: string
+  // What the wrapper is called to tests and styles, where a page has a name of its own for it.
+  slot?: string
+}) {
   const rows = useRef(new Map<string, Registered>())
   const [store] = useState(() => new RowStore())
   const [changed, setChangedSet] = useState<ReadonlySet<string>>(() => new Set())
@@ -328,7 +337,7 @@ export function SettingsDraft({ children, className }: { children: ReactNode; cl
   )
   return (
     <DraftContext.Provider value={value}>
-      <div className={className} data-slot="settings-draft">
+      <div className={className} data-slot={slot}>
         {children}
         {capability.dialog}
         <SaveBar count={changed.size} saving={saving} onSave={() => void save()} onDiscard={discard} />

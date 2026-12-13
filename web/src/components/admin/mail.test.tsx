@@ -6,6 +6,8 @@ import { SidebarProvider } from '@/components/ui/sidebar'
 import { tc } from '@/i18n/console'
 import { tm } from '@/i18n/mail'
 import { click, installDomShims, mount, settle, type, type FxMounted } from '@/testing/harness'
+import { tt } from '@/i18n/tenants'
+import { pressSave, saveBar, savePage } from '@/testing/settingsPage'
 import { AdminGate } from './AdminGate'
 
 // The administration's Mail page (SMTP settings, state, the test message) and the reset link on a user, against
@@ -57,11 +59,16 @@ describe('the Mail page', () => {
     await type(field(tm.admin.host), 'smtp.example.test')
     await type(field(tm.admin.password), 'hunter2-secret')
     await click(document.querySelector('[role="switch"]'))
-    await click(button(tm.admin.save))
+    // The form has no Save of its own: the page's bar counts it as one change.
+    expect(button(tm.admin.save)).toBeNull()
+    expect(saveBar()!.textContent).toContain(tt.settings.unsaved(1))
+    await savePage()
     await settle(() => text().includes(tm.admin.errors.mail_from_required), 'the refusal')
+    expect(saveBar()).not.toBeNull()
+    expect(field(tm.admin.host).value).toBe('smtp.example.test')
     await type(field(tm.admin.from), 'notes@example.test')
-    await click(button(tm.admin.save))
-    await settle(() => text().includes(tm.admin.saved), 'saved')
+    await savePage()
+    await settle(() => saveBar() === null, 'saved')
     const stored = m!.fx.call('GET', '/api/admin/mail').body as Record<string, unknown>
     expect(stored).toMatchObject({
       enabled: true,
@@ -74,6 +81,20 @@ describe('the Mail page', () => {
     expect(field(tm.admin.password).placeholder).toBe(tm.admin.passwordSet)
   })
 
+  it('Discard puts the form back to what the server has, and the password is not kept', async () => {
+    await open('mail')
+    await settle(() => field(tm.admin.host) !== undefined, 'the form')
+    await type(field(tm.admin.host), 'smtp.example.test')
+    await type(field(tm.admin.password), 'hunter2-secret')
+    expect(field(tm.admin.host).closest('[data-changed]')).not.toBeNull()
+    expect(field(tm.admin.username).closest('[data-changed]')).toBeNull()
+    await click(saveBar()!.querySelector('[data-slot="save-bar-discard"]'))
+    expect(saveBar()).toBeNull()
+    expect(field(tm.admin.host).value).toBe('')
+    expect(field(tm.admin.password).value).toBe('')
+    expect(m!.requests.filter((r) => r.method === 'PUT')).toHaveLength(0)
+  })
+
   it('security none is refused for a host that is not on this machine', async () => {
     await open('mail')
     m!.fx.fail('PUT', '/api/admin/mail', 400, { code: 'mail_insecure' })
@@ -81,7 +102,7 @@ describe('the Mail page', () => {
     await type(field(tm.admin.host), 'mail.example.test')
     const select = document.querySelector<HTMLSelectElement>('#mail-security')!
     await type(select, 'none')
-    await click(button(tm.admin.save))
+    await pressSave()
     await settle(() => text().includes(tm.admin.errors.mail_insecure), 'the refusal')
     const put = m!.requests.find((r) => r.method === 'PUT' && r.url === '/api/admin/mail')!
     expect(JSON.parse(put.body!)).toMatchObject({ host: 'mail.example.test', security: 'none' })
@@ -92,6 +113,8 @@ describe('the Mail page', () => {
     m!.fx.fail('POST', '/api/admin/mail/test', 409, { code: 'mail_not_configured' }, { times: 1 })
     await settle(() => field(tm.admin.host) !== undefined, 'the form')
     await type(field(tm.admin.testTo), 'admin@example.test')
+    // The test message is an action beside its field: it is not a change of the page.
+    expect(saveBar()).toBeNull()
     await click(button(tm.admin.testSend))
     await settle(() => text().includes(tm.admin.errors.mail_not_configured), 'not configured yet')
     await click(button(tm.admin.testSend))

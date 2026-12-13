@@ -6,6 +6,8 @@ import { SidebarProvider } from '@/components/ui/sidebar'
 import { tm } from '@/i18n/mail'
 import { click, installDomShims, mount, settle, type, type FxMounted } from '@/testing/harness'
 import { addTenant, ownRule, setSite, tenancyOn } from '@/testing/adminScene'
+import { tt } from '@/i18n/tenants'
+import { pressSave, saveBar, savePage } from '@/testing/settingsPage'
 import { AdminGate } from './AdminGate'
 
 // An organisation's own mail server (3.6) on the tenant's Mail tab: the form, the password that is only ever "set" or
@@ -76,8 +78,11 @@ describe("an organisation's own mail server", () => {
     await type(field(to.password), 'hunter2-secret')
     await type(field(to.from), 'hello@acme.example')
     await click(document.querySelector('[data-slot="org-mail-form"] [role="switch"]'))
-    await click(button(to.save))
-    await settle(() => text().includes(to.saved), 'saved')
+    // No Save of the form's own; the page's bar counts the form once, and the test message is not part of it.
+    expect(button(to.save)).toBeNull()
+    expect(saveBar()!.textContent).toContain(tt.settings.unsaved(1))
+    await savePage()
+    await settle(() => saveBar() === null, 'saved')
     const put = m!.requests.find((r) => r.method === 'PUT' && r.url === `/api/admin/tenants/${tenant}/mail`)!
     expect(JSON.parse(put.body!)).toMatchObject({
       enabled: true,
@@ -104,14 +109,31 @@ describe("an organisation's own mail server", () => {
     expect(m!.fx.sent.mail).toEqual([{ to: 'me@example.test', kind: 'test' }])
   })
 
+  it('counts the form and the borrowing switch as two changes, and Discard puts both back', async () => {
+    await open(allowed)
+    await settle(() => field(to.host) !== undefined, 'the form')
+    await type(field(to.host), 'smtp.acme.example')
+    await click(sw(to.useSite.label))
+    expect(saveBar()!.textContent).toContain(tt.settings.unsaved(2))
+    expect(field(to.host).closest('[data-changed]')).not.toBeNull()
+    expect(sw(to.useSite.label)!.closest('[data-changed]')).not.toBeNull()
+    await click(saveBar()!.querySelector('[data-slot="save-bar-discard"]'))
+    expect(saveBar()).toBeNull()
+    expect(field(to.host).value).toBe('')
+    expect(sw(to.useSite.label)!.getAttribute('aria-checked')).toBe('true')
+    expect(m!.requests.some((r) => r.method === 'PUT')).toBe(false)
+  })
+
   it('security is starttls or tls only, and a refusal is shown in words', async () => {
     await open(allowed)
     await settle(() => field(to.host) !== undefined, 'the form')
     const options = [...document.querySelectorAll<HTMLOptionElement>('select[id^="org-mail-security"] option')]
     expect(options.map((o) => o.value)).toEqual(['starttls', 'tls'])
     await type(field(to.host), '127.0.0.1')
-    await click(button(to.save))
+    await pressSave()
     await settle(() => text().includes(to.errors.mail_host_not_public), 'the refusal')
+    expect(saveBar()).not.toBeNull()
+    expect(field(to.host).value).toBe('127.0.0.1')
   })
 
   it('removes it after a confirmation, and its messages go back to the site’s', async () => {
@@ -134,7 +156,11 @@ describe("an organisation's own mail server", () => {
     })
     await settle(() => field(to.host)?.value === 'smtp.acme.example', 'the form, filled')
     expect(field(to.password).placeholder).toBe(to.passwordSet)
-    await click(button(to.remove))
+    // Removing is behind the section's ⋯ menu and then asks again; it is not on the page as a button.
+    expect(button(to.remove)).toBeNull()
+    await click(document.querySelector(`button[aria-label="${to.menu}"]`))
+    await settle(() => document.querySelector('[role="menuitem"]') !== null, 'the menu')
+    await click([...document.querySelectorAll('[role="menuitem"]')].find((e) => e.textContent?.trim() === to.remove))
     await settle(() => document.querySelector('[role="alertdialog"]') !== null, 'the confirmation')
     expect(m!.requests.some((r) => r.method === 'DELETE')).toBe(false)
     const confirm = [...document.querySelectorAll('[role="alertdialog"] button')].find(
@@ -157,6 +183,10 @@ describe('borrowing the site’s mail (mail.useSite)', () => {
     await settle(() => sw(to.useSite.label) !== null, 'the switch')
     expect(sw(to.useSite.label)!.getAttribute('aria-checked')).toBe('true')
     await click(sw(to.useSite.label))
+    // Nothing is sent until the page is saved; the switch is a change like the rows of the Settings page.
+    expect(m!.requests.some((r) => r.method === 'PUT')).toBe(false)
+    expect(saveBar()!.textContent).toContain(tt.settings.unsaved(1))
+    await pressSave()
     await settle(
       () =>
         m!.requests.some((r) => r.method === 'PUT' && r.url === `/api/admin/tenants/${tenant}/settings/mail.useSite`),

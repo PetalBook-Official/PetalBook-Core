@@ -32,6 +32,7 @@ export function SettingsSection({
   description,
   icon,
   help,
+  actions,
 }: {
   title: string
   children: ReactNode
@@ -40,6 +41,8 @@ export function SettingsSection({
   icon?: ReactNode
   // What is too long for the line under the heading: in a "?" beside it.
   help?: ReactNode
+  // What can be done to the whole section (a "⋯" menu with what removes it), at the end of the heading's line.
+  actions?: ReactNode
 }) {
   const auto = useId()
   const headingId = id ?? auto
@@ -52,6 +55,7 @@ export function SettingsSection({
             {title}
           </h3>
           {help && <HelpPopover>{help}</HelpPopover>}
+          {actions && <div className="ml-auto shrink-0">{actions}</div>}
         </div>
         {description && <p className="text-xs text-muted-foreground">{description}</p>}
       </div>

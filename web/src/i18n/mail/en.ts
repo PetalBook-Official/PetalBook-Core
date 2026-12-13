@@ -278,6 +278,7 @@ export const mailEn: MailMessages = {
     save: 'Save',
     saving: 'Saving…',
     saved: 'Saved',
+    menu: 'More actions for the mail server',
     remove: 'Remove this mail server',
     removeTitle: "Remove the organisation's own mail server?",
     removeBody:
@@ -372,6 +373,7 @@ export const mailEn: MailMessages = {
     save: 'Save',
     saving: 'Saving…',
     saved: 'Saved',
+    menu: 'More actions for the captcha provider',
     remove: 'Remove this provider',
     removeTitle: "Remove the organisation's own captcha?",
     removeBody: "Its keys are deleted. The organisation's forms then use the site's captcha.",
