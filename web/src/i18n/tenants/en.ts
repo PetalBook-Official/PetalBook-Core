@@ -342,6 +342,20 @@ export const tenantsEn: TenantsMessages = {
       other: 'Other',
     } as Record<string, string>,
     groupCount: (n: number) => (n === 1 ? '1 setting' : `${n} settings`),
+    tenantLead: 'Follows the site until you set a value.',
+    helpOf: (name: string) => `About: ${name}`,
+    jumpTo: 'Jump to a group',
+    groupChanged: (n: number) => `${n} changed`,
+    changed: 'Changed',
+    undo: (name: string) => `Undo the change to ${name}`,
+    unsaved: (n: number) => (n === 1 ? '1 unsaved change' : `${n} unsaved changes`),
+    discard: 'Discard',
+    saveAll: (n: number) => `Save ${n}`,
+    savedCount: (n: number) => (n === 1 ? 'Saved 1 setting' : `Saved ${n} settings`),
+    savedSome: (saved: number, attention: number) => `${saved} saved, ${attention} need attention`,
+    leaveUnsaved: (n: number) =>
+      n === 1 ? 'You have 1 unsaved change. Leave and lose it?' : `You have ${n} unsaved changes. Leave and lose them?`,
+    lockedValue: (what: string) => `Locked by the site: ${what}`,
     errors: {
       setting_locked: 'The layer above locks this; unlock it there first.',
       setting_restricted:

@@ -12,6 +12,7 @@ import { tt } from '@/i18n/tenants'
 import { ts } from '@/i18n/storage'
 import { addTenant, tenancyOn } from '@/testing/adminScene'
 import { click, installDomShims, mount, settle, type, type FxMounted } from '@/testing/harness'
+import { savePage } from '@/testing/settingsPage'
 import { formatBytes } from '@/lib/bytes'
 import { AdminGate } from './AdminGate'
 import SettingsRoute from '../settings/SettingsRoute'
@@ -248,7 +249,7 @@ describe('where attachments go (storage.assets)', () => {
     await settle(() => options().includes('bucket'), 'the bucket option')
     const select = settingsRow()!.querySelector<HTMLSelectElement>('select')!
     await type(select, 'bucket')
-    await click(button(tt.settings.save, settingsRow()!))
+    await savePage()
     await settle(
       () => m!.requests.some((r) => r.method === 'PUT' && r.url === '/api/admin/settings/storage.assets'),
       'the write',

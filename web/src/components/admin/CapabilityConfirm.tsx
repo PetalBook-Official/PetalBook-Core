@@ -41,22 +41,21 @@ export function refusedFeature(e: unknown): string {
 }
 
 // The dialog, and the function that opens it with a change that was refused for want of the confirmation. onDone is
-// told when the change went through.
-export function useCapabilityConfirm(onDone: () => void): { ask: (c: CapabilityChange) => void; dialog: ReactNode } {
+// told when the change went through, onCancel when the dialog was closed without it.
+export function useCapabilityConfirm(
+  onDone: () => void,
+  onCancel?: () => void,
+): { ask: (c: CapabilityChange) => void; dialog: ReactNode } {
   const [change, setChange] = useState<CapabilityChange | null>(null)
+  const close = (done: boolean) => {
+    setChange(null)
+    if (done) onDone()
+    else onCancel?.()
+  }
   const dialog = (
-    <Dialog open={change !== null} onOpenChange={(open) => !open && setChange(null)}>
+    <Dialog open={change !== null} onOpenChange={(open) => !open && change && close(false)}>
       <DialogContent>
-        {change && (
-          <ConfirmBody
-            key={`${change.tenant ?? ''}/${change.key}`}
-            change={change}
-            onClose={(done) => {
-              setChange(null)
-              if (done) onDone()
-            }}
-          />
-        )}
+        {change && <ConfirmBody key={`${change.tenant ?? ''}/${change.key}`} change={change} onClose={close} />}
       </DialogContent>
     </Dialog>
   )

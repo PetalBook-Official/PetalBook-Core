@@ -8,8 +8,8 @@ import { SidebarProvider } from '@/components/ui/sidebar'
 import { tdom } from '@/i18n/domains'
 import { tg } from '@/i18n/groups'
 import { tsec } from '@/i18n/security'
-import { tt } from '@/i18n/tenants'
 import { click, installDomShims, mount, settle, type, type FxMounted } from '@/testing/harness'
+import { pressSave } from '@/testing/settingsPage'
 import { addProvider, addTenant, ownRule, tenancyOn } from '@/testing/adminScene'
 import { AdminGate } from './AdminGate'
 
@@ -170,7 +170,7 @@ describe("an organisation's own single sign-on", () => {
     const row = () => document.querySelector<HTMLElement>('[data-slot="setting-row"][data-key="features.ownSso"]')
     await settle(() => row() !== null, 'the row')
     await click(row()!.querySelector<HTMLButtonElement>('[role="switch"]')!)
-    await click(buttonIn(row(), tt.settings.save))
+    await pressSave()
     await settle(() => dialog()?.querySelector('[data-slot="plan-line"]') != null, 'the preview')
     expect(dialog()!.querySelector('[data-slot="plan-line"]')!.textContent).toContain(
       tdom.capability.providersLine(1, 1),

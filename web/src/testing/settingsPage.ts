@@ -1,0 +1,46 @@
+import { act } from 'react'
+import { click, settle } from './harness'
+
+// The Settings page saves as one (components/admin/settings): a changed row is marked, and the save bar at the bottom
+// sends every changed row.
+export const saveBar = () => document.querySelector<HTMLElement>('[data-slot="save-bar"]')
+
+// Presses the page's Save and leaves it at that (a feature in use asks for its confirmation before the save ends).
+export async function pressSave() {
+  await settle(() => saveBar() !== null, 'the save bar')
+  await click(saveBar()!.querySelector('[data-slot="save-bar-save"]'))
+}
+
+// Presses the page's Save and waits until the requests are done: the bar is gone (all went through) or its Save is
+// pressable again (some row stays changed, with its error).
+export async function savePage() {
+  await pressSave()
+  await settle(() => {
+    const bar = saveBar()
+    return bar === null || !bar.querySelector<HTMLButtonElement>('[data-slot="save-bar-save"]')!.disabled
+  }, 'the save to end')
+}
+
+// The rule of a row for the layers below, as the segmented control's radios.
+export const ruleRadios = (row: ParentNode) => [
+  ...row.querySelectorAll<HTMLElement>('[data-slot="segmented"] [role="radio"]'),
+]
+export const ruleModes = (row: ParentNode) => ruleRadios(row).map((r) => r.dataset.value)
+export async function pickRule(row: ParentNode, mode: string) {
+  await click(ruleRadios(row).find((r) => r.dataset.value === mode))
+}
+
+// Opens the "?" of a row and waits for its text: a help too long for the line under the name is behind it. The
+// popover is closed again, so that it does not stand in the way of the next step.
+export async function openHelp(row: ParentNode, text: string) {
+  await click(row.querySelector('[data-slot="help-popover"]'))
+  await settle(() => document.body.textContent!.includes(text), 'the help')
+  await closeHelp()
+}
+
+export async function closeHelp() {
+  await act(async () => {
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
+  })
+  await settle(() => document.querySelector('[data-slot="popover-content"]') === null, 'the help closed')
+}

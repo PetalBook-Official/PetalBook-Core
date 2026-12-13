@@ -5,6 +5,7 @@ import type { FixtureData } from '@/api/fixtures/data/model'
 import { SidebarProvider } from '@/components/ui/sidebar'
 import { tt } from '@/i18n/tenants'
 import { click, installDomShims, mount, settle, type, type FxMounted } from '@/testing/harness'
+import { openHelp, savePage } from '@/testing/settingsPage'
 import { setSite } from '@/testing/adminScene'
 import { AdminGate } from './AdminGate'
 
@@ -31,8 +32,6 @@ const routes = (
 const rows = (key: string) => [
   ...document.querySelectorAll<HTMLElement>(`[data-slot="setting-row"][data-key="${key}"]`),
 ]
-const button = (label: string, root: ParentNode) =>
-  [...root.querySelectorAll('button')].find((b) => b.textContent?.trim() === label) ?? null
 const names = tt.settings.names
 const putOf = (key: string, tenant?: string) =>
   m!.requests.filter(
@@ -57,7 +56,7 @@ describe('the settings of administrators’ views of people', () => {
       expect(rows(key)).toHaveLength(2)
       for (const row of rows(key)) {
         expect(row.textContent).toContain(names[key])
-        expect(row.textContent).toContain(tt.settings.helps[key])
+        await openHelp(row, tt.settings.helps[key])
       }
     }
     expect(document.querySelector('[data-slot="setting-groups"]')!.textContent).toContain(tt.settings.groups.admin)
@@ -74,7 +73,7 @@ describe('the settings of administrators’ views of people', () => {
     await click(select)
     select.value = 'before'
     select.dispatchEvent(new Event('change', { bubbles: true }))
-    await click(button(tt.settings.save, site))
+    await savePage()
     await settle(() => putOf('admin.viewAs.notify').length === 1, 'the write')
     expect(JSON.parse(putOf('admin.viewAs.notify')[0].body!)).toEqual({ value: 'before' })
   })
@@ -83,7 +82,7 @@ describe('the settings of administrators’ views of people', () => {
     await open()
     const [site] = rows('admin.viewAs.approval')
     await click(site.querySelector('[role="switch"]'))
-    await click(button(tt.settings.save, site))
+    await savePage()
     await settle(() => putOf('admin.viewAs.approval').length === 1, 'the write')
     expect(JSON.parse(putOf('admin.viewAs.approval')[0].body!)).toEqual({ value: true })
   })
@@ -96,7 +95,7 @@ describe('the settings of administrators’ views of people', () => {
     expect(field.min).toBe('0')
     expect(field.max).toBe('3650')
     await type(field, '365')
-    await click(button(tt.settings.save, site))
+    await savePage()
     await settle(() => putOf('audit.retentionDays').length === 1, 'the write')
     expect(JSON.parse(putOf('audit.retentionDays')[0].body!)).toEqual({ value: 365 })
   })

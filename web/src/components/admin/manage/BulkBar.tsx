@@ -1,4 +1,3 @@
-import { useEffect } from 'react'
 import {
   ArrowRightLeft,
   Ban,
@@ -13,6 +12,7 @@ import {
   type LucideIcon,
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
+import { floatingBarClass, useFloatingBar } from '@/components/ui/floating-bar'
 import type { ConfirmAction } from '@/api/types'
 import { tg } from '@/i18n/manage'
 import { tapTarget } from './shared'
@@ -33,9 +33,8 @@ const ICONS: Record<ConfirmAction, LucideIcon> = {
   move_storage: ArrowRightLeft,
 }
 
-// The actions on what is ticked in a list: a bar that floats at the bottom of the screen while the rows scroll (it is
-// sticky inside the list, so it never covers what is below the list), with the count, the actions and a way to clear the
-// ticks. It keeps clear of the home indicator of a phone.
+// The actions on what is ticked in a list: a floating bar (ui/floating-bar) with the count, the actions and a way to
+// clear the ticks.
 export function BulkBar({
   count,
   actions,
@@ -48,20 +47,10 @@ export function BulkBar({
   onClear: () => void
 }) {
   const shown = count > 0
-  // While the bar is up, a toast is lifted above it (index.css): it would cover the bar's buttons on a phone.
-  useEffect(() => {
-    if (!shown) return
-    document.documentElement.setAttribute('data-bulk-bar', '')
-    return () => document.documentElement.removeAttribute('data-bulk-bar')
-  }, [shown])
+  useFloatingBar(shown)
   if (!shown) return null
   return (
-    <div
-      role="toolbar"
-      aria-label={tg.bulk.selected(count)}
-      data-slot="bulk-bar"
-      className="sticky bottom-[max(1rem,env(safe-area-inset-bottom))] z-30 mx-auto flex w-max max-w-full flex-wrap items-center justify-center gap-1.5 rounded-xl border bg-popover p-1.5 pl-3 text-popover-foreground shadow-lg ring-1 ring-foreground/5"
-    >
+    <div role="toolbar" aria-label={tg.bulk.selected(count)} data-slot="bulk-bar" className={floatingBarClass}>
       <span className="pr-1 text-sm font-medium" aria-live="polite">
         {tg.bulk.selected(count)}
       </span>

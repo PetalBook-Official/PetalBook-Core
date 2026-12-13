@@ -1,0 +1,77 @@
+import { useRef, type KeyboardEvent } from 'react'
+
+export interface SegmentedOption {
+  value: string
+  label: string
+}
+
+// A few exclusive choices side by side, as one radio group: one stop for Tab, the arrow keys move the choice (and the
+// focus with it), Home and End jump to the ends. The labels wrap inside their button, so on a phone four of them still
+// fit the width; a button is 40px tall to touch.
+export function Segmented({
+  value,
+  options,
+  onChange,
+  label,
+  disabled = false,
+  className = '',
+}: {
+  value: string
+  options: SegmentedOption[]
+  onChange: (value: string) => void
+  label: string
+  disabled?: boolean
+  className?: string
+}) {
+  const refs = useRef<(HTMLButtonElement | null)[]>([])
+  // The chosen one; a value that is none of the choices marks none, and the first one then takes the stop for Tab.
+  const chosen = options.findIndex((o) => o.value === value)
+  const at = Math.max(0, chosen)
+  const move = (to: number) => {
+    const next = options[(to + options.length) % options.length]
+    onChange(next.value)
+    refs.current[(to + options.length) % options.length]?.focus()
+  }
+  const onKey = (e: KeyboardEvent) => {
+    if (disabled) return
+    const key = e.key
+    if (key === 'ArrowRight' || key === 'ArrowDown') move(at + 1)
+    else if (key === 'ArrowLeft' || key === 'ArrowUp') move(at - 1)
+    else if (key === 'Home') move(0)
+    else if (key === 'End') move(options.length - 1)
+    else return
+    e.preventDefault()
+  }
+  return (
+    <div
+      role="radiogroup"
+      aria-label={label}
+      aria-disabled={disabled || undefined}
+      data-slot="segmented"
+      onKeyDown={onKey}
+      className={`flex min-w-0 gap-0.5 rounded-lg bg-muted p-0.5 ${className}`}
+    >
+      {options.map((o, i) => {
+        const on = i === chosen
+        return (
+          <button
+            key={o.value}
+            ref={(el) => {
+              refs.current[i] = el
+            }}
+            type="button"
+            role="radio"
+            aria-checked={on}
+            tabIndex={i === at ? 0 : -1}
+            disabled={disabled}
+            data-value={o.value}
+            onClick={() => onChange(o.value)}
+            className={`min-h-8 min-w-0 flex-1 rounded-md px-2 py-1 text-center text-xs leading-tight font-medium transition-colors outline-none focus-visible:ring-3 focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:opacity-60 max-lg:min-h-10 pointer-coarse:min-h-11 ${on ? 'bg-background text-foreground shadow-sm' : 'text-muted-foreground hover:text-foreground'}`}
+          >
+            {o.label}
+          </button>
+        )
+      })}
+    </div>
+  )
+}

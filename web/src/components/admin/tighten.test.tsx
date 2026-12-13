@@ -5,6 +5,7 @@ import type { FixtureData } from '@/api/fixtures/data/model'
 import { SidebarProvider } from '@/components/ui/sidebar'
 import { tt } from '@/i18n/tenants'
 import { click, installDomShims, mount, settle, type, type FxMounted } from '@/testing/harness'
+import { pickRule, ruleModes, saveBar, savePage } from '@/testing/settingsPage'
 import { setSite } from '@/testing/adminScene'
 import { AdminGate } from './AdminGate'
 
@@ -32,8 +33,6 @@ const routes = (
 const rows = (key: string) => [
   ...document.querySelectorAll<HTMLElement>(`[data-slot="setting-row"][data-key="${key}"]`),
 ]
-const button = (label: string, root: ParentNode) =>
-  [...root.querySelectorAll('button')].find((b) => b.textContent?.trim() === label) ?? null
 
 async function open(scene?: (d: FixtureData) => unknown) {
   m = await mount(routes, {
@@ -49,18 +48,16 @@ describe('a minimum from the site', () => {
     await open()
     // storage.partial.unsupported has an order (allow, refuse) and allows everything to begin with.
     const [site] = rows('storage.partial.unsupported')
-    const rule = site.querySelector<HTMLSelectElement>(`select[aria-label$="${tt.settings.rule}"]`)!
-    expect([...rule.options].map((o) => o.value)).toContain('tighten')
+    expect(ruleModes(site)).toContain('tighten')
     const [daily] = rows('daily.own')
-    const dailyRule = daily.querySelector<HTMLSelectElement>(`select[aria-label$="${tt.settings.rule}"]`)!
-    expect([...dailyRule.options].map((o) => o.value)).not.toContain('tighten')
+    expect(ruleModes(daily)).not.toContain('tighten')
     // No note field while everything is allowed; one appears with the rule.
     const note = () => site.querySelector(`input[aria-label$="${tt.settings.noteLabel}"]`)
     expect(note()).toBeNull()
-    await type(rule, 'tighten')
+    await pickRule(site, 'tighten')
     await type(note() as HTMLInputElement, 'Company policy')
-    await click(button(tt.settings.save, site))
-    await settle(() => site.textContent!.includes(tt.settings.saved), 'saved')
+    await savePage()
+    expect(saveBar()).toBeNull()
     expect(
       JSON.parse(
         m!.requests.find((r) => r.method === 'PUT' && r.url === '/api/admin/settings/storage.partial.unsupported')!

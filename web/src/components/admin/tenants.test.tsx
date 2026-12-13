@@ -19,6 +19,7 @@ import {
   type FxMounted,
   openTenantPage,
 } from '@/testing/harness'
+import { openHelp, pickRule, saveBar, savePage } from '@/testing/settingsPage'
 import { addPerson, addTenant, asTenantAdmin, ownRule, setting, setSite, tenancyOn } from '@/testing/adminScene'
 import { AdminGate } from './AdminGate'
 
@@ -231,7 +232,7 @@ describe('the Settings page', () => {
     expect(rows[0].querySelector('[role="switch"]')!.getAttribute('aria-checked')).toBe('true')
     await click(rows[1].querySelector('[role="switch"][aria-label$="' + tt.settings.follow + '"]'))
     await click(rows[1].querySelector(`[role="switch"][aria-label="${tt.settings.names['daily.own']}"]`))
-    await click(button(tt.settings.save, rows[1]))
+    await savePage()
     await settle(
       () => m!.requests.some((r) => r.method === 'PUT' && r.url === '/api/admin/tenants/0000000000/settings/daily.own'),
       'saved',
@@ -252,9 +253,9 @@ describe('the Settings page', () => {
     const rows = [...document.querySelectorAll('[data-slot="setting-row"][data-key="legal.termsUrl"]')]
     expect(rows).toHaveLength(2)
     expect(rows[1].textContent).toContain(tt.settings.lockedBy.site)
-    expect(
-      rows[1].querySelector('[role="switch"][aria-label$="' + tt.settings.follow + '"]')!.hasAttribute('data-disabled'),
-    ).toBe(true)
+    // The controls are not there to be tried: a line says it is locked, and what the value is.
+    expect(rows[1].querySelector('[data-slot="above-rule"][data-mode="lock"]')).not.toBeNull()
+    expect(rows[1].querySelector('[role="switch"][aria-label$="' + tt.settings.follow + '"]')).toBeNull()
     // The site tightens perHour to 10 after the tenant took 30: kept, marked as not in effect.
     // (The server works out that the tenant's 30 is above the new maximum: its rule is not in effect.)
     const d = m!.fx.data
@@ -276,10 +277,9 @@ describe('the Settings page', () => {
     await settle(() => rowOf('registration.perHour') != null, 'the settings')
     // The site layer's perHour row is the first of the two with that key.
     const row = document.querySelectorAll<HTMLElement>('[data-slot="setting-row"][data-key="registration.perHour"]')[0]
-    const select = row.querySelector<HTMLSelectElement>(`select[aria-label$="${tt.settings.rule}"]`)!
-    await type(select, 'lock')
-    await click(button(tt.settings.save, row))
-    await settle(() => row.textContent!.includes(tt.settings.saved), 'saved')
+    await pickRule(row, 'lock')
+    await savePage()
+    expect(saveBar()).toBeNull()
     expect(
       m!.requests.find((r) => r.method === 'PUT' && r.url === '/api/admin/settings/registration.perHour')!.body,
     ).toBe(JSON.stringify({ lower: { mode: 'lock' } }))
@@ -299,7 +299,7 @@ describe('the Settings page', () => {
     await settle(() => rowOf('storage.assets') != null, 'the settings')
     const name = tt.settings.names['storage.assets']
     const row = document.querySelectorAll<HTMLElement>('[data-slot="setting-row"][data-key="storage.assets"]')[0]
-    expect(row.textContent).toContain(tt.settings.helps['storage.assets'])
+    await openHelp(row, tt.settings.helps['storage.assets'])
     const select = row.querySelector<HTMLSelectElement>(`select[aria-label="${name}"]`)!
     expect(select.value).toBe('repository')
     expect([...select.options].map((o) => o.textContent)).toEqual([
@@ -307,8 +307,8 @@ describe('the Settings page', () => {
       tt.settings.choices['storage.assets'].repository,
     ])
     await type(select, 'space')
-    await click(button(tt.settings.save, row))
-    await settle(() => row.textContent!.includes(tt.settings.saved), 'saved')
+    await savePage()
+    expect(saveBar()).toBeNull()
     expect(
       JSON.parse(m!.requests.find((r) => r.method === 'PUT' && r.url === '/api/admin/settings/storage.assets')!.body!),
     ).toEqual({ value: 'space' })
@@ -318,7 +318,7 @@ describe('the Settings page', () => {
     expect(rows).toHaveLength(1)
     expect(switchOf(exempt).getAttribute('aria-checked')).toBe('true')
     await click(switchOf(exempt))
-    await click(button(tt.settings.save, rows[0] as HTMLElement))
+    await savePage()
     await settle(
       () => m!.requests.some((r) => r.method === 'PUT' && r.url.endsWith('/storage.assets.ownStorageExempt')),
       'saved the switch',
@@ -341,7 +341,7 @@ describe('the Settings page', () => {
     await click(switchOf(`${name}: ${tt.settings.follow}`))
     await type(row.querySelector<HTMLSelectElement>(`select[aria-label="${name}"]`)!, 'space')
     await click(switchOf(`${name}: ${tt.settings.siteLock}`))
-    await click(button(tt.settings.save, row))
+    await savePage()
     await settle(
       () => m!.requests.some((r) => r.method === 'PUT' && r.url.endsWith('/settings/storage.assets')),
       'saved',
@@ -369,15 +369,15 @@ describe('the Settings page', () => {
       'both layers',
     )
     const name = tt.settings.names['storage.assets']
-    const row = () => document.querySelectorAll<HTMLElement>('[data-slot="setting-row"][data-key="storage.assets"]')[1]
     const puts = () =>
       m!.requests.filter((r) => r.method === 'PUT' && r.url === '/api/admin/tenants/0000000000/settings/storage.assets')
     await click(switchOf(`${name}: ${tt.settings.follow}`))
+    const row = () => document.querySelectorAll<HTMLElement>('[data-slot="setting-row"][data-key="storage.assets"]')[1]
     await type(row().querySelector<HTMLSelectElement>(`select[aria-label="${name}"]`)!, 'space')
-    await click(button(tt.settings.save, row()))
+    await savePage()
     await settle(() => puts().length === 1, 'the value saved')
     await click(switchOf(`${name}: ${tt.settings.siteLock}`))
-    await click(button(tt.settings.save, row()))
+    await savePage()
     await settle(() => puts().length === 2, 'forced')
     expect(JSON.parse(puts()[1].body!)).toEqual({ value: 'space', siteLock: true })
     const got = m!.fx.call('GET', '/api/admin/tenants/0000000000/settings').body
@@ -398,11 +398,10 @@ describe('the Settings page', () => {
       'both layers',
     )
     const name = tt.settings.names['storage.assets']
-    const row = () => document.querySelectorAll<HTMLElement>('[data-slot="setting-row"][data-key="storage.assets"]')[1]
     const puts = () =>
       m!.requests.filter((r) => r.method === 'PUT' && r.url === '/api/admin/tenants/0000000000/settings/storage.assets')
     await click(switchOf(`${name}: ${tt.settings.follow}`))
-    await click(button(tt.settings.save, row()))
+    await savePage()
     await settle(() => puts().length === 1, 'saved')
     expect(JSON.parse(puts()[0].body!)).toEqual({ value: 'space', siteLock: true })
     const got = m!.fx.call('GET', '/api/admin/tenants/0000000000/settings').body
@@ -422,7 +421,8 @@ describe('the Settings page', () => {
     const row = document.querySelectorAll<HTMLElement>('[data-slot="setting-row"][data-key="registration.perHour"]')[1]
     const name = tt.settings.names['registration.perHour']
     expect(row.querySelector<HTMLInputElement>(`input[aria-label="${name}"]`)!.value).toBe('10')
-    expect(button(tt.settings.save, row)!.disabled).toBe(true)
+    expect(row.hasAttribute('data-changed')).toBe(false)
+    expect(saveBar()).toBeNull()
   })
 
   it('refuses a site value above its own maximum and says so in the row', async () => {
@@ -434,7 +434,7 @@ describe('the Settings page', () => {
     const row = document.querySelectorAll<HTMLElement>('[data-slot="setting-row"][data-key="registration.perHour"]')[0]
     const name = tt.settings.names['registration.perHour']
     await type(row.querySelector<HTMLInputElement>(`input[aria-label="${name}"]`)!, '80')
-    await click(button(tt.settings.save, row))
+    await savePage()
     await settle(() => row.textContent!.includes(tt.settings.errors.setting_above_max), 'the refusal')
     expect(
       JSON.parse(
