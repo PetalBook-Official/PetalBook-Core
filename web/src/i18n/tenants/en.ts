@@ -8,7 +8,7 @@ export const tenantsEn: TenantsMessages = {
   tenancy: {
     title: 'Tenancy',
     short: 'Lets one server hold several organisations, each with its own people and spaces.',
-    help: 'Tenants split one server between organisations that have nothing to do with each other: each has its own users, spaces, groups and invites, and a tenant administrator sees and manages only their tenant. The switch is off by default, and while it is off the server has only the default tenant.',
+    help: 'Tenants split one server between organisations that have nothing to do with each other: each has its own users, spaces, groups and invites, and a tenant administrator sees and manages only their tenant. The switch is off by default, and until it is first switched on the server has only the default tenant. Switching it off later leaves the tenants that exist as they are and only stops new ones.',
     switchLabel: 'Allow tenants besides the default one',
     switchHelp: 'Switching it off leaves the tenants that exist as they are; it only stops new ones.',
     count: (n: number) => (n === 1 ? 'There is 1 tenant' : `There are ${n} tenants`),
@@ -159,7 +159,8 @@ export const tenantsEn: TenantsMessages = {
   },
   list: {
     title: 'All tenants',
-    off: 'The switch is off: there is only the default tenant.',
+    // Said over the list, which is shown while off only when other tenants exist: they stay, none can be added.
+    off: 'The switch is off: no new tenants can be made. The ones that exist stay as they are.',
     loadFailed: 'Could not load the tenants',
     name: 'Name',
     slug: 'Slug',

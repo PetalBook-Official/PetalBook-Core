@@ -7,6 +7,8 @@ import { keys } from '@/api/hooks'
 import { tc } from '@/i18n/console'
 import { t } from '@/i18n'
 import { tt } from '@/i18n/tenants'
+import { tenantsEn } from '@/i18n/tenants/en'
+import { tenantsZhCN } from '@/i18n/tenants/zh-CN'
 import {
   asPhone,
   chooseChip,
@@ -139,6 +141,24 @@ describe('the Tenants page', () => {
     await settle(() => dlg()?.textContent?.includes(tt.list.deleteTitle('Acme')) === true, 'asked')
     await click(button(tt.list.delete, dlg()))
     await settle(() => document.querySelectorAll('[data-slot="tenant-list"] [data-tenant]').length === 2, 'gone')
+  })
+
+  it('with the switch off, says no new tenant can be made and the existing ones stay (and says nothing while only the default exists)', async () => {
+    await open('tenants')
+    await settle(() => switchOf(tt.tenancy.switchLabel) !== null, 'the switch')
+    expect(text()).not.toContain(tt.list.off)
+    await m!.unmount()
+    // Tenants made while it was on stay when it is off: the list is there, and the line over it does not say they are gone.
+    await open('tenants', (d) => void addTenant(d, 'acme', 'Acme'))
+    await settle(() => document.querySelectorAll('[data-slot="tenant-list"] [data-tenant]').length === 2, 'the list')
+    expect(switchOf(tt.tenancy.switchLabel).getAttribute('aria-checked')).toBe('false')
+    expect(text()).toContain(tt.list.off)
+    // In both languages it speaks of new tenants being stopped and the existing ones staying, not of the default alone.
+    expect(tenantsEn.list.off).toMatch(/no new tenants.*stay as they are/)
+    expect(tenantsEn.list.off).not.toMatch(/only the default/)
+    expect(tenantsZhCN.list.off).toContain('不能再新建')
+    expect(tenantsZhCN.list.off).toContain('保持原样')
+    expect(tenantsZhCN.list.off).not.toContain('只有默认租户')
   })
 
   it('tells the organisations people made themselves from the others, and the filter shows only those', async () => {
