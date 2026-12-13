@@ -23,7 +23,8 @@ export function SaveBar({
   useFloatingBar(shown)
   if (!shown) return null
   return (
-    <div role="region" aria-label={ts.unsaved(count)} data-slot="save-bar" className={floatingBarClass}>
+    // The count is said once, by the status (read out when it changes), not again as a name of the bar.
+    <div data-slot="save-bar" className={floatingBarClass}>
       <span className="pr-1 text-sm font-medium" role="status">
         {ts.unsaved(count)}
       </span>

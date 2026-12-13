@@ -1,6 +1,5 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { Lock, PencilLine, RotateCcw, Save, ShieldAlert, ShieldCheck } from 'lucide-react'
-import { ApiError } from '@/api/client'
 import { useSession } from '@/api/hooks'
 import { useAcrossSite, useScope } from './TenantScope'
 import { useAssetsChoices } from './assetsChoices'
@@ -33,19 +32,23 @@ import { SecretsSection } from './SecretsSection'
 import { needsCapabilityConfirm, useCapabilityConfirm } from './CapabilityConfirm'
 import { isLooser } from '@/api/strictness'
 import { CAPTCHA_TENANT_FORMS, CaptchaContextsEditor } from './CaptchaContextsEditor'
-import { SettingsDraft, useDraftRow, useSettingsDraft, type RowResult } from './settings/draft'
+import {
+  settingError,
+  SettingsDraft,
+  useDraftRow,
+  useRowEdit,
+  useSettingsDraft,
+  type RowMessage,
+  type RowResult,
+} from './settings/draft'
 import { ownTenantOf } from '@/lib/access'
 
 const ts = tt.settings
 
+export { settingError }
+
 // A switch is 20px tall; on a phone or tablet its touch area is stretched to 40px without moving anything.
 const HIT = "after:absolute after:inset-x-0 after:-inset-y-2.5 after:content-[''] lg:after:hidden"
-
-export function settingError(e: unknown): string {
-  if (!(e instanceof ApiError)) return ts.errors.other
-  const known = (ts.errors as Record<string, string>)[e.code]
-  return known ?? (e.message || ts.errors.other)
-}
 
 const nameOf = (key: string) => ts.names[key] ?? key
 
@@ -324,24 +327,38 @@ export function RuleEditor({
   onChange: (l: SettingLower) => void
 }) {
   const canRestrict = kind === 'boolean' || kind === 'limit' || kind === 'choice'
-  // The note goes with the rule through a change of mode; allowing everything has none.
-  const keep = lower.note !== undefined ? { note: lower.note } : {}
-  const set = (mode: string) => {
+  // The rule each mode had last, so that moving past a mode (the arrow keys go through every one) loses nothing: the
+  // details of a restriction and the note come back with it. The mode it started in starts with the rule it had, so
+  // going back to it is the rule as it was.
+  const last = useRef<Partial<Record<SettingLower['mode'], SettingLower>>>({ [lower.mode]: lower })
+  const set = (to: string) => {
+    const mode = to as SettingLower['mode']
     if (mode === lower.mode) return
+    last.current[lower.mode] = lower
+    const before = last.current[mode]
+    // The note goes with the rule through a change of mode; allowing everything has none, so the note comes back from
+    // the mode's last rule.
+    const note = lower.mode === 'allow' ? before?.note : lower.note
+    const keep = note !== undefined ? { note } : {}
     if (mode === 'restrict')
       onChange(
         kind === 'boolean'
           ? { mode: 'restrict', options: [false], ...keep }
           : kind === 'limit'
-            ? { mode: 'restrict', max: lower.max ?? 1, ...keep }
+            ? { mode: 'restrict', max: before?.max ?? lower.max ?? 1, ...keep }
             : {
                 mode: 'restrict',
-                options: lower.options?.length ? lower.options : (choices ?? []).slice(0, 1),
+                options: before?.options?.length
+                  ? before.options
+                  : lower.options?.length
+                    ? lower.options
+                    : (choices ?? []).slice(0, 1),
                 ...keep,
               },
       )
-    else onChange({ mode: mode as SettingLower['mode'], ...(mode === 'allow' ? {} : keep) })
+    else onChange({ mode, ...(mode === 'allow' ? {} : keep) })
   }
+  const keep = lower.note !== undefined ? { note: lower.note } : {}
   // Without a note the field starts empty; emptying it sends "" so that a stored note is cleared.
   const withNote = (n: string) => onChange({ ...lower, note: n })
   const modes = [
@@ -504,12 +521,9 @@ const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
 const sameRule = (a: SettingLower | null, b: SettingLower | null) =>
   same(a && { ...a, note: a.note || undefined }, b && { ...b, note: b.note || undefined })
 
-// What a row does when its change is sent: one request, its outcome shown in the row, and what the page needs to know.
-// A refusal for want of the confirmation of a feature switched off is not shown yet: the page asks once the others are done.
-function makeSender(
-  put: ReturnType<typeof usePutSetting>,
-  setMessage: (m: { tone: 'error' | 'info'; text: string } | null) => void,
-) {
+// What a row that stands on its own does when its change is sent: one request, its outcome shown in the row. A refusal
+// for want of the confirmation of a feature switched off is not shown: the row asks for it.
+function makeSender(put: ReturnType<typeof usePutSetting>, setMessage: (m: RowMessage | null) => void) {
   return async (change: Parameters<typeof put.mutateAsync>[0]): Promise<RowResult> => {
     setMessage(null)
     try {
@@ -542,32 +556,39 @@ export function SiteRow({
   lockWhenOff?: boolean
 }) {
   const put = usePutSetting()
-  const [value, setValue] = useState<unknown>(s.site.value)
-  const [lower, setLower] = useState<SettingLower>(s.site.lower)
-  // autoLock: the lock is the one switching off proposed; ruleChosen: the administrator picked the rule themselves.
-  const [autoLock, setAutoLock] = useState(false)
-  const [ruleChosen, setRuleChosen] = useState(false)
-  const [message, setMessage] = useState<{ tone: 'error' | 'info'; text: string } | null>(null)
-  const [notify, setNotify] = useState(false)
+  const rowId = `site:${s.key}`
+  // What is typed, as far as it differs from the server's: the value, the rule, autoLock (the lock is the one switching
+  // off proposed), ruleChosen (the administrator picked the rule themselves) and whether to tell a new terms version.
+  const { edit, update, message, setMessage, clear } = useRowEdit<{
+    value?: unknown
+    lower?: SettingLower
+    autoLock?: boolean
+    ruleChosen?: boolean
+    notify?: boolean
+  }>(rowId)
+  const value = 'value' in edit ? edit.value : s.site.value
+  const lower = edit.lower ?? s.site.lower
+  const autoLock = edit.autoLock === true
+  const ruleChosen = edit.ruleChosen === true
+  const notify = edit.notify === true
+  // A value or a rule that is the server's again is not kept: the row then follows the server.
+  const write = (patch: Partial<typeof edit>) =>
+    update((e) => {
+      const next = { ...e, ...patch }
+      if ('value' in next && same(next.value, s.site.value)) delete next.value
+      if (next.lower === undefined || sameRule(next.lower, s.site.lower)) delete next.lower
+      return next
+    })
   const id = useId()
   const name = title ?? nameOf(s.key)
   const choices = useAssetsChoices(s.key, s.choices, s.site.value)
   const changeValue = (v: unknown) => {
-    setValue(v)
-    if (!lockWhenOff || s.kind !== 'boolean' || ruleChosen) return
-    if (v === false && lower.mode === 'allow') {
-      setLower({ mode: 'lock' })
-      setAutoLock(true)
-    } else if (v === true && autoLock) {
-      setLower(s.site.lower)
-      setAutoLock(false)
-    }
+    if (!lockWhenOff || s.kind !== 'boolean' || ruleChosen) write({ value: v })
+    else if (v === false && lower.mode === 'allow') write({ value: v, lower: { mode: 'lock' }, autoLock: true })
+    else if (v === true && autoLock) write({ value: v, lower: undefined, autoLock: false })
+    else write({ value: v })
   }
-  const changeLower = (l: SettingLower) => {
-    setLower(l)
-    setAutoLock(false)
-    setRuleChosen(true)
-  }
+  const changeLower = (l: SettingLower) => write({ lower: l, autoLock: false, ruleChosen: true })
   const doc = s.kind === 'doc'
   const dirtyValue = !doc && !s.site.fromFlag && !same(value, s.site.value)
   const dirtyLower = !sameRule(lower, s.site.lower)
@@ -580,38 +601,20 @@ export function SiteRow({
     ...(dirtyLower ? { lower } : {}),
     ...(tellable && notify ? { notify: true } : {}),
   }
-  // A feature in use is switched off only after its preview and a second confirmation.
-  const asked = useRef<((ok: boolean) => void) | null>(null)
-  const answer = (ok: boolean) => {
-    asked.current?.(ok)
-    asked.current = null
-  }
-  const capability = useCapabilityConfirm(
-    () => {
-      setMessage({ tone: 'info', text: ts.saved })
-      answer(true)
-    },
-    () => answer(false),
-  )
+  const { managed, saving } = useDraftRow(rowId, dirty, () => change)
+  // Alone, the row sends its change itself, and asks itself for the confirmation of a feature in use (on the page, the
+  // page does both).
+  const capability = useCapabilityConfirm(() => {
+    clear(false)
+    setMessage({ tone: 'info', text: ts.saved })
+  })
   const send = makeSender(put, setMessage)
-  const confirm = () =>
-    new Promise<boolean>((resolve) => {
-      asked.current = resolve
-      capability.ask({ key: change.key, send: (c) => put.mutateAsync({ ...change, confirm: c }) })
-    })
-  const reset = () => {
-    setValue(s.site.value)
-    setLower(s.site.lower)
-    setAutoLock(false)
-    setRuleChosen(false)
-    setNotify(false)
-    setMessage(null)
-  }
-  const rowId = `site:${s.key}`
-  const { managed, saving } = useDraftRow(rowId, dirty, { send: () => send(change), confirm, reset })
   const busy = put.isPending || saving
   const saveAlone = async () => {
-    if ((await send(change)).status === 'confirm') void confirm()
+    const r = await send(change)
+    if (r.status === 'saved') clear(false)
+    else if (r.status === 'confirm')
+      capability.ask({ key: change.key, send: (c) => put.mutateAsync({ ...change, confirm: c }) })
   }
   return (
     <li
@@ -623,11 +626,11 @@ export function SiteRow({
       tabIndex={-1}
     >
       <div className="min-w-0 space-y-1">
-        <RowTitle id={id} name={name} help={help ?? ts.helps[s.key]} changed={managed && dirty} onUndo={reset}>
+        <RowTitle id={id} name={name} help={help ?? ts.helps[s.key]} changed={managed && dirty} onUndo={() => clear()}>
           {s.site.fromFlag && <Badge variant="secondary">{ts.fromFlag}</Badge>}
         </RowTitle>
         <FormMessage tone={message?.tone}>{message?.text}</FormMessage>
-        {capability.dialog}
+        {!managed && capability.dialog}
       </div>
       <div className={CONTROLS}>
         <Cell label={doc ? '' : ts.value}>
@@ -651,7 +654,7 @@ export function SiteRow({
               changing={tellable}
               notify={notify}
               disabled={busy}
-              onNotify={setNotify}
+              onNotify={(v) => write({ notify: v })}
             />
           )}
         </Cell>
@@ -697,12 +700,36 @@ function TenantRow({ tenant, s, isSite }: { tenant: string; s: TenantSetting; is
   // A stored value a rule above beats is kept, not in effect: the editor starts from what the tenant gets.
   const inEffect = mine?.siteLocked ? rule?.inEffect !== false : mine?.inEffect !== false
   const start = shown != null && !inEffect ? s.effective : shown
-  const [follow, setFollow] = useState(start == null)
-  const [value, setValue] = useState<unknown>(start ?? s.site.value)
-  const [lower, setLower] = useState<SettingLower>(mine?.lower ?? { mode: 'allow' })
-  const [siteLock, setSiteLock] = useState(mine?.siteLocked === true)
-  const [notify, setNotify] = useState(false)
-  const [message, setMessage] = useState<{ tone: 'error' | 'info'; text: string } | null>(null)
+  // What the row starts from: the server's.
+  const base = {
+    follow: start == null,
+    value: start ?? s.site.value,
+    lower: mine?.lower ?? ({ mode: 'allow' } as SettingLower),
+    siteLock: mine?.siteLocked === true,
+  }
+  const rowId = `tenant:${tenant}:${s.key}`
+  // What is typed, as far as it differs from that.
+  const { edit, update, message, setMessage, clear } = useRowEdit<{
+    follow?: boolean
+    value?: unknown
+    lower?: SettingLower
+    siteLock?: boolean
+    notify?: boolean
+  }>(rowId)
+  const follow = edit.follow ?? base.follow
+  const value = 'value' in edit ? edit.value : base.value
+  const lower = edit.lower ?? base.lower
+  const siteLock = edit.siteLock ?? base.siteLock
+  const notify = edit.notify === true
+  const write = (patch: Partial<typeof edit>) =>
+    update((e) => {
+      const next = { ...e, ...patch }
+      if (next.follow === base.follow) delete next.follow
+      if ('value' in next && same(next.value, base.value)) delete next.value
+      if (next.lower !== undefined && sameRule(next.lower, base.lower)) delete next.lower
+      if (next.siteLock === base.siteLock) delete next.siteLock
+      return next
+    })
   const name = nameOf(s.key)
   const choices = useAssetsChoices(s.key, s.choices, mine?.value)
   const doc = s.kind === 'doc' && !DOC_EDITORS.has(s.key)
@@ -713,7 +740,7 @@ function TenantRow({ tenant, s, isSite }: { tenant: string; s: TenantSetting; is
   const canForce = isSite && !doc
   const dirtySiteLock = canForce && siteLock !== forcedForTenant
   const dirtyValue = !doc && !same(follow ? null : forTenant(s.key, value), forTenant(s.key, start))
-  const dirtyLower = !sameRule(lower, mine?.lower ?? { mode: 'allow' })
+  const dirtyLower = !sameRule(lower, base.lower)
   const dirty = !frozen && (dirtyValue || dirtyLower || dirtySiteLock)
   // A lock always names a value: following, while forced, forces the value in effect, never null.
   const forcing = canForce && siteLock
@@ -730,41 +757,22 @@ function TenantRow({ tenant, s, isSite }: { tenant: string; s: TenantSetting; is
     ...(dirtySiteLock || (forcing && dirtyValue) ? { siteLock } : {}),
     ...(tellable && notify ? { notify: true } : {}),
   }
-  const asked = useRef<((ok: boolean) => void) | null>(null)
-  const answer = (ok: boolean) => {
-    asked.current?.(ok)
-    asked.current = null
-  }
-  const capability = useCapabilityConfirm(
-    () => {
-      setMessage({ tone: 'info', text: ts.saved })
-      answer(true)
-    },
-    () => answer(false),
-  )
+  const { managed, saving } = useDraftRow(rowId, dirty, () => change)
+  const capability = useCapabilityConfirm(() => {
+    clear(false)
+    setMessage({ tone: 'info', text: ts.saved })
+  })
   const send = makeSender(put, setMessage)
-  const confirm = () =>
-    new Promise<boolean>((resolve) => {
-      asked.current = resolve
+  const busy = put.isPending || saving
+  const saveAlone = async () => {
+    const r = await send(change)
+    if (r.status === 'saved') clear(false)
+    else if (r.status === 'confirm')
       capability.ask({
         key: change.key,
         tenant: change.tenant,
         send: (c) => put.mutateAsync({ ...change, confirm: c }),
       })
-    })
-  const reset = () => {
-    setFollow(start == null)
-    setValue(start ?? s.site.value)
-    setLower(mine?.lower ?? { mode: 'allow' })
-    setSiteLock(mine?.siteLocked === true)
-    setNotify(false)
-    setMessage(null)
-  }
-  const rowId = `tenant:${tenant}:${s.key}`
-  const { managed, saving } = useDraftRow(rowId, dirty, { send: () => send(change), confirm, reset })
-  const busy = put.isPending || saving
-  const saveAlone = async () => {
-    if ((await send(change)).status === 'confirm') void confirm()
   }
   const kept = mine && mine.value != null && !mine.inEffect
   // What the layer above says: its rule for this tenant, with its note ("why can I not change this").
@@ -787,7 +795,7 @@ function TenantRow({ tenant, s, isSite }: { tenant: string; s: TenantSetting; is
       tabIndex={-1}
     >
       <div className="min-w-0 space-y-1">
-        <RowTitle name={name} help={ts.helps[s.key]} changed={managed && dirty} onUndo={reset}>
+        <RowTitle name={name} help={ts.helps[s.key]} changed={managed && dirty} onUndo={() => clear()}>
           {forcedForTenant && <Badge variant="secondary">{ts.siteLockedByYou}</Badge>}
           {kept && (
             <Badge variant="outline" data-slot="not-in-effect" title={ts.keptHint}>
@@ -797,7 +805,7 @@ function TenantRow({ tenant, s, isSite }: { tenant: string; s: TenantSetting; is
         </RowTitle>
         {reason && !(fixed && reason.mode === 'lock') && <AboveRule lower={reason} kind={s.kind} />}
         {kept && <p className="text-xs text-muted-foreground">{tightened ? ts.overriddenBySite : ts.keptHint}</p>}
-        {capability.dialog}
+        {!managed && capability.dialog}
         {canForce && (
           <div className="pt-1">
             <label className="flex min-h-10 items-center gap-2 text-sm lg:min-h-0">
@@ -806,7 +814,7 @@ function TenantRow({ tenant, s, isSite }: { tenant: string; s: TenantSetting; is
                 checked={siteLock}
                 disabled={busy || (follow && !siteLock)}
                 aria-label={`${name}: ${ts.siteLock}`}
-                onCheckedChange={setSiteLock}
+                onCheckedChange={(v) => write({ siteLock: v })}
               />
               {ts.siteLock}
             </label>
@@ -830,7 +838,7 @@ function TenantRow({ tenant, s, isSite }: { tenant: string; s: TenantSetting; is
                       checked={follow}
                       disabled={busy}
                       aria-label={`${name}: ${ts.follow}`}
-                      onCheckedChange={setFollow}
+                      onCheckedChange={(v) => write({ follow: v })}
                     />
                     {ts.follow}
                   </label>
@@ -848,7 +856,7 @@ function TenantRow({ tenant, s, isSite }: { tenant: string; s: TenantSetting; is
                       strictness={s.strictness}
                       maxLength={s.key === TERMS_VERSION ? VERSION_MAX : undefined}
                       range={RANGES[s.key]}
-                      onChange={setValue}
+                      onChange={(v) => write({ value: v })}
                     />
                   )}
                 </>
@@ -859,7 +867,7 @@ function TenantRow({ tenant, s, isSite }: { tenant: string; s: TenantSetting; is
                   changing={tellable}
                   notify={notify}
                   disabled={busy}
-                  onNotify={setNotify}
+                  onNotify={(v) => write({ notify: v })}
                 />
               )}
               {tightened &&
@@ -888,7 +896,7 @@ function TenantRow({ tenant, s, isSite }: { tenant: string; s: TenantSetting; is
               choices={choices}
               words={ts.choices[s.key]}
               strictness={s.strictness}
-              onChange={setLower}
+              onChange={(l) => write({ lower: l })}
             />
           </Cell>
         )}
@@ -1145,6 +1153,8 @@ function TenantPick({
         value={value}
         onChange={(e) => {
           if (draft && !draft.mayLeave()) return
+          // What was typed in this tenant's rows is given up, not kept for when it is picked again.
+          draft?.forget('tenant:')
           onPick(e.target.value)
         }}
       >

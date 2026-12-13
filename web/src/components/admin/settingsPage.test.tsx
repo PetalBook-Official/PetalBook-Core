@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { act } from 'react'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { Link, Route, Routes } from 'react-router'
 import type { FixtureData } from '@/api/fixtures/data/model'
@@ -7,7 +8,7 @@ import { SidebarProvider } from '@/components/ui/sidebar'
 import { tdom } from '@/i18n/domains'
 import { tt } from '@/i18n/tenants'
 import { click, installDomShims, locationText, mount, settle, type, type FxMounted } from '@/testing/harness'
-import { addTenant, setSite, tenancyOn } from '@/testing/adminScene'
+import { addTenant, setSite, setting, tenancyOn } from '@/testing/adminScene'
 import { openHelp, pickRule, pressSave, ruleRadios, saveBar, savePage } from '@/testing/settingsPage'
 import { AdminGate } from './AdminGate'
 import { isLongHelp } from './SettingsPanel'
@@ -41,13 +42,25 @@ const row = (key: string, layer = 0) =>
 const approvalSwitch = () => row('registration.approval').querySelector<HTMLElement>('[role="switch"]')!
 const perHour = () =>
   row('registration.perHour').querySelector<HTMLInputElement>(`input[aria-label="${names['registration.perHour']}"]`)!
+const tenantPuts = () =>
+  m!.requests.filter(
+    (r) => r.method === 'PUT' && r.url.startsWith('/api/admin/tenants/') && r.url.includes('/settings/'),
+  )
+// The server's settings change under the page (another administrator, another tab), and the page reads them again.
+async function changedOnServer(change: (d: FixtureData) => void) {
+  change(m!.fx.data)
+  await act(async () => {
+    await m!.qc.invalidateQueries({ queryKey: ['admin', 'settings'] })
+  })
+}
 const puts = () => m!.requests.filter((r) => r.method === 'PUT' && r.url.startsWith('/api/admin/settings/'))
 
-async function open(scene?: (d: FixtureData) => void) {
+async function open(scene?: (d: FixtureData) => void, delay?: (method: string, url: string) => number) {
   m = await mount(routes, {
     signIn: true,
     fixtures: { mode: 'accounts', data: (d) => void scene?.(d) },
     entries: () => ['/admin/settings'],
+    delay,
   })
   await settle(() => row('registration.perHour', 1) !== undefined, 'both layers')
 }
@@ -68,6 +81,9 @@ describe('a page that saves as one', () => {
     await type(perHour(), '40')
     expect(saveBar()!.textContent).toContain(ts.unsaved(2))
     expect(document.documentElement.hasAttribute('data-floating-bar')).toBe(true)
+    // The count is said once: by the status, not again as the name of the bar.
+    expect(saveBar()!.hasAttribute('aria-label')).toBe(false)
+    expect(saveBar()!.querySelectorAll('[role="status"]')).toHaveLength(1)
   })
 
   it('undoes one row, or every row with Discard, and the bar goes away', async () => {
@@ -134,6 +150,75 @@ describe('a page that saves as one', () => {
     await click(cancel)
     await settle(() => !saveBar()?.querySelector<HTMLButtonElement>('[data-slot="save-bar-save"]')!.disabled, 'saved')
     expect(saveBar()!.textContent).toContain(ts.unsaved(1))
+    expect(row('features.domains').hasAttribute('data-changed')).toBe(true)
+  })
+})
+
+describe('a change kept by the page, not by the row', () => {
+  it('sends what each row had when Save was pressed, even when a row is drawn anew by an earlier request', async () => {
+    // The site's requests change what the tenant's rows show, so the tenant's row is drawn again before its turn.
+    await open(undefined, (method, url) =>
+      method === 'PUT' && url === '/api/admin/settings/registration.approval' ? 100 : 0,
+    )
+    await type(perHour(), '40')
+    await click(approvalSwitch())
+    const tenantRow = row('registration.perHour', 1)
+    await click(tenantRow.querySelector(`[role="switch"][aria-label="${names['registration.perHour']}: ${ts.follow}"]`))
+    await type(
+      row('registration.perHour', 1).querySelector<HTMLInputElement>(
+        `input[aria-label="${names['registration.perHour']}"]`,
+      )!,
+      '33',
+    )
+    expect(saveBar()!.textContent).toContain(ts.unsaved(3))
+    await savePage()
+    expect(puts().map((r) => JSON.parse(r.body!))).toEqual([{ value: 40 }, { value: true }])
+    expect(tenantPuts().map((r) => JSON.parse(r.body!))).toEqual([{ value: 33 }])
+    expect(saveBar()).toBeNull()
+    await settle(() => document.body.textContent!.includes(ts.savedCount(3)), 'the summary')
+  })
+
+  it('keeps an unsaved change when the server value of the row changes under it', async () => {
+    await open()
+    await type(perHour(), '40')
+    await changedOnServer((d) => setSite(d, 'registration.perHour', 45))
+    // The tenant's layer shows the site's new value: the page has read the settings again.
+    await settle(() => row('registration.perHour', 1).textContent!.length > 0 && perHour() !== null, 'read again')
+    await settle(() => m!.requests.filter((r) => r.url === '/api/admin/settings').length >= 2, 'the refetch')
+    expect(perHour().value).toBe('40')
+    expect(row('registration.perHour').hasAttribute('data-changed')).toBe(true)
+    expect(saveBar()!.textContent).toContain(ts.unsaved(1))
+    await savePage()
+    expect(puts().map((r) => JSON.parse(r.body!))).toEqual([{ value: 40 }])
+  })
+
+  it('keeps the confirmation of a feature in use open when its row is drawn anew, and ends the save on cancel', async () => {
+    await open((d) => {
+      tenancyOn(d)
+      d.admin.siteHost = 'notes.example.test'
+      const id = addTenant(d, 'acme', 'Acme').id
+      d.admin.domains[id] = [{ ...newDomain('acme.example', 'x', 'x'), state: 'verified', verifiedAt: 'x' }]
+    })
+    await click(row('features.domains').querySelector('[role="switch"]'))
+    await pressSave()
+    const dlg = () => document.querySelector<HTMLElement>('[role="dialog"]')
+    await settle(() => dlg()?.querySelector('[data-slot="plan-line"]') != null, 'the preview')
+    // Its rule changes on the server while the question is open: the row is drawn again.
+    await changedOnServer((d) => {
+      setting(d, 'features.domains').site.lower = { mode: 'lock' }
+    })
+    await settle(
+      () =>
+        ruleRadios(row('features.domains'))
+          .find((r) => r.dataset.value === 'lock')
+          ?.getAttribute('aria-checked') === 'true',
+      'the row drawn anew',
+    )
+    expect(dlg()).not.toBeNull()
+    const cancel = [...dlg()!.querySelectorAll('button')].find((b) => b.textContent === tdom.capability.cancel)!
+    await click(cancel)
+    await settle(() => !saveBar()?.querySelector<HTMLButtonElement>('[data-slot="save-bar-save"]')!.disabled, 'saved')
+    expect(saveBar()!.querySelector<HTMLButtonElement>('[data-slot="save-bar-discard"]')!.disabled).toBe(false)
     expect(row('features.domains').hasAttribute('data-changed')).toBe(true)
   })
 })
@@ -288,6 +373,40 @@ describe('the rule for the layers below', () => {
     await type(max, '20')
     await savePage()
     expect(JSON.parse(puts()[0].body!)).toEqual({ lower: { mode: 'restrict', max: 20 } })
+  })
+
+  it('keeps the details of a restriction while the mode moves past it, and back to the stored rule is no change', async () => {
+    await open((d) => setSite(d, 'registration.perHour', 50, { mode: 'restrict', max: 20, note: 'why' }))
+    const r = () => row('registration.perHour')
+    const radio = (mode: string) => ruleRadios(r()).find((x) => x.dataset.value === mode)!
+    const max = () =>
+      r().querySelector<HTMLInputElement>(
+        `input[aria-label="${names['registration.perHour']}: ${ts.rule}: ${ts.maxLabel}"]`,
+      )
+    const key = (el: HTMLElement, k: string) =>
+      act(async () => {
+        el.dispatchEvent(new KeyboardEvent('keydown', { key: k, bubbles: true, cancelable: true }))
+      })
+    expect(max()!.value).toBe('20')
+    // Through the lock and back: the stored rule again, so nothing is changed.
+    await key(radio('restrict'), 'ArrowRight')
+    await settle(() => radio('lock').getAttribute('aria-checked') === 'true', 'lock')
+    await key(radio('lock'), 'ArrowLeft')
+    await settle(() => radio('restrict').getAttribute('aria-checked') === 'true', 'restrict')
+    expect(max()!.value).toBe('20')
+    expect(saveBar()).toBeNull()
+    // Through allowing everything (which has no note) and back: the note too.
+    await pickRule(r(), 'allow')
+    await pickRule(r(), 'restrict')
+    expect(max()!.value).toBe('20')
+    expect(saveBar()).toBeNull()
+    // A maximum typed is kept while the mode moves past.
+    await type(max()!, '30')
+    await pickRule(r(), 'lock')
+    await pickRule(r(), 'restrict')
+    expect(max()!.value).toBe('30')
+    await savePage()
+    expect(JSON.parse(puts()[0].body!)).toEqual({ lower: { mode: 'restrict', max: 30, note: 'why' } })
   })
 })
 

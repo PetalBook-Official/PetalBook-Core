@@ -1,6 +1,19 @@
-import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type ReactNode,
+} from 'react'
 import { UNSAFE_DataRouterContext, useBlocker } from 'react-router'
 import { toast } from 'sonner'
+import { ApiError } from '@/api/client'
+import { usePutSetting } from '@/api/admin'
+import { needsCapabilityConfirm, useCapabilityConfirm } from '../CapabilityConfirm'
 import { tt } from '@/i18n/tenants'
 import { SaveBar } from './SaveBar'
 
@@ -11,23 +24,79 @@ const ts = tt.settings
 // confirmed first (asked once the others are done).
 export type RowResult = { status: 'saved'; affected?: number } | { status: 'failed' } | { status: 'confirm' }
 
-// What a row gives the page: how to send its change, how to ask for the confirmation it needs, and how to put back
-// the server's value.
+// The request a row's change comes to: one setting, at the site's layer or (with `tenant`) at a tenant's.
+export type RowChange = Parameters<ReturnType<typeof usePutSetting>['mutateAsync']>[0]
+
+// What a row shows under its name after a save: that it went through, or why not.
+export interface RowMessage {
+  tone: 'error' | 'info'
+  text: string
+}
+
+export function settingError(e: unknown): string {
+  if (!(e instanceof ApiError)) return ts.errors.other
+  const known = (ts.errors as Record<string, string>)[e.code]
+  return known ?? (e.message || ts.errors.other)
+}
+
+// What a row gives the page: the request its change comes to now.
 export interface DraftRow {
-  send: () => Promise<RowResult>
-  confirm: () => Promise<boolean>
-  reset: () => void
+  change: () => RowChange
+}
+
+// What is typed in the rows, kept by the page under each row's id (`site:<key>`, `tenant:<tenant>:<key>`), not by the
+// row: a row drawn anew (its server value read again, by a save of another row or not) finds its change still there.
+// A row reads only its own entry, so typing in one does not draw the others again.
+class RowStore {
+  private edits = new Map<string, object>()
+  private messages = new Map<string, RowMessage>()
+  private listeners = new Set<() => void>()
+  subscribe = (l: () => void) => {
+    this.listeners.add(l)
+    return () => void this.listeners.delete(l)
+  }
+  private emit() {
+    for (const l of this.listeners) l()
+  }
+  edit = (id: string) => this.edits.get(id)
+  message = (id: string) => this.messages.get(id) ?? null
+  setEdit(id: string, edit: object | undefined) {
+    if (edit === undefined || Object.keys(edit).length === 0) {
+      if (!this.edits.delete(id)) return
+    } else this.edits.set(id, edit)
+    this.emit()
+  }
+  setMessage(id: string, m: RowMessage | null) {
+    if (m === null) {
+      if (!this.messages.delete(id)) return
+    } else this.messages.set(id, m)
+    this.emit()
+  }
+  // Puts back the server's values (and drops what the rows said) of the rows whose ids pass `which`.
+  clear(which: (id: string) => boolean) {
+    let any = false
+    for (const map of [this.edits, this.messages])
+      for (const id of [...map.keys()])
+        if (which(id)) {
+          map.delete(id)
+          any = true
+        }
+    if (any) this.emit()
+  }
 }
 
 interface Draft {
   // The rows with a change that is not sent yet.
   changed: ReadonlySet<string>
   saving: boolean
+  store: RowStore
   register: (id: string, row: DraftRow) => () => void
   setChanged: (id: string, changed: boolean) => void
   save: () => Promise<void>
   discard: () => void
   reset: (id: string) => void
+  // Forgets the changes of the rows whose ids start so (the rows of a tenant no longer shown).
+  forget: (prefix: string) => void
   // Whether the page may be left: true without changes, otherwise what the person answers to the question.
   mayLeave: () => boolean
 }
@@ -74,11 +143,12 @@ function BlockNavigation({ left }: { left: { current: number } }) {
   return null
 }
 
-// One page of settings saves as one: each row keeps what is typed in it, tells the page when it differs from the
-// server, and sends its own request when the page's Save is pressed (there is no batch endpoint). The save bar, the
-// leave check and the count of changes are the page's.
+// One page of settings saves as one: the page keeps what is typed in each row, each row tells the page when that differs
+// from the server, and the page's Save sends each changed row's own request (there is no batch endpoint). The save bar,
+// the leave check, the count of changes and the confirmation of a feature switched off are the page's.
 export function SettingsDraft({ children, className }: { children: ReactNode; className?: string }) {
   const rows = useRef(new Map<string, DraftRow>())
+  const [store] = useState(() => new RowStore())
   const [changed, setChangedSet] = useState<ReadonlySet<string>>(() => new Set())
   const [saving, setSaving] = useState(false)
   const busy = useRef(false)
@@ -86,6 +156,43 @@ export function SettingsDraft({ children, className }: { children: ReactNode; cl
   useEffect(() => {
     now.current = changed
   }, [changed])
+  const put = usePutSetting()
+  const send = useRef(put.mutateAsync)
+  useEffect(() => {
+    send.current = put.mutateAsync
+  })
+
+  // A feature in use is switched off only after its preview and a second confirmation. The question is the page's, not
+  // the row's, so a row drawn anew while it is open changes nothing; it is answered by the dialog (done or cancelled),
+  // or as cancelled when the page goes.
+  const answer = useRef<((ok: boolean) => void) | null>(null)
+  const settle = useCallback((ok: boolean) => {
+    const a = answer.current
+    answer.current = null
+    a?.(ok)
+  }, [])
+  const capability = useCapabilityConfirm(
+    () => settle(true),
+    () => settle(false),
+  )
+  const ask = useRef(capability.ask)
+  useEffect(() => {
+    ask.current = capability.ask
+  })
+  useEffect(() => () => settle(false), [settle])
+  const confirmChange = useCallback(
+    (change: RowChange) =>
+      new Promise<boolean>((resolve) => {
+        settle(false)
+        answer.current = resolve
+        ask.current({
+          key: change.key,
+          tenant: change.tenant,
+          send: (c) => send.current({ ...change, confirm: c }),
+        })
+      }),
+    [settle],
+  )
 
   const register = useCallback((id: string, row: DraftRow) => {
     rows.current.set(id, row)
@@ -116,23 +223,40 @@ export function SettingsDraft({ children, className }: { children: ReactNode; cl
     try {
       const done: string[] = []
       const failed: string[] = []
-      const asks: string[] = []
+      const asks: [string, RowChange][] = []
       let affected = 0
-      // One request at a time, in the order of the page: easy to follow, and a failure stops nothing else.
+      // What every changed row comes to, taken before the first request: a request moves what the others show (a row
+      // may be drawn anew with the server's new values), and what is sent is what was there when Save was pressed.
+      const changes: [string, RowChange][] = []
       for (const id of inPageOrder(now.current)) {
-        const r = await rows.current.get(id)?.send()
-        if (!r) continue
-        if (r.status === 'saved') {
-          done.push(id)
-          affected += r.affected ?? 0
-        } else if (r.status === 'confirm') asks.push(id)
-        else failed.push(id)
+        const row = rows.current.get(id)
+        if (row) changes.push([id, row.change()])
       }
-      // A feature in use asks for its confirmation, one at a time, once the rest is saved. The row is looked up again:
-      // it may have been drawn anew when the others were saved.
-      for (const id of asks) {
-        const ok = (await rows.current.get(id)?.confirm()) === true
-        if (ok) done.push(id)
+      const saved = (id: string, n?: number) => {
+        store.setEdit(id, undefined)
+        store.setMessage(id, { tone: 'info', text: n ? ts.affected(n) : ts.saved })
+        done.push(id)
+      }
+      // One request at a time, in the order of the page: easy to follow, and a failure stops nothing else.
+      for (const [id, change] of changes) {
+        store.setMessage(id, null)
+        try {
+          const r = await send.current(change)
+          saved(id, r.affected)
+          affected += r.affected ?? 0
+        } catch (e) {
+          // A refusal for want of the confirmation of a feature switched off is not shown yet: the page asks once the
+          // others are done.
+          if (needsCapabilityConfirm(e)) asks.push([id, change])
+          else {
+            store.setMessage(id, { tone: 'error', text: settingError(e) })
+            failed.push(id)
+          }
+        }
+      }
+      // A feature in use asks for its confirmation, one at a time, once the rest is saved.
+      for (const [id, change] of asks) {
+        if (await confirmChange(change)) saved(id)
         else failed.push(id)
       }
       const attention = failed.length
@@ -156,22 +280,22 @@ export function SettingsDraft({ children, className }: { children: ReactNode; cl
       busy.current = false
       setSaving(false)
     }
-  }, [])
+  }, [store, confirmChange])
 
-  const reset = useCallback((id: string) => rows.current.get(id)?.reset(), [])
-  const discard = useCallback(() => {
-    for (const id of now.current) rows.current.get(id)?.reset()
-  }, [])
+  const reset = useCallback((id: string) => store.clear((x) => x === id), [store])
+  const discard = useCallback(() => store.clear(() => true), [store])
+  const forget = useCallback((prefix: string) => store.clear((x) => x.startsWith(prefix)), [store])
   const mayLeave = useCallback(() => now.current.size === 0 || window.confirm(ts.leaveUnsaved(now.current.size)), [])
 
   const value = useMemo<Draft>(
-    () => ({ changed, saving, register, setChanged, save, discard, reset, mayLeave }),
-    [changed, saving, register, setChanged, save, discard, reset, mayLeave],
+    () => ({ changed, saving, store, register, setChanged, save, discard, reset, forget, mayLeave }),
+    [changed, saving, store, register, setChanged, save, discard, reset, forget, mayLeave],
   )
   return (
     <DraftContext.Provider value={value}>
       <div className={className} data-slot="settings-draft">
         {children}
+        {capability.dialog}
         <SaveBar count={changed.size} saving={saving} onSave={() => void save()} onDiscard={discard} />
       </div>
       <LeaveGuard count={changed.size} />
@@ -179,28 +303,54 @@ export function SettingsDraft({ children, className }: { children: ReactNode; cl
   )
 }
 
-// A row's side of the draft: it reports whether it is changed, and answers the page's Save and Discard. Returns whether
-// the page owns the saving (otherwise the row shows a Save button of its own), and whether it is being saved.
-export function useDraftRow(id: string, changed: boolean, row: DraftRow) {
+const EMPTY = {}
+const noStore = () => () => {}
+
+// What is typed in a row and what the row says, kept by the page's draft under the row's id; a row that stands on its
+// own keeps them itself. An edit holds only what differs from the server (the row decides what that is): an empty one
+// is the server's values.
+export function useRowEdit<E extends object>(id: string) {
   const draft = useSettingsDraft()
-  const latest = useRef(row)
+  const store = draft?.store
+  const [ownEdit, setOwnEdit] = useState<E>(EMPTY as E)
+  const [ownMessage, setOwnMessage] = useState<RowMessage | null>(null)
+  const kept = useSyncExternalStore(store?.subscribe ?? noStore, () => store?.edit(id))
+  const keptMessage = useSyncExternalStore(store?.subscribe ?? noStore, () => store?.message(id) ?? null)
+  const edit = (store ? (kept ?? EMPTY) : ownEdit) as E
+  const update = (f: (e: E) => E) => {
+    if (store) store.setEdit(id, f((store.edit(id) ?? EMPTY) as E))
+    else setOwnEdit(f)
+  }
+  const setMessage = (m: RowMessage | null) => (store ? store.setMessage(id, m) : setOwnMessage(m))
+  return {
+    edit,
+    update,
+    message: store ? keptMessage : ownMessage,
+    setMessage,
+    // Back to the server's values; `all` also drops what the row said.
+    clear: (all = true) => {
+      update(() => EMPTY as E)
+      if (all) setMessage(null)
+    },
+  }
+}
+
+// A row's side of the draft: it reports whether it is changed, and gives the page the request its change comes to.
+// Returns whether the page owns the saving (otherwise the row shows a Save button of its own), and whether it is being
+// saved.
+export function useDraftRow(id: string, changed: boolean, change: () => RowChange) {
+  const draft = useSettingsDraft()
+  const latest = useRef(change)
   useEffect(() => {
-    latest.current = row
+    latest.current = change
   })
   const register = draft?.register
   const setChanged = draft?.setChanged
-  // The page calls whatever the row is now, not what it was when it registered.
-  const stable = useMemo<DraftRow>(
-    () => ({
-      send: () => latest.current.send(),
-      confirm: () => latest.current.confirm(),
-      reset: () => latest.current.reset(),
-    }),
-    [],
-  )
+  // The page asks whatever the row is now, not what it was when it registered.
+  const stable = useMemo<DraftRow>(() => ({ change: () => latest.current() }), [])
   useEffect(() => register?.(id, stable), [register, id, stable])
   useEffect(() => {
     setChanged?.(id, changed)
   }, [setChanged, id, changed])
-  return { managed: draft !== null, saving: draft?.saving ?? false, undo: () => draft?.reset(id) }
+  return { managed: draft !== null, saving: draft?.saving ?? false }
 }

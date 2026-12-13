@@ -24,10 +24,9 @@ export function Segmented({
   className?: string
 }) {
   const refs = useRef<(HTMLButtonElement | null)[]>([])
-  const at = Math.max(
-    0,
-    options.findIndex((o) => o.value === value),
-  )
+  // The chosen one; a value that is none of the choices marks none, and the first one then takes the stop for Tab.
+  const chosen = options.findIndex((o) => o.value === value)
+  const at = Math.max(0, chosen)
   const move = (to: number) => {
     const next = options[(to + options.length) % options.length]
     onChange(next.value)
@@ -53,7 +52,7 @@ export function Segmented({
       className={`flex min-w-0 gap-0.5 rounded-lg bg-muted p-0.5 ${className}`}
     >
       {options.map((o, i) => {
-        const on = i === at
+        const on = i === chosen
         return (
           <button
             key={o.value}
@@ -63,7 +62,7 @@ export function Segmented({
             type="button"
             role="radio"
             aria-checked={on}
-            tabIndex={on ? 0 : -1}
+            tabIndex={i === at ? 0 : -1}
             disabled={disabled}
             data-value={o.value}
             onClick={() => onChange(o.value)}
