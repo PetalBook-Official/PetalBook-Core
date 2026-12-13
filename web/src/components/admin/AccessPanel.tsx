@@ -26,24 +26,26 @@ import { t } from '@/i18n'
 import { oa } from '@/i18n/oauth'
 import { tk } from '@/i18n/tokens'
 import { SiteRow } from './SettingsPanel'
+import { SettingsDraft } from './settings/draft'
 import { useInScope } from '@/lib/scopedClient'
 
 // What machines may do on this server: whether API tokens are accepted, and
-// everyone's tokens, which an administrator may revoke.
+// everyone's tokens, which an administrator may revoke. The two switches are settings, saved with the page's bar; the
+// lists are not.
 export function AccessPanel() {
   return (
-    <div className="grid w-full min-w-0 grid-cols-1 gap-8">
+    <SettingsDraft className="grid w-full min-w-0 grid-cols-1 gap-8">
       <TokenSwitch />
       <McpSwitch />
       <AllTokens />
       <AllGrants />
-    </div>
+    </SettingsDraft>
   )
 }
 
 // A feature of machine access is a layered setting like any other: the site's value, and the rule that says whether
 // each organization may change it or has it forced. Switching one off here forces it off for every organization (a
-// lock) unless the administrator picks another rule before saving.
+// lock) unless the administrator picks another rule before saving. The page saves it with the bar.
 function FeatureRow({
   settingKey,
   title,

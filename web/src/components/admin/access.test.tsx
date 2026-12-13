@@ -3,12 +3,12 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { Route, Routes } from 'react-router'
 import { SidebarProvider } from '@/components/ui/sidebar'
 import { byLabel, click, installDomShims, mount, settle, type FxMounted } from '@/testing/harness'
-import { pickRule } from '@/testing/settingsPage'
 import { addGrant, addPerson, addToken } from '@/testing/adminScene'
 import { oa } from '@/i18n/oauth'
 import { tc } from '@/i18n/console'
 import { tk } from '@/i18n/tokens'
 import { tt } from '@/i18n/tenants'
+import { pickRule, pressSave, saveBar } from '@/testing/settingsPage'
 import { AdminGate } from './AdminGate'
 
 // The administration's "machine access" page, against the fixture server.
@@ -42,8 +42,9 @@ const puts = (m: FxMounted) =>
 const row = (key: string) => document.querySelector<HTMLElement>(`[data-key="${key}"]`)!
 const ruleOf = (key: string) =>
   row(key).querySelector<HTMLElement>('[data-slot="segmented"] [role="radio"][aria-checked="true"]')!.dataset.value
-const saveOf = (key: string) =>
-  [...row(key).querySelectorAll<HTMLButtonElement>('button')].find((b) => b.textContent?.includes(tt.settings.save))!
+// A row has no Save of its own on this page: the page's bar saves.
+const ownSave = (key: string) =>
+  [...row(key).querySelectorAll<HTMLButtonElement>('button')].find((b) => b.textContent?.includes(tt.settings.save))
 const checked = (label: string) => byLabel(label)!.getAttribute('aria-checked')
 const siteValues = (m: FxMounted) => {
   const list = (
@@ -71,7 +72,7 @@ describe('machine access', () => {
     expect(checked(tk.admin.switchLabel)).toBe('false')
     // Off proposes a lock: off for everybody, as the switch always was.
     expect(ruleOf('features.tokens')).toBe('lock')
-    await click(saveOf('features.tokens'))
+    await pressSave()
     await settle(() => puts(m!).length === 1, 'saved')
     expect(puts(m)).toEqual([['features.tokens', { value: false, lower: { mode: 'lock' } }]])
     expect(siteValues(m)).toEqual({ tokens: false, mcp: true })
@@ -79,10 +80,25 @@ describe('machine access', () => {
     await settle(() => ruleOf('features.tokens') === 'lock' && checked(tk.admin.switchLabel) === 'false', 'read back')
     await click(byLabel(tk.admin.switchLabel))
     await pickRule(row('features.tokens'), 'allow')
-    await click(saveOf('features.tokens'))
+    await pressSave()
     await settle(() => puts(m!).length === 2, 'saved again')
     expect(puts(m)[1]).toEqual(['features.tokens', { value: true, lower: { mode: 'allow' } }])
     expect(siteValues(m)).toEqual({ tokens: true, mcp: true })
+  })
+
+  it('saves both switches with one bar, and the rows have no Save of their own', async () => {
+    m = await open()
+    await settle(() => document.querySelector('[role="switch"]') !== null, 'the switch')
+    expect(saveBar()).toBeNull()
+    expect(ownSave('features.tokens')).toBeUndefined()
+    await click(byLabel(tk.admin.switchLabel))
+    await click(byLabel(oa.admin.mcpLabel))
+    expect(saveBar()!.textContent).toContain(tt.settings.unsaved(2))
+    expect(row('features.tokens').hasAttribute('data-changed')).toBe(true)
+    expect(row('features.mcp').hasAttribute('data-changed')).toBe(true)
+    await pressSave()
+    await settle(() => puts(m!).length === 2, 'both saved')
+    expect(siteValues(m)).toEqual({ tokens: false, mcp: false })
   })
 
   it('makes off only the default when the administrator allows the organizations to choose', async () => {
@@ -94,7 +110,7 @@ describe('machine access', () => {
     await click(byLabel(tk.admin.switchLabel))
     await click(byLabel(tk.admin.switchLabel))
     expect(ruleOf('features.tokens')).toBe('allow')
-    await click(saveOf('features.tokens'))
+    await pressSave()
     await settle(() => puts(m!).length === 1, 'saved')
     expect(puts(m)).toEqual([['features.tokens', { value: false }]])
   })
@@ -163,7 +179,7 @@ describe('MCP and OAuth in the machine access', () => {
     expect(document.querySelector('[data-slot="oauth-status"]')).toBeNull()
     expect(document.querySelectorAll('[role="switch"]')).toHaveLength(2)
     await click(byLabel(oa.admin.mcpLabel))
-    await click(saveOf('features.mcp'))
+    await pressSave()
     await settle(() => puts(m!).length === 1, 'saved')
     expect(puts(m)).toEqual([['features.mcp', { value: false, lower: { mode: 'lock' } }]])
     // The tokens' switch is its own.
@@ -221,7 +237,7 @@ describe('MCP and OAuth in the machine access', () => {
     })
     await settle(() => grantItems().length === 1, 'the app')
     await click(byLabel(oa.admin.mcpLabel))
-    await click(saveOf('features.mcp'))
+    await pressSave()
     await settle(() => puts(m!).length === 1, 'off')
     expect(grantItems()).toHaveLength(1)
   })

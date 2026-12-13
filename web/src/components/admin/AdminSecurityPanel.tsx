@@ -10,10 +10,10 @@ import type {
   LoginMode,
   SecuritySettings,
 } from '@/api/types'
-import { FormMessage } from '@/components/auth/Field'
 import { ErrorState, PageFallback } from '@/components/common'
 import { SettingsRow, SettingsRows, SettingsSection } from '@/components/settings/SettingsParts'
-import { SettingsDraft, useBlockMessage, useDraftBlock, useFormValues, useSettingsDraft } from './settings/draft'
+import { BlockError, BlockPart } from './settings/Changed'
+import { SettingsDraft, useDraftBlock, useFormValues, useSettingsDraft } from './settings/draft'
 import {
   AlertDialog,
   AlertDialogAction,
@@ -80,21 +80,6 @@ const PART_OF_FIELD: Record<keyof Draft, Exclude<Part, 'page'>> = {
   limits: 'limits',
 }
 const partId = (part: Part) => `security:${part}`
-
-// What the server refused, under the part it is about (kept by the page's draft, so that it outlives a form drawn again).
-function PartError({ part }: { part: Part }) {
-  const [message] = useBlockMessage(partId(part))
-  return <FormMessage>{message?.text}</FormMessage>
-}
-
-// A part of the form (a section): the page's Save scrolls to it and focuses it when the server refused it.
-function PartBox({ part, children }: { part: Part; children: ReactNode }) {
-  return (
-    <div data-setting-id={partId(part)} tabIndex={-1} className="scroll-mt-24 outline-none">
-      {children}
-    </div>
-  )
-}
 
 function Notices({ settings }: { settings: SecuritySettings }) {
   if (settings.notices.length === 0) return null
@@ -166,7 +151,7 @@ function SettingsForm({ settings }: { settings: SecuritySettings }) {
   // A field that differs from the server is marked like a row of settings.
   const differs = (a: unknown, b: unknown) => JSON.stringify(a) !== JSON.stringify(b)
 
-  const err = (part: Part): ReactNode => <PartError part={part} />
+  const err = (part: Part): ReactNode => <BlockError id={partId(part)} />
   const num = (value: string, on: (v: string) => void, id: string, label: string) => (
     <Input
       id={id}
@@ -183,7 +168,7 @@ function SettingsForm({ settings }: { settings: SecuritySettings }) {
     <div className="min-w-0 space-y-8" data-slot="security-form">
       <Notices settings={settings} />
 
-      <PartBox part="login">
+      <BlockPart id={partId('login')}>
         <SettingsSection title={tsec.login.title} description={tsec.login.help} id="security-login">
           {err('login')}
           <SettingsRows>
@@ -232,9 +217,9 @@ function SettingsForm({ settings }: { settings: SecuritySettings }) {
               : tsec.login.noPasswordAdmins}
           </p>
         </SettingsSection>
-      </PartBox>
+      </BlockPart>
 
-      <PartBox part="passkeys">
+      <BlockPart id={partId('passkeys')}>
         <SettingsSection title={tsec.passkeys.title} description={tsec.passkeys.help} id="security-passkeys">
           {err('passkeys')}
           {!settings.passkeys.available && (
@@ -277,9 +262,9 @@ function SettingsForm({ settings }: { settings: SecuritySettings }) {
             {tsec.passkeys.required(settings.passkeys.required, settings.passkeys.requiredWithout)}
           </p>
         </SettingsSection>
-      </PartBox>
+      </BlockPart>
 
-      <PartBox part="captcha">
+      <BlockPart id={partId('captcha')}>
         <SettingsSection title={tsec.captcha.title} description={tsec.captcha.help} id="security-captcha">
           {err('captcha')}
           <SettingsRows>
@@ -431,9 +416,9 @@ function SettingsForm({ settings }: { settings: SecuritySettings }) {
             <p className="pt-1 text-xs text-muted-foreground">{tsec.captcha.failuresHelp}</p>
           </div>
         </SettingsSection>
-      </PartBox>
+      </BlockPart>
 
-      <PartBox part="lockout">
+      <BlockPart id={partId('lockout')}>
         <SettingsSection title={tsec.lockout.title} description={tsec.lockout.help} id="security-lockout">
           {err('lockout')}
           <SettingsRows>
@@ -510,9 +495,9 @@ function SettingsForm({ settings }: { settings: SecuritySettings }) {
             </AlertDialogContent>
           </AlertDialog>
         </SettingsSection>
-      </PartBox>
+      </BlockPart>
 
-      <PartBox part="limits">
+      <BlockPart id={partId('limits')}>
         <SettingsSection title={tsec.limits.title} description={tsec.limits.help} id="security-limits">
           {err('limits')}
           <SettingsRows>
@@ -542,7 +527,7 @@ function SettingsForm({ settings }: { settings: SecuritySettings }) {
             ))}
           </SettingsRows>
         </SettingsSection>
-      </PartBox>
+      </BlockPart>
 
       {err('page')}
     </div>

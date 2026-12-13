@@ -23,7 +23,7 @@ import {
   type,
   type FxMounted,
 } from '@/testing/harness'
-import { closeHelp, openHelp } from '@/testing/settingsPage'
+import { closeHelp, openHelp, pressSave, saveBar, savePage } from '@/testing/settingsPage'
 import { AdminGate } from './AdminGate'
 
 // The administrators' page for the storage policy, what the spaces list shows of each space's copy
@@ -123,7 +123,9 @@ describe('the storage page', () => {
     // How many spaces the requirement asks something of is the server's to count.
     const stored = m.fx.call('GET', '/api/admin/storage').body
     m.fx.reply('GET', '/api/admin/storage', { ...stored, affected: { inGrace: 1, overdue: 0, exempt: 0 } })
-    await click(buttonIn(document, ts.admin.save))
+    // Two parts of the policy are changed (the remote's rules, the limit of local spaces).
+    expect(saveBar()!.textContent).toContain(tt.settings.unsaved(2))
+    await savePage()
     await settle(() => puts().length === 4, 'the save')
     expect(puts()).toEqual([
       ['storage.remotes.require', 'any'],
@@ -133,9 +135,29 @@ describe('the storage page', () => {
     ])
     await settle(() => text().includes(ts.admin.remotes.affected(1, 0, 0)), 'the count of spaces in their grace period')
     expect((byLabel(ts.admin.local.maxBytes) as HTMLInputElement).value).toBe('5')
-    // Saving again with nothing changed sends nothing.
-    await click(buttonIn(document, ts.admin.save))
+    // Saved: nothing is changed any more, so there is no bar and nothing more is sent.
+    await settle(() => saveBar() === null, 'the bar gone')
     expect(puts()).toHaveLength(4)
+  })
+
+  it('marks the fields that differ, and Discard puts them back without a request', async () => {
+    m = await storagePage()
+    await settle(() => byLabel(ts.admin.remotes.require) !== null, 'the form')
+    const mark = (label: string) =>
+      byLabel(label)!.closest('[data-slot="settings-row"]')!.querySelector('[data-slot="changed-mark"]')
+    expect(mark(ts.admin.local.maxBytes)).toBeNull()
+    await type(byLabel(ts.admin.local.maxBytes) as HTMLInputElement, '5')
+    expect(mark(ts.admin.local.maxBytes)!.textContent).toBe(tt.settings.changed)
+    // Typed back to what the server has: no change.
+    await type(byLabel(ts.admin.local.maxBytes) as HTMLInputElement, '')
+    expect(saveBar()).toBeNull()
+    await type(byLabel(ts.admin.remotes.graceDays) as HTMLInputElement, '10')
+    await type(byLabel(ts.admin.local.maxBytes) as HTMLInputElement, '5')
+    await click(saveBar()!.querySelector('[data-slot="save-bar-discard"]'))
+    expect(saveBar()).toBeNull()
+    expect((byLabel(ts.admin.remotes.graceDays) as HTMLInputElement).value).toBe('30')
+    expect((byLabel(ts.admin.local.maxBytes) as HTMLInputElement).value).toBe('')
+    expect(puts()).toHaveLength(0)
   })
 
   it('stops at the first refusal, keeps what was typed and shows it above the button', async () => {
@@ -155,7 +177,7 @@ describe('the storage page', () => {
     )
     await type(byLabel(ts.admin.remotes.require) as HTMLSelectElement, 'github')
     await type(byLabel(ts.admin.remotes.graceDays) as HTMLInputElement, '10')
-    await click(buttonIn(document, ts.admin.save))
+    await savePage()
     await settle(() => text().includes(ts.admin.errors.codes.provider_not_configured), 'the refusal')
     // The first write was refused, so the second was not made, and the form still has what was typed.
     expect(puts()).toEqual([['storage.remotes.require', 'github']])
@@ -177,8 +199,10 @@ describe('the storage page', () => {
       '附件缓存（MiB）',
     ])
       expect(byLabel(label), label).toBeNull()
-    await click(buttonIn(document, ts.admin.save))
-    expect(puts().map(([k]) => k)).not.toContain('cache.assetsBytes')
+    // Nothing is changed, so nothing could be sent.
+    expect(saveBar()).toBeNull()
+    expect(buttonIn(document, ts.admin.save)).toBeUndefined()
+    expect(puts()).toHaveLength(0)
     for (const [key] of puts())
       expect([
         'cache.evictAfterDays',
@@ -201,7 +225,7 @@ describe('the storage page', () => {
     expect(keys).toEqual(expect.arrayContaining(['storage.siteBudget', 'storage.advanced']))
   })
 
-  it('switches the exemption of spaces on their own storage, with its own save', async () => {
+  it('switches the exemption of spaces on their own storage, saved with the page', async () => {
     m = await storagePage()
     await settle(() => byLabel(ts.admin.assets.ownExemptLabel) !== null, 'the exemption')
     const sw = byLabel(ts.admin.assets.ownExemptLabel) as HTMLElement
@@ -211,7 +235,8 @@ describe('the storage page', () => {
     await closeHelp()
     await click(sw)
     expect(row.dataset.key).toBe('storage.assets.ownStorageExempt')
-    await click(buttonIn(row, tt.settings.save))
+    expect(buttonIn(row, tt.settings.save)).toBeUndefined()
+    await pressSave()
     await settle(() => puts().length === 1, 'the save')
     expect(puts()).toEqual([['storage.assets.ownStorageExempt', false]])
   })
@@ -220,12 +245,12 @@ describe('the storage page', () => {
     m = await storagePage()
     await settle(() => byLabel(ts.admin.remotes.graceDays) !== null, 'the form')
     await type(byLabel(ts.admin.remotes.graceDays) as HTMLInputElement, '400')
-    await click(buttonIn(document, ts.admin.save))
+    await pressSave()
     await settle(() => text().includes(ts.admin.cache.invalid), 'the message')
     expect(puts()).toHaveLength(0)
     await type(byLabel(ts.admin.remotes.graceDays) as HTMLInputElement, '30')
     await type(byLabel(ts.admin.local.maxBytes) as HTMLInputElement, '0')
-    await click(buttonIn(document, ts.admin.save))
+    await pressSave()
     await settle(() => text().includes(ts.admin.cache.invalid), 'the message')
     expect(puts()).toHaveLength(0)
   })
@@ -247,7 +272,7 @@ describe('the storage page', () => {
       'the platform',
     )
     await type(byLabel(ts.admin.remotes.require) as HTMLSelectElement, 'github')
-    await click(buttonIn(document, ts.admin.save))
+    await pressSave()
     await settle(() => text().includes(ts.admin.errors.codes.provider_not_configured), 'the refusal')
   })
 })
