@@ -14,6 +14,8 @@ import { t } from '@/i18n'
 import { isStorageCause } from '@/lib/storageCause'
 import { GIB, TIB } from '@/lib/storagePressure'
 import { byLabel, click, installDomShims, mount, settle, type, type FxMounted } from '@/testing/harness'
+import { tt } from '@/i18n/tenants'
+import { pressSave, saveBar, savePage } from '@/testing/settingsPage'
 import { AdminGate } from './AdminGate'
 
 // The storage budget part of "存储与同步": the pressure of the server, the one number that sets the budget, the advanced
@@ -122,20 +124,25 @@ describe('the storage budget part', () => {
     m = await page()
     await ready()
     const field = byLabel(tp.budget.label) as HTMLInputElement
+    // No Save of the form's own: the page's bar.
+    expect(button(tp.budget.save)).toBeUndefined()
     await type(field, '0.5')
-    await click(button(tp.budget.save))
+    await pressSave()
     await settle(() => text().includes(tp.budget.invalid), 'the message')
     await type(field, 'abc')
-    await click(button(tp.budget.save))
+    await pressSave()
     expect(puts()).toEqual([])
     await type(byLabel(tp.budget.unit) as HTMLSelectElement, 'TiB')
     await type(field, '2')
-    await click(button(tp.budget.save))
+    await savePage()
     await settle(() => puts().length === 1, 'the save')
     expect(puts()).toEqual([['storage.siteBudget', 2 * TIB]])
     await settle(() => !(button(tp.budget.useDisk) as HTMLButtonElement).disabled, 'the reset')
     expect(document.querySelector('[data-slot="storage-budget-current"]')!.textContent).toContain('2 TB')
+    // "Use the disk" empties the field: a change like any other, written by the page's Save.
     await click(button(tp.budget.useDisk))
+    expect(puts()).toHaveLength(1)
+    await pressSave()
     await settle(() => puts().length === 2, 'the reset write')
     expect(puts()[1]).toEqual(['storage.siteBudget', null])
     await settle(
@@ -146,7 +153,7 @@ describe('the storage budget part', () => {
     // A whole number of GiB is written as bytes.
     await type(byLabel(tp.budget.unit) as HTMLSelectElement, 'GiB')
     await type(byLabel(tp.budget.label) as HTMLInputElement, '1')
-    await click(button(tp.budget.save))
+    await pressSave()
     await settle(() => puts().length === 3, 'the minimum')
     expect(puts()[2]).toEqual(['storage.siteBudget', GIB])
   })
@@ -181,14 +188,16 @@ describe('the advanced settings', () => {
     // What the preset sets shows as its own until it is set by hand.
     expect((byLabel(tp.advanced.fields.evictDays) as HTMLInputElement).value).toBe('14')
     await type(byLabel(tp.advanced.fields.protectHours) as HTMLInputElement, '48')
-    await click(button(tp.advanced.save))
+    expect(button(tp.advanced.save)).toBeUndefined()
+    expect(saveBar()!.textContent).toContain(tt.settings.unsaved(1))
+    await pressSave()
     await settle(() => puts().length === 1, 'the save')
     expect(puts()).toEqual([['storage.advanced', { preset: 'aggressive', protectHours: 48 }]])
     await settle(() => byLabel(tp.advanced.resetFor(tp.advanced.fields.protectHours)) !== null, 'the reset button')
     expect(byLabel(tp.advanced.resetFor(tp.advanced.fields.evictDays))).toBeNull()
     await click(byLabel(tp.advanced.resetFor(tp.advanced.fields.protectHours)))
     expect((byLabel(tp.advanced.fields.protectHours) as HTMLInputElement).value).toBe('24')
-    await click(button(tp.advanced.save))
+    await pressSave()
     await settle(() => puts().length === 2, 'the reset write')
     expect(puts()[1]).toEqual(['storage.advanced', { protectHours: null }])
   })
@@ -196,23 +205,41 @@ describe('the advanced settings', () => {
   it('refuses a value outside its range, and bands that do not increase, before asking the server', async () => {
     await open()
     await type(byLabel(tp.advanced.fields.evictDays) as HTMLInputElement, '400')
-    await click(button(tp.advanced.save))
+    await pressSave()
     await settle(() => text().includes(tp.advanced.invalid(tp.advanced.fields.evictDays)), 'the message')
     await type(byLabel(tp.advanced.fields.evictDays) as HTMLInputElement, '30')
     await type(byLabel(tp.advanced.fields.concurrency) as HTMLInputElement, '17')
-    await click(button(tp.advanced.save))
+    await pressSave()
     await settle(() => text().includes(tp.advanced.invalid(tp.advanced.fields.concurrency)), 'the message')
     await type(byLabel(tp.advanced.fields.concurrency) as HTMLInputElement, '2')
     await type(byLabel(tp.advanced.fields.bandHigh) as HTMLInputElement, '60')
-    await click(button(tp.advanced.save))
+    await pressSave()
     await settle(() => text().includes(tp.advanced.invalidBands), 'the bands')
     expect(puts()).toEqual([])
   })
 
   it('sends nothing when nothing changed', async () => {
     await open()
-    await click(button(tp.advanced.save))
-    await settle(() => text().includes(tp.advanced.unchanged), 'the toast')
+    expect(saveBar()).toBeNull()
+    expect(button(tp.advanced.save)).toBeUndefined()
+    expect(puts()).toEqual([])
+  })
+
+  it('keeps what was typed when they are folded away, counts with the budget, and Discard puts both back', async () => {
+    await open()
+    await type(byLabel(tp.advanced.fields.protectHours) as HTMLInputElement, '48')
+    await type(byLabel(tp.budget.label) as HTMLInputElement, '3')
+    expect(saveBar()!.textContent).toContain(tt.settings.unsaved(2))
+    expect(
+      byLabel(tp.advanced.fields.protectHours)!.closest('[data-slot="settings-row"]')!.hasAttribute('data-changed'),
+    ).toBe(true)
+    await click(document.querySelector('[data-slot="storage-advanced"] button[aria-expanded]'))
+    expect(saveBar()!.textContent).toContain(tt.settings.unsaved(2))
+    await click(saveBar()!.querySelector('[data-slot="save-bar-discard"]'))
+    expect(saveBar()).toBeNull()
+    expect((byLabel(tp.budget.label) as HTMLInputElement).value).toBe('')
+    await click(document.querySelector('[data-slot="storage-advanced"] button[aria-expanded]'))
+    expect((byLabel(tp.advanced.fields.protectHours) as HTMLInputElement).value).toBe('24')
     expect(puts()).toEqual([])
   })
 })

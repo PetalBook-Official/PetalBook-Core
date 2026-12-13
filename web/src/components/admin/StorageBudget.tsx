@@ -1,11 +1,9 @@
-import { useId, useRef, useState, type FormEvent } from 'react'
+import { useId, useState } from 'react'
 import { ChevronDown, TriangleAlert } from 'lucide-react'
-import { toast } from 'sonner'
 import { usePressureSettings, useSavePressureSettings, useStoragePressure } from '@/api/admin'
 import { ApiError } from '@/api/client'
 import type { PressureBand, PresetName, StorageAdvancedDoc, StoragePressure } from '@/api/types'
-import { FormMessage } from '@/components/auth/Field'
-import { ErrorState, PageFallback, Spinner } from '@/components/common'
+import { ErrorState, PageFallback } from '@/components/common'
 import { SettingsRow, SettingsRows, SettingsSection } from '@/components/settings/SettingsParts'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -29,6 +27,8 @@ import {
 import { absoluteTime, relativeTime } from '@/lib/time'
 import { useAcrossSite } from './TenantScope'
 import { Fact, Line, Meter, NextList, Notice, stepName, Waits } from './storageParts'
+import { BlockError, BlockPart, Changed } from './settings/Changed'
+import { SettingsDraft, useDraftBlock, useFormValues, useSettingsDraft } from './settings/draft'
 
 // The site's storage budget and the pressure controller (docs/api.md, "Storage pressure"): where the server stands, the
 // one number that sets how much disk it may use, what it reclaimed and will reclaim next, and, folded away, the
@@ -66,21 +66,23 @@ function Budget() {
   const p = pressure.data
   const adv = settings.data?.advanced
   return (
-    <div className="grid min-w-0 gap-8" data-slot="storage-budget" data-band={p.band}>
-      <Status p={p} />
-      <BudgetForm
-        key={`${settings.isSuccess}-${settings.data?.siteBudget ?? 'disk'}`}
-        p={p}
-        saved={settings.data?.siteBudget ?? null}
-        ready={settings.isSuccess}
-      />
-      <div className="grid min-w-0 gap-8 @3xl:grid-cols-2">
-        <Recent p={p} />
-        <NextList next={p.next} />
-      </div>
-      {p.waits && <Waits waits={p.waits} />}
-      {p.partialSync && p.partialSync.length > 0 && <PartialSync p={p} />}
-      {adv && <Advanced doc={adv} />}
+    <div className="min-w-0" data-slot="storage-budget" data-band={p.band}>
+      <SettingsDraft className="grid min-w-0 gap-8">
+        <Status p={p} />
+        <BudgetForm
+          key={`${settings.isSuccess}-${settings.data?.siteBudget ?? 'disk'}`}
+          p={p}
+          saved={settings.data?.siteBudget ?? null}
+          ready={settings.isSuccess}
+        />
+        <div className="grid min-w-0 gap-8 @3xl:grid-cols-2">
+          <Recent p={p} />
+          <NextList next={p.next} />
+        </div>
+        {p.waits && <Waits waits={p.waits} />}
+        {p.partialSync && p.partialSync.length > 0 && <PartialSync p={p} />}
+        {adv && <Advanced doc={adv} />}
+      </SettingsDraft>
     </div>
   )
 }
@@ -178,84 +180,87 @@ function TopList({ title, rows }: { title: string; rows: { name: string; bytes: 
 
 // --- the budget ---
 
+const BUDGET_PART = 'budget:amount'
+
+// The budget is one number: the amount and its unit. Empty is no number: the budget is the share of the disk.
 function BudgetForm({ p, saved, ready }: { p: StoragePressure; saved: number | null; ready: boolean }) {
   const b = tp.budget
   const save = useSavePressureSettings()
-  const parts = budgetParts(saved)
-  const [value, setValue] = useState(parts.value)
-  const [unit, setUnit] = useState<BudgetUnit>(parts.unit)
-  const [error, setError] = useState('')
-  const messageRef = useRef<HTMLParagraphElement>(null)
+  const store = useSettingsDraft()?.store
+  const form = useFormValues<{ value: string; unit: BudgetUnit }>(budgetParts(saved))
+  const { value, unit } = form.values
+  const bytesNow = value.trim() === '' ? null : parseBudget(value, unit)
 
-  const put = async (bytes: number | null) => {
-    setError('')
-    try {
-      await save.mutateAsync({ siteBudget: bytes })
-      if (bytes === null) {
-        setValue('')
-        setUnit('GiB')
+  useDraftBlock(
+    form.changed.length > 0 ? [BUDGET_PART] : [],
+    () => {
+      const bytes = value.trim() === '' ? null : parseBudget(value, unit)
+      return async () => {
+        store?.setMessage(BUDGET_PART, null)
+        if (bytes === undefined) {
+          store?.setMessage(BUDGET_PART, { tone: 'error', text: b.invalid })
+          return false
+        }
+        // The same number as the one kept (1024 GiB, 1 TiB) is nothing to write.
+        if (bytes !== saved) {
+          try {
+            await save.mutateAsync({ siteBudget: bytes })
+          } catch (err) {
+            store?.setMessage(BUDGET_PART, { tone: 'error', text: explain(err) })
+            return false
+          }
+        }
+        form.reset()
+        return true
       }
-      toast.success(b.saved)
-    } catch (err) {
-      setError(explain(err))
-    }
-  }
-  const submit = (e: FormEvent) => {
-    e.preventDefault()
-    if (save.isPending) return
-    const bytes = parseBudget(value, unit)
-    if (bytes === undefined) return setError(b.invalid)
-    if (bytes === saved) {
-      setError('')
-      return void toast(b.unchanged)
-    }
-    void put(bytes)
-  }
+    },
+    form.reset,
+  )
   const current = p.budget.fromDisk ? b.fromDiskWith(formatBytes(p.budget.bytes)) : formatBytes(p.budget.bytes)
   return (
     <SettingsSection title={b.title} description={b.help}>
-      <form className="grid gap-3" onSubmit={submit} noValidate>
-        <p className="text-sm" data-slot="storage-budget-current">
-          <span className="text-muted-foreground">{b.current}: </span>
-          <span className="font-medium">{current}</span>
-        </p>
-        <div className="flex flex-wrap items-center gap-2">
-          <Input
-            aria-label={b.label}
-            inputMode="decimal"
-            autoComplete="off"
-            value={value}
-            placeholder={b.placeholder}
-            onChange={(e) => setValue(e.target.value)}
-            className="w-40 max-w-full pointer-coarse:h-11"
-            aria-invalid={error !== '' || undefined}
-          />
-          <NativeSelect
-            aria-label={b.unit}
-            value={unit}
-            onChange={(e) => setUnit(e.target.value as BudgetUnit)}
-            wrapperClassName="w-24"
-            className="pointer-coarse:h-11"
-          >
-            <option value="GiB">GiB</option>
-            <option value="TiB">TiB</option>
-          </NativeSelect>
-          <Button type="submit" disabled={save.isPending || !ready} className="pointer-coarse:h-11">
-            {save.isPending && <Spinner />}
-            {b.save}
-          </Button>
-          <Button
-            type="button"
-            variant="outline"
-            disabled={save.isPending || !ready || saved === null}
-            onClick={() => void put(null)}
-            className="pointer-coarse:h-11"
-          >
-            {b.useDisk}
-          </Button>
+      <BlockPart id={BUDGET_PART}>
+        <div className="grid gap-3" data-slot="storage-budget-form">
+          <p className="text-sm" data-slot="storage-budget-current">
+            <span className="text-muted-foreground">{b.current}: </span>
+            <span className="font-medium">{current}</span>
+          </p>
+          <Changed on={form.changed.length > 0}>
+            <div className="flex flex-wrap items-center gap-2">
+              <Input
+                aria-label={b.label}
+                inputMode="decimal"
+                autoComplete="off"
+                value={value}
+                placeholder={b.placeholder}
+                onChange={(e) => form.set({ value: e.target.value })}
+                className="w-40 max-w-full pointer-coarse:h-11"
+                aria-invalid={bytesNow === undefined || undefined}
+              />
+              <NativeSelect
+                aria-label={b.unit}
+                value={unit}
+                onChange={(e) => form.set({ unit: e.target.value as BudgetUnit })}
+                wrapperClassName="w-24"
+                className="pointer-coarse:h-11"
+              >
+                <option value="GiB">GiB</option>
+                <option value="TiB">TiB</option>
+              </NativeSelect>
+              <Button
+                type="button"
+                variant="outline"
+                disabled={!ready || value.trim() === ''}
+                onClick={() => form.set({ value: '', unit: 'GiB' })}
+                className="pointer-coarse:h-11"
+              >
+                {b.useDisk}
+              </Button>
+            </div>
+          </Changed>
+          <BlockError id={BUDGET_PART} />
         </div>
-        <FormMessage focusRef={messageRef}>{error}</FormMessage>
-      </form>
+      </BlockPart>
       <dl className="grid grid-cols-2 gap-x-4 gap-y-2 @xl:grid-cols-3">
         <Fact label={b.allocated} value={formatBytes(p.allocatedBytes)} />
       </dl>
@@ -314,6 +319,8 @@ function PartialSync({ p }: { p: StoragePressure }) {
 // Collapsed until asked for: the presets and every value of the controller.
 function Advanced({ doc }: { doc: StorageAdvancedDoc }) {
   const [open, setOpen] = useState(false)
+  // Once opened it stays drawn (hidden when folded), so that what was typed in it is not lost by folding it.
+  const [drawn, setDrawn] = useState(false)
   const panel = useId()
   const a = tp.advanced
   return (
@@ -323,7 +330,10 @@ function Advanced({ doc }: { doc: StorageAdvancedDoc }) {
           type="button"
           aria-expanded={open}
           aria-controls={panel}
-          onClick={() => setOpen((x) => !x)}
+          onClick={() => {
+            setOpen((x) => !x)
+            setDrawn(true)
+          }}
           className="flex min-h-11 w-full items-center justify-between gap-2 rounded-lg border px-3 text-left outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
         >
           <span>{a.title}</span>
@@ -334,7 +344,7 @@ function Advanced({ doc }: { doc: StorageAdvancedDoc }) {
         </button>
       </h3>
       <div id={panel} hidden={!open}>
-        {open && <AdvancedForm key={JSON.stringify(doc)} doc={doc} />}
+        {drawn && <AdvancedForm key={JSON.stringify(doc)} doc={doc} />}
       </div>
     </section>
   )
@@ -360,12 +370,13 @@ const HELP: Partial<Record<FieldKey, string>> = {
   concurrency: tp.advanced.helps.concurrency,
 }
 
+const ADVANCED_PART = 'budget:advanced'
+
 function AdvancedForm({ doc }: { doc: StorageAdvancedDoc }) {
   const a = tp.advanced
   const save = useSavePressureSettings()
+  const store = useSettingsDraft()?.store
   const [d, setD] = useState<AdvancedDraft>(() => draftOf(doc))
-  const [error, setError] = useState('')
-  const messageRef = useRef<HTMLParagraphElement>(null)
   const patch = (p: Partial<AdvancedDraft>) => setD((x) => ({ ...x, ...p }))
   const type = (key: FieldKey, text: string) => {
     const reset = new Set(d.reset)
@@ -377,90 +388,99 @@ function AdvancedForm({ doc }: { doc: StorageAdvancedDoc }) {
     delete typed[key]
     patch({ typed, reset: new Set(d.reset).add(key) })
   }
+  // Changed while a field would be written (or is not a valid one: Save then says which).
+  const now = patchOf(doc, d)
+  const dirty = !now.ok || Object.keys(now.patch).length > 0
 
-  const submit = async (e: FormEvent) => {
-    e.preventDefault()
-    if (save.isPending) return
-    const r = patchOf(doc, d)
-    if (!r.ok) {
-      const bad = r.invalid.field
-      return setError(bad === 'bands' ? a.invalidBands : a.invalid(a.fields[bad]))
-    }
-    if (Object.keys(r.patch).length === 0) {
-      setError('')
-      return void toast(a.unchanged)
-    }
-    setError('')
-    try {
-      await save.mutateAsync({ advanced: r.patch })
-      toast.success(a.saved)
-    } catch (err) {
-      setError(explain(err))
-    }
-  }
+  useDraftBlock(
+    dirty ? [ADVANCED_PART] : [],
+    () => {
+      const r = patchOf(doc, d)
+      return async () => {
+        store?.setMessage(ADVANCED_PART, null)
+        if (!r.ok) {
+          const bad = r.invalid.field
+          store?.setMessage(ADVANCED_PART, {
+            tone: 'error',
+            text: bad === 'bands' ? a.invalidBands : a.invalid(a.fields[bad]),
+          })
+          return false
+        }
+        try {
+          await save.mutateAsync({ advanced: r.patch })
+          return true
+        } catch (err) {
+          store?.setMessage(ADVANCED_PART, { tone: 'error', text: explain(err) })
+          return false
+        }
+      }
+    },
+    () => setD(draftOf(doc)),
+  )
 
   return (
-    <form className="grid min-w-0 gap-6" onSubmit={(e) => void submit(e)} noValidate>
-      <p className="text-xs text-muted-foreground">{a.help}</p>
-      <SettingsRows>
-        <SettingsRow title={a.preset}>
-          <NativeSelect
-            aria-label={a.preset}
-            value={d.preset}
-            onChange={(e) => patch({ preset: e.target.value as PresetName })}
-            wrapperClassName="w-full @xl:w-56"
-            className="pointer-coarse:h-11"
+    <BlockPart id={ADVANCED_PART}>
+      <div className="grid min-w-0 gap-6" data-slot="storage-advanced-form">
+        <p className="text-xs text-muted-foreground">{a.help}</p>
+        <SettingsRows>
+          <SettingsRow title={a.preset} changed={d.preset !== draftOf(doc).preset}>
+            <NativeSelect
+              aria-label={a.preset}
+              value={d.preset}
+              onChange={(e) => patch({ preset: e.target.value as PresetName })}
+              wrapperClassName="w-full @xl:w-56"
+              className="pointer-coarse:h-11"
+            >
+              {PRESET_NAMES.map((n) => (
+                <option key={n} value={n}>
+                  {a.presets[n]}
+                </option>
+              ))}
+            </NativeSelect>
+          </SettingsRow>
+          <SettingsRow title={a.mode} changed={d.mode !== draftOf(doc).mode}>
+            <NativeSelect
+              aria-label={a.mode}
+              value={d.mode}
+              onChange={(e) => patch({ mode: e.target.value as 'auto' | 'manual' })}
+              wrapperClassName="w-full @xl:w-56"
+              className="pointer-coarse:h-11"
+            >
+              <option value="auto">{a.modes.auto}</option>
+              <option value="manual">{a.modes.manual}</option>
+            </NativeSelect>
+          </SettingsRow>
+          <SettingsRow
+            title={a.prefetch}
+            help={a.prefetchHelp}
+            changed={d.prefetchEnabled !== draftOf(doc).prefetchEnabled}
           >
-            {PRESET_NAMES.map((n) => (
-              <option key={n} value={n}>
-                {a.presets[n]}
-              </option>
-            ))}
-          </NativeSelect>
-        </SettingsRow>
-        <SettingsRow title={a.mode}>
-          <NativeSelect
-            aria-label={a.mode}
-            value={d.mode}
-            onChange={(e) => patch({ mode: e.target.value as 'auto' | 'manual' })}
-            wrapperClassName="w-full @xl:w-56"
-            className="pointer-coarse:h-11"
-          >
-            <option value="auto">{a.modes.auto}</option>
-            <option value="manual">{a.modes.manual}</option>
-          </NativeSelect>
-        </SettingsRow>
-        <SettingsRow title={a.prefetch} help={a.prefetchHelp}>
-          <Switch
-            aria-label={a.prefetch}
-            checked={d.prefetchEnabled}
-            onCheckedChange={(on) => patch({ prefetchEnabled: on })}
-          />
-        </SettingsRow>
-      </SettingsRows>
-      {GROUPS.map((g, i) => (
-        <SettingsRows key={i}>
-          {g.keys.map((key) => (
-            <FieldRow
-              key={key}
-              label={a.fields[key]}
-              help={HELP[key]}
-              value={shownValue(doc, d, key)}
-              byHand={shownByHand(doc, d, key)}
-              onChange={(text) => type(key, text)}
-              onReset={() => resetField(key)}
+            <Switch
+              aria-label={a.prefetch}
+              checked={d.prefetchEnabled}
+              onCheckedChange={(on) => patch({ prefetchEnabled: on })}
             />
-          ))}
+          </SettingsRow>
         </SettingsRows>
-      ))}
-      <FormMessage focusRef={messageRef}>{error}</FormMessage>
-      <div>
-        <Button type="submit" disabled={save.isPending} className="pointer-coarse:h-11">
-          {save.isPending && <Spinner />}
-          {a.save}
-        </Button>
+        {GROUPS.map((g, i) => (
+          <SettingsRows key={i}>
+            {g.keys.map((key) => (
+              <FieldRow
+                key={key}
+                label={a.fields[key]}
+                help={HELP[key]}
+                value={shownValue(doc, d, key)}
+                byHand={shownByHand(doc, d, key)}
+                changed={d.typed[key] !== undefined || d.reset.has(key)}
+                onChange={(text) => type(key, text)}
+                onReset={() => resetField(key)}
+              />
+            ))}
+          </SettingsRows>
+        ))}
+        <BlockError id={ADVANCED_PART} />
       </div>
-    </form>
+    </BlockPart>
   )
 }
 
@@ -469,6 +489,7 @@ function FieldRow({
   help,
   value,
   byHand,
+  changed,
   onChange,
   onReset,
 }: {
@@ -476,12 +497,13 @@ function FieldRow({
   help?: string
   value: string
   byHand: boolean
+  changed: boolean
   onChange: (text: string) => void
   onReset: () => void
 }) {
   const a = tp.advanced
   return (
-    <SettingsRow title={label} help={help}>
+    <SettingsRow title={label} help={help} changed={changed}>
       <div className="flex flex-wrap items-center gap-2">
         <Input
           aria-label={label}
