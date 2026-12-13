@@ -151,7 +151,7 @@ function Form({ data }: { data: AdminDaily }) {
       <BlockPart id={partId('languages')}>
         <SettingsSection title={d.languagesTitle} description={d.languagesHelp}>
           <Changed on={changedFields.includes('languages')} className="grid gap-3">
-            <ul className="flex flex-wrap gap-1.5" aria-label={d.languagesTitle}>
+            <ul className="flex flex-wrap items-center gap-1.5" aria-label={d.languagesTitle}>
               <li className="rounded-full border px-2.5 py-0.5 text-sm text-muted-foreground">{d.allLanguages}</li>
               {v.languages.map((l) => (
                 <li key={l} className="flex items-center gap-1 rounded-full border py-0.5 pr-1 pl-2.5 text-sm">
