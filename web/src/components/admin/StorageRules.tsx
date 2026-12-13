@@ -20,8 +20,7 @@ const MIB = 1024 ** 2
 // The site's storage policy (docs/api.md, "Server storage"): whether spaces must
 // follow a remote, the hosts they may be on, the limit on spaces that have none,
 // and how much disk the server may use and what it reclaims is the budget part
-// (StorageBudget). It is the top part
-// of the page "存储与同步" (StoragePanel), above the connections.
+// (StorageBudget). It is the "rules" tab of the storage section.
 export function StorageRules() {
   const storage = useStoragePolicy()
   return (
