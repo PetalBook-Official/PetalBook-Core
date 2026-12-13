@@ -192,6 +192,31 @@ describe('a change kept by the page, not by the row', () => {
     expect(puts().map((r) => JSON.parse(r.body!))).toEqual([{ value: 40 }])
   })
 
+  it('drops a change the server has come to, so that it does not come back once the server moves on', async () => {
+    await open()
+    await type(perHour(), '40')
+    // Another administrator saves the same value: the row is no longer changed.
+    await changedOnServer((d) => setSite(d, 'registration.perHour', 40))
+    await settle(() => !row('registration.perHour').hasAttribute('data-changed'), 'the row clean')
+    // Then someone saves another: the row shows it, with nothing to send.
+    await changedOnServer((d) => setSite(d, 'registration.perHour', 55))
+    await settle(() => perHour().value === '55', 'the new value')
+    expect(row('registration.perHour').hasAttribute('data-changed')).toBe(false)
+    expect(saveBar()).toBeNull()
+  })
+
+  it('does not let a row be undone while the page saves', async () => {
+    await open(undefined, (method, url) =>
+      method === 'PUT' && url === '/api/admin/settings/registration.perHour' ? 100 : 0,
+    )
+    await type(perHour(), '40')
+    await click(approvalSwitch())
+    await pressSave()
+    const undo = row('registration.approval').querySelector<HTMLButtonElement>('[data-slot="undo-row"]')!
+    expect(undo.disabled).toBe(true)
+    await settle(() => saveBar() === null, 'saved')
+  })
+
   it('keeps the confirmation of a feature in use open when its row is drawn anew, and ends the save on cancel', async () => {
     await open((d) => {
       tenancyOn(d)

@@ -450,6 +450,7 @@ function RowTitle({
   name,
   help,
   changed,
+  undoDisabled = false,
   onUndo,
   children,
 }: {
@@ -457,6 +458,8 @@ function RowTitle({
   name: string
   help?: string
   changed: boolean
+  // While the page saves, a row is not undone: its request may already be on its way.
+  undoDisabled?: boolean
   onUndo: () => void
   children?: ReactNode
 }) {
@@ -486,6 +489,7 @@ function RowTitle({
               className="size-8 pointer-coarse:size-10"
               aria-label={ts.undo(name)}
               data-slot="undo-row"
+              disabled={undoDisabled}
               onClick={onUndo}
             >
               <RotateCcw aria-hidden="true" />
@@ -579,6 +583,13 @@ export function SiteRow({
       if (next.lower === undefined || sameRule(next.lower, s.site.lower)) delete next.lower
       return next
     })
+  // A change the server has come to (another administrator saved the same) is dropped: kept, it would come back as a
+  // change once the server moves on, and Save would put it back over the newer value.
+  const serverNow = JSON.stringify([s.site.value, s.site.lower])
+  useEffect(() => {
+    write({})
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [serverNow])
   const id = useId()
   const name = title ?? nameOf(s.key)
   const choices = useAssetsChoices(s.key, s.choices, s.site.value)
@@ -626,7 +637,14 @@ export function SiteRow({
       tabIndex={-1}
     >
       <div className="min-w-0 space-y-1">
-        <RowTitle id={id} name={name} help={help ?? ts.helps[s.key]} changed={managed && dirty} onUndo={() => clear()}>
+        <RowTitle
+          id={id}
+          name={name}
+          help={help ?? ts.helps[s.key]}
+          changed={managed && dirty}
+          undoDisabled={saving}
+          onUndo={() => clear()}
+        >
           {s.site.fromFlag && <Badge variant="secondary">{ts.fromFlag}</Badge>}
         </RowTitle>
         <FormMessage tone={message?.tone}>{message?.text}</FormMessage>
@@ -730,6 +748,12 @@ function TenantRow({ tenant, s, isSite }: { tenant: string; s: TenantSetting; is
       if (next.siteLock === base.siteLock) delete next.siteLock
       return next
     })
+  // As on the site's row: a change the server has come to is dropped.
+  const serverNow = JSON.stringify(base)
+  useEffect(() => {
+    write({})
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [serverNow])
   const name = nameOf(s.key)
   const choices = useAssetsChoices(s.key, s.choices, mine?.value)
   const doc = s.kind === 'doc' && !DOC_EDITORS.has(s.key)
@@ -795,7 +819,13 @@ function TenantRow({ tenant, s, isSite }: { tenant: string; s: TenantSetting; is
       tabIndex={-1}
     >
       <div className="min-w-0 space-y-1">
-        <RowTitle name={name} help={ts.helps[s.key]} changed={managed && dirty} onUndo={() => clear()}>
+        <RowTitle
+          name={name}
+          help={ts.helps[s.key]}
+          changed={managed && dirty}
+          undoDisabled={saving}
+          onUndo={() => clear()}
+        >
           {forcedForTenant && <Badge variant="secondary">{ts.siteLockedByYou}</Badge>}
           {kept && (
             <Badge variant="outline" data-slot="not-in-effect" title={ts.keptHint}>
