@@ -172,21 +172,7 @@ export function SourceList({ data, tenant }: { data: SourceData; tenant?: string
             </button>
           )}
           {s.kind === 'api' && <div className="truncate font-mono text-xs text-muted-foreground">{s.id}</div>}
-          {s.kind === 'builtin' && (
-            <>
-              <div className="truncate text-xs text-muted-foreground" title={s.provider.note}>
-                {s.provider.note}
-              </div>
-              <a
-                href={s.provider.site}
-                target="_blank"
-                rel="noreferrer noopener"
-                className="block truncate text-xs text-muted-foreground underline"
-              >
-                {d.builtinSite}: {s.provider.site}
-              </a>
-            </>
-          )}
+          {s.kind === 'builtin' && <ProviderAbout provider={s.provider} />}
         </div>
       ),
     },
@@ -324,6 +310,7 @@ export function SourceList({ data, tenant }: { data: SourceData; tenant?: string
                 <span aria-hidden="true">·</span>
                 <span className="break-all">{languagesOf(s)}</span>
               </div>
+              {s.kind === 'builtin' && <ProviderAbout provider={s.provider} />}
               <div className="mt-1 text-xs">{dot(s)}</div>
             </>
           ),
@@ -416,5 +403,23 @@ function DeleteSource({
         </DialogFooter>
       </DialogContent>
     </Dialog>
+  )
+}
+
+// What a built-in interface says about itself: its note in full (it wraps; nothing is only on hover) and a link to the
+// service's website. In a table row and on a phone's card.
+function ProviderAbout({ provider }: { provider: DailyProvider }) {
+  return (
+    <>
+      <div className="text-xs break-words text-muted-foreground">{provider.note}</div>
+      <a
+        href={provider.site}
+        target="_blank"
+        rel="noreferrer noopener"
+        className="block text-xs break-all text-muted-foreground underline"
+      >
+        {d.builtinSite}: {provider.site}
+      </a>
+    </>
   )
 }

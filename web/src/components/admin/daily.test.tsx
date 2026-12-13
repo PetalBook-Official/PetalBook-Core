@@ -1052,3 +1052,54 @@ describe('the hint on a server where nothing is switched on', () => {
     await settle(() => hint() === null, 'the hint to go')
   })
 })
+
+describe('what a built-in interface says about itself', () => {
+  const asPhone = () => {
+    window.matchMedia = ((query: string) => ({
+      matches: query.includes('max-width: 639px'),
+      media: query,
+      addEventListener() {},
+      removeEventListener() {},
+      addListener() {},
+      removeListener() {},
+      dispatchEvent: () => false,
+      onchange: null,
+    })) as typeof window.matchMedia
+  }
+  let real: typeof window.matchMedia
+  beforeEach(() => void (real = window.matchMedia))
+  afterEach(() => void (window.matchMedia = real))
+  const note = (id: string) =>
+    (
+      m!.fx.call('GET', '/api/admin/daily').body as { providers: { id: string; note: string; site: string }[] }
+    ).providers.find((p) => p.id === id)!
+
+  it('shows the note in full and the website link in the table row, nothing only on hover', async () => {
+    await onSources()
+    const p = note('hitokoto')
+    const row = document.querySelector<HTMLElement>('[data-provider="hitokoto"]')!
+    const text = [...row.querySelectorAll<HTMLElement>('div')].find((e) => e.textContent === p.note)!
+    expect(text).toBeDefined()
+    expect(text.hasAttribute('title')).toBe(false)
+    expect(text.classList.contains('truncate')).toBe(false)
+    expect(text.classList.contains('break-words')).toBe(true)
+    const a = row.querySelector('a')!
+    expect(a.getAttribute('href')).toBe(p.site)
+    expect(a.classList.contains('break-all')).toBe(true)
+  })
+
+  it('shows them on a phone card too', async () => {
+    asPhone()
+    await onSources()
+    await settle(
+      () => document.querySelector('[data-slot="data-cards"] [data-provider="hitokoto"]') !== null,
+      'the cards',
+    )
+    const p = note('hitokoto')
+    const card = document.querySelector<HTMLElement>('[data-slot="data-cards"] [data-provider="hitokoto"]')!
+    expect(card.textContent).toContain(p.note)
+    const a = card.querySelector('a')!
+    expect(a.getAttribute('href')).toBe(p.site)
+    expect(a.classList.contains('break-all')).toBe(true)
+  })
+})
