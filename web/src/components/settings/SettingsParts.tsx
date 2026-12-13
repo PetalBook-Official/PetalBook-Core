@@ -19,6 +19,7 @@ import {
 import type { SectionId } from './sections'
 import { RequiredMark } from '@/components/ui/field-mark'
 import { HelpPopover } from '@/components/ui/list-toolbar'
+import { ChangedMark } from '@/components/admin/settings/Changed'
 
 // The building blocks every settings section is made of, so spacing and rows
 // look the same everywhere: a heading with a rule under it, then rows of
@@ -72,25 +73,29 @@ export function SettingsRows({ children }: { children: ReactNode }) {
 
 // `label` ties the name to the control for a screen reader; the help line is
 // described-by the control as well.
-// `required` puts the star of a required field after the name; the control itself says aria-required.
+// `required` puts the star of a required field after the name; the control itself says aria-required. `changed` marks a
+// field the page's draft holds a change of (a bar at its edge and the word "Changed").
 export function SettingsRow({
   title,
   help,
   children,
   controlId,
   required,
+  changed = false,
 }: {
   title: string
   help?: string
   children: ReactNode
   controlId?: string
   required?: boolean
+  changed?: boolean
 }) {
   const helpId = useId()
   return (
     <div
-      className="flex items-center justify-between gap-6 py-3 @max-xl:flex-col @max-xl:items-stretch @max-xl:gap-2.5"
+      className={`flex items-center justify-between gap-6 py-3 @max-xl:flex-col @max-xl:items-stretch @max-xl:gap-2.5 ${changed ? "relative before:absolute before:inset-y-1 before:-left-3 before:w-1 before:rounded-full before:bg-primary before:content-['']" : ''}`}
       data-slot="settings-row"
+      data-changed={changed ? '' : undefined}
     >
       <div className="min-w-0 flex-1">
         {controlId ? (
@@ -109,6 +114,7 @@ export function SettingsRow({
             {help}
           </p>
         )}
+        {changed && <ChangedMark />}
       </div>
       <div className="shrink-0 @max-xl:w-full" aria-describedby={help ? helpId : undefined}>
         {children}

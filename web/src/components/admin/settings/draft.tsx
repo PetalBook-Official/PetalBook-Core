@@ -44,6 +44,15 @@ export interface DraftRow {
   change: () => RowChange
 }
 
+// What a form that is not a row of settings (its own request, or several) gives the page: `prepare` takes what is typed
+// at that moment and returns what sends it (true: it went through; false: it did not, and the form shows why itself);
+// `discard` puts the form back to the server's values.
+export interface DraftBlock {
+  prepare: () => () => Promise<boolean>
+  discard?: () => void
+}
+type Registered = DraftRow | DraftBlock
+
 // What is typed in the rows, kept by the page under each row's id (`site:<key>`, `tenant:<tenant>:<key>`), not by the
 // row: a row drawn anew (its server value read again, by a save of another row or not) finds its change still there.
 // A row reads only its own entry, so typing in one does not draw the others again.
@@ -90,7 +99,7 @@ interface Draft {
   changed: ReadonlySet<string>
   saving: boolean
   store: RowStore
-  register: (id: string, row: DraftRow) => () => void
+  register: (id: string, row: Registered) => () => void
   setChanged: (id: string, changed: boolean) => void
   save: () => Promise<void>
   discard: () => void
@@ -147,7 +156,7 @@ function BlockNavigation({ left }: { left: { current: number } }) {
 // from the server, and the page's Save sends each changed row's own request (there is no batch endpoint). The save bar,
 // the leave check, the count of changes and the confirmation of a feature switched off are the page's.
 export function SettingsDraft({ children, className }: { children: ReactNode; className?: string }) {
-  const rows = useRef(new Map<string, DraftRow>())
+  const rows = useRef(new Map<string, Registered>())
   const [store] = useState(() => new RowStore())
   const [changed, setChangedSet] = useState<ReadonlySet<string>>(() => new Set())
   const [saving, setSaving] = useState(false)
@@ -194,7 +203,7 @@ export function SettingsDraft({ children, className }: { children: ReactNode; cl
     [settle],
   )
 
-  const register = useCallback((id: string, row: DraftRow) => {
+  const register = useCallback((id: string, row: Registered) => {
     rows.current.set(id, row)
     return () => {
       if (rows.current.get(id) === row) rows.current.delete(id)
@@ -226,11 +235,24 @@ export function SettingsDraft({ children, className }: { children: ReactNode; cl
       const asks: [string, RowChange][] = []
       let affected = 0
       // What every changed row comes to, taken before the first request: a request moves what the others show (a row
-      // may be drawn anew with the server's new values), and what is sent is what was there when Save was pressed.
-      const changes: [string, RowChange][] = []
+      // may be drawn anew with the server's new values), and what is sent is what was there when Save was pressed. A
+      // form that is changed in several parts is one job under all their ids.
+      type Job = { ids: string[]; change?: RowChange; run?: () => Promise<boolean> }
+      const jobs: Job[] = []
+      const ofBlock = new Map<Registered, Job>()
       for (const id of inPageOrder(now.current)) {
         const row = rows.current.get(id)
-        if (row) changes.push([id, row.change()])
+        if (!row) continue
+        if ('change' in row) jobs.push({ ids: [id], change: row.change() })
+        else {
+          const known = ofBlock.get(row)
+          if (known) known.ids.push(id)
+          else {
+            const job: Job = { ids: [id], run: row.prepare() }
+            ofBlock.set(row, job)
+            jobs.push(job)
+          }
+        }
       }
       const saved = (id: string, n?: number) => {
         store.setEdit(id, undefined)
@@ -238,7 +260,17 @@ export function SettingsDraft({ children, className }: { children: ReactNode; cl
         done.push(id)
       }
       // One request at a time, in the order of the page: easy to follow, and a failure stops nothing else.
-      for (const [id, change] of changes) {
+      for (const job of jobs) {
+        if (job.run) {
+          for (const id of job.ids) store.setMessage(id, null)
+          if (await job.run()) {
+            for (const id of job.ids) store.setEdit(id, undefined)
+            done.push(...job.ids)
+          } else failed.push(...job.ids)
+          continue
+        }
+        const id = job.ids[0]
+        const change = job.change!
         store.setMessage(id, null)
         try {
           const r = await send.current(change)
@@ -283,7 +315,10 @@ export function SettingsDraft({ children, className }: { children: ReactNode; cl
   }, [store, confirmChange])
 
   const reset = useCallback((id: string) => store.clear((x) => x === id), [store])
-  const discard = useCallback(() => store.clear(() => true), [store])
+  const discard = useCallback(() => {
+    store.clear(() => true)
+    for (const row of new Set(rows.current.values())) if ('prepare' in row) row.discard?.()
+  }, [store])
   const forget = useCallback((prefix: string) => store.clear((x) => x.startsWith(prefix)), [store])
   const mayLeave = useCallback(() => now.current.size === 0 || window.confirm(ts.leaveUnsaved(now.current.size)), [])
 
@@ -353,4 +388,71 @@ export function useDraftRow(id: string, changed: boolean, change: () => RowChang
     setChanged?.(id, changed)
   }, [setChanged, id, changed])
   return { managed: draft !== null, saving: draft?.saving ?? false }
+}
+
+// A form that is not a row of settings (a mail server, a storage policy) joins the page's draft: it says which of its
+// parts are changed (`changed`: ids under the form's own prefix, one per part the person would want counted), and gives
+// the page what sends it. It is known to the page only while it is changed. Returns whether the page owns the saving,
+// and whether the page is saving.
+export function useDraftBlock(changed: readonly string[], prepare: DraftBlock['prepare'], discard?: () => void) {
+  const draft = useSettingsDraft()
+  const latest = useRef({ prepare, discard })
+  useEffect(() => {
+    latest.current = { prepare, discard }
+  })
+  const block = useMemo<DraftBlock>(
+    () => ({ prepare: () => latest.current.prepare(), discard: () => latest.current.discard?.() }),
+    [],
+  )
+  const register = draft?.register
+  const setChanged = draft?.setChanged
+  const key = changed.join('\n')
+  useEffect(() => {
+    if (!register || !setChanged || key === '') return
+    const offs = key.split('\n').map((id) => {
+      const off = register(id, block)
+      setChanged(id, true)
+      return off
+    })
+    return () => offs.forEach((off) => off())
+  }, [register, setChanged, key, block])
+  return { managed: draft !== null, saving: draft?.saving ?? false }
+}
+
+// What a form says under a part of it after a save that was refused, kept by the page's draft under the part's id.
+export function useBlockMessage(id: string) {
+  const { message, setMessage } = useRowEdit<object>(id)
+  return [message, setMessage] as const
+}
+
+// A form's values: the server's (`initial`), and what is typed over them. Only a field that differs from the server is
+// kept, and one the server has come to is dropped, so a change that is the server's again is no change.
+export function useFormValues<V extends object>(initial: V) {
+  const [edit, setEdit] = useState<Partial<V>>({})
+  const differs = (e: Partial<V>) =>
+    (Object.keys(e) as (keyof V)[]).filter((k) => JSON.stringify(e[k]) !== JSON.stringify(initial[k]))
+  const values = { ...initial, ...edit } as V
+  // A change the server has come to (another administrator saved the same, or this page's own save) is dropped: kept, it
+  // would come back as a change once the server moves on. Noticed while drawing, as React advises for a state that
+  // follows a prop.
+  const serverNow = JSON.stringify(initial)
+  const [seen, setSeen] = useState(serverNow)
+  if (seen !== serverNow) {
+    setSeen(serverNow)
+    const keep = differs(edit)
+    if (keep.length !== Object.keys(edit).length)
+      setEdit(Object.fromEntries(keep.map((k) => [k, edit[k]])) as Partial<V>)
+  }
+  return {
+    values,
+    // The fields that differ from the server.
+    changed: differs(edit),
+    set: (patch: Partial<V>) =>
+      setEdit((e) => {
+        const next = { ...e, ...patch }
+        const keep = differs(next)
+        return Object.fromEntries(keep.map((k) => [k, next[k]])) as Partial<V>
+      }),
+    reset: () => setEdit({}),
+  }
 }
