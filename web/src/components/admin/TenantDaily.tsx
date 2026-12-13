@@ -4,7 +4,7 @@ import { ErrorState, PageFallback } from '@/components/common'
 import { SettingsSection } from '@/components/settings/SettingsParts'
 import { t } from '@/i18n'
 import { tm } from '@/i18n/mail'
-import { ApisSection, BuiltinSection } from './DailyPanel'
+import { SourceList } from './daily/SourceList'
 import { useScope } from './TenantScope'
 import { ownTenantOf } from '@/lib/access'
 import { SettingsDraft } from './settings/draft'
@@ -20,7 +20,7 @@ export function OrgDaily() {
   const scope = useScope()
   const own = ownTenantOf(useSession().data?.user)?.id ?? ''
   return (
-    <div className="max-w-3xl">
+    <div className="min-w-0">
       <TenantDaily tenant={scope ?? own} />
     </div>
   )
@@ -38,15 +38,21 @@ export function TenantDaily({ tenant }: { tenant: string }) {
   return (
     <SettingsDraft key={tenant} className="grid w-full min-w-0 grid-cols-1 gap-8" slot="tenant-daily">
       {off ? (
-        <SettingsSection title={to.title}>
-          <p className="text-sm text-muted-foreground" data-slot="org-daily-off">
-            {to.notAllowed}
-          </p>
-        </SettingsSection>
+        <div className="max-w-3xl">
+          <SettingsSection title={to.title}>
+            <p className="text-sm text-muted-foreground" data-slot="org-daily-off">
+              {to.notAllowed}
+            </p>
+          </SettingsSection>
+        </div>
       ) : (
         <Own tenant={tenant} />
       )}
-      {useSite && <UseSite tenant={tenant} setting={useSite} words={to.useSite} slot="org-daily-usesite" />}
+      {useSite && (
+        <div className="max-w-3xl">
+          <UseSite tenant={tenant} setting={useSite} words={to.useSite} slot="org-daily-usesite" />
+        </div>
+      )}
     </SettingsDraft>
   )
 }
@@ -61,18 +67,19 @@ function Own({ tenant }: { tenant: string }) {
   const data = daily.data
   return (
     <>
-      <SettingsSection title={to.title} description={to.help}>
-        <p
-          role="status"
-          data-slot="org-daily-source"
-          data-source={data.source}
-          className="rounded-lg border bg-muted/40 p-3 text-sm break-words text-muted-foreground"
-        >
-          {to.source[data.source]}
-        </p>
-      </SettingsSection>
-      <BuiltinSection data={data} tenant={tenant} />
-      <ApisSection data={data} tenant={tenant} />
+      <div className="max-w-3xl">
+        <SettingsSection title={to.title} description={to.help}>
+          <p
+            role="status"
+            data-slot="org-daily-source"
+            data-source={data.source}
+            className="rounded-lg border bg-muted/40 p-3 text-sm break-words text-muted-foreground"
+          >
+            {to.source[data.source]}
+          </p>
+        </SettingsSection>
+      </div>
+      <SourceList data={data} tenant={tenant} />
     </>
   )
 }

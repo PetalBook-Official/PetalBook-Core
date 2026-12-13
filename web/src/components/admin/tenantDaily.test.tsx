@@ -63,7 +63,7 @@ describe("an organisation's own daily text interfaces", () => {
   it('is not set up here while the site has not allowed it, and says so', async () => {
     await open((d, id) => ownRule(d, id, 'features.ownDaily', { value: false }))
     await settle(() => text().includes(to.notAllowed), 'the notice')
-    expect(document.querySelector('[data-slot="builtin"]')).toBeNull()
+    expect(document.querySelector('[data-slot="daily-sources"]')).toBeNull()
   })
 
   it("says the site's interfaces are used until one of its own is switched on, and switches a built-in one on for it", async () => {
@@ -84,7 +84,7 @@ describe("an organisation's own daily text interfaces", () => {
 
   it('saves an interface of its own with a key, and shows the key only as set', async () => {
     await open()
-    await settle(() => document.querySelector('[data-slot="builtin"]') !== null, 'the page')
+    await settle(() => document.querySelector('[data-slot="daily-sources"]') !== null, 'the page')
     await click(byText('button', d.addApi))
     await type(input('api-id'), 'quotes')
     await type(input('api-name'), 'Quotes')
@@ -112,6 +112,34 @@ describe("an organisation's own daily text interfaces", () => {
     expect(stored.apis[0].headers).toEqual([{ name: 'X-Api-Key', set: true }])
   })
 
+  it("lists the built-in and its own interfaces like the site's list, without lines, and deletes its own from the menu after the question", async () => {
+    await open()
+    await settle(() => document.querySelector('[data-slot="daily-sources"]') !== null, 'the page')
+    // One button makes an interface; there is no menu with lines, no lines filter, no total of lines.
+    expect(byText('button', d.addApi)).not.toBeNull()
+    expect(byText('button', d.list.add)).toBeNull()
+    expect(document.querySelector('[data-slot="lines-total"]')).toBeNull()
+    expect(document.querySelectorAll('[data-slot="daily-sources"] [data-provider]')).toHaveLength(8)
+    await click(byText('button', d.addApi))
+    await type(input('api-id'), 'quotes')
+    await type(input('api-name'), 'Quotes')
+    await type(input('api-url'), 'https://example.org/q')
+    await type(input('api-text'), 'q')
+    await click(document.querySelector('[data-slot="api-form"] button[type="submit"]'))
+    await settle(() => document.querySelector('[data-api="quotes"]') !== null, 'the row')
+    expect(document.querySelector('[data-api="quotes"]')!.textContent).toContain(d.list.types.api)
+    await click(document.querySelector('[data-api="quotes"] [aria-label="' + d.list.menuFor('Quotes') + '"]'))
+    const item = () =>
+      [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].find((e) => e.textContent?.trim() === d.delete)
+    await settle(() => item() !== undefined, 'the menu')
+    await click(item())
+    await settle(() => document.querySelector('[data-slot="daily-delete"]') !== null, 'the question')
+    expect(m!.requests.some((r) => r.method === 'DELETE')).toBe(false)
+    await click(byText('button', d.delete))
+    await settle(() => document.querySelector('[data-api="quotes"]') === null, 'deleted')
+    expect(m!.requests.some((r) => r.method === 'DELETE' && r.url === `${base()}/apis/quotes`)).toBe(true)
+  })
+
   it("lends nobody the site's interfaces while daily.useSiteApis is off for it", async () => {
     await open((d, id) => ownRule(d, id, 'daily.useSiteApis', { value: false }))
     await settle(() => source() === 'none', 'the source')
@@ -124,6 +152,7 @@ describe("an organisation's own daily text interfaces", () => {
     const sw = () => document.querySelector<HTMLElement>('[aria-label="' + to.useSite.label + '"]')!
     expect(sw().getAttribute('aria-checked')).toBe('true')
     // An interface is switched on at once, as before, and does not make a change of the page.
+    await settle(() => document.querySelector('[data-provider="hitokoto"] [role="switch"]') !== null, 'the interfaces')
     await click(document.querySelector('[data-provider="hitokoto"] [role="switch"]'))
     await settle(() => m!.requests.some((r) => r.method === 'PUT'), 'the interface is switched')
     expect(saveBar()).toBeNull()

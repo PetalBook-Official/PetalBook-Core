@@ -19,7 +19,6 @@ import { runInScope, SCOPE_PARAM } from '@/lib/adminScope'
 import { HOME_TENANT, keepMadeFor, runInTenant } from '@/lib/currentTenant'
 import {
   dailyOf,
-  dailyWrites,
   K,
   machineOf,
   securityOf,
@@ -111,12 +110,10 @@ import type {
   CaptchaCredentials,
   SecurityBody,
   SecuritySettings,
-  DailyAllow,
   AdminSpacesParams,
   CreatedAccount,
   CreatedInvite,
   DailyApi,
-  DailyDefault,
   DailyProvider,
   DailyTryResult,
   RecycleItem,
@@ -1818,17 +1815,6 @@ function useDailyWrite<V>(write: (v: V) => Promise<AdminDailyBody | TenantDaily>
       })
     },
   })
-}
-// The default, the languages and what spaces may do are settings: each is one write.
-export function useSaveDailySite() {
-  const write = useWriteSettings()
-  return {
-    ...write,
-    mutate: (
-      input: { default?: DailyDefault; languages?: string[]; allow?: Partial<DailyAllow> },
-      o?: Parameters<typeof write.mutate>[1],
-    ) => write.mutate(dailyWrites(input), o),
-  }
 }
 // The interface hooks work on the site's, or on one organisation's own when given its id (3.6).
 export const useSaveDailyApi = (tenant?: string) =>

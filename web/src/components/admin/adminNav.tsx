@@ -40,7 +40,8 @@ import { UsersList } from './users/UsersList'
 // the providers and the audit log; the storage ones the rules and the connections.
 const lazyNamed = <K extends string>(load: () => Promise<Record<K, ComponentType>>, name: K) =>
   lazy(() => load().then((m) => ({ default: m[name] })))
-const DailyPanel = lazyNamed(() => import('./DailyPanel'), 'DailyPanel')
+const DailySettings = lazyNamed(() => import('./daily/DailySettings'), 'DailySettings')
+const DailySources = lazyNamed(() => import('./daily/DailySources'), 'DailySources')
 const ManagePanel = lazyNamed(() => import('./manage/ManagePanel'), 'ManagePanel')
 const DeletedPeople = lazy(() => import('./manage/RecyclePanel').then((m) => ({ default: m.DeletedPeople })))
 const DeletedSpaces = lazy(() => import('./manage/RecyclePanel').then((m) => ({ default: m.DeletedSpaces })))
@@ -274,7 +275,7 @@ export const NAV: readonly NavSection[] = [
       // Its own captcha provider (3.6).
       { key: 'captcha', label: tm.orgCaptcha.tab, orgOnly: true, render: () => later(<OrgCaptcha />) },
       // Its own daily text interfaces (3.6) and whether it may borrow the site's.
-      { key: 'daily', label: tm.orgDaily.tab, orgOnly: true, render: () => later(<OrgDaily />) },
+      { key: 'daily', label: tm.orgDaily.tab, orgOnly: true, wide: true, render: () => later(<OrgDaily />) },
       // The space whose pages a new person is given a copy of (docs/api.md, "Welcome pages"): the site's, and each organisation's.
       { key: 'welcome', label: tw.tab, render: () => later(<WelcomePanel />) },
     ],
@@ -305,7 +306,12 @@ export const NAV: readonly NavSection[] = [
     group: 'settings',
     Icon: Quote,
     siteOnly: true,
-    tabs: [{ key: 'daily', label: tc.sections.daily, render: () => later(<DailyPanel />) }],
+    // What spaces may do, the languages and the default; and the list of everything the text comes from. The old address
+    // of the one page (/admin/daily/daily) lands on the first.
+    tabs: [
+      { key: 'settings', label: tc.tabs.daily.settings, render: () => later(<DailySettings />) },
+      { key: 'sources', label: tc.tabs.daily.sources, wide: true, render: () => later(<DailySources />) },
+    ],
   },
   {
     key: 'audit',
