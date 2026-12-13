@@ -8,9 +8,7 @@ export const storageZhCN: StorageMessages = {
       '服务器的磁盘怎么用：空间是否必须跟随远端仓库、没有远端的空间最多占多大、闲置空间的副本什么时候清掉。不在远端的东西永远不会被删。',
     loadFailed: '没能读取存储设置',
     save: '保存存储规则',
-    saved: '已保存。',
     saveFailed: '没能保存',
-    unchanged: '没有要保存的改动',
     git: (version, partial) =>
       `Git ${version}。${partial ? '可以做部分克隆。' : '版本低于 2.44，做不了部分克隆；闲置的空间仍然可以清掉。'}`,
     remotes: {

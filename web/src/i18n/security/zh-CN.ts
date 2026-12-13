@@ -1,9 +1,6 @@
 export const securityZhCN = {
   loadFailed: '无法读取安全设置',
   save: '保存',
-  saving: '正在保存…',
-  saved: '已保存',
-  unsaved: '有尚未保存的修改',
   discard: '放弃修改',
   fixFirst: '请先修正上面的错误。',
   login: {
