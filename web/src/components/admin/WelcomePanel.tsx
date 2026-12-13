@@ -5,10 +5,8 @@ import { useAdminSpaces, usePutSetting, useWelcome } from '@/api/admin'
 import { ApiError } from '@/api/client'
 import { useSession } from '@/api/hooks'
 import type { WelcomeState, WelcomeStatus } from '@/api/types'
-import { FormMessage } from '@/components/auth/Field'
 import { ErrorState, PageFallback } from '@/components/common'
 import { SettingsSection } from '@/components/settings/SettingsParts'
-import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { NativeSelect } from '@/components/ui/native-select'
@@ -20,14 +18,18 @@ import { formatBytes } from '@/lib/bytes'
 import { HOME_TENANT } from '@/lib/currentTenant'
 import { spaceUrls } from '@/lib/urls'
 import { useAcrossSite, useScope } from './TenantScope'
+import { BlockError, BlockPart, Changed } from './settings/Changed'
+import { SettingsDraft, useDraftBlock, useFormValues, useSettingsDraft } from './settings/draft'
 
 // The welcome pages (docs/api.md, "Welcome pages"), in the site's console and in an organisation's: the space whose pages
 // a new person is given a copy of, how it measures against the caps, whether the site locks it, and a link to look at it.
-// The value is the setting `welcome.space` of the layer the console is in; the site's console may lock it for everyone.
+// The value is the setting `welcome.space` of the layer the console is in; the site's console may lock it for everyone. The
+// page saves it with its bar.
 
 const KEY = 'welcome.space'
 // The value of the picker that follows the site's template (an organisation's own layer holds nothing).
 const FOLLOW = '__follow__'
+const PART = 'welcome:space'
 
 // The one page of both consoles (the nav loads a page without props).
 export function WelcomePanel() {
@@ -52,7 +54,9 @@ function Welcome({ tenant }: { tenant: string | undefined }) {
         <ErrorState message={tw.loadFailed} onRetry={() => void q.refetch()} />
       ) : (
         // Keyed by what was saved, so the form starts again from it.
-        <Form key={`${q.data.own}|${q.data.locked}|${q.data.effective.space}`} tenant={tenant} status={q.data} />
+        <SettingsDraft key={tenant ?? ''} className="grid gap-6">
+          <Form key={`${q.data.own}|${q.data.locked}|${q.data.effective.space}`} tenant={tenant} status={q.data} />
+        </SettingsDraft>
       )}
     </div>
   )
@@ -64,11 +68,11 @@ function Form({ tenant, status }: { tenant: string | undefined; status: WelcomeS
   // What the layer holds: a space id, "" for none, and for an organisation that holds nothing (follows the site) FOLLOW.
   // The server says which (`follows`): "" alone cannot tell none from following.
   const start = tenant && status.follows ? FOLLOW : status.own
-  const [value, setValue] = useState(start)
   const ownLocked = !tenant && status.locked
-  const [lock, setLock] = useState(ownLocked)
-  const [message, setMessage] = useState<{ tone: 'error' | 'info'; text: string } | null>(null)
+  const form = useFormValues<{ value: string; lock: boolean }>({ value: start, lock: ownLocked })
+  const { value, lock } = form.values
   const put = usePutSetting()
+  const store = useSettingsDraft()?.store
   const spaces = useAdminSpaces(search)
   // The spaces a layer may name: the site's scope for the site's own value; that and the organisation's own for an
   // organisation's (the server judges the rest, the caller's access to the space included).
@@ -77,104 +81,105 @@ function Form({ tenant, status }: { tenant: string | undefined; status: WelcomeS
   )
   const current = status.template
   const blocked = !!tenant && status.locked
-  const dirty = value !== start || (!tenant && lock !== ownLocked)
-  const save = () => {
-    setMessage(null)
-    const body: { tenant?: string; key: string; value?: unknown; lower?: { mode: 'allow' | 'lock' } } = {
-      tenant,
-      key: KEY,
-    }
-    body.value = value === FOLLOW ? null : value
-    if (!tenant) body.lower = { mode: lock ? 'lock' : 'allow' }
-    put.mutate(body, {
-      onSuccess: () => setMessage({ tone: 'info', text: tw.saved }),
-      onError: (e) =>
-        setMessage({
-          tone: 'error',
-          text: (e instanceof ApiError ? apiErrorText(e.code, {}, e.message) : undefined) ?? tw.failed,
-        }),
-    })
-  }
+  useDraftBlock(
+    form.changed.length > 0 && !blocked ? [PART] : [],
+    () => {
+      const body: { tenant?: string; key: string; value?: unknown; lower?: { mode: 'allow' | 'lock' } } = {
+        tenant,
+        key: KEY,
+      }
+      body.value = value === FOLLOW ? null : value
+      if (!tenant) body.lower = { mode: lock ? 'lock' : 'allow' }
+      return async () => {
+        store?.setMessage(PART, null)
+        try {
+          await put.mutateAsync(body)
+          return true
+        } catch (e) {
+          store?.setMessage(PART, {
+            tone: 'error',
+            text: (e instanceof ApiError ? apiErrorText(e.code, {}, e.message) : undefined) ?? tw.failed,
+          })
+          return false
+        }
+      }
+    },
+    form.reset,
+  )
   return (
     <SettingsSection title={tw.title} id="welcome-heading">
-      <div className="grid gap-4" data-slot="welcome-form">
-        {blocked && (
-          <p className="rounded-lg border bg-muted/40 px-3 py-2 text-sm" data-slot="welcome-locked">
-            {tw.lock.lockedBySite}
-          </p>
-        )}
-        <div className="grid gap-1.5">
-          <Label htmlFor={ids.search}>{tw.searchLabel}</Label>
-          <Input
-            id={ids.search}
-            type="search"
-            value={search}
-            placeholder={tw.search}
-            className="min-h-11 lg:min-h-8"
-            disabled={blocked}
-            onChange={(e) => setSearch(e.target.value)}
-          />
-        </div>
-        <div className="grid gap-1.5">
-          <Label htmlFor={ids.pick}>{tw.pickLabel}</Label>
-          <NativeSelect
-            id={ids.pick}
-            aria-describedby={ids.hint}
-            value={value}
-            disabled={blocked}
-            className="min-h-11 lg:min-h-8"
-            onChange={(e) => setValue(e.target.value)}
-          >
-            {tenant && <option value={FOLLOW}>{tw.status.inherited}</option>}
-            <option value="">{tw.none}</option>
-            {/* The space in use stays in the list even when the search leaves it out. */}
-            {current && value === current.id && !listed.some((s) => s.id === current.id) && (
-              <option value={current.id}>{current.name || current.id}</option>
-            )}
-            {listed.map((s) => (
-              <option key={s.id} value={s.id}>
-                {s.name}
-              </option>
-            ))}
-          </NativeSelect>
-          <p id={ids.hint} className="text-xs text-muted-foreground">
-            {tw.personalHint} {!tenant && tw.siteHint}
-          </p>
-          {spaces.isSuccess && listed.length === 0 && (
-            <p className="text-xs text-muted-foreground" data-slot="welcome-no-match">
-              {tw.noMatch}
+      <BlockPart id={PART}>
+        <div className="grid gap-4" data-slot="welcome-form">
+          {blocked && (
+            <p className="rounded-lg border bg-muted/40 px-3 py-2 text-sm" data-slot="welcome-locked">
+              {tw.lock.lockedBySite}
             </p>
           )}
-        </div>
-        {!tenant && (
-          <label className="flex min-h-11 cursor-pointer items-start gap-3 py-1" htmlFor={ids.lock}>
-            <Switch
-              id={ids.lock}
-              checked={lock}
-              onCheckedChange={setLock}
-              aria-describedby={`${ids.lock}-help`}
-              className="mt-0.5"
+          <div className="grid gap-1.5">
+            <Label htmlFor={ids.search}>{tw.searchLabel}</Label>
+            <Input
+              id={ids.search}
+              type="search"
+              value={search}
+              placeholder={tw.search}
+              className="min-h-11 lg:min-h-8"
+              disabled={blocked}
+              onChange={(e) => setSearch(e.target.value)}
             />
-            <span className="grid gap-0.5">
-              <span className="text-sm leading-snug font-medium">{tw.lock.label}</span>
-              <span id={`${ids.lock}-help`} className="text-xs text-muted-foreground">
-                {tw.lock.help}
-              </span>
-            </span>
-          </label>
-        )}
-        <div className="flex flex-wrap items-center gap-3">
-          <Button
-            type="button"
-            className="min-h-11 lg:min-h-8"
-            disabled={!dirty || blocked || put.isPending}
-            onClick={save}
-          >
-            {tw.save}
-          </Button>
-          {message && <FormMessage tone={message.tone}>{message.text}</FormMessage>}
+          </div>
+          <Changed on={form.changed.includes('value')} className="grid gap-1.5">
+            <Label htmlFor={ids.pick}>{tw.pickLabel}</Label>
+            <NativeSelect
+              id={ids.pick}
+              aria-describedby={ids.hint}
+              value={value}
+              disabled={blocked}
+              className="min-h-11 lg:min-h-8"
+              onChange={(e) => form.set({ value: e.target.value })}
+            >
+              {tenant && <option value={FOLLOW}>{tw.status.inherited}</option>}
+              <option value="">{tw.none}</option>
+              {/* The space in use stays in the list even when the search leaves it out. */}
+              {current && value === current.id && !listed.some((s) => s.id === current.id) && (
+                <option value={current.id}>{current.name || current.id}</option>
+              )}
+              {listed.map((s) => (
+                <option key={s.id} value={s.id}>
+                  {s.name}
+                </option>
+              ))}
+            </NativeSelect>
+            <p id={ids.hint} className="text-xs text-muted-foreground">
+              {tw.personalHint} {!tenant && tw.siteHint}
+            </p>
+            {spaces.isSuccess && listed.length === 0 && (
+              <p className="text-xs text-muted-foreground" data-slot="welcome-no-match">
+                {tw.noMatch}
+              </p>
+            )}
+          </Changed>
+          {!tenant && (
+            <Changed on={form.changed.includes('lock')}>
+              <label className="flex min-h-11 cursor-pointer items-start gap-3 py-1" htmlFor={ids.lock}>
+                <Switch
+                  id={ids.lock}
+                  checked={lock}
+                  onCheckedChange={(on) => form.set({ lock: on })}
+                  aria-describedby={`${ids.lock}-help`}
+                  className="mt-0.5"
+                />
+                <span className="grid gap-0.5">
+                  <span className="text-sm leading-snug font-medium">{tw.lock.label}</span>
+                  <span id={`${ids.lock}-help`} className="text-xs text-muted-foreground">
+                    {tw.lock.help}
+                  </span>
+                </span>
+              </label>
+            </Changed>
+          )}
+          <BlockError id={PART} />
         </div>
-      </div>
+      </BlockPart>
       <Template status={status} tenant={tenant} />
     </SettingsSection>
   )
