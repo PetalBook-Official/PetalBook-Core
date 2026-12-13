@@ -20,7 +20,6 @@ export const welcomeEn: WelcomeMessages = {
   siteHint: 'Only spaces of the site’s own scope are offered.',
   inOrg: (org: string) => ` (${org})`,
   save: 'Save',
-  saved: 'Saved.',
   failed: 'Could not save.',
   status: {
     heading: 'The template now',

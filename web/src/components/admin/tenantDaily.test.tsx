@@ -7,6 +7,8 @@ import { ta } from '@/i18n/admin'
 import { tm } from '@/i18n/mail'
 import { click, installDomShims, mount, settle, type, type FxMounted } from '@/testing/harness'
 import { addTenant, ownRule, tenancyOn } from '@/testing/adminScene'
+import { tt } from '@/i18n/tenants'
+import { pressSave, saveBar } from '@/testing/settingsPage'
 import { AdminGate } from './AdminGate'
 
 // An organisation's own daily text interfaces (3.6) on the tenant's Daily text tab: whose interfaces its people get,
@@ -114,5 +116,31 @@ describe("an organisation's own daily text interfaces", () => {
     await open((d, id) => ownRule(d, id, 'daily.useSiteApis', { value: false }))
     await settle(() => source() === 'none', 'the source')
     expect(document.querySelector('[data-slot="org-daily-source"]')!.textContent).toBe(to.source.none)
+  })
+
+  it("borrowing the site's interfaces is saved with the page; switching an interface on is not part of the page", async () => {
+    await open()
+    await settle(() => document.querySelector('[data-slot="org-daily-usesite"]') !== null, 'the switch')
+    const sw = () => document.querySelector<HTMLElement>('[aria-label="' + to.useSite.label + '"]')!
+    expect(sw().getAttribute('aria-checked')).toBe('true')
+    // An interface is switched on at once, as before, and does not make a change of the page.
+    await click(document.querySelector('[data-provider="hitokoto"] [role="switch"]'))
+    await settle(() => m!.requests.some((r) => r.method === 'PUT'), 'the interface is switched')
+    expect(saveBar()).toBeNull()
+    const before = m!.requests.filter((r) => r.method === 'PUT').length
+    await click(sw())
+    expect(saveBar()!.textContent).toContain(tt.settings.unsaved(1))
+    expect(m!.requests.filter((r) => r.method === 'PUT')).toHaveLength(before)
+    await pressSave()
+    await settle(
+      () =>
+        m!.requests.some(
+          (r) => r.method === 'PUT' && r.url === `/api/admin/tenants/${tenant}/settings/daily.useSiteApis`,
+        ),
+      'the write',
+    )
+    const put = m!.requests.find((r) => r.url.endsWith('/settings/daily.useSiteApis'))!
+    expect(JSON.parse(put.body!)).toEqual({ value: false })
+    await settle(() => saveBar() === null, 'saved')
   })
 })

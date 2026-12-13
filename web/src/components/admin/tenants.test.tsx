@@ -19,7 +19,7 @@ import {
   type FxMounted,
   openTenantPage,
 } from '@/testing/harness'
-import { openHelp, pickRule, saveBar, savePage } from '@/testing/settingsPage'
+import { openHelp, pickRule, pressSave, saveBar, savePage } from '@/testing/settingsPage'
 import { addPerson, addTenant, asTenantAdmin, ownRule, setting, setSite, tenancyOn } from '@/testing/adminScene'
 import { AdminGate } from './AdminGate'
 
@@ -75,7 +75,15 @@ describe('the Tenants page', () => {
     expect(switchOf(tt.tenancy.switchLabel).getAttribute('aria-checked')).toBe('false')
     expect(text()).toContain(tt.tenancy.count(1))
     expect(document.querySelector('[data-slot="tenant-list"]')).toBeNull()
+    // A heading with one line under it; the long explanation is behind its "?".
+    expect(text()).toContain(tt.tenancy.short)
+    expect(text()).not.toContain(tt.tenancy.help)
+    await openHelp(document.querySelector('section[aria-labelledby="tenancy-heading"]')!, tt.tenancy.isolation)
+    // The switch is a change of the page: nothing is written until the bar's Save.
     await click(switchOf(tt.tenancy.switchLabel))
+    expect(saveBar()!.textContent).toContain(tt.settings.unsaved(1))
+    expect(m!.requests.some((r) => r.method === 'PUT')).toBe(false)
+    await pressSave()
     await settle(
       () => switchOf(tt.tenancy.switchLabel).getAttribute('aria-checked') === 'true' && button(tt.list.create) !== null,
       'the switch is on',

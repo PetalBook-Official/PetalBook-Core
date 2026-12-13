@@ -59,8 +59,6 @@ export const pressureEn = {
     save: 'Save the budget',
     useDisk: 'Use 80% of the disk',
     invalid: 'Give a number that is at least 1 GiB.',
-    saved: 'Budget saved.',
-    unchanged: 'The budget is unchanged.',
     allocated: 'Allocated to tenants',
     overcommit: (allocated: string, budget: string) =>
       `Tenants are allocated ${allocated}, more than the budget of ${budget}. Not everyone can use all of theirs at once.`,
@@ -150,8 +148,6 @@ export const pressureEn = {
     reset: 'Follow the preset',
     resetFor: (name: string) => `Follow the preset for ${name}`,
     save: 'Save advanced settings',
-    saved: 'Advanced settings saved.',
-    unchanged: 'Nothing to save.',
     invalid: (name: string) => `Check “${name}”: it is outside its range.`,
     invalidBands: 'The three bands must increase, each between 50 and 99.',
   },

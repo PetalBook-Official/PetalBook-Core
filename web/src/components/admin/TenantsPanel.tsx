@@ -7,12 +7,13 @@ import {
   useDeleteTenant,
   usePlans,
   usePutTenantPlan,
-  useSetTenancy,
   useTenancy,
   useTenants,
   useTenantSettings,
   useUpdateTenant,
+  useWriteSettings,
 } from '@/api/admin'
+import { K } from '@/api/settingsFold'
 import type { CreatedTenant, Tenant } from '@/api/types'
 import { Field, FormMessage } from '@/components/auth/Field'
 import { ErrorState, PageFallback } from '@/components/common'
@@ -42,6 +43,8 @@ import { adminPath, adminTenantPath } from '@/lib/urls'
 import { useTablePrefs } from '@/lib/tablePrefs'
 import { tc } from '@/i18n/console'
 import { RowActionsMenu } from './RowActionsMenu'
+import { BlockError, BlockPart, Changed } from './settings/Changed'
+import { SettingsDraft, useDraftBlock, useFormValues, useSettingsDraft } from './settings/draft'
 import { StatusDot } from './StatusDot'
 import { UsageExport } from './UsageExport'
 import { MergeTenantDialog } from './manage/MergeTenantDialog'
@@ -79,37 +82,74 @@ export function tenantError(e: unknown): string {
 // is only the default tenant the list is not shown: there is nothing to manage.
 export function TenantsPanel() {
   const tenancy = useTenancy()
-  const setTenancy = useSetTenancy()
-  const [error, setError] = useState('')
   if (tenancy.isPending) return <PageFallback />
   if (tenancy.isError) return <ErrorState message={tt.tenancy.loadFailed} onRetry={() => void tenancy.refetch()} />
   const { enabled, tenants } = tenancy.data
   return (
-    <div className="grid gap-8">
-      <SettingsSection title={tt.tenancy.title} id="tenancy-heading" description={tt.tenancy.help}>
-        <FormMessage>{error}</FormMessage>
-        <label className="flex items-start gap-3 rounded-lg border px-3 py-3">
-          <Switch
-            checked={enabled}
-            disabled={setTenancy.isPending}
-            aria-label={tt.tenancy.switchLabel}
-            onCheckedChange={(on) => {
-              setError('')
-              setTenancy.mutate(on, { onError: () => setError(tt.tenancy.saveFailed) })
-            }}
-          />
-          <span className="grid gap-0.5">
-            <span className="text-sm font-medium">{tt.tenancy.switchLabel}</span>
-            <span className="text-xs text-muted-foreground">{tt.tenancy.switchHelp}</span>
-            <span className="text-xs text-muted-foreground" data-slot="tenant-count">
-              {tt.tenancy.count(tenants)}
-            </span>
-          </span>
-        </label>
-        <p className="text-xs text-muted-foreground">{tt.tenancy.isolation}</p>
+    <SettingsDraft className="grid gap-8">
+      <SettingsSection
+        title={tt.tenancy.title}
+        id="tenancy-heading"
+        description={tt.tenancy.short}
+        help={
+          <div className="grid gap-2">
+            <p>{tt.tenancy.help}</p>
+            <p>{tt.tenancy.isolation}</p>
+          </div>
+        }
+      >
+        <TenancySwitch enabled={enabled} tenants={tenants} />
       </SettingsSection>
       {(enabled || tenants > 1) && <TenantList enabled={enabled} />}
-    </div>
+    </SettingsDraft>
+  )
+}
+
+const TENANCY_PART = 'tenancy:switch'
+
+// features.tenancy is a setting of the site's layer like the rows of the Settings page, and is saved with the page's bar.
+function TenancySwitch({ enabled, tenants }: { enabled: boolean; tenants: number }) {
+  const write = useWriteSettings()
+  const store = useSettingsDraft()?.store
+  const form = useFormValues<{ on: boolean }>({ on: enabled })
+  const { on } = form.values
+  const { saving } = useDraftBlock(
+    form.changed.length > 0 ? [TENANCY_PART] : [],
+    () => async () => {
+      store?.setMessage(TENANCY_PART, null)
+      try {
+        await write.mutateAsync([{ key: K.tenancy, value: on }])
+        return true
+      } catch {
+        store?.setMessage(TENANCY_PART, { tone: 'error', text: tt.tenancy.saveFailed })
+        return false
+      }
+    },
+    form.reset,
+  )
+  return (
+    <BlockPart id={TENANCY_PART}>
+      <div className="grid gap-2">
+        <Changed on={form.changed.length > 0}>
+          <label className="flex items-start gap-3 rounded-lg border px-3 py-3">
+            <Switch
+              disabled={saving}
+              checked={on}
+              aria-label={tt.tenancy.switchLabel}
+              onCheckedChange={(next) => form.set({ on: next })}
+            />
+            <span className="grid gap-0.5">
+              <span className="text-sm font-medium">{tt.tenancy.switchLabel}</span>
+              <span className="text-xs text-muted-foreground">{tt.tenancy.switchHelp}</span>
+              <span className="text-xs text-muted-foreground" data-slot="tenant-count">
+                {tt.tenancy.count(tenants)}
+              </span>
+            </span>
+          </label>
+        </Changed>
+        <BlockError id={TENANCY_PART} />
+      </div>
+    </BlockPart>
   )
 }
 

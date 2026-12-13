@@ -1,0 +1,59 @@
+// @vitest-environment jsdom
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import { SidebarProvider } from '@/components/ui/sidebar'
+import { tc } from '@/i18n/console'
+import { tt } from '@/i18n/tenants'
+import { tsec } from '@/i18n/security'
+import { click, installDomShims, locationText, mount, settle, type, type FxMounted } from '@/testing/harness'
+import { saveBar } from '@/testing/settingsPage'
+import { AdminGate } from './AdminGate'
+
+// A page of settings inside the tabs of a section: going to another tab of the section is going elsewhere in the app, so
+// it asks while something is changed (the tabs are links of the router).
+
+beforeAll(installDomShims)
+beforeEach(() => localStorage.clear())
+
+let m: FxMounted | undefined
+afterEach(async () => {
+  vi.restoreAllMocks()
+  await m?.unmount()
+  m = undefined
+})
+
+const tab = (label: string) =>
+  [...document.querySelectorAll<HTMLAnchorElement>(`nav[aria-label="${tc.tabsLabel}"] a`)].find(
+    (a) => a.textContent === label,
+  )!
+
+describe('changing the tab of a section', () => {
+  it('asks first while the page has changes, stays when declined, goes when confirmed', async () => {
+    m = await mount(null, {
+      signIn: true,
+      fixtures: { mode: 'accounts' },
+      entries: ['/admin/security'],
+      routes: [
+        {
+          path: '/admin/*',
+          element: (
+            <SidebarProvider>
+              <AdminGate />
+            </SidebarProvider>
+          ),
+        },
+      ],
+    })
+    await settle(() => document.querySelector('#security-limit-maxFailures') !== null, 'the security form')
+    await type(document.querySelector<HTMLInputElement>('#security-limit-maxFailures')!, '12')
+    const ask = vi.spyOn(window, 'confirm').mockReturnValue(false)
+    await click(tab(tc.tabs.security.access))
+    expect(ask).toHaveBeenCalledWith(tt.settings.leaveUnsaved(1))
+    expect(locationText()).toBe('/admin/security')
+    expect(saveBar()).not.toBeNull()
+    expect(document.querySelector<HTMLInputElement>('#security-limit-maxFailures')!.value).toBe('12')
+    ask.mockReturnValue(true)
+    await click(tab(tc.tabs.security.access))
+    await settle(() => locationText() === '/admin/security/access', 'the other tab')
+    expect(document.body.textContent).not.toContain(tsec.limits.title)
+  })
+})

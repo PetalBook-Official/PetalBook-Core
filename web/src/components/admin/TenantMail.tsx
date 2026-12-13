@@ -1,17 +1,10 @@
 import { useState, type FormEvent } from 'react'
-import { Save, Send, Trash2 } from 'lucide-react'
+import { Send, Trash2 } from 'lucide-react'
 import { toast } from 'sonner'
-import {
-  adminApi,
-  useDeleteTenantMail,
-  usePutSetting,
-  usePutTenantMail,
-  useTenantMail,
-  useTenantSettings,
-} from '@/api/admin'
+import { adminApi, useDeleteTenantMail, usePutTenantMail, useTenantMail, useTenantSettings } from '@/api/admin'
 import { ApiError } from '@/api/client'
 import { useSession } from '@/api/hooks'
-import type { TenantMail as TenantMailSettings, TenantMailPatch, TenantMailSecurity, TenantSetting } from '@/api/types'
+import type { TenantMail as TenantMailSettings, TenantMailPatch, TenantMailSecurity } from '@/api/types'
 import { Field, FormMessage } from '@/components/auth/Field'
 import { ErrorState, PageFallback } from '@/components/common'
 import { SettingsSection } from '@/components/settings/SettingsParts'
@@ -33,6 +26,10 @@ import { t } from '@/i18n'
 import { tm } from '@/i18n/mail'
 import { mailLang } from '@/pages/auth/MailPages'
 import { useScope } from './TenantScope'
+import { RowActionsMenu } from './RowActionsMenu'
+import { BlockError, BlockPart, Changed } from './settings/Changed'
+import { SettingsDraft, useDraftBlock, useFormValues, useSettingsDraft } from './settings/draft'
+import { UseSite } from './settings/UseSite'
 import { ownTenantOf } from '@/lib/access'
 
 const to = tm.org
@@ -62,7 +59,7 @@ export function TenantMail({ tenant }: { tenant: string }) {
   if (settings.isPending) return <PageFallback />
   if (settings.isError) return <ErrorState message={to.loadFailed} onRetry={() => void settings.refetch()} />
   return (
-    <div className="grid w-full min-w-0 grid-cols-1 gap-8" data-slot="tenant-mail">
+    <SettingsDraft key={tenant} className="grid w-full min-w-0 grid-cols-1 gap-8" slot="tenant-mail">
       {off ? (
         <SettingsSection title={to.title}>
           <p className="text-sm text-muted-foreground" data-slot="org-mail-off">
@@ -72,8 +69,16 @@ export function TenantMail({ tenant }: { tenant: string }) {
       ) : (
         <OwnServer tenant={tenant} />
       )}
-      {useSite && <UseSite tenant={tenant} setting={useSite} />}
-    </div>
+      {useSite && (
+        <UseSite
+          tenant={tenant}
+          setting={useSite}
+          words={to.useSite}
+          slot="org-mail-usesite"
+          dependsOn={`org-mail:${tenant}`}
+        />
+      )}
+    </SettingsDraft>
   )
 }
 
@@ -92,183 +97,237 @@ function OwnServer({ tenant }: { tenant: string }) {
   )
 }
 
+// What the form holds; the port stays text, so that it can be half typed. The password is never read back: it is what is
+// typed now, and "clear" asks to remove the stored one.
+interface Values {
+  enabled: boolean
+  host: string
+  port: string
+  security: TenantMailSecurity
+  username: string
+  password: string
+  clear: boolean
+  from: string
+  fromName: string
+  replyTo: string
+}
+const valuesOf = (m: TenantMailSettings): Values => ({
+  enabled: m.enabled,
+  host: m.host,
+  port: String(m.port),
+  security: m.security,
+  username: m.username,
+  password: '',
+  clear: false,
+  from: m.from,
+  fromName: m.fromName,
+  replyTo: m.replyTo,
+})
+
 function ServerForm({ tenant, mail }: { tenant: string; mail: TenantMailSettings }) {
   const put = usePutTenantMail(tenant)
   const del = useDeleteTenantMail(tenant)
-  const [enabled, setEnabled] = useState(mail.enabled)
-  const [host, setHost] = useState(mail.host)
-  const [port, setPort] = useState(String(mail.port))
-  const [security, setSecurity] = useState<TenantMailSecurity>(mail.security)
-  const [username, setUsername] = useState(mail.username)
-  const [password, setPassword] = useState('')
-  const [clear, setClear] = useState(false)
-  const [from, setFrom] = useState(mail.from)
-  const [fromName, setFromName] = useState(mail.fromName)
-  const [replyTo, setReplyTo] = useState(mail.replyTo)
-  const [error, setError] = useState('')
-  const [saved, setSaved] = useState(false)
+  const store = useSettingsDraft()?.store
+  const form = useFormValues<Values>(valuesOf(mail))
+  const { enabled, host, port, security, username, password, clear, from, fromName, replyTo } = form.values
+  const set = form.set
+  const changed = (k: keyof Values) => form.changed.includes(k)
+  const part = `org-mail:${tenant}`
   const [removing, setRemoving] = useState(false)
 
-  const submit = (e: FormEvent) => {
-    e.preventDefault()
-    setError('')
-    setSaved(false)
-    const patch: TenantMailPatch = {
-      enabled,
-      host: host.trim(),
-      port: Number(port),
-      security,
-      username: username.trim(),
-      from: from.trim(),
-      fromName: fromName.trim(),
-      replyTo: replyTo.trim(),
-    }
-    if (clear) patch.password = ''
-    else if (password) patch.password = password
-    put.mutate(patch, {
-      onSuccess: () => {
-        setPassword('')
-        setClear(false)
-        setSaved(true)
-      },
-      onError: (err) => setError(`${to.saveFailed}: ${errorText(err)}`),
-    })
-  }
+  const { saving } = useDraftBlock(
+    form.changed.length > 0 ? [part] : [],
+    () => {
+      const patch: TenantMailPatch = {
+        enabled,
+        host: host.trim(),
+        port: Number(port),
+        security,
+        username: username.trim(),
+        from: from.trim(),
+        fromName: fromName.trim(),
+        replyTo: replyTo.trim(),
+      }
+      if (clear) patch.password = ''
+      else if (password) patch.password = password
+      return async () => {
+        store?.setMessage(part, null)
+        try {
+          await put.mutateAsync(patch)
+          // The server's answer is the form now (the password was written, not kept).
+          form.reset()
+          return true
+        } catch (err) {
+          store?.setMessage(part, { tone: 'error', text: `${to.saveFailed}: ${errorText(err)}` })
+          return false
+        }
+      }
+    },
+    form.reset,
+  )
+  // Removing the server is not a change of the form: it is asked twice (the menu, then the question) and done at once.
   const remove = () => {
     setRemoving(false)
     del.mutate(undefined, {
       onSuccess: () => {
-        setEnabled(false)
-        setHost('')
-        setPort('587')
-        setSecurity('starttls')
-        setUsername('')
-        setPassword('')
-        setClear(false)
-        setFrom('')
-        setFromName('')
-        setReplyTo('')
-        setSaved(false)
+        form.reset()
+        store?.setMessage(part, null)
         toast.success(to.removed)
       },
-      onError: (err) => setError(`${to.saveFailed}: ${errorText(err)}`),
+      onError: (err) => store?.setMessage(part, { tone: 'error', text: `${to.saveFailed}: ${errorText(err)}` }),
     })
   }
   const st = mail.status
   return (
-    <SettingsSection title={to.title} id={`org-mail-${tenant}`}>
-      <p className="text-sm text-muted-foreground">{to.help}</p>
-      <form className="grid gap-4" onSubmit={submit} noValidate data-slot="org-mail-form">
-        <label className="flex items-start gap-3 text-sm">
-          <Switch checked={enabled} onCheckedChange={setEnabled} aria-label={to.enabled} className="mt-0.5" />
-          <span>
-            {to.enabled}
-            <span className="block text-xs text-muted-foreground">{to.enabledHelp}</span>
-          </span>
-        </label>
-        <div className="grid gap-4 @xl:grid-cols-[1fr_8rem]">
-          <Field
-            label={to.host}
-            value={host}
-            onChange={(e) => setHost(e.target.value)}
-            autoCapitalize="none"
-            spellCheck={false}
-          />
-          <Field
-            label={to.port}
-            type="number"
-            min={1}
-            max={65535}
-            value={port}
-            onChange={(e) => setPort(e.target.value)}
-            help={to.portHelp}
-          />
-        </div>
-        <div className="grid gap-1.5">
-          <label className="text-sm font-medium" htmlFor={`org-mail-security-${tenant}`}>
-            {to.security}
-          </label>
-          <NativeSelect
-            id={`org-mail-security-${tenant}`}
-            value={security}
-            onChange={(e) => setSecurity(e.target.value as TenantMailSecurity)}
-          >
-            {(['starttls', 'tls'] as const).map((k) => (
-              <option key={k} value={k}>
-                {to.securityOptions[k]}
-              </option>
-            ))}
-          </NativeSelect>
-          <p className="text-xs text-muted-foreground">{to.securityHelp}</p>
-        </div>
-        <div className="grid gap-4 @xl:grid-cols-2">
-          <Field
-            label={to.username}
-            value={username}
-            onChange={(e) => setUsername(e.target.value)}
-            autoComplete="off"
-            autoCapitalize="none"
-            spellCheck={false}
-          />
-          <Field
-            label={to.password}
-            type="password"
-            value={password}
-            onChange={(e) => {
-              setPassword(e.target.value)
-              setClear(false)
-            }}
-            autoComplete="new-password"
-            placeholder={mail.hasPassword ? to.passwordSet : to.passwordNone}
-            help={mail.hasPassword ? to.passwordSet : to.passwordNone}
-          />
-        </div>
-        {mail.hasPassword && (
-          <label className="flex items-center gap-2 text-xs text-muted-foreground">
-            <input
-              type="checkbox"
-              checked={clear}
-              onChange={(e) => {
-                setClear(e.target.checked)
-                if (e.target.checked) setPassword('')
-              }}
-            />
-            {to.passwordClear}
-          </label>
-        )}
-        <div className="grid gap-4 @xl:grid-cols-2">
-          <Field
-            label={to.from}
-            type="email"
-            value={from}
-            onChange={(e) => setFrom(e.target.value)}
-            autoCapitalize="none"
-            help={to.fromHelp}
-          />
-          <Field label={to.fromName} value={fromName} onChange={(e) => setFromName(e.target.value)} maxLength={60} />
-        </div>
-        <Field
-          label={to.replyTo}
-          type="email"
-          value={replyTo}
-          onChange={(e) => setReplyTo(e.target.value)}
-          autoCapitalize="none"
+    <SettingsSection
+      title={to.title}
+      id={`org-mail-${tenant}`}
+      actions={
+        <RowActionsMenu
+          label={to.menu}
+          actions={[
+            {
+              label: to.remove,
+              icon: <Trash2 aria-hidden="true" />,
+              danger: true,
+              disabled: del.isPending,
+              onSelect: () => setRemoving(true),
+            },
+          ]}
         />
-        <FormMessage>{error}</FormMessage>
-        <div className="flex flex-wrap items-center gap-3">
-          <Button type="submit" disabled={put.isPending}>
-            <Save aria-hidden="true" />
-            {put.isPending ? to.saving : to.save}
-          </Button>
-          <Button type="button" variant="outline" disabled={del.isPending} onClick={() => setRemoving(true)}>
-            <Trash2 aria-hidden="true" />
-            {to.remove}
-          </Button>
-          <span role="status" className="text-sm text-muted-foreground">
-            {saved ? to.saved : ''}
-          </span>
+      }
+    >
+      <p className="text-sm text-muted-foreground">{to.help}</p>
+      <BlockPart id={part}>
+        <div className="grid gap-4" data-slot="org-mail-form">
+          <Changed on={changed('enabled')}>
+            <label className="flex items-start gap-3 text-sm">
+              <Switch
+                disabled={saving}
+                checked={enabled}
+                onCheckedChange={(on) => set({ enabled: on })}
+                aria-label={to.enabled}
+                className="mt-0.5"
+              />
+              <span>
+                {to.enabled}
+                <span className="block text-xs text-muted-foreground">{to.enabledHelp}</span>
+              </span>
+            </label>
+          </Changed>
+          <div className="grid gap-4 @xl:grid-cols-[1fr_8rem]">
+            <Changed on={changed('host')}>
+              <Field
+                disabled={saving}
+                label={to.host}
+                value={host}
+                onChange={(e) => set({ host: e.target.value })}
+                autoCapitalize="none"
+                spellCheck={false}
+              />
+            </Changed>
+            <Changed on={changed('port')}>
+              <Field
+                disabled={saving}
+                label={to.port}
+                type="number"
+                min={1}
+                max={65535}
+                value={port}
+                onChange={(e) => set({ port: e.target.value })}
+                help={to.portHelp}
+              />
+            </Changed>
+          </div>
+          <Changed on={changed('security')} className="grid gap-1.5">
+            <label className="text-sm font-medium" htmlFor={`org-mail-security-${tenant}`}>
+              {to.security}
+            </label>
+            <NativeSelect
+              disabled={saving}
+              id={`org-mail-security-${tenant}`}
+              value={security}
+              onChange={(e) => set({ security: e.target.value as TenantMailSecurity })}
+            >
+              {(['starttls', 'tls'] as const).map((k) => (
+                <option key={k} value={k}>
+                  {to.securityOptions[k]}
+                </option>
+              ))}
+            </NativeSelect>
+            <p className="text-xs text-muted-foreground">{to.securityHelp}</p>
+          </Changed>
+          <div className="grid gap-4 @xl:grid-cols-2">
+            <Changed on={changed('username')}>
+              <Field
+                disabled={saving}
+                label={to.username}
+                value={username}
+                onChange={(e) => set({ username: e.target.value })}
+                autoComplete="off"
+                autoCapitalize="none"
+                spellCheck={false}
+              />
+            </Changed>
+            <Changed on={changed('password') || changed('clear')}>
+              <Field
+                disabled={saving}
+                label={to.password}
+                type="password"
+                value={password}
+                onChange={(e) => set({ password: e.target.value, clear: false })}
+                autoComplete="new-password"
+                placeholder={mail.hasPassword ? to.passwordSet : to.passwordNone}
+                help={mail.hasPassword ? to.passwordSet : to.passwordNone}
+              />
+            </Changed>
+          </div>
+          {mail.hasPassword && (
+            <label className="flex items-center gap-2 text-xs text-muted-foreground">
+              <input
+                disabled={saving}
+                type="checkbox"
+                checked={clear}
+                onChange={(e) => set(e.target.checked ? { clear: true, password: '' } : { clear: false })}
+              />
+              {to.passwordClear}
+            </label>
+          )}
+          <div className="grid gap-4 @xl:grid-cols-2">
+            <Changed on={changed('from')}>
+              <Field
+                disabled={saving}
+                label={to.from}
+                type="email"
+                value={from}
+                onChange={(e) => set({ from: e.target.value })}
+                autoCapitalize="none"
+                help={to.fromHelp}
+              />
+            </Changed>
+            <Changed on={changed('fromName')}>
+              <Field
+                disabled={saving}
+                label={to.fromName}
+                value={fromName}
+                onChange={(e) => set({ fromName: e.target.value })}
+                maxLength={60}
+              />
+            </Changed>
+          </div>
+          <Changed on={changed('replyTo')}>
+            <Field
+              disabled={saving}
+              label={to.replyTo}
+              type="email"
+              value={replyTo}
+              onChange={(e) => set({ replyTo: e.target.value })}
+              autoCapitalize="none"
+            />
+          </Changed>
+          <BlockError id={part} />
         </div>
-      </form>
+      </BlockPart>
       <div className="grid gap-1 text-sm" data-slot="org-mail-status">
         <div>
           <span className="font-medium">{to.status}: </span>
@@ -336,54 +395,6 @@ function TestMessage({ tenant }: { tenant: string }) {
         </Button>
       </form>
       {result && <FormMessage tone={result.tone}>{result.text}</FormMessage>}
-    </SettingsSection>
-  )
-}
-
-// mail.useSite as the organisation is allowed to change it: a lock forces the site's value, and a restriction lets it
-// be turned off and not on again (a boolean has nothing else to restrict). The site's note is shown with the rule.
-function UseSite({ tenant, setting }: { tenant: string; setting: TenantSetting }) {
-  const put = usePutSetting()
-  const [error, setError] = useState('')
-  const on = setting.effective !== false
-  const rule = setting.reason
-  const locked = rule?.mode === 'lock'
-  const onlyOff = rule?.mode === 'restrict'
-  const change = (next: boolean) => {
-    setError('')
-    put.mutate(
-      { tenant, key: USE_SITE, value: next },
-      {
-        onSuccess: () => toast.success(to.useSite.saved),
-        onError: (e) => setError(e instanceof ApiError ? e.message || to.useSite.failed : to.useSite.failed),
-      },
-    )
-  }
-  const why = locked ? (on ? to.useSite.lockedOn : to.useSite.lockedOff) : onlyOff ? to.useSite.onlyOff : ''
-  return (
-    <SettingsSection title={to.useSite.title} id={`org-mail-usesite-${tenant}`}>
-      <div className="grid gap-2" data-slot="org-mail-usesite">
-        <label className="flex items-start gap-3 text-sm">
-          <Switch
-            checked={on}
-            onCheckedChange={change}
-            disabled={put.isPending || locked || (onlyOff && !on)}
-            aria-label={to.useSite.label}
-            className="mt-0.5"
-          />
-          <span>
-            {to.useSite.label}
-            <span className="block text-xs text-muted-foreground">{to.useSite.help}</span>
-          </span>
-        </label>
-        {why && (
-          <p className="text-xs text-muted-foreground" data-slot="org-mail-usesite-rule">
-            {why}
-            {rule?.note ? ` ${rule.note}` : ''}
-          </p>
-        )}
-        <FormMessage>{error}</FormMessage>
-      </div>
     </SettingsSection>
   )
 }

@@ -7,6 +7,7 @@ export const tenantsEn: TenantsMessages = {
   siteAdminFor: (name: string) => `${name}: site administrator`,
   tenancy: {
     title: 'Tenancy',
+    short: 'Lets one server hold several organisations, each with its own people and spaces.',
     help: 'Tenants split one server between organisations that have nothing to do with each other: each has its own users, spaces, groups and invites, and a tenant administrator sees and manages only their tenant. The switch is off by default, and while it is off the server has only the default tenant.',
     switchLabel: 'Allow tenants besides the default one',
     switchHelp: 'Switching it off leaves the tenants that exist as they are; it only stops new ones.',
@@ -353,6 +354,7 @@ export const tenantsEn: TenantsMessages = {
     saveAll: (n: number) => `Save ${n}`,
     savedCount: (n: number) => (n === 1 ? 'Saved 1 setting' : `Saved ${n} settings`),
     savedSome: (saved: number, attention: number) => `${saved} saved, ${attention} need attention`,
+    skippedAfter: 'Not sent: it depends on a change on this page that was not saved. Fix that one and save again.',
     leaveUnsaved: (n: number) =>
       n === 1 ? 'You have 1 unsaved change. Leave and lose it?' : `You have ${n} unsaved changes. Leave and lose them?`,
     lockedValue: (what: string) => `Locked by the site: ${what}`,

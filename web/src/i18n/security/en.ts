@@ -3,9 +3,6 @@ import type { SecurityMessages } from '../securityTypes.ts'
 export const securityEn: SecurityMessages = {
   loadFailed: 'Could not load the security settings',
   save: 'Save',
-  saving: 'Saving…',
-  saved: 'Saved',
-  unsaved: 'There are unsaved changes',
   discard: 'Discard changes',
   fixFirst: 'Fix the errors above first.',
   login: {

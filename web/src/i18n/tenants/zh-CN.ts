@@ -7,6 +7,7 @@ export const tenantsZhCN = {
   siteAdminFor: (name: string) => `${name}：全站管理员`,
   tenancy: {
     title: '租户',
+    short: '让一台服务器容纳几个组织，各有各的人和空间。',
     help: '租户把一台服务器分给几个互不相干的组织：每个租户有自己的用户、空间、组和邀请，租户管理员只看得到、管得了自己的租户。开关默认是关的，关着的时候服务器上只有默认租户。',
     switchLabel: '允许建默认租户以外的租户',
     switchHelp: '关掉不会动已经有的租户，只是不能再建新的。',
@@ -329,6 +330,7 @@ export const tenantsZhCN = {
     saveAll: (n: number) => `保存 ${n} 项`,
     savedCount: (n: number) => `已保存 ${n} 项`,
     savedSome: (saved: number, attention: number) => `已保存 ${saved} 项，${attention} 项需要处理`,
+    skippedAfter: '没有发出：它依赖本页上另一项没能保存的修改。先处理那一项，再保存。',
     leaveUnsaved: (n: number) => `还有 ${n} 项修改没有保存。离开会丢掉它们，确定吗？`,
     lockedValue: (what: string) => `全站锁定了这一项：${what}`,
     errors: {

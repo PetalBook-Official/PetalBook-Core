@@ -7,6 +7,8 @@ import { apiErrorText } from '@/i18n/apiErrors'
 import { tw } from '@/i18n/welcome'
 import { addPage, addSpace, addTenant, asTenantAdmin, ownRule, setSite } from '@/testing/adminScene'
 import { click, installDomShims, mount, settle, type, type FxMounted } from '@/testing/harness'
+import { tt } from '@/i18n/tenants'
+import { pressSave, saveBar } from '@/testing/settingsPage'
 import { AdminGate } from './AdminGate'
 
 // The administration's Welcome pages (docs/api.md, "Welcome pages"): in the site's console and in an organisation's, the
@@ -35,9 +37,15 @@ let siteSpace = ''
 let orgSpace = ''
 let bigSpace = ''
 
-async function open(path: 'site' | 'org', scene?: (d: FixtureData) => void, as?: 'tenantAdmin') {
+async function open(
+  path: 'site' | 'org',
+  scene?: (d: FixtureData) => void,
+  as?: 'tenantAdmin',
+  delay?: (method: string) => number,
+) {
   await m?.unmount()
   m = await mount(routes, {
+    delay,
     signIn: true,
     fixtures: {
       mode: 'accounts',
@@ -69,7 +77,8 @@ async function open(path: 'site' | 'org', scene?: (d: FixtureData) => void, as?:
 }
 const panel = () => document.querySelector<HTMLElement>('[data-slot="welcome-panel"]')
 const pick = () => document.querySelector<HTMLSelectElement>('[data-slot="welcome-form"] select')!
-const saveButton = () => [...document.querySelectorAll('button')].find((b) => b.textContent === tw.save)!
+// The form has no Save of its own: the page's bar saves it.
+const ownSave = () => [...document.querySelectorAll('button')].find((b) => b.textContent === tw.save)
 const writes = () => m!.requests.filter((r) => r.method === 'PUT' && r.url.includes('/settings/welcome.space'))
 const apiErrorsText = apiErrorText('welcome_space_unknown', {})!
 const status = () => document.querySelector<HTMLElement>('[data-slot="welcome-status"]')!
@@ -84,14 +93,17 @@ describe('the Welcome pages of the site’s console', () => {
     ).toBe(true)
     expect(status().textContent).toContain(tw.status.unset)
     expect(document.querySelector('[data-slot="welcome-preview"]')).toBeNull()
-    expect(saveButton().disabled).toBe(true)
+    expect(ownSave()).toBeUndefined()
+    expect(saveBar()).toBeNull()
   })
 
   it('picks a space, saves it as the site’s value and shows its size against the caps', async () => {
     await open('site')
     await type(pick(), siteSpace)
-    expect(saveButton().disabled).toBe(false)
-    await click(saveButton())
+    expect(ownSave()).toBeUndefined()
+    expect(saveBar()!.textContent).toContain(tt.settings.unsaved(1))
+    expect(pick().closest('[data-changed]')).not.toBeNull()
+    await pressSave()
     await settle(() => writes().length === 1, 'the write')
     expect(JSON.parse(writes()[0]!.body!)).toEqual({ value: siteSpace, lower: { mode: 'allow' } })
     await settle(() => status().textContent!.includes('Site welcome'), 'the status')
@@ -104,11 +116,32 @@ describe('the Welcome pages of the site’s console', () => {
     )
   })
 
+  it('disables the picker while the page saves, so that nothing is lost', async () => {
+    await open('site', undefined, undefined, (method) => (method === 'PUT' ? 300 : 0))
+    await type(pick(), siteSpace)
+    await pressSave()
+    await settle(() => pick().disabled, 'the picker is disabled')
+    await settle(() => saveBar() === null, 'saved')
+    expect(pick().disabled).toBe(false)
+  })
+
+  it('Discard puts the picker and the lock back, and nothing is written', async () => {
+    await open('site')
+    await type(pick(), siteSpace)
+    await click(document.querySelector<HTMLElement>('[role="switch"]'))
+    expect(saveBar()!.textContent).toContain(tt.settings.unsaved(1))
+    await click(saveBar()!.querySelector('[data-slot="save-bar-discard"]'))
+    expect(saveBar()).toBeNull()
+    expect(pick().value).toBe('')
+    expect(document.querySelector('[role="switch"]')!.getAttribute('aria-checked')).toBe('false')
+    expect(writes()).toHaveLength(0)
+  })
+
   it('locks the template for everyone with the switch, in the same write', async () => {
     await open('site', (d) => setSite(d, 'welcome.space', ''))
     await type(pick(), siteSpace)
     await click(document.querySelector<HTMLElement>('[role="switch"]'))
-    await click(saveButton())
+    await pressSave()
     await settle(() => writes().length === 1, 'the write')
     expect(JSON.parse(writes()[0]!.body!)).toEqual({ value: siteSpace, lower: { mode: 'lock' } })
   })
@@ -123,7 +156,7 @@ describe('the Welcome pages of the site’s console', () => {
   it('shows the server’s refusal of a space over the caps, and keeps what was saved', async () => {
     await open('site')
     await type(pick(), bigSpace)
-    await click(saveButton())
+    await pressSave()
     await settle(
       () => document.querySelector('[data-slot="welcome-form"]')!.textContent!.includes('200'),
       'the refusal',
@@ -169,7 +202,7 @@ describe('the Welcome pages of an organisation’s console', () => {
     expect(status().textContent).toContain(tw.status.site)
     expect(pick().value).toBe('__follow__')
     await type(pick(), orgSpace)
-    await click(saveButton())
+    await pressSave()
     await settle(() => writes().length === 1, 'the write')
     expect(writes()[0]!.url).toBe(`/api/admin/tenants/${tenant}/settings/welcome.space`)
     expect(writes()[0]!.scope).toBe(`tenant:${tenant}`)
@@ -181,7 +214,7 @@ describe('the Welcome pages of an organisation’s console', () => {
   it('can choose none, which is not the same as following the site', async () => {
     await open('org', (d) => setSite(d, 'welcome.space', siteSpace))
     await type(pick(), '')
-    await click(saveButton())
+    await pressSave()
     await settle(() => writes().length === 1, 'the write')
     expect(JSON.parse(writes()[0]!.body!)).toEqual({ value: '' })
   })
@@ -196,7 +229,7 @@ describe('the Welcome pages of an organisation’s console', () => {
     expect(status().textContent).not.toContain('Site welcome')
     // Following the site again stores nothing of the organisation's own.
     await type(pick(), '__follow__')
-    await click(saveButton())
+    await pressSave()
     await settle(() => writes().length === 1, 'the write')
     expect(JSON.parse(writes()[0]!.body!)).toEqual({ value: null })
     await settle(() => status().textContent!.includes('Site welcome'), 'the site’s template')
@@ -223,7 +256,7 @@ describe('the Welcome pages of an organisation’s console', () => {
   it('shows the server’s refusal of a space that is not the organisation’s (the same for one that is not there)', async () => {
     await open('org', undefined, 'tenantAdmin')
     await type(pick(), siteSpace)
-    await click(saveButton())
+    await pressSave()
     await settle(
       () => document.querySelector('[data-slot="welcome-form"]')!.textContent!.includes(apiErrorsText),
       'the refusal',
@@ -234,7 +267,7 @@ describe('the Welcome pages of an organisation’s console', () => {
   it('is read only while the site locks its template', async () => {
     await open('org', (d) => setSite(d, 'welcome.space', siteSpace, { mode: 'lock' }))
     expect(pick().disabled).toBe(true)
-    expect(saveButton().disabled).toBe(true)
+    expect(saveBar()).toBeNull()
     expect(document.querySelector('[data-slot="welcome-locked"]')!.textContent).toContain(tw.lock.lockedBySite)
     expect(status().textContent).toContain('Site welcome')
   })

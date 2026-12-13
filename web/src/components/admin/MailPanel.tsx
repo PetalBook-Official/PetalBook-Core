@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from 'react'
-import { Save, Send } from 'lucide-react'
+import { Send } from 'lucide-react'
 import { adminApi, useMail, usePutMail } from '@/api/admin'
 import { ApiError } from '@/api/client'
 import type { MailPatch, MailSecurity, MailSettings } from '@/api/types'
@@ -13,9 +13,12 @@ import { absoluteTime } from '@/lib/time'
 import { t } from '@/i18n'
 import { tm } from '@/i18n/mail'
 import { mailLang } from '@/pages/auth/MailPages'
+import { BlockError, BlockPart, Changed } from './settings/Changed'
+import { SettingsDraft, useDraftBlock, useFormValues, useSettingsDraft } from './settings/draft'
 
-// The server's outgoing mail (docs/api.md, "Mail"): the SMTP settings, the state of the queue, and a test message to
-// an address typed here. Nothing is sent until mail is enabled.
+// The server's outgoing mail (docs/api.md, "Mail"): the SMTP settings (saved with the page's bar), the state of the queue,
+// and a test message to an address typed here (an action, with a button of its own, not part of Save). Nothing is sent
+// until mail is enabled.
 export function MailPanel() {
   const mail = useMail()
   if (mail.isPending) return <PageFallback />
@@ -27,169 +30,213 @@ export function MailPanel() {
       />
     )
   return (
-    <div className="grid w-full min-w-0 grid-cols-1 gap-8">
+    <SettingsDraft className="grid w-full min-w-0 grid-cols-1 gap-8">
       <MailForm mail={mail.data} />
       <TestMessage />
-    </div>
+    </SettingsDraft>
   )
 }
 
 const errorText = (e: unknown) => (e instanceof ApiError ? (tm.admin.errors[e.code] ?? e.message) : t.auth.failed)
 
+// What the form holds; the port stays text, so that it can be half typed. The password is never read back: it is what is
+// typed now, and "clear" asks to remove the stored one.
+interface Values {
+  enabled: boolean
+  host: string
+  port: string
+  security: MailSecurity
+  username: string
+  password: string
+  clear: boolean
+  from: string
+  fromName: string
+  replyTo: string
+}
+const valuesOf = (m: MailSettings): Values => ({
+  enabled: m.enabled,
+  host: m.host,
+  port: String(m.port),
+  security: m.security,
+  username: m.username,
+  password: '',
+  clear: false,
+  from: m.from,
+  fromName: m.fromName,
+  replyTo: m.replyTo,
+})
+const PART = 'mail:form'
+
 function MailForm({ mail }: { mail: MailSettings }) {
   const put = usePutMail()
-  const [enabled, setEnabled] = useState(mail.enabled)
-  const [host, setHost] = useState(mail.host)
-  const [port, setPort] = useState(String(mail.port))
-  const [security, setSecurity] = useState<MailSecurity>(mail.security)
-  const [username, setUsername] = useState(mail.username)
-  const [password, setPassword] = useState('')
-  const [clear, setClear] = useState(false)
-  const [from, setFrom] = useState(mail.from)
-  const [fromName, setFromName] = useState(mail.fromName)
-  const [replyTo, setReplyTo] = useState(mail.replyTo)
-  const [error, setError] = useState('')
-  const [saved, setSaved] = useState(false)
+  const store = useSettingsDraft()?.store
+  const form = useFormValues<Values>(valuesOf(mail))
+  const { enabled, host, port, security, username, password, clear, from, fromName, replyTo } = form.values
+  const set = form.set
+  const changed = (k: keyof Values) => form.changed.includes(k)
 
-  const submit = (e: FormEvent) => {
-    e.preventDefault()
-    setError('')
-    setSaved(false)
-    const patch: MailPatch = {
-      enabled,
-      host: host.trim(),
-      port: Number(port),
-      security,
-      username: username.trim(),
-      from: from.trim(),
-      fromName: fromName.trim(),
-      replyTo: replyTo.trim(),
-    }
-    if (clear) patch.password = ''
-    else if (password) patch.password = password
-    put.mutate(patch, {
-      onSuccess: () => {
-        setPassword('')
-        setClear(false)
-        setSaved(true)
-      },
-      onError: (err) => setError(`${tm.admin.saveFailed}: ${errorText(err)}`),
-    })
-  }
+  const { saving } = useDraftBlock(
+    form.changed.length > 0 ? [PART] : [],
+    () => {
+      const patch: MailPatch = {
+        enabled,
+        host: host.trim(),
+        port: Number(port),
+        security,
+        username: username.trim(),
+        from: from.trim(),
+        fromName: fromName.trim(),
+        replyTo: replyTo.trim(),
+      }
+      if (clear) patch.password = ''
+      else if (password) patch.password = password
+      return async () => {
+        store?.setMessage(PART, null)
+        try {
+          await put.mutateAsync(patch)
+          // The server's answer is the form now (the password was written, not kept).
+          form.reset()
+          return true
+        } catch (err) {
+          store?.setMessage(PART, { tone: 'error', text: `${tm.admin.saveFailed}: ${errorText(err)}` })
+          return false
+        }
+      }
+    },
+    form.reset,
+  )
   const st = mail.status
   return (
     <SettingsSection title={tm.admin.title}>
       <p className="text-sm text-muted-foreground">{tm.admin.help}</p>
-      <form className="grid gap-4" onSubmit={submit} noValidate>
-        <label className="flex items-start gap-3 text-sm">
-          <Switch checked={enabled} onCheckedChange={setEnabled} aria-label={tm.admin.enabled} className="mt-0.5" />
-          <span>
-            {tm.admin.enabled}
-            <span className="block text-xs text-muted-foreground">{tm.admin.enabledHelp}</span>
-          </span>
-        </label>
-        <div className="grid gap-4 @xl:grid-cols-[1fr_8rem]">
-          <Field
-            label={tm.admin.host}
-            value={host}
-            onChange={(e) => setHost(e.target.value)}
-            autoCapitalize="none"
-            spellCheck={false}
-          />
-          <Field
-            label={tm.admin.port}
-            type="number"
-            min={1}
-            max={65535}
-            value={port}
-            onChange={(e) => setPort(e.target.value)}
-          />
-        </div>
-        <div className="grid gap-1.5">
-          <label className="text-sm font-medium" htmlFor="mail-security">
-            {tm.admin.security}
-          </label>
-          <NativeSelect
-            id="mail-security"
-            value={security}
-            onChange={(e) => setSecurity(e.target.value as MailSecurity)}
-          >
-            {(['starttls', 'tls', 'none'] as const).map((k) => (
-              <option key={k} value={k}>
-                {tm.admin.securityOptions[k]}
-              </option>
-            ))}
-          </NativeSelect>
-          <p className="text-xs text-muted-foreground">{tm.admin.securityHelp}</p>
-        </div>
-        <div className="grid gap-4 @xl:grid-cols-2">
-          <Field
-            label={tm.admin.username}
-            value={username}
-            onChange={(e) => setUsername(e.target.value)}
-            autoComplete="off"
-            autoCapitalize="none"
-            spellCheck={false}
-          />
-          <Field
-            label={tm.admin.password}
-            type="password"
-            value={password}
-            onChange={(e) => {
-              setPassword(e.target.value)
-              setClear(false)
-            }}
-            autoComplete="new-password"
-            placeholder={mail.hasPassword ? tm.admin.passwordSet : tm.admin.passwordNone}
-            help={mail.hasPassword ? undefined : tm.admin.passwordNone}
-          />
-        </div>
-        {mail.hasPassword && (
-          <label className="flex items-center gap-2 text-xs text-muted-foreground">
-            <input
-              type="checkbox"
-              checked={clear}
-              onChange={(e) => {
-                setClear(e.target.checked)
-                if (e.target.checked) setPassword('')
-              }}
+      <BlockPart id={PART}>
+        <div className="grid gap-4" data-slot="mail-form">
+          <Changed on={changed('enabled')}>
+            <label className="flex items-start gap-3 text-sm">
+              <Switch
+                disabled={saving}
+                checked={enabled}
+                onCheckedChange={(on) => set({ enabled: on })}
+                aria-label={tm.admin.enabled}
+                className="mt-0.5"
+              />
+              <span>
+                {tm.admin.enabled}
+                <span className="block text-xs text-muted-foreground">{tm.admin.enabledHelp}</span>
+              </span>
+            </label>
+          </Changed>
+          <div className="grid gap-4 @xl:grid-cols-[1fr_8rem]">
+            <Changed on={changed('host')}>
+              <Field
+                disabled={saving}
+                label={tm.admin.host}
+                value={host}
+                onChange={(e) => set({ host: e.target.value })}
+                autoCapitalize="none"
+                spellCheck={false}
+              />
+            </Changed>
+            <Changed on={changed('port')}>
+              <Field
+                disabled={saving}
+                label={tm.admin.port}
+                type="number"
+                min={1}
+                max={65535}
+                value={port}
+                onChange={(e) => set({ port: e.target.value })}
+              />
+            </Changed>
+          </div>
+          <Changed on={changed('security')} className="grid gap-1.5">
+            <label className="text-sm font-medium" htmlFor="mail-security">
+              {tm.admin.security}
+            </label>
+            <NativeSelect
+              disabled={saving}
+              id="mail-security"
+              value={security}
+              onChange={(e) => set({ security: e.target.value as MailSecurity })}
+            >
+              {(['starttls', 'tls', 'none'] as const).map((k) => (
+                <option key={k} value={k}>
+                  {tm.admin.securityOptions[k]}
+                </option>
+              ))}
+            </NativeSelect>
+            <p className="text-xs text-muted-foreground">{tm.admin.securityHelp}</p>
+          </Changed>
+          <div className="grid gap-4 @xl:grid-cols-2">
+            <Changed on={changed('username')}>
+              <Field
+                disabled={saving}
+                label={tm.admin.username}
+                value={username}
+                onChange={(e) => set({ username: e.target.value })}
+                autoComplete="off"
+                autoCapitalize="none"
+                spellCheck={false}
+              />
+            </Changed>
+            <Changed on={changed('password') || changed('clear')}>
+              <Field
+                disabled={saving}
+                label={tm.admin.password}
+                type="password"
+                value={password}
+                onChange={(e) => set({ password: e.target.value, clear: false })}
+                autoComplete="new-password"
+                placeholder={mail.hasPassword ? tm.admin.passwordSet : tm.admin.passwordNone}
+                help={mail.hasPassword ? undefined : tm.admin.passwordNone}
+              />
+            </Changed>
+          </div>
+          {mail.hasPassword && (
+            <label className="flex items-center gap-2 text-xs text-muted-foreground">
+              <input
+                disabled={saving}
+                type="checkbox"
+                checked={clear}
+                onChange={(e) => set(e.target.checked ? { clear: true, password: '' } : { clear: false })}
+              />
+              {tm.admin.passwordClear}
+            </label>
+          )}
+          <div className="grid gap-4 @xl:grid-cols-2">
+            <Changed on={changed('from')}>
+              <Field
+                disabled={saving}
+                label={tm.admin.from}
+                type="email"
+                value={from}
+                onChange={(e) => set({ from: e.target.value })}
+                autoCapitalize="none"
+              />
+            </Changed>
+            <Changed on={changed('fromName')}>
+              <Field
+                disabled={saving}
+                label={tm.admin.fromName}
+                value={fromName}
+                onChange={(e) => set({ fromName: e.target.value })}
+                maxLength={60}
+              />
+            </Changed>
+          </div>
+          <Changed on={changed('replyTo')}>
+            <Field
+              disabled={saving}
+              label={tm.admin.replyTo}
+              type="email"
+              value={replyTo}
+              onChange={(e) => set({ replyTo: e.target.value })}
+              autoCapitalize="none"
             />
-            {tm.admin.passwordClear}
-          </label>
-        )}
-        <div className="grid gap-4 @xl:grid-cols-2">
-          <Field
-            label={tm.admin.from}
-            type="email"
-            value={from}
-            onChange={(e) => setFrom(e.target.value)}
-            autoCapitalize="none"
-          />
-          <Field
-            label={tm.admin.fromName}
-            value={fromName}
-            onChange={(e) => setFromName(e.target.value)}
-            maxLength={60}
-          />
+          </Changed>
+          <BlockError id={PART} />
         </div>
-        <Field
-          label={tm.admin.replyTo}
-          type="email"
-          value={replyTo}
-          onChange={(e) => setReplyTo(e.target.value)}
-          autoCapitalize="none"
-        />
-        <FormMessage>{error}</FormMessage>
-        <div className="flex items-center gap-3">
-          <Button type="submit" disabled={put.isPending}>
-            <Save aria-hidden="true" />
-            {put.isPending ? tm.admin.saving : tm.admin.save}
-          </Button>
-          <span role="status" className="text-sm text-muted-foreground">
-            {saved ? tm.admin.saved : ''}
-          </span>
-        </div>
-      </form>
+      </BlockPart>
       <div className="grid gap-1 text-sm" data-slot="mail-status">
         <div>
           <span className="font-medium">{tm.admin.status}: </span>

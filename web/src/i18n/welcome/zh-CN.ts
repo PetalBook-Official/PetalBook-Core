@@ -15,7 +15,6 @@ export const welcomeZhCN = {
   siteHint: '只列出全站范围内的空间。',
   inOrg: (org: string) => `（${org}）`,
   save: '保存',
-  saved: '已保存。',
   failed: '无法保存。',
   status: {
     heading: '当前模板',

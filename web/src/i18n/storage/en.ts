@@ -7,9 +7,7 @@ export const storageEn = {
       'How the server’s disk is used: whether spaces must follow a remote repository, how much a space that has none may take, and when the copy of an idle space is removed. Nothing is ever deleted that is not on a remote.',
     loadFailed: 'Could not load the storage settings',
     save: 'Save the storage rules',
-    saved: 'Saved.',
     saveFailed: 'Could not save',
-    unchanged: 'Nothing to save',
     git: (version: string, partial: boolean) =>
       `Git ${version}. ${partial ? 'It can make partial clones.' : 'It is older than 2.44 and cannot make partial clones; idle spaces can still be evicted.'}`,
     remotes: {

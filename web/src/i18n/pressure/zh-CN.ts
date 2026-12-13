@@ -59,8 +59,6 @@ export const pressureZhCN: PressureMessages = {
     save: '保存预算',
     useDisk: '使用磁盘的 80%',
     invalid: '请填写不小于 1 GiB 的数。',
-    saved: '预算已保存。',
-    unchanged: '预算没有变化。',
     allocated: '分给租户的总量',
     overcommit: (allocated, budget) =>
       `租户的配额合计 ${allocated}，超过预算 ${budget}。不是每个人都能同时用满自己的配额。`,
@@ -147,8 +145,6 @@ export const pressureZhCN: PressureMessages = {
     reset: '跟随预设',
     resetFor: (name) => `让「${name}」跟随预设`,
     save: '保存高级设置',
-    saved: '高级设置已保存。',
-    unchanged: '没有要保存的更改。',
     invalid: (name) => `请检查「${name}」：超出了范围。`,
     invalidBands: '三个档位必须依次增大，且都在 50 到 99 之间。',
   },

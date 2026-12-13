@@ -25,6 +25,8 @@ import { makeProvider } from '@/api/fixtures/data/admin'
 import type { FixtureServer } from '@/api/fixtures/server'
 import type { ProviderInput, AuthProvider, SecurityNotice } from '@/api/types'
 import { addPerson, addProvider, setSite } from '@/testing/adminScene'
+import { pressSave, saveBar, savePage } from '@/testing/settingsPage'
+import { tt } from '@/i18n/tenants'
 import { ssoErrorMessage } from '@/pages/auth/LoginPage'
 import { AdminGate } from './AdminGate'
 import { buildSteps, draftOf } from './securityDraft'
@@ -77,6 +79,7 @@ interface Scene {
   notices?: SecurityNotice[]
   data?: (d: FixtureData) => void
   setup?: (fx: FixtureServer) => void
+  delay?: (method: string) => number
 }
 const sceneOf = (o: Scene) => (d: FixtureData) => {
   if (o.mode) setSite(d, 'signin.mode', o.mode)
@@ -99,6 +102,7 @@ async function open(o: Scene = {}) {
       return ['/admin/security']
     },
     signIn: true,
+    delay: o.delay,
     fixtures: { mode: 'accounts', data: sceneOf(o) },
   })
   await settle(() => q('[data-slot="security-form"]') !== null, 'the security form')
@@ -268,19 +272,74 @@ describe('the security page', () => {
 
   it('saves only what was changed, and shows what the server answered', async () => {
     await open({ providers: [company] })
-    const save = () => buttonWith(tsec.save) as HTMLButtonElement
-    expect(save().disabled).toBe(true)
+    // Nothing changed: no bar, no Save of the form's own.
+    expect(saveBar()).toBeNull()
+    expect(buttonWith(tsec.save)).toBeUndefined()
     await type(q<HTMLSelectElement>('#security-mode')!, 'sso_redirect')
     await type(q<HTMLInputElement>('#security-limit-maxFailures')!, '12')
-    expect(save().disabled).toBe(false)
-    await click(save())
+    // The bar counts the parts changed (sign-in, limits), and each changed field is marked.
+    expect(saveBar()!.textContent).toContain(tt.settings.unsaved(2))
+    expect(q('#security-mode')!.closest('[data-slot="settings-row"]')!.hasAttribute('data-changed')).toBe(true)
+    expect(q('#security-lock-minutes')!.closest('[data-slot="settings-row"]')!.hasAttribute('data-changed')).toBe(false)
+    await pressSave()
     await settle(() => writes().length === 2, 'the save')
     expect(writes()).toEqual([
       ['signin.mode', 'sso_redirect'],
       ['signin.maxFailures', 12],
     ])
-    await settle(() => (buttonWith(tsec.save) as HTMLButtonElement).disabled, 'saved')
+    await settle(() => saveBar() === null, 'saved')
     expect(q<HTMLSelectElement>('#security-mode')!.value).toBe('sso_redirect')
+  })
+
+  it('disables the form while the page saves, so that nothing typed is lost', async () => {
+    await open({ delay: (method) => (method === 'PUT' ? 300 : 0) })
+    await type(q<HTMLInputElement>('#security-limit-maxFailures')!, '12')
+    await pressSave()
+    await settle(() => q<HTMLInputElement>('#security-limit-maxFailures')!.disabled, 'the field is disabled')
+    expect(q<HTMLSelectElement>('#security-mode')!.disabled).toBe(true)
+    await settle(() => saveBar() === null, 'saved')
+    expect(q<HTMLInputElement>('#security-limit-maxFailures')!.disabled).toBe(false)
+  })
+
+  it('is back to the server after a save whose numbers the server shows another way ("05" is 5)', async () => {
+    await open()
+    await type(q<HTMLInputElement>('#security-limit-maxFailures')!, '05')
+    await savePage()
+    await settle(() => writes().length === 1, 'the save')
+    expect(writes()).toEqual([['signin.maxFailures', 5]])
+    await settle(() => saveBar() === null, 'no change is left')
+    expect(q<HTMLInputElement>('#security-limit-maxFailures')!.value).toBe('5')
+    expect(document.querySelector('[data-changed]')).toBeNull()
+  })
+
+  it('after a partly refused save keeps the part that was refused and drops what went through', async () => {
+    await open({
+      setup: (fx) => fx.fail('PUT', '/api/admin/settings/sessions.idleDays', 400, { code: 'invalid', message: 'idle' }),
+    })
+    await type(q<HTMLInputElement>('#security-limit-maxFailures')!, '05')
+    await type(q<HTMLSelectElement>('#security-mode')!, 'sso_redirect')
+    await type(q<HTMLInputElement>('#security-limit-sessionIdleDays')!, '9999')
+    await savePage()
+    await settle(() => text().includes('idle'), 'the refusal')
+    // The sign-in part went through and is no longer a change; the limits part is kept as typed.
+    await settle(() => saveBar()?.textContent?.includes(tt.settings.unsaved(1)) === true, 'one part is left')
+    expect(q<HTMLInputElement>('#security-limit-sessionIdleDays')!.value).toBe('9999')
+    expect(q('#security-mode')!.closest('[data-slot="settings-row"]')!.hasAttribute('data-changed')).toBe(false)
+  })
+
+  it('Discard puts every field back, the secret too, and the bar goes', async () => {
+    await open({ captcha: { provider: 'turnstile', siteKey: 'site-1', hasSecret: true } })
+    await settle(() => q('[data-slot="secret-saved"]') !== null, 'the stored secret')
+    await type(q<HTMLSelectElement>('#security-mode')!, 'local_only')
+    await type(q<HTMLInputElement>('#security-sitekey')!, 'other')
+    await click(buttonWith(tsec.captcha.clear))
+    expect(saveBar()!.textContent).toContain(tt.settings.unsaved(2))
+    await click(saveBar()!.querySelector('[data-slot="save-bar-discard"]'))
+    expect(saveBar()).toBeNull()
+    expect(q<HTMLSelectElement>('#security-mode')!.value).toBe('dual')
+    expect(q<HTMLInputElement>('#security-sitekey')!.value).toBe('site-1')
+    expect(q('[data-slot="secret-saved"]')).not.toBeNull()
+    expect(writes()).toEqual([])
   })
 
   it('shows a notice when no provider is enabled and the page differs from the choice', async () => {
@@ -296,7 +355,7 @@ describe('the security page', () => {
       setup: (fx) => fx.fail('PUT', '/api/admin/settings/signin.ssoOnly', 409, { code: 'local_admin_required' }),
     })
     await click(q('#security-ssoonly'))
-    await click(buttonWith(tsec.save))
+    await pressSave()
     await settle(() => text().includes(tsec.errors.local_admin_required), 'the refusal')
     expect(section('security-login').textContent).toContain(tsec.errors.local_admin_required)
     expect(writes()).toEqual([['signin.ssoOnly', true]])
@@ -311,7 +370,7 @@ describe('the security page', () => {
         fx.fail('PUT', '/api/admin/settings/features.passkeys', 409, { code: 'passkey_requirement_unsatisfiable' }),
     })
     await click(q('#security-pk-enabled'))
-    await click(buttonWith(tsec.save))
+    await pressSave()
     await settle(() => text().includes(tsec.errors.passkey_requirement_unsatisfiable), 'the refusal')
   })
 
@@ -325,7 +384,7 @@ describe('the security page', () => {
     })
     await type(q<HTMLSelectElement>('#security-captcha-provider')!, 'turnstile')
     await click(q('[data-context="login"] [role="switch"]'))
-    await click(buttonWith(tsec.save))
+    await pressSave()
     await settle(() => text().includes(tsec.errors.captcha_site_key_required), 'site key refusal')
     // The provider was written before the refusal; the form is made again with what was typed.
     expect(writes()).toEqual([
@@ -336,10 +395,10 @@ describe('the security page', () => {
     expect(q<HTMLSelectElement>('#security-captcha-provider')!.value).toBe('turnstile')
     expect(q('[data-context="login"] [role="switch"]')!.getAttribute('aria-checked')).toBe('true')
     await type(q<HTMLInputElement>('#security-sitekey')!, 'site-1')
-    await click(buttonWith(tsec.save))
+    await pressSave()
     await settle(() => text().includes(tsec.errors.captcha_secret_required), 'secret refusal')
     await type(q<HTMLInputElement>('#security-secret')!, 'secret-1')
-    await click(buttonWith(tsec.save))
+    await pressSave()
     await settle(() => q('[data-slot="secret-saved"]') !== null, 'the secret is saved')
     expect(writes().at(-2)).toEqual(['credentials', { secret: 'secret-1' }])
     // Never shown again.
@@ -347,7 +406,7 @@ describe('the security page', () => {
     // Clearing it with the contexts on is refused; it is sent as "".
     const before = writes().length
     await click(buttonWith(tsec.captcha.clear))
-    await click(buttonWith(tsec.save))
+    await pressSave()
     await settle(() => writes().length === before + 1, 'the clearing')
     expect(writes().at(-1)).toEqual(['credentials', { secret: '' }])
   })
@@ -391,7 +450,7 @@ describe('the security page', () => {
     await click(byText('button', tsec.lockout.confirm))
     await settle(() => q('[data-slot="scope-warning"]') !== null, 'the warning')
     expect(q('[data-slot="scope-warning"]')!.textContent).toBe(tsec.lockout.accountWarning)
-    await click(buttonWith(tsec.save))
+    await pressSave()
     await settle(() => writes().length === 1, 'saved')
     expect(writes()).toEqual([['signin.lockout.scope', 'account']])
   })
@@ -406,7 +465,7 @@ describe('the security page', () => {
         }),
     })
     await type(q<HTMLInputElement>('#security-limit-sessionIdleDays')!, '9999')
-    await click(buttonWith(tsec.save))
+    await pressSave()
     await settle(() => section('security-limits').querySelector('[role="alert"]') !== null, 'the refusal')
     expect(section('security-limits').querySelector('[role="alert"]')!.textContent).toContain('sessions.idleDays')
     expect(q<HTMLInputElement>('#security-limit-sessionIdleDays')!.value).toBe('9999')
@@ -419,7 +478,7 @@ describe('the security page', () => {
     })
     expect(text()).toContain(tsec.passkeys.unavailable)
     await type(q<HTMLSelectElement>('#security-pk-roles')!, 'admins')
-    await click(buttonWith(tsec.save))
+    await pressSave()
     await settle(() => text().includes(tsec.errors.passkey_unavailable), 'the refusal')
   })
 

@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from 'react'
-import { Save, ShieldCheck, Trash2 } from 'lucide-react'
+import { ShieldCheck, Trash2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { adminApi, useDeleteTenantCaptcha, usePutTenantCaptcha, useTenantCaptcha, useTenantSettings } from '@/api/admin'
 import { ApiError } from '@/api/client'
@@ -25,6 +25,9 @@ import { Switch } from '@/components/ui/switch'
 import { t } from '@/i18n'
 import { tm } from '@/i18n/mail'
 import { useScope } from './TenantScope'
+import { RowActionsMenu } from './RowActionsMenu'
+import { BlockError, BlockPart, Changed } from './settings/Changed'
+import { SettingsDraft, useDraftBlock, useFormValues, useSettingsDraft } from './settings/draft'
 import { ownTenantOf } from '@/lib/access'
 
 const to = tm.orgCaptcha
@@ -53,7 +56,7 @@ export function TenantCaptcha({ tenant }: { tenant: string }) {
   if (settings.isPending) return <PageFallback />
   if (settings.isError) return <ErrorState message={to.loadFailed} onRetry={() => void settings.refetch()} />
   return (
-    <div className="grid w-full min-w-0 grid-cols-1 gap-8" data-slot="tenant-captcha">
+    <SettingsDraft key={tenant} className="grid w-full min-w-0 grid-cols-1 gap-8" slot="tenant-captcha">
       {off ? (
         <SettingsSection title={to.title}>
           <p className="text-sm text-muted-foreground" data-slot="org-captcha-off">
@@ -63,7 +66,7 @@ export function TenantCaptcha({ tenant }: { tenant: string }) {
       ) : (
         <Own tenant={tenant} />
       )}
-    </div>
+    </SettingsDraft>
   )
 }
 
@@ -85,142 +88,172 @@ function Own({ tenant }: { tenant: string }) {
   )
 }
 
+// What the form holds. The secret is never read back: it is what is typed now, and "clear" asks to remove the stored one.
+interface Values {
+  enabled: boolean
+  provider: CaptchaProvider
+  siteKey: string
+  secret: string
+  clear: boolean
+}
+const valuesOf = (c: TenantCaptchaSettings): Values => ({
+  enabled: c.enabled,
+  provider: c.provider,
+  siteKey: c.siteKey,
+  secret: '',
+  clear: false,
+})
+
 function ProviderForm({ tenant, captcha }: { tenant: string; captcha: TenantCaptchaSettings }) {
   const put = usePutTenantCaptcha(tenant)
   const del = useDeleteTenantCaptcha(tenant)
-  const [enabled, setEnabled] = useState(captcha.enabled)
-  const [provider, setProvider] = useState<CaptchaProvider>(captcha.provider)
-  const [siteKey, setSiteKey] = useState(captcha.siteKey)
-  const [secret, setSecret] = useState('')
-  const [clear, setClear] = useState(false)
-  const [error, setError] = useState('')
-  const [saved, setSaved] = useState(false)
+  const store = useSettingsDraft()?.store
+  const form = useFormValues<Values>(valuesOf(captcha))
+  const { enabled, provider, siteKey, secret, clear } = form.values
+  const set = form.set
+  const changed = (k: keyof Values) => form.changed.includes(k)
+  const part = `org-captcha:${tenant}`
   const [removing, setRemoving] = useState(false)
   const third = provider !== 'image'
   // The keys belong to a provider: another one starts with none.
-  const changed = provider !== captcha.provider
-  const hasSecret = captcha.hasSecret && !changed
+  const providerChanged = provider !== captcha.provider
+  const hasSecret = captcha.hasSecret && !providerChanged
 
-  const pick = (next: CaptchaProvider) => {
-    setProvider(next)
-    setSiteKey(next === captcha.provider ? captcha.siteKey : '')
-    setSecret('')
-    setClear(false)
-  }
-  const submit = (e: FormEvent) => {
-    e.preventDefault()
-    setError('')
-    setSaved(false)
-    const patch: TenantCaptchaPatch = { enabled, provider }
-    if (third) patch.siteKey = siteKey.trim()
-    if (third && clear) patch.secret = ''
-    else if (third && secret) patch.secret = secret
-    put.mutate(patch, {
-      onSuccess: () => {
-        setSecret('')
-        setClear(false)
-        setSaved(true)
-      },
-      onError: (err) => setError(`${to.saveFailed}: ${errorText(err)}`),
-    })
-  }
+  const pick = (next: CaptchaProvider) =>
+    set({ provider: next, siteKey: next === captcha.provider ? captcha.siteKey : '', secret: '', clear: false })
+
+  const { saving } = useDraftBlock(
+    form.changed.length > 0 ? [part] : [],
+    () => {
+      const patch: TenantCaptchaPatch = { enabled, provider }
+      if (third) patch.siteKey = siteKey.trim()
+      if (third && clear) patch.secret = ''
+      else if (third && secret) patch.secret = secret
+      return async () => {
+        store?.setMessage(part, null)
+        try {
+          await put.mutateAsync(patch)
+          // The server's answer is the form now (the secret was written, not kept).
+          form.reset()
+          return true
+        } catch (err) {
+          store?.setMessage(part, { tone: 'error', text: `${to.saveFailed}: ${errorText(err)}` })
+          return false
+        }
+      }
+    },
+    form.reset,
+  )
+  // Removing the provider is not a change of the form: it is asked twice (the menu, then the question) and done at once.
   const remove = () => {
     setRemoving(false)
     del.mutate(undefined, {
       onSuccess: () => {
-        setEnabled(false)
-        setProvider('image')
-        setSiteKey('')
-        setSecret('')
-        setClear(false)
-        setSaved(false)
+        form.reset()
+        store?.setMessage(part, null)
         toast.success(to.removed)
       },
-      onError: (err) => setError(`${to.saveFailed}: ${errorText(err)}`),
+      onError: (err) => store?.setMessage(part, { tone: 'error', text: `${to.saveFailed}: ${errorText(err)}` }),
     })
   }
   return (
-    <SettingsSection title={to.title} id={`org-captcha-${tenant}`}>
+    <SettingsSection
+      title={to.title}
+      id={`org-captcha-${tenant}`}
+      actions={
+        <RowActionsMenu
+          label={to.menu}
+          actions={[
+            {
+              label: to.remove,
+              icon: <Trash2 aria-hidden="true" />,
+              danger: true,
+              disabled: del.isPending,
+              onSelect: () => setRemoving(true),
+            },
+          ]}
+        />
+      }
+    >
       <p className="text-sm text-muted-foreground">{to.help}</p>
-      <form className="grid gap-4" onSubmit={submit} noValidate data-slot="org-captcha-form">
-        <label className="flex items-start gap-3 text-sm">
-          <Switch checked={enabled} onCheckedChange={setEnabled} aria-label={to.enabled} className="mt-0.5" />
-          <span>
-            {to.enabled}
-            <span className="block text-xs text-muted-foreground">{to.enabledHelp}</span>
-          </span>
-        </label>
-        <div className="grid gap-1.5">
-          <label className="text-sm font-medium" htmlFor={`org-captcha-provider-${tenant}`}>
-            {to.provider}
-          </label>
-          <NativeSelect
-            id={`org-captcha-provider-${tenant}`}
-            value={provider}
-            onChange={(e) => pick(e.target.value as CaptchaProvider)}
-          >
-            {PROVIDERS.map((k) => (
-              <option key={k} value={k}>
-                {to.providerOptions[k]}
-              </option>
-            ))}
-          </NativeSelect>
-          <p className="text-xs text-muted-foreground">{to.providerHelp}</p>
-        </div>
-        {third && (
-          <>
-            <Field
-              label={to.siteKey}
-              value={siteKey}
-              onChange={(e) => setSiteKey(e.target.value)}
-              autoComplete="off"
-              autoCapitalize="none"
-              spellCheck={false}
-              maxLength={255}
-              help={to.siteKeyHelp}
-            />
-            <Field
-              label={to.secret}
-              type="password"
-              value={secret}
-              onChange={(e) => {
-                setSecret(e.target.value)
-                setClear(false)
-              }}
-              autoComplete="new-password"
-              placeholder={hasSecret ? to.secretSet : to.secretNone}
-              help={hasSecret ? to.secretSet : to.secretNone}
-            />
-            {hasSecret && (
-              <label className="flex items-center gap-2 text-xs text-muted-foreground">
-                <input
-                  type="checkbox"
-                  checked={clear}
-                  onChange={(e) => {
-                    setClear(e.target.checked)
-                    if (e.target.checked) setSecret('')
-                  }}
+      <BlockPart id={part}>
+        <div className="grid gap-4" data-slot="org-captcha-form">
+          <Changed on={changed('enabled')}>
+            <label className="flex items-start gap-3 text-sm">
+              <Switch
+                disabled={saving}
+                checked={enabled}
+                onCheckedChange={(on) => set({ enabled: on })}
+                aria-label={to.enabled}
+                className="mt-0.5"
+              />
+              <span>
+                {to.enabled}
+                <span className="block text-xs text-muted-foreground">{to.enabledHelp}</span>
+              </span>
+            </label>
+          </Changed>
+          <Changed on={changed('provider')} className="grid gap-1.5">
+            <label className="text-sm font-medium" htmlFor={`org-captcha-provider-${tenant}`}>
+              {to.provider}
+            </label>
+            <NativeSelect
+              disabled={saving}
+              id={`org-captcha-provider-${tenant}`}
+              value={provider}
+              onChange={(e) => pick(e.target.value as CaptchaProvider)}
+            >
+              {PROVIDERS.map((k) => (
+                <option key={k} value={k}>
+                  {to.providerOptions[k]}
+                </option>
+              ))}
+            </NativeSelect>
+            <p className="text-xs text-muted-foreground">{to.providerHelp}</p>
+          </Changed>
+          {third && (
+            <>
+              <Changed on={changed('siteKey')}>
+                <Field
+                  disabled={saving}
+                  label={to.siteKey}
+                  value={siteKey}
+                  onChange={(e) => set({ siteKey: e.target.value })}
+                  autoComplete="off"
+                  autoCapitalize="none"
+                  spellCheck={false}
+                  maxLength={255}
+                  help={to.siteKeyHelp}
                 />
-                {to.secretClear}
-              </label>
-            )}
-          </>
-        )}
-        <FormMessage>{error}</FormMessage>
-        <div className="flex flex-wrap items-center gap-3">
-          <Button type="submit" disabled={put.isPending}>
-            <Save aria-hidden="true" />
-            {put.isPending ? to.saving : to.save}
-          </Button>
-          <Button type="button" variant="outline" disabled={del.isPending} onClick={() => setRemoving(true)}>
-            <Trash2 aria-hidden="true" />
-            {to.remove}
-          </Button>
-          <span role="status" className="text-sm text-muted-foreground">
-            {saved ? to.saved : ''}
-          </span>
+              </Changed>
+              <Changed on={changed('secret') || changed('clear')}>
+                <Field
+                  disabled={saving}
+                  label={to.secret}
+                  type="password"
+                  value={secret}
+                  onChange={(e) => set({ secret: e.target.value, clear: false })}
+                  autoComplete="new-password"
+                  placeholder={hasSecret ? to.secretSet : to.secretNone}
+                  help={hasSecret ? to.secretSet : to.secretNone}
+                />
+              </Changed>
+              {hasSecret && (
+                <label className="flex items-center gap-2 text-xs text-muted-foreground">
+                  <input
+                    disabled={saving}
+                    type="checkbox"
+                    checked={clear}
+                    onChange={(e) => set(e.target.checked ? { clear: true, secret: '' } : { clear: false })}
+                  />
+                  {to.secretClear}
+                </label>
+              )}
+            </>
+          )}
+          <BlockError id={part} />
         </div>
-      </form>
+      </BlockPart>
       <p className="text-sm text-muted-foreground" data-slot="org-captcha-state">
         {captcha.ready ? to.state.ready : to.state.notReady}
       </p>
