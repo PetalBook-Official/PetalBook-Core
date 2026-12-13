@@ -1901,8 +1901,8 @@ html[data-keyboard-shell] {
     box-sizing: border-box;
 }
 
-/* A toast keeps clear of the floating bar of a list's ticked rows (BulkBar). */
-html[data-bulk-bar] [data-sonner-toaster] {
+/* A toast keeps clear of a floating bar (ui/floating-bar): the actions on a list's ticked rows, a page's save bar. */
+html[data-floating-bar] [data-sonner-toaster] {
     --offset-bottom: 6rem !important;
     --mobile-offset-bottom: 6rem !important;
 }

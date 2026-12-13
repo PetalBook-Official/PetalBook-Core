@@ -164,13 +164,18 @@ describe('the list of people', () => {
     expect(document.querySelector('[data-slot="bulk-bar"]')).not.toBeNull()
   })
 
-  it('uses the full width of the console, where the settings keep a readable one', async () => {
+  it('uses the full width of the console, where a page of one form keeps a readable one', async () => {
     await open('/admin/users')
     await settle(() => rows().length >= 1, 'people')
     expect(document.querySelector('main')!.hasAttribute('data-wide')).toBe(true)
     await m!.unmount()
+    // The settings are wide too, for the directory of their groups beside the rows; a page of one form is not.
     await open('/admin/settings')
     await settle(() => document.querySelector('main') !== null && text().length > 0, 'the settings')
+    expect(document.querySelector('main')!.hasAttribute('data-wide')).toBe(true)
+    await m!.unmount()
+    await open('/admin/security/access')
+    await settle(() => document.querySelector('main') !== null && text().length > 0, 'the access page')
     expect(document.querySelector('main')!.hasAttribute('data-wide')).toBe(false)
   })
 

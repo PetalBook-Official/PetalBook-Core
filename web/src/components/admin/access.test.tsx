@@ -2,7 +2,8 @@
 import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { Route, Routes } from 'react-router'
 import { SidebarProvider } from '@/components/ui/sidebar'
-import { byLabel, click, type, installDomShims, mount, settle, type FxMounted } from '@/testing/harness'
+import { byLabel, click, installDomShims, mount, settle, type FxMounted } from '@/testing/harness'
+import { pickRule } from '@/testing/settingsPage'
 import { addGrant, addPerson, addToken } from '@/testing/adminScene'
 import { oa } from '@/i18n/oauth'
 import { tc } from '@/i18n/console'
@@ -39,7 +40,8 @@ const puts = (m: FxMounted) =>
     .map((r) => [r.url.slice(SETTING.length), JSON.parse(r.body!)])
 // A feature's row: its switch, its rule for the organizations, and its save button.
 const row = (key: string) => document.querySelector<HTMLElement>(`[data-key="${key}"]`)!
-const ruleOf = (key: string) => row(key).querySelectorAll<HTMLSelectElement>('select')[0]
+const ruleOf = (key: string) =>
+  row(key).querySelector<HTMLElement>('[data-slot="segmented"] [role="radio"][aria-checked="true"]')!.dataset.value
 const saveOf = (key: string) =>
   [...row(key).querySelectorAll<HTMLButtonElement>('button')].find((b) => b.textContent?.includes(tt.settings.save))!
 const checked = (label: string) => byLabel(label)!.getAttribute('aria-checked')
@@ -64,22 +66,19 @@ describe('machine access', () => {
   it('switches API tokens off, forced for every organization unless the rule says otherwise', async () => {
     m = await open()
     await settle(() => document.querySelector('[role="switch"]') !== null, 'the switch')
-    expect(ruleOf('features.tokens').value).toBe('allow')
+    expect(ruleOf('features.tokens')).toBe('allow')
     await click(byLabel(tk.admin.switchLabel))
     expect(checked(tk.admin.switchLabel)).toBe('false')
     // Off proposes a lock: off for everybody, as the switch always was.
-    expect(ruleOf('features.tokens').value).toBe('lock')
+    expect(ruleOf('features.tokens')).toBe('lock')
     await click(saveOf('features.tokens'))
     await settle(() => puts(m!).length === 1, 'saved')
     expect(puts(m)).toEqual([['features.tokens', { value: false, lower: { mode: 'lock' } }]])
     expect(siteValues(m)).toEqual({ tokens: false, mcp: true })
     // On again, and the organizations may choose for themselves again.
-    await settle(
-      () => ruleOf('features.tokens').value === 'lock' && checked(tk.admin.switchLabel) === 'false',
-      'read back',
-    )
+    await settle(() => ruleOf('features.tokens') === 'lock' && checked(tk.admin.switchLabel) === 'false', 'read back')
     await click(byLabel(tk.admin.switchLabel))
-    await type(ruleOf('features.tokens'), 'allow')
+    await pickRule(row('features.tokens'), 'allow')
     await click(saveOf('features.tokens'))
     await settle(() => puts(m!).length === 2, 'saved again')
     expect(puts(m)[1]).toEqual(['features.tokens', { value: true, lower: { mode: 'allow' } }])
@@ -90,11 +89,11 @@ describe('machine access', () => {
     m = await open()
     await settle(() => document.querySelector('[role="switch"]') !== null, 'the switch')
     await click(byLabel(tk.admin.switchLabel))
-    await type(ruleOf('features.tokens'), 'allow')
+    await pickRule(row('features.tokens'), 'allow')
     // On and off again does not lock what the administrator chose.
     await click(byLabel(tk.admin.switchLabel))
     await click(byLabel(tk.admin.switchLabel))
-    expect(ruleOf('features.tokens').value).toBe('allow')
+    expect(ruleOf('features.tokens')).toBe('allow')
     await click(saveOf('features.tokens'))
     await settle(() => puts(m!).length === 1, 'saved')
     expect(puts(m)).toEqual([['features.tokens', { value: false }]])

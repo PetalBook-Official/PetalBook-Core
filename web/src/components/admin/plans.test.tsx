@@ -19,6 +19,7 @@ import {
   type FxMounted,
   openTenantPage,
 } from '@/testing/harness'
+import { pickRule } from '@/testing/settingsPage'
 import { addPlan, ownRule, tenancyOn, DEFAULT_TENANT } from '@/testing/adminScene'
 import { AdminGate } from './AdminGate'
 
@@ -99,12 +100,12 @@ describe('the plans page', () => {
     await settle(() => dlg().querySelector('#rule-value') !== null, 'the value')
     await type(dlg().querySelector<HTMLInputElement>('#rule-value')!, '20')
     // The form proposes a restriction; asking for no rule at all is what the server would refuse.
-    await type(dlg().querySelector<HTMLSelectElement>('select[aria-label="' + tx.lowerLabel + '"]')!, 'allow')
+    await pickRule(dlg(), 'allow')
     await click(button(tx.save, dlg()))
     await settle(() => dlg().textContent!.includes(tx.needsCap), 'the refusal')
     expect(writes('PATCH', '/api/admin/plans/team')).toHaveLength(0)
     // A lock caps it.
-    await type(dlg().querySelector<HTMLSelectElement>('select[aria-label="' + tx.lowerLabel + '"]')!, 'lock')
+    await pickRule(dlg(), 'lock')
     await click(button(tx.save, dlg()))
     await settle(() => document.querySelector('[role="dialog"]') === null, 'saved')
     expect(writes('PATCH', '/api/admin/plans/team')[0]).toEqual({

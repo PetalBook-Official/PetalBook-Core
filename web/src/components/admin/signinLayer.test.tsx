@@ -5,6 +5,7 @@ import type { FixtureData } from '@/api/fixtures/data/model'
 import { SidebarProvider } from '@/components/ui/sidebar'
 import { tt } from '@/i18n/tenants'
 import { click, installDomShims, mount, settle, type FxMounted } from '@/testing/harness'
+import { ruleModes, savePage } from '@/testing/settingsPage'
 import { setSite } from '@/testing/adminScene'
 import { AdminGate } from './AdminGate'
 
@@ -60,10 +61,7 @@ describe('the sign-in policy on the tenant page', () => {
     }
     // A site-only mode never offers "minimum"; a key with an order does.
     const [siteMode, siteMax] = [rows('signin.mode')[0], rows('sessions.maxDays')[0]]
-    const options = (row: HTMLElement) =>
-      [...row.querySelector<HTMLSelectElement>(`select[aria-label$="${tt.settings.rule}"]`)!.options].map(
-        (o) => o.value,
-      )
+    const options = ruleModes
     expect(options(siteMode)).not.toContain('tighten')
     expect(options(siteMax)).toContain('tighten')
   })
@@ -125,7 +123,7 @@ describe('the sign-in policy on the tenant page', () => {
       'register',
     ])
     await click(form('register').querySelector('[role="switch"]'))
-    await click([...captcha.querySelectorAll('button')].find((b) => b.textContent?.trim() === tt.settings.save))
+    await savePage()
     await settle(() => captcha.textContent!.includes(tt.settings.saved), 'saved')
     const put = m!.requests.find((r) => r.method === 'PUT' && r.url.endsWith('/settings/captcha.contexts'))!
     const sent = JSON.parse(put.body!).value as Record<string, { on: boolean }>

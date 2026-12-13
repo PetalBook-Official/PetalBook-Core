@@ -13,6 +13,7 @@ import { tt } from '@/i18n/tenants'
 import { fileTooLargeText } from '@/lib/fileTooLarge'
 import { failureText } from '@/lib/failure'
 import { click, installDomShims, mount, settle, type, type FxMounted } from '@/testing/harness'
+import { savePage, saveBar } from '@/testing/settingsPage'
 import { asTenantAdmin } from '@/testing/adminScene'
 import { AdminGate } from './AdminGate'
 
@@ -162,14 +163,14 @@ describe("the tenant's limit is in the settings page, and the refusal over it re
     await click(follow)
     const input = row.querySelector<HTMLInputElement>(`input[aria-label="${tt.settings.names['files.maxBytes']}"]`)!
     await type(input, '20971520')
-    await click([...row.querySelectorAll('button')].find((b) => b.textContent === tt.settings.save))
-    await settle(() => row.textContent!.includes(tt.settings.errors.setting_restricted), 'the refusal')
+    await savePage()
+    expect(row.textContent).toContain(tt.settings.errors.setting_restricted)
     await type(
       row.querySelector<HTMLInputElement>(`input[aria-label="${tt.settings.names['files.maxBytes']}"]`)!,
       '2048',
     )
-    await click([...row.querySelectorAll('button')].find((b) => b.textContent === tt.settings.save))
-    await settle(() => row.textContent!.includes(tt.settings.saved), 'saved')
+    await savePage()
+    expect(saveBar()).toBeNull()
     const puts = m.requests.filter((r) => r.method === 'PUT' && r.url.endsWith('/settings/files.maxBytes'))
     expect(JSON.parse(puts.at(-1)!.body!)).toMatchObject({ value: 2048 })
     // The recycle days are the site's: a tenant administrator is not offered them.

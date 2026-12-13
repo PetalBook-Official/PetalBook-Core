@@ -19,6 +19,7 @@ import {
   type,
   type FxMounted,
 } from '@/testing/harness'
+import { pressSave } from '@/testing/settingsPage'
 import { addTenant, tenancyOn } from '@/testing/adminScene'
 import { AdminGate } from './AdminGate'
 
@@ -159,7 +160,7 @@ describe("a tenant's email domains", () => {
     await settle(() => row() !== null, 'the row')
     const sw = row()!.querySelector<HTMLButtonElement>('[role="switch"]')!
     await click(sw)
-    await click(buttonIn(row(), tt.settings.save))
+    await pressSave()
     const dlg = () => document.querySelector<HTMLElement>('[role="dialog"]')
     await settle(() => dlg()?.querySelector('[data-slot="plan-line"]') != null, 'the preview')
     expect(dlg()!.textContent).toContain('Acme')

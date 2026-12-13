@@ -18,6 +18,7 @@ import {
 } from 'lucide-react'
 import type { SectionId } from './sections'
 import { RequiredMark } from '@/components/ui/field-mark'
+import { HelpPopover } from '@/components/ui/list-toolbar'
 
 // The building blocks every settings section is made of, so spacing and rows
 // look the same everywhere: a heading with a rule under it, then rows of
@@ -29,22 +30,28 @@ export function SettingsSection({
   id,
   description,
   icon,
+  help,
 }: {
   title: string
   children: ReactNode
   id?: string
   description?: string
   icon?: ReactNode
+  // What is too long for the line under the heading: in a "?" beside it.
+  help?: ReactNode
 }) {
   const auto = useId()
   const headingId = id ?? auto
   return (
     <section aria-labelledby={headingId} className="grid grid-cols-1 gap-3">
       <div className="grid gap-0.5 border-b pb-2">
-        <h3 id={headingId} className="flex items-center gap-2 text-sm font-semibold">
-          {icon}
-          {title}
-        </h3>
+        <div className="flex items-center justify-between gap-2">
+          <h3 id={headingId} className="flex items-center gap-2 text-sm font-semibold">
+            {icon}
+            {title}
+          </h3>
+          {help && <HelpPopover>{help}</HelpPopover>}
+        </div>
         {description && <p className="text-xs text-muted-foreground">{description}</p>}
       </div>
       {children}
