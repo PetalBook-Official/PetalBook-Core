@@ -157,6 +157,7 @@ export const adminZhCN = {
       down: (name: string) => `把 ${name} 下移`,
       remove: (name: string) => `去掉 ${name}`,
     },
+    discardInput: '这个抽屉里输入的内容还没有保存，确定要丢掉吗？',
     linesTitle: '文案列表',
     linesHelp: '一行一条，行内用 Tab 隔开正文和出处；或用 Markdown，用 --- 分条。保存会替换这种语言原有的文案。',
     linesTotal: (n: number, max: number) => `一共 ${n} / ${max} 条`,

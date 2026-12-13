@@ -71,8 +71,13 @@ export function LinesDrawer({
   }
   const setRow = (i: number, patch: Partial<DailyLine>) =>
     setRows((all) => (all ? all.map((r, at) => (at === i ? { ...r, ...patch } : r)) : all))
+  // Typed, pasted or uploaded text, or split rows being corrected, are lost on closing: ask first.
+  const close = () => {
+    if ((text.trim() !== '' || rows !== null) && !window.confirm(d.discardInput)) return
+    onClose()
+  }
   return (
-    <Sheet open onOpenChange={(o) => !o && onClose()}>
+    <Sheet open onOpenChange={(o) => !o && close()}>
       <SheetContent
         side="right"
         data-slot="lines-drawer"
@@ -215,7 +220,7 @@ export function LinesDrawer({
               {save.isPending ? <Spinner /> : <Save aria-hidden="true" />}
               {d.linesSave}
             </Button>
-            <Button type="button" variant="outline" className="h-10 sm:h-8" onClick={onClose}>
+            <Button type="button" variant="outline" className="h-10 sm:h-8" onClick={close}>
               {d.cancel}
             </Button>
             {confirming ? (

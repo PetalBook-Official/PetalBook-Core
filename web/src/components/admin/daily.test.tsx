@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act } from 'react'
 import { Route, Routes } from 'react-router'
 import { SidebarProvider } from '@/components/ui/sidebar'
@@ -1101,5 +1101,75 @@ describe('what a built-in interface says about itself', () => {
     const a = card.querySelector('a')!
     expect(a.getAttribute('href')).toBe(p.site)
     expect(a.classList.contains('break-all')).toBe(true)
+  })
+})
+
+describe('closing a drawer with input in it', () => {
+  afterEach(() => vi.restoreAllMocks())
+  const esc = () =>
+    act(() => {
+      document.activeElement?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
+    })
+  const linesBox = () =>
+    [...document.querySelectorAll('textarea')].find((t) => t.getAttribute('aria-label') === d.linesText)!
+  const openLines = async () => {
+    await onSources()
+    await addLines()
+    await settle(() => document.querySelector('[data-slot="lines-drawer"]') !== null, 'the drawer')
+  }
+  const gone = (slot: string) => document.querySelector(`[data-slot="${slot}"]`) === null
+
+  it('lines: Esc and Cancel ask first when something is typed, and keep the text on no', async () => {
+    const ask = vi.spyOn(window, 'confirm').mockReturnValue(false)
+    await openLines()
+    await type(linesBox(), 'half a line')
+    esc()
+    await click(byText('button', d.cancel))
+    expect(ask).toHaveBeenCalledTimes(2)
+    expect(ask).toHaveBeenCalledWith(d.discardInput)
+    expect(gone('lines-drawer')).toBe(false)
+    expect(linesBox().value).toBe('half a line')
+    ask.mockReturnValue(true)
+    await click(byText('button', d.cancel))
+    await settle(() => gone('lines-drawer'), 'closed')
+  })
+
+  it('lines: closes without asking when nothing is typed', async () => {
+    const ask = vi.spyOn(window, 'confirm').mockReturnValue(false)
+    await openLines()
+    await click(byText('button', d.cancel))
+    await settle(() => gone('lines-drawer'), 'closed')
+    expect(ask).not.toHaveBeenCalled()
+  })
+
+  it('interface: Esc and Cancel ask first when the form was changed, and close freely when it was not', async () => {
+    const ask = vi.spyOn(window, 'confirm').mockReturnValue(false)
+    await onSources()
+    await addApi()
+    await settle(() => input('api-name') !== null, 'form')
+    await click(byText('button', d.cancel))
+    await settle(() => gone('api-drawer'), 'closed')
+    expect(ask).not.toHaveBeenCalled()
+    await addApi()
+    await settle(() => input('api-name') !== null, 'form')
+    await type(input('api-name'), 'Quotes')
+    esc()
+    await click(byText('button', d.cancel))
+    expect(ask).toHaveBeenCalledTimes(2)
+    expect(ask).toHaveBeenCalledWith(d.discardInput)
+    expect(gone('api-drawer')).toBe(false)
+    expect(input('api-name').value).toBe('Quotes')
+    ask.mockReturnValue(true)
+    await click(byText('button', d.cancel))
+    await settle(() => gone('api-drawer'), 'closed')
+  })
+})
+
+describe('the settings tab', () => {
+  it('has the page help behind a "?" like the sources tab', async () => {
+    await open()
+    const help = document.querySelector('[data-slot="daily-settings-form"] [data-slot="help-popover"]')
+    expect(help).not.toBeNull()
+    expect(help!.getAttribute('aria-label')).toBe(tc.help.label)
   })
 })

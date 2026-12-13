@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState, type MutableRefObject } from 'react'
 import { Pencil, Play, Plus, Trash2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { useDeleteDailyApi, useSaveDailyApi, useTryDailyApi } from '@/api/admin'
@@ -93,8 +93,14 @@ export function ApiDrawer({
   tenant?: string
   onClose: () => void
 }) {
+  // Whether the form differs from what it opened with, kept by the editor; closing it then asks first.
+  const dirtyRef = useRef(false)
+  const close = () => {
+    if (dirtyRef.current && !window.confirm(d.discardInput)) return
+    onClose()
+  }
   return (
-    <Sheet open onOpenChange={(o) => !o && onClose()}>
+    <Sheet open onOpenChange={(o) => !o && close()}>
       <SheetContent
         side="right"
         data-slot="api-drawer"
@@ -111,7 +117,9 @@ export function ApiDrawer({
           existing={api !== null}
           languages={data.languages}
           known={data.knownLanguages}
+          dirtyRef={dirtyRef}
           onClose={onClose}
+          onCancel={close}
         />
       </SheetContent>
     </Sheet>
@@ -124,16 +132,24 @@ function ApiEditor({
   existing,
   languages,
   known,
+  dirtyRef,
   onClose,
+  onCancel,
 }: {
   initial: Form
   tenant?: string
   existing: boolean
   languages: string[]
   known: readonly KnownLanguage[]
+  dirtyRef: MutableRefObject<boolean>
+  // Closing after a save or a deletion, and the Cancel button, which asks first when there is input.
   onClose: () => void
+  onCancel: () => void
 }) {
   const [f, setF] = useState<Form>(initial)
+  useEffect(() => {
+    dirtyRef.current = JSON.stringify(f) !== JSON.stringify(initial)
+  }, [dirtyRef, f, initial])
   const [error, setError] = useState('')
   const [confirming, setConfirming] = useState(false)
   const [result, setResult] = useState<DailyTryResult | null>(null)
@@ -436,7 +452,7 @@ function ApiEditor({
             {save.isPending && <Spinner />}
             {d.save}
           </Button>
-          <Button type="button" variant="outline" onClick={onClose}>
+          <Button type="button" variant="outline" onClick={onCancel}>
             {d.cancel}
           </Button>
           {existing &&

@@ -158,6 +158,7 @@ export const adminEn: AdminMessages = {
       down: (name: string) => `Move ${name} down`,
       remove: (name: string) => `Remove ${name}`,
     },
+    discardInput: 'Discard what you typed in this drawer? It has not been saved.',
     linesTitle: 'Lines',
     linesHelp:
       'One per line, with a Tab between the text and where it is from; or Markdown, cut at lines of ---. Saving replaces the lines this language had.',
