@@ -7,6 +7,7 @@ export const tenantsZhCN = {
   siteAdminFor: (name: string) => `${name}：全站管理员`,
   tenancy: {
     title: '租户',
+    short: '让一台服务器容纳几个组织，各有各的人和空间。',
     help: '租户把一台服务器分给几个互不相干的组织：每个租户有自己的用户、空间、组和邀请，租户管理员只看得到、管得了自己的租户。开关默认是关的，关着的时候服务器上只有默认租户。',
     switchLabel: '允许建默认租户以外的租户',
     switchHelp: '关掉不会动已经有的租户，只是不能再建新的。',
