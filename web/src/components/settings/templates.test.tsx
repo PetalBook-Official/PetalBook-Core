@@ -17,7 +17,13 @@ vi.mock('./TemplatesPanel', async (importOriginal) => {
 })
 
 beforeAll(installDomShims)
-beforeEach(() => localStorage.clear())
+beforeEach(() => {
+  localStorage.clear()
+  hold = () => 0
+})
+
+// Which requests are held back, and until when; a test sets it while the section is open.
+let hold: (method: string, url: string) => number | Promise<unknown> = () => 0
 
 let m: FxMounted | undefined
 afterEach(async () => {
@@ -67,6 +73,7 @@ async function openSingle(scene: (server: FixtureServer) => void = seed) {
   m = await mount(routes, {
     entries: (server) => (scene(server), ['/settings/templates']),
     fixtures: { mode: 'single' },
+    delay: (method, url) => hold(method, url),
   })
   await settle(() => dialog() !== null && panelText().includes(tt.settings.title), 'the section')
 }
@@ -265,6 +272,36 @@ describe('the templates section: someone who manages the space', () => {
     expect(localStorage.length).toBe(0)
   })
 
+  // After saving over theirs the list and the template are read again; whichever comes back first, the form ends on
+  // what was saved, with the conflict closed.
+  for (const first of ['the list', 'the template'] as const) {
+    it(`a conflict: saving over theirs ends on what was saved when ${first} is read back first`, async () => {
+      await openInConflict()
+      let release!: () => void
+      const later = new Promise<void>((r) => (release = r))
+      const one = (url: string) => /\/templates\/[^/?]+$/.test(url)
+      hold = (method, url) =>
+        method === 'GET' && /\/templates(\/|$|\?)/.test(url) && one(url) === (first === 'the list') ? later : 0
+      const reads = () => m!.requests.filter((r) => r.method === 'GET' && /\/templates(\/|$|\?)/.test(r.url))
+      const before = reads().length
+      await click(button(tt.settings.conflict.overwrite))
+      await settle(() => puts().length === 2, 'the second request')
+      // Both reads after the save are on their way, the held one too, before it is let go.
+      await settle(
+        () =>
+          reads()
+            .slice(before)
+            .filter((r) => one(r.url) === (first === 'the list')).length > 0,
+        'the reads',
+      )
+      release()
+      await settle(() => dialog().querySelector('[data-conflict]') === null, 'resolved')
+      expect(field('template-title').value).toBe('我的标题')
+      expect(field('template-body').value).toBe('我的正文')
+      expect(localStorage.length).toBe(0)
+    })
+  }
+
   it('a conflict: my version can be copied', async () => {
     const writeText = vi.fn(() => Promise.resolve())
     Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true })
@@ -290,6 +327,24 @@ describe('the templates section: someone who manages the space', () => {
     expect(field('template-body').value).toBe('我的正文')
     await settle(() => panelText().includes('别人的正文'), 'their version')
     expect(panelText()).toContain(tt.settings.conflict.title)
+  })
+
+  it('keeps what was saved in the form when reading the template again fails', async () => {
+    await openSingle()
+    await click(row('日记')!.querySelector('button'))
+    await settle(() => field('template-body') !== null && field('template-body').value !== '', 'the body')
+    await type(field('template-body'), '新的正文')
+    m!.fx.fail('GET', '/api/spaces/default/templates/:name', 500, { code: 'internal' }, { times: 20 })
+    await click(button(tt.settings.save))
+    await settle(() => puts().length === 1, 'the request')
+    await settle(() => button(tt.settings.save)!.disabled, 'saved')
+    await settle(
+      () => m!.requests.filter((r) => r.method === 'GET' && /\/templates\/[^/?]+$/.test(r.url)).length > 1,
+      'the read again',
+    )
+    await new Promise((r) => setTimeout(r, 50))
+    expect(field('template-body').value).toBe('新的正文')
+    expect(dialog().querySelector('[data-conflict]')).toBeNull()
   })
 
   it('keeps a header title that is not text, as it is, when other fields are changed', async () => {

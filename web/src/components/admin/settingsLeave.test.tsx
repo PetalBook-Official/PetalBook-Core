@@ -3,10 +3,12 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vite
 import { SidebarProvider } from '@/components/ui/sidebar'
 import { tc } from '@/i18n/console'
 import { tt } from '@/i18n/tenants'
-import { tsec } from '@/i18n/security'
 import { click, installDomShims, locationText, mount, settle, type, type FxMounted } from '@/testing/harness'
 import { saveBar } from '@/testing/settingsPage'
 import { AdminGate } from './AdminGate'
+// The tab this goes to is loaded lazily, and the old tab stays on screen until it is. Loaded here first, so the test
+// sees the tab arrive whether or not the run is busy.
+import './AccessPanel'
 
 // A page of settings inside the tabs of a section: going to another tab of the section is going elsewhere in the app, so
 // it asks while something is changed (the tabs are links of the router).
@@ -51,10 +53,14 @@ describe('changing the tab of a section', () => {
     expect(locationText()).toBe('/admin/security')
     expect(saveBar()).not.toBeNull()
     expect(document.querySelector<HTMLInputElement>('#security-limit-maxFailures')!.value).toBe('12')
+    expect(document.getElementById('security-limits')).not.toBeNull()
     ask.mockReturnValue(true)
     await click(tab(tc.tabs.security.access))
     await settle(() => locationText() === '/admin/security/access', 'the other tab')
-    // The address moves before the old tab's form is gone: wait for the form to leave, not just the address.
-    await settle(() => !document.body.textContent!.includes(tsec.limits.title), 'the old tab to go')
+    // The address moves before the old tab's form is gone: wait for its section to leave. Not by its title: a word as
+    // short as that (限制, "restrict") is on the access tab too.
+    await settle(() => document.getElementById('security-limits') === null, 'the old tab to go')
+    expect(document.querySelector('#security-limit-maxFailures')).toBeNull()
+    expect(saveBar()).toBeNull()
   })
 })
