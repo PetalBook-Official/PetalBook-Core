@@ -15,15 +15,18 @@ export function StatusDot({
   tone,
   children,
   className = '',
+  wrap = false,
 }: {
   tone: StatusTone
   children: ReactNode
   className?: string
+  // Let a long word wrap instead of being cut with an ellipsis.
+  wrap?: boolean
 }) {
   return (
     <span data-slot="status-dot" data-tone={tone} className={`inline-flex min-w-0 items-center gap-1.5 ${className}`}>
       <span aria-hidden="true" className={`size-2 shrink-0 rounded-full ${DOT[tone]}`} />
-      <span className="min-w-0 truncate">{children}</span>
+      <span className={`min-w-0 ${wrap ? 'break-words' : 'truncate'}`}>{children}</span>
     </span>
   )
 }

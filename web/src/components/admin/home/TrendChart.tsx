@@ -63,7 +63,7 @@ function segments(values: (number | null)[]): { x: number; y: number }[][] {
   return out
 }
 
-// One series over 30 days: a line and a faint area in the brand colour (inline SVG, no chart library, 64 px tall), the
+// One series over 30 days: a line and a faint area in the info blue (the brand's colour is for actions) (inline SVG, no chart library, 64 px tall), the
 // lowest, highest and latest values as text beside it (one under another where the chart is narrow, as three in a
 // row are), and a switch that turns the drawing into a table of the same days. The drawing has a text summary for a
 // reader that cannot see it.
@@ -93,11 +93,7 @@ export function TrendChart({
       : tch.nothing(title)
   const segs = segments(values)
   return (
-    <figure
-      data-slot="trend-chart"
-      data-chart={slot}
-      className="@container/chart m-0 flex min-w-0 flex-col gap-2 rounded-lg border bg-card p-3"
-    >
+    <figure data-slot="trend-chart" data-chart={slot} className="@container/chart m-0 flex min-w-0 flex-col gap-2">
       <div className="flex min-w-0 flex-wrap items-center justify-between gap-x-3 gap-y-1">
         <figcaption className="min-w-0 text-sm font-medium break-words">{title}</figcaption>
         <button
@@ -141,7 +137,7 @@ export function TrendChart({
             </table>
           </div>
         ) : (
-          <div className="text-brand">
+          <div className="text-info">
             <svg
               viewBox={`0 0 ${W} ${H}`}
               preserveAspectRatio="none"

@@ -51,6 +51,9 @@ describe('the trend chart', () => {
       `${tc.dashboard.chart.min}1 x${tc.dashboard.chart.max}5 x${tc.dashboard.chart.last}4 x`,
     )
     expect(host.querySelector('figure figcaption')!.textContent).toBe('Changes')
+    // The line is the info blue, not the brand's rose (which is for actions); the figure is not a card of its own.
+    expect(svg().parentElement!.className).toContain('text-info')
+    expect(host.querySelector('figure')!.className).not.toContain('border')
   })
 
   it('breaks the line at a day without a value: a gap is never a zero', async () => {
