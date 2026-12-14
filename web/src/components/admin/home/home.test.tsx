@@ -12,7 +12,7 @@ import { installDomShims, mount, settle, type FxMounted } from '@/testing/harnes
 import { addTenant, asTenantAdmin, tenancyOn } from '@/testing/adminScene'
 import { AdminGate } from '../AdminGate'
 import { absoluteDay } from './format'
-import { tiles } from './KeyNumbers'
+import { columns, tiles } from './KeyNumbers'
 import { bySeverity, SEVERITIES, SEVERITY, SEVERITY_UI } from './severity'
 import { resetChartChoice } from './TrendChart'
 
@@ -96,7 +96,7 @@ describe("the site's home", () => {
     expect(q('[data-slot="home-columns"]')!.className).toContain('@min-[56rem]:grid-cols-')
   })
 
-  it('has the key numbers the dashboard already carries, across the top, as five columns where wide, three, then two', async () => {
+  it('has the key numbers the dashboard already carries, across the top, in six columns where wide, three, then two', async () => {
     await open('/admin')
     expect(all('[data-slot="home-numbers"] [data-tile]').map((x) => x.getAttribute('data-tile'))).toEqual([
       'people',
@@ -105,12 +105,23 @@ describe("the site's home", () => {
       'yesterday',
       'edits7',
       'apiMcp',
-      'open',
     ])
+    // The total of storage is where its chart ends, not a different number.
+    expect(q('[data-tile="storage"] dd')!.textContent).toContain(
+      formatBytes(Math.round(2.1e9 + 29 * 0.07e9 + 4 * 0.01e9)),
+    )
+    // The server's open spaces are in its own card, not repeated here.
+    expect(all('[data-slot="key-number"]')).toHaveLength(6)
     const grid = q('[data-slot="home-numbers"] dl')!.className
     expect(grid).toContain('grid-cols-2')
     expect(grid).toContain('@min-[40rem]:grid-cols-3')
-    expect(grid).toContain('@min-[64rem]:grid-cols-5')
+    expect(grid).toContain('@min-[64rem]:grid-cols-6')
+    // The explanation of "changes saved" is behind a ? on its tile.
+    expect(q('[data-tile="edits7"] [data-slot="help-popover"]')).not.toBeNull()
+    // The bar of a number against a limit is not named like the capacity meters'.
+    expect(q('[data-slot="home-capacity"] [role="meter"]')!.getAttribute('aria-label')).not.toContain(
+      tc.dashboard.numbers.title,
+    )
     // The calls are one number and their two parts.
     const calls = q('[data-tile="apiMcp"]')!.textContent!
     expect(calls).toContain('2052') // 1840 + 212
@@ -183,6 +194,42 @@ describe("the site's home", () => {
     expect(cards()).toHaveLength(11)
     // A chip is at least 44 px tall on a phone.
     expect(chip('all').className).toContain('min-h-11')
+  })
+
+  it('has no chips while only one severity is there', async () => {
+    await open('/admin', (d) => {
+      homeWithProblems(d)
+      d.admin.home.problems = {
+        syncFailed: d.admin.home.problems.syncFailed,
+        remoteOffline: d.admin.home.problems.remoteOffline,
+      }
+    })
+    expect(cards()).toHaveLength(2)
+    expect(q('[data-slot="attention-filter"]')).toBeNull()
+  })
+
+  it('keeps what a row controls in the page, hidden while it is closed, and the summary line only while it is closed', async () => {
+    await open('/admin')
+    const t = toggle('syncFailed')
+    const target = () => document.getElementById(t.getAttribute('aria-controls')!)!
+    expect(target()).not.toBeNull()
+    expect(target().hidden).toBe(true)
+    expect(card('syncFailed').querySelector('[data-slot="attention-line"]')).not.toBeNull()
+    await open_('syncFailed')
+    expect(target().hidden).toBe(false)
+    expect(card('syncFailed').querySelector('[data-slot="attention-line"]')).toBeNull()
+  })
+
+  it('puts the count straight after the last word of the title, and the link under the muted line on a narrow card', async () => {
+    await open('/admin')
+    const c = card('syncFailed')
+    expect(c.querySelector('[data-slot="attention-toggle"]')!.textContent).toContain('\u00a0')
+    const link = c.querySelector('[data-slot="view-all"]')!
+    // After the line in the page, and at its right (the second column) only where the card is wide.
+    const line = c.querySelector('[data-slot="attention-line"]')!
+    expect(line.compareDocumentPosition(link) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(link.className).toContain('@min-[32rem]/body:col-start-2')
+    expect(link.className).toContain('min-h-11')
   })
 
   it('opens a row to its samples, each a link to where it is, and keeps the dates and names', async () => {
@@ -258,13 +305,19 @@ describe("the site's home", () => {
     })
     expect(card('syncFailed').querySelector('[data-slot="attention-count"]')!.textContent).toBe('99+')
     // Only a sample is listed, and what is left is said as a count that may have been cut too.
-    await open_('syncFailed')
-    expect(card('syncFailed').querySelectorAll('[data-slot="attention-row"]')).toHaveLength(5)
     expect(card('syncFailed').querySelector('[data-slot="attention-line"]')!.textContent).toBe(
       ['Space 0', 'Space 1', 'Space 2', tc.dashboard.attention.moreRows('96+')].join(' · '),
     )
+    await open_('syncFailed')
+    expect(card('syncFailed').querySelectorAll('[data-slot="attention-row"]')).toHaveLength(5)
     // More than the sample: the link reads "View all".
     expect(card('syncFailed').querySelector('[data-slot="view-all"]')!.textContent).toBe(tc.dashboard.attention.viewAll)
+  })
+
+  it('is two columns while the second has something in it', async () => {
+    await open('/admin')
+    expect(q('[data-slot="home-side"]')).not.toBeNull()
+    expect(q('[data-slot="home-columns"]')!.className).toContain('@min-[56rem]:grid-cols-[')
   })
 
   it('has the server, the clones and the disk only for the site', async () => {
@@ -294,6 +347,9 @@ describe("the site's home", () => {
     expect(held.querySelector('[data-slot="meter-state"] svg')).not.toBeNull()
     expect(held.querySelector('[data-slot="meter-state"] [data-tone="warning"]')).not.toBeNull()
     expect(held.querySelector('[role="meter"] > div')!.className).toContain('bg-warning')
+    // A marker that stays in forced-colours mode, where colours are replaced but a border keeps its width.
+    expect(held.className).toContain('border-l-4')
+    expect(held.className).toContain('forced-colors:border-l-[CanvasText]')
   })
 })
 
@@ -359,6 +415,9 @@ describe('a scope and the keys', () => {
       d.features['features.tenantAudit'] = false
     })
     expect(blocks()).not.toContain('home-sensitive')
+    // With nothing for the second column, the page is one column at every width.
+    expect(q('[data-slot="home-side"]')).toBeNull()
+    expect(q('[data-slot="home-columns"]')!.className).not.toContain('grid-cols-[')
     await m!.unmount()
     await open('/admin', (d) => {
       homeWithProblems(d)
@@ -460,15 +519,23 @@ describe('a row and the page it opens', () => {
   })
 
   it("shows samples as plain text, not links, where the list is not the caller's to open", async () => {
+    // An organisation's mail check is done with the audit key too, but its list is the mail page's: a role that holds
+    // only the audit key sees the row and its sample, and no link to a page it may not open.
     await open('/admin', (d) => {
       homeWithProblems(d)
-      // The items are checked by the storage key and listed by the spaces key (kindLinks.viewAllKey): a role that holds
-      // the first only sees the row without a link.
-      d.auth.users[0].permissions = ['tenant.storage.read']
+      d.auth.users[0].permissions = ['tenant.audit.read', 'tenant.users.read']
       d.auth.users[0].siteAdmin = false
-      d.admin.home.problems.pastDeadline = [{ tenant: 'default', id: '3', name: '3' }]
+      d.admin.home.problems.mailNotSent = [
+        { tenant: 'default', id: 'sender', name: 'sender', detail: 'authentication failed' },
+      ]
     })
-    expect(card('pastDeadline').querySelector('a')).toBeNull()
+    expect(kindsShown()).toEqual(['mailNotSent'])
+    expect(card('mailNotSent').querySelector('a')).toBeNull()
+    await open_('mailNotSent')
+    const rows = [...card('mailNotSent').querySelectorAll('[data-slot="attention-row"]')]
+    expect(rows).toHaveLength(1)
+    expect(rows[0].tagName).toBe('DIV')
+    expect(rows[0].textContent).toContain(tc.dashboard.attention.detail.sender)
   })
 
   it('has a row and its controls at least 44 px tall on a phone, and a link that wraps beside the title', async () => {
@@ -539,21 +606,20 @@ describe('the key numbers', () => {
       ['spaces', '4'],
       ['storage', formatBytes(9e9)],
     ])
-    // Only the site has the server's.
-    e.server = {
-      version: 'v',
-      build: { commit: 'c', time: '', timeKind: '', modified: false },
-      database: 'sqlite',
-      startedAt: '2026-12-01T00:00:00Z',
-      uptimeSeconds: 5,
-      openSpaces: 6,
-      memory: { used: 1, budget: 2 },
-      restores: { running: 1, waiting: 0 },
-      rebuilds: { running: 2, waiting: 0, slots: 2 },
-    }
-    const open = tiles(e).find((t) => t.slot === 'open')!
-    expect(open.value).toBe('6')
-    expect(open.sub).toBe(tc.dashboard.numbers.busy(1, 2))
+    // The server's numbers are in its own card: no tile for them, whatever the caller is.
+    expect(tiles(e).map((t) => t.slot)).toEqual(['people', 'spaces', 'storage'])
+  })
+
+  it('lay out in columns that leave no hole: all in a row where wide, three or fewer on a tablet, two on a phone', () => {
+    expect(columns(6)).toContain('@min-[64rem]:grid-cols-6')
+    expect(columns(6)).toContain('@min-[40rem]:grid-cols-3')
+    expect(columns(3)).toContain('@min-[64rem]:grid-cols-3')
+    expect(columns(3)).toContain('@min-[40rem]:grid-cols-3')
+    expect(columns(2)).toContain('@min-[64rem]:grid-cols-2')
+    expect(columns(2)).toContain('@min-[40rem]:grid-cols-2')
+    expect(columns(1)).toContain('@min-[64rem]:grid-cols-1')
+    // An odd last tile takes the row on a phone.
+    expect(columns(3)).toContain('[&>:last-child:nth-child(odd)]:col-span-2')
   })
 
   it('show storage against its limit with a bar that is the warning colour near it and the critical one over it', () => {

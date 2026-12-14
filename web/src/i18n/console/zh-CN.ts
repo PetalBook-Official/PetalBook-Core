@@ -95,7 +95,6 @@ export const consoleZhCN = {
       apiAndMcp: 'API 与 MCP 调用，近 7 天',
       apiAndMcpSplit: (api: string, mcp: string) => `API ${api} · MCP ${mcp}`,
       busy: (restoring: number, rebuilding: number) => `${restoring} 个恢复中 · ${rebuilding} 个重建中`,
-      idle: '没有正在恢复或重建的项目',
     },
     capacity: {
       title: '容量',
@@ -132,8 +131,6 @@ export const consoleZhCN = {
       edits: '每天保存的改动',
       yesterday: '昨天活跃',
       last7: '近 7 天保存的改动',
-      api: '近 7 天的 API 调用',
-      mcp: '近 7 天的 MCP 调用',
       empty: '从开始记录的那天起统计，现在还没有数据。',
       editsHelp: '指保存内容的请求；草稿不算。',
     },
@@ -171,7 +168,7 @@ export const consoleZhCN = {
       memory: '空间占用的内存',
       memoryValue: (used: string, budget: string) => `${used} / ${budget}`,
       restores: '正在恢复',
-      nearBudget: '接近上限',
+      overBudget: '超出上限',
       restoresValue: (running: number, waiting: number) => `${running} 个进行中，${waiting} 个排队`,
       rebuilds: '正在重建索引',
       rebuildsValue: (running: number, slots: number, waiting: number) =>

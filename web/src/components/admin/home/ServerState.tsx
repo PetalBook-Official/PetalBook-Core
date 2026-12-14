@@ -16,7 +16,7 @@ function uptime(seconds: number): string {
 }
 
 // One fact of the server: its name and its value, and, where the server's state is known (memory against its budget, a
-// queue that has something waiting), a dot in the status colour with the state said in the words.
+// queue that has something waiting; neutral otherwise: the server does not call itself healthy), a dot in the status colour with the state said in the words.
 function Fact({ label, value, slot, tone }: { label: string; value: string; slot: string; tone?: StatusTone }) {
   return (
     <div
@@ -42,9 +42,9 @@ function Fact({ label, value, slot, tone }: { label: string; value: string; slot
 export function ServerState({ data }: { data: Dashboard }) {
   const s = data.server
   if (!s) return null
-  const memoryShare = s.memory.budget > 0 ? s.memory.used / s.memory.budget : 0
   const memory = td.memoryValue(formatBytes(s.memory.used), formatBytes(s.memory.budget))
-  const memoryNear = memoryShare >= 0.9
+  // Only a state the server states: over its budget is a warning; a budget of 0 is none, so no dot.
+  const memoryOver = s.memory.budget > 0 && s.memory.used > s.memory.budget
   return (
     <HomeCard id="home-server" slot="home-server" title={td.title}>
       <dl className="m-0 grid min-w-0 divide-y">
@@ -55,20 +55,20 @@ export function ServerState({ data }: { data: Dashboard }) {
         <Fact
           slot="memory"
           label={td.memory}
-          value={memoryNear ? `${memory} · ${td.nearBudget}` : memory}
-          tone={memoryNear ? 'warning' : 'success'}
+          value={memoryOver ? `${memory} · ${td.overBudget}` : memory}
+          tone={s.memory.budget === 0 ? undefined : memoryOver ? 'warning' : 'neutral'}
         />
         <Fact
           slot="restores"
           label={td.restores}
           value={td.restoresValue(s.restores.running, s.restores.waiting)}
-          tone={s.restores.waiting > 0 ? 'info' : 'success'}
+          tone={s.restores.waiting > 0 ? 'info' : 'neutral'}
         />
         <Fact
           slot="rebuilds"
           label={td.rebuilds}
           value={td.rebuildsValue(s.rebuilds.running, s.rebuilds.slots, s.rebuilds.waiting)}
-          tone={s.rebuilds.waiting > 0 ? 'info' : 'success'}
+          tone={s.rebuilds.waiting > 0 ? 'info' : 'neutral'}
         />
         {s.diskFreeBytes !== undefined && <Fact slot="disk" label={td.disk} value={formatBytes(s.diskFreeBytes)} />}
       </dl>
