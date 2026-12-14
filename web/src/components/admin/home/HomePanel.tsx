@@ -16,11 +16,13 @@ export function HomePanel() {
   if (q.isPending) return <PageFallback />
   if (q.isError || !q.data) return <ErrorState message={tc.dashboard.loadFailed} onRetry={() => void q.refetch()} />
   const d = q.data
+  // The second column is there only when something is in it: otherwise the main column takes the page.
+  const side = Boolean(d.sensitive || d.server)
   return (
     <div className="grid min-w-0 gap-6" data-slot="home" data-scope={d.scope}>
       <KeyNumbers data={d} />
       <div
-        className="grid min-w-0 grid-cols-1 items-start gap-6 @min-[56rem]:grid-cols-[minmax(0,1.7fr)_minmax(0,1fr)]"
+        className={`grid min-w-0 grid-cols-1 items-start gap-6 ${side ? '@min-[56rem]:grid-cols-[minmax(0,1.7fr)_minmax(0,1fr)]' : ''}`}
         data-slot="home-columns"
       >
         <div className="grid min-w-0 gap-6" data-slot="home-main">
@@ -28,7 +30,7 @@ export function HomePanel() {
           <Capacity data={d} />
           <Activity data={d} />
         </div>
-        {(d.sensitive || d.server) && (
+        {side && (
           <div className="grid min-w-0 gap-6" data-slot="home-side">
             <Sensitive data={d} />
             <ServerState data={d} />

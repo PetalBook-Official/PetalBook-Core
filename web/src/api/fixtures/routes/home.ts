@@ -132,7 +132,9 @@ export const homeRoutes: Route[] = [
         const limits: DashboardLimit[] = []
         if (held('tenant.usage.read')) {
           if (site) {
-            const bytes = tenants.reduce((n, t) => n + t.usage.bytes, 0)
+            // What the 30 days of history ends on, so the total and its chart agree; the tenants' sum when there is none.
+            const bytes =
+              home.series.bytes.findLast((v) => v !== null) ?? tenants.reduce((n, t) => n + t.usage.bytes, 0)
             limits.push(
               { key: 'people', used: d.auth.users.length, limit: null, state: 'ok' },
               { key: 'spaces', used: d.spaces.length + d.admin.otherSpaces.length, limit: null, state: 'ok' },
