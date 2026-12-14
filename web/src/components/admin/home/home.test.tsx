@@ -136,11 +136,11 @@ describe("the site's home", () => {
       'remoteOffline',
       'mailNotSent',
       'repoProviderFailing',
+      'tenantsOver',
       'certificateExpiring',
       'tokenExpiring',
       'domainTrouble',
       'jobsFailed',
-      'tenantsOver',
       'contentSetAside',
       'pastDeadline',
     ])
@@ -178,8 +178,8 @@ describe("the site's home", () => {
     const sev = tc.dashboard.attention.severity
     expect(chips).toEqual([
       ['all', `${tc.dashboard.attention.filterAll} 11`],
-      ['critical', `${sev.critical} 4`],
-      ['warning', `${sev.warning} 5`],
+      ['critical', `${sev.critical} 5`],
+      ['warning', `${sev.warning} 4`],
       ['info', `${sev.info} 2`],
     ])
     const chip = (f: string) => q(`[data-slot="attention-filter"] [data-filter="${f}"]`)!
@@ -187,7 +187,7 @@ describe("the site's home", () => {
     await act(async () => chip('warning').click())
     expect(chip('warning').getAttribute('aria-pressed')).toBe('true')
     expect(chip('all').getAttribute('aria-pressed')).toBe('false')
-    expect(kindsShown()).toEqual(['certificateExpiring', 'tokenExpiring', 'domainTrouble', 'jobsFailed', 'tenantsOver'])
+    expect(kindsShown()).toEqual(['certificateExpiring', 'tokenExpiring', 'domainTrouble', 'jobsFailed'])
     await act(async () => chip('info').click())
     expect(kindsShown()).toEqual(['contentSetAside', 'pastDeadline'])
     await act(async () => chip('all').click())
@@ -555,10 +555,10 @@ describe('the severity of each kind', () => {
     expect(Object.keys(SEVERITY).sort()).toEqual([...kinds].sort())
     for (const k of kinds) expect(SEVERITIES).toContain(SEVERITY[k])
     const of = (s: string) => kinds.filter((k) => SEVERITY[k] === s).sort()
-    expect(of('critical')).toEqual(['mailNotSent', 'remoteOffline', 'repoProviderFailing', 'syncFailed'].sort())
-    expect(of('warning')).toEqual(
-      ['certificateExpiring', 'domainTrouble', 'jobsFailed', 'orgOver', 'tenantsOver', 'tokenExpiring'].sort(),
+    expect(of('critical')).toEqual(
+      ['mailNotSent', 'orgOver', 'remoteOffline', 'repoProviderFailing', 'syncFailed', 'tenantsOver'].sort(),
     )
+    expect(of('warning')).toEqual(['certificateExpiring', 'domainTrouble', 'jobsFailed', 'tokenExpiring'].sort())
     expect(of('info')).toEqual(['contentSetAside', 'joinRequests', 'pastDeadline'].sort())
     // Every grade has its colour, an icon and its word.
     for (const s of SEVERITIES) {
@@ -574,7 +574,7 @@ describe('the severity of each kind', () => {
         it(k as DashboardKind),
       ),
     ).map((x) => x.kind)
-    expect(sorted).toEqual(['syncFailed', 'mailNotSent', 'tokenExpiring', 'orgOver', 'joinRequests', 'contentSetAside'])
+    expect(sorted).toEqual(['syncFailed', 'orgOver', 'mailNotSent', 'tokenExpiring', 'joinRequests', 'contentSetAside'])
   })
 })
 
