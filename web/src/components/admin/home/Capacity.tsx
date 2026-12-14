@@ -2,12 +2,14 @@ import { Link } from 'react-router'
 import { ArrowRight, CircleCheck, TrendingUp } from 'lucide-react'
 import type { Dashboard, DashboardPerson } from '@/api/types'
 import { useSession } from '@/api/hooks'
+import { Badge } from '@/components/ui/badge'
 import { can } from '@/lib/access'
 import { tc } from '@/i18n/console'
 import { formatBytes } from '@/lib/bytes'
 import { absoluteTime } from '@/lib/time'
 import { useAdminPaths } from '../TenantScope'
 import { countText, monthOf } from './format'
+import { cardLinkClass, HomeCard } from './HomeCard'
 import { Meter } from './Meter'
 import { TrendChart } from './TrendChart'
 
@@ -68,11 +70,8 @@ export function Capacity({ data }: { data: Dashboard }) {
   // The people near a limit are listed by the usage page: linked for whom may open it.
   const usage = can(me, 'tenant.usage.read') ? `${path('storage', 'usage')}?near=1` : null
   return (
-    <section aria-labelledby="home-capacity" data-slot="home-capacity" className="grid min-w-0 content-start gap-3">
-      <h2 id="home-capacity" className="text-base font-semibold">
-        {td.title}
-      </h2>
-      <div className="grid min-w-0 grid-cols-1 gap-3 @xl:grid-cols-2">
+    <HomeCard id="home-capacity" slot="home-capacity" title={td.title}>
+      <div className="grid min-w-0 grid-cols-1 gap-x-6 gap-y-4 @min-[30rem]/body:grid-cols-2">
         {c.limits.map((l) => (
           <Meter
             key={l.key}
@@ -85,44 +84,57 @@ export function Capacity({ data }: { data: Dashboard }) {
           />
         ))}
       </div>
-      {c.pinned && (
-        <p className="text-sm break-words" data-slot="pinned">
-          <span className="font-medium">{td.pinned}: </span>
-          <span className="tabular-nums text-muted-foreground">
-            {td.pinnedValue(formatBytes(c.pinned.used ?? 0), formatBytes(c.pinned.limit))}
-          </span>
-        </p>
-      )}
-      {c.diskFreeBytes !== undefined && (
-        <p className="text-sm break-words" data-slot="disk">
-          <span className="font-medium">{td.disk}: </span>
-          <span className="tabular-nums text-muted-foreground">{formatBytes(c.diskFreeBytes)}</span>
-        </p>
+      {(c.pinned || c.diskFreeBytes !== undefined || c.projection) && (
+        <div className="grid min-w-0 gap-1.5 border-t pt-3">
+          {c.pinned && (
+            <p className="text-sm break-words" data-slot="pinned">
+              <span className="font-medium">{td.pinned}: </span>
+              <span className="tabular-nums text-muted-foreground">
+                {td.pinnedValue(formatBytes(c.pinned.used ?? 0), formatBytes(c.pinned.limit))}
+              </span>
+            </p>
+          )}
+          {c.diskFreeBytes !== undefined && (
+            <p className="text-sm break-words" data-slot="disk">
+              <span className="font-medium">{td.disk}: </span>
+              <span className="tabular-nums text-muted-foreground">{formatBytes(c.diskFreeBytes)}</span>
+            </p>
+          )}
+          {c.projection && (
+            <p className="flex items-start gap-2 text-sm break-words" data-slot="projection">
+              <TrendingUp className="mt-0.5 size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+              <span>
+                <span className="font-medium">{meterName(c.projection.key)}: </span>
+                {td.projection(monthOf(c.projection.reachOn))}
+              </span>
+            </p>
+          )}
+        </div>
       )}
       {c.people && (
-        <div className="grid min-w-0 gap-1" data-slot="marked-people">
-          <h3 className="text-sm font-medium">{td.peopleTitle}</h3>
+        <div className="grid min-w-0 gap-1 border-t pt-3" data-slot="marked-people">
+          <div className="flex min-w-0 flex-wrap items-center justify-between gap-x-3">
+            <h3 className="text-sm font-medium">{td.peopleTitle}</h3>
+            {c.people.count > 0 && (
+              <Badge variant="outline" className="tabular-nums" data-slot="marked-count">
+                {countText(c.people.count, c.people.more)}
+              </Badge>
+            )}
+          </div>
           {c.people.count === 0 ? (
             <p className="flex items-center gap-2 text-sm text-muted-foreground">
-              <CircleCheck className="size-4 shrink-0" aria-hidden="true" />
+              <CircleCheck className="size-4 shrink-0 text-success" aria-hidden="true" />
               {td.nobody}
             </p>
           ) : (
             <>
-              <p className="text-xs text-muted-foreground tabular-nums" data-slot="marked-count">
-                {countText(c.people.count, c.people.more)}
-              </p>
-              <ul className="-mx-1 grid gap-0.5">
+              <ul className="-mx-2 grid gap-0.5">
                 {c.people.sample.map((p) => (
                   <Person key={`${p.user.id}:${p.tenant}`} p={p} to={usage} />
                 ))}
               </ul>
               {usage !== null && (
-                <Link
-                  to={usage}
-                  className="-mx-1 flex min-h-11 items-center justify-between gap-2 rounded-md px-2 text-sm font-medium text-brand outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring/50 md:min-h-9"
-                  data-slot="view-all"
-                >
+                <Link to={usage} className={`${cardLinkClass} -mx-2 w-fit`} data-slot="view-all">
                   {tc.dashboard.attention.viewAll}
                   <ArrowRight className="size-4 shrink-0" aria-hidden="true" />
                 </Link>
@@ -131,19 +143,10 @@ export function Capacity({ data }: { data: Dashboard }) {
           )}
         </div>
       )}
-      {c.projection && (
-        <p className="flex items-start gap-2 text-sm break-words" data-slot="projection">
-          <TrendingUp className="mt-0.5 size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
-          <span>
-            <span className="font-medium">{meterName(c.projection.key)}: </span>
-            {td.projection(monthOf(c.projection.reachOn))}
-          </span>
-        </p>
-      )}
       {c.series && (
-        <div className="grid min-w-0 gap-2" data-slot="growth">
+        <div className="grid min-w-0 gap-3 border-t pt-3" data-slot="growth">
           <h3 className="text-sm font-medium">{td.growth}</h3>
-          <div className="grid min-w-0 grid-cols-1 gap-3 @min-[56rem]:grid-cols-3" data-slot="chart-row">
+          <div className="grid min-w-0 grid-cols-1 gap-x-6 gap-y-5 @min-[36rem]/body:grid-cols-3" data-slot="chart-row">
             <TrendChart
               slot="bytes"
               title={td.growthOf(meterName('bytes'))}
@@ -171,6 +174,6 @@ export function Capacity({ data }: { data: Dashboard }) {
       <p className="text-xs text-muted-foreground" data-slot="measured">
         {c.measuredAt ? td.measured(absoluteTime(c.measuredAt)) : td.notMeasured}
       </p>
-    </section>
+    </HomeCard>
   )
 }
