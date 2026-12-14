@@ -1615,12 +1615,17 @@ function useTemplatesChanged() {
 const isConflict = (e: unknown) => e instanceof ApiError && e.code === 'conflict'
 
 export function useSaveTemplate() {
+  const qc = useQueryClient()
   const space = useSpaceId()
   const changed = useTemplatesChanged()
   return useMutation({
     mutationFn: ({ name, input }: { name: string; input: PutTemplateInput }) =>
       spaceApi(space).putTemplate(name, input),
-    onSuccess: changed,
+    // What was saved is the template as it is now, even if reading it again fails.
+    onSuccess: (saved) => {
+      qc.setQueryData(keys.template(space, saved.name), saved)
+      return changed()
+    },
     onError: (e) => (isConflict(e) ? void changed() : undefined),
   })
 }

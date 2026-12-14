@@ -89,8 +89,8 @@ export default function TemplatesPanel({ canManage }: { canManage: boolean }) {
                 </button>
                 {open === tpl.name && (
                   <div className="border-t p-3">
+                    {/* Not keyed by the rev: a save, theirs or ours, must not start the form over. */}
                     <OneTemplate
-                      key={tpl.rev}
                       template={tpl}
                       others={names}
                       defaults={defaults}
