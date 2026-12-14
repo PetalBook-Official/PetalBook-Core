@@ -7,7 +7,7 @@ import { ErrorState, PageFallback } from '@/components/common'
 import { OrgLogo } from '@/components/people/Avatar'
 import { Badge } from '@/components/ui/badge'
 import { featureName } from '@/i18n/featureNames'
-import { tsec } from '@/i18n/security'
+import { kindLabel } from './auditView'
 import { tt } from '@/i18n/tenants'
 import { adminKindOf } from '@/lib/access'
 import { formatBytes } from '@/lib/bytes'
@@ -258,7 +258,7 @@ function Overview({ o }: { o: TenantOverview }) {
           <ul className="divide-y text-sm" data-slot="tenant-activity">
             {o.recentAdminActivity.map((r) => (
               <li key={r.id} className="flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-0.5 py-1.5">
-                <span className="min-w-0 [overflow-wrap:anywhere]">{tsec.audit.kinds[r.kind] ?? r.kind}</span>
+                <span className="min-w-0 [overflow-wrap:anywhere]">{kindLabel(r.kind)}</span>
                 {r.capacity === 'site_admin' && <Badge variant="outline">{to.byAdmin}</Badge>}
                 {r.username && <span className="text-xs text-muted-foreground">{to.by(r.username)}</span>}
                 <span className="ml-auto text-xs text-muted-foreground">{relativeTime(r.at)}</span>
