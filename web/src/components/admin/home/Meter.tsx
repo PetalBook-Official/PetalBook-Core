@@ -33,6 +33,13 @@ export function MeterStateBadge({ state }: { state: MeterState }) {
   )
 }
 
+// The 4 px bar at the left of something near or over its limit: in the status colour, and in the system's text colour in
+// forced-colours mode, where colours are replaced but a border keeps its width.
+export const stateBar = (state: MeterState): string =>
+  state === 'ok'
+    ? ''
+    : `border-l-4 pl-3 forced-colors:border-l-[CanvasText] ${state === 'near' ? 'border-l-warning' : 'border-l-danger'}`
+
 // The picture of a total against its limit: neutral while it is fine, the warning colour near the limit and the critical
 // one over it. Only the picture: the words are beside it.
 export function MeterBar({ label, pct, state }: { label: string; pct: number; state: MeterState }) {
@@ -76,7 +83,7 @@ export function Meter({
       data-slot="meter"
       data-meter={slot}
       data-state={state === 'ok' ? undefined : state}
-      className="flex min-w-0 flex-col gap-1.5 break-words"
+      className={`flex min-w-0 flex-col gap-1.5 break-words ${stateBar(state)}`}
     >
       <div className="flex min-w-0 flex-wrap items-center justify-between gap-x-3 gap-y-1">
         <span className="text-sm font-medium">{label}</span>

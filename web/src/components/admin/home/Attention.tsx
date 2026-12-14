@@ -118,23 +118,28 @@ function Row({
     <>
       {expandable ? (
         <ChevronRight
-          className={`size-4 shrink-0 text-muted-foreground transition-transform ${open ? 'rotate-90' : ''}`}
+          className={`mt-1 size-4 shrink-0 text-muted-foreground transition-transform ${open ? 'rotate-90' : ''}`}
           aria-hidden="true"
         />
       ) : (
         <span className="size-4 shrink-0" aria-hidden="true" />
       )}
-      <StatusBadge tone={ui.tone} icon={ui.icon} data-slot="severity">
-        {td.severity[sev]}
-      </StatusBadge>
-      <span className="min-w-0 text-sm font-medium break-words">{title}</span>
-      <Badge variant="outline" className="tabular-nums" data-slot="attention-count">
-        {countText(it.count, it.more)}
-      </Badge>
+      <span className="grid min-w-0 justify-items-start gap-1">
+        <StatusBadge tone={ui.tone} icon={ui.icon} data-slot="severity">
+          {td.severity[sev]}
+        </StatusBadge>
+        <span className="min-w-0 text-sm font-medium break-words">
+          {title}
+          {/* A no-break space keeps the count with the last word of the title. */}
+          {'\u00a0'}
+          <Badge variant="outline" className="inline-flex align-middle tabular-nums" data-slot="attention-count">
+            {countText(it.count, it.more)}
+          </Badge>
+        </span>
+      </span>
     </>
   )
-  const headCls =
-    'flex min-h-11 min-w-0 flex-1 basis-40 flex-wrap items-center gap-x-2 gap-y-1 py-1 text-left md:min-h-9'
+  const headCls = 'grid min-h-11 min-w-0 grid-cols-[1rem_minmax(0,1fr)] items-start gap-x-2 py-1.5 text-left md:min-h-9'
   return (
     <li
       data-kind={it.kind}
@@ -142,7 +147,7 @@ function Row({
       data-slot="attention-item"
       className={`min-w-0 border-l-4 ${ui.bar} px-3 py-1 forced-colors:border-l-[CanvasText]`}
     >
-      <div className="flex min-w-0 flex-wrap items-center gap-x-2">
+      <div className="grid min-w-0 grid-cols-1 gap-x-2 @min-[32rem]/body:grid-cols-[minmax(0,1fr)_auto]">
         {expandable ? (
           <button
             type="button"
@@ -157,10 +162,16 @@ function Row({
         ) : (
           <div className={headCls}>{head}</div>
         )}
+        {line && !open && (
+          <p className="min-w-0 pb-1 pl-6 text-xs break-words text-muted-foreground" data-slot="attention-line">
+            {line}
+          </p>
+        )}
         {all !== null && (
+          // Under the muted line where the card is narrow, at the right of the title where it is wide.
           <Link
             to={all}
-            className="ml-auto inline-flex min-h-11 items-center gap-1 rounded-md px-2 text-sm font-medium outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring/50 md:min-h-9"
+            className="ml-4 inline-flex min-h-11 w-fit items-center gap-1 rounded-md px-2 text-sm font-medium outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring/50 md:min-h-9 @min-[32rem]/body:col-start-2 @min-[32rem]/body:row-start-1 @min-[32rem]/body:ml-0 @min-[32rem]/body:self-start"
             data-slot="view-all"
           >
             {it.count > it.sample.length ? td.viewAll : td.review}
@@ -168,16 +179,12 @@ function Row({
           </Link>
         )}
       </div>
-      {line && (
-        <p className={`min-w-0 pb-1 text-xs break-words text-muted-foreground pl-6`} data-slot="attention-line">
-          {line}
-        </p>
-      )}
-      {open && (
-        <ul id={id} className="grid gap-0.5 pb-1 pl-4" data-slot="attention-samples">
-          {it.sample.map((r) => (
-            <Sample key={r.id} kind={it.kind} r={r} site={site} to={all === null ? null : to(r.id)} />
-          ))}
+      {expandable && (
+        <ul id={id} hidden={!open} className="grid gap-0.5 pb-1 pl-4" data-slot="attention-samples">
+          {open &&
+            it.sample.map((r) => (
+              <Sample key={r.id} kind={it.kind} r={r} site={site} to={all === null ? null : to(r.id)} />
+            ))}
         </ul>
       )}
     </li>
@@ -238,21 +245,23 @@ export function Attention({ data }: { data: Dashboard }) {
         </div>
       ) : (
         <>
-          <div
-            role="group"
-            aria-label={td.filterLabel}
-            className="flex min-w-0 flex-wrap gap-2"
-            data-slot="attention-filter"
-          >
-            <Chip on={shown === sorted} filter="all" onClick={() => setFilter('all')}>
-              {`${td.filterAll} ${sorted.length}`}
-            </Chip>
-            {SEVERITIES.filter((s) => n(s) > 0).map((s) => (
-              <Chip key={s} on={shown !== sorted && filter === s} filter={s} onClick={() => setFilter(s)}>
-                {`${td.severity[s]} ${n(s)}`}
+          {SEVERITIES.filter((s) => n(s) > 0).length > 1 && (
+            <div
+              role="group"
+              aria-label={td.filterLabel}
+              className="flex min-w-0 flex-wrap gap-2"
+              data-slot="attention-filter"
+            >
+              <Chip on={shown === sorted} filter="all" onClick={() => setFilter('all')}>
+                {`${td.filterAll} ${sorted.length}`}
               </Chip>
-            ))}
-          </div>
+              {SEVERITIES.filter((s) => n(s) > 0).map((s) => (
+                <Chip key={s} on={shown !== sorted && filter === s} filter={s} onClick={() => setFilter(s)}>
+                  {`${td.severity[s]} ${n(s)}`}
+                </Chip>
+              ))}
+            </div>
+          )}
           <ul className="-mx-4 -mb-4 grid min-w-0 divide-y border-t" data-slot="attention-list">
             {shown.map((it) => (
               // The list is linked only for whom may open it.
