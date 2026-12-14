@@ -553,7 +553,7 @@ export const securityZhCN = {
       space_refetched: '重新获取了空间',
       tenant_captcha_changed: '更改了组织的验证码',
       tenant_captcha_test: '测试了组织的验证码',
-      tenant_daily_changed: '更改了组织的每日文本接口',
+      tenant_daily_changed: '更改了组织的每日文案来源',
       tenant_host_added: '添加了组织域名',
       tenant_host_verified: '验证了组织域名',
       tenant_host_removed: '移除了组织域名',
