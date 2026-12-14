@@ -40,9 +40,12 @@ export const consoleZhCN = {
       checked: (list: string) => `已检查：${list}`,
       checkedNothing: '你的权限不包含任何可检查的项目。',
       viewAll: '查看全部',
-      needsAction: '需要处理',
-      ok: '正常',
-      moreRows: (n: number) => `还有 ${n} 项`,
+      review: '去处理',
+      severity: { critical: '严重', warning: '警告', info: '提示' },
+      filterLabel: '按严重程度筛选',
+      filterAll: '全部',
+      help: '严重：现在已经出问题。警告：很快会出问题，或需要你做决定。提示：在等人处理。展开一行可以看到示例。',
+      moreRows: (n: string) => `还有 ${n} 项`,
       in: (name: string) => `在 ${name}`,
       kinds: {
         syncFailed: '同步失败',
@@ -86,6 +89,13 @@ export const consoleZhCN = {
       endsOn: (day: string) => `${day} 到期`,
       since: (when: string) => `自 ${when}`,
     },
+    numbers: {
+      title: '关键数字',
+      ofLimit: (limit: string) => `上限 ${limit}`,
+      apiAndMcp: 'API 与 MCP 调用，近 7 天',
+      apiAndMcpSplit: (api: string, mcp: string) => `API ${api} · MCP ${mcp}`,
+      busy: (restoring: number, rebuilding: number) => `${restoring} 个恢复中 · ${rebuilding} 个重建中`,
+    },
     capacity: {
       title: '容量',
       meters: {
@@ -121,8 +131,6 @@ export const consoleZhCN = {
       edits: '每天保存的改动',
       yesterday: '昨天活跃',
       last7: '近 7 天保存的改动',
-      api: '近 7 天的 API 调用',
-      mcp: '近 7 天的 MCP 调用',
       empty: '从开始记录的那天起统计，现在还没有数据。',
       editsHelp: '指保存内容的请求；草稿不算。',
     },
@@ -160,6 +168,7 @@ export const consoleZhCN = {
       memory: '空间占用的内存',
       memoryValue: (used: string, budget: string) => `${used} / ${budget}`,
       restores: '正在恢复',
+      overBudget: '超出上限',
       restoresValue: (running: number, waiting: number) => `${running} 个进行中，${waiting} 个排队`,
       rebuilds: '正在重建索引',
       rebuildsValue: (running: number, slots: number, waiting: number) =>
