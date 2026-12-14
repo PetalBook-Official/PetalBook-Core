@@ -118,13 +118,13 @@ function Row({
     <>
       {expandable ? (
         <ChevronRight
-          className={`mt-1 size-4 shrink-0 text-muted-foreground transition-transform ${open ? 'rotate-90' : ''}`}
+          className={`mt-1 @min-[36rem]/body:mt-0.5 size-4 shrink-0 text-muted-foreground transition-transform ${open ? 'rotate-90' : ''}`}
           aria-hidden="true"
         />
       ) : (
         <span className="size-4 shrink-0" aria-hidden="true" />
       )}
-      <span className="grid min-w-0 justify-items-start gap-1">
+      <span className="grid min-w-0 justify-items-start gap-1 @min-[36rem]/body:flex @min-[36rem]/body:items-center @min-[36rem]/body:gap-x-2">
         <StatusBadge tone={ui.tone} icon={ui.icon} data-slot="severity">
           {td.severity[sev]}
         </StatusBadge>
