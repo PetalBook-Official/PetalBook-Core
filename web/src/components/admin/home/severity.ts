@@ -14,13 +14,14 @@ export const SEVERITY: Record<DashboardKind, Severity> = {
   remoteOffline: 'critical',
   mailNotSent: 'critical',
   repoProviderFailing: 'critical',
+  // Over a limit: what goes past it is refused now.
+  tenantsOver: 'critical',
+  orgOver: 'critical',
   // It will break soon, or needs a decision.
   certificateExpiring: 'warning',
   tokenExpiring: 'warning',
   domainTrouble: 'warning',
   jobsFailed: 'warning',
-  tenantsOver: 'warning',
-  orgOver: 'warning',
   // Waiting for a person.
   contentSetAside: 'info',
   pastDeadline: 'info',
