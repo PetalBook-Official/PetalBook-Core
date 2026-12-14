@@ -1,17 +1,25 @@
+import { useId, useState } from 'react'
 import { Link } from 'react-router'
-import { ArrowRight, CircleCheck, TriangleAlert } from 'lucide-react'
+import { ArrowRight, ChevronRight, CircleCheck } from 'lucide-react'
 import type { Dashboard, DashboardItem, DashboardRef } from '@/api/types'
 import { useSession } from '@/api/hooks'
+import { Badge } from '@/components/ui/badge'
 import { can } from '@/lib/access'
 import { tc } from '@/i18n/console'
 import { relativeTime } from '@/lib/time'
 import { useAdminPaths } from '../TenantScope'
+import { StatusBadge } from '../StatusBadge'
 import { absoluteDay, countText } from './format'
+import { HomeCard } from './HomeCard'
 import { rowPath, viewAllKey, viewAllPath } from './kindLinks'
-import { StateTile } from './StateTile'
+import { bySeverity, SEVERITIES, SEVERITY, SEVERITY_UI, type Severity } from './severity'
 
 const td = tc.dashboard.attention
 const detailOf = (d: string): string => (td.detail as Record<string, string>)[d] ?? d
+
+// What a sample is called: the mail check's name is a key for which of the senders failed.
+const nameOf = (kind: DashboardItem['kind'], r: DashboardRef): string =>
+  kind === 'mailNotSent' ? detailOf(r.name) : r.name
 
 function when(kind: DashboardItem['kind'], at: string): string {
   return kind === 'certificateExpiring' || kind === 'tokenExpiring'
@@ -19,7 +27,33 @@ function when(kind: DashboardItem['kind'], at: string): string {
     : relativeTime(at)
 }
 
-function Row({
+// Where a sample is, what is wrong with it and since when: "in Acme · sign-in failed · 2 days ago". The tenant is named
+// across the site only.
+function facts(kind: DashboardItem['kind'], r: DashboardRef, site: boolean): string[] {
+  return [
+    site && r.tenant ? td.in(r.tenant.name) : '',
+    r.detail ? detailOf(r.detail) : '',
+    r.at ? when(kind, r.at) : '',
+  ].filter(Boolean)
+}
+
+// The one muted line under a row's title: the one sample in full, or the first few names and how many more there are.
+// Every sample is in the expanded row.
+const NAMES = 3
+function summary(it: DashboardItem, site: boolean): string {
+  if (it.sample.length === 0) return ''
+  if (it.sample.length === 1 && it.count <= 1) {
+    const r = it.sample[0]
+    return [nameOf(it.kind, r), ...facts(it.kind, r, site)].join(' · ')
+  }
+  const shown = it.sample.slice(0, NAMES)
+  const rest = it.count - shown.length
+  return [...shown.map((r) => nameOf(it.kind, r)), ...(rest > 0 ? [td.moreRows(countText(rest, it.more))] : [])].join(
+    ' · ',
+  )
+}
+
+function Sample({
   kind,
   r,
   to,
@@ -30,14 +64,10 @@ function Row({
   to: string | null
   site: boolean
 }) {
-  const parts = [
-    site && r.tenant ? td.in(r.tenant.name) : '',
-    r.detail ? detailOf(r.detail) : '',
-    r.at ? when(kind, r.at) : '',
-  ].filter(Boolean)
+  const parts = facts(kind, r, site)
   const body = (
     <>
-      <span className="min-w-0 font-medium break-words">{kind === 'mailNotSent' ? detailOf(r.name) : r.name}</span>
+      <span className="min-w-0 font-medium break-words">{nameOf(kind, r)}</span>
       {parts.length > 0 && (
         <span className="min-w-0 text-xs break-words text-muted-foreground">{parts.join(' · ')}</span>
       )}
@@ -63,60 +93,141 @@ function Row({
   )
 }
 
-// A card as one row, where the cards are one column (a phone): the problem, its count, the "needs action" mark (an icon,
-// and the words for assistive technology) and, when the caller may open its list, an arrow; the whole row is the link.
-// The samples are the card's, from two columns up.
-function CompactRow({ title, count, to }: { title: string; count: string; to: string | null }) {
-  const body = (
+// One kind that has something: a bar in the colour of its severity, the severity as a badge (an icon and its word, never
+// the colour alone), the title, the count, one muted line from the samples, and a link to the list for whom may open it.
+// The row opens (a disclosure button) to every sample, each a link to where it is.
+function Row({
+  it,
+  all,
+  site,
+  to,
+}: {
+  it: DashboardItem
+  all: string | null
+  site: boolean
+  to: (id: string) => string
+}) {
+  const [open, setOpen] = useState(false)
+  const id = useId()
+  const sev = SEVERITY[it.kind]
+  const ui = SEVERITY_UI[sev]
+  const title = td.kinds[it.kind]
+  const line = summary(it, site)
+  const expandable = it.sample.length > 0
+  const head = (
     <>
-      <TriangleAlert className="size-4 shrink-0 text-destructive" aria-hidden="true" />
-      <span className="sr-only">{td.needsAction}: </span>
-      <span className="min-w-0 flex-1 font-medium break-words">{title}</span>
-      <span className="shrink-0 font-medium tabular-nums" data-slot="compact-count">
-        {count}
-      </span>
-      {to !== null && <ArrowRight className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />}
+      {expandable ? (
+        <ChevronRight
+          className={`size-4 shrink-0 text-muted-foreground transition-transform ${open ? 'rotate-90' : ''}`}
+          aria-hidden="true"
+        />
+      ) : (
+        <span className="size-4 shrink-0" aria-hidden="true" />
+      )}
+      <StatusBadge tone={ui.tone} icon={ui.icon} data-slot="severity">
+        {td.severity[sev]}
+      </StatusBadge>
+      <span className="min-w-0 text-sm font-medium break-words">{title}</span>
+      <Badge variant="outline" className="tabular-nums" data-slot="attention-count">
+        {countText(it.count, it.more)}
+      </Badge>
     </>
   )
-  const cls =
-    'flex min-h-11 min-w-0 items-center gap-2 rounded-lg border border-l-4 border-l-destructive bg-card px-3 py-2 text-sm forced-colors:border-l-[CanvasText] @xl:hidden'
-  return to === null ? (
-    <div className={cls} data-slot="attention-compact" data-state="attention">
-      {body}
-    </div>
-  ) : (
-    <Link
-      to={to}
-      className={`${cls} outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring/50`}
-      data-slot="attention-compact"
-      data-state="attention"
+  const headCls =
+    'flex min-h-11 min-w-0 flex-1 basis-40 flex-wrap items-center gap-x-2 gap-y-1 py-1 text-left md:min-h-9'
+  return (
+    <li
+      data-kind={it.kind}
+      data-severity={sev}
+      data-slot="attention-item"
+      className={`min-w-0 border-l-4 ${ui.bar} px-3 py-1 forced-colors:border-l-[CanvasText]`}
     >
-      {body}
-    </Link>
+      <div className="flex min-w-0 flex-wrap items-center gap-x-2">
+        {expandable ? (
+          <button
+            type="button"
+            aria-expanded={open}
+            aria-controls={id}
+            onClick={() => setOpen(!open)}
+            className={`${headCls} rounded-md outline-none focus-visible:ring-2 focus-visible:ring-ring/50`}
+            data-slot="attention-toggle"
+          >
+            {head}
+          </button>
+        ) : (
+          <div className={headCls}>{head}</div>
+        )}
+        {all !== null && (
+          <Link
+            to={all}
+            className="ml-auto inline-flex min-h-11 items-center gap-1 rounded-md px-2 text-sm font-medium outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring/50 md:min-h-9"
+            data-slot="view-all"
+          >
+            {it.count > it.sample.length ? td.viewAll : td.review}
+            <ArrowRight className="size-4 shrink-0" aria-hidden="true" />
+          </Link>
+        )}
+      </div>
+      {line && (
+        <p className={`min-w-0 pb-1 text-xs break-words text-muted-foreground pl-6`} data-slot="attention-line">
+          {line}
+        </p>
+      )}
+      {open && (
+        <ul id={id} className="grid gap-0.5 pb-1 pl-4" data-slot="attention-samples">
+          {it.sample.map((r) => (
+            <Sample key={r.id} kind={it.kind} r={r} site={site} to={all === null ? null : to(r.id)} />
+          ))}
+        </ul>
+      )}
+    </li>
   )
 }
 
-// What needs acting on, in one card for each kind that has something: a sample, the count and "View all" (a link only
-// for whom may open the list); on a phone, one compact row each. With nothing,
-// one quiet line, and a muted list of what was looked at (so it never claims more than the caller may check).
+function Chip({
+  on,
+  onClick,
+  filter,
+  children,
+}: {
+  on: boolean
+  onClick: () => void
+  filter: string
+  children: string
+}) {
+  return (
+    <button
+      type="button"
+      aria-pressed={on}
+      onClick={onClick}
+      data-filter={filter}
+      className={`inline-flex min-h-11 items-center rounded-full border px-3 text-xs font-medium tabular-nums outline-none focus-visible:ring-2 focus-visible:ring-ring/50 md:min-h-8 ${on ? 'border-foreground/40 bg-accent text-foreground' : 'text-muted-foreground hover:bg-accent/60'}`}
+    >
+      {children}
+    </button>
+  )
+}
+
+// What needs acting on, as one list graded by severity (critical, warning, notice; inside a grade the server's order), with
+// chips that narrow it to one grade. With nothing, one quiet line and a muted list of what was looked at (so it never
+// claims more than the caller may check).
 export function Attention({ data }: { data: Dashboard }) {
   const { path } = useAdminPaths()
   const me = useSession().data?.user
+  const [filter, setFilter] = useState<Severity | 'all'>('all')
   const site = data.scope === 'site'
   const { items, checked } = data.attention
   const names = checked.map((k) => td.kinds[k])
+  const sorted = bySeverity(items)
+  const n = (s: Severity) => sorted.filter((it) => SEVERITY[it.kind] === s).length
+  // A filter whose grade has since emptied (the data was refreshed) shows everything.
+  const shown = filter === 'all' || n(filter) === 0 ? sorted : sorted.filter((it) => SEVERITY[it.kind] === filter)
   return (
-    <section aria-labelledby="home-attention" data-slot="home-attention" className="grid min-w-0 gap-3">
-      <h2 id="home-attention" className="text-base font-semibold">
-        {td.title}
-      </h2>
+    <HomeCard id="home-attention" slot="home-attention" title={td.title} help={td.help}>
       {items.length === 0 ? (
-        <div
-          data-slot="attention-quiet"
-          className="flex min-w-0 flex-col gap-1.5 rounded-lg border border-l-4 border-l-border bg-card p-3"
-        >
+        <div data-slot="attention-quiet" className="flex min-w-0 flex-col gap-1.5">
           <p className="flex items-center gap-2 text-sm font-medium">
-            <CircleCheck className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+            <CircleCheck className="size-4 shrink-0 text-success" aria-hidden="true" />
             {checked.length === 0 ? td.checkedNothing : td.nothing}
           </p>
           {names.length > 0 && (
@@ -126,57 +237,36 @@ export function Attention({ data }: { data: Dashboard }) {
           )}
         </div>
       ) : (
-        <ul
-          className="grid min-w-0 grid-cols-1 gap-3 @xl:grid-cols-2 @min-[56rem]:grid-cols-3"
-          data-slot="attention-cards"
-        >
-          {items.map((it) => {
-            // The list is linked only for whom may open it.
-            const all = can(me, viewAllKey(it.kind, site)) ? viewAllPath(it.kind, site, path) : null
-            const title = td.kinds[it.kind]
-            const count = countText(it.count, it.more)
-            return (
-              <li key={it.kind} className="min-w-0" data-kind={it.kind}>
-                <CompactRow title={title} count={count} to={all} />
-                <div className="hidden h-full min-w-0 @xl:block">
-                  <StateTile
-                    state="attention"
-                    title={title}
-                    count={count}
-                    slot="attention-card"
-                    footer={
-                      all !== null && (
-                        <Link
-                          to={all}
-                          className="-mx-1 mt-auto flex min-h-11 items-center justify-between gap-2 rounded-md px-2 text-sm font-medium text-brand outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring/50 md:min-h-9"
-                          data-slot="view-all"
-                        >
-                          {td.viewAll}
-                          <ArrowRight className="size-4 shrink-0" aria-hidden="true" />
-                        </Link>
-                      )
-                    }
-                  >
-                    {it.sample.length > 0 && (
-                      <ul className="-mx-1 grid gap-0.5">
-                        {it.sample.map((r) => (
-                          <Row
-                            key={r.id}
-                            kind={it.kind}
-                            r={r}
-                            site={site}
-                            to={all === null ? null : rowPath(it.kind, r.id, site, path)}
-                          />
-                        ))}
-                      </ul>
-                    )}
-                  </StateTile>
-                </div>
-              </li>
-            )
-          })}
-        </ul>
+        <>
+          <div
+            role="group"
+            aria-label={td.filterLabel}
+            className="flex min-w-0 flex-wrap gap-2"
+            data-slot="attention-filter"
+          >
+            <Chip on={shown === sorted} filter="all" onClick={() => setFilter('all')}>
+              {`${td.filterAll} ${sorted.length}`}
+            </Chip>
+            {SEVERITIES.filter((s) => n(s) > 0).map((s) => (
+              <Chip key={s} on={shown !== sorted && filter === s} filter={s} onClick={() => setFilter(s)}>
+                {`${td.severity[s]} ${n(s)}`}
+              </Chip>
+            ))}
+          </div>
+          <ul className="-mx-4 -mb-4 grid min-w-0 divide-y border-t" data-slot="attention-list">
+            {shown.map((it) => (
+              // The list is linked only for whom may open it.
+              <Row
+                key={it.kind}
+                it={it}
+                site={site}
+                all={can(me, viewAllKey(it.kind, site)) ? viewAllPath(it.kind, site, path) : null}
+                to={(id) => rowPath(it.kind, id, site, path)}
+              />
+            ))}
+          </ul>
+        </>
       )}
-    </section>
+    </HomeCard>
   )
 }
