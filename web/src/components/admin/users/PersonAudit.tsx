@@ -139,7 +139,7 @@ export function PersonAudit({ u }: { u: User }) {
         columns={columns}
         rows={rows}
         rowId={(r) => r.id}
-        rowLabel={(r) => tsec.audit.kinds[r.kind] ?? r.kind}
+        rowLabel={(r) => kindLabel(r.kind)}
         rowAttrs={(r) => ({ 'data-audit': r.id, 'data-tone': auditTone(r) })}
         loading={list.isPending}
         fetching={list.isFetching && !list.isPending}

@@ -15,7 +15,12 @@ export function auditTone(r: Pick<AuditItem, 'category' | 'sensitive'>): AuditTo
   return r.category === 'security' ? 'warning' : 'neutral'
 }
 
-export const kindLabel = (kind: string): string => ta.kinds[kind] ?? kind
+// A kind newer than the bundle is written as a phrase (role_granted -> Role granted), never as the raw id.
+export const humaniseKind = (kind: string): string => {
+  const words = kind.replace(/_/g, ' ').trim()
+  return words.charAt(0).toUpperCase() + words.slice(1)
+}
+export const kindLabel = (kind: string): string => ta.kinds[kind] ?? humaniseKind(kind)
 export const categoryLabel = (category: string): string => ta.categories[category] ?? category
 
 // A day as the viewer's calendar writes it, YYYY-MM-DD (what the date filters take).
