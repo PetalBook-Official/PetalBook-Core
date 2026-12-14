@@ -54,6 +54,7 @@ describe('changing the tab of a section', () => {
     ask.mockReturnValue(true)
     await click(tab(tc.tabs.security.access))
     await settle(() => locationText() === '/admin/security/access', 'the other tab')
-    expect(document.body.textContent).not.toContain(tsec.limits.title)
+    // The address moves before the old tab's form is gone: wait for the form to leave, not just the address.
+    await settle(() => !document.body.textContent!.includes(tsec.limits.title), 'the old tab to go')
   })
 })
