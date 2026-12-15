@@ -1,3 +1,4 @@
+import { usePresence } from '@/hooks/usePresence'
 import { lazy, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { useBlocker, useLocation, useNavigate } from 'react-router'
 import { useQueryClient } from '@tanstack/react-query'
@@ -594,6 +595,7 @@ export function EditorSession({
     setBacklinksFor(initial.id)
     if (!beside) setBacklinksOpen(false)
   }
+  const backlinksPresence = usePresence(backlinksOpen && !historyOpen)
   const toggleBacklinks = () => {
     setBacklinksOpen((open) => {
       try {
@@ -1181,7 +1183,7 @@ export function EditorSession({
                 <PageMenu
                   page={page.id}
                   folder={page.folder}
-                  title={fields.title || page.id}
+                  title={fields.title.trim() || t.editor.titlePlaceholder}
                   updated={page.updated}
                   created={typeof page.meta.created === 'string' ? page.meta.created : undefined}
                   readOnly={readOnly || !versions}
@@ -1362,7 +1364,7 @@ export function EditorSession({
                     <PageHeaderIcon
                       id={initial.id}
                       folder={page.folder}
-                      label={fields.title || page.id}
+                      label={fields.title.trim() || t.editor.titlePlaceholder}
                       icon={typeof page.meta.icon === 'string' ? page.meta.icon : undefined}
                       color={typeof page.meta.color === 'string' ? page.meta.color : undefined}
                       effectiveType={page.effectiveType}
@@ -1460,9 +1462,14 @@ export function EditorSession({
         <div ref={setBarSlot} className="shrink-0 empty:hidden" />
       </div>
 
-      {backlinksOpen && !historyOpen && (
+      {backlinksPresence.mounted && (
         <Suspense fallback={null}>
-          <BacklinksPanel pageId={initial.id} onClose={toggleBacklinks} overlay={!beside} />
+          <BacklinksPanel
+            pageId={initial.id}
+            onClose={toggleBacklinks}
+            overlay={!beside}
+            leaving={backlinksPresence.leaving}
+          />
         </Suspense>
       )}
 

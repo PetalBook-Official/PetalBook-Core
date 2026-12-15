@@ -108,11 +108,12 @@ export const peopleZhCN = {
     editProfile: '编辑资料',
     change: '更改',
     avatar: '头像',
-    avatarNote: '没有上传图片时，头像用名字的首字母生成，改名字就会变。',
+    avatarNote: '更换头像会立即生效，不用点保存。在上传头像之前，头像是已保存姓名的首字。',
     name: '名字',
     username: '用户名',
     usernameHelp: '2 到 32 个字符：字母、数字、点、下划线和连字符。改了以后要用新的用户名登录。',
     email: '邮箱',
+    emailRequired: '邮箱不能留空。要换地址，请直接填新的地址。',
     noEmail: '还没有邮箱',
     language: '语言',
     save: '保存',
@@ -133,6 +134,7 @@ export const peopleZhCN = {
   },
   // The picture of the person (settings, Profile) and the logo of an organisation (its settings).
   picture: {
+    menu: '头像选项',
     title: '头像',
     hint: '显示在成员列表和账号菜单里；会从中心裁成正方形。',
     choose: '选择图片',

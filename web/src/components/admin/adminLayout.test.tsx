@@ -53,9 +53,8 @@ describe('the administration frame', () => {
     expect(sidebar().className).toContain('w-[232px]')
     const current = document.querySelector('nav [aria-current="page"]')!
     expect(current.textContent).toBe(tc.sections.groups)
-    // The marked item is a neutral surface with a ring and the text colour; only its icon is the brand colour.
-    expect(current.className).toContain('bg-background')
-    expect(current.className).toContain('ring-1')
+    // The marked item is a filled surface in the sidebar's own accent; only its icon is the brand colour.
+    expect(current.className).toContain('bg-sidebar-accent')
     expect(current.className).toContain('font-medium')
     expect(current.className).not.toContain('text-brand')
     expect(current.querySelector('svg')!.getAttribute('class')).toContain('text-brand')
@@ -110,6 +109,42 @@ describe('the administration frame', () => {
       expect(el.className).toContain('pointer-coarse:min-h-11')
       expect(el.className).toContain('pointer-coarse:min-w-11')
     }
+  })
+
+  it('has a compact rail: 32 px rows to a mouse and 44 px to a touch, a quiet active row, a thin scrollbar', async () => {
+    m = await open('/admin/groups')
+    await settle(() => document.querySelector('[data-slot="admin-layout"]') !== null, 'the frame')
+    const links = [...sidebar().querySelectorAll<HTMLElement>('nav a')]
+    expect(links.length).toBeGreaterThan(3)
+    for (const a of links) {
+      expect(a.className).toContain('md:h-8')
+      expect(a.className).not.toMatch(/md:h-(10|11)/)
+      expect(a.className).toContain('pointer-coarse:min-h-11')
+    }
+    // The active row is a filled background, not a bordered card with a shadow.
+    const on = sidebar().querySelector<HTMLElement>('nav a[aria-current="page"]')!
+    expect(on.className).toContain('bg-sidebar-accent')
+    expect(on.className).not.toMatch(/ring-1|shadow/)
+    const nav = sidebar().querySelector('nav')!
+    expect(nav.className).toContain('scroll-thin')
+    expect(nav.className).toContain('scroll-gutter')
+    for (const label of sidebar().querySelectorAll('[data-slot="nav-group-label"]'))
+      expect(label.className).toContain('text-[11px]')
+  })
+
+  it('marks the version with an (i) icon and calls it the build version, expanded and folded', async () => {
+    m = await open('/admin/groups')
+    await settle(() => document.querySelector('aside [data-slot="version-badge"]') !== null, 'the version')
+    const badge = () => sidebar().querySelector('[data-slot="version-badge"]')!
+    expect(badge().querySelector('[data-slot="version-info"]')).not.toBeNull()
+    expect(badge().textContent).toMatch(/\S/)
+    const name = badge().getAttribute('aria-label')!
+    expect(name).toMatch(/Build version|构建版本/)
+    expect(badge().getAttribute('title')).toBe(name)
+    await click(sidebar().querySelector(`button[aria-label="${tc.collapse}"]`))
+    await settle(() => sidebar().querySelector(`button[aria-label="${tc.expand}"]`) !== null, 'the folded rail')
+    expect(badge().querySelector('[data-slot="version-info"]')).not.toBeNull()
+    expect(badge().getAttribute('title')).toBe(name)
   })
 
   it("puts a section's pages along its top, and none when it has one", async () => {

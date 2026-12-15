@@ -11,7 +11,16 @@ import { tr } from '@/i18n/reverify'
 import { reverifyData } from '@/api/fixtures/routes/reverify'
 import { keys } from '@/api/hooks'
 import type { AccountInfo, AccountMethod } from '@/api/types'
-import { byLabel, click, installDomShims, locationText, mount, settle, type, type FxMounted } from '@/testing/harness'
+import {
+  click,
+  installDomShims,
+  locationText,
+  mount,
+  pickFromMenu,
+  settle,
+  type,
+  type FxMounted,
+} from '@/testing/harness'
 import SettingsRoute from './SettingsRoute'
 
 // The account's security page: one list of sign-in methods (the password, the linked sign-ins, the passkeys).
@@ -96,7 +105,7 @@ describe('the passkeys of the account', () => {
     stubCreate()
     await click(buttonWith(ts.passkeys.add))
     await settle(() => rows().length === 1, 'the passkey')
-    await click(byLabel(t.fmt.labelled(ts.passkeys.rename, 'Passkey')))
+    await pickFromMenu(document.querySelector('tbody [data-method^="passkey:"]'), ts.passkeys.rename)
     await settle(() => document.querySelector('[data-slot="dialog-content"] input') !== null, 'the dialog')
     await type(document.querySelector<HTMLInputElement>('[data-slot="dialog-content"] input')!, 'Phone')
     await click(buttonWith(ts.passkeys.save, document.querySelector('[data-slot="dialog-content"]')!))
@@ -109,7 +118,7 @@ describe('the passkeys of the account', () => {
     stubCreate()
     await click(buttonWith(ts.passkeys.add))
     await settle(() => rows().length === 1, 'the passkey')
-    await click(byLabel(t.fmt.labelled(ts.passkeys.remove, 'Passkey')))
+    await pickFromMenu(document.querySelector('tbody [data-method^="passkey:"]'), ts.passkeys.remove)
     await settle(() => document.querySelector('[role="alertdialog"]') !== null, 'the question')
     await click(buttonWith(ts.passkeys.removeConfirm, document.querySelector('[role="alertdialog"]')!))
     await settle(() => rows().length === 0, 'deleted')
@@ -125,7 +134,7 @@ describe('the passkeys of the account', () => {
     stubCreate()
     await click(buttonWith(ts.passkeys.add))
     await settle(() => rows().length === 1, 'the passkey')
-    await click(byLabel(t.fmt.labelled(ts.passkeys.remove, 'Passkey')))
+    await pickFromMenu(document.querySelector('tbody [data-method^="passkey:"]'), ts.passkeys.remove)
     await settle(() => document.querySelector('[role="alertdialog"]') !== null, 'the question')
     const warning = document.querySelector('[role="alertdialog"] [data-slot="last-emergency"]')
     expect(warning?.textContent).toBe(ts.passkeys.lastEmergency('Acme'))
@@ -139,7 +148,7 @@ describe('the passkeys of the account', () => {
     stubCreate()
     await click(buttonWith(ts.passkeys.add))
     await settle(() => rows().length === 1, 'the passkey')
-    await click(byLabel(t.fmt.labelled(ts.passkeys.remove, 'Passkey')))
+    await pickFromMenu(document.querySelector('tbody [data-method^="passkey:"]'), ts.passkeys.remove)
     await settle(() => document.querySelector('[role="alertdialog"]') !== null, 'the question')
     expect(document.querySelector('[data-slot="last-emergency"]')).toBeNull()
   })
@@ -236,7 +245,7 @@ describe('the linked sign-ins', () => {
     expect(panelText()).toContain('Company SSO')
     expect(panelText()).not.toContain(ts.identities.link('Company SSO'))
     expect(panelText()).toContain(ts.identities.link('GitHub'))
-    await click(byLabel(t.fmt.labelled(t.settings.remove, 'mock@example.com')))
+    await pickFromMenu(rowOf('identity:id1'), t.settings.remove)
     await settle(() => document.querySelector('[role="alertdialog"]') !== null, 'the question')
     await click(buttonWith(t.settings.removeConfirm, document.querySelector('[role="alertdialog"]')!))
     await settle(() => !panelText().includes('mock@example.com'), 'removed')
@@ -257,7 +266,7 @@ describe('the linked sign-ins', () => {
     await open('/settings/security', { providers: [company], data: (d) => d.area.account.links.push(linkOf()) })
     await settle(() => panelText().includes('mock@example.com'), 'the link')
     m!.fx.fail('DELETE', '/api/account/links/id1', 409, { code: 'last_method' })
-    await click(byLabel(t.fmt.labelled(t.settings.remove, 'mock@example.com')))
+    await pickFromMenu(rowOf('identity:id1'), t.settings.remove)
     await settle(() => document.querySelector('[role="alertdialog"]') !== null, 'the question')
     await click(buttonWith(t.settings.removeConfirm, document.querySelector('[role="alertdialog"]')!))
     await settle(() => panelText().includes(t.settings.onlyWay), 'the refusal')
@@ -319,7 +328,7 @@ describe('the list of sign-in methods', () => {
     expect(rowOf('passkey:pk1')!.textContent).toContain(ts.passkeys.synced)
     // The password row has its time of use and a change action, but no remove.
     expect(rowOf('password')!.textContent).not.toContain(ts.methods.neverUsed)
-    expect(byLabel(t.settings.changePassword)).not.toBeNull()
+    expect(rowOf('password')!.querySelector('button[aria-haspopup="menu"]')).not.toBeNull()
     // The old separate lists are gone.
     expect(document.querySelector('#passkeys-heading')).toBeNull()
   })
@@ -368,9 +377,36 @@ describe('the list of sign-in methods', () => {
     )
     await settle(() => rowOf('identity:l1') !== null, 'the new list')
     expect(rowOf('identity:l1')!.textContent).toContain(ts.methods.onlyWay)
-    expect(byLabel(t.fmt.labelled(t.settings.remove, 'a@example.com'))!.hasAttribute('disabled')).toBe(true)
+    await click(rowOf('identity:l1')!.querySelector('button[aria-haspopup="menu"]'))
+    await settle(() => document.querySelector('[role="menuitem"]') !== null, 'the menu')
+    expect(document.querySelector('[role="menuitem"]')!.hasAttribute('data-disabled')).toBe(true)
     // No password: one is offered to be set.
     expect(buttonHolding(t.settings.setPassword) === undefined).toBe(false)
+  })
+
+  it('each row of the table has one "…" menu and no lone icon button', async () => {
+    await open('/settings/security', {
+      providers: [company],
+      data: (d) => {
+        d.area.account.links.push(linkOf())
+        d.area.account.passkeys.push({ id: 'pk1', name: 'MacBook', created: '2026-11-02T00:00:00Z', synced: false })
+      },
+    })
+    await settle(() => rowOf('passkey:pk1') !== null, 'the table')
+    for (const key of ['password', 'identity:id1', 'passkey:pk1']) {
+      const buttons = rowOf(key)!.querySelectorAll('button')
+      expect(buttons, key).toHaveLength(1)
+      expect(buttons[0].getAttribute('aria-haspopup')).toBe('menu')
+      expect(buttons[0].getAttribute('aria-label')).toMatch(/\S/)
+      // 44 px to touch.
+      expect(buttons[0].className).toContain('pointer-coarse:min-h-11')
+    }
+    await click(rowOf('passkey:pk1')!.querySelector('button'))
+    await settle(() => document.querySelector('[role="menuitem"]') !== null, 'the menu')
+    expect([...document.querySelectorAll('[role="menuitem"]')].map((i) => i.textContent)).toEqual([
+      ts.passkeys.rename,
+      ts.passkeys.remove,
+    ])
   })
 
   it('on a phone each method is a card with its actions in a menu; the table is for wider boxes', async () => {

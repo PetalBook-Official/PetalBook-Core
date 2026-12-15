@@ -73,34 +73,6 @@ export default function IconPickerBody({
         aria-label={t.icons.searchLabel}
         className="h-10 w-full rounded-lg border bg-transparent px-3 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
       />
-      {colors && (
-        <div role="radiogroup" aria-label={t.icons.color} className="flex flex-wrap items-center gap-1.5">
-          <button
-            type="button"
-            role="radio"
-            aria-checked={color === ''}
-            aria-label={t.icons.noColor}
-            title={t.icons.noColor}
-            onClick={() => onChange({ icon, color: '' })}
-            className={`flex size-8 items-center justify-center rounded-full border bg-foreground/80 transition-shadow ${color === '' ? 'ring-2 ring-ring ring-offset-2 ring-offset-background' : ''}`}
-          />
-          {ICON_COLORS.map((c) => (
-            <button
-              key={c}
-              type="button"
-              role="radio"
-              aria-checked={color === c}
-              aria-label={t.icons.pickColor(t.icons.colors[c])}
-              title={t.icons.colors[c]}
-              onClick={() => onChange({ icon, color: c })}
-              style={{ backgroundColor: iconColorVar(c) }}
-              className={`flex size-8 items-center justify-center rounded-full transition-shadow ${color === c ? 'ring-2 ring-ring ring-offset-2 ring-offset-background' : ''}`}
-            >
-              {color === c && <Check className="size-4 text-white mix-blend-difference" aria-hidden />}
-            </button>
-          ))}
-        </div>
-      )}
       <div className="min-h-0 flex-1 space-y-4 overflow-y-auto pr-1">
         {q ? (
           found.length === 0 ? (
@@ -151,6 +123,45 @@ export default function IconPickerBody({
           </>
         )}
       </div>
+      {colors && (
+        <div className="flex items-center gap-2 border-t pt-2" data-slot="icon-colors">
+          <span className="shrink-0 text-xs text-muted-foreground">{t.icons.color}</span>
+          <div role="radiogroup" aria-label={t.icons.color} className="flex flex-wrap items-center">
+            <button
+              type="button"
+              role="radio"
+              aria-checked={color === ''}
+              aria-label={t.icons.noColor}
+              title={t.icons.noColor}
+              onClick={() => onChange({ icon, color: '' })}
+              className="group/swatch flex items-center justify-center rounded-full p-1 outline-none pointer-coarse:p-3"
+            >
+              <span
+                className={`size-5 rounded-full border bg-foreground/80 transition-shadow group-focus-visible/swatch:ring-2 group-focus-visible/swatch:ring-ring/50 ${color === '' ? 'ring-2 ring-ring ring-offset-1 ring-offset-background' : ''}`}
+              />
+            </button>
+            {ICON_COLORS.map((c) => (
+              <button
+                key={c}
+                type="button"
+                role="radio"
+                aria-checked={color === c}
+                aria-label={t.icons.pickColor(t.icons.colors[c])}
+                title={t.icons.colors[c]}
+                onClick={() => onChange({ icon, color: c })}
+                className="group/swatch flex items-center justify-center rounded-full p-1 outline-none pointer-coarse:p-3"
+              >
+                <span
+                  style={{ backgroundColor: iconColorVar(c) }}
+                  className={`flex size-5 items-center justify-center rounded-full transition-shadow group-focus-visible/swatch:ring-2 group-focus-visible/swatch:ring-ring/50 ${color === c ? 'ring-2 ring-ring ring-offset-1 ring-offset-background' : ''}`}
+                >
+                  {color === c && <Check className="size-3 text-white mix-blend-difference" aria-hidden />}
+                </span>
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
     </div>
   )
 }

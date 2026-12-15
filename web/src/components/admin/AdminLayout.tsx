@@ -14,11 +14,12 @@ import { VersionBadge } from './VersionBadge'
 import { useAdminPaths, useScope } from './TenantScope'
 import { ScopeSelector, useCurrentScope } from './ScopeSelector'
 
-// A row of the rail. Collapsed, a row is a 40 px square centred in the rail, so the icon is on the rail's centre line and
-// the highlight is a square round it; open, it is a full-width row.
+// A row of the rail: 32 px with a mouse, 44 px on a touch screen and in the phone's drawer. Collapsed, a row is a
+// square centred in the rail, so the icon is on the rail's centre line and the highlight is a square round it; open,
+// it is a full-width row.
 const RAIL_ITEM =
-  'flex h-11 items-center rounded-md text-sm outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring/50 md:h-10'
-const RAIL_ICON_ONLY = 'mx-auto w-10 justify-center'
+  'flex h-11 items-center rounded-md text-sm outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring/50 md:h-8 pointer-coarse:min-h-11'
+const RAIL_ICON_ONLY = 'mx-auto w-10 justify-center md:w-8 pointer-coarse:w-11'
 // The foot's items are smaller than the sections: a desktop row is 32 px, a touch screen keeps 44 px.
 const FOOT_ITEM =
   'flex h-8 items-center rounded-md text-xs text-muted-foreground outline-none transition-colors hover:bg-sidebar-accent/60 hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50 pointer-coarse:min-h-11 pointer-coarse:min-w-11'
@@ -214,7 +215,7 @@ function Nav({
           aria-current={on ? 'page' : undefined}
           title={collapsed ? label : undefined}
           aria-label={collapsed ? label : undefined}
-          className={`${RAIL_ITEM} ${collapsed ? RAIL_ICON_ONLY : 'gap-3 px-3'} ${on ? 'bg-background font-medium text-foreground ring-1 ring-border ring-inset dark:bg-sidebar-accent' : 'text-sidebar-foreground/80 hover:bg-sidebar-accent/60 hover:text-foreground'}`}
+          className={`${RAIL_ITEM} ${collapsed ? RAIL_ICON_ONLY : 'gap-2.5 px-3'} ${on ? 'bg-sidebar-accent font-medium text-sidebar-accent-foreground' : 'text-sidebar-foreground/80 hover:bg-sidebar-accent/60 hover:text-foreground'}`}
         >
           <Icon aria-hidden="true" className={`size-4 shrink-0 ${on ? 'text-brand' : ''}`} strokeWidth={1.75} />
           {!collapsed && <span className="truncate">{label}</span>}
@@ -224,10 +225,10 @@ function Nav({
   }
   return (
     <>
-      <div className="shrink-0 px-2 pt-3 pb-1">
+      <div className="shrink-0 px-2 pt-2 pb-1">
         <div
           data-slot="admin-brand"
-          className={`flex h-10 items-center ${collapsed ? 'mx-auto w-10 justify-center' : `gap-2 pl-3 ${closeRoom ? 'pr-12' : 'pr-3'}`}`}
+          className={`flex h-10 items-center ${collapsed ? 'mx-auto w-10 justify-center md:w-8 pointer-coarse:w-11' : `gap-2 pl-3 ${closeRoom ? 'pr-12' : 'pr-3'}`}`}
         >
           <Logo />
           {!collapsed && (
@@ -244,7 +245,7 @@ function Nav({
         </div>
         {scopeControl}
       </div>
-      <nav aria-label={tc.nav} className="scroll-gutter min-h-0 flex-1 overflow-y-auto py-2 pr-3 pl-2">
+      <nav aria-label={tc.nav} className="scroll-gutter scroll-thin min-h-0 flex-1 overflow-y-auto py-1.5 pr-2 pl-2">
         <ul className="grid gap-0.5">
           {/* The home stands first, outside every group; the groups follow under their labels. A group none of whose
               sections the person may open is not drawn. On the folded rail the labels are for a screen reader and a thin
@@ -255,11 +256,13 @@ function Nav({
               key={g.key}
               data-slot="nav-group"
               data-group={g.key}
-              className={collapsed ? 'mt-1 border-t pt-1' : 'mt-3'}
+              className={collapsed ? 'mt-1 border-t pt-1' : 'mt-2.5'}
             >
               <p
                 id={`${labelId}-${g.key}`}
-                className={collapsed ? 'sr-only' : 'px-3 pb-1 text-xs font-medium text-muted-foreground'}
+                className={
+                  collapsed ? 'sr-only' : 'px-3 pb-0.5 text-[11px] leading-4 font-medium text-muted-foreground'
+                }
                 data-slot="nav-group-label"
               >
                 {g.label}
