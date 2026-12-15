@@ -9549,6 +9549,16 @@ attachments by relative path).
   target on where a layer above locks it off or restricts it to off; `409
   slug_taken` for a name another space has. A space with no `slug` is held
   nowhere on the site.
+- `GET /api/spaces/{space}/publishing/name?name=` (needs `manage`): whether the
+  space may be public under that name, by the rules of the save, so the panel can
+  say so while the name is typed: `{"available": true}`, or `{"available":
+  false, "reason": "invalid" | "taken"}` (`invalid`: not 1 to 63 characters of
+  `a-z`, `0-9` and `-`, or empty; `taken`: another space is public under it).
+  The space's own current name is available. Surrounding blanks are ignored, as
+  in a save. Limited per person (`429 rate_limited`, `Retry-After`); the answer
+  is advice, not a reservation: the `PUT` is the judge and still answers `409
+  slug_taken` when the name was taken in between. `404` when the server has no
+  public pages.
 - `POST /api/spaces/{space}/publishing/github-pages/publish`: push now (`202`).
 - The page and the page list carry `public: {"url"}` or `null`, so the web
   marks public pages (a globe beside the title) and the page menu shows the
