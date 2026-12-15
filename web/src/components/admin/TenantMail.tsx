@@ -24,6 +24,8 @@ import { Switch } from '@/components/ui/switch'
 import { absoluteTime } from '@/lib/time'
 import { t } from '@/i18n'
 import { tm } from '@/i18n/mail'
+import { tsg } from '@/i18n/setup'
+import { Guide, GuideSwitch, type GuideStepDef } from '@/components/guide/Guide'
 import { mailLang } from '@/pages/auth/MailPages'
 import { useScope } from './TenantScope'
 import { RowActionsMenu } from './RowActionsMenu'
@@ -89,11 +91,37 @@ function OwnServer({ tenant }: { tenant: string }) {
     return (
       <ErrorState message={t.fmt.labelled(to.loadFailed, mail.error.message)} onRetry={() => void mail.refetch()} />
     )
+  const g = tsg.mail
+  const steps: GuideStepDef[] = [
+    { id: 'smtp', title: g.smtp.title, outside: true, body: <p>{g.smtp.body}</p> },
+    {
+      id: 'fill',
+      title: g.fill.title,
+      outside: false,
+      body: <p>{g.fill.body}</p>,
+      children: <ServerForm tenant={tenant} mail={mail.data} />,
+      ready: mail.data.host !== '',
+      hint: g.fill.needed,
+    },
+    {
+      id: 'test',
+      title: g.test.title,
+      outside: false,
+      body: <p>{g.test.body}</p>,
+      children: <TestMessage tenant={tenant} />,
+    },
+  ]
   return (
-    <>
-      <ServerForm tenant={tenant} mail={mail.data} />
-      <TestMessage tenant={tenant} />
-    </>
+    <GuideSwitch
+      initial={mail.data.host === '' ? 'guide' : 'form'}
+      guide={<Guide title={g.title} intro={g.intro} steps={steps} />}
+      form={
+        <>
+          <ServerForm tenant={tenant} mail={mail.data} />
+          <TestMessage tenant={tenant} />
+        </>
+      }
+    />
   )
 }
 

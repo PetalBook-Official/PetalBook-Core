@@ -3,7 +3,9 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { Route, Routes } from 'react-router'
 import type { FixtureData } from '@/api/fixtures/data/model'
 import { SidebarProvider } from '@/components/ui/sidebar'
+import { tgd } from '@/i18n/guide'
 import { tm } from '@/i18n/mail'
+import { tsg } from '@/i18n/setup'
 import { click, installDomShims, mount, settle, type, type FxMounted } from '@/testing/harness'
 import { addTenant, ownRule, setSite, tenancyOn } from '@/testing/adminScene'
 import { tt } from '@/i18n/tenants'
@@ -33,9 +35,11 @@ const routes = (
 )
 
 let tenant = ''
+// An own server that is not set up starts with the guide; most tests use the plain form ("Advanced").
 async function open(
   scene?: (d: FixtureData, tenantId: string) => void,
   delay?: (method: string, url: string) => number,
+  guide = false,
 ) {
   m = await mount(routes, {
     delay,
@@ -51,6 +55,14 @@ async function open(
     },
     entries: () => [`/admin/tenants/${tenant}/mail`],
   })
+  if (guide) return
+  await settle(
+    () =>
+      button(tgd.advanced) !== null ||
+      document.querySelector('[data-slot="org-mail-form"], [data-slot="org-mail-off"]') !== null,
+    'the page',
+  )
+  if (button(tgd.advanced)) await click(button(tgd.advanced))
 }
 
 const text = () => document.body.textContent ?? ''
@@ -65,6 +77,22 @@ const allowed = (d: FixtureData, id: string) => ownRule(d, id, 'mail.ownSender',
 const sw = (label: string) => document.querySelector<HTMLElement>(`[role="switch"][aria-label="${label}"]`)
 
 describe("an organisation's own mail server", () => {
+  it('guides the setup: what to ask the mail provider for, the form saved, then a test message', async () => {
+    await open(allowed, undefined, true)
+    await settle(() => document.querySelector('li[aria-current="step"]') !== null, 'the guide')
+    const step = () => document.querySelector('li[aria-current="step"]')!
+    expect(step().textContent).toContain(tsg.mail.smtp.title)
+    await click(button(tgd.next))
+    expect(step().textContent).toContain(tsg.mail.fill.title)
+    expect((button(tgd.next) as HTMLButtonElement).disabled).toBe(true)
+    await type(field(to.host), 'smtp.acme.example')
+    await type(field(to.from), 'hello@acme.example')
+    await savePage()
+    await settle(() => (button(tgd.next) as HTMLButtonElement | null)?.disabled === false, 'saved')
+    await click(button(tgd.next))
+    expect(step().textContent).toContain(tsg.mail.test.title)
+  })
+
   it('is not set up here while the site has not allowed it, and says so', async () => {
     await open()
     await settle(() => root() !== null && text().includes(to.notAllowed), 'the notice')
