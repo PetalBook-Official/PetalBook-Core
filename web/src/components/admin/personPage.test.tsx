@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { Route, Routes } from 'react-router'
 import { SidebarProvider } from '@/components/ui/sidebar'
 import { tc } from '@/i18n/console'
@@ -7,7 +7,7 @@ import { tp } from '@/i18n/people'
 import { tsec } from '@/i18n/security'
 import { tt } from '@/i18n/tenants'
 import { tu } from '@/i18n/usage'
-import { byLabel, click, installDomShims, mount, settle, type, type FxMounted } from '@/testing/harness'
+import { byLabel, click, installDomShims, locationText, mount, settle, type, type FxMounted } from '@/testing/harness'
 import type { FixtureData } from '@/api/fixtures/data/model'
 import { addPerson } from '@/testing/adminScene'
 import { saveBar, savePage } from '@/testing/settingsPage'
@@ -37,9 +37,23 @@ const cards = () => [...document.querySelectorAll<HTMLElement>('[data-slot="pers
 const buttons = (root: ParentNode, label: string) =>
   [...root.querySelectorAll('button')].filter((b) => b.textContent?.trim() === label)
 
-async function open(tab = '', scene?: (d: FixtureData) => void) {
+async function open(tab = '', scene?: (d: FixtureData) => void, dataRouter = false) {
   let id = ''
-  m = await mount(routes, {
+  m = await mount(dataRouter ? null : routes, {
+    ...(dataRouter
+      ? {
+          routes: [
+            {
+              path: '/admin/*',
+              element: (
+                <SidebarProvider>
+                  <AdminGate />
+                </SidebarProvider>
+              ),
+            },
+          ],
+        }
+      : {}),
     signIn: true,
     fixtures: {
       mode: 'accounts',
@@ -80,6 +94,31 @@ describe("a person's profile", () => {
     }
   })
 
+  it('asks before another tab is opened with a change not saved: declined stays, confirmed goes', async () => {
+    // The leave check is the data router's (the app's is one).
+    await open('', undefined, true)
+    await settle(() => byLabel(tsec.users.emailVerified)?.hasAttribute('disabled') === false, 'usable')
+    await click(byLabel(tsec.users.emailVerified))
+    expect(saveBar()).not.toBeNull()
+    const tab = () =>
+      [...document.querySelectorAll<HTMLAnchorElement>(`nav[aria-label="${tc.person.tabsLabel}"] a`)].find(
+        (a) => a.textContent?.trim() === tc.person.tabs.security,
+      )!
+    const here = locationText()
+    const ask = vi.spyOn(window, 'confirm').mockReturnValue(false)
+    await click(tab())
+    expect(ask).toHaveBeenCalledWith(tt.settings.leaveUnsaved(1))
+    expect(locationText()).toBe(here)
+    expect(saveBar()).not.toBeNull()
+    ask.mockReturnValue(true)
+    await click(tab())
+    await settle(() => locationText().endsWith('/security'), 'the security tab')
+    await settle(() => saveBar() === null, 'the old tab to go')
+    expect(ask).toHaveBeenCalledTimes(2)
+    expect(patches()).toHaveLength(0)
+    ask.mockRestore()
+  })
+
   it('counts every change in one bar, sends nothing until Save, and then one request for each changed field', async () => {
     await open()
     await settle(() => byLabel(tsec.users.emailVerified)?.hasAttribute('disabled') === false, 'usable')
@@ -98,6 +137,27 @@ describe("a person's profile", () => {
       { quota: { pages: 500 } },
     ])
     await settle(() => saveBar() === null, 'saved')
+  })
+
+  it('says a limit that is no number under its own field, sends nothing, and keeps the saved value shown after a save', async () => {
+    await open()
+    await settle(() => document.querySelector('#limit-pages') !== null, 'the limits')
+    const field = (f: string) => document.querySelector<HTMLInputElement>(`#limit-${f}`)!
+    const rowOf = (f: string) => field(f).closest('[data-slot="settings-row"]')!
+    await type(field('pages'), 'many')
+    await type(field('spaces'), '7')
+    await savePage()
+    expect(patches()).toHaveLength(0)
+    expect(rowOf('pages').textContent).toContain(tu.own.invalid)
+    expect(rowOf('spaces').textContent).not.toContain(tu.own.invalid)
+    // Mended, it goes, and what was saved stays in its field.
+    await type(field('pages'), '500')
+    await savePage()
+    await settle(() => patches().length === 1, 'the request')
+    expect(patches().map((r) => JSON.parse(r.body!))).toEqual([{ quota: { spaces: 7, pages: 500 } }])
+    await settle(() => saveBar() === null, 'saved')
+    expect(field('pages').value).toBe('500')
+    expect(field('spaces').value).toBe('7')
   })
 
   it('says a refusal under its row, keeps that change in the bar and saves the others', async () => {

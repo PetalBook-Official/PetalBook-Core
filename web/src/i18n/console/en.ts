@@ -486,7 +486,6 @@ export const consoleEn: ConsoleMessages = {
     tabsLabel: 'Pages of this person',
     summary: (username, email, tenant, role) => [username, email, tenant, role].filter((x) => x !== '').join(' · '),
     profile: {
-      details: 'Details',
       account: 'Account',
       permissions: 'Permissions',
       limits: 'Limits',

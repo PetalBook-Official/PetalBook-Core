@@ -501,13 +501,14 @@ export const tenantsEn: TenantsMessages = {
       'publishing.site': 'Spaces may publish pages as a site',
       'publishing.githubPages': 'Spaces may publish through GitHub Pages',
       'exports.days': 'Days an export is kept before it is removed',
-      'exports.maxBytes': 'Largest size of one export (bytes)',
-      'users.reuseUsernames': 'A deleted account’s username may be used again',
+      'exports.maxBytes': 'Total room all stored exports may take on the server (bytes)',
+      'users.reuseUsernames': 'A username may be used again once its account is purged (or never)',
       'features.feedback': 'In-app feedback to the administrators',
       'feedback.publicUrl': 'Link to public ideas and votes (https only; empty for none)',
       'welcome.space': 'Space whose pages every new person gets a copy of',
       'features.ownGithub': 'The organisation’s own GitHub App',
-      'storage.target.createsPerHour': 'Storage targets one organisation may create in an hour',
+      'storage.target.createsPerHour':
+        'Repositories one organisation’s spaces may create at its storage target per hour (burst of 5)',
     },
     helps: {
       'features.tokens':

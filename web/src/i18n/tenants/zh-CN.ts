@@ -474,13 +474,13 @@ export const tenantsZhCN = {
       'publishing.site': '空间可以把页面发布成站点',
       'publishing.githubPages': '空间可以通过 GitHub Pages 发布',
       'exports.days': '导出文件保留的天数',
-      'exports.maxBytes': '单个导出的最大大小（字节）',
-      'users.reuseUsernames': '已删除账号的用户名可以再次使用',
+      'exports.maxBytes': '服务器上所有已存导出合计可占用的空间（字节）',
+      'users.reuseUsernames': '账号被清除后，其用户名才可再次使用（或永不）',
       'features.feedback': '给管理员的站内反馈',
       'feedback.publicUrl': '公开想法与投票的链接（仅 https，留空为没有）',
       'welcome.space': '新用户会得到其页面副本的空间',
       'features.ownGithub': '组织自己的 GitHub App',
-      'storage.target.createsPerHour': '一个组织每小时可新建的存储目标数',
+      'storage.target.createsPerHour': '一个组织的空间每小时可在其存储目标上新建的仓库数（突发 5 个）',
     } as Record<string, string>,
     helps: {
       'features.tokens':

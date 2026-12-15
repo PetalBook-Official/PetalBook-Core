@@ -222,13 +222,12 @@
         }
     }
 }
-@layer base {
-    /* A scrollbar never sits on text. Every box that scrolls keeps the room of its scrollbar, so the content does not
-       shift when the bar comes and goes, and a classic bar takes its room from the box. An overlay bar (macOS, Firefox
-       with overlay scrollbars) takes none: a box whose rows run to its edge adds padding of its own. */
-    :is(.overflow-y-auto, .overflow-auto, .overflow-y-scroll, .overflow-scroll) {
-        scrollbar-gutter: stable;
-    }
+/* A scrollbar never sits on text. A box that scrolls on its own page (the console's sidebar and drawers, the categories
+   column, the settings dialog's body) opts in with this class: it keeps the room of its scrollbar, so the content does
+   not shift when the bar comes and goes. Menus, pickers and other popups do not: there it would leave an empty strip.
+   An overlay bar (macOS, Firefox with overlay scrollbars) takes no room: a box whose rows run to its edge adds padding. */
+@utility scroll-gutter {
+    scrollbar-gutter: stable;
 }
 @layer base {
     html {

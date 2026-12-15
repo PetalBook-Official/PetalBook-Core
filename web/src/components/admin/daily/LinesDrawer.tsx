@@ -88,7 +88,7 @@ export function LinesDrawer({
           <SheetDescription>{d.linesTotal(data.lines.total, data.lines.max)}</SheetDescription>
         </SheetHeader>
         <div
-          className="grid min-h-0 min-w-0 flex-1 grid-cols-1 content-start gap-3 overflow-y-auto overscroll-contain p-4"
+          className="scroll-gutter grid min-h-0 min-w-0 flex-1 grid-cols-1 content-start gap-3 overflow-y-auto overscroll-contain p-4"
           data-slot="lines-body"
         >
           <p className="text-xs break-words text-muted-foreground">{d.linesHelp}</p>

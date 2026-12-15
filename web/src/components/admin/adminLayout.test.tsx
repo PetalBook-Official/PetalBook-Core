@@ -92,8 +92,23 @@ describe('the administration frame', () => {
     for (const el of [back, fold, badge]) {
       expect(el.className).not.toMatch(/(^|\s)(md:)?h-(10|11)(\s|$)/)
       expect(el.className).toContain('pointer-coarse:min-h-11')
+      expect(el.className).toContain('pointer-coarse:min-w-11')
     }
     expect(badge.className).toContain('text-xs')
+    // Folded to the rail, the three are small squares on a desktop and still 44 px wide as well as tall on a touch screen.
+    await click(fold)
+    await settle(() => sidebar().querySelector(`button[aria-label="${tc.expand}"]`) !== null, 'the folded rail')
+    const rail = sidebar().querySelector('[data-slot="admin-foot"]')!
+    const items = [
+      rail.querySelector('a')!,
+      rail.querySelector(`button[aria-label="${tc.expand}"]`)!,
+      rail.querySelector('[data-slot="version-badge"]')!,
+    ]
+    for (const el of items) {
+      expect(el.className).toContain('size-8')
+      expect(el.className).toContain('pointer-coarse:min-h-11')
+      expect(el.className).toContain('pointer-coarse:min-w-11')
+    }
   })
 
   it("puts a section's pages along its top, and none when it has one", async () => {

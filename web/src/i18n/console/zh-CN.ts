@@ -474,7 +474,6 @@ export const consoleZhCN = {
     summary: (username: string, email: string, tenant: string, role: string) =>
       [username, email, tenant, role].filter((x) => x !== '').join(' · '),
     profile: {
-      details: '资料',
       account: '账号',
       permissions: '权限',
       limits: '上限',

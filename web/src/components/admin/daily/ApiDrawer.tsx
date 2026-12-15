@@ -210,7 +210,7 @@ function ApiEditor({
       }}
     >
       <div
-        className="grid min-w-0 flex-1 grid-cols-1 content-start gap-4 overflow-y-auto overscroll-contain p-4"
+        className="scroll-gutter grid min-w-0 flex-1 grid-cols-1 content-start gap-4 overflow-y-auto overscroll-contain p-4"
         data-slot="api-form-body"
       >
         <div className="grid grid-cols-1 gap-3 @xl:grid-cols-2">

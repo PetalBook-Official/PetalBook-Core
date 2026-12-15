@@ -26,7 +26,7 @@ export function VersionBadge({ site, collapsed }: { site: boolean; collapsed: bo
         data-slot="version-badge"
         aria-label={tv.label(s.version)}
         title={collapsed ? tv.label(s.version) : undefined}
-        className={`flex items-center rounded-md text-xs text-muted-foreground outline-none transition-colors hover:bg-sidebar-accent/60 hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50 data-popup-open:bg-sidebar-accent/60 pointer-coarse:min-h-11 ${collapsed ? 'mx-auto size-8 justify-center' : 'h-7 w-full px-3'}`}
+        className={`flex items-center rounded-md text-xs text-muted-foreground outline-none transition-colors hover:bg-sidebar-accent/60 hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50 data-popup-open:bg-sidebar-accent/60 pointer-coarse:min-h-11 pointer-coarse:min-w-11 ${collapsed ? 'mx-auto size-8 justify-center' : 'h-7 w-full px-3'}`}
       >
         {collapsed ? (
           <Info className="size-4 shrink-0" aria-hidden="true" strokeWidth={1.75} />

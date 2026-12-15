@@ -21,7 +21,7 @@ const RAIL_ITEM =
 const RAIL_ICON_ONLY = 'mx-auto w-10 justify-center'
 // The foot's items are smaller than the sections: a desktop row is 32 px, a touch screen keeps 44 px.
 const FOOT_ITEM =
-  'flex h-8 items-center rounded-md text-xs text-muted-foreground outline-none transition-colors hover:bg-sidebar-accent/60 hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50 pointer-coarse:min-h-11'
+  'flex h-8 items-center rounded-md text-xs text-muted-foreground outline-none transition-colors hover:bg-sidebar-accent/60 hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50 pointer-coarse:min-h-11 pointer-coarse:min-w-11'
 
 const COLLAPSED_KEY = 'pb.admin.collapsed'
 
@@ -111,7 +111,7 @@ export function AdminLayout({
                 aria-label={collapsed ? tc.expand : tc.collapse}
                 aria-expanded={!collapsed}
                 title={collapsed ? tc.expand : tc.collapse}
-                className={`${FOOT_ITEM} shrink-0 justify-center ${collapsed ? 'mx-auto size-8' : 'size-8 pointer-coarse:min-w-11'}`}
+                className={`${FOOT_ITEM} shrink-0 justify-center ${collapsed ? 'mx-auto size-8' : 'size-8'}`}
               >
                 {collapsed ? (
                   <PanelLeftOpen className="size-4 shrink-0" aria-hidden="true" />
@@ -244,7 +244,7 @@ function Nav({
         </div>
         {scopeControl}
       </div>
-      <nav aria-label={tc.nav} className="min-h-0 flex-1 overflow-y-auto py-2 pr-3 pl-2">
+      <nav aria-label={tc.nav} className="scroll-gutter min-h-0 flex-1 overflow-y-auto py-2 pr-3 pl-2">
         <ul className="grid gap-0.5">
           {/* The home stands first, outside every group; the groups follow under their labels. A group none of whose
               sections the person may open is not drawn. On the folded rail the labels are for a screen reader and a thin

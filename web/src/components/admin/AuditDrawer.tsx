@@ -112,7 +112,7 @@ export function AuditDrawer({
               </div>
             </SheetHeader>
             <div
-              className="grid min-h-0 flex-1 content-start gap-5 overflow-y-auto overscroll-contain p-4"
+              className="grid min-h-0 flex-1 scroll-gutter content-start gap-5 overflow-y-auto overscroll-contain p-4"
               data-slot="audit-drawer-body"
             >
               <section aria-label={td.fields}>

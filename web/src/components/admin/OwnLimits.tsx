@@ -39,31 +39,48 @@ const PART = (f: Field) => `limits:${f}`
 // The state of the limits form: what is typed in the three fields (text), which of them differ from the server's, and the
 // request that sends the changed ones alone, so that a disk limit that is no whole number of GB keeps its exact bytes and a
 // limit nobody touched stays as it is. `onSaved` is told what the server answered.
-function useOwnLimits(userId: string, own: OwnQuota, standalone: boolean, onSaved?: (user: User) => void) {
+function useOwnLimits(userId: string, own: OwnQuota, onSaved?: (user: User) => void) {
   const qc = useQueryClient()
   const inScope = useInScope()
-  // Alone, the form keeps the last saved values itself; on a page with a draft the server's are read again by the page.
-  const [base, setBase] = useState(own)
-  const from = standalone ? base : own
+  // What the last save answered is shown until the server's own values come again (the refetch), so that the old value
+  // does not show for a moment after a save.
+  const [saved, setSaved] = useState<OwnQuota | null>(null)
+  const ownKey = JSON.stringify(own)
+  const [seen, setSeen] = useState(ownKey)
+  if (seen !== ownKey) {
+    setSeen(ownKey)
+    setSaved(null)
+  }
+  const from = saved ?? own
   const form = useFormValues<Record<Field, string>>({
     spaces: countToText(from.spaces),
     bytes: bytesToGb(from.bytes),
     pages: countToText(from.pages),
   })
+  // The fields among `fields` whose text is no valid limit.
+  const invalid = (values: Record<Field, string>, fields: readonly Field[]): Field[] => {
+    const s = parseCount(values.spaces)
+    const p = parseCount(values.pages)
+    const bad: Record<Field, boolean> = {
+      spaces: s === undefined || (s !== null && s > 10000),
+      bytes: gbToBytes(values.bytes) === undefined,
+      pages: p === undefined || (p !== null && p < 1),
+    }
+    return fields.filter((f) => bad[f])
+  }
   // Sends what is typed in the fields `keys`; returns the words of a refusal, or null when it went through.
   const send = async (values: Record<Field, string>, fields: readonly Field[]): Promise<string | null> => {
+    if (invalid(values, FIELDS).length > 0) return tu.own.invalid
     const s = parseCount(values.spaces)
     const b = gbToBytes(values.bytes)
     const p = parseCount(values.pages)
-    if (s === undefined || b === undefined || p === undefined || (p !== null && p < 1) || (s !== null && s > 10000))
-      return tu.own.invalid
     const quota: Partial<OwnQuota> = {}
     if (fields.includes('spaces')) quota.spaces = s
     if (fields.includes('bytes')) quota.bytes = b
     if (fields.includes('pages')) quota.pages = p
     try {
       const { user } = await inScope(() => adminApi.updateUser(userId, { quota }))
-      setBase(user.quota ?? { ...base, ...quota })
+      setSaved(user.quota ?? { ...from, ...quota })
       form.drop(fields)
       void qc.invalidateQueries({ queryKey: keys.users })
       void qc.invalidateQueries({ queryKey: ['admin', 'usage'] })
@@ -73,7 +90,7 @@ function useOwnLimits(userId: string, own: OwnQuota, standalone: boolean, onSave
       return ownLimitsError(err)
     }
   }
-  return { form, send }
+  return { form, send, invalid }
 }
 
 // A person's own limits: what overrides the tenant's and the site's for them alone. Empty follows them; for spaces, 0 is no limit.
@@ -82,7 +99,7 @@ function useOwnLimits(userId: string, own: OwnQuota, standalone: boolean, onSave
 export function OwnLimits({ userId, own, onSaved }: { userId: string; own: OwnQuota; onSaved?: (user: User) => void }) {
   const [message, setMessage] = useState<{ tone: 'error' | 'info'; text: string } | null>(null)
   const [busy, setBusy] = useState(false)
-  const { form, send } = useOwnLimits(userId, own, true, onSaved)
+  const { form, send } = useOwnLimits(userId, own, onSaved)
   const { spaces, bytes, pages } = form.values
 
   const save = async (e: FormEvent) => {
@@ -140,7 +157,7 @@ export function OwnLimits({ userId, own, onSaved }: { userId: string; own: OwnQu
 export function OwnLimitsRows({ userId, own }: { userId: string; own: OwnQuota }) {
   const draft = useSettingsDraft()
   const store = draft?.store
-  const { form, send } = useOwnLimits(userId, own, false)
+  const { form, send, invalid } = useOwnLimits(userId, own)
   const changed = FIELDS.filter((f) => form.changed.includes(f))
   const { saving } = useDraftBlock(
     changed.map(PART),
@@ -148,10 +165,15 @@ export function OwnLimitsRows({ userId, own }: { userId: string; own: OwnQuota }
       const values = form.values
       const keys = changed
       return async () => {
-        const id = PART(keys[0])
-        store?.setMessage(id, null)
+        for (const f of FIELDS) store?.setMessage(PART(f), null)
+        // A text that is no limit is said under its own field, and nothing is sent.
+        const bad = invalid(values, keys)
+        if (bad.length > 0) {
+          for (const f of bad) store?.setMessage(PART(f), { tone: 'error', text: tu.own.invalid })
+          return false
+        }
         const failed = await send(values, keys)
-        if (failed) store?.setMessage(id, { tone: 'error', text: failed })
+        if (failed) store?.setMessage(PART(keys[0]), { tone: 'error', text: failed })
         return failed === null
       }
     },
@@ -177,7 +199,7 @@ export function OwnLimitsRows({ userId, own }: { userId: string; own: OwnQuota }
                 disabled={saving}
                 onChange={(e) => form.set({ [f]: e.target.value })}
               />
-              {f === changed[0] && <BlockError id={PART(f)} />}
+              <BlockError id={PART(f)} />
             </div>
           </SettingsRow>
         </BlockPart>

@@ -405,6 +405,25 @@ describe('the categories', () => {
     ).toEqual(['/api/admin/settings/features.tokens', '/api/admin/settings/registration.approval'].sort())
   })
 
+  it('shows the category of a refused row when the save is pressed from another category', async () => {
+    await open()
+    m!.fx.fail('PUT', '/api/admin/settings/registration.perHour', 400, { code: 'invalid' })
+    await click(nav().querySelector('[data-group="registration"]'))
+    await type(perHour(), '80')
+    // Away to another category, with the change still in the draft: the refused row is out of sight when Save runs.
+    await click(nav().querySelector('[data-group="features"]'))
+    expect(shown()).toEqual(['features'])
+    expect(category('registration').hidden).toBe(true)
+    await savePage()
+    // jsdom clicks hidden things too, so this asserts on the selected category and the attribute, not on a click.
+    await settle(() => shown()[0] === 'registration', 'the category of the refused row')
+    expect(shown()).toEqual(['registration'])
+    expect(category('registration').hidden).toBe(false)
+    expect(category('features').hidden).toBe(true)
+    expect(locationText()).toContain('category=registration')
+    expect(row('registration.perHour').textContent).toContain(ts.errors.invalid)
+  })
+
   it('has a select for a narrow screen, with the same categories, that picks the category', async () => {
     await open()
     const pick = document.querySelector<HTMLSelectElement>(
