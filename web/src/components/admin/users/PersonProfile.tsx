@@ -68,7 +68,7 @@ function ProfileCards({
   const form = useFormValues<{ emailVerified: boolean; role: Role; siteAdmin: boolean; remoteExempt: boolean }>({
     emailVerified: u.emailVerified,
     role: u.role,
-    siteAdmin: u.siteAdmin === true,
+    siteAdmin: u.siteAdmin ?? false,
     remoteExempt: u.remoteExempt === true,
   })
   const v = form.values
