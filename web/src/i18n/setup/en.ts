@@ -217,4 +217,22 @@ export const setupEn: SetupMessages = {
       notYet: 'The provider has not called yet. Check the address and the token, and try again.',
     },
   },
+  mail: {
+    title: 'Set up outgoing mail (SMTP)',
+    intro:
+      'Lets PetalBook send invitations, password resets and other mail. Get the SMTP details from your mail provider, fill them in, save, and send a test message. If you know them, use “Advanced” to fill them in directly.',
+    smtp: {
+      title: 'Ask your mail provider for the SMTP details',
+      body: 'Sign in to your mail service (company mail, Gmail, SendGrid, Mailgun or your own mail server) and find its “SMTP” or “third-party client” settings: the server address, the port, the encryption (STARTTLS is usually 587, TLS usually 465), the user name, the password (many services want a separate app password or API key), and the sender address you may use.',
+    },
+    fill: {
+      title: 'Fill in the details',
+      body: 'Write what you were given into the form below. Mail is only sent once “Enabled” is on. When it is filled in, press “Save” in the bar at the bottom of the page; you can go on once it is saved.',
+      needed: 'Fill it in and save first.',
+    },
+    test: {
+      title: 'Send a test message',
+      body: 'Type one of your own addresses and send a test message. If it arrives, mail is set up. If it does not, check the details above and try again.',
+    },
+  },
 }

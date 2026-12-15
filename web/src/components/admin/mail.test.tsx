@@ -4,7 +4,9 @@ import { Route, Routes } from 'react-router'
 import { MOCK_ADMIN } from '@/api/fixtures/data/people'
 import { SidebarProvider } from '@/components/ui/sidebar'
 import { tc } from '@/i18n/console'
+import { tgd } from '@/i18n/guide'
 import { tm } from '@/i18n/mail'
+import { tsg } from '@/i18n/setup'
 import { click, installDomShims, mount, settle, type, type FxMounted } from '@/testing/harness'
 import { tt } from '@/i18n/tenants'
 import { pressSave, saveBar, savePage } from '@/testing/settingsPage'
@@ -38,11 +40,36 @@ const field = (label: string) =>
   [...document.querySelectorAll<HTMLInputElement>('input')].find(
     (i) => document.querySelector(`label[for="${i.id}"]`)?.textContent?.trim() === label,
   )!
-async function open(section: string, delay?: (method: string) => number) {
+// Mail that is not set up starts with the guide; most tests use the plain page ("Advanced").
+async function open(section: string, delay?: (method: string) => number, guide = false) {
   m = await mount(routes, { signIn: true, fixtures: { mode: 'accounts' }, entries: [`/admin/${section}`], delay })
+  if (section !== 'mail' || guide) return
+  await settle(() => button(tgd.advanced) !== null, 'the guide')
+  await click(button(tgd.advanced))
 }
 
 describe('the Mail page', () => {
+  it('guides the setup: what to ask the mail provider for, the form, saving, then a test message', async () => {
+    await open('mail', undefined, true)
+    await settle(() => document.querySelector('li[aria-current="step"]') !== null, 'the guide')
+    const step = () => document.querySelector('li[aria-current="step"]')!
+    expect(step().textContent).toContain(tsg.mail.smtp.title)
+    await click(button(tgd.next))
+    expect(step().textContent).toContain(tsg.mail.fill.title)
+    await type(field(tm.admin.host), 'smtp.example.test')
+    await type(field(tm.admin.from), 'notes@example.test')
+    // Going on is held until what was typed is saved: the form would be gone with the step.
+    expect((button(tgd.next) as HTMLButtonElement).disabled).toBe(true)
+    await savePage()
+    await settle(() => saveBar() === null, 'saved')
+    expect((m!.fx.call('GET', '/api/admin/mail').body as { host: string }).host).toBe('smtp.example.test')
+    await click(button(tgd.next))
+    expect(step().textContent).toContain(tsg.mail.test.title)
+    await type(field(tm.admin.testTo), 'me@example.test')
+    await click(button(tm.admin.testSend))
+    await settle(() => text().includes(tm.admin.testOk), 'the test message')
+  })
+
   it('is in the navigation of a site administrator, off to begin with, and shows nothing sent', async () => {
     await open('mail')
     await settle(() => text().includes(tm.admin.help), 'the page')
