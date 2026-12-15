@@ -84,4 +84,59 @@ export const setupEn: SetupMessages = {
       action: 'Connect',
     },
   },
+  github: {
+    title: 'Set up the GitHub App',
+    intro:
+      'Try “create it for me” first, which makes the App on GitHub in one go; or register it on GitHub by hand and copy its values back here. If you already have an App, use “Advanced” to fill it in directly.',
+    auto: {
+      title: 'Create the App for me (the easiest)',
+      body: 'Write the organisation below (empty makes it in your own GitHub account) and press “Create”. GitHub asks you to confirm, then sends you back here with everything saved. After this step you are done; to register it by hand instead, press “Next”.',
+    },
+    manual: {
+      title: 'By hand: register the App on GitHub',
+      body: 'On GitHub, under Settings, Developer settings, GitHub Apps, choose New GitHub App: installable on any account, “Request user authorization (OAuth) during installation” ticked, with the Contents (read and write), Metadata (read) and Administration (read and write) permissions. Give it these addresses:',
+      open: 'Open GitHub’s page for a new App',
+      callback: 'Callback URL',
+      webhook: 'Webhook URL',
+      signin: 'Sign-in callback URL',
+      noPublic: 'The server has no public address yet: set one first (--public-url).',
+    },
+    keys: {
+      title: 'By hand: make the key and note the values',
+      body: 'Once it is registered, on the App’s page: note the App ID; press “Generate a private key” to download the .pem file; note the Client ID and make a Client secret; if the webhook is on, note its secret too.',
+    },
+    fill: {
+      title: 'Fill the values in here',
+      body: 'Write the App ID and the private key (the whole .pem file), then the Client ID and secret. The key and the secrets are kept encrypted and never shown again.',
+      needed: 'Fill in the App ID and the private key first.',
+      action: 'Check and save',
+    },
+  },
+  forge: {
+    title: 'Add a Git host',
+    intro:
+      'Follow the steps: say where the host is, register an OAuth application on it, then copy the keys it gives you back here. If you know the values, use “Advanced” to fill them in directly.',
+    host: {
+      title: 'Where the host is',
+      body: 'Choose the kind of host, write its host name (for example gitlab.example.com) and a short id. The id is lowercase letters, digits and “-”, cannot be changed later, and is in the callback address.',
+      needed: 'Fill in the host name and the id first.',
+    },
+    register: {
+      title: 'Register an OAuth application on the host',
+      body: 'Sign in to the host, open its Applications settings and make a new application: any name, and the address below as its redirect URI. On GitLab tick the api scope; Gitea needs no scope. When it is made, the page shows a Client ID and a Secret.',
+      open: 'Open the host’s application settings',
+      callback: 'Redirect URI',
+      noPublic: 'The server has no public address yet: set one first (--public-url).',
+    },
+    keys: {
+      title: 'Copy the host’s values here',
+      body: 'Write the Client ID and the Secret. The secret is kept encrypted and never shown again.',
+      needed: 'Fill in the Client ID and the Secret first.',
+    },
+    save: {
+      title: 'Check and save',
+      body: 'On saving, PetalBook asks the host whether the application works. You can check it again at any time on the host’s card.',
+      action: 'Check and save',
+    },
+  },
 }

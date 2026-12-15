@@ -81,4 +81,61 @@ export const setupZhCN = {
       action: '连接',
     },
   },
+  // The administrators' GitHub App.
+  github: {
+    title: '设置 GitHub App',
+    intro:
+      '先试“自动创建”，让 GitHub 一步建好；也可以在 GitHub 上手动注册，再把它给的值填回来。已经有 App 的话，用“高级”直接填写。',
+    auto: {
+      title: '自动创建 App（最省事）',
+      body: '下面填上组织名（不填就建在你自己的 GitHub 账号下），点“创建”后会跳到 GitHub 确认，确认后自动回到这里，所有值都已保存。做完这一步就不用往下了；想手动注册的话，点“下一步”。',
+    },
+    manual: {
+      title: '手动：在 GitHub 上注册 App',
+      body: '在 GitHub 的“Settings → Developer settings → GitHub Apps → New GitHub App”新建一个 App：可以安装在任何账号上，勾选“Request user authorization (OAuth) during installation”，权限给 Contents（读写）、Metadata（只读）、Administration（读写）。把下面的地址填进去：',
+      open: '打开 GitHub 的新建 App 页面',
+      callback: '回调地址（Callback URL）',
+      webhook: 'Webhook 地址（Webhook URL）',
+      signin: '登录回调地址',
+      noPublic: '服务器还没有公开地址，先给它设置公开地址（--public-url）。',
+    },
+    keys: {
+      title: '手动：生成密钥，记下各项',
+      body: '注册好之后，在 App 的页面里：记下 App ID；点“Generate a private key”下载 .pem 文件；记下 Client ID，并生成一个 Client secret；如果开了 Webhook，也记下它的 secret。',
+    },
+    fill: {
+      title: '把这些值填到这里',
+      body: '填 App ID 和私钥（.pem 文件的全部内容），再填 Client ID 和 secret。密钥和 secret 加密保存，之后不会再显示。',
+      needed: '先填好 App ID 和私钥。',
+      action: '检查并保存',
+    },
+  },
+  // A host with an OAuth application (GitLab, Gitea).
+  forge: {
+    title: '添加 Git 平台',
+    intro:
+      '按步骤来：先说明平台在哪，再到平台上注册一个 OAuth 应用，最后把它给的密钥填回来。熟悉的话用“高级”直接填写。',
+    host: {
+      title: '这个平台在哪',
+      body: '选平台的类型，写上它的主机名（比如 gitlab.example.com）和一个短 id。id 只能用小写字母、数字和“-”，之后不能改，它会出现在回调地址里。',
+      needed: '先填好主机名和 id。',
+    },
+    register: {
+      title: '在平台上注册 OAuth 应用',
+      body: '登录平台，打开“应用”设置页，新建一个应用：名称随意，把下面的地址填到“重定向 URI / Redirect URI”里；GitLab 勾选 api 权限，Gitea 不用选权限。建好后，页面会给出 Client ID 和 Secret。',
+      open: '打开平台的应用设置页',
+      callback: '重定向地址（Redirect URI）',
+      noPublic: '服务器还没有公开地址，先给它设置公开地址（--public-url）。',
+    },
+    keys: {
+      title: '把平台给的值填过来',
+      body: '填 Client ID 和 Secret。Secret 加密保存，之后不会再显示。',
+      needed: '先填好 Client ID 和 Secret。',
+    },
+    save: {
+      title: '检查并保存',
+      body: '保存时 PetalBook 会向平台确认这个应用能用。之后在卡片上可以随时“重新检查”。',
+      action: '检查并保存',
+    },
+  },
 }

@@ -38,6 +38,8 @@ import { BrandIcon } from '@/components/brand/BrandIcon'
 import { postManifest } from './githubManifest'
 import { ForgeCards } from './ForgeCards'
 import { tg } from '@/i18n/github'
+import { tsg } from '@/i18n/setup'
+import { Guide, GuideSwitch, type GuideStepDef } from '@/components/guide/Guide'
 
 // The connections of "Storage & sync": one card per platform the server can connect to. GitHub is the first;
 // the hosts with an OAuth application (GitLab, Gitea) follow it, one card each. A card is the platform's settings. The
@@ -295,8 +297,8 @@ function AppSettings({ app, of }: { app: AdminGitHub; of: GitHubOf }) {
   const [error, setError] = useState('')
   const [confirmDelete, setConfirmDelete] = useState(false)
 
-  const submit = async (e: FormEvent) => {
-    e.preventDefault()
+  const submit = async (e?: FormEvent) => {
+    e?.preventDefault()
     if (save.isPending) return
     setError('')
     if (appId.trim() === '' || (!configured && key.trim() === '')) return setError(tg.admin.needIds)
@@ -338,6 +340,139 @@ function AppSettings({ app, of }: { app: AdminGitHub; of: GitHubOf }) {
       toast.error(explain(err))
     }
   }
+
+  const keyFields = (
+    <>
+      <Field
+        label={tg.admin.appId}
+        help={tg.admin.appIdHelp}
+        value={appId}
+        onChange={(e) => setAppId(e.target.value)}
+        autoComplete="off"
+        spellCheck={false}
+        className="w-full min-w-0"
+      />
+      <div className="grid grid-cols-1 gap-1.5">
+        <Label htmlFor="github-private-key">{tg.admin.privateKey}</Label>
+        <Textarea
+          id="github-private-key"
+          rows={4}
+          value={key}
+          onChange={(e) => setKey(e.target.value)}
+          placeholder={configured ? tg.admin.keepKey : '-----BEGIN RSA PRIVATE KEY-----'}
+          className="w-full min-w-0 font-mono text-xs break-all"
+          autoComplete="off"
+          spellCheck={false}
+        />
+        <p className="text-xs text-muted-foreground">
+          {configured ? tg.admin.privateKeyKept : tg.admin.privateKeyHelp}
+        </p>
+      </div>
+      <Field
+        label={tg.admin.clientId}
+        help={tg.admin.clientIdHelp}
+        value={clientId}
+        onChange={(e) => setClientId(e.target.value)}
+        autoComplete="off"
+        spellCheck={false}
+        className="w-full min-w-0"
+      />
+      <Field
+        label={tg.admin.clientSecret}
+        help={app.configured && app.clientSecret.set ? tg.admin.secretKept : tg.admin.secretHelp}
+        type="password"
+        value={secret}
+        onChange={(e) => setSecret(e.target.value)}
+        placeholder={app.configured && app.clientSecret.set ? '••••••••' : ''}
+        autoComplete="new-password"
+        className="w-full min-w-0"
+      />
+      <Field
+        label={tg.admin.webhookSecret}
+        help={app.configured && app.webhookSecret.set ? tg.admin.webhookSecretKept : tg.admin.webhookSecretHelp}
+        type="password"
+        value={hookSecret}
+        onChange={(e) => setHookSecret(e.target.value)}
+        placeholder={app.configured && app.webhookSecret.set ? '••••••••' : ''}
+        autoComplete="new-password"
+        className="w-full min-w-0"
+      />
+      <div className="grid grid-cols-1 gap-1 text-xs text-muted-foreground">
+        {app.webhookUrl !== undefined && (
+          <>
+            <p>{tg.admin.webhookHelp}</p>
+            <code className="font-mono break-all select-all">{app.webhookUrl || tg.admin.noPublicUrl}</code>
+          </>
+        )}
+        <p>{tg.admin.callbackHelp}</p>
+        <code className="font-mono break-all select-all">{app.callbackUrl || tg.admin.noPublicUrl}</code>
+        {app.signinCallbackUrl && (
+          <>
+            <p>{tg.admin.signinCallbackHelp}</p>
+            <code className="font-mono break-all select-all">{app.signinCallbackUrl}</code>
+          </>
+        )}
+      </div>
+    </>
+  )
+  const createApp = <CreateApp app={app} of={of} />
+  const form = (
+    <form className="grid grid-cols-1 gap-4" onSubmit={(e) => void submit(e)} noValidate>
+      {keyFields}
+      <FormMessage>{error}</FormMessage>
+      <div className="flex flex-wrap gap-2">
+        <Button type="submit" disabled={save.isPending}>
+          {save.isPending ? <Spinner /> : <Save aria-hidden="true" />}
+          {save.isPending ? tg.admin.checking : tg.admin.save}
+        </Button>
+        {configured && (
+          <Button type="button" variant="outline" onClick={() => setConfirmDelete(true)}>
+            <Trash2 aria-hidden="true" />
+            {first ? tg.admin.delete : tg.providers.remove}
+          </Button>
+        )}
+        {!configured && !first && (
+          <Button type="button" variant="outline" onClick={() => setConfirmDelete(true)}>
+            <Trash2 aria-hidden="true" />
+            {tg.providers.remove}
+          </Button>
+        )}
+      </div>
+    </form>
+  )
+
+  const g = tsg.github
+  const steps: GuideStepDef[] = [
+    { id: 'auto', title: g.auto.title, outside: false, body: <p>{g.auto.body}</p>, children: createApp },
+    {
+      id: 'manual',
+      title: g.manual.title,
+      outside: true,
+      body: <p>{g.manual.body}</p>,
+      links: [{ label: g.manual.open, href: 'https://github.com/settings/apps/new' }],
+      copy: [
+        ...(app.callbackUrl ? [{ label: g.manual.callback, value: app.callbackUrl }] : []),
+        ...(app.webhookUrl ? [{ label: g.manual.webhook, value: app.webhookUrl }] : []),
+        ...(app.signinCallbackUrl ? [{ label: g.manual.signin, value: app.signinCallbackUrl }] : []),
+      ],
+      ...(app.callbackUrl ? {} : { children: <p className="text-xs text-muted-foreground">{g.manual.noPublic}</p> }),
+    },
+    { id: 'keys', title: g.keys.title, outside: true, body: <p>{g.keys.body}</p> },
+    {
+      id: 'fill',
+      title: g.fill.title,
+      outside: false,
+      body: (
+        <>
+          <p>{g.fill.body}</p>
+          <FormMessage>{error}</FormMessage>
+        </>
+      ),
+      children: keyFields,
+      ready: appId.trim() !== '' && (configured || key.trim() !== ''),
+      hint: g.fill.needed,
+    },
+  ]
 
   return (
     <SettingsSection
@@ -405,99 +540,23 @@ function AppSettings({ app, of }: { app: AdminGitHub; of: GitHubOf }) {
         </div>
       )}
 
-      <CreateApp app={app} of={of} />
-
-      <form className="grid grid-cols-1 gap-4" onSubmit={(e) => void submit(e)} noValidate>
-        <Field
-          label={tg.admin.appId}
-          help={tg.admin.appIdHelp}
-          value={appId}
-          onChange={(e) => setAppId(e.target.value)}
-          autoComplete="off"
-          spellCheck={false}
-          className="w-full min-w-0"
-        />
-        <div className="grid grid-cols-1 gap-1.5">
-          <Label htmlFor="github-private-key">{tg.admin.privateKey}</Label>
-          <Textarea
-            id="github-private-key"
-            rows={4}
-            value={key}
-            onChange={(e) => setKey(e.target.value)}
-            placeholder={configured ? tg.admin.keepKey : '-----BEGIN RSA PRIVATE KEY-----'}
-            className="w-full min-w-0 font-mono text-xs break-all"
-            autoComplete="off"
-            spellCheck={false}
+      <GuideSwitch
+        initial={configured ? 'form' : 'guide'}
+        guide={
+          <Guide
+            title={tsg.github.title}
+            intro={tsg.github.intro}
+            steps={steps}
+            finish={{ label: tsg.github.fill.action, onClick: () => void submit(), pending: save.isPending }}
           />
-          <p className="text-xs text-muted-foreground">
-            {configured ? tg.admin.privateKeyKept : tg.admin.privateKeyHelp}
-          </p>
-        </div>
-        <Field
-          label={tg.admin.clientId}
-          help={tg.admin.clientIdHelp}
-          value={clientId}
-          onChange={(e) => setClientId(e.target.value)}
-          autoComplete="off"
-          spellCheck={false}
-          className="w-full min-w-0"
-        />
-        <Field
-          label={tg.admin.clientSecret}
-          help={app.configured && app.clientSecret.set ? tg.admin.secretKept : tg.admin.secretHelp}
-          type="password"
-          value={secret}
-          onChange={(e) => setSecret(e.target.value)}
-          placeholder={app.configured && app.clientSecret.set ? '••••••••' : ''}
-          autoComplete="new-password"
-          className="w-full min-w-0"
-        />
-        <Field
-          label={tg.admin.webhookSecret}
-          help={app.configured && app.webhookSecret.set ? tg.admin.webhookSecretKept : tg.admin.webhookSecretHelp}
-          type="password"
-          value={hookSecret}
-          onChange={(e) => setHookSecret(e.target.value)}
-          placeholder={app.configured && app.webhookSecret.set ? '••••••••' : ''}
-          autoComplete="new-password"
-          className="w-full min-w-0"
-        />
-        <div className="grid grid-cols-1 gap-1 text-xs text-muted-foreground">
-          {app.webhookUrl !== undefined && (
-            <>
-              <p>{tg.admin.webhookHelp}</p>
-              <code className="font-mono break-all select-all">{app.webhookUrl || tg.admin.noPublicUrl}</code>
-            </>
-          )}
-          <p>{tg.admin.callbackHelp}</p>
-          <code className="font-mono break-all select-all">{app.callbackUrl || tg.admin.noPublicUrl}</code>
-          {app.signinCallbackUrl && (
-            <>
-              <p>{tg.admin.signinCallbackHelp}</p>
-              <code className="font-mono break-all select-all">{app.signinCallbackUrl}</code>
-            </>
-          )}
-        </div>
-        <FormMessage>{error}</FormMessage>
-        <div className="flex flex-wrap gap-2">
-          <Button type="submit" disabled={save.isPending}>
-            {save.isPending ? <Spinner /> : <Save aria-hidden="true" />}
-            {save.isPending ? tg.admin.checking : tg.admin.save}
-          </Button>
-          {configured && (
-            <Button type="button" variant="outline" onClick={() => setConfirmDelete(true)}>
-              <Trash2 aria-hidden="true" />
-              {first ? tg.admin.delete : tg.providers.remove}
-            </Button>
-          )}
-          {!configured && !first && (
-            <Button type="button" variant="outline" onClick={() => setConfirmDelete(true)}>
-              <Trash2 aria-hidden="true" />
-              {tg.providers.remove}
-            </Button>
-          )}
-        </div>
-      </form>
+        }
+        form={
+          <>
+            {createApp}
+            {form}
+          </>
+        }
+      />
 
       <AlertDialog open={confirmDelete} onOpenChange={setConfirmDelete}>
         <AlertDialogContent>

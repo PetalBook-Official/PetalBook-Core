@@ -981,6 +981,9 @@ describe('the GitHub section of the administration', () => {
 
   it('saves the App, shows only what is safe to show, and keeps the key when it is left empty', async () => {
     m = await mount(routes, { entries: ['/admin/storage/connections'], signIn: true, fixtures: { mode: 'accounts' } })
+    // An App not set up yet starts with the guide; the plain form is under "Advanced".
+    await settle(() => button(tgd.advanced) !== undefined, 'the guide')
+    await click(button(tgd.advanced))
     await settle(
       () =>
         document.querySelector('#github-private-key') !== null &&
@@ -1012,6 +1015,9 @@ describe('the GitHub section of the administration', () => {
 
   it('says why GitHub refused the key or the secret', async () => {
     m = await mount(routes, { entries: ['/admin/storage/connections'], signIn: true, fixtures: { mode: 'accounts' } })
+    // An App not set up yet starts with the guide; the plain form is under "Advanced".
+    await settle(() => button(tgd.advanced) !== undefined, 'the guide')
+    await click(button(tgd.advanced))
     await settle(
       () =>
         document.querySelector('#github-private-key') !== null &&
@@ -1100,6 +1106,33 @@ describe('the App in the administration: re-checking, warnings and making it on 
       () => text().includes(tg.admin.anyAccountUnknown) && !text().includes(tg.admin.anyAccountNo),
       'the note',
     )
+  })
+
+  it('guides the App: make it for you, or by hand with the addresses to copy, then the values and the check', async () => {
+    m = await mount(routes, { entries: ['/admin/storage/connections'], signIn: true, fixtures: { mode: 'accounts' } })
+    await settle(() => text().includes(tsg.github.title), 'the guide')
+    const step = () => document.querySelector('li[aria-current="step"]')!
+    expect(step().textContent).toContain(tsg.github.auto.title)
+    expect(button(tg.admin.createButton)).toBeTruthy()
+    await click(button(tgd.next))
+    // By hand: where to register, and the addresses GitHub asks for, each with a copy button.
+    expect(step().textContent).toContain(tsg.github.manual.title)
+    const github = step().querySelector<HTMLAnchorElement>('a[href^="https://github.com/settings/apps/new"]')!
+    expect(github.target).toBe('_blank')
+    expect(step().textContent).toContain('/api/account/links/github/callback')
+    expect(step().querySelector(`[aria-label="${tgd.copyOf(tsg.github.manual.callback)}"]`)).not.toBeNull()
+    await click(button(tgd.next))
+    expect(step().textContent).toContain(tsg.github.keys.title)
+    await click(button(tgd.next))
+    expect(step().textContent).toContain(tsg.github.fill.title)
+    await type(step().querySelector<HTMLInputElement>('input')!, '1234567')
+    await type(
+      step().querySelector<HTMLTextAreaElement>('textarea')!,
+      '-----BEGIN RSA PRIVATE KEY-----\nAAAA\n-----END RSA PRIVATE KEY-----',
+    )
+    await click(button(tsg.github.fill.action))
+    await settle(() => text().includes(tg.admin.fingerprint), 'the saved App')
+    expect(m.requests.filter((r) => r.method === 'PUT' && r.url === '/api/admin/providers/github')).toHaveLength(1)
   })
 
   it('makes the App on GitHub: asks the server for the manifest and posts it from the browser', async () => {

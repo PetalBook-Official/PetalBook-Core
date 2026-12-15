@@ -38,6 +38,8 @@ const field = (label: string) =>
   form().querySelector<HTMLInputElement>(
     `#${[...form().querySelectorAll('label')].find((l) => l.textContent === label)!.getAttribute('for')}`,
   )!
+// The App's card has a guide of its own: this one is the hosts'.
+const advancedOfForge = () => button(tgd.advanced, document.querySelector('[data-testid="forge-cards"]') ?? document)
 const save = () => button(tf.admin.save, form())
 
 const adminRoutes = (
@@ -57,6 +59,9 @@ const panel = () => document.querySelector<HTMLElement>('[data-slot="settings-di
 async function addHost(over: Partial<Record<'id' | 'host' | 'name' | 'id2' | 'secret', string>> = {}) {
   await settle(() => button(tf.admin.add) !== undefined, 'the add button')
   await click(button(tf.admin.add))
+  // Adding a host starts with the guide; these tests use the plain form under "Advanced".
+  await settle(() => advancedOfForge() !== undefined, 'the guide')
+  await click(advancedOfForge())
   await settle(() => document.querySelector('[data-testid="forge-add-form"]') !== null, 'the form')
   await type(field(tf.admin.host), over.host ?? 'gitlab.acme.example')
   await type(field(tf.admin.id), over.id ?? 'gitlab-acme')
@@ -92,6 +97,51 @@ describe('the hosts in the administration', () => {
     expect(text()).not.toContain(tf.admin.none)
   })
 
+  it('guides adding a host: where it is, what to register on it with the address to copy, then the keys', async () => {
+    m = await mount(adminRoutes, {
+      entries: ['/admin/storage/connections'],
+      signIn: true,
+      fixtures: { mode: 'accounts' },
+    })
+    await settle(() => button(tf.admin.add) !== undefined, 'the add button')
+    await click(button(tf.admin.add))
+    const step = () => document.querySelector('[data-testid="forge-cards"] li[aria-current="step"]')!
+    await settle(
+      () => document.querySelector('[data-testid="forge-cards"] li[aria-current="step"]') !== null,
+      'the guide',
+    )
+    expect(step().textContent).toContain(tsg.forge.host.title)
+    // The host and the id come first: the address to register depends on them.
+    const next = () => button(tgd.next, document.querySelector('[data-testid="forge-cards"]')!)!
+    expect(next().disabled).toBe(true)
+    const first = [...step().querySelectorAll<HTMLInputElement>('input')]
+    await type(first[0], 'gitlab.acme.example')
+    await type(first[1], 'gitlab-acme')
+    await click(next())
+    expect(step().textContent).toContain(tsg.forge.register.title)
+    const link = step().querySelector<HTMLAnchorElement>('a[target="_blank"]')!
+    expect(link.href).toBe('https://gitlab.acme.example/-/user_settings/applications')
+    expect(step().textContent).toContain('https://notes.example.test/api/account/links/gitlab-acme/callback')
+    expect(step().querySelector(`[aria-label="${tgd.copyOf(tsg.forge.register.callback)}"]`)).not.toBeNull()
+    await click(next())
+    expect(step().textContent).toContain(tsg.forge.keys.title)
+    const inputs = [...step().querySelectorAll<HTMLInputElement>('input')]
+    await type(inputs[0], 'client-123')
+    await type(inputs[1], 'a-secret')
+    await click(next())
+    await click(button(tsg.forge.save.action))
+    await settle(() => m!.requests.some((r) => r.method === 'POST' && r.url === '/api/admin/providers'), 'the save')
+    expect(JSON.parse(m!.requests.find((r) => r.method === 'POST' && r.url === '/api/admin/providers')!.body!)).toEqual(
+      {
+        id: 'gitlab-acme',
+        type: 'gitlab',
+        host: 'gitlab.acme.example',
+        clientId: 'client-123',
+        clientSecret: 'a-secret',
+      },
+    )
+  })
+
   it('shows the callback address the server gives for the id being typed', async () => {
     m = await mount(adminRoutes, {
       entries: ['/admin/storage/connections'],
@@ -100,6 +150,7 @@ describe('the hosts in the administration', () => {
     })
     await settle(() => button(tf.admin.add) !== undefined, 'the add button')
     await click(button(tf.admin.add))
+    await click(advancedOfForge())
     const hint = () => document.querySelector('[data-testid="forge-add-callback"]')?.textContent
     await settle(() => hint() !== undefined, 'the hint')
     expect(hint()).toBe('https://notes.example.test/api/account/links/<id>/callback')
@@ -116,6 +167,7 @@ describe('the hosts in the administration', () => {
     })
     await settle(() => button(tf.admin.add) !== undefined, 'the add button')
     await click(button(tf.admin.add))
+    await click(advancedOfForge())
     await settle(() => document.querySelector('#forge-type') !== null, 'the kind')
     const select = document.querySelector<HTMLSelectElement>('#forge-type')!
     expect([...select.options].map((o) => o.value)).toEqual(['gitlab', 'gitea'])
@@ -138,6 +190,7 @@ describe('the hosts in the administration', () => {
     })
     await settle(() => button(tf.admin.add) !== undefined, 'the add button')
     await click(button(tf.admin.add))
+    await click(advancedOfForge())
     await settle(() => document.querySelector('[data-testid="forge-add-form"]') !== null, 'the form')
     await click(save())
     await settle(() => text().includes(tf.admin.needFields), 'the hint')
