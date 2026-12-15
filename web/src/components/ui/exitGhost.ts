@@ -36,6 +36,19 @@ export function useExitGhost() {
       ghost.removeAttribute('data-starting-style')
       ghost.removeAttribute('id')
       for (const el of ghost.querySelectorAll('[id]')) el.removeAttribute('id')
+      // Nothing typed stays: the copy is for the eye. Passwords go altogether; no role, so no shortcut sees a dialog.
+      for (const el of ghost.querySelectorAll<HTMLInputElement>('input[type="password"]')) el.remove()
+      for (const el of ghost.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>('input, textarea')) {
+        el.value = ''
+        el.removeAttribute('value')
+        el.textContent = ''
+      }
+      ghost.removeAttribute('role')
+      ghost.removeAttribute('aria-modal')
+      for (const el of ghost.querySelectorAll('[role="dialog"], [role="alertdialog"], [aria-modal]')) {
+        el.removeAttribute('role')
+        el.removeAttribute('aria-modal')
+      }
       ghost.setAttribute('inert', '')
       ghost.setAttribute('aria-hidden', 'true')
       ghost.dataset.exitGhost = ''

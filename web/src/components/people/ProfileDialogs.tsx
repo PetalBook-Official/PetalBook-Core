@@ -25,19 +25,14 @@ function useStoreUser() {
   }
 }
 
-// Changing the address: the new one is verified (a link is sent when the server can mail), the old one is told. Says
-// what happened in words ('' when nothing was changed), and throws the server's refusal.
-function useEmailChange() {
-  const store = useStoreUser()
+// What is said of the address after a save that changed it: a link was sent to the new one (when the server can mail), or
+// another account holds it without having proved it and the address stays as it was.
+function useEmailResult() {
   const mailOn = useAuthProviders(true).data?.forgot === true
-  return async (email: string): Promise<string> => {
-    const answer = await api.updateAccount({ email })
-    const next = answer.user
-    store(next, answer.emailPending ?? '')
-    // Another account holds the address without having proved it: its link was sent, and the address stays as it was.
+  return async (answer: { user: User; emailPending?: string }): Promise<string> => {
     if (answer.emailPending) return tp.profile.emailPending(answer.emailPending)
     let sent = false
-    if (mailOn && next.email) {
+    if (mailOn && answer.user.email) {
       try {
         await api.requestEmailVerify(mailLang())
         sent = true
@@ -45,7 +40,11 @@ function useEmailChange() {
         sent = false
       }
     }
-    return next.email === '' ? tp.profile.noEmail : sent ? tp.profile.emailSent(next.email) : tp.profile.emailNotSent
+    return answer.user.email === ''
+      ? tp.profile.noEmail
+      : sent
+        ? tp.profile.emailSent(answer.user.email)
+        : tp.profile.emailNotSent
   }
 }
 
@@ -67,7 +66,7 @@ function EditProfileInner({
   onOpenChange: (o: boolean) => void
 }) {
   const store = useStoreUser()
-  const changeEmail = useEmailChange()
+  const emailResult = useEmailResult()
   const [name, setName] = useState(user.name)
   const [username, setUsername] = useState(user.username)
   const [email, setEmail] = useState(user.email)
@@ -85,17 +84,27 @@ function EditProfileInner({
   const submit = async (e: FormEvent) => {
     e.preventDefault()
     if (busy || result) return
-    const body: { name?: string; username?: string } = {}
+    const body: { name?: string; username?: string; email?: string } = {}
     if (name.trim() !== user.name) body.name = name.trim()
     if (username.trim() !== user.username) body.username = username.trim()
+    const emailChanged = email.trim() !== user.email
+    if (emailChanged) {
+      // The server would take "" as removing the address; that is not something this dialog does by accident.
+      if (email.trim() === '') return setError(tp.profile.emailRequired)
+      body.email = email.trim()
+    }
     setBusy(true)
     setError('')
     try {
-      if (Object.keys(body).length > 0) store((await api.updateAccount(body)).user)
-      if (email.trim() !== user.email) {
-        setResult(await changeEmail(email.trim()))
-        setBusy(false)
-        return
+      // One request: a refusal of any part leaves nothing half saved.
+      if (Object.keys(body).length > 0) {
+        const answer = await api.updateAccount(body)
+        store(answer.user, emailChanged ? (answer.emailPending ?? '') : undefined)
+        if (emailChanged) {
+          setResult(await emailResult(answer))
+          setBusy(false)
+          return
+        }
       }
       finish()
     } catch (err) {
@@ -107,7 +116,8 @@ function EditProfileInner({
   return (
     <ResponsiveDialog
       open={open}
-      onOpenChange={onOpenChange}
+      // Once the result is shown every way out is Done: the language chosen with the save still has to be applied.
+      onOpenChange={(o) => (!o && result ? finish() : onOpenChange(o))}
       title={tp.profile.editProfile}
       footer={
         result ? (

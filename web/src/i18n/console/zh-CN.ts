@@ -185,7 +185,6 @@ export const consoleZhCN = {
     body: '如果身份提供方出问题，管理员将无法进入。请在「成员」里指定一位有密码和通行密钥的管理员作为应急账号。',
   },
   version: {
-    name: '构建版本',
     label: (v: string) => `构建版本 ${v}`,
     title: '这台服务器的版本',
     version: '版本',

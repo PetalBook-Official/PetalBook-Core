@@ -522,7 +522,8 @@ describe('the backlinks panel', () => {
     expect(panel()!.textContent).toContain(t.pageLinks.backlinksEmpty)
     expect(panel()!.querySelector('[data-testid="backlinks-total"]')).toBeNull()
     await click(byLabel(t.pageLinks.backlinksClose))
-    // It stays for its exit (150 ms), then goes.
+    // It stays for its exit (150 ms), out of reach; then it goes.
+    expect(panel() === null || panel()!.hasAttribute('inert')).toBe(true)
     await settle(() => panel() === null, 'the panel gone')
     expect(localStorage.getItem('pb.backlinks')).toBe('0')
   })

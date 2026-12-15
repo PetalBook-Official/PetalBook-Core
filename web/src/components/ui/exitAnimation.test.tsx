@@ -28,6 +28,9 @@ function Owner() {
     <Dialog open onOpenChange={(o) => !o && setShown(false)}>
       <DialogContent>
         <DialogTitle>Hello</DialogTitle>
+        <input type="password" defaultValue="hunter2" aria-label="pw" />
+        <input type="text" defaultValue="secret name" aria-label="name" />
+        <textarea defaultValue="private text" aria-label="notes" />
       </DialogContent>
     </Dialog>
   ) : null
@@ -56,6 +59,30 @@ describe('closing a dialog its owner unmounts', () => {
     expect(document.querySelectorAll('[role="dialog"]:not([data-exit-ghost])')).toHaveLength(0)
     await act(async () => void (await new Promise((r) => setTimeout(r, EXIT_MS + 50))))
     expect(ghosts()).toHaveLength(0)
+  })
+
+  it('the copy holds nothing typed and is no dialog to the page: no password, no values, no role', async () => {
+    const container = document.createElement('div')
+    document.body.appendChild(container)
+    const root = createRoot(container)
+    m = { container, root }
+    await act(async () => root.render(<Owner />))
+    const real = document.querySelector<HTMLInputElement>('input[aria-label="name"]')!
+    real.value = 'typed after opening'
+    await act(async () => document.querySelector<HTMLElement>('[data-slot="dialog-close"]')!.click())
+    const ghost = document.querySelector<HTMLElement>('[data-slot="dialog-content"][data-exit-ghost]')!
+    expect(ghost).not.toBeNull()
+    expect(ghost.querySelector('input[type="password"]')).toBeNull()
+    for (const f of ghost.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>('input, textarea')) {
+      expect(f.value).toBe('')
+      expect(f.getAttribute('value')).toBeNull()
+      expect(f.textContent).toBe('')
+    }
+    expect(document.body.innerHTML).not.toContain('hunter2')
+    expect(document.body.innerHTML).not.toContain('typed after opening')
+    // What the page's shortcuts look for to know a dialog is open.
+    expect(document.querySelector('[role="dialog"], [role="alertdialog"], [aria-modal]')).toBeNull()
+    await act(async () => void (await new Promise((r) => setTimeout(r, EXIT_MS + 50))))
   })
 
   it('leaves nothing when the dialog is simply unmounted while closed, or never opened', async () => {

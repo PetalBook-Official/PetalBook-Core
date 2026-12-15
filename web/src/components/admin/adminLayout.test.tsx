@@ -138,7 +138,7 @@ describe('the administration frame', () => {
     expect(badge().querySelector('[data-slot="version-info"]')).not.toBeNull()
     expect(badge().textContent).toMatch(/\S/)
     const name = badge().getAttribute('aria-label')!
-    expect(name).toContain(tc.version.name)
+    expect(name).toMatch(/Build version|构建版本/)
     expect(badge().getAttribute('title')).toBe(name)
     await click(sidebar().querySelector(`button[aria-label="${tc.collapse}"]`))
     await settle(() => sidebar().querySelector(`button[aria-label="${tc.expand}"]`) !== null, 'the folded rail')

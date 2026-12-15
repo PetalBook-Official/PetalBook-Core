@@ -62,6 +62,7 @@ export default function BacklinksPanel({
         ref={ref}
         tabIndex={-1}
         aria-label={t.pageLinks.backlinks}
+        inert={leaving}
         className={`fixed top-(--topbar-h) right-0 bottom-0 z-30 flex w-80 max-w-[calc(100%-3rem)] flex-col border-l bg-background shadow-lg outline-none duration-150 animate-in slide-in-from-right-8 fade-in-0 lg:shadow-none ${leaving ? 'animate-out slide-out-to-right-8 fade-out-0' : ''}`}
       >
         <header className="flex shrink-0 items-center gap-2 border-b px-3 py-2">

@@ -5,6 +5,7 @@ import { addPerson } from '@/api/fixtures/data/scenes'
 import type { User } from '@/api/types'
 import { EditPersonDialog } from '@/components/admin/users/PersonEditDialogs'
 import SettingsRoute from '@/components/settings/SettingsRoute'
+import { LANG_KEY, lang } from '@/i18n'
 import { tp } from '@/i18n/people'
 import { click, installDomShims, mount, settle, type, type FxMounted } from '@/testing/harness'
 
@@ -24,6 +25,10 @@ const dialogs = () => [...document.querySelectorAll<HTMLElement>('[role="dialog"
 const lastDialog = () => dialogs().at(-1)!
 const button = (label: string, root: ParentNode = document) =>
   [...root.querySelectorAll('button')].find((b) => b.textContent?.trim() === label) ?? null
+const patches = () =>
+  sent()
+    .filter((r) => r.method === 'PATCH')
+    .map((r) => JSON.parse(r.body!))
 const sent = () => m!.requests.filter((r) => r.method !== 'GET' && r.url !== '/api/login')
 
 describe('my profile', () => {
@@ -87,21 +92,75 @@ describe('my profile', () => {
     await settle(() => document.querySelector('#edit-profile-form') === null, 'closed')
   })
 
-  it('sends the name and the email as separate changes, and leaves the email alone when it was not touched', async () => {
+  it('sends the name and the email in one request, and leaves the email out when it was not touched', async () => {
     await openProfile()
     await click(button(tp.profile.editProfile))
     await settle(() => document.querySelector('#edit-profile-form') !== null, 'the dialog')
-    expect(document.querySelector<HTMLInputElement>('#edit-profile-form input[type="email"]')!.value).toBe(
-      'admin@example.test',
-    )
+    const email = () => document.querySelector<HTMLInputElement>('#edit-profile-form input[type="email"]')!
+    expect(email().value).toBe('admin@example.test')
     await type(document.querySelector<HTMLInputElement>('#edit-profile-form input[autocomplete="name"]')!, 'Only Name')
     await click(button(tp.profile.save, lastDialog()))
     await settle(() => document.querySelector('#edit-profile-form') === null, 'saved')
-    expect(
-      sent()
-        .filter((r) => r.method === 'PATCH')
-        .map((r) => JSON.parse(r.body!)),
-    ).toEqual([{ name: 'Only Name' }])
+    expect(patches()).toEqual([{ name: 'Only Name' }])
+    // Both changed: one request, so a refusal of either leaves nothing half saved.
+    await click(button(tp.profile.editProfile))
+    await settle(() => document.querySelector('#edit-profile-form') !== null, 'the dialog again')
+    await type(document.querySelector<HTMLInputElement>('#edit-profile-form input[autocomplete="name"]')!, 'Two')
+    await type(email(), 'two@example.test')
+    await click(button(tp.profile.save, lastDialog()))
+    await settle(() => lastDialog().textContent!.includes(tp.profile.emailNotSent), 'the result')
+    expect(patches()).toEqual([{ name: 'Only Name' }, { name: 'Two', email: 'two@example.test' }])
+  })
+
+  it('refuses an empty email with an inline error and sends nothing', async () => {
+    await openProfile()
+    await click(button(tp.profile.editProfile))
+    await settle(() => document.querySelector('#edit-profile-form') !== null, 'the dialog')
+    await type(document.querySelector<HTMLInputElement>('#edit-profile-form input[type="email"]')!, '')
+    await click(button(tp.profile.save, lastDialog()))
+    await settle(() => document.querySelector('#edit-profile-form p[role="alert"]') !== null, 'the refusal')
+    expect(document.querySelector('#edit-profile-form p[role="alert"]')!.textContent).toBe(tp.profile.emailRequired)
+    expect(patches()).toEqual([])
+  })
+
+  it('a refused email saves nothing: the name stays as it was and the refusal is shown', async () => {
+    await openProfile()
+    await click(button(tp.profile.editProfile))
+    await settle(() => document.querySelector('#edit-profile-form') !== null, 'the dialog')
+    await type(document.querySelector<HTMLInputElement>('#edit-profile-form input[autocomplete="name"]')!, 'Half')
+    await type(document.querySelector<HTMLInputElement>('#edit-profile-form input[type="email"]')!, 'vera@example.test')
+    m!.fx.fail('PATCH', '/api/account', 409, { code: 'exists', message: 'taken' }, { times: 1 })
+    await click(button(tp.profile.save, lastDialog()))
+    await settle(() => document.querySelector('#edit-profile-form p[role="alert"]') !== null, 'the refusal')
+    expect(document.querySelector('[data-slot="profile-values"]')!.textContent).not.toContain('Half')
+  })
+
+  it('a language chosen with an email change is kept however the dialog is closed after the result', async () => {
+    await openProfile()
+    await click(button(tp.profile.editProfile))
+    await settle(() => document.querySelector('#edit-profile-form') !== null, 'the dialog')
+    const select = document.querySelector<HTMLSelectElement>('#edit-profile-language')!
+    await type(select, lang === 'en' ? 'zh-CN' : 'en')
+    await type(document.querySelector<HTMLInputElement>('#edit-profile-form input[type="email"]')!, 'lang@example.test')
+    await click(button(tp.profile.save, lastDialog()))
+    await settle(() => lastDialog().textContent!.includes(tp.profile.emailNotSent), 'the result')
+    expect(localStorage.getItem(LANG_KEY)).toBeNull()
+    // Closed by the X and not by Done.
+    await click(lastDialog().querySelector('[data-slot="dialog-close"]'))
+    await settle(() => localStorage.getItem(LANG_KEY) !== null, 'the language kept')
+    expect(localStorage.getItem(LANG_KEY)).toBe(lang === 'en' ? 'zh-CN' : 'en')
+  })
+
+  it('dims the Settings dialog under the edit dialog', async () => {
+    await openProfile()
+    const settings = () => document.querySelector<HTMLElement>('[data-slot="settings-dialog"]')!
+    expect(settings().hasAttribute('data-nested-dialog-open')).toBe(false)
+    await click(button(tp.profile.editProfile))
+    await settle(() => document.querySelector('#edit-profile-form') !== null, 'the dialog')
+    expect(settings().hasAttribute('data-nested-dialog-open')).toBe(true)
+    expect(settings().className).toContain('data-nested-dialog-open:brightness-')
+    expect(settings().className).toContain('group/depth')
+    expect(settings().className).toContain('data-nested-dialog-open:scale-')
   })
 
   it('has one avatar control in the edit dialog, the avatar itself', async () => {
