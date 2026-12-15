@@ -7,7 +7,7 @@ import { adminApi } from '@/api/admin'
 import { keys } from '@/api/hooks'
 import type { PersonSession, User } from '@/api/types'
 import { FormMessage } from '@/components/auth/Field'
-import { SettingsSection } from '@/components/settings/SettingsParts'
+import { PersonCard, CardBody } from './PersonCard'
 import {
   AlertDialog,
   AlertDialogAction,
@@ -88,60 +88,74 @@ export function PersonSessions({ u }: { u: User }) {
   const sessions = list.data?.sessions ?? []
   const nameOf = (s: PersonSession) => deviceOf(s.userAgent) || tc.person.sessions.unknownDevice
   return (
-    <SettingsSection title={tc.person.sessions.title} id="person-sessions" description={tc.person.sessions.help}>
+    <PersonCard
+      title={tc.person.sessions.title}
+      id="person-sessions"
+      description={tc.person.sessions.help}
+      action={
+        sessions.length > 0 && (
+          <Button type="button" variant="destructive" className="h-10" onClick={() => setEnding('all')}>
+            <LogOut aria-hidden="true" />
+            {tc.person.sessions.endAll}
+          </Button>
+        )
+      }
+    >
       {list.isPending ? (
-        <div aria-busy="true" className="h-16 animate-pulse rounded-lg bg-muted" />
+        <CardBody>
+          <div aria-busy="true" className="h-16 animate-pulse rounded-lg bg-muted" />
+        </CardBody>
       ) : list.isError ? (
-        <FormMessage>{t.fmt.labelled(tc.person.sessions.failed, list.error.message)}</FormMessage>
+        <CardBody>
+          <FormMessage>{t.fmt.labelled(tc.person.sessions.failed, list.error.message)}</FormMessage>
+        </CardBody>
       ) : sessions.length === 0 ? (
-        <p className="text-sm text-muted-foreground">{tc.person.sessions.none}</p>
+        <CardBody>
+          <p className="text-sm text-muted-foreground">{tc.person.sessions.none}</p>
+        </CardBody>
       ) : (
-        <>
-          <ul className="divide-y rounded-lg border" data-slot="sessions">
-            {sessions.map((s) => (
-              <li
-                key={s.id}
-                className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-2 px-3 py-2.5 transition-colors hover:bg-muted/40"
-                data-session={s.id}
-              >
-                <div className="min-w-0 flex-1 basis-56">
-                  <div className="flex min-w-0 items-center gap-2">
-                    <span className="truncate text-sm font-medium">{nameOf(s)}</span>
-                    {s.current && <Badge>{tc.person.sessions.thisDevice}</Badge>}
-                    {s.held && <Badge variant="outline">{tc.person.sessions.held}</Badge>}
-                  </div>
-                  <div className="text-xs break-words text-muted-foreground">
-                    {methodText(s.method)} · {tc.person.sessions.started} {absoluteTime(s.created)} ·{' '}
-                    {tc.person.sessions.lastUsed} {absoluteTime(s.lastUsed)}
-                  </div>
-                  {s.userAgent && (
-                    <div className="truncate text-xs text-muted-foreground/80" title={s.userAgent}>
-                      {s.userAgent}
-                    </div>
-                  )}
+        <ul className="divide-y" data-slot="sessions">
+          {sessions.map((s) => (
+            <li
+              key={s.id}
+              className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-2 px-4 py-2.5 transition-colors hover:bg-muted/40"
+              data-session={s.id}
+            >
+              <div className="min-w-0 flex-1 basis-56">
+                <div className="flex min-w-0 items-center gap-2">
+                  <span className="truncate text-sm font-medium">{nameOf(s)}</span>
+                  {s.current && <Badge>{tc.person.sessions.thisDevice}</Badge>}
+                  {s.held && <Badge variant="outline">{tc.person.sessions.held}</Badge>}
                 </div>
-                <Button
-                  type="button"
-                  variant="outline"
-                  className="h-10"
-                  aria-label={tc.person.sessions.endFor(nameOf(s))}
-                  onClick={() => setEnding(s)}
-                >
-                  <LogOut aria-hidden="true" />
-                  {tc.person.sessions.end}
-                </Button>
-              </li>
-            ))}
-          </ul>
-          <div>
-            <Button type="button" variant="destructive" className="h-10" onClick={() => setEnding('all')}>
-              <LogOut aria-hidden="true" />
-              {tc.person.sessions.endAll}
-            </Button>
-          </div>
-        </>
+                <div className="text-xs break-words text-muted-foreground">
+                  {methodText(s.method)} · {tc.person.sessions.started} {absoluteTime(s.created)} ·{' '}
+                  {tc.person.sessions.lastUsed} {absoluteTime(s.lastUsed)}
+                </div>
+                {s.userAgent && (
+                  <div className="truncate text-xs text-muted-foreground/80" title={s.userAgent}>
+                    {s.userAgent}
+                  </div>
+                )}
+              </div>
+              <Button
+                type="button"
+                variant="outline"
+                className="h-10"
+                aria-label={tc.person.sessions.endFor(nameOf(s))}
+                onClick={() => setEnding(s)}
+              >
+                <LogOut aria-hidden="true" />
+                {tc.person.sessions.end}
+              </Button>
+            </li>
+          ))}
+        </ul>
       )}
-      <FormMessage>{error}</FormMessage>
+      {error && (
+        <CardBody>
+          <FormMessage>{error}</FormMessage>
+        </CardBody>
+      )}
       <AlertDialog open={ending !== null} onOpenChange={(open) => !open && setEnding(null)}>
         <AlertDialogContent>
           <AlertDialogHeader>
@@ -172,6 +186,6 @@ export function PersonSessions({ u }: { u: User }) {
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
-    </SettingsSection>
+    </PersonCard>
   )
 }

@@ -10,6 +10,7 @@ import { tt } from '@/i18n/tenants'
 import { tu } from '@/i18n/usage'
 import { click, installDomShims, mount, settle, type, type FxMounted, openTenantPage } from '@/testing/harness'
 import { addPerson, addTenant, asTenantAdmin, measured, setting, tenancyOn } from '@/testing/adminScene'
+import { saveBar, savePage } from '@/testing/settingsPage'
 import { AdminGate } from './AdminGate'
 
 // The administration's Usage page, the limits on a user, and the usage of a tenant, against the fixture server. Which people are over a limit, and what a tenant uses, are what the server
@@ -245,8 +246,8 @@ describe('limits on a user, and the usage of a tenant', () => {
     await settle(() => document.querySelector('[data-slot="own-limits"]') !== null, 'the limits form')
     const fields = [...document.querySelectorAll<HTMLInputElement>('[data-slot="own-limits"] input')]
     await type(fields[2], '5000')
-    await click(button(tu.own.save))
-    await settle(() => text().includes(tu.own.saved), 'saved')
+    await savePage()
+    await settle(() => saveBar() === null, 'saved')
     const patch = m!.requests.find((r) => r.method === 'PATCH' && r.url.startsWith('/api/users/'))!
     expect(JSON.parse(patch.body!)).toEqual({ quota: { pages: 5000 } })
   })
@@ -267,13 +268,13 @@ describe('limits on a user, and the usage of a tenant', () => {
     const fields = [...document.querySelectorAll<HTMLInputElement>('[data-slot="own-limits"] input')]
     expect(fields.map((f) => f.value)).toEqual(['7', '1.15', ''])
     await type(fields[2], '5000')
-    await click(button(tu.own.save))
-    await settle(() => text().includes(tu.own.saved), 'saved')
+    await savePage()
+    await settle(() => saveBar() === null, 'saved')
     const patches = () => m!.requests.filter((r) => r.method === 'PATCH' && r.url.startsWith('/api/users/'))
     expect(JSON.parse(patches()[0].body!)).toEqual({ quota: { pages: 5000 } })
     // Saving again with nothing changed sends nothing to change; clearing a field sends null for it alone.
     await type(fields[0], '')
-    await click(button(tu.own.save))
+    await savePage()
     await settle(() => patches().length === 2, 'the second save')
     expect(JSON.parse(patches()[1].body!)).toEqual({ quota: { spaces: null } })
     const users = m!.fx.call('GET', '/api/users').body as {
@@ -292,7 +293,7 @@ describe('limits on a user, and the usage of a tenant', () => {
     m!.fx.fail('PATCH', '/api/users/:id', 403, { code: 'forbidden' })
     await settle(() => document.querySelector('[data-slot="own-limits"]') !== null, 'the limits form')
     await type(document.querySelectorAll<HTMLInputElement>('[data-slot="own-limits"] input')[0], '9')
-    await click(button(tu.own.save))
+    await savePage()
     await settle(() => text().includes(tu.own.forbidden), 'the refusal')
   })
 

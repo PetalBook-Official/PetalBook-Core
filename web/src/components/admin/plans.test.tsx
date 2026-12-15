@@ -309,7 +309,7 @@ describe('the site settings', () => {
     const row = document.querySelector('[data-slot="setting-row"][data-key="daily.languages"]')!
     expect(row.closest('[data-slot="setting-group"]')!.getAttribute('data-group')).toBe('daily')
     // A button of the strip for each group.
-    const strip = [...document.querySelectorAll('[data-slot="setting-groups"] button')].map((b) =>
+    const strip = [...document.querySelectorAll('[data-slot="setting-groups"] a')].map((b) =>
       b.getAttribute('data-group'),
     )
     expect(strip).toEqual(groups)

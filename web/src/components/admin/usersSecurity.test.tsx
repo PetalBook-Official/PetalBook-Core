@@ -9,6 +9,7 @@ import { byLabel, click, installDomShims, mount, settle, type, type FxMounted } 
 import type { FixtureData } from '@/api/fixtures/data/model'
 import { MOCK_ADMIN } from '@/api/fixtures/data/people'
 import { addPerson, setSite } from '@/testing/adminScene'
+import { savePage } from '@/testing/settingsPage'
 import { AdminGate } from './AdminGate'
 
 // The users list and a person's page: passkeys, the email and what a person has.
@@ -80,6 +81,9 @@ describe('users and their sign-in', () => {
       'the switch',
     )
     await click(byLabel(tsec.users.passkeyRequiredFor('名 carol')))
+    // A change of the page: sent by its Save.
+    expect(calls('PATCH', `/api/users/${carol.id}`)).toHaveLength(0)
+    await savePage()
     await settle(() => calls('PATCH', `/api/users/${carol.id}`).length === 1, 'patched')
     expect(JSON.parse(calls('PATCH', `/api/users/${carol.id}`)[0].body!)).toEqual({ passkeyRequired: true })
     await settle(
@@ -100,9 +104,10 @@ describe('users and their sign-in', () => {
     )
     await settle(() => sw(MOCK_ADMIN.name)?.getAttribute('aria-disabled') === 'true', 'the switch, held by the role')
     expect(sw(MOCK_ADMIN.name)!.getAttribute('aria-checked')).toBe('true')
-    expect(sw(MOCK_ADMIN.name)!.closest('label')!.querySelector('[data-slot="passkey-by-role"]')?.textContent).toBe(
-      tsec.users.passkeyByRole,
-    )
+    expect(
+      sw(MOCK_ADMIN.name)!.closest('[data-slot="settings-row"]')!.querySelector('[data-slot="passkey-by-role"]')
+        ?.textContent,
+    ).toBe(tsec.users.passkeyByRole)
   })
 
   it('a member is not required by the role: their switch works and says nothing of it', async () => {
@@ -110,7 +115,7 @@ describe('users and their sign-in', () => {
     await settle(() => byLabel(tsec.users.passkeyRequiredFor('名 carol')) != null, 'the switch')
     const sw = byLabel(tsec.users.passkeyRequiredFor('名 carol'))!
     expect(sw.getAttribute('aria-disabled')).toBeNull()
-    expect(sw.closest('label')!.querySelector('[data-slot="passkey-by-role"]')).toBeNull()
+    expect(sw.closest('[data-slot="settings-row"]')!.querySelector('[data-slot="passkey-by-role"]')).toBeNull()
   })
 
   it("lists a person's passkeys, and deletes a lost one after asking", async () => {
@@ -164,6 +169,7 @@ describe('users and their sign-in', () => {
     // Setting an address without saying so leaves it unverified; the switch confirms it.
     await settle(() => byLabel(tsec.users.emailVerified)?.hasAttribute('disabled') === false, 'the switch is usable')
     await click(byLabel(tsec.users.emailVerified))
+    await savePage()
     await settle(() => calls('PATCH', `/api/users/${carol.id}`).length === 2, 'verified')
     expect(JSON.parse(calls('PATCH', `/api/users/${carol.id}`)[1].body!)).toEqual({ emailVerified: true })
     await settle(() => text().includes('carol@example.com'), 'shown in the header')

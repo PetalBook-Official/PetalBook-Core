@@ -4,7 +4,7 @@ import { adminApi } from '@/api/admin'
 import { keys } from '@/api/hooks'
 import type { User } from '@/api/types'
 import { ErrorState } from '@/components/common'
-import { SettingsSection } from '@/components/settings/SettingsParts'
+import { PersonCard, CardBody } from './PersonCard'
 import { Badge } from '@/components/ui/badge'
 import { t } from '@/i18n'
 import { tc } from '@/i18n/console'
@@ -20,16 +20,18 @@ export function PersonSpaces({ u }: { u: User }) {
   if (list.isError) return <ErrorState message={tc.person.memberships.loadFailed} onRetry={() => void list.refetch()} />
   const { spaces, groups } = list.data
   return (
-    <div className="grid min-w-0 gap-8" data-slot="person-spaces">
-      <SettingsSection title={tc.person.memberships.spaces} id="person-spaces-list">
+    <div className="grid min-w-0 gap-6" data-slot="person-spaces">
+      <PersonCard title={tc.person.memberships.spaces} id="person-spaces-list">
         {spaces.length === 0 ? (
-          <p className="text-sm text-muted-foreground">{tc.person.memberships.noSpaces}</p>
+          <CardBody>
+            <p className="text-sm text-muted-foreground">{tc.person.memberships.noSpaces}</p>
+          </CardBody>
         ) : (
-          <ul className="divide-y rounded-lg border">
+          <ul className="divide-y">
             {spaces.map((s) => (
               <li
                 key={s.id}
-                className="flex min-h-12 min-w-0 flex-wrap items-center gap-x-3 gap-y-1 px-3 py-2"
+                className="flex min-h-12 min-w-0 flex-wrap items-center gap-x-3 gap-y-1 px-4 py-2"
                 data-space={s.id}
               >
                 <span className="min-w-0 flex-1 basis-40 truncate text-sm font-medium">{s.name}</span>
@@ -41,16 +43,18 @@ export function PersonSpaces({ u }: { u: User }) {
             ))}
           </ul>
         )}
-      </SettingsSection>
-      <SettingsSection title={tc.person.memberships.groups} id="person-groups-list">
+      </PersonCard>
+      <PersonCard title={tc.person.memberships.groups} id="person-groups-list">
         {groups.length === 0 ? (
-          <p className="text-sm text-muted-foreground">{tc.person.memberships.noGroups}</p>
+          <CardBody>
+            <p className="text-sm text-muted-foreground">{tc.person.memberships.noGroups}</p>
+          </CardBody>
         ) : (
-          <ul className="divide-y rounded-lg border">
+          <ul className="divide-y">
             {groups.map((g) => (
               <li
                 key={g.id}
-                className="flex min-h-12 min-w-0 flex-wrap items-center gap-x-3 gap-y-1 px-3 py-2"
+                className="flex min-h-12 min-w-0 flex-wrap items-center gap-x-3 gap-y-1 px-4 py-2"
                 data-group={g.id}
               >
                 <Link
@@ -66,7 +70,7 @@ export function PersonSpaces({ u }: { u: User }) {
             ))}
           </ul>
         )}
-      </SettingsSection>
+      </PersonCard>
     </div>
   )
 }

@@ -48,7 +48,7 @@ export function PersonPage({ id, tab }: { id: string; tab?: string }) {
   // The organisation's custom roles, a tab of a person while roles are on and the person may read them.
   const roles = useRolesAccess()
   const row = useUserRow(id)
-  const { change, busy, error, messageRef } = useUserChange()
+  const { change, apply, busy, error, messageRef } = useUserChange()
   const [deleting, setDeleting] = useState(false)
   const [viewingAs, setViewingAs] = useState(false)
   const u = row.data?.user
@@ -175,8 +175,8 @@ export function PersonPage({ id, tab }: { id: string; tab?: string }) {
           </>
         }
       >
-        {active === 'profile' && <PersonProfile u={u} busy={busy === u.id} save={(p) => change(u, p)} site={site} />}
-        {active === 'security' && <PersonSecurity u={u} busy={busy === u.id} save={(p) => change(u, p)} site={site} />}
+        {active === 'profile' && <PersonProfile u={u} busy={busy === u.id} send={(p) => apply(u, p)} site={site} />}
+        {active === 'security' && <PersonSecurity u={u} busy={busy === u.id} send={(p) => apply(u, p)} site={site} />}
         {active === 'sessions' && <PersonSessions u={u} />}
         {active === 'spaces' && <PersonSpaces u={u} />}
         {active === 'roles' && (

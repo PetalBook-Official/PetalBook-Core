@@ -496,6 +496,7 @@ describe('administrators and tenants in the Users page and the navigation', () =
     const sw = document.querySelector<HTMLElement>(`[role="switch"][aria-label="${tt.siteAdminFor('名 second')}"]`)!
     expect(sw.getAttribute('aria-checked')).toBe('true')
     await click(sw)
+    await savePage()
     await settle(
       () =>
         document

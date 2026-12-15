@@ -7,6 +7,10 @@ import { keys } from '@/api/hooks'
 import type { OwnQuota, User } from '@/api/types'
 import { Field, FormMessage } from '@/components/auth/Field'
 import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
+import { SettingsRow } from '@/components/settings/SettingsParts'
+import { BlockError, BlockPart } from './settings/Changed'
+import { useDraftBlock, useFormValues, useSettingsDraft } from './settings/draft'
 import { bytesToGb, countToText, gbToBytes, parseCount } from '@/lib/usage'
 import { tu } from '@/i18n/usage'
 import { useInScope } from '@/lib/scopedClient'
@@ -28,42 +32,65 @@ export function ownLimitsError(e: unknown): string {
   }
 }
 
-// A person's own limits: what overrides the tenant's and the site's for them alone. Empty follows them; for spaces, 0 is no limit.
-export function OwnLimits({ userId, own, onSaved }: { userId: string; own: OwnQuota; onSaved?: (user: User) => void }) {
+const FIELDS = ['spaces', 'bytes', 'pages'] as const
+type Field = (typeof FIELDS)[number]
+const PART = (f: Field) => `limits:${f}`
+
+// The state of the limits form: what is typed in the three fields (text), which of them differ from the server's, and the
+// request that sends the changed ones alone, so that a disk limit that is no whole number of GB keeps its exact bytes and a
+// limit nobody touched stays as it is. `onSaved` is told what the server answered.
+function useOwnLimits(userId: string, own: OwnQuota, standalone: boolean, onSaved?: (user: User) => void) {
   const qc = useQueryClient()
   const inScope = useInScope()
-  // What the fields started from (the last saved values): a field left as it was is not sent, so a disk
-  // limit that is no whole number of GB keeps its exact bytes, and a limit nobody touched stays as it is.
+  // Alone, the form keeps the last saved values itself; on a page with a draft the server's are read again by the page.
   const [base, setBase] = useState(own)
-  const [spaces, setSpaces] = useState(countToText(own.spaces))
-  const [bytes, setBytes] = useState(bytesToGb(own.bytes))
-  const [pages, setPages] = useState(countToText(own.pages))
+  const from = standalone ? base : own
+  const form = useFormValues<Record<Field, string>>({
+    spaces: countToText(from.spaces),
+    bytes: bytesToGb(from.bytes),
+    pages: countToText(from.pages),
+  })
+  // Sends what is typed in the fields `keys`; returns the words of a refusal, or null when it went through.
+  const send = async (values: Record<Field, string>, fields: readonly Field[]): Promise<string | null> => {
+    const s = parseCount(values.spaces)
+    const b = gbToBytes(values.bytes)
+    const p = parseCount(values.pages)
+    if (s === undefined || b === undefined || p === undefined || (p !== null && p < 1) || (s !== null && s > 10000))
+      return tu.own.invalid
+    const quota: Partial<OwnQuota> = {}
+    if (fields.includes('spaces')) quota.spaces = s
+    if (fields.includes('bytes')) quota.bytes = b
+    if (fields.includes('pages')) quota.pages = p
+    try {
+      const { user } = await inScope(() => adminApi.updateUser(userId, { quota }))
+      setBase(user.quota ?? { ...base, ...quota })
+      form.drop(fields)
+      void qc.invalidateQueries({ queryKey: keys.users })
+      void qc.invalidateQueries({ queryKey: ['admin', 'usage'] })
+      onSaved?.(user)
+      return null
+    } catch (err) {
+      return ownLimitsError(err)
+    }
+  }
+  return { form, send }
+}
+
+// A person's own limits: what overrides the tenant's and the site's for them alone. Empty follows them; for spaces, 0 is no limit.
+// Alone (the limits dialog) it has a Save button; on a page with a draft (the person's page) its fields are rows of the
+// page's settings and the page's one Save sends them.
+export function OwnLimits({ userId, own, onSaved }: { userId: string; own: OwnQuota; onSaved?: (user: User) => void }) {
   const [message, setMessage] = useState<{ tone: 'error' | 'info'; text: string } | null>(null)
   const [busy, setBusy] = useState(false)
+  const { form, send } = useOwnLimits(userId, own, true, onSaved)
+  const { spaces, bytes, pages } = form.values
 
   const save = async (e: FormEvent) => {
     e.preventDefault()
     setMessage(null)
-    const s = parseCount(spaces)
-    const b = gbToBytes(bytes)
-    const p = parseCount(pages)
-    if (s === undefined || b === undefined || p === undefined || (p !== null && p < 1) || (s !== null && s > 10000))
-      return setMessage({ tone: 'error', text: tu.own.invalid })
-    const quota: Partial<OwnQuota> = {}
-    if (spaces !== countToText(base.spaces)) quota.spaces = s
-    if (bytes !== bytesToGb(base.bytes)) quota.bytes = b
-    if (pages !== countToText(base.pages)) quota.pages = p
     setBusy(true)
-    try {
-      const { user } = await inScope(() => adminApi.updateUser(userId, { quota }))
-      setBase(user.quota ?? { ...base, ...quota })
-      void qc.invalidateQueries({ queryKey: keys.users })
-      void qc.invalidateQueries({ queryKey: ['admin', 'usage'] })
-      setMessage({ tone: 'info', text: tu.own.saved })
-      onSaved?.(user)
-    } catch (err) {
-      setMessage({ tone: 'error', text: ownLimitsError(err) })
-    }
+    const failed = await send(form.values, form.changed as Field[])
+    setMessage(failed ? { tone: 'error', text: failed } : { tone: 'info', text: tu.own.saved })
     setBusy(false)
   }
 
@@ -81,21 +108,21 @@ export function OwnLimits({ userId, own, onSaved }: { userId: string; own: OwnQu
           value={spaces}
           inputMode="numeric"
           placeholder={tu.own.follow}
-          onChange={(e) => setSpaces(e.target.value)}
+          onChange={(e) => form.set({ spaces: e.target.value })}
         />
         <Field
           label={tu.own.bytesGb}
           value={bytes}
           inputMode="decimal"
           placeholder={tu.own.follow}
-          onChange={(e) => setBytes(e.target.value)}
+          onChange={(e) => form.set({ bytes: e.target.value })}
         />
         <Field
           label={tu.own.pages}
           value={pages}
           inputMode="numeric"
           placeholder={tu.own.follow}
-          onChange={(e) => setPages(e.target.value)}
+          onChange={(e) => form.set({ pages: e.target.value })}
         />
       </div>
       <div>
@@ -105,5 +132,56 @@ export function OwnLimits({ userId, own, onSaved }: { userId: string; own: OwnQu
         </Button>
       </div>
     </form>
+  )
+}
+
+// The same limits as rows of a page's settings (inside its SettingsDraft): changed fields are marked and counted, and sent
+// by the page's Save.
+export function OwnLimitsRows({ userId, own }: { userId: string; own: OwnQuota }) {
+  const draft = useSettingsDraft()
+  const store = draft?.store
+  const { form, send } = useOwnLimits(userId, own, false)
+  const changed = FIELDS.filter((f) => form.changed.includes(f))
+  const { saving } = useDraftBlock(
+    changed.map(PART),
+    () => {
+      const values = form.values
+      const keys = changed
+      return async () => {
+        const id = PART(keys[0])
+        store?.setMessage(id, null)
+        const failed = await send(values, keys)
+        if (failed) store?.setMessage(id, { tone: 'error', text: failed })
+        return failed === null
+      }
+    },
+    form.reset,
+  )
+  const rows: [Field, string, string][] = [
+    ['spaces', tu.own.spaces, tu.own.spacesHelp],
+    ['bytes', tu.own.bytesGb, tu.own.bytesHelp],
+    ['pages', tu.own.pages, tu.own.pagesHelp],
+  ]
+  return (
+    <div className="divide-y divide-border/70 px-4" data-slot="own-limits">
+      {rows.map(([f, label, help]) => (
+        <BlockPart key={f} id={PART(f)}>
+          <SettingsRow title={label} help={help} controlId={`limit-${f}`} changed={form.changed.includes(f)}>
+            <div className="grid gap-1">
+              <Input
+                id={`limit-${f}`}
+                className="h-10 w-full sm:w-52 lg:h-8"
+                value={form.values[f]}
+                inputMode={f === 'bytes' ? 'decimal' : 'numeric'}
+                placeholder={tu.own.follow}
+                disabled={saving}
+                onChange={(e) => form.set({ [f]: e.target.value })}
+              />
+              {f === changed[0] && <BlockError id={PART(f)} />}
+            </div>
+          </SettingsRow>
+        </BlockPart>
+      ))}
+    </div>
   )
 }

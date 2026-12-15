@@ -40,23 +40,32 @@ export function useUserChange() {
   const [busy, setBusy] = useState<string | null>(null)
   const [error, setError] = useState<{ id: string; message: string } | null>(null)
   const messageRef = useRef<HTMLParagraphElement>(null)
-  const change = async (u: Pick<User, 'id'>, patch: UserPatch): Promise<User | null> => {
-    setBusy(u.id)
-    setError(null)
+  // One request; a refusal is thrown to the caller (the page's draft says it under the row it is about).
+  const apply = async (u: Pick<User, 'id'>, patch: UserPatch): Promise<User> => {
     try {
       const { user } = await inScope(() => adminApi.updateUser(u.id, patch))
       void qc.invalidateQueries({ queryKey: keys.users })
       // A person's role or administrator flag decides where the console may act for them.
       void qc.invalidateQueries({ queryKey: keys.consoleScopes })
-      setBusy(null)
       return user
     } catch (e) {
       void qc.invalidateQueries({ queryKey: keys.users })
+      throw e
+    }
+  }
+  const change = async (u: Pick<User, 'id'>, patch: UserPatch): Promise<User | null> => {
+    setBusy(u.id)
+    setError(null)
+    try {
+      const user = await apply(u, patch)
+      setBusy(null)
+      return user
+    } catch (e) {
       setError({ id: u.id, message: conflictMessage(e, patch.disabled === true) })
       setTimeout(() => messageRef.current?.focus(), 0)
       setBusy(null)
       return null
     }
   }
-  return { change, busy, error, messageRef }
+  return { change, apply, busy, error, messageRef }
 }
