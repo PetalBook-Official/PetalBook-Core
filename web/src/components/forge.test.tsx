@@ -4,6 +4,8 @@ import { Route, Routes } from 'react-router'
 import { click, installDomShims, mount, settle, type, type FxMounted } from '@/testing/harness'
 import { connectForge, forgeHost } from '@/api/fixtures/data/connections'
 import { tf } from '@/i18n/forge'
+import { tgd } from '@/i18n/guide'
+import { tsg } from '@/i18n/setup'
 import { tg } from '@/i18n/github'
 import SettingsRoute from '@/components/settings/SettingsRoute'
 import { AdminGate } from '@/components/admin/AdminGate'
@@ -234,6 +236,9 @@ describe('the connected accounts of the account page', () => {
   it('has a row for the host, in its own name, with one button to connect and no installation words', async () => {
     await open()
     await settle(() => panel()!.textContent!.includes('Acme GitLab'), 'the row')
+    // The first connection is a guide; the plain button is under "Advanced".
+    expect(panel()!.textContent).toContain(tsg.connect.title('Acme GitLab'))
+    await click(button(tgd.advanced, panel()!))
     expect(panel()!.textContent).toContain(tf.account.notConnected('Acme GitLab'))
     expect(button(tf.account.connect('Acme GitLab'), panel()!)).toBeTruthy()
     expect(button(tg.account.authorizeOnly, panel()!)).toBeUndefined()
@@ -243,12 +248,29 @@ describe('the connected accounts of the account page', () => {
 
   it('starts connecting without the installation flag, and says where to come back to', async () => {
     await open()
-    await settle(() => button(tf.account.connect('Acme GitLab'), panel()!) !== undefined, 'the button')
+    await settle(() => button(tgd.advanced, panel()!) !== undefined, 'the guide')
+    await click(button(tgd.advanced, panel()!))
     await click(button(tf.account.connect('Acme GitLab'), panel()!))
     await settle(() => m!.requests.some((r) => r.url === '/api/account/links/gitlab-acme/start'), 'the request')
     const req = m!.requests.find((r) => r.url === '/api/account/links/gitlab-acme/start')!
     // No installation page to go through: the flag is left out.
     expect(JSON.parse(req.body!)).toEqual({ purpose: 'repos', return: '/settings/connections' })
+  })
+
+  it('guides the first connection: sign in on the host, then allow, with the button on the last step', async () => {
+    await open()
+    await settle(() => panel()!.textContent!.includes(tsg.connect.title('Acme GitLab')), 'the guide')
+    const step = () => panel()!.querySelector('li[aria-current="step"]')!
+    expect(step().textContent).toContain(tsg.connect.ready.title('Acme GitLab'))
+    expect(button(tf.account.connect('Acme GitLab'), panel()!)).toBeUndefined()
+    await click(button(tgd.next, panel()!))
+    expect(step().textContent).toContain(tsg.connect.allow.title('Acme GitLab'))
+    await click(button(tf.account.connect('Acme GitLab'), panel()!))
+    await settle(() => m!.requests.some((r) => r.url === '/api/account/links/gitlab-acme/start'), 'the request')
+    expect(JSON.parse(m!.requests.find((r) => r.url === '/api/account/links/gitlab-acme/start')!.body!)).toEqual({
+      purpose: 'repos',
+      return: '/settings/connections',
+    })
   })
 
   it('shows a connection and disconnects it, with the host named in the words', async () => {

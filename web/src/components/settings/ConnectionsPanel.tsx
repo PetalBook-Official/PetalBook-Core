@@ -33,6 +33,8 @@ import { administers } from '@/lib/access'
 import { t } from '@/i18n'
 import { tg } from '@/i18n/github'
 import { tf } from '@/i18n/forge'
+import { tsg } from '@/i18n/setup'
+import { Guide, GuideSwitch, type GuideStepDef } from '@/components/guide/Guide'
 import { DeviceConnectButton } from './DeviceConnect'
 import { GitHubInstallations } from './GitHubInstallations'
 import { SettingsNote, SettingsRow, SettingsRows, SettingsSection } from './SettingsParts'
@@ -167,14 +169,31 @@ function ProviderRow({ provider, admin, installs }: { provider: Provider; admin:
         icon={<BrandIcon type={provider.type} className="size-4" />}
       >
         {connection === null ? (
-          <Connect
-            provider={provider.id}
-            enabled={userAuthorization}
-            admin={admin}
-            label={labels.connect}
-            labels={labels}
-            install={provider.capabilities.installations}
-          />
+          userAuthorization ? (
+            <GuideSwitch
+              initial="guide"
+              guide={<ConnectGuide p={provider} labels={labels} />}
+              form={
+                <Connect
+                  provider={provider.id}
+                  enabled
+                  admin={admin}
+                  label={labels.connect}
+                  labels={labels}
+                  install={provider.capabilities.installations}
+                />
+              }
+            />
+          ) : (
+            <Connect
+              provider={provider.id}
+              enabled={false}
+              admin={admin}
+              label={labels.connect}
+              labels={labels}
+              install={provider.capabilities.installations}
+            />
+          )
         ) : (
           <Connected provider={provider.id} labels={labels} installs={provider.capabilities.installations} />
         )}
@@ -229,6 +248,74 @@ function Failure({ providers }: { providers: Provider[] }) {
   return <FormMessage focusRef={ref}>{t.fmt.labelled(labels.failed, message)}</FormMessage>
 }
 
+// Starts connecting on a platform: the address it sends the browser to, and where to come back to.
+function useStartConnect(provider: string, labels: Labels) {
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  const go = async (viaInstall: boolean) => {
+    setBusy(true)
+    setError('')
+    try {
+      // Back here, on this section.
+      const { url } = await api.connectionStart(provider, '/settings/connections', viaInstall)
+      window.location.assign(url)
+    } catch (e) {
+      setBusy(false)
+      setError(e instanceof ApiError ? e.message : labels.startFailed)
+    }
+  }
+  return { busy, error, go }
+}
+
+// The first connection, step by step: what to have ready on the platform, what it will ask, then the button. The
+// plain buttons are "Advanced".
+function ConnectGuide({ p, labels }: { p: Provider; labels: Labels }) {
+  const { busy, error, go } = useStartConnect(p.id, labels)
+  const g = tsg.connect
+  const install = p.capabilities.installations
+  const home = p.host ? `https://${p.host}` : install ? 'https://github.com' : ''
+  const steps: GuideStepDef[] = [
+    {
+      id: 'ready',
+      title: g.ready.title(p.name),
+      outside: true,
+      body: <p>{g.ready.body(p.name)}</p>,
+      links: home ? [{ label: g.ready.open(p.name), href: home }] : [],
+    },
+    ...(install
+      ? [
+          {
+            id: 'app',
+            title: g.app.title,
+            outside: true,
+            body: <p>{g.app.body}</p>,
+            links: p.app ? [{ label: g.app.install(p.app.name), href: p.app.installUrl }] : [],
+          },
+        ]
+      : []),
+    {
+      id: 'allow',
+      title: g.allow.title(p.name),
+      outside: false,
+      body: (
+        <>
+          <p>{g.allow.body(p.name)}</p>
+          <p>{g.back.body}</p>
+          <FormMessage>{error}</FormMessage>
+        </>
+      ),
+    },
+  ]
+  return (
+    <Guide
+      title={g.title(p.name)}
+      intro={g.intro}
+      steps={steps}
+      finish={{ label: labels.connect, onClick: () => void go(install), pending: busy }}
+    />
+  )
+}
+
 // Connect goes to the App's installation page, which authorises the person in the same flow (so installing on
 // their own account and connecting it are one step); `install` false goes to the authorisation page alone, for a
 // person who has the App installed already.
@@ -248,8 +335,7 @@ function Connect({
   // The platform has an installation page that authorises in the same step.
   install: boolean
 }) {
-  const [busy, setBusy] = useState(false)
-  const [error, setError] = useState('')
+  const { busy, error, go } = useStartConnect(provider, labels)
   if (!enabled)
     return (
       <SettingsNote>
@@ -257,18 +343,6 @@ function Connect({
         {admin ? ` ${labels.userAuthOffAdmin}` : ''}
       </SettingsNote>
     )
-  const go = async (viaInstall: boolean) => {
-    setBusy(true)
-    setError('')
-    try {
-      // Back here, on this section.
-      const { url } = await api.connectionStart(provider, '/settings/connections', viaInstall)
-      window.location.assign(url)
-    } catch (e) {
-      setBusy(false)
-      setError(e instanceof ApiError ? e.message : labels.startFailed)
-    }
-  }
   return (
     <div className="grid grid-cols-1 gap-2">
       <p className="text-sm text-muted-foreground">{labels.notConnected}</p>

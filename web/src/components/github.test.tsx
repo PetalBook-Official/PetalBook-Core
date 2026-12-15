@@ -10,6 +10,8 @@ import type { FixtureServer } from '@/api/fixtures/server'
 import { t } from '@/i18n'
 import { tc } from '@/i18n/console'
 import { tg } from '@/i18n/github'
+import { tgd } from '@/i18n/guide'
+import { tsg } from '@/i18n/setup'
 import { ts } from '@/i18n/storage'
 import SettingsRoute from '@/components/settings/SettingsRoute'
 import { AdminGate } from '@/components/admin/AdminGate'
@@ -544,7 +546,8 @@ describe('the GitHub section of the account', () => {
 
   it('starts connecting: asks the server for the address and says where to come back to', async () => {
     await openSettings('app')
-    await settle(() => button(tg.account.connect, panel()!) !== undefined, 'the button')
+    await settle(() => button(tgd.advanced, panel()!) !== undefined, 'the guide')
+    await click(button(tgd.advanced, panel()!))
     await click(button(tg.account.connect, panel()!))
     await settle(() => m!.requests.some((r) => r.url === '/api/account/links/github/start'), 'the request')
     const req = m!.requests.find((r) => r.url === '/api/account/links/github/start')!
@@ -552,9 +555,29 @@ describe('the GitHub section of the account', () => {
     expect(JSON.parse(req.body!)).toEqual({ purpose: 'repos', return: '/settings/connections', install: true })
   })
 
+  it('guides the first connection to GitHub: sign in, install the App, then connect on the last step', async () => {
+    await openSettings('app')
+    await settle(() => panel()!.textContent!.includes(tsg.connect.title('GitHub')), 'the guide')
+    const step = () => panel()!.querySelector('li[aria-current="step"]')!
+    expect(step().textContent).toContain(tsg.connect.ready.title('GitHub'))
+    await click(button(tgd.next, panel()!))
+    expect(step().textContent).toContain(tsg.connect.app.title)
+    const link = step().querySelector<HTMLAnchorElement>('a[target="_blank"]')!
+    expect(link.rel).toContain('noopener')
+    await click(button(tgd.next, panel()!))
+    await click(button(tg.account.connect, panel()!))
+    await settle(() => m!.requests.some((r) => r.url === '/api/account/links/github/start'), 'the request')
+    expect(JSON.parse(m!.requests.find((r) => r.url === '/api/account/links/github/start')!.body!)).toEqual({
+      purpose: 'repos',
+      return: '/settings/connections',
+      install: true,
+    })
+  })
+
   it('can authorize alone when the App is installed already', async () => {
     await openSettings('app')
-    await settle(() => button(tg.account.authorizeOnly, panel()!) !== undefined, 'the button')
+    await settle(() => button(tgd.advanced, panel()!) !== undefined, 'the guide')
+    await click(button(tgd.advanced, panel()!))
     await click(button(tg.account.authorizeOnly, panel()!))
     await settle(() => m!.requests.some((r) => r.url === '/api/account/links/github/start'), 'the request')
     expect(JSON.parse(m!.requests.find((r) => r.url === '/api/account/links/github/start')!.body!)).toEqual({
@@ -613,7 +636,7 @@ describe('the GitHub section of the account', () => {
       () => m!.requests.some((r) => r.method === 'DELETE' && r.url === '/api/account/links/link-github/repos'),
       'the request',
     )
-    await settle(() => button(tg.account.connect, panel()!) !== undefined, 'not connected any more')
+    await settle(() => button(tgd.advanced, panel()!) !== undefined, 'not connected any more')
   })
 
   it('shows an expired connection and offers to connect again', async () => {
