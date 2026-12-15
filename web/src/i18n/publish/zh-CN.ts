@@ -93,6 +93,41 @@ export const publishZhCN = {
         changed: '这个文件写入之后有人改过，所以没有动它。',
         too_large: '对 GitHub Pages 来说太大，所以没有放进去。',
       },
+      guide: {
+        title: '设置 GitHub Pages 发布',
+        intro:
+          '按步骤来：在 GitHub 上准备一个仓库，再回到这里填写。已经知道各项内容的话，可以用右上角的“高级”直接填写。',
+        via: {
+          title: '选择 PetalBook 怎样连到 GitHub',
+          body: '推荐用 GitHub App：只授权你选的仓库，不用保存个人令牌。也可以用你自己的 GitHub 账号。',
+          connect: '还没连接？到“设置 → 连接”里安装 GitHub App 或连接账号。',
+        },
+        repo: {
+          title: '创建或选择一个仓库',
+          body: '在 GitHub 上新建一个专门放网站的仓库（不是空间同步用的那个），并先提交一次，比如一个 README。然后在下面填 owner/name。用 GitHub App 的话，要把 App 装到这个仓库上。',
+          create: '在 GitHub 新建仓库',
+          needed: '先填好仓库，写成 owner/name。',
+        },
+        branch: {
+          title: '选择分支',
+          body: '公开页面会推送到这个分支，分支不存在时 PetalBook 会新建。然后在仓库的“Settings → Pages”里选“Deploy from a branch”，并选这个分支。',
+          pages: '打开这个仓库的 Pages 设置',
+        },
+        domain: {
+          title: '用自己的域名（可选）',
+          body: '不用自己的域名就留空，网站地址是 GitHub 给的。要用的话填在下面，再到你的域名服务商那里加一条 CNAME 记录，指向下面的值。DNS 生效可能要几分钟到几小时。',
+          dns: 'DNS 记录',
+          host: '主机（名称）',
+          type: '类型',
+          target: '指向',
+          docs: '查看 GitHub 的自定义域名说明',
+        },
+        save: {
+          title: '检查并保存',
+          body: '保存时 PetalBook 会确认能写入这个仓库，再开始第一次推送。如果提示不行，回到前面的步骤检查仓库、分支和连接。',
+          action: '检查并保存',
+        },
+      },
       reasons: {
         not_found: '仓库不存在，或者当前的凭据看不到它。',
         no_push: '当前的凭据不能写入这个仓库。',
@@ -103,6 +138,26 @@ export const publishZhCN = {
         no_installation: 'GitHub 应用没有安装在这个仓库上。',
         access_lost: '那里的 GitHub 应用安装不属于你。',
       },
+    },
+    groups: {
+      serving: '公开方式',
+      servingHelp: '决定公开页面从哪里提供：这台服务器、GitHub Pages，或者都不用。',
+      address: '地址和名称',
+      addressHelp: '空间的公开名称在整台服务器上是唯一的，它决定公开页面的地址。',
+      look: '外观',
+      lookHelp: '公开页面怎么显示；两种公开方式都用这些设置。',
+      off: '已关闭',
+      on: '已开启',
+    },
+    stateOff: '公开页面现在是关闭的：没有任何内容对外公开。下面的设置会保留，打开后才生效。',
+    stateOn: '公开页面已开启。',
+    name: {
+      checking: '正在检查这个名称…',
+      available: (name: string) => `“${name}”可以用。`,
+      current: '这就是空间现在的公开名称。',
+      taken: '已经有另一个空间用了这个名称，请换一个。',
+      invalid: '名称由 1 到 63 个小写字母、数字或“-”组成。',
+      failed: '暂时没能检查名称；保存时仍会再检查一次。',
     },
     errors: {
       slug_taken: '这个名称已被别的空间用了，换一个吧。',

@@ -2231,6 +2231,20 @@ export function usePublishing(enabled = true) {
   })
 }
 
+// Whether the space may be public under a name (docs/api.md, "Public pages"); the caller debounces the name. An
+// empty name, or one the save would refuse as malformed, is answered by the caller without asking.
+export function usePublishNameCheck(name: string, enabled: boolean) {
+  const space = useSpaceId()
+  return useQuery({
+    queryKey: ['space', space, 'publishing', 'name', name] as const,
+    queryFn: ({ signal }) => spaceApi(space).publishName(name, signal),
+    enabled: space !== '' && enabled && name !== '',
+    staleTime: 0,
+    gcTime: 30_000,
+    retry: false,
+  })
+}
+
 // The public pages after the first 200: the panel asks for them when the person asks for more.
 export function useMorePublishedPages() {
   const space = useSpaceId()

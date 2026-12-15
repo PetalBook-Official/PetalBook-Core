@@ -558,6 +558,8 @@ export interface Publishing {
   // null for a space with no GitHub Pages target.
   githubPages: GithubPagesState | null
 }
+// GET .../publishing/name?name=: whether the space may be public under that name, as a save would say.
+export type PublishNameCheck = { available: true } | { available: false; reason: 'invalid' | 'taken' }
 // The state of the GitHub Pages target (GET .../publishing, POST .../publishing/github-pages/publish).
 export interface GithubPagesState {
   repository: string

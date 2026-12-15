@@ -103,6 +103,7 @@ import type {
   GithubPagesState,
   PublishPageResult,
   Publishing,
+  PublishNameCheck,
   PublishSection,
   CleanupAttachmentsInput,
   CleanupAttachmentsResult,
@@ -876,6 +877,9 @@ export function spaceApi(space: string) {
       request<PublishPageResult>(base(`/pages/${encodeURIComponent(id)}/publish`), { method: 'PUT', body: input }),
     publishing: (after = '', signal?: AbortSignal) =>
       request<Publishing>(base(`/publishing${after ? `?after=${encodeURIComponent(after)}` : ''}`), { signal }),
+    // Whether the space may be public under a name, by the rules of a save (needs manage; 429 when asked too often).
+    publishName: (name: string, signal?: AbortSignal) =>
+      request<PublishNameCheck>(base(`/publishing/name?name=${encodeURIComponent(name)}`), { signal }),
     putPublishing: (input: PublishSection) => request<Publishing>(base('/publishing'), { method: 'PUT', body: input }),
     // Pushes the pages to GitHub Pages now (202; the push runs in the background). 409 `publishing_off` without a
     // target, `publish_too_large`. Needs `manage`.

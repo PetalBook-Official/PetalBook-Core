@@ -5131,6 +5131,10 @@
   "url": "string",
   "notPublished": "number"
  },
+ "GET /api/spaces/{}/publishing/name 200": {
+  "available": "boolean",
+  "reason?": "string"
+ },
  "GET /api/spaces/{}/remote 404": {
   "error": "string",
   "message": "string"

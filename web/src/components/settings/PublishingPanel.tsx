@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react'
+import { useState, type FormEvent, type ReactNode } from 'react'
 import { Copy, ExternalLink, Globe, Save, Upload } from 'lucide-react'
 import { Link } from 'react-router'
 import { toast } from 'sonner'
@@ -9,6 +9,7 @@ import {
   useMorePublishedPages,
   usePublishGithubPages,
   usePublishing,
+  usePublishNameCheck,
   usePublishPage,
   usePutPublishing,
   useSpaceId,
@@ -16,10 +17,13 @@ import {
 } from '@/api/hooks'
 import type { GithubPagesState, PublishedPage, Publishing, PublishSection } from '@/api/types'
 import { ErrorState, PageFallback, Spinner } from '@/components/common'
+import { Guide, GuideSwitch, type GuideStepDef } from '@/components/guide/Guide'
+import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { NativeSelect } from '@/components/ui/native-select'
 import { Switch } from '@/components/ui/switch'
+import { useDebounced } from '@/lib/useDebounced'
 import { spaceUrls } from '@/lib/urls'
 import { tp } from '@/i18n/publish'
 import { SettingsNote, SettingsRow, SettingsRows, SettingsSection } from './SettingsParts'
@@ -86,6 +90,56 @@ function Body({ v }: { v: Publishing }) {
   )
 }
 
+// One group of the form: a heading, a line under it, and whether it is on, so that an off state is seen at a glance.
+function Group({
+  id,
+  title,
+  help,
+  on,
+  children,
+}: {
+  id: string
+  title: string
+  help: string
+  on?: boolean
+  children: ReactNode
+}) {
+  return (
+    <section aria-labelledby={id} className="grid gap-1" data-state={on === undefined ? undefined : on ? 'on' : 'off'}>
+      <div className="flex items-start justify-between gap-3 border-b pb-2">
+        <div className="min-w-0">
+          <h3 id={id} className="text-sm font-semibold">
+            {title}
+          </h3>
+          <p className="text-xs text-muted-foreground">{help}</p>
+        </div>
+        {on !== undefined && (
+          <Badge className="shrink-0" variant={on ? 'secondary' : 'outline'}>
+            {on ? a.groups.on : a.groups.off}
+          </Badge>
+        )}
+      </div>
+      {children}
+    </section>
+  )
+}
+
+// What the name typed says: free, the space's own, taken, or not a name; "" while nothing is to be said.
+type NameSay = '' | 'checking' | 'available' | 'current' | 'taken' | 'invalid' | 'failed'
+
+// The check of the public name as it is typed: what can be told from the characters is told at once; the rest is asked
+// of the server once the typing has paused. The save checks again and has the last word.
+function useNameSay(name: string, saved: string, ask: boolean): NameSay {
+  const typed = useDebounced(name, 400)
+  const local = name === '' ? '' : !SLUG.test(name) ? 'invalid' : name === saved ? 'current' : null
+  const q = usePublishNameCheck(typed, ask && local === null && typed === name)
+  if (local !== null) return local
+  if (!ask) return ''
+  if (typed !== name || q.isPending) return 'checking'
+  if (q.isError) return 'failed'
+  return q.data.available ? 'available' : q.data.reason
+}
+
 function Form({ v, manage }: { v: Publishing; manage: boolean }) {
   const put = usePutPublishing()
   const s = v.publish
@@ -110,12 +164,14 @@ function Form({ v, manage }: { v: Publishing; manage: boolean }) {
   // A target that is off for the layers above cannot be turned on; one that is on can always be turned off.
   const siteOff = !v.targets.site && !site
   const base = v.url || `${window.location.origin}/p/${slug || 'name'}/`
-  const submit = (e: FormEvent) => {
-    e.preventDefault()
+  const name = slug.trim()
+  const say = useNameSay(name, s.slug, manage && site)
+  const submit = (e?: FormEvent) => {
+    e?.preventDefault()
     if (locked) return
-    const name = slug.trim()
     if (site && name === '') return setError(a.slugRequired)
     if (name !== '' && !SLUG.test(name)) return setError(a.slugInvalid)
+    if (site && say === 'taken') return setError(a.errors.slug_taken)
     const repo = ghRepo.trim()
     const domain = ghDomain.trim().toLowerCase()
     if (gh && !REPO.test(repo)) return setError(a.github.repositoryInvalid)
@@ -146,162 +202,163 @@ function Form({ v, manage }: { v: Publishing; manage: boolean }) {
       onError: (e) => setError(why(e, a.saveFailed)),
     })
   }
+  const nameBad =
+    say === 'taken' ||
+    say === 'invalid' ||
+    error === a.slugInvalid ||
+    error === a.slugRequired ||
+    error === a.errors.slug_taken
+  const github: GithubFields = {
+    via: ghVia,
+    setVia: setGhVia,
+    repo: ghRepo,
+    setRepo: (x) => {
+      setGhRepo(x)
+      setError('')
+    },
+    branch: ghBranch,
+    setBranch: setGhBranch,
+    domain: ghDomain,
+    setDomain: (x) => {
+      setGhDomain(x)
+      setError('')
+    },
+    locked,
+    suggestions: suggestions.map((r) => ({ id: r.id, fullName: r.fullName })),
+    repoBad: error === a.github.repositoryInvalid,
+    domainBad: error === a.github.domainInvalid,
+  }
+  const anyOn = site || gh
   return (
-    <form onSubmit={submit} noValidate>
-      <SettingsRows>
-        <SettingsRow title={a.site} help={siteOff ? a.targetOff : a.siteHelp} controlId="publishing-site">
-          <Switch id="publishing-site" checked={site} disabled={locked || siteOff} onCheckedChange={setSite} />
-        </SettingsRow>
-        <SettingsRow title={a.slug} help={a.slugHelp(base)} controlId="publishing-slug">
-          <Input
-            id="publishing-slug"
-            value={slug}
-            maxLength={63}
-            disabled={locked}
-            autoCapitalize="none"
-            autoCorrect="off"
-            spellCheck={false}
-            className="w-full min-w-0 @xl:w-64"
-            aria-invalid={
-              error !== '' && (error === a.slugInvalid || error === a.slugRequired || error === a.errors.slug_taken)
-            }
-            onChange={(e) => {
-              setSlug(e.target.value.toLowerCase())
-              setError('')
-            }}
-          />
-        </SettingsRow>
-        <SettingsRow title={a.siteTitle} help={a.siteTitleHelp} controlId="publishing-title-field">
-          <Input
-            id="publishing-title-field"
-            value={title}
-            maxLength={120}
-            disabled={locked}
-            className="w-full min-w-0 @xl:w-64"
-            onChange={(e) => setTitle(e.target.value)}
-          />
-        </SettingsRow>
-        <SettingsRow title={a.home} help={a.homeHelp} controlId="publishing-home">
-          <NativeSelect
-            id="publishing-home"
-            value={home}
-            disabled={locked}
-            wrapperClassName="@xl:w-64"
-            onChange={(e) => setHome(e.target.value)}
-          >
-            <option value="">{a.homeList}</option>
-            {v.pages.map((p) => (
-              <option key={p.id} value={p.id}>
-                {p.title}
-              </option>
-            ))}
-          </NativeSelect>
-        </SettingsRow>
-        <SettingsRow title={a.fields} help={a.fieldsHelp} controlId="publishing-fields">
-          <Input
-            id="publishing-fields"
-            value={fields}
-            disabled={locked}
-            className="w-full min-w-0 @xl:w-64"
-            autoCapitalize="none"
-            onChange={(e) => setFields(e.target.value)}
-          />
-        </SettingsRow>
-        <SettingsRow title={a.showFolders} help={a.showFoldersHelp} controlId="publishing-folders">
-          <Switch id="publishing-folders" checked={showFolders} disabled={locked} onCheckedChange={setShowFolders} />
-        </SettingsRow>
-        <SettingsRow title={a.index} help={a.indexHelp} controlId="publishing-index">
-          <Switch id="publishing-index" checked={index} disabled={locked} onCheckedChange={setIndex} />
-        </SettingsRow>
-        <SettingsRow title={a.theme} controlId="publishing-theme">
-          <NativeSelect id="publishing-theme" value="default" disabled wrapperClassName="@xl:w-64">
-            <option value="default">{a.themeDefault}</option>
-          </NativeSelect>
-        </SettingsRow>
-      </SettingsRows>
-      <h3 className="mt-6 border-b pb-2 text-sm font-semibold">{a.github.title}</h3>
-      <SettingsRows>
-        <SettingsRow
-          title={a.github.on}
-          help={ghOff ? a.github.targetOff : a.github.onHelp}
-          controlId="publishing-github"
-        >
-          <Switch id="publishing-github" checked={gh} disabled={locked || ghOff} onCheckedChange={setGh} />
-        </SettingsRow>
-        {gh && (
-          <>
-            <SettingsRow title={a.github.via} controlId="publishing-github-via">
+    <form onSubmit={submit} noValidate className="grid gap-6">
+      <p
+        role="status"
+        className={`rounded-lg border p-3 text-sm ${anyOn ? 'text-muted-foreground' : 'border-dashed bg-muted/40'}`}
+      >
+        {anyOn ? a.stateOn : a.stateOff}
+      </p>
+      <Group id="publishing-group-serving" title={a.groups.serving} help={a.groups.servingHelp} on={site}>
+        <SettingsRows>
+          <SettingsRow title={a.site} help={siteOff ? a.targetOff : a.siteHelp} controlId="publishing-site">
+            <Switch id="publishing-site" checked={site} disabled={locked || siteOff} onCheckedChange={setSite} />
+          </SettingsRow>
+        </SettingsRows>
+      </Group>
+      <div className={`grid gap-6 ${anyOn ? '' : 'opacity-60'}`} data-off={anyOn ? undefined : ''}>
+        <Group id="publishing-group-address" title={a.groups.address} help={a.groups.addressHelp}>
+          <SettingsRows>
+            <SettingsRow title={a.slug} help={a.slugHelp(base)} controlId="publishing-slug">
+              <div className="grid w-full min-w-0 gap-1 @xl:w-64">
+                <Input
+                  id="publishing-slug"
+                  value={slug}
+                  maxLength={63}
+                  disabled={locked}
+                  autoCapitalize="none"
+                  autoCorrect="off"
+                  spellCheck={false}
+                  className="w-full min-w-0"
+                  aria-invalid={nameBad}
+                  aria-describedby="publishing-slug-say"
+                  onChange={(e) => {
+                    setSlug(e.target.value.toLowerCase())
+                    setError('')
+                  }}
+                />
+                <p
+                  id="publishing-slug-say"
+                  aria-live="polite"
+                  className={`min-h-4 text-xs ${say === 'taken' || say === 'invalid' ? 'text-destructive' : 'text-muted-foreground'}`}
+                >
+                  {say === 'checking' && a.name.checking}
+                  {say === 'available' && a.name.available(name)}
+                  {say === 'current' && a.name.current}
+                  {say === 'taken' && a.name.taken}
+                  {say === 'invalid' && a.name.invalid}
+                  {say === 'failed' && a.name.failed}
+                </p>
+              </div>
+            </SettingsRow>
+            <SettingsRow title={a.siteTitle} help={a.siteTitleHelp} controlId="publishing-title-field">
+              <Input
+                id="publishing-title-field"
+                value={title}
+                maxLength={120}
+                disabled={locked}
+                className="w-full min-w-0 @xl:w-64"
+                onChange={(e) => setTitle(e.target.value)}
+              />
+            </SettingsRow>
+          </SettingsRows>
+        </Group>
+        <Group id="publishing-group-look" title={a.groups.look} help={a.groups.lookHelp}>
+          <SettingsRows>
+            <SettingsRow title={a.home} help={a.homeHelp} controlId="publishing-home">
               <NativeSelect
-                id="publishing-github-via"
-                value={ghVia}
+                id="publishing-home"
+                value={home}
                 disabled={locked}
                 wrapperClassName="@xl:w-64"
-                onChange={(e) => setGhVia(e.target.value === 'user' ? 'user' : 'app')}
+                onChange={(e) => setHome(e.target.value)}
               >
-                <option value="app">{a.github.viaApp}</option>
-                <option value="user">{a.github.viaUser}</option>
+                <option value="">{a.homeList}</option>
+                {v.pages.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.title}
+                  </option>
+                ))}
               </NativeSelect>
             </SettingsRow>
-            <SettingsRow title={a.github.repository} help={a.github.repositoryHelp} controlId="publishing-github-repo">
+            <SettingsRow title={a.fields} help={a.fieldsHelp} controlId="publishing-fields">
               <Input
-                id="publishing-github-repo"
-                value={ghRepo}
-                list="publishing-github-repos"
+                id="publishing-fields"
+                value={fields}
                 disabled={locked}
-                placeholder="owner/name"
-                autoCapitalize="none"
-                autoCorrect="off"
-                spellCheck={false}
                 className="w-full min-w-0 @xl:w-64"
-                aria-invalid={error === a.github.repositoryInvalid}
-                onChange={(e) => {
-                  setGhRepo(e.target.value)
-                  setError('')
-                }}
-              />
-              <datalist id="publishing-github-repos">
-                {suggestions.map((r) => (
-                  <option key={r.id} value={r.fullName} />
-                ))}
-              </datalist>
-            </SettingsRow>
-            <SettingsRow title={a.github.branch} help={a.github.branchHelp} controlId="publishing-github-branch">
-              <Input
-                id="publishing-github-branch"
-                value={ghBranch}
-                disabled={locked}
                 autoCapitalize="none"
-                spellCheck={false}
-                className="w-full min-w-0 @xl:w-64"
-                onChange={(e) => setGhBranch(e.target.value)}
+                onChange={(e) => setFields(e.target.value)}
               />
             </SettingsRow>
-            <SettingsRow title={a.github.domain} help={a.github.domainHelp} controlId="publishing-github-domain">
-              <Input
-                id="publishing-github-domain"
-                value={ghDomain}
+            <SettingsRow title={a.showFolders} help={a.showFoldersHelp} controlId="publishing-folders">
+              <Switch
+                id="publishing-folders"
+                checked={showFolders}
                 disabled={locked}
-                placeholder="docs.example.com"
-                autoCapitalize="none"
-                spellCheck={false}
-                className="w-full min-w-0 @xl:w-64"
-                aria-invalid={error === a.github.domainInvalid}
-                onChange={(e) => {
-                  setGhDomain(e.target.value)
-                  setError('')
-                }}
+                onCheckedChange={setShowFolders}
               />
             </SettingsRow>
-          </>
+            <SettingsRow title={a.index} help={a.indexHelp} controlId="publishing-index">
+              <Switch id="publishing-index" checked={index} disabled={locked} onCheckedChange={setIndex} />
+            </SettingsRow>
+            <SettingsRow title={a.theme} controlId="publishing-theme">
+              <NativeSelect id="publishing-theme" value="default" disabled wrapperClassName="@xl:w-64">
+                <option value="default">{a.themeDefault}</option>
+              </NativeSelect>
+            </SettingsRow>
+          </SettingsRows>
+        </Group>
+      </div>
+      <Group id="publishing-group-github" title={a.github.title} help={a.github.onHelp} on={gh}>
+        <SettingsRows>
+          <SettingsRow title={a.github.on} help={ghOff ? a.github.targetOff : undefined} controlId="publishing-github">
+            <Switch id="publishing-github" checked={gh} disabled={locked || ghOff} onCheckedChange={setGh} />
+          </SettingsRow>
+        </SettingsRows>
+        {gh && (
+          <GuideSwitch
+            initial={g0 === null ? 'guide' : 'form'}
+            guide={<GithubGuide f={github} manage={manage} saving={put.isPending} onSave={() => submit()} />}
+            form={<GithubForm f={github} />}
+          />
         )}
-      </SettingsRows>
+      </Group>
       {error && (
-        <p role="alert" className="mt-3 text-sm text-destructive">
+        <p role="alert" className="text-sm text-destructive">
           {error}
         </p>
       )}
       {manage && (
-        <div className="mt-4">
+        <div>
           <Button
             type="submit"
             variant="outline"
@@ -314,6 +371,196 @@ function Form({ v, manage }: { v: Publishing; manage: boolean }) {
         </div>
       )}
     </form>
+  )
+}
+
+// What the GitHub Pages target is made of, shared by the guide and the plain form: they fill in the same fields.
+interface GithubFields {
+  via: 'app' | 'user'
+  setVia: (v: 'app' | 'user') => void
+  repo: string
+  setRepo: (v: string) => void
+  branch: string
+  setBranch: (v: string) => void
+  domain: string
+  setDomain: (v: string) => void
+  locked: boolean
+  suggestions: { id: number | string; fullName: string }[]
+  repoBad: boolean
+  domainBad: boolean
+}
+
+const ViaField = ({ f }: { f: GithubFields }) => (
+  <NativeSelect
+    id="publishing-github-via"
+    aria-label={a.github.via}
+    value={f.via}
+    disabled={f.locked}
+    wrapperClassName="@xl:w-64"
+    onChange={(e) => f.setVia(e.target.value === 'user' ? 'user' : 'app')}
+  >
+    <option value="app">{a.github.viaApp}</option>
+    <option value="user">{a.github.viaUser}</option>
+  </NativeSelect>
+)
+
+const RepoField = ({ f }: { f: GithubFields }) => (
+  <>
+    <Input
+      id="publishing-github-repo"
+      aria-label={a.github.repository}
+      value={f.repo}
+      list="publishing-github-repos"
+      disabled={f.locked}
+      placeholder="owner/name"
+      autoCapitalize="none"
+      autoCorrect="off"
+      spellCheck={false}
+      className="w-full min-w-0 @xl:w-64"
+      aria-invalid={f.repoBad}
+      onChange={(e) => f.setRepo(e.target.value)}
+    />
+    <datalist id="publishing-github-repos">
+      {f.suggestions.map((r) => (
+        <option key={r.id} value={r.fullName} />
+      ))}
+    </datalist>
+  </>
+)
+
+const BranchField = ({ f }: { f: GithubFields }) => (
+  <Input
+    id="publishing-github-branch"
+    aria-label={a.github.branch}
+    value={f.branch}
+    disabled={f.locked}
+    autoCapitalize="none"
+    spellCheck={false}
+    className="w-full min-w-0 @xl:w-64"
+    onChange={(e) => f.setBranch(e.target.value)}
+  />
+)
+
+const DomainField = ({ f }: { f: GithubFields }) => (
+  <Input
+    id="publishing-github-domain"
+    aria-label={a.github.domain}
+    value={f.domain}
+    disabled={f.locked}
+    placeholder="docs.example.com"
+    autoCapitalize="none"
+    spellCheck={false}
+    className="w-full min-w-0 @xl:w-64"
+    aria-invalid={f.domainBad}
+    onChange={(e) => f.setDomain(e.target.value)}
+  />
+)
+
+// The plain form of the target: every value in its own row.
+function GithubForm({ f }: { f: GithubFields }) {
+  return (
+    <SettingsRows>
+      <SettingsRow title={a.github.via} controlId="publishing-github-via">
+        <ViaField f={f} />
+      </SettingsRow>
+      <SettingsRow title={a.github.repository} help={a.github.repositoryHelp} controlId="publishing-github-repo">
+        <RepoField f={f} />
+      </SettingsRow>
+      <SettingsRow title={a.github.branch} help={a.github.branchHelp} controlId="publishing-github-branch">
+        <BranchField f={f} />
+      </SettingsRow>
+      <SettingsRow title={a.github.domain} help={a.github.domainHelp} controlId="publishing-github-domain">
+        <DomainField f={f} />
+      </SettingsRow>
+    </SettingsRows>
+  )
+}
+
+// The same values, one step at a time: what to do on GitHub, then what to write here.
+function GithubGuide({
+  f,
+  manage,
+  saving,
+  onSave,
+}: {
+  f: GithubFields
+  manage: boolean
+  saving: boolean
+  onSave: () => void
+}) {
+  const g = a.github.guide
+  const repo = f.repo.trim()
+  const domain = f.domain.trim().toLowerCase()
+  const owner = repo.split('/')[0] ?? ''
+  const repoOk = REPO.test(repo)
+  const domainOk = DOMAIN.test(domain)
+  const steps: GuideStepDef[] = [
+    {
+      id: 'via',
+      title: g.via.title,
+      outside: false,
+      body: (
+        <>
+          <p>{g.via.body}</p>
+          <p>
+            <Link to="/settings/connections" className="underline underline-offset-4">
+              {g.via.connect}
+            </Link>
+          </p>
+        </>
+      ),
+      children: <ViaField f={f} />,
+    },
+    {
+      id: 'repo',
+      title: g.repo.title,
+      outside: true,
+      body: <p>{g.repo.body}</p>,
+      links: [{ label: g.repo.create, href: 'https://github.com/new' }],
+      children: <RepoField f={f} />,
+      ready: repoOk,
+      hint: g.repo.needed,
+    },
+    {
+      id: 'branch',
+      title: g.branch.title,
+      outside: true,
+      body: <p>{g.branch.body}</p>,
+      links: repoOk ? [{ label: g.branch.pages, href: `https://github.com/${repo}/settings/pages` }] : [],
+      children: <BranchField f={f} />,
+    },
+    {
+      id: 'domain',
+      title: g.domain.title,
+      outside: true,
+      body: <p>{g.domain.body}</p>,
+      links: [
+        {
+          label: g.domain.docs,
+          href: 'https://docs.github.com/pages/configuring-a-custom-domain-for-your-github-pages-site',
+        },
+      ],
+      copy:
+        domainOk && owner !== ''
+          ? [
+              { label: g.domain.type, value: 'CNAME' },
+              { label: g.domain.host, value: domain },
+              { label: g.domain.target, value: `${owner.toLowerCase()}.github.io` },
+            ]
+          : [],
+      children: <DomainField f={f} />,
+      ready: domain === '' || domainOk,
+      hint: a.github.domainInvalid,
+    },
+    { id: 'save', title: g.save.title, outside: false, body: <p>{g.save.body}</p> },
+  ]
+  return (
+    <Guide
+      title={g.title}
+      intro={g.intro}
+      steps={steps}
+      finish={manage ? { label: g.save.action, onClick: onSave, pending: saving } : undefined}
+    />
   )
 }
 

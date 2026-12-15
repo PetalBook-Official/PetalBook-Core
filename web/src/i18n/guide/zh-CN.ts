@@ -1,0 +1,22 @@
+export const guideZhCN = {
+  // The shared stepper (components/guide/Guide.tsx).
+  stepOf: (n: number, total: number) => `第 ${n} 步，共 ${total} 步`,
+  steps: '步骤',
+  back: '上一步',
+  next: '下一步',
+  done: '完成',
+  edit: '回到这一步',
+  advanced: '高级：直接填写',
+  useGuide: '使用设置向导',
+  copy: '复制',
+  copyOf: (what: string) => `复制“${what}”`,
+  copied: '已复制',
+  copyFailed: '没能复制，请自己选中后复制。',
+  newTab: '（在新标签页打开）',
+  test: '测试连接',
+  testing: '正在测试…',
+  testOk: '连接正常。',
+  testFailed: '连接没有成功。',
+  outside: '这一步在 PetalBook 之外完成',
+  inside: '这一步在这里完成',
+}

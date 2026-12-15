@@ -1,0 +1,297 @@
+import { createContext, useContext, useId, useState, type ReactNode } from 'react'
+import { Check, Copy, ExternalLink, Wrench } from 'lucide-react'
+import { toast } from 'sonner'
+import { Spinner } from '@/components/common'
+import { Button } from '@/components/ui/button'
+import { tgd } from '@/i18n/guide'
+
+// One way to set up what needs steps outside PetalBook: numbered steps with the current one open, back and next,
+// values to copy and paste elsewhere, links that open in a new tab, and at the end a test of the connection. The
+// plain form of the same setting stays one click away ("Advanced: fill in directly"), for people who know the values.
+
+export interface GuideStepDef {
+  id: string
+  title: string
+  // What to do, in plain words.
+  body: ReactNode
+  // Where to do it: pages of the other service, opened in a new tab.
+  links?: { label: string; href: string }[]
+  // What to paste over there.
+  copy?: { label: string; value: string }[]
+  // Controls of this step that are PetalBook's own (a field to fill in).
+  children?: ReactNode
+  // Whether the next step may be opened; `hint` says what is missing.
+  ready?: boolean
+  hint?: string
+  // The test of the connection, on the step that ends the guide.
+  test?: { run: () => Promise<{ ok: boolean; message?: string }> }
+  // Whether the step is done outside PetalBook (says so under its title).
+  outside?: boolean
+}
+
+const Way = createContext<(() => void) | null>(null)
+
+export function Guide({
+  title,
+  intro,
+  steps,
+  finish,
+  onAdvanced,
+}: {
+  title: string
+  intro?: string
+  steps: GuideStepDef[]
+  // What the last step ends with (a save), where the guide is not only advice.
+  finish?: { label: string; onClick: () => void; pending?: boolean; disabled?: boolean }
+  onAdvanced?: () => void
+}) {
+  const [at, setAt] = useState(0)
+  const headingId = useId()
+  const way = useContext(Way)
+  const advanced = onAdvanced ?? way
+  const last = steps.length - 1
+  const i = Math.min(at, last)
+  return (
+    <section aria-labelledby={headingId} className="grid gap-4 rounded-lg border p-4 @container">
+      <div className="flex flex-wrap items-start justify-between gap-2">
+        <div className="min-w-0">
+          <h4 id={headingId} className="text-sm font-semibold">
+            {title}
+          </h4>
+          {intro && <p className="mt-0.5 text-xs text-muted-foreground">{intro}</p>}
+        </div>
+        {advanced && (
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            className="max-md:h-10 pointer-coarse:min-h-11"
+            onClick={advanced}
+          >
+            <Wrench aria-hidden="true" />
+            {tgd.advanced}
+          </Button>
+        )}
+      </div>
+      <p className="text-xs text-muted-foreground" aria-live="polite">
+        {tgd.stepOf(i + 1, steps.length)}
+      </p>
+      <ol aria-label={tgd.steps} className="grid gap-3">
+        {steps.map((s, n) => (
+          <li
+            key={s.id}
+            aria-current={n === i ? 'step' : undefined}
+            data-step={s.id}
+            className="grid grid-cols-[1.75rem_minmax(0,1fr)] gap-x-3"
+          >
+            <span
+              aria-hidden="true"
+              className={`mt-0.5 flex size-7 items-center justify-center rounded-full border text-xs font-medium ${
+                n < i
+                  ? 'border-primary bg-primary text-primary-foreground'
+                  : n === i
+                    ? 'border-primary text-primary'
+                    : 'text-muted-foreground'
+              }`}
+            >
+              {n < i ? <Check className="size-3.5" /> : n + 1}
+            </span>
+            <div className="min-w-0">
+              {n < i ? (
+                <button
+                  type="button"
+                  className="min-h-7 pointer-coarse:min-h-11 text-left text-sm font-medium underline-offset-4 hover:underline"
+                  title={tgd.edit}
+                  onClick={() => setAt(n)}
+                >
+                  {s.title}
+                </button>
+              ) : (
+                <p className={`min-h-7 text-sm font-medium ${n > i ? 'text-muted-foreground' : ''}`}>{s.title}</p>
+              )}
+              {n === i && (
+                <StepBody
+                  s={s}
+                  back={n > 0 ? () => setAt(n - 1) : undefined}
+                  next={n < last ? () => setAt(n + 1) : undefined}
+                  finish={n === last ? finish : undefined}
+                />
+              )}
+            </div>
+          </li>
+        ))}
+      </ol>
+    </section>
+  )
+}
+
+function StepBody({
+  s,
+  back,
+  next,
+  finish,
+}: {
+  s: GuideStepDef
+  back?: () => void
+  next?: () => void
+  finish?: { label: string; onClick: () => void; pending?: boolean; disabled?: boolean }
+}) {
+  const ready = s.ready !== false
+  return (
+    <div className="mt-1 grid gap-3">
+      <div className="grid gap-2 text-sm text-muted-foreground">{s.body}</div>
+      {s.outside !== undefined && (
+        <p className="text-xs text-muted-foreground">{s.outside ? tgd.outside : tgd.inside}</p>
+      )}
+      {s.links && (
+        <ul className="flex flex-wrap gap-x-4 gap-y-1">
+          {s.links.map((l) => (
+            <li key={l.href}>
+              <a
+                href={l.href}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex min-h-7 pointer-coarse:min-h-11 items-center gap-1 text-sm underline underline-offset-4"
+              >
+                {l.label}
+                <ExternalLink aria-hidden="true" className="size-3.5 shrink-0" />
+                <span className="sr-only">{tgd.newTab}</span>
+              </a>
+            </li>
+          ))}
+        </ul>
+      )}
+      {s.copy && (
+        <ul className="grid gap-2">
+          {s.copy.map((c) => (
+            <li key={c.label}>
+              <CopyValue label={c.label} value={c.value} />
+            </li>
+          ))}
+        </ul>
+      )}
+      {s.children}
+      {s.test && <TestRun run={s.test.run} />}
+      {!ready && s.hint && <p className="text-xs text-muted-foreground">{s.hint}</p>}
+      <div className="flex flex-wrap gap-2">
+        {back && (
+          <Button type="button" variant="outline" className="max-md:h-10 pointer-coarse:min-h-11" onClick={back}>
+            {tgd.back}
+          </Button>
+        )}
+        {next && (
+          <Button type="button" className="max-md:h-10 pointer-coarse:min-h-11" disabled={!ready} onClick={next}>
+            {tgd.next}
+          </Button>
+        )}
+        {finish && (
+          <Button
+            type="button"
+            className="max-md:h-10 pointer-coarse:min-h-11"
+            disabled={!ready || finish.pending || finish.disabled}
+            onClick={finish.onClick}
+          >
+            {finish.pending && <Spinner />}
+            {finish.label}
+          </Button>
+        )}
+      </div>
+    </div>
+  )
+}
+
+// A value to paste somewhere else, with a button that copies it.
+export function CopyValue({ label, value }: { label: string; value: string }) {
+  const copy = () =>
+    navigator.clipboard.writeText(value).then(
+      () => toast.success(tgd.copied),
+      () => toast.error(tgd.copyFailed),
+    )
+  return (
+    <div className="grid gap-1">
+      <span className="text-xs font-medium">{label}</span>
+      <div className="flex min-w-0 items-center gap-2 rounded-lg border bg-muted/40 py-1 pr-1 pl-2.5">
+        <code className="min-w-0 flex-1 font-mono text-xs break-all">{value}</code>
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon-sm"
+          aria-label={tgd.copyOf(label)}
+          title={tgd.copy}
+          onClick={() => void copy()}
+        >
+          <Copy aria-hidden="true" />
+        </Button>
+      </div>
+    </div>
+  )
+}
+
+function TestRun({ run }: { run: () => Promise<{ ok: boolean; message?: string }> }) {
+  const [state, setState] = useState<{ pending: boolean; ok?: boolean; message?: string }>({ pending: false })
+  const go = () => {
+    setState({ pending: true })
+    run().then(
+      (r) => setState({ pending: false, ok: r.ok, message: r.message }),
+      (e: unknown) => setState({ pending: false, ok: false, message: e instanceof Error ? e.message : undefined }),
+    )
+  }
+  return (
+    <div className="grid gap-2">
+      <div>
+        <Button
+          type="button"
+          variant="outline"
+          className="max-md:h-10 pointer-coarse:min-h-11"
+          disabled={state.pending}
+          onClick={go}
+        >
+          {state.pending && <Spinner />}
+          {state.pending ? tgd.testing : tgd.test}
+        </Button>
+      </div>
+      {state.ok === true && (
+        <p role="status" className="text-sm">
+          {tgd.testOk}
+          {state.message ? ` ${state.message}` : ''}
+        </p>
+      )}
+      {state.ok === false && (
+        <p role="alert" className="rounded-lg border border-destructive/40 p-3 text-sm text-destructive">
+          {tgd.testFailed}
+          {state.message ? ` ${state.message}` : ''}
+        </p>
+      )}
+    </div>
+  )
+}
+
+// The guide, or the plain form of the same setting: the guide offers the way to the form, the form the way back.
+export function GuideSwitch({
+  initial,
+  guide,
+  form,
+}: {
+  initial: 'guide' | 'form'
+  guide: ReactNode
+  form: ReactNode
+}) {
+  const [mode, setMode] = useState(initial)
+  if (mode === 'guide') return <Way.Provider value={() => setMode('form')}>{guide}</Way.Provider>
+  return (
+    <div className="grid gap-3">
+      <div>
+        <Button
+          type="button"
+          variant="ghost"
+          size="sm"
+          className="max-md:h-10 pointer-coarse:min-h-11"
+          onClick={() => setMode('guide')}
+        >
+          {tgd.useGuide}
+        </Button>
+      </div>
+      {form}
+    </div>
+  )
+}

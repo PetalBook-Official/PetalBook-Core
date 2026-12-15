@@ -7644,6 +7644,18 @@ function suite(target: Target) {
       expect(set.json.url).toContain(`/p/${name}/`)
     })
 
+    it('says before a save whether a public name may be used', async () => {
+      const ask = (n: string) => call(admin, 'GET', `${url()}/name?name=${encodeURIComponent(n)}`)
+      // The space's own name, and one nobody has.
+      expect((await ask(name)).json).toEqual({ available: true })
+      expect((await ask(`${name}-free`)).json).toEqual({ available: true })
+      // What a save would refuse as malformed.
+      for (const bad of ['', 'Big Letters', 'a/b']) {
+        const r = await ask(bad)
+        expect([r.status, r.json], bad).toEqual([200, { available: false, reason: 'invalid' }])
+      }
+    })
+
     it('makes a page public in its own call, serves it to anyone, and takes it back at once', async () => {
       const r = await mk(root, { title: 'Hello public' }, 'Some **public** words.')
       const publish = (body: unknown) => call(admin, 'PUT', `${SP_PAGES}/${r.id}/publish`, body)
