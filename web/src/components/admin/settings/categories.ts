@@ -44,10 +44,10 @@ export function categoryRank(category: string): number {
 // for one that does not); a category that is in none (a new prefix) is shown last, in the group "records", so that no
 // setting is ever out of reach. The order of the categories inside a group is CATEGORY_ORDER's.
 export const SETTING_GROUPS = [
-  { id: 'features', categories: ['features', 'publishing', 'groups', 'feedback', 'connections', 'offline'] },
+  { id: 'features', categories: ['features', 'publishing', 'groups', 'feedback', 'connections'] },
   { id: 'limits', categories: ['quota', 'rate', 'limits', 'outbound', 'jobs'] },
   { id: 'login', categories: ['signin', 'sessions', 'captcha', 'accounts'] },
-  { id: 'storage', categories: ['storage', 'cache', 'files', 'attachments', 'drop', 'exports'] },
+  { id: 'storage', categories: ['storage', 'files', 'attachments', 'drop', 'exports'] },
   {
     id: 'people',
     categories: ['registration', 'orgCreation', 'tenants', 'domains', 'users', 'admin'],

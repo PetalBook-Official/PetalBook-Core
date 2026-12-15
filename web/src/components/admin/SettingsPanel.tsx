@@ -44,14 +44,22 @@ import {
 } from './settings/draft'
 import { ownTenantOf } from '@/lib/access'
 import { AdminTabs } from './AdminTabs'
-import { categoryOf, categoryRank, GROUP_IDS, groupOfKey, isGroupId, type SettingGroupId } from './settings/categories'
+import {
+  categoryOf,
+  categoryRank,
+  GROUP_IDS,
+  groupOfCategory,
+  groupOfKey,
+  isGroupId,
+  type SettingGroupId,
+} from './settings/categories'
 
 const ts = tt.settings
 
 export { settingError }
 
 // A switch is 20px tall; on a phone or tablet its touch area is stretched to 40px without moving anything.
-const HIT = "after:absolute after:inset-x-0 after:-inset-y-2.5 after:content-[''] lg:after:hidden"
+const HIT = "after:absolute after:inset-x-0 after:-inset-y-3 after:content-[''] lg:after:hidden"
 
 const nameOf = (key: string) => ts.names[key] ?? key
 
@@ -887,7 +895,6 @@ function TenantRow({ tenant, s, isSite }: { tenant: string; s: TenantSetting; is
               />
               <span>{ts.siteLock}</span>
             </label>
-            <p className="text-xs text-muted-foreground">{ts.siteLockHelp}</p>
           </div>
         )}
         <FormMessage tone={message?.tone}>{message?.text}</FormMessage>
@@ -1088,7 +1095,7 @@ export function TenantLayer({
     <SettingsSection
       title={ts.tenantLayer(name)}
       id="settings-tenant-heading"
-      description={ts.tenantLead}
+      description={isSite ? `${ts.tenantLead} ${ts.siteLockHelp}` : ts.tenantLead}
       help={
         <div className="grid gap-2">
           {!isSite && <p>{ts.help}</p>}
@@ -1195,9 +1202,12 @@ export function SettingsPanel({ group }: { group: SettingGroupId }) {
 export function TenantSettings({ tenant, name, intro }: { tenant: string; name: string; intro?: ReactNode }) {
   const [search] = useSearchParams()
   const asked = search.get('group') ?? undefined
-  const group = isGroupId(asked) ? asked : GROUP_IDS[0]
+  // The older address names a category (`?tenantCategory=`): its group.
+  const category = search.get('tenantCategory') ?? search.get('category')
+  const group = isGroupId(asked) ? asked : category ? groupOfCategory(category) : GROUP_IDS[0]
   return (
-    <SettingsDraft className="grid gap-6">
+    // Another group is another draft: the leave check (draft.tsx) asks first, and what was changed is given up.
+    <SettingsDraft key={group} className="grid gap-6">
       {intro}
       <GroupStrip group={group} search={search} />
       {group === 'people' && <TenantLogo tenant={tenant} name={name} />}
@@ -1208,7 +1218,6 @@ export function TenantSettings({ tenant, name, intro }: { tenant: string; name: 
 }
 
 function GroupStrip({ group, search }: { group: SettingGroupId; search: URLSearchParams }) {
-  const draft = useSettingsDraft()
   const to = (id: string) => {
     const next = new URLSearchParams(search)
     next.set('group', id)
@@ -1218,12 +1227,8 @@ function GroupStrip({ group, search }: { group: SettingGroupId; search: URLSearc
     <AdminTabs
       label={ts.groupsLabel}
       active={group}
+      replace
       tabs={GROUP_IDS.map((id) => ({ key: id, label: ts.groupTabs[id], to: to(id) }))}
-      onNavigate={(e, key) => {
-        if (key === group || !draft) return
-        if (!draft.mayLeave()) e.preventDefault()
-        else draft.discard()
-      }}
     />
   )
 }

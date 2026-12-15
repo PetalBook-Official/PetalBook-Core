@@ -14,6 +14,11 @@ describe('the groups of the settings page', () => {
     expect(categories.filter((c) => !named.includes(c))).toEqual([])
   })
 
+  it('names only categories the registry has', () => {
+    const named = SETTING_GROUPS.flatMap((g) => g.categories as readonly string[])
+    expect(named.filter((c) => !categories.includes(c))).toEqual([])
+  })
+
   it('assigns no category to two groups', () => {
     const named = SETTING_GROUPS.flatMap((g) => g.categories as readonly string[])
     expect(named.filter((c, i) => named.indexOf(c) !== i)).toEqual([])

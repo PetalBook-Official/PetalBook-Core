@@ -165,7 +165,10 @@ function Console({ scope, segments, siteUser }: { scope: string | null; segments
     const asked = q.get('category') ?? q.get('tenantCategory')
     if (second === 'settings' || asked !== null)
       return (
-        <Navigate to={`${path('settings', asked !== null ? groupOfCategory(asked) : GROUP_IDS[0])}${search}`} replace />
+        <Navigate
+          to={`${path('settings', asked === 'welcome' ? 'welcome' : asked !== null ? groupOfCategory(asked) : GROUP_IDS[0])}${search}`}
+          replace
+        />
       )
   }
   // /admin/home is the home's own address, /admin.

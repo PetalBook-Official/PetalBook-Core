@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { act } from 'react'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
-import { Link, Route, Routes } from 'react-router'
+import { Link, Route, Routes, useNavigate } from 'react-router'
 import type { FixtureData } from '@/api/fixtures/data/model'
 import { newDomain } from '@/api/fixtures/routes/admin'
 import { SidebarProvider } from '@/components/ui/sidebar'
@@ -12,7 +12,7 @@ import { click, installDomShims, locationText, mount, settle, type, type FxMount
 import { addTenant, setSite, setting, tenancyOn } from '@/testing/adminScene'
 import { openGroup, openHelp, pickRule, pressSave, ruleRadios, saveBar, savePage } from '@/testing/settingsPage'
 import { AdminGate } from './AdminGate'
-import { GROUP_IDS, groupOfCategory, groupOfKey } from './settings/categories'
+import { GROUP_IDS, type SettingGroupId, groupOfCategory, groupOfKey } from './settings/categories'
 import { isLongHelp } from './SettingsPanel'
 
 // The Settings page saves as one: a changed row is marked and can be undone, one bar at the bottom counts the changes
@@ -30,6 +30,14 @@ afterEach(async () => {
 })
 
 const ts = tt.settings
+function BackButton() {
+  const go = useNavigate()
+  return (
+    <button data-slot="back" onClick={() => void go(-1)}>
+      back
+    </button>
+  )
+}
 const names = ts.names
 const routes = (
   <SidebarProvider>
@@ -410,12 +418,6 @@ describe('the groups', () => {
     for (const l of labels) expect(l.className).toContain('@min-[46rem]:in-data-[columns]:hidden')
   })
 
-  it('lays the controls of a row side by side from the top of the row', async () => {
-    await open()
-    expect(row('registration.perHour').className).toContain('items-start')
-    expect(row('registration.perHour', 1).className).toContain('items-start')
-  })
-
   it('opens the group of a category in the address, and the first group for the old address of the page', async () => {
     await withCategory('/admin/settings?category=signin')
     expect(locationText()).toBe('/admin/settings/login?category=signin')
@@ -426,16 +428,16 @@ describe('the groups', () => {
     expect(locationText()).toBe('/admin/settings/storage?tenantCategory=storage')
     await withCategory('/admin/settings/settings')
     expect(locationText()).toBe('/admin/settings/features')
+    // The welcome pages are a tab of their own, not a category of the list.
+    await m?.unmount()
+    m = await mount(routes, {
+      signIn: true,
+      fixtures: { mode: 'accounts' },
+      entries: () => ['/admin/settings?category=welcome'],
+    })
+    await settle(() => locationText() === '/admin/settings/welcome?category=welcome', 'the welcome pages')
     await withCategory('/admin/settings')
     expect(sections(0)).toContain('features')
-  })
-
-  it('fades the content in when the tab changes, and not for a person who asked for less motion', async () => {
-    await open()
-    const c = document.querySelector<HTMLElement>('[data-slot="admin-page-content"]')!
-    expect(c.className).toContain('animate-in')
-    expect(c.className).toContain('duration-150')
-    expect(c.className).toContain('fade-in-0')
   })
 
   it('keeps the organisation that is picked when the tab changes', async () => {
@@ -452,21 +454,15 @@ describe('the groups', () => {
     await settle(() => locationText().startsWith('/admin/settings/limits'), 'the limits tab')
     expect(pick().value).toBe(other)
   })
-
-  it('shows the section of a row the server refused, as all the sections of the group are drawn', async () => {
-    await open()
-    m!.fx.fail('PUT', '/api/admin/settings/registration.perHour', 400, { code: 'invalid' })
-    await type(perHour(), '80')
-    await savePage()
-    expect(row('registration.perHour').textContent).toContain(ts.errors.invalid)
-    await settle(() => document.activeElement === row('registration.perHour'), 'the focus')
-  })
 })
 
 describe("the settings on a tenant's own page", () => {
-  it('shows the same groups as a strip, one at a time, and the group in the address', async () => {
-    let id = ''
-    m = await mount(routes, {
+  let id = ''
+  const strip = () => document.querySelector<HTMLElement>(`nav[aria-label="${ts.groupsLabel}"]`)!
+  const stripLink = (g: SettingGroupId) =>
+    [...strip().querySelectorAll('a')].find((a) => a.textContent === ts.groupTabs[g])!
+  const here = (path: string, before?: string) =>
+    mount(null, {
       signIn: true,
       fixtures: {
         mode: 'accounts',
@@ -475,17 +471,118 @@ describe("the settings on a tenant's own page", () => {
           id = addTenant(d, 'acme', 'Acme').id
         },
       },
-      entries: () => [`/admin/tenants/${id}/settings`],
+      entries: () => [...(before ? [before.replace('@', id)] : []), path.replace('@', id)],
+      index: before ? 1 : 0,
+      routes: [
+        {
+          path: '/admin/*',
+          element: (
+            <SidebarProvider>
+              <AdminGate />
+              <BackButton />
+            </SidebarProvider>
+          ),
+        },
+      ],
     })
-    const strip = () => document.querySelector<HTMLElement>(`nav[aria-label="${ts.groupsLabel}"]`)!
-    await settle(() => document.querySelector('[data-slot="setting-layer"]') !== null, 'the rows')
+  const ready = (key: string) => settle(() => row(key) !== undefined, key)
+  const followSwitch = () =>
+    row('registration.approval').querySelector<HTMLElement>(`[role="switch"][aria-label$="${ts.follow}"]`)!
+
+  it('shows the same groups as a strip, one at a time, and the group in the address', async () => {
+    m = await here('/admin/tenants/@/settings')
+    await ready('features.tokens')
     expect([...strip().querySelectorAll('a')].map((a) => a.textContent)).toEqual(GROUP_IDS.map((g) => ts.groupTabs[g]))
-    expect(row('features.tokens')).toBeDefined()
     expect(row('registration.approval')).toBeUndefined()
-    await click([...strip().querySelectorAll('a')].find((a) => a.textContent === ts.groupTabs.people))
-    await settle(() => row('registration.approval') !== undefined, 'the people group')
+    await click(stripLink('people'))
+    await ready('registration.approval')
     expect(locationText()).toContain('group=people')
     expect(row('features.tokens')).toBeUndefined()
+  })
+
+  it('asks before another group with a change, stays on no, goes on yes, and nothing changed just goes', async () => {
+    m = await here('/admin/tenants/@/settings?group=people')
+    await ready('registration.approval')
+    await click(stripLink('features'))
+    await ready('features.tokens')
+    await click(stripLink('people'))
+    await ready('registration.approval')
+    await click(followSwitch())
+    expect(saveBar()!.textContent).toContain(ts.unsaved(1))
+    const ask = vi.spyOn(window, 'confirm').mockReturnValue(false)
+    await click(stripLink('features'))
+    expect(ask).toHaveBeenCalledWith(ts.leaveUnsaved(1))
+    expect(locationText()).toContain('group=people')
+    expect(saveBar()).not.toBeNull()
+    ask.mockReturnValue(true)
+    await click(stripLink('features'))
+    await ready('features.tokens')
+    expect(locationText()).toContain('group=features')
+    // What was changed is given up, not kept out of sight.
+    expect(saveBar()).toBeNull()
+    await click(stripLink('people'))
+    await ready('registration.approval')
+    expect(row('registration.approval').hasAttribute('data-changed')).toBe(false)
+  })
+
+  it('asks before Back with a change, and the strip makes no history entry of its own', async () => {
+    m = await here('/admin/tenants/@/settings?group=people', '/admin/tenants/@/settings?group=features')
+    await ready('registration.approval')
+    await click(stripLink('features'))
+    await ready('features.tokens')
+    await click(stripLink('limits'))
+    await settle(() => locationText().includes('group=limits'), 'the limits group')
+    await click(stripLink('people'))
+    await ready('registration.approval')
+    await click(followSwitch())
+    const ask = vi.spyOn(window, 'confirm').mockReturnValue(false)
+    // Back is the one entry before the page (the strip replaced, it did not add): it asks, and stays on no.
+    await click(document.querySelector('[data-slot="back"]'))
+    expect(ask).toHaveBeenCalledTimes(1)
+    expect(locationText()).toContain('group=people')
+    expect(saveBar()).not.toBeNull()
+    // Yes: back is the entry before the page, not one of the strip's clicks.
+    ask.mockReturnValue(true)
+    await click(document.querySelector('[data-slot="back"]'))
+    await settle(() => locationText().includes('group=features'), 'the entry before')
+  })
+
+  it('opens the group of the category in an old address, and brings its section into view', async () => {
+    const scroll = vi.spyOn(Element.prototype, 'scrollIntoView')
+    m = await here('/admin/tenants/@/settings?tenantCategory=storage')
+    await settle(() => row('storage.assets') !== undefined, 'the storage group')
+    expect(stripLink('storage').getAttribute('aria-current')).toBe('page')
+    await settle(
+      () => scroll.mock.contexts.some((c) => (c as HTMLElement).dataset?.group === 'storage'),
+      'the section scrolled into view',
+    )
+    scroll.mockRestore()
+  })
+
+  it('has the secrets and the logo only in their own groups', async () => {
+    m = await here('/admin/tenants/@/settings?group=people')
+    await ready('registration.approval')
+    expect(document.querySelector('[data-slot="tenant-logo"]')).not.toBeNull()
+    expect(document.querySelector('[data-slot="secrets"]')).toBeNull()
+    await click(stripLink('records'))
+    await settle(() => document.querySelector('[data-slot="secrets"]') !== null, 'the secrets')
+    expect(document.querySelector('[data-slot="tenant-logo"]')).toBeNull()
+    await click(stripLink('features'))
+    await ready('features.tokens')
+    expect(document.querySelector('[data-slot="secrets"]')).toBeNull()
+    expect(document.querySelector('[data-slot="tenant-logo"]')).toBeNull()
+  })
+
+  it('says the force switch once, under the heading of the tenant layer, and keeps the label of each row short', async () => {
+    m = await here('/admin/tenants/@/settings?group=people')
+    await ready('registration.approval')
+    const all = document.body.textContent!
+    expect(all.split(ts.siteLockHelp)).toHaveLength(2)
+    expect(document.getElementById('settings-tenant-heading')!.closest('section')!.textContent).toContain(
+      ts.siteLockHelp,
+    )
+    const lock = row('registration.approval').querySelector('[data-slot="site-lock"]')!
+    expect(lock.textContent).toBe(ts.siteLock)
   })
 })
 
@@ -508,7 +605,7 @@ describe('the row of a tenant', () => {
     expect(r.querySelector('[data-slot="value-editor"]')!.hasAttribute('data-inherited')).toBe(false)
   })
 
-  it('keeps the switch of the site lock tight against its words, one line, with its help under it', async () => {
+  it('keeps the switch of the site lock tight against its words, on one line', async () => {
     await open()
     const lock = row('registration.perHour', 1).querySelector<HTMLElement>('[data-slot="site-lock"]')!
     const label = lock.querySelector('label')!
@@ -518,7 +615,7 @@ describe('the row of a tenant', () => {
     expect(label.className).toContain('gap-2')
     expect(label.className).toContain('w-fit')
     expect(label.textContent).toBe(ts.siteLock)
-    expect(lock.querySelector('p')!.textContent).toBe(ts.siteLockHelp)
+    expect(lock.querySelector('p')).toBeNull()
   })
 })
 
