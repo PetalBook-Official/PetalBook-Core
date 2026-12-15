@@ -25,13 +25,16 @@ export function VersionBadge({ site, collapsed }: { site: boolean; collapsed: bo
       <PopoverTrigger
         data-slot="version-badge"
         aria-label={tv.label(s.version)}
-        title={collapsed ? tv.label(s.version) : undefined}
+        title={tv.label(s.version)}
         className={`flex items-center rounded-md text-xs text-muted-foreground outline-none transition-colors hover:bg-sidebar-accent/60 hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50 data-popup-open:bg-sidebar-accent/60 pointer-coarse:min-h-11 pointer-coarse:min-w-11 ${collapsed ? 'mx-auto size-8 justify-center' : 'h-7 w-full px-3'}`}
       >
         {collapsed ? (
-          <Info className="size-4 shrink-0" aria-hidden="true" strokeWidth={1.75} />
+          <Info data-slot="version-info" className="size-4 shrink-0" aria-hidden="true" strokeWidth={1.75} />
         ) : (
-          <span className="truncate tabular-nums">{version}</span>
+          <>
+            <span className="truncate tabular-nums">{version}</span>
+            <Info data-slot="version-info" className="ml-1.5 size-3.5 shrink-0" aria-hidden="true" strokeWidth={1.75} />
+          </>
         )}
       </PopoverTrigger>
       <PopoverContent side="top" align="start" className="w-[min(20rem,calc(100vw-2rem))]">

@@ -68,18 +68,51 @@ describe('my profile', () => {
     )
   })
 
-  it('changes the email in its own dialog: the new address is asked to verify', async () => {
+  it('changes the email in the edit dialog: the new address is asked to verify, and the facts have no Change button', async () => {
     await openProfile()
-    await click(button(tp.profile.change, document.querySelector('[data-slot="profile-values"]')!))
-    await settle(() => document.querySelector('#change-email-form') !== null, 'the dialog')
-    await type(document.querySelector<HTMLInputElement>('#change-email-form input[type="email"]')!, 'me@example.test')
-    await click(button(tp.profile.changeEmail, lastDialog()))
+    expect(button(tp.profile.change, document.querySelector('[data-slot="profile-values"]')!)).toBeNull()
+    await click(button(tp.profile.editProfile))
+    await settle(() => document.querySelector('#edit-profile-form') !== null, 'the dialog')
+    await type(document.querySelector<HTMLInputElement>('#edit-profile-form input[type="email"]')!, 'me@example.test')
+    await click(button(tp.profile.save, lastDialog()))
     await settle(() => lastDialog().textContent!.includes(tp.profile.emailNotSent), 'the result')
     expect(
       sent()
         .filter((r) => r.method === 'PATCH')
         .map((r) => JSON.parse(r.body!)),
     ).toEqual([{ email: 'me@example.test' }])
+    // The result stays until Done; the form is not editable meanwhile.
+    expect(button(tp.done, lastDialog())).not.toBeNull()
+    await click(button(tp.done, lastDialog()))
+    await settle(() => document.querySelector('#edit-profile-form') === null, 'closed')
+  })
+
+  it('sends the name and the email as separate changes, and leaves the email alone when it was not touched', async () => {
+    await openProfile()
+    await click(button(tp.profile.editProfile))
+    await settle(() => document.querySelector('#edit-profile-form') !== null, 'the dialog')
+    expect(document.querySelector<HTMLInputElement>('#edit-profile-form input[type="email"]')!.value).toBe(
+      'admin@example.test',
+    )
+    await type(document.querySelector<HTMLInputElement>('#edit-profile-form input[autocomplete="name"]')!, 'Only Name')
+    await click(button(tp.profile.save, lastDialog()))
+    await settle(() => document.querySelector('#edit-profile-form') === null, 'saved')
+    expect(
+      sent()
+        .filter((r) => r.method === 'PATCH')
+        .map((r) => JSON.parse(r.body!)),
+    ).toEqual([{ name: 'Only Name' }])
+  })
+
+  it('has one avatar control in the edit dialog, the avatar itself', async () => {
+    await openProfile()
+    await click(button(tp.profile.editProfile))
+    await settle(() => document.querySelector('#edit-profile-form') !== null, 'the dialog')
+    const form = document.querySelector('#edit-profile-form')!
+    expect(form.querySelectorAll('[data-slot="avatar"]')).toHaveLength(1)
+    expect(form.querySelectorAll('[data-slot="avatar-button"]')).toHaveLength(1)
+    expect(form.querySelector('input[type="file"]')).not.toBeNull()
+    expect(button(tp.picture.choose, form)).toBeNull()
   })
 })
 
@@ -103,10 +136,10 @@ describe('my profile, an address another account holds unverified', () => {
     await settle(() => document.querySelector('[data-slot="profile-values"]') !== null, 'the profile')
     const values = () => document.querySelector('[data-slot="profile-values"]')!
     const before = values().textContent
-    await click(button(tp.profile.change, values()))
-    await settle(() => document.querySelector('#change-email-form') !== null, 'the dialog')
-    await type(document.querySelector<HTMLInputElement>('#change-email-form input[type="email"]')!, 'held@example.test')
-    await click(button(tp.profile.changeEmail, lastDialog()))
+    await click(button(tp.profile.editProfile))
+    await settle(() => document.querySelector('#edit-profile-form') !== null, 'the dialog')
+    await type(document.querySelector<HTMLInputElement>('#edit-profile-form input[type="email"]')!, 'held@example.test')
+    await click(button(tp.profile.save, lastDialog()))
     await settle(() => lastDialog().textContent!.includes(tp.profile.emailPending('held@example.test')), 'the notice')
     expect(lastDialog().textContent).not.toContain(tp.profile.emailNotSent)
     await click(button(tp.done, lastDialog()))
@@ -129,10 +162,10 @@ describe('my profile, an address another account holds unverified', () => {
         .map((r) => JSON.parse(r.body!)),
     ).toEqual([{ email: 'held@example.test' }, { email: 'admin@example.test' }])
     // An address held verified is refused, in any case.
-    await click(button(tp.profile.change, values()))
-    await settle(() => document.querySelector('#change-email-form') !== null, 'the dialog')
-    await type(document.querySelector<HTMLInputElement>('#change-email-form input[type="email"]')!, 'VERA@example.test')
-    await click(button(tp.profile.changeEmail, lastDialog()))
+    await click(button(tp.profile.editProfile))
+    await settle(() => document.querySelector('#edit-profile-form') !== null, 'the dialog')
+    await type(document.querySelector<HTMLInputElement>('#edit-profile-form input[type="email"]')!, 'VERA@example.test')
+    await click(button(tp.profile.save, lastDialog()))
     await settle(() => lastDialog().querySelector('p[role="alert"]') != null, 'the refusal')
   })
 })

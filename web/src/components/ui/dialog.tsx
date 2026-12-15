@@ -5,6 +5,7 @@ import { cn } from 'cn'
 import { Button } from '@/components/ui/button'
 import { XIcon } from 'lucide-react'
 import { t } from '@/i18n'
+import { useExitGhost } from '@/components/ui/exitGhost'
 
 function Dialog({ ...props }: DialogPrimitive.Root.Props) {
   return <DialogPrimitive.Root data-slot="dialog" {...props} />
@@ -23,11 +24,14 @@ function DialogClose({ ...props }: DialogPrimitive.Close.Props) {
 }
 
 function DialogOverlay({ className, ...props }: DialogPrimitive.Backdrop.Props) {
+  const ghost = useExitGhost()
   return (
     <DialogPrimitive.Backdrop
       data-slot="dialog-overlay"
+      ref={ghost}
+      forceRender
       className={cn(
-        'fixed inset-0 isolate z-50 bg-black/10 duration-100 supports-backdrop-filter:backdrop-blur-xs data-open:animate-in data-open:fade-in-0 data-closed:animate-out data-closed:fade-out-0',
+        'fixed inset-0 isolate z-50 bg-black/10 duration-100 supports-backdrop-filter:backdrop-blur-xs data-open:animate-in data-open:fade-in-0 data-closed:animate-out data-closed:fill-mode-forwards data-closed:fade-out-0',
         className,
       )}
       {...props}
@@ -47,13 +51,15 @@ function DialogContent({
   // bottom edge (clear of the home indicator) instead of a box in the middle.
   sheet?: boolean
 }) {
+  const ghost = useExitGhost()
   return (
     <DialogPortal>
       <DialogOverlay />
       <DialogPrimitive.Popup
         data-slot="dialog-content"
+        ref={ghost}
         className={cn(
-          '@container/dialog fixed top-1/2 left-1/2 z-50 grid w-full max-w-[calc(100%-2rem)] -translate-x-1/2 -translate-y-1/2 gap-4 rounded-xl bg-popover p-4 text-sm text-popover-foreground ring-1 ring-foreground/10 duration-100 outline-none sm:max-w-sm data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-95',
+          'group/depth @container/dialog fixed top-1/2 left-1/2 z-50 grid w-full max-w-[calc(100%-2rem)] -translate-x-1/2 -translate-y-1/2 gap-4 rounded-xl bg-popover p-4 text-sm text-popover-foreground shadow-2xl ring-1 ring-foreground/10 duration-100 outline-none data-nested-dialog-open:scale-[0.97] sm:max-w-sm data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-closed:animate-out data-closed:fill-mode-forwards data-closed:fade-out-0 data-closed:zoom-out-95',
           sheet &&
             'max-h-[calc(100dvh-1rem)] overflow-y-auto overscroll-contain max-sm:top-auto max-sm:bottom-0 max-sm:left-0 max-sm:max-h-[calc(100dvh-2rem)] max-sm:max-w-none max-sm:translate-x-0 max-sm:translate-y-0 max-sm:rounded-b-none max-sm:data-open:slide-in-from-bottom-8 max-sm:data-open:zoom-in-100 max-sm:data-closed:slide-out-to-bottom-8 max-sm:data-closed:zoom-out-100 max-sm:**:data-[slot=dialog-footer]:pb-[calc(1rem+env(safe-area-inset-bottom))]',
           className,
@@ -62,6 +68,11 @@ function DialogContent({
         {...props}
       >
         {children}
+        <span
+          aria-hidden="true"
+          data-slot="dialog-dim"
+          className="pointer-events-none absolute inset-0 rounded-[inherit] bg-black/25 opacity-0 transition-opacity duration-150 group-data-nested-dialog-open/depth:opacity-100 dark:bg-black/45"
+        />
         {showCloseButton && (
           <DialogPrimitive.Close
             data-slot="dialog-close"

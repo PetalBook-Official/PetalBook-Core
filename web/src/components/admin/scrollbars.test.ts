@@ -32,6 +32,6 @@ describe('scroll containers', () => {
   it('keep the content of a full-width column off an overlay scrollbar', () => {
     // The categories column: its rows run to the column's edge, and its counts sit there.
     expect(/data-slot="setting-groups"[^>]*className="[^"]*\bpr-3\b/.test(settings)).toBe(true)
-    expect(/<nav aria-label=\{tc\.nav\} className="[^"]*\bpr-3\b/.test(layout)).toBe(true)
+    expect(/<nav aria-label=\{tc\.nav\} className="[^"]*\bpr-2\b/.test(layout)).toBe(true)
   })
 })

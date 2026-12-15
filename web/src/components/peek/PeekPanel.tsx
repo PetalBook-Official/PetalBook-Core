@@ -180,7 +180,7 @@ function PeekPanel({ id, docked }: { id: string; docked: boolean }) {
           data-slot="peek-backdrop"
           aria-hidden="true"
           onClick={ctx.close}
-          className="fixed inset-0 z-40 bg-black/30"
+          className="fixed inset-0 z-40 bg-black/30 duration-150 animate-in fade-in-0"
         />
       )}
       <div
@@ -196,7 +196,7 @@ function PeekPanel({ id, docked }: { id: string; docked: boolean }) {
         className={`flex flex-col border-l bg-background outline-none ${
           docked
             ? 'sticky top-(--topbar-h) h-[calc(100dvh-var(--topbar-h))] shrink-0 self-start'
-            : 'fixed inset-y-0 right-0 z-40 pt-(--app-top) shadow-lg'
+            : 'fixed inset-y-0 right-0 z-40 pt-(--app-top) shadow-lg duration-150 animate-in slide-in-from-right-8 fade-in-0'
         }`}
       >
         {docked && (

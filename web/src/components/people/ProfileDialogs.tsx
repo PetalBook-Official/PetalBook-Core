@@ -4,7 +4,7 @@ import { api, ApiError } from '@/api/client'
 import { keys, useAuthProviders } from '@/api/hooks'
 import type { AccountInfo, SessionInfo, User } from '@/api/types'
 import { Field, FormMessage } from '@/components/auth/Field'
-import { Avatar } from '@/components/people/Avatar'
+import { PictureActions } from '@/components/settings/PictureSection'
 import { Button } from '@/components/ui/button'
 import { Label } from '@/components/ui/label'
 import { NativeSelect } from '@/components/ui/native-select'
@@ -25,8 +25,34 @@ function useStoreUser() {
   }
 }
 
-// Editing who the person is: name, username and language (the avatar is made from the name). The email has its
-// own dialog, and the password stays in Security. Mounted only while open, so it starts from what is saved.
+// Changing the address: the new one is verified (a link is sent when the server can mail), the old one is told. Says
+// what happened in words ('' when nothing was changed), and throws the server's refusal.
+function useEmailChange() {
+  const store = useStoreUser()
+  const mailOn = useAuthProviders(true).data?.forgot === true
+  return async (email: string): Promise<string> => {
+    const answer = await api.updateAccount({ email })
+    const next = answer.user
+    store(next, answer.emailPending ?? '')
+    // Another account holds the address without having proved it: its link was sent, and the address stays as it was.
+    if (answer.emailPending) return tp.profile.emailPending(answer.emailPending)
+    let sent = false
+    if (mailOn && next.email) {
+      try {
+        await api.requestEmailVerify(mailLang())
+        sent = true
+      } catch {
+        sent = false
+      }
+    }
+    return next.email === '' ? tp.profile.noEmail : sent ? tp.profile.emailSent(next.email) : tp.profile.emailNotSent
+  }
+}
+
+// Editing who the person is: name, username, email and language. The avatar is the picture control itself (pressing it
+// opens the chooser; without an uploaded picture it is made from the name). The password stays in Security. A new
+// address is asked to verify: the words about that stay in the dialog until Done. Mounted only while open, so it starts
+// from what is saved.
 export function EditProfileDialog(props: { user: User; open: boolean; onOpenChange: (open: boolean) => void }) {
   return props.open ? <EditProfileInner {...props} /> : null
 }
@@ -41,15 +67,24 @@ function EditProfileInner({
   onOpenChange: (o: boolean) => void
 }) {
   const store = useStoreUser()
+  const changeEmail = useEmailChange()
   const [name, setName] = useState(user.name)
   const [username, setUsername] = useState(user.username)
+  const [email, setEmail] = useState(user.email)
   const [language, setLang] = useState(lang)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
+  const [result, setResult] = useState('')
+
+  // The language is the browser's own choice; changing it reloads the page, so it is last.
+  const finish = () => {
+    if (isLang(language) && language !== lang) return setLanguage(language)
+    onOpenChange(false)
+  }
 
   const submit = async (e: FormEvent) => {
     e.preventDefault()
-    if (busy) return
+    if (busy || result) return
     const body: { name?: string; username?: string } = {}
     if (name.trim() !== user.name) body.name = name.trim()
     if (username.trim() !== user.username) body.username = username.trim()
@@ -57,12 +92,12 @@ function EditProfileInner({
     setError('')
     try {
       if (Object.keys(body).length > 0) store((await api.updateAccount(body)).user)
-      // The language is the browser's own choice; changing it reloads the page, so it is last.
-      if (isLang(language) && language !== lang) {
-        setLanguage(language)
+      if (email.trim() !== user.email) {
+        setResult(await changeEmail(email.trim()))
+        setBusy(false)
         return
       }
-      onOpenChange(false)
+      finish()
     } catch (err) {
       setError(err instanceof ApiError ? err.message : tp.failed)
     }
@@ -75,30 +110,29 @@ function EditProfileInner({
       onOpenChange={onOpenChange}
       title={tp.profile.editProfile}
       footer={
-        <>
-          <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
-            {tp.cancel}
+        result ? (
+          <Button type="button" onClick={finish}>
+            {tp.done}
           </Button>
-          <Button type="submit" form="edit-profile-form" disabled={busy || name.trim() === ''}>
-            {busy ? tp.profile.saving : tp.profile.save}
-          </Button>
-        </>
+        ) : (
+          <>
+            <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
+              {tp.cancel}
+            </Button>
+            <Button type="submit" form="edit-profile-form" disabled={busy || name.trim() === ''}>
+              {busy ? tp.profile.saving : tp.profile.save}
+            </Button>
+          </>
+        )
       }
     >
       <form id="edit-profile-form" className="grid gap-4 py-1" onSubmit={(e) => void submit(e)} noValidate>
-        <div className="flex items-center gap-3">
-          <Avatar
-            id={user.id}
-            name={name}
-            username={username}
-            avatar={user.avatar && 'url' in user.avatar ? user.avatar : undefined}
-            size={64}
-          />
-          <div className="min-w-0">
+        <PictureActions user={user}>
+          <div className="min-w-0 flex-1">
             <div className="text-sm font-medium">{tp.profile.avatar}</div>
             <p className="text-xs text-muted-foreground">{tp.profile.avatarNote}</p>
           </div>
-        </div>
+        </PictureActions>
         <Field
           label={tp.profile.name}
           value={name}
@@ -106,6 +140,7 @@ function EditProfileInner({
           autoComplete="name"
           autoFocus
           required
+          disabled={result !== ''}
         />
         <Field
           label={tp.profile.username}
@@ -115,12 +150,23 @@ function EditProfileInner({
           autoComplete="username"
           autoCapitalize="none"
           spellCheck={false}
+          disabled={result !== ''}
+        />
+        <Field
+          label={tp.profile.email}
+          help={tp.profile.changeEmailHelp}
+          type="email"
+          value={email}
+          onChange={(e) => setEmail(e.target.value)}
+          autoComplete="email"
+          disabled={result !== ''}
         />
         <div className="grid gap-1.5 sm:max-w-56">
           <Label htmlFor="edit-profile-language">{tp.profile.language}</Label>
           <NativeSelect
             id="edit-profile-language"
             value={language}
+            disabled={result !== ''}
             onChange={(e) => setLang(e.target.value as typeof lang)}
           >
             {languages.map((l) => (
@@ -130,103 +176,6 @@ function EditProfileInner({
             ))}
           </NativeSelect>
         </div>
-        <FormMessage>{error}</FormMessage>
-      </form>
-    </ResponsiveDialog>
-  )
-}
-
-// Changing the address: the new one is verified (a link is sent when the server can mail), the old one is told.
-export function ChangeEmailDialog(props: { user: User; open: boolean; onOpenChange: (open: boolean) => void }) {
-  return props.open ? <ChangeEmailInner {...props} /> : null
-}
-
-function ChangeEmailInner({
-  user,
-  open,
-  onOpenChange,
-}: {
-  user: User
-  open: boolean
-  onOpenChange: (o: boolean) => void
-}) {
-  const store = useStoreUser()
-  const mailOn = useAuthProviders(true).data?.forgot === true
-  const [email, setEmail] = useState('')
-  const [busy, setBusy] = useState(false)
-  const [error, setError] = useState('')
-  const [result, setResult] = useState('')
-
-  const submit = async (e: FormEvent) => {
-    e.preventDefault()
-    if (busy || result) return
-    setBusy(true)
-    setError('')
-    try {
-      const answer = await api.updateAccount({ email: email.trim() })
-      const next = answer.user
-      store(next, answer.emailPending ?? '')
-      // Another account holds the address without having proved it: its link was sent, and the address stays as it was.
-      if (answer.emailPending) {
-        setResult(tp.profile.emailPending(answer.emailPending))
-        setBusy(false)
-        return
-      }
-      let sent = false
-      if (mailOn && next.email) {
-        try {
-          await api.requestEmailVerify(mailLang())
-          sent = true
-        } catch {
-          sent = false
-        }
-      }
-      setResult(
-        next.email === '' ? tp.profile.noEmail : sent ? tp.profile.emailSent(next.email) : tp.profile.emailNotSent,
-      )
-    } catch (err) {
-      setError(err instanceof ApiError ? err.message : tp.failed)
-    }
-    setBusy(false)
-  }
-
-  return (
-    <ResponsiveDialog
-      open={open}
-      onOpenChange={onOpenChange}
-      title={tp.profile.changeEmail}
-      description={tp.profile.changeEmailHelp}
-      footer={
-        result ? (
-          <Button type="button" onClick={() => onOpenChange(false)}>
-            {tp.done}
-          </Button>
-        ) : (
-          <>
-            <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
-              {tp.cancel}
-            </Button>
-            <Button
-              type="submit"
-              form="change-email-form"
-              disabled={busy || email.trim() === '' || email.trim() === user.email}
-            >
-              {busy ? tp.profile.saving : tp.profile.changeEmail}
-            </Button>
-          </>
-        )
-      }
-    >
-      <form id="change-email-form" className="grid gap-4 py-1" onSubmit={(e) => void submit(e)} noValidate>
-        <Field
-          label={tp.profile.newEmail}
-          type="email"
-          value={email}
-          onChange={(e) => setEmail(e.target.value)}
-          autoComplete="email"
-          autoFocus
-          disabled={result !== ''}
-        />
         <FormMessage>{error}</FormMessage>
         <FormMessage tone="info">{result}</FormMessage>
       </form>

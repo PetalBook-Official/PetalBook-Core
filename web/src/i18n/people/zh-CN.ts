@@ -133,6 +133,7 @@ export const peopleZhCN = {
   },
   // The picture of the person (settings, Profile) and the logo of an organisation (its settings).
   picture: {
+    menu: '头像选项',
     title: '头像',
     hint: '显示在成员列表和账号菜单里；会从中心裁成正方形。',
     choose: '选择图片',

@@ -19,6 +19,7 @@ import {
   locationState,
   locationText,
   mount,
+  pickFromMenu,
   press,
   settle,
   type,
@@ -131,7 +132,7 @@ describe('the settings dialog, accounts mode, administrator', () => {
     expect(heading()).toBe(t.settingsUi.sections.security)
     expect(panelText()).toContain(ts.identities.link('Company SSO'))
     expect(document.querySelector('input[type="password"]')).toBeNull()
-    await click(byLabel(t.settings.changePassword))
+    await pickFromMenu(document.querySelector('tbody [data-method="password"]'), t.settings.changePassword)
     await settle(() => document.querySelector('[data-slot="dialog-content"]') !== null, 'password dialog')
     const box = document.querySelector<HTMLElement>('[data-slot="dialog-content"]')!
     expect(box.textContent).toContain(t.settings.current)

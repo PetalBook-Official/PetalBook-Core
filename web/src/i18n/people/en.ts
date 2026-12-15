@@ -138,6 +138,7 @@ export const peopleEn: PeopleMessages = {
     goSecurity: 'Go to Security',
   },
   picture: {
+    menu: 'Picture options',
     title: 'Picture',
     hint: 'Shown in member lists and the account menu; cropped to a square from its centre.',
     choose: 'Choose an image',

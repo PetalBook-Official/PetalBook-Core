@@ -3,13 +3,12 @@ import { MailCheck, Pencil } from 'lucide-react'
 import { api, ApiError } from '@/api/client'
 import { useAccount, useAuthProviders, useSession } from '@/api/hooks'
 import type { AccountInfo } from '@/api/types'
-import { Avatar } from '@/components/people/Avatar'
 import { FormMessage } from '@/components/auth/Field'
 import { ErrorState, PageFallback } from '@/components/common'
 import { SettingsSection } from './SettingsParts'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
-import { ChangeEmailDialog, EditProfileDialog, PendingEmail } from '@/components/people/ProfileDialogs'
+import { EditProfileDialog, PendingEmail } from '@/components/people/ProfileDialogs'
 import { lang, languages, t } from '@/i18n'
 import { tg } from '@/i18n/groups'
 import { tp } from '@/i18n/people'
@@ -77,17 +76,15 @@ function MyGroups({ account }: { account: AccountInfo }) {
   )
 }
 
-// The values, read-only: the avatar, name, username, email and language. One button edits name, username and
-// language in a dialog; the email has its own button (the new address is verified); the password is in Security.
+// The values, read-only: the avatar, name, username, email and language. One button edits name, username, email (the
+// new address is verified) and language in a dialog; the avatar is changed by pressing it; the password is in Security.
 function Profile({ account, multiple }: { account: AccountInfo; multiple: boolean }) {
   const [editing, setEditing] = useState(false)
-  const [changingEmail, setChangingEmail] = useState(false)
   const user = account.user
   const language = languages.find((l) => l.code === lang)?.name ?? lang
   return (
     <SettingsSection title={t.settings.profile} id="profile-heading">
-      <div className="flex flex-wrap items-center gap-3">
-        <Avatar id={user.id} name={user.name} username={user.username} avatar={user.avatar} size={64} />
+      <PictureActions user={user}>
         <div className="min-w-0 flex-1">
           <div className="truncate text-base font-medium">{user.name}</div>
           <div className="truncate text-sm text-muted-foreground">{user.username}</div>
@@ -96,8 +93,7 @@ function Profile({ account, multiple }: { account: AccountInfo; multiple: boolea
           <Pencil aria-hidden="true" />
           {tp.profile.editProfile}
         </Button>
-      </div>
-      <PictureActions user={user} />
+      </PictureActions>
       <dl className="grid gap-3 rounded-lg border p-3 text-sm @xl:grid-cols-[8rem_1fr]" data-slot="profile-values">
         <dt className="text-muted-foreground">{tp.profile.name}</dt>
         <dd className="min-w-0 break-words">{user.name}</dd>
@@ -106,9 +102,6 @@ function Profile({ account, multiple }: { account: AccountInfo; multiple: boolea
         <dt className="text-muted-foreground">{tp.profile.email}</dt>
         <dd className="flex min-w-0 flex-wrap items-center gap-2">
           <span className="break-all">{user.email || tp.profile.noEmail}</span>
-          <Button type="button" variant="outline" size="sm" onClick={() => setChangingEmail(true)}>
-            {tp.profile.change}
-          </Button>
           {account.emailPending && <PendingEmail user={user} pending={account.emailPending} />}
         </dd>
         <dt className="text-muted-foreground">{tp.profile.language}</dt>
@@ -118,7 +111,6 @@ function Profile({ account, multiple }: { account: AccountInfo; multiple: boolea
       </dl>
       {user.email && !multiple && <EmailVerification user={user} />}
       <EditProfileDialog user={user} open={editing} onOpenChange={setEditing} />
-      <ChangeEmailDialog user={user} open={changingEmail} onOpenChange={setChangingEmail} />
     </SettingsSection>
   )
 }

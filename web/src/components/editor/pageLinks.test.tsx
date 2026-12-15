@@ -522,7 +522,8 @@ describe('the backlinks panel', () => {
     expect(panel()!.textContent).toContain(t.pageLinks.backlinksEmpty)
     expect(panel()!.querySelector('[data-testid="backlinks-total"]')).toBeNull()
     await click(byLabel(t.pageLinks.backlinksClose))
-    expect(panel()).toBeNull()
+    // It stays for its exit (150 ms), then goes.
+    await settle(() => panel() === null, 'the panel gone')
     expect(localStorage.getItem('pb.backlinks')).toBe('0')
   })
 
@@ -741,7 +742,7 @@ describe('the backlinks panel on a narrow screen', () => {
     expect(backdrop()).not.toBeNull()
     expect(panel()!.contains(document.activeElement)).toBe(true)
     await press(document, 'Escape')
-    expect(panel()).toBeNull()
+    await settle(() => panel() === null, 'the panel gone')
     expect(document.activeElement).toBe(toggle)
   })
 
@@ -750,7 +751,7 @@ describe('the backlinks panel on a narrow screen', () => {
     await click(byLabel(t.pageLinks.backlinksOpen))
     await settle(() => backdrop() !== null, 'the backdrop')
     await click(backdrop())
-    expect(panel()).toBeNull()
+    await settle(() => panel() === null, 'the panel gone')
   })
 
   it('closes when a backlink is followed', async () => {

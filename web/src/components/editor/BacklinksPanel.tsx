@@ -16,10 +16,13 @@ export default function BacklinksPanel({
   pageId,
   onClose,
   overlay = false,
+  leaving = false,
 }: {
   pageId: string
   onClose: () => void
   overlay?: boolean
+  // Closing: the exit animation runs before the panel is taken away.
+  leaving?: boolean
 }) {
   const urls = useUrls()
   const q = useBacklinks(pageId)
@@ -52,14 +55,14 @@ export default function BacklinksPanel({
           data-testid="backlinks-backdrop"
           aria-hidden="true"
           onClick={onClose}
-          className="fixed inset-0 top-(--topbar-h) z-30 bg-black/30"
+          className={`fixed inset-0 top-(--topbar-h) z-30 bg-black/30 duration-150 animate-in fade-in-0 ${leaving ? 'animate-out fade-out-0' : ''}`}
         />
       )}
       <aside
         ref={ref}
         tabIndex={-1}
         aria-label={t.pageLinks.backlinks}
-        className="fixed top-(--topbar-h) right-0 bottom-0 z-30 flex w-80 max-w-[calc(100%-3rem)] flex-col border-l bg-background shadow-lg outline-none lg:shadow-none"
+        className={`fixed top-(--topbar-h) right-0 bottom-0 z-30 flex w-80 max-w-[calc(100%-3rem)] flex-col border-l bg-background shadow-lg outline-none duration-150 animate-in slide-in-from-right-8 fade-in-0 lg:shadow-none ${leaving ? 'animate-out slide-out-to-right-8 fade-out-0' : ''}`}
       >
         <header className="flex shrink-0 items-center gap-2 border-b px-3 py-2">
           <h2 className="flex-1 text-sm font-medium">{t.pageLinks.backlinks}</h2>
