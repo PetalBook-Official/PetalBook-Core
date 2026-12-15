@@ -119,6 +119,8 @@ export const publishEn: PublishMessages = {
           title: 'Use your own domain (optional)',
           body: 'Leave it empty to use the address GitHub gives. To use your own, write it below, then add a CNAME record at your domain provider that points to the value shown. DNS can take a few minutes to a few hours.',
           dns: 'DNS record',
+          apex: 'This is a root domain (no part before the name), so GitHub wants A records, one for each address below, instead of a CNAME. Add an AAAA record for each of GitHub’s IPv6 addresses too if you want IPv6; they are in GitHub’s help.',
+          a: 'A record points to',
           host: 'Host (name)',
           type: 'Type',
           target: 'Points to',

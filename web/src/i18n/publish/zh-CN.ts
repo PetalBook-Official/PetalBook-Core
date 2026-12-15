@@ -117,6 +117,8 @@ export const publishZhCN = {
           title: '用自己的域名（可选）',
           body: '不用自己的域名就留空，网站地址是 GitHub 给的。要用的话填在下面，再到你的域名服务商那里加一条 CNAME 记录，指向下面的值。DNS 生效可能要几分钟到几小时。',
           dns: 'DNS 记录',
+          apex: '这是根域名（名字前面没有子域名），GitHub 要求用 A 记录而不是 CNAME：下面每个地址各加一条。要支持 IPv6 的话，再按 GitHub 的说明为它的 IPv6 地址各加一条 AAAA 记录。',
+          a: 'A 记录指向',
           host: '主机（名称）',
           type: '类型',
           target: '指向',

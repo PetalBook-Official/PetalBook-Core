@@ -533,21 +533,19 @@ function GithubGuide({
       id: 'domain',
       title: g.domain.title,
       outside: true,
-      body: <p>{g.domain.body}</p>,
+      body: (
+        <>
+          <p>{g.domain.body}</p>
+          {domainOk && isApex(domain) && <p>{g.domain.apex}</p>}
+        </>
+      ),
       links: [
         {
           label: g.domain.docs,
           href: 'https://docs.github.com/pages/configuring-a-custom-domain-for-your-github-pages-site',
         },
       ],
-      copy:
-        domainOk && owner !== ''
-          ? [
-              { label: g.domain.type, value: 'CNAME' },
-              { label: g.domain.host, value: domain },
-              { label: g.domain.target, value: `${owner.toLowerCase()}.github.io` },
-            ]
-          : [],
+      copy: domainOk && owner !== '' ? dnsRecords(domain, owner, g.domain) : [],
       children: <DomainField f={f} />,
       ready: domain === '' || domainOk,
       hint: a.github.domainInvalid,
@@ -562,6 +560,34 @@ function GithubGuide({
       finish={manage ? { label: g.save.action, onClick: onSave, pending: saving } : undefined}
     />
   )
+}
+
+// GitHub's addresses for a root domain (a CNAME cannot be at the root).
+const PAGES_IPS = ['185.199.108.153', '185.199.109.153', '185.199.110.153', '185.199.111.153']
+// Second-level names that registries share out (example.co.uk): the domain to buy is one label more.
+const SHARED = new Set(['co', 'com', 'org', 'net', 'gov', 'ac', 'edu'])
+// How many trailing labels are the domain itself: two (example.com), or three under a shared second level.
+const registrable = (labels: string[]): number =>
+  labels.length >= 3 && labels.at(-1)!.length === 2 && SHARED.has(labels.at(-2)!) ? 3 : 2
+const isApex = (domain: string): boolean => {
+  const labels = domain.split('.')
+  return labels.length <= registrable(labels)
+}
+// The records to make at the domain provider: a CNAME for a subdomain, A records for a root domain. The host is what the
+// provider's form asks for, the label before the domain ("docs"), or "@" for the root.
+function dnsRecords(domain: string, owner: string, w: { host: string; type: string; target: string; a: string }) {
+  const labels = domain.split('.')
+  if (isApex(domain))
+    return [
+      { label: w.type, value: 'A' },
+      { label: w.host, value: '@' },
+      ...PAGES_IPS.map((ip, i) => ({ label: `${w.a} ${i + 1}`, value: ip })),
+    ]
+  return [
+    { label: w.type, value: 'CNAME' },
+    { label: w.host, value: labels.slice(0, labels.length - registrable(labels)).join('.') },
+    { label: w.target, value: `${owner.toLowerCase()}.github.io` },
+  ]
 }
 
 // What the pushes to GitHub Pages did: the last one, the last failure, the address of the site, and the note when

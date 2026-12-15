@@ -240,8 +240,12 @@ describe('the setup guide of GitHub Pages', () => {
     await click(button(tgd.next))
     expect(stepNow()!.textContent).toContain(a.github.guide.domain.title)
     await type(field('publishing-github-domain'), 'Docs.Example.com')
-    expect(stepNow()!.textContent).toContain('docs.example.com')
+    // A subdomain is a CNAME, and its host is the label to write at the provider, not the whole domain.
+    const copyOf = (label: string) => stepNow()!.querySelector(`[aria-label="${tgd.copyOf(label)}"]`)
+    expect(copyOf(a.github.guide.domain.host)!.closest('li')!.textContent).toContain('docs')
+    expect(copyOf(a.github.guide.domain.host)!.closest('li')!.textContent).not.toContain('docs.example.com')
     expect(stepNow()!.textContent).toContain('tang.github.io')
+    expect(stepNow()!.textContent).not.toContain('185.199.108.153')
     await click(button(tgd.next))
     expect(stepNow()!.textContent).toContain(a.github.guide.save.title)
     await click(button(a.github.guide.save.action))
@@ -252,6 +256,26 @@ describe('the setup guide of GitHub Pages', () => {
       via: 'app',
       domain: 'docs.example.com',
     })
+  })
+
+  it('asks for A records, not a CNAME, for a domain without a subdomain', async () => {
+    await open()
+    await click(mark())
+    await click(button(tgd.next))
+    await type(field('publishing-github-repo'), 'tang/site')
+    await click(button(tgd.next))
+    await click(button(tgd.next))
+    await type(field('publishing-github-domain'), 'example.com')
+    const text = stepNow()!.textContent!
+    for (const ip of ['185.199.108.153', '185.199.109.153', '185.199.110.153', '185.199.111.153'])
+      expect(text).toContain(ip)
+    expect(text).toContain(a.github.guide.domain.apex)
+    expect(text).not.toContain('tang.github.io')
+    expect(
+      stepNow()!
+        .querySelector(`[aria-label="${tgd.copyOf(a.github.guide.domain.host)}"]`)!
+        .closest('li')!.textContent,
+    ).toContain('@')
   })
 
   it('shows the plain form for a target that is set up, and the guide is one click away', async () => {
