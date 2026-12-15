@@ -91,6 +91,12 @@ function OwnServer({ tenant }: { tenant: string }) {
     return (
       <ErrorState message={t.fmt.labelled(to.loadFailed, mail.error.message)} onRetry={() => void mail.refetch()} />
     )
+  return <OwnServerGuided tenant={tenant} data={mail.data} />
+}
+
+function OwnServerGuided({ tenant, data }: { tenant: string; data: TenantMailSettings }) {
+  const mail = { data }
+  const s = useServerForm(tenant, data)
   const g = tsg.mail
   const steps: GuideStepDef[] = [
     { id: 'smtp', title: g.smtp.title, outside: true, body: <p>{g.smtp.body}</p> },
@@ -99,7 +105,7 @@ function OwnServer({ tenant }: { tenant: string }) {
       title: g.fill.title,
       outside: false,
       body: <p>{g.fill.body}</p>,
-      children: <ServerForm tenant={tenant} mail={mail.data} />,
+      children: <ServerForm tenant={tenant} mail={mail.data} s={s} />,
       ready: mail.data.host !== '',
       hint: g.fill.needed,
     },
@@ -117,7 +123,7 @@ function OwnServer({ tenant }: { tenant: string }) {
       guide={<Guide title={g.title} intro={g.intro} steps={steps} />}
       form={
         <>
-          <ServerForm tenant={tenant} mail={mail.data} />
+          <ServerForm tenant={tenant} mail={mail.data} s={s} />
           <TestMessage tenant={tenant} />
         </>
       }
@@ -152,20 +158,19 @@ const valuesOf = (m: TenantMailSettings): Values => ({
   replyTo: m.replyTo,
 })
 
-function ServerForm({ tenant, mail }: { tenant: string; mail: TenantMailSettings }) {
+// The form's values and its place in the page's draft live above the guide, so that what is typed survives a step back,
+// the next step and "Advanced".
+function useServerForm(tenant: string, mail: TenantMailSettings) {
   const put = usePutTenantMail(tenant)
   const del = useDeleteTenantMail(tenant)
   const store = useSettingsDraft()?.store
   const form = useFormValues<Values>(valuesOf(mail))
-  const { enabled, host, port, security, username, password, clear, from, fromName, replyTo } = form.values
-  const set = form.set
-  const changed = (k: keyof Values) => form.changed.includes(k)
   const part = `org-mail:${tenant}`
-  const [removing, setRemoving] = useState(false)
 
   const { saving } = useDraftBlock(
     form.changed.length > 0 ? [part] : [],
     () => {
+      const { enabled, host, port, security, username, password, clear, from, fromName, replyTo } = form.values
       const patch: TenantMailPatch = {
         enabled,
         host: host.trim(),
@@ -193,6 +198,17 @@ function ServerForm({ tenant, mail }: { tenant: string; mail: TenantMailSettings
     },
     form.reset,
   )
+  return { form, saving, put, del, store, part }
+}
+
+type ServerState = ReturnType<typeof useServerForm>
+
+function ServerForm({ tenant, mail, s }: { tenant: string; mail: TenantMailSettings; s: ServerState }) {
+  const { form, saving, del, store, part } = s
+  const { enabled, host, port, security, username, password, clear, from, fromName, replyTo } = form.values
+  const set = form.set
+  const changed = (k: keyof Values) => form.changed.includes(k)
+  const [removing, setRemoving] = useState(false)
   // Removing the server is not a change of the form: it is asked twice (the menu, then the question) and done at once.
   const remove = () => {
     setRemoving(false)

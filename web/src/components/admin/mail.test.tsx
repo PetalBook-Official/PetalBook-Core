@@ -49,6 +49,22 @@ async function open(section: string, delay?: (method: string) => number, guide =
 }
 
 describe('the Mail page', () => {
+  it('keeps what was typed when going back, on, or to Advanced', async () => {
+    await open('mail', undefined, true)
+    await settle(() => document.querySelector('li[aria-current="step"]') !== null, 'the guide')
+    await click(button(tgd.next))
+    await type(field(tm.admin.host), 'smtp.example.test')
+    await type(field(tm.admin.password), 'hunter2-secret')
+    await click(button(tgd.back))
+    await click(button(tgd.next))
+    expect(field(tm.admin.host).value).toBe('smtp.example.test')
+    expect(field(tm.admin.password).value).toBe('hunter2-secret')
+    await click(button(tgd.advanced))
+    expect(field(tm.admin.host).value).toBe('smtp.example.test')
+    expect(field(tm.admin.password).value).toBe('hunter2-secret')
+    expect(saveBar()).not.toBeNull()
+  })
+
   it('guides the setup: what to ask the mail provider for, the form, saving, then a test message', async () => {
     await open('mail', undefined, true)
     await settle(() => document.querySelector('li[aria-current="step"]') !== null, 'the guide')

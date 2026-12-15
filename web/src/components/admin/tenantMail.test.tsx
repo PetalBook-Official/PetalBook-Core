@@ -77,6 +77,21 @@ const allowed = (d: FixtureData, id: string) => ownRule(d, id, 'mail.ownSender',
 const sw = (label: string) => document.querySelector<HTMLElement>(`[role="switch"][aria-label="${label}"]`)
 
 describe("an organisation's own mail server", () => {
+  it('keeps what was typed when going back, on, or to Advanced', async () => {
+    await open(allowed, undefined, true)
+    await settle(() => document.querySelector('li[aria-current="step"]') !== null, 'the guide')
+    await click(button(tgd.next))
+    await type(field(to.host), 'smtp.acme.example')
+    await type(field(to.password), 'hunter2-secret')
+    await click(button(tgd.back))
+    await click(button(tgd.next))
+    expect(field(to.host).value).toBe('smtp.acme.example')
+    expect(field(to.password).value).toBe('hunter2-secret')
+    await click(button(tgd.advanced))
+    expect(field(to.host).value).toBe('smtp.acme.example')
+    expect(field(to.password).value).toBe('hunter2-secret')
+  })
+
   it('guides the setup: what to ask the mail provider for, the form saved, then a test message', async () => {
     await open(allowed, undefined, true)
     await settle(() => document.querySelector('li[aria-current="step"]') !== null, 'the guide')
