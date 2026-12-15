@@ -5,7 +5,7 @@ import type { FixtureData } from '@/api/fixtures/data/model'
 import { SidebarProvider } from '@/components/ui/sidebar'
 import { tt } from '@/i18n/tenants'
 import { click, installDomShims, mount, settle, type, type FxMounted } from '@/testing/harness'
-import { pickRule, ruleModes, saveBar, savePage } from '@/testing/settingsPage'
+import { openGroup, pickRule, ruleModes, saveBar, savePage } from '@/testing/settingsPage'
 import { setSite } from '@/testing/adminScene'
 import { AdminGate } from './AdminGate'
 
@@ -38,7 +38,7 @@ async function open(scene?: (d: FixtureData) => unknown) {
   m = await mount(routes, {
     signIn: true,
     fixtures: { mode: 'accounts', data: (d) => void scene?.(d) },
-    entries: () => ['/admin/settings'],
+    entries: () => ['/admin/settings/people'],
   })
   await settle(() => rows('registration.perHour').length === 2, 'both layers')
 }
@@ -47,10 +47,12 @@ describe('a minimum from the site', () => {
   it('offers the mode only where the key has an order, and sends the note with the rule', async () => {
     await open()
     // storage.partial.unsupported has an order (allow, refuse) and allows everything to begin with.
-    const [site] = rows('storage.partial.unsupported')
-    expect(ruleModes(site)).toContain('tighten')
+    await openGroup('records', () => rows('daily.own').length === 2)
     const [daily] = rows('daily.own')
     expect(ruleModes(daily)).not.toContain('tighten')
+    await openGroup('storage', () => rows('storage.partial.unsupported').length === 2)
+    const [site] = rows('storage.partial.unsupported')
+    expect(ruleModes(site)).toContain('tighten')
     // No note field while everything is allowed; one appears with the rule.
     const note = () => site.querySelector(`input[aria-label$="${tt.settings.noteLabel}"]`)
     expect(note()).toBeNull()
@@ -78,6 +80,7 @@ describe('a minimum from the site', () => {
     await click(perHour.querySelector('[role="switch"][aria-label$="' + tt.settings.follow + '"]'))
     await settle(() => perHour.querySelector('input[type="number"]') !== null, 'the number')
     expect(perHour.querySelector('input[type="number"]')!.getAttribute('max')).toBe('20')
+    await openGroup('storage', () => rows('storage.partial.unsupported').length === 2)
     const [, mode] = rows('storage.partial.unsupported')
     await click(mode.querySelector('[role="switch"][aria-label$="' + tt.settings.follow + '"]'))
     await settle(() => mode.querySelector('select') !== null, 'the choice')

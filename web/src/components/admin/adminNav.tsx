@@ -23,6 +23,8 @@ import { thost } from '@/i18n/hosts'
 import { tscim } from '@/i18n/scim'
 import { tw } from '@/i18n/welcome'
 import { tm } from '@/i18n/mail'
+import { tt } from '@/i18n/tenants'
+import { GROUP_IDS } from './settings/categories'
 import type { AdminSection } from '@/lib/urls'
 import { GroupsPanel } from './GroupsPanel'
 import { SettingsPanel } from './SettingsPanel'
@@ -250,7 +252,13 @@ export const NAV: readonly NavSection[] = [
     group: 'settings',
     Icon: Layers,
     tabs: [
-      { key: 'settings', label: tc.sections.settings, wide: true, render: () => <SettingsPanel /> },
+      // The settings of the server, in groups: a tab for each (the groups' words are in i18n/tenants, `settings.groupTabs`).
+      ...GROUP_IDS.map((group) => ({
+        key: group,
+        label: tt.settings.groupTabs[group],
+        wide: true,
+        render: () => <SettingsPanel group={group} />,
+      })),
       // The organisation's sign-in: its own SSO (3.6 d3) and email domains (d2); a site administrator has them on each
       // tenant's page.
       { key: 'signin', label: tdom.signinTab, orgOnly: true, render: () => later(<OrgDomains />) },
@@ -360,7 +368,7 @@ export const NAV: readonly NavSection[] = [
 // people, storage or content, which the proof does not reach; the server refuses it, and it is not offered.
 const EMERGENCY_TABS: Record<string, readonly string[]> = {
   users: ['all', 'invites'],
-  settings: ['settings', 'signin'],
+  settings: [...GROUP_IDS, 'signin'],
   audit: ['audit'],
 }
 export function emergencyNav(sections: NavSection[]): NavSection[] {

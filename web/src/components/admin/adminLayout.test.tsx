@@ -3,6 +3,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vite
 import { Route, Routes } from 'react-router'
 import { SidebarProvider } from '@/components/ui/sidebar'
 import { tc } from '@/i18n/console'
+import { tt } from '@/i18n/tenants'
 import { click, installDomShims, locationText, mount, settle, type FxMounted } from '@/testing/harness'
 import type { FixtureData } from '@/api/fixtures/data/model'
 import { addPerson, addTenant, asTenantAdmin } from '@/testing/adminScene'
@@ -286,17 +287,16 @@ describe('the trail along the top', () => {
     expect(bar()!.querySelector('input')).toBeNull()
   })
 
-  it('does not repeat the section as its own page, in the trail or in the document title', async () => {
-    // A tenant administrator's settings has several pages, the first named like the section.
+  it('names the pages of the settings by their group: no page is called Settings, as the section and the heading are', async () => {
     m = await open('/admin/settings', tenantAdmin)
     await settle(() => tabs().length > 1, 'the tabs')
-    expect(tabs()[0]).toBe(tc.sections.settings)
-    expect(crumbs().at(-1)).toBe(tc.sections.settings)
+    expect(tabs()[0]).toBe(tt.settings.groupTabs.features)
+    expect(tabs()).not.toContain(tc.sections.settings)
+    expect(crumbs().at(-1)).toBe(tt.settings.groupTabs.features)
     expect(crumbs().filter((c) => c === tc.sections.settings)).toHaveLength(1)
-    // The one crumb is the page you are on, so it does not link to itself.
-    expect(bar()!.querySelector('a')).toBeNull()
-    expect(document.title).not.toContain(`${tc.sections.settings} · ${tc.sections.settings}`)
-    expect(document.title.startsWith(`${tc.sections.settings} · ${tc.title}`)).toBe(true)
+    expect(document.title.startsWith(`${tt.settings.groupTabs.features} · ${tc.sections.settings} · ${tc.title}`)).toBe(
+      true,
+    )
   })
 
   describe('on a detail page', () => {

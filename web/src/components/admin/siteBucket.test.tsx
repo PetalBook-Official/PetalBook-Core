@@ -227,7 +227,7 @@ describe('where attachments go (storage.assets)', () => {
     m = await mount(routes, {
       signIn: true,
       fixtures: { mode: 'accounts', data: (d) => scene(d) },
-      entries: ['/admin/settings'],
+      entries: ['/admin/settings/storage'],
     })
     await settle(() => settingsRow() !== null, 'the setting')
   }

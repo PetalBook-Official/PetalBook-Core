@@ -19,11 +19,8 @@ import { Panel } from './Panel'
 import { TenantSignin } from './OrgDomains'
 import { TenantCaptcha } from './TenantCaptcha'
 import { TenantDaily } from './TenantDaily'
-import { TenantLogo } from './TenantLogo'
 import { TenantMail } from './TenantMail'
-import { SecretsSection } from './SecretsSection'
-import { TenantLayer } from './SettingsPanel'
-import { SettingsDraft } from './settings/draft'
+import { TenantSettings } from './SettingsPanel'
 import { SpacesPanel } from './SpacesPanel'
 import { ManageAsButton, TenantScope, useAdminPaths } from './TenantScope'
 import { TenantEditor, TenantPlanBlock, TenantUsageBlock } from './TenantsPanel'
@@ -70,12 +67,11 @@ export function TenantPage({ id, tab }: { id: string; tab?: string }) {
     members: () => <UsersList />,
     spaces: () => <SpacesPanel />,
     settings: () => (
-      <SettingsDraft className="grid gap-8">
-        <p className="text-sm text-muted-foreground">{td.settingsHelp}</p>
-        <TenantLogo tenant={tenant.id} name={tenant.name} />
-        <TenantLayer tenant={tenant.id} name={tenant.name} isSite />
-        <SecretsSection tenant={tenant.id} name={tenant.name} />
-      </SettingsDraft>
+      <TenantSettings
+        tenant={tenant.id}
+        name={tenant.name}
+        intro={<p className="text-sm text-muted-foreground">{td.settingsHelp}</p>}
+      />
     ),
     plan: () => (
       <div className="grid gap-4 [&>*:first-child]:border-t-0 [&>*:first-child]:pt-0">
