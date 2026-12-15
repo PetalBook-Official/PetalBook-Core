@@ -245,7 +245,7 @@ export default function SettingsRoute() {
             <header className="flex h-14 shrink-0 items-center border-b px-4 md:px-8 md:pr-14">
               <h2 className="truncate text-sm font-semibold">{t.settingsUi.sections[section]}</h2>
             </header>
-            <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
+            <div className="scroll-gutter min-h-0 flex-1 overflow-y-auto overscroll-contain">
               <div className="mx-auto w-full max-w-2xl px-4 py-5 md:px-8 md:py-7">{body}</div>
             </div>
           </div>

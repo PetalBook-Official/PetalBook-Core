@@ -131,6 +131,24 @@ describe('the storage pictures', () => {
     await settle(() => visual('trend')?.querySelector('[data-slot="trend-chart"]') != null, 'the trend')
     expect(visual('trend')!.textContent).toContain(tg.visuals.trend.title)
   })
+
+  it('gives every picture, the thirty-day chart included, the same frame', async () => {
+    await open(scene)
+    await settle(() => visual('trend')?.querySelector('[data-slot="trend-chart"]') != null, 'the trend')
+    await settle(() => visual('where')?.querySelector('[data-slot="cache-legend"]') != null, 'the legend')
+    const frames = ['spaces', 'people', 'where', 'trend'].map((k) => {
+      const panel = visual(k)
+      expect(panel?.hasAttribute('data-panel'), k).toBe(true)
+      return panel!.className
+        .replace(/\bgrid\b|\bcontent-start\b|\bgap-2\b/g, '')
+        .replace(/\s+/g, ' ')
+        .trim()
+    })
+    expect(new Set(frames).size).toBe(1)
+    expect(frames[0]).toContain('rounded-lg border')
+    // The chart is inside its frame, not beside it.
+    expect(visual('trend')!.querySelector('[data-slot="trend-chart"]')).not.toBeNull()
+  })
 })
 
 describe('when there is nothing to draw, or no right to read it', () => {

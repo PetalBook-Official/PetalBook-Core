@@ -78,8 +78,8 @@ export function tenantError(e: unknown): string {
 }
 
 // The switch that lets a server have tenants besides the default one, and the
-// tenants themselves. Site administrators only. While the switch is off and there
-// is only the default tenant the list is not shown: there is nothing to manage.
+// tenants themselves. Site administrators only. The list is always shown (the default tenant is in it); while the switch
+// is off the action to make a tenant is there but disabled, and a line says why.
 export function TenantsPanel() {
   const tenancy = useTenancy()
   if (tenancy.isPending) return <PageFallback />
@@ -100,7 +100,7 @@ export function TenantsPanel() {
       >
         <TenancySwitch enabled={enabled} tenants={tenants} />
       </SettingsSection>
-      {(enabled || tenants > 1) && <TenantList enabled={enabled} />}
+      <TenantList enabled={enabled} />
     </SettingsDraft>
   )
 }
@@ -233,15 +233,23 @@ function TenantList({ enabled }: { enabled: boolean }) {
   ]
   return (
     <SettingsSection title={tl.title} id="tenants-heading">
-      {!enabled && <p className="text-xs text-muted-foreground">{tl.off}</p>}
-      {enabled && (
-        <AdminPageActions>
-          <Button type="button" className="h-10" onClick={() => setCreating(true)}>
-            <Plus aria-hidden="true" />
-            {tl.create}
-          </Button>
-        </AdminPageActions>
+      {!enabled && (
+        <p id="tenants-create-off" className="text-xs text-muted-foreground" data-slot="tenant-create-off">
+          {tl.off}
+        </p>
       )}
+      <AdminPageActions>
+        <Button
+          type="button"
+          className="h-10"
+          disabled={!enabled}
+          aria-describedby={enabled ? undefined : 'tenants-create-off'}
+          onClick={() => setCreating(true)}
+        >
+          <Plus aria-hidden="true" />
+          {tl.create}
+        </Button>
+      </AdminPageActions>
       {made?.invite && <InviteNotice tenant={made} onClose={() => setMade(null)} />}
       <div data-slot="tenant-list" className="min-w-0">
         <DataTable

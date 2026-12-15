@@ -19,6 +19,9 @@ import { ScopeSelector, useCurrentScope } from './ScopeSelector'
 const RAIL_ITEM =
   'flex h-11 items-center rounded-md text-sm outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring/50 md:h-10'
 const RAIL_ICON_ONLY = 'mx-auto w-10 justify-center'
+// The foot's items are smaller than the sections: a desktop row is 32 px, a touch screen keeps 44 px.
+const FOOT_ITEM =
+  'flex h-8 items-center rounded-md text-xs text-muted-foreground outline-none transition-colors hover:bg-sidebar-accent/60 hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50 pointer-coarse:min-h-11 pointer-coarse:min-w-11'
 
 const COLLAPSED_KEY = 'pb.admin.collapsed'
 
@@ -100,26 +103,22 @@ export function AdminLayout({
             spaceName={space?.name}
             collapsed={collapsed}
             scopeControl={<ScopeSelector variant="side" collapsed={collapsed} active={active} />}
-            footer={
-              <>
-                <VersionBadge site={site} collapsed={collapsed} />
-                <button
-                  type="button"
-                  onClick={toggle}
-                  aria-label={collapsed ? tc.expand : tc.collapse}
-                  aria-expanded={!collapsed}
-                  className={`${RAIL_ITEM} ${collapsed ? RAIL_ICON_ONLY : 'w-full gap-2 px-3'} text-muted-foreground hover:bg-sidebar-accent/60 hover:text-foreground`}
-                >
-                  {collapsed ? (
-                    <PanelLeftOpen className="size-4 shrink-0" aria-hidden="true" />
-                  ) : (
-                    <>
-                      <PanelLeftClose className="size-4 shrink-0" aria-hidden="true" />
-                      <span className="truncate">{tc.collapse}</span>
-                    </>
-                  )}
-                </button>
-              </>
+            version={<VersionBadge site={site} collapsed={collapsed} />}
+            fold={
+              <button
+                type="button"
+                onClick={toggle}
+                aria-label={collapsed ? tc.expand : tc.collapse}
+                aria-expanded={!collapsed}
+                title={collapsed ? tc.expand : tc.collapse}
+                className={`${FOOT_ITEM} shrink-0 justify-center ${collapsed ? 'mx-auto size-8' : 'size-8'}`}
+              >
+                {collapsed ? (
+                  <PanelLeftOpen className="size-4 shrink-0" aria-hidden="true" />
+                ) : (
+                  <PanelLeftClose className="size-4 shrink-0" aria-hidden="true" />
+                )}
+              </button>
             }
           />
         </aside>
@@ -160,7 +159,7 @@ export function AdminLayout({
               back={back}
               spaceName={space?.name}
               collapsed={false}
-              footer={<VersionBadge site={site} collapsed={false} />}
+              version={<VersionBadge site={site} collapsed={false} />}
               closeRoom
               scopeControl={<ScopeSelector variant="drawer" active={active} onNavigate={() => setOpen(false)} />}
               onNavigate={() => setOpen(false)}
@@ -178,7 +177,8 @@ function Nav({
   back,
   spaceName,
   collapsed,
-  footer,
+  version,
+  fold,
   scopeControl,
   closeRoom,
   onNavigate,
@@ -188,7 +188,10 @@ function Nav({
   back: string
   spaceName?: string
   collapsed: boolean
-  footer?: ReactNode
+  // The build (a site administrator's only), above the foot's row.
+  version?: ReactNode
+  // The button that folds the rail; the drawer has none.
+  fold?: ReactNode
   // Where the console acts: the card under the brand.
   scopeControl?: ReactNode
   // The drawer's close button sits at the top right, over the brand row: leave it room.
@@ -241,7 +244,7 @@ function Nav({
         </div>
         {scopeControl}
       </div>
-      <nav aria-label={tc.nav} className="min-h-0 flex-1 overflow-y-auto px-2 py-2">
+      <nav aria-label={tc.nav} className="scroll-gutter min-h-0 flex-1 overflow-y-auto py-2 pr-3 pl-2">
         <ul className="grid gap-0.5">
           {/* The home stands first, outside every group; the groups follow under their labels. A group none of whose
               sections the person may open is not drawn. On the folded rail the labels are for a screen reader and a thin
@@ -268,18 +271,22 @@ function Nav({
           ))}
         </ul>
       </nav>
-      <div className="grid shrink-0 gap-0.5 border-t p-2">
-        <Link
-          to={back}
-          onClick={onNavigate}
-          title={collapsed ? backText : undefined}
-          aria-label={backText}
-          className={`${RAIL_ITEM} ${collapsed ? RAIL_ICON_ONLY : 'gap-2 px-3'} text-muted-foreground hover:bg-sidebar-accent/60 hover:text-foreground`}
-        >
-          <ArrowLeft className="size-4 shrink-0" aria-hidden="true" />
-          {!collapsed && <span className="truncate">{backText}</span>}
-        </Link>
-        {footer}
+      <div data-slot="admin-foot" className="grid shrink-0 gap-0.5 border-t p-2">
+        {version}
+        {/* Back and fold share one row of small items; on the folded rail they stack, as icons. */}
+        <div className={collapsed ? 'grid gap-0.5' : 'flex items-center gap-1'}>
+          <Link
+            to={back}
+            onClick={onNavigate}
+            title={collapsed ? backText : undefined}
+            aria-label={backText}
+            className={`${FOOT_ITEM} ${collapsed ? 'mx-auto size-8 justify-center' : 'min-w-0 flex-1 gap-2 px-3'}`}
+          >
+            <ArrowLeft className="size-4 shrink-0" aria-hidden="true" />
+            {!collapsed && <span className="truncate">{backText}</span>}
+          </Link>
+          {fold}
+        </div>
       </div>
     </>
   )

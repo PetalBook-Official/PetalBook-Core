@@ -1,5 +1,4 @@
-import { useState, useRef } from 'react'
-import { scrollFadeClass, useScrollFade } from '@/components/ui/scroll-fade'
+import { useState } from 'react'
 import { Link, Navigate } from 'react-router'
 import { ArrowLeft, Ban, CircleCheck, Copy, Ellipsis, Eye, Trash2 } from 'lucide-react'
 import { toast } from 'sonner'
@@ -17,7 +16,7 @@ import { DeletePersonDialog } from '@/components/admin/manage/DeletePersonDialog
 import { useDocumentTitle } from '@/lib/useDocumentTitle'
 import { t } from '@/i18n'
 import { tc } from '@/i18n/console'
-import { AdminPageHeader } from '../AdminPageHeader'
+import { AdminPage } from '../AdminPage'
 import { Avatar } from '@/components/people/Avatar'
 import { PersonAudit } from './PersonAudit'
 import { PersonProfile } from './PersonProfile'
@@ -40,8 +39,6 @@ const isTab = (v: unknown): v is PersonTab => PERSON_TABS.some((x) => x === v)
 // administrators of the whole server only.
 export function PersonPage({ id, tab }: { id: string; tab?: string }) {
   const { path: adminPath, userPath: adminUserPath } = useAdminPaths()
-  const fadeRef = useRef<HTMLElement>(null)
-  useScrollFade(fadeRef)
   const session = useSession()
   const me = session.data?.user
   const site = useAcrossSite()
@@ -51,7 +48,7 @@ export function PersonPage({ id, tab }: { id: string; tab?: string }) {
   // The organisation's custom roles, a tab of a person while roles are on and the person may read them.
   const roles = useRolesAccess()
   const row = useUserRow(id)
-  const { change, busy, error, messageRef } = useUserChange()
+  const { change, apply, busy, error, messageRef } = useUserChange()
   const [deleting, setDeleting] = useState(false)
   const [viewingAs, setViewingAs] = useState(false)
   const u = row.data?.user
@@ -100,9 +97,18 @@ export function PersonPage({ id, tab }: { id: string; tab?: string }) {
   return (
     <div className="min-w-0 space-y-5" data-slot="person-page" data-person={u.id}>
       {back}
-      <AdminPageHeader
+      <AdminPage
         title={u.name}
         description={tc.person.summary(u.username, u.email, tenant, roleText)}
+        tabs={tabs.map((x) => ({
+          key: x,
+          label: tc.person.tabs[x],
+          to: adminUserPath(u.id, x === 'profile' ? undefined : x),
+        }))}
+        tabsLabel={tc.person.tabsLabel}
+        active={active}
+        contentKey={active}
+        before={<FormMessage focusRef={messageRef}>{error ? error.message : ''}</FormMessage>}
         leading={<Avatar id={u.id} name={u.name} username={u.username} avatar={u.avatar} size={64} />}
         meta={
           <>
@@ -169,38 +175,18 @@ export function PersonPage({ id, tab }: { id: string; tab?: string }) {
           </>
         }
       >
-        <FormMessage focusRef={messageRef}>{error ? error.message : ''}</FormMessage>
-        <nav ref={fadeRef} aria-label={tc.person.tabsLabel} className={`${scrollFadeClass} -mx-4 px-4 md:mx-0 md:px-0`}>
-          <ul className="flex min-w-max gap-1 border-b">
-            {tabs.map((x) => (
-              <li key={x}>
-                <Link
-                  to={adminUserPath(u.id, x === 'profile' ? undefined : x)}
-                  aria-current={x === active ? 'page' : undefined}
-                  className={`relative flex h-11 items-center px-3 text-sm whitespace-nowrap outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring/50 ${x === active ? 'font-medium text-foreground after:absolute after:inset-x-2 after:bottom-0 after:h-0.5 after:rounded-full after:bg-brand' : 'text-muted-foreground hover:text-foreground'}`}
-                >
-                  {tc.person.tabs[x]}
-                </Link>
-              </li>
-            ))}
-          </ul>
-        </nav>
-        <div className="min-w-0 animate-in duration-150 fade-in-0" key={active}>
-          {active === 'profile' && <PersonProfile u={u} busy={busy === u.id} save={(p) => change(u, p)} site={site} />}
-          {active === 'security' && (
-            <PersonSecurity u={u} busy={busy === u.id} save={(p) => change(u, p)} site={site} />
-          )}
-          {active === 'sessions' && <PersonSessions u={u} />}
-          {active === 'spaces' && <PersonSpaces u={u} />}
-          {active === 'roles' && (
-            <SubjectRoles tenant={roles.tenant} kind="user" id={u.id} name={u.name} canManage={roles.canManage} />
-          )}
-          {active === 'usage' && <PersonUsage u={u} />}
-          {active === 'audit' && <PersonAudit u={u} />}
-        </div>
+        {active === 'profile' && <PersonProfile u={u} busy={busy === u.id} send={(p) => apply(u, p)} site={site} />}
+        {active === 'security' && <PersonSecurity u={u} busy={busy === u.id} send={(p) => apply(u, p)} site={site} />}
+        {active === 'sessions' && <PersonSessions u={u} />}
+        {active === 'spaces' && <PersonSpaces u={u} />}
+        {active === 'roles' && (
+          <SubjectRoles tenant={roles.tenant} kind="user" id={u.id} name={u.name} canManage={roles.canManage} />
+        )}
+        {active === 'usage' && <PersonUsage u={u} />}
+        {active === 'audit' && <PersonAudit u={u} />}
         {viewingAs && <ViewAsDialog user={u.id} name={u.name} onClose={() => setViewingAs(false)} />}
         {deleting && <DeletePersonDialog id={u.id} username={u.username} onClose={() => setDeleting(false)} />}
-      </AdminPageHeader>
+      </AdminPage>
     </div>
   )
 }

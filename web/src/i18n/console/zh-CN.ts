@@ -475,8 +475,11 @@ export const consoleZhCN = {
       [username, email, tenant, role].filter((x) => x !== '').join(' · '),
     profile: {
       account: '账号',
+      permissions: '权限',
+      limits: '上限',
       role: '角色',
-      limits: '这个人自己的额度',
+      roleHelp: '这个人在所在组织里能做什么：成员能写，查看者只读，管理员能管理。',
+      siteAdminHelp: '可以管理整台服务器，而不只是一个组织。',
     },
     security: {
       connected: '已连接的账号',

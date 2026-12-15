@@ -5,7 +5,7 @@ import { tg } from '@/i18n/manage'
 import { ts } from '@/i18n/storage'
 import type { User } from '@/api/types'
 import { ErrorState } from '@/components/common'
-import { SettingsSection } from '@/components/settings/SettingsParts'
+import { PersonCard, CardBody } from './PersonCard'
 import { formatBytes } from '@/lib/bytes'
 import { absoluteTime } from '@/lib/time'
 import { tc } from '@/i18n/console'
@@ -26,32 +26,36 @@ export function PersonUsage({ u }: { u: User }) {
     [tc.person.usage.measured, p.measuredAt ? absoluteTime(p.measuredAt) : tc.person.usage.none],
   ]
   return (
-    <div className="grid min-w-0 gap-8" data-slot="person-usage">
-      <SettingsSection title={tc.person.usage.title} id="person-usage-numbers" description={tc.person.usage.help}>
-        <dl className="grid grid-cols-1 gap-3 @xl:grid-cols-2 @min-[44rem]:grid-cols-3">
-          {numbers.map(([k, v]) => (
-            <div key={k} className="rounded-lg border px-3 py-2.5">
-              <dt className="text-xs text-muted-foreground">{k}</dt>
-              <dd className="mt-0.5 text-base font-medium tabular-nums">{v}</dd>
-            </div>
-          ))}
-        </dl>
-        <p className="text-xs text-muted-foreground">
-          {tg.people.spacesLine(p.spaces, p.remoteSpaces, p.evictedSpaces, p.pinnedSpaces)} ·{' '}
-          {p.connected ? tg.people.connected : tg.people.notConnected} ·{' '}
-          {p.firstWrite ? tg.people.firstWrite(absoluteTime(p.firstWrite)) : tg.people.neverWrote} ·{' '}
-          {tg.people.deadlines(p.graceSpaces, p.overdueSpaces)}
-        </p>
-      </SettingsSection>
-      <SettingsSection title={tc.person.usage.owned} id="person-usage-spaces">
+    <div className="grid min-w-0 gap-6" data-slot="person-usage">
+      <PersonCard title={tc.person.usage.title} id="person-usage-numbers" description={tc.person.usage.help}>
+        <CardBody className="grid gap-3">
+          <dl className="grid grid-cols-1 gap-3 @xl:grid-cols-2 @min-[44rem]:grid-cols-3">
+            {numbers.map(([k, v]) => (
+              <div key={k} className="rounded-lg border px-3 py-2.5">
+                <dt className="text-xs text-muted-foreground">{k}</dt>
+                <dd className="mt-0.5 text-base font-medium tabular-nums">{v}</dd>
+              </div>
+            ))}
+          </dl>
+          <p className="text-xs text-muted-foreground">
+            {tg.people.spacesLine(p.spaces, p.remoteSpaces, p.evictedSpaces, p.pinnedSpaces)} ·{' '}
+            {p.connected ? tg.people.connected : tg.people.notConnected} ·{' '}
+            {p.firstWrite ? tg.people.firstWrite(absoluteTime(p.firstWrite)) : tg.people.neverWrote} ·{' '}
+            {tg.people.deadlines(p.graceSpaces, p.overdueSpaces)}
+          </p>
+        </CardBody>
+      </PersonCard>
+      <PersonCard title={tc.person.usage.owned} id="person-usage-spaces">
         {p.items.length === 0 ? (
-          <p className="text-sm text-muted-foreground">{tc.person.usage.noSpaces}</p>
+          <CardBody>
+            <p className="text-sm text-muted-foreground">{tc.person.usage.noSpaces}</p>
+          </CardBody>
         ) : (
-          <ul className="divide-y rounded-lg border" data-slot="person-spaces">
+          <ul className="divide-y" data-slot="person-spaces">
             {p.items.map((s) => (
               <li
                 key={s.id}
-                className="grid min-w-0 gap-1 px-3 py-2 @xl:grid-cols-[1fr_auto] @xl:items-center"
+                className="grid min-w-0 gap-1 px-4 py-2 @xl:grid-cols-[1fr_auto] @xl:items-center"
                 data-space={s.id}
               >
                 <div className="min-w-0">
@@ -68,8 +72,12 @@ export function PersonUsage({ u }: { u: User }) {
             ))}
           </ul>
         )}
-        {!site && <p className="text-xs text-muted-foreground">{tg.people.tenantNote}</p>}
-      </SettingsSection>
+        {!site && (
+          <CardBody>
+            <p className="text-xs text-muted-foreground">{tg.people.tenantNote}</p>
+          </CardBody>
+        )}
+      </PersonCard>
     </div>
   )
 }

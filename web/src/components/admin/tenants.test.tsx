@@ -71,12 +71,18 @@ async function open(section: string, scene?: (d: FixtureData) => unknown, setup?
 }
 
 describe('the Tenants page', () => {
-  it("has the switch off to begin with and no list; switching it on lets a tenant be made, with the first administrator's invite", async () => {
+  it("lists the default tenant with the switch off, the create action disabled and saying why; switching it on lets a tenant be made, with the first administrator's invite", async () => {
     await open('tenants')
     await settle(() => switchOf(tt.tenancy.switchLabel) !== null, 'the switch')
     expect(switchOf(tt.tenancy.switchLabel).getAttribute('aria-checked')).toBe('false')
     expect(text()).toContain(tt.tenancy.count(1))
-    expect(document.querySelector('[data-slot="tenant-list"]')).toBeNull()
+    // The list is there with the default tenant in it, and the action to make a tenant is disabled with its reason.
+    await settle(() => document.querySelectorAll('[data-slot="tenant-list"] [data-tenant]').length === 1, 'the list')
+    expect(document.querySelector('[data-slot="tenant-list"] [data-tenant]')!.textContent).toContain(tt.list.default)
+    const create = button(tt.list.create)!
+    expect(create.disabled).toBe(true)
+    const why = document.getElementById(create.getAttribute('aria-describedby')!)!
+    expect(why.textContent).toBe(tt.list.off)
     // A heading with one line under it; the long explanation is behind its "?".
     expect(text()).toContain(tt.tenancy.short)
     expect(text()).not.toContain(tt.tenancy.help)
@@ -490,6 +496,7 @@ describe('administrators and tenants in the Users page and the navigation', () =
     const sw = document.querySelector<HTMLElement>(`[role="switch"][aria-label="${tt.siteAdminFor('名 second')}"]`)!
     expect(sw.getAttribute('aria-checked')).toBe('true')
     await click(sw)
+    await savePage()
     await settle(
       () =>
         document

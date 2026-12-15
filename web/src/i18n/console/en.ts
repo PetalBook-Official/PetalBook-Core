@@ -487,8 +487,11 @@ export const consoleEn: ConsoleMessages = {
     summary: (username, email, tenant, role) => [username, email, tenant, role].filter((x) => x !== '').join(' · '),
     profile: {
       account: 'Account',
+      permissions: 'Permissions',
+      limits: 'Limits',
       role: 'Role',
-      limits: "This person's own limits",
+      roleHelp: 'What this person may do in their organisation: members work, viewers read, administrators manage.',
+      siteAdminHelp: 'May manage the whole server, not one organisation only.',
     },
     security: {
       connected: 'Connected accounts',

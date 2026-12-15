@@ -64,7 +64,7 @@ describe('the administration frame', () => {
       a.getAttribute('aria-label')?.startsWith('返回'),
     )!
     // In the foot of the sidebar, under the sections (so the sections start higher), above the fold button.
-    const foot = back.parentElement!
+    const foot = back.closest('[data-slot="admin-foot"]')!
     expect(foot.className).toContain('border-t')
     expect(
       sidebar().querySelector('nav')!.compareDocumentPosition(back) & Node.DOCUMENT_POSITION_FOLLOWING,
@@ -74,6 +74,41 @@ describe('the administration frame', () => {
     expect(back.textContent).toMatch(/^返回 /)
     await click(back)
     await settle(() => locationText().startsWith('/s/'), 'back in the space')
+  })
+
+  it('keeps the foot of the sidebar compact: the version as small text, back and fold in one row of small items', async () => {
+    m = await open('/admin/groups')
+    await settle(() => document.querySelector('aside [data-slot="version-badge"]') !== null, 'the version')
+    const foot = sidebar().querySelector('[data-slot="admin-foot"]')!
+    const back = foot.querySelector('a')!
+    const fold = foot.querySelector(`button[aria-label="${tc.collapse}"]`)!
+    const badge = foot.querySelector('[data-slot="version-badge"]')!
+    // Back and fold side by side in one row; the version above them.
+    expect(back.parentElement).toBe(fold.parentElement)
+    expect(back.parentElement!.className).toContain('flex')
+    expect(badge.parentElement).not.toBe(back.parentElement)
+    expect(badge.compareDocumentPosition(back) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    // None of the three is a tall row on a desktop (no h-10 / h-11 of its own), and each keeps a 44 px target on a touch screen.
+    for (const el of [back, fold, badge]) {
+      expect(el.className).not.toMatch(/(^|\s)(md:)?h-(10|11)(\s|$)/)
+      expect(el.className).toContain('pointer-coarse:min-h-11')
+      expect(el.className).toContain('pointer-coarse:min-w-11')
+    }
+    expect(badge.className).toContain('text-xs')
+    // Folded to the rail, the three are small squares on a desktop and still 44 px wide as well as tall on a touch screen.
+    await click(fold)
+    await settle(() => sidebar().querySelector(`button[aria-label="${tc.expand}"]`) !== null, 'the folded rail')
+    const rail = sidebar().querySelector('[data-slot="admin-foot"]')!
+    const items = [
+      rail.querySelector('a')!,
+      rail.querySelector(`button[aria-label="${tc.expand}"]`)!,
+      rail.querySelector('[data-slot="version-badge"]')!,
+    ]
+    for (const el of items) {
+      expect(el.className).toContain('size-8')
+      expect(el.className).toContain('pointer-coarse:min-h-11')
+      expect(el.className).toContain('pointer-coarse:min-w-11')
+    }
   })
 
   it("puts a section's pages along its top, and none when it has one", async () => {

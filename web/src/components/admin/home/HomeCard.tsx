@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react'
 import { HelpPopover } from '@/components/ui/list-toolbar'
+import { Panel } from '../Panel'
 
 // A block of the home, in the style of the other administration pages: a bordered card with a small header row (the
 // title, an optional "?" and, at the right, a link) over the body. The body is a named container, so what is inside
@@ -20,11 +21,7 @@ export function HomeCard({
   children: ReactNode
 }) {
   return (
-    <section
-      aria-labelledby={id}
-      data-slot={slot}
-      className="min-w-0 overflow-hidden rounded-lg border bg-card text-card-foreground"
-    >
+    <Panel aria-labelledby={id} data-slot={slot} className="overflow-hidden">
       <header className="flex min-h-12 min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5 border-b px-4 py-1">
         <h2 id={id} className="min-w-0 text-sm font-semibold">
           {title}
@@ -33,7 +30,7 @@ export function HomeCard({
         {action && <div className="ml-auto flex min-w-0 items-center">{action}</div>}
       </header>
       <div className="@container/body grid min-w-0 gap-4 p-4">{children}</div>
-    </section>
+    </Panel>
   )
 }
 

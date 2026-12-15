@@ -1,4 +1,5 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
+import { Link, useSearchParams } from 'react-router'
 import { Lock, PencilLine, RotateCcw, Save, ShieldAlert, ShieldCheck } from 'lucide-react'
 import { useSession } from '@/api/hooks'
 import { useAcrossSite, useScope } from './TenantScope'
@@ -42,6 +43,8 @@ import {
   type RowResult,
 } from './settings/draft'
 import { ownTenantOf } from '@/lib/access'
+import { categoryOf, categoryRank } from './settings/categories'
+import { REVEAL } from './settings/reveal'
 
 const ts = tt.settings
 
@@ -936,34 +939,6 @@ function TenantRow({ tenant, s, isSite }: { tenant: string; s: TenantSetting; is
   )
 }
 
-// The order the groups come in: what an administrator reaches for first. Any other prefix follows, by name.
-const GROUP_ORDER = [
-  'features',
-  'quota',
-  'rate',
-  'signin',
-  'sessions',
-  'captcha',
-  'storage',
-  'cache',
-  'files',
-  'attachments',
-  'registration',
-  'orgCreation',
-  'tenants',
-  'legal',
-  'admin',
-  'daily',
-  'mail',
-  'recycle',
-  'audit',
-  'exports',
-  'jobs',
-  'users',
-  'accounts',
-]
-const groupOf = (key: string) => key.split('.')[0]
-
 interface GroupInfo {
   id: string
   label: string
@@ -972,25 +947,35 @@ interface GroupInfo {
   changed: number
 }
 
-// The groups of a layer: the way to move about a long page. Beside the rows (from `lg`) it is a column that stays in
-// view, naming each group with its settings and changes, and marking the one being read; below that it is one "Jump to"
-// menu that stays under the top bar.
-function Directory({ groups, active, onJump }: { groups: GroupInfo[]; active: string; onJump: (g: string) => void }) {
+// The categories of a layer, to choose the one to show. Beside the rows (from `lg`) it is a column that stays in view,
+// naming each category with its settings and changes, and marking the one on show; below that it is one select that stays
+// under the top bar. Each entry is a link to the category's address, so it can be shared and the back button undoes it.
+function Directory({
+  groups,
+  active,
+  hrefOf,
+  onPick,
+}: {
+  groups: GroupInfo[]
+  active: string
+  hrefOf: (g: string) => string
+  onPick: (g: string) => void
+}) {
   return (
     <>
       <nav
         aria-label={ts.groupsLabel}
         data-slot="setting-groups"
-        className="sticky top-[calc(var(--banner-h)+4.5rem)] hidden max-h-[calc(100dvh-var(--banner-h)-6rem)] self-start overflow-y-auto lg:block"
+        className="sticky top-[calc(var(--banner-h)+4.5rem)] hidden max-h-[calc(100dvh-var(--banner-h)-6rem)] self-start overflow-y-auto scroll-gutter pr-3 lg:block"
       >
         <ul className="grid grid-cols-[minmax(0,1fr)] gap-0.5">
           {groups.map((g) => (
             <li key={g.id}>
-              <button
-                type="button"
+              <Link
+                to={hrefOf(g.id)}
+                preventScrollReset
                 data-group={g.id}
                 aria-current={active === g.id ? 'true' : undefined}
-                onClick={() => onJump(g.id)}
                 className={`flex w-full items-center gap-2 rounded-md border-l-2 px-2.5 py-1.5 text-left text-sm outline-none transition-colors hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring/50 ${active === g.id ? 'border-primary bg-muted font-medium' : 'border-transparent text-muted-foreground hover:text-foreground'}`}
               >
                 <span className="min-w-0 flex-1 truncate">{g.label}</span>
@@ -1005,7 +990,7 @@ function Directory({ groups, active, onJump }: { groups: GroupInfo[]; active: st
                   </span>
                 )}
                 <span className="shrink-0 text-xs text-muted-foreground tabular-nums">{g.count}</span>
-              </button>
+              </Link>
             </li>
           ))}
         </ul>
@@ -1014,7 +999,7 @@ function Directory({ groups, active, onJump }: { groups: GroupInfo[]; active: st
         data-slot="setting-jump"
         className="sticky top-(--topbar-h) z-10 -mx-1 bg-background/95 px-1 py-2 backdrop-blur md:top-[calc(var(--banner-h)+3rem)] lg:hidden"
       >
-        <NativeSelect className="h-10" aria-label={ts.jumpTo} value={active} onChange={(e) => onJump(e.target.value)}>
+        <NativeSelect className="h-10" aria-label={ts.jumpTo} value={active} onChange={(e) => onPick(e.target.value)}>
           {groups.map((g) => (
             <option key={g.id} value={g.id}>
               {g.changed > 0 ? `${g.label} (${ts.groupChanged(g.changed)})` : g.label}
@@ -1026,27 +1011,29 @@ function Directory({ groups, active, onJump }: { groups: GroupInfo[]; active: st
   )
 }
 
-// Settings gathered by the first word of their key, in the order above: a directory of the groups beside (or above) the
-// rows, then each group with its rows. `rowId` is the id the rows give the page's draft, to count the changes of a group.
+// Settings gathered by the first word of their key: the categories to choose from beside (or above) the rows, and the rows
+// of the one chosen. The choice is in the address (`param`), so a link opens the category and back goes to the one before.
+// Every category stays drawn (the others hidden): a row holds its change, and counts in the page's draft, where it is, so
+// changes in several categories are saved together. `rowId` is the id the rows give the draft, to count a category's changes.
 function Grouped<T extends { key: string }>({
   items,
   idPrefix,
+  param,
   rowId,
   render,
 }: {
   items: T[]
   idPrefix: string
+  // The query parameter that holds the category on show in this layer.
+  param: string
   rowId: (item: T) => string
   render: (item: T) => ReactNode
 }) {
   const draft = useSettingsDraft()
+  const [search, setSearch] = useSearchParams()
   const groups = new Map<string, T[]>()
-  for (const it of items) groups.set(groupOf(it.key), [...(groups.get(groupOf(it.key)) ?? []), it])
-  const order = [...groups.keys()].sort((a, b) => {
-    const ia = GROUP_ORDER.indexOf(a)
-    const ib = GROUP_ORDER.indexOf(b)
-    return (ia < 0 ? GROUP_ORDER.length : ia) - (ib < 0 ? GROUP_ORDER.length : ib) || a.localeCompare(b)
-  })
+  for (const it of items) groups.set(categoryOf(it.key), [...(groups.get(categoryOf(it.key)) ?? []), it])
+  const order = [...groups.keys()].sort((a, b) => categoryRank(a) - categoryRank(b) || a.localeCompare(b))
   const label = (g: string) => ts.groups[g] ?? g
   const info: GroupInfo[] = order.map((g) => ({
     id: g,
@@ -1054,37 +1041,47 @@ function Grouped<T extends { key: string }>({
     count: groups.get(g)!.length,
     changed: groups.get(g)!.filter((it) => draft?.changed.has(rowId(it))).length,
   }))
-  const [active, setActive] = useState(order[0] ?? '')
-  const root = useRef<HTMLDivElement>(null)
-  // The group being read is the topmost one with any of its height in the upper part of the screen.
-  const joined = order.join(' ')
-  useEffect(() => {
-    const sections = [...(root.current?.querySelectorAll<HTMLElement>('[data-slot="setting-group"]') ?? [])]
-    if (sections.length === 0 || typeof IntersectionObserver === 'undefined') return
-    const seen = new Set<string>()
-    const io = new IntersectionObserver(
-      (entries) => {
-        for (const e of entries) {
-          const g = (e.target as HTMLElement).dataset.group!
-          if (e.isIntersecting) seen.add(g)
-          else seen.delete(g)
-        }
-        const first = sections.map((x) => x.dataset.group!).find((g) => seen.has(g))
-        if (first) setActive(first)
-      },
-      { rootMargin: '-15% 0px -70% 0px' },
-    )
-    sections.forEach((x) => io.observe(x))
-    return () => io.disconnect()
-  }, [joined])
-  const jump = (g: string) => {
-    setActive(g)
-    document.getElementById(`${idPrefix}-${g}`)?.scrollIntoView({ block: 'start', behavior: 'smooth' })
+  const asked = search.get(param) ?? ''
+  const active = order.includes(asked) ? asked : (order[0] ?? '')
+  const hrefOf = (g: string) => {
+    const next = new URLSearchParams(search)
+    next.set(param, g)
+    return `?${next.toString()}`
   }
+  const pick = (g: string) => {
+    const next = new URLSearchParams(search)
+    next.set(param, g)
+    setSearch(next)
+  }
+  const root = useRef<HTMLDivElement>(null)
+  // A switch of category from the middle of a long one starts the new one at its top.
+  const first = useRef(true)
+  useEffect(() => {
+    if (first.current) {
+      first.current = false
+      return
+    }
+    const el = root.current
+    if (el && el.getBoundingClientRect().top < 0) el.scrollIntoView({ block: 'start' })
+  }, [active])
+  // A row the server refused in a category out of sight: the page asks for that category to be shown.
+  useEffect(() => {
+    const el = root.current
+    if (!el) return
+    const reveal = (e: Event) => {
+      const g = (e.target as HTMLElement).closest<HTMLElement>('[data-slot="setting-group"]')?.dataset.group
+      if (g && g !== active) pick(g)
+    }
+    el.addEventListener(REVEAL, reveal)
+    return () => el.removeEventListener(REVEAL, reveal)
+  })
   return (
-    <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-x-8 gap-y-2 lg:grid-cols-[11rem_minmax(0,1fr)]">
-      <Directory groups={info} active={active} onJump={jump} />
-      <div ref={root} className="@container grid min-w-0 gap-6">
+    <div
+      data-slot="setting-layer"
+      className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-x-8 gap-y-2 lg:grid-cols-[11rem_minmax(0,1fr)]"
+    >
+      <Directory groups={info} active={active} hrefOf={hrefOf} onPick={pick} />
+      <div ref={root} className="@container grid min-w-0 scroll-mt-24 gap-6">
         {info.map((g) => (
           <section
             key={g.id}
@@ -1092,7 +1089,8 @@ function Grouped<T extends { key: string }>({
             aria-labelledby={`${idPrefix}-${g.id}-h`}
             data-slot="setting-group"
             data-group={g.id}
-            className="grid min-w-0 scroll-mt-32 gap-2 lg:scroll-mt-24"
+            hidden={g.id !== active}
+            className="grid min-w-0 animate-in gap-2 duration-150 fade-in-0 slide-in-from-bottom-1 motion-reduce:animate-none"
           >
             <div className="flex items-baseline gap-2">
               <h3 id={`${idPrefix}-${g.id}-h`} className="text-sm font-semibold">
@@ -1122,6 +1120,7 @@ function SiteLayer() {
       <Grouped
         items={q.data.settings.filter((s) => !OWN_PAGE.has(s.key))}
         idPrefix="site"
+        param="category"
         rowId={(s) => `site:${s.key}`}
         render={(s) => <SiteRow key={`${s.key}:${JSON.stringify(s.site)}`} s={s} />}
       />
@@ -1149,6 +1148,7 @@ export function TenantLayer({ tenant, name, isSite }: { tenant: string; name: st
       <Grouped
         items={q.data.settings.filter((s) => s.layers.includes('tenant') && !OWN_PAGE.has(s.key))}
         idPrefix="tenant"
+        param={isSite ? 'tenantCategory' : 'category'}
         rowId={(s) => `tenant:${tenant}:${s.key}`}
         render={(s) => (
           <TenantRow

@@ -16,6 +16,7 @@ import { usePutSetting } from '@/api/admin'
 import { needsCapabilityConfirm, useCapabilityConfirm } from '../CapabilityConfirm'
 import { tt } from '@/i18n/tenants'
 import { SaveBar } from './SaveBar'
+import { REVEAL } from './reveal'
 
 const ts = tt.settings
 
@@ -146,7 +147,10 @@ function LeaveGuard({ count }: { count: number }) {
 }
 
 function BlockNavigation({ left }: { left: { current: number } }) {
-  const blocker = useBlocker(() => left.current > 0)
+  // Only a move to another page asks: a change of the query (the category shown on the Settings page) stays on this one.
+  const blocker = useBlocker(
+    ({ currentLocation, nextLocation }) => left.current > 0 && currentLocation.pathname !== nextLocation.pathname,
+  )
   useEffect(() => {
     if (blocker.state !== 'blocked') return
     if (window.confirm(ts.leaveUnsaved(left.current))) blocker.proceed()
@@ -329,13 +333,17 @@ export function SettingsDraft({
       const first = inPageOrder(failed)[0]
       if (first) {
         // After the rows are drawn again: bring the first one that needs attention into view.
-        requestAnimationFrame(() => {
-          const el = [...document.querySelectorAll<HTMLElement>('[data-setting-id]')].find(
-            (x) => x.dataset.settingId === first,
-          )
-          el?.scrollIntoView({ block: 'center', behavior: 'smooth' })
-          el?.focus({ preventScroll: true })
-        })
+        const find = () =>
+          [...document.querySelectorAll<HTMLElement>('[data-setting-id]')].find((x) => x.dataset.settingId === first)
+        // A row in a category that is out of sight asks for it to be shown first.
+        find()?.dispatchEvent(new CustomEvent(REVEAL, { bubbles: true }))
+        requestAnimationFrame(() =>
+          requestAnimationFrame(() => {
+            const el = find()
+            el?.scrollIntoView({ block: 'center', behavior: 'smooth' })
+            el?.focus({ preventScroll: true })
+          }),
+        )
       }
     } finally {
       busy.current = false

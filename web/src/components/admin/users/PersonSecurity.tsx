@@ -7,7 +7,7 @@ import { adminApi } from '@/api/admin'
 import { keys, useAuthProviders } from '@/api/hooks'
 import type { Passkey, Link, User } from '@/api/types'
 import { FormMessage } from '@/components/auth/Field'
-import { SettingsSection } from '@/components/settings/SettingsParts'
+import { SettingsRow } from '@/components/settings/SettingsParts'
 import {
   AlertDialog,
   AlertDialogAction,
@@ -30,7 +30,10 @@ import { tsec } from '@/i18n/security'
 import { mailLang } from '@/pages/auth/MailPages'
 import { TemporaryPasswordDialog } from './PersonEditDialogs'
 import { useRequiredRoles } from './PersonProfile'
-import type { UserPatch } from './useUserChange'
+import { PersonCard, CardBody, CardRows } from './PersonCard'
+import { BlockError, BlockPart } from '../settings/Changed'
+import { SettingsDraft, useDraftBlock, useFormValues, useSettingsDraft } from '../settings/draft'
+import { conflictMessage, type UserPatch } from './useUserChange'
 import { useInScope } from '@/lib/scopedClient'
 
 // How a person signs in and what an administrator can do when they cannot: the passkey requirement, the passkeys of
@@ -38,12 +41,32 @@ import { useInScope } from '@/lib/scopedClient'
 export function PersonSecurity({
   u,
   busy,
-  save,
+  send,
   site,
 }: {
   u: User
   busy: boolean
-  save: (patch: UserPatch) => Promise<unknown>
+  send: (patch: UserPatch) => Promise<unknown>
+  site: boolean
+}) {
+  return (
+    <SettingsDraft className="grid min-w-0 gap-6" slot="person-security">
+      <SecurityCards u={u} busy={busy} send={send} site={site} />
+    </SettingsDraft>
+  )
+}
+
+const REQUIRED = 'person:passkeyRequired'
+
+function SecurityCards({
+  u,
+  busy,
+  send,
+  site,
+}: {
+  u: User
+  busy: boolean
+  send: (patch: UserPatch) => Promise<unknown>
   site: boolean
 }) {
   const qc = useQueryClient()
@@ -56,6 +79,26 @@ export function PersonSecurity({
   const [sending, setSending] = useState(false)
   const [resetMsg, setResetMsg] = useState('')
   const [temporary, setTemporary] = useState(false)
+  const store = useSettingsDraft()?.store
+  const form = useFormValues<{ required: boolean }>({ required: u.passkeyRequired })
+  const { saving } = useDraftBlock(
+    form.changed.length > 0 ? [REQUIRED] : [],
+    () => {
+      const on = form.values.required
+      return async () => {
+        store?.setMessage(REQUIRED, null)
+        try {
+          await send({ passkeyRequired: on })
+          form.reset()
+          return true
+        } catch (e) {
+          store?.setMessage(REQUIRED, { tone: 'error', text: conflictMessage(e, false) })
+          return false
+        }
+      }
+    },
+    form.reset,
+  )
 
   const sendReset = async () => {
     setSending(true)
@@ -96,35 +139,50 @@ export function PersonSecurity({
     setRemoving(null)
   }
 
+  const roleRequires = requireRoles.includes(u.role)
   return (
-    <div className="grid min-w-0 gap-8" data-slot="person-security">
-      <SettingsSection title={tsec.users.passkeys} id="person-passkeys" description={tsec.users.passkeysHelp}>
-        <label className="flex min-h-10 items-center gap-3 text-sm">
-          <Switch
-            checked={u.passkeyRequired}
-            disabled={busy || requireRoles.includes(u.role)}
-            aria-label={tsec.users.passkeyRequiredFor(u.name)}
-            onCheckedChange={(on) => void save({ passkeyRequired: on })}
-          />
-          {tsec.users.passkeyRequired}
-          {requireRoles.includes(u.role) && (
-            <span className="text-xs text-muted-foreground" data-slot="passkey-by-role">
-              {tsec.users.passkeyByRole}
-            </span>
-          )}
-        </label>
+    <div className="contents" data-slot="person-security-cards">
+      <PersonCard title={tsec.users.passkeys} id="person-passkeys">
+        <CardRows>
+          <BlockPart id={REQUIRED}>
+            <SettingsRow
+              title={tsec.users.passkeyRequired}
+              help={tsec.users.passkeysHelp}
+              changed={form.changed.length > 0}
+            >
+              <div className="grid justify-items-end gap-1 @max-xl:justify-items-start">
+                <Switch
+                  checked={roleRequires || form.values.required}
+                  disabled={busy || saving || roleRequires}
+                  aria-label={tsec.users.passkeyRequiredFor(u.name)}
+                  onCheckedChange={(on) => form.set({ required: on })}
+                />
+                {roleRequires && (
+                  <span className="text-xs text-muted-foreground" data-slot="passkey-by-role">
+                    {tsec.users.passkeyByRole}
+                  </span>
+                )}
+                <BlockError id={REQUIRED} />
+              </div>
+            </SettingsRow>
+          </BlockPart>
+        </CardRows>
         {passkeys === null ? (
           error ? null : (
-            <div aria-busy="true" className="h-10 animate-pulse rounded-md bg-muted" />
+            <CardBody>
+              <div aria-busy="true" className="h-10 animate-pulse rounded-md bg-muted" />
+            </CardBody>
           )
         ) : passkeys.length === 0 ? (
-          <p className="text-sm text-muted-foreground">{tsec.users.noPasskeys}</p>
+          <CardBody>
+            <p className="text-sm text-muted-foreground">{tsec.users.noPasskeys}</p>
+          </CardBody>
         ) : (
-          <ul className="divide-y rounded-lg border">
+          <ul className="divide-y">
             {passkeys.map((p) => (
               <li
                 key={p.id}
-                className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 px-3 py-2"
+                className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 px-4 py-2"
                 data-passkey={p.id}
               >
                 <div className="min-w-0 flex-1 basis-40">
@@ -148,37 +206,42 @@ export function PersonSecurity({
             ))}
           </ul>
         )}
-        <FormMessage>{error}</FormMessage>
-      </SettingsSection>
-      <SettingsSection title={tp.admin.password} id="person-password">
-        <p className="text-sm text-muted-foreground">{tp.admin.passwordHelp}</p>
-        <div className="flex flex-wrap items-center gap-2">
-          {mailOn && u.email && u.emailVerified && (
-            <Button
-              type="button"
-              variant="outline"
-              className="h-10"
-              disabled={sending}
-              onClick={() => void sendReset()}
-            >
-              <Mail aria-hidden="true" />
-              {sending ? tm.users.sending : tm.users.sendReset}
-            </Button>
-          )}
-          {(site || adminKindOf(u) !== 'site') && (
-            <Button type="button" variant="outline" className="h-10" onClick={() => setTemporary(true)}>
-              <KeyRound aria-hidden="true" />
-              {tp.admin.setTemporary}
-            </Button>
-          )}
-          {resetMsg && (
-            <span role="status" className="text-xs text-muted-foreground">
-              {resetMsg}
-            </span>
-          )}
-        </div>
-        <TemporaryPasswordDialog u={u} open={temporary} onOpenChange={setTemporary} />
-      </SettingsSection>
+        {error && (
+          <CardBody>
+            <FormMessage>{error}</FormMessage>
+          </CardBody>
+        )}
+      </PersonCard>
+      <PersonCard title={tp.admin.password} description={tp.admin.passwordHelp} id="person-password">
+        <CardBody>
+          <div className="flex flex-wrap items-center gap-2">
+            {mailOn && u.email && u.emailVerified && (
+              <Button
+                type="button"
+                variant="outline"
+                className="h-10"
+                disabled={sending}
+                onClick={() => void sendReset()}
+              >
+                <Mail aria-hidden="true" />
+                {sending ? tm.users.sending : tm.users.sendReset}
+              </Button>
+            )}
+            {(site || adminKindOf(u) !== 'site') && (
+              <Button type="button" variant="outline" className="h-10" onClick={() => setTemporary(true)}>
+                <KeyRound aria-hidden="true" />
+                {tp.admin.setTemporary}
+              </Button>
+            )}
+            {resetMsg && (
+              <span role="status" className="text-xs text-muted-foreground">
+                {resetMsg}
+              </span>
+            )}
+          </div>
+          <TemporaryPasswordDialog u={u} open={temporary} onOpenChange={setTemporary} />
+        </CardBody>
+      </PersonCard>
       {site && <ConnectedAccounts u={u} />}
       <AlertDialog open={removing !== null} onOpenChange={(open) => !open && setRemoving(null)}>
         <AlertDialogContent>
@@ -224,21 +287,27 @@ function ConnectedAccounts({ u }: { u: User }) {
   }
   const label = (i: Link) => [i.provider, i.label].filter(Boolean).join(' · ')
   return (
-    <SettingsSection
+    <PersonCard
       title={tc.person.security.connected}
       id="person-connected"
       description={tc.person.security.connectedHelp}
     >
       {list.isPending ? (
-        <div aria-busy="true" className="h-10 animate-pulse rounded-md bg-muted" />
+        <CardBody>
+          <div aria-busy="true" className="h-10 animate-pulse rounded-md bg-muted" />
+        </CardBody>
       ) : list.isError ? (
-        <FormMessage>{tc.person.security.failed}</FormMessage>
+        <CardBody>
+          <FormMessage>{tc.person.security.failed}</FormMessage>
+        </CardBody>
       ) : list.data.links.length === 0 ? (
-        <p className="text-sm text-muted-foreground">{tc.person.security.noneConnected}</p>
+        <CardBody>
+          <p className="text-sm text-muted-foreground">{tc.person.security.noneConnected}</p>
+        </CardBody>
       ) : (
-        <ul className="divide-y rounded-lg border" data-slot="links">
+        <ul className="divide-y" data-slot="links">
           {list.data.links.map((i) => (
-            <li key={i.id} className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 px-3 py-2" data-link={i.id}>
+            <li key={i.id} className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 px-4 py-2" data-link={i.id}>
               <div className="min-w-0 flex-1 basis-40">
                 <div className="truncate text-sm">{label(i)}</div>
                 <div className="text-xs text-muted-foreground">{absoluteTime(i.created)}</div>
@@ -257,7 +326,11 @@ function ConnectedAccounts({ u }: { u: User }) {
           ))}
         </ul>
       )}
-      <FormMessage>{error}</FormMessage>
+      {error && (
+        <CardBody>
+          <FormMessage>{error}</FormMessage>
+        </CardBody>
+      )}
       <AlertDialog open={removing !== null} onOpenChange={(open) => !open && setRemoving(null)}>
         <AlertDialogContent>
           <AlertDialogHeader>
@@ -274,6 +347,6 @@ function ConnectedAccounts({ u }: { u: User }) {
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
-    </SettingsSection>
+    </PersonCard>
   )
 }
