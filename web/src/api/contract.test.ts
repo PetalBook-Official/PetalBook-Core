@@ -7657,7 +7657,7 @@ function suite(target: Target) {
     })
 
     it('tells a sign-in provider form which addresses the callbacks are on', async () => {
-      const r = await call(root, 'GET', '/api/admin/providers')
+      const r = await call(admin, 'GET', '/api/admin/providers')
       expect(r.status).toBe(200)
       const a = (r.json as { addresses: { site: string; host: string } }).addresses
       expect(typeof a.site).toBe('string')
