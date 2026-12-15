@@ -298,20 +298,17 @@ describe('the plan change confirmation while the rules load', () => {
 })
 
 describe('the site settings', () => {
-  it('are grouped by the first word of their key, with a strip to jump to a group', async () => {
-    await open('/admin/settings')
+  it('are split into tabs, and in a tab grouped by the first word of their key, one section for each', async () => {
+    await open('/admin/settings/records')
     await settle(() => document.querySelector('[data-slot="setting-group"]') !== null, 'the groups')
     const groups = [...document.querySelectorAll('[data-slot="setting-group"]')].map((g) =>
       g.getAttribute('data-group'),
     )
-    expect(groups.slice(0, 3)).toEqual(['features', 'quota', 'rate'])
-    // Each row is in the group of its key's prefix.
+    expect(groups.slice(0, 3)).toEqual(['legal', 'daily', 'mail'])
+    // Each row is in the section of its key's prefix.
     const row = document.querySelector('[data-slot="setting-row"][data-key="daily.languages"]')!
     expect(row.closest('[data-slot="setting-group"]')!.getAttribute('data-group')).toBe('daily')
-    // A button of the strip for each group.
-    const strip = [...document.querySelectorAll('[data-slot="setting-groups"] a')].map((b) =>
-      b.getAttribute('data-group'),
-    )
-    expect(strip).toEqual(groups)
+    // The sections are drawn one under the other: there is no strip of them to jump between.
+    expect(document.querySelector('[data-slot="setting-groups"]')).toBeNull()
   })
 })

@@ -17,6 +17,7 @@ import { emergencyNav, HOME_KEYS, navFor, type NavSection } from './adminNav'
 import { useConsoleFeature } from './useConsoleFeature'
 import { useRolesAccess } from './roles/useRolesAccess'
 import { useConsoleScopes } from './ScopeSelector'
+import { GROUP_IDS, groupOfCategory } from './settings/categories'
 
 // The tenant made with the server: its people are no organisation's (their spaces are their own).
 const DEFAULT_TENANT_ID = '0000000000'
@@ -77,6 +78,7 @@ export default function AdminRoute() {
 
 function Console({ scope, segments, siteUser }: { scope: string | null; segments: string[]; siteUser: boolean }) {
   const [first, second, third] = segments
+  const { search } = useLocation()
   const { path } = useAdminPaths()
   // A site administrator acting in a tenant: asked of the site's own session (inside the scope the session is the scope's).
   const actsAsSite = siteUser
@@ -130,6 +132,9 @@ function Console({ scope, segments, siteUser }: { scope: string | null; segments
       .filter((s) => s.tabs.length > 0),
   )
   const person = first === 'user' && second !== undefined
+  // The organisation picked on the settings stays picked from one group to the next.
+  const picked = new URLSearchParams(search).get('tenant')
+  const keep = first === 'settings' && picked ? `?tenant=${encodeURIComponent(picked)}` : ''
   // A tenant's own page: `/admin/tenants/<id>/<tab>`; the section's own pages are tenants, plans and domains.
   const ofTenant =
     site && first === 'tenants' && second !== undefined && !['tenants', 'plans', 'domains'].includes(second)
@@ -153,6 +158,16 @@ function Console({ scope, segments, siteUser }: { scope: string | null; segments
   if (scope !== null && tenant.isPending) return <PageFallback />
   // A link to the roles page waits until it is known whether roles are on, rather than being sent away at once.
   if (!section && first === 'roles' && roles.pending) return <PageFallback />
+  // The settings were one page (`/admin/settings/settings`, or `/admin/settings?category=…`): a link to a category opens
+  // the group that holds it, the older address the first group.
+  if (section?.key === 'settings' && !person && !ofTenant && (second === 'settings' || second === undefined)) {
+    const q = new URLSearchParams(search)
+    const asked = q.get('category') ?? q.get('tenantCategory')
+    if (second === 'settings' || asked !== null)
+      return (
+        <Navigate to={`${path('settings', asked !== null ? groupOfCategory(asked) : GROUP_IDS[0])}${search}`} replace />
+      )
+  }
   // /admin/home is the home's own address, /admin.
   if (first === 'home' && section) return <Navigate to={path('home')} replace />
   if (site && first === 'users' && second === 'requests' && siteSettings.isPending) return <PageFallback />
@@ -188,7 +203,7 @@ function Console({ scope, segments, siteUser }: { scope: string | null; segments
         <AdminPage
           title={section.label}
           description={pageHelp(`${section.key}/${tab?.key}`, site, scope !== null ? tenant.data?.name : ownTenantName)}
-          tabs={tabs.map((x) => ({ key: x.key, label: x.label, to: path(section.key, x.key) }))}
+          tabs={tabs.map((x) => ({ key: x.key, label: x.label, to: `${path(section.key, x.key)}${keep}` }))}
           active={tab?.key}
           before={org && scope !== null && tenant.data?.emergencyWarning ? <EmergencyWarning /> : undefined}
           contentKey={`${section.key}/${tab?.key}`}
@@ -222,6 +237,8 @@ function EmergencyWarning() {
 // A page's line of help: in a tenant (its own administrator, or the site's in its scope) the pages that speak of the
 // whole server speak of the tenant.
 function pageHelp(key: string, site: boolean, tenantName: string | undefined): string | undefined {
+  // Every group of the settings has the page's one line.
+  if (key.startsWith('settings/') && (GROUP_IDS as readonly string[]).includes(key.slice(9))) key = 'settings/settings'
   const inTenant = site ? undefined : tc.pageHelpTenant[key]
   return inTenant ? inTenant(tenantName) : (tc.pageHelp as Record<string, string>)[key]
 }

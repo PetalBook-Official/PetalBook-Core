@@ -38,7 +38,7 @@ async function open(scene?: (d: FixtureData) => unknown) {
   m = await mount(routes, {
     signIn: true,
     fixtures: { mode: 'accounts', data: (d) => void scene?.(d) },
-    entries: () => ['/admin/settings'],
+    entries: () => ['/admin/settings/login'],
   })
   await settle(() => rows('sessions.maxDays').length === 2, 'both layers')
 }

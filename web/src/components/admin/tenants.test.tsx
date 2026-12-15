@@ -21,7 +21,7 @@ import {
   type FxMounted,
   openTenantPage,
 } from '@/testing/harness'
-import { openHelp, pickRule, pressSave, saveBar, savePage } from '@/testing/settingsPage'
+import { openGroup, openHelp, pickRule, pressSave, saveBar, savePage } from '@/testing/settingsPage'
 import { addPerson, addTenant, asTenantAdmin, ownRule, setting, setSite, tenancyOn } from '@/testing/adminScene'
 import { AdminGate } from './AdminGate'
 
@@ -256,7 +256,7 @@ describe('the Tenants page', () => {
 
 describe('the Settings page', () => {
   it("has a boolean on both layers, named and explained, and a tenant's switch writes the tenant layer", async () => {
-    await open('settings')
+    await open('settings/records')
     await settle(
       () => document.querySelectorAll('[data-slot="setting-row"][data-key="daily.own"]').length === 2,
       'the rows',
@@ -278,12 +278,11 @@ describe('the Settings page', () => {
 
   it('shows the site layer and the tenant layer with the lock source, keeps a value a lock hides and brings it back', async () => {
     // A setting the site locks for tenants: the tenant layer says so and cannot change it.
-    await open('settings', (d) => void (setting(d, 'legal.termsUrl').site.lower = { mode: 'lock' }))
+    await open('settings/records', (d) => void (setting(d, 'legal.termsUrl').site.lower = { mode: 'lock' }))
     await settle(
-      () => rowOf('registration.perHour') !== undefined && rowOf('registration.perHour') !== null,
-      'the settings',
+      () => document.querySelectorAll('[data-slot="setting-row"][data-key="legal.termsUrl"]').length === 2,
+      'both layers',
     )
-    await settle(() => document.querySelectorAll('[data-slot="setting-row"]').length >= 16, 'both layers')
     const rows = [...document.querySelectorAll('[data-slot="setting-row"][data-key="legal.termsUrl"]')]
     expect(rows).toHaveLength(2)
     expect(rows[1].textContent).toContain(tt.settings.lockedBy.site)
@@ -291,6 +290,10 @@ describe('the Settings page', () => {
     expect(rows[1].querySelector('[data-slot="above-rule"][data-mode="lock"]')).not.toBeNull()
     expect(rows[1].querySelector('[role="switch"][aria-label$="' + tt.settings.follow + '"]')).toBeNull()
     // The site tightens perHour to 10 after the tenant took 30: kept, marked as not in effect.
+    await openGroup(
+      'people',
+      () => document.querySelectorAll('[data-slot="setting-row"][data-key="registration.perHour"]').length === 2,
+    )
     // (The server works out that the tenant's 30 is above the new maximum: its rule is not in effect.)
     const d = m!.fx.data
     ownRule(d, '0000000000', 'registration.perHour', { value: 30, inEffect: false })
@@ -307,7 +310,7 @@ describe('the Settings page', () => {
   })
 
   it("saves a rule at the site, says when it makes tenants' values ineffective, and refuses a bad value in words", async () => {
-    await open('settings')
+    await open('settings/people')
     await settle(() => rowOf('registration.perHour') != null, 'the settings')
     // The site layer's perHour row is the first of the two with that key.
     const row = document.querySelectorAll<HTMLElement>('[data-slot="setting-row"][data-key="registration.perHour"]')[0]
@@ -329,7 +332,7 @@ describe('the Settings page', () => {
   })
 
   it('shows where attachments go (separate by default) and the exemption switch, and writes both at the site', async () => {
-    await open('settings')
+    await open('settings/storage')
     await settle(() => rowOf('storage.assets') != null, 'the settings')
     const name = tt.settings.names['storage.assets']
     const row = document.querySelectorAll<HTMLElement>('[data-slot="setting-row"][data-key="storage.assets"]')[0]
@@ -363,7 +366,7 @@ describe('the Settings page', () => {
   })
 
   it('lets a site administrator force where attachments go for one tenant, and shows that it is forced', async () => {
-    await open('settings')
+    await open('settings/storage')
     await settle(
       () => document.querySelectorAll('[data-slot="setting-row"][data-key="storage.assets"]').length === 2,
       'both layers',
@@ -397,7 +400,7 @@ describe('the Settings page', () => {
   })
 
   it("forces the tenant's saved value as it is: forcing alone names the value and changes nothing the tenant gets", async () => {
-    await open('settings')
+    await open('settings/storage')
     await settle(
       () => document.querySelectorAll('[data-slot="setting-row"][data-key="storage.assets"]').length === 2,
       'both layers',
@@ -420,7 +423,7 @@ describe('the Settings page', () => {
   })
 
   it('keeps a forced value forced when its row is switched to follow: the save names the value in effect', async () => {
-    await open('settings', (d) =>
+    await open('settings/storage', (d) =>
       ownRule(d, '0000000000', 'storage.assets', {
         value: 'space',
         siteLocked: true,
@@ -446,7 +449,7 @@ describe('the Settings page', () => {
   })
 
   it('starts the editor of a value not in effect from the value in effect, with nothing to save', async () => {
-    await open('settings', (d) => {
+    await open('settings/people', (d) => {
       // The tenant took 30 and the site tightened the maximum to 10 after: the rule is kept, not in effect.
       ownRule(d, '0000000000', 'registration.perHour', { value: 30, inEffect: false })
       setSite(d, 'registration.perHour', 10, { mode: 'restrict', max: 10 })
@@ -461,7 +464,7 @@ describe('the Settings page', () => {
 
   it('refuses a site value above its own maximum and says so in the row', async () => {
     // The server refuses a value above the maximum the site's own rule for perHour allows (50 by default).
-    await open('settings', undefined, (fx) =>
+    await open('settings/people', undefined, (fx) =>
       fx.fail('PUT', '/api/admin/settings/registration.perHour', 400, { code: 'setting_above_max' }),
     )
     await settle(() => rowOf('registration.perHour') != null, 'the settings')

@@ -6,11 +6,13 @@ import type { FixtureData } from '@/api/fixtures/data/model'
 import { newDomain } from '@/api/fixtures/routes/admin'
 import { SidebarProvider } from '@/components/ui/sidebar'
 import { tdom } from '@/i18n/domains'
+import { tc } from '@/i18n/console'
 import { tt } from '@/i18n/tenants'
 import { click, installDomShims, locationText, mount, settle, type, type FxMounted } from '@/testing/harness'
 import { addTenant, setSite, setting, tenancyOn } from '@/testing/adminScene'
-import { openHelp, pickRule, pressSave, ruleRadios, saveBar, savePage } from '@/testing/settingsPage'
+import { openGroup, openHelp, pickRule, pressSave, ruleRadios, saveBar, savePage } from '@/testing/settingsPage'
 import { AdminGate } from './AdminGate'
+import { GROUP_IDS, groupOfCategory, groupOfKey } from './settings/categories'
 import { isLongHelp } from './SettingsPanel'
 
 // The Settings page saves as one: a changed row is marked and can be undone, one bar at the bottom counts the changes
@@ -55,14 +57,18 @@ async function changedOnServer(change: (d: FixtureData) => void) {
 }
 const puts = () => m!.requests.filter((r) => r.method === 'PUT' && r.url.startsWith('/api/admin/settings/'))
 
-async function open(scene?: (d: FixtureData) => void, delay?: (method: string, url: string) => number) {
+async function open(
+  scene?: (d: FixtureData) => void,
+  delay?: (method: string, url: string) => number,
+  path = '/admin/settings/people',
+) {
   m = await mount(routes, {
     signIn: true,
     fixtures: { mode: 'accounts', data: (d) => void scene?.(d) },
-    entries: () => ['/admin/settings'],
+    entries: () => [path],
     delay,
   })
-  await settle(() => row('registration.perHour', 1) !== undefined, 'both layers')
+  await settle(() => document.querySelectorAll('[data-slot="setting-layer"]').length >= 2, 'both layers')
 }
 
 describe('a page that saves as one', () => {
@@ -133,19 +139,23 @@ describe('a page that saves as one', () => {
   })
 
   it('asks for the confirmation of a feature in use after the others are saved, and keeps the row when it is declined', async () => {
-    await open((d) => {
-      tenancyOn(d)
-      d.admin.siteHost = 'notes.example.test'
-      const id = addTenant(d, 'acme', 'Acme').id
-      d.admin.domains[id] = [{ ...newDomain('acme.example', 'x', 'x'), state: 'verified', verifiedAt: 'x' }]
-    })
+    await open(
+      (d) => {
+        tenancyOn(d)
+        d.admin.siteHost = 'notes.example.test'
+        const id = addTenant(d, 'acme', 'Acme').id
+        d.admin.domains[id] = [{ ...newDomain('acme.example', 'x', 'x'), state: 'verified', verifiedAt: 'x' }]
+      },
+      undefined,
+      '/admin/settings/features',
+    )
     await click(row('features.domains').querySelector('[role="switch"]'))
-    await click(approvalSwitch())
+    await click(row('features.tokens').querySelector('[role="switch"]'))
     await pressSave()
     const dlg = () => document.querySelector<HTMLElement>('[role="dialog"]')
     await settle(() => dlg()?.querySelector('[data-slot="plan-line"]') != null, 'the preview')
     // The row without a question was sent first.
-    expect(puts().map((r) => r.url.slice('/api/admin/settings/'.length))).toContain('registration.approval')
+    expect(puts().map((r) => r.url.slice('/api/admin/settings/'.length))).toContain('features.tokens')
     const cancel = [...dlg()!.querySelectorAll('button')].find((b) => b.textContent === tdom.capability.cancel)!
     await click(cancel)
     await settle(() => !saveBar()?.querySelector<HTMLButtonElement>('[data-slot="save-bar-save"]')!.disabled, 'saved')
@@ -218,12 +228,16 @@ describe('a change kept by the page, not by the row', () => {
   })
 
   it('keeps the confirmation of a feature in use open when its row is drawn anew, and ends the save on cancel', async () => {
-    await open((d) => {
-      tenancyOn(d)
-      d.admin.siteHost = 'notes.example.test'
-      const id = addTenant(d, 'acme', 'Acme').id
-      d.admin.domains[id] = [{ ...newDomain('acme.example', 'x', 'x'), state: 'verified', verifiedAt: 'x' }]
-    })
+    await open(
+      (d) => {
+        tenancyOn(d)
+        d.admin.siteHost = 'notes.example.test'
+        const id = addTenant(d, 'acme', 'Acme').id
+        d.admin.domains[id] = [{ ...newDomain('acme.example', 'x', 'x'), state: 'verified', verifiedAt: 'x' }]
+      },
+      undefined,
+      '/admin/settings/features',
+    )
     await click(row('features.domains').querySelector('[role="switch"]'))
     await pressSave()
     const dlg = () => document.querySelector<HTMLElement>('[role="dialog"]')
@@ -253,7 +267,7 @@ describe('leaving with changes', () => {
     m = await mount(null, {
       signIn: true,
       fixtures: { mode: 'accounts' },
-      entries: ['/admin/settings'],
+      entries: ['/admin/settings/people'],
       routes: [
         {
           path: '/admin/*',
@@ -277,11 +291,29 @@ describe('leaving with changes', () => {
     const ask = vi.spyOn(window, 'confirm').mockReturnValue(false)
     await click(leave())
     expect(ask).toHaveBeenCalledWith(ts.leaveUnsaved(1))
-    expect(locationText()).toBe('/admin/settings')
+    expect(locationText()).toBe('/admin/settings/people')
     expect(saveBar()).not.toBeNull()
     ask.mockReturnValue(true)
     await click(leave())
     await settle(() => locationText() === '/elsewhere', 'gone')
+  })
+
+  it('asks before another tab of the settings, and stays if the answer is no; with nothing changed it just goes', async () => {
+    await openRouted()
+    const to = (id: string) =>
+      [...document.querySelectorAll<HTMLAnchorElement>('nav[aria-label] a')].find(
+        (a) => a.getAttribute('href') === `/admin/settings/${id}`,
+      )!
+    const ask = vi.spyOn(window, 'confirm').mockReturnValue(false)
+    await click(approvalSwitch())
+    await click(to('limits'))
+    expect(ask).toHaveBeenCalledWith(ts.leaveUnsaved(1))
+    expect(locationText()).toBe('/admin/settings/people')
+    expect(saveBar()).not.toBeNull()
+    ask.mockReturnValue(true)
+    await click(to('limits'))
+    await settle(() => locationText() === '/admin/settings/limits', 'the limits tab')
+    expect(saveBar()).toBeNull()
   })
 
   it('does not ask when nothing is changed', async () => {
@@ -322,143 +354,188 @@ describe('leaving with changes', () => {
   })
 })
 
-describe('the categories', () => {
-  const nav = () => document.querySelector('[data-slot="setting-groups"]')!
-  const category = (id: string, layer = 0) =>
-    document.querySelectorAll<HTMLElement>(`[data-slot="setting-group"][data-group="${id}"]`)[layer]
-  // The category on show in a layer: the one section not hidden.
-  const shown = (layer = 0) =>
+describe('the groups', () => {
+  const tabLinks = () => [...document.querySelectorAll<HTMLAnchorElement>('[data-slot="admin-page"] nav[aria-label] a')]
+  const sections = (layer = 0) =>
     [
       ...document
         .querySelectorAll<HTMLElement>('[data-slot="setting-layer"]')
         [layer].querySelectorAll<HTMLElement>('[data-slot="setting-group"]'),
-    ]
-      .filter((g) => !g.hidden)
-      .map((g) => g.dataset.group)
+    ].map((g) => g.dataset.group)
+  const withCategory = async (path: string) => {
+    await m?.unmount()
+    m = await mount(routes, { signIn: true, fixtures: { mode: 'accounts' }, entries: () => [path] })
+    await settle(() => document.querySelectorAll('[data-slot="setting-layer"]').length >= 2, 'both layers')
+  }
 
-  it('shows one category at a time, the first to begin with, and the one in the address when there is one', async () => {
+  it('is a tab for each group, named by the group, with no tab called Settings and one heading', async () => {
     await open()
-    expect(shown()).toEqual(['features'])
     expect(
-      nav().querySelector('button[data-group="features"], a[data-group="features"]')!.getAttribute('aria-current'),
-    ).toBe('true')
-    await m!.unmount()
-    m = await mount(routes, {
-      signIn: true,
-      fixtures: { mode: 'accounts' },
-      entries: () => ['/admin/settings?category=signin'],
+      tabLinks()
+        .map((a) => a.textContent)
+        .slice(0, GROUP_IDS.length),
+    ).toEqual(GROUP_IDS.map((id) => ts.groupTabs[id]))
+    expect(tabLinks().map((a) => a.textContent)).not.toContain(tc.sections.settings)
+    expect(document.querySelectorAll('h1')).toHaveLength(1)
+    expect(tabLinks().find((a) => a.getAttribute('aria-current') === 'page')!.textContent).toBe(ts.groupTabs.people)
+  })
+
+  it('shows only the sections of its group, each with a heading, and none of another group', async () => {
+    await open()
+    for (const layer of [0, 1]) {
+      expect(sections(layer)).toContain('registration')
+      for (const id of sections(layer)) expect(groupOfCategory(id!)).toBe('people')
+    }
+    expect(row('features.tokens')).toBeUndefined()
+    for (const g of document.querySelectorAll<HTMLElement>('[data-slot="setting-group"]'))
+      expect(g.querySelector('h4')!.textContent).toBe(ts.groups[g.dataset.group!])
+  })
+
+  it('puts every category on a page in the group that holds it', async () => {
+    await open(undefined, undefined, '/admin/settings/storage')
+    expect(sections(0)).toContain('storage')
+    expect(sections(0)).toContain('attachments')
+    for (const r of document.querySelectorAll<HTMLElement>('[data-slot="setting-row"]'))
+      expect(groupOfKey(r.dataset.key!)).toBe('storage')
+  })
+
+  it('says what the columns are once for a section, not in each row', async () => {
+    await open()
+    const heads = document.querySelectorAll('[data-slot="column-header"]')
+    expect(heads).toHaveLength(document.querySelectorAll('[data-slot="setting-group"]').length)
+    expect(heads[0].textContent).toBe(`${ts.colSetting}${ts.value}${ts.rule}`)
+    // The labels of a row are for the narrow screen only (hidden where the header is), and not read out twice.
+    const labels = row('registration.perHour').querySelectorAll('span[aria-hidden="true"]')
+    expect(labels.length).toBeGreaterThan(0)
+    for (const l of labels) expect(l.className).toContain('@min-[46rem]:in-data-[columns]:hidden')
+  })
+
+  it('lays the controls of a row side by side from the top of the row', async () => {
+    await open()
+    expect(row('registration.perHour').className).toContain('items-start')
+    expect(row('registration.perHour', 1).className).toContain('items-start')
+  })
+
+  it('opens the group of a category in the address, and the first group for the old address of the page', async () => {
+    await withCategory('/admin/settings?category=signin')
+    expect(locationText()).toBe('/admin/settings/login?category=signin')
+    expect(sections(0)).toContain('signin')
+    await withCategory('/admin/settings/settings?category=quota')
+    expect(locationText()).toBe('/admin/settings/limits?category=quota')
+    await withCategory('/admin/settings?tenantCategory=storage')
+    expect(locationText()).toBe('/admin/settings/storage?tenantCategory=storage')
+    await withCategory('/admin/settings/settings')
+    expect(locationText()).toBe('/admin/settings/features')
+    await withCategory('/admin/settings')
+    expect(sections(0)).toContain('features')
+  })
+
+  it('fades the content in when the tab changes, and not for a person who asked for less motion', async () => {
+    await open()
+    const c = document.querySelector<HTMLElement>('[data-slot="admin-page-content"]')!
+    expect(c.className).toContain('animate-in')
+    expect(c.className).toContain('duration-150')
+    expect(c.className).toContain('fade-in-0')
+  })
+
+  it('keeps the organisation that is picked when the tab changes', async () => {
+    await open((d) => {
+      tenancyOn(d)
+      addTenant(d, 'acme', 'Acme')
+      addTenant(d, 'beta', 'Beta')
     })
-    await settle(() => row('registration.perHour', 1) !== undefined, 'both layers')
-    expect(shown()).toEqual(['signin'])
-    // A category that does not exist is no category: the first one.
-    await m.unmount()
-    m = await mount(routes, {
-      signIn: true,
-      fixtures: { mode: 'accounts' },
-      entries: () => ['/admin/settings?category=nothing'],
-    })
-    await settle(() => row('registration.perHour', 1) !== undefined, 'both layers')
-    expect(shown()).toEqual(['features'])
+    const pick = () => document.querySelector<HTMLSelectElement>('#settings-tenant-pick')!
+    await settle(() => document.querySelector('#settings-tenant-pick') !== null, 'the picker')
+    const other = [...pick().options].find((o) => o.value !== pick().value)!.value
+    await type(pick(), other)
+    await click(tabLinks().find((a) => a.getAttribute('href')!.startsWith('/admin/settings/limits')))
+    await settle(() => locationText().startsWith('/admin/settings/limits'), 'the limits tab')
+    expect(pick().value).toBe(other)
   })
 
-  it('switches to the category that is picked, writes it in the address, and moves the mark', async () => {
-    await open()
-    await click(nav().querySelector('[data-group="quota"]'))
-    expect(shown()).toEqual(['quota'])
-    expect(locationText()).toBe('/admin/settings?category=quota')
-    expect(nav().querySelector('[data-group="quota"]')!.getAttribute('aria-current')).toBe('true')
-    expect(nav().querySelectorAll('[aria-current]')).toHaveLength(1)
-    // The switch is a short fade and a small move, none for a person who asked for less motion.
-    expect(category('quota').className).toContain('animate-in')
-    expect(category('quota').className).toContain('duration-150')
-    expect(category('quota').className).toContain('motion-reduce:animate-none')
-  })
-
-  it('names each category with its count and marks the ones with changes', async () => {
-    await open()
-    const reg = nav().querySelector<HTMLElement>('[data-group="registration"]')!
-    expect(reg.textContent).toContain(ts.groups.registration)
-    expect(reg.querySelector('[data-slot="group-changed"]')).toBeNull()
-    await click(nav().querySelector('[data-group="registration"]'))
-    await click(approvalSwitch())
-    expect(nav().querySelector('[data-group="registration"] [data-slot="group-changed"]')!.textContent).toContain('1')
-    expect(category('registration').querySelector('[data-slot="group-changed-note"]')).not.toBeNull()
-  })
-
-  it('keeps the changes of several categories in one draft: the bar counts all, and Save sends all', async () => {
-    await open()
-    await click(nav().querySelector('[data-group="registration"]'))
-    await click(approvalSwitch())
-    expect(saveBar()!.textContent).toContain(ts.unsaved(1))
-    // Away to another category and a change there: the first is still counted, though its rows are out of sight.
-    await click(nav().querySelector('[data-group="features"]'))
-    expect(shown()).toEqual(['features'])
-    expect(saveBar()!.textContent).toContain(ts.unsaved(1))
-    await click(row('features.tokens').querySelector('[role="switch"]'))
-    await settle(() => row('features.tokens').hasAttribute('data-changed'), 'the second change')
-    expect(saveBar()!.textContent).toContain(ts.unsaved(2))
-    await savePage()
-    expect(
-      puts()
-        .map((r) => r.url)
-        .sort(),
-    ).toEqual(['/api/admin/settings/features.tokens', '/api/admin/settings/registration.approval'].sort())
-  })
-
-  it('shows the category of a refused row when the save is pressed from another category', async () => {
+  it('shows the section of a row the server refused, as all the sections of the group are drawn', async () => {
     await open()
     m!.fx.fail('PUT', '/api/admin/settings/registration.perHour', 400, { code: 'invalid' })
-    await click(nav().querySelector('[data-group="registration"]'))
     await type(perHour(), '80')
-    // Away to another category, with the change still in the draft: the refused row is out of sight when Save runs.
-    await click(nav().querySelector('[data-group="features"]'))
-    expect(shown()).toEqual(['features'])
-    expect(category('registration').hidden).toBe(true)
     await savePage()
-    // jsdom clicks hidden things too, so this asserts on the selected category and the attribute, not on a click.
-    await settle(() => shown()[0] === 'registration', 'the category of the refused row')
-    expect(shown()).toEqual(['registration'])
-    expect(category('registration').hidden).toBe(false)
-    expect(category('features').hidden).toBe(true)
-    expect(locationText()).toContain('category=registration')
     expect(row('registration.perHour').textContent).toContain(ts.errors.invalid)
+    await settle(() => document.activeElement === row('registration.perHour'), 'the focus')
+  })
+})
+
+describe("the settings on a tenant's own page", () => {
+  it('shows the same groups as a strip, one at a time, and the group in the address', async () => {
+    let id = ''
+    m = await mount(routes, {
+      signIn: true,
+      fixtures: {
+        mode: 'accounts',
+        data: (d) => {
+          tenancyOn(d)
+          id = addTenant(d, 'acme', 'Acme').id
+        },
+      },
+      entries: () => [`/admin/tenants/${id}/settings`],
+    })
+    const strip = () => document.querySelector<HTMLElement>(`nav[aria-label="${ts.groupsLabel}"]`)!
+    await settle(() => document.querySelector('[data-slot="setting-layer"]') !== null, 'the rows')
+    expect([...strip().querySelectorAll('a')].map((a) => a.textContent)).toEqual(GROUP_IDS.map((g) => ts.groupTabs[g]))
+    expect(row('features.tokens')).toBeDefined()
+    expect(row('registration.approval')).toBeUndefined()
+    await click([...strip().querySelectorAll('a')].find((a) => a.textContent === ts.groupTabs.people))
+    await settle(() => row('registration.approval') !== undefined, 'the people group')
+    expect(locationText()).toContain('group=people')
+    expect(row('features.tokens')).toBeUndefined()
+  })
+})
+
+describe('the row of a tenant', () => {
+  const follow = (key: string) =>
+    row(key, 1).querySelector<HTMLElement>(`[role="switch"][aria-label="${names[key]}: ${ts.follow}"]`)!
+
+  it('shows an inherited value as it is, greyed out and not to be edited, with the words that it follows', async () => {
+    await open()
+    const r = row('registration.perHour', 1)
+    const input = r.querySelector<HTMLInputElement>(`input[aria-label="${names['registration.perHour']}"]`)!
+    expect(follow('registration.perHour').getAttribute('aria-checked')).toBe('true')
+    expect(r.textContent).toContain(ts.follow)
+    expect(input.disabled).toBe(true)
+    expect(input.value).toBe('50')
+    expect(r.querySelector('[data-slot="value-editor"]')!.hasAttribute('data-inherited')).toBe(true)
+    // Its own value: the control is there to edit.
+    await click(follow('registration.perHour'))
+    expect(input.disabled).toBe(false)
+    expect(r.querySelector('[data-slot="value-editor"]')!.hasAttribute('data-inherited')).toBe(false)
   })
 
-  it('has a select for a narrow screen, with the same categories, that picks the category', async () => {
+  it('keeps the switch of the site lock tight against its words, one line, with its help under it', async () => {
     await open()
-    const pick = document.querySelector<HTMLSelectElement>(
-      `[data-slot="setting-jump"] select[aria-label="${ts.jumpTo}"]`,
-    )!
-    const groups = [...document.querySelectorAll('[data-slot="setting-group"]')]
-      .map((g) => g.getAttribute('data-group'))
-      .filter((g, i, all) => all.indexOf(g) === i)
-    expect([...new Set([...pick.options].map((o) => o.value))]).toEqual(groups)
-    await type(pick, 'quota')
-    expect(shown()).toEqual(['quota'])
-    expect(pick.value).toBe('quota')
-  })
-
-  it('shows no raw key as the name of a category', async () => {
-    await open()
-    const ids = [...nav().querySelectorAll<HTMLElement>('[data-group]')].map((b) => b.dataset.group!)
-    for (const id of ids) expect(nav().querySelector(`[data-group="${id}"]`)!.textContent).not.toContain(`${id} `)
-    expect(ids.map((id) => ts.groups[id])).not.toContain(undefined)
+    const lock = row('registration.perHour', 1).querySelector<HTMLElement>('[data-slot="site-lock"]')!
+    const label = lock.querySelector('label')!
+    expect(
+      [...label.children].filter((c) => c.tagName !== 'INPUT').map((c) => c.getAttribute('data-slot') ?? c.tagName),
+    ).toEqual(['switch', 'SPAN'])
+    expect(label.className).toContain('gap-2')
+    expect(label.className).toContain('w-fit')
+    expect(label.textContent).toBe(ts.siteLock)
+    expect(lock.querySelector('p')!.textContent).toBe(ts.siteLockHelp)
   })
 })
 
 describe('the rule for the layers below', () => {
   it('is a radio group of only the modes the key allows, moved with the arrow keys', async () => {
-    await open()
-    // A boolean: allow, restrict, lock. A key with an order adds the minimum; a free text has no restriction.
-    const radios = () => ruleRadios(row('daily.own'))
-    expect(radios().map((r) => r.dataset.value)).toEqual(['allow', 'restrict', 'lock'])
-    expect(radios().map((r) => r.textContent)).toEqual([ts.modes.allow, ts.modes.restrict, ts.modes.lock])
+    await open(undefined, undefined, '/admin/settings/storage')
     expect(ruleRadios(row('storage.partial.unsupported')).map((r) => r.dataset.value)).toEqual([
       'allow',
       'tighten',
       'restrict',
       'lock',
     ])
+    await openGroup('records', () => row('daily.own', 1) !== undefined)
+    // A boolean: allow, restrict, lock. A key with an order adds the minimum; a free text has no restriction.
+    const radios = () => ruleRadios(row('daily.own'))
+    expect(radios().map((r) => r.dataset.value)).toEqual(['allow', 'restrict', 'lock'])
+    expect(radios().map((r) => r.textContent)).toEqual([ts.modes.allow, ts.modes.restrict, ts.modes.lock])
     expect(ruleRadios(row('legal.termsUrl')).map((r) => r.dataset.value)).toEqual(['allow', 'lock'])
     const group = row('daily.own').querySelector<HTMLElement>('[role="radiogroup"]')!
     expect(group.getAttribute('aria-label')).toBe(`${names['daily.own']}: ${ts.rule}`)
@@ -543,23 +620,27 @@ describe('what the site above says', () => {
       setSite(d, 'registration.perHour', 20, { mode: 'tighten' })
       setSite(d, 'groups.adminsAppoint', false, { mode: 'restrict', options: [false] })
     })
+    const restricted = async () => {
+      await openGroup('features', () => row('groups.adminsAppoint', 1) !== undefined)
+      return row('groups.adminsAppoint', 1).querySelector('[data-slot="above-rule"]')!
+    }
     const minimum = row('registration.perHour', 1).querySelector('[data-slot="above-rule"]')!
     expect(minimum.textContent).toBe(ts.tightenedBy)
     expect(minimum.querySelector('svg')).not.toBeNull()
-    const restricted = row('groups.adminsAppoint', 1).querySelector('[data-slot="above-rule"]')!
-    expect(restricted.textContent).toBe(ts.restrictedBy(ts.onlyOff))
+    expect((await restricted()).textContent).toBe(ts.restrictedBy(ts.onlyOff))
   })
 })
 
 describe('the words of a row', () => {
   it('keeps a short help as the line under the name, and puts a long one behind a "?"', async () => {
-    await open()
+    await open(undefined, undefined, '/admin/settings/records')
     // A short one.
     const short = row('daily.languages')
     expect(isLongHelp(ts.helps['daily.languages'])).toBe(false)
     expect(short.textContent).toContain(ts.helps['daily.languages'])
     expect(short.querySelector('[data-slot="help-popover"]')).toBeNull()
     // A long one is not on the page until the "?" is opened.
+    await openGroup('people', () => row('registration.mode') !== undefined)
     const long = row('registration.mode')
     expect(isLongHelp(ts.helps['registration.mode'])).toBe(true)
     expect(long.textContent).not.toContain(ts.helps['registration.mode'])

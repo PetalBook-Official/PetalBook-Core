@@ -5,7 +5,7 @@ import type { FixtureData } from '@/api/fixtures/data/model'
 import { SidebarProvider } from '@/components/ui/sidebar'
 import { tt } from '@/i18n/tenants'
 import { click, installDomShims, mount, settle, type, type FxMounted } from '@/testing/harness'
-import { openHelp, savePage } from '@/testing/settingsPage'
+import { openGroup, openHelp, savePage } from '@/testing/settingsPage'
 import { setSite } from '@/testing/adminScene'
 import { AdminGate } from './AdminGate'
 
@@ -46,7 +46,7 @@ async function open(scene?: (d: FixtureData) => void) {
   m = await mount(routes, {
     signIn: true,
     fixtures: { mode: 'accounts', data: (d) => void scene?.(d) },
-    entries: () => ['/admin/settings'],
+    entries: () => ['/admin/settings/records'],
   })
   await settle(() => rows('legal.version').length === 2, 'both layers')
 }
@@ -93,13 +93,14 @@ describe('the terms version at the site layer', () => {
 
   it('sends no notify without the box being ticked, and none for the other settings', async () => {
     await open(agreedOnce)
+    await openGroup('people', () => rows('registration.approval').length === 2)
     const [approval] = rows('registration.approval')
     expect(notifyBox(approval)).toBeNull()
     await click(approval.querySelector('[role="switch"]'))
     await savePage()
     await settle(() => putOf('registration.approval').length === 1, 'the write')
     expect(JSON.parse(putOf('registration.approval')[0].body!)).toEqual({ value: true })
-    await settle(() => rows('legal.version').length === 2, 'the rows again')
+    await openGroup('records', () => rows('legal.version').length === 2)
     const [site] = rows('legal.version')
     await type(site.querySelector<HTMLInputElement>(`input[aria-label="${names['legal.version']}"]`)!, '2027-01')
     await savePage()
@@ -142,12 +143,14 @@ describe("the terms version at a tenant's layer", () => {
   it('offers no notice while the tenant follows the layer above', async () => {
     await open()
     const [, tenant] = rows('legal.version')
-    expect(tenant.querySelector(`input[aria-label="${names['legal.version']}"]`)).toBeNull()
+    // The inherited value is shown, greyed out: there is nothing to type, so nothing to tell anyone about.
+    expect(tenant.querySelector<HTMLInputElement>(`input[aria-label="${names['legal.version']}"]`)!.disabled).toBe(true)
     expect(notifyBox(tenant)).toBeNull()
   })
 
   it('has the approval of new members as a switch with its help, in both layers', async () => {
     await open()
+    await openGroup('people', () => rows('registration.approval').length === 2)
     for (const row of rows('registration.approval')) {
       expect(row.textContent).toContain(names['registration.approval'])
       await openHelp(row, tt.settings.helps['registration.approval'])

@@ -1,4 +1,4 @@
-import { useRef } from 'react'
+import { useRef, type MouseEvent } from 'react'
 import { Link } from 'react-router'
 import { scrollFadeClass, useScrollCurrentIntoView, useScrollFade } from '@/components/ui/scroll-fade'
 import { tc } from '@/i18n/console'
@@ -9,10 +9,13 @@ export function AdminTabs({
   tabs,
   active,
   label = tc.tabsLabel,
+  onNavigate,
 }: {
   tabs: { key: string; label: string; to: string }[]
   active: string | undefined
   label?: string
+  // Asked before a link is followed; it may stop it (a page with changes that are not saved).
+  onNavigate?: (e: MouseEvent<HTMLAnchorElement>, key: string) => void
 }) {
   const fadeRef = useRef<HTMLElement>(null)
   useScrollFade(fadeRef)
@@ -24,6 +27,7 @@ export function AdminTabs({
           <li key={x.key}>
             <Link
               to={x.to}
+              onClick={(e) => onNavigate?.(e, x.key)}
               aria-current={x.key === active ? 'page' : undefined}
               className={`relative flex h-11 items-center px-3 text-sm whitespace-nowrap outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring/50 ${x.key === active ? 'font-medium text-foreground after:absolute after:inset-x-2 after:bottom-0 after:h-0.5 after:rounded-full after:bg-brand' : 'text-muted-foreground hover:text-foreground'}`}
             >

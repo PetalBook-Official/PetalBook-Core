@@ -149,7 +149,7 @@ describe("the tenant's limit is in the settings page, and the refusal over it re
           { code: 'setting_restricted' },
           { times: 1 },
         )
-        return ['/admin/settings']
+        return ['/admin/settings/storage']
       },
     })
     await settle(() => rowOf('files.maxBytes') !== null, 'the setting')
@@ -178,7 +178,7 @@ describe("the tenant's limit is in the settings page, and the refusal over it re
   })
 
   it('carries the limit, the size and the name of what was refused to the page, the draft and the upload', async () => {
-    m = await mount(routes, { signIn: true, fixtures: { mode: 'accounts' }, entries: ['/admin/settings'] })
+    m = await mount(routes, { signIn: true, fixtures: { mode: 'accounts' }, entries: ['/admin/settings/storage'] })
     const space = m.fx.data.spaces[0].info.id
     const pagesApi = spaceApi(space)
     const small = await pagesApi.createPage({ meta: { title: '小页' }, body: 'x' })
