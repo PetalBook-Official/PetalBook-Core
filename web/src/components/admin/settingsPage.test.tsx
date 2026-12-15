@@ -322,39 +322,108 @@ describe('leaving with changes', () => {
   })
 })
 
-describe('the directory of groups', () => {
-  it('names each group with its count, marks the groups with changes, and scrolls to one', async () => {
+describe('the categories', () => {
+  const nav = () => document.querySelector('[data-slot="setting-groups"]')!
+  const category = (id: string, layer = 0) =>
+    document.querySelectorAll<HTMLElement>(`[data-slot="setting-group"][data-group="${id}"]`)[layer]
+  // The category on show in a layer: the one section not hidden.
+  const shown = (layer = 0) =>
+    [
+      ...document
+        .querySelectorAll<HTMLElement>('[data-slot="setting-layer"]')
+        [layer].querySelectorAll<HTMLElement>('[data-slot="setting-group"]'),
+    ]
+      .filter((g) => !g.hidden)
+      .map((g) => g.dataset.group)
+
+  it('shows one category at a time, the first to begin with, and the one in the address when there is one', async () => {
     await open()
-    const nav = document.querySelector('[data-slot="setting-groups"]')!
-    const reg = nav.querySelector<HTMLElement>('button[data-group="registration"]')!
-    expect(reg.textContent).toContain(ts.groups.registration)
-    expect(reg.querySelector('[data-slot="group-changed"]')).toBeNull()
-    await click(approvalSwitch())
-    expect(nav.querySelector('button[data-group="registration"] [data-slot="group-changed"]')!.textContent).toContain(
-      '1',
-    )
+    expect(shown()).toEqual(['features'])
     expect(
-      document.querySelector('[data-slot="setting-group"][data-group="registration"] [data-slot="group-changed-note"]'),
-    ).not.toBeNull()
-    const scroll = vi.spyOn(Element.prototype, 'scrollIntoView')
-    await click(nav.querySelector('button[data-group="quota"]'))
-    expect(scroll).toHaveBeenCalled()
-    expect(nav.querySelector('button[data-group="quota"]')!.getAttribute('aria-current')).toBe('true')
-    expect(nav.querySelectorAll('[aria-current]')).toHaveLength(1)
+      nav().querySelector('button[data-group="features"], a[data-group="features"]')!.getAttribute('aria-current'),
+    ).toBe('true')
+    await m!.unmount()
+    m = await mount(routes, {
+      signIn: true,
+      fixtures: { mode: 'accounts' },
+      entries: () => ['/admin/settings?category=signin'],
+    })
+    await settle(() => row('registration.perHour', 1) !== undefined, 'both layers')
+    expect(shown()).toEqual(['signin'])
+    // A category that does not exist is no category: the first one.
+    await m.unmount()
+    m = await mount(routes, {
+      signIn: true,
+      fixtures: { mode: 'accounts' },
+      entries: () => ['/admin/settings?category=nothing'],
+    })
+    await settle(() => row('registration.perHour', 1) !== undefined, 'both layers')
+    expect(shown()).toEqual(['features'])
   })
 
-  it('has a "Jump to" menu for a narrow screen, with the same groups, instead of a strip that scrolls sideways', async () => {
+  it('switches to the category that is picked, writes it in the address, and moves the mark', async () => {
     await open()
-    const jump = document.querySelector<HTMLSelectElement>(
+    await click(nav().querySelector('[data-group="quota"]'))
+    expect(shown()).toEqual(['quota'])
+    expect(locationText()).toBe('/admin/settings?category=quota')
+    expect(nav().querySelector('[data-group="quota"]')!.getAttribute('aria-current')).toBe('true')
+    expect(nav().querySelectorAll('[aria-current]')).toHaveLength(1)
+    // The switch is a short fade and a small move, none for a person who asked for less motion.
+    expect(category('quota').className).toContain('animate-in')
+    expect(category('quota').className).toContain('duration-150')
+    expect(category('quota').className).toContain('motion-reduce:animate-none')
+  })
+
+  it('names each category with its count and marks the ones with changes', async () => {
+    await open()
+    const reg = nav().querySelector<HTMLElement>('[data-group="registration"]')!
+    expect(reg.textContent).toContain(ts.groups.registration)
+    expect(reg.querySelector('[data-slot="group-changed"]')).toBeNull()
+    await click(nav().querySelector('[data-group="registration"]'))
+    await click(approvalSwitch())
+    expect(nav().querySelector('[data-group="registration"] [data-slot="group-changed"]')!.textContent).toContain('1')
+    expect(category('registration').querySelector('[data-slot="group-changed-note"]')).not.toBeNull()
+  })
+
+  it('keeps the changes of several categories in one draft: the bar counts all, and Save sends all', async () => {
+    await open()
+    await click(nav().querySelector('[data-group="registration"]'))
+    await click(approvalSwitch())
+    expect(saveBar()!.textContent).toContain(ts.unsaved(1))
+    // Away to another category and a change there: the first is still counted, though its rows are out of sight.
+    await click(nav().querySelector('[data-group="features"]'))
+    expect(shown()).toEqual(['features'])
+    expect(saveBar()!.textContent).toContain(ts.unsaved(1))
+    await click(row('features.tokens').querySelector('[role="switch"]'))
+    await settle(() => row('features.tokens').hasAttribute('data-changed'), 'the second change')
+    expect(saveBar()!.textContent).toContain(ts.unsaved(2))
+    await savePage()
+    expect(
+      puts()
+        .map((r) => r.url)
+        .sort(),
+    ).toEqual(['/api/admin/settings/features.tokens', '/api/admin/settings/registration.approval'].sort())
+  })
+
+  it('has a select for a narrow screen, with the same categories, that picks the category', async () => {
+    await open()
+    const pick = document.querySelector<HTMLSelectElement>(
       `[data-slot="setting-jump"] select[aria-label="${ts.jumpTo}"]`,
     )!
     const groups = [...document.querySelectorAll('[data-slot="setting-group"]')]
       .map((g) => g.getAttribute('data-group'))
       .filter((g, i, all) => all.indexOf(g) === i)
-    expect([...new Set([...jump.options].map((o) => o.value))]).toEqual(groups)
-    const scroll = vi.spyOn(Element.prototype, 'scrollIntoView')
-    await type(jump, 'quota')
-    expect(scroll).toHaveBeenCalled()
+    expect([...new Set([...pick.options].map((o) => o.value))]).toEqual(groups)
+    await type(pick, 'quota')
+    expect(shown()).toEqual(['quota'])
+    expect(pick.value).toBe('quota')
+  })
+
+  it('shows no raw key as the name of a category', async () => {
+    await open()
+    const ids = [...nav().querySelectorAll<HTMLElement>('[data-group]')].map((b) => b.dataset.group!)
+    for (const id of ids) expect(nav().querySelector(`[data-group="${id}"]`)!.textContent).not.toContain(`${id} `)
+    expect(ids.map((id) => ts.groups[id])).not.toContain(undefined)
   })
 })
 
