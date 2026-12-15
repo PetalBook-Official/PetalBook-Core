@@ -189,4 +189,31 @@ export const setupZhCN = {
       valuesBody: '短名和名称可以保持原样；其余的都是那边给你的。',
     },
   },
+  // An organisation's SCIM provisioning.
+  scim: {
+    title: '连接身份提供方（SCIM）',
+    intro: '让 Entra ID、Okta 这类身份提供方自动创建和移除组织里的成员。熟悉的话用“高级”直接设置。',
+    enable: {
+      title: '打开 SCIM',
+      body: '先打开开关；关着的时候，身份提供方的请求会被拒绝。',
+      needed: '先打开开关。',
+    },
+    token: {
+      title: '做一个令牌',
+      body: '令牌让身份提供方的这一条连接代表这个组织操作。起个名字（比如 Entra ID）再点“生成令牌”。令牌只在生成时显示一次，请马上复制。',
+      needed: '先生成一个令牌。',
+    },
+    paste: {
+      title: '把地址和令牌填到身份提供方里',
+      body: '在身份提供方里新建“预配 / Provisioning”连接：Entra ID 里把地址填到“租户 URL”，Okta 里填到 SCIM 连接器基础 URL；令牌填到“密钥令牌 / Bearer token”。',
+      base: 'SCIM 基础地址',
+      token: '令牌',
+      gone: '令牌已经看不到了。如果没复制，请回到上一步撤销它，再生成一个新的。',
+    },
+    test: {
+      title: '确认它连上了',
+      body: '在身份提供方里点它的“测试连接”或开始一次同步，然后回到这里点“测试连接”。',
+      notYet: '身份提供方还没有来请求过。检查地址和令牌，再试一次。',
+    },
+  },
 }

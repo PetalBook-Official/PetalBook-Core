@@ -190,4 +190,31 @@ export const setupEn: SetupMessages = {
       valuesBody: 'The slug and the name can stay as they are; the rest is what the other side gave you.',
     },
   },
+  scim: {
+    title: 'Connect your identity provider (SCIM)',
+    intro:
+      'Let an identity provider such as Entra ID or Okta make and remove the organization’s people for you. If you know the values, use “Advanced” to set it up directly.',
+    enable: {
+      title: 'Turn SCIM on',
+      body: 'Turn the switch on first. While it is off the provider’s requests are refused.',
+      needed: 'Turn the switch on first.',
+    },
+    token: {
+      title: 'Make a token',
+      body: 'A token lets one connection of the provider act for this organization. Give it a name (for example Entra ID) and press “Make a token”. It is shown once, when it is made: copy it at once.',
+      needed: 'Make a token first.',
+    },
+    paste: {
+      title: 'Give the address and the token to the provider',
+      body: 'In the identity provider make a provisioning connection: in Entra ID write the address as the tenant URL, in Okta as the SCIM connector base URL; write the token as the secret token or bearer token.',
+      base: 'SCIM base URL',
+      token: 'Token',
+      gone: 'The token is no longer shown. If you did not copy it, go back, revoke it and make a new one.',
+    },
+    test: {
+      title: 'Check that it is connected',
+      body: 'In the identity provider press its “Test connection” or start a sync, then come back and press “Test the connection” here.',
+      notYet: 'The provider has not called yet. Check the address and the token, and try again.',
+    },
+  },
 }

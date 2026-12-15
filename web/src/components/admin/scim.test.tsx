@@ -6,7 +6,9 @@ import { SidebarProvider } from '@/components/ui/sidebar'
 import { lang } from '@/i18n'
 import { apiErrorsEn } from '@/i18n/apiErrors/en'
 import { apiErrorsZhCN } from '@/i18n/apiErrors/zh-CN'
+import { tgd } from '@/i18n/guide'
 import { tscim } from '@/i18n/scim'
+import { tsg } from '@/i18n/setup'
 import { click, installDomShims, mount, settle, type, type FxMounted } from '@/testing/harness'
 import { addTenant, tenancyOn } from '@/testing/adminScene'
 import { AdminGate } from './AdminGate'
@@ -35,7 +37,8 @@ const routes = (
 
 const at = '2026-11-20T08:00:00Z'
 let tenant = ''
-async function open(scene?: (d: FixtureData, tenantId: string) => void) {
+// Without a token or the switch on, the section starts with the guide; most tests use the plain section ("Advanced").
+async function open(scene?: (d: FixtureData, tenantId: string) => void, guide = false) {
   await m?.unmount()
   m = await mount(routes, {
     signIn: true,
@@ -51,7 +54,16 @@ async function open(scene?: (d: FixtureData, tenantId: string) => void) {
     },
     entries: () => [`/admin/t/${tenant}/settings/scim`],
   })
-  await settle(() => document.querySelector('[data-slot="scim"]') !== null, 'the panel')
+  await settle(
+    () =>
+      document.querySelector('[data-slot="scim"]') !== null ||
+      document.querySelector('li[aria-current="step"]') !== null,
+    'the panel',
+  )
+  if (guide) return
+  const advanced = [...document.querySelectorAll('button')].find((b) => b.textContent?.trim() === tgd.advanced)
+  if (advanced) await click(advanced)
+  await settle(() => document.querySelector('[data-slot="scim"]') !== null, 'the plain panel')
 }
 const panel = () => document.querySelector<HTMLElement>('[data-slot="scim"]')!
 const card = (id: string) => document.querySelector<HTMLElement>(`[data-slot="scim-token"][data-token="${id}"]`)
@@ -78,6 +90,37 @@ const token = (id: string, name: string, extra: Record<string, unknown> = {}) =>
 })
 
 describe("an organisation's SCIM provisioning", () => {
+  it('guides the provider setup: switch it on, make a token, give the provider the address and the token, then see that it called', async () => {
+    await open(undefined, true)
+    const step = () => document.querySelector('li[aria-current="step"]')!
+    expect(step().textContent).toContain(tsg.scim.enable.title)
+    // Nothing goes on while it is off.
+    expect(buttonIn(document.body, tgd.next)!.disabled).toBe(true)
+    await click(step().querySelector('[role="switch"]'))
+    await settle(() => buttonIn(document.body, tgd.next)!.disabled === false, 'the switch is on')
+    await click(buttonIn(document.body, tgd.next))
+    expect(step().textContent).toContain(tsg.scim.token.title)
+    expect(buttonIn(document.body, tgd.next)!.disabled).toBe(true)
+    await make('Entra ID')
+    await settle(() => step().querySelector('[data-slot="scim-fresh"]') !== null, 'the secret')
+    const secret = step().querySelector('[data-slot="scim-fresh"] [data-slot="record-text"]')!.textContent!
+    await settle(() => buttonIn(document.body, tgd.next)!.disabled === false, 'the token exists')
+    await click(buttonIn(document.body, tgd.next))
+    // What to paste into the provider: the address, and the token just made.
+    expect(step().textContent).toContain(tsg.scim.paste.title)
+    expect(step().textContent).toContain('https://notes.example.test/scim/v2/')
+    expect(step().querySelector(`[aria-label="${tgd.copyOf(tsg.scim.paste.token)}"]`)).not.toBeNull()
+    expect(step().textContent).toContain(secret)
+    await click(buttonIn(document.body, tgd.next))
+    // The test: the provider has not called yet; once it has, the guide says it works.
+    expect(step().textContent).toContain(tsg.scim.test.title)
+    await click(buttonIn(document.body, tgd.test))
+    await settle(() => step().textContent!.includes(tsg.scim.test.notYet), 'the answer')
+    m!.fx.data.admin.scimTokens[tenant][0].lastUsed = '2026-11-21T08:00:00Z'
+    await click(buttonIn(document.body, tgd.test))
+    await settle(() => step().textContent!.includes(tgd.testOk), 'the provider has called')
+  })
+
   it('shows the switch, the address to copy, when the provider last called and the tokens it has', async () => {
     await open((d, id) => {
       d.admin.scimTokens[id] = [token('T1', 'Entra ID', { lastUsed: '2026-11-21T08:00:00Z' }), token('T2', 'Okta')]
