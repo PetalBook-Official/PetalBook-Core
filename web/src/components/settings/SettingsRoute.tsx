@@ -22,6 +22,7 @@ import { SectionIcon } from './SettingsParts'
 import { groupsOf, resolveSection, settingsPath, visibleSections, type Visibility } from './sections'
 import type { SettingsState } from './useSettings'
 import { SyncPanel } from './SyncPanel'
+import { useUnavailable } from './useAvailability'
 import { MyGroupsPanel } from './MyGroupsPanel'
 import { LocalSyncPanel } from './LocalRemote'
 import { isLocalMulti } from '@/lib/localSpaces'
@@ -75,6 +76,9 @@ export default function SettingsRoute() {
   }
   const shown = visibleSections(visibility)
   const section = resolveSection(requested, visibility)
+  // What this server cannot offer is not listed; its address still opens the section, which says why there is nothing.
+  const unavailable = useUnavailable(shown.map((s) => s.id))
+  const listed = shown.filter((s) => !unavailable.includes(s.id))
   useDocumentTitle(`${t.settingsUi.sections[section]} · ${t.settingsUi.title} · ${t.appName}`)
 
   const from = (location.state as SettingsState | null)?.from
@@ -205,7 +209,7 @@ export default function SettingsRoute() {
               aria-label={t.settingsUi.nav}
               className={`${scrollFadeClass} flex gap-4 px-3 pb-2 md:flex-1 md:flex-col md:gap-4 md:overflow-x-visible md:overflow-y-auto md:px-3 md:pb-4`}
             >
-              {groupsOf(shown).map(({ group, sections }) => (
+              {groupsOf(listed).map(({ group, sections }) => (
                 <div
                   key={group}
                   role="group"

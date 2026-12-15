@@ -27,7 +27,6 @@ export const feedbackZhCN = {
   diagnostics: {
     label: '附上诊断信息',
     help: '有助于我们重现问题。下面就是将要发送的全部内容：',
-    version: '应用版本',
     userAgent: '浏览器',
     screen: '屏幕尺寸',
     language: '语言',

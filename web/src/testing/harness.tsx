@@ -18,6 +18,7 @@ import { api, markSignedIn } from '@/api/client'
 import { MOCK_ADMIN } from '@/api/fixtures/data/people'
 import type { FixtureOptions } from '@/api/fixtures/data/model'
 import { fixtureFetch } from '@/api/fixtures/fetch'
+import { installFakeXhr } from '@/testing/fakeXhr'
 import { createFixtureServer, type FixtureServer } from '@/api/fixtures/server'
 import { ReverifyHost } from '@/components/auth/ReverifyDialog'
 import { TooltipProvider } from '@/components/ui/tooltip'
@@ -126,6 +127,7 @@ export async function mount(ui: ReactNode, options: MountOptions): Promise<Mount
       })
     return mocked(input, init)
   }
+  const restoreXhr = installFakeXhr()
   markSignedIn()
   if (options.signIn) await api.login({ identifier: MOCK_ADMIN.username, password: MOCK_ADMIN.password })
   const host = document.createElement('div')
@@ -180,6 +182,7 @@ export async function mount(ui: ReactNode, options: MountOptions): Promise<Mount
       host.remove()
       document.body.innerHTML = ''
       globalThis.fetch = real
+      restoreXhr()
       markSignedIn()
     },
   }

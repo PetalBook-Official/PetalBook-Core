@@ -16,6 +16,7 @@ import {
 } from './client'
 import { adminApi } from './admin'
 import { fixtureFetch } from './fixtures/fetch'
+import { FakeXhr, installFakeXhr } from '@/testing/fakeXhr'
 import { MOCK_ADMIN } from './fixtures/data/people'
 import { createFixtureServer, type FixtureServer } from './fixtures/server'
 import { ENDED_REASONS } from './types'
@@ -588,5 +589,63 @@ describe('a remote that cannot be reached', () => {
       `GET /api/spaces/default/pages/${id}/versions/abc`,
       'GET /api/spaces/default/remote',
     ])
+  })
+})
+
+describe('the version in the meta answer', () => {
+  it('is not told to a visitor who is not signed in (docs/api.md, "Meta"), and is where there are no accounts', async () => {
+    fx = createFixtureServer({ now: () => NOW, mode: 'accounts' })
+    globalThis.fetch = noting(fx)
+    const visitor = await accountApi.meta()
+    expect(visitor).not.toHaveProperty('version')
+    expect(visitor.maxUpload).toBeGreaterThan(0)
+    fx = createFixtureServer({ now: () => NOW, mode: 'single' })
+    globalThis.fetch = noting(fx)
+    expect((await accountApi.meta()).version).toBe('fixture')
+  })
+})
+
+describe('an upload that reports its progress', () => {
+  let off: () => void
+  beforeEach(async () => {
+    off = installFakeXhr()
+    fx = createFixtureServer({ now: () => NOW, mode: 'accounts' })
+    globalThis.fetch = noting(fx)
+    await accountApi.login({ identifier: MOCK_ADMIN.username, password: MOCK_ADMIN.password })
+  })
+  afterEach(() => off())
+  const file = () => new Blob([new Uint8Array(10)], { type: 'application/octet-stream' })
+
+  it('goes out over XMLHttpRequest with the same headers, and says how far it is', async () => {
+    const seen: [number, number][] = []
+    FakeXhr.onSend = (x) => x.progress(4, 10)
+    const item = await api.dropUpload(file(), 'a.bin', undefined, (loaded, total) => seen.push([loaded, total]))
+    expect(item).toMatchObject({ kind: 'file' })
+    expect(seen).toEqual([[4, 10]])
+    expect(FakeXhr.sent).toHaveLength(1)
+    expect(FakeXhr.sent[0].requestHeaders).toMatchObject({
+      Accept: 'application/json',
+      'Content-Type': 'application/octet-stream',
+    })
+    expect(calls.at(-1)).toMatchObject({ method: 'POST', url: '/api/drop/files?name=a.bin' })
+  })
+
+  it('turns a refusal into the same error as every other call', async () => {
+    fx.reply('POST', '/api/drop/files', { error: 'drop_full' }, { status: 413 })
+    await expect(api.dropUpload(file(), 'a.bin', undefined, () => {})).rejects.toMatchObject({ status: 413 })
+  })
+
+  it('can be called off while it is on its way', async () => {
+    const ctl = new AbortController()
+    FakeXhr.onSend = () => new Promise(() => {})
+    const p = api.dropUpload(file(), 'a.bin', ctl.signal, () => {})
+    await Promise.resolve()
+    ctl.abort()
+    await expect(p).rejects.toMatchObject({ name: 'AbortError' })
+  })
+
+  it('says it is the network when the connection fails', async () => {
+    globalThis.fetch = (() => Promise.reject(new TypeError('x'))) as typeof fetch
+    await expect(api.dropUpload(file(), 'a.bin', undefined, () => {})).rejects.toMatchObject({ code: 'network' })
   })
 })

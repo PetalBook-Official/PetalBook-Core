@@ -45,11 +45,15 @@ export const propsEn: PropsMessages = {
   },
   types: {
     title: 'Page types',
-    help: 'A type says which properties a kind of page has. Once a folder is given a type, the pages in it carry those properties and the folder gets a table view.',
+    help: 'A type lists the fields one kind of page has: once a folder is given the type, every page in it gets those fields and the folder can be viewed as a table.',
     helpReadOnly:
-      'A type says which properties a kind of page has. You can look at them; changing types needs the manage permission.',
+      'A type lists the fields one kind of page has: once a folder is given the type, every page in it gets those fields and the folder can be viewed as a table. You can look at them; changing types needs the manage permission.',
     loadFailed: 'Could not load the types.',
     none: 'There are no types yet.',
+    noneExample:
+      'For example, a “Reading notes” type with the fields Author, Rating and Date finished. Give it to a folder from the folder’s menu (Set type…).',
+    noneExampleReadOnly:
+      'For example, a “Reading notes” type with the fields Author, Rating and Date finished. Types are made by those who manage the space.',
     newType: 'New type',
     broken: 'Cannot be read',
     fieldCount: (n) => plural(n, 'field', 'fields'),
@@ -128,6 +132,7 @@ export const propsEn: PropsMessages = {
     title: 'Folders with a type',
     help: 'The pages in these folders (subfolders too) have the type. A subfolder uses the nearest binding above it.',
     none: 'No folder has a type yet. Use “Set type…” in a folder’s context menu.',
+    noneReadOnly: 'No folder has a type yet.',
     root: 'Top level',
     unbind: 'Remove',
     unbindOf: (folder) => `Remove the binding of “${folder}”`,

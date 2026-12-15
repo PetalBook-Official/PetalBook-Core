@@ -458,6 +458,48 @@ interface RequestOptions {
   blob?: Blob
   // The Content-Type of that file when it is an image (the server judges the bytes, not this).
   contentType?: string
+  // Called with the bytes sent so far and the total while a file goes out. fetch cannot say this, so a request that asks
+  // for it is made with XMLHttpRequest (same headers, same answers).
+  onProgress?: (loaded: number, total: number) => void
+}
+
+// One request over XMLHttpRequest, answered as a Response so the rest of send() reads it as it reads fetch. Calling it off
+// (the signal) ends it as fetch does: with an AbortError, and the signal's reason says if it was a timeout.
+function xhrFetch(
+  url: string,
+  init: { method: string; headers: Record<string, string>; body?: ArrayBuffer | string; signal?: AbortSignal },
+  onProgress: (loaded: number, total: number) => void,
+): Promise<Response> {
+  return new Promise((resolve, reject) => {
+    const xhr = new XMLHttpRequest()
+    const abort = () => xhr.abort()
+    const done = () => init.signal?.removeEventListener('abort', abort)
+    if (init.signal?.aborted) return reject(new DOMException('The operation was aborted.', 'AbortError'))
+    xhr.open(init.method, url)
+    xhr.withCredentials = false
+    for (const [k, v] of Object.entries(init.headers)) xhr.setRequestHeader(k, v)
+    xhr.upload.onprogress = (ev) => {
+      if (ev.lengthComputable) onProgress(ev.loaded, ev.total)
+    }
+    xhr.onload = () => {
+      done()
+      const headers = new Headers()
+      const retry = xhr.getResponseHeader('Retry-After')
+      if (retry) headers.set('Retry-After', retry)
+      const noBody = xhr.status === 204 || xhr.status === 205 || xhr.status === 304
+      resolve(new Response(noBody ? null : xhr.responseText, { status: xhr.status, headers }))
+    }
+    xhr.onerror = () => {
+      done()
+      reject(new TypeError('Failed to fetch'))
+    }
+    xhr.onabort = () => {
+      done()
+      reject(new DOMException('The operation was aborted.', 'AbortError'))
+    }
+    init.signal?.addEventListener('abort', abort)
+    xhr.send(init.body)
+  })
 }
 
 // Called off for taking too long (AbortSignal.timeout), as opposed to called off on purpose.
@@ -532,7 +574,7 @@ export async function request<T>(path: string, opts: RequestOptions = {}): Promi
 
 async function send<T>(
   path: string,
-  { method = 'GET', body, keepalive, signal, blob, contentType }: RequestOptions,
+  { method = 'GET', body, keepalive, signal, blob, contentType, onProgress }: RequestOptions,
   tenant: string | null,
 ): Promise<T> {
   // The scope is the caller's, decided now, before the first await (lib/adminScope).
@@ -555,26 +597,31 @@ async function send<T>(
       : JSON.stringify(body)
   let res: Response
   try {
-    res = await fetch(API_BASE + path, {
-      method,
-      signal,
-      // The session is a same-origin cookie.
-      credentials: 'same-origin',
-      headers: {
-        Accept: 'application/json',
-        // The console in a tenant's scope names it on every administration call (the one place that does), and a tab
-        // that views the app as a person names its view on every call (lib/viewAs).
-        ...scopeHeaderFor(path, scope),
-        // The organisation the request was made for (lib/currentTenant), on every call.
-        ...tenantHeaderFor(tenant),
-        ...viewAsHeaders(),
-        ...(payload === undefined
-          ? {}
-          : { 'Content-Type': blob ? contentType || 'application/octet-stream' : 'application/json' }),
-      },
-      body: payload,
-      keepalive: keepalive && typeof payload === 'string' && byteLength(payload) < KEEPALIVE_LIMIT ? true : undefined,
-    })
+    const headers: Record<string, string> = {
+      Accept: 'application/json',
+      // The console in a tenant's scope names it on every administration call (the one place that does), and a tab
+      // that views the app as a person names its view on every call (lib/viewAs).
+      ...scopeHeaderFor(path, scope),
+      // The organisation the request was made for (lib/currentTenant), on every call.
+      ...tenantHeaderFor(tenant),
+      ...viewAsHeaders(),
+      ...(payload === undefined
+        ? {}
+        : { 'Content-Type': blob ? contentType || 'application/octet-stream' : 'application/json' }),
+    }
+    res =
+      onProgress && blob && typeof XMLHttpRequest !== 'undefined'
+        ? await xhrFetch(API_BASE + path, { method, headers, body: payload, signal }, onProgress)
+        : await fetch(API_BASE + path, {
+            method,
+            signal,
+            // The session is a same-origin cookie.
+            credentials: 'same-origin',
+            headers,
+            body: payload,
+            keepalive:
+              keepalive && typeof payload === 'string' && byteLength(payload) < KEEPALIVE_LIMIT ? true : undefined,
+          })
   } catch (e) {
     if (e instanceof DOMException && e.name === 'AbortError' && !timedOut(e, signal)) throw e
     if (timedOut(e, signal)) throw new ApiError(0, 'timeout', t.errors.timeout)
@@ -981,8 +1028,13 @@ export const api = {
     request<DropList>(`/drop${cursor ? `?cursor=${encodeURIComponent(cursor)}` : ''}`, { signal }),
   dropAdd: (input: DropInput, signal?: AbortSignal) =>
     request<DropItem>('/drop', { method: 'POST', body: input, signal }),
-  dropUpload: (file: Blob, name: string, signal?: AbortSignal) =>
-    request<DropItem>(`/drop/files?name=${encodeURIComponent(name)}`, { method: 'POST', blob: file, signal }),
+  dropUpload: (file: Blob, name: string, signal?: AbortSignal, onProgress?: (loaded: number, total: number) => void) =>
+    request<DropItem>(`/drop/files?name=${encodeURIComponent(name)}`, {
+      method: 'POST',
+      blob: file,
+      signal,
+      onProgress,
+    }),
   dropPin: (id: string, pinned: boolean, signal?: AbortSignal) =>
     request<DropItem>(`/drop/${encodeURIComponent(id)}`, { method: 'PATCH', body: { pinned }, signal }),
   dropDelete: (id: string, signal?: AbortSignal) =>

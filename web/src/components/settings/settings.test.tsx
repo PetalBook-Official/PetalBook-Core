@@ -69,12 +69,13 @@ describe('the settings dialog, accounts mode, administrator', () => {
 
   it('lists the sections in groups', async () => {
     await open('/settings/profile')
+    // No platform is set up on this server: connected accounts are not offered (see unavailable.test).
+    await settle(() => !navLinks().includes(t.settingsUi.sections.connections), 'the entry to go')
     expect(navLinks()).toEqual([
       t.settingsUi.sections.profile,
       t.settingsUi.sections.preferences,
       t.settingsUi.sections.security,
       t.settingsUi.sections.tokens,
-      t.settingsUi.sections.connections,
       t.settingsUi.sections.usage,
       t.settingsUi.sections.organizations,
       t.settingsUi.sections.general,
@@ -141,8 +142,9 @@ describe('the settings dialog, accounts mode, administrator', () => {
 
   it('the navigation has an icon for each entry', async () => {
     await open('/settings/profile')
+    await settle(() => !navLinks().includes(t.settingsUi.sections.connections), 'the entry to go')
     const items = [...dialog()!.querySelectorAll('nav a')]
-    expect(items).toHaveLength(15)
+    expect(items).toHaveLength(14)
     for (const a of items) expect(a.querySelector('[data-slot="section-icon"]'), a.textContent ?? '').not.toBeNull()
   })
 

@@ -189,6 +189,18 @@ describe('the Feedback page of the site’s console', () => {
     expect(document.querySelector('nav')!.textContent).not.toContain(tc.sections.feedback)
   })
 
+  it('shows diagnostics without a version when there is none (feedback to an organisation has none)', async () => {
+    await open('site', (d) => {
+      const item = d.admin.feedback.items.find((f) => f.id === '01FBSITE01')!
+      item.diagnostics = { userAgent: 'Firefox', screen: '1x1' }
+    })
+    await openItem('01FBSITE01')
+    const diag = detail()!.querySelector('[data-slot="feedback-diagnostics"]')!
+    expect(diag.textContent).toContain('Firefox')
+    expect(diag.querySelectorAll('dt')).toHaveLength(2)
+    expect(diag.textContent).not.toContain(tfba.detail.diag.version)
+  })
+
   it('shows everything of an item as plain text, with its diagnostics, page and screenshot', async () => {
     await open('site')
     await openItem('01FBSITE03')

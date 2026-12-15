@@ -366,6 +366,16 @@ pending; drafts not yet due wait in `local.db` for the next run.
 No session needed. `spaces` lists the spaces the caller can open (empty when
 not signed in), in the shape of `GET /api/spaces`.
 
+`version` is the build's version, and it is **only for site administrators** (those who may read
+`GET /api/admin/status`): for a visitor who is not signed in and for every other account the field is
+absent, not empty, because a version tells an attacker which known bugs apply. A client must cope with it
+missing, and shows it only where the answer carries it (the administration console shows the one of
+`GET /api/admin/status`). The single-user engine has no accounts and always tells it. The same holds for
+every other place a server could tell its build: the `Server`-style headers and error pages carry none, and
+the MCP `initialize` answer names the server `petalbook` with the version of its protocol surface, never the
+build. The server stamps the version on a feedback report itself (`POST /api/feedback`), so a client does not
+send it and does not need to know it.
+
 ```json
 {
   "version": "dev",
@@ -7717,8 +7727,7 @@ Public ideas and votes go to the project's discussion site later (a link,
   "text": "…" (1 to 5,000 characters), "page": "/s/…" (the app's path, no query),
   "diagnostics": true?, "screenshot": "<upload id>"?}`. `organisation` is the
   organisation of the current context (not offered in a person's own spaces);
-  `site` reaches the site's administrators. `diagnostics` adds the app's
-  version, the browser's user agent, the screen size and the language, shown to
+  `site` reaches the site's administrators. `diagnostics` adds the browser's user agent, the screen size and the language, shown to
   the person before sending. A screenshot is one image the person chose
   (`POST /api/feedback/uploads`, PNG or JPEG, at most 2 MiB, kept only with the
   feedback). At most 10 a day per person (`429`). `201 {"id"}`; audited
@@ -7762,12 +7771,14 @@ and tested:
   and is at most 300 characters; a path with a query or a fragment is
   refused (`400 invalid`), the web app cuts them off first, and cuts a
   path that is longer (as it is written, percent-encoded) to 300 characters. `diagnostics:
-  true` adds `{"version", "userAgent", "screen", "language"}`: the server
-  writes `version` (its own) and `userAgent` (the request's, cut to 300
-  characters); the client sends the other two beside it (`"screen":
+  true` adds `{"version"?, "userAgent", "screen", "language"}`: the server
+  writes `userAgent` (the request's, cut to 300 characters) and, only on
+  feedback to the `site`, `version` (its own): feedback to an organisation is
+  read by its administrators, who are not told the build (see "Meta"), so it
+  carries none and a reader copes with its absence; the client sends the other two beside it (`"screen":
   "1280x720"`, `"language": "en-US"`, both optional, `screen` as digits
   `WxH`, `language` a tag of letters, digits and `-` of at most 35
-  characters, `400 invalid` otherwise) and shows all four to the person before
+  characters, `400 invalid` otherwise) and shows what the browser sends to the person before
   it sends. `screen` and `language` without `diagnostics` are `400 invalid`.
   `screenshot` names an upload made by the caller that no feedback holds yet
   (`400 invalid` for any other id: another person's and one that is used,

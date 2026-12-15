@@ -57,15 +57,17 @@ async function openSingle(seed: (server: FixtureServer) => void = (s) => void se
   await settle(() => dialog() !== null && panelText().includes(tp.types.title), 'the section')
 }
 
-async function openAs(role: 'editor' | 'viewer') {
+async function openAs(role: 'editor' | 'viewer', withType = true) {
   m = await mount(routes, {
     signIn: true,
     fixtures: { mode: 'accounts' },
     entries: (server) => {
       const { space, owner } = shareSpace(server, role)
-      owner.request('PUT', `/api/spaces/${space}/types/task`, TASK)
-      owner.request('POST', `/api/spaces/${space}/folders`, { path: 'Work' })
-      owner.request('PUT', `/api/spaces/${space}/folders/type`, { folder: 'Work', type: 'task' })
+      if (withType) {
+        owner.request('PUT', `/api/spaces/${space}/types/task`, TASK)
+        owner.request('POST', `/api/spaces/${space}/folders`, { path: 'Work' })
+        owner.request('PUT', `/api/spaces/${space}/folders/type`, { folder: 'Work', type: 'task' })
+      }
       localStorage.setItem('pb.space', space)
       return ['/settings/types']
     },
@@ -226,6 +228,7 @@ describe('the types section: someone who manages the space', () => {
     )
     await settle(() => dialog().querySelector('li[data-binding]') === null, 'the binding gone')
     expect(panelText()).toContain(tp.types.none)
+    expect(panelText()).toContain(tp.types.noneExample)
   })
 
   it('does not save over a change someone else made meanwhile: it says so, and the type is read again', async () => {
@@ -302,6 +305,14 @@ describe('the types section: someone who manages the space', () => {
 })
 
 describe('the types section: someone who cannot manage the space', () => {
+  it('is told what a type is for with no instruction they cannot follow, when there are none', async () => {
+    await openAs('viewer', false)
+    await settle(() => panelText().includes(tp.types.none), 'the empty state')
+    expect(panelText()).toContain(tp.types.noneExampleReadOnly)
+    expect(panelText()).not.toContain(tp.types.noneExample)
+    expect(panelText()).not.toMatch(/Set type|设置类型/)
+  })
+
   it.each(['editor', 'viewer'] as const)('%s reads the types, and finds nothing to change them with', async (role) => {
     await openAs(role)
     expect(panelText()).toContain(tp.types.helpReadOnly)

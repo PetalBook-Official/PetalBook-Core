@@ -3479,7 +3479,7 @@
     "visitedAt": "null|string"
    }
   ],
-  "version": "string"
+  "version?": "string"
  },
  "GET /api/notifications 200": {
   "items": [
