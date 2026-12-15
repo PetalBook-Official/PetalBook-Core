@@ -35,7 +35,12 @@ export function useDropAdd() {
 export function useDropUpload() {
   const changed = useChanged()
   return useMutation({
-    mutationFn: (v: { file: Blob; name: string }) => api.dropUpload(v.file, v.name),
+    mutationFn: (v: {
+      file: Blob
+      name: string
+      signal?: AbortSignal
+      onProgress?: (loaded: number, total: number) => void
+    }) => api.dropUpload(v.file, v.name, v.signal, v.onProgress),
     onSuccess: changed,
   })
 }

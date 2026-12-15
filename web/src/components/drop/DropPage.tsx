@@ -10,7 +10,7 @@ import {
 } from 'react'
 import { Link, useNavigate } from 'react-router'
 import { toast } from 'sonner'
-import { ArrowLeft, FilePlus2, Plus } from 'lucide-react'
+import { ArrowLeft, FilePlus2, Plus, X } from 'lucide-react'
 import { ApiError } from '@/api/client'
 import {
   useDropAdd,
@@ -24,7 +24,7 @@ import {
 } from '@/api/drop'
 import { useSession } from '@/api/hooks'
 import type { DropExpiryDays } from '@/api/types'
-import { ErrorState, PageFallback, Spinner } from '@/components/common'
+import { ErrorState, PageFallback } from '@/components/common'
 import { TopBar } from '@/components/layout/TopBar'
 import { topBarButton } from '@/components/layout/topBarStyles'
 import {
@@ -56,6 +56,17 @@ const EXPIRY: { days: DropExpiryDays; label: () => string }[] = [
 // While the live stream is not there the list asks again this often.
 const POLL_MS = 20_000
 
+// One file on its way: how much of it has gone, and what calls it off. `ctl` is also what a queued file (not started yet) is
+// skipped by.
+interface Sending {
+  key: number
+  name: string
+  loaded: number
+  total: number
+  ctl: AbortController
+}
+const percent = (s: Sending) => (s.total > 0 ? Math.min(100, Math.floor((s.loaded / s.total) * 100)) : 0)
+
 const messageOf = (e: unknown) => (e instanceof ApiError || e instanceof Error ? e.message : String(e))
 
 // The drop area (docs/api.md, "Drop area"): the person's own place for a text, a link or a file to take to another device.
@@ -77,7 +88,7 @@ export default function DropPage() {
   const navigate = useNavigate()
 
   const [draft, setDraft] = useState('')
-  const [sending, setSending] = useState<{ key: number; name: string }[]>([])
+  const [sending, setSending] = useState<Sending[]>([])
   const [dragging, setDragging] = useState(false)
   // A shorter expiry that would delete items now, waiting for the person's yes.
   const [asking, setAsking] = useState<{ days: DropExpiryDays; count: number } | null>(null)
@@ -129,13 +140,23 @@ export default function DropPage() {
           continue
         }
         const key = ++seq.current
-        setSending((s) => [...s, { key, name }])
+        const ctl = new AbortController()
+        setSending((s) => [...s, { key, name, loaded: 0, total: f.size, ctl }])
         // One after the other: the server takes a few at once, and the order is the order they were given.
         chain.current = chain.current.then(async () => {
+          // Called off while it waited its turn.
+          if (ctl.signal.aborted) return void setSending((s) => s.filter((x) => x.key !== key))
           try {
-            await upload.mutateAsync({ file: f, name })
+            await upload.mutateAsync({
+              file: f,
+              name,
+              signal: ctl.signal,
+              onProgress: (loaded, total) =>
+                setSending((s) => s.map((x) => (x.key === key ? { ...x, loaded, total } : x))),
+            })
           } catch (e) {
-            toast.error(messageOf(e))
+            // Calling it off is not a failure.
+            if (!ctl.signal.aborted) toast.error(messageOf(e))
           } finally {
             setSending((s) => s.filter((x) => x.key !== key))
           }
@@ -342,11 +363,43 @@ export default function DropPage() {
             {sending.map((s) => (
               <li
                 key={`sending-${s.key}`}
-                className="flex items-center gap-2 rounded-xl border border-dashed bg-card px-3 py-3 text-sm text-muted-foreground"
+                data-sending={s.key}
+                className="flex items-center gap-2 rounded-xl border border-dashed bg-card py-1 pl-3 pr-1 text-sm text-muted-foreground"
                 aria-busy="true"
               >
-                <Spinner />
-                <span className="min-w-0 [overflow-wrap:anywhere]">{tdr.add.sending(s.name)}</span>
+                <FilePlus2 className="size-3.5 shrink-0" aria-hidden="true" data-slot="kind-icon" />
+                <div className="min-w-0 flex-1 py-2">
+                  <div className="flex justify-between gap-2">
+                    <span className="min-w-0 [overflow-wrap:anywhere]">{tdr.add.sending(s.name)}</span>
+                    <span className="shrink-0 tabular-nums" data-slot="percent">
+                      {percent(s)}%
+                    </span>
+                  </div>
+                  <div
+                    role="progressbar"
+                    aria-label={tdr.add.sending(s.name)}
+                    aria-valuemin={0}
+                    aria-valuemax={100}
+                    aria-valuenow={percent(s)}
+                    className="mt-1 h-1.5 overflow-hidden rounded-full bg-muted"
+                  >
+                    <div className="h-full bg-brand transition-[width]" style={{ width: `${percent(s)}%` }} />
+                  </div>
+                </div>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon"
+                  className="size-11 shrink-0 sm:size-8 pointer-coarse:size-11"
+                  aria-label={tdr.add.cancel(s.name)}
+                  title={tdr.add.cancelTitle}
+                  onClick={() => {
+                    s.ctl.abort()
+                    setSending((all) => all.filter((x) => x.key !== s.key))
+                  }}
+                >
+                  <X aria-hidden="true" />
+                </Button>
               </li>
             ))}
             {items.map((it) => (

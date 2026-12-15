@@ -226,6 +226,7 @@ describe('the types section: someone who manages the space', () => {
     )
     await settle(() => dialog().querySelector('li[data-binding]') === null, 'the binding gone')
     expect(panelText()).toContain(tp.types.none)
+    expect(panelText()).toContain(tp.types.noneExample)
   })
 
   it('does not save over a change someone else made meanwhile: it says so, and the type is read again', async () => {

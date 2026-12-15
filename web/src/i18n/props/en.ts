@@ -45,11 +45,13 @@ export const propsEn: PropsMessages = {
   },
   types: {
     title: 'Page types',
-    help: 'A type says which properties a kind of page has. Once a folder is given a type, the pages in it carry those properties and the folder gets a table view.',
+    help: 'A type lists the fields one kind of page has, so every page of that kind is filled in the same way.',
     helpReadOnly:
-      'A type says which properties a kind of page has. You can look at them; changing types needs the manage permission.',
+      'A type lists the fields one kind of page has, so every page of that kind is filled in the same way. You can look at them; changing types needs the manage permission.',
     loadFailed: 'Could not load the types.',
     none: 'There are no types yet.',
+    noneExample:
+      'For example, a “Reading notes” type with the fields Author, Rating and Date finished. Set it on a folder (folder menu → Set type…) and every page in that folder gets those fields, and the folder can be viewed as a table.',
     newType: 'New type',
     broken: 'Cannot be read',
     fieldCount: (n) => plural(n, 'field', 'fields'),

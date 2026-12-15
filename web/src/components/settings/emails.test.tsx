@@ -63,7 +63,8 @@ describe('the email addresses of an account', () => {
   })
 
   it('adds an address: it is sent the link, and shows unverified with nothing but Verify and Remove', async () => {
-    await open(multiple)
+    // The button waits for what the server says about mail, which arrives after the list: wait for it too.
+    await open(multiple, () => list() !== null && byText('button', tm.emails.add) !== null)
     expect(row('admin@example.test')!.textContent).toContain(tm.emails.primary)
     await click(byText('button', tm.emails.add))
     await settle(() => document.querySelector('#add-email-form input') !== null, 'the dialog')

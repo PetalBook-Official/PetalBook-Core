@@ -1,6 +1,18 @@
 import { useEffect, useRef, useState } from 'react'
 import { toast } from 'sonner'
-import { Check, Copy, Download, FileText, Inbox, Link as LinkIcon, Pin, PinOff, Trash2 } from 'lucide-react'
+import {
+  AlignLeft,
+  Check,
+  Copy,
+  Download,
+  FileText,
+  Image as ImageIcon,
+  Inbox,
+  Link as LinkIcon,
+  Pin,
+  PinOff,
+  Trash2,
+} from 'lucide-react'
 import { dropFileUrl } from '@/api/client'
 import type { DropItem } from '@/api/types'
 import { Button, buttonVariants } from '@/components/ui/button'
@@ -14,6 +26,12 @@ import { isShown, safeHref } from './helpers'
 const FOLD_LINES = 6
 const FOLD_CHARS = 400
 const isLong = (s: string) => s.length > FOLD_CHARS || s.split('\n').length > FOLD_LINES
+
+// Every kind has its icon, in the same place and the same size.
+function KindIcon({ kind, picture }: { kind: DropItem['kind']; picture: boolean }) {
+  const Icon = kind === 'link' ? LinkIcon : kind === 'file' ? (picture ? ImageIcon : FileText) : AlignLeft
+  return <Icon className="size-3.5 shrink-0" aria-hidden="true" data-slot="kind-icon" />
+}
 
 export interface RowActions {
   pin: (id: string, pinned: boolean) => void
@@ -68,8 +86,7 @@ export function DropRow({ item, actions }: { item: DropItem; actions: RowActions
       className="rounded-xl border bg-card p-3 text-card-foreground"
     >
       <div className="mb-1.5 flex min-w-0 items-center gap-2 text-xs text-muted-foreground">
-        {item.kind === 'link' ? <LinkIcon className="size-3.5 shrink-0" aria-hidden="true" /> : null}
-        {item.kind === 'file' ? <FileText className="size-3.5 shrink-0" aria-hidden="true" /> : null}
+        <KindIcon kind={item.kind} picture={item.kind === 'file' && isShown(item.type)} />
         <span className="font-medium">{kindLabel}</span>
         <span aria-hidden="true">·</span>
         <time dateTime={item.created} title={absoluteTime(item.created)} className="truncate">

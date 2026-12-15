@@ -7,19 +7,17 @@ import { applyAvatar, useConnections } from '@/api/hooks'
 import type { Avatar as AvatarData, User } from '@/api/types'
 import { FormMessage } from '@/components/auth/Field'
 import { BrandIcon } from '@/components/brand/BrandIcon'
-import { Avatar } from '@/components/people/Avatar'
 import { ImagePicker } from '@/components/people/ImagePicker'
 import { Button } from '@/components/ui/button'
 import { avatarOf } from '@/lib/avatar'
 import { tp } from '@/i18n/people'
-import { SettingsSection } from './SettingsParts'
 
 const say = (e: unknown, fallback: string) => (e instanceof ApiError || e instanceof Error ? e.message : fallback)
 
-// The person's picture (accounts mode): what is shown now, a way to upload one, to take the one their GitHub account
-// has (only when they connected it), and to go back to the initials. The new picture is in the session and the account
-// at once, so every list that shows them takes it.
-export function PictureSection({ user }: { user: User }) {
+// What changes the person's picture (accounts mode), beside the one avatar of the profile's header: a way to upload one, to
+// take the one their GitHub account has (only when they connected it), and to go back to the initials. The new picture is
+// in the session and the account at once, so every list that shows them takes it.
+export function PictureActions({ user }: { user: User }) {
   const qc = useQueryClient()
   const providers = useConnections().data?.providers
   const github = providers?.find((p) => p.type === 'github' && p.connection && p.host.toLowerCase() === 'github.com')
@@ -50,13 +48,7 @@ export function PictureSection({ user }: { user: User }) {
   }
   const big = 'h-11 lg:h-8'
   return (
-    <SettingsSection title={w.title} id="picture-heading" description={w.help}>
-      <div className="flex items-center gap-4">
-        <Avatar id={user.id} name={user.name} username={user.username} avatar={user.avatar} size={64} beside={false} />
-        <p className="min-w-0 text-sm text-muted-foreground" data-slot="picture-state">
-          {has ? w.pictureNow : w.initialsNow}
-        </p>
-      </div>
+    <div className="grid gap-2" data-slot="picture-actions" aria-label={w.title} role="group">
       <ImagePicker
         words={w}
         round
@@ -94,6 +86,6 @@ export function PictureSection({ user }: { user: User }) {
       />
       {github && <p className="-mt-1 text-xs text-muted-foreground">{w.githubHelp}</p>}
       <FormMessage>{problem}</FormMessage>
-    </SettingsSection>
+    </div>
   )
 }

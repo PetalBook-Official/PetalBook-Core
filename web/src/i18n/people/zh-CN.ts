@@ -134,10 +134,6 @@ export const peopleZhCN = {
   // The picture of the person (settings, Profile) and the logo of an organisation (its settings).
   picture: {
     title: '头像',
-    help: '显示在成员列表和账号菜单里。图片会从中间裁成正方形。',
-    current: '现在的头像',
-    initialsNow: '现在用名字的首字母，没有上传图片。',
-    pictureNow: '现在用的是你的图片。',
     choose: '选择图片',
     change: '换一张图片',
     accept: 'PNG、JPEG、WebP 或 GIF，最大 1 MB。',

@@ -11,6 +11,8 @@ export const dropZhCN = {
     placeholder: '在这里输入或粘贴文字、链接；也可以直接粘贴图片，或把文件拖进来',
     button: '放入',
     files: '选择文件',
+    cancel: (name: string) => `取消上传 ${name}`,
+    cancelTitle: '取消上传',
     sending: (name: string) => `正在上传 ${name}…`,
     added: '已放入中转站',
     dropHere: '松开鼠标，把文件放进中转站',

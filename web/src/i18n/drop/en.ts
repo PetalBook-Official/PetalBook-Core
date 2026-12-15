@@ -13,6 +13,8 @@ export const dropEn: DropMessages = {
     placeholder: 'Type or paste a text or a link here; you can also paste a picture or drag files in',
     button: 'Add',
     files: 'Choose files',
+    cancel: (name: string) => `Cancel sending ${name}`,
+    cancelTitle: 'Cancel',
     sending: (name: string) => `Sending ${name}…`,
     added: 'Added to the drop area',
     dropHere: 'Drop to put the files in the drop area',

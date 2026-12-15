@@ -6,6 +6,7 @@ import {
   resolveSection,
   sectionFromPath,
   settingsPath,
+  unavailableSections,
   visibleSections,
   type Visibility,
 } from './sections'
@@ -130,6 +131,25 @@ describe('which sections are shown', () => {
       ['space', ['general', 'types', 'templates', 'members', 'sync', 'publishing', 'import']],
     ])
     expect(groupsOf(visibleSections(single)).map((g) => g.group)).toEqual(['account', 'space'])
+  })
+})
+
+describe('what this server cannot offer', () => {
+  it('hides nothing while nothing is known', () => {
+    expect(unavailableSections({})).toEqual([])
+  })
+  it('hides the connected accounts when no platform can be connected', () => {
+    expect(unavailableSections({ connectable: 0 })).toEqual(['connections'])
+    expect(unavailableSections({ connectable: 1 })).toEqual([])
+  })
+  it('hides the tokens when both are off and nothing is left to revoke', () => {
+    expect(unavailableSections({ tokensOff: true, kept: 0 })).toEqual(['tokens'])
+    expect(unavailableSections({ tokensOff: true, kept: 2 })).toEqual([])
+    expect(unavailableSections({ tokensOff: true })).toEqual([])
+    expect(unavailableSections({ tokensOff: false, kept: 0 })).toEqual([])
+  })
+  it('hides publishing when no target is allowed and nothing is published', () => {
+    expect(unavailableSections({ publishingOff: true })).toEqual(['publishing'])
   })
 })
 

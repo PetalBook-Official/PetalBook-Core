@@ -366,6 +366,16 @@ pending; drafts not yet due wait in `local.db` for the next run.
 No session needed. `spaces` lists the spaces the caller can open (empty when
 not signed in), in the shape of `GET /api/spaces`.
 
+`version` is the build's version, and it is **only for site administrators** (those who may read
+`GET /api/admin/status`): for a visitor who is not signed in and for every other account the field is
+absent, not empty, because a version tells an attacker which known bugs apply. A client must cope with it
+missing, and shows it only where the answer carries it (the administration console shows the one of
+`GET /api/admin/status`). The single-user engine has no accounts and always tells it. The same holds for
+every other place a server could tell its build: the `Server`-style headers and error pages carry none, and
+the MCP `initialize` answer names the server `petalbook` with the version of its protocol surface, never the
+build. The server stamps the version on a feedback report itself (`POST /api/feedback`), so a client does not
+send it and does not need to know it.
+
 ```json
 {
   "version": "dev",

@@ -17,7 +17,7 @@ import { tm } from '@/i18n/mail'
 import { mailLang } from '@/pages/auth/MailPages'
 import { useFeature } from '@/lib/features'
 import { EmailsSection } from './EmailsSection'
-import { PictureSection } from './PictureSection'
+import { PictureActions } from './PictureSection'
 
 // Profile: name and email (accounts mode only). The password and the linked
 // sign-ins are on the Security panel.
@@ -45,7 +45,6 @@ function Sections({ account }: { account: AccountInfo }) {
   return (
     <>
       <Profile account={account} multiple={multiple} />
-      <PictureSection user={account.user} />
       {multiple && <EmailsSection account={account} />}
       <MyGroups account={account} />
     </>
@@ -86,7 +85,7 @@ function Profile({ account, multiple }: { account: AccountInfo; multiple: boolea
   const user = account.user
   const language = languages.find((l) => l.code === lang)?.name ?? lang
   return (
-    <SettingsSection title={t.settings.profile}>
+    <SettingsSection title={t.settings.profile} id="profile-heading">
       <div className="flex flex-wrap items-center gap-3">
         <Avatar id={user.id} name={user.name} username={user.username} avatar={user.avatar} size={64} />
         <div className="min-w-0 flex-1">
@@ -98,6 +97,7 @@ function Profile({ account, multiple }: { account: AccountInfo; multiple: boolea
           {tp.profile.editProfile}
         </Button>
       </div>
+      <PictureActions user={user} />
       <dl className="grid gap-3 rounded-lg border p-3 text-sm @xl:grid-cols-[8rem_1fr]" data-slot="profile-values">
         <dt className="text-muted-foreground">{tp.profile.name}</dt>
         <dd className="min-w-0 break-words">{user.name}</dd>

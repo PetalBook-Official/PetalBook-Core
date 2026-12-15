@@ -56,7 +56,7 @@ export function SourceFields({
   return (
     <div className="grid grid-cols-1 gap-4" data-slot="source-fields">
       <div className="grid grid-cols-1 gap-3 @xl:grid-cols-[10rem_minmax(0,1fr)]">
-        <div className="grid gap-1.5">
+        <div className="grid content-start gap-1.5">
           <Label htmlFor={`${id}-kind`}>{th.settings.kindLabel}</Label>
           <NativeSelect
             id={`${id}-kind`}
@@ -71,7 +71,7 @@ export function SourceFields({
             ))}
           </NativeSelect>
         </div>
-        <div className="grid gap-1.5">
+        <div className="grid content-start gap-1.5">
           <Label htmlFor={`${id}-value`}>
             {th.settings.valueLabel[draft.kind]}
             <RequiredMark />

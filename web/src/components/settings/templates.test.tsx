@@ -152,6 +152,20 @@ describe('the templates section: someone who manages the space', () => {
     await settle(() => row('周报') !== null, 'the template in the list')
   })
 
+  it('lays the header fields of a row on one line: a field with a hint under it does not stretch its row', async () => {
+    await openSingle()
+    await click(button(tt.settings.newTemplate))
+    for (const id of ['template-title', 'template-subtitle', 'template-type', 'template-tags']) {
+      const box = field(id).closest('div.grid')!
+      expect(box.className, id).toContain('content-start')
+      expect(box.firstElementChild!.tagName, id).toBe('LABEL')
+    }
+    // Title and subtitle, type and tags are the two rows of one grid.
+    expect(field('template-title').parentElement!.parentElement).toBe(
+      field('template-tags').parentElement!.parentElement,
+    )
+  })
+
   it('offers the types of the space, and sends the one picked', async () => {
     await openSingle((s) => {
       seed(s)

@@ -100,7 +100,8 @@ export interface RestoreNote {
   eta: number
 }
 export interface MetaResponse {
-  version: string
+  // The build's version: told to site administrators only (and in single-user mode); absent for everyone else.
+  version?: string
   // The largest file, in bytes, the server accepts as an upload.
   maxUpload: number
   // The largest body, in bytes, the server accepts for an import.
