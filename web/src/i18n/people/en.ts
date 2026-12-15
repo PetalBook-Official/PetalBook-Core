@@ -111,12 +111,14 @@ export const peopleEn: PeopleMessages = {
     editProfile: 'Edit profile',
     change: 'Change',
     avatar: 'Avatar',
-    avatarNote: 'Without an uploaded picture the avatar is the initials of the name, so it changes with the name.',
+    avatarNote:
+      'A new picture is applied at once, without Save. Until you upload one, the avatar is the initials of your saved name.',
     name: 'Name',
     username: 'Username',
     usernameHelp:
       '2 to 32 characters: letters, digits, dots, underscores and hyphens. You sign in with the new one after this.',
     email: 'Email',
+    emailRequired: 'An email address is needed. To use a different one, type the new address.',
     noEmail: 'No email address yet',
     language: 'Language',
     save: 'Save',
@@ -138,6 +140,7 @@ export const peopleEn: PeopleMessages = {
     goSecurity: 'Go to Security',
   },
   picture: {
+    menu: 'Picture options',
     title: 'Picture',
     hint: 'Shown in member lists and the account menu; cropped to a square from its centre.',
     choose: 'Choose an image',

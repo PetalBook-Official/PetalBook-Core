@@ -182,6 +182,30 @@ describe('the picker', () => {
   const names = () =>
     [...document.querySelectorAll('[data-slot="icon-picker"] [role="option"]')].map((o) => o.getAttribute('title'))
 
+  it('puts the colours in a small row under the grid, and tints the grid with the one chosen', async () => {
+    m = await mount(<IconPickerBody icon="book-open" color="blue" onChange={() => {}} />, { fixtures: true })
+    const picker = document.querySelector('[data-slot="icon-picker"]')!
+    const colours = picker.querySelector('[data-slot="icon-colors"]')!
+    const list = picker.querySelector('[role="listbox"]')!
+    // After the icons, not above them; small swatches that grow their hit area only to touch.
+    expect(list.compareDocumentPosition(colours) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    const radios = [...colours.querySelectorAll<HTMLElement>('[role="radio"]')]
+    expect(radios).toHaveLength(ICON_COLORS.length + 1)
+    for (const r of radios) {
+      expect(r.className).toContain('pointer-coarse:p-3')
+      expect(r.firstElementChild!.className).toContain('size-5')
+      expect(r.getAttribute('aria-label')).toBeTruthy()
+    }
+    expect(radios.filter((r) => r.getAttribute('aria-checked') === 'true')).toHaveLength(1)
+    expect(radios.find((r) => r.getAttribute('aria-checked') === 'true')!.getAttribute('aria-label')).toContain(
+      t.icons.colors.blue,
+    )
+    // Every icon in the grid is drawn in the chosen colour.
+    const glyphs = [...list.querySelectorAll<SVGElement>('svg[data-icon]')]
+    expect(glyphs.length).toBeGreaterThan(0)
+    for (const g of glyphs) expect(g.style.color).toBe('var(--icon-blue)')
+  })
+
   it('searches the names, the tags and the Chinese aliases', async () => {
     await openPicker()
     await menuFor()

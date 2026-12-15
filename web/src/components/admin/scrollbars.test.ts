@@ -28,6 +28,6 @@ describe('scroll containers', () => {
   })
 
   it('keep the content of a full-width column off an overlay scrollbar', () => {
-    expect(/<nav aria-label=\{tc\.nav\} className="[^"]*\bpr-3\b/.test(layout)).toBe(true)
+    expect(/<nav aria-label=\{tc\.nav\} className="[^"]*\bpr-2\b/.test(layout)).toBe(true)
   })
 })

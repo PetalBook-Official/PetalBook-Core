@@ -184,7 +184,7 @@ export const consoleEn: ConsoleMessages = {
     body: 'If the identity provider fails, no administrator can get in. On the Members page, make an administrator who has a password and a passkey an emergency account.',
   },
   version: {
-    label: (v) => `Version ${v}`,
+    label: (v) => `Build version ${v}`,
     title: 'This server’s version',
     version: 'Version',
     commit: 'Build commit',

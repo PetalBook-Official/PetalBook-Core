@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useId, useState, type ReactNode } from 'react'
 import { ImagePlus } from 'lucide-react'
 import { FormMessage } from '@/components/auth/Field'
 import { Button } from '@/components/ui/button'
@@ -26,6 +26,7 @@ export function ImagePicker({
   has,
   send,
   extra,
+  row,
   disabled = false,
 }: {
   words: ImagePickerWords
@@ -33,9 +34,11 @@ export function ImagePicker({
   has: boolean
   send: (file: File) => Promise<void>
   extra?: ReactNode
+  // Instead of the button and `extra`: what opens the chooser is the caller's own (the avatar itself), given a way to
+  // open it and whether the picker is busy.
+  row?: (open: () => void, busy: boolean) => ReactNode
   disabled?: boolean
 }) {
-  const input = useRef<HTMLInputElement>(null)
   const id = useId()
   const [picked, setPicked] = useState<{ file: File; url: string } | null>(null)
   const [problem, setProblem] = useState('')
@@ -62,12 +65,12 @@ export function ImagePicker({
     }
     setBusy(false)
   }
+  const open = () => document.getElementById(id)?.click()
   const big = 'h-11 lg:h-8'
   return (
     <div className="grid gap-3" data-slot="image-picker">
-      <div className="flex flex-wrap gap-2">
+      <div className={cn('flex flex-wrap gap-2', row && 'items-center gap-3')}>
         <input
-          ref={input}
           id={id}
           type="file"
           accept={IMAGE_ACCEPT}
@@ -79,17 +82,17 @@ export function ImagePicker({
             e.target.value = ''
           }}
         />
-        <Button
-          type="button"
-          variant="outline"
-          className={big}
-          disabled={disabled || busy}
-          onClick={() => input.current?.click()}
-        >
-          <ImagePlus aria-hidden="true" />
-          {has ? words.change : words.choose}
-        </Button>
-        {extra}
+        {row ? (
+          row(open, busy)
+        ) : (
+          <>
+            <Button type="button" variant="outline" className={big} disabled={disabled || busy} onClick={open}>
+              <ImagePlus aria-hidden="true" />
+              {has ? words.change : words.choose}
+            </Button>
+            {extra}
+          </>
+        )}
       </div>
       <p className="text-xs text-muted-foreground">{words.accept}</p>
       {picked && (

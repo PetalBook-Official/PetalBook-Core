@@ -229,6 +229,11 @@
 @utility scroll-gutter {
     scrollbar-gutter: stable;
 }
+/* A thin, quiet scrollbar for a sidebar: opt-in, never global. */
+@utility scroll-thin {
+    scrollbar-width: thin;
+    scrollbar-color: color-mix(in oklch, var(--muted-foreground) 35%, transparent) transparent;
+}
 @layer base {
     html {
         -webkit-font-smoothing: antialiased;

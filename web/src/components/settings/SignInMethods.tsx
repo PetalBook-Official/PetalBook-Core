@@ -26,11 +26,11 @@ import { ts } from '@/i18n/signin'
 import { AddPasskey, usePasskeyActions } from './PasskeysSection'
 import { SettingsSection } from './SettingsParts'
 
-// One row's action: the same in the table (an icon in a box) and in the card's menu (an icon and its words).
+// One row's action: an item of the row's menu (an icon and its words).
 interface Action {
   id: string
   label: string
-  // What a screen reader hears for the table's icon button: the action and the method.
+  // What a screen reader hears for the item: the action and the method.
   aria: string
   icon: ReactNode
   onClick: () => void
@@ -60,7 +60,7 @@ interface Row {
 
 // The account's one list of sign-in methods (docs/api.md, "GET /api/account"): the password, each linked sign-in
 // and each passkey, with when each was added and last used and what can be done with it. From 560px it is a table;
-// under that each method is a card with its actions in a menu. Below it, how to add one: link a provider, add a
+// under that each method is a card; either way its actions are in one "…" menu. Below it, how to add one: link a provider, add a
 // passkey, set a password.
 export function SignInMethods({ account, onPassword }: { account: AccountInfo; onPassword: () => void }) {
   const qc = useQueryClient()
@@ -224,7 +224,7 @@ export function SignInMethods({ account, onPassword }: { account: AccountInfo; o
                 </div>
                 {r.note && <div className="mt-1 text-xs text-muted-foreground">{r.note}</div>}
               </div>
-              {r.actions.length > 0 && <CardMenu row={r} />}
+              {r.actions.length > 0 && <RowMenu row={r} />}
             </li>
           ))}
         </ul>
@@ -272,22 +272,7 @@ export function SignInMethods({ account, onPassword }: { account: AccountInfo; o
                   <td className="px-3 py-2.5 align-top text-xs text-muted-foreground">{absoluteTime(r.added)}</td>
                   <td className="px-3 py-2.5 align-top text-xs text-muted-foreground">{lastUsed(r)}</td>
                   <td className="px-3 py-2.5 align-top">
-                    <div className="flex justify-end gap-1">
-                      {r.actions.map((a) => (
-                        <Button
-                          key={a.id}
-                          type="button"
-                          variant="outline"
-                          size="icon-sm"
-                          aria-label={a.aria}
-                          title={a.label}
-                          disabled={a.disabled}
-                          onClick={a.onClick}
-                        >
-                          {a.icon}
-                        </Button>
-                      ))}
-                    </div>
+                    <div className="flex justify-end">{r.actions.length > 0 && <RowMenu row={r} />}</div>
                   </td>
                 </tr>
               ))}
@@ -346,8 +331,8 @@ export function SignInMethods({ account, onPassword }: { account: AccountInfo; o
   )
 }
 
-// A card's actions: one menu, a method's actions as its items.
-function CardMenu({ row }: { row: Row }) {
+// A method's actions, in the table and on the card alike: one "…" menu, the actions as its items (44 px to touch).
+function RowMenu({ row }: { row: Row }) {
   return (
     <DropdownMenu>
       <DropdownMenuTrigger

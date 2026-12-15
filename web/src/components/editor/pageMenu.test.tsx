@@ -646,3 +646,18 @@ describe('the page menu in a peek', () => {
     expect(q('[data-slot="action-menu-footer"]')!.textContent).toContain(t.pageMenu.words(4))
   })
 })
+
+describe('the icon dialog of a page with no title', () => {
+  beforeEach(() => void restore.push(screen()))
+
+  it('names the page by the placeholder, never by its id', async () => {
+    await openEditorPage('正文', 'editor', { title: '' })
+    const id = locationText().split('/p/')[1]
+    await open()
+    await click(options().find((o) => o.textContent === t.icons.menu)!)
+    await settle(() => document.querySelector('[data-slot="icon-picker"]') !== null, 'the picker')
+    const text = document.querySelector('[data-slot="dialog-content"]')!.textContent!
+    expect(text).toContain(t.icons.forPage(t.editor.titlePlaceholder))
+    expect(text).not.toContain(id)
+  })
+})
