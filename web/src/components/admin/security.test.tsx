@@ -595,6 +595,21 @@ describe('the sign-in providers', () => {
     ])
   })
 
+  it('copies the addresses the server says it builds them on, not the page’s own', async () => {
+    await openProviders()
+    await openPicker()
+    await click(q('[data-slot="template-picker"] [data-template="custom"]')!)
+    await settle(() => q('li[aria-current="step"]') !== null, 'the guide')
+    const step = () => q('li[aria-current="step"]')!
+    await type(step().querySelectorAll<HTMLInputElement>('input')[0], 'campus')
+    await type(step().querySelectorAll<HTMLInputElement>('input')[1], 'Campus login')
+    await type(q<HTMLSelectElement>('#provider-kind')!, 'saml')
+    await click(buttonWith(tgd.next))
+    expect(step().textContent).toContain('https://notes.example.test/api/auth/saml/campus/acs')
+    expect(step().textContent).toContain('https://notes.example.test/api/auth/saml/campus/metadata')
+    expect(step().textContent).not.toContain(window.location.origin)
+  })
+
   it('guides an OpenID Connect provider with the redirect address to copy', async () => {
     await openProviders()
     await openPicker()

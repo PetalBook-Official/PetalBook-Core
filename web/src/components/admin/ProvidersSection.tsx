@@ -14,6 +14,8 @@ import {
 } from 'lucide-react'
 import { useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
+import type { UseQueryResult } from '@tanstack/react-query'
+import type { ProviderAddresses } from '@/api/types'
 import { adminApi, useAuthProviders, useProviderTemplates, useSyncedGroups, useTenantProviders } from '@/api/admin'
 import { ApiError } from '@/api/client'
 import { Link, useSearchParams } from 'react-router'
@@ -113,6 +115,13 @@ const ProviderScope = createContext<ProviderApi>(siteApi)
 const useProviderApi = () => useContext(ProviderScope)
 // Whether the tenant whose providers these are has features.idpAdmins: only then its provider names administrators.
 const IdpAdmins = createContext(false)
+// What the callbacks of a new provider are built on, from the server's list (the page's own address while it says none).
+const Addresses = createContext<ProviderAddresses | null>(null)
+const useAddresses = (): ProviderAddresses => {
+  const a = useContext(Addresses)
+  const own = window.location.origin
+  return { site: a?.site || own, host: a?.host || own }
+}
 
 // What a refusal of the provider endpoints says, in words.
 function refusal(e: unknown): string {
@@ -187,7 +196,7 @@ function ProvidersBody({
   off = false,
   children,
 }: {
-  providers: ReturnType<typeof useAuthProviders>
+  providers: UseQueryResult<{ providers: AuthProvider[]; addresses?: ProviderAddresses }, Error>
   title: string
   help: string
   id: string
@@ -206,48 +215,52 @@ function ProvidersBody({
       </SettingsSection>
     )
   return (
-    <SettingsSection title={title} description={help} id={id}>
-      {children}
-      <div>
-        <Button type="button" onClick={() => setEditing('new')}>
-          <Plus aria-hidden="true" />
-          {tp.add}
-        </Button>
-      </div>
-      {providers.isPending ? (
-        <div aria-busy="true" className="h-16 animate-pulse rounded-lg bg-muted" />
-      ) : providers.isError ? (
-        <ErrorState
-          message={t.fmt.labelled(tp.loadFailed, providers.error.message)}
-          onRetry={() => void providers.refetch()}
-        />
-      ) : list.length === 0 ? (
-        <p className="text-sm text-muted-foreground">{tp.empty}</p>
-      ) : (
-        <ul className="divide-y rounded-lg border" data-slot="providers">
-          {list.map((p) => (
-            <ProviderRow key={p.id} p={p} onEdit={() => setEditing(p)} onDelete={() => setDeleting(p)} />
-          ))}
-        </ul>
-      )}
-      <Dialog open={editing !== null} onOpenChange={(open) => !open && setEditing(null)}>
-        <DialogContent className="max-h-[calc(100dvh-2rem)] w-[calc(100vw-1rem)] max-w-2xl gap-4 overflow-y-auto sm:max-w-2xl">
-          {editing === 'new' ? (
-            <NewProvider onDone={() => setEditing(null)} />
-          ) : (
-            <>
-              <DialogHeader>
-                <DialogTitle>{editing === null ? tp.createTitle : tp.editTitle(editing.name)}</DialogTitle>
-                <DialogDescription className="sr-only">{tp.help}</DialogDescription>
-              </DialogHeader>
-              {editing !== null && <ProviderForm key={editing.id} initial={editing} onDone={() => setEditing(null)} />}
-            </>
-          )}
-        </DialogContent>
-      </Dialog>
-      <DeleteDialog provider={deleting} onClose={() => setDeleting(null)} />
-      <TestOutcome />
-    </SettingsSection>
+    <Addresses.Provider value={providers.data?.addresses ?? null}>
+      <SettingsSection title={title} description={help} id={id}>
+        {children}
+        <div>
+          <Button type="button" onClick={() => setEditing('new')}>
+            <Plus aria-hidden="true" />
+            {tp.add}
+          </Button>
+        </div>
+        {providers.isPending ? (
+          <div aria-busy="true" className="h-16 animate-pulse rounded-lg bg-muted" />
+        ) : providers.isError ? (
+          <ErrorState
+            message={t.fmt.labelled(tp.loadFailed, providers.error.message)}
+            onRetry={() => void providers.refetch()}
+          />
+        ) : list.length === 0 ? (
+          <p className="text-sm text-muted-foreground">{tp.empty}</p>
+        ) : (
+          <ul className="divide-y rounded-lg border" data-slot="providers">
+            {list.map((p) => (
+              <ProviderRow key={p.id} p={p} onEdit={() => setEditing(p)} onDelete={() => setDeleting(p)} />
+            ))}
+          </ul>
+        )}
+        <Dialog open={editing !== null} onOpenChange={(open) => !open && setEditing(null)}>
+          <DialogContent className="max-h-[calc(100dvh-2rem)] w-[calc(100vw-1rem)] max-w-2xl gap-4 overflow-y-auto sm:max-w-2xl">
+            {editing === 'new' ? (
+              <NewProvider onDone={() => setEditing(null)} />
+            ) : (
+              <>
+                <DialogHeader>
+                  <DialogTitle>{editing === null ? tp.createTitle : tp.editTitle(editing.name)}</DialogTitle>
+                  <DialogDescription className="sr-only">{tp.help}</DialogDescription>
+                </DialogHeader>
+                {editing !== null && (
+                  <ProviderForm key={editing.id} initial={editing} onDone={() => setEditing(null)} />
+                )}
+              </>
+            )}
+          </DialogContent>
+        </Dialog>
+        <DeleteDialog provider={deleting} onClose={() => setDeleting(null)} />
+        <TestOutcome />
+      </SettingsSection>
+    </Addresses.Provider>
   )
 }
 
@@ -955,11 +968,11 @@ function ProviderForm({ initial, onDone }: { initial: AuthProvider | null; onDon
       </div>
     </form>
   )
+  const { site, host } = useAddresses()
   // A new provider starts with the guide; an existing one is edited in the plain form.
   if (edit) return form
   const g = tsg.sso
   const slug = f.slug.trim() || '<slug>'
-  const origin = window.location.origin
   const kindSteps: GuideStepDef =
     f.kind === 'saml'
       ? {
@@ -968,9 +981,9 @@ function ProviderForm({ initial, onDone }: { initial: AuthProvider | null; onDon
           outside: true,
           body: <p>{g.saml.body}</p>,
           copy: [
-            { label: g.saml.acs, value: `${origin}/api/auth/saml/${slug}/acs` },
-            { label: g.saml.entity, value: `${origin}/api/auth/saml/${slug}/metadata` },
-            { label: g.saml.metadata, value: `${origin}/api/auth/saml/${slug}/metadata` },
+            { label: g.saml.acs, value: `${host}/api/auth/saml/${slug}/acs` },
+            { label: g.saml.entity, value: `${site}/api/auth/saml/${slug}/metadata` },
+            { label: g.saml.metadata, value: `${site}/api/auth/saml/${slug}/metadata` },
           ],
         }
       : f.kind === 'github'
@@ -980,7 +993,7 @@ function ProviderForm({ initial, onDone }: { initial: AuthProvider | null; onDon
             outside: true,
             body: <p>{g.github.body}</p>,
             links: [{ label: g.github.open, href: 'https://github.com/settings/developers' }],
-            copy: [{ label: g.github.redirect, value: `${origin}/api/auth/github/${slug}/callback` }],
+            copy: [{ label: g.github.redirect, value: `${host}/api/auth/github/${slug}/callback` }],
           }
         : f.kind === 'oauth2'
           ? {
@@ -988,14 +1001,14 @@ function ProviderForm({ initial, onDone }: { initial: AuthProvider | null; onDon
               title: g.oauth2.title,
               outside: true,
               body: <p>{g.oauth2.body}</p>,
-              copy: [{ label: g.oauth2.redirect, value: `${origin}/api/auth/oauth2/${slug}/callback` }],
+              copy: [{ label: g.oauth2.redirect, value: `${host}/api/auth/oauth2/${slug}/callback` }],
             }
           : {
               id: 'register',
               title: g.oidc.title,
               outside: true,
               body: <p>{g.oidc.body}</p>,
-              copy: [{ label: g.oidc.redirect, value: `${origin}/api/auth/oidc/${slug}/callback` }],
+              copy: [{ label: g.oidc.redirect, value: `${host}/api/auth/oidc/${slug}/callback` }],
             }
   const steps: GuideStepDef[] = [
     {
@@ -1952,7 +1965,7 @@ function TemplateForm({ tm, onDone }: { tm: ProviderTemplate; onDone: () => void
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const messageRef = useRef<HTMLParagraphElement>(null)
-  const redirect = `${window.location.origin}/api/auth/${tm.kind}/${slug.trim() || tm.id}/callback`
+  const redirect = `${useAddresses().host}/api/auth/${tm.kind}/${slug.trim() || tm.id}/callback`
   const ready =
     slug.trim() !== '' &&
     name.trim() !== '' &&

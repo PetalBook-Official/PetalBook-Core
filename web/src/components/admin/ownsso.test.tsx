@@ -121,6 +121,25 @@ describe("an organisation's own single sign-on", () => {
     await settle(() => section()!.querySelector('[data-provider="acme-sso"]') !== null, 'the new row')
   })
 
+  it('shows an organisation’s callback and ACS on its own host, and the entity ID on the site’s address', async () => {
+    await open((id) => `/admin/tenants/${id}/signin`)
+    await settle(() => section() !== null, 'the section')
+    await click(buttonIn(section(), tp.add))
+    await settle(() => buttonIn(dialog(), tgd.next) !== null, 'the guide')
+    const step = () => dialog()!.querySelector('li[aria-current="step"]')!
+    const inputs = () => [...step().querySelectorAll<HTMLInputElement>('input')]
+    await type(inputs()[0], 'acme-sso')
+    await type(inputs()[1], 'Acme SSO')
+    await click(buttonIn(dialog(), tgd.next))
+    expect(step().textContent).toContain('https://acme.orgs.example.test/api/auth/oidc/acme-sso/callback')
+    await click(buttonIn(dialog(), tgd.back))
+    await type(dialog()!.querySelector<HTMLSelectElement>('#provider-kind')!, 'saml')
+    await click(buttonIn(dialog(), tgd.next))
+    expect(step().textContent).toContain('https://acme.orgs.example.test/api/auth/saml/acme-sso/acs')
+    expect(step().textContent).toContain('https://notes.example.test/api/auth/saml/acme-sso/metadata')
+    expect(step().textContent).not.toContain('https://acme.orgs.example.test/api/auth/saml/acme-sso/metadata')
+  })
+
   it('routes a verified domain to one of its providers, and the provider lists it', async () => {
     let pid = ''
     await open(

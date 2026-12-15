@@ -7656,6 +7656,14 @@ function suite(target: Target) {
       }
     })
 
+    it('tells a sign-in provider form which addresses the callbacks are on', async () => {
+      const r = await call(root, 'GET', '/api/admin/providers')
+      expect(r.status).toBe(200)
+      const a = (r.json as { addresses: { site: string; host: string } }).addresses
+      expect(typeof a.site).toBe('string')
+      expect(a.host).toBe(a.site)
+    })
+
     it('makes a page public in its own call, serves it to anyone, and takes it back at once', async () => {
       const r = await mk(root, { title: 'Hello public' }, 'Some **public** words.')
       const publish = (body: unknown) => call(admin, 'PUT', `${SP_PAGES}/${r.id}/publish`, body)

@@ -2785,6 +2785,10 @@
   "permission": "string"
  },
  "GET /api/admin/tenants/{}/providers 200": {
+  "addresses": {
+   "host": "string",
+   "site": "string"
+  },
   "offered": [],
   "providers": []
  },

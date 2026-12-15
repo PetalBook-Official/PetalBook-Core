@@ -1960,6 +1960,14 @@ export interface AuthProviders {
   ssoEntry?: boolean
 }
 
+// What the callbacks of a new sign-in provider are built on, as the server will build them: `site` is the public address
+// (the SAML entity ID and metadata are on it) and `host` the address of the organisation the list is of (the site's
+// own for the site's list). Either is "" while the server has no public address.
+export interface ProviderAddresses {
+  site: string
+  host: string
+}
+
 // A site SSO provider offered to a tenant, as its administrators see it (read only): a domain of the tenant may be
 // routed to it (3.6 d4).
 export interface OfferedSSO {
