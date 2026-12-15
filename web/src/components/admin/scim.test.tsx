@@ -121,6 +121,12 @@ describe("an organisation's SCIM provisioning", () => {
     await settle(() => step().textContent!.includes(tgd.testOk), 'the provider has called')
   })
 
+  it('has the way back to the guide inside the section, not above it', async () => {
+    await open()
+    const section = document.getElementById(`scim-${tenant}`)!.closest('section')!
+    expect(buttonIn(section, tgd.useGuide)).not.toBeNull()
+  })
+
   it('shows the switch, the address to copy, when the provider last called and the tokens it has', async () => {
     await open((d, id) => {
       d.admin.scimTokens[id] = [token('T1', 'Entra ID', { lastUsed: '2026-11-21T08:00:00Z' }), token('T2', 'Okta')]

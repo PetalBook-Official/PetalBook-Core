@@ -252,6 +252,7 @@ export const setupEn: SetupMessages = {
       title: 'Give the installation id',
       body: 'Write the number from the previous step and confirm. Afterwards “Check” on the target verifies it again.',
       action: 'Use it as the site’s storage',
+      needed: 'Write the installation id (digits only) to go on.',
     },
   },
 }

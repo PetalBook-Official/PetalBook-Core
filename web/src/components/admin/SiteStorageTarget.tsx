@@ -308,6 +308,7 @@ function Choose({ target }: { target: Target | null }) {
         </>
       ),
       ready: parsed > 0,
+      hint: g.id.needed,
     },
   ]
   return (

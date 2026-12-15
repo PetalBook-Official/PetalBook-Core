@@ -110,6 +110,8 @@ describe("the site's storage organisation part", () => {
     expect(step().textContent).toContain(tsg.siteStorage.id.title)
     expect(step().querySelector('[data-slot="site-tos"]')!.textContent).toBe(tss.tos)
     expect(button(tsg.siteStorage.id.action)!.disabled).toBe(true)
+    // A button that is off says why.
+    expect(step().textContent).toContain(tsg.siteStorage.id.needed)
     await type(step().querySelector('input')!, '5001')
     await click(button(tsg.siteStorage.id.action))
     await settle(() => slot('current-target') !== null, 'the target')

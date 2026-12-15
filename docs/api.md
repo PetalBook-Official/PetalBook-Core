@@ -9553,7 +9553,7 @@ attachments by relative path).
   space may be public under that name, by the rules of the save, so the panel can
   say so while the name is typed: `{"available": true}`, or `{"available":
   false, "reason": "invalid" | "taken"}` (`invalid`: not 1 to 63 characters of
-  `a-z`, `0-9` and `-`, or empty; `taken`: another space is public under it).
+  `a-z`, `0-9` and `-`, or empty; `taken`: another space holds it, also one that is not serving at the moment).
   The space's own current name is available. Surrounding blanks are ignored, as
   in a save. Limited per person (`429 rate_limited`, `Retry-After`); the answer
   is advice, not a reservation: the `PUT` is the judge and still answers `409

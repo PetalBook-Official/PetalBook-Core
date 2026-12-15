@@ -95,8 +95,7 @@ export const publishZhCN = {
       },
       guide: {
         title: '设置 GitHub Pages 发布',
-        intro:
-          '按步骤来：在 GitHub 上准备一个仓库，再回到这里填写。已经知道各项内容的话，可以用右上角的“高级”直接填写。',
+        intro: '按步骤来：在 GitHub 上准备一个仓库，再回到这里填写。已经知道各项内容的话，可以用“高级”直接填写。',
         via: {
           title: '选择 PetalBook 怎样连到 GitHub',
           body: '推荐用 GitHub App：只授权你选的仓库，不用保存个人令牌。也可以用你自己的 GitHub 账号。',

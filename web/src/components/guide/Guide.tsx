@@ -275,32 +275,46 @@ function TestRun({ run }: { run: () => Promise<{ ok: boolean; message?: string }
   )
 }
 
+const Back = createContext<(() => void) | null>(null)
+
+// The way back from the plain form to the guide. GuideSwitch puts it above the form; a form that has a section of its
+// own (so the button belongs inside it) sets `inline` on the switch and places this itself.
+export function UseGuideButton() {
+  const back = useContext(Back)
+  if (!back) return null
+  return (
+    <div>
+      <Button type="button" variant="ghost" size="sm" className="max-md:h-10 pointer-coarse:min-h-11" onClick={back}>
+        {tgd.useGuide}
+      </Button>
+    </div>
+  )
+}
+
 // The guide, or the plain form of the same setting: the guide offers the way to the form, the form the way back.
 export function GuideSwitch({
   initial,
   guide,
   form,
+  inline = false,
 }: {
   initial: 'guide' | 'form'
   guide: ReactNode
   form: ReactNode
+  inline?: boolean
 }) {
   const [mode, setMode] = useState(initial)
   if (mode === 'guide') return <Way.Provider value={() => setMode('form')}>{guide}</Way.Provider>
   return (
-    <div className="grid gap-3">
-      <div>
-        <Button
-          type="button"
-          variant="ghost"
-          size="sm"
-          className="max-md:h-10 pointer-coarse:min-h-11"
-          onClick={() => setMode('guide')}
-        >
-          {tgd.useGuide}
-        </Button>
-      </div>
-      {form}
-    </div>
+    <Back.Provider value={() => setMode('guide')}>
+      {inline ? (
+        form
+      ) : (
+        <div className="grid gap-3">
+          <UseGuideButton />
+          {form}
+        </div>
+      )}
+    </Back.Provider>
   )
 }

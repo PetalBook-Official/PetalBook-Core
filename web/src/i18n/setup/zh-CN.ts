@@ -2,7 +2,7 @@ export const setupZhCN = {
   // Connecting an account on a platform (GitHub, GitLab, Gitea): the person's own.
   connect: {
     title: (name: string) => `连接你的 ${name} 账号`,
-    intro: '按步骤连接。已经装好应用的话，可以用右上角的“高级”直接授权。',
+    intro: '按步骤连接。已经装好应用的话，可以用“高级”直接授权。',
     ready: {
       title: (name: string) => `先在 ${name} 上登录`,
       body: (name: string) => `在这个浏览器里登录 ${name}，用你要连接的那个账号。组织里的仓库需要组织所有者同意。`,
@@ -253,6 +253,7 @@ export const setupZhCN = {
       title: '填安装编号',
       body: '填上一步记下的数字，然后确认。确认后可以在下面用“检查”按钮再验证一次。',
       action: '设为站点存储',
+      needed: '先填安装编号（只有数字）。',
     },
   },
 }
