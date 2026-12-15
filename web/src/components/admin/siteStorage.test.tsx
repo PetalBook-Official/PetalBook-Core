@@ -13,6 +13,8 @@ import { SidebarProvider } from '@/components/ui/sidebar'
 import { NewSpaceDialog } from '@/components/layout/NewSpaceDialog'
 import { t } from '@/i18n'
 import { tc } from '@/i18n/console'
+import { tgd } from '@/i18n/guide'
+import { tsg } from '@/i18n/setup'
 import { tg as tgh } from '@/i18n/github'
 import { tm } from '@/i18n/moves'
 import { tss } from '@/i18n/siteStorage'
@@ -55,13 +57,17 @@ const alert = () => document.querySelector<HTMLElement>('[role="alertdialog"]')
 const input = () => document.querySelector<HTMLInputElement>('[data-slot="site-storage-target"] form input')!
 const rebuildDialog = () => slot('rebuild-dialog')
 
-async function open(scene: (d: FixtureServer['data']) => void = () => {}, path = 'site') {
+// With no target the part starts with the guide; most tests use the plain form ("Advanced").
+async function open(scene: (d: FixtureServer['data']) => void = () => {}, path = 'site', guide = false) {
   m = await mount(routes, {
     signIn: true,
     fixtures: { mode: 'accounts', data: (d) => scene(d) },
     entries: [`/admin/storage/${path}`],
   })
   await settle(() => slot('site-storage-target') !== null, 'the site storage part')
+  if (guide || path !== 'site') return
+  const advanced = button(tgd.advanced)
+  if (advanced) await click(advanced)
 }
 const withTarget = (d: FixtureServer['data'], extra: Parameters<typeof siteTarget>[2] = {}) => {
   d.admin.siteStorage.target = siteTarget('petalbook-store', 5001, extra)
@@ -91,6 +97,24 @@ describe("the site's storage organisation part", () => {
     })
     await settle(() => text().includes(tc.tabs.storage.manage), 'the organisation console')
     expect(text()).not.toContain(tc.tabs.storage.siteTarget)
+  })
+
+  it('guides the first target: make the organisation, install the App on it, then give the installation id', async () => {
+    await open(undefined, 'site', true)
+    const step = () => document.querySelector('li[aria-current="step"]')!
+    expect(step().textContent).toContain(tsg.siteStorage.org.title)
+    expect(step().querySelector('a[target="_blank"]')).not.toBeNull()
+    await click(button(tgd.next))
+    expect(step().textContent).toContain(tsg.siteStorage.install.title)
+    await click(button(tgd.next))
+    expect(step().textContent).toContain(tsg.siteStorage.id.title)
+    expect(step().querySelector('[data-slot="site-tos"]')!.textContent).toBe(tss.tos)
+    expect(button(tsg.siteStorage.id.action)!.disabled).toBe(true)
+    await type(step().querySelector('input')!, '5001')
+    await click(button(tsg.siteStorage.id.action))
+    await settle(() => slot('current-target') !== null, 'the target')
+    const put = m!.requests.find((r) => r.method === 'PUT' && r.url === '/api/admin/storage/site-target')!
+    expect(JSON.parse(put.body!)).toEqual({ kind: 'github', installation: 5001 })
   })
 
   it('has none to begin with: says so, shows the note on GitHub’s terms, and asks for the installation id', async () => {

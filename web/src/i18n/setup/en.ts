@@ -235,4 +235,23 @@ export const setupEn: SetupMessages = {
       body: 'Type one of your own addresses and send a test message. If it arrives, mail is set up. If it does not, check the details above and try again.',
     },
   },
+  siteStorage: {
+    title: 'Set up the site’s storage (a GitHub organisation)',
+    intro:
+      'Lets PetalBook keep spaces in a GitHub organisation. Make the organisation on GitHub, install the site’s GitHub App on it, then give the installation id here.',
+    org: {
+      title: 'Make an organisation on GitHub',
+      body: 'Make an organisation just for the spaces’ repositories; do not use a personal account or one that is in use. If you already have one for this, go to the next step.',
+      open: 'Open GitHub’s new organisation page',
+    },
+    install: {
+      title: 'Install the site’s GitHub App on it',
+      body: 'Open the site’s GitHub App (the one set up under Connections), press “Install”, choose this organisation and give it all repositories. When it is installed, the number at the end of the address in the browser is the installation id, for example 12345678 in …/installations/12345678. Note it.',
+    },
+    id: {
+      title: 'Give the installation id',
+      body: 'Write the number from the previous step and confirm. Afterwards “Check” on the target verifies it again.',
+      action: 'Use it as the site’s storage',
+    },
+  },
 }

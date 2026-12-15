@@ -235,4 +235,24 @@ export const setupZhCN = {
       body: '填一个你自己的邮箱地址，发一封测试邮件；收到了就说明设置好了。没收到的话，检查上面的信息，再试一次。',
     },
   },
+  // The site's storage organisation.
+  siteStorage: {
+    title: '设置站点存储（GitHub 组织）',
+    intro:
+      '让 PetalBook 把空间存在一个 GitHub 组织里。先在 GitHub 上建组织、装上站点的 GitHub 应用，再把安装编号填回来。',
+    org: {
+      title: '在 GitHub 上建一个组织',
+      body: '专门建一个 GitHub 组织来放空间的仓库，不要用个人账号或别人正在用的组织。已经有现成的专用组织就直接下一步。',
+      open: '打开 GitHub 新建组织页面',
+    },
+    install: {
+      title: '把站点的 GitHub 应用装到这个组织',
+      body: '打开站点的 GitHub 应用页面（在“连接”里配置过的那个），点“Install”，选这个组织，仓库范围选“所有仓库”。装好后，浏览器地址栏末尾的数字就是安装编号，例如 …/installations/12345678 里的 12345678，把它记下来。',
+    },
+    id: {
+      title: '填安装编号',
+      body: '填上一步记下的数字，然后确认。确认后可以在下面用“检查”按钮再验证一次。',
+      action: '设为站点存储',
+    },
+  },
 }
