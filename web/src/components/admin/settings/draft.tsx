@@ -16,7 +16,6 @@ import { usePutSetting } from '@/api/admin'
 import { needsCapabilityConfirm, useCapabilityConfirm } from '../CapabilityConfirm'
 import { tt } from '@/i18n/tenants'
 import { SaveBar } from './SaveBar'
-import { REVEAL } from './reveal'
 
 const ts = tt.settings
 
@@ -147,10 +146,13 @@ function LeaveGuard({ count }: { count: number }) {
 }
 
 function BlockNavigation({ left }: { left: { current: number } }) {
-  // Only a move to another page asks: a change of the query (the category shown on the Settings page) stays on this one.
-  const blocker = useBlocker(
-    ({ currentLocation, nextLocation }) => left.current > 0 && currentLocation.pathname !== nextLocation.pathname,
-  )
+  // Only a move to another page asks, or to another group of a tenant's settings (`group`, whose rows are not drawn
+  // together): a change of any other query (the category to bring into view) stays on this page.
+  const blocker = useBlocker(({ currentLocation, nextLocation }) => {
+    if (left.current === 0) return false
+    const group = (l: { search: string }) => new URLSearchParams(l.search).get('group')
+    return currentLocation.pathname !== nextLocation.pathname || group(currentLocation) !== group(nextLocation)
+  })
   useEffect(() => {
     if (blocker.state !== 'blocked') return
     if (window.confirm(ts.leaveUnsaved(left.current))) blocker.proceed()
@@ -335,8 +337,6 @@ export function SettingsDraft({
         // After the rows are drawn again: bring the first one that needs attention into view.
         const find = () =>
           [...document.querySelectorAll<HTMLElement>('[data-setting-id]')].find((x) => x.dataset.settingId === first)
-        // A row in a category that is out of sight asks for it to be shown first.
-        find()?.dispatchEvent(new CustomEvent(REVEAL, { bubbles: true }))
         requestAnimationFrame(() =>
           requestAnimationFrame(() => {
             const el = find()

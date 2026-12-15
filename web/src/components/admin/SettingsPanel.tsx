@@ -1,5 +1,5 @@
-import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
-import { Link, useSearchParams } from 'react-router'
+import { useEffect, useId, useRef, type ReactNode } from 'react'
+import { useSearchParams } from 'react-router'
 import { Lock, PencilLine, RotateCcw, Save, ShieldAlert, ShieldCheck } from 'lucide-react'
 import { useSession } from '@/api/hooks'
 import { useAcrossSite, useScope } from './TenantScope'
@@ -43,15 +43,23 @@ import {
   type RowResult,
 } from './settings/draft'
 import { ownTenantOf } from '@/lib/access'
-import { categoryOf, categoryRank } from './settings/categories'
-import { REVEAL } from './settings/reveal'
+import { AdminTabs } from './AdminTabs'
+import {
+  categoryOf,
+  categoryRank,
+  GROUP_IDS,
+  groupOfCategory,
+  groupOfKey,
+  isGroupId,
+  type SettingGroupId,
+} from './settings/categories'
 
 const ts = tt.settings
 
 export { settingError }
 
 // A switch is 20px tall; on a phone or tablet its touch area is stretched to 40px without moving anything.
-const HIT = "after:absolute after:inset-x-0 after:-inset-y-2.5 after:content-[''] lg:after:hidden"
+const HIT = "after:absolute after:inset-x-0 after:-inset-y-3 after:content-[''] lg:after:hidden"
 
 const nameOf = (key: string) => ts.names[key] ?? key
 
@@ -425,17 +433,51 @@ export function RuleEditor({
   )
 }
 
-// One setting is a row: the name and its words on the left; on the right the value and the rule for the layers below, in
-// columns of fixed widths so they line up from row to row. A row narrower than its room puts the right side below the
-// left. A changed row has a bar at its left edge and says so in words.
-const ROW =
-  'relative grid scroll-mt-32 gap-4 px-4 py-4 outline-none transition-colors before:absolute before:inset-y-0 before:left-0 before:w-1 before:bg-transparent hover:bg-muted/30 focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:ring-inset data-[changed]:bg-muted/30 data-[changed]:before:bg-primary @min-[48rem]:grid-cols-[minmax(0,1fr)_34rem] @min-[48rem]:gap-8 lg:scroll-mt-24'
-const CONTROLS = 'grid min-w-0 content-start items-start gap-4 @min-[30rem]:grid-cols-[12rem_minmax(0,1fr)]'
+// One setting is a row of one line: the name with its words under it, the value, and the rule for the layers below, in
+// columns of fixed widths that line up from row to row (the section says what each column is once, in its header). A row
+// narrower than its room stacks the three, each with its label. A changed row has a bar at its left edge and says so in
+// words. Everything starts at the top of the row.
+const COLS = '@min-[46rem]:grid-cols-[minmax(0,1fr)_12rem_21rem]'
+const ROW = `relative grid scroll-mt-32 items-start gap-x-6 gap-y-3 px-4 py-3 outline-none transition-colors before:absolute before:inset-y-0 before:left-0 before:w-1 before:bg-transparent hover:bg-muted/30 focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:ring-inset data-[changed]:bg-muted/30 data-[changed]:before:bg-primary ${COLS} lg:scroll-mt-24`
 
-function Cell({ label, wide, children }: { label: string; wide?: boolean; children?: ReactNode }) {
+// The head of a section's rows: what each column is, said once. Only where the columns are side by side; stacked, each
+// control has its label (the Cell's) instead, as it has where a row stands alone (no header).
+function ColumnHeader({ rule = true }: { rule?: boolean }) {
   return (
-    <div className={`grid min-w-0 content-start gap-1.5 ${wide ? '@min-[30rem]:col-span-2' : ''}`}>
-      {label && <span className="text-xs text-muted-foreground">{label}</span>}
+    <div
+      data-slot="column-header"
+      aria-hidden="true"
+      className={`hidden gap-x-6 border-b bg-muted/40 px-4 py-1.5 text-xs font-medium text-muted-foreground ${COLS} @min-[46rem]:grid`}
+    >
+      <span>{ts.colSetting}</span>
+      <span>{ts.value}</span>
+      {rule && <span>{ts.rule}</span>}
+    </div>
+  )
+}
+
+// One control of a row, in its column. `span` makes it take the value's and the rule's columns together.
+function Cell({
+  label,
+  span,
+  below,
+  children,
+}: {
+  label: string
+  span?: boolean
+  // Under the value, in the columns of the value and the rule together (a value that needs the width).
+  below?: boolean
+  children?: ReactNode
+}) {
+  return (
+    <div
+      className={`grid min-w-0 content-start gap-1.5 ${span ? '@min-[46rem]:col-span-2' : ''} ${below ? '@min-[46rem]:col-span-2 @min-[46rem]:col-start-2' : ''}`}
+    >
+      {label && (
+        <span aria-hidden="true" className="text-xs text-muted-foreground @min-[46rem]:in-data-[columns]:hidden">
+          {label}
+        </span>
+      )}
       {children}
     </div>
   )
@@ -469,18 +511,20 @@ function RowTitle({
   const long = help !== undefined && isLongHelp(help)
   return (
     <>
-      <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-        <span id={id} className="text-sm font-medium">
+      <div className="text-sm leading-7">
+        <span id={id} className="font-medium">
           {name}
         </span>
-        {children}
+        {children && <span className="ml-2 inline-flex items-center gap-1 align-middle">{children}</span>}
         {long && (
-          <HelpPopover label={ts.helpOf(name)}>
-            <p>{help}</p>
-          </HelpPopover>
+          <span className="ml-1 inline-flex align-middle">
+            <HelpPopover label={ts.helpOf(name)}>
+              <p>{help}</p>
+            </HelpPopover>
+          </span>
         )}
         {changed && (
-          <>
+          <span className="ml-2 inline-flex items-center gap-1 align-middle">
             <span data-slot="changed-mark" className="inline-flex items-center gap-1 text-xs font-medium">
               <PencilLine className="size-3.5" aria-hidden="true" />
               {ts.changed}
@@ -497,7 +541,7 @@ function RowTitle({
             >
               <RotateCcw aria-hidden="true" />
             </Button>
-          </>
+          </span>
         )}
       </div>
       {help && !long && <p className="text-xs text-muted-foreground">{help}</p>}
@@ -508,7 +552,7 @@ function RowTitle({
 // Where a row stands alone (a page of its own with one setting), it keeps a Save button of its own.
 function OwnSave({ busy, dirty, onSave }: { busy: boolean; dirty: boolean; onSave: () => void }) {
   return (
-    <div className="flex justify-end @min-[30rem]:col-span-2">
+    <div className="flex justify-end @min-[46rem]:col-span-2 @min-[46rem]:col-start-2">
       <Button
         type="button"
         size="sm"
@@ -653,7 +697,7 @@ export function SiteRow({
         <FormMessage tone={message?.tone}>{message?.text}</FormMessage>
         {!managed && capability.dialog}
       </div>
-      <div className={CONTROLS}>
+      <>
         <Cell label={doc ? '' : ts.value}>
           {!doc && (
             <ValueEditor
@@ -698,7 +742,7 @@ export function SiteRow({
           )}
         </Cell>
         {!managed && <OwnSave busy={busy} dirty={dirty} onSave={() => void saveAlone()} />}
-      </div>
+      </>
     </li>
   )
 }
@@ -840,8 +884,8 @@ function TenantRow({ tenant, s, isSite }: { tenant: string; s: TenantSetting; is
         {kept && <p className="text-xs text-muted-foreground">{tightened ? ts.overriddenBySite : ts.keptHint}</p>}
         {!managed && capability.dialog}
         {canForce && (
-          <div className="pt-1">
-            <label className="flex min-h-10 items-center gap-2 text-sm lg:min-h-0">
+          <div data-slot="site-lock" className="grid gap-0.5 pt-1">
+            <label className="flex min-h-6 w-fit max-w-full items-center gap-2 text-sm pointer-coarse:min-h-11">
               <Switch
                 className={HIT}
                 checked={siteLock}
@@ -849,15 +893,14 @@ function TenantRow({ tenant, s, isSite }: { tenant: string; s: TenantSetting; is
                 aria-label={`${name}: ${ts.siteLock}`}
                 onCheckedChange={(v) => write({ siteLock: v })}
               />
-              {ts.siteLock}
+              <span>{ts.siteLock}</span>
             </label>
-            <p className="text-xs text-muted-foreground">{ts.siteLockHelp}</p>
           </div>
         )}
         <FormMessage tone={message?.tone}>{message?.text}</FormMessage>
       </div>
-      <div className={CONTROLS}>
-        <Cell label={doc ? '' : ts.value} wide={frozen}>
+      <>
+        <Cell label={doc ? '' : ts.value} span={frozen || s.kind === 'doc'}>
           {doc && lockLine}
           {!doc && (
             <div className="grid gap-2">
@@ -865,7 +908,7 @@ function TenantRow({ tenant, s, isSite }: { tenant: string; s: TenantSetting; is
                 lockLine
               ) : (
                 <>
-                  <label className="flex items-center gap-2 text-xs text-muted-foreground">
+                  <label className="flex min-h-6 w-fit max-w-full items-center gap-2 text-xs text-muted-foreground pointer-coarse:min-h-11">
                     <Switch
                       className={HIT}
                       checked={follow}
@@ -873,13 +916,14 @@ function TenantRow({ tenant, s, isSite }: { tenant: string; s: TenantSetting; is
                       aria-label={`${name}: ${ts.follow}`}
                       onCheckedChange={(v) => write({ follow: v })}
                     />
-                    {ts.follow}
+                    <span>{ts.follow}</span>
                   </label>
-                  {!follow && (
+                  {/* Following, the value is the layer above's: shown, greyed out and not to be edited. */}
+                  <div data-slot="value-editor" data-inherited={follow ? '' : undefined}>
                     <ValueEditor
                       kind={s.kind}
-                      value={value}
-                      disabled={busy}
+                      value={follow ? s.effective : value}
+                      disabled={busy || follow}
                       label={name}
                       choices={choices}
                       words={ts.choices[s.key]}
@@ -891,7 +935,7 @@ function TenantRow({ tenant, s, isSite }: { tenant: string; s: TenantSetting; is
                       range={RANGES[s.key]}
                       onChange={(v) => write({ value: v })}
                     />
-                  )}
+                  </div>
                 </>
               )}
               {s.key === TERMS_VERSION && (
@@ -920,7 +964,7 @@ function TenantRow({ tenant, s, isSite }: { tenant: string; s: TenantSetting; is
           )}
         </Cell>
         {!frozen && (
-          <Cell label={ts.rule}>
+          <Cell label={ts.rule} below={s.kind === 'doc'}>
             <RuleEditor
               kind={s.kind}
               lower={lower}
@@ -934,191 +978,92 @@ function TenantRow({ tenant, s, isSite }: { tenant: string; s: TenantSetting; is
           </Cell>
         )}
         {!managed && !frozen && <OwnSave busy={busy} dirty={dirty} onSave={() => void saveAlone()} />}
-      </div>
+      </>
     </li>
   )
 }
 
-interface GroupInfo {
-  id: string
-  label: string
-  count: number
-  // How many of its rows are changed and not saved.
-  changed: number
-}
-
-// The categories of a layer, to choose the one to show. Beside the rows (from `lg`) it is a column that stays in view,
-// naming each category with its settings and changes, and marking the one on show; below that it is one select that stays
-// under the top bar. Each entry is a link to the category's address, so it can be shared and the back button undoes it.
-function Directory({
-  groups,
-  active,
-  hrefOf,
-  onPick,
-}: {
-  groups: GroupInfo[]
-  active: string
-  hrefOf: (g: string) => string
-  onPick: (g: string) => void
-}) {
-  return (
-    <>
-      <nav
-        aria-label={ts.groupsLabel}
-        data-slot="setting-groups"
-        className="sticky top-[calc(var(--banner-h)+4.5rem)] hidden max-h-[calc(100dvh-var(--banner-h)-6rem)] self-start overflow-y-auto scroll-gutter pr-3 lg:block"
-      >
-        <ul className="grid grid-cols-[minmax(0,1fr)] gap-0.5">
-          {groups.map((g) => (
-            <li key={g.id}>
-              <Link
-                to={hrefOf(g.id)}
-                preventScrollReset
-                data-group={g.id}
-                aria-current={active === g.id ? 'true' : undefined}
-                className={`flex w-full items-center gap-2 rounded-md border-l-2 px-2.5 py-1.5 text-left text-sm outline-none transition-colors hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring/50 ${active === g.id ? 'border-primary bg-muted font-medium' : 'border-transparent text-muted-foreground hover:text-foreground'}`}
-              >
-                <span className="min-w-0 flex-1 truncate">{g.label}</span>
-                {g.changed > 0 && (
-                  <span
-                    data-slot="group-changed"
-                    className="inline-flex shrink-0 items-center gap-1 text-xs font-medium text-foreground"
-                  >
-                    <span className="size-1.5 rounded-full bg-primary" aria-hidden="true" />
-                    {g.changed}
-                    <span className="sr-only">{ts.groupChanged(g.changed)}</span>
-                  </span>
-                )}
-                <span className="shrink-0 text-xs text-muted-foreground tabular-nums">{g.count}</span>
-              </Link>
-            </li>
-          ))}
-        </ul>
-      </nav>
-      <div
-        data-slot="setting-jump"
-        className="sticky top-(--topbar-h) z-10 -mx-1 bg-background/95 px-1 py-2 backdrop-blur md:top-[calc(var(--banner-h)+3rem)] lg:hidden"
-      >
-        <NativeSelect className="h-10" aria-label={ts.jumpTo} value={active} onChange={(e) => onPick(e.target.value)}>
-          {groups.map((g) => (
-            <option key={g.id} value={g.id}>
-              {g.changed > 0 ? `${g.label} (${ts.groupChanged(g.changed)})` : g.label}
-            </option>
-          ))}
-        </NativeSelect>
-      </div>
-    </>
-  )
-}
-
-// Settings gathered by the first word of their key: the categories to choose from beside (or above) the rows, and the rows
-// of the one chosen. The choice is in the address (`param`), so a link opens the category and back goes to the one before.
-// Every category stays drawn (the others hidden): a row holds its change, and counts in the page's draft, where it is, so
-// changes in several categories are saved together. `rowId` is the id the rows give the draft, to count a category's changes.
+// The settings of one group (a tab of the page), as sections: one for each category, with its heading, the head of its
+// columns once, and its rows. A link with the category in the address (`param`) scrolls to its section. The rows of every
+// section are drawn, so that a refused one is reached where it is. `rowId` is the id the rows give the draft, to count a
+// section's changes.
 function Grouped<T extends { key: string }>({
   items,
   idPrefix,
   param,
   rowId,
   render,
+  rule = true,
 }: {
   items: T[]
   idPrefix: string
-  // The query parameter that holds the category on show in this layer.
+  // The query parameter that holds the category to bring into view in this layer.
   param: string
   rowId: (item: T) => string
   render: (item: T) => ReactNode
+  rule?: boolean
 }) {
   const draft = useSettingsDraft()
-  const [search, setSearch] = useSearchParams()
+  const [search] = useSearchParams()
   const groups = new Map<string, T[]>()
   for (const it of items) groups.set(categoryOf(it.key), [...(groups.get(categoryOf(it.key)) ?? []), it])
   const order = [...groups.keys()].sort((a, b) => categoryRank(a) - categoryRank(b) || a.localeCompare(b))
-  const label = (g: string) => ts.groups[g] ?? g
-  const info: GroupInfo[] = order.map((g) => ({
-    id: g,
-    label: label(g),
-    count: groups.get(g)!.length,
-    changed: groups.get(g)!.filter((it) => draft?.changed.has(rowId(it))).length,
-  }))
   const asked = search.get(param) ?? ''
-  const active = order.includes(asked) ? asked : (order[0] ?? '')
-  const hrefOf = (g: string) => {
-    const next = new URLSearchParams(search)
-    next.set(param, g)
-    return `?${next.toString()}`
-  }
-  const pick = (g: string) => {
-    const next = new URLSearchParams(search)
-    next.set(param, g)
-    setSearch(next)
-  }
   const root = useRef<HTMLDivElement>(null)
-  // A switch of category from the middle of a long one starts the new one at its top.
-  const first = useRef(true)
+  // A link to a category brings its section to the top, once, when the page is drawn.
+  const target = order.includes(asked) ? asked : ''
   useEffect(() => {
-    if (first.current) {
-      first.current = false
-      return
-    }
-    const el = root.current
-    if (el && el.getBoundingClientRect().top < 0) el.scrollIntoView({ block: 'start' })
-  }, [active])
-  // A row the server refused in a category out of sight: the page asks for that category to be shown.
-  useEffect(() => {
-    const el = root.current
-    if (!el) return
-    const reveal = (e: Event) => {
-      const g = (e.target as HTMLElement).closest<HTMLElement>('[data-slot="setting-group"]')?.dataset.group
-      if (g && g !== active) pick(g)
-    }
-    el.addEventListener(REVEAL, reveal)
-    return () => el.removeEventListener(REVEAL, reveal)
-  })
+    if (target === '') return
+    root.current?.querySelector<HTMLElement>(`[data-group="${target}"]`)?.scrollIntoView({ block: 'start' })
+  }, [target])
   return (
-    <div
-      data-slot="setting-layer"
-      className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-x-8 gap-y-2 lg:grid-cols-[11rem_minmax(0,1fr)]"
-    >
-      <Directory groups={info} active={active} hrefOf={hrefOf} onPick={pick} />
-      <div ref={root} className="@container grid min-w-0 scroll-mt-24 gap-6">
-        {info.map((g) => (
+    <div ref={root} data-slot="setting-layer" className="@container grid min-w-0 gap-6">
+      {order.map((id) => {
+        const rows = groups.get(id)!
+        const changed = rows.filter((it) => draft?.changed.has(rowId(it))).length
+        return (
           <section
-            key={g.id}
-            id={`${idPrefix}-${g.id}`}
-            aria-labelledby={`${idPrefix}-${g.id}-h`}
+            key={id}
+            id={`${idPrefix}-${id}`}
+            aria-labelledby={`${idPrefix}-${id}-h`}
             data-slot="setting-group"
-            data-group={g.id}
-            hidden={g.id !== active}
-            className="grid min-w-0 animate-in gap-2 duration-150 fade-in-0 slide-in-from-bottom-1 motion-reduce:animate-none"
+            data-group={id}
+            className="grid min-w-0 scroll-mt-24 gap-2"
           >
             <div className="flex items-baseline gap-2">
-              <h3 id={`${idPrefix}-${g.id}-h`} className="text-sm font-semibold">
-                {g.label}
-              </h3>
-              <span className="text-xs text-muted-foreground">{ts.groupCount(g.count)}</span>
-              {g.changed > 0 && (
+              <h4 id={`${idPrefix}-${id}-h`} className="text-sm font-semibold">
+                {ts.groups[id] ?? id}
+              </h4>
+              <span className="text-xs text-muted-foreground">{ts.groupCount(rows.length)}</span>
+              {changed > 0 && (
                 <span className="text-xs font-medium" data-slot="group-changed-note">
-                  {ts.groupChanged(g.changed)}
+                  {ts.groupChanged(changed)}
                 </span>
               )}
             </div>
-            <ul className="divide-y overflow-hidden rounded-lg border">{groups.get(g.id)!.map(render)}</ul>
+            <div data-columns="" className="overflow-hidden rounded-lg border">
+              <ColumnHeader rule={rule} />
+              <ul className="divide-y">{rows.map(render)}</ul>
+            </div>
           </section>
-        ))}
-      </div>
+        )
+      })}
     </div>
   )
 }
 
-function SiteLayer() {
+const inGroup = (key: string, group: SettingGroupId | undefined) => group === undefined || groupOfKey(key) === group
+
+function SiteLayer({ group }: { group?: SettingGroupId }) {
   const q = useSiteSettings()
   if (q.isPending) return <PageFallback />
   if (q.isError) return <ErrorState message={ts.loadFailed} onRetry={() => void q.refetch()} />
+  const items = q.data.settings.filter((s) => !OWN_PAGE.has(s.key) && inGroup(s.key, group))
+  if (items.length === 0) return null
   return (
     <SettingsSection title={ts.siteLayer} id="settings-site-heading" description={ts.siteHelp} help={<p>{ts.help}</p>}>
       <Grouped
-        items={q.data.settings.filter((s) => !OWN_PAGE.has(s.key))}
+        items={items}
         idPrefix="site"
         param="category"
         rowId={(s) => `site:${s.key}`}
@@ -1128,15 +1073,29 @@ function SiteLayer() {
   )
 }
 
-export function TenantLayer({ tenant, name, isSite }: { tenant: string; name: string; isSite: boolean }) {
+export function TenantLayer({
+  tenant,
+  name,
+  isSite,
+  group,
+}: {
+  tenant: string
+  name: string
+  isSite: boolean
+  group?: SettingGroupId
+}) {
   const q = useTenantSettings(tenant)
   if (q.isPending) return <PageFallback />
   if (q.isError) return <ErrorState message={ts.loadFailed} onRetry={() => void q.refetch()} />
+  const items = q.data.settings.filter(
+    (s) => s.layers.includes('tenant') && !OWN_PAGE.has(s.key) && inGroup(s.key, group),
+  )
+  if (items.length === 0) return null
   return (
     <SettingsSection
       title={ts.tenantLayer(name)}
       id="settings-tenant-heading"
-      description={ts.tenantLead}
+      description={isSite ? `${ts.tenantLead} ${ts.siteLockHelp}` : ts.tenantLead}
       help={
         <div className="grid gap-2">
           {!isSite && <p>{ts.help}</p>}
@@ -1146,7 +1105,7 @@ export function TenantLayer({ tenant, name, isSite }: { tenant: string; name: st
     >
       {/* A site-only setting the site may set for one tenant is in the list too; its own editor comes later. */}
       <Grouped
-        items={q.data.settings.filter((s) => s.layers.includes('tenant') && !OWN_PAGE.has(s.key))}
+        items={items}
         idPrefix="tenant"
         param={isSite ? 'tenantCategory' : 'category'}
         rowId={(s) => `tenant:${tenant}:${s.key}`}
@@ -1198,16 +1157,18 @@ function TenantPick({
   )
 }
 
-// The settings, layer by layer. A site administrator sees the site's layer and, with tenants on, the layer of
-// a tenant they pick; a tenant administrator sees their own tenant's layer, with what the site above has locked
-// or restricted marked on each setting. The page saves as one: a changed row is marked, and one bar at the bottom
-// saves them all.
-export function SettingsPanel() {
+// The settings, layer by layer, one group of them (a tab of the page) at a time. A site administrator sees the site's
+// layer and, with tenants on, the layer of a tenant they pick (in the address, so it stays when the tab changes); a tenant
+// administrator sees their own tenant's layer, with what the site above has locked or restricted marked on each setting.
+// A group saves as one: a changed row is marked, and one bar at the bottom saves them all. The secrets belong to the
+// "records" group (they are for the mail and the services), the organisation's logo to the "people" one.
+export function SettingsPanel({ group }: { group: SettingGroupId }) {
   const me = useSession().data?.user
   const isSite = useAcrossSite()
   const tenancy = useTenancy(isSite)
   const tenants = useTenants(isSite && !!tenancy.data && (tenancy.data.enabled || tenancy.data.tenants > 1))
-  const [picked, setPicked] = useState('')
+  const [search, setSearch] = useSearchParams()
+  const picked = search.get('tenant') ?? ''
   // In a tenant's scope the tenant is that one, whoever the person is.
   const scope = useScope()
   const own = scope ? undefined : ownTenantOf(me)
@@ -1218,14 +1179,56 @@ export function SettingsPanel() {
     (scope
       ? scoped.data?.name
       : (list.find((x) => x.id === tenantId)?.name ?? (tenantId === own?.id ? own?.name : ''))) ?? ''
+  const onPick = (id: string) => {
+    const next = new URLSearchParams(search)
+    next.set('tenant', id)
+    setSearch(next, { replace: true })
+  }
   return (
     <SettingsDraft className="grid gap-8">
-      {isSite && <SiteLayer />}
-      {isSite && <SecretsSection />}
-      {isSite && list.length > 1 && <TenantPick list={list} value={tenantId} onPick={setPicked} />}
-      {tenantId && <TenantLayer tenant={tenantId} name={tenantName ?? ''} isSite={isSite} />}
-      {tenantId && <TenantLogo tenant={tenantId} name={tenantName ?? ''} />}
-      {tenantId && <SecretsSection tenant={tenantId} name={tenantName ?? ''} />}
+      {isSite && <SiteLayer group={group} />}
+      {isSite && group === 'records' && <SecretsSection />}
+      {isSite && list.length > 1 && <TenantPick list={list} value={tenantId} onPick={onPick} />}
+      {tenantId && <TenantLayer tenant={tenantId} name={tenantName ?? ''} isSite={isSite} group={group} />}
+      {tenantId && group === 'people' && <TenantLogo tenant={tenantId} name={tenantName ?? ''} />}
+      {tenantId && group === 'records' && <SecretsSection tenant={tenantId} name={tenantName ?? ''} />}
     </SettingsDraft>
+  )
+}
+
+// The groups of a tenant's settings where they are not tabs of the console (a tenant's page, `/admin/tenants/<id>/settings`):
+// the same groups as a strip in the page, the one on show in the address (`group`). With changes, leaving the group asks
+// first, and what was changed is given up.
+export function TenantSettings({ tenant, name, intro }: { tenant: string; name: string; intro?: ReactNode }) {
+  const [search] = useSearchParams()
+  const asked = search.get('group') ?? undefined
+  // The older address names a category (`?tenantCategory=`): its group.
+  const category = search.get('tenantCategory') ?? search.get('category')
+  const group = isGroupId(asked) ? asked : category ? groupOfCategory(category) : GROUP_IDS[0]
+  return (
+    // Another group is another draft: the leave check (draft.tsx) asks first, and what was changed is given up.
+    <SettingsDraft key={group} className="grid gap-6">
+      {intro}
+      <GroupStrip group={group} search={search} />
+      {group === 'people' && <TenantLogo tenant={tenant} name={name} />}
+      <TenantLayer tenant={tenant} name={name} isSite group={group} />
+      {group === 'records' && <SecretsSection tenant={tenant} name={name} />}
+    </SettingsDraft>
+  )
+}
+
+function GroupStrip({ group, search }: { group: SettingGroupId; search: URLSearchParams }) {
+  const to = (id: string) => {
+    const next = new URLSearchParams(search)
+    next.set('group', id)
+    return `?${next.toString()}`
+  }
+  return (
+    <AdminTabs
+      label={ts.groupsLabel}
+      active={group}
+      replace
+      tabs={GROUP_IDS.map((id) => ({ key: id, label: ts.groupTabs[id], to: to(id) }))}
+    />
   )
 }

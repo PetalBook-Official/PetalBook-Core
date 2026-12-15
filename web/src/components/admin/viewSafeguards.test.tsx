@@ -5,7 +5,7 @@ import type { FixtureData } from '@/api/fixtures/data/model'
 import { SidebarProvider } from '@/components/ui/sidebar'
 import { tt } from '@/i18n/tenants'
 import { click, installDomShims, mount, settle, type, type FxMounted } from '@/testing/harness'
-import { openHelp, savePage } from '@/testing/settingsPage'
+import { openGroup, openHelp, savePage } from '@/testing/settingsPage'
 import { setSite } from '@/testing/adminScene'
 import { AdminGate } from './AdminGate'
 
@@ -40,26 +40,30 @@ const putOf = (key: string, tenant?: string) =>
       r.url === (tenant ? `/api/admin/tenants/${tenant}/settings/${key}` : `/api/admin/settings/${key}`),
   )
 
-async function open(scene?: (d: FixtureData) => void) {
+// The views of people are in the "people" group, the audit's retention in "records".
+async function open(scene?: (d: FixtureData) => void, group = 'people', key = 'admin.viewAs.notify') {
   m = await mount(routes, {
     signIn: true,
     fixtures: { mode: 'accounts', data: (d) => void scene?.(d) },
-    entries: () => ['/admin/settings'],
+    entries: () => [`/admin/settings/${group}`],
   })
-  await settle(() => rows('admin.viewAs.notify').length === 2, 'both layers')
+  await settle(() => rows(key).length === 2, 'both layers')
 }
 
 describe('the settings of administrators’ views of people', () => {
   it('have a label and a help in both layers, under their own group', async () => {
     await open()
     for (const key of ['admin.viewAs.notify', 'admin.viewAs.approval', 'audit.retentionDays']) {
+      if (key === 'audit.retentionDays') await openGroup('records', () => rows(key).length === 2)
       expect(rows(key)).toHaveLength(2)
       for (const row of rows(key)) {
         expect(row.textContent).toContain(names[key])
         await openHelp(row, tt.settings.helps[key])
       }
     }
-    expect(document.querySelector('[data-slot="setting-groups"]')!.textContent).toContain(tt.settings.groups.admin)
+    await openGroup('people', () => rows('admin.viewAs.notify').length === 2)
+    const section = rows('admin.viewAs.notify')[0].closest('[data-slot="setting-group"]')!
+    expect(section.querySelector('h4')!.textContent).toBe(tt.settings.groups.admin)
   })
 
   it('save the notice as a choice of none, after and before', async () => {
@@ -88,7 +92,7 @@ describe('the settings of administrators’ views of people', () => {
   })
 
   it('save the retention as a number of days', async () => {
-    await open()
+    await open(undefined, 'records', 'audit.retentionDays')
     const [site] = rows('audit.retentionDays')
     const field = site.querySelector<HTMLInputElement>(`input[aria-label="${names['audit.retentionDays']}"]`)!
     expect(field.value).toBe('0')
@@ -117,6 +121,7 @@ describe('the settings of administrators’ views of people', () => {
       ['after', false],
       ['before', false],
     ])
+    await openGroup('records', () => rows('audit.retentionDays').length === 2)
     const [, days] = rows('audit.retentionDays')
     const field = days.querySelector<HTMLInputElement>(`input[aria-label="${names['audit.retentionDays']}"]`)!
     expect(field.min).toBe('90')

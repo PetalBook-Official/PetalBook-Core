@@ -89,7 +89,11 @@ describe('the tabs of one page', () => {
     m = await open('/admin/settings')
     await settle(() => document.querySelector('[data-slot="admin-page"]') !== null, 'the page')
     const settings = placement()
-    const [welcome] = await walk([tabLinks()[1].textContent!.trim()])
+    const [welcome] = await walk([
+      tabLinks()
+        .find((a) => a.getAttribute('href') === '/admin/settings/welcome')!
+        .textContent!.trim(),
+    ])
     expect(locationText()).toBe('/admin/settings/welcome')
     expect(welcome).toEqual(settings)
     expect(settings.inFrame).toEqual([true, true, true])

@@ -187,7 +187,7 @@ describe('the settings by layer', () => {
     m = await mount(routes, {
       signIn: true,
       fixtures: { mode: 'accounts', empty: true },
-      entries: () => ['/admin/settings/settings'],
+      entries: () => ['/admin/settings/people'],
     })
     await settle(() => document.querySelector('[data-slot="setting-row"]') !== null, 'the settings')
     expect(document.querySelector('[data-slot="setting-row"][data-key="registration.mode"]')).not.toBeNull()
