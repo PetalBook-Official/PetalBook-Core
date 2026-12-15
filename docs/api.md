@@ -9549,6 +9549,16 @@ attachments by relative path).
   target on where a layer above locks it off or restricts it to off; `409
   slug_taken` for a name another space has. A space with no `slug` is held
   nowhere on the site.
+- `GET /api/spaces/{space}/publishing/name?name=` (needs `manage`): whether the
+  space may be public under that name, by the rules of the save, so the panel can
+  say so while the name is typed: `{"available": true}`, or `{"available":
+  false, "reason": "invalid" | "taken"}` (`invalid`: not 1 to 63 characters of
+  `a-z`, `0-9` and `-`, or empty; `taken`: another space holds it, also one that is not serving at the moment).
+  The space's own current name is available. Surrounding blanks are ignored, as
+  in a save. Limited per person (`429 rate_limited`, `Retry-After`); the answer
+  is advice, not a reservation: the `PUT` is the judge and still answers `409
+  slug_taken` when the name was taken in between. `404` when the server has no
+  public pages.
 - `POST /api/spaces/{space}/publishing/github-pages/publish`: push now (`202`).
 - The page and the page list carry `public: {"url"}` or `null`, so the web
   marks public pages (a globe beside the title) and the page menu shows the
@@ -14252,8 +14262,10 @@ administrator is not bound by it). `{tenant}` is one the caller may manage
 (`404 not_found` otherwise), and `{id}` a provider that tenant owns (another
 tenant's, or the site's, is `404 not_found`):
 
-- `GET /api/admin/tenants/{tenant}/providers`: `{"providers": [Provider]}`,
-  the tenant's own, in order;
+- `GET /api/admin/tenants/{tenant}/providers`: `{"providers": [Provider], "addresses": {"site", "host"}}`,
+  the tenant's own, in order; `addresses` is what a new provider's addresses are built on: `site` the public
+  address (the SAML entity ID and metadata are on it), `host` the organisation's own address (its callbacks and
+  SAML ACS are on it; the site's address while it has no host of its own);
 - `POST …/providers`: the body of `POST /api/admin/providers` for `kind`
   `oidc` or `saml`; `owner` is the tenant (left out, or the same id; another is
   `400 invalid`). Its `slug` starts with the tenant's own slug and a hyphen
@@ -18437,6 +18449,13 @@ to, with `{id}` standing for the provider's id
 (`https://notes.example.com/api/account/links/{id}/callback`, `""` without
 `--public-url` or for who does not manage connections): the form that adds a
 host shows it before the host has an id.
+
+The same list carries `addresses`: `{"site": "https://notes.example.com", "host": "https://notes.example.com"}`,
+what the callbacks of a **new** sign-in provider are built on, so that a form shows exactly the addresses the server
+will use. `site` is the public address (`--public-url`; `""` without it): the SAML entity ID and metadata
+(`<site>/api/auth/saml/{slug}/metadata`) are always on it. `host` is the address of the owner of the list, which
+is the site's here; a callback (`<host>/api/auth/{oidc,github,oauth2}/{slug}/callback`) and the SAML ACS
+(`<host>/api/auth/saml/{slug}/acs`) are on it.
 
 #### The GitHub App
 

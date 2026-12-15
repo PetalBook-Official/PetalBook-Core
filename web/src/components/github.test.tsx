@@ -10,6 +10,8 @@ import type { FixtureServer } from '@/api/fixtures/server'
 import { t } from '@/i18n'
 import { tc } from '@/i18n/console'
 import { tg } from '@/i18n/github'
+import { tgd } from '@/i18n/guide'
+import { tsg } from '@/i18n/setup'
 import { ts } from '@/i18n/storage'
 import SettingsRoute from '@/components/settings/SettingsRoute'
 import { AdminGate } from '@/components/admin/AdminGate'
@@ -544,7 +546,8 @@ describe('the GitHub section of the account', () => {
 
   it('starts connecting: asks the server for the address and says where to come back to', async () => {
     await openSettings('app')
-    await settle(() => button(tg.account.connect, panel()!) !== undefined, 'the button')
+    await settle(() => button(tgd.advanced, panel()!) !== undefined, 'the guide')
+    await click(button(tgd.advanced, panel()!))
     await click(button(tg.account.connect, panel()!))
     await settle(() => m!.requests.some((r) => r.url === '/api/account/links/github/start'), 'the request')
     const req = m!.requests.find((r) => r.url === '/api/account/links/github/start')!
@@ -552,9 +555,29 @@ describe('the GitHub section of the account', () => {
     expect(JSON.parse(req.body!)).toEqual({ purpose: 'repos', return: '/settings/connections', install: true })
   })
 
+  it('guides the first connection to GitHub: sign in, install the App, then connect on the last step', async () => {
+    await openSettings('app')
+    await settle(() => panel()!.textContent!.includes(tsg.connect.title('GitHub')), 'the guide')
+    const step = () => panel()!.querySelector('li[aria-current="step"]')!
+    expect(step().textContent).toContain(tsg.connect.ready.title('GitHub'))
+    await click(button(tgd.next, panel()!))
+    expect(step().textContent).toContain(tsg.connect.app.title)
+    const link = step().querySelector<HTMLAnchorElement>('a[target="_blank"]')!
+    expect(link.rel).toContain('noopener')
+    await click(button(tgd.next, panel()!))
+    await click(button(tg.account.connect, panel()!))
+    await settle(() => m!.requests.some((r) => r.url === '/api/account/links/github/start'), 'the request')
+    expect(JSON.parse(m!.requests.find((r) => r.url === '/api/account/links/github/start')!.body!)).toEqual({
+      purpose: 'repos',
+      return: '/settings/connections',
+      install: true,
+    })
+  })
+
   it('can authorize alone when the App is installed already', async () => {
     await openSettings('app')
-    await settle(() => button(tg.account.authorizeOnly, panel()!) !== undefined, 'the button')
+    await settle(() => button(tgd.advanced, panel()!) !== undefined, 'the guide')
+    await click(button(tgd.advanced, panel()!))
     await click(button(tg.account.authorizeOnly, panel()!))
     await settle(() => m!.requests.some((r) => r.url === '/api/account/links/github/start'), 'the request')
     expect(JSON.parse(m!.requests.find((r) => r.url === '/api/account/links/github/start')!.body!)).toEqual({
@@ -613,7 +636,7 @@ describe('the GitHub section of the account', () => {
       () => m!.requests.some((r) => r.method === 'DELETE' && r.url === '/api/account/links/link-github/repos'),
       'the request',
     )
-    await settle(() => button(tg.account.connect, panel()!) !== undefined, 'not connected any more')
+    await settle(() => button(tgd.advanced, panel()!) !== undefined, 'not connected any more')
   })
 
   it('shows an expired connection and offers to connect again', async () => {
@@ -732,11 +755,30 @@ describe('the sync settings of a space', () => {
       },
     })
     await settle(() => panel()?.textContent?.includes(t.remote.intro) === true, 'the sync settings')
+    // A space with no remote starts with the guide; these tests use the plain form.
+    await click(button(tgd.advanced, panel()!))
     await settle(
       () => [...panel()!.querySelectorAll('label')].some((l) => l.textContent?.includes(tg.sync.github)),
       'the GitHub choice',
     )
   }
+  // The same page, left on its guide.
+  async function openSyncGuide() {
+    m = await mount(settingsRoutes, {
+      signIn: true,
+      fixtures: { mode: 'accounts', data: (d) => void githubProvider(d, 'connected') },
+      entries: (fx) => {
+        fx.fail('GET', remotePath, 404, { code: 'not_found', message: 'this space follows no repository' })
+        return ['/settings/sync']
+      },
+    })
+    await settle(() => panel()?.textContent?.includes(tsg.remote.title) === true, 'the guide')
+  }
+  const stepNow = () => panel()!.querySelector('li[aria-current="step"]')!
+  const guideRadio = (label: string) =>
+    [...stepNow().querySelectorAll('label')]
+      .find((l) => l.textContent?.includes(label))!
+      .querySelector<HTMLInputElement>('input[type="radio"]')!
   // The server answers the next reads of the remote with `remote`.
   const follow = async (remote: Remote) => {
     m!.fx.clear()
@@ -748,6 +790,63 @@ describe('the sync settings of a space', () => {
       .find((l) => l.textContent?.includes(label))!
       .querySelector<HTMLInputElement>('input[type="radio"]')!
   const puts = () => m!.requests.filter((r) => r.method === 'PUT' && r.url.endsWith('/remote'))
+
+  it('guides a new remote by SSH: the repository, the key to copy, the address, then connect', async () => {
+    await openSyncGuide()
+    m!.fx.reply('PUT', remotePath, appRemote())
+    expect(stepNow().textContent).toContain(tsg.remote.repo.title)
+    expect(button(t.remote.connect, panel()!)).toBeUndefined()
+    await click(button(tgd.next, panel()!))
+    expect(stepNow().textContent).toContain(tsg.remote.way.title)
+    await click(button(tgd.next, panel()!))
+    expect(stepNow().textContent).toContain(tsg.remote.key.title)
+    // The key must exist before going on; it is made here, and shown with a button to copy it.
+    expect(button(tgd.next, panel()!)!.disabled).toBe(true)
+    await click(button(t.remote.makeKey, panel()!))
+    await settle(() => stepNow().textContent!.includes('ssh-ed25519'), 'the public key')
+    expect(stepNow().querySelector(`[aria-label="${tgd.copyOf(tsg.remote.key.copy)}"]`)).not.toBeNull()
+    await click(button(tgd.next, panel()!))
+    expect(stepNow().textContent).toContain(tsg.remote.address.title)
+    expect(button(tgd.next, panel()!)!.disabled).toBe(true)
+    await type(stepNow().querySelector<HTMLInputElement>('input[inputmode="url"]')!, 'git@github.com:tang/notes.git')
+    await click(button(tgd.next, panel()!))
+    await click(button(tsg.remote.connect.action, panel()!))
+    await settle(() => puts().length === 1, 'the request')
+    expect(JSON.parse(puts()[0].body!)).toEqual({
+      url: 'git@github.com:tang/notes.git',
+      credential: { type: 'ssh' },
+    })
+  })
+
+  it('keeps the way that was accepted: an address of the other kind does not change it behind the guide’s back', async () => {
+    await openSyncGuide()
+    await click(button(tgd.next, panel()!))
+    await click(button(tgd.next, panel()!))
+    await click(button(t.remote.makeKey, panel()!))
+    await settle(() => stepNow().textContent!.includes('ssh-ed25519'), 'the public key')
+    await click(button(tgd.next, panel()!))
+    await type(stepNow().querySelector<HTMLInputElement>('input[inputmode="url"]')!, 'https://example.com/ok.git')
+    expect(button(tgd.next, panel()!)!.disabled).toBe(true)
+    expect(stepNow().textContent).toContain(tsg.remote.address.needed)
+  })
+
+  it('guides a new remote through the connected GitHub account: the repository is chosen, there is no address step', async () => {
+    await openSyncGuide()
+    m!.fx.reply('PUT', remotePath, appRemote())
+    await click(button(tgd.next, panel()!))
+    await click(guideRadio(tg.sync.github))
+    await click(button(tgd.next, panel()!))
+    expect(stepNow().textContent).toContain(tsg.remote.github.title)
+    await type(stepNow().querySelector<HTMLInputElement>('input[inputmode="url"]')!, 'kazuhahub/wiki')
+    await click(button(tgd.next, panel()!))
+    expect(stepNow().textContent).toContain(tsg.remote.connect.title)
+    await click(button(tsg.remote.connect.action, panel()!))
+    await settle(() => puts().length === 1, 'the request')
+    expect(JSON.parse(puts()[0].body!)).toEqual({
+      url: 'https://github.com/kazuhahub/wiki.git',
+      credential: { type: 'connection', provider: 'github', via: 'app' },
+    })
+  })
 
   it('can switch to the App: only the address and which access, and the PUT carries no secret', async () => {
     await openSync()
@@ -894,6 +993,9 @@ describe('the GitHub section of the administration', () => {
 
   it('saves the App, shows only what is safe to show, and keeps the key when it is left empty', async () => {
     m = await mount(routes, { entries: ['/admin/storage/connections'], signIn: true, fixtures: { mode: 'accounts' } })
+    // An App not set up yet starts with the guide; the plain form is under "Advanced".
+    await settle(() => button(tgd.advanced) !== undefined, 'the guide')
+    await click(button(tgd.advanced))
     await settle(
       () =>
         document.querySelector('#github-private-key') !== null &&
@@ -925,6 +1027,9 @@ describe('the GitHub section of the administration', () => {
 
   it('says why GitHub refused the key or the secret', async () => {
     m = await mount(routes, { entries: ['/admin/storage/connections'], signIn: true, fixtures: { mode: 'accounts' } })
+    // An App not set up yet starts with the guide; the plain form is under "Advanced".
+    await settle(() => button(tgd.advanced) !== undefined, 'the guide')
+    await click(button(tgd.advanced))
     await settle(
       () =>
         document.querySelector('#github-private-key') !== null &&
@@ -1013,6 +1118,33 @@ describe('the App in the administration: re-checking, warnings and making it on 
       () => text().includes(tg.admin.anyAccountUnknown) && !text().includes(tg.admin.anyAccountNo),
       'the note',
     )
+  })
+
+  it('guides the App: make it for you, or by hand with the addresses to copy, then the values and the check', async () => {
+    m = await mount(routes, { entries: ['/admin/storage/connections'], signIn: true, fixtures: { mode: 'accounts' } })
+    await settle(() => text().includes(tsg.github.title), 'the guide')
+    const step = () => document.querySelector('li[aria-current="step"]')!
+    expect(step().textContent).toContain(tsg.github.auto.title)
+    expect(button(tg.admin.createButton)).toBeTruthy()
+    await click(button(tgd.next))
+    // By hand: where to register, and the addresses GitHub asks for, each with a copy button.
+    expect(step().textContent).toContain(tsg.github.manual.title)
+    const github = step().querySelector<HTMLAnchorElement>('a[href^="https://github.com/settings/apps/new"]')!
+    expect(github.target).toBe('_blank')
+    expect(step().textContent).toContain('/api/account/links/github/callback')
+    expect(step().querySelector(`[aria-label="${tgd.copyOf(tsg.github.manual.callback)}"]`)).not.toBeNull()
+    await click(button(tgd.next))
+    expect(step().textContent).toContain(tsg.github.keys.title)
+    await click(button(tgd.next))
+    expect(step().textContent).toContain(tsg.github.fill.title)
+    await type(step().querySelector<HTMLInputElement>('input')!, '1234567')
+    await type(
+      step().querySelector<HTMLTextAreaElement>('textarea')!,
+      '-----BEGIN RSA PRIVATE KEY-----\nAAAA\n-----END RSA PRIVATE KEY-----',
+    )
+    await click(button(tsg.github.fill.action))
+    await settle(() => text().includes(tg.admin.fingerprint), 'the saved App')
+    expect(m.requests.filter((r) => r.method === 'PUT' && r.url === '/api/admin/providers/github')).toHaveLength(1)
   })
 
   it('makes the App on GitHub: asks the server for the manifest and posts it from the browser', async () => {

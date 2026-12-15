@@ -31,6 +31,8 @@ import { Label } from '@/components/ui/label'
 import { absoluteTime } from '@/lib/time'
 import { t } from '@/i18n'
 import { tf } from '@/i18n/forge'
+import { tsg } from '@/i18n/setup'
+import { Guide, GuideSwitch, type GuideStepDef } from '@/components/guide/Guide'
 
 // The hosts an administrator sets up with an OAuth application (GitLab, Gitea, Forgejo, Codeberg), one card
 // each, and the form to add one (docs/api.md, "Connections to GitLab and Gitea"). GitHub's App and a plain Git
@@ -297,8 +299,8 @@ function AddForge({ callback, onDone }: { callback: string; onDone: () => void }
   const [secret, setSecret] = useState('')
   const [error, setError] = useState('')
 
-  const submit = async (e: FormEvent) => {
-    e.preventDefault()
+  const submit = async (e?: FormEvent) => {
+    e?.preventDefault()
     if (create.isPending) return
     setError('')
     if (!id.trim() || !host.trim() || !clientId.trim() || !secret) return setError(tf.admin.needFields)
@@ -320,7 +322,77 @@ function AddForge({ callback, onDone }: { callback: string; onDone: () => void }
       create.reset()
     }
   }
-  return (
+  const typeField = (
+    <div className="grid gap-1.5">
+      <Label htmlFor="forge-type">{tf.admin.typeLabel}</Label>
+      <select
+        id="forge-type"
+        value={type}
+        onChange={(e) => setType(e.target.value)}
+        className="h-9 w-full min-w-0 rounded-md border bg-background px-2 text-sm"
+      >
+        {KINDS.map((k) => (
+          <option key={k.type} value={k.type}>
+            {k.label()}
+          </option>
+        ))}
+      </select>
+    </div>
+  )
+  const hostField = (
+    <Field
+      label={tf.admin.host}
+      help={tf.admin.hostHelp}
+      value={host}
+      onChange={(e) => setHost(e.target.value)}
+      autoComplete="off"
+      spellCheck={false}
+      className="w-full min-w-0"
+    />
+  )
+  const idField = (
+    <Field
+      label={tf.admin.id}
+      help={tf.admin.idHelp}
+      value={id}
+      onChange={(e) => setId(e.target.value.toLowerCase())}
+      autoComplete="off"
+      spellCheck={false}
+      className="w-full min-w-0"
+    />
+  )
+  const nameField = (
+    <Field
+      label={tf.admin.name}
+      help={tf.admin.nameHelp}
+      value={name}
+      onChange={(e) => setName(e.target.value)}
+      autoComplete="off"
+      className="w-full min-w-0"
+    />
+  )
+  const clientIdField = (
+    <Field
+      label={tf.admin.clientId}
+      value={clientId}
+      onChange={(e) => setClientId(e.target.value)}
+      autoComplete="off"
+      spellCheck={false}
+      className="w-full min-w-0"
+    />
+  )
+  const secretField = (
+    <Field
+      label={tf.admin.clientSecret}
+      help={tf.admin.secretHelp}
+      type="password"
+      value={secret}
+      onChange={(e) => setSecret(e.target.value)}
+      autoComplete="new-password"
+      className="w-full min-w-0"
+    />
+  )
+  const form = (
     <form
       className="grid grid-cols-1 gap-4 rounded-lg border p-3"
       onSubmit={(e) => void submit(e)}
@@ -331,64 +403,12 @@ function AddForge({ callback, onDone }: { callback: string; onDone: () => void }
         <h4 className="text-sm font-medium">{tf.admin.addTitle}</h4>
         <p className="text-xs text-muted-foreground">{tf.admin.addHelp}</p>
       </div>
-      <div className="grid gap-1.5">
-        <Label htmlFor="forge-type">{tf.admin.typeLabel}</Label>
-        <select
-          id="forge-type"
-          value={type}
-          onChange={(e) => setType(e.target.value)}
-          className="h-9 w-full min-w-0 rounded-md border bg-background px-2 text-sm"
-        >
-          {KINDS.map((k) => (
-            <option key={k.type} value={k.type}>
-              {k.label()}
-            </option>
-          ))}
-        </select>
-      </div>
-      <Field
-        label={tf.admin.host}
-        help={tf.admin.hostHelp}
-        value={host}
-        onChange={(e) => setHost(e.target.value)}
-        autoComplete="off"
-        spellCheck={false}
-        className="w-full min-w-0"
-      />
-      <Field
-        label={tf.admin.id}
-        help={tf.admin.idHelp}
-        value={id}
-        onChange={(e) => setId(e.target.value.toLowerCase())}
-        autoComplete="off"
-        spellCheck={false}
-        className="w-full min-w-0"
-      />
-      <Field
-        label={tf.admin.name}
-        help={tf.admin.nameHelp}
-        value={name}
-        onChange={(e) => setName(e.target.value)}
-        autoComplete="off"
-        className="w-full min-w-0"
-      />
-      <Field
-        label={tf.admin.clientId}
-        value={clientId}
-        onChange={(e) => setClientId(e.target.value)}
-        autoComplete="off"
-        spellCheck={false}
-        className="w-full min-w-0"
-      />
-      <Field
-        label={tf.admin.clientSecret}
-        help={tf.admin.secretHelp}
-        type="password"
-        value={secret}
-        onChange={(e) => setSecret(e.target.value)}
-        autoComplete="new-password"
-        className="w-full min-w-0"
-      />
+      {typeField}
+      {hostField}
+      {idField}
+      {nameField}
+      {clientIdField}
+      {secretField}
       <div className="grid grid-cols-1 gap-1 text-xs text-muted-foreground">
         <p>{tf.admin.callbackHelp}</p>
         <code className="font-mono break-all select-all" data-testid="forge-add-callback">
@@ -406,5 +426,77 @@ function AddForge({ callback, onDone }: { callback: string; onDone: () => void }
         </Button>
       </div>
     </form>
+  )
+  const g = tsg.forge
+  const address = callback ? callback.replace('{id}', id || '<id>') : ''
+  const settings =
+    host.trim() === ''
+      ? ''
+      : `https://${host.trim()}/${type === 'gitea' ? 'user/settings/applications' : '-/user_settings/applications'}`
+  const steps: GuideStepDef[] = [
+    {
+      id: 'host',
+      title: g.host.title,
+      outside: false,
+      body: <p>{g.host.body}</p>,
+      children: (
+        <>
+          {typeField}
+          {hostField}
+          {idField}
+          {nameField}
+        </>
+      ),
+      ready: host.trim() !== '' && id.trim() !== '',
+      hint: g.host.needed,
+    },
+    {
+      id: 'register',
+      title: g.register.title,
+      outside: true,
+      body: <p>{g.register.body}</p>,
+      links: settings ? [{ label: g.register.open, href: settings }] : [],
+      copy: address ? [{ label: g.register.callback, value: address }] : [],
+      ...(address ? {} : { children: <p className="text-xs text-muted-foreground">{g.register.noPublic}</p> }),
+    },
+    {
+      id: 'keys',
+      title: g.keys.title,
+      outside: false,
+      body: <p>{g.keys.body}</p>,
+      children: (
+        <>
+          {clientIdField}
+          {secretField}
+        </>
+      ),
+      ready: clientId.trim() !== '' && secret !== '',
+      hint: g.keys.needed,
+    },
+    {
+      id: 'save',
+      title: g.save.title,
+      outside: false,
+      body: (
+        <>
+          <p>{g.save.body}</p>
+          <FormMessage>{error}</FormMessage>
+        </>
+      ),
+    },
+  ]
+  return (
+    <GuideSwitch
+      initial="guide"
+      guide={
+        <Guide
+          title={g.title}
+          intro={g.intro}
+          steps={steps}
+          finish={{ label: g.save.action, onClick: () => void submit(), pending: create.isPending }}
+        />
+      }
+      form={form}
+    />
   )
 }

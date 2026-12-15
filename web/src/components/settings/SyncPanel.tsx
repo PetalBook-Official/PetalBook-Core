@@ -77,6 +77,8 @@ import { useSpaceMove } from '@/api/manage'
 import { tm } from '@/i18n/moves'
 import { moveError } from '@/lib/moveError'
 import { tg } from '@/i18n/github'
+import { tsg } from '@/i18n/setup'
+import { Guide, GuideSwitch, type GuideStepDef } from '@/components/guide/Guide'
 import { BrandIcon } from '@/components/brand/BrandIcon'
 
 // What a space owner sees under Sync: the remote repository, connected,
@@ -872,8 +874,8 @@ function ConnectForm({ space, existing, onDone }: { space: string; existing: Rem
     setRotateOpen(false)
   }
 
-  const submit = async (e: FormEvent) => {
-    e.preventDefault()
+  const submit = async (e?: FormEvent) => {
+    e?.preventDefault()
     if (connect.isPending) return
     setError(null)
     const errs: typeof fieldError = {}
@@ -913,53 +915,76 @@ function ConnectForm({ space, existing, onDone }: { space: string; existing: Rem
     }
   }
 
-  return (
-    <form className="grid gap-4" onSubmit={(e) => void submit(e)} noValidate>
-      <Field
-        label={t.remote.url}
-        help={t.remote.urlHelp}
-        value={url}
-        onChange={(e) => pickByAddress(e.target.value)}
-        placeholder={t.remote.urlPlaceholder}
-        error={fieldError.url}
-        autoComplete="off"
-        spellCheck={false}
-        inputMode="url"
-      />
-      <Field
-        label={t.remote.branch}
-        help={t.remote.branchHelp}
-        value={branch}
-        onChange={(e) => setBranch(e.target.value)}
-        placeholder="main"
-        autoComplete="off"
-        spellCheck={false}
-      />
-
-      <fieldset className="grid gap-2">
-        <legend className="mb-1 text-sm font-medium">{t.remote.credential}</legend>
-        <div role="radiogroup" aria-label={t.remote.credential} className="flex flex-wrap gap-2">
-          {(githubOffered ? (['ssh', 'token', 'github'] as const) : (['ssh', 'token'] as const)).map((k) => (
-            <label
-              key={k}
-              className={`flex cursor-pointer items-center gap-2 rounded-lg border px-3 py-1.5 text-sm has-[:focus-visible]:ring-3 has-[:focus-visible]:ring-ring/50 ${kind === k ? 'border-brand bg-brand/5' : ''}`}
-            >
-              <input
-                type="radio"
-                name={`credential-${space}`}
-                className="accent-[var(--brand)]"
-                checked={kind === k}
-                onChange={() => {
-                  setKind(k)
-                  setChose(true)
-                }}
-              />
-              {k === 'ssh' ? t.remote.ssh : k === 'token' ? t.remote.token : tg.sync.github}
-            </label>
-          ))}
-        </div>
-      </fieldset>
-
+  const urlField = (
+    <Field
+      label={t.remote.url}
+      help={t.remote.urlHelp}
+      value={url}
+      onChange={(e) => pickByAddress(e.target.value)}
+      placeholder={t.remote.urlPlaceholder}
+      error={fieldError.url}
+      autoComplete="off"
+      spellCheck={false}
+      inputMode="url"
+    />
+  )
+  const branchField = (
+    <Field
+      label={t.remote.branch}
+      help={t.remote.branchHelp}
+      value={branch}
+      onChange={(e) => setBranch(e.target.value)}
+      placeholder="main"
+      autoComplete="off"
+      spellCheck={false}
+    />
+  )
+  const credentialPicker = (
+    <fieldset className="grid gap-2">
+      <legend className="mb-1 text-sm font-medium">{t.remote.credential}</legend>
+      <div role="radiogroup" aria-label={t.remote.credential} className="flex flex-wrap gap-2">
+        {(githubOffered ? (['ssh', 'token', 'github'] as const) : (['ssh', 'token'] as const)).map((k) => (
+          <label
+            key={k}
+            className={`flex cursor-pointer items-center gap-2 rounded-lg border px-3 py-1.5 text-sm has-[:focus-visible]:ring-3 has-[:focus-visible]:ring-ring/50 ${kind === k ? 'border-brand bg-brand/5' : ''}`}
+          >
+            <input
+              type="radio"
+              name={`credential-${space}`}
+              className="accent-[var(--brand)]"
+              checked={kind === k}
+              onChange={() => {
+                setKind(k)
+                setChose(true)
+              }}
+            />
+            {k === 'ssh' ? t.remote.ssh : k === 'token' ? t.remote.token : tg.sync.github}
+          </label>
+        ))}
+      </div>
+    </fieldset>
+  )
+  const rotateDialog = (
+    <>
+      <AlertDialog open={rotateOpen} onOpenChange={setRotateOpen}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>{t.remote.rotateTitle}</AlertDialogTitle>
+            <AlertDialogDescription>{t.remote.rotateDescription}</AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>{t.remote.disconnectCancel}</AlertDialogCancel>
+            <AlertDialogAction disabled={keyBusy} onClick={() => void makeKey(true)}>
+              {t.remote.rotateConfirm}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+    </>
+  )
+  const credentialBody = (
+    <>
+      {rotateDialog}
       {kind === 'ssh' ? (
         <div className="grid gap-2">
           <p className="text-xs text-muted-foreground">{t.remote.sshHelp}</p>
@@ -1051,7 +1076,14 @@ function ConnectForm({ space, existing, onDone }: { space: string; existing: Rem
           />
         </div>
       )}
-
+    </>
+  )
+  const form = (
+    <form className="grid gap-4" onSubmit={(e) => void submit(e)} noValidate>
+      {urlField}
+      {branchField}
+      {credentialPicker}
+      {credentialBody}
       <Problem error={error} />
       <div className="flex items-center gap-3">
         <Button type="submit" disabled={connect.isPending}>
@@ -1059,22 +1091,113 @@ function ConnectForm({ space, existing, onDone }: { space: string; existing: Rem
           {connect.isPending ? t.remote.connecting : existing ? t.remote.saveChanges : t.remote.connect}
         </Button>
       </div>
-
-      <AlertDialog open={rotateOpen} onOpenChange={setRotateOpen}>
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>{t.remote.rotateTitle}</AlertDialogTitle>
-            <AlertDialogDescription>{t.remote.rotateDescription}</AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel>{t.remote.disconnectCancel}</AlertDialogCancel>
-            <AlertDialogAction disabled={keyBusy} onClick={() => void makeKey(true)}>
-              {t.remote.rotateConfirm}
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
     </form>
+  )
+  // An existing connection is edited in the plain form; a new one starts with the guide.
+  if (existing) return form
+  const g = tsg.remote
+  const addressOk =
+    kind === 'github' ? url.trim() !== '' : url.trim() !== '' && (kind === 'ssh' ? looksSsh(url) : looksHttps(url))
+  const steps: GuideStepDef[] = [
+    {
+      id: 'repo',
+      title: g.repo.title,
+      outside: true,
+      body: <p>{g.repo.body}</p>,
+      links: [{ label: g.repo.github, href: 'https://github.com/new' }],
+    },
+    {
+      id: 'way',
+      title: g.way.title,
+      outside: false,
+      body: <p>{g.way.body}</p>,
+      children: credentialPicker,
+      // Accepting what is shown is a choice: the address no longer changes it.
+      onNext: () => setChose(true),
+    },
+    kind === 'ssh'
+      ? {
+          id: 'credential',
+          title: g.key.title,
+          outside: true,
+          body: <p>{g.key.body}</p>,
+          copy: key ? [{ label: g.key.copy, value: key.publicKey }] : [],
+          children: credentialBody,
+          ready: key !== null,
+          hint: g.key.make,
+        }
+      : kind === 'token'
+        ? {
+            id: 'credential',
+            title: g.token.title,
+            outside: true,
+            body: <p>{g.token.body}</p>,
+            children: credentialBody,
+            ready: token !== '',
+            hint: g.token.needed,
+          }
+        : {
+            id: 'credential',
+            title: g.github.title,
+            outside: false,
+            body: <p>{g.github.body}</p>,
+            children: (
+              <>
+                {credentialBody}
+                {urlField}
+              </>
+            ),
+            ready: url.trim() !== '',
+            hint: g.github.needed,
+          },
+    ...(kind === 'github'
+      ? []
+      : [
+          {
+            id: 'address',
+            title: g.address.title,
+            outside: false,
+            body: <p>{g.address.body}</p>,
+            children: (
+              <>
+                {urlField}
+                {branchField}
+              </>
+            ),
+            ready: addressOk,
+            hint: g.address.needed,
+          },
+        ]),
+    {
+      id: 'connect',
+      title: g.connect.title,
+      outside: false,
+      body: (
+        <>
+          <p>{g.connect.body}</p>
+          {Object.values(fieldError)
+            .filter((m): m is string => !!m)
+            .map((m) => (
+              <FormMessage key={m}>{m}</FormMessage>
+            ))}
+          <Problem error={error} />
+        </>
+      ),
+    },
+  ]
+  return (
+    <GuideSwitch
+      initial="guide"
+      guide={
+        <Guide
+          title={g.title}
+          intro={g.intro}
+          steps={steps}
+          finish={{ label: g.connect.action, onClick: () => void submit(), pending: connect.isPending }}
+        />
+      }
+      form={form}
+    />
   )
 }
 

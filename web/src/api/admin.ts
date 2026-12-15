@@ -104,6 +104,7 @@ import type {
   AuditPurgeStarted,
   AuthProvider,
   OfferedSSO,
+  ProviderAddresses,
   ProviderTemplate,
   Passkey,
   ProviderInput,
@@ -629,9 +630,12 @@ export const adminApi = {
     request<SecurityBody>('/admin/security', { method: 'PUT', body: { captcha } }),
   // The providers people sign in with: the one list of providers, without those that only hold repositories.
   authProviders: (signal?: AbortSignal) =>
-    request<{ providers: AuthProvider[] }>('/admin/providers', { signal }).then(({ providers }) => ({
-      providers: providers.filter((p) => p.signin === true),
-    })),
+    request<{ providers: AuthProvider[]; addresses?: ProviderAddresses }>('/admin/providers', { signal }).then(
+      ({ providers, addresses }) => ({
+        providers: providers.filter((p) => p.signin === true),
+        addresses: addresses ?? { site: '', host: '' },
+      }),
+    ),
   // The presets of social sign-in that ship with the server.
   providerTemplates: (signal?: AbortSignal) =>
     request<{ templates: ProviderTemplate[] }>('/admin/provider-templates', { signal }),
@@ -655,9 +659,12 @@ export const adminApi = {
     request<{ result: ProviderTestResult | null }>(`/admin/providers/${enc(id)}/test`, { signal }),
   // --- a tenant's own single sign-on (3.6 d3): the same Provider, owned by the tenant ---
   tenantProviders: (tenant: string, signal?: AbortSignal) =>
-    request<{ providers: AuthProvider[]; offered: OfferedSSO[] }>(`/admin/tenants/${enc(tenant)}/providers`, {
-      signal,
-    }),
+    request<{ providers: AuthProvider[]; offered: OfferedSSO[]; addresses?: ProviderAddresses }>(
+      `/admin/tenants/${enc(tenant)}/providers`,
+      {
+        signal,
+      },
+    ),
   createTenantProvider: (tenant: string, input: ProviderInput) =>
     request<AuthProvider>(`/admin/tenants/${enc(tenant)}/providers`, { method: 'POST', body: input }),
   patchTenantProvider: (tenant: string, id: string, input: ProviderInput) =>

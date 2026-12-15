@@ -8,6 +8,7 @@ import type {
   Page,
   PageSummary,
   PublishedPage,
+  PublishNameCheck,
   Publishing,
   PublishPageResult,
   PublishSection,
@@ -151,6 +152,12 @@ function answer(s: SpaceData, after: string): Publishing {
 
 const SLUG = /^[a-z0-9-]{1,63}$/
 
+// Whether another space is public under the name.
+const nameTaken = (c: Ctx, s: SpaceData, name: string): boolean =>
+  [...c.data.spaces, ...c.data.admin.otherSpaces].some(
+    (x) => x !== s && x.publishing.section.slug !== '' && x.publishing.section.slug === name,
+  )
+
 function setSection(c: Ctx, s: SpaceData) {
   const b = c.body as Partial<PublishSection>
   const bad = (m: string) => new Refusal(400, 'invalid', m)
@@ -196,10 +203,7 @@ function setSection(c: Ctx, s: SpaceData) {
   if (next.home !== null && !/^[0-9A-HJKMNP-TV-Z]{10}$/.test(next.home)) throw bad('home is the id of a page, or null.')
   if (next.site && !s.publishing.section.site && !s.publishing.targets.site)
     throw new Refusal(409, 'setting_locked', 'Serving public pages from this server is turned off.')
-  const other = [...c.data.spaces, ...c.data.admin.otherSpaces].find(
-    (x) => x !== s && x.publishing.section.slug !== '' && x.publishing.section.slug === next.slug,
-  )
-  if (other) throw new Refusal(409, 'slug_taken', 'Another space is public under that name.')
+  if (nameTaken(c, s, next.slug)) throw new Refusal(409, 'slug_taken', 'Another space is public under that name.')
   const changed = JSON.stringify(next.githubPages) !== JSON.stringify(s.publishing.section.githubPages)
   s.publishing.section = next
   if (next.githubPages === null) delete s.publishing.gh
@@ -208,6 +212,17 @@ function setSection(c: Ctx, s: SpaceData) {
 
 export const publishRoutes: Route[] = [
   ['GET', '/api/spaces/:space/publishing', (c): Publishing => answer(spaceOf(c), c.query.get('after') ?? '')],
+  [
+    'GET',
+    '/api/spaces/:space/publishing/name',
+    (c): PublishNameCheck => {
+      const s = spaceOf(c)
+      needManage(s)
+      const name = (c.query.get('name') ?? '').trim()
+      if (!SLUG.test(name)) return { available: false, reason: 'invalid' }
+      return nameTaken(c, s, name) ? { available: false, reason: 'taken' } : { available: true }
+    },
+  ],
   [
     'PUT',
     '/api/spaces/:space/publishing',

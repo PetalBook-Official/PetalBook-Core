@@ -2655,6 +2655,7 @@ export const adminRoutes: Route[] = [
     (c) => ({
       providers: [...A(c).providers.map((p) => ({ ...p, signin: true, repos: false })), ...repoItems(c)],
       linkCallback: 'https://notes.example.test/api/account/links/{id}/callback',
+      addresses: { site: 'https://notes.example.test', host: 'https://notes.example.test' },
     }),
   ],
   ['GET', '/api/admin/provider-templates', () => ({ templates: structuredClone(PROVIDER_TEMPLATES) })],
@@ -2788,6 +2789,11 @@ export const adminRoutes: Route[] = [
     '/api/admin/tenants/:id/providers',
     (c) => ({
       providers: tenantProvidersOf(c).map((p) => withRoutes(c, p)),
+      // What a new provider's callbacks are on: the organisation's own host (its slug under the base of the hosts).
+      addresses: {
+        site: 'https://notes.example.test',
+        host: `https://${A(c).tenants.find((x) => x.id === c.params.id)?.slug ?? 'org'}.orgs.example.test`,
+      },
       // The site's SSO offered to the tenant (to all, or by its list): a domain may be routed to it too (3.6 d4).
       offered: A(c)
         .providers.filter(

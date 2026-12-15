@@ -558,6 +558,8 @@ export interface Publishing {
   // null for a space with no GitHub Pages target.
   githubPages: GithubPagesState | null
 }
+// GET .../publishing/name?name=: whether the space may be public under that name, as a save would say.
+export type PublishNameCheck = { available: true } | { available: false; reason: 'invalid' | 'taken' }
 // The state of the GitHub Pages target (GET .../publishing, POST .../publishing/github-pages/publish).
 export interface GithubPagesState {
   repository: string
@@ -1956,6 +1958,14 @@ export interface AuthProviders {
   // first, and offers the "Sign in with SSO" entry (/login/sso).
   identifierFirst?: boolean
   ssoEntry?: boolean
+}
+
+// What the callbacks of a new sign-in provider are built on, as the server will build them: `site` is the public address
+// (the SAML entity ID and metadata are on it) and `host` the address of the organisation the list is of (the site's
+// own for the site's list). Either is "" while the server has no public address.
+export interface ProviderAddresses {
+  site: string
+  host: string
 }
 
 // A site SSO provider offered to a tenant, as its administrators see it (read only): a domain of the tenant may be

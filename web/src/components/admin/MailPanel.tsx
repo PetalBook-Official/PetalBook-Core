@@ -12,6 +12,8 @@ import { Switch } from '@/components/ui/switch'
 import { absoluteTime } from '@/lib/time'
 import { t } from '@/i18n'
 import { tm } from '@/i18n/mail'
+import { tsg } from '@/i18n/setup'
+import { Guide, GuideSwitch, type GuideStepDef } from '@/components/guide/Guide'
 import { mailLang } from '@/pages/auth/MailPages'
 import { BlockError, BlockPart, Changed } from './settings/Changed'
 import { SettingsDraft, useDraftBlock, useFormValues, useSettingsDraft } from './settings/draft'
@@ -31,9 +33,41 @@ export function MailPanel() {
     )
   return (
     <SettingsDraft className="grid w-full min-w-0 grid-cols-1 gap-8">
-      <MailForm mail={mail.data} />
-      <TestMessage />
+      <MailGuided mail={mail.data} />
     </SettingsDraft>
+  )
+}
+
+function MailGuided({ mail: data }: { mail: MailSettings }) {
+  const mail = { data }
+  const s = useMailForm(data)
+  const g = tsg.mail
+  const steps: GuideStepDef[] = [
+    { id: 'smtp', title: g.smtp.title, outside: true, body: <p>{g.smtp.body}</p> },
+    {
+      id: 'fill',
+      title: g.fill.title,
+      outside: false,
+      body: <p>{g.fill.body}</p>,
+      children: <MailForm mail={mail.data} s={s} />,
+      ready: mail.data.host !== '',
+      hint: g.fill.needed,
+    },
+    { id: 'test', title: g.test.title, outside: false, body: <p>{g.test.body}</p>, children: <TestMessage /> },
+  ]
+  return (
+    <div className="grid w-full min-w-0 grid-cols-1 gap-8">
+      <GuideSwitch
+        initial={mail.data.host === '' ? 'guide' : 'form'}
+        guide={<Guide title={g.title} intro={g.intro} steps={steps} />}
+        form={
+          <>
+            <MailForm mail={mail.data} s={s} />
+            <TestMessage />
+          </>
+        }
+      />
+    </div>
   )
 }
 
@@ -67,17 +101,17 @@ const valuesOf = (m: MailSettings): Values => ({
 })
 const PART = 'mail:form'
 
-function MailForm({ mail }: { mail: MailSettings }) {
+// The form's values and its place in the page's draft live above the guide, so that what is typed survives a step back,
+// the next step and "Advanced".
+function useMailForm(mail: MailSettings) {
   const put = usePutMail()
   const store = useSettingsDraft()?.store
   const form = useFormValues<Values>(valuesOf(mail))
-  const { enabled, host, port, security, username, password, clear, from, fromName, replyTo } = form.values
-  const set = form.set
-  const changed = (k: keyof Values) => form.changed.includes(k)
 
   const { saving } = useDraftBlock(
     form.changed.length > 0 ? [PART] : [],
     () => {
+      const { enabled, host, port, security, username, password, clear, from, fromName, replyTo } = form.values
       const patch: MailPatch = {
         enabled,
         host: host.trim(),
@@ -105,6 +139,16 @@ function MailForm({ mail }: { mail: MailSettings }) {
     },
     form.reset,
   )
+  return { form, saving }
+}
+
+type MailState = ReturnType<typeof useMailForm>
+
+function MailForm({ mail, s }: { mail: MailSettings; s: MailState }) {
+  const { form, saving } = s
+  const { enabled, host, port, security, username, password, clear, from, fromName, replyTo } = form.values
+  const set = form.set
+  const changed = (k: keyof Values) => form.changed.includes(k)
   const st = mail.status
   return (
     <SettingsSection title={tm.admin.title}>

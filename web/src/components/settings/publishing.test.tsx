@@ -8,6 +8,7 @@ import { AdminGate } from '@/components/admin/AdminGate'
 import { describeNotification } from '@/components/notifications/notifyText'
 import { t } from '@/i18n'
 import { ta } from '@/i18n/admin'
+import { tgd } from '@/i18n/guide'
 import { tp } from '@/i18n/publish'
 import { byLabel, click, installDomShims, mount, settle, type, type FxMounted } from '@/testing/harness'
 import SettingsRoute from './SettingsRoute'
@@ -153,6 +154,145 @@ describe('the publishing panel of a space', () => {
   })
 })
 
+describe('the public name is checked while it is typed', () => {
+  const nameRequests = () => m!.requests.filter((r) => r.method === 'GET' && r.url.includes('/publishing/name'))
+  const withOther = (d: any) => {
+    d.spaces[0].publishing.section = { ...d.spaces[0].publishing.section, site: true, slug: 'mine' }
+    d.admin.otherSpaces.push({
+      ...structuredClone(d.spaces[0]),
+      info: { ...d.spaces[0].info, id: 'OTHER', name: 'Other' },
+    })
+    d.admin.otherSpaces[0].publishing.section = { ...d.spaces[0].publishing.section, site: true, slug: 'handbook' }
+  }
+
+  it('says taken, free, and the space’s own name, and holds the save back for a taken one', async () => {
+    await open(withOther)
+    await type(field('publishing-slug'), 'handbook')
+    await settle(() => dialog().textContent!.includes(a.name.taken), 'the name is taken')
+    expect(field('publishing-slug').getAttribute('aria-invalid')).toBe('true')
+    await click(button(a.save))
+    expect(puts()).toHaveLength(0)
+    await type(field('publishing-slug'), 'free-name')
+    await settle(() => dialog().textContent!.includes(a.name.available('free-name')), 'the name is free')
+    expect(field('publishing-slug').getAttribute('aria-invalid')).not.toBe('true')
+    const asked = nameRequests().length
+    await type(field('publishing-slug'), 'mine')
+    expect(dialog().textContent).toContain(a.name.current)
+    expect(nameRequests()).toHaveLength(asked)
+  })
+
+  it('asks once the typing has stopped, and never for a name that cannot be one', async () => {
+    await open(withOther)
+    await type(field('publishing-slug'), 'ab')
+    await type(field('publishing-slug'), 'abc')
+    await type(field('publishing-slug'), 'abcd')
+    await settle(() => dialog().textContent!.includes(a.name.available('abcd')), 'the answer')
+    expect(nameRequests().map((r) => new URL(r.url, 'http://x').searchParams.get('name'))).toEqual(['abcd'])
+    await type(field('publishing-slug'), 'bad name')
+    expect(dialog().textContent).toContain(a.name.invalid)
+    expect(nameRequests()).toHaveLength(1)
+  })
+
+  it('still lets the save have the last word when the name was taken in between', async () => {
+    await open(withOther)
+    await type(field('publishing-slug'), 'free-name')
+    await settle(() => dialog().textContent!.includes(a.name.available('free-name')), 'the name is free')
+    m!.fx.data.admin.otherSpaces[0].publishing.section.slug = 'free-name'
+    await click(button(a.save))
+    await settle(() => dialog().textContent!.includes(a.errors.slug_taken), 'the refusal')
+  })
+})
+
+describe('the sections of the publishing panel', () => {
+  it('are grouped, and say plainly that public pages are off', async () => {
+    await open()
+    const titles = [...dialog().querySelectorAll('h3')].map((h) => h.textContent)
+    for (const g of [a.groups.serving, a.groups.address, a.groups.look, a.github.title])
+      expect(titles.some((x) => x?.includes(g))).toBe(true)
+    expect(dialog().textContent).toContain(a.stateOff)
+    await click(switches()[0])
+    expect(dialog().textContent).not.toContain(a.stateOff)
+    expect(dialog().textContent).toContain(a.stateOn)
+  })
+})
+
+describe('the setup guide of GitHub Pages', () => {
+  const stepNow = () => dialog().querySelector('li[aria-current="step"]')
+  const mark = (ghSwitchIndex = 3) => switches()[ghSwitchIndex]
+
+  it('walks through the repository, the branch and the domain, with the DNS record to copy, then saves', async () => {
+    await open()
+    await click(mark())
+    expect(stepNow()!.textContent).toContain(a.github.guide.via.title)
+    // The way in is told, and the app is the one that is chosen.
+    await click(button(tgd.next))
+    expect(stepNow()!.textContent).toContain(a.github.guide.repo.title)
+    const create = stepNow()!.querySelector<HTMLAnchorElement>('a[href="https://github.com/new"]')!
+    expect(create.target).toBe('_blank')
+    expect(button(tgd.next)!.disabled).toBe(true)
+    await type(field('publishing-github-repo'), 'tang/site')
+    expect(button(tgd.next)!.disabled).toBe(false)
+    await click(button(tgd.next))
+    expect(stepNow()!.textContent).toContain(a.github.guide.branch.title)
+    expect(
+      stepNow()!.querySelector<HTMLAnchorElement>('a[href="https://github.com/tang/site/settings/pages"]'),
+    ).not.toBeNull()
+    await click(button(tgd.next))
+    expect(stepNow()!.textContent).toContain(a.github.guide.domain.title)
+    await type(field('publishing-github-domain'), 'Docs.Example.com')
+    // A subdomain is a CNAME, and its host is the label to write at the provider, not the whole domain.
+    const copyOf = (label: string) => stepNow()!.querySelector(`[aria-label="${tgd.copyOf(label)}"]`)
+    expect(copyOf(a.github.guide.domain.host)!.closest('li')!.textContent).toContain('docs')
+    expect(copyOf(a.github.guide.domain.host)!.closest('li')!.textContent).not.toContain('docs.example.com')
+    expect(stepNow()!.textContent).toContain('tang.github.io')
+    expect(stepNow()!.textContent).not.toContain('185.199.108.153')
+    await click(button(tgd.next))
+    expect(stepNow()!.textContent).toContain(a.github.guide.save.title)
+    await click(button(a.github.guide.save.action))
+    await settle(() => puts().length === 1, 'the save')
+    expect(body(0).githubPages).toEqual({
+      repository: 'tang/site',
+      branch: 'gh-pages',
+      via: 'app',
+      domain: 'docs.example.com',
+    })
+  })
+
+  it('asks for A records, not a CNAME, for a domain without a subdomain', async () => {
+    await open()
+    await click(mark())
+    await click(button(tgd.next))
+    await type(field('publishing-github-repo'), 'tang/site')
+    await click(button(tgd.next))
+    await click(button(tgd.next))
+    await type(field('publishing-github-domain'), 'example.com')
+    const text = stepNow()!.textContent!
+    for (const ip of ['185.199.108.153', '185.199.109.153', '185.199.110.153', '185.199.111.153'])
+      expect(text).toContain(ip)
+    expect(text).toContain(a.github.guide.domain.apex)
+    expect(text).not.toContain('tang.github.io')
+    expect(
+      stepNow()!
+        .querySelector(`[aria-label="${tgd.copyOf(a.github.guide.domain.host)}"]`)!
+        .closest('li')!.textContent,
+    ).toContain('@')
+  })
+
+  it('shows the plain form for a target that is set up, and the guide is one click away', async () => {
+    await open((d) => {
+      const s = d.spaces[0]
+      s.publishing.section = {
+        ...s.publishing.section,
+        githubPages: { repository: 'tang/site', branch: 'gh-pages', via: 'app', domain: null },
+      }
+    })
+    expect(field('publishing-github-repo').value).toBe('tang/site')
+    expect(stepNow()).toBeNull()
+    await click(button(tgd.useGuide))
+    expect(stepNow()).not.toBeNull()
+  })
+})
+
 describe('the notices of public pages', () => {
   it('the takedown leads to the space’s publishing settings and says why', () => {
     const d = describeNotification({
@@ -243,6 +383,7 @@ describe('the GitHub Pages part of the publishing panel', () => {
     expect(ghSwitch().getAttribute('aria-checked')).toBe('false')
     expect(field('publishing-github-repo')).toBeNull()
     await click(ghSwitch())
+    await click(button(tgd.advanced))
     await click(button(a.save))
     expect(dialog().textContent).toContain(g.repositoryInvalid)
     expect(puts()).toHaveLength(0)
@@ -267,6 +408,7 @@ describe('the GitHub Pages part of the publishing panel', () => {
   it('says why a repository cannot be used, and keeps nothing', async () => {
     await open()
     await click(ghSwitch())
+    await click(button(tgd.advanced))
     await type(field('publishing-github-repo'), 'tang/missing-repo')
     await click(button(a.save))
     await settle(() => dialog().textContent!.includes(g.reasons.not_found), 'the reason')

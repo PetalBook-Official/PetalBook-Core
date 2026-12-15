@@ -7,6 +7,7 @@ import { newDomain } from '@/api/fixtures/routes/admin'
 import { SidebarProvider } from '@/components/ui/sidebar'
 import { tdom } from '@/i18n/domains'
 import { tg } from '@/i18n/groups'
+import { tgd } from '@/i18n/guide'
 import { tsec } from '@/i18n/security'
 import { click, installDomShims, mount, settle, type, type FxMounted } from '@/testing/harness'
 import { pressSave } from '@/testing/settingsPage'
@@ -81,7 +82,10 @@ describe("an organisation's own single sign-on", () => {
     // No verified domain yet: the section says so.
     await settle(() => document.querySelector('[data-slot="org-need-domain"]') !== null, 'the note')
     await click(buttonIn(section(), tp.add))
-    await settle(() => dialog()?.querySelector('[data-slot="provider-form"]') != null, 'the form, at once')
+    // A new provider starts with the guide; this test uses the plain form.
+    await settle(() => buttonIn(dialog(), tgd.advanced) !== null, 'the guide, at once')
+    await click(buttonIn(dialog(), tgd.advanced))
+    await settle(() => dialog()?.querySelector('[data-slot="provider-form"]') != null, 'the form')
     const form = dialog()!.querySelector<HTMLElement>('[data-slot="provider-form"]')!
     expect(dialog()!.querySelector('[data-template]')).toBeNull()
     const kinds = [...form.querySelectorAll<HTMLOptionElement>('#provider-kind option')].map((o) => o.value)
@@ -115,6 +119,25 @@ describe("an organisation's own single sign-on", () => {
     expect(body.mergeVerifiedEmail).toBeUndefined()
     expect('autoCreate' in body).toBe(false)
     await settle(() => section()!.querySelector('[data-provider="acme-sso"]') !== null, 'the new row')
+  })
+
+  it('shows an organisation’s callback and ACS on its own host, and the entity ID on the site’s address', async () => {
+    await open((id) => `/admin/tenants/${id}/signin`)
+    await settle(() => section() !== null, 'the section')
+    await click(buttonIn(section(), tp.add))
+    await settle(() => buttonIn(dialog(), tgd.next) !== null, 'the guide')
+    const step = () => dialog()!.querySelector('li[aria-current="step"]')!
+    const inputs = () => [...step().querySelectorAll<HTMLInputElement>('input')]
+    await type(inputs()[0], 'acme-sso')
+    await type(inputs()[1], 'Acme SSO')
+    await click(buttonIn(dialog(), tgd.next))
+    expect(step().textContent).toContain('https://acme.orgs.example.test/api/auth/oidc/acme-sso/callback')
+    await click(buttonIn(dialog(), tgd.back))
+    await type(dialog()!.querySelector<HTMLSelectElement>('#provider-kind')!, 'saml')
+    await click(buttonIn(dialog(), tgd.next))
+    expect(step().textContent).toContain('https://acme.orgs.example.test/api/auth/saml/acme-sso/acs')
+    expect(step().textContent).toContain('https://notes.example.test/api/auth/saml/acme-sso/metadata')
+    expect(step().textContent).not.toContain('https://acme.orgs.example.test/api/auth/saml/acme-sso/metadata')
   })
 
   it('routes a verified domain to one of its providers, and the provider lists it', async () => {

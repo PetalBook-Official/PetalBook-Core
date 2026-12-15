@@ -26,6 +26,8 @@ import { Switch } from '@/components/ui/switch'
 import { ownTenantOf } from '@/lib/access'
 import { relativeTime } from '@/lib/time'
 import { tscim } from '@/i18n/scim'
+import { tsg } from '@/i18n/setup'
+import { Guide, GuideSwitch, UseGuideButton, type GuideStepDef } from '@/components/guide/Guide'
 import { RecordField } from './DomainsSection'
 import { useScope } from './TenantScope'
 
@@ -54,8 +56,9 @@ export function ScimSection({ tenant }: { tenant: string }) {
   if (q.isPending) return <PageFallback />
   if (q.isError) return <ErrorState message={ts.loadFailed} onRetry={() => void q.refetch()} />
   const { enabled, endpoint, tokens, max, lastSync } = q.data
-  return (
+  const plain = (
     <SettingsSection title={ts.title} description={ts.help} id={`scim-${tenant}`}>
+      <UseGuideButton />
       <div className="grid min-w-0 gap-4" data-slot="scim">
         <EnableRow tenant={tenant} enabled={enabled} />
         <div className="grid min-w-0 gap-2 rounded-lg border p-4" data-slot="scim-endpoint">
@@ -92,6 +95,67 @@ export function ScimSection({ tenant }: { tenant: string }) {
         </div>
       </div>
     </SettingsSection>
+  )
+  const g = tsg.scim
+  const steps: GuideStepDef[] = [
+    {
+      id: 'enable',
+      title: g.enable.title,
+      outside: false,
+      body: <p>{g.enable.body}</p>,
+      children: <EnableRow tenant={tenant} enabled={enabled} />,
+      ready: enabled,
+      hint: g.enable.needed,
+    },
+    {
+      id: 'token',
+      title: g.token.title,
+      outside: false,
+      body: <p>{g.token.body}</p>,
+      children: (
+        <>
+          {fresh && <FreshToken created={fresh} onDone={() => setFresh(null)} />}
+          <MakeForm tenant={tenant} full={tokens.length >= max} max={max} onMade={setFresh} />
+        </>
+      ),
+      ready: tokens.length > 0,
+      hint: g.token.needed,
+    },
+    {
+      id: 'paste',
+      title: g.paste.title,
+      outside: true,
+      body: <p>{g.paste.body}</p>,
+      copy: [
+        { label: g.paste.base, value: endpoint },
+        ...(fresh ? [{ label: g.paste.token, value: fresh.token }] : []),
+      ],
+      ...(fresh ? {} : { children: <p className="text-xs text-muted-foreground">{g.paste.gone}</p> }),
+    },
+    {
+      id: 'test',
+      title: g.test.title,
+      outside: true,
+      body: <p>{g.test.body}</p>,
+      test: {
+        run: async () => {
+          const r = await q.refetch()
+          return r.data?.lastSync ? { ok: true } : { ok: false, message: g.test.notYet }
+        },
+      },
+    },
+  ]
+  return (
+    <GuideSwitch
+      inline
+      initial={enabled || tokens.length > 0 ? 'form' : 'guide'}
+      guide={
+        <SettingsSection title={g.title} description={g.intro} id={`scim-${tenant}`}>
+          <Guide title={g.title} intro={g.intro} steps={steps} />
+        </SettingsSection>
+      }
+      form={plain}
+    />
   )
 }
 

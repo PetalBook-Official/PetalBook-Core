@@ -11,7 +11,7 @@ import { toast } from 'sonner'
 import { ApiError, spaceApi } from '@/api/client'
 import { useActiveSpace, useConnectRemote, useDisconnectRemote, useRemote, useSyncRemote } from '@/api/hooks'
 import type { ConnectRemoteInput, Remote, RemoteKey, SyncResult } from '@/api/types'
-import { Field } from '@/components/auth/Field'
+import { FormMessage, Field } from '@/components/auth/Field'
 import { ErrorState, PageFallback, Spinner } from '@/components/common'
 import {
   AlertDialog,
@@ -27,6 +27,8 @@ import { Button } from '@/components/ui/button'
 import { absoluteTime, relativeTime } from '@/lib/time'
 import { spaceUrls } from '@/lib/urls'
 import { t } from '@/i18n'
+import { tsg } from '@/i18n/setup'
+import { Guide, GuideSwitch, type GuideStepDef } from '@/components/guide/Guide'
 import { SettingsNote, SettingsSection } from './SettingsParts'
 import { Notice, PublicKey, StateBadge } from './SyncPanel'
 
@@ -327,8 +329,8 @@ function ConnectForm({ space, existing, onDone }: { space: string; existing: Rem
     setRotateOpen(false)
   }
 
-  const submit = async (e: FormEvent) => {
-    e.preventDefault()
+  const submit = async (e?: FormEvent) => {
+    e?.preventDefault()
     if (connect.isPending) return
     setError(null)
     const errs: typeof fieldError = {}
@@ -361,53 +363,76 @@ function ConnectForm({ space, existing, onDone }: { space: string; existing: Rem
     }
   }
 
-  return (
-    <form className="grid min-w-0 gap-4" onSubmit={(e) => void submit(e)} noValidate>
-      <Field
-        label={t.localSync.url}
-        help={t.localSync.urlHelp}
-        value={url}
-        onChange={(e) => pickByAddress(e.target.value)}
-        placeholder={t.localSync.urlPlaceholder}
-        error={fieldError.url}
-        autoComplete="off"
-        spellCheck={false}
-        inputMode="url"
-      />
-      <Field
-        label={t.localSync.branch}
-        help={t.localSync.branchHelp}
-        value={branch}
-        onChange={(e) => setBranch(e.target.value)}
-        placeholder="main"
-        autoComplete="off"
-        spellCheck={false}
-      />
-
-      <fieldset className="grid min-w-0 gap-2">
-        <legend className="mb-1 text-sm font-medium">{t.localSync.credential}</legend>
-        <div role="radiogroup" aria-label={t.localSync.credential} className="flex flex-wrap gap-2">
-          {(['ssh', 'token'] as const).map((k) => (
-            <label
-              key={k}
-              className={`flex cursor-pointer items-center gap-2 rounded-lg border px-3 py-1.5 text-sm pointer-coarse:min-h-11 has-[:focus-visible]:ring-3 has-[:focus-visible]:ring-ring/50 ${kind === k ? 'border-brand bg-brand/5' : ''}`}
-            >
-              <input
-                type="radio"
-                name={`credential-${space}`}
-                className="accent-[var(--brand)]"
-                checked={kind === k}
-                onChange={() => {
-                  setKind(k)
-                  setChose(true)
-                }}
-              />
-              {k === 'ssh' ? t.localSync.ssh : t.localSync.token}
-            </label>
-          ))}
-        </div>
-      </fieldset>
-
+  const urlField = (
+    <Field
+      label={t.localSync.url}
+      help={t.localSync.urlHelp}
+      value={url}
+      onChange={(e) => pickByAddress(e.target.value)}
+      placeholder={t.localSync.urlPlaceholder}
+      error={fieldError.url}
+      autoComplete="off"
+      spellCheck={false}
+      inputMode="url"
+    />
+  )
+  const branchField = (
+    <Field
+      label={t.localSync.branch}
+      help={t.localSync.branchHelp}
+      value={branch}
+      onChange={(e) => setBranch(e.target.value)}
+      placeholder="main"
+      autoComplete="off"
+      spellCheck={false}
+    />
+  )
+  const credentialPicker = (
+    <fieldset className="grid min-w-0 gap-2">
+      <legend className="mb-1 text-sm font-medium">{t.localSync.credential}</legend>
+      <div role="radiogroup" aria-label={t.localSync.credential} className="flex flex-wrap gap-2">
+        {(['ssh', 'token'] as const).map((k) => (
+          <label
+            key={k}
+            className={`flex cursor-pointer items-center gap-2 rounded-lg border px-3 py-1.5 text-sm pointer-coarse:min-h-11 has-[:focus-visible]:ring-3 has-[:focus-visible]:ring-ring/50 ${kind === k ? 'border-brand bg-brand/5' : ''}`}
+          >
+            <input
+              type="radio"
+              name={`credential-${space}`}
+              className="accent-[var(--brand)]"
+              checked={kind === k}
+              onChange={() => {
+                setKind(k)
+                setChose(true)
+              }}
+            />
+            {k === 'ssh' ? t.localSync.ssh : t.localSync.token}
+          </label>
+        ))}
+      </div>
+    </fieldset>
+  )
+  const rotateDialog = (
+    <>
+      <AlertDialog open={rotateOpen} onOpenChange={setRotateOpen}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>{t.localSync.rotateTitle}</AlertDialogTitle>
+            <AlertDialogDescription>{t.localSync.rotateDescription}</AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel className={TALL}>{t.localSync.disconnectCancel}</AlertDialogCancel>
+            <AlertDialogAction className={TALL} disabled={keyBusy} onClick={() => void makeKey(true)}>
+              {t.localSync.rotateConfirm}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+    </>
+  )
+  const credentialBody = (
+    <>
+      {rotateDialog}
       {kind === 'ssh' ? (
         <div className="grid min-w-0 gap-2">
           <p className="text-xs text-muted-foreground">{t.localSync.sshHelp}</p>
@@ -476,7 +501,14 @@ function ConnectForm({ space, existing, onDone }: { space: string; existing: Rem
           />
         </div>
       )}
-
+    </>
+  )
+  const form = (
+    <form className="grid min-w-0 gap-4" onSubmit={(e) => void submit(e)} noValidate>
+      {urlField}
+      {branchField}
+      {credentialPicker}
+      {credentialBody}
       <Problem error={error} />
       <div className="flex items-center gap-3">
         <Button type="submit" className={TALL} disabled={connect.isPending}>
@@ -484,21 +516,92 @@ function ConnectForm({ space, existing, onDone }: { space: string; existing: Rem
           {connect.isPending ? t.localSync.connecting : existing ? t.localSync.saveChanges : t.localSync.connect}
         </Button>
       </div>
-
-      <AlertDialog open={rotateOpen} onOpenChange={setRotateOpen}>
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>{t.localSync.rotateTitle}</AlertDialogTitle>
-            <AlertDialogDescription>{t.localSync.rotateDescription}</AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel className={TALL}>{t.localSync.disconnectCancel}</AlertDialogCancel>
-            <AlertDialogAction className={TALL} disabled={keyBusy} onClick={() => void makeKey(true)}>
-              {t.localSync.rotateConfirm}
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
     </form>
+  )
+  // An existing connection is edited in the plain form; a new one starts with the guide.
+  if (existing) return form
+  const g = tsg.remote
+  const addressOk = url.trim() !== '' && (kind === 'ssh' ? looksSsh(url) : looksHttps(url))
+  const steps: GuideStepDef[] = [
+    {
+      id: 'repo',
+      title: g.repo.title,
+      outside: true,
+      body: <p>{g.repo.body}</p>,
+      links: [{ label: g.repo.github, href: 'https://github.com/new' }],
+    },
+    {
+      id: 'way',
+      title: g.way.title,
+      outside: false,
+      body: <p>{g.way.body}</p>,
+      children: credentialPicker,
+      // Accepting what is shown is a choice: the address no longer changes it.
+      onNext: () => setChose(true),
+    },
+    kind === 'ssh'
+      ? {
+          id: 'credential',
+          title: g.key.title,
+          outside: true,
+          body: <p>{g.key.body}</p>,
+          copy: key ? [{ label: g.key.copy, value: key.publicKey }] : [],
+          children: credentialBody,
+          ready: key !== null,
+          hint: g.key.make,
+        }
+      : {
+          id: 'credential',
+          title: g.token.title,
+          outside: true,
+          body: <p>{g.token.body}</p>,
+          children: credentialBody,
+          ready: token !== '',
+          hint: g.token.needed,
+        },
+    {
+      id: 'address',
+      title: g.address.title,
+      outside: false,
+      body: <p>{g.address.body}</p>,
+      children: (
+        <>
+          {urlField}
+          {branchField}
+        </>
+      ),
+      ready: addressOk,
+      hint: g.address.needed,
+    },
+    {
+      id: 'connect',
+      title: g.connect.title,
+      outside: false,
+      body: (
+        <>
+          <p>{g.connect.body}</p>
+          {Object.values(fieldError)
+            .filter((m): m is string => !!m)
+            .map((m) => (
+              <FormMessage key={m}>{m}</FormMessage>
+            ))}
+          <Problem error={error} />
+        </>
+      ),
+    },
+  ]
+  return (
+    <GuideSwitch
+      initial="guide"
+      guide={
+        <Guide
+          title={g.title}
+          intro={g.intro}
+          steps={steps}
+          finish={{ label: g.connect.action, onClick: () => void submit(), pending: connect.isPending }}
+        />
+      }
+      form={form}
+    />
   )
 }

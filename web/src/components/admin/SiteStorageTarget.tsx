@@ -30,6 +30,8 @@ import { absoluteTime } from '@/lib/time'
 import { t } from '@/i18n'
 import { tst } from '@/i18n/storageTarget'
 import { tss } from '@/i18n/siteStorage'
+import { tsg } from '@/i18n/setup'
+import { Guide, GuideSwitch, type GuideStepDef } from '@/components/guide/Guide'
 import { useAcrossSite } from './TenantScope'
 import { SiteStorageRebuild } from './SiteStorageRebuild'
 
@@ -229,8 +231,8 @@ function Choose({ target }: { target: Target | null }) {
   const parsed = /^[0-9]+$/.test(value.trim()) ? Number(value.trim()) : 0
   const bad = value.trim() !== '' && parsed <= 0
   const same = target !== null && parsed === target.installation
-  const submit = (e: FormEvent) => {
-    e.preventDefault()
+  const submit = (e?: FormEvent) => {
+    e?.preventDefault()
     setError('')
     if (parsed <= 0) return
     put.mutate(
@@ -244,25 +246,31 @@ function Choose({ target }: { target: Target | null }) {
       },
     )
   }
-  return (
+  const tosNote = (
+    <p className="rounded-md border border-warning/50 bg-warning/5 px-3 py-2 text-sm" data-slot="site-tos">
+      {tss.tos}
+    </p>
+  )
+  const idField = (
+    <div className="grid gap-1.5">
+      <Label htmlFor={`${id}-inst`}>{tss.installation}</Label>
+      <Input
+        id={`${id}-inst`}
+        className="min-h-11 sm:min-h-9"
+        inputMode="numeric"
+        autoComplete="off"
+        spellCheck={false}
+        value={value}
+        aria-invalid={bad || undefined}
+        onChange={(e) => setValue(e.target.value)}
+      />
+      <p className="text-xs text-muted-foreground">{bad ? tss.installationInvalid : tss.installationHelp}</p>
+    </div>
+  )
+  const plain = (
     <form onSubmit={submit} className="grid min-w-0 gap-3" aria-label={tss.title}>
-      <p className="rounded-md border border-warning/50 bg-warning/5 px-3 py-2 text-sm" data-slot="site-tos">
-        {tss.tos}
-      </p>
-      <div className="grid gap-1.5">
-        <Label htmlFor={`${id}-inst`}>{tss.installation}</Label>
-        <Input
-          id={`${id}-inst`}
-          className="min-h-11 sm:min-h-9"
-          inputMode="numeric"
-          autoComplete="off"
-          spellCheck={false}
-          value={value}
-          aria-invalid={bad || undefined}
-          onChange={(e) => setValue(e.target.value)}
-        />
-        <p className="text-xs text-muted-foreground">{bad ? tss.installationInvalid : tss.installationHelp}</p>
-      </div>
+      {tosNote}
+      {idField}
       <FormMessage>{error}</FormMessage>
       <div>
         <Button
@@ -275,5 +283,46 @@ function Choose({ target }: { target: Target | null }) {
         </Button>
       </div>
     </form>
+  )
+  if (target) return plain
+  const g = tsg.siteStorage
+  const steps: GuideStepDef[] = [
+    {
+      id: 'org',
+      title: g.org.title,
+      outside: true,
+      body: <p>{g.org.body}</p>,
+      links: [{ label: g.org.open, href: 'https://github.com/organizations/plan' }],
+    },
+    { id: 'install', title: g.install.title, outside: true, body: <p>{g.install.body}</p> },
+    {
+      id: 'id',
+      title: g.id.title,
+      outside: false,
+      body: <p>{g.id.body}</p>,
+      children: (
+        <>
+          {tosNote}
+          {idField}
+          <FormMessage>{error}</FormMessage>
+        </>
+      ),
+      ready: parsed > 0,
+      hint: g.id.needed,
+    },
+  ]
+  return (
+    <GuideSwitch
+      initial="guide"
+      guide={
+        <Guide
+          title={g.title}
+          intro={g.intro}
+          steps={steps}
+          finish={{ label: g.id.action, onClick: () => submit(), pending: put.isPending }}
+        />
+      }
+      form={plain}
+    />
   )
 }

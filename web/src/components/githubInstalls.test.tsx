@@ -11,6 +11,8 @@ import {
 } from '@/api/fixtures/data/connections'
 import { tc } from '@/i18n/console'
 import { tg } from '@/i18n/github'
+import { tgd } from '@/i18n/guide'
+import { tsg } from '@/i18n/setup'
 import { AdminGate } from '@/components/admin/AdminGate'
 import SettingsRoute from '@/components/settings/SettingsRoute'
 import { SidebarProvider } from '@/components/ui/sidebar'
@@ -173,6 +175,28 @@ describe("an organisation's GitHub installations, in its console", () => {
     )
   })
 
+  it('guides the installation on an organisation: who may install, the name, then GitHub', async () => {
+    const assign = vi.fn()
+    vi.spyOn(window, 'location', 'get').mockReturnValue({ ...window.location, assign })
+    await openOrg((id) => `/admin/t/${id}/storage/github`)
+    await settle(() => text().includes(tsg.org.title), 'the guide')
+    const step = () => document.querySelector('li[aria-current="step"]')!
+    expect(step().textContent).toContain(tsg.org.owner.title)
+    await click(button(tgd.next))
+    expect(step().textContent).toContain(tsg.org.name.title)
+    // The name is needed before the next step.
+    expect(button(tgd.next)!.disabled).toBe(true)
+    await type(document.querySelector<HTMLInputElement>('li[aria-current="step"] input')!, 'kazuhahub')
+    await click(button(tgd.next))
+    expect(step().textContent).toContain(tsg.org.go.title)
+    await click(button(tg.installs.install))
+    await settle(() => m!.requests.some((r) => r.url === '/api/admin/github/install'), 'the start')
+    expect(JSON.parse(m!.requests.find((r) => r.url === '/api/admin/github/install')!.body!)).toEqual({
+      return: expect.stringContaining('/storage/github'),
+      account: 'kazuhahub',
+    })
+  })
+
   it('names the GitHub organisation, installs, lists it as the organisation’s and disconnects it', async () => {
     const assign = vi.fn()
     vi.spyOn(window, 'location', 'get').mockReturnValue({ ...window.location, assign })
@@ -181,6 +205,7 @@ describe("an organisation's GitHub installations, in its console", () => {
     expect(row(5001)!.textContent).toContain(tg.installs.ownerOrg)
     expect(row(5101)).toBeNull()
     // The organisation's name is asked first, and checked.
+    await click(button(tgd.advanced))
     await click(button(tg.installs.install))
     await settle(() => text().includes(tg.installs.accountInvalid), 'the refusal of an empty name')
     expect(m!.requests.some((r) => r.url === '/api/admin/github/install')).toBe(false)
