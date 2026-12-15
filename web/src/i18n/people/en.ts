@@ -139,6 +139,7 @@ export const peopleEn: PeopleMessages = {
   },
   picture: {
     title: 'Picture',
+    hint: 'Shown in member lists and the account menu; cropped to a square from its centre.',
     choose: 'Choose an image',
     change: 'Choose another image',
     accept: 'PNG, JPEG, WebP or GIF, at most 1 MB.',

@@ -7727,8 +7727,7 @@ Public ideas and votes go to the project's discussion site later (a link,
   "text": "…" (1 to 5,000 characters), "page": "/s/…" (the app's path, no query),
   "diagnostics": true?, "screenshot": "<upload id>"?}`. `organisation` is the
   organisation of the current context (not offered in a person's own spaces);
-  `site` reaches the site's administrators. `diagnostics` adds the app's
-  version, the browser's user agent, the screen size and the language, shown to
+  `site` reaches the site's administrators. `diagnostics` adds the browser's user agent, the screen size and the language, shown to
   the person before sending. A screenshot is one image the person chose
   (`POST /api/feedback/uploads`, PNG or JPEG, at most 2 MiB, kept only with the
   feedback). At most 10 a day per person (`429`). `201 {"id"}`; audited
@@ -7772,12 +7771,14 @@ and tested:
   and is at most 300 characters; a path with a query or a fragment is
   refused (`400 invalid`), the web app cuts them off first, and cuts a
   path that is longer (as it is written, percent-encoded) to 300 characters. `diagnostics:
-  true` adds `{"version", "userAgent", "screen", "language"}`: the server
-  writes `version` (its own) and `userAgent` (the request's, cut to 300
-  characters); the client sends the other two beside it (`"screen":
+  true` adds `{"version"?, "userAgent", "screen", "language"}`: the server
+  writes `userAgent` (the request's, cut to 300 characters) and, only on
+  feedback to the `site`, `version` (its own): feedback to an organisation is
+  read by its administrators, who are not told the build (see "Meta"), so it
+  carries none and a reader copes with its absence; the client sends the other two beside it (`"screen":
   "1280x720"`, `"language": "en-US"`, both optional, `screen` as digits
   `WxH`, `language` a tag of letters, digits and `-` of at most 35
-  characters, `400 invalid` otherwise) and shows all four to the person before
+  characters, `400 invalid` otherwise) and shows what the browser sends to the person before
   it sends. `screen` and `language` without `diagnostics` are `400 invalid`.
   `screenshot` names an upload made by the caller that no feedback holds yet
   (`400 invalid` for any other id: another person's and one that is used,

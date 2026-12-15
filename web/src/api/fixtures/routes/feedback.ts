@@ -158,7 +158,8 @@ function send(c: Ctx) {
     replied: false,
     diagnostics: diagnostics
       ? {
-          version: 'fixture',
+          // The build's version goes on feedback to the site only (docs/api.md, "Feedback").
+          ...(to === 'site' ? { version: 'fixture' } : {}),
           userAgent: (c.headers?.get('user-agent') ?? 'fixture').slice(0, 300),
           ...(b.screen ? { screen: b.screen } : {}),
           ...(b.language ? { language: b.language } : {}),

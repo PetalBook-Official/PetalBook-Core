@@ -15,6 +15,7 @@ export const dropEn: DropMessages = {
     files: 'Choose files',
     cancel: (name: string) => `Cancel sending ${name}`,
     cancelTitle: 'Cancel',
+    processing: 'Processing…',
     sending: (name: string) => `Sending ${name}…`,
     added: 'Added to the drop area',
     dropHere: 'Drop to put the files in the drop area',

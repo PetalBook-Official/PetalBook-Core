@@ -13,6 +13,7 @@ export const dropZhCN = {
     files: '选择文件',
     cancel: (name: string) => `取消上传 ${name}`,
     cancelTitle: '取消上传',
+    processing: '处理中…',
     sending: (name: string) => `正在上传 ${name}…`,
     added: '已放入中转站',
     dropHere: '松开鼠标，把文件放进中转站',

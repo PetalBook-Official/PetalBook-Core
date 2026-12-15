@@ -84,6 +84,9 @@ export function PictureActions({ user }: { user: User }) {
           </>
         }
       />
+      <p className="-mt-1 text-xs text-muted-foreground" data-slot="picture-hint">
+        {w.hint}
+      </p>
       {github && <p className="-mt-1 text-xs text-muted-foreground">{w.githubHelp}</p>}
       <FormMessage>{problem}</FormMessage>
     </div>

@@ -65,6 +65,8 @@ interface Sending {
   total: number
   ctl: AbortController
 }
+// Every byte is out and the server is answering: it may have stored the item already, so it can no longer be called off.
+const allSent = (s: Sending) => s.total > 0 && s.loaded >= s.total
 const percent = (s: Sending) => (s.total > 0 ? Math.min(100, Math.floor((s.loaded / s.total) * 100)) : 0)
 
 const messageOf = (e: unknown) => (e instanceof ApiError || e instanceof Error ? e.message : String(e))
@@ -151,8 +153,15 @@ export default function DropPage() {
               file: f,
               name,
               signal: ctl.signal,
+              // Only a change of the whole percent draws again, not every event of the browser.
               onProgress: (loaded, total) =>
-                setSending((s) => s.map((x) => (x.key === key ? { ...x, loaded, total } : x))),
+                setSending((s) =>
+                  s.map((x) => {
+                    if (x.key !== key) return x
+                    const next = { ...x, loaded, total }
+                    return percent(next) === percent(x) && allSent(next) === allSent(x) ? x : next
+                  }),
+                ),
             })
           } catch (e) {
             // Calling it off is not a failure.
@@ -372,7 +381,7 @@ export default function DropPage() {
                   <div className="flex justify-between gap-2">
                     <span className="min-w-0 [overflow-wrap:anywhere]">{tdr.add.sending(s.name)}</span>
                     <span className="shrink-0 tabular-nums" data-slot="percent">
-                      {percent(s)}%
+                      {allSent(s) ? tdr.add.processing : `${percent(s)}%`}
                     </span>
                   </div>
                   <div
@@ -393,6 +402,7 @@ export default function DropPage() {
                   className="size-11 shrink-0 sm:size-8 pointer-coarse:size-11"
                   aria-label={tdr.add.cancel(s.name)}
                   title={tdr.add.cancelTitle}
+                  disabled={allSent(s)}
                   onClick={() => {
                     s.ctl.abort()
                     setSending((all) => all.filter((x) => x.key !== s.key))

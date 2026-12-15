@@ -566,6 +566,21 @@ describe('an upload on its way, and the kinds of item', () => {
     expect(rows().some((r) => r.textContent!.includes('never.png'))).toBe(false)
   })
 
+  it('cannot be called off once every byte is sent: it says it is processing, and the item is kept', async () => {
+    await boot()
+    let release: () => void = () => {}
+    FakeXhr.onSend = (x) => {
+      x.progress(8, 8)
+      return new Promise<void>((r) => (release = r))
+    }
+    paste(document.body, { files: [png('done.png')] })
+    await settle(() => bars().length === 1 && bars()[0].textContent!.includes(tdr.add.processing), 'processing')
+    const cancel = button(bars()[0], tdr.add.cancel('done.png')) as HTMLButtonElement
+    expect(cancel.disabled).toBe(true)
+    await act(async () => release())
+    await settle(() => rows().some((r) => r.textContent!.includes('done.png')), 'the new item')
+  })
+
   it('skips a file called off while it waited for the one before', async () => {
     await boot()
     FakeXhr.onSend = () => new Promise<void>(() => {})

@@ -95,9 +95,11 @@ describe('API tokens', () => {
       (d) => (withAuthorizationServer(d), addToken(d, 'mine'), off('features.tokens', 'features.mcp')(d)),
       () => true,
     )
-    await settle(() => m!.requests.some((r) => r.url === '/api/account/tokens'), 'the tokens asked')
-    await settle(() => m!.requests.some((r) => r.url === '/api/account/grants'), 'the grants asked')
-    await new Promise((r) => setTimeout(r, 100))
+    // Wait until what decides it has been read, then look.
+    await settle(
+      () => m!.qc.getQueryData(['tokens']) !== undefined && m!.qc.getQueryData(['grants']) !== undefined,
+      'the tokens and the apps read',
+    )
     expect(navLinks()).toContain(sec.tokens)
   })
 
@@ -107,6 +109,13 @@ describe('API tokens', () => {
       (d) => void withAuthorizationServer(d),
       () => true,
     )
+    // The features are read: nothing says they are off.
+    await settle(
+      () => m!.qc.getQueriesData({ queryKey: ['settings', 'features'] }).some(([, data]) => data !== undefined),
+      'the features read',
+    )
     expect(navLinks()).toContain(sec.tokens)
+    // And nothing was asked of tokens: they are only looked at when both are off.
+    expect(m!.requests.some((r) => r.url === '/api/account/tokens')).toBe(false)
   })
 })

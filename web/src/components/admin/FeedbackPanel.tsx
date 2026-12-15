@@ -238,8 +238,12 @@ function Body({ f }: { f: FeedbackDetail }) {
               className="grid min-w-0 grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1 text-xs"
               data-slot="feedback-diagnostics"
             >
-              <dt className="text-muted-foreground">{d.diag.version}</dt>
-              <dd className="break-words">{f.diagnostics.version}</dd>
+              {f.diagnostics.version && (
+                <>
+                  <dt className="text-muted-foreground">{d.diag.version}</dt>
+                  <dd className="break-words">{f.diagnostics.version}</dd>
+                </>
+              )}
               <dt className="text-muted-foreground">{d.diag.userAgent}</dt>
               <dd className="break-words">{f.diagnostics.userAgent}</dd>
               {f.diagnostics.screen && (

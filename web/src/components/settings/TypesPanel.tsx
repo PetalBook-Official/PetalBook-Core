@@ -48,7 +48,7 @@ export default function TypesPanel({ canManage }: { canManage: boolean }) {
           <SettingsNote>
             <span data-slot="types-empty" className="grid gap-2">
               <span>{tp.types.none}</span>
-              <span>{tp.types.noneExample}</span>
+              <span>{canManage ? tp.types.noneExample : tp.types.noneExampleReadOnly}</span>
             </span>
           </SettingsNote>
         )}
@@ -175,7 +175,7 @@ function BindingsSection({
   return (
     <SettingsSection title={tp.bindings.title} description={tp.bindings.help}>
       {bindings.length === 0 ? (
-        <SettingsNote>{tp.bindings.none}</SettingsNote>
+        <SettingsNote>{canManage ? tp.bindings.none : tp.bindings.noneReadOnly}</SettingsNote>
       ) : (
         <ul className="divide-y divide-border/70 rounded-lg border">
           {bindings.map((b) => (

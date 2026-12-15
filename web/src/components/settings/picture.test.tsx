@@ -63,6 +63,7 @@ describe('the picture of the account', () => {
   it('starts with the initials: no remove button, and the picker takes PNG, JPEG, WebP and GIF', async () => {
     await open()
     expect(profile()!.querySelectorAll('[data-slot="avatar"]')).toHaveLength(1)
+    expect(section()!.querySelector('[data-slot="picture-hint"]')!.textContent).toBe(w.hint)
     expect(buttons()).toEqual([w.choose])
     expect(section()!.querySelector('input[type="file"]')!.getAttribute('accept')).toBe(
       'image/png,image/jpeg,image/webp,image/gif',

@@ -3498,7 +3498,7 @@ export type FeatureKey =
 export type FeedbackTo = 'organisation' | 'site'
 export type FeedbackKind = 'problem' | 'idea' | 'question'
 export type FeedbackState = 'open' | 'closed'
-// POST /api/feedback. `screen` and `language` only with `diagnostics`; the server writes the version and the user agent.
+// POST /api/feedback. `screen` and `language` only with `diagnostics`; the server writes the user agent (and, for the site, the version).
 export interface FeedbackInput {
   to: FeedbackTo
   kind: FeedbackKind
@@ -3535,7 +3535,8 @@ export interface FeedbackItem {
   replied: boolean
 }
 export interface FeedbackDiagnostics {
-  version: string
+  // The build's version, stamped on feedback to the site only: an organisation's administrators are not told it.
+  version?: string
   userAgent: string
   screen?: string
   language?: string
