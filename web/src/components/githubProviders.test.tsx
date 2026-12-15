@@ -4,6 +4,7 @@ import { act } from 'react'
 import { Route, Routes } from 'react-router'
 import { githubApp, githubInstallations, githubProvider, githubProviderMore } from '@/api/fixtures/data/connections'
 import { tg } from '@/i18n/github'
+import { tgd } from '@/i18n/guide'
 import { AdminGate } from '@/components/admin/AdminGate'
 import SettingsRoute from '@/components/settings/SettingsRoute'
 import { SidebarProvider } from '@/components/ui/sidebar'
@@ -224,6 +225,8 @@ describe("an organisation's own GitHub providers", () => {
     await settle(() => document.querySelector('[data-installation="5001"]') !== null, 'the installations')
     const rows = [...document.querySelectorAll<HTMLElement>('[data-installation="5001"]')]
     expect(rows.some((r) => r.textContent?.includes('Acme GHES'))).toBe(true)
+    await settle(() => button(tgd.advanced) !== undefined, 'the install guide')
+    await click(button(tgd.advanced))
     const select = document.querySelector<HTMLSelectElement>('select[id$="-provider"]')!
     await act(async () => {
       select.value = 'acme-ghes'
@@ -249,6 +252,9 @@ describe('connecting GitHub with a code', () => {
         entries: ['/settings/connections'],
       },
     )
+    // A first connection starts with the guide; these tests use the plain buttons.
+    await settle(() => button(tgd.advanced) !== undefined, 'the guide')
+    await click(button(tgd.advanced))
   }
   const clipboard = vi.fn(() => Promise.resolve())
 
