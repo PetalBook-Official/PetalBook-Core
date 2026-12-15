@@ -5,6 +5,7 @@ import { adminOf } from '@/api/fixtures/data/scenes'
 import { MOVE_SECONDS } from '@/api/fixtures/data/moves'
 import { pollMs } from '@/api/manage'
 import { t } from '@/i18n'
+import { tsg } from '@/i18n/setup'
 import { tm } from '@/i18n/moves'
 import { click, installDomShims, mount, settle, type FxMounted } from '@/testing/harness'
 import SettingsRoute from './SettingsRoute'
@@ -120,7 +121,7 @@ describe("a space's offer to move", () => {
     expect(offer()!.querySelector('[data-slot="move-connect"]')!.textContent).toBe(tm.offer.ownNext)
     expect(m!.fx.data.admin.storageMoves[space]).toBeUndefined()
     // The connect form is on the page, below.
-    expect(panel()!.querySelector('form')).not.toBeNull()
+    expect(panel()!.textContent).toContain(tsg.remote.title)
   })
 
   const refusals: [string, number, Record<string, unknown>, string][] = [

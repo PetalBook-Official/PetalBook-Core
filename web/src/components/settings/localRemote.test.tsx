@@ -7,6 +7,8 @@ import { fixtureFetch } from '@/api/fixtures/fetch'
 import { createFixtureServer, type FixtureServer } from '@/api/fixtures/server'
 import { t } from '@/i18n'
 import { apiErrorText } from '@/i18n/apiErrors'
+import { tgd } from '@/i18n/guide'
+import { tsg } from '@/i18n/setup'
 import { click, installDomShims, settle, type } from '@/testing/harness'
 
 // Settings, Sync, of the engine that keeps several local spaces: connect a space to a repository of the person's own,
@@ -83,7 +85,12 @@ const radio = (label: string) =>
     ?.querySelector<HTMLInputElement>('input[type="radio"]')
 const calls = (fx: FixtureServer, method: string) =>
   fx.requests.filter((r) => r.method === method && /\/remote/.test(r.url))
-const ready = () => settle(() => panel() !== null && button(t.localSync.connect) !== undefined, 'the sync panel')
+// A space with no remote starts with the guide: most of these tests use the plain form under "Advanced".
+const ready = async () => {
+  await settle(() => panel() !== null && button(tgd.advanced) !== undefined, 'the sync panel')
+  await click(button(tgd.advanced))
+  await settle(() => button(t.localSync.connect) !== undefined, 'the plain form')
+}
 
 async function connectWithToken(url: string) {
   await type(field(t.localSync.url), url)
@@ -250,7 +257,7 @@ describe('connected', () => {
         (b) => b.textContent === t.localSync.disconnectConfirm,
       ),
     )
-    await settle(() => button(t.localSync.connect) !== undefined, 'the form again')
+    await settle(() => button(tgd.advanced) !== undefined, 'the guide again')
     expect(calls(fx, 'DELETE')).toHaveLength(1)
     expect(fx.data.spaces[0].info.sync).toBe('local')
   })
@@ -304,5 +311,34 @@ describe.each([375, 768])('at %i px', (width) => {
     expect(panel()!.querySelector('[data-slot="conflicts"]')!.className).toContain('min-w-0')
     for (const b of panel()!.querySelectorAll('button'))
       expect(b.className, b.textContent!).toContain('pointer-coarse:min-h-11')
+  })
+})
+
+describe('the guide of a first remote', () => {
+  it('walks to a token connection and connects on the last step', async () => {
+    const fx = await boot()
+    await settle(() => panel() !== null && button(tgd.advanced) !== undefined, 'the guide')
+    const step = () => panel()!.querySelector('li[aria-current="step"]')!
+    expect(step().textContent).toContain(tsg.remote.repo.title)
+    expect(button(t.localSync.connect)).toBeUndefined()
+    await click(button(tgd.next))
+    expect(step().textContent).toContain(tsg.remote.way.title)
+    await click(radio(t.localSync.token)!)
+    await click(button(tgd.next))
+    expect(step().textContent).toContain(tsg.remote.token.title)
+    // The next step waits for the token.
+    expect(button(tgd.next)!.disabled).toBe(true)
+    await type(field(t.localSync.tokenField), 'ghp_secret')
+    await click(button(tgd.next))
+    expect(step().textContent).toContain(tsg.remote.address.title)
+    expect(button(tgd.next)!.disabled).toBe(true)
+    await type(field(t.localSync.url), 'https://example.com/ok.git')
+    await click(button(tgd.next))
+    await click(button(tsg.remote.connect.action))
+    await settle(() => calls(fx, 'PUT').length === 1, 'the connection')
+    expect(JSON.parse(calls(fx, 'PUT')[0].body!)).toEqual({
+      url: 'https://example.com/ok.git',
+      credential: { type: 'token', token: 'ghp_secret' },
+    })
   })
 })

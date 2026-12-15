@@ -38,6 +38,8 @@ import { useFeature } from '@/lib/features'
 import { absoluteTime } from '@/lib/time'
 import { t } from '@/i18n'
 import { tg } from '@/i18n/github'
+import { tsg } from '@/i18n/setup'
+import { Guide, GuideSwitch, type GuideStepDef } from '@/components/guide/Guide'
 import { SettingsNote, SettingsSection } from './SettingsParts'
 import { ownTenantOf } from '@/lib/access'
 
@@ -102,8 +104,8 @@ function Install({ of, returnTo, providers }: { of: GitHubInstallationsOf; retur
     onError: (e) => setError(e instanceof ApiError ? e.message : c.startFailed),
   })
   if (on === false) return <SettingsNote>{c.off}</SettingsNote>
-  const submit = (e: FormEvent) => {
-    e.preventDefault()
+  const submit = (e?: FormEvent) => {
+    e?.preventDefault()
     setError('')
     if (of === 'org' && !orgName.test(account.trim())) {
       setError(c.accountInvalid)
@@ -111,43 +113,45 @@ function Install({ of, returnTo, providers }: { of: GitHubInstallationsOf; retur
     }
     start.mutate()
   }
-  return (
+  const providerPick = providers.length > 1 && (
+    <div className="grid grid-cols-1 gap-1.5">
+      <Label htmlFor={`${field}-provider`}>{c.provider}</Label>
+      <NativeSelect
+        id={`${field}-provider`}
+        value={provider}
+        onChange={(e) => setChosen(e.target.value)}
+        className="max-w-sm"
+      >
+        {providers.map((p) => (
+          <option key={p.id} value={p.id}>
+            {p.name}
+            {p.host ? ` (${p.host})` : ''}
+          </option>
+        ))}
+      </NativeSelect>
+    </div>
+  )
+  const accountField = (
+    <div className="grid grid-cols-1 gap-1.5">
+      <Label htmlFor={field}>{c.account}</Label>
+      <Input
+        id={field}
+        value={account}
+        onChange={(e) => setAccount(e.target.value)}
+        autoComplete="off"
+        spellCheck={false}
+        aria-describedby={`${field}-help`}
+        className="max-w-sm"
+      />
+      <p id={`${field}-help`} className="text-xs text-muted-foreground">
+        {c.accountHelp}
+      </p>
+    </div>
+  )
+  const form = (
     <form className="grid grid-cols-1 gap-2" onSubmit={submit} noValidate>
-      {providers.length > 1 && (
-        <div className="grid grid-cols-1 gap-1.5">
-          <Label htmlFor={`${field}-provider`}>{c.provider}</Label>
-          <NativeSelect
-            id={`${field}-provider`}
-            value={provider}
-            onChange={(e) => setChosen(e.target.value)}
-            className="max-w-sm"
-          >
-            {providers.map((p) => (
-              <option key={p.id} value={p.id}>
-                {p.name}
-                {p.host ? ` (${p.host})` : ''}
-              </option>
-            ))}
-          </NativeSelect>
-        </div>
-      )}
-      {of === 'org' && (
-        <div className="grid grid-cols-1 gap-1.5">
-          <Label htmlFor={field}>{c.account}</Label>
-          <Input
-            id={field}
-            value={account}
-            onChange={(e) => setAccount(e.target.value)}
-            autoComplete="off"
-            spellCheck={false}
-            aria-describedby={`${field}-help`}
-            className="max-w-sm"
-          />
-          <p id={`${field}-help`} className="text-xs text-muted-foreground">
-            {c.accountHelp}
-          </p>
-        </div>
-      )}
+      {providerPick}
+      {of === 'org' && accountField}
       <div>
         <Button type="submit" disabled={start.isPending}>
           {start.isPending ? <Spinner /> : <Plus aria-hidden="true" />}
@@ -156,6 +160,58 @@ function Install({ of, returnTo, providers }: { of: GitHubInstallationsOf; retur
       </div>
       <FormMessage>{error}</FormMessage>
     </form>
+  )
+  // An organisation's GitHub account has to agree through its owner: that is told, step by step. A person's own
+  // account is one button.
+  if (of !== 'org') return form
+  const g = tsg.org
+  const steps: GuideStepDef[] = [
+    {
+      id: 'owner',
+      title: g.owner.title,
+      outside: true,
+      body: <p>{g.owner.body}</p>,
+      links: [{ label: g.owner.open, href: 'https://github.com/settings/organizations' }],
+    },
+    {
+      id: 'name',
+      title: g.name.title,
+      outside: false,
+      body: <p>{g.name.body}</p>,
+      children: (
+        <>
+          {providerPick}
+          {accountField}
+        </>
+      ),
+      ready: orgName.test(account.trim()),
+      hint: g.name.needed,
+    },
+    {
+      id: 'go',
+      title: g.go.title,
+      outside: false,
+      body: (
+        <>
+          <p>{g.go.body}</p>
+          <FormMessage>{error}</FormMessage>
+        </>
+      ),
+    },
+  ]
+  return (
+    <GuideSwitch
+      initial="guide"
+      guide={
+        <Guide
+          title={g.title}
+          intro={g.intro}
+          steps={steps}
+          finish={{ label: c.install, onClick: () => submit(), pending: start.isPending }}
+        />
+      }
+      form={form}
+    />
   )
 }
 

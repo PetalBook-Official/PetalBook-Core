@@ -755,11 +755,30 @@ describe('the sync settings of a space', () => {
       },
     })
     await settle(() => panel()?.textContent?.includes(t.remote.intro) === true, 'the sync settings')
+    // A space with no remote starts with the guide; these tests use the plain form.
+    await click(button(tgd.advanced, panel()!))
     await settle(
       () => [...panel()!.querySelectorAll('label')].some((l) => l.textContent?.includes(tg.sync.github)),
       'the GitHub choice',
     )
   }
+  // The same page, left on its guide.
+  async function openSyncGuide() {
+    m = await mount(settingsRoutes, {
+      signIn: true,
+      fixtures: { mode: 'accounts', data: (d) => void githubProvider(d, 'connected') },
+      entries: (fx) => {
+        fx.fail('GET', remotePath, 404, { code: 'not_found', message: 'this space follows no repository' })
+        return ['/settings/sync']
+      },
+    })
+    await settle(() => panel()?.textContent?.includes(tsg.remote.title) === true, 'the guide')
+  }
+  const stepNow = () => panel()!.querySelector('li[aria-current="step"]')!
+  const guideRadio = (label: string) =>
+    [...stepNow().querySelectorAll('label')]
+      .find((l) => l.textContent?.includes(label))!
+      .querySelector<HTMLInputElement>('input[type="radio"]')!
   // The server answers the next reads of the remote with `remote`.
   const follow = async (remote: Remote) => {
     m!.fx.clear()
@@ -771,6 +790,51 @@ describe('the sync settings of a space', () => {
       .find((l) => l.textContent?.includes(label))!
       .querySelector<HTMLInputElement>('input[type="radio"]')!
   const puts = () => m!.requests.filter((r) => r.method === 'PUT' && r.url.endsWith('/remote'))
+
+  it('guides a new remote by SSH: the repository, the key to copy, the address, then connect', async () => {
+    await openSyncGuide()
+    m!.fx.reply('PUT', remotePath, appRemote())
+    expect(stepNow().textContent).toContain(tsg.remote.repo.title)
+    expect(button(t.remote.connect, panel()!)).toBeUndefined()
+    await click(button(tgd.next, panel()!))
+    expect(stepNow().textContent).toContain(tsg.remote.way.title)
+    await click(button(tgd.next, panel()!))
+    expect(stepNow().textContent).toContain(tsg.remote.key.title)
+    // The key must exist before going on; it is made here, and shown with a button to copy it.
+    expect(button(tgd.next, panel()!)!.disabled).toBe(true)
+    await click(button(t.remote.makeKey, panel()!))
+    await settle(() => stepNow().textContent!.includes('ssh-ed25519'), 'the public key')
+    expect(stepNow().querySelector(`[aria-label="${tgd.copyOf(tsg.remote.key.copy)}"]`)).not.toBeNull()
+    await click(button(tgd.next, panel()!))
+    expect(stepNow().textContent).toContain(tsg.remote.address.title)
+    expect(button(tgd.next, panel()!)!.disabled).toBe(true)
+    await type(stepNow().querySelector<HTMLInputElement>('input[inputmode="url"]')!, 'git@github.com:tang/notes.git')
+    await click(button(tgd.next, panel()!))
+    await click(button(tsg.remote.connect.action, panel()!))
+    await settle(() => puts().length === 1, 'the request')
+    expect(JSON.parse(puts()[0].body!)).toEqual({
+      url: 'git@github.com:tang/notes.git',
+      credential: { type: 'ssh' },
+    })
+  })
+
+  it('guides a new remote through the connected GitHub account: the repository is chosen, there is no address step', async () => {
+    await openSyncGuide()
+    m!.fx.reply('PUT', remotePath, appRemote())
+    await click(button(tgd.next, panel()!))
+    await click(guideRadio(tg.sync.github))
+    await click(button(tgd.next, panel()!))
+    expect(stepNow().textContent).toContain(tsg.remote.github.title)
+    await type(stepNow().querySelector<HTMLInputElement>('input[inputmode="url"]')!, 'kazuhahub/wiki')
+    await click(button(tgd.next, panel()!))
+    expect(stepNow().textContent).toContain(tsg.remote.connect.title)
+    await click(button(tsg.remote.connect.action, panel()!))
+    await settle(() => puts().length === 1, 'the request')
+    expect(JSON.parse(puts()[0].body!)).toEqual({
+      url: 'https://github.com/kazuhahub/wiki.git',
+      credential: { type: 'connection', provider: 'github', via: 'app' },
+    })
+  })
 
   it('can switch to the App: only the address and which access, and the PUT carries no secret', async () => {
     await openSync()

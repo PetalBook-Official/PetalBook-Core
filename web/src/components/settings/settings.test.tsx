@@ -9,6 +9,7 @@ import { QuickCaptureProvider } from '@/components/layout/QuickCapture'
 import { FileOpsProvider } from '@/components/files/FileOps'
 import { SidebarProvider } from '@/components/ui/sidebar'
 import { t } from '@/i18n'
+import { tsg } from '@/i18n/setup'
 import { tfb } from '@/i18n/feedback'
 import { tp } from '@/i18n/people'
 import { ts } from '@/i18n/signin'
@@ -198,7 +199,7 @@ describe('the settings dialog, accounts mode, administrator', () => {
     await settle(() => panelText().includes(t.remote.intro), 'sync')
     expect(heading()).toBe(t.settingsUi.sections.sync)
     expect(panelText()).toContain(t.remote.intro)
-    expect(dialog()!.querySelector('input')).not.toBeNull()
+    expect(dialog()!.textContent).toContain(tsg.remote.title)
   })
 
   it('import: the way to the import page', async () => {
