@@ -5,7 +5,7 @@ import { ImagePlus, X } from 'lucide-react'
 import { toast } from 'sonner'
 import { api, ApiError } from '@/api/client'
 import { useSession } from '@/api/hooks'
-import type { FeedbackInput, FeedbackKind, FeedbackTo, MetaResponse } from '@/api/types'
+import type { FeedbackInput, FeedbackKind, FeedbackTo } from '@/api/types'
 import { FormMessage } from '@/components/auth/Field'
 import { Spinner } from '@/components/common'
 import { useTenant } from '@/components/layout/TenantProvider'
@@ -34,7 +34,6 @@ export const MAX_CHARS = 5000
 export const MAX_IMAGE = 2 << 20
 const IMAGE_TYPES = ['image/png', 'image/jpeg']
 const KINDS: FeedbackKind[] = ['problem', 'idea', 'question']
-const META_KEY = ['meta'] as const
 
 // Whether to offer it: a signed-in person of a server with accounts, while the organisation has the feature (while it is
 // not known yet it is offered; the server refuses what is off). Not in a view as another person, whose requests are
@@ -208,12 +207,6 @@ function FeedbackForm({ onDone }: { onDone: () => void }) {
   // The page as the person sees it: the path, never the query or the fragment.
   const page = useMemo(() => fitPage(location.pathname), [location.pathname])
 
-  const meta = useQuery({
-    queryKey: META_KEY,
-    queryFn: ({ signal }) => api.meta(signal),
-    staleTime: Infinity,
-    enabled: diagnostics,
-  })
   const publicUrl = useQuery({
     queryKey: ['settings', 'feedback-public-url'],
     queryFn: async ({ signal }) => {
@@ -294,7 +287,6 @@ function FeedbackForm({ onDone }: { onDone: () => void }) {
   }
 
   const unknown = tfb.diagnostics.unknown
-  const version = meta.isError ? unknown : (meta.data as MetaResponse | undefined)?.version || '…'
   return (
     <form onSubmit={(e) => void submit(e)} className="grid min-w-0 gap-4" data-slot="feedback-form">
       <DialogHeader>
@@ -358,8 +350,6 @@ function FeedbackForm({ onDone }: { onDone: () => void }) {
           <div className="grid min-w-0 gap-1.5 rounded-lg border p-3 text-xs" data-slot="feedback-diagnostics">
             <p className="text-muted-foreground">{tfb.diagnostics.help}</p>
             <dl className="grid min-w-0 grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1">
-              <dt className="text-muted-foreground">{tfb.diagnostics.version}</dt>
-              <dd className="break-words">{version}</dd>
               <dt className="text-muted-foreground">{tfb.diagnostics.userAgent}</dt>
               <dd className="break-words">{keptAgent(globalThis.navigator?.userAgent ?? '') || unknown}</dd>
               <dt className="text-muted-foreground">{tfb.diagnostics.screen}</dt>

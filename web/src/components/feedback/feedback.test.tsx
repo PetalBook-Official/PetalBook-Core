@@ -310,12 +310,15 @@ describe('the dialog', () => {
     await openDialog()
     await click(checkbox(tfb.diagnostics.label))
     await settle(
-      () => form()!.querySelector('[data-slot="feedback-diagnostics"]')?.textContent?.includes('fixture') === true,
-      'the version',
+      () => form()!.querySelector('[data-slot="feedback-diagnostics"]')?.textContent?.includes('1280x720') === true,
+      'the diagnostics',
     )
     const shown = form()!.querySelector('[data-slot="feedback-diagnostics"]')!.textContent!
-    // Version (GET /api/meta), browser, screen size and language: what the server and the browser will record.
-    expect(shown).toContain('fixture')
+    // Browser, screen size and language: what the browser sends. The server's version is not shown (and not asked for): only
+    // a site administrator is told it, and the server stamps it on the report itself.
+    expect(shown).not.toContain('fixture')
+    expect(shown).not.toMatch(/version|版本/i)
+    expect(m!.requests.some((r) => r.url === '/api/meta')).toBe(false)
     expect(shown).toContain(navigator.userAgent)
     expect(shown).toContain('1280x720')
     expect(shown).toContain(navigator.language)

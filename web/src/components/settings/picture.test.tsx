@@ -34,7 +34,8 @@ const routes = (
   </Routes>
 )
 const w = tp.picture
-const section = () => document.querySelector<HTMLElement>('section[aria-labelledby="picture-heading"]')
+const section = () => document.querySelector<HTMLElement>('[data-slot="picture-actions"]')
+const profile = () => document.querySelector<HTMLElement>('section[aria-labelledby="profile-heading"]')
 const buttons = () => [...(section()?.querySelectorAll('button') ?? [])].map((b) => b.textContent?.trim() ?? '')
 const button = (label: string) =>
   [...(section()?.querySelectorAll<HTMLElement>('button') ?? [])].find((b) => b.textContent?.includes(label))
@@ -61,7 +62,8 @@ const error = () => section()?.querySelector('[role="alert"]')?.textContent ?? '
 describe('the picture of the account', () => {
   it('starts with the initials: no remove button, and the picker takes PNG, JPEG, WebP and GIF', async () => {
     await open()
-    expect(section()!.querySelector('[data-slot="picture-state"]')!.textContent).toBe(w.initialsNow)
+    expect(profile()!.querySelectorAll('[data-slot="avatar"]')).toHaveLength(1)
+    expect(section()!.querySelector('[data-slot="picture-hint"]')!.textContent).toBe(w.hint)
     expect(buttons()).toEqual([w.choose])
     expect(section()!.querySelector('input[type="file"]')!.getAttribute('accept')).toBe(
       'image/png,image/jpeg,image/webp,image/gif',
@@ -88,11 +90,11 @@ describe('the picture of the account', () => {
     await settle(() => puts().length === 1, 'the upload')
     await settle(() => sessionAvatar() !== undefined && 'url' in sessionAvatar()!, 'the session')
     expect(sessionAvatar()).toEqual({ url: expect.stringMatching(/^\/api\/avatars\/users\/.+\?v=1$/) })
-    await settle(
-      () => section()!.querySelector('[data-slot="picture-state"]')!.textContent === w.pictureNow,
-      'the page',
-    )
-    expect(section()!.querySelector('img[data-slot="avatar"]')!.getAttribute('src')).toMatch(/^\/api\/avatars\/users\//)
+    // The one avatar of the profile, in its header, is the new picture; there is no second one.
+    await settle(() => profile()!.querySelector('img[data-slot="avatar"]') !== null, 'the page')
+    expect(profile()!.querySelectorAll('[data-slot="avatar"]')).toHaveLength(1)
+    expect(profile()!.querySelector('img[data-slot="avatar"]')!.getAttribute('src')).toMatch(/^\/api\/avatars\/users\//)
+    expect(section()!.querySelector('[data-slot="avatar"]')).toBeNull()
     // The new address is not the old one: a second upload bumps the version.
     await choose(png(50, 'b.png'))
     await click(button(w.useThis))

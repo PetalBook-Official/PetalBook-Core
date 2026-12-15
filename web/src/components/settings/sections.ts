@@ -111,6 +111,28 @@ export function visibleSections(v: Visibility): SectionDef[] {
   })
 }
 
+// What this server cannot offer, as far as it is known now: a field is left out while it is not known (nothing is hidden
+// on a guess). Such a section is not listed in the navigation, but its address still opens it, with the short explanation
+// of why there is nothing to do.
+export interface Availability {
+  // The platforms the person can connect an account to and the server has set up.
+  connectable?: number
+  // Tokens and connected apps are both switched off; what the person made before can still be revoked, so the section stays
+  // while `kept` (their tokens and connected apps) is not zero.
+  tokensOff?: boolean
+  kept?: number
+  // Neither public site nor GitHub Pages is allowed for the space, and nothing of it is set up or published.
+  publishingOff?: boolean
+}
+
+export function unavailableSections(a: Availability): SectionId[] {
+  const out: SectionId[] = []
+  if (a.connectable === 0) out.push('connections')
+  if (a.tokensOff === true && a.kept === 0) out.push('tokens')
+  if (a.publishingOff === true) out.push('publishing')
+  return out
+}
+
 export const groupsOf = (sections: readonly SectionDef[]): { group: GroupId; sections: SectionDef[] }[] => {
   const out: { group: GroupId; sections: SectionDef[] }[] = []
   for (const s of sections) {

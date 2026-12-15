@@ -17,6 +17,7 @@ import {
   type,
   type FxMounted,
 } from '@/testing/harness'
+import { FakeXhr } from '@/testing/fakeXhr'
 import { tdr } from '@/i18n/drop'
 import DropPage from './DropPage'
 import { DropShortcut } from './DropShortcut'
@@ -526,5 +527,82 @@ describe('the shortcut', () => {
     dialog.remove()
     await key({ altKey: true, shiftKey: true })
     await settle(() => locationText().includes('/drop'), 'the drop area to open')
+  })
+})
+
+describe('an upload on its way, and the kinds of item', () => {
+  const bars = () => [...document.querySelectorAll<HTMLElement>('[data-sending]')]
+
+  it('shows how far each file is, as a bar with its percent', async () => {
+    await boot()
+    let release: () => void = () => {}
+    FakeXhr.onSend = (x) => {
+      x.progress(3, 8)
+      return new Promise<void>((r) => (release = r))
+    }
+    paste(document.body, { files: [png('slow.png')] })
+    await settle(() => bars().length === 1, 'the item on its way')
+    await settle(
+      () => bars()[0].querySelector('[role="progressbar"]')?.getAttribute('aria-valuenow') === '37',
+      'the percent',
+    )
+    expect(bars()[0].textContent).toContain('37%')
+    expect(bars()[0].textContent).toContain('slow.png')
+    await act(async () => release())
+    await settle(() => bars().length === 0, 'the item to be done')
+    await settle(() => rows().some((r) => r.textContent!.includes('slow.png')), 'the new item')
+  })
+
+  it('calls an upload off with its button, with no error and nothing added', async () => {
+    await boot()
+    FakeXhr.onSend = () => new Promise<void>(() => {})
+    paste(document.body, { files: [png('never.png')] })
+    await settle(() => bars().length === 1, 'the item on its way')
+    const cancel = button(bars()[0], tdr.add.cancel('never.png'))
+    expect(cancel).toBeTruthy()
+    await click(cancel)
+    await settle(() => bars().length === 0, 'the item to go')
+    expect(document.body.textContent).not.toContain('never.png')
+    expect(rows().some((r) => r.textContent!.includes('never.png'))).toBe(false)
+  })
+
+  it('cannot be called off once every byte is sent: it says it is processing, and the item is kept', async () => {
+    await boot()
+    let release: () => void = () => {}
+    FakeXhr.onSend = (x) => {
+      x.progress(8, 8)
+      return new Promise<void>((r) => (release = r))
+    }
+    paste(document.body, { files: [png('done.png')] })
+    await settle(() => bars().length === 1 && bars()[0].textContent!.includes(tdr.add.processing), 'processing')
+    const cancel = button(bars()[0], tdr.add.cancel('done.png')) as HTMLButtonElement
+    expect(cancel.disabled).toBe(true)
+    await act(async () => release())
+    await settle(() => rows().some((r) => r.textContent!.includes('done.png')), 'the new item')
+  })
+
+  it('skips a file called off while it waited for the one before', async () => {
+    await boot()
+    FakeXhr.onSend = () => new Promise<void>(() => {})
+    paste(document.body, { files: [png('first.png'), png('second.png')] })
+    await settle(() => bars().length === 2, 'both on their way')
+    await click(button(bars()[1], tdr.add.cancel('second.png')))
+    await settle(() => bars().length === 1, 'the second to go')
+    expect(FakeXhr.sent).toHaveLength(1)
+  })
+
+  it('gives every kind of item an icon in the same place and size', async () => {
+    await boot()
+    const kinds = new Set(rows().map((r) => r.dataset.kind))
+    expect(kinds.has('text')).toBe(true)
+    expect(kinds.has('link')).toBe(true)
+    expect(kinds.has('file')).toBe(true)
+    for (const r of rows()) {
+      const icons = r.querySelectorAll('[data-slot="kind-icon"]')
+      expect(icons, r.dataset.kind).toHaveLength(1)
+      expect(icons[0].parentElement).toBe(r.firstElementChild)
+      expect(icons[0].parentElement!.firstElementChild).toBe(icons[0])
+      expect(icons[0].getAttribute('class')).toContain('size-3.5')
+    }
   })
 })

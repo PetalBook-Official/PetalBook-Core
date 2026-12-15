@@ -445,7 +445,7 @@ function TemplateEditor({
         </p>
       </div>
       <div className="grid gap-3 @xl:grid-cols-2">
-        <div className="grid gap-1.5">
+        <div className="grid content-start gap-1.5">
           <Label htmlFor="template-title">{tt.settings.pageTitle}</Label>
           <Input
             id="template-title"
@@ -455,7 +455,7 @@ function TemplateEditor({
           />
           <p className="text-xs text-muted-foreground">{tt.settings.pageTitleHelp}</p>
         </div>
-        <div className="grid gap-1.5">
+        <div className="grid content-start gap-1.5">
           <Label htmlFor="template-subtitle">{tt.settings.subtitle}</Label>
           <Input
             id="template-subtitle"
@@ -464,7 +464,7 @@ function TemplateEditor({
             onChange={(e) => set({ subtitle: e.target.value })}
           />
         </div>
-        <div className="grid gap-1.5">
+        <div className="grid content-start gap-1.5">
           <Label htmlFor="template-type">{tt.settings.pageType}</Label>
           <NativeSelect id="template-type" value={header.type} onChange={(e) => set({ type: e.target.value })}>
             <option value="">{tt.settings.noType}</option>
@@ -479,7 +479,7 @@ function TemplateEditor({
             ))}
           </NativeSelect>
         </div>
-        <div className="grid gap-1.5">
+        <div className="grid content-start gap-1.5">
           <Label htmlFor="template-tags">{tt.settings.tags}</Label>
           <Input
             id="template-tags"

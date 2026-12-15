@@ -44,7 +44,14 @@ export default function TypesPanel({ canManage }: { canManage: boolean }) {
     <div className="space-y-8">
       {notices.length > 0 && <NoticesSection notices={notices} />}
       <SettingsSection title={tp.types.title} description={canManage ? tp.types.help : tp.types.helpReadOnly}>
-        {list.length === 0 && open !== 'new' && <SettingsNote>{tp.types.none}</SettingsNote>}
+        {list.length === 0 && open !== 'new' && (
+          <SettingsNote>
+            <span data-slot="types-empty" className="grid gap-2">
+              <span>{tp.types.none}</span>
+              <span>{canManage ? tp.types.noneExample : tp.types.noneExampleReadOnly}</span>
+            </span>
+          </SettingsNote>
+        )}
         <ul className="grid gap-2">
           {list.map((type) => (
             <li key={type.name} data-type={type.name} className="rounded-lg border">
@@ -168,7 +175,7 @@ function BindingsSection({
   return (
     <SettingsSection title={tp.bindings.title} description={tp.bindings.help}>
       {bindings.length === 0 ? (
-        <SettingsNote>{tp.bindings.none}</SettingsNote>
+        <SettingsNote>{canManage ? tp.bindings.none : tp.bindings.noneReadOnly}</SettingsNote>
       ) : (
         <ul className="divide-y divide-border/70 rounded-lg border">
           {bindings.map((b) => (
@@ -416,7 +423,7 @@ function TypeEditor({
       }}
     >
       <div className="grid gap-3 @xl:grid-cols-2">
-        <div className="grid gap-1.5">
+        <div className="grid content-start gap-1.5">
           <Label htmlFor="type-name">{tp.types.name}</Label>
           {isNew ? (
             <Input
@@ -438,7 +445,7 @@ function TypeEditor({
             {nameProblem && name !== '' ? nameText[nameProblem] : tp.types.nameHelp}
           </p>
         </div>
-        <div className="grid gap-1.5">
+        <div className="grid content-start gap-1.5">
           <Label htmlFor="type-title">{tp.types.displayTitle}</Label>
           <Input id="type-title" autoComplete="off" value={title} onChange={(e) => setTitle(e.target.value)} />
           <p className="text-xs text-muted-foreground">{tp.types.displayTitleHelp}</p>

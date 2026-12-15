@@ -421,7 +421,8 @@ export const authRoutes: Route[] = [
     'GET',
     '/api/meta',
     (c) => ({
-      version: 'fixture',
+      // The build's version is for site administrators only (docs/api.md, "Meta"): a visitor and every other account get none.
+      ...(current(c.data.auth)?.siteAdmin === true || c.data.auth.mode === 'single' ? { version: 'fixture' } : {}),
       maxUpload: 10 << 20,
       maxImport: 100 << 20,
       // Nothing of an organization the session has not proved itself to.
