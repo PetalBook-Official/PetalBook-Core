@@ -818,6 +818,18 @@ describe('the sync settings of a space', () => {
     })
   })
 
+  it('keeps the way that was accepted: an address of the other kind does not change it behind the guide’s back', async () => {
+    await openSyncGuide()
+    await click(button(tgd.next, panel()!))
+    await click(button(tgd.next, panel()!))
+    await click(button(t.remote.makeKey, panel()!))
+    await settle(() => stepNow().textContent!.includes('ssh-ed25519'), 'the public key')
+    await click(button(tgd.next, panel()!))
+    await type(stepNow().querySelector<HTMLInputElement>('input[inputmode="url"]')!, 'https://example.com/ok.git')
+    expect(button(tgd.next, panel()!)!.disabled).toBe(true)
+    expect(stepNow().textContent).toContain(tsg.remote.address.needed)
+  })
+
   it('guides a new remote through the connected GitHub account: the repository is chosen, there is no address step', async () => {
     await openSyncGuide()
     m!.fx.reply('PUT', remotePath, appRemote())

@@ -341,4 +341,22 @@ describe('the guide of a first remote', () => {
       credential: { type: 'token', token: 'ghp_secret' },
     })
   })
+
+  it('keeps the way that was accepted: an address of the other kind does not change it behind the guide’s back', async () => {
+    await boot()
+    await settle(() => panel() !== null && button(tgd.advanced) !== undefined, 'the guide')
+    const step = () => panel()!.querySelector('li[aria-current="step"]')!
+    await click(button(tgd.next))
+    // The default (SSH) is accepted without touching the choice.
+    await click(button(tgd.next))
+    expect(step().textContent).toContain(tsg.remote.key.title)
+    await click(button(t.localSync.makeKey))
+    await settle(() => step().textContent!.includes('ssh-ed25519'), 'the key')
+    await click(button(tgd.next))
+    expect(step().textContent).toContain(tsg.remote.address.title)
+    await type(field(t.localSync.url), 'https://example.com/ok.git')
+    // Still the SSH way: an https address is not accepted, and the step says why instead of moving on.
+    expect(button(tgd.next)!.disabled).toBe(true)
+    expect(step().textContent).toContain(tsg.remote.address.needed)
+  })
 })

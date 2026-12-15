@@ -27,6 +27,8 @@ export interface GuideStepDef {
   test?: { run: () => Promise<{ ok: boolean; message?: string }> }
   // Whether the step is done outside PetalBook (says so under its title).
   outside?: boolean
+  // Called when Next is pressed on this step.
+  onNext?: () => void
 }
 
 const Way = createContext<(() => void) | null>(null)
@@ -113,7 +115,14 @@ export function Guide({
                 <StepBody
                   s={s}
                   back={n > 0 ? () => setAt(n - 1) : undefined}
-                  next={n < last ? () => setAt(n + 1) : undefined}
+                  next={
+                    n < last
+                      ? () => {
+                          s.onNext?.()
+                          setAt(n + 1)
+                        }
+                      : undefined
+                  }
                   finish={n === last ? finish : undefined}
                 />
               )}

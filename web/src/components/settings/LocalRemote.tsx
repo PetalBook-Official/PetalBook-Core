@@ -11,7 +11,7 @@ import { toast } from 'sonner'
 import { ApiError, spaceApi } from '@/api/client'
 import { useActiveSpace, useConnectRemote, useDisconnectRemote, useRemote, useSyncRemote } from '@/api/hooks'
 import type { ConnectRemoteInput, Remote, RemoteKey, SyncResult } from '@/api/types'
-import { Field } from '@/components/auth/Field'
+import { FormMessage, Field } from '@/components/auth/Field'
 import { ErrorState, PageFallback, Spinner } from '@/components/common'
 import {
   AlertDialog,
@@ -536,6 +536,8 @@ function ConnectForm({ space, existing, onDone }: { space: string; existing: Rem
       outside: false,
       body: <p>{g.way.body}</p>,
       children: credentialPicker,
+      // Accepting what is shown is a choice: the address no longer changes it.
+      onNext: () => setChose(true),
     },
     kind === 'ssh'
       ? {
@@ -578,6 +580,11 @@ function ConnectForm({ space, existing, onDone }: { space: string; existing: Rem
       body: (
         <>
           <p>{g.connect.body}</p>
+          {Object.values(fieldError)
+            .filter((m): m is string => !!m)
+            .map((m) => (
+              <FormMessage key={m}>{m}</FormMessage>
+            ))}
           <Problem error={error} />
         </>
       ),

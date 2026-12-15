@@ -1112,6 +1112,8 @@ function ConnectForm({ space, existing, onDone }: { space: string; existing: Rem
       outside: false,
       body: <p>{g.way.body}</p>,
       children: credentialPicker,
+      // Accepting what is shown is a choice: the address no longer changes it.
+      onNext: () => setChose(true),
     },
     kind === 'ssh'
       ? {
@@ -1173,6 +1175,11 @@ function ConnectForm({ space, existing, onDone }: { space: string; existing: Rem
       body: (
         <>
           <p>{g.connect.body}</p>
+          {Object.values(fieldError)
+            .filter((m): m is string => !!m)
+            .map((m) => (
+              <FormMessage key={m}>{m}</FormMessage>
+            ))}
           <Problem error={error} />
         </>
       ),
