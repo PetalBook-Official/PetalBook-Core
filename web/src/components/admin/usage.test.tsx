@@ -356,7 +356,7 @@ describe('the quotas on the Settings page', () => {
   ]
 
   it('has the three limits on the site layer and the tenant layer, named in words', async () => {
-    await open('settings')
+    await open('settings/limits')
     await settle(() => rows('quota.spacesPerPerson').length === 2, 'the quota rows')
     for (const key of ['quota.spacesPerPerson', 'quota.bytesPerPerson', 'quota.pagesPerPerson']) {
       expect(rows(key)).toHaveLength(2)
@@ -368,7 +368,7 @@ describe('the quotas on the Settings page', () => {
   })
 
   it('--max-spaces makes the site value of the number of spaces read only, and says so', async () => {
-    await open('settings', undefined, (d) => {
+    await open('settings/limits', undefined, (d) => {
       const s = setting(d, 'quota.spacesPerPerson')
       s.site.value = 7
       s.site.fromFlag = true

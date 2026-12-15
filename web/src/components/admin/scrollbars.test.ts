@@ -6,7 +6,6 @@ import { resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import layout from './AdminLayout.tsx?raw'
 import dialog from '../settings/SettingsRoute.tsx?raw'
-import settings from './SettingsPanel.tsx?raw'
 
 // The test's own folder (vitest sets it; the web app's typings do not know it), so it runs from any working directory.
 // @ts-expect-error TS2339
@@ -23,15 +22,12 @@ describe('scroll containers', () => {
     expect(/:is\([^)]*overflow[^)]*\)\s*\{[^}]*scrollbar-gutter/.test(css)).toBe(false)
   })
 
-  it('opt in on the console sidebar, the categories column and the settings dialog body', () => {
+  it('opt in on the console sidebar and the settings dialog body', () => {
     expect(/<nav aria-label=\{tc\.nav\} className="[^"]*\bscroll-gutter\b/.test(layout)).toBe(true)
-    expect(/data-slot="setting-groups"[^>]*className="[^"]*\bscroll-gutter\b/.test(settings)).toBe(true)
     expect(/className="scroll-gutter [^"]*overflow-y-auto/.test(dialog)).toBe(true)
   })
 
   it('keep the content of a full-width column off an overlay scrollbar', () => {
-    // The categories column: its rows run to the column's edge, and its counts sit there.
-    expect(/data-slot="setting-groups"[^>]*className="[^"]*\bpr-3\b/.test(settings)).toBe(true)
     expect(/<nav aria-label=\{tc\.nav\} className="[^"]*\bpr-2\b/.test(layout)).toBe(true)
   })
 })

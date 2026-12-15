@@ -9,21 +9,25 @@ export function AdminTabs({
   tabs,
   active,
   label = tc.tabsLabel,
+  replace,
 }: {
   tabs: { key: string; label: string; to: string }[]
   active: string | undefined
   label?: string
+  // The links replace the entry of the history instead of adding one (tabs inside a page, not pages of their own).
+  replace?: boolean
 }) {
   const fadeRef = useRef<HTMLElement>(null)
   useScrollFade(fadeRef)
   useScrollCurrentIntoView(fadeRef)
   return (
     <nav ref={fadeRef} aria-label={label} className={`${scrollFadeClass} -mx-4 px-4 md:mx-0 md:px-0`}>
-      <ul className="flex min-w-max gap-1 border-b">
+      <ul className="flex min-w-max gap-1 border-b md:min-w-0 md:flex-wrap">
         {tabs.map((x) => (
           <li key={x.key}>
             <Link
               to={x.to}
+              replace={replace}
               aria-current={x.key === active ? 'page' : undefined}
               className={`relative flex h-11 items-center px-3 text-sm whitespace-nowrap outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring/50 ${x.key === active ? 'font-medium text-foreground after:absolute after:inset-x-2 after:bottom-0 after:h-0.5 after:rounded-full after:bg-brand' : 'text-muted-foreground hover:text-foreground'}`}
             >

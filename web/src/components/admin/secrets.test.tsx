@@ -52,7 +52,7 @@ const open = (scene: (fx: FxMounted['fx']) => void = () => undefined) =>
     },
     entries: (fx) => {
       scene(fx)
-      return ['/admin/settings']
+      return ['/admin/settings/records']
     },
   })
 

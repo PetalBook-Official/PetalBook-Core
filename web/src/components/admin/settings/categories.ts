@@ -39,3 +39,28 @@ export function categoryRank(category: string): number {
   const i = CATEGORY_ORDER.indexOf(category)
   return i < 0 ? CATEGORY_ORDER.length : i
 }
+
+// The groups the settings page is split into: each is a tab of its own. Every category lands in exactly one (a test fails
+// for one that does not); a category that is in none (a new prefix) is shown last, in the group "records", so that no
+// setting is ever out of reach. The order of the categories inside a group is CATEGORY_ORDER's.
+export const SETTING_GROUPS = [
+  { id: 'features', categories: ['features', 'publishing', 'groups', 'feedback', 'connections'] },
+  { id: 'limits', categories: ['quota', 'rate', 'limits', 'outbound', 'jobs'] },
+  { id: 'login', categories: ['signin', 'sessions', 'captcha', 'accounts'] },
+  { id: 'storage', categories: ['storage', 'files', 'attachments', 'drop', 'exports'] },
+  {
+    id: 'people',
+    categories: ['registration', 'orgCreation', 'tenants', 'domains', 'users', 'admin'],
+  },
+  { id: 'records', categories: ['audit', 'recycle', 'legal', 'mail', 'daily'] },
+] as const
+
+export type SettingGroupId = (typeof SETTING_GROUPS)[number]['id']
+export const GROUP_IDS: readonly SettingGroupId[] = SETTING_GROUPS.map((g) => g.id)
+const LAST: SettingGroupId = 'records'
+
+export function groupOfCategory(category: string): SettingGroupId {
+  return SETTING_GROUPS.find((g) => (g.categories as readonly string[]).includes(category))?.id ?? LAST
+}
+export const groupOfKey = (key: string) => groupOfCategory(categoryOf(key))
+export const isGroupId = (id: string | undefined): id is SettingGroupId => GROUP_IDS.includes(id as SettingGroupId)
