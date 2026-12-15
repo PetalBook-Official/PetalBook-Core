@@ -139,4 +139,55 @@ export const setupEn: SetupMessages = {
       action: 'Check and save',
     },
   },
+  sso: {
+    title: 'Add a sign-in provider',
+    intro:
+      'Follow the steps: name it and choose its kind, register PetalBook at your identity provider, then copy the values it gives you back here. If you know them, use “Advanced” to fill them in directly.',
+    name: {
+      title: 'Name it and choose its kind',
+      body: 'The name is on the sign-in button; the slug is in the callback address, is lowercase letters, digits and “-”, and cannot be changed later. Choose OpenID Connect (most identity providers) or SAML.',
+      needed: 'Fill in the slug and the name first.',
+    },
+    oidc: {
+      title: 'Register PetalBook at the identity provider (OpenID Connect)',
+      body: 'At the identity provider make a web application (an OIDC client) using the authorization code flow, and give it the address below as an allowed redirect URI. When it is made, note the Issuer, the Client ID and the Client secret.',
+      redirect: 'Redirect URI',
+    },
+    saml: {
+      title: 'Register PetalBook at the identity provider (SAML)',
+      body: 'At the identity provider make a SAML application and give it the values below, or let it import the metadata address. Choose email or a persistent identifier as the NameID, never a transient one. When it is made, copy the identity provider’s own metadata address.',
+      acs: 'ACS URL (Assertion Consumer Service)',
+      entity: 'Service provider Entity ID',
+      metadata: 'Metadata URL',
+    },
+    github: {
+      title: 'Register an OAuth app on GitHub',
+      body: 'On GitHub, under Settings, Developer settings, OAuth Apps, make an app and give the address below as its Authorization callback URL. When it is made, note the Client ID and generate a Client secret. For GitHub Enterprise do this on its own address.',
+      redirect: 'Authorization callback URL',
+      open: 'Open GitHub’s OAuth apps',
+    },
+    oauth2: {
+      title: 'Register PetalBook at the identity provider (OAuth 2.0)',
+      body: 'At the provider make an application and give it the callback address below. Note the Client ID and the secret, and the provider’s authorization, token and user info addresses.',
+      redirect: 'Redirect URI',
+    },
+    values: {
+      title: 'Copy the identity provider’s values here',
+      body: 'Fill in what is below. It can be added with some of it missing, and completed later.',
+    },
+    create: {
+      title: 'Add it and test it',
+      body: 'Once it is added, press “Test” on its row in the list to confirm with a real sign-in that it works; it can stay off until you have.',
+      action: 'Add',
+    },
+    template: {
+      title: (name: string) => `Add sign-in with ${name}`,
+      register: (name: string) => `Register PetalBook at ${name}`,
+      registerBody:
+        'On the page below make an application (an OAuth client), give it the redirect address, and when it is made note its Client ID and secret.',
+      open: (name: string) => `Open ${name}’s developer page`,
+      values: 'Copy its values here',
+      valuesBody: 'The slug and the name can stay as they are; the rest is what the other side gave you.',
+    },
+  },
 }

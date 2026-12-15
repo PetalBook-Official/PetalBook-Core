@@ -55,6 +55,8 @@ import { adminPath } from '@/lib/urls'
 import { useDebounced } from '@/lib/useDebounced'
 import { t } from '@/i18n'
 import { tsec } from '@/i18n/security'
+import { tsg } from '@/i18n/setup'
+import { Guide, GuideSwitch, type GuideStepDef } from '@/components/guide/Guide'
 import { tg } from '@/i18n/groups'
 import { RequiredMark } from '@/components/ui/field-mark'
 
@@ -811,8 +813,8 @@ function ProviderForm({ initial, onDone }: { initial: AuthProvider | null; onDon
   if (org) delete input.mergeVerifiedEmail
   const dirty = Object.keys(input).length > 0
 
-  const submit = async (e: FormEvent) => {
-    e.preventDefault()
+  const submit = async (e?: FormEvent) => {
+    e?.preventDefault()
     if (busy) return
     setBusy(true)
     setError('')
@@ -831,7 +833,50 @@ function ProviderForm({ initial, onDone }: { initial: AuthProvider | null; onDon
     setBusy(false)
   }
 
-  return (
+  const slugField = (
+    <Field
+      label={tp.slug}
+      requiredMark
+      help={org ? tp.org.slugHelp : tp.slugHelp}
+      value={f.slug}
+      onChange={(e) => set({ slug: e.target.value })}
+      autoComplete="off"
+      autoCapitalize="none"
+      spellCheck={false}
+      maxLength={32}
+      className="break-all"
+    />
+  )
+  const kindField = (
+    <div className="grid gap-1.5">
+      <Label htmlFor="provider-kind">{tp.kind}</Label>
+      <NativeSelect
+        id="provider-kind"
+        value={f.kind}
+        disabled={edit}
+        onChange={(e) => set({ kind: e.target.value as ProviderKind })}
+      >
+        {(org ? ORG_KINDS : KINDS).map((k) => (
+          <option key={k} value={k}>
+            {tp.kinds[k]}
+          </option>
+        ))}
+      </NativeSelect>
+      {edit && <p className="text-xs text-muted-foreground">{tp.kindFixed}</p>}
+    </div>
+  )
+  const nameField = (
+    <Field
+      label={tp.name}
+      requiredMark
+      help={tp.nameHelp}
+      value={f.name}
+      onChange={(e) => set({ name: e.target.value })}
+      maxLength={60}
+      autoComplete="off"
+    />
+  )
+  const form = (
     <form
       className="grid min-w-0 grid-cols-1 gap-4"
       onSubmit={(e) => void submit(e)}
@@ -841,37 +886,9 @@ function ProviderForm({ initial, onDone }: { initial: AuthProvider | null; onDon
       <FormMessage focusRef={messageRef}>{error}</FormMessage>
       <fieldset className="grid min-w-0 grid-cols-1 gap-4">
         <legend className="pb-1 text-sm font-semibold">{tp.common}</legend>
-        {!edit && (
-          <Field
-            label={tp.slug}
-            requiredMark
-            help={org ? tp.org.slugHelp : tp.slugHelp}
-            value={f.slug}
-            onChange={(e) => set({ slug: e.target.value })}
-            autoComplete="off"
-            autoCapitalize="none"
-            spellCheck={false}
-            maxLength={32}
-            className="break-all"
-          />
-        )}
+        {!edit && slugField}
         {edit && <ReadOnly label={tp.slug} value={f.slug} />}
-        <div className="grid gap-1.5">
-          <Label htmlFor="provider-kind">{tp.kind}</Label>
-          <NativeSelect
-            id="provider-kind"
-            value={f.kind}
-            disabled={edit}
-            onChange={(e) => set({ kind: e.target.value as ProviderKind })}
-          >
-            {(org ? ORG_KINDS : KINDS).map((k) => (
-              <option key={k} value={k}>
-                {tp.kinds[k]}
-              </option>
-            ))}
-          </NativeSelect>
-          {edit && <p className="text-xs text-muted-foreground">{tp.kindFixed}</p>}
-        </div>
+        {kindField}
         {/* An organisation's own provider is its single sign-on: no class to choose. */}
         <div className={org ? 'hidden' : 'grid gap-1.5'}>
           <Label htmlFor="provider-class">{tp.classLabel}</Label>
@@ -891,15 +908,7 @@ function ProviderForm({ initial, onDone }: { initial: AuthProvider | null; onDon
             {tp.fromTemplate(templateName(initial.template))}
           </p>
         )}
-        <Field
-          label={tp.name}
-          requiredMark
-          help={tp.nameHelp}
-          value={f.name}
-          onChange={(e) => set({ name: e.target.value })}
-          maxLength={60}
-          autoComplete="off"
-        />
+        {nameField}
         <Field
           label={tp.order}
           help={tp.orderHelp}
@@ -945,6 +954,105 @@ function ProviderForm({ initial, onDone }: { initial: AuthProvider | null; onDon
         </Button>
       </div>
     </form>
+  )
+  // A new provider starts with the guide; an existing one is edited in the plain form.
+  if (edit) return form
+  const g = tsg.sso
+  const slug = f.slug.trim() || '<slug>'
+  const origin = window.location.origin
+  const kindSteps: GuideStepDef =
+    f.kind === 'saml'
+      ? {
+          id: 'register',
+          title: g.saml.title,
+          outside: true,
+          body: <p>{g.saml.body}</p>,
+          copy: [
+            { label: g.saml.acs, value: `${origin}/api/auth/saml/${slug}/acs` },
+            { label: g.saml.entity, value: `${origin}/api/auth/saml/${slug}/metadata` },
+            { label: g.saml.metadata, value: `${origin}/api/auth/saml/${slug}/metadata` },
+          ],
+        }
+      : f.kind === 'github'
+        ? {
+            id: 'register',
+            title: g.github.title,
+            outside: true,
+            body: <p>{g.github.body}</p>,
+            links: [{ label: g.github.open, href: 'https://github.com/settings/developers' }],
+            copy: [{ label: g.github.redirect, value: `${origin}/api/auth/github/${slug}/callback` }],
+          }
+        : f.kind === 'oauth2'
+          ? {
+              id: 'register',
+              title: g.oauth2.title,
+              outside: true,
+              body: <p>{g.oauth2.body}</p>,
+              copy: [{ label: g.oauth2.redirect, value: `${origin}/api/auth/oauth2/${slug}/callback` }],
+            }
+          : {
+              id: 'register',
+              title: g.oidc.title,
+              outside: true,
+              body: <p>{g.oidc.body}</p>,
+              copy: [{ label: g.oidc.redirect, value: `${origin}/api/auth/oidc/${slug}/callback` }],
+            }
+  const steps: GuideStepDef[] = [
+    {
+      id: 'name',
+      title: g.name.title,
+      outside: false,
+      body: <p>{g.name.body}</p>,
+      children: (
+        <>
+          {slugField}
+          {nameField}
+          {kindField}
+        </>
+      ),
+      ready: f.slug.trim() !== '' && f.name.trim() !== '',
+      hint: g.name.needed,
+    },
+    kindSteps,
+    {
+      id: 'values',
+      title: g.values.title,
+      outside: false,
+      body: <p>{g.values.body}</p>,
+      children: (
+        <>
+          {f.kind === 'oidc' && <OidcFields f={f} set={set} initial={initial} />}
+          {f.kind === 'saml' && <SamlFields f={f} set={set} initial={initial} />}
+          {f.kind === 'github' && <GithubFields f={f} set={set} initial={initial} />}
+          {f.kind === 'oauth2' && <OAuth2Fields f={f} set={set} initial={initial} />}
+        </>
+      ),
+    },
+    {
+      id: 'create',
+      title: g.create.title,
+      outside: false,
+      body: (
+        <>
+          <p>{g.create.body}</p>
+          <FormMessage focusRef={messageRef}>{error}</FormMessage>
+        </>
+      ),
+    },
+  ]
+  return (
+    <GuideSwitch
+      initial="guide"
+      guide={
+        <Guide
+          title={g.title}
+          intro={g.intro}
+          steps={steps}
+          finish={{ label: g.create.action, onClick: () => void submit(), pending: busy, disabled: !dirty }}
+        />
+      }
+      form={form}
+    />
   )
 }
 
@@ -1851,8 +1959,8 @@ function TemplateForm({ tm, onDone }: { tm: ProviderTemplate; onDone: () => void
     clientId.trim() !== '' &&
     (apple ? keys.teamId.trim() !== '' && keys.keyId.trim() !== '' && !!keys.privateKey : secret !== '')
 
-  const submit = async (e: FormEvent) => {
-    e.preventDefault()
+  const submit = async (e?: FormEvent) => {
+    e?.preventDefault()
     if (busy || !ready) return
     setBusy(true)
     setError('')
@@ -1873,40 +1981,32 @@ function TemplateForm({ tm, onDone }: { tm: ProviderTemplate; onDone: () => void
     setBusy(false)
   }
 
-  return (
-    <form
-      className="grid min-w-0 grid-cols-1 gap-4"
-      onSubmit={(e) => void submit(e)}
-      noValidate
-      data-slot="template-form"
-      data-template={tm.id}
-    >
-      <div className="flex min-w-0 items-start gap-3">
-        <ProviderIcon icon={tm.icon} className="mt-0.5 size-6 shrink-0" />
-        <p className="min-w-0 text-xs break-words text-muted-foreground">{tp.templateHelp[tm.id] ?? tm.issuer}</p>
-      </div>
-      <FormMessage focusRef={messageRef}>{error}</FormMessage>
-      <Field
-        label={tp.slug}
-        requiredMark
-        help={tp.slugHelp}
-        value={slug}
-        onChange={(e) => setSlug(e.target.value)}
-        autoComplete="off"
-        autoCapitalize="none"
-        spellCheck={false}
-        maxLength={32}
-      />
-      <Field
-        label={tp.name}
-        requiredMark
-        help={tp.nameHelp}
-        value={name}
-        onChange={(e) => setName(e.target.value)}
-        maxLength={60}
-        autoComplete="off"
-      />
-      <ReadOnly label={tp.oidc.redirectUrl} value={redirect} help={tp.redirectHint} />
+  const slugField = (
+    <Field
+      label={tp.slug}
+      requiredMark
+      help={tp.slugHelp}
+      value={slug}
+      onChange={(e) => setSlug(e.target.value)}
+      autoComplete="off"
+      autoCapitalize="none"
+      spellCheck={false}
+      maxLength={32}
+    />
+  )
+  const nameField = (
+    <Field
+      label={tp.name}
+      requiredMark
+      help={tp.nameHelp}
+      value={name}
+      onChange={(e) => setName(e.target.value)}
+      maxLength={60}
+      autoComplete="off"
+    />
+  )
+  const credentialFields = (
+    <>
       <Field
         label={tp.oidc.clientId}
         requiredMark
@@ -1935,6 +2035,25 @@ function TemplateForm({ tm, onDone }: { tm: ProviderTemplate; onDone: () => void
           />
         </div>
       )}
+    </>
+  )
+  const form = (
+    <form
+      className="grid min-w-0 grid-cols-1 gap-4"
+      onSubmit={(e) => void submit(e)}
+      noValidate
+      data-slot="template-form"
+      data-template={tm.id}
+    >
+      <div className="flex min-w-0 items-start gap-3">
+        <ProviderIcon icon={tm.icon} className="mt-0.5 size-6 shrink-0" />
+        <p className="min-w-0 text-xs break-words text-muted-foreground">{tp.templateHelp[tm.id] ?? tm.issuer}</p>
+      </div>
+      <FormMessage focusRef={messageRef}>{error}</FormMessage>
+      {slugField}
+      {nameField}
+      <ReadOnly label={tp.oidc.redirectUrl} value={redirect} help={tp.redirectHint} />
+      {credentialFields}
       <div className="flex flex-wrap gap-2">
         <Button type="submit" disabled={busy || !ready}>
           {busy ? tp.creating : tp.create}
@@ -1945,6 +2064,72 @@ function TemplateForm({ tm, onDone }: { tm: ProviderTemplate; onDone: () => void
       </div>
     </form>
   )
+  const g = tsg.sso.template
+  const consoleUrl = TEMPLATE_CONSOLES[tm.id]
+  const steps: GuideStepDef[] = [
+    {
+      id: 'register',
+      title: g.register(tm.name),
+      outside: true,
+      body: (
+        <>
+          <p>{tp.templateHelp[tm.id] ?? tm.issuer}</p>
+          <p>{g.registerBody}</p>
+        </>
+      ),
+      links: consoleUrl ? [{ label: g.open(tm.name), href: consoleUrl }] : [],
+      copy: [{ label: tp.oidc.redirectUrl, value: redirect }],
+      children: slugField,
+    },
+    {
+      id: 'values',
+      title: g.values,
+      outside: false,
+      body: <p>{g.valuesBody}</p>,
+      children: (
+        <>
+          {nameField}
+          {credentialFields}
+        </>
+      ),
+      ready,
+      hint: tsg.sso.values.body,
+    },
+    {
+      id: 'create',
+      title: tsg.sso.create.title,
+      outside: false,
+      body: (
+        <>
+          <p>{tsg.sso.create.body}</p>
+          <FormMessage focusRef={messageRef}>{error}</FormMessage>
+        </>
+      ),
+    },
+  ]
+  return (
+    <GuideSwitch
+      initial="guide"
+      guide={
+        <Guide
+          title={g.title(tm.name)}
+          intro={tsg.sso.intro}
+          steps={steps}
+          finish={{ label: tp.create, onClick: () => void submit(), pending: busy, disabled: !ready }}
+        />
+      }
+      form={form}
+    />
+  )
+}
+
+// Where each template's application is made (the developer pages of the provider).
+const TEMPLATE_CONSOLES: Record<string, string> = {
+  google: 'https://console.cloud.google.com/apis/credentials',
+  microsoft: 'https://entra.microsoft.com/#view/Microsoft_AAD_RegisteredApps/ApplicationsListBlade',
+  apple: 'https://developer.apple.com/account/resources/identifiers/list/serviceId',
+  github: 'https://github.com/settings/developers',
+  'gitlab-com': 'https://gitlab.com/-/user_settings/applications',
 }
 
 // Sign in with Apple's client secret is signed by the server: the team id, the key id and the key (.p8), which is

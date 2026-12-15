@@ -7,6 +7,7 @@ import { newDomain } from '@/api/fixtures/routes/admin'
 import { SidebarProvider } from '@/components/ui/sidebar'
 import { tdom } from '@/i18n/domains'
 import { tg } from '@/i18n/groups'
+import { tgd } from '@/i18n/guide'
 import { tsec } from '@/i18n/security'
 import { click, installDomShims, mount, settle, type, type FxMounted } from '@/testing/harness'
 import { pressSave } from '@/testing/settingsPage'
@@ -81,7 +82,10 @@ describe("an organisation's own single sign-on", () => {
     // No verified domain yet: the section says so.
     await settle(() => document.querySelector('[data-slot="org-need-domain"]') !== null, 'the note')
     await click(buttonIn(section(), tp.add))
-    await settle(() => dialog()?.querySelector('[data-slot="provider-form"]') != null, 'the form, at once')
+    // A new provider starts with the guide; this test uses the plain form.
+    await settle(() => buttonIn(dialog(), tgd.advanced) !== null, 'the guide, at once')
+    await click(buttonIn(dialog(), tgd.advanced))
+    await settle(() => dialog()?.querySelector('[data-slot="provider-form"]') != null, 'the form')
     const form = dialog()!.querySelector<HTMLElement>('[data-slot="provider-form"]')!
     expect(dialog()!.querySelector('[data-template]')).toBeNull()
     const kinds = [...form.querySelectorAll<HTMLOptionElement>('#provider-kind option')].map((o) => o.value)

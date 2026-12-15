@@ -7,6 +7,8 @@ import { SidebarProvider } from '@/components/ui/sidebar'
 import { tc } from '@/i18n/console'
 import { ta } from '@/i18n/admin'
 import { tsec } from '@/i18n/security'
+import { tgd } from '@/i18n/guide'
+import { tsg } from '@/i18n/setup'
 import { tg } from '@/i18n/groups'
 import {
   byLabel,
@@ -509,9 +511,15 @@ const openPicker = async () => {
   await click(buttonWith(tsec.providers.add))
   await settle(() => q('[data-slot="template-picker"]') !== null, 'the templates')
 }
+// A new provider starts with the guide; most tests use the plain form under "Advanced".
+const goPlain = async () => {
+  await settle(() => buttonWith(tgd.advanced) !== undefined, 'the guide')
+  await click(buttonWith(tgd.advanced))
+}
 const openCustom = async () => {
   await openPicker()
   await click(q('[data-slot="template-picker"] [data-template="custom"]')!)
+  await goPlain()
   await settle(() => q('[data-slot="provider-form"]') !== null, 'the form')
 }
 describe('the sign-in providers', () => {
@@ -545,6 +553,62 @@ describe('the sign-in providers', () => {
     expect(listed()[1].textContent).toContain('no route to host')
   })
 
+  it('guides a provider of one’s own: names and kind, what to register at the identity provider with the addresses to copy, the values, then adds it', async () => {
+    await openProviders()
+    await openPicker()
+    await click(q('[data-slot="template-picker"] [data-template="custom"]')!)
+    await settle(() => q('li[aria-current="step"]') !== null, 'the guide')
+    const step = () => q('li[aria-current="step"]')!
+    const inputs = () => [...step().querySelectorAll<HTMLInputElement>('input')]
+    expect(step().textContent).toContain(tsg.sso.name.title)
+    expect((buttonWith(tgd.next) as HTMLButtonElement).disabled).toBe(true)
+    await type(inputs()[0], 'campus')
+    await type(inputs()[1], 'Campus login')
+    await type(q<HTMLSelectElement>('#provider-kind')!, 'saml')
+    await click(buttonWith(tgd.next))
+    expect(step().textContent).toContain(tsg.sso.saml.title)
+    // What the identity provider needs, from the name given, each with a button to copy it.
+    for (const [label, value] of [
+      [tsg.sso.saml.acs, '/api/auth/saml/campus/acs'],
+      [tsg.sso.saml.entity, '/api/auth/saml/campus/metadata'],
+      [tsg.sso.saml.metadata, '/api/auth/saml/campus/metadata'],
+    ] as const) {
+      expect(step().querySelector(`[aria-label="${tgd.copyOf(label)}"]`)).not.toBeNull()
+      expect(step().textContent).toContain(value)
+    }
+    await click(buttonWith(tgd.next))
+    expect(step().textContent).toContain(tsg.sso.values.title)
+    await type(
+      [...step().querySelectorAll<HTMLInputElement>('input')].find((i) => i.inputMode !== 'numeric' && i.value === '')!,
+      'https://idp.example/metadata',
+    )
+    await click(buttonWith(tgd.next))
+    expect(step().textContent).toContain(tsg.sso.create.title)
+    await click(buttonWith(tsg.sso.create.action))
+    await settle(() => calls('POST', '/api/admin/providers').length === 1, 'the provider')
+    const body = JSON.parse(calls('POST', '/api/admin/providers')[0].body!)
+    expect([body.slug, body.kind, body.name, body.saml.metadataUrl]).toEqual([
+      'campus',
+      'saml',
+      'Campus login',
+      'https://idp.example/metadata',
+    ])
+  })
+
+  it('guides an OpenID Connect provider with the redirect address to copy', async () => {
+    await openProviders()
+    await openPicker()
+    await click(q('[data-slot="template-picker"] [data-template="custom"]')!)
+    await settle(() => q('li[aria-current="step"]') !== null, 'the guide')
+    const step = () => q('li[aria-current="step"]')!
+    await type(step().querySelectorAll<HTMLInputElement>('input')[0], 'company')
+    await type(step().querySelectorAll<HTMLInputElement>('input')[1], 'Company SSO')
+    await click(buttonWith(tgd.next))
+    expect(step().textContent).toContain(tsg.sso.oidc.title)
+    expect(step().querySelector(`[aria-label="${tgd.copyOf(tsg.sso.oidc.redirect)}"]`)).not.toBeNull()
+    expect(step().textContent).toContain('/api/auth/oidc/company/callback')
+  })
+
   it('adds a provider from a template: the common ones first, GitLab.com under "More templates", and Google needs only the client', async () => {
     await openProviders()
     await openPicker()
@@ -554,6 +618,7 @@ describe('the sign-in providers', () => {
     await click(buttonWith(tsec.providers.moreTemplates))
     await settle(() => picker().includes('GitLab.com'), 'more templates')
     await click(q('[data-slot="template-picker"] [data-template="google"]')!)
+    await goPlain()
     await settle(() => q('[data-slot="template-form"]') !== null, 'the template form')
     const tform = q('[data-slot="template-form"]')!
     const field = (label: string) =>
@@ -588,6 +653,7 @@ describe('the sign-in providers', () => {
     await openProviders()
     await openPicker()
     await click(q('[data-slot="template-picker"] [data-template="apple"]')!)
+    await goPlain()
     await settle(() => q('[data-slot="apple-fields"]') !== null, 'the Apple fields')
     const tform = q('[data-slot="template-form"]')!
     expect(tform.querySelector('input[type="password"]')).toBeNull()

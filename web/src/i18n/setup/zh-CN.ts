@@ -138,4 +138,55 @@ export const setupZhCN = {
       action: '检查并保存',
     },
   },
+  // A sign-in provider (single sign-on).
+  sso: {
+    title: '添加登录提供方',
+    intro:
+      '按步骤来：先起名字和类型，再到你的身份提供方注册 PetalBook，最后把它给的值填回来。熟悉的话用“高级”直接填写。',
+    name: {
+      title: '起名字，选类型',
+      body: '名称显示在登录按钮上；短名（slug）会出现在回调地址里，只能用小写字母、数字和“-”，之后不能改。类型选 OpenID Connect（大多数身份提供方）或 SAML。',
+      needed: '先填好短名和名称。',
+    },
+    oidc: {
+      title: '在身份提供方注册 PetalBook（OpenID Connect）',
+      body: '在身份提供方里新建一个 Web 应用（也叫 OIDC client），授权方式选“授权码”。把下面的重定向地址填进允许的 Redirect URI。建好后记下 Issuer（发行者地址）、Client ID 和 Client secret。',
+      redirect: '重定向地址（Redirect URI）',
+    },
+    saml: {
+      title: '在身份提供方注册 PetalBook（SAML）',
+      body: '在身份提供方里新建一个 SAML 应用：把下面的值填进去，或者让它直接导入元数据地址。NameID 选邮箱或持久标识，不要选“瞬时”类型。建好后复制身份提供方自己的元数据地址。',
+      acs: 'ACS 地址（Assertion Consumer Service）',
+      entity: '服务提供方实体 ID（Entity ID）',
+      metadata: '元数据地址',
+    },
+    github: {
+      title: '在 GitHub 注册 OAuth 应用',
+      body: '在 GitHub 的 Settings → Developer settings → OAuth Apps 里新建应用，把下面的地址填到 Authorization callback URL。建好后记下 Client ID 并生成 Client secret。用企业版 GitHub 的话，到它自己的地址去做。',
+      redirect: '回调地址（Authorization callback URL）',
+      open: '打开 GitHub 的 OAuth 应用页面',
+    },
+    oauth2: {
+      title: '在身份提供方注册 PetalBook（OAuth 2.0）',
+      body: '在提供方那里新建一个应用，把下面的回调地址填进去，记下 Client ID 和 secret，以及它的授权、令牌和用户信息三个接口地址。',
+      redirect: '回调地址（Redirect URI）',
+    },
+    values: {
+      title: '把身份提供方给的值填过来',
+      body: '填下面这些。暂时填不全也可以先创建，之后再回来补。',
+    },
+    create: {
+      title: '创建并测试',
+      body: '创建后，在列表里这一行点“测试”，用一次真实的登录确认它能用；确认之前可以先保持关闭。',
+      action: '添加',
+    },
+    template: {
+      title: (name: string) => `添加 ${name} 登录`,
+      register: (name: string) => `在 ${name} 注册 PetalBook`,
+      registerBody: '到下面的页面新建一个应用（OAuth 客户端），把重定向地址填进去，建好后记下 Client ID 和 secret。',
+      open: (name: string) => `打开 ${name} 的开发者页面`,
+      values: '把它给的值填过来',
+      valuesBody: '短名和名称可以保持原样；其余的都是那边给你的。',
+    },
+  },
 }
