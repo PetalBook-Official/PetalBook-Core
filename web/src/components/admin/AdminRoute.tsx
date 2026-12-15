@@ -12,8 +12,7 @@ import { useDocumentTitle } from '@/lib/useDocumentTitle'
 import { t } from '@/i18n'
 import { tc } from '@/i18n/console'
 import { AdminLayout } from './AdminLayout'
-import { AdminPageHeader } from './AdminPageHeader'
-import { AdminTabs } from './AdminTabs'
+import { AdminPage } from './AdminPage'
 import { emergencyNav, HOME_KEYS, navFor, type NavSection } from './adminNav'
 import { useConsoleFeature } from './useConsoleFeature'
 import { useRolesAccess } from './roles/useRolesAccess'
@@ -140,6 +139,9 @@ function Console({ scope, segments, siteUser }: { scope: string | null; segments
   // The names for the trail of a detail page: the same queries the page itself reads, so no further request.
   const personRow = useUserRow(second ?? '', person)
   const tenantRow = useTenantOverview(second ?? '', ofTenant)
+  // The frame is as wide for every page of a section as its widest page needs, so that the title and the tabs stay where
+  // they are when the page changes; a page that is a form keeps its own readable width inside it.
+  const wide = !person && !ofTenant && tabs.some((x) => x.wide)
   const tab = person || ofTenant ? undefined : (tabs.find((x) => x.key === second) ?? tabs[0])
   useDocumentTitle(
     `${(person || ofTenant ? section?.label : tab && tabs.length > 1 && tab.label !== section?.label ? `${tab.label} · ${section?.label}` : section?.label) ?? tc.title} · ${tc.title} · ${t.appName}`,
@@ -167,7 +169,7 @@ function Console({ scope, segments, siteUser }: { scope: string | null; segments
       sections={sections}
       active={section.key}
       tab={!person && !ofTenant && tabs.length > 1 ? tab?.label : undefined}
-      wide={!person && !ofTenant && tab?.wide}
+      wide={wide}
       detail={
         person
           ? (personRow.data?.user.name ?? tc.crumbPerson)
@@ -183,21 +185,17 @@ function Console({ scope, segments, siteUser }: { scope: string | null; segments
       ) : ofTenant ? (
         <TenantPage id={second} tab={third} />
       ) : (
-        <AdminPageHeader
+        <AdminPage
           title={section.label}
           description={pageHelp(`${section.key}/${tab?.key}`, site, scope !== null ? tenant.data?.name : ownTenantName)}
+          tabs={tabs.map((x) => ({ key: x.key, label: x.label, to: path(section.key, x.key) }))}
+          active={tab?.key}
+          before={org && scope !== null && tenant.data?.emergencyWarning ? <EmergencyWarning /> : undefined}
+          contentKey={`${section.key}/${tab?.key}`}
+          narrow={wide && !tab?.wide}
         >
-          {tabs.length > 1 && (
-            <AdminTabs
-              tabs={tabs.map((x) => ({ key: x.key, label: x.label, to: path(section.key, x.key) }))}
-              active={tab?.key}
-            />
-          )}
-          {org && scope !== null && tenant.data?.emergencyWarning && <EmergencyWarning />}
-          <div className="min-w-0 animate-in duration-150 fade-in-0" key={`${section.key}/${tab?.key}`}>
-            {tab?.render()}
-          </div>
-        </AdminPageHeader>
+          {tab?.render()}
+        </AdminPage>
       )}
     </AdminLayout>
   )

@@ -223,6 +223,14 @@
     }
 }
 @layer base {
+    /* A scrollbar never sits on text. Every box that scrolls keeps the room of its scrollbar, so the content does not
+       shift when the bar comes and goes, and a classic bar takes its room from the box. An overlay bar (macOS, Firefox
+       with overlay scrollbars) takes none: a box whose rows run to its edge adds padding of its own. */
+    :is(.overflow-y-auto, .overflow-auto, .overflow-y-scroll, .overflow-scroll) {
+        scrollbar-gutter: stable;
+    }
+}
+@layer base {
     html {
         -webkit-font-smoothing: antialiased;
         text-rendering: optimizeLegibility;

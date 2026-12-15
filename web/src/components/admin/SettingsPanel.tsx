@@ -966,7 +966,7 @@ function Directory({
       <nav
         aria-label={ts.groupsLabel}
         data-slot="setting-groups"
-        className="sticky top-[calc(var(--banner-h)+4.5rem)] hidden max-h-[calc(100dvh-var(--banner-h)-6rem)] self-start overflow-y-auto pr-3 [scrollbar-gutter:stable] lg:block"
+        className="sticky top-[calc(var(--banner-h)+4.5rem)] hidden max-h-[calc(100dvh-var(--banner-h)-6rem)] self-start overflow-y-auto pr-3 lg:block"
       >
         <ul className="grid grid-cols-[minmax(0,1fr)] gap-0.5">
           {groups.map((g) => (

@@ -28,7 +28,7 @@ export function AdminPageHeader({
   const [slot, setSlot] = useState<HTMLElement | null>(null)
   return (
     <ActionsSlot.Provider value={slot}>
-      <div className="min-w-0 space-y-5">
+      <div data-slot="admin-page" className="min-w-0 space-y-5">
         <header
           data-slot="admin-page-header"
           className="flex min-w-0 flex-wrap items-start justify-between gap-x-3 gap-y-3"

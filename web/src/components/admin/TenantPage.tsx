@@ -14,8 +14,8 @@ import { formatBytes } from '@/lib/bytes'
 import { relativeTime } from '@/lib/time'
 import { adminPath, adminTenantPath } from '@/lib/urls'
 import { formatUsed, share } from '@/lib/usage'
-import { AdminPageHeader } from './AdminPageHeader'
-import { AdminTabs } from './AdminTabs'
+import { AdminPage } from './AdminPage'
+import { Panel } from './Panel'
 import { TenantSignin } from './OrgDomains'
 import { TenantCaptcha } from './TenantCaptcha'
 import { TenantDaily } from './TenantDaily'
@@ -107,7 +107,7 @@ export function TenantPage({ id, tab }: { id: string; tab?: string }) {
         <ArrowLeft className="size-4" aria-hidden="true" />
         {td.back}
       </Link>
-      <AdminPageHeader
+      <AdminPage
         title={tenant.name}
         description={tenant.slug}
         leading={<OrgLogo logo={tenant.logo} name={tenant.name} size={64} letter />}
@@ -119,16 +119,13 @@ export function TenantPage({ id, tab }: { id: string; tab?: string }) {
           </>
         }
         actions={<ManageAsButton tenant={tenant.id} />}
+        tabs={TENANT_TABS.map((x) => ({ key: x, label: td.tabs[x], to: adminTenantPath(id, x) }))}
+        tabsLabel={td.tabsLabel}
+        active={current}
+        contentKey={current}
       >
-        <AdminTabs
-          label={td.tabsLabel}
-          active={current}
-          tabs={TENANT_TABS.map((x) => ({ key: x, label: td.tabs[x], to: adminTenantPath(id, x) }))}
-        />
-        <div className="min-w-0 animate-in duration-150 fade-in-0" key={current}>
-          <TenantScope tenant={SCOPED.includes(current) ? id : null}>{body[current]()}</TenantScope>
-        </div>
-      </AdminPageHeader>
+        <TenantScope tenant={SCOPED.includes(current) ? id : null}>{body[current]()}</TenantScope>
+      </AdminPage>
     </div>
   )
 }
@@ -148,10 +145,10 @@ function NotYet() {
 
 function Card({ title, children, className = '' }: { title: string; children: ReactNode; className?: string }) {
   return (
-    <section className={`min-w-0 rounded-lg border p-4 ${className}`}>
+    <Panel className={`p-4 ${className}`}>
       <h2 className="mb-3 text-sm font-medium">{title}</h2>
       {children}
-    </section>
+    </Panel>
   )
 }
 

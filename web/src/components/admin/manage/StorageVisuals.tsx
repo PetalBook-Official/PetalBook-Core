@@ -14,6 +14,7 @@ import { ts } from '@/i18n/storage'
 import { formatBytes } from '@/lib/bytes'
 import { spaceUrls } from '@/lib/urls'
 import { TrendChart } from '../home/TrendChart'
+import { Panel } from '../Panel'
 import { useAcrossSite, useAdminPaths, useMainClient } from '../TenantScope'
 
 const tv = tg.visuals
@@ -69,18 +70,13 @@ function BarList({ items, slot }: { items: Bar[]; slot: string }) {
 
 function Card({ title, help, slot, children }: { title: string; help?: string; slot: string; children: ReactNode }) {
   return (
-    <section
-      aria-label={title}
-      className="grid min-w-0 content-start gap-2 rounded-lg border p-4"
-      data-slot="visual"
-      data-visual={slot}
-    >
+    <Panel aria-label={title} className="grid content-start gap-2 p-4" data-slot="visual" data-visual={slot}>
       <div className="grid gap-0.5">
         <h4 className="text-sm font-medium">{title}</h4>
         {help && <p className="text-xs text-muted-foreground">{help}</p>}
       </div>
       {children}
-    </section>
+    </Panel>
   )
 }
 
@@ -259,7 +255,8 @@ export function StorageVisuals() {
           </Card>
         )}
         {!hidden.trend && (
-          <div className="min-w-0" data-visual="trend">
+          // The chart stands in the same frame as the other pictures.
+          <>
             {dash.isPending || !series ? (
               dash.isError ? (
                 <Card title={tv.trend.title} slot="trend-failed">
@@ -271,15 +268,17 @@ export function StorageVisuals() {
                 </Card>
               )
             ) : (
-              <TrendChart
-                slot="stored"
-                title={tv.trend.title}
-                days={series.days}
-                values={series.bytes}
-                format={formatBytes}
-              />
+              <Panel className="p-4" data-visual="trend">
+                <TrendChart
+                  slot="stored"
+                  title={tv.trend.title}
+                  days={series.days}
+                  values={series.bytes}
+                  format={formatBytes}
+                />
+              </Panel>
             )}
-          </div>
+          </>
         )}
       </div>
     </SettingsSection>

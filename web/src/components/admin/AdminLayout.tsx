@@ -244,7 +244,7 @@ function Nav({
         </div>
         {scopeControl}
       </div>
-      <nav aria-label={tc.nav} className="min-h-0 flex-1 overflow-y-auto px-2 py-2">
+      <nav aria-label={tc.nav} className="min-h-0 flex-1 overflow-y-auto py-2 pr-3 pl-2">
         <ul className="grid gap-0.5">
           {/* The home stands first, outside every group; the groups follow under their labels. A group none of whose
               sections the person may open is not drawn. On the folded rail the labels are for a screen reader and a thin
