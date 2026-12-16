@@ -2,24 +2,43 @@ import type { RolesMessages } from '../rolesTypes.ts'
 
 export const rolesEn: RolesMessages = {
   nav: 'Roles',
-  help: "Give people and groups more than the built-in administrator, member and viewer roles, and define roles for the organisation's spaces.",
+  help: "Manage the organisation's built-in and custom roles.",
   loadFailed: 'Could not load the roles',
   offHelp: 'This organisation does not have custom roles turned on.',
-  orgTitle: 'Organisation roles',
-  orgHelp:
-    "A set of the organisation's permissions, given to members or groups. A role only adds; it never takes a permission away.",
-  spaceTitle: 'Space roles',
-  spaceHelp:
-    "A set of a space's permissions, chosen for a member or a group of a space beside Owner, Editor and Viewer.",
-  builtIn: 'Built in',
-  builtInHelp: 'The built-in roles are fixed by the system and cannot be changed.',
-  builtInHolds: (n: number) => (n === 1 ? '1 permission' : `${n} permissions`),
-  builtInNothing: 'No extra organisation permissions',
-  customHeading: 'Custom',
-  none: 'No custom roles yet.',
+  intro:
+    'Roles determine what a member can do in the organisation. The built-in roles meet the needs of most organisations; to grant only part of the administrative permissions (for example, managing members only), create a custom role.',
+  tabsLabel: 'Role types',
+  tabs: { org: 'Organisation roles', space: 'Space roles' },
+  tabHelp: {
+    tenant:
+      'Organisation roles determine what a member can do across the whole organisation, such as managing members, groups and spaces. A role can be granted to a member or a group; it only adds permissions and never removes them.',
+    space:
+      'Space roles are chosen when a member or a group is added to a space, alongside Owner, Editor and Viewer. They determine only what the member can do in that space.',
+  },
+  builtInHeading: 'Built-in roles',
+  builtInHelp: 'Built-in roles are defined by the system and cannot be changed.',
+  builtInDesc: {
+    tenant: {
+      admin: 'Can manage everything in the organisation, including members, groups, spaces, settings and roles.',
+      member: "Can use the organisation's spaces and create new ones; no administrative permissions.",
+      viewer: 'Read-only access; no permission to create or manage.',
+    },
+    space: {
+      owner: 'Can edit pages, manage members and manage the space itself.',
+      editor: 'Can view and edit pages and folders.',
+      viewer: 'Can view the content of the space only.',
+    },
+  },
+  builtInPermissions: 'Permissions included',
+  builtInNothing: 'This role includes no additional organisation permissions.',
+  customHeading: 'Custom roles',
+  noneExample: {
+    tenant:
+      'No custom roles yet. For example, a "Member administrator" role can be created that grants only the permissions to invite and remove members.',
+    space:
+      'No custom roles yet. For example, a "Member administrator" role can be created that allows a member to view a space and manage its members, but not to edit pages.',
+  },
   create: 'New role',
-  createOrg: 'New organisation role',
-  createSpace: 'New space role',
   open: 'Open',
   edit: 'Edit',
   delete: 'Delete',
@@ -29,8 +48,9 @@ export const rolesEn: RolesMessages = {
     `${people} ${people === 1 ? 'person' : 'people'} · ${groups} ${groups === 1 ? 'group' : 'groups'}`,
   spaceHolders: (people: number, groups: number, spaces: number) =>
     `${people} ${people === 1 ? 'person' : 'people'} · ${groups} ${groups === 1 ? 'group' : 'groups'} · ${spaces} ${spaces === 1 ? 'space' : 'spaces'}`,
-  readOnlyNote: 'You can read the roles. Making, changing, deleting and giving roles is for administrators.',
-  limit: (n: number) => `At most ${n} roles of each level.`,
+  readOnlyNote:
+    'The current account can view roles. Creating, changing, deleting and granting roles is limited to administrators.',
+  limit: (n: number) => `At most ${n} custom roles of each type.`,
 
   editor: {
     createTitle: 'New organisation role',
@@ -41,11 +61,12 @@ export const rolesEn: RolesMessages = {
     nameHelp: (max: number) => `1 to ${max} characters, unique ignoring case.`,
     description: 'Description',
     descriptionHelp: (max: number) => `Up to ${max} characters; may be empty.`,
-    nameRequired: 'Give the role a name',
+    nameRequired: 'Enter a role name',
     nameTooLong: (max: number) => `The name is at most ${max} characters`,
     descriptionTooLong: (max: number) => `The description is at most ${max} characters`,
     keys: 'Permissions',
-    keysHelp: 'Tick what the role holds. None is fine: a role can be made first and filled later.',
+    keysHelp:
+      'Select the permissions this role includes. A role may be created without permissions and completed later.',
     spaceKeysHelp: 'Reading is always included.',
     always: 'Always on',
     needs: (feature: string) => `Needs ${feature}, which this organisation does not have.`,
@@ -62,12 +83,16 @@ export const rolesEn: RolesMessages = {
     deleteRole: 'Delete role',
     created: (name: string) => `Made "${name}"`,
     saved: 'Saved',
+    startTitle: 'How to start',
+    startHelp:
+      'A template can be chosen as a starting point; the name and permissions can still be changed before the role is created.',
     areas: {
-      people: 'People',
+      people: 'Members',
       groups: 'Groups',
       spaces: 'Spaces',
-      data: 'Data and audit',
-      signin: 'Sign-in',
+      data: 'Data and usage',
+      audit: 'Audit',
+      security: 'Sign-in and security',
       settings: 'Settings and integrations',
       other: 'Other',
     },
@@ -164,6 +189,31 @@ export const rolesEn: RolesMessages = {
     unknown: 'Custom role',
   },
 
+  templates: {
+    blank: { name: 'Blank role', description: 'No preset permissions; an administrator selects them.' },
+    memberAdmin: { name: 'Member administrator', description: 'Invite, manage and remove members, and manage groups.' },
+    contentAdmin: {
+      name: 'Content administrator',
+      description: 'Create and manage spaces, and handle the recycle bin.',
+    },
+    auditor: {
+      name: 'Auditor',
+      description: 'Read only: view members, groups, spaces, usage and the audit log.',
+    },
+    spaceMembers: {
+      name: 'Member administrator',
+      description: 'Can view the space and manage its members, but not edit pages.',
+    },
+    spaceEditorMembers: {
+      name: 'Editor and member administrator',
+      description: 'Can edit pages and manage the members of the space.',
+    },
+    spaceManager: {
+      name: 'Space administrator',
+      description: 'Can edit pages, manage members and manage the settings of the space.',
+    },
+  },
+
   perm: {
     read: 'Read',
     write: 'Edit',
@@ -175,6 +225,43 @@ export const rolesEn: RolesMessages = {
     write: 'Create, change, move and delete pages and folders',
     members: 'Add, change and remove the members of the space',
     manage: 'Rename the space; its inbox, remote, sync, types and templates',
+  },
+
+  keyLabel: {
+    'tenant.settings.read': 'View organisation settings',
+    'tenant.settings.write': 'Change organisation settings',
+    'tenant.users.read': 'View members',
+    'tenant.users.manage': 'Manage member accounts',
+    'tenant.users.delete': 'Delete members',
+    'tenant.invites.manage': 'Manage invitations',
+    'tenant.groups.read': 'View groups',
+    'tenant.groups.manage': 'Manage groups',
+    'tenant.spaces.create': 'Create spaces',
+    'tenant.spaces.read': 'View the list of spaces',
+    'tenant.spaces.manage': 'Manage spaces',
+    'tenant.spaces.takeover': 'Take over spaces',
+    'tenant.spaces.delete': 'Delete spaces',
+    'tenant.data.view': 'View space content, read only',
+    'tenant.users.viewAs': 'View as a member sees it',
+    'tenant.data.export': 'Export space data',
+    'tenant.storage.read': 'View storage usage',
+    'tenant.recycle.read': 'View the recycle bin',
+    'tenant.recycle.restore': 'Restore recycle bin items',
+    'tenant.bulk.run': 'Run bulk actions',
+    'tenant.usage.read': 'View organisation usage',
+    'tenant.feedback.read': 'Handle feedback',
+    'tenant.audit.read': 'View the audit log',
+    'tenant.tokens.read': 'View API tokens',
+    'tenant.tokens.revoke': 'Revoke API tokens',
+    'tenant.permissions.read': 'View the permission list',
+    'tenant.github.manage': 'Manage the GitHub integration',
+    'tenant.storage.manage': 'Manage the storage target',
+    'tenant.daily.manage': 'Manage daily text interfaces',
+    'tenant.captcha.manage': 'Manage the captcha provider',
+    'tenant.roles.manage': 'Manage roles',
+    'tenant.signin.manage': 'Manage single sign-on',
+    'tenant.mail.manage': 'Manage the mail server',
+    'tenant.domains.manage': 'Manage email domains',
   },
 
   keyText: {

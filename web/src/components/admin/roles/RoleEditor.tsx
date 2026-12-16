@@ -8,6 +8,7 @@ import { Spinner } from '@/components/common'
 import { DialogTabs, ResponsiveDialog, dialogPanelId, dialogTabId } from '@/components/people/ResponsiveDialog'
 import { Button } from '@/components/ui/button'
 import { SPACE_KEYS, featureLabel, grantableGroups } from '@/lib/roleKeys'
+import { ROLE_TEMPLATES, type RoleTemplateId } from '@/lib/roleTemplates'
 import { tr } from '@/i18n/roles'
 import { DeleteRoleDialog } from './DeleteRoleDialog'
 import { RoleHolders } from './RoleHolders'
@@ -46,6 +47,8 @@ export function RoleEditor({
   const [name, setName] = useState(role?.name ?? '')
   const [description, setDescription] = useState(role?.description ?? '')
   const [keys, setKeys] = useState<Set<string>>(new Set(role?.keys ?? (level === 'space' ? ['space.read'] : [])))
+  const [started, setStarted] = useState<'blank' | RoleTemplateId>('blank')
+  const settings = useTenantSettings(tenant)
   const [nameError, setNameError] = useState('')
   const [descriptionError, setDescriptionError] = useState('')
   const [error, setError] = useState('')
@@ -67,6 +70,32 @@ export function RoleEditor({
       else next.delete(key)
       return next
     })
+
+  // A template fills the form in; a key behind a feature the organisation lacks is left out, as it could not be saved.
+  const start = (id: 'blank' | RoleTemplateId) => {
+    setStarted(id)
+    setNameError('')
+    setDescriptionError('')
+    if (id === 'blank') {
+      setName('')
+      setDescription('')
+      setKeys(new Set(level === 'space' ? ['space.read'] : []))
+      return
+    }
+    const x = ROLE_TEMPLATES.find((r) => r.id === id)!
+    const words = tr.templates[id]
+    const lacking = new Set(
+      grantableGroups()
+        .flatMap((g) => g.keys)
+        .filter(
+          (k) => k.feature !== '' && settings.data?.settings.find((s) => s.key === k.feature)?.effective === false,
+        )
+        .map((k) => k.name),
+    )
+    setName([...words.name].slice(0, limits.name).join(''))
+    setDescription([...words.description].slice(0, limits.description).join(''))
+    setKeys(new Set(x.keys.filter((k) => !lacking.has(k))))
+  }
 
   const submit = async (e: FormEvent) => {
     e.preventDefault()
@@ -166,6 +195,7 @@ export function RoleEditor({
           >
             <div className="grid min-w-0 grid-cols-1 gap-5">
               <form id={FORM} className="grid min-w-0 grid-cols-1 gap-4" onSubmit={(e) => void submit(e)} noValidate>
+                {!role && !readOnly && <TemplatePicker level={level} value={started} onPick={start} />}
                 <Field
                   label={tr.editor.name}
                   requiredMark
@@ -286,17 +316,16 @@ function KeyChecklist({
                   >
                     <input
                       type="checkbox"
-                      className="mt-0.5 size-4 shrink-0 accent-[var(--brand)]"
+                      className="mt-0.5 size-5 shrink-0 accent-[var(--brand)]"
                       checked={on}
                       disabled={disabled}
                       data-key={k.name}
+                      title={k.name}
                       onChange={(e) => onToggle(k.name, e.target.checked)}
                     />
                     <span className="min-w-0 flex-1">
-                      <span className="block break-words">{k.text}</span>
-                      <span className="block truncate font-mono text-xs text-muted-foreground" title={k.name}>
-                        {k.name}
-                      </span>
+                      <span className="block break-words font-medium">{k.label}</span>
+                      <span className="block break-words text-xs text-muted-foreground">{k.text}</span>
                       {lacking && (
                         <span className="mt-0.5 block text-xs text-amber-700 dark:text-amber-400">
                           {tr.editor.needs(featureLabel(k.feature))}
@@ -338,7 +367,7 @@ function SpacePermissions({
               >
                 <input
                   type="checkbox"
-                  className="mt-0.5 size-4 shrink-0 accent-[var(--brand)]"
+                  className="mt-0.5 size-5 shrink-0 accent-[var(--brand)]"
                   checked={always || keys.has(key)}
                   disabled={always || readOnly}
                   data-key={key}
@@ -355,6 +384,44 @@ function SpacePermissions({
             </li>
           )
         })}
+      </ul>
+    </fieldset>
+  )
+}
+
+// How a new role starts: blank, or from a template of its level (a set of permissions that fits a common task).
+function TemplatePicker({
+  level,
+  value,
+  onPick,
+}: {
+  level: RoleLevel
+  value: 'blank' | RoleTemplateId
+  onPick: (id: 'blank' | RoleTemplateId) => void
+}) {
+  const options = [
+    { id: 'blank' as const, ...tr.templates.blank },
+    ...ROLE_TEMPLATES.filter((x) => x.level === level).map((x) => ({ id: x.id, ...tr.templates[x.id] })),
+  ]
+  return (
+    <fieldset className="grid min-w-0 grid-cols-1 gap-1" data-slot="role-templates">
+      <legend className="text-sm font-medium">{tr.editor.startTitle}</legend>
+      <p className="mb-1 text-xs text-muted-foreground">{tr.editor.startHelp}</p>
+      <ul className="grid min-w-0 grid-cols-1 gap-2 @lg/dialog:grid-cols-2">
+        {options.map((o) => (
+          <li key={o.id} className="min-w-0">
+            <button
+              type="button"
+              data-template={o.id}
+              aria-pressed={value === o.id}
+              onClick={() => onPick(o.id)}
+              className={`flex min-h-11 w-full min-w-0 flex-col items-start rounded-lg border px-3 py-2 text-left text-sm outline-none transition-colors hover:bg-muted/50 focus-visible:ring-3 focus-visible:ring-ring/50 ${value === o.id ? 'border-brand bg-muted/40' : ''}`}
+            >
+              <span className="font-medium">{o.name}</span>
+              <span className="break-words text-xs text-muted-foreground">{o.description}</span>
+            </button>
+          </li>
+        ))}
       </ul>
     </fieldset>
   )
