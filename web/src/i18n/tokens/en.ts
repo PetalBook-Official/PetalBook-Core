@@ -57,6 +57,36 @@ export const tokensEn: TokensMessages = {
   revokeConfirm: 'Revoke',
   revokeFailed: 'Could not revoke it',
   revoked: 'Revoked',
+  mcp: {
+    title: 'Connect an MCP client',
+    help: 'MCP (the Model Context Protocol) lets an AI assistant or another compatible client read your pages, and change them when it has read and write access. There are two ways to connect one.',
+    off: 'MCP is turned off for your organisation, so no new client can be connected for now.',
+    addressLabel: 'MCP server address',
+    addressHelp: 'Enter this address in the client.',
+    addressGuessed:
+      'This address is taken from the address of this page, because the server has no public address configured. If the client reaches the server through another address, use that one instead.',
+    copyAddress: 'Copy the MCP server address',
+    oauthTitle: 'Connect by signing in (OAuth)',
+    oauthBody: (apps: string) =>
+      `Add the address above in the client. The client opens an approval page, where you sign in and choose the spaces and the access level; no token has to be copied. Once approved, the app appears under “${apps}” below, where you can disconnect it at any time.`,
+    tokenTitle: 'Connect with an API token',
+    tokenBody:
+      'Make a token above, choosing the spaces and read only or read and write. Then set the client to send the header Authorization: Bearer followed by the token. A token is shown only once, when it is made.',
+    snippetTitle: 'Configuration example',
+    snippetHelp:
+      'This is the common mcpServers shape. Field names differ between clients, so check the documentation of yours; replace YOUR_API_TOKEN with the token you made.',
+    snippetLabel: 'MCP client configuration example',
+    copySnippet: 'Copy the configuration example',
+    copyFailed: 'Could not copy. Select the text and copy it by hand.',
+    abilitiesTitle: 'What a client can do',
+    canRead:
+      'Read: list your spaces, folders, tags and page types; search and filter pages; read a page’s body, its earlier versions and its backlinks.',
+    canWrite: 'Write (read and write access only): create, edit and move pages, change page tags, and pin folders.',
+    limits:
+      'A client never does more than you can: it works only in the spaces chosen for the token or the approval, at no more than the access level given there, and no more than your role in each space allows now. Changes made through MCP are marked in the page history.',
+    noWay:
+      'API tokens are turned off for your organisation and this server offers no OAuth sign-in, so an MCP client cannot be connected for now.',
+  },
   admin: {
     title: 'Machine access',
     switchTitle: 'API tokens',

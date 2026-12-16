@@ -632,7 +632,9 @@ describe('the fixtures against the recorded shapes', () => {
   })
 
   it('has a probe for every route', () => {
+    // The routes of /api; /mcp and the discovery documents beside it are not recorded by the contract suite.
     const unprobed = fx.routes
+      .filter(([, pattern]) => pattern.startsWith('/api/'))
       .filter(([m, pattern]) => !calls.some(([cm, path]) => cm === m && match(pattern, path.split('?')[0])))
       .map(([m, pattern]) => `${m} ${pattern}`)
     expect(unprobed).toEqual([])

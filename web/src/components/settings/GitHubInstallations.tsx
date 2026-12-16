@@ -103,6 +103,8 @@ function Install({ of, returnTo, providers }: { of: GitHubInstallationsOf; retur
     onSuccess: ({ url }) => window.location.assign(url),
     onError: (e) => setError(e instanceof ApiError ? e.message : c.startFailed),
   })
+  // Not known yet: neither the form nor the note, so that the form is not shown and then taken away.
+  if (on === undefined) return null
   if (on === false) return <SettingsNote>{c.off}</SettingsNote>
   const submit = (e?: FormEvent) => {
     e?.preventDefault()

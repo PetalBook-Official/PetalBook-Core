@@ -64,6 +64,12 @@ describe('machine access', () => {
     expect(text()).toContain(tk.admin.empty)
   })
 
+  it('points to where members find the connection guide, beside the MCP switch', async () => {
+    m = await open()
+    await settle(() => text().includes(oa.admin.mcpWhere), 'the pointer')
+    expect(text()).toContain(tk.mcp.title)
+  })
+
   it('switches API tokens off, forced for every organization unless the rule says otherwise', async () => {
     m = await open()
     await settle(() => document.querySelector('[role="switch"]') !== null, 'the switch')

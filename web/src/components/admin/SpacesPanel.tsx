@@ -579,7 +579,7 @@ function RowActions({
               </DropdownMenuItem>
             ))}
           {/* The audited view is the feature features.adminView; a site administrator is not bound by it. */}
-          {(site || viewing !== false) && (
+          {(site || viewing === true) && (
             <DropdownMenuItem onClick={() => onAction('view')}>
               <Eye />
               {tg.spaces.view}

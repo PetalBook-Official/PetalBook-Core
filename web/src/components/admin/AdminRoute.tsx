@@ -94,7 +94,9 @@ function Console({ scope, segments, siteUser }: { scope: string | null; segments
     (scope !== null ? scope !== DEFAULT_TENANT_ID : ownTenant !== undefined && ownTenant.id !== DEFAULT_TENANT_ID)
   // The audit log is the console's tenant's only while the site gives it (features.tenantAudit): a tenant's own
   // administrator's, and a site administrator's in that tenant's scope; the whole site's console always has it.
-  const auditOff = useConsoleFeature('features.tenantAudit') === false && !site
+  // Until it is known to be on it is not listed (nothing is listed and then taken away); an address of it waits.
+  const auditFeature = useConsoleFeature('features.tenantAudit')
+  const auditOff = auditFeature !== true && !site
   // A session that holds the organization by its emergency proof is offered its administration only.
   const holding = usePlace().emergency !== null
   // The roles page is the organisation's, while roles are on and the person may read them.
@@ -158,6 +160,7 @@ function Console({ scope, segments, siteUser }: { scope: string | null; segments
   if (scope !== null && tenant.isPending) return <PageFallback />
   // A link to the roles page waits until it is known whether roles are on, rather than being sent away at once.
   if (!section && first === 'roles' && roles.pending) return <PageFallback />
+  if (!section && first === 'audit' && auditFeature === undefined) return <PageFallback />
   // The settings were one page (`/admin/settings/settings`, or `/admin/settings?category=…`): a link to a category opens
   // the group that holds it, the older address the first group.
   if (section?.key === 'settings' && !person && !ofTenant && (second === 'settings' || second === undefined)) {

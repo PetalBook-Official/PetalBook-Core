@@ -192,6 +192,9 @@ function McpSwitch() {
   return (
     <SettingsSection title={oa.admin.mcpTitle}>
       <FeatureRow settingKey={K.mcp} title={oa.admin.mcpTitle} help={oa.admin.mcpHelp} label={oa.admin.mcpLabel} />
+      <p className="text-xs text-muted-foreground" data-slot="mcp-where">
+        {oa.admin.mcpWhere}
+      </p>
     </SettingsSection>
   )
 }

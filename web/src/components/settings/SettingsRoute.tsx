@@ -7,6 +7,7 @@ import { useAccount, useActiveSpace, useSession } from '@/api/hooks'
 import { can, canWrite } from '@/lib/permissions'
 import { PageFallback } from '@/components/common'
 import { Button } from '@/components/ui/button'
+import { Skeleton } from '@/components/ui/skeleton'
 import { trapTab } from '@/components/ui/focusTrap'
 import { useExitGhost } from '@/components/ui/exitGhost'
 import { DialogOverlay, DialogPortal, DialogTitle } from '@/components/ui/dialog'
@@ -42,6 +43,17 @@ const TokensPanel = lazy(() => import('./TokensPanel'))
 const UsagePanel = lazy(() => import('./UsagePanel'))
 // Publishing has the words of public pages with it.
 const PublishingPanel = lazy(() => import('./PublishingPanel'))
+
+// A row of the navigation whose section is not yet known to be offered: the room it takes if it is, so the rest does not
+// move when the answer comes.
+function NavPending({ id }: { id: string }) {
+  return (
+    <div data-slot="nav-pending" data-section={id} className="flex h-10 items-center gap-2 px-2.5 md:h-8">
+      <Skeleton className="size-4 shrink-0" />
+      <Skeleton className="h-3.5 w-16" />
+    </div>
+  )
+}
 
 // The settings surface: one dialog, reached from `/settings/<section>`. It is a
 // route so a link, a reload and the old addresses all work; what is behind it is
@@ -80,7 +92,8 @@ export default function SettingsRoute() {
   const shown = visibleSections(visibility)
   const section = resolveSection(requested, visibility)
   // What this server cannot offer is not listed; its address still opens the section, which says why there is nothing.
-  const unavailable = useUnavailable(shown.map((s) => s.id))
+  // What is still being asked is a placeholder row, neither listed nor left out: nothing shows and then goes.
+  const { off: unavailable, pending } = useUnavailable(shown.map((s) => s.id))
   const listed = shown.filter((s) => !unavailable.includes(s.id))
   useDocumentTitle(`${t.settingsUi.sections[section]} · ${t.settingsUi.title} · ${t.appName}`)
 
@@ -226,21 +239,27 @@ export default function SettingsRoute() {
                     {group === 'space' && current && <span className="ml-1 font-normal">· {current.name}</span>}
                   </div>
                   <ul className="flex gap-1 md:flex-col md:gap-0.5">
-                    {sections.map((s) => (
-                      <li key={s.id}>
-                        <Link
-                          to={settingsPath(s.id)}
-                          replace
-                          state={location.state}
-                          aria-current={s.id === section ? 'page' : undefined}
-                          className={`flex h-10 items-center md:h-8 gap-2 rounded-md px-2.5 text-sm whitespace-nowrap outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring/50 ${s.id === section ? 'bg-sidebar-accent font-medium text-sidebar-accent-foreground' : 'text-muted-foreground hover:bg-sidebar-accent/60 hover:text-foreground'}`}
-                        >
-                          <SectionIcon id={s.id} name={session?.user?.name} />
-                          {t.settingsUi.sections[s.id]}
-                          {s.id === 'general' && <ProblemDot />}
-                        </Link>
-                      </li>
-                    ))}
+                    {sections.map((s) =>
+                      pending.includes(s.id) ? (
+                        <li key={s.id} aria-hidden="true">
+                          <NavPending id={s.id} />
+                        </li>
+                      ) : (
+                        <li key={s.id}>
+                          <Link
+                            to={settingsPath(s.id)}
+                            replace
+                            state={location.state}
+                            aria-current={s.id === section ? 'page' : undefined}
+                            className={`flex h-10 items-center md:h-8 gap-2 rounded-md px-2.5 text-sm whitespace-nowrap outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring/50 ${s.id === section ? 'bg-sidebar-accent font-medium text-sidebar-accent-foreground' : 'text-muted-foreground hover:bg-sidebar-accent/60 hover:text-foreground'}`}
+                          >
+                            <SectionIcon id={s.id} name={session?.user?.name} />
+                            {t.settingsUi.sections[s.id]}
+                            {s.id === 'general' && <ProblemDot />}
+                          </Link>
+                        </li>
+                      ),
+                    )}
                   </ul>
                 </div>
               ))}

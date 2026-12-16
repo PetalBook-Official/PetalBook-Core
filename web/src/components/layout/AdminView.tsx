@@ -21,6 +21,8 @@ export function AdminViewGate({ space }: { space: SpaceInfo }) {
   // open, and the page says so instead of showing a form the server would refuse.
   const user = useSession().data?.user
   const viewing = useFeature('features.adminView')
+  // Until it is known the form is not offered: it would be shown and then taken away.
+  const known = viewing !== undefined || acrossSite(user)
   const allowed = viewing !== false || acrossSite(user)
   return (
     <>
@@ -31,9 +33,9 @@ export function AdminViewGate({ space }: { space: SpaceInfo }) {
         <div className="flex flex-col items-center gap-2 text-center">
           <ShieldAlert aria-hidden="true" className="size-8 text-muted-foreground" strokeWidth={1.5} />
           <h2 className="text-base font-medium">{tg.view.gateTitle}</h2>
-          <p className="text-sm text-muted-foreground">{allowed ? tg.view.gateHelp : tg.view.gateOff}</p>
+          <p className="text-sm text-muted-foreground">{!known ? '' : allowed ? tg.view.gateHelp : tg.view.gateOff}</p>
         </div>
-        {allowed && <ViewForm space={space.id} name={space.name} onStarted={() => undefined} />}
+        {known && allowed && <ViewForm space={space.id} name={space.name} onStarted={() => undefined} />}
         <Link
           to={adminPath('spaces')}
           className="text-center text-sm text-muted-foreground underline underline-offset-4 hover:text-foreground"
