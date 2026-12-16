@@ -389,7 +389,7 @@ function Details({
   return (
     <form id={DETAILS_FORM} className="grid gap-3" onSubmit={onSubmit} noValidate aria-label={ta.details}>
       <h3 className="text-sm font-semibold">{ta.details}</h3>
-      <div className="grid gap-3 @xl:grid-cols-2">
+      <div className="grid items-start gap-3 @xl:grid-cols-2">
         <Field
           label={ta.nameLabel}
           value={name}

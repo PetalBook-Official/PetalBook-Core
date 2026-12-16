@@ -465,7 +465,7 @@ export function TenantEditor({ tenant, onGone }: { tenant: Tenant; onGone: () =>
   return (
     <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-4">
       <FormMessage tone={message?.tone}>{message?.text}</FormMessage>
-      <form onSubmit={save} className="grid gap-3 @xl:grid-cols-2">
+      <form onSubmit={save} className="grid items-start gap-3 @xl:grid-cols-2">
         <Field label={tl.nameLabel} value={name} maxLength={80} onChange={(e) => setName(e.target.value)} />
         <Field
           label={tl.slugLabel}

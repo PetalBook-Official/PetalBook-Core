@@ -173,7 +173,7 @@ function ApiEditor({
     help?: string,
     extra?: Partial<React.ComponentProps<'input'>>,
   ) => (
-    <div className="grid min-w-0 grid-cols-1 gap-1.5">
+    <div className="grid min-w-0 grid-cols-1 content-start gap-1.5">
       <Label htmlFor={`api-${key}`}>
         {label}
         {required ? <RequiredMark /> : <OptionalMark />}
@@ -213,7 +213,7 @@ function ApiEditor({
         className="scroll-gutter grid min-w-0 flex-1 grid-cols-1 content-start gap-4 overflow-y-auto overscroll-contain p-4"
         data-slot="api-form-body"
       >
-        <div className="grid grid-cols-1 gap-3 @xl:grid-cols-2">
+        <div className="grid items-start grid-cols-1 gap-3 @xl:grid-cols-2">
           {field('id', d.fieldId, true, d.fieldIdHelp, { readOnly: existing })}
           {field('name', d.fieldName, true)}
         </div>
@@ -351,15 +351,15 @@ function ApiEditor({
           </div>
         </fieldset>
 
-        <div className="grid grid-cols-1 gap-3 @xl:grid-cols-3">
+        <div className="grid items-start grid-cols-1 gap-3 @xl:grid-cols-3">
           {field('text', d.fieldText, true, d.fieldTextHelp)}
           {field('source', d.fieldSource, false)}
           {field('author', d.fieldAuthor, false)}
         </div>
         {field('link', d.fieldLink, false, `${d.fieldLinkHelp} ${d.fieldLinkNoHeaders}`)}
 
-        <div className="grid grid-cols-1 gap-3 @xl:grid-cols-3">
-          <div className="grid min-w-0 gap-1.5">
+        <div className="grid items-start grid-cols-1 gap-3 @xl:grid-cols-3">
+          <div className="grid min-w-0 content-start gap-1.5">
             <Label htmlFor="api-refresh">{d.fieldRefresh}</Label>
             <NativeSelect
               id="api-refresh"
@@ -372,7 +372,7 @@ function ApiEditor({
             </NativeSelect>
           </div>
           {f.refresh === 'minutes' && (
-            <div className="grid gap-1.5">
+            <div className="grid content-start gap-1.5">
               <Label htmlFor="api-minutes">{d.fieldMinutes}</Label>
               <Input
                 id="api-minutes"
@@ -384,7 +384,7 @@ function ApiEditor({
               />
             </div>
           )}
-          <div className="grid gap-1.5">
+          <div className="grid content-start gap-1.5">
             <Label htmlFor="api-rps">{d.fieldRps}</Label>
             <Input
               id="api-rps"

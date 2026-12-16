@@ -119,7 +119,7 @@ export function OwnLimits({ userId, own, onSaved }: { userId: string; own: OwnQu
       </div>
       <FormMessage tone={message?.tone}>{message?.text}</FormMessage>
       {/* Three short numbers: side by side from 20rem, which the limits dialog (24rem) has on any screen but a phone. */}
-      <div className="grid min-w-0 grid-cols-1 gap-3 @xs:grid-cols-3">
+      <div className="grid items-start min-w-0 grid-cols-1 gap-3 @xs:grid-cols-3">
         <Field
           label={tu.own.spaces}
           value={spaces}
