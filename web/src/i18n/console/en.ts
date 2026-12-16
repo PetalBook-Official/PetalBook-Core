@@ -203,7 +203,7 @@ export const consoleEn: ConsoleMessages = {
       'Views of people and exports of their data that wait for a second administrator to approve or deny.',
     'users/requests': 'People who asked to join this site and wait for an administrator to approve or deny.',
     'groups/groups': 'Put people in groups, then grant spaces by group.',
-    'roles/roles': 'Give people and groups more than the built-in roles, and define roles for spaces.',
+    'roles/roles': "Manage the organisation's built-in and custom roles.",
     'spaces/all': 'Every space, its state and who it belongs to.',
     'spaces/deleted': 'Deleted spaces can be restored until they are purged.',
     'storage/manage': 'Where each space is kept, pinned or exported.',

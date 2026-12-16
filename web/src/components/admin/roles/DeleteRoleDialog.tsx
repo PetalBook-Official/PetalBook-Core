@@ -56,7 +56,7 @@ export function DeleteRoleDialog({
       if (e instanceof ApiError && e.code === 'role_in_use') {
         const b = e.body as { members?: number; groups?: number; spaces?: number } | undefined
         setUse({ people: b?.members ?? 0, groups: b?.groups ?? 0, spaces: b?.spaces ?? 0 })
-      } else setError(roleError(e))
+      } else setError(roleError(e, 'delete'))
     }
   }
   return (
