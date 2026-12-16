@@ -17,8 +17,8 @@ const AREA: Record<string, KeyArea> = {
   'tenant.users.delete': 'people',
   'tenant.users.viewAs': 'people',
   'tenant.invites.manage': 'people',
-  'tenant.tokens.read': 'people',
-  'tenant.tokens.revoke': 'people',
+  'tenant.tokens.read': 'security',
+  'tenant.tokens.revoke': 'security',
   'tenant.groups.read': 'groups',
   'tenant.groups.manage': 'groups',
   'tenant.spaces.create': 'spaces',
@@ -35,20 +35,26 @@ const AREA: Record<string, KeyArea> = {
   'tenant.bulk.run': 'data',
   'tenant.usage.read': 'data',
   'tenant.feedback.read': 'data',
-  'tenant.audit.read': 'data',
-  'tenant.captcha.manage': 'signin',
+  'tenant.audit.read': 'audit',
+  'tenant.captcha.manage': 'security',
+  'tenant.signin.manage': 'security',
+  'tenant.roles.manage': 'security',
+  'tenant.mail.manage': 'settings',
+  'tenant.domains.manage': 'settings',
   'tenant.settings.read': 'settings',
   'tenant.settings.write': 'settings',
   'tenant.permissions.read': 'settings',
   'tenant.github.manage': 'settings',
   'tenant.daily.manage': 'settings',
 }
-const AREAS: readonly KeyArea[] = ['people', 'groups', 'spaces', 'data', 'signin', 'settings', 'other']
+const AREAS: readonly KeyArea[] = ['people', 'groups', 'spaces', 'data', 'audit', 'security', 'settings', 'other']
 
 export interface KeyInfo {
   name: string
   // The feature the key needs ("" for none).
   feature: string
+  // The short words for the key, and a longer sentence on what it allows.
+  label: string
   text: string
 }
 export interface KeyGroup {
@@ -58,18 +64,35 @@ export interface KeyGroup {
 }
 
 const TEXTS = tr.keyText as Record<string, string>
+const LABELS = tr.keyLabel as Record<string, string>
 
 // The organisation keys a custom role may hold, grouped by area in the registry's order.
 export function grantableGroups(): KeyGroup[] {
+  return groupedKeys((p) => !p.builtInOnly)
+}
+
+// The organisation keys that `include` admits, grouped by area in the registry's order.
+function groupedKeys(include: (p: (typeof registries.permissions)[number]) => boolean): KeyGroup[] {
   const by = new Map<KeyArea, KeyInfo[]>()
   for (const p of registries.permissions) {
-    if (p.scope !== 'tenant' || p.builtInOnly) continue
+    if (p.scope !== 'tenant' || !include(p)) continue
     const area = AREA[p.name] ?? 'other'
     const list = by.get(area) ?? []
-    list.push({ name: p.name, feature: p.feature, text: TEXTS[p.name] ?? p.description })
+    list.push({
+      name: p.name,
+      feature: p.feature,
+      label: LABELS[p.name] ?? TEXTS[p.name] ?? p.description,
+      text: TEXTS[p.name] ?? p.description,
+    })
     by.set(area, list)
   }
   return AREAS.filter((a) => by.has(a)).map((area) => ({ area, label: tr.editor.areas[area], keys: by.get(area)! }))
+}
+
+// The given organisation keys (a built-in role's), grouped by area.
+export function groupKeys(names: readonly string[]): KeyGroup[] {
+  const set = new Set(names)
+  return groupedKeys((p) => set.has(p.name))
 }
 
 // The grantable organisation keys' names.
