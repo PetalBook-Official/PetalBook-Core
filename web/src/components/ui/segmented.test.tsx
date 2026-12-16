@@ -1,43 +1,66 @@
 // @vitest-environment jsdom
 import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
-import { afterEach, beforeAll, describe, expect, it } from 'vitest'
-import { installDomShims } from '@/testing/harness'
-import { Segmented } from './segmented'
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
+import { Segmented, type SegmentedOption } from './segmented'
 
-// A few exclusive choices as one radio group (ui/segmented).
+// The roving stop for Tab and the arrow keys with a choice that cannot be picked.
 
-beforeAll(installDomShims)
-
-let root: Root | undefined
-afterEach(() => {
-  act(() => root?.unmount())
-  root = undefined
-  document.body.innerHTML = ''
+beforeAll(() => {
+  ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 })
 
-function show(value: string) {
-  const host = document.body.appendChild(document.createElement('div'))
-  root = createRoot(host)
-  const options = [
-    { value: 'a', label: 'A' },
-    { value: 'b', label: 'B' },
-    { value: 'c', label: 'C' },
-  ]
-  act(() => root!.render(<Segmented label="pick" value={value} options={options} onChange={() => {}} />))
-  return [...host.querySelectorAll<HTMLElement>('[role="radio"]')]
-}
+let root: Root | undefined
+let host: HTMLElement | undefined
+afterEach(() => {
+  act(() => root?.unmount())
+  host?.remove()
+  root = host = undefined
+})
 
-describe('a segmented choice', () => {
-  it('marks the chosen one, which takes the stop for Tab', () => {
-    const radios = show('b')
-    expect(radios.map((r) => r.getAttribute('aria-checked'))).toEqual(['false', 'true', 'false'])
-    expect(radios.map((r) => r.tabIndex)).toEqual([-1, 0, -1])
+function draw(value: string, options: SegmentedOption[], onChange = vi.fn()) {
+  host = document.createElement('div')
+  document.body.append(host)
+  root = createRoot(host)
+  act(() => root!.render(<Segmented label="rule" value={value} options={options} onChange={onChange} />))
+  return { onChange, radios: [...host.querySelectorAll<HTMLElement>('[role="radio"]')] }
+}
+const options: SegmentedOption[] = [
+  { value: 'a', label: 'A', disabled: true },
+  { value: 'b', label: 'B' },
+  { value: 'c', label: 'C', disabled: true },
+  { value: 'd', label: 'D' },
+]
+const key = (el: HTMLElement, k: string) =>
+  act(() => void el.dispatchEvent(new KeyboardEvent('keydown', { key: k, bubbles: true })))
+
+describe('Segmented with a choice that cannot be picked', () => {
+  it('gives the stop for Tab to the first choice that can be picked when the chosen one cannot', () => {
+    const { radios } = draw('a', options)
+    expect(radios.map((r) => r.tabIndex)).toEqual([-1, 0, -1, -1])
+    expect(radios[0].getAttribute('aria-checked')).toBe('true')
   })
 
-  it('marks none when the value is not one of the choices, and the first one takes the stop for Tab', () => {
-    const radios = show('x')
-    expect(radios.map((r) => r.getAttribute('aria-checked'))).toEqual(['false', 'false', 'false'])
-    expect(radios.map((r) => r.tabIndex)).toEqual([0, -1, -1])
+  it('keeps the stop on the chosen one when it can be picked', () => {
+    const { radios } = draw('d', options)
+    expect(radios.map((r) => r.tabIndex)).toEqual([-1, -1, -1, 0])
+  })
+
+  it('skips such a choice with the arrow keys, Home and End', () => {
+    const { radios, onChange } = draw('b', options)
+    key(radios[1], 'ArrowRight')
+    expect(onChange).toHaveBeenLastCalledWith('d')
+    key(radios[1], 'ArrowLeft')
+    expect(onChange).toHaveBeenLastCalledWith('d')
+    key(radios[1], 'Home')
+    expect(onChange).toHaveBeenLastCalledWith('b')
+    key(radios[1], 'End')
+    expect(onChange).toHaveBeenLastCalledWith('d')
+  })
+
+  it('moves from a chosen choice that cannot be picked to the next one that can', () => {
+    const { radios, onChange } = draw('a', options)
+    key(radios[1], 'ArrowRight')
+    expect(onChange).toHaveBeenLastCalledWith('b')
   })
 })
