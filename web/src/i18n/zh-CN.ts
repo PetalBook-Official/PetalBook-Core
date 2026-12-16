@@ -733,6 +733,7 @@ export const zhCN = {
     fileCopy: (path: string, copy: string) => `${path}（对方的版本另存为 ${copy}）`,
   },
   spaces: {
+    switcherOrg: '切换组织或空间',
     section: '空间',
     switcher: '切换空间',
     current: '当前空间',

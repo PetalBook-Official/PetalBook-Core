@@ -8,7 +8,8 @@ import { MEMBER_PERMISSIONS, MOCK_ADMIN } from '@/api/fixtures/data/people'
 import { sharedSpace, type FixtureData } from '@/api/fixtures/data/model'
 import { createFixtureServer, type FixtureServer } from '@/api/fixtures/server'
 import { t } from '@/i18n'
-import { click, installDomShims, settle } from '@/testing/harness'
+import { click, installDomShims, press, settle, type } from '@/testing/harness'
+import { giveLogo } from '@/api/fixtures/data/avatars'
 import { addTenant, asTenantAdmin } from '@/testing/adminScene'
 
 // The one switcher at the top of the sidebar: the space in use, with the organization above its name, and one menu with
@@ -176,7 +177,7 @@ describe('the one switcher', () => {
     expect(manage()).toBeTruthy()
     await click(manage())
     await settle(() => where().startsWith('/admin'), 'the console')
-    expect(where()).toMatch(/^\/admin(\/t\/[^/]+)?\/?$/)
+    expect(where()).toBe('/admin')
   })
 })
 
@@ -202,5 +203,96 @@ describe('the account menu', () => {
     await click(adminItem())
     await settle(() => where().startsWith('/admin'), 'the console')
     expect(where()).toBe('/admin')
+  })
+})
+
+// Nine organizations and the personal home: ten places, past the search box's limit.
+const many = (d: FixtureData) => {
+  for (let i = 1; i <= 9; i++) organisation(d, `org${i}`, `Organization ${i}`, `Space ${i}`)
+}
+const searchBox = () => document.querySelector<HTMLInputElement>('[data-slot="place-search"]')
+const places = () => [...document.querySelectorAll<HTMLElement>('[data-place]')]
+
+describe('many organizations', () => {
+  it('has a search box that takes typed keys and narrows real menu radio items', async () => {
+    await boot(many)
+    await open()
+    await settle(() => searchBox() !== null, 'the search box')
+    expect(places()).toHaveLength(10)
+    expect(places().every((e) => e.getAttribute('role') === 'menuitemradio')).toBe(true)
+    expect(document.querySelector('[role="listbox"]')).toBeNull()
+    const box = searchBox()!
+    box.focus()
+    // Typed keys do not reach the menu's typeahead, which would move the focus to an item.
+    const lit = () => document.querySelector('[data-highlighted]')
+    const before = lit()
+    for (const key of 'organization 7') {
+      await press(box, key)
+      expect(document.activeElement).toBe(box)
+    }
+    expect(lit()).toBe(before)
+    await type(box, 'organization 7')
+    await settle(() => places().length === 1, 'the filtered list')
+    expect(places()[0].textContent).toContain('Organization 7')
+  })
+
+  it('reaches the organizations with the arrow keys', async () => {
+    await boot(many)
+    await open()
+    await settle(() => searchBox() !== null, 'the search box')
+    searchBox()!.focus()
+    await press(searchBox()!, 'ArrowDown')
+    await settle(() => places().includes(document.activeElement as HTMLElement), 'an organization focused')
+  })
+})
+
+describe('the menu', () => {
+  it('names the organization and the space on the trigger', async () => {
+    await boot(two)
+    await settle(() => orgLine() !== null, 'the organization line')
+    await settle(() => trigger()!.getAttribute('aria-label')!.includes('Acme 手册'), 'the space')
+    expect(trigger()!.getAttribute('aria-label')).toBe(t.fmt.labelled(t.spaces.switcherOrg, 'Acme / Acme 手册'))
+  })
+
+  it('has the organizations and the spaces each in a group labelled by its heading', async () => {
+    await boot(two)
+    await open()
+    for (const head of [t.tenantSwitcher.sectionTitle, t.spaces.section]) {
+      const label = [...document.querySelectorAll('[data-slot="dropdown-menu-label"]')].find(
+        (e) => e.textContent === head,
+      )!
+      const group = label.parentElement!
+      expect(group.getAttribute('role')).toBe('group')
+      expect(group.getAttribute('aria-labelledby')).toBe(label.id)
+    }
+    const row = document.querySelector('[data-slot="space-row"]')!
+    const label = [...document.querySelectorAll('[data-slot="dropdown-menu-label"]')].find(
+      (e) => e.textContent === t.spaces.section,
+    )!
+    expect(label.parentElement!.contains(row)).toBe(true)
+  })
+
+  it("shows an organization's logo as its mark", async () => {
+    await boot((d) => {
+      two(d)
+      giveLogo(d, d.admin.tenants.find((x) => x.slug === 'acme')!.id)
+    })
+    await open()
+    expect(document.querySelectorAll('[data-place] img')).toHaveLength(1)
+  })
+
+  it('closes when an organization is chosen', async () => {
+    await boot(two)
+    await open()
+    await click(entry('Globex'))
+    await settle(() => entries().length === 0, 'the menu closing')
+  })
+
+  it('is at least 18rem wide, never wider than the screen', async () => {
+    await boot(two)
+    await open()
+    expect(document.querySelector<HTMLElement>('[role="menu"]')!.className).toContain(
+      'min-w-[min(18rem,calc(100vw-1rem))]',
+    )
   })
 })

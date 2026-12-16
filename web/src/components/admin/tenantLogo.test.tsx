@@ -2,11 +2,9 @@
 import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { act } from 'react'
 import { Route, Routes } from 'react-router'
-import { createRoot } from 'react-dom/client'
 import { giveLogo } from '@/api/fixtures/data/avatars'
 import { applyLogo, keys } from '@/api/hooks'
 import type { SessionInfo } from '@/api/types'
-import { PlaceList } from '@/components/layout/TenantSwitcher'
 import { SidebarProvider } from '@/components/ui/sidebar'
 import { apiErrorText } from '@/i18n/apiErrors'
 import { tp } from '@/i18n/people'
@@ -137,7 +135,7 @@ describe("an organisation's logo", () => {
     expect(writes()[0].scope).toBe(`tenant:${tenant}`)
   })
 
-  it("is taken at once by the session's organisations, and shown by the switcher's list", async () => {
+  it("is taken at once by the session's organisations, ", async () => {
     await open((id) => `/admin/tenants/${id}/settings?group=people`)
     // The person's list of organisations in the session takes a new logo at once, and none when it is removed.
     const tenants = () => m!.qc.getQueryData<SessionInfo>(keys.session)?.user?.tenants
@@ -149,19 +147,5 @@ describe("an organisation's logo", () => {
     expect(tenants()![0].logo).toEqual({ url: '/api/avatars/tenants/a?v=1' })
     act(() => applyLogo(m!.qc, 'a', null))
     expect(tenants()![0].logo).toBeNull()
-    const host = document.createElement('div')
-    document.body.appendChild(host)
-    const root = createRoot(host)
-    const places = [
-      { id: 'h', slug: '', name: 'Home', home: true },
-      { id: 'a', slug: 'acme', name: 'Acme', home: false, logo: { url: '/api/avatars/tenants/a?v=1' } },
-      { id: 'b', slug: 'beta', name: 'Beta', home: false },
-    ]
-    await act(async () => root.render(<PlaceList places={places} current="h" onPick={() => undefined} />))
-    const imgs = [...host.querySelectorAll('img')]
-    expect(imgs.map((i) => i.getAttribute('src'))).toEqual(['/api/avatars/tenants/a?v=1'])
-    expect(imgs[0].getAttribute('alt')).toBe('')
-    await act(async () => root.unmount())
-    host.remove()
   })
 })

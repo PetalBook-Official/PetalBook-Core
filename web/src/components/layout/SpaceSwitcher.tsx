@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { Logo } from '@/components/brand/Logo'
 import { NavLink, useNavigate } from 'react-router'
-import { ChevronsUpDown, Pin, ShieldCheck } from 'lucide-react'
+import { ChevronsUpDown, Pin } from 'lucide-react'
 import { rememberSpace, syncOf, useActiveSpace, useRenameSpace, useSession } from '@/api/hooks'
 import { can as canDo } from '@/lib/access'
 import { can } from '@/lib/permissions'
@@ -33,8 +33,7 @@ import { NewLocalSpaceDialog } from './NewLocalSpaceDialog'
 import { NewSpaceDialog } from './NewSpaceDialog'
 import { RemoveSpaceDialog } from './RemoveSpaceDialog'
 import { SyncIndicator } from './SyncIndicator'
-import { useOrgConsole } from '@/components/admin/useOrgConsole'
-import { asksSomething, Locked, Mark, PlaceList, SEARCH_FROM } from './TenantSwitcher'
+import { OrgSection } from './TenantSwitcher'
 import { useTenant } from './TenantProvider'
 import { viewAsId } from '@/lib/viewAs'
 
@@ -42,9 +41,7 @@ import { viewAsId } from '@/lib/viewAs'
 // renaming or (local only) removing one. The space is in the address, so switching is navigating.
 export function SpaceSwitcher() {
   const { id, spaces } = useActiveSpace()
-  const { current: place, places, switching, switchTo } = useTenant()
-  const orgConsole = useOrgConsole()
-  const [open, setOpen] = useState(false)
+  const { current: place, places, switching } = useTenant()
   // The organizations are listed once the person has more than their own home.
   const orgs = places.length >= 2
   const here = places.find((p) => p.id === place) ?? places[0]
@@ -81,15 +78,13 @@ export function SpaceSwitcher() {
         >
           <Logo />
         </NavLink>
-        <DropdownMenu
-          open={open}
-          onOpenChange={(o) => {
-            setOpen(o)
-            if (!o) setQuery('')
-          }}
-        >
+        <DropdownMenu onOpenChange={(open) => !open && setQuery('')}>
           <DropdownMenuTrigger
-            aria-label={t.fmt.labelled(t.spaces.switcher, current?.name ?? '')}
+            aria-label={
+              orgs && here
+                ? t.fmt.labelled(t.spaces.switcherOrg, `${here.name} / ${current?.name ?? ''}`)
+                : t.fmt.labelled(t.spaces.switcher, current?.name ?? '')
+            }
             disabled={switching}
             data-slot="switcher"
             className="relative flex min-w-0 flex-1 items-center gap-1 rounded-md px-1.5 py-1 text-left text-sm font-semibold outline-none after:absolute after:-inset-y-1.5 after:inset-x-0 hover:bg-sidebar-accent focus-visible:ring-2 focus-visible:ring-ring/50 disabled:opacity-60 md:after:hidden pointer-coarse:after:block"
@@ -106,132 +101,105 @@ export function SpaceSwitcher() {
             <ProblemDot />
             <ChevronsUpDown className="ml-auto size-3.5 shrink-0 text-muted-foreground" />
           </DropdownMenuTrigger>
-          <DropdownMenuContent align="start" className="max-w-[min(24rem,calc(100vw-1rem))] min-w-56">
+          <DropdownMenuContent
+            align="start"
+            className="max-w-[min(24rem,calc(100vw-1rem))] min-w-[min(18rem,calc(100vw-1rem))]"
+          >
             {orgs && (
               <>
-                <DropdownMenuGroup>
-                  <DropdownMenuLabel>{t.tenantSwitcher.sectionTitle}</DropdownMenuLabel>
-                  {places.length > SEARCH_FROM ? (
-                    <PlaceList
-                      places={places}
-                      current={place}
-                      compact
-                      onPick={(pid) => {
-                        setOpen(false)
-                        switchTo(pid)
-                      }}
-                    />
-                  ) : (
-                    <DropdownMenuRadioGroup value={place} onValueChange={(v) => switchTo(String(v))}>
-                      {places.map((p) => (
-                        <DropdownMenuRadioItem key={p.id} value={p.id} title={p.name} className={row} data-place>
-                          <Mark place={p} />
-                          <span className="min-w-0 flex-1 truncate">{p.name}</span>
-                          {p.home && <span className="text-xs text-muted-foreground">{t.tenantSwitcher.homeNote}</span>}
-                          {asksSomething(p) && <Locked />}
-                        </DropdownMenuRadioItem>
-                      ))}
-                    </DropdownMenuRadioGroup>
-                  )}
-                  {orgConsole && (
-                    <DropdownMenuItem className={row} onClick={() => navigate(orgConsole)}>
-                      <ShieldCheck />
-                      {t.tenantSwitcher.manage}
-                    </DropdownMenuItem>
-                  )}
-                </DropdownMenuGroup>
+                <OrgSection row={row} />
                 <DropdownMenuSeparator />
-                <DropdownMenuGroup>
-                  <DropdownMenuLabel>{t.spaces.section}</DropdownMenuLabel>
-                </DropdownMenuGroup>
               </>
             )}
-            {many && (
-              <input
-                type="search"
-                value={query}
-                onChange={(e) => setQuery(e.target.value)}
-                // The menu finds an item by the letters typed; here they are the search's.
-                onKeyDown={(e) => {
-                  if (e.key !== 'Escape' && e.key !== 'ArrowDown' && e.key !== 'Tab') e.stopPropagation()
-                }}
-                placeholder={t.spaces.searchSpaces}
-                aria-label={t.spaces.searchSpaces}
-                data-slot="space-search"
-                className="mb-1 h-9 w-full rounded-md border border-input bg-background px-2.5 text-base outline-none placeholder:text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring/50 max-md:h-11 pointer-coarse:h-11 md:text-sm"
-              />
-            )}
-            <div className="max-h-[min(26rem,60dvh)] overflow-y-auto">
-              <DropdownMenuRadioGroup value={id ?? ''} onValueChange={(v) => navigate(spaceUrls(String(v)).home())}>
-                {shown.map((s) => (
-                  <div key={s.id} className="flex items-center" data-slot="space-row">
-                    <DropdownMenuRadioItem value={s.id} className={cn(row, 'min-w-0 flex-1')}>
-                      <SpaceMark icon={s.icon} className="size-4" />
-                      <span className="truncate">{s.name}</span>
-                      {s.personal && <span className="text-xs text-muted-foreground">{t.spaces.personal}</span>}
-                      {(s.storage?.cache === 'archived' || s.storage?.cache === 'restoring') && (
-                        <span className="rounded border px-1 text-[0.65rem] leading-4 text-muted-foreground">
-                          {ts.restoring.archivedHint}
-                        </span>
-                      )}
-                      {s.disabled && (
-                        <span className="rounded border px-1 text-[0.65rem] leading-4 text-muted-foreground">
-                          {t.spaces.disabledMark}
-                        </span>
-                      )}
-                    </DropdownMenuRadioItem>
-                    {/* A separate item, so the arrow keys reach it; it keeps the menu open. */}
-                    <DropdownMenuItem
-                      closeOnClick={false}
-                      aria-label={s.pinned ? t.spaces.unpin(s.name) : t.spaces.pin(s.name)}
-                      title={s.pinned ? t.spaces.unpin(s.name) : t.spaces.pin(s.name)}
-                      data-slot="space-pin"
-                      className={cn(row, 'size-8 shrink-0 justify-center p-0 max-md:size-11 pointer-coarse:size-11')}
-                      onClick={() => togglePin(s)}
-                    >
-                      {s.pinned ? <Pin className="fill-current" /> : <Pin className="text-muted-foreground" />}
-                    </DropdownMenuItem>
-                  </div>
-                ))}
-              </DropdownMenuRadioGroup>
-              {searching && shown.length === 0 && (
-                <p className="px-2 py-3 text-sm text-muted-foreground">{t.spaces.noMatchSpaces}</p>
+            <DropdownMenuGroup>
+              {orgs && <DropdownMenuLabel>{t.spaces.section}</DropdownMenuLabel>}
+              {many && (
+                <input
+                  type="search"
+                  value={query}
+                  onChange={(e) => setQuery(e.target.value)}
+                  // The menu finds an item by the letters typed; here they are the search's.
+                  onKeyDown={(e) => {
+                    if (e.key !== 'Escape' && e.key !== 'ArrowDown' && e.key !== 'Tab') e.stopPropagation()
+                  }}
+                  placeholder={t.spaces.searchSpaces}
+                  aria-label={t.spaces.searchSpaces}
+                  data-slot="space-search"
+                  className="mb-1 h-9 w-full rounded-md border border-input bg-background px-2.5 text-base outline-none placeholder:text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring/50 max-md:h-11 pointer-coarse:h-11 md:text-sm"
+                />
               )}
-            </div>
-            {many && (
-              <DropdownMenuItem className={row} onClick={() => navigate(ALL_SPACES_PATH)}>
-                {t.spaces.allSpaces}
-              </DropdownMenuItem>
-            )}
-            {/* A view as a person makes nothing, and its settings are not the person's to show (lib/viewAs). */}
-            {viewAsId() === null && (
-              <>
-                <DropdownMenuSeparator />
-                {canCreate && (
-                  <DropdownMenuItem className={row} onClick={() => setDialog('new')}>
-                    {t.spaces.new}
-                  </DropdownMenuItem>
+              <div className="max-h-[min(26rem,60dvh)] overflow-y-auto">
+                <DropdownMenuRadioGroup value={id ?? ''} onValueChange={(v) => navigate(spaceUrls(String(v)).home())}>
+                  {shown.map((s) => (
+                    <div key={s.id} className="flex items-center" data-slot="space-row">
+                      <DropdownMenuRadioItem value={s.id} className={cn(row, 'min-w-0 flex-1')}>
+                        <SpaceMark icon={s.icon} className="size-4" />
+                        <span className="truncate">{s.name}</span>
+                        {s.personal && <span className="text-xs text-muted-foreground">{t.spaces.personal}</span>}
+                        {(s.storage?.cache === 'archived' || s.storage?.cache === 'restoring') && (
+                          <span className="rounded border px-1 text-[0.65rem] leading-4 text-muted-foreground">
+                            {ts.restoring.archivedHint}
+                          </span>
+                        )}
+                        {s.disabled && (
+                          <span className="rounded border px-1 text-[0.65rem] leading-4 text-muted-foreground">
+                            {t.spaces.disabledMark}
+                          </span>
+                        )}
+                      </DropdownMenuRadioItem>
+                      {/* A separate item, so the arrow keys reach it; it keeps the menu open. */}
+                      <DropdownMenuItem
+                        closeOnClick={false}
+                        aria-label={s.pinned ? t.spaces.unpin(s.name) : t.spaces.pin(s.name)}
+                        title={s.pinned ? t.spaces.unpin(s.name) : t.spaces.pin(s.name)}
+                        data-slot="space-pin"
+                        className={cn(row, 'size-8 shrink-0 justify-center p-0 max-md:size-11 pointer-coarse:size-11')}
+                        onClick={() => togglePin(s)}
+                      >
+                        {s.pinned ? <Pin className="fill-current" /> : <Pin className="text-muted-foreground" />}
+                      </DropdownMenuItem>
+                    </div>
+                  ))}
+                </DropdownMenuRadioGroup>
+                {searching && shown.length === 0 && (
+                  <p className="px-2 py-3 text-sm text-muted-foreground">{t.spaces.noMatchSpaces}</p>
                 )}
-                {/* Renaming is for whoever may manage the space, and is a commit into it: not while it is read only over a quota. */}
-                <DropdownMenuItem
-                  className={row}
-                  disabled={!can(current, 'manage') || !!current?.readOnly}
-                  onClick={() => setDialog('rename')}
-                >
-                  {t.spaces.rename}
+              </div>
+              {many && (
+                <DropdownMenuItem className={row} onClick={() => navigate(ALL_SPACES_PATH)}>
+                  {t.spaces.allSpaces}
                 </DropdownMenuItem>
-                {local && (
-                  <DropdownMenuItem className={row} disabled={!current} onClick={() => setDialog('remove')}>
-                    {t.spaces.removeFromApp}
+              )}
+              {/* A view as a person makes nothing, and its settings are not the person's to show (lib/viewAs). */}
+              {viewAsId() === null && (
+                <>
+                  <DropdownMenuSeparator />
+                  {canCreate && (
+                    <DropdownMenuItem className={row} onClick={() => setDialog('new')}>
+                      {t.spaces.new}
+                    </DropdownMenuItem>
+                  )}
+                  {/* Renaming is for whoever may manage the space, and is a commit into it: not while it is read only over a quota. */}
+                  <DropdownMenuItem
+                    className={row}
+                    disabled={!can(current, 'manage') || !!current?.readOnly}
+                    onClick={() => setDialog('rename')}
+                  >
+                    {t.spaces.rename}
                   </DropdownMenuItem>
-                )}
-                {/* Everyone sees the settings (the members, at least); what they may change there depends on the permissions. */}
-                <DropdownMenuItem className={row} disabled={!current} onClick={() => id && openSettings('general')}>
-                  {t.spaces.settings}
-                  <ProblemDot className="ml-auto" />
-                </DropdownMenuItem>
-              </>
-            )}
+                  {local && (
+                    <DropdownMenuItem className={row} disabled={!current} onClick={() => setDialog('remove')}>
+                      {t.spaces.removeFromApp}
+                    </DropdownMenuItem>
+                  )}
+                  {/* Everyone sees the settings (the members, at least); what they may change there depends on the permissions. */}
+                  <DropdownMenuItem className={row} disabled={!current} onClick={() => id && openSettings('general')}>
+                    {t.spaces.settings}
+                    <ProblemDot className="ml-auto" />
+                  </DropdownMenuItem>
+                </>
+              )}
+            </DropdownMenuGroup>
           </DropdownMenuContent>
         </DropdownMenu>
         {id && <SyncIndicator space={id} sync={syncOf(current)} />}

@@ -749,6 +749,7 @@ export const en: Messages = {
     fileCopy: (path, copy) => `${path} (the other side’s version is saved as ${copy})`,
   },
   spaces: {
+    switcherOrg: 'Switch organization or space',
     section: 'Spaces',
     switcher: 'Switch space',
     current: 'Current space',
