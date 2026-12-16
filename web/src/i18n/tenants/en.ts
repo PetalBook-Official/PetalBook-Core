@@ -37,7 +37,7 @@ export const tenantsEn: TenantsMessages = {
       until: (until: string) => `Until ${until}`,
     },
     then: (value: string, source: string) => `Then: ${value} (${source})`,
-    followsAbove: 'what the layer above gives',
+    followsAbove: 'what the level above gives',
     waiting: (value: string, window: string) =>
       window ? `Waiting: ${value}, ${window}` : `Manual rule not in effect: ${value}`,
     next: (when: string) => `Changes at ${when}`,
@@ -101,8 +101,8 @@ export const tenantsEn: TenantsMessages = {
     saved: 'Saved',
     savedAffected: (n: number) =>
       n === 1
-        ? 'Saved. 1 tenant has this plan and sees it at its next read.'
-        : `Saved. ${n} tenants have this plan and see it at their next read.`,
+        ? 'Saved. 1 organisation uses this plan; the change applies at its next read.'
+        : `Saved. ${n} organisations use this plan; the change applies at their next read.`,
     // A change that turns single sign-on only on leaves organisations with no ready emergency account: not refused, said.
     uncovered: (names: string, n: number) =>
       n === 1
@@ -125,8 +125,8 @@ export const tenantsEn: TenantsMessages = {
     removeTitle: (name: string) => `Remove the rule for "${name}"?`,
     removeHelp: (n: number) =>
       n > 0
-        ? `${n} tenant(s) are on this plan and stop getting this rule. Their own rules stay.`
-        : 'Tenants on this plan stop getting this rule. Their own rules stay.',
+        ? `${n} organisation(s) use this plan and will no longer receive this rule. Their own rules are not affected.`
+        : 'Organisations on this plan will no longer receive this rule. Their own rules are not affected.',
     ruleSaved: (key: string) => `Saved the rule for ${key}`,
     ruleRemoved: (key: string) => `Removed the rule for ${key}`,
     noValue: 'No value',
@@ -135,10 +135,10 @@ export const tenantsEn: TenantsMessages = {
       invalid: 'The slug, name or description is not valid.',
       plan_limit: 'There are at most 100 plans.',
       setting_rule_needs_max:
-        'The tenant also sets this limit, so a plan must give it a maximum or a lock along with the value.',
+        'Organisations may also set this limit, so a plan must set it to "Up to a maximum" or "Not allowed".',
       other: 'That did not work',
     },
-    inUse: (n: number) => `${n} tenant(s) still use this plan; give them another first.`,
+    inUse: (n: number) => `${n} organisation(s) still use this plan; move them to another plan first.`,
     tenantPlan: {
       label: 'Plan',
       none: 'No plan',
@@ -310,9 +310,9 @@ export const tenantsEn: TenantsMessages = {
         before: 'Ask them first',
       },
       'registration.mode': {
-        open: 'Open: anyone may register',
-        invite: 'By invitation: registration only through an invitation link',
-        closed: 'Closed: registration is not allowed',
+        open: 'Open registration',
+        invite: 'Invitation only',
+        closed: 'Registration closed',
       },
     } as Record<string, Record<string, string>>,
     siteLock: 'Force for this organisation',
@@ -564,8 +564,8 @@ export const tenantsEn: TenantsMessages = {
       'storage.hosts': 'One host per line; * allows any. Read only when the server was started with --remote-host.',
       'daily.languages': 'Canonical language tags, such as zh-Hans and en.',
       'registration.mode':
-        "By invitation by default. For the site this governs people who belong to no organization; each organization has its own, which the site's does not bound. Closed also stops invite links and email-domain joins. Password sign-up needs mail.",
-      'registration.perHour': 'How many registrations one organisation takes in an hour.',
+        '"Invitation only" by default: people register through an invitation link. "Open registration" lets anyone register; "Registration closed" also stops invitation links and joining by email domain. The site\'s value applies to people who belong to no organisation; each organisation sets its own, which the site does not bound. Registering with a password requires mail to be configured.',
+      'registration.perHour': 'The most registrations one organisation accepts in an hour.',
       'groups.adminsAppoint':
         "On: a group's administrators may make other people of the group administrators and take that back. Off (the default): only the organization's administrators do. An administrator can always step down.",
       'registration.approval':

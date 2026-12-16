@@ -451,7 +451,7 @@ export function RuleEditor({
 // columns of fixed widths that line up from row to row (the section says what each column is once, in its header). A row
 // narrower than its room stacks the three, each with its label. A changed row has a bar at its left edge and says so in
 // words. Everything starts at the top of the row.
-const COLS = '@min-[46rem]:grid-cols-[minmax(0,1fr)_minmax(12rem,16rem)_21rem]'
+const COLS = '@min-[46rem]:grid-cols-[minmax(0,1fr)_minmax(12rem,0.6fr)_21rem]'
 const ROW = `relative grid scroll-mt-32 items-start gap-x-6 gap-y-3 px-4 py-3 outline-none transition-colors before:absolute before:inset-y-0 before:left-0 before:w-1 before:bg-transparent hover:bg-muted/30 focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:ring-inset data-[changed]:bg-muted/30 data-[changed]:before:bg-primary ${COLS} lg:scroll-mt-24`
 
 // The head of a section's rows: what each column is, said once. Only where the columns are side by side; stacked, each

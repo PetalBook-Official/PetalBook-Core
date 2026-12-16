@@ -93,7 +93,7 @@ export const tenantsZhCN = {
     save: '保存',
     saving: '保存中…',
     saved: '已保存',
-    savedAffected: (n: number) => `已保存。${n} 个租户在用这个套餐，下次读取时生效。`,
+    savedAffected: (n: number) => `已保存。${n} 个组织正在使用此套餐，将在下次读取时生效。`,
     uncovered: (names: string, n: number) =>
       n === 1
         ? `${names} 现在要求单点登录，却没有可用的应急账号：它的管理员会在控制台看到警告。`
@@ -110,24 +110,24 @@ export const tenantsZhCN = {
     columnRule: '组织能否更改',
     edit: '编辑',
     editFor: (key: string) => `编辑规则：${key}`,
-    remove: '去掉',
-    removeFor: (key: string) => `去掉规则：${key}`,
-    removeTitle: (name: string) => `去掉“${name}”的规则？`,
+    remove: '删除',
+    removeFor: (key: string) => `删除规则：${key}`,
+    removeTitle: (name: string) => `删除“${name}”的规则？`,
     removeHelp: (n: number) =>
       n > 0
-        ? `${n} 个租户在用这个套餐，它们将不再得到这条规则。租户自己的规则不受影响。`
-        : '用这个套餐的租户将不再得到这条规则。租户自己的规则不受影响。',
+        ? `${n} 个组织正在使用此套餐，删除后将不再适用这条规则。组织自己的规则不受影响。`
+        : '使用此套餐的组织将不再适用这条规则。组织自己的规则不受影响。',
     ruleSaved: (key: string) => `已保存规则 ${key}`,
-    ruleRemoved: (key: string) => `已去掉规则 ${key}`,
+    ruleRemoved: (key: string) => `已删除规则 ${key}`,
     noValue: '不给值',
     errors: {
       exists: '这个代号已被占用。',
       invalid: '代号、名称或说明不合要求。',
       plan_limit: '最多 100 个套餐。',
-      setting_rule_needs_max: '这个限额租户自己也能设置，套餐里的值必须同时设上限或锁定。',
+      setting_rule_needs_max: '组织也可以自行设置此限额，因此套餐中的值必须设为「不超过上限」或「不允许更改」。',
       other: '没能完成',
     },
-    inUse: (n: number) => `还有 ${n} 个租户在用这个套餐，先给它们换一个。`,
+    inUse: (n: number) => `仍有 ${n} 个组织在使用此套餐，请先为它们更换套餐。`,
     tenantPlan: {
       label: '套餐',
       none: '没有套餐',
@@ -288,9 +288,9 @@ export const tenantsZhCN = {
         before: '先征求本人同意',
       },
       'registration.mode': {
-        open: '开放：任何人均可注册',
-        invite: '凭邀请：仅限通过邀请链接注册',
-        closed: '关闭：不允许注册',
+        open: '开放注册',
+        invite: '仅限邀请注册',
+        closed: '关闭注册',
       },
     } as Record<string, Record<string, string>>,
     siteLock: '为这个组织强制',
@@ -532,8 +532,8 @@ export const tenantsZhCN = {
       'storage.hosts': '一行一个主机；* 表示任何主机。服务器用 --remote-host 启动时这里只读。',
       'daily.languages': '规范的语言标签，如 zh-Hans 和 en。',
       'registration.mode':
-        '默认凭邀请。全站的值适用于不属于任何组织的人；每个组织有自己的值，不受全站的限制。关闭会连邀请链接和邮箱域名加入也停掉。密码注册需要发信。',
-      'registration.perHour': '一个组织一小时最多接受多少个注册。',
+        '默认为「仅限邀请注册」：只能通过邀请链接注册。「开放注册」允许任何人注册；「关闭注册」同时停用邀请链接和按邮箱域名加入。全站的值适用于不属于任何组织的人员，各组织的值由组织自行设置，不受全站限制。使用密码注册需要已配置发信。',
+      'registration.perHour': '每个组织每小时最多接受的注册数。',
       'groups.adminsAppoint':
         '开启后，组管理员可以把组里的其他人设为管理员，也可以取消。关闭（默认）时只有组织管理员能做。管理员随时可以自己卸任。',
       'registration.approval':
@@ -726,7 +726,7 @@ export const tenantsZhCN = {
       byAdmin: '全站管理员',
       by: (name: string) => `由 ${name}`,
     },
-    settingsHelp: '本组织每项设置在组织层的值，以及全站对它的限制或锁定。',
+    settingsHelp: '本组织每项设置在组织一级的值，以及全站对其的限定。',
     danger: {
       title: '危险操作',
       help: '重命名、停用和删除。',
