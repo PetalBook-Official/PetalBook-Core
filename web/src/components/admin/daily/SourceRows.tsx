@@ -91,7 +91,7 @@ export function SourceRows({
                 )}
               </div>
               {items.length > 0 ? (
-                <ul className="flex min-w-0 flex-wrap items-center gap-1" data-slot="source-chips">
+                <ol className="flex min-w-0 flex-wrap items-center gap-1" data-slot="source-chips">
                   {items.map((it, i) => (
                     <li key={i} className="contents">
                       {i > 0 && (
@@ -107,7 +107,7 @@ export function SourceRows({
                       </span>
                     </li>
                   ))}
-                </ul>
+                </ol>
               ) : (
                 <p className="min-w-0 text-xs break-words text-muted-foreground" data-slot="source-unset">
                   {l === '' ? d.sourceNone : d.sourceUnset}

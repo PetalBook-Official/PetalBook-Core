@@ -6,6 +6,8 @@ import { SidebarProvider } from '@/components/ui/sidebar'
 import { t } from '@/i18n'
 import { tc } from '@/i18n/console'
 import { ta } from '@/i18n/admin'
+import { adminEn } from '@/i18n/admin/en'
+import { adminZhCN } from '@/i18n/admin/zh-CN'
 import { chooseChip, click, installDomShims, mount, press, settle, type, type FxMounted } from '@/testing/harness'
 import { pressSave, saveBar } from '@/testing/settingsPage'
 import { tt } from '@/i18n/tenants'
@@ -618,6 +620,60 @@ describe("the administrators' daily text page", () => {
       })
     })
 
+    it('ticking every type is the same as All: no categories are sent', async () => {
+      await open(seed)
+      await editRow('zh-Hans')
+      // A change to send along: the lines go first.
+      await click(panel()!.querySelector('[data-source-kind="list"] [data-action="up"]'))
+      const trigger = panel()!.querySelector<HTMLElement>('[data-api-item="hitokoto"] [data-slot="option-multi"]')!
+      await click(trigger)
+      await settle(() => document.querySelector('[role="menuitemcheckbox"][data-value="a"]') !== null, 'the menu')
+      const values = [...document.querySelectorAll<HTMLElement>('[role="menuitemcheckbox"]')]
+        .map((e) => e.getAttribute('data-value')!)
+        .filter((v) => v !== '')
+      for (const v of values) await click(document.querySelector(`[role="menuitemcheckbox"][data-value="${v}"]`))
+      expect(document.querySelector('[role="menuitemcheckbox"][data-value=""]')!.getAttribute('aria-checked')).toBe(
+        'true',
+      )
+      await press(document, 'Escape')
+      await settle(() => document.querySelector('[role="menuitemcheckbox"]') === null, 'the menu closed')
+      await closePanel()
+      await pressSave()
+      await settle(() => calls().length > 0, 'saved')
+      expect(calls()[0].body).toEqual({
+        default: { kind: 'sources', sources: { 'zh-Hans': [{ kind: 'list' }, { kind: 'api', id: 'hitokoto' }] } },
+      })
+    })
+
+    it('going back to All takes the interface out of the options instead of sending an empty entry', async () => {
+      await open(seed)
+      await editRow('zh-Hans')
+      // A change to send along: the lines go first.
+      await click(panel()!.querySelector('[data-source-kind="list"] [data-action="up"]'))
+      const trigger = panel()!.querySelector<HTMLElement>('[data-api-item="hitokoto"] [data-slot="option-multi"]')!
+      await click(trigger)
+      const item = (v: string) => document.querySelector<HTMLElement>(`[role="menuitemcheckbox"][data-value="${v}"]`)!
+      await settle(() => item('d') !== null, 'the menu')
+      await click(item('d'))
+      await click(item(''))
+      expect(item('').getAttribute('aria-checked')).toBe('true')
+      await press(document, 'Escape')
+      await settle(() => document.querySelector('[role="menuitemcheckbox"]') === null, 'the menu closed')
+      await closePanel()
+      await pressSave()
+      await settle(() => calls().length > 0, 'saved')
+      const body = calls()[0].body as { default: { sources: Record<string, unknown[]> } }
+      expect(body).toEqual({
+        default: { kind: 'sources', sources: { 'zh-Hans': [{ kind: 'list' }, { kind: 'api', id: 'hitokoto' }] } },
+      })
+      expect(JSON.stringify(body)).not.toContain('options')
+    })
+
+    it('the chips are an ordered list', async () => {
+      await open(seed)
+      expect(rowOf('zh-Hans')!.querySelector('ol[data-slot="source-chips"]')).not.toBeNull()
+    })
+
     it('adds a language of its own through the picker, and removing its list puts it back to unset', async () => {
       await open(seed)
       await click(byText('button', d.sourceAddLanguage))
@@ -654,6 +710,52 @@ describe("the administrators' daily text page", () => {
     expect(box.querySelector('svg')).not.toBeNull()
     // The long label is not cut by a fixed width that the border does not share.
     expect(box.classList.contains('shrink-0')).toBe(false)
+  })
+
+  describe('the words of the daily text pages', () => {
+    it('keep the help and the failure of each page in its own block, and the zh-CN daily block is formal', () => {
+      for (const a of [adminZhCN, adminEn]) {
+        for (const text of [a.spaces.help, a.spaces.loadFailed, a.spaces.failed])
+          expect(text).not.toMatch(/每日文案|daily text/i)
+      }
+      expect(adminZhCN.spaces.help).toBe('服务器上的每一个空间。管理员可以打开任何空间，但不算它的成员。')
+      expect(adminEn.spaces.loadFailed).toBe('Could not load the spaces')
+      const flat = (o: unknown): string[] =>
+        typeof o === 'string'
+          ? [o]
+          : typeof o === 'function'
+            ? [(o as (...a: unknown[]) => string)('x', 'y', 1, 2)].filter((x) => typeof x === 'string')
+            : o && typeof o === 'object'
+              ? Object.values(o).flatMap(flat)
+              : []
+      for (const text of flat(adminZhCN.daily)) expect(text).not.toMatch(/去掉|试一下|对方|你|吧/)
+    })
+
+    it("the all-spaces panel shows its own help and load error, never the daily text's", async () => {
+      m = await mount(routes, { entries: ['/admin/spaces'], signIn: true, fixtures: { mode: 'accounts' } })
+      await settle(() => document.querySelector('[aria-label="' + tc.help.label + '"]') !== null, 'the help button')
+      await click(document.querySelector('[aria-label="' + tc.help.label + '"]'))
+      await settle(() => document.body.textContent!.includes(ta.spaces.help), 'the help')
+      expect(document.body.textContent).not.toContain(d.help)
+      await m.unmount()
+      m = await mount(routes, {
+        entries: (fx) => {
+          fx.fail('GET', '/api/admin/spaces', 500, { code: 'internal', message: 'x' })
+          return ['/admin/spaces']
+        },
+        signIn: true,
+        fixtures: { mode: 'accounts' },
+      })
+      await settle(() => document.body.textContent!.includes(ta.spaces.loadFailed), 'the load error')
+      expect(document.body.textContent).not.toContain(d.loadFailed)
+    })
+
+    it('the daily page shows its own help', async () => {
+      await open()
+      await click(document.querySelector('[aria-label="' + tc.help.label + '"]'))
+      await settle(() => document.body.textContent!.includes(d.help), 'the help')
+      expect(d.help).toContain('每日文案')
+    })
   })
 
   describe('the built-in interfaces', () => {
@@ -1202,7 +1304,7 @@ describe('the hint on a server where nothing is switched on', () => {
 
   it('says the daily text is off by default, until a built-in interface is switched on', async () => {
     await onSources()
-    expect(hint()?.textContent).toBe('每日文案默认关闭。打开内置接口或添加自己的文案后，首页就会显示。')
+    expect(hint()?.textContent).toBe('每日文案默认关闭。启用内置接口或添加本站文案后，首页将显示每日文案。')
     expect(hint()!.classList.contains('break-words')).toBe(true)
     const hitokoto = document.querySelector<HTMLElement>('[data-provider="hitokoto"] [role="switch"]')!
     await click(hitokoto)
