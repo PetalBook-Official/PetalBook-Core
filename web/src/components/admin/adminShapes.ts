@@ -14,6 +14,8 @@ export interface AdminShape {
   actions: boolean
   // The page of one person or one tenant: a way back above the header, and a picture before the title.
   detail: boolean
+  // A site administrator in one tenant's console (`/admin/t/<tenant>/…`): the bar saying so sits above everything.
+  scoped?: boolean
 }
 
 export const SECTION_SHAPE: Record<AdminSection, AdminShape> = {
@@ -49,10 +51,12 @@ export function shapeOfPath(pathname: string): AdminShape {
     .filter(Boolean)
     .slice(1)
     .map((s) => decodeURIComponent(s))
-  const rest = parts[0] === 't' && parts[1] !== undefined ? parts.slice(2) : parts
-  const [first, second] = rest
-  if (first === 'user' && second !== undefined) return DETAIL_SHAPE
-  if (first === 'tenants' && second !== undefined && !['tenants', 'plans', 'domains'].includes(second))
-    return DETAIL_SHAPE
-  return SECTION_SHAPE[isAdminSection(first) ? first : 'home']
+  const scoped = parts[0] === 't' && parts[1] !== undefined
+  const [first, second] = scoped ? parts.slice(2) : parts
+  const shape =
+    (first === 'user' && second !== undefined) ||
+    (first === 'tenants' && second !== undefined && !['tenants', 'plans', 'domains'].includes(second))
+      ? DETAIL_SHAPE
+      : SECTION_SHAPE[isAdminSection(first) ? first : 'home']
+  return scoped ? { ...shape, scoped } : shape
 }

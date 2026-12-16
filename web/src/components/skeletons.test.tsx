@@ -271,3 +271,31 @@ describe('no generic page skeleton where a shape is known', () => {
     expect(left).toEqual([])
   })
 })
+
+describe('a site administrator in a tenant’s console', () => {
+  it('draws the scope bar above the frame only for a tenant’s address', async () => {
+    const { shapeOfPath } = await import('@/components/admin/adminShapes')
+    const scoped = draw(createElement(AdminFrameSkeleton, { shape: shapeOfPath('/admin/t/acme/users') }))
+    const bar = slot(scoped, 'scope-bar')
+    expect(bar).not.toBeNull()
+    expect(bar!.nextElementSibling?.contains(slot(scoped, 'admin-main'))).toBe(true)
+    act(() => root?.unmount())
+    host?.remove()
+    const own = draw(createElement(AdminFrameSkeleton, { shape: shapeOfPath('/admin/users') }))
+    expect(slot(own, 'scope-bar')).toBeNull()
+  })
+})
+
+describe('the page of one person or one tenant', () => {
+  it('waits for its data with the detail shape (a way back, a picture)', async () => {
+    const files = [
+      (await import('@/components/admin/TenantPage.tsx?raw')).default,
+      (await import('@/components/admin/users/PersonPage.tsx?raw')).default,
+    ]
+    for (const src of files) {
+      const uses = src.match(/<AdminPageSkeleton[^>]*\/>/g) ?? []
+      expect(uses.length).toBeGreaterThan(0)
+      for (const u of uses) expect(u).toMatch(/\bdetail\b/)
+    }
+  })
+})

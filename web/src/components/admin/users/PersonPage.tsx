@@ -57,7 +57,7 @@ export function PersonPage({ id, tab }: { id: string; tab?: string }) {
 
   // Until the signed-in person is known the page waits: nobody is taken for a site administrator (the Sessions tab
   // would flash), and a link to that tab is not sent away before it is known.
-  if (session.isPending) return <AdminPageSkeleton tabs />
+  if (session.isPending) return <AdminPageSkeleton tabs detail actions />
   const tabs = PERSON_TABS.filter(
     (x) => (x !== 'sessions' || site) && (x !== 'audit' || !auditOff) && (x !== 'roles' || roles.available),
   )
@@ -74,7 +74,7 @@ export function PersonPage({ id, tab }: { id: string; tab?: string }) {
       {tc.person.back}
     </Link>
   )
-  if (row.isPending) return <AdminPageSkeleton tabs />
+  if (row.isPending) return <AdminPageSkeleton tabs detail actions />
   if (row.isError || !u)
     return (
       <div className="space-y-4">

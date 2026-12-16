@@ -225,6 +225,14 @@ export function AdminFrameSkeleton({ shape = SECTION_SHAPE.home }: { shape?: Adm
   const folded = startCollapsed()
   return (
     <Busy slot="admin-frame" className="flex min-h-dvh w-full min-w-0 flex-col bg-background">
+      {shape.scoped && (
+        <div
+          data-skeleton="scope-bar"
+          className="flex h-[calc(3rem+max(env(safe-area-inset-top,0px),var(--viewas-h,0px)))] shrink-0 items-center gap-2 border-b border-info/30 bg-info-soft px-3 pt-[max(env(safe-area-inset-top),var(--viewas-h,0px))]"
+        >
+          <Skeleton className="h-4 w-56" />
+        </div>
+      )}
       <div className="flex min-w-0 flex-1">
         <aside
           className={`hidden shrink-0 border-r bg-sidebar md:block ${folded ? ADMIN_RAIL_FOLDED : ADMIN_RAIL_OPEN}`}
@@ -240,7 +248,12 @@ export function AdminFrameSkeleton({ shape = SECTION_SHAPE.home }: { shape?: Adm
             data-skeleton="admin-main"
             className={`@container/admin ${ADMIN_MAIN} ${shape.wide ? ADMIN_MAX_WIDE : ADMIN_MAX}`}
           >
-            <AdminPageSkeleton {...shape} />
+            <AdminPageSkeleton
+              tabs={shape.tabs}
+              content={shape.content}
+              actions={shape.actions}
+              detail={shape.detail}
+            />
           </main>
         </div>
       </div>
