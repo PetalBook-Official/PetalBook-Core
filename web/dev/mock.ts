@@ -814,7 +814,7 @@ export function mockApi(): Plugin {
       // The drop area's live stream: every open stream hears each change that is made through the mock (one person here).
       const streams = new Set<ServerResponse>()
       vite.middlewares.use(async (req: IncomingMessage, res: ServerResponse, next) => {
-        if (!req.url?.startsWith('/api/')) return next()
+        if (!req.url || !/^\/(api\/|mcp(\?|$)|\.well-known\/)/.test(req.url)) return next()
         if (req.method === 'GET' && req.url.split('?')[0] === '/api/drop/events') {
           res.writeHead(200, {
             'Content-Type': 'text/event-stream',

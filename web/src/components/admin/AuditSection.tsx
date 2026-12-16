@@ -127,7 +127,8 @@ export function AuditSection() {
   const log = useAuditLog(filters)
   const kinds = useAuditKinds()
   const rows = useMemo(() => log.data?.pages.flatMap((p) => p.items) ?? [], [log.data])
-  const downloadOn = useFeature('features.auditDownload') !== false
+  // Shown once it is known to be on: nothing is offered and then taken away.
+  const downloadOn = useFeature('features.auditDownload') === true
   // Purging is the site's alone: not in a tenant's scope, whoever is signed in.
   const site = useAcrossSite()
   // The scope of the client the log is read through: the download is the same rows.
