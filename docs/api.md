@@ -16563,8 +16563,8 @@ see "Security rules per organisation"), answered from the cache. `permissions` a
   it (the person's other tokens stay).
 - While the bound tenant lacks `features.tokens` (tokens) or `features.mcp`
   (OAuth grants and MCP), they answer `403 feature_off` with `feature`. The
-  authorization server itself is not there (`404`) only while MCP is off
-  everywhere (the site's own value).
+  authorization server itself is not there (`404`) only while no organisation
+  can have MCP on (see "Machine access").
 - A token or a grant bound to an organisation is authorised by that
   organisation's proof in the session that makes it: `POST /api/account/tokens`
   and an approving `POST /api/oauth/consent` answer the gate's refusal
@@ -18417,10 +18417,13 @@ grants are not API tokens: they keep working on `/mcp` until `features.mcp` is
 switched off for the tenant.
 
 `features.mcp`: `/mcp` is served to credentials bound to the tenant (off: `403
-feature_off`, with `feature: "features.mcp"`, after the credential is read; grants are kept). The authorization server's own
-endpoints (`/.well-known/…`, `/oauth/…`) answer `404` while the site's own value
-is off. Both are read from the settings' cache, so no request costs a query for
-them.
+feature_off`, with `feature: "features.mcp"`, after the credential is read; grants are kept). `/mcp` and the
+authorization server's own endpoints (`/.well-known/…`, `/oauth/…`) answer `404` only while no organisation can
+have MCP on: the site's own value is off, organisations may not switch it on (a lock, or a restriction to off),
+and no rule for an organisation (the site's, billing's or its plan's) turns it on or lets the organisation do so;
+the site's lock over everyone beats every rule. Otherwise they are served, and an organisation without MCP gets
+`403 feature_off` once the credential is read. Both are read from the settings' cache, so no request costs a query
+for them; a change of the site's value, of a rule or of a plan is seen as every other setting is.
 
 #### `GET /api/admin/tokens?user={id}&cursor={cursor}&limit={n}`
 
