@@ -64,3 +64,49 @@ describe('Segmented with a choice that cannot be picked', () => {
     expect(onChange).toHaveBeenLastCalledWith('b')
   })
 })
+
+describe('the selected highlight', () => {
+  const three: SegmentedOption[] = [
+    { value: 'a', label: 'A' },
+    { value: 'b', label: 'B' },
+    { value: 'c', label: 'C' },
+  ]
+  const indicator = () => host!.querySelector<HTMLElement>('[data-slot="segmented-indicator"]')
+
+  it('is one element that is moved to the chosen choice, not a background of the button', () => {
+    const { radios } = draw('b', three)
+    expect(host!.querySelectorAll('[data-slot="segmented-indicator"]')).toHaveLength(1)
+    expect(indicator()!.dataset.index).toBe('1')
+    expect(indicator()!.style.transform).toContain('1')
+    // The chosen button carries no background of its own: the highlight under it is what is seen.
+    expect(radios[1].className).not.toContain('bg-background')
+    expect(radios[1].getAttribute('aria-checked')).toBe('true')
+  })
+
+  it('slides, and does not move for prefers-reduced-motion', () => {
+    draw('a', three)
+    const cls = indicator()!.className
+    expect(cls).toMatch(/transition-\[transform/)
+    expect(cls).toContain('motion-reduce:transition-none')
+    expect(indicator()!.getAttribute('aria-hidden')).toBe('true')
+  })
+
+  it('follows the value, and is hidden when no choice is the value', () => {
+    const { radios } = draw('a', three)
+    expect(indicator()!.dataset.index).toBe('0')
+    act(() => root!.render(<Segmented label="rule" value="c" options={three} onChange={() => undefined} />))
+    expect(indicator()!.dataset.index).toBe('2')
+    act(() => root!.render(<Segmented label="rule" value="zz" options={three} onChange={() => undefined} />))
+    expect(indicator()!.dataset.index).toBeUndefined()
+    expect(indicator()!.className).toContain('opacity-0')
+    expect(radios.length).toBe(3)
+  })
+
+  it('is in no way in the way of a click, a key or a disabled choice', () => {
+    const { radios, onChange } = draw('b', [...three.slice(0, 2), { value: 'c', label: 'C', disabled: true }])
+    expect(indicator()!.className).toContain('pointer-events-none')
+    expect(radios[2].hasAttribute('disabled')).toBe(true)
+    act(() => radios[0].click())
+    expect(onChange).toHaveBeenCalledWith('a')
+  })
+})

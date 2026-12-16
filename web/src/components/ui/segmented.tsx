@@ -27,6 +27,7 @@ export function Segmented({
   disabled?: boolean
   className?: string
 }) {
+  const n = options.length
   const refs = useRef<(HTMLButtonElement | null)[]>([])
   const id = useId()
   // The chosen one; a value that is none of the choices, or a choice that cannot be picked, marks none for the stop for
@@ -37,7 +38,6 @@ export function Segmented({
   const at = chosen >= 0 && enabled(chosen) ? chosen : Math.max(0, first)
   // The next choice that can be picked from `from`, going `step` (1 or -1) and round the ends; none if none can.
   const step = (from: number, dir: 1 | -1) => {
-    const n = options.length
     for (let k = 1; k <= n; k++) {
       const i = (((from + dir * k) % n) + n) % n
       if (enabled(i)) return i
@@ -72,8 +72,20 @@ export function Segmented({
       aria-disabled={disabled || undefined}
       data-slot="segmented"
       onKeyDown={onKey}
-      className={`flex min-w-0 gap-0.5 rounded-lg bg-muted p-0.5 ${className}`}
+      className={`relative flex min-w-0 gap-0.5 rounded-lg bg-muted p-0.5 ${className}`}
     >
+      {/* One highlight under the chosen button, moved by transform from choice to choice: the buttons are equal in width
+          (flex-1), so its place is the index. Nothing but the transform moves; it stays still for reduced motion. */}
+      <div
+        aria-hidden="true"
+        data-slot="segmented-indicator"
+        data-index={chosen >= 0 ? chosen : undefined}
+        style={{
+          width: `calc((100% - 0.25rem - ${(n - 1) * 0.125}rem) / ${n})`,
+          transform: `translateX(calc(${Math.max(chosen, 0)} * (100% + 0.125rem)))`,
+        }}
+        className={`pointer-events-none absolute inset-y-0.5 left-0.5 rounded-md bg-background shadow-sm transition-[transform,opacity] duration-200 ease-out motion-reduce:transition-none ${chosen >= 0 ? '' : 'opacity-0'}`}
+      />
       {options.map((o, i) => {
         const on = i === chosen
         return (
@@ -91,7 +103,7 @@ export function Segmented({
               aria-describedby={o.description ? `${id}-${o.value}` : undefined}
               data-value={o.value}
               onClick={() => onChange(o.value)}
-              className={`min-h-8 min-w-0 flex-1 rounded-md px-2 py-1 text-center text-xs leading-tight font-medium transition-colors outline-none focus-visible:ring-3 focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:opacity-60 max-lg:min-h-10 pointer-coarse:min-h-11 ${on ? 'bg-background text-foreground shadow-sm' : 'text-muted-foreground hover:text-foreground'}`}
+              className={`relative min-h-8 min-w-0 flex-1 rounded-md px-2 py-1 text-center text-xs leading-tight font-medium transition-colors outline-none focus-visible:ring-3 focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:opacity-60 max-lg:min-h-10 pointer-coarse:min-h-11 ${on ? 'text-foreground' : 'text-muted-foreground hover:text-foreground'}`}
             >
               {o.label}
             </button>

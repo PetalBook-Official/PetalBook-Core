@@ -122,11 +122,11 @@ describe('the MCP guide', () => {
   it('is not there when the server does not serve /mcp', async () => {
     copied.length = 0
     m = await mount(routes, {
-      entries: ['/settings/tokens'],
+      // The refusal is set before anything is drawn, so the guide's probe can never be answered first.
+      entries: (fx) => (fx.fail('GET', '/mcp', 404, { code: 'not_found' }, { times: 5 }), ['/settings/tokens']),
       signIn: true,
       fixtures: { mode: 'accounts', data: onMcp },
     })
-    m.fx.fail('GET', '/mcp', 404, { code: 'not_found' }, { times: 5 })
     await settle(() => text().includes(tk.title), 'the page')
     await settle(() => m!.requests.some((r) => r.url === '/mcp'), '/mcp asked')
     await settle(() => document.querySelector('[data-slot="mcp-pending"]') === null, 'the wait to end')

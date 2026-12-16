@@ -12,7 +12,7 @@ import {
 import { UNSAFE_DataRouterContext, useBlocker } from 'react-router'
 import { toast } from 'sonner'
 import { ApiError } from '@/api/client'
-import { usePutSetting } from '@/api/admin'
+import { UnsendableValueError, usePutSetting } from '@/api/admin'
 import { needsCapabilityConfirm, useCapabilityConfirm } from '../CapabilityConfirm'
 import { tt } from '@/i18n/tenants'
 import { SaveBar } from './SaveBar'
@@ -34,6 +34,7 @@ export interface RowMessage {
 }
 
 export function settingError(e: unknown): string {
+  if (e instanceof UnsendableValueError) return ts.invalidSize
   if (!(e instanceof ApiError)) return ts.errors.other
   const known = (ts.errors as Record<string, string>)[e.code]
   return known ?? (e.message || ts.errors.other)
