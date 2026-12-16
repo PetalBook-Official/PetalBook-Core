@@ -135,7 +135,7 @@ export const NAV: readonly NavSection[] = [
     key: 'home',
     label: tc.sections.home,
     Icon: LayoutDashboard,
-    tabs: [{ key: 'home', label: tc.sections.home, render: () => <HomePanel /> }],
+    tabs: [{ key: 'home', label: tc.sections.home, wide: true, render: () => <HomePanel /> }],
   },
   {
     key: 'users',

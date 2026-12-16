@@ -70,30 +70,32 @@ const open_ = async (kind: string) => {
 const blocks = () => all('[data-slot="home"] section[data-slot^="home-"]').map((s) => s.getAttribute('data-slot'))
 
 describe("the site's home", () => {
-  it('answers the questions in order: key numbers, attention, capacity, activity, sensitive actions, the server', async () => {
+  it('answers the questions in order: key numbers, attention, sensitive actions, capacity, the server, activity', async () => {
     await open('/admin')
     expect(blocks()).toEqual([
       'home-numbers',
       'home-attention',
-      'home-capacity',
-      'home-activity',
       'home-sensitive',
+      'home-capacity',
       'home-server',
+      'home-activity',
     ])
     expect(document.querySelector('h1')!.textContent).toBe(tc.sections.home)
     // The home is the marked item of the sidebar.
     expect(q('nav[aria-label] [aria-current="page"]')!.textContent).toBe(tc.sections.home)
-    // Two columns where the container is wide: what needs acting on, capacity and activity at the left, the rest at the right.
-    expect(all('[data-slot="home-main"] > section').map((x) => x.getAttribute('data-slot'))).toEqual([
+    // The cards are the direct children of one multi-column box, so the columns fill and balance by themselves.
+    expect(all('[data-slot="home-columns"] > section').map((x) => x.getAttribute('data-slot'))).toEqual([
       'home-attention',
+      'home-sensitive',
       'home-capacity',
+      'home-server',
       'home-activity',
     ])
-    expect(all('[data-slot="home-side"] > section').map((x) => x.getAttribute('data-slot'))).toEqual([
-      'home-sensitive',
-      'home-server',
-    ])
-    expect(q('[data-slot="home-columns"]')!.className).toContain('@min-[56rem]:grid-cols-')
+    expect(q('[data-slot="home-main"]')).toBeNull()
+    expect(q('[data-slot="home-side"]')).toBeNull()
+    // Each one has been given its rows.
+    for (const c of all('[data-slot="home-columns"] > section'))
+      expect((c as HTMLElement).style.gridRowEnd).toMatch(/^span \d+$/)
   })
 
   it('has the key numbers the dashboard already carries, across the top, in six columns where wide, three, then two', async () => {
@@ -314,10 +316,17 @@ describe("the site's home", () => {
     expect(card('syncFailed').querySelector('[data-slot="view-all"]')!.textContent).toBe(tc.dashboard.attention.viewAll)
   })
 
-  it('is two columns while the second has something in it', async () => {
+  it('packs its cards as a masonry by the width of the page, with no fixed template', async () => {
     await open('/admin')
-    expect(q('[data-slot="home-side"]')).not.toBeNull()
-    expect(q('[data-slot="home-columns"]')!.className).toContain('@min-[56rem]:grid-cols-[')
+    const cls = q('[data-slot="home-columns"]')!.className
+    expect(cls).toContain('[grid-auto-rows:1px]')
+    expect(cls).toMatch(/minmax\(min\(100%,28rem\),1fr\)/)
+    expect(cls).not.toContain('grid-cols')
+    expect(cls).not.toContain('@min-[56rem]')
+    // Attention first, the sensitive actions next, so they head the second column.
+    const slots = all('[data-slot="home-columns"] > section').map((x) => x.getAttribute('data-slot'))
+    expect(slots[0]).toBe('home-attention')
+    expect(slots[1]).toBe('home-sensitive')
   })
 
   it('has the server, the clones and the disk only for the site', async () => {
@@ -356,7 +365,7 @@ describe("the site's home", () => {
 describe('a scope and the keys', () => {
   it("has an organisation's own problems only, with no server and no site-only kinds, inside its scope", async () => {
     await open((id) => `/admin/t/${id}`)
-    expect(blocks()).toEqual(['home-numbers', 'home-attention', 'home-capacity', 'home-activity', 'home-sensitive'])
+    expect(blocks()).toEqual(['home-numbers', 'home-attention', 'home-sensitive', 'home-capacity', 'home-activity'])
     // No server, so none of its numbers either.
     expect(all('[data-slot="home-numbers"] [data-tile]').map((x) => x.getAttribute('data-tile'))).toEqual([
       'people',
@@ -367,7 +376,7 @@ describe('a scope and the keys', () => {
       'apiMcp',
     ])
     expect(q('[data-slot="home-server"]')).toBeNull()
-    expect(q('[data-slot="home-side"] [data-slot="home-server"]')).toBeNull()
+    expect(q('[data-slot="home-columns"] > [data-slot="home-server"]')).toBeNull()
     const kinds = kindsShown()
     expect(kinds).toContain('remoteOffline')
     expect(kinds).toContain('orgOver')
@@ -415,9 +424,8 @@ describe('a scope and the keys', () => {
       d.features['features.tenantAudit'] = false
     })
     expect(blocks()).not.toContain('home-sensitive')
-    // With nothing for the second column, the page is one column at every width.
-    expect(q('[data-slot="home-side"]')).toBeNull()
-    expect(q('[data-slot="home-columns"]')!.className).not.toContain('grid-cols-[')
+    // Without it the cards that are left still fill the columns.
+    expect(q('[data-slot="home-columns"]')!.className).toContain('[grid-auto-rows:1px]')
     await m!.unmount()
     await open('/admin', (d) => {
       homeWithProblems(d)
@@ -704,5 +712,12 @@ describe('the home is not offered', () => {
     await settle(() => document.querySelector('[data-slot="admin-layout"]') !== null, 'the console')
     expect(document.querySelector('[data-slot="home"]')).toBeNull()
     expect(m.requests.some((r) => r.url.startsWith('/api/admin/dashboard'))).toBe(false)
+  })
+})
+
+describe('the home width', () => {
+  it('is a wide page, so very wide windows use the room', async () => {
+    await open('/admin')
+    expect(document.querySelector('main[data-wide]')).not.toBeNull()
   })
 })
