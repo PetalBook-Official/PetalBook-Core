@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, type ReactNode } from 'react'
+import { useEffect, useId, useRef, useState, type ComponentProps, type ReactNode } from 'react'
 import { useSearchParams } from 'react-router'
 import { Lock, PencilLine, RotateCcw, Save, ShieldAlert, ShieldCheck } from 'lucide-react'
 import { useSession } from '@/api/hooks'
@@ -9,7 +9,6 @@ import {
   useSiteSettings,
   useTenancy,
   useTenant,
-  useTenants,
   useTenantSettings,
   useTermsCounts,
   type TermsLayerAsk,
@@ -25,10 +24,13 @@ import { Label } from '@/components/ui/label'
 import { HelpPopover } from '@/components/ui/list-toolbar'
 import { NativeSelect } from '@/components/ui/native-select'
 import { Segmented, type SegmentedOption } from '@/components/ui/segmented'
+import { SizeInput } from '@/components/ui/size-input'
+import { SIZE_UNIT_BYTES, formatBytes, isSizeKey } from '@/lib/bytes'
 import { Switch } from '@/components/ui/switch'
 import { Textarea } from '@/components/ui/textarea'
 import { tt } from '@/i18n/tenants'
 import { TenantLogo } from './TenantLogo'
+import { TenantPicker } from './TenantPicker'
 import { SecretsSection } from './SecretsSection'
 import { needsCapabilityConfirm, useCapabilityConfirm } from './CapabilityConfirm'
 import { isLooser } from '@/api/strictness'
@@ -84,7 +86,18 @@ export const NOTE_MAX = 200
 
 // What a lock or a restriction of the layer above says, as a sentence with its icon (never the colour alone). A lock
 // names the value it holds when the key has one; a minimum and a restriction say what they ask.
-function AboveRule({ lower, kind, what }: { lower: SettingLower; kind: string; what?: string }) {
+function AboveRule({
+  lower,
+  kind,
+  what,
+  size = false,
+}: {
+  lower: SettingLower
+  kind: string
+  what?: string
+  // The limit is a size in bytes: said in a unit.
+  size?: boolean
+}) {
   if (lower.mode === 'allow') return null
   let Icon = ShieldAlert
   let text: string
@@ -97,7 +110,7 @@ function AboveRule({ lower, kind, what }: { lower: SettingLower; kind: string; w
   } else {
     const limit =
       kind === 'limit' && lower.max !== undefined
-        ? ts.atMost(lower.max)
+        ? ts.atMost(size ? formatBytes(lower.max) : String(lower.max))
         : kind === 'boolean'
           ? ts.onlyOff
           : (lower.options ?? []).join(', ')
@@ -166,7 +179,7 @@ function TermsExtras({
 }
 
 // The value of one layer. `null` is "follows the layer above" (tenant layer only).
-function ValueEditor({
+function ValueControl({
   kind,
   value,
   disabled,
@@ -179,6 +192,7 @@ function ValueEditor({
   strictness,
   maxLength,
   range,
+  size = false,
   onChange,
 }: {
   kind: string
@@ -198,6 +212,8 @@ function ValueEditor({
   maxLength?: number
   // The least and the most a number takes, for the keys whose range the contract states.
   range?: [number, number]
+  // The number counts bytes: it is typed as a number and a unit.
+  size?: boolean
   onChange: (v: unknown) => void
 }) {
   switch (kind) {
@@ -225,7 +241,7 @@ function ValueEditor({
     case 'boolean':
       return (
         // As tall as the rule's segmented control beside it, so that the two sit on the line of the name.
-        <div className="flex @min-[46rem]:min-h-9 items-center">
+        <div className="flex items-center @min-[46rem]:min-h-(--ctl)">
           <Switch
             className={HIT}
             checked={value === true}
@@ -237,6 +253,17 @@ function ValueEditor({
         </div>
       )
     case 'limit':
+      if (size)
+        return (
+          <SizeInput
+            label={label}
+            unitLabel={ts.sizeUnit(label)}
+            disabled={disabled}
+            invalid={looser?.(value) === true}
+            value={typeof value === 'number' ? value : null}
+            onChange={onChange}
+          />
+        )
       return (
         <Input
           type="number"
@@ -313,6 +340,17 @@ function ValueEditor({
   }
 }
 
+// The value of one layer, a single-line control centred in the first line of its row (the height of the rule's buttons
+// beside it), so that its centre is the name's.
+function ValueEditor(props: ComponentProps<typeof ValueControl>) {
+  const control = <ValueControl {...props} />
+  return props.kind === 'choice' || props.kind === 'limit' || props.kind === 'text' ? (
+    <div className="flex min-w-0 items-center @min-[46rem]:min-h-(--ctl)">{control}</div>
+  ) : (
+    control
+  )
+}
+
 // What a layer lets the layers below it do: one of a few modes as a segmented control, then the details of the mode
 // (a maximum, the values allowed) and its note.
 export function RuleEditor({
@@ -323,6 +361,7 @@ export function RuleEditor({
   choices,
   words,
   strictness,
+  size = false,
   noteLabel = ts.noteLabel,
   notePlaceholder = ts.notePlaceholder,
   onChange,
@@ -335,6 +374,8 @@ export function RuleEditor({
   words?: Record<string, string>
   // What stricter means for the key: with it the rule may be a minimum (tighten).
   strictness?: Strictness
+  // A limit that counts bytes: its maximum is a number and a unit.
+  size?: boolean
   // The words of the note field, where the caller has its own.
   noteLabel?: string
   notePlaceholder?: string
@@ -359,7 +400,7 @@ export function RuleEditor({
         kind === 'boolean'
           ? { mode: 'restrict', options: [false], ...keep }
           : kind === 'limit'
-            ? { mode: 'restrict', max: before?.max ?? lower.max ?? 1, ...keep }
+            ? { mode: 'restrict', max: before?.max ?? lower.max ?? (size ? SIZE_UNIT_BYTES.GB : 1), ...keep }
             : {
                 mode: 'restrict',
                 options: before?.options?.length
@@ -398,14 +439,25 @@ export function RuleEditor({
       {lower.mode === 'restrict' && kind === 'limit' && (
         <div className="flex items-center gap-2">
           <Label className="shrink-0 text-xs text-muted-foreground">{ts.maxLabel}</Label>
-          <Input
-            type="number"
-            className="h-10 w-full lg:h-8"
-            aria-label={`${label}: ${ts.maxLabel}`}
-            disabled={disabled}
-            value={lower.max ?? ''}
-            onChange={(e) => onChange({ mode: 'restrict', max: Number(e.target.value), ...keep })}
-          />
+          {size ? (
+            <SizeInput
+              label={`${label}: ${ts.maxLabel}`}
+              unitLabel={ts.sizeUnit(`${label}: ${ts.maxLabel}`)}
+              className="flex-1"
+              disabled={disabled}
+              value={lower.max ?? null}
+              onChange={(n) => onChange({ mode: 'restrict', max: n ?? 0, ...keep })}
+            />
+          ) : (
+            <Input
+              type="number"
+              className="h-10 w-full lg:h-8"
+              aria-label={`${label}: ${ts.maxLabel}`}
+              disabled={disabled}
+              value={lower.max ?? ''}
+              onChange={(e) => onChange({ mode: 'restrict', max: Number(e.target.value), ...keep })}
+            />
+          )}
         </div>
       )}
       {lower.mode === 'restrict' && kind === 'choice' && (
@@ -452,7 +504,9 @@ export function RuleEditor({
 // narrower than its room stacks the three, each with its label. A changed row has a bar at its left edge and says so in
 // words. Everything starts at the top of the row.
 const COLS = '@min-[46rem]:grid-cols-[minmax(0,1fr)_minmax(12rem,0.6fr)_21rem]'
-const ROW = `relative grid scroll-mt-32 items-start gap-x-6 gap-y-3 px-4 py-3 outline-none transition-colors before:absolute before:inset-y-0 before:left-0 before:w-1 before:bg-transparent hover:bg-muted/30 focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:ring-inset data-[changed]:bg-muted/30 data-[changed]:before:bg-primary ${COLS} lg:scroll-mt-24`
+// --ctl is the height of one line of controls: the rule's segmented control (36px; 44px under 1024px; 48px on touch). Its
+// classes follow those of the Segmented control.
+const ROW = `relative grid scroll-mt-32 items-start [--ctl:2.25rem] max-lg:[--ctl:2.75rem] pointer-coarse:[--ctl:3rem] gap-x-6 gap-y-3 px-4 py-3 outline-none transition-colors before:absolute before:inset-y-0 before:left-0 before:w-1 before:bg-transparent hover:bg-muted/30 focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:ring-inset data-[changed]:bg-muted/30 data-[changed]:before:bg-primary ${COLS} lg:scroll-mt-24`
 
 // The head of a section's rows: what each column is, said once. Only where the columns are side by side; stacked, each
 // control has its label (the Cell's) instead, as it has where a row stands alone (no header).
@@ -525,20 +579,28 @@ function RowTitle({
   const long = help !== undefined && isLongHelp(help)
   return (
     <>
-      <div className="text-sm leading-7">
-        <span id={id} className="font-medium">
+      {/* The first line of the row is as tall as the controls beside it (--ctl, set by the row) and everything in it is centred
+          on that line: the name (its padding makes one line of it exactly that tall, however many lines it wraps to), its
+          "?" and its marks. So the name shares a centre with a switch, a field or the rule's buttons. A help under it
+          starts below that line; a rule with its note grows below the controls' first line, not around the name. */}
+      <div className="flex flex-wrap items-start gap-x-2 [--line:1.75rem] @min-[46rem]:[--line:var(--ctl)]">
+        <span
+          id={id}
+          className="min-w-0 py-[calc((var(--line)-1.25rem)/2)] leading-5 text-sm font-medium [overflow-wrap:anywhere]"
+        >
           {name}
         </span>
-        {children && <span className="ml-2 inline-flex items-center gap-1 align-middle">{children}</span>}
+        {children && <span className="inline-flex h-(--line) items-center gap-1">{children}</span>}
         {long && (
-          <span className="ml-1 inline-flex align-middle">
+          // The "?" is 40px to touch; it does not make the line taller than the controls.
+          <span className="-ml-1 inline-flex h-(--line) items-center">
             <HelpPopover label={ts.helpOf(name)}>
               <p>{help}</p>
             </HelpPopover>
           </span>
         )}
         {changed && (
-          <span className="ml-2 inline-flex items-center gap-1 align-middle">
+          <span className="inline-flex h-(--line) items-center gap-1">
             <span data-slot="changed-mark" className="inline-flex items-center gap-1 text-xs font-medium">
               <PencilLine className="size-3.5" aria-hidden="true" />
               {ts.changed}
@@ -558,7 +620,7 @@ function RowTitle({
           </span>
         )}
       </div>
-      {help && !long && <p className="text-xs text-muted-foreground">{help}</p>}
+      {help && !long && <p className="text-xs text-muted-foreground @min-[46rem]:-mt-1.5">{help}</p>}
     </>
   )
 }
@@ -724,6 +786,7 @@ export function SiteRow({
               entries={LIST_ENTRIES[s.key]}
               maxLength={s.key === TERMS_VERSION ? VERSION_MAX : undefined}
               range={RANGES[s.key]}
+              size={isSizeKey(s.key)}
               onChange={changeValue}
             />
           )}
@@ -751,6 +814,7 @@ export function SiteRow({
               choices={choices}
               words={ts.choices[s.key]}
               strictness={s.layers.includes('tenant') ? s.strictness : undefined}
+              size={isSizeKey(s.key)}
               onChange={changeLower}
             />
           )}
@@ -766,6 +830,7 @@ function floorText(s: { key: string; kind: SettingKind }, v: unknown): string {
   if (v === null || v === undefined) return ts.none
   if (typeof v === 'boolean') return v ? ts.on : ts.off
   if (Array.isArray(v)) return v.join(', ')
+  if (typeof v === 'number' && isSizeKey(s.key)) return formatBytes(v)
   return ts.choices[s.key]?.[String(v)] ?? String(v)
 }
 
@@ -894,7 +959,9 @@ function TenantRow({ tenant, s, isSite }: { tenant: string; s: TenantSetting; is
             </Badge>
           )}
         </RowTitle>
-        {reason && !(fixed && reason.mode === 'lock') && <AboveRule lower={reason} kind={s.kind} />}
+        {reason && !(fixed && reason.mode === 'lock') && (
+          <AboveRule lower={reason} kind={s.kind} size={isSizeKey(s.key)} />
+        )}
         {kept && <p className="text-xs text-muted-foreground">{tightened ? ts.overriddenBySite : ts.keptHint}</p>}
         {!managed && capability.dialog}
         {canForce && (
@@ -947,6 +1014,7 @@ function TenantRow({ tenant, s, isSite }: { tenant: string; s: TenantSetting; is
                       strictness={s.strictness}
                       maxLength={s.key === TERMS_VERSION ? VERSION_MAX : undefined}
                       range={RANGES[s.key]}
+                      size={isSizeKey(s.key)}
                       onChange={(v) => write({ value: v })}
                     />
                   </div>
@@ -987,6 +1055,7 @@ function TenantRow({ tenant, s, isSite }: { tenant: string; s: TenantSetting; is
               choices={choices}
               words={ts.choices[s.key]}
               strictness={s.strictness}
+              size={isSizeKey(s.key)}
               onChange={(l) => write({ lower: l })}
             />
           </Cell>
@@ -1140,41 +1209,6 @@ export function TenantLayer({
   )
 }
 
-// The tenant to look at, with the leave check: changes in the layer shown are lost when another tenant is picked.
-function TenantPick({
-  list,
-  value,
-  onPick,
-}: {
-  list: { id: string; name: string }[]
-  value: string
-  onPick: (id: string) => void
-}) {
-  const draft = useSettingsDraft()
-  return (
-    <div className="flex items-center gap-2">
-      <Label htmlFor="settings-tenant-pick">{ts.tenantPick}</Label>
-      <NativeSelect
-        id="settings-tenant-pick"
-        className="h-10 w-56 max-w-full lg:h-8"
-        value={value}
-        onChange={(e) => {
-          if (draft && !draft.mayLeave()) return
-          // What was typed in this tenant's rows is given up, not kept for when it is picked again.
-          draft?.forget('tenant:')
-          onPick(e.target.value)
-        }}
-      >
-        {list.map((x) => (
-          <option key={x.id} value={x.id}>
-            {x.name}
-          </option>
-        ))}
-      </NativeSelect>
-    </div>
-  )
-}
-
 // The settings, layer by layer, one group of them (a tab of the page) at a time. A site administrator sees the site's
 // layer and, with tenants on, the layer of a tenant they pick (in the address, so it stays when the tab changes); a tenant
 // administrator sees their own tenant's layer, with what the site above has locked or restricted marked on each setting.
@@ -1184,20 +1218,28 @@ export function SettingsPanel({ group }: { group: SettingGroupId }) {
   const me = useSession().data?.user
   const isSite = useAcrossSite()
   const tenancy = useTenancy(isSite)
-  const tenants = useTenants(isSite && !!tenancy.data && (tenancy.data.enabled || tenancy.data.tenants > 1))
   const [search, setSearch] = useSearchParams()
-  const picked = search.get('tenant') ?? ''
+  // `?tenant=` with nothing after it is the whole site picked on purpose; no `tenant` at all is the person's own organisation.
+  const picked = search.get('tenant')
   // In a tenant's scope the tenant is that one, whoever the person is.
   const scope = useScope()
   const own = scope ? undefined : ownTenantOf(me)
   const scoped = useTenant(scope)
-  const list = tenants.data ?? []
-  const tenantId = scope ?? (isSite ? picked || own?.id || '' : (own?.id ?? ''))
+  const tenantId = scope ?? (isSite ? (picked ?? own?.id ?? '') : (own?.id ?? ''))
+  // The name of an organisation that is picked is read on its own: no list of all of them is held.
+  const named = useTenant(!scope && isSite && tenantId !== '' && tenantId !== own?.id ? tenantId : null)
+  // The name of one just picked is known before it is read (the pick had it).
+  const [justPicked, setJustPicked] = useState<{ id: string; name: string } | null>(null)
   const tenantName =
     (scope
       ? scoped.data?.name
-      : (list.find((x) => x.id === tenantId)?.name ?? (tenantId === own?.id ? own?.name : ''))) ?? ''
-  const onPick = (id: string) => {
+      : tenantId === own?.id
+        ? (own?.name ?? named.data?.name)
+        : (named.data?.name ?? (justPicked?.id === tenantId ? justPicked.name : ''))) ?? ''
+  // Picking is offered where there is more than one organisation to pick from.
+  const pickable = isSite && !!tenancy.data && tenancy.data.tenants > 1
+  const onPick = (id: string, name: string) => {
+    setJustPicked({ id, name })
     const next = new URLSearchParams(search)
     next.set('tenant', id)
     setSearch(next, { replace: true })
@@ -1206,7 +1248,7 @@ export function SettingsPanel({ group }: { group: SettingGroupId }) {
     <SettingsDraft className="grid gap-8">
       {isSite && <SiteLayer group={group} />}
       {isSite && group === 'records' && <SecretsSection />}
-      {isSite && list.length > 1 && <TenantPick list={list} value={tenantId} onPick={onPick} />}
+      {pickable && <TenantPicker value={tenantId} name={tenantName} onPick={onPick} />}
       {tenantId && <TenantLayer tenant={tenantId} name={tenantName ?? ''} isSite={isSite} group={group} />}
       {tenantId && group === 'people' && <TenantLogo tenant={tenantId} name={tenantName ?? ''} />}
       {tenantId && group === 'records' && <SecretsSection tenant={tenantId} name={tenantName ?? ''} />}

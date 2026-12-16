@@ -8,6 +8,7 @@ import {
   useInfiniteQuery,
   useMutation,
   useQuery,
+  keepPreviousData,
   useQueryClient,
   type QueryClient,
   type UseQueryResult,
@@ -1094,6 +1095,19 @@ export function useTenants(enabled = true, fresh = false, origin?: TenantOrigin)
       } while (cursor)
       return out
     },
+  })
+}
+// A search among the tenants, the server's: the first `limit` whose name or slug holds `q` (the default one first, then by
+// name). It is for a picker that must not hold every tenant; `next` says there are more than were asked for. The answer
+// before stays on show while the next one comes.
+export const TENANT_SEARCH_LIMIT = 20
+export function useTenantSearch(q: string, enabled: boolean) {
+  return useQuery({
+    queryKey: [...keys.tenants, 'search', q],
+    enabled,
+    staleTime: 15_000,
+    placeholderData: keepPreviousData,
+    queryFn: ({ signal }) => adminApi.tenants({ q, limit: TENANT_SEARCH_LIMIT }, signal),
   })
 }
 // One tenant (its name, for a banner or a heading); under keys.tenants, so a rename reads it again.

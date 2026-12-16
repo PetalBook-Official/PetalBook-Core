@@ -343,23 +343,6 @@ describe('leaving with changes', () => {
     await click(approvalSwitch())
     expect(closing()).toBe(true)
   })
-
-  it('asks before another organisation is picked, and keeps the pick if the answer is no', async () => {
-    await open((d) => {
-      tenancyOn(d)
-      addTenant(d, 'acme', 'Acme')
-      addTenant(d, 'beta', 'Beta')
-    })
-    const pick = () => document.querySelector<HTMLSelectElement>('#settings-tenant-pick')!
-    await settle(() => document.querySelector('#settings-tenant-pick') !== null, 'the picker')
-    const first = pick().value
-    await click(approvalSwitch())
-    const ask = vi.spyOn(window, 'confirm').mockReturnValue(false)
-    const other = [...pick().options].find((o) => o.value !== first)!.value
-    await type(pick(), other)
-    expect(ask).toHaveBeenCalledWith(ts.leaveUnsaved(1))
-    expect(pick().value).toBe(first)
-  })
 })
 
 describe('the groups', () => {
@@ -446,13 +429,18 @@ describe('the groups', () => {
       addTenant(d, 'acme', 'Acme')
       addTenant(d, 'beta', 'Beta')
     })
-    const pick = () => document.querySelector<HTMLSelectElement>('#settings-tenant-pick')!
+    const pick = () => document.querySelector<HTMLInputElement>('#settings-tenant-pick')!
     await settle(() => document.querySelector('#settings-tenant-pick') !== null, 'the picker')
-    const other = [...pick().options].find((o) => o.value !== pick().value)!.value
-    await type(pick(), other)
+    await click(pick())
+    await settle(() => document.querySelectorAll('#settings-tenant-pick-list [role="option"]').length > 2, 'the list')
+    const beta = [...document.querySelectorAll<HTMLElement>('#settings-tenant-pick-list [role="option"]')].find((o) =>
+      o.textContent?.includes('Beta'),
+    )!
+    await click(beta)
     await click(tabLinks().find((a) => a.getAttribute('href')!.startsWith('/admin/settings/limits')))
     await settle(() => locationText().startsWith('/admin/settings/limits'), 'the limits tab')
-    expect(pick().value).toBe(other)
+    expect(locationText()).toContain('tenant=01TNBETAXX')
+    expect(pick().value).toBe('Beta')
   })
 })
 

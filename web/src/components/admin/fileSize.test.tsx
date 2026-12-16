@@ -156,19 +156,23 @@ describe("the tenant's limit is in the settings page, and the refusal over it re
     const row = rowOf('files.maxBytes')
     expect(row.textContent).toContain(tt.settings.names['files.maxBytes'])
     // The site's value is the flag, and the ceiling: the tenant is told it may go no higher.
-    expect(row.textContent).toContain(tt.settings.atMost(10 * 1024 * 1024))
+    expect(row.textContent).toContain(tt.settings.atMost('10 MB'))
     const follow = row.querySelector<HTMLElement>(
       `[role="switch"][aria-label="${tt.settings.names['files.maxBytes']}: ${tt.settings.follow}"]`,
     )!
     await click(follow)
     const input = row.querySelector<HTMLInputElement>(`input[aria-label="${tt.settings.names['files.maxBytes']}"]`)!
-    await type(input, '20971520')
+    // A size is a number and a unit: 20 MB is over the site's 10 MB.
+    await type(input, '20')
     await savePage()
     expect(row.textContent).toContain(tt.settings.errors.setting_restricted)
     await type(
-      row.querySelector<HTMLInputElement>(`input[aria-label="${tt.settings.names['files.maxBytes']}"]`)!,
-      '2048',
+      row.querySelector<HTMLSelectElement>(
+        `select[aria-label="${tt.settings.sizeUnit(tt.settings.names['files.maxBytes'])}"]`,
+      )!,
+      'KB',
     )
+    await type(row.querySelector<HTMLInputElement>(`input[aria-label="${tt.settings.names['files.maxBytes']}"]`)!, '2')
     await savePage()
     expect(saveBar()).toBeNull()
     const puts = m.requests.filter((r) => r.method === 'PUT' && r.url.endsWith('/settings/files.maxBytes'))

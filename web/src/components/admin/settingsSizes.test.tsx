@@ -1,0 +1,154 @@
+// @vitest-environment jsdom
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import { Route, Routes } from 'react-router'
+import type { FixtureData } from '@/api/fixtures/data/model'
+import { SidebarProvider } from '@/components/ui/sidebar'
+import { tt } from '@/i18n/tenants'
+import { click, installDomShims, mount, settle, type, type FxMounted } from '@/testing/harness'
+import { addTenant, setSite, tenancyOn } from '@/testing/adminScene'
+import { pickRule, saveBar, savePage } from '@/testing/settingsPage'
+import { AdminGate } from './AdminGate'
+
+// A size is a number and a unit (KB, MB, GB, TB, base 1024), never raw bytes; what is saved is still the bytes.
+
+beforeAll(installDomShims)
+beforeEach(() => localStorage.clear())
+
+let m: FxMounted | undefined
+afterEach(async () => {
+  vi.restoreAllMocks()
+  await m?.unmount()
+  m = undefined
+})
+
+const ts = tt.settings
+const routes = (
+  <SidebarProvider>
+    <Routes>
+      <Route path="/admin/*" element={<AdminGate />} />
+    </Routes>
+  </SidebarProvider>
+)
+const row = (key: string, layer = 0) =>
+  document.querySelectorAll<HTMLElement>(`[data-slot="setting-row"][data-key="${key}"]`)[layer]
+const num = (key: string, layer = 0) =>
+  row(key, layer).querySelector<HTMLInputElement>(`input[aria-label="${ts.names[key]}"]`)!
+const unit = (key: string, layer = 0) =>
+  row(key, layer).querySelector<HTMLSelectElement>(`select[aria-label="${ts.sizeUnit(ts.names[key])}"]`)!
+const puts = () => m!.requests.filter((r) => r.method === 'PUT' && r.url.startsWith('/api/admin/settings/'))
+const body = (i: number) => JSON.parse(puts()[i].body!)
+
+async function open(scene?: (d: FixtureData) => void, path = '/admin/settings/storage') {
+  m = await mount(routes, {
+    signIn: true,
+    fixtures: { mode: 'accounts', data: (d) => void scene?.(d) },
+    entries: () => [path],
+  })
+  await settle(() => document.querySelectorAll('[data-slot="setting-layer"]').length >= 1, 'the layer')
+}
+
+const SIZE_KEYS = [
+  'quota.bytesPerPerson',
+  'files.maxBytes',
+  'drop.maxBytes',
+  'drop.maxFileBytes',
+  'storage.pinnedBytes',
+  'quota.bytes',
+  'storage.localSpaces.maxBytes',
+  'storage.siteBudget',
+  'exports.maxBytes',
+]
+
+describe('the names of the sizes', () => {
+  it('do not say bytes, in either language', async () => {
+    const { tenantsEn: en } = await import('@/i18n/tenants/en')
+    for (const k of SIZE_KEYS) {
+      expect(ts.names[k], k).toBeTruthy()
+      expect(ts.names[k], k).not.toMatch(/字节|bytes/i)
+      const named = en.settings.names[k]
+      expect(named, k).toBeTruthy()
+      expect(named, k).not.toMatch(/bytes/i)
+    }
+  })
+})
+
+describe('a size in the settings page', () => {
+  it('shows 1073741824 as 1 GB, and saves 2147483648 for 2 GB', async () => {
+    await open()
+    expect(num('drop.maxBytes').value).toBe('1')
+    expect(unit('drop.maxBytes').value).toBe('GB')
+    expect(row('drop.maxBytes').querySelector('input[inputmode="numeric"]')).toBeNull()
+    await type(num('drop.maxBytes'), '2')
+    expect(row('drop.maxBytes').hasAttribute('data-changed')).toBe(true)
+    await savePage()
+    expect(saveBar()).toBeNull()
+    expect(puts()).toHaveLength(1)
+    expect(m!.requests.find((r) => r.url.endsWith('/settings/drop.maxBytes') && r.method === 'PUT')).toBeTruthy()
+    expect(body(0)).toEqual({ value: 2147483648 })
+  })
+
+  it('saves the size of a unit changed with the number kept', async () => {
+    await open()
+    await type(unit('drop.maxFileBytes'), 'GB')
+    await savePage()
+    // 100 MB was shown as 100 MB; the unit moved to GB, so it is 100 GB.
+    expect(body(0)).toEqual({ value: 100 * 1024 ** 3 })
+  })
+
+  it('shows a value that is not whole with one decimal, and keeps its bytes until it is changed', async () => {
+    await open((d) => {
+      setSite(d, 'drop.maxBytes', 1610612736)
+      setSite(d, 'drop.maxFileBytes', 1500000000)
+    })
+    expect(num('drop.maxBytes').value).toBe('1.5')
+    expect(unit('drop.maxBytes').value).toBe('GB')
+    expect(num('drop.maxFileBytes').value).toBe('1.4')
+    expect(row('drop.maxFileBytes').hasAttribute('data-changed')).toBe(false)
+    expect(saveBar()).toBeNull()
+  })
+
+  it('is empty for no value, and a cleared one is saved as none', async () => {
+    await open()
+    await type(num('drop.maxBytes'), '')
+    await savePage()
+    expect(body(0)).toEqual({ value: null })
+    await settle(() => num('drop.maxBytes').value === '', 'the cleared size')
+    expect(unit('drop.maxBytes').value).toBe('GB')
+  })
+
+  it('has the limit it caps as a size too: the maximum of a restriction is a number and a unit', async () => {
+    await open()
+    await pickRule(row('drop.maxBytes'), 'restrict')
+    const max = row('drop.maxBytes').querySelector<HTMLInputElement>(
+      `input[aria-label="${ts.names['drop.maxBytes']}: ${ts.canChange}: ${ts.maxLabel}"]`,
+    )!
+    expect(max).not.toBeNull()
+    const maxUnit = row('drop.maxBytes').querySelector<HTMLSelectElement>(
+      `select[aria-label="${ts.sizeUnit(`${ts.names['drop.maxBytes']}: ${ts.canChange}: ${ts.maxLabel}`)}"]`,
+    )!
+    expect(maxUnit.value).toBe('GB')
+    await type(max, '2')
+    await savePage()
+    expect(body(0)).toMatchObject({ lower: { mode: 'restrict', max: 2147483648 } })
+  })
+
+  it("shows a tenant's size the same way, and the site's limit over it in a unit", async () => {
+    await open((d) => {
+      tenancyOn(d)
+      addTenant(d, 'acme', 'Acme')
+    }, '/admin/settings/storage?tenant=01TNACMEXX')
+    await settle(() => row('files.maxBytes', 1) !== undefined, 'the tenant row')
+    expect(num('files.maxBytes', 1).value).toBe('10')
+    expect(unit('files.maxBytes', 1).value).toBe('MB')
+    expect(row('files.maxBytes', 1).textContent).toContain(ts.atMost('10 MB'))
+    await click(
+      row('files.maxBytes', 1).querySelector(
+        `[role="switch"][aria-label="${ts.names['files.maxBytes']}: ${ts.follow}"]`,
+      ),
+    )
+    await type(num('files.maxBytes', 1), '5')
+    await savePage()
+    const put = m!.requests.find((r) => r.method === 'PUT' && r.url.endsWith('/settings/files.maxBytes'))!
+    expect(JSON.parse(put.body!)).toMatchObject({ value: 5 * 1024 ** 2 })
+  })
+})
