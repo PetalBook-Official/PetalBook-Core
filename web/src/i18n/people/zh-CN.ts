@@ -205,7 +205,7 @@ export const peopleZhCN = {
     modeVerify: '发送验证邮件',
     modeVerifyHelp: '给新邮箱发一个链接，对方点开后才算已验证。旧邮箱会收到通知。',
     modeMark: '标记为已验证',
-    modeMarkHelp: '直接算已验证，不发邮件。站点管理员标记的算数；租户管理员标记的只显示，不占用这个邮箱。',
+    modeMarkHelp: '直接视为已验证，不发送邮件。站点管理员的标记有效；组织管理员的标记仅作显示，不占用该邮箱。',
     saveEmail: '更改邮箱',
     edited: '已保存。对方会收到一条通知。',
     emailSent: (email: string) => `已给 ${email} 发了验证邮件。`,

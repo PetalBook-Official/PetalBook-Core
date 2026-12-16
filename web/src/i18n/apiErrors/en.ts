@@ -243,9 +243,9 @@ export const apiErrorsEn: ApiErrorTexts = {
   email_domain_not_verified:
     'This address is not on a verified domain of the organisation, so its single sign-on could never match it. Verify the domain first.',
   sso_default_tenant:
-    'People of the default tenant cannot be made by hand while single sign-on is required: they sign in with it themselves.',
+    'People of the default organisation cannot be created by hand while single sign-on is required: they sign in with it themselves.',
   site_admin_explicit:
-    'An administrator of the default tenant is an administrator of the whole server: say so to make one.',
+    'An administrator of the default organisation is an administrator of the whole server: state this explicitly to create one.',
   password_reset_off: 'Password reset is not available.',
   email_domain_not_allowed: 'The domain of this email address is not allowed.',
   email_unverified: 'This email address has not been verified yet.',

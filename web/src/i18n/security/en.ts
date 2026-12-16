@@ -389,7 +389,7 @@ export const securityEn: SecurityMessages = {
       template_unknown: 'There is no such template.',
       template_fixed: "A provider made from a template keeps the template's issuer and addresses.",
       apple_key_invalid: 'The private key must be the .p8 file Apple gave (a P-256 private key in PEM).',
-      domain_required: 'A provider owned by a tenant needs the tenant to have a verified domain first.',
+      domain_required: 'A provider owned by an organisation needs the organisation to have a verified domain first.',
       provider_limit: 'There are 50 providers already.',
       oidc_issuer_invalid: 'The issuer has to be an https address.',
       saml_needs_https:

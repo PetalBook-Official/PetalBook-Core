@@ -214,7 +214,7 @@ export const peopleEn: PeopleMessages = {
       'The new address is sent a link; it counts as verified once it is opened. The old address gets a note.',
     modeMark: 'Mark as verified',
     modeMarkHelp:
-      'It counts as verified without an email. A site administrator’s mark counts; a tenant administrator’s is shown but does not hold the address.',
+      'It counts as verified without an email. A site administrator’s mark counts; an organisation administrator’s is shown but does not hold the address.',
     saveEmail: 'Change email',
     edited: 'Saved. The person gets a notice.',
     emailSent: (email: string) => `A verification email was sent to ${email}.`,

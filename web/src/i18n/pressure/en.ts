@@ -30,7 +30,7 @@ export const pressureEn = {
     body: (pct: string) =>
       `Storage at ${pct}. New attachments and new spaces are paused, and idle spaces are being reclaimed. Raise the site budget or add disk.`,
     top: 'Largest by size',
-    topTenants: 'Tenants',
+    topTenants: 'Organisations',
     topSpaces: 'Spaces',
   },
   usedTitle: 'What is using it',
@@ -59,9 +59,9 @@ export const pressureEn = {
     save: 'Save the budget',
     useDisk: 'Use 80% of the disk',
     invalid: 'Give a number that is at least 1 GiB.',
-    allocated: 'Allocated to tenants',
+    allocated: 'Allocated to organisations',
     overcommit: (allocated: string, budget: string) =>
-      `Tenants are allocated ${allocated}, more than the budget of ${budget}. Not everyone can use all of theirs at once.`,
+      `Organisations are allocated ${allocated}, more than the budget of ${budget}. Not everyone can use all of their allocation at once.`,
   },
   recent: { title: 'Recently reclaimed', empty: 'Nothing has been reclaimed yet.' },
   next: { title: 'Next in line', empty: 'Nothing is a candidate now.' },

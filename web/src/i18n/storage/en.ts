@@ -108,7 +108,7 @@ export const storageEn = {
     keep: 'Keep from archiving',
     unkeep: 'Allow archiving',
     keepHelp:
-      'A kept space is never archived by the storage pressure controller; its index counts toward the tenant’s storage allocation.',
+      'A kept space is never archived by the storage pressure controller; its index counts toward the organisation’s storage allocation.',
     keepDone: 'Kept from archiving.',
     unkeepDone: 'Archiving is allowed.',
     archive: 'Archive now',
