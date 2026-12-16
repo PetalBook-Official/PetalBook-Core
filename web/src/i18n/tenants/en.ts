@@ -18,16 +18,16 @@ export const tenantsEn: TenantsMessages = {
       "Tenants are kept apart by query conditions in one process and one database: whoever can read the server's disk or database reads every tenant.",
   },
   rules: {
-    title: 'Rules for this tenant',
-    help: "What this tenant may have and how much. Every value says where it comes from: a manual rule (set for it by a site administrator, which wins), billing, its plan, its own settings, or the site's value. A rule can be a value, a lock or a restriction, and can count for a period only. Only site administrators change the manual rule.",
-    loadFailed: "Could not load this tenant's rules",
+    title: 'Rules for this organisation',
+    help: "What this organisation may have and how much. Every value says where it comes from: a manual rule (set for it by a site administrator, which wins), billing, its plan, its own settings, or the site's value. A rule can be a value, a lock or a restriction, and can count for a period only. Only site administrators change the manual rule.",
+    loadFailed: "Could not load this organisation's rules",
     empty: 'Nothing to show.',
     columns: { key: 'Setting', value: 'In effect', source: 'Source', window: 'Rule and dates' },
-    sources: { site: 'Site', tenant: "Tenant's own", plan: 'Plan', billing: 'Billing', manual: 'Manual' },
+    sources: { site: 'Site', tenant: "Organisation's own", plan: 'Plan', billing: 'Billing', manual: 'Manual' },
     on: 'On',
     off: 'Off',
     none: 'None',
-    locked: 'Locked: the tenant cannot change it',
+    locked: 'Locked: the organisation cannot change it',
     restricted: (what: string) => `Restricted to: ${what}`,
     atMost: (n: string) => `At most ${n}`,
     used: (n: string) => `${n} used`,
@@ -37,20 +37,20 @@ export const tenantsEn: TenantsMessages = {
       until: (until: string) => `Until ${until}`,
     },
     then: (value: string, source: string) => `Then: ${value} (${source})`,
-    followsAbove: 'what the layer above gives',
+    followsAbove: 'what the level above gives',
     waiting: (value: string, window: string) =>
       window ? `Waiting: ${value}, ${window}` : `Manual rule not in effect: ${value}`,
     next: (when: string) => `Changes at ${when}`,
     edit: 'Edit',
     editFor: (key: string) => `Edit ${key}`,
-    valueLabel: 'Value for this tenant',
-    giveValue: 'Give the tenant this value',
-    lowerLabel: 'What the tenant may do',
+    valueLabel: 'Value for this organisation',
+    giveValue: 'Give the organisation this value',
+    lowerLabel: 'Can the organisation change it',
     lowerHelp:
-      'A lock forces the value; a minimum asks for this value or a stricter one; a restriction bounds what the tenant sets (at most, or only these).',
-    noteLabel: 'Note for the tenant',
-    notePlaceholder: 'Why: the tenant sees it beside the setting',
-    minimum: 'Minimum: at least as strict as this value',
+      'The value here may be forced, the organisation may be required to set it or a stricter one, or what it may set may be bounded (a maximum, or only the listed options).',
+    noteLabel: 'Note for the organisation',
+    notePlaceholder: 'Why: the organisation sees it beside the setting',
+    minimum: 'Stricter only: at least as strict as this value',
     gb: 'GB',
     fromLabel: 'From',
     untilLabel: 'Until',
@@ -63,10 +63,11 @@ export const tenantsEn: TenantsMessages = {
     invalidValue: 'Enter a whole number (disk in GB, up to two decimals)',
     needsOne: 'Give a value, a lock or a restriction',
     untilBeforeFrom: 'Until must be after From',
-    needsCap: 'A limit in a plan needs a maximum or a lock, or it would not cap the tenant',
-    capHelp: 'A limit the tenant also sets must be written in a plan as "Restrict" (at most) or "Lock".',
+    needsCap: 'A limit in a plan needs a maximum or a lock, or it would not cap the organisation',
+    capHelp:
+      'A limit the organisation also sets must be written in a plan with a maximum ("Up to a maximum") or as "Not allowed".',
     aboveMax: 'The value cannot be above the maximum',
-    removeRuleHelp: 'Without it the tenant falls back to a lower source: the site value.',
+    removeRuleHelp: 'Without it the organisation falls back to a lower source: the site value.',
     replaced: (keys: string) =>
       `Saved. The undated manual rule of ${keys} was replaced by this dated one; it does not come back when the dates pass.`,
   },
@@ -100,8 +101,8 @@ export const tenantsEn: TenantsMessages = {
     saved: 'Saved',
     savedAffected: (n: number) =>
       n === 1
-        ? 'Saved. 1 tenant has this plan and sees it at its next read.'
-        : `Saved. ${n} tenants have this plan and see it at their next read.`,
+        ? 'Saved. 1 organisation uses this plan; the change applies at its next read.'
+        : `Saved. ${n} organisations use this plan; the change applies at their next read.`,
     // A change that turns single sign-on only on leaves organisations with no ready emergency account: not refused, said.
     uncovered: (names: string, n: number) =>
       n === 1
@@ -109,14 +110,14 @@ export const tenantsEn: TenantsMessages = {
         : `${n} organizations now require single sign-on and have no ready emergency account (${names}${n > 20 ? ', …' : ''}): their administrators are warned in their console.`,
     rulesTitle: 'Rules of this plan',
     rulesHelp:
-      'Each rule is the lowest source for the tenants on this plan. A limit the tenant also sets must be written as "Restrict" (a maximum) or "Lock".',
+      'Each rule is the lowest source for the organisations on this plan. A limit the organisation also sets must have a maximum ("Up to a maximum") or be set to "Not allowed".',
     noRules: 'This plan has no rules yet.',
     addRule: 'Add rule',
     addRuleTitle: 'Add a rule',
     pickSetting: 'Setting',
     columnSetting: 'Setting',
     columnValue: 'Value',
-    columnRule: 'What the tenant may do',
+    columnRule: 'Can the organisation change it',
     edit: 'Edit',
     editFor: (key: string) => `Edit rule: ${key}`,
     remove: 'Remove',
@@ -124,8 +125,8 @@ export const tenantsEn: TenantsMessages = {
     removeTitle: (name: string) => `Remove the rule for "${name}"?`,
     removeHelp: (n: number) =>
       n > 0
-        ? `${n} tenant(s) are on this plan and stop getting this rule. Their own rules stay.`
-        : 'Tenants on this plan stop getting this rule. Their own rules stay.',
+        ? `${n} organisation(s) use this plan and will no longer receive this rule. Their own rules are not affected.`
+        : 'Organisations on this plan will no longer receive this rule. Their own rules are not affected.',
     ruleSaved: (key: string) => `Saved the rule for ${key}`,
     ruleRemoved: (key: string) => `Removed the rule for ${key}`,
     noValue: 'No value',
@@ -134,10 +135,10 @@ export const tenantsEn: TenantsMessages = {
       invalid: 'The slug, name or description is not valid.',
       plan_limit: 'There are at most 100 plans.',
       setting_rule_needs_max:
-        'The tenant also sets this limit, so a plan must give it a maximum or a lock along with the value.',
+        'Organisations may also set this limit, so a plan must set it to "Up to a maximum" or "Not allowed".',
       other: 'That did not work',
     },
-    inUse: (n: number) => `${n} tenant(s) still use this plan; give them another first.`,
+    inUse: (n: number) => `${n} organisation(s) still use this plan; move them to another plan first.`,
     tenantPlan: {
       label: 'Plan',
       none: 'No plan',
@@ -222,43 +223,62 @@ export const tenantsEn: TenantsMessages = {
   },
   settings: {
     title: 'Settings',
-    help: 'Settings apply by layer: site → tenant → space → personal. A layer sets its own value or follows the one above, and may allow, restrict or lock the layers below. Forbidden values are kept and marked as not in effect.',
-    loadFailed: 'Could not load the settings',
-    saveFailed: 'Could not save this setting',
-    siteLayer: 'The site layer',
-    siteHelp: "The server's own value, and the rule for the layers below.",
-    tenantLayer: (name: string) => `The layer of tenant "${name}"`,
-    tenantHelp: 'Leave a value empty to follow the site. What the site locks or restricts cannot be changed here.',
-    tenantPick: 'Tenant',
-    value: 'Value',
-    follow: 'Follow the layer above',
-    followed: 'Follows the site',
+    help: 'Settings take effect by level: site, organisation, space and individual. Each level provides defaults for the level below and determines whether it may change them; a lower level cannot go beyond what a higher level has set. A value that a rule above now forbids is kept, marked as not in effect, and applies again once the rule is lifted.',
+    loadFailed: 'The settings could not be loaded',
+    saveFailed: 'This setting could not be saved',
+    siteLayer: 'Site defaults',
+    siteHelp:
+      'These values are the defaults for the whole site and apply to every organisation, space and member. The "Can lower levels change it" column determines whether organisations and other lower levels may change each value.',
+    tenantLayer: (name: string) => `Settings of organisation "${name}"`,
+    tenantHelp: 'A setting left unset follows the site. What the site has locked or restricted cannot be changed here.',
+    tenantPick: 'Organisation',
+    follow: 'Use the value of the level above',
+    followed: 'Uses the site value',
     effective: 'In effect',
     notInEffect: 'Not in effect',
-    keptHint: 'The rule above blocks this value. It is kept and counts again when the rule is lifted.',
-    rule: 'For the layers below',
-    modes: { allow: 'Allow', tighten: 'Minimum', restrict: 'Restrict', lock: 'Lock' },
-    lockedBy: { site: 'Locked by the site', tenant: 'Locked by the tenant' },
+    keptHint: 'A rule above restricts this value. It is kept and applies again once the rule is lifted.',
+    defaultValue: 'Default',
+    canChange: 'Can lower levels change it',
+    tenantValue: "This organisation's value",
+    tenantCanChange: 'Can spaces and individuals change it',
+    modeHelp: {
+      allow: 'Lower levels may set any valid value, whether looser or stricter than the value here.',
+      tighten: 'Lower levels may set only this value or a stricter one.',
+      restrict: 'Lower levels may choose only among the listed values.',
+      restrictMax: 'Lower levels may not set a number above the stated maximum.',
+      restrictOff: 'Lower levels may turn this setting off, but not on.',
+      lock: 'Lower levels may not change it; the value here applies throughout.',
+    },
+    modes: {
+      allow: 'Allowed',
+      tighten: 'Stricter only',
+      restrict: 'Listed values only',
+      restrictMax: 'Up to a maximum',
+      restrictOff: 'Turn off only',
+      lock: 'Not allowed',
+    },
+    lockedBy: { site: 'Locked by the site', tenant: 'Locked by the organisation' },
     restrictedBy: (what: string) => `Restricted by the site: ${what}`,
     none: 'No limit',
-    ownPeopleOnly: "The site's own value is for the site's own people only; a rule for one tenant holds that tenant.",
-    tightenedBy: 'A minimum set by the site',
-    tightenHelp: 'The layers below may set this value or a stricter one.',
+    ownPeopleOnly:
+      "The site's own value applies only to the site's own members; to constrain a particular organisation, set a rule for that organisation separately.",
+    tightenedBy: 'The site set this to "Stricter only"',
+    tightenHelp: 'Lower levels may use this value or a stricter one.',
     stricterThan: (what: string) => `At least as strict as ${what}`,
-    looserBlocked: "Looser than the site's minimum",
+    looserBlocked: "Looser than the site's value: not allowed",
     captchaForms: { login: 'Sign-in', forgot: 'Password reset', register: 'Registration' } as Record<string, string>,
     captchaWhen: { always: 'Always', after_failures: 'After failures' },
     captchaWhenLabel: 'When it is asked',
     captchaFailuresLabel: 'Failures before it is asked',
     captchaSiteForms: "The invitation form and the first-run setup are the site's.",
     overriddenBySite: "Overridden by the site's value",
-    noteLabel: 'Note for the layers below',
-    notePlaceholder: 'Why: shown beside the setting',
+    noteLabel: 'Note for lower levels',
+    notePlaceholder: 'The reason for this setting, shown beside it',
     noteCount: (n: number, max: number) => `${n} / ${max}`,
     noteOf: (note: string) => `Note from the site: ${note}`,
     maxLabel: 'Maximum',
     optionsLabel: 'Only these values',
-    onlyOff: 'The layers below can only turn it off',
+    onlyOff: 'Lower levels may turn this off, but not on.',
     atMost: (n: number) => `At most ${n}`,
     fromFlag: 'Set by a command-line flag; read only here',
     choices: {
@@ -290,30 +310,30 @@ export const tenantsEn: TenantsMessages = {
         before: 'Ask them first',
       },
       'registration.mode': {
-        open: 'Open: anyone may make an account',
-        invite: 'By invitation: only with an invite link',
-        closed: 'Closed: nobody makes an account',
+        open: 'Open registration',
+        invite: 'Invitation only',
+        closed: 'Registration closed',
       },
     } as Record<string, Record<string, string>>,
-    siteLock: 'Force for this tenant',
+    siteLock: 'Force for this organisation',
     siteLockHelp:
-      "Sets this value for the tenant and its administrators cannot change it. It beats the site's default, and the site's lock over every tenant beats it.",
+      "Sets this value for the organisation and its administrators cannot change it. It beats the site's default, and the site's lock over every organisation beats it.",
     termsNotify: 'Tell everyone by email',
     termsNotifyHelp: 'Sends each person this applies to one short notice, once. It has no link in it.',
     termsCounts: (version: string, accepted: number, pending: number) =>
       `Version ${version}: ${accepted} agreed, ${pending} still to agree.`,
-    siteLockedByYou: 'The site forces this value for this tenant',
+    siteLockedByYou: 'The site forces this value for this organisation',
     affected: (n: number) =>
       n === 1
-        ? "1 tenant's own value is no longer in effect because of this"
-        : `${n} tenants' own values are no longer in effect because of this`,
+        ? "1 organisation's own value is no longer in effect because of this"
+        : `${n} organisations' own values are no longer in effect because of this`,
     on: 'On',
     off: 'Off',
     save: 'Save',
     saving: 'Saving…',
     saved: 'Saved',
     listHint: 'One domain per line',
-    layers: { site: 'Site', tenant: 'Tenant', space: 'Space', person: 'Personal' },
+    layers: { site: 'Site', tenant: 'Organisation', space: 'Space', person: 'Personal' },
     groupsLabel: 'Groups',
     groups: {
       features: 'Features',
@@ -376,16 +396,16 @@ export const tenantsEn: TenantsMessages = {
       n === 1 ? 'You have 1 unsaved change. Leave and lose it?' : `You have ${n} unsaved changes. Leave and lose them?`,
     lockedValue: (what: string) => `Locked by the site: ${what}`,
     errors: {
-      setting_locked: 'The layer above locks this; unlock it there first.',
+      setting_locked: 'A higher level has locked this setting; lift the lock there first.',
       setting_restricted:
-        'That value is outside the limit of the layer above (looser than its minimum, or outside its options).',
+        'That value is outside what a higher level allows (looser than "Stricter only" permits, or outside the listed options).',
       setting_rule_needs_max:
-        'The tenant also sets this limit, so a plan or billing rule must give a maximum or a lock.',
+        'The organisation also sets this limit, so a plan or billing rule must give a maximum or a lock.',
       setting_until_past: 'The rule ends in the past.',
       setting_above_max: 'The value is above the maximum; raise the maximum first.',
       mail_not_configured: 'Registration verifies addresses by mail, and sending mail is not enabled yet.',
       needs_mail: 'Organisations people create are confirmed by mail, and sending mail is not enabled yet.',
-      needs_tenancy: 'Organisations people create need the tenants switch; switch it on first.',
+      needs_tenancy: 'Organisations people create need the organisations switch; switch it on first.',
       sso_only_with_registration: 'Registration cannot be open while only single sign-on is allowed.',
       conflict: 'This one is set by a command-line flag.',
       invalid: 'That value is not valid.',
@@ -438,16 +458,16 @@ export const tenantsEn: TenantsMessages = {
       'accounts.multipleEmails': 'More than one email address per account',
       'storage.assets': 'Where attachments go',
       'storage.assets.ownStorageExempt': 'Spaces on their own storage are exempt',
-      'features.ownSso': "The tenant's own single sign-on providers",
+      'features.ownSso': "The organisation's own single sign-on providers",
       'features.domains': 'Email domain claims and joining by domain',
       'features.idpAdmins': 'Administrators chosen by the identity provider',
       'features.adminView': "Administrators viewing the content of the organisation's spaces",
       'features.auditDownload': 'Downloading the audit log',
       'features.tenantAudit': "The organisation's administrators reading its audit log",
-      'mail.ownSender': "The tenant's own mail sender (SMTP)",
-      'features.ownCaptcha': "The tenant's own captcha keys",
-      'features.ownConnections': "The tenant's own providers",
-      'features.ownDaily': "The tenant's own daily text interfaces and lines",
+      'mail.ownSender': "The organisation's own mail sender (SMTP)",
+      'features.ownCaptcha': "The organisation's own captcha keys",
+      'features.ownConnections': "The organisation's own providers",
+      'features.ownDaily': "The organisation's own daily text interfaces and lines",
       'features.githubConnect': 'Installing the GitHub App on their own GitHub accounts',
       'features.customRoles': "The organisation's own roles",
       'storage.mode': 'Where new spaces may sync',
@@ -455,13 +475,13 @@ export const tenantsEn: TenantsMessages = {
       'mail.useSite': "Borrow the site's mail sender when there is none of its own",
       'daily.useSiteApis': "Use the site's daily text interfaces",
       'connections.useSiteApps': "Connect through the site's provider apps",
-      'outbound.perMinute': 'Outgoing calls a minute for all tenants together',
-      'outbound.tenantPerMinute': "One tenant's share of the outgoing calls a minute",
-      'storage.pinnedBytes': 'Disk the tenant administrators may pin (bytes)',
-      'quota.people': 'People in the tenant',
-      'quota.spaces': 'Spaces in the tenant',
-      'quota.bytes': 'Disk the tenant may use (bytes)',
-      'quota.pages': 'Pages in the tenant',
+      'outbound.perMinute': 'Outgoing calls a minute for all organisations together',
+      'outbound.tenantPerMinute': "One organisation's share of the outgoing calls a minute",
+      'storage.pinnedBytes': 'Disk the organisation administrators may pin (bytes)',
+      'quota.people': 'People in the organisation',
+      'quota.spaces': 'Spaces in the organisation',
+      'quota.bytes': 'Disk the organisation may use (bytes)',
+      'quota.pages': 'Pages in the organisation',
       'rate.apiPerMinute': 'API token requests a minute',
       'rate.mcpPerMinute': 'MCP requests a minute',
       'limits.credentialPerMinute': 'Requests a minute from one API token or authorisation',
@@ -470,7 +490,7 @@ export const tenantsEn: TenantsMessages = {
       'features.tokens': 'API tokens may be made and used',
       'features.mcp': 'MCP and OAuth for MCP clients',
       'features.scim': "The organisation's identity provider may provision its people (SCIM)",
-      'features.tenancy': 'Tenants besides the default one may exist',
+      'features.tenancy': 'Organisations besides the default one may exist',
       'tenants.newAuditDefault': 'New organisations get the audit log',
       'features.orgCreation': 'People may create organisations of their own',
       'orgCreation.perPerson': 'Organisations one person may create',
@@ -520,15 +540,15 @@ export const tenantsEn: TenantsMessages = {
     },
     helps: {
       'features.tokens':
-        'On by default. Off, nobody of the tenant can make or use API tokens; the tokens are kept and work again when it is on. A tenant may switch it off for itself; the site may force it for one tenant.',
+        'On by default. Off, nobody of the organisation can make or use API tokens; the tokens are kept and work again when it is on. An organisation may switch it off for itself; the site may force it for one organisation.',
       'features.mcp':
-        'On by default. Off, /mcp and the authorization server answer 404 for the tenant; connected apps are kept. A tenant may switch it off for itself; the site may force it for one tenant.',
+        'On by default. Off, /mcp and the authorization server answer 404 for the organisation; connected apps are kept. An organisation may switch it off for itself; the site may force it for one organisation.',
       'features.scim':
         "Off by default. Off, /scim/v2/ answers 403 feature_off to the organisation's tokens; its people and groups are kept. An organisation may switch it on for itself unless the site locks it.",
       'tenants.newAuditDefault':
         'Off by default. The value an organisation is made with for "The organisation\'s administrators reading its audit log", which is then locked: the organisation cannot change it. Only organisations made after you set this are affected; for one that exists, change it on its own page. The log is written either way, and site administrators read every organisation\'s.',
       'features.orgCreation':
-        'Off by default. On: the registration page offers "Create my organisation": a person gives a name and an address, confirms their email, and becomes the administrator of a new tenant (never a site administrator). Needs the tenants switch and mail. Site administrators only.',
+        'Off by default. On: the registration page offers "Create my organisation": a person gives a name and an address, confirms their email, and becomes the administrator of a new organisation (never a site administrator). Needs the organisations switch and mail. Site administrators only.',
       'orgCreation.perPerson':
         'At most this many organisations one account may create; 0 allows none. It counts the organisations an account created, and matters once signed-in people can create more (milestone 3.7): a registration creates at most one. Site administrators only.',
       'domains.checksPerMinute':
@@ -538,14 +558,14 @@ export const tenantsEn: TenantsMessages = {
       'orgCreation.plan':
         'The slug of a plan that every organisation people create starts with; empty is no plan. Rules of the plan apply to it at once.',
       'features.tenancy':
-        'Off by default: the server has only the default tenant. Switching it off leaves the tenants that exist as they are; it only stops new ones. Tenants are kept apart by query conditions in one process and one database.',
+        'Off by default: the server has only the default organisation. Switching it off leaves the organisations that exist as they are; it only stops new ones. Organisations are kept apart by query conditions in one process and one database.',
       'storage.remotes.require':
         'Empty, "any", or the id of a connection such as "github". The sort of remote every space must follow.',
       'storage.hosts': 'One host per line; * allows any. Read only when the server was started with --remote-host.',
       'daily.languages': 'Canonical language tags, such as zh-Hans and en.',
       'registration.mode':
-        "By invitation by default. For the site this governs people who belong to no organization; each organization has its own, which the site's does not bound. Closed also stops invite links and email-domain joins. Password sign-up needs mail.",
-      'registration.perHour': 'How many registrations one tenant takes in an hour.',
+        '"Invitation only" by default: people register through an invitation link. "Open registration" lets anyone register; "Registration closed" also stops invitation links and joining by email domain. The site\'s value applies to people who belong to no organisation; each organisation sets its own, which the site does not bound. Registering with a password requires mail to be configured.',
+      'registration.perHour': 'The most registrations one organisation accepts in an hour.',
       'groups.adminsAppoint':
         "On: a group's administrators may make other people of the group administrators and take that back. Off (the default): only the organization's administrators do. An administrator can always step down.",
       'registration.approval':
@@ -563,7 +583,7 @@ export const tenantsEn: TenantsMessages = {
       'attachments.autoCleanupDays':
         'How old an attachment must be before it is removed, counted from when it came into the space: 7 to 365 days. Never fewer than 7, whatever is set.',
       'daily.default':
-        "A tenant may name one of its own spaces or one of the site's external interfaces; pasted lines stay with the site.",
+        "An organisation may name one of its own spaces or one of the site's external interfaces; pasted lines stay with the site.",
       'quota.spacesPerPerson':
         "How many spaces one person may own; 0 is no limit, and at the limit they cannot make another. --max-spaces, when given, decides. A person's own limit is set under Users and invites.",
       'quota.bytesPerPerson': "How many bytes a person's spaces take; empty is no limit. Going over only warns.",
@@ -627,7 +647,7 @@ export const tenantsEn: TenantsMessages = {
       'users.emailNonAscii':
         'Off by default: an address with characters outside ASCII (a Unicode name before the @, an internationalised domain) is refused. On: it is accepted and compared in one form (the domain as punycode, the name normalised and case folded), so it stays unique. Mail to such an address needs a mail relay that supports SMTPUTF8. Site administrators only.',
       'storage.assets':
-        "Whether a new space synced to a platform keeps its attachments in its own repository or in a separate attachments repository (<name>-assets). Separate is the default. Order: the site's lock, the site's lock for one tenant, the site's default, the tenant's default, then the space's owner. A space with no remote keeps attachments in the space. “In the site's bucket” is offered only while the site has a bucket (Storage, Bucket). When a tenant's limits table turns the attachments repository off, only the space is possible.",
+        "Whether a new space synced to a platform keeps its attachments in its own repository or in a separate attachments repository (<name>-assets). Separate is the default. Order: the site's lock, the site's lock for one organisation, the site's default, the organisation's default, then the space's owner. A space with no remote keeps attachments in the space. “In the site's bucket” is offered only while the site has a bucket (Storage, Bucket). When an organisation's limits table turns the attachments repository off, only the space is possible.",
       'storage.assets.ownStorageExempt':
         "On (the default): a space whose owner stores it on their own storage is exempt from the site's rule for where attachments go, so its owner decides. Off: the site's default or lock applies to those spaces too. Storage targets of their own arrive with 3.6; until then the switch is only stored.",
       'storage.partial.unsupported':
@@ -639,9 +659,9 @@ export const tenantsEn: TenantsMessages = {
       'connections.useSiteApps':
         "On (the default): people of the organisation with no provider app of its own connect through the site's. Off: they cannot until it adds one. To force it off, the site must lock it off (for all, or by a rule for one organisation); an off that is not locked can be turned back on by the organisation. Reserved, not in effect yet: an organisation's own GitHub App is planned, not built.",
       'outbound.perMinute':
-        "How many outgoing requests a minute the server makes for tenants' own configuration (their mail, captcha, daily text and provider checks), all together. Over it the request is not made. Not in effect yet.",
+        "How many outgoing requests a minute the server makes for organisations' own configuration (their mail, captcha, daily text and provider checks), all together. Over it the request is not made. Not in effect yet.",
       'outbound.tenantPerMinute':
-        'The most of that cap one tenant may use in a minute, unless a rule for the tenant sets its own outgoing calls. Not in effect yet.',
+        'The most of that cap one organisation may use in a minute, unless a rule for the organisation sets its own outgoing calls. Not in effect yet.',
     },
   },
   secrets: {
@@ -749,7 +769,7 @@ export const tenantsEn: TenantsMessages = {
       byAdmin: 'Site administrator',
       by: (name: string) => `by ${name}`,
     },
-    settingsHelp: 'Each setting at the tenant’s layer, with what the site restricts or locks for it.',
+    settingsHelp: 'Each setting at the organisation’s level, with what the site restricts or locks for it.',
     danger: {
       title: 'Danger zone',
       help: 'Rename, disable and delete.',

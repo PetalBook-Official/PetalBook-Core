@@ -1,8 +1,12 @@
-import { useRef, type KeyboardEvent } from 'react'
+import { Fragment, useId, useRef, type KeyboardEvent } from 'react'
 
 export interface SegmentedOption {
   value: string
   label: string
+  // One sentence on what the choice does: the tooltip, and the description a screen reader reads with the choice.
+  description?: string
+  // A choice that is shown (it is the one set) but not offered to pick.
+  disabled?: boolean
 }
 
 // A few exclusive choices side by side, as one radio group: one stop for Tab, the arrow keys move the choice (and the
@@ -24,21 +28,40 @@ export function Segmented({
   className?: string
 }) {
   const refs = useRef<(HTMLButtonElement | null)[]>([])
-  // The chosen one; a value that is none of the choices marks none, and the first one then takes the stop for Tab.
+  const id = useId()
+  // The chosen one; a value that is none of the choices, or a choice that cannot be picked, marks none for the stop for
+  // Tab: the first one that can be picked takes it, so that Tab still reaches the group.
   const chosen = options.findIndex((o) => o.value === value)
-  const at = Math.max(0, chosen)
+  const enabled = (i: number) => !options[i].disabled
+  const first = options.findIndex((o) => !o.disabled)
+  const at = chosen >= 0 && enabled(chosen) ? chosen : Math.max(0, first)
+  // The next choice that can be picked from `from`, going `step` (1 or -1) and round the ends; none if none can.
+  const step = (from: number, dir: 1 | -1) => {
+    const n = options.length
+    for (let k = 1; k <= n; k++) {
+      const i = (((from + dir * k) % n) + n) % n
+      if (enabled(i)) return i
+    }
+    return -1
+  }
   const move = (to: number) => {
-    const next = options[(to + options.length) % options.length]
-    onChange(next.value)
-    refs.current[(to + options.length) % options.length]?.focus()
+    if (to < 0) return
+    onChange(options[to].value)
+    refs.current[to]?.focus()
   }
   const onKey = (e: KeyboardEvent) => {
     if (disabled) return
     const key = e.key
-    if (key === 'ArrowRight' || key === 'ArrowDown') move(at + 1)
-    else if (key === 'ArrowLeft' || key === 'ArrowUp') move(at - 1)
-    else if (key === 'Home') move(0)
-    else if (key === 'End') move(options.length - 1)
+    if (key === 'ArrowRight' || key === 'ArrowDown') move(step(chosen >= 0 ? chosen : at, 1))
+    else if (key === 'ArrowLeft' || key === 'ArrowUp') move(step(chosen >= 0 ? chosen : at, -1))
+    else if (key === 'Home') move(first)
+    else if (key === 'End')
+      move(
+        options
+          .map((_, i) => i)
+          .filter(enabled)
+          .pop() ?? -1,
+      )
     else return
     e.preventDefault()
   }
@@ -54,22 +77,30 @@ export function Segmented({
       {options.map((o, i) => {
         const on = i === chosen
         return (
-          <button
-            key={o.value}
-            ref={(el) => {
-              refs.current[i] = el
-            }}
-            type="button"
-            role="radio"
-            aria-checked={on}
-            tabIndex={i === at ? 0 : -1}
-            disabled={disabled}
-            data-value={o.value}
-            onClick={() => onChange(o.value)}
-            className={`min-h-8 min-w-0 flex-1 rounded-md px-2 py-1 text-center text-xs leading-tight font-medium transition-colors outline-none focus-visible:ring-3 focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:opacity-60 max-lg:min-h-10 pointer-coarse:min-h-11 ${on ? 'bg-background text-foreground shadow-sm' : 'text-muted-foreground hover:text-foreground'}`}
-          >
-            {o.label}
-          </button>
+          <Fragment key={o.value}>
+            <button
+              ref={(el) => {
+                refs.current[i] = el
+              }}
+              type="button"
+              role="radio"
+              aria-checked={on}
+              tabIndex={i === at ? 0 : -1}
+              disabled={disabled || o.disabled}
+              title={o.description}
+              aria-describedby={o.description ? `${id}-${o.value}` : undefined}
+              data-value={o.value}
+              onClick={() => onChange(o.value)}
+              className={`min-h-8 min-w-0 flex-1 rounded-md px-2 py-1 text-center text-xs leading-tight font-medium transition-colors outline-none focus-visible:ring-3 focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:opacity-60 max-lg:min-h-10 pointer-coarse:min-h-11 ${on ? 'bg-background text-foreground shadow-sm' : 'text-muted-foreground hover:text-foreground'}`}
+            >
+              {o.label}
+            </button>
+            {o.description && (
+              <span id={`${id}-${o.value}`} className="sr-only">
+                {o.description}
+              </span>
+            )}
+          </Fragment>
         )
       })}
     </div>

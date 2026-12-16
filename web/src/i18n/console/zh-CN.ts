@@ -215,7 +215,7 @@ export const consoleZhCN = {
     'mail/mail': '服务器发信所用的邮件服务。',
     'daily/settings': '空间能做什么、语言，以及服务器的默认。',
     'daily/sources': '每日文案的来源：内置接口、自己的文案和外部接口。',
-    'settings/settings': '每个设置在全站、租户、空间各层如何生效：放开、限制或锁定。',
+    'settings/settings': '每个设置在全站、组织、空间各级如何生效，以及下级能否更改。',
     'tenants/tenants': '租户的列表，以及是否启用多租户。',
     'audit/audit': '管理员做过的事，按时间倒序。',
     'feedback/feedback': '大家发给这台服务器管理员的反馈，按时间倒序。',
@@ -226,7 +226,7 @@ export const consoleZhCN = {
     'users/all': (name?: string) => `查看、筛选和管理${name ? ` ${name} ` : '本组织'}的所有人。`,
     'spaces/all': (name?: string) => `${name ? `${name} ` : '本组织'}的所有空间、它们的状态和归属。`,
     'storage/usage': (name?: string) => `${name ? `${name} ` : '本组织'}里每个人用了多少。`,
-    'settings/settings': () => '每个设置在本组织及其空间中如何生效：放开、限制或锁定。',
+    'settings/settings': () => '每个设置在本组织及其空间中如何生效，以及空间和个人能否更改。',
     'feedback/feedback': (name?: string) => `${name ? `${name} ` : '本组织'}的成员发给管理员的反馈，按时间倒序。`,
   } as Record<string, (name?: string) => string>,
   tabs: {

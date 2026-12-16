@@ -203,6 +203,7 @@ function Form({ data }: { data: AdminDaily }) {
               providers={data.providers}
               languages={v.languages}
               spaces={items}
+              known={data.knownLanguages}
               extraTabs={saved}
               disabled={saving}
             />
