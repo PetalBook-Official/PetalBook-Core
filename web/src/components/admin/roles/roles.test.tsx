@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
-import { Route, Routes } from 'react-router'
+import { Route, Routes, useNavigate } from 'react-router'
 import { reverifyData } from '@/api/fixtures/routes/reverify'
 import type { FixtureData } from '@/api/fixtures/data/model'
 import { SidebarProvider } from '@/components/ui/sidebar'
@@ -29,6 +29,11 @@ import { AdminGate } from '../AdminGate'
 beforeAll(installDomShims)
 beforeEach(() => localStorage.clear())
 
+function BackButton() {
+  const navigate = useNavigate()
+  return <button type="button" data-testid="back" onClick={() => void navigate(-1)} />
+}
+
 let m: FxMounted | undefined
 afterEach(async () => {
   await m?.unmount()
@@ -42,6 +47,7 @@ async function open(path = 'roles', more?: (d: FixtureData) => void) {
       <Routes>
         <Route path="/admin/*" element={<AdminGate />} />
       </Routes>
+      <BackButton />
     </SidebarProvider>,
     {
       signIn: true,
@@ -685,7 +691,6 @@ describe('the plain-language Roles page', () => {
     expect(locationText()).toContain('tab=space')
     expect(text()).toContain(tr.tabHelp.space)
     expect(text()).not.toContain(tr.tabHelp.tenant)
-    // Back returns to the first tab: the tab is part of the history.
     await m!.unmount()
     await open('roles?tab=space')
     await settle(() => row(ids.moderator) !== null, 'the space tab on load')
@@ -816,5 +821,139 @@ describe('the plain-language Roles page', () => {
     await click(document.querySelector('[data-builtin="admin"] button'))
     await settle(() => dialogs().length > 0, 'the built-in role')
     expect(top().querySelector('button[type="submit"]')).toBeNull()
+  })
+})
+
+describe('review round 1', () => {
+  const dialogKeys = () =>
+    [...top().querySelectorAll<HTMLElement>('[data-slot="role-permissions"] [data-key]')]
+      .map((e) => e.dataset.key)
+      .sort()
+
+  it('Back returns to the tab that was open before, through the history', async () => {
+    await open()
+    await settle(() => row(ids.auditors) !== null, 'the roles')
+    await goTab(tr.tabs.space)
+    await goTab(tr.tabs.org)
+    await goTab(tr.tabs.space)
+    await click(document.querySelector('[data-testid="back"]'))
+    await settle(() => tabLink(tr.tabs.org)?.getAttribute('aria-current') === 'page', 'back to the organisation tab')
+    expect(locationText()).toContain('tab=org')
+    await click(document.querySelector('[data-testid="back"]'))
+    await settle(() => tabLink(tr.tabs.space)?.getAttribute('aria-current') === 'page', 'back to the space tab')
+    expect(locationText()).toContain('tab=space')
+  })
+
+  it('opens a built-in role to exactly the permissions it holds', async () => {
+    await open()
+    await settle(() => row(ids.auditors) !== null, 'the roles')
+    await click(document.querySelector('[data-builtin="member"] button'))
+    await settle(() => dialogs().length > 0, 'member')
+    expect(dialogKeys()).toEqual(['tenant.spaces.create'])
+    await click(button(tr.editor.close, top()))
+    await settle(() => dialogs().length === 0, 'closed')
+    await click(document.querySelector('[data-builtin="viewer"] button'))
+    await settle(() => dialogs().length > 0, 'viewer')
+    expect(dialogKeys()).toEqual([])
+    expect(top().textContent).toContain(tr.builtInNothing)
+    await click(button(tr.editor.close, top()))
+    await settle(() => dialogs().length === 0, 'closed')
+    await goTab(tr.tabs.space)
+    for (const [name, keys] of [
+      ['viewer', ['space.read']],
+      ['editor', ['space.read', 'space.write']],
+      ['owner', ['space.manage', 'space.members.manage', 'space.read', 'space.write']],
+    ] as const) {
+      await click(document.querySelector(`[data-builtin="${name}"] button`))
+      await settle(() => dialogs().length > 0, name)
+      expect(dialogKeys(), name).toEqual([...keys])
+      if (name === 'viewer') {
+        expect(top().textContent).not.toContain(tr.perm.manage)
+        expect(top().textContent).not.toContain(tr.perm.write)
+      }
+      await click(button(tr.editor.close, top()))
+      await settle(() => dialogs().length === 0, 'closed')
+    }
+  })
+
+  it('leaves a template permission out while the feature it needs is off', async () => {
+    await open('roles', (d) => setSite(d, 'features.tenantAudit', false))
+    await settle(() => button(tr.create) !== null, 'the page')
+    await click(button(tr.create))
+    await settle(() => keyBox('tenant.audit.read')?.disabled === true, 'the audit key off')
+    await click(top().querySelector('[data-template="auditor"]'))
+    await settle(() => keyBox('tenant.users.read')?.checked === true, 'applied')
+    expect(keyBox('tenant.audit.read')!.checked).toBe(false)
+    expect(keyBox('tenant.usage.read')!.checked).toBe(true)
+  })
+
+  it('offers each level only its own templates', async () => {
+    const { ROLE_TEMPLATES } = await import('@/lib/roleTemplates')
+    const ids_ = (level: string) => ['blank', ...ROLE_TEMPLATES.filter((x) => x.level === level).map((x) => x.id)]
+    const offered = () => [...top().querySelectorAll<HTMLElement>('[data-template]')].map((e) => e.dataset.template)
+    await open()
+    await settle(() => button(tr.create) !== null, 'the page')
+    await click(button(tr.create))
+    await settle(() => dialogs().length > 0, 'the editor')
+    expect(offered()).toEqual(ids_('tenant'))
+    await click(button(tr.editor.cancel, top()))
+    await settle(() => dialogs().length === 0, 'closed')
+    await goTab(tr.tabs.space)
+    await click(button(tr.create))
+    await settle(() => dialogs().length > 0, 'the space editor')
+    expect(offered()).toEqual(ids_('space'))
+  })
+
+  it('does not replace what was entered when a template is picked, unless confirmed', async () => {
+    await open()
+    await settle(() => button(tr.create) !== null, 'the page')
+    await click(button(tr.create))
+    await settle(() => dialogs().length > 0, 'the editor')
+    const name = () => top().querySelector<HTMLInputElement>('input:not([type="checkbox"])')!
+    await type(name(), 'My own role')
+    await click(keyBox('tenant.groups.read'))
+    await click(top().querySelector('[data-template="memberAdmin"]'))
+    await settle(() => top().querySelector('[data-slot="template-confirm"]') !== null, 'the question')
+    expect(name().value).toBe('My own role')
+    expect(keyBox('tenant.groups.read')!.checked).toBe(true)
+    expect(keyBox('tenant.users.read')!.checked).toBe(false)
+    // Declined: nothing changes.
+    await click(button(tr.editor.keep, top()))
+    await settle(() => top().querySelector('[data-slot="template-confirm"]') === null, 'dismissed')
+    expect(name().value).toBe('My own role')
+    expect(keyBox('tenant.users.read')!.checked).toBe(false)
+    // Blank asks as well.
+    await click(top().querySelector('[data-template="blank"]'))
+    await settle(() => top().querySelector('[data-slot="template-confirm"]') !== null, 'the question for blank')
+    expect(name().value).toBe('My own role')
+    await click(button(tr.editor.keep, top()))
+    // Confirmed: replaced.
+    await click(top().querySelector('[data-template="memberAdmin"]'))
+    await click(button(tr.editor.replace, top()))
+    await settle(() => keyBox('tenant.users.read')?.checked === true, 'replaced')
+    expect(name().value).toBe(tr.templates.memberAdmin.name)
+    expect(keyBox('tenant.groups.read')!.checked).toBe(true)
+  })
+})
+
+describe('the words of the roles page', () => {
+  it('has no casual wording in the Chinese texts', async () => {
+    const src = (await import('@/i18n/roles/zh-CN.ts?raw')).default
+    const lines = src.split('\n').filter((l) => !l.trim().startsWith('//'))
+    const markers = ['你', '一下', '吧', '啦', '一直', '所以', '没有成功', '人员', '收回', '就够', '比如', '再新建']
+    for (const m of markers)
+      expect(
+        lines.filter((l) => l.includes(m)),
+        m,
+      ).toEqual([])
+  })
+
+  it('names the tabs as the page and the dialogs do', () => {
+    expect(tr.tabs.org).toBe('组织角色')
+    expect(tr.tabs.space).toBe('空间角色')
+  })
+
+  it('describes the built-in member role by what it holds', () => {
+    expect(tr.builtInDesc.tenant.member).toBe('可访问其所属的空间并创建新空间，不含管理权限。')
   })
 })
