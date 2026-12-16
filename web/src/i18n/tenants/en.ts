@@ -160,8 +160,8 @@ export const tenantsEn: TenantsMessages = {
   },
   list: {
     title: 'All tenants',
-    // Said over the list, which is shown while off only when other tenants exist: they stay, none can be added.
-    off: 'The switch is off: no new tenants can be made. The ones that exist stay as they are.',
+    // Said over the list while the switch is off, as the reason the New action is disabled; not before the list is known.
+    off: 'Creating organisations is switched off: no new organisations can be made. Existing organisations are not affected.',
     loadFailed: 'Could not load the tenants',
     name: 'Name',
     slug: 'Slug',

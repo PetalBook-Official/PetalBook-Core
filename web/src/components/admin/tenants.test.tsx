@@ -57,10 +57,16 @@ const navLabels = () =>
 const rowOf = (key: string) => document.querySelector<HTMLElement>(`[data-slot="setting-row"][data-key="${key}"]`)!
 const switchOf = (label: string) => document.querySelector<HTMLElement>(`[role="switch"][aria-label="${label}"]`)!
 
-async function open(section: string, scene?: (d: FixtureData) => unknown, setup?: (fx: FxMounted['fx']) => void) {
+async function open(
+  section: string,
+  scene?: (d: FixtureData) => unknown,
+  setup?: (fx: FxMounted['fx']) => void,
+  delay?: (method: string, url: string) => number | Promise<unknown>,
+) {
   let where: unknown
   m = await mount(routes, {
     signIn: true,
+    delay,
     fixtures: { mode: 'accounts', data: (d) => void (where = scene?.(d)) },
     // A scene may send the page to one person's own address.
     entries: (fx) => {
@@ -149,22 +155,36 @@ describe('the Tenants page', () => {
     await settle(() => document.querySelectorAll('[data-slot="tenant-list"] [data-tenant]').length === 2, 'gone')
   })
 
-  it('with the switch off, says no new tenant can be made and the existing ones stay (and says nothing while only the default exists)', async () => {
-    await open('tenants')
+  it('with the switch off, says nothing until the list is known, then why no organisation can be made, with only the default one or with others that stay', async () => {
+    // The list is held until the test lets it go: no clock decides whether the line is looked for before or after it.
+    let release!: () => void
+    const gate = new Promise<void>((r) => (release = r))
+    const list = (method: string, url: string) =>
+      method === 'GET' && url.startsWith('/api/admin/tenants?') && url.includes('limit=200')
+    await open('tenants', undefined, undefined, (method, url) => (list(method, url) ? gate : 0))
     await settle(() => switchOf(tt.tenancy.switchLabel) !== null, 'the switch')
+    await settle(() => m!.requests.some((r) => list(r.method, r.url)), 'the list asked for')
+    // While the list is on its way nothing is said and there is no action yet: no line that flashes before it is known.
     expect(text()).not.toContain(tt.list.off)
+    expect(button(tt.list.create)).toBeNull()
+    release()
+    // With only the default organisation the line is the disabled action's reason.
+    await settle(() => document.querySelectorAll('[data-slot="tenant-list"] [data-tenant]').length === 1, 'the list')
+    expect(switchOf(tt.tenancy.switchLabel).getAttribute('aria-checked')).toBe('false')
+    expect(document.querySelector('[data-slot="tenant-create-off"]')!.textContent).toBe(tt.list.off)
+    expect(button(tt.list.create)!.disabled).toBe(true)
     await m!.unmount()
-    // Tenants made while it was on stay when it is off: the list is there, and the line over it does not say they are gone.
+    // Organisations made while it was on stay when it is off: the list is there, and the line over it does not say they are gone.
     await open('tenants', (d) => void addTenant(d, 'acme', 'Acme'))
     await settle(() => document.querySelectorAll('[data-slot="tenant-list"] [data-tenant]').length === 2, 'the list')
     expect(switchOf(tt.tenancy.switchLabel).getAttribute('aria-checked')).toBe('false')
-    expect(text()).toContain(tt.list.off)
-    // In both languages it speaks of new tenants being stopped and the existing ones staying, not of the default alone.
-    expect(tenantsEn.list.off).toMatch(/no new tenants.*stay as they are/)
-    expect(tenantsEn.list.off).not.toMatch(/only the default/)
-    expect(tenantsZhCN.list.off).toContain('不能再新建')
-    expect(tenantsZhCN.list.off).toContain('保持原样')
-    expect(tenantsZhCN.list.off).not.toContain('只有默认租户')
+    expect(document.querySelector('[data-slot="tenant-create-off"]')!.textContent).toBe(tt.list.off)
+    // In both languages it speaks formally of new organisations being stopped and the existing ones unaffected.
+    expect(tenantsEn.list.off).toMatch(/no new organisations.*not affected/i)
+    expect(tenantsEn.list.off).not.toMatch(/tenant|only the default/i)
+    expect(tenantsZhCN.list.off).toContain('不能再新建组织')
+    expect(tenantsZhCN.list.off).toContain('不受影响')
+    expect(tenantsZhCN.list.off).not.toContain('租户')
   })
 
   it('tells the organisations people made themselves from the others, and the filter shows only those', async () => {
