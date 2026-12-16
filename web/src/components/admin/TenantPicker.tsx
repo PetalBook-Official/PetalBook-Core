@@ -43,6 +43,7 @@ export function TenantPicker({
       <SearchCombobox
         id="settings-tenant-pick"
         slot="tenant-pick"
+        label={ts.tenantPick}
         className="w-72 max-w-full"
         value={value}
         valueLabel={value === '' ? ts.siteWide : name}

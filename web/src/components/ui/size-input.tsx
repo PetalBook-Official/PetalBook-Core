@@ -17,8 +17,10 @@ export function SizeInput({
   id,
   className = '',
 }: {
-  value: number | null
-  onChange: (bytes: number | null) => void
+  // undefined: what is typed is no size (what onChange said last).
+  value: number | null | undefined
+  // undefined says that what is typed is no size: the caller must not save, and may say so.
+  onChange: (bytes: number | null | undefined) => void
   label: string
   unitLabel: string
   disabled?: boolean
@@ -26,25 +28,26 @@ export function SizeInput({
   id?: string
   className?: string
 }) {
-  const [shown, setShown] = useState(() => ({ ...sizeParts(value), seen: value }))
+  const [shown, setShown] = useState(() => ({ ...sizeParts(value ?? null), seen: value }))
   // A value that is not the one this field last sent was changed from outside (an undo, a reload): show it.
   let now = shown
   if (!Object.is(shown.seen, value)) {
-    now = { ...sizeParts(value), seen: value }
+    now = { ...sizeParts(value ?? null), seen: value }
     setShown(now)
   }
   const bad = sizeToBytes(now.text, now.unit) === undefined
   const edit = (text: string, unit: SizeUnit) => {
     const bytes = sizeToBytes(text, unit)
     if (bytes === undefined) {
-      setShown({ text, unit, seen: value })
+      setShown({ text, unit, seen: undefined })
+      if (value !== undefined) onChange(undefined)
       return
     }
     setShown({ text, unit, seen: bytes })
     if (!Object.is(bytes, value)) onChange(bytes)
   }
   return (
-    <div className={`flex min-w-0 items-center gap-2 ${className}`} data-slot="size-input">
+    <div className={`flex w-full min-w-0 items-center gap-2 ${className}`} data-slot="size-input">
       <Input
         id={id}
         inputMode="decimal"
@@ -53,7 +56,7 @@ export function SizeInput({
         aria-label={label}
         aria-invalid={bad || invalid || undefined}
         disabled={disabled}
-        title={value !== null ? `${value} B` : undefined}
+        title={typeof value === 'number' ? `${value} B` : undefined}
         value={now.text}
         onChange={(e) => edit(e.target.value, now.unit)}
       />

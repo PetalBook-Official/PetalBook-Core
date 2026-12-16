@@ -3,6 +3,8 @@ import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { exitGhostSwitch } from './exitGhost'
+import { SaveBar } from '@/components/admin/settings/SaveBar'
+import { BulkBar } from '@/components/admin/manage/BulkBar'
 import { floatingBarClass, useBarPresence } from './floating-bar'
 
 // A floating bar fades in with a slight rise and out again; while it goes it is still in the page, but nothing in it can
@@ -92,5 +94,48 @@ describe('the exit of a floating bar', () => {
 
   it('moves only opacity and transform, and is the same for every bar', () => {
     expect(floatingBarClass).toContain('pb-bar')
+  })
+
+  it('keeps the real save bar inert, closed and with its count while it goes', () => {
+    exitGhostSwitch.off = false
+    host = document.createElement('div')
+    document.body.append(host)
+    root = createRoot(host)
+    const draw = (count: number) =>
+      act(() =>
+        root!.render(<SaveBar count={count} saving={false} onSave={() => undefined} onDiscard={() => undefined} />),
+      )
+    draw(3)
+    const bar = () => host!.querySelector<HTMLElement>('[data-slot="save-bar"]')
+    expect(bar()!.hasAttribute('inert')).toBe(false)
+    draw(0)
+    expect(bar()!.dataset.state).toBe('closed')
+    expect(bar()!.hasAttribute('inert')).toBe(true)
+    expect(bar()!.textContent).toContain('3')
+    act(() => void vi.advanceTimersByTime(300))
+    expect(bar()).toBeNull()
+  })
+
+  it('keeps the real bar of ticked rows inert, closed and with its count while it goes', () => {
+    exitGhostSwitch.off = false
+    host = document.createElement('div')
+    document.body.append(host)
+    root = createRoot(host)
+    const draw = (count: number) =>
+      act(() =>
+        root!.render(
+          <BulkBar count={count} actions={['delete_users']} onAction={() => undefined} onClear={() => undefined} />,
+        ),
+      )
+    draw(4)
+    const bar = () => host!.querySelector<HTMLElement>('[data-slot="bulk-bar"]')
+    expect(bar()!.hasAttribute('inert')).toBe(false)
+    draw(0)
+    expect(bar()!.dataset.state).toBe('closed')
+    expect(bar()!.hasAttribute('inert')).toBe(true)
+    expect(bar()!.textContent).toContain('4')
+    expect(bar()!.querySelectorAll('button').length).toBeGreaterThan(1)
+    act(() => void vi.advanceTimersByTime(300))
+    expect(bar()).toBeNull()
   })
 })

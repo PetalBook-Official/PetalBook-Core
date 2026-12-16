@@ -47,8 +47,13 @@ export function sizeParts(bytes: number | null): { text: string; unit: SizeUnit 
     }
   }
   const fit = down.find((unit) => bytes >= SIZE_UNIT_BYTES[unit])
-  if (!fit) return { text: String(Math.round((bytes / 1024) * 100) / 100), unit: 'KB' }
-  return { text: (bytes / SIZE_UNIT_BYTES[fit]).toFixed(1), unit: fit }
+  // Under 1 KB: in KB with two decimals, and never as 0 (the exact bytes are the field's title).
+  if (!fit) return { text: String(Math.max(0.01, Math.round((bytes / 1024) * 100) / 100)), unit: 'KB' }
+  // One decimal; a size that rounds up to 1024 of its unit is 1.0 of the next one.
+  let at = SIZE_UNITS.indexOf(fit)
+  if (Number((bytes / SIZE_UNIT_BYTES[fit]).toFixed(1)) >= 1024 && at < SIZE_UNITS.length - 1) at++
+  const unit = SIZE_UNITS[at]
+  return { text: (bytes / SIZE_UNIT_BYTES[unit]).toFixed(1), unit }
 }
 
 // What a number and a unit make: bytes; null for an empty text (no limit); undefined for a text that is no size.

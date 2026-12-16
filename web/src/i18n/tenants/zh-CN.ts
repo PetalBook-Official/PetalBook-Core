@@ -55,7 +55,7 @@ export const tenantsZhCN = {
     save: '保存',
     saving: '正在保存…',
     remove: '去掉手动规则',
-    invalidValue: '请填整数（磁盘按 GB，最多两位小数）',
+    invalidValue: '请填写有效的数值：整数；大小请填数字并选择单位',
     needsOne: '请给出一个值、一项锁定或一项限制',
     untilBeforeFrom: '「到」要晚于「从」',
     needsCap: '计划里的限额必须设上限或设为不允许更改，否则无法约束组织',
@@ -215,6 +215,7 @@ export const tenantsZhCN = {
     tenantLayer: (name: string) => `组织「${name}」的设置`,
     tenantHelp: '未设置的项沿用全站的值。全站已锁定或限定的项，在此不能更改。',
     tenantPick: '组织',
+    invalidSize: '请填写有效的大小：数字加单位，例如 2 GB。',
     siteWide: '全站（未选择组织）',
     pickPlaceholder: '输入名称或标识以搜索',
     pickResults: (n: number) => `${n} 个结果`,
@@ -272,6 +273,7 @@ export const tenantsZhCN = {
     atMost: (n: string) => `至多 ${n}`,
     fromFlag: '由命令行参数设定，此处只读',
     choices: {
+      'domains.joinRole': { member: '成员', viewer: '只读' },
       'storage.mode': { server: '这台服务器', own: '本人自己的远端', tenant: '组织自己的存储', site: '站点存储' },
       'storage.assets': {
         space: '放在空间自己的仓库里',

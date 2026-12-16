@@ -49,6 +49,7 @@ async function open(scene?: (d: FixtureData) => void, path = '/admin/settings/pe
         tenancyOn(d)
         addTenant(d, 'acme', 'Acme')
         addTenant(d, 'beta', 'Beta')
+        addTenant(d, 'northwind', 'Northwind')
         scene?.(d)
       },
     },
@@ -188,5 +189,33 @@ describe('the organisation picker', () => {
     expect(ask).toHaveBeenCalledWith(ts.leaveUnsaved(1))
     expect(locationText()).toBe(first)
     expect(box().value).toBe(shown)
+  })
+
+  it('does not take a stale entry when Enter comes before the search for what was typed', async () => {
+    await open()
+    await focus()
+    await press(box(), 'ArrowDown')
+    await settle(() => options().length > 1, 'the organisations')
+    const first = locationText()
+    await write('North')
+    await press(box(), 'Enter')
+    // Nothing was picked, and the list is still open.
+    expect(locationText()).toBe(first)
+    expect(box().getAttribute('aria-expanded')).toBe('true')
+    await settle(() => names().join() === 'Northwind', 'the result')
+    await press(box(), 'Enter')
+    expect(locationText()).toContain('tenant=01TNNORTHW')
+    expect(box().value).toBe('Northwind')
+  })
+
+  it('names the list, and gives the full name of the field and of each option as a title', async () => {
+    await open()
+    await focus()
+    await press(box(), 'ArrowDown')
+    await settle(() => options().length > 1, 'the organisations')
+    expect(document.querySelector('#settings-tenant-pick-list')!.getAttribute('aria-label')).toBe(ts.tenantPick)
+    for (const o of options()) expect(o.getAttribute('title'), o.textContent!).toContain(labelOf(o)!)
+    await press(box(), 'Escape')
+    expect(box().title).toBe(box().value)
   })
 })

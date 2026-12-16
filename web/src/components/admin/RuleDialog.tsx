@@ -132,7 +132,7 @@ export function RuleDialog({
         : '',
   )
   // A size is a number and a unit, kept as the bytes it makes.
-  const [size, setSize] = useState<number | null>(typeof first === 'number' ? first : null)
+  const [size, setSize] = useState<number | null | undefined>(typeof first === 'number' ? first : null)
   const [lower, setLower] = useState<SettingLower>(
     rule?.lower ?? (capped ? { mode: 'restrict', max: typeof first === 'number' ? first : 1 } : { mode: 'allow' }),
   )
@@ -149,6 +149,8 @@ export function RuleDialog({
       if (v === undefined) return setProblem(tx.invalidValue)
       out.value = v
     }
+    // The maximum of a restriction that is no size is refused, not sent without it.
+    if (lower.mode === 'restrict' && 'max' in lower && lower.max === undefined) return setProblem(tx.invalidValue)
     if (lower.mode !== 'allow') out.lower = lower
     const why = ruleProblem(s, out, capRequired)
     if (why) return setProblem(why)

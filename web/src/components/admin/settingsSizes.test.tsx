@@ -151,4 +151,45 @@ describe('a size in the settings page', () => {
     const put = m!.requests.find((r) => r.method === 'PUT' && r.url.endsWith('/settings/files.maxBytes'))!
     expect(JSON.parse(put.body!)).toMatchObject({ value: 5 * 1024 ** 2 })
   })
+
+  it('refuses to save a text that is no size, in the value, and says so', async () => {
+    await open()
+    for (const bad of ['1,5', 'abc', '-1']) {
+      await type(num('drop.maxBytes'), bad)
+      expect(num('drop.maxBytes').getAttribute('aria-invalid'), bad).toBe('true')
+      await savePage()
+      expect(puts(), bad).toHaveLength(0)
+      expect(row('drop.maxBytes').textContent, bad).toContain(ts.invalidSize)
+    }
+    // Undoing the row shows the saved size again.
+    await click(row('drop.maxBytes').querySelector('[data-slot="undo-row"]'))
+    expect(num('drop.maxBytes').value).toBe('1')
+    expect(saveBar()).toBeNull()
+  })
+
+  it('refuses to save a text that is no size, in the maximum of a restriction', async () => {
+    await open()
+    await pickRule(row('drop.maxBytes'), 'restrict')
+    const max = () =>
+      row('drop.maxBytes').querySelector<HTMLInputElement>(
+        `input[aria-label="${ts.names['drop.maxBytes']}: ${ts.canChange}: ${ts.maxLabel}"]`,
+      )!
+    await type(max(), '1,5')
+    expect(max().getAttribute('aria-invalid')).toBe('true')
+    await savePage()
+    expect(puts()).toHaveLength(0)
+    expect(row('drop.maxBytes').textContent).toContain(ts.invalidSize)
+  })
+})
+
+describe('the wording of a choice', () => {
+  it('names the roles of the domain join in words, not by their keys', async () => {
+    await open((d) => {
+      tenancyOn(d)
+    }, '/admin/settings/people')
+    await settle(() => row('domains.joinRole') !== undefined, 'the row')
+    const options = [...row('domains.joinRole').querySelectorAll('select option')].map((o) => o.textContent)
+    expect(options).toEqual(expect.arrayContaining([ts.choices['domains.joinRole'].member]))
+    expect(options).not.toContain('member')
+  })
 })

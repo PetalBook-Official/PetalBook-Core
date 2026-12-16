@@ -59,7 +59,7 @@ export const tenantsEn: TenantsMessages = {
     save: 'Save',
     saving: 'Saving…',
     remove: 'Remove manual rule',
-    invalidValue: 'Enter a whole number (disk in GB, up to two decimals)',
+    invalidValue: 'Enter a valid number: a whole number, or for a size a number and a unit',
     needsOne: 'Give a value, a lock or a restriction',
     untilBeforeFrom: 'Until must be after From',
     needsCap: 'A limit in a plan needs a maximum or a lock, or it would not cap the organisation',
@@ -231,6 +231,7 @@ export const tenantsEn: TenantsMessages = {
     tenantLayer: (name: string) => `Settings of organisation "${name}"`,
     tenantHelp: 'A setting left unset follows the site. What the site has locked or restricted cannot be changed here.',
     tenantPick: 'Organisation',
+    invalidSize: 'Enter a valid size: a number and a unit, for example 2 GB.',
     siteWide: 'Whole site (no organisation)',
     pickPlaceholder: 'Type a name or identifier to search',
     pickResults: (n: number) => (n === 1 ? '1 result' : `${n} results`),
@@ -289,6 +290,7 @@ export const tenantsEn: TenantsMessages = {
     atMost: (n: string) => `At most ${n}`,
     fromFlag: 'Set by a command-line flag; read only here',
     choices: {
+      'domains.joinRole': { member: 'Member', viewer: 'Viewer' },
       'storage.mode': {
         server: 'This server',
         own: 'Their own remote',

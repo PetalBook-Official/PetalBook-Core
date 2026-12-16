@@ -46,6 +46,7 @@ export function SearchCombobox({
   none: string
   // Said at the end of the list when there is more than it shows; empty for no more.
   more: string
+  // The list is not yet the answer for the text: the search is on its way. Enter takes nothing then.
   loading: boolean
   failed: boolean
   // The text typed (as it is; the caller waits for a pause before it asks); '' for the list as it starts.
@@ -109,6 +110,8 @@ export function SearchCombobox({
     } else if (e.key === 'Enter') {
       if (open && at >= 0) {
         e.preventDefault()
+        // What was typed is being searched: the list shown is for the text before, and must not be taken.
+        if (typing && loading) return
         pick(options[at])
       }
     } else if (e.key === 'Escape') {
@@ -143,6 +146,7 @@ export function SearchCombobox({
         spellCheck={false}
         placeholder={placeholder}
         className="h-10 pr-8 lg:h-8"
+        title={typing ? undefined : valueLabel}
         value={typing ? text : valueLabel}
         onFocus={(e) => e.currentTarget.select()}
         onClick={show}
@@ -177,6 +181,7 @@ export function SearchCombobox({
                 role="option"
                 aria-selected={o.id === value}
                 data-id={o.id}
+                title={o.sub ? `${o.label} (${o.sub})` : o.label}
                 data-active={i === at ? '' : undefined}
                 className="flex min-h-10 cursor-pointer items-center gap-2 px-2.5 py-1.5 text-sm data-[active]:bg-muted lg:min-h-8"
                 onMouseMove={() => {

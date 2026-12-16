@@ -20,6 +20,14 @@ describe('sizes typed as a number and a unit', () => {
     expect(sizeParts(1000)).toEqual({ text: '0.98', unit: 'KB' })
   })
 
+  it('never shows a size under 1 KB as 0, and rolls over to the next unit', () => {
+    expect(sizeParts(1)).toEqual({ text: '0.01', unit: 'KB' })
+    expect(sizeParts(100)).toEqual({ text: '0.1', unit: 'KB' })
+    expect(sizeParts(1023)).toEqual({ text: '1', unit: 'KB' })
+    expect(sizeParts(1048575)).toEqual({ text: '1.0', unit: 'MB' })
+    expect(sizeParts(1024 ** 3 - 1)).toEqual({ text: '1.0', unit: 'GB' })
+  })
+
   it('shows nothing for no value, in the unit most settings use', () => {
     expect(sizeParts(null)).toEqual({ text: '', unit: 'GB' })
   })

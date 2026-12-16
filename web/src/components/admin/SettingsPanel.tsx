@@ -260,7 +260,7 @@ function ValueControl({
             unitLabel={ts.sizeUnit(label)}
             disabled={disabled}
             invalid={looser?.(value) === true}
-            value={typeof value === 'number' ? value : null}
+            value={typeof value === 'number' || value === undefined ? value : null}
             onChange={onChange}
           />
         )
@@ -445,8 +445,8 @@ export function RuleEditor({
               unitLabel={ts.sizeUnit(`${label}: ${ts.maxLabel}`)}
               className="flex-1"
               disabled={disabled}
-              value={lower.max ?? null}
-              onChange={(n) => onChange({ mode: 'restrict', max: n ?? 0, ...keep })}
+              value={'max' in lower && lower.max === undefined ? undefined : (lower.max ?? null)}
+              onChange={(n) => onChange({ mode: 'restrict', max: n === undefined ? undefined : (n ?? 0), ...keep })}
             />
           ) : (
             <Input
@@ -989,7 +989,8 @@ function TenantRow({ tenant, s, isSite }: { tenant: string; s: TenantSetting; is
                 lockLine
               ) : (
                 <>
-                  <label className="flex min-h-6 w-fit max-w-full items-center gap-2 text-xs text-muted-foreground pointer-coarse:min-h-11">
+                  {/* As tall as the first line of the row, so that its centre is the name's. */}
+                  <label className="flex min-h-6 w-fit max-w-full items-center gap-2 text-xs text-muted-foreground pointer-coarse:min-h-11 @min-[46rem]:min-h-(--ctl) @min-[46rem]:pointer-coarse:min-h-(--ctl)">
                     <Switch
                       className={HIT}
                       checked={follow}

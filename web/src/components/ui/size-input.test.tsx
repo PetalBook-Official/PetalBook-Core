@@ -17,9 +17,9 @@ afterEach(() => {
   root = host = undefined
 })
 
-const seen: (number | null)[] = []
+const seen: (number | null | undefined)[] = []
 function Harness({ start }: { start: number | null }) {
-  const [v, setV] = useState(start)
+  const [v, setV] = useState<number | null | undefined>(start)
   return (
     <SizeInput
       label="size"
@@ -89,11 +89,30 @@ describe('a size as a number and a unit', () => {
     expect(seen.at(-1)).toBeNull()
   })
 
-  it('marks what is no size and sends nothing for it', async () => {
+  it('marks what is no size and reports it as undefined, never as the old bytes', async () => {
+    for (const bad of ['1x', '1,5', 'abc', '-1']) {
+      const { num } = draw(1073741824)
+      await type(num, bad)
+      expect(num.getAttribute('aria-invalid'), bad).toBe('true')
+      expect(seen, bad).toEqual([undefined])
+      expect(num.value).toBe(bad)
+      act(() => root!.unmount())
+      host!.remove()
+      root = undefined
+    }
+  })
+
+  it('shows the value again when it is changed from outside after a text that was no size', async () => {
     const { num } = draw(1073741824)
-    await type(num, '1x')
-    expect(num.getAttribute('aria-invalid')).toBe('true')
-    expect(seen).toEqual([])
+    await type(num, 'abc')
+    act(() => root!.render(<Harness key="again" start={2147483648} />))
+    expect(host!.querySelector('input')!.value).toBe('2')
+    expect(num.isConnected).toBe(false)
+  })
+
+  it('fills the room it is given', () => {
+    draw(1)
+    expect(host!.querySelector('[data-slot="size-input"]')!.className).toContain('w-full')
   })
 
   it('names both controls', () => {
