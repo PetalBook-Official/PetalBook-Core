@@ -15,14 +15,24 @@ const FALLBACK = '/admin'
 // An address of the console, of the site or of an organization's path (`/o/<slug>/admin/...`); nothing else is kept,
 // so the entry address cannot send the administrator anywhere else.
 const CONSOLE = /^(\/o\/[^/?#]+)?\/admin(\/[^/\\?#][^?#]*)?(\?[^#]*)?$/
+const RESOLVED = /^(\/o\/[^/]+)?\/admin(\/|$)/
 // The address the console opens: `/as/<id>`.
 const ENTRY = /^\/as\/([A-Za-z0-9_-]{1,80})\/?$/
 
 let current: string | null = null
 let returnTo: string | null = null
 
+// The address when it is the console's and stays so once the browser has resolved it: no `.` or `..` segment (raw or
+// percent-encoded), no encoded or backslash separator, and the resolved path still under `/admin` or `/o/<slug>/admin`.
 function consoleAddress(v: string | null): string | null {
-  return v && !v.startsWith('//') && CONSOLE.test(v) ? v : null
+  if (!v || v.startsWith('//') || !CONSOLE.test(v) || /%2f|%5c|\\/i.test(v)) return null
+  const path = v.split(/[?#]/, 1)[0]
+  if (path.split('/').some((seg) => ['.', '..'].includes(seg.replace(/%2e/gi, '.')))) return null
+  try {
+    return RESOLVED.test(new URL(v, window.location.origin).pathname) ? v : null
+  } catch {
+    return null
+  }
 }
 
 // The console page this view was started from (the person's page, in the scope it was opened in), or the console.

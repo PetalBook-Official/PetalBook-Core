@@ -62,6 +62,20 @@ describe('the view-as dialog', () => {
     expect(tab.close).not.toHaveBeenCalled()
   })
 
+  it('sends the tab back to the console page it was started from when the view is left', async () => {
+    history.replaceState(null, '', `/o/contoso/admin/t/northwind/user/${AMY}`)
+    try {
+      await open()
+      await ask()
+      await settle(() => closed === 1, 'the dialog closed')
+      const to = new URL(tab.location.href, location.origin)
+      expect(to.pathname).toMatch(/^\/as\/va_/)
+      expect(to.searchParams.get('back')).toBe(`/o/contoso/admin/t/northwind/user/${AMY}`)
+    } finally {
+      history.replaceState(null, '', '/')
+    }
+  })
+
   it('shows that it waits for the person, closes the empty tab, and cancels with a DELETE', async () => {
     await open((d) => setSite(d, 'admin.viewAs.notify', 'before'))
     await ask()

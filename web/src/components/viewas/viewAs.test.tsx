@@ -7,6 +7,7 @@ import { t } from '@/i18n'
 import { forgetViewAs, leaveView, startViewAs, viewAsEntry, viewAsId, viewAsReturn } from '@/lib/viewAs'
 import { click, installDomShims, mount, settle, type FxMounted } from '@/testing/harness'
 import { addPerson, addSpace } from '@/testing/adminScene'
+import { ToViewAs } from './ToViewAs'
 import { ExitViewButton } from '@/components/layout/AppSidebar'
 import { ViewAsBanner, exitViewAs } from './Banner'
 
@@ -159,6 +160,33 @@ describe('a tab that views the app as a person', () => {
       expect(viewAsReturn()).toBe('/admin/t/northwind/user/u3')
     })
 
+    it('rejects dot segments and encoded separators, which would leave the console', () => {
+      for (const bad of [
+        '/admin/%2e%2e/login',
+        '/admin/%2E%2E/login',
+        '/admin/%2e./login',
+        '/admin/.%2E/login',
+        '/admin/../login',
+        '/admin/./user/u1',
+        '/admin/user/..',
+        '/o/contoso/admin/../../login',
+        '/o/contoso/admin/%2e%2e/%2e%2e/login',
+        '/admin/user%2fx',
+        '/admin/user%2Fx',
+        '/admin/user%5cx',
+        '/admin/user%5Cx',
+        '/admin/user\\x',
+      ]) {
+        start('va_x', bad)
+        expect(viewAsReturn(), bad).toBe('/admin')
+        expect(viewAsEntry('va_x', bad), bad).toBe('/as/va_x')
+        forgetViewAs()
+      }
+      // A plain address with dots inside a name is still the console's.
+      start('va_y', '/admin/user/a.b')
+      expect(viewAsReturn()).toBe('/admin/user/a.b')
+    })
+
     it('writes the entry address with the console page, and without one that is not the console', () => {
       expect(viewAsEntry('va_1', '/o/contoso/admin/user/u1?x=1')).toBe(
         '/as/va_1?back=%2Fo%2Fcontoso%2Fadmin%2Fuser%2Fu1%3Fx%3D1',
@@ -176,6 +204,16 @@ describe('a tab that views the app as a person', () => {
         expect(viewAsReturn()).toBe('/admin')
         forgetViewAs()
       }
+    })
+
+    it('the /as/ redirect inside the app keeps the query with ?back=', async () => {
+      const to: string[] = []
+      m = await mount(<ToViewAs go={(a) => void to.push(a)} />, {
+        fixtures: true,
+        entries: ['/as/va_1?back=%2Fadmin%2Fuser%2Fu1'],
+      })
+      await settle(() => to.length > 0, 'redirect')
+      expect(to).toEqual(['/as/va_1?back=%2Fadmin%2Fuser%2Fu1'])
     })
 
     it('the banner leaves to the stored address, once the view is forgotten', async () => {

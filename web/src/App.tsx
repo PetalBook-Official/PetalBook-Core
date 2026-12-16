@@ -40,6 +40,7 @@ import { ViewAsBanner, ViewAsEnded } from '@/components/viewas/Banner'
 import { ViewRequestPrompt } from '@/components/viewas/ViewRequestPrompt'
 import { ScopedBanner } from '@/components/organizations/ScopedBanner'
 import { viewAsId } from '@/lib/viewAs'
+import { ToViewAs } from '@/components/viewas/ToViewAs'
 
 // The editor drags in Tiptap, ProseMirror and the Markdown pipeline; the list
 // views do not need any of it, so it loads only when a page is opened. The
@@ -212,14 +213,6 @@ function ToLastSpace() {
 // the server (an MCP client sent the browser there, and the server needed a
 // session first). Now there is one: ask the server again, with a page load.
 function ToTheServer() {
-  const { pathname, search } = useLocation()
-  useEffect(() => window.location.replace(pathname + search), [pathname, search])
-  return <PageFallback />
-}
-
-// `/as/<id>` reached inside the app (the console opens it in a new tab, where it is read before the app starts): a load
-// of the address lets that happen.
-function ToViewAs() {
   const { pathname, search } = useLocation()
   useEffect(() => window.location.replace(pathname + search), [pathname, search])
   return <PageFallback />
