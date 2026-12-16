@@ -130,11 +130,11 @@ export const notifyEn: NotifyMessages = {
     emergencySignin: {
       title: (name: string) => `${name} entered with an emergency account`,
       body: (until: string) =>
-        `Single sign-on was bypassed: the entry reaches the organization's administration only, until ${until}. Review its members and settings if this was not agreed.`,
+        `Single sign-on was bypassed: the entry reaches the organisation's administration only, until ${until}. Review its members and settings if this was not agreed.`,
     },
     emergencyUnready: {
       title: (name: string) => `${name} is no longer a usable emergency account`,
-      body: 'They were the only emergency account that could be used, and the organization requires single sign-on: if the identity provider fails, nobody can get in. Name another emergency account, or ask them to add a passkey again.',
+      body: 'They were the only emergency account that could be used, and the organisation requires single sign-on: if the identity provider fails, nobody can get in. Name another emergency account, or ask them to add a passkey again.',
     },
     emergencyAction: {
       title: (name: string) => `${name} changed sign-in with emergency access`,
@@ -149,13 +149,13 @@ export const notifyEn: NotifyMessages = {
     },
     quotaNear: {
       title: (what, scope) =>
-        scope === 'tenant' ? `The organization's ${what} is nearly full` : `Your ${what} is nearly full`,
+        scope === 'tenant' ? `The organisation's ${what} is nearly full` : `Your ${what} is nearly full`,
       body: (used, limit, org) =>
         `${org ? `${org}: ` : ''}${used} used of ${limit} (80 % or more). Over the limit, the spaces that count toward it become read only.`,
     },
     quotaOver: {
       title: (what, scope) =>
-        scope === 'tenant' ? `The organization's ${what} is over its limit` : `Your ${what} is over its limit`,
+        scope === 'tenant' ? `The organisation's ${what} is over its limit` : `Your ${what} is over its limit`,
       body: (used, limit, org) =>
         `${org ? `${org}: ` : ''}${used} used, over ${limit}. The spaces that count toward it are read only now: you can read and delete, not save or add.`,
       spaces: (used, limit, org) => `${org ? `${org}: ` : ''}${used} spaces, over ${limit}: no new space can be made.`,
@@ -169,7 +169,7 @@ export const notifyEn: NotifyMessages = {
     joinRequested: {
       title: (name: string) => `${name} asks to join`,
       body: (domain: string) =>
-        `They signed up with an address on ${domain}. Approve or deny the request in the organization's sign-in settings.`,
+        `They signed up with an address on ${domain}. Approve or deny the request in the organisation's sign-in settings.`,
     },
     joinApproved: {
       title: (tenant: string) => `Welcome to ${tenant}`,

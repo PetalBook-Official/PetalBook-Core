@@ -16,7 +16,7 @@ export const adminEn: AdminMessages = {
     security: 'Security',
     mail: 'Mail',
     settings: 'Settings',
-    tenants: 'Tenants',
+    tenants: 'Organisations',
     usage: 'Usage',
     status: 'Server status',
   },

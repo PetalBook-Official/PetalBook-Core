@@ -13,13 +13,13 @@ export const domainsEn: DomainsMessages = {
     short: 'Sign-in provider',
     none: 'Not routed',
     help: 'The sign-in page sends people with an address on this domain to this provider.',
-    own: 'This organization’s',
+    own: 'This organisation’s',
     site: 'Offered by the site',
     saved: 'Saved',
   },
   help: 'Claim the email domains your people use, then publish a DNS record to prove you manage each. Only that exact domain counts: claim subdomains one by one. A claim that is not verified does nothing.',
-  featureOff: 'The email domains feature is off for this organization: the claims are kept and have no effect.',
-  loadFailed: "Could not read this organization's domains",
+  featureOff: 'The email domains feature is off for this organisation: the claims are kept and have no effect.',
+  loadFailed: "Could not read this organisation's domains",
   add: {
     label: 'Domain',
     placeholder: 'example.com',
@@ -34,25 +34,25 @@ export const domainsEn: DomainsMessages = {
     missing: (since: string) => `Missing since ${since}`,
     lapsed: 'Lapsed',
   },
-  restrictedBadge: 'No other organizations',
+  restrictedBadge: 'No other organisations',
   mixedBadge: 'Mixed scripts',
   mixedHelp:
     'A part of this domain mixes scripts (such as a Cyrillic letter among Latin ones), which is how a name is made to look like another. Make sure it is the one you mean before you trust or move it.',
   // The site's list: every organization's claims, and moving a verified domain to another organization.
   site: {
     title: 'Email domains',
-    help: 'The email domains every organization has claimed. A verified domain can be moved to another organization: its record in DNS keeps counting.',
+    help: 'The email domains every organisation has claimed. A verified domain can be moved to another organisation: its record in DNS keeps counting.',
     loadFailed: 'Could not read the domains',
-    empty: 'No organization has claimed a domain yet.',
+    empty: 'No organisation has claimed a domain yet.',
     more: 'Load more',
-    tenant: (name: string) => `Organization: ${name}`,
+    tenant: (name: string) => `Organisation: ${name}`,
     transfer: 'Transfer',
     transferLabel: (domain: string) => `Transfer ${domain}`,
     transferTitle: (domain: string) => `Transfer ${domain}`,
     transferHelp:
-      'Move this verified domain to another organization. The one that holds it loses it; each sees only its own side in its audit log.',
+      'Move this verified domain to another organisation. The one that holds it loses it; each sees only its own side in its audit log.',
     to: 'To',
-    pick: 'Choose an organization',
+    pick: 'Choose an organisation',
     confirm: 'Transfer',
     cancel: 'Cancel',
     done: (domain: string, name: string) => `Moved ${domain} to ${name}`,
@@ -100,10 +100,10 @@ export const domainsEn: DomainsMessages = {
     missingHelp: 'The daily recheck does not find its record. If it is still missing after 7 days, the claim lapses.',
   },
   restrict: {
-    label: 'Keep others from making organizations on this domain',
-    help: 'Registering a new organization with an address of this domain is refused, with a pointer to yours. It works for verified domains only.',
-    on: 'On: nobody else can make an organization on this domain.',
-    off: 'Off: others can make organizations on this domain.',
+    label: 'Keep others from making organisations on this domain',
+    help: 'Registering a new organisation with an address of this domain is refused, with a pointer to yours. It works for verified domains only.',
+    on: 'On: nobody else can make an organisation on this domain.',
+    off: 'Off: others can make organisations on this domain.',
   },
   remove: {
     action: 'Remove',
@@ -111,7 +111,7 @@ export const domainsEn: DomainsMessages = {
     title: (domain: string) => `Remove ${domain}?`,
     body: 'The claim and its checks are deleted. To use the domain later, claim and verify it again.',
     verifiedBody:
-      'This domain is verified: removing it stops it at once. Another organization can verify it afterwards.',
+      'This domain is verified: removing it stops it at once. Another organisation can verify it afterwards.',
     confirm: 'Remove',
     cancel: 'Cancel',
     done: (domain: string) => `Removed ${domain}`,
@@ -122,14 +122,14 @@ export const domainsEn: DomainsMessages = {
     label: (domain: string) => `How people with an address on ${domain} join`,
     short: 'Joining at sign-up',
     modes: { off: 'Off', auto: 'Join automatically', request: 'Ask, an administrator approves' },
-    help: 'People who sign up with an address on this domain either become members of this organization at once, or ask and wait for an administrator. Verified domains only; subdomains do not count.',
+    help: 'People who sign up with an address on this domain either become members of this organisation at once, or ask and wait for an administrator. Verified domains only; subdomains do not count.',
     badge: { auto: 'Joins automatically', request: 'Approval needed' },
     saved: 'Saved',
   },
   // The role of a person who joins by domain, automatically or by approval (domains.joinRole).
   joinRole: {
     title: 'Role of people who join',
-    help: 'The role given to a person who joins this organization by the domain of their address, at once or when an administrator approves the request. Administrators are never made this way.',
+    help: 'The role given to a person who joins this organisation by the domain of their address, at once or when an administrator approves the request. Administrators are never made this way.',
     label: 'Role at joining',
     roles: { member: 'Member', viewer: 'Viewer' } as Record<string, string>,
     saved: 'Saved',
@@ -176,7 +176,7 @@ export const domainsEn: DomainsMessages = {
   // Before a feature that is in use is switched off (change_capabilities).
   capability: {
     title: (feature: string) => `Turn off ${feature}?`,
-    help: 'This feature is in use. Turning it off stops what these organizations have of it, and deletes nothing: turning it on again brings it all back as it was.',
+    help: 'This feature is in use. Turning it off stops what these organisations have of it, and deletes nothing: turning it on again brings it all back as it was.',
     loading: 'Counting what would stop…',
     line: (domains: number, verified: number) =>
       `${domains} ${domains === 1 ? 'domain' : 'domains'}, ${verified} verified`,

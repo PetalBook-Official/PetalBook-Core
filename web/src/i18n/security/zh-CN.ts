@@ -352,7 +352,7 @@ export const securityZhCN = {
       template_unknown: '没有这个模板。',
       template_fixed: '用模板创建的提供方，签发方和地址来自模板，不能改。',
       apple_key_invalid: '私钥要是 Apple 给的 .p8 文件（PEM 格式的 P-256 私钥）。',
-      domain_required: '租户拥有的提供方，需要租户先有一个已验证的域名。',
+      domain_required: '组织拥有的提供方，需要该组织先有一个已验证的域名。',
       provider_limit: '已经有 50 个提供方了，不能再加。',
       oidc_issuer_invalid: '签发方要是 https 地址。',
       saml_needs_https:

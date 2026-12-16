@@ -1,21 +1,22 @@
 import type { TenantsMessages } from '../tenantsTypes.ts'
+import type { TenantContents } from './zh-CN.ts'
 
 export const tenantsEn: TenantsMessages = {
-  adminKinds: { site: 'Site administrator', tenant: 'Tenant administrator' },
-  tenantOf: (name: string) => `Tenant: ${name}`,
+  adminKinds: { site: 'Site administrator', tenant: 'Organisation administrator' },
+  tenantOf: (name: string) => `Organisation: ${name}`,
   siteAdminSwitch: 'Site administrator',
   siteAdminFor: (name: string) => `${name}: site administrator`,
   tenancy: {
-    title: 'Tenancy',
+    title: 'Multiple organisations',
     short: 'Lets one server hold several organisations, each with its own people and spaces.',
-    help: 'Tenants split one server between organisations that have nothing to do with each other: each has its own users, spaces, groups and invites, and a tenant administrator sees and manages only their tenant. The switch is off by default, and until it is first switched on the server has only the default tenant. Switching it off later leaves the tenants that exist as they are and only stops new ones.',
-    switchLabel: 'Allow tenants besides the default one',
-    switchHelp: 'Switching it off leaves the tenants that exist as they are; it only stops new ones.',
-    count: (n: number) => (n === 1 ? 'There is 1 tenant' : `There are ${n} tenants`),
-    loadFailed: 'Could not load the tenancy settings',
+    help: 'With this on, one server holds several organisations that have nothing to do with each other: each has its own users, spaces, groups and invites, and an organisation administrator sees and manages only their own organisation. The switch is off by default; until it is first switched on, the server has only the default organisation. Switching it off later does not affect existing organisations; it only stops new ones from being created.',
+    switchLabel: 'Allow organisations besides the default one',
+    switchHelp: 'Switching it off does not affect existing organisations; it only stops new ones from being created.',
+    count: (n: number) => (n === 1 ? 'There is 1 organisation' : `There are ${n} organisations`),
+    loadFailed: 'Could not load the organisation settings',
     saveFailed: 'Could not change the switch',
     isolation:
-      "Tenants are kept apart by query conditions in one process and one database: whoever can read the server's disk or database reads every tenant.",
+      "Organisations are kept apart by query conditions in one process and one database: anyone who can read the server's disk or database can read every organisation.",
   },
   rules: {
     title: 'Rules for this organisation',
@@ -72,18 +73,18 @@ export const tenantsEn: TenantsMessages = {
   },
   plans: {
     title: 'Plans',
-    help: "A plan is a bundle of rules and the lowest source of a tenant's rules: manual and billing rules win over it. Changing a tenant's plan clears all its manual rules.",
+    help: "A plan is a bundle of rules and the lowest source of an organisation's rules: manual and billing rules take precedence over it. Changing an organisation's plan clears all its manual rules.",
     loadFailed: 'Could not load the plans',
     empty: 'There are no plans yet.',
-    columns: { name: 'Plan', rules: 'Rules', tenants: 'Tenants' },
+    columns: { name: 'Plan', rules: 'Rules', tenants: 'Organisations' },
     rulesCount: (n: number) => (n === 1 ? '1 rule' : `${n} rules`),
-    tenantsCount: (n: number) => (n === 1 ? '1 tenant' : `${n} tenants`),
+    tenantsCount: (n: number) => (n === 1 ? '1 organisation' : `${n} organisations`),
     manage: 'Edit',
     manageFor: (name: string) => `Edit plan: ${name}`,
     delete: 'Delete',
     deleteFor: (name: string) => `Delete plan: ${name}`,
     deleteTitle: (name: string) => `Delete the plan "${name}"?`,
-    deleteHelp: 'The plan and its rules are deleted. A plan tenants still use cannot be deleted.',
+    deleteHelp: 'The plan and its rules will be deleted. A plan that organisations still use cannot be deleted.',
     deleting: 'Deleting…',
     cancel: 'Cancel',
     create: 'New plan',
@@ -106,7 +107,7 @@ export const tenantsEn: TenantsMessages = {
     uncovered: (names: string, n: number) =>
       n === 1
         ? `${names} now requires single sign-on and has no ready emergency account: its administrators are warned in their console.`
-        : `${n} organizations now require single sign-on and have no ready emergency account (${names}${n > 20 ? ', …' : ''}): their administrators are warned in their console.`,
+        : `${n} organisations now require single sign-on and have no ready emergency account (${names}${n > 20 ? ', …' : ''}): their administrators are warned in their console.`,
     rulesTitle: 'Rules of this plan',
     rulesHelp:
       'Each rule is the lowest source for the organisations on this plan. A limit the organisation also sets must have a maximum ("Up to a maximum") or be set to "Not allowed".',
@@ -143,12 +144,13 @@ export const tenantsEn: TenantsMessages = {
       none: 'No plan',
       change: 'Change plan',
       changeTitle: (name: string) => `Change the plan of "${name}"?`,
-      changeHelp: "Changing the plan clears every manual rule of this tenant, dated or not. Billing's rules stay.",
+      changeHelp:
+        'Changing the plan clears every manual rule of this organisation, dated or not. Billing rules are kept.',
       willClear: 'These manual rules will be cleared:',
-      nothingToClear: 'This tenant has no manual rules, so nothing will be cleared.',
-      rulesLoading: 'Reading the rules of this tenant…',
+      nothingToClear: 'This organisation has no manual rules, so nothing will be cleared.',
+      rulesLoading: 'Reading the rules of this organisation…',
       rulesFailed:
-        'Could not read the rules of this tenant, so what the change clears is not known. Close this and try again.',
+        'Could not read the rules of this organisation, so what the change clears is not known. Close this and try again.',
       confirm: 'Change plan',
       working: 'Changing…',
       changed: (plan: string) => `Plan changed to "${plan}"`,
@@ -158,10 +160,10 @@ export const tenantsEn: TenantsMessages = {
     },
   },
   list: {
-    title: 'All tenants',
-    // Said over the list, which is shown while off only when other tenants exist: they stay, none can be added.
-    off: 'The switch is off: no new tenants can be made. The ones that exist stay as they are.',
-    loadFailed: 'Could not load the tenants',
+    title: 'All organisations',
+    // Said over the list while the switch is off, as the reason the New action is disabled; not before the list is known.
+    off: 'Creating organisations is switched off: no new organisations can be made. Existing organisations are not affected.',
+    loadFailed: 'Could not load the organisations',
     name: 'Name',
     slug: 'Slug',
     status: 'Status',
@@ -176,16 +178,16 @@ export const tenantsEn: TenantsMessages = {
     manage: 'Manage',
     open: 'Open',
     close: 'Close',
-    create: 'New tenant',
-    createTitle: 'Make a tenant',
+    create: 'New organisation',
+    createTitle: 'Create an organisation',
     createHelp:
-      'The slug is 2 to 32 characters of a-z, 0-9 and -, starting with a letter or digit; public pages name the tenant by it.',
+      'The slug is 2 to 32 characters of a-z, 0-9 and -, starting with a letter or digit; public pages identify the organisation by it.',
     nameLabel: 'Name',
     nameHelp: '1 to 80 characters.',
     slugLabel: 'Slug',
     adminLabel: 'Username of the first administrator',
     adminHelp:
-      'Optional. If given, an administrator invite is made for the tenant; the link is shown once and nothing is mailed.',
+      'Optional. If given, an administrator invite is created for the organisation; the link is shown once and nothing is mailed.',
     creating: 'Creating…',
     created: (name: string) => `Made "${name}"`,
     inviteTitle: 'Invite link for the first administrator',
@@ -199,24 +201,37 @@ export const tenantsEn: TenantsMessages = {
     disable: 'Disable',
     enable: 'Enable',
     disableHelp:
-      'While it is disabled nobody of the tenant can sign in, their sessions end at their next request, their tokens stop working and its spaces cannot be opened. Nothing is deleted; enabling brings everything back.',
+      'While it is disabled, nobody in the organisation can sign in; their sessions end at their next request, their tokens stop working and its spaces cannot be opened. Nothing is deleted; enabling brings everything back.',
     delete: 'Delete',
     deleting: 'Deleting…',
     deleteTitle: (name: string) => `Delete "${name}"?`,
     deleteHelp:
-      'Only an empty tenant can be deleted: no users, spaces, groups or invites. 3.3 cannot move people or spaces to another tenant.',
-    notEmpty: (u: number, s: number, g: number, i: number) =>
-      `The tenant still has ${u} users, ${s} spaces, ${g} groups and ${i} invites.`,
+      'Only an empty organisation can be deleted: no users, spaces, groups, invites or items in the recycle bin. To keep its content, first move its spaces to another organisation or merge it into another.',
+    // Said when a delete is refused (409 tenant_not_empty): only the parts that are there, the recycle bin too; a general
+    // sentence when nothing is counted.
+    notEmpty: (c: TenantContents) => {
+      const n = (k: number | undefined, one: string, many: string) => (k ? `${k} ${k === 1 ? one : many}` : '')
+      const parts = [
+        n(c.users, 'user', 'users'),
+        n(c.spaces, 'space', 'spaces'),
+        n(c.groups, 'group', 'groups'),
+        n(c.invites, 'invite', 'invites'),
+        n(c.recycle, 'item in the recycle bin', 'items in the recycle bin'),
+      ].filter(Boolean)
+      return parts.length
+        ? `The organisation still has ${new Intl.ListFormat('en-GB', { style: 'long', type: 'conjunction' }).format(parts)}, so it cannot be deleted.`
+        : 'The organisation is not empty, so it cannot be deleted. Check its users, spaces, groups, invites and recycle bin.'
+    },
     deleted: (name: string) => `Deleted "${name}"`,
     loading: 'Loading…',
-    empty: 'There are no tenants.',
+    empty: 'There are no organisations.',
     errors: {
       exists: 'That slug is taken.',
       invalid: 'The name or the slug is not valid.',
-      tenants_off: 'The switch is off, so no more tenants can be made.',
-      tenant_limit: 'A server has at most 1,000 tenants.',
-      default_tenant: 'The default tenant cannot be disabled or deleted.',
-      conflict: 'You cannot disable your own tenant.',
+      tenants_off: 'Creating organisations is switched off, so no new organisations can be made.',
+      tenant_limit: 'A server can have at most 1,000 organisations.',
+      default_tenant: 'The default organisation cannot be disabled or deleted.',
+      conflict: 'You cannot disable your own organisation.',
       other: 'That did not work',
     },
   },
@@ -414,7 +429,7 @@ export const tenantsEn: TenantsMessages = {
       setting_above_max: 'The value is above the maximum; raise the maximum first.',
       mail_not_configured: 'Registration verifies addresses by mail, and sending mail is not enabled yet.',
       needs_mail: 'Organisations people create are confirmed by mail, and sending mail is not enabled yet.',
-      needs_tenancy: 'Organisations people create need the organisations switch; switch it on first.',
+      needs_tenancy: 'Organisations created by people need the "Multiple organisations" switch; switch it on first.',
       sso_only_with_registration: 'Registration cannot be open while only single sign-on is allowed.',
       conflict: 'This one is set by a command-line flag.',
       invalid: 'That value is not valid.',
@@ -557,11 +572,11 @@ export const tenantsEn: TenantsMessages = {
       'tenants.newAuditDefault':
         'Off by default. The value an organisation is made with for "The organisation\'s administrators reading its audit log", which is then locked: the organisation cannot change it. Only organisations made after you set this are affected; for one that exists, change it on its own page. The log is written either way, and site administrators read every organisation\'s.',
       'features.orgCreation':
-        'Off by default. On: the registration page offers "Create my organisation": a person gives a name and an address, confirms their email, and becomes the administrator of a new organisation (never a site administrator). Needs the organisations switch and mail. Site administrators only.',
+        'Off by default. On: the registration page offers "Create my organisation": a person gives a name and an address, confirms their email, and becomes the administrator of a new organisation (never a site administrator). Needs the "Multiple organisations" switch and mail. Site administrators only.',
       'orgCreation.perPerson':
         'At most this many organisations one account may create; 0 allows none. It counts the organisations an account created, and matters once signed-in people can create more (milestone 3.7): a registration creates at most one. Site administrators only.',
       'domains.checksPerMinute':
-        'How many times a minute people may choose Check now on a claimed email domain, all organizations together. Each domain also waits a minute, and each organization has 20 an hour.',
+        'How many times a minute people may choose Check now on a claimed email domain, all organisations together. Each domain also waits a minute, and each organisation has 20 an hour.',
       'orgCreation.perHour':
         'Empty (the default) is no cap. Over it, a request is answered as usual and the message says that no organisation was made.',
       'orgCreation.plan':
@@ -576,7 +591,7 @@ export const tenantsEn: TenantsMessages = {
         '"Invitation only" by default: people register through an invitation link. "Open registration" lets anyone register; "Registration closed" also stops invitation links and joining by email domain. The site\'s value applies to people who belong to no organisation; each organisation sets its own, which the site does not bound. Registering with a password requires mail to be configured.',
       'registration.perHour': 'The most registrations one organisation accepts in an hour.',
       'groups.adminsAppoint':
-        "On: a group's administrators may make other people of the group administrators and take that back. Off (the default): only the organization's administrators do. An administrator can always step down.",
+        "On: a group's administrators may make other people of the group administrators and take that back. Off (the default): only the organisation's administrators do. An administrator can always step down.",
       'registration.approval':
         'On: everyone who starts joining on their own (registering, single sign-on that would join, an email domain that joins people) waits for an administrator to approve. Invitations are not held. They appear under join requests.',
       'legal.version':
@@ -612,14 +627,14 @@ export const tenantsEn: TenantsMessages = {
       'captcha.contexts':
         "Where a captcha is asked of this organisation's people: signing in, password reset and registration, when the form is opened for this organisation (?tenant=). A form opened without one has the site's settings, and a form the site asks stays asked.",
       'audit.signins':
-        'On by default. Off: signing in writes no row for this organization. The core categories (security, administration, data, system) cannot be switched off.',
+        'On by default. Off: signing in writes no row for this organisation. The core categories (security, administration, data, system) cannot be switched off.',
       'audit.reads':
         'Off by default. On: a member opening a page or a file writes a row, at most once an hour for the same person and page.',
       'audit.downloads':
         'Off by default. On: downloading an attachment or a file writes a row. Exports are core and always recorded.',
       'audit.api': 'Off by default. On: a call made with an API token or through MCP writes a row.',
       'audit.keepDays':
-        'A row is kept while it is younger than this many days, subject to the mode below. 0 is no age limit. Every category can also have days of its own, below; nothing is kept by a floor. Site administrators only: the audit log is one table for every organization.',
+        'A row is kept while it is younger than this many days, subject to the mode below. 0 is no age limit. Every category can also have days of its own, below; nothing is kept by a floor. Site administrators only: the audit log is one table for every organisation.',
       'audit.keepRows':
         'A row is kept while it is among this many newest rows, subject to the mode below. Site administrators only.',
       'audit.keepMode':
@@ -675,10 +690,10 @@ export const tenantsEn: TenantsMessages = {
   },
   secrets: {
     title: 'Secrets',
-    tenantTitle: (name: string) => `Secrets of tenant "${name}"`,
+    tenantTitle: (name: string) => `Secrets of organisation "${name}"`,
     help: 'Passwords and keys the server keeps for you. They are write-only: nothing here shows a value, only whether one is set and when it last changed.',
     tenantHelp:
-      'Passwords and keys this tenant keeps. They are write-only: nothing here shows a value, only whether one is set and when it last changed.',
+      'Passwords and keys this organisation keeps. They are write-only: nothing here shows a value, only whether one is set and when it last changed.',
     loadFailed: 'Could not load the secrets',
     names: {
       'github.appKey': 'GitHub App private key',
@@ -697,7 +712,7 @@ export const tenantsEn: TenantsMessages = {
     clearFor: (name: string) => `Clear: ${name}`,
     managedBy: 'Changed through the GitHub connection, which checks it.',
     managedByApple: 'Changed with the Apple sign-in provider (Security, Sign-in providers).',
-    featureOff: 'This organization does not have the feature this secret belongs to, so it cannot be set.',
+    featureOff: 'This organisation does not have the feature this secret belongs to, so it cannot be set.',
     replaceTitle: (name: string) => `Replace ${name}`,
     replaceHelp: 'The new value replaces the saved one at once. It is never shown again, here or anywhere else.',
     value: 'New value',
@@ -714,10 +729,10 @@ export const tenantsEn: TenantsMessages = {
 
   // The console in a tenant's scope (3.6 step c): a site administrator acts as the tenant's administrator.
   scope: {
-    manageAs: 'Manage as tenant admin',
-    bannerLabel: 'Tenant scope',
+    manageAs: 'Manage as organisation administrator',
+    bannerLabel: 'Organisation scope',
     managing: (name: string) => `Managing ${name} as its administrator`,
-    managingLoading: 'Managing this tenant as its administrator',
+    managingLoading: 'Managing this organisation as its administrator',
     exit: 'Exit',
     // The selector in the console's header: where the console acts.
     selector: {
@@ -725,14 +740,14 @@ export const tenantsEn: TenantsMessages = {
       current: (name: string) => `Console scope: ${name}`,
       site: 'Whole site',
       siteSub: 'Site administrator',
-      tenantSub: 'Tenant administrator',
+      tenantSub: 'Organisation administrator',
     },
   },
   // A tenant's own page: /admin/tenants/<id>/<tab>.
   detail: {
-    back: 'All tenants',
-    tabsLabel: 'Pages of this tenant',
-    loadFailed: 'Could not read this tenant',
+    back: 'All organisations',
+    tabsLabel: 'Pages of this organisation',
+    loadFailed: 'Could not read this organisation',
     tabs: {
       overview: 'Overview',
       members: 'Members',
@@ -747,9 +762,9 @@ export const tenantsEn: TenantsMessages = {
       danger: 'Danger zone',
     },
     overview: {
-      identity: 'Tenant',
+      identity: 'Organisation',
       slug: 'Slug',
-      origin: { default: 'Default tenant', admin: 'Created by an administrator', self: 'Created by a person' },
+      origin: { default: 'Default organisation', admin: 'Created by an administrator', self: 'Created by a person' },
       createdBy: 'Created by',
       created: 'Created',
       state: 'State',

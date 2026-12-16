@@ -97,7 +97,7 @@ export const storageZhCN: StorageMessages = {
     kept: '不归档',
     keep: '不要归档',
     unkeep: '允许归档',
-    keepHelp: '不归档的空间不会被存储压力控制器归档；它的索引计入租户的存储配额。',
+    keepHelp: '不归档的空间不会被存储压力控制器归档；它的索引计入所属组织的存储配额。',
     keepDone: '已设为不归档。',
     unkeepDone: '已允许归档。',
     archive: '现在归档',

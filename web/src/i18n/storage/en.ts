@@ -59,7 +59,7 @@ export const storageEn = {
       help: "Attachments go to a second repository, named <name>-assets, so the space's own stays small. Where they go, as a default or a rule, is set under Settings (storage.assets).",
       ownExemptTitle: 'Spaces on their own storage are exempt',
       ownExemptHelp:
-        "On (the default): a space whose owner stores it on their own storage is exempt from the site's rule for where attachments go, so its owner decides. Off: the site's default or lock applies to those spaces too. The site may allow, restrict or lock this per organization.",
+        "On (the default): a space whose owner stores it on their own storage is exempt from the site's rule for where attachments go, so its owner decides. Off: the site's default or lock applies to those spaces too. The site may allow, restrict or lock this per organisation.",
       ownExemptLabel: 'Exempt spaces on their own storage from the attachments rule',
     },
     errors: {
@@ -108,7 +108,7 @@ export const storageEn = {
     keep: 'Keep from archiving',
     unkeep: 'Allow archiving',
     keepHelp:
-      'A kept space is never archived by the storage pressure controller; its index counts toward the tenant’s storage allocation.',
+      'A kept space is never archived by the storage pressure controller; its index counts toward the organisation’s storage allocation.',
     keepDone: 'Kept from archiving.',
     unkeepDone: 'Archiving is allowed.',
     archive: 'Archive now',

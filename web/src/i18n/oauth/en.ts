@@ -25,8 +25,8 @@ export const oauthEn: OAuthMessages = {
     accessHelp: 'Read only can look; read and write can also create, change and move pages.',
     readOnlyAsked: 'This app asks for read access only.',
     readOnlyAccount: 'Your role reads what is shared with you, so an app can only read.',
-    tenant: 'Connect to which organization',
-    tenantHelp: 'The connection works only in the organization you pick and never sees your spaces in another.',
+    tenant: 'Connect to which organisation',
+    tenantHelp: 'The connection works only in the organisation you pick and never sees your spaces in another.',
     tenantHome: 'Personal',
     tenantOff: ' (MCP is off)',
     spaces: 'Spaces it may use',
@@ -64,7 +64,7 @@ export const oauthEn: OAuthMessages = {
   admin: {
     mcpTitle: 'MCP and OAuth',
     mcpHelp:
-      'Off and locked for every organization (what switching it off here proposes), /mcp and the whole authorization server (discovery, authorization, tokens, registration) answer 404; off but allowed, it is off by default and an organization may switch it on for its people. Grants are kept and can still be listed and disconnected, and come back when it is on.',
+      'Off and locked for every organisation (what switching it off here proposes), /mcp and the whole authorization server (discovery, authorization, tokens, registration) answer 404; off but allowed, it is off by default and an organisation may switch it on for its people. Grants are kept and can still be listed and disconnected, and come back when it is on.',
     mcpWhere: 'Members find the connection address and the steps under Settings, API tokens, “Connect an MCP client”.',
     mcpLabel: 'Serve MCP and OAuth',
     switchFailed: 'Could not change the switch',

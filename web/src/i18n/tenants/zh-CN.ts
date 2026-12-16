@@ -1,20 +1,30 @@
 // 租户和分层设置的文字（里程碑 3.3）：管理后台的「租户」「设置」两页，和用户行上的管理员种类。
 
+// What a refused delete says is still in an organisation (docs/api.md: 409 tenant_not_empty with the counts and `recycle`).
+export interface TenantContents {
+  users?: number
+  spaces?: number
+  groups?: number
+  invites?: number
+  recycle?: number
+}
+
 export const tenantsZhCN = {
-  adminKinds: { site: '全站管理员', tenant: '租户管理员' },
-  tenantOf: (name: string) => `租户：${name}`,
+  adminKinds: { site: '全站管理员', tenant: '组织管理员' },
+  tenantOf: (name: string) => `组织：${name}`,
   siteAdminSwitch: '全站管理员',
   siteAdminFor: (name: string) => `${name}：全站管理员`,
   tenancy: {
-    title: '租户',
+    title: '多个组织',
     short: '让一台服务器容纳几个组织，各有各的人和空间。',
-    help: '租户把一台服务器分给几个互不相干的组织：每个租户有自己的用户、空间、组和邀请，租户管理员只看得到、管得了自己的租户。开关默认是关的，第一次打开之前服务器上只有默认租户；之后再关掉，已有的租户保持原样，只是不能再新建。',
-    switchLabel: '允许建默认租户以外的租户',
-    switchHelp: '关掉不会动已经有的租户，只是不能再建新的。',
-    count: (n: number) => `现在有 ${n} 个租户`,
-    loadFailed: '读不出租户的设置',
+    help: '启用后，一台服务器可以容纳多个互不相干的组织：每个组织有自己的用户、空间、组和邀请，组织管理员只能查看和管理自己的组织。此开关默认关闭；首次开启之前，服务器上只有默认组织。之后再关闭，现有组织不受影响，只是不能再新建。',
+    switchLabel: '允许创建默认组织以外的组织',
+    switchHelp: '关闭后现有组织不受影响，只是不能再新建。',
+    count: (n: number) => `现有 ${n} 个组织`,
+    loadFailed: '无法读取组织设置',
     saveFailed: '没能改开关',
-    isolation: '隔离靠的是同一个进程、同一个库里的查询条件：能读服务器磁盘或数据库的人读得到所有租户。',
+    isolation:
+      '组织之间的隔离依靠同一进程、同一数据库中的查询条件：能读取服务器磁盘或数据库的人可以读取所有组织的数据。',
   },
   rules: {
     title: '这个组织的规则',
@@ -66,18 +76,18 @@ export const tenantsZhCN = {
   },
   plans: {
     title: '套餐',
-    help: '套餐是一组规则，是租户规则里最低的来源：手动规则和计费规则都盖过它。给租户换套餐会清掉它所有的手动规则。',
+    help: '套餐是一组规则，是组织规则中优先级最低的来源：手动规则和计费规则都优先于它。为组织更换套餐会清除它全部的手动规则。',
     loadFailed: '没能加载套餐',
     empty: '还没有套餐。',
-    columns: { name: '套餐', rules: '规则', tenants: '租户' },
+    columns: { name: '套餐', rules: '规则', tenants: '组织' },
     rulesCount: (n: number) => `${n} 条规则`,
-    tenantsCount: (n: number) => `${n} 个租户`,
+    tenantsCount: (n: number) => `${n} 个组织`,
     manage: '编辑',
     manageFor: (name: string) => `编辑套餐：${name}`,
     delete: '删除',
     deleteFor: (name: string) => `删除套餐：${name}`,
     deleteTitle: (name: string) => `删除套餐「${name}」？`,
-    deleteHelp: '套餐和它的规则会被删除。还有租户在用的套餐不能删。',
+    deleteHelp: '套餐及其规则将被删除。仍有组织在使用的套餐不能删除。',
     deleting: '删除中…',
     cancel: '取消',
     create: '新建套餐',
@@ -132,11 +142,11 @@ export const tenantsZhCN = {
       none: '没有套餐',
       change: '换套餐',
       changeTitle: (name: string) => `给「${name}」换套餐？`,
-      changeHelp: '换套餐会清掉这个租户全部的手动规则，有日期的和没日期的都一样。计费规则保留。',
+      changeHelp: '更换套餐会清除该组织全部的手动规则，无论是否设有日期。计费规则保留。',
       willClear: '会清掉这些手动规则：',
-      nothingToClear: '这个租户没有手动规则，没有东西会被清掉。',
-      rulesLoading: '正在读取这个租户的规则……',
-      rulesFailed: '读不到这个租户的规则，不知道换套餐会清掉什么。请关掉重试。',
+      nothingToClear: '该组织没有手动规则，不会清除任何内容。',
+      rulesLoading: '正在读取该组织的规则……',
+      rulesFailed: '无法读取该组织的规则，因此无法确定更换套餐会清除哪些内容。请关闭后重试。',
       confirm: '换套餐',
       working: '更换中…',
       changed: (plan: string) => `已换成「${plan}」`,
@@ -146,10 +156,10 @@ export const tenantsZhCN = {
     },
   },
   list: {
-    title: '所有租户',
-    // 关着时只有已有其他租户才会显示列表：它们保持原样，只是不能再新建。
-    off: '开关关着：不能再新建租户，已有的租户保持原样。',
-    loadFailed: '读不出租户',
+    title: '所有组织',
+    // 开关关闭时显示在列表上方，说明「新建」为何不可用；列表读到之前不显示。
+    off: '已关闭创建组织：不能再新建组织，现有组织不受影响。',
+    loadFailed: '无法读取组织列表',
     name: '名称',
     slug: '短名',
     status: '状态',
@@ -164,14 +174,14 @@ export const tenantsZhCN = {
     manage: '管理',
     open: '打开',
     close: '收起',
-    create: '新建租户',
-    createTitle: '新建一个租户',
-    createHelp: '短名是 2 到 32 个字符，只用 a-z、0-9 和 -，以字母或数字开头；公开页面用它指明租户。',
+    create: '新建组织',
+    createTitle: '新建组织',
+    createHelp: '短名为 2 到 32 个字符，只能使用 a-z、0-9 和 -，且以字母或数字开头；公开页面用它标识组织。',
     nameLabel: '名称',
     nameHelp: '1 到 80 个字符。',
     slugLabel: '短名',
     adminLabel: '第一个管理员的用户名',
-    adminHelp: '可以不填。填了会给这个租户做一个管理员邀请，链接只显示一次，不会发邮件。',
+    adminHelp: '选填。填写后会为该组织生成一个管理员邀请，链接只显示一次，不会发送邮件。',
     creating: '创建中…',
     created: (name: string) => `已建好「${name}」`,
     inviteTitle: '第一个管理员的邀请链接',
@@ -185,23 +195,35 @@ export const tenantsZhCN = {
     disable: '停用',
     enable: '启用',
     disableHelp:
-      '停用后这个租户的人不能登录，现有会话在下一次请求结束，令牌也失效，空间打不开；什么都不删，启用就全部回来。',
+      '停用后，该组织的用户无法登录，现有会话在下一次请求时结束，令牌失效，空间无法打开；不会删除任何内容，重新启用即可全部恢复。',
     delete: '删除',
     deleting: '删除中…',
     deleteTitle: (name: string) => `删除「${name}」？`,
-    deleteHelp: '只能删空的租户：没有用户、空间、组和邀请。3.3 里没法把人或空间搬到别的租户。',
-    notEmpty: (u: number, s: number, g: number, i: number) =>
-      `这个租户还有 ${u} 个用户、${s} 个空间、${g} 个组、${i} 个邀请。`,
+    deleteHelp:
+      '只能删除空的组织：没有用户、空间、组、邀请，回收站中也没有其内容。如需保留其中内容，请先将空间迁移到其他组织，或将该组织合并到其他组织。',
+    // 删除被拒（409 tenant_not_empty）时说明还剩什么：只列出不为零的项，回收站也算；一项都没有时给出概括的说明。
+    notEmpty: (c: TenantContents) => {
+      const parts = [
+        c.users ? `${c.users} 个用户` : '',
+        c.spaces ? `${c.spaces} 个空间` : '',
+        c.groups ? `${c.groups} 个组` : '',
+        c.invites ? `${c.invites} 个邀请` : '',
+        c.recycle ? `回收站中的 ${c.recycle} 项内容` : '',
+      ].filter(Boolean)
+      return parts.length
+        ? `该组织仍有 ${new Intl.ListFormat('zh-CN', { style: 'long', type: 'conjunction' }).format(parts)}，因此无法删除。`
+        : '该组织尚未清空，因此无法删除。请检查其中的用户、空间、组、邀请和回收站内容。'
+    },
     deleted: (name: string) => `已删除「${name}」`,
     loading: '读取中…',
-    empty: '没有租户。',
+    empty: '没有组织。',
     errors: {
       exists: '这个短名已经有人用了。',
       invalid: '名称或短名不合要求。',
-      tenants_off: '开关是关的，不能再建租户。',
-      tenant_limit: '一台服务器最多 1000 个租户。',
-      default_tenant: '默认租户不能停用或删除。',
-      conflict: '不能停用你自己所在的租户。',
+      tenants_off: '已关闭创建组织，不能再新建组织。',
+      tenant_limit: '一台服务器最多可有 1000 个组织。',
+      default_tenant: '默认组织不能停用或删除。',
+      conflict: '不能停用你自己所在的组织。',
       other: '没能完成',
     },
   },
@@ -385,7 +407,7 @@ export const tenantsZhCN = {
       setting_above_max: '该值超过上限；请先提高上限。',
       mail_not_configured: '开放注册需要通过邮件验证地址，目前尚未启用发信。',
       needs_mail: '自行创建组织需要通过邮件确认，目前尚未启用发信。',
-      needs_tenancy: '自己创建组织需要先开启多组织开关。',
+      needs_tenancy: '个人创建组织需要先开启「多个组织」开关。',
       sso_only_with_registration: '只允许单点登录时不能开放注册。',
       conflict: '这一项由命令行参数设定。',
       invalid: '该值不符合要求。',
@@ -527,7 +549,7 @@ export const tenantsZhCN = {
       'tenants.newAuditDefault':
         '默认关闭。新建组织时“组织管理员查看本组织的审计日志”取这个值，并且被锁定：组织自己改不了。只影响设置之后新建的组织；已有的组织请到它自己的页面里改。审计记录照常写入，站点管理员始终能看到所有组织的记录。',
       'features.orgCreation':
-        '默认关闭。开启后，注册页提供“创建我自己的组织”：填写名称和地址，确认邮箱，就成为新组织的管理员（绝不会是站点管理员）。需要先开启多组织开关并配置发信。仅站点管理员可改。',
+        '默认关闭。开启后，注册页提供“创建我自己的组织”：填写名称和地址，确认邮箱，就成为新组织的管理员（绝不会是站点管理员）。需要先开启「多个组织」开关并配置发信。仅站点管理员可改。',
       'orgCreation.perPerson':
         '每个账号最多可创建这么多个组织；0 表示不允许。统计的是该账号创建的组织数，登录后创建（3.7）上线后才真正起作用：一次注册最多创建一个。仅站点管理员可改。',
       'domains.checksPerMinute':
@@ -632,10 +654,9 @@ export const tenantsZhCN = {
   },
   secrets: {
     title: '密钥',
-    tenantTitle: (name: string) => `租户“${name}”的密钥`,
+    tenantTitle: (name: string) => `组织“${name}”的密钥`,
     help: '服务器替你保管的密码和密钥。它们只写不读：这里不会显示任何值，只说明有没有设置、最后一次是什么时候改的。',
-    tenantHelp:
-      '这个租户保管的密码和密钥。它们只写不读：这里不会显示任何值，只说明有没有设置、最后一次是什么时候改的。',
+    tenantHelp: '该组织保管的密码和密钥。它们只能写入、不能读取：此处不显示任何值，只显示是否已设置以及最后修改时间。',
     loadFailed: '没能读到密钥列表',
     names: {
       'github.appKey': 'GitHub App 私钥',
@@ -671,10 +692,10 @@ export const tenantsZhCN = {
 
   // The console in a tenant's scope (3.6 step c): a site administrator acts as the tenant's administrator.
   scope: {
-    manageAs: '以租户管理员身份管理',
-    bannerLabel: '租户范围',
+    manageAs: '以组织管理员身份管理',
+    bannerLabel: '组织范围',
     managing: (name: string) => `正在以管理员身份管理「${name}」`,
-    managingLoading: '正在以管理员身份管理这个租户',
+    managingLoading: '正在以管理员身份管理该组织',
     exit: '退出',
     // The selector in the console's header: where the console acts.
     selector: {
@@ -682,14 +703,14 @@ export const tenantsZhCN = {
       current: (name: string) => `管理范围：${name}`,
       site: '整个站点',
       siteSub: '站点管理员',
-      tenantSub: '租户管理员',
+      tenantSub: '组织管理员',
     },
   },
   // A tenant's own page: /admin/tenants/<id>/<tab>.
   detail: {
-    back: '所有租户',
-    tabsLabel: '这个租户的页面',
-    loadFailed: '读不出这个租户',
+    back: '所有组织',
+    tabsLabel: '该组织的页面',
+    loadFailed: '无法读取该组织',
     tabs: {
       overview: '概览',
       members: '成员',
@@ -704,9 +725,9 @@ export const tenantsZhCN = {
       danger: '危险操作',
     },
     overview: {
-      identity: '租户',
+      identity: '组织',
       slug: '短名',
-      origin: { default: '默认租户', admin: '由管理员创建', self: '由个人创建' },
+      origin: { default: '默认组织', admin: '由管理员创建', self: '由个人创建' },
       createdBy: '创建者',
       created: '创建于',
       state: '状态',
