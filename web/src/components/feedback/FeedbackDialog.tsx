@@ -35,13 +35,13 @@ export const MAX_IMAGE = 2 << 20
 const IMAGE_TYPES = ['image/png', 'image/jpeg']
 const KINDS: FeedbackKind[] = ['problem', 'idea', 'question']
 
-// Whether to offer it: a signed-in person of a server with accounts, while the organisation has the feature (while it is
-// not known yet it is offered; the server refuses what is off). Not in a view as another person, whose requests are
+// Whether to offer it: a signed-in person of a server with accounts, once the organisation is known to have the feature
+// (until then it is not offered, so that it is not offered and then taken away; the server refuses what is off). Not in a view as another person, whose requests are
 // theirs to read only.
 export function useFeedbackAvailable(): boolean {
   const session = useSession().data
   const on = useFeature('features.feedback')
-  return session?.mode === 'accounts' && !!session.user && viewAsId() === null && on !== false
+  return session?.mode === 'accounts' && !!session.user && viewAsId() === null && on === true
 }
 
 // The most characters of a page and of a user agent the server keeps (docs/api.md, "Feedback").

@@ -54,6 +54,38 @@ export const tokensZhCN = {
   revokeConfirm: '吊销',
   revokeFailed: '没能吊销',
   revoked: '已吊销',
+  mcp: {
+    title: '连接 MCP 客户端',
+    help: 'MCP（模型上下文协议）让 AI 助手等兼容的客户端读取你的页面；获得读写权限时，也可以修改页面。',
+    helpBoth: '可以用下面两种方式之一连接。',
+    helpOne: '连接方法如下。',
+    off: '你的组织已关闭 MCP，暂时不能连接新的客户端。',
+    addressLabel: 'MCP 服务器地址',
+    addressHelp: '在客户端中填入这个地址。',
+    addressGuessed:
+      '这个地址取自当前页面的地址，服务器没有配置公开地址。如果客户端要通过另一个地址访问服务器，请改用那个地址。',
+    copyAddress: '复制 MCP 服务器地址',
+    oauthTitle: '用登录授权连接（OAuth）',
+    oauthBody: (apps: string) =>
+      `在客户端中添加上面的地址。客户端会打开授权页，你登录后选择可用的空间和访问级别，无需复制令牌。授权后，这个应用会出现在下方的“${apps}”中，可以随时断开。`,
+    tokenTitle: '用 API 令牌连接',
+    tokenBody:
+      '先在上方新建一个令牌，选择可用的空间，以及只读或读写。然后在客户端中设置请求头 Authorization: Bearer 加上这个令牌。令牌只在创建时显示一次。',
+    snippetTitle: '配置示例',
+    snippetHelp:
+      '这是常见的 mcpServers 配置格式。各客户端的字段名可能不同，请对照客户端自己的说明；把 YOUR_API_TOKEN 换成你新建的令牌。',
+    snippetLabel: 'MCP 客户端配置示例',
+    copySnippet: '复制配置示例',
+    copyFailed: '复制失败，请选中文字后手动复制。',
+    abilitiesTitle: '客户端能做什么',
+    canRead: '读取：列出你的空间、文件夹、标签和页面类型，搜索和筛选页面，读取页面正文、历史版本和反向链接。',
+    canWrite: '写入（仅限读写权限）：新建、修改和移动页面，增删单个页面的标签，把页面固定在所在文件夹的顶部。',
+    tagsNote:
+      '重命名标签或把一个标签合并到另一个标签，会修改空间里所有使用这些标签的页面；合并之后，被合并的标签不再存在，它的颜色和保存的视图也可能一并失去。通过 MCP 不会删除任何页面。',
+    limits:
+      '客户端不会超出你本人的权限：它只能使用令牌或授权中选定的空间，访问级别不高于令牌或授权所给的，也不高于你现在在该空间中的角色。通过 MCP 所做的修改会在页面历史中标明来源。',
+    noWay: '你的组织关闭了 API 令牌，而这台服务器没有开放登录授权，所以暂时无法连接 MCP 客户端。',
+  },
   admin: {
     title: '机器访问',
     switchTitle: 'API 令牌',

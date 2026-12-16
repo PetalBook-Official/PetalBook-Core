@@ -45,7 +45,7 @@ export function PersonPage({ id, tab }: { id: string; tab?: string }) {
   const site = useAcrossSite()
   // The log is the console's tenant's only while the site gives it (features.tenantAudit); the whole site's console
   // always has it.
-  const auditOff = useConsoleFeature('features.tenantAudit') === false && !site
+  const auditOff = useConsoleFeature('features.tenantAudit') !== true && !site
   // The organisation's custom roles, a tab of a person while roles are on and the person may read them.
   const roles = useRolesAccess()
   const row = useUserRow(id)

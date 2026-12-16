@@ -65,6 +65,7 @@ export const oauthEn: OAuthMessages = {
     mcpTitle: 'MCP and OAuth',
     mcpHelp:
       'Off and locked for every organization (what switching it off here proposes), /mcp and the whole authorization server (discovery, authorization, tokens, registration) answer 404; off but allowed, it is off by default and an organization may switch it on for its people. Grants are kept and can still be listed and disconnected, and come back when it is on.',
+    mcpWhere: 'Members find the connection address and the steps under Settings, API tokens, “Connect an MCP client”.',
     mcpLabel: 'Serve MCP and OAuth',
     switchFailed: 'Could not change the switch',
     all: 'Everyone’s connected apps',

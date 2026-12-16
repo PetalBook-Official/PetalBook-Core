@@ -17,6 +17,7 @@ export function useConsoleFeature(key: FeatureKey): boolean | undefined {
   const target = scope ?? emergency
   const scoped = useTenantSettings(target ?? '', target !== null)
   if (target === null) return own
-  if (scoped.data === undefined) return undefined
+  // Not readable (an auditor's role may not read the settings: 403): on, and the server decides.
+  if (scoped.data === undefined) return scoped.isError ? true : undefined
   return scoped.data.settings.find((s) => s.key === key)?.effective !== false
 }

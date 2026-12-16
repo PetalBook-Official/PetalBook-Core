@@ -100,7 +100,7 @@ describe('API tokens', () => {
       () => m!.qc.getQueryData(['tokens']) !== undefined && m!.qc.getQueryData(['grants']) !== undefined,
       'the tokens and the apps read',
     )
-    expect(navLinks()).toContain(sec.tokens)
+    await settle(() => navLinks().includes(sec.tokens), 'the entry, once what decides it is known')
   })
 
   it('stay listed while tokens are on', async () => {
@@ -114,7 +114,7 @@ describe('API tokens', () => {
       () => m!.qc.getQueriesData({ queryKey: ['settings', 'features'] }).some(([, data]) => data !== undefined),
       'the features read',
     )
-    expect(navLinks()).toContain(sec.tokens)
+    await settle(() => navLinks().includes(sec.tokens), 'the entry')
     // And nothing was asked of tokens: they are only looked at when both are off.
     expect(m!.requests.some((r) => r.url === '/api/account/tokens')).toBe(false)
   })

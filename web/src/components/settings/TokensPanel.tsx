@@ -28,6 +28,7 @@ import { tk } from '@/i18n/tokens'
 import { Feature } from '@/lib/features'
 import { readsOnly } from '@/lib/access'
 import GrantsSection from './GrantsSection'
+import { McpGuide } from './McpGuide'
 import { SettingsSection } from './SettingsParts'
 
 const EXPIRY_CHOICES = [30, 90, 365, 0] as const
@@ -42,6 +43,7 @@ export default function TokensPanel() {
       <Feature name="features.tokens" fallback={<TokensBlock off />}>
         <TokensBlock />
       </Feature>
+      <McpGuide />
       <Feature name="features.mcp" fallback={<GrantsSection off />}>
         <GrantsSection />
       </Feature>

@@ -399,6 +399,23 @@ export const accountRoutes: Route[] = [
       return { grants: g }
     },
   ],
+  // What the server publishes about /mcp, outside /api (docs/api.md, "Discovery"): the protected-resource document, there
+  // only while there is an authorization server (which needs the public address), and the answer of /mcp to a GET, which
+  // is 405 whenever /mcp is served.
+  [
+    'GET',
+    '/.well-known/oauth-protected-resource/mcp',
+    (c) => {
+      if (!c.data.area.account.grants) throw new Refusal(404, 'not_found', 'no such endpoint')
+      return {
+        resource: 'https://notes.example.test/mcp',
+        authorization_servers: ['https://notes.example.test'],
+        bearer_methods_supported: ['header'],
+        scopes_supported: ['read', 'write'],
+      }
+    },
+  ],
+  ['GET', '/mcp', () => reply(405, { error: 'method_not_allowed' }, { Allow: 'POST' })],
   [
     'DELETE',
     '/api/account/grants/:id',
