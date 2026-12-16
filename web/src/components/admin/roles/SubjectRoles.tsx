@@ -50,7 +50,7 @@ export function SubjectRoles({
       toast.success(tr.subject.added(role.name))
       setChoice('')
     } catch (e) {
-      setError(roleError(e))
+      setError(roleError(e, 'addRole'))
     }
   }
   const take = async (role: HeldRole) => {
@@ -59,7 +59,7 @@ export function SubjectRoles({
       await revoke.mutateAsync({ id: role.id, kind, subject: id })
       toast.success(tr.subject.removed(role.name))
     } catch (e) {
-      setError(roleError(e))
+      setError(roleError(e, 'revoke'))
     }
   }
   return (

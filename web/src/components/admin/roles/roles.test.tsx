@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
-import { Route, Routes } from 'react-router'
+import { Route, Routes, useNavigate } from 'react-router'
 import { reverifyData } from '@/api/fixtures/routes/reverify'
 import type { FixtureData } from '@/api/fixtures/data/model'
 import { SidebarProvider } from '@/components/ui/sidebar'
@@ -8,7 +8,8 @@ import { t } from '@/i18n'
 import { tc } from '@/i18n/console'
 import { tr } from '@/i18n/roles'
 import { tr as trv } from '@/i18n/reverify'
-import { featureLabel } from '@/lib/roleKeys'
+import registries from '@/api/generated/registries.json' with { type: 'json' }
+import { SPACE_KEYS, featureLabel, grantableKeys } from '@/lib/roleKeys'
 import { click, installDomShims, locationText, mount, settle, type, type FxMounted } from '@/testing/harness'
 import {
   addGroup,
@@ -28,6 +29,11 @@ import { AdminGate } from '../AdminGate'
 beforeAll(installDomShims)
 beforeEach(() => localStorage.clear())
 
+function BackButton() {
+  const navigate = useNavigate()
+  return <button type="button" data-testid="back" onClick={() => void navigate(-1)} />
+}
+
 let m: FxMounted | undefined
 afterEach(async () => {
   await m?.unmount()
@@ -41,6 +47,7 @@ async function open(path = 'roles', more?: (d: FixtureData) => void) {
       <Routes>
         <Route path="/admin/*" element={<AdminGate />} />
       </Routes>
+      <BackButton />
     </SidebarProvider>,
     {
       signIn: true,
@@ -102,6 +109,13 @@ const menuItem = (label: string) =>
 const base = () => `/api/admin/tenants/${ids.tenant}/roles`
 const tabs = () => [...top().querySelectorAll<HTMLElement>('[role="tab"]')]
 const tab = (label: string) => tabs().find((b) => b.textContent?.trim() === label) ?? null
+const tabLink = (label: string) =>
+  [...document.querySelectorAll<HTMLAnchorElement>('nav[aria-label] a')].find((a) => a.textContent?.trim() === label) ??
+  null
+const goTab = async (label: string) => {
+  await click(tabLink(label))
+  await settle(() => tabLink(label)?.getAttribute('aria-current') === 'page', 'the tab')
+}
 const footerButtons = () =>
   [...top().querySelectorAll('[data-slot="dialog-footer"] button')].map((b) => b.textContent?.trim())
 const keyBox = (key: string) => top().querySelector<HTMLInputElement>(`input[data-key="${key}"]`)
@@ -112,27 +126,27 @@ describe('the Roles page: the lists', () => {
     await settle(() => row(ids.auditors) !== null, 'the roles')
     expect(navLabels()).toContain(tc.sections.roles)
     const org = document.querySelector('[data-slot="roles-tenant"]')!
-    const space = document.querySelector('[data-slot="roles-space"]')!
-    // The built-in ones are listed first, read only, with what they hold.
     expect([...org.querySelectorAll('[data-builtin]')].map((e) => e.getAttribute('data-builtin'))).toEqual([
       'admin',
       'member',
       'viewer',
     ])
+    expect(org.querySelector('[data-builtin]')!.compareDocumentPosition(row(ids.auditors)!)).toBe(
+      Node.DOCUMENT_POSITION_FOLLOWING,
+    )
+    // The custom ones carry their holders.
+    expect(row(ids.auditors)!.textContent).toContain('Auditors')
+    expect(row(ids.auditors)!.textContent).toContain(tr.heldBy(1, 0))
+    expect(row(ids.moderator)).toBeNull()
+    await goTab(tr.tabs.space)
+    const space = document.querySelector('[data-slot="roles-space"]')!
+    expect(document.querySelector('[data-slot="roles-tenant"]')).toBeNull()
     expect([...space.querySelectorAll('[data-builtin]')].map((e) => e.getAttribute('data-builtin'))).toEqual([
       'owner',
       'editor',
       'viewer',
     ])
-    expect(org.querySelector('[data-builtin]')!.compareDocumentPosition(row(ids.auditors)!)).toBe(
-      Node.DOCUMENT_POSITION_FOLLOWING,
-    )
-    expect(org.querySelectorAll('[data-builtin] button, [data-builtin] [role="menu"]').length).toBe(0)
-    // The custom ones carry their holders: an organisation role by people and groups, a space role by space.
-    expect(row(ids.auditors)!.textContent).toContain('Auditors')
-    expect(row(ids.auditors)!.textContent).toContain(tr.heldBy(1, 0))
     expect(row(ids.moderator)!.textContent).toContain(tr.spaceHolders(1, 0, 1))
-    expect(org.contains(row(ids.moderator))).toBe(false)
     expect(space.contains(row(ids.moderator))).toBe(true)
   })
 
@@ -159,8 +173,7 @@ describe('the Roles page: the lists', () => {
     await settle(() => row(ids.auditors) !== null, 'the roles')
     expect(navLabels()).toContain(tc.sections.roles)
     expect(text()).toContain(tr.readOnlyNote)
-    expect(button(tr.createOrg)).toBeNull()
-    expect(button(tr.createSpace)).toBeNull()
+    expect(button(tr.create)).toBeNull()
     // Opening a role shows it and nothing to change.
     await click(button(t.fmt.labelled(tr.open, 'Auditors')))
     await settle(() => dialogs().length > 0, 'the dialog')
@@ -176,7 +189,7 @@ describe('the Roles page: the lists', () => {
     expect(r.querySelector('.truncate')).not.toBeNull()
     for (const b of document.querySelectorAll<HTMLElement>('[data-slot="roles-tenant-create"], [data-role] button'))
       expect(b.className).toMatch(/\bh-10\b|\bsize-10\b/)
-    await click(button(tr.createOrg))
+    await click(button(tr.create))
     await settle(() => dialogs().length > 0, 'the editor')
     // One column below the dialog's own width, two beyond it: the container decides, not the viewport.
     const list = top().querySelector('[data-area] ul')!
@@ -188,8 +201,8 @@ describe('the Roles page: the lists', () => {
 describe('the role editor', () => {
   it('offers the keys a custom role may hold, by area with their words, and never the administrator-only ones', async () => {
     await open()
-    await settle(() => button(tr.createOrg) !== null, 'the page')
-    await click(button(tr.createOrg))
+    await settle(() => button(tr.create) !== null, 'the page')
+    await click(button(tr.create))
     await settle(() => dialogs().length > 0, 'the editor')
     for (const k of ['tenant.roles.manage', 'tenant.signin.manage', 'tenant.mail.manage', 'tenant.domains.manage'])
       expect(keyBox(k)).toBeNull()
@@ -201,8 +214,8 @@ describe('the role editor', () => {
 
   it('shows a key behind a capability the organisation lacks disabled, with the reason', async () => {
     await open('roles', (d) => setSite(d, 'features.ownCaptcha', false))
-    await settle(() => button(tr.createOrg) !== null, 'the page')
-    await click(button(tr.createOrg))
+    await settle(() => button(tr.create) !== null, 'the page')
+    await click(button(tr.create))
     await settle(() => keyBox('tenant.captcha.manage') !== null, 'the checklist')
     await settle(() => keyBox('tenant.captcha.manage')!.disabled, 'the key disabled')
     expect(top().textContent).toContain(tr.editor.needs(featureLabel('features.ownCaptcha')))
@@ -211,8 +224,8 @@ describe('the role editor', () => {
 
   it('checks the name before asking, and tells what the server refuses in place', async () => {
     await open()
-    await settle(() => button(tr.createOrg) !== null, 'the page')
-    await click(button(tr.createOrg))
+    await settle(() => button(tr.create) !== null, 'the page')
+    await click(button(tr.create))
     await settle(() => dialogs().length > 0, 'the editor')
     const submit = () => click(top().querySelector('button[type="submit"]'))
     await submit()
@@ -246,8 +259,8 @@ describe('the role editor', () => {
 
   it('tells the limit and the rule that nobody gives more than they hold, in the dialog', async () => {
     await open()
-    await settle(() => button(tr.createOrg) !== null, 'the page')
-    await click(button(tr.createOrg))
+    await settle(() => button(tr.create) !== null, 'the page')
+    await click(button(tr.create))
     await settle(() => dialogs().length > 0, 'the editor')
     await type(top().querySelector<HTMLInputElement>('input')!, 'Fresh')
     m!.fx.fail('POST', base(), 409, { code: 'role_limit' })
@@ -261,8 +274,8 @@ describe('the role editor', () => {
 
   it('makes an organisation role with the ticked keys, and a space role with reading always on', async () => {
     await open()
-    await settle(() => button(tr.createOrg) !== null, 'the page')
-    await click(button(tr.createOrg))
+    await settle(() => button(tr.create) !== null, 'the page')
+    await click(button(tr.create))
     await settle(() => keyBox('tenant.groups.read') !== null, 'the editor')
     await type(top().querySelector<HTMLInputElement>('input')!, 'Group readers')
     await click(keyBox('tenant.groups.read'))
@@ -274,7 +287,8 @@ describe('the role editor', () => {
       keys: ['tenant.groups.read'],
     })
     await settle(() => dialogs().length === 0 && text().includes('Group readers'), 'the role listed')
-    await click(button(tr.createSpace))
+    await goTab(tr.tabs.space)
+    await click(button(tr.create))
     await settle(() => dialogs().length > 0, 'the space editor')
     expect(top().querySelectorAll('input[data-key]').length).toBe(4)
     expect(keyBox('space.read')!.checked).toBe(true)
@@ -294,7 +308,7 @@ describe('the role editor', () => {
   })
 
   it('tells, in its own words, that a space role in use is not given the management of a space', async () => {
-    await open()
+    await open('roles?tab=space')
     await settle(() => row(ids.moderator) !== null, 'the roles')
     await click(button(t.fmt.labelled(tr.edit, 'Moderator')))
     await settle(() => dialogs().length > 0, 'the editor')
@@ -343,11 +357,12 @@ describe('the tabs of the role editor', () => {
     }
     await click(button(tr.editor.cancel, top()))
     await settle(() => dialogs().length === 0, 'closed')
-    await click(button(tr.createOrg))
+    await click(button(tr.create))
     await settle(() => dialogs().length > 0, 'the new role')
     expect(tabs().length).toBe(0)
     await click(button(tr.editor.cancel, top()))
     await settle(() => dialogs().length === 0, 'closed')
+    await goTab(tr.tabs.space)
     await click(button(t.fmt.labelled(tr.edit, 'Moderator')))
     await settle(() => dialogs().length > 0, 'the space role')
     expect(tabs().length).toBe(0)
@@ -390,6 +405,15 @@ describe('the tabs of the role editor', () => {
   it('opens on the holders from the menu of the row, for an organisation role only', async () => {
     await open()
     await settle(() => row(ids.auditors) !== null, 'the roles')
+    await click(button(t.fmt.labelled(tr.more, 'Auditors')))
+    await settle(() => menuItem(tr.holders.title) !== undefined, 'the menu')
+    await click(menuItem(tr.holders.title))
+    await settle(() => dialogs().length > 0, 'the editor')
+    expect(tabs()[1].getAttribute('aria-selected')).toBe('true')
+    await settle(() => top().querySelector('[data-slot="role-holders-section"]') !== null, 'the holders')
+    await click(button(tr.editor.close, top()))
+    await settle(() => dialogs().length === 0, 'closed')
+    await goTab(tr.tabs.space)
     await click(button(t.fmt.labelled(tr.more, 'Moderator')))
     await settle(() => menuItem(tr.edit) !== undefined, 'the menu of the space role')
     expect(menuItem(tr.holders.title)).toBeUndefined()
@@ -398,12 +422,6 @@ describe('the tabs of the role editor', () => {
     await settle(() => dialogs().length > 0, 'the editor')
     await click(button(tr.editor.cancel, top()))
     await settle(() => dialogs().length === 0, 'closed')
-    await click(button(t.fmt.labelled(tr.more, 'Auditors')))
-    await settle(() => menuItem(tr.holders.title) !== undefined, 'the menu')
-    await click(menuItem(tr.holders.title))
-    await settle(() => dialogs().length > 0, 'the editor')
-    expect(tabs()[1].getAttribute('aria-selected')).toBe('true')
-    await settle(() => top().querySelector('[data-slot="role-holders-section"]') !== null, 'the holders')
   })
 
   it('asks about deleting from the end of the role tab', async () => {
@@ -503,7 +521,7 @@ describe('deleting a role', () => {
   })
 
   it('needs the choice of a replacement for a space role that is held, and sends it', async () => {
-    await open()
+    await open('roles?tab=space')
     await settle(() => row(ids.moderator) !== null, 'the roles')
     await click(button(t.fmt.labelled(tr.more, 'Moderator')))
     await settle(() => menuItem(tr.delete) !== undefined, 'the menu')
@@ -521,7 +539,7 @@ describe('deleting a role', () => {
   })
 
   it('asks for the replacement when the server says the role is held after all', async () => {
-    await open('roles', (d) => addRole(d, ids.tenant, { name: 'Unheld', scope: 'space' }))
+    await open('roles?tab=space', (d) => addRole(d, ids.tenant, { name: 'Unheld', scope: 'space' }))
     await settle(() => text().includes('Unheld'), 'the roles')
     await click(button(t.fmt.labelled(tr.more, 'Unheld')))
     await settle(() => menuItem(tr.delete) !== undefined, 'the menu')
@@ -640,8 +658,8 @@ describe("a person's page in the person's own organisation", () => {
 describe('the step-up of the writes', () => {
   it('asks to verify again before a role is made, and goes on with it after', async () => {
     await open('roles', (d) => void (d.auth.reverify = reverifyData({ methods: ['password'] })))
-    await settle(() => button(tr.createOrg) !== null, 'the page')
-    await click(button(tr.createOrg))
+    await settle(() => button(tr.create) !== null, 'the page')
+    await click(button(tr.create))
     await settle(() => dialogs().length > 0, 'the editor')
     await type(top().querySelector<HTMLInputElement>('input')!, 'Stepped')
     await click(top().querySelector('button[type="submit"]'))
@@ -655,5 +673,394 @@ describe('the step-up of the writes', () => {
       'made',
     )
     expect(sent().filter((s) => s === `POST ${base()}`).length).toBe(2)
+  })
+})
+
+describe('the plain-language Roles page', () => {
+  it('opens with a short introduction and two tabs, the tab kept in the address', async () => {
+    await open()
+    await settle(() => row(ids.auditors) !== null, 'the roles')
+    expect(text()).toContain(tr.intro)
+    const labels = [...document.querySelectorAll('nav[aria-label] a')].map((a) => a.textContent?.trim())
+    expect(labels).toContain(tr.tabs.org)
+    expect(labels).toContain(tr.tabs.space)
+    expect(tabLink(tr.tabs.org)!.getAttribute('aria-current')).toBe('page')
+    expect(text()).toContain(tr.tabHelp.tenant)
+    expect(text()).not.toContain(tr.tabHelp.space)
+    await goTab(tr.tabs.space)
+    expect(locationText()).toContain('tab=space')
+    expect(text()).toContain(tr.tabHelp.space)
+    expect(text()).not.toContain(tr.tabHelp.tenant)
+    await m!.unmount()
+    await open('roles?tab=space')
+    await settle(() => row(ids.moderator) !== null, 'the space tab on load')
+    expect(tabLink(tr.tabs.space)!.getAttribute('aria-current')).toBe('page')
+  })
+
+  it('shows each built-in role with a description and no permission count as its text', async () => {
+    await open()
+    await settle(() => row(ids.auditors) !== null, 'the roles')
+    const admin = document.querySelector<HTMLElement>('[data-builtin="admin"]')!
+    expect(admin.textContent).toContain(t.roles.admin)
+    expect(admin.textContent).toContain(tr.builtInDesc.tenant.admin)
+    expect(admin.textContent).not.toMatch(/\d+ (项权限|permissions?)/)
+    expect(document.querySelector('[data-builtin="viewer"]')!.textContent).toContain(tr.builtInDesc.tenant.viewer)
+    await goTab(tr.tabs.space)
+    const owner = document.querySelector<HTMLElement>('[data-builtin="owner"]')!
+    expect(owner.textContent).toContain(tr.builtInDesc.space.owner)
+  })
+
+  it('opens a built-in role to its permissions by area, in plain words', async () => {
+    await open()
+    await settle(() => row(ids.auditors) !== null, 'the roles')
+    await click(document.querySelector('[data-builtin="member"] button'))
+    await settle(() => dialogs().length > 0, 'the built-in role')
+    expect(top().textContent).toContain(tr.builtInDesc.tenant.member)
+    expect(top().textContent).toContain(tr.editor.areas.spaces)
+    expect(top().textContent).toContain(tr.keyLabel['tenant.spaces.create'])
+    expect(top().querySelector('[data-area="spaces"]')).not.toBeNull()
+    expect(top().querySelector('input')).toBeNull()
+    await click(button(tr.editor.close, top()))
+    await settle(() => dialogs().length === 0, 'closed')
+    await click(document.querySelector('[data-builtin="admin"] button'))
+    await settle(() => dialogs().length > 0, 'the administrator role')
+    expect(top().querySelectorAll('[data-area]').length).toBeGreaterThanOrEqual(5)
+    expect(top().textContent).toContain(tr.keyLabel['tenant.users.read'])
+    expect(top().textContent).not.toContain('tenant.users.read')
+  })
+
+  it('groups the permissions of a custom role in the editor, with plain labels and touch-sized checkboxes', async () => {
+    await open()
+    await settle(() => row(ids.auditors) !== null, 'the roles')
+    await click(button(t.fmt.labelled(tr.edit, 'Auditors')))
+    await settle(() => dialogs().length > 0, 'the editor')
+    expect(top().querySelector('[data-area="data"], [data-area="audit"]')).not.toBeNull()
+    expect(top().textContent).toContain(tr.keyLabel['tenant.audit.read'])
+    expect(keyBox('tenant.audit.read')!.checked).toBe(true)
+    expect(keyBox('tenant.audit.read')!.closest('label')!.className).toContain('min-h-11')
+  })
+
+  it('has a label for every permission of the organisation and of a space', () => {
+    const labels = tr.keyLabel as Record<string, string>
+    for (const p of registries.permissions.filter((x) => x.scope === 'tenant'))
+      expect(labels[p.name], p.name).toBeTruthy()
+    for (const k of SPACE_KEYS) expect(tr.perm[k.permission], k.key).toBeTruthy()
+    for (const k of grantableKeys()) expect(labels[k], k).toBeTruthy()
+  })
+
+  it('shows an example while there is no custom role', async () => {
+    await open('roles', (d) => {
+      d.admin.roles[ids.tenant] = []
+      d.area.members[ids.space] = []
+    })
+    await settle(() => document.querySelector('[data-builtin]') !== null, 'the page')
+    expect(text()).toContain(tr.noneExample.tenant)
+    await goTab(tr.tabs.space)
+    expect(text()).toContain(tr.noneExample.space)
+  })
+
+  it('starts a role from a template: the editor is filled with real permissions only', async () => {
+    const { ROLE_TEMPLATES } = await import('@/lib/roleTemplates')
+    expect(ROLE_TEMPLATES.filter((x) => x.level === 'tenant').length).toBeGreaterThanOrEqual(2)
+    expect(ROLE_TEMPLATES.filter((x) => x.level === 'space').length).toBeGreaterThanOrEqual(2)
+    const real = new Set(grantableKeys())
+    const spaceReal = new Set(SPACE_KEYS.map((k) => k.key))
+    for (const x of ROLE_TEMPLATES)
+      for (const k of x.keys) expect((x.level === 'tenant' ? real : spaceReal).has(k), `${x.id}: ${k}`).toBe(true)
+
+    await open()
+    await settle(() => button(tr.create) !== null, 'the page')
+    await click(button(tr.create))
+    await settle(() => dialogs().length > 0, 'the editor')
+    const first = ROLE_TEMPLATES.find((x) => x.level === 'tenant')!
+    const pick = top().querySelector<HTMLElement>(`[data-template="${first.id}"]`)!
+    expect(top().querySelector('[data-template="blank"]')).not.toBeNull()
+    await click(pick)
+    await settle(() => keyBox(first.keys[0])?.checked === true, 'the template applied')
+    const ticked = [...top().querySelectorAll<HTMLInputElement>('input[data-key]')]
+      .filter((i) => i.checked)
+      .map((i) => i.dataset.key)
+    expect(ticked.sort()).toEqual([...first.keys].sort())
+    expect(top().querySelector<HTMLInputElement>('input:not([type="checkbox"])')!.value).toBe(
+      (tr.templates as Record<string, { name: string }>)[first.id].name,
+    )
+    // Blank takes the permissions away again.
+    await click(top().querySelector('[data-template="blank"]'))
+    await settle(() => keyBox(first.keys[0])?.checked === false, 'blank')
+    // A template is a start, not a lock: it saves what is ticked.
+    await click(pick)
+    await click(top().querySelector('button[type="submit"]'))
+    await settle(() => sent().includes(`POST ${base()}`), 'the role made')
+    expect(JSON.parse(m!.requests.find((r) => r.method === 'POST' && r.url === base())!.body!).keys.sort()).toEqual(
+      [...first.keys].sort(),
+    )
+  })
+
+  it('keeps a space role template to the permissions a space has, reading included', async () => {
+    const { ROLE_TEMPLATES } = await import('@/lib/roleTemplates')
+    await open('roles?tab=space')
+    await settle(() => button(tr.create) !== null, 'the page')
+    await click(button(tr.create))
+    await settle(() => dialogs().length > 0, 'the editor')
+    const x = ROLE_TEMPLATES.find((r) => r.level === 'space')!
+    await click(top().querySelector(`[data-template="${x.id}"]`))
+    await settle(() => keyBox('space.read')?.checked === true, 'applied')
+    for (const k of x.keys) expect(keyBox(k)!.checked).toBe(true)
+  })
+
+  it('shows a reader the page and the built-in roles, with nothing to create', async () => {
+    await open('roles', (d) => {
+      asTenantAdmin(d)
+      d.admin.scopeTenants.push(ids.tenant)
+      d.admin.scopeKeys[ids.tenant] = ['tenant.settings.read', 'tenant.users.read']
+    })
+    await settle(() => row(ids.auditors) !== null, 'the roles')
+    expect(text()).toContain(tr.intro)
+    expect(text()).toContain(tr.readOnlyNote)
+    expect(button(tr.create)).toBeNull()
+    await click(document.querySelector('[data-builtin="admin"] button'))
+    await settle(() => dialogs().length > 0, 'the built-in role')
+    expect(top().querySelector('button[type="submit"]')).toBeNull()
+  })
+})
+
+describe('review round 1', () => {
+  const dialogKeys = () =>
+    [...top().querySelectorAll<HTMLElement>('[data-slot="role-permissions"] [data-key]')]
+      .map((e) => e.dataset.key)
+      .sort()
+
+  it('Back returns to the tab that was open before, through the history', async () => {
+    await open()
+    await settle(() => row(ids.auditors) !== null, 'the roles')
+    await goTab(tr.tabs.space)
+    await goTab(tr.tabs.org)
+    await goTab(tr.tabs.space)
+    await click(document.querySelector('[data-testid="back"]'))
+    await settle(() => tabLink(tr.tabs.org)?.getAttribute('aria-current') === 'page', 'back to the organisation tab')
+    expect(locationText()).toContain('tab=org')
+    await click(document.querySelector('[data-testid="back"]'))
+    await settle(() => tabLink(tr.tabs.space)?.getAttribute('aria-current') === 'page', 'back to the space tab')
+    expect(locationText()).toContain('tab=space')
+  })
+
+  it('opens a built-in role to exactly the permissions it holds', async () => {
+    await open()
+    await settle(() => row(ids.auditors) !== null, 'the roles')
+    await click(document.querySelector('[data-builtin="member"] button'))
+    await settle(() => dialogs().length > 0, 'member')
+    expect(dialogKeys()).toEqual(['tenant.spaces.create'])
+    await click(button(tr.editor.close, top()))
+    await settle(() => dialogs().length === 0, 'closed')
+    await click(document.querySelector('[data-builtin="viewer"] button'))
+    await settle(() => dialogs().length > 0, 'viewer')
+    expect(dialogKeys()).toEqual([])
+    expect(top().textContent).toContain(tr.builtInNothing)
+    await click(button(tr.editor.close, top()))
+    await settle(() => dialogs().length === 0, 'closed')
+    await goTab(tr.tabs.space)
+    for (const [name, keys] of [
+      ['viewer', ['space.read']],
+      ['editor', ['space.read', 'space.write']],
+      ['owner', ['space.manage', 'space.members.manage', 'space.read', 'space.write']],
+    ] as const) {
+      await click(document.querySelector(`[data-builtin="${name}"] button`))
+      await settle(() => dialogs().length > 0, name)
+      expect(dialogKeys(), name).toEqual([...keys])
+      if (name === 'viewer') {
+        expect(top().textContent).not.toContain(tr.perm.manage)
+        expect(top().textContent).not.toContain(tr.perm.write)
+      }
+      await click(button(tr.editor.close, top()))
+      await settle(() => dialogs().length === 0, 'closed')
+    }
+  })
+
+  it('leaves a template permission out while the feature it needs is off', async () => {
+    await open('roles', (d) => setSite(d, 'features.tenantAudit', false))
+    await settle(() => button(tr.create) !== null, 'the page')
+    await click(button(tr.create))
+    await settle(() => keyBox('tenant.audit.read')?.disabled === true, 'the audit key off')
+    await click(top().querySelector('[data-template="auditor"]'))
+    await settle(() => keyBox('tenant.users.read')?.checked === true, 'applied')
+    expect(keyBox('tenant.audit.read')!.checked).toBe(false)
+    expect(keyBox('tenant.usage.read')!.checked).toBe(true)
+  })
+
+  it('offers each level only its own templates', async () => {
+    const { ROLE_TEMPLATES } = await import('@/lib/roleTemplates')
+    const ids_ = (level: string) => ['blank', ...ROLE_TEMPLATES.filter((x) => x.level === level).map((x) => x.id)]
+    const offered = () => [...top().querySelectorAll<HTMLElement>('[data-template]')].map((e) => e.dataset.template)
+    await open()
+    await settle(() => button(tr.create) !== null, 'the page')
+    await click(button(tr.create))
+    await settle(() => dialogs().length > 0, 'the editor')
+    expect(offered()).toEqual(ids_('tenant'))
+    await click(button(tr.editor.cancel, top()))
+    await settle(() => dialogs().length === 0, 'closed')
+    await goTab(tr.tabs.space)
+    await click(button(tr.create))
+    await settle(() => dialogs().length > 0, 'the space editor')
+    expect(offered()).toEqual(ids_('space'))
+  })
+
+  it('does not replace what was entered when a template is picked, unless confirmed', async () => {
+    await open()
+    await settle(() => button(tr.create) !== null, 'the page')
+    await click(button(tr.create))
+    await settle(() => dialogs().length > 0, 'the editor')
+    const name = () => top().querySelector<HTMLInputElement>('input:not([type="checkbox"])')!
+    await type(name(), 'My own role')
+    await click(keyBox('tenant.groups.read'))
+    await click(top().querySelector('[data-template="memberAdmin"]'))
+    await settle(() => top().querySelector('[data-slot="template-confirm"]') !== null, 'the question')
+    expect(name().value).toBe('My own role')
+    expect(keyBox('tenant.groups.read')!.checked).toBe(true)
+    expect(keyBox('tenant.users.read')!.checked).toBe(false)
+    // Declined: nothing changes.
+    await click(button(tr.editor.keep, top()))
+    await settle(() => top().querySelector('[data-slot="template-confirm"]') === null, 'dismissed')
+    expect(name().value).toBe('My own role')
+    expect(keyBox('tenant.users.read')!.checked).toBe(false)
+    // Blank asks as well.
+    await click(top().querySelector('[data-template="blank"]'))
+    await settle(() => top().querySelector('[data-slot="template-confirm"]') !== null, 'the question for blank')
+    expect(name().value).toBe('My own role')
+    await click(button(tr.editor.keep, top()))
+    // Confirmed: replaced.
+    await click(top().querySelector('[data-template="memberAdmin"]'))
+    await click(button(tr.editor.replace, top()))
+    await settle(() => keyBox('tenant.users.read')?.checked === true, 'replaced')
+    expect(name().value).toBe(tr.templates.memberAdmin.name)
+    expect(keyBox('tenant.groups.read')!.checked).toBe(true)
+  })
+})
+
+describe('the words of the roles page', () => {
+  it('has no casual wording in the Chinese texts', async () => {
+    const src = (await import('@/i18n/roles/zh-CN.ts?raw')).default
+    const lines = src.split('\n').filter((l) => !l.trim().startsWith('//'))
+    const markers = [
+      '你',
+      '一下',
+      '吧',
+      '啦',
+      '一直',
+      '所以',
+      '没有成功',
+      '人员',
+      '收回',
+      '就够',
+      '比如',
+      '再新建',
+      '别人',
+      '自己的',
+      '把站点',
+      '不加入',
+      '它们',
+      '会留下',
+      '只有内置',
+    ]
+    for (const m of markers)
+      expect(
+        lines.filter((l) => l.includes(m)),
+        m,
+      ).toEqual([])
+  })
+
+  it('names the tabs as the page and the dialogs do', () => {
+    expect(tr.tabs.org).toBe('组织角色')
+    expect(tr.tabs.space).toBe('空间角色')
+  })
+
+  it('describes the built-in member role by what it holds', () => {
+    expect(tr.builtInDesc.tenant.member).toBe('可访问其所属的空间并创建新空间，不含管理权限。')
+  })
+})
+
+describe('each action tells its own failure', () => {
+  const boom = { code: 'boom' }
+  const alertText = () => top().querySelector('[role="alert"]')?.textContent ?? ''
+
+  it('has a message for each of save, delete, grant, revoke and adding a role', () => {
+    const f = tr.errors.failed as Record<string, string>
+    expect(Object.keys(f).sort()).toEqual(['addRole', 'delete', 'grant', 'revoke', 'save'])
+    expect(new Set(Object.values(f)).size).toBe(5)
+  })
+
+  it('says a failed save could not be saved', async () => {
+    await open()
+    await settle(() => button(tr.create) !== null, 'the page')
+    await click(button(tr.create))
+    await settle(() => dialogs().length > 0, 'the editor')
+    await type(top().querySelector<HTMLInputElement>('input:not([type="checkbox"])')!, 'Fresh')
+    m!.fx.fail('POST', base(), 500, boom)
+    await click(top().querySelector('button[type="submit"]'))
+    await settle(() => alertText() !== '', 'the failure')
+    expect(alertText()).toContain(tr.errors.failed.save)
+  })
+
+  it('says a failed delete could not be deleted', async () => {
+    await open()
+    await settle(() => row(ids.auditors) !== null, 'the roles')
+    await click(button(t.fmt.labelled(tr.more, 'Auditors')))
+    await settle(() => menuItem(tr.delete) !== undefined, 'the menu')
+    await click(menuItem(tr.delete))
+    await settle(() => dialogs().length > 0, 'the question')
+    m!.fx.fail('DELETE', `${base()}/${ids.auditors}`, 500, boom)
+    await click(button(tr.del.confirm, top()))
+    await settle(() => alertText() !== '', 'the failure')
+    expect(alertText()).toContain(tr.errors.failed.delete)
+  })
+
+  it('says a failed revoke could not be revoked, and a failed grant could not be granted', async () => {
+    await open()
+    await settle(() => row(ids.auditors) !== null, 'the roles')
+    await click(button(t.fmt.labelled(tr.edit, 'Auditors')))
+    await click(tab(tr.editor.tabHolders(1)))
+    const section = () => top().querySelector('[data-slot="role-holders-section"]')!
+    await settle(() => section().querySelector('[data-holders="user"] [data-holder]') !== null, 'the holders')
+    m!.fx.fail('DELETE', `${base()}/${ids.auditors}/holders/user/${ids.bob}`, 500, boom)
+    await click(section().querySelector(`[data-holder="${ids.bob}"] button`))
+    await settle(() => menuItem(tr.holders.remove) !== undefined, 'the menu')
+    await click(menuItem(tr.holders.remove))
+    await settle(() => section().textContent!.includes(tr.errors.failed.revoke), 'the revoke failure')
+    expect(section().textContent).not.toContain(tr.errors.failed.save)
+    await click(button(tr.holders.add, section().querySelector('[data-holders="user"]')!))
+    await settle(() => dialogs().length === 2, 'the picker')
+    const picker = () => top().querySelector('[data-slot="holder-picker"]')!
+    await type(picker().querySelector<HTMLInputElement>('input[type="search"]')!, 'ann')
+    await settle(() => picker().querySelector('input[type="checkbox"]') !== null, 'a match')
+    await click(picker().querySelector('input[type="checkbox"]'))
+    m!.fx.fail('PUT', `${base()}/${ids.auditors}/holders/user/${ids.ann}`, 500, boom)
+    await click(button(tr.holders.addSelected(1), top()))
+    await settle(() => alertText() !== '', 'the grant failure')
+    expect(alertText()).toContain(tr.errors.failed.grant)
+  })
+
+  it("says so on a member's page when adding or revoking a role fails", async () => {
+    await open('users')
+    await settle(() => document.querySelector(`[data-member="${ids.bob}"]`) !== null, 'the members')
+    await click(document.querySelector(`[data-member="${ids.bob}"] button[aria-label*="${tc.members.more}"]`))
+    await settle(() => menuItem(tr.subject.manage) !== undefined, 'the menu')
+    await click(menuItem(tr.subject.manage))
+    await settle(() => top().querySelector(`[data-role="${ids.auditors}"]`) !== null, "bob's role")
+    m!.fx.fail('DELETE', `${base()}/${ids.auditors}/holders/user/${ids.bob}`, 500, boom)
+    await click(top().querySelector(`[data-role="${ids.auditors}"] button`))
+    await settle(() => menuItem(tr.subject.remove) !== undefined, 'the menu')
+    await click(menuItem(tr.subject.remove))
+    await settle(() => top().textContent!.includes(tr.errors.failed.revoke), 'the revoke failure')
+    // Add a role for someone who holds none.
+    await m!.unmount()
+    await open('users')
+    await settle(() => document.querySelector(`[data-member="${ids.ann}"]`) !== null, 'the members')
+    await click(document.querySelector(`[data-member="${ids.ann}"] button[aria-label*="${tc.members.more}"]`))
+    await settle(() => menuItem(tr.subject.manage) !== undefined, 'the menu')
+    await click(menuItem(tr.subject.manage))
+    await settle(() => top().querySelector('select') !== null, 'the picker')
+    await type(top().querySelector<HTMLSelectElement>('select')!, ids.auditors)
+    m!.fx.fail('PUT', `${base()}/${ids.auditors}/holders/user/${ids.ann}`, 500, boom)
+    await click(button(tr.subject.confirm, top()))
+    await settle(() => top().textContent!.includes(tr.errors.failed.addRole), 'the add failure')
   })
 })
