@@ -114,7 +114,7 @@ export function LinesDrawer({
               value={format}
               onChange={(e) => setFormat(e.target.value as LinesFormat)}
               aria-label={d.linesFormat}
-              className="w-44"
+              className="w-64 max-w-full"
             >
               <option value="lines">{d.formatLines}</option>
               <option value="markdown">{d.formatMarkdown}</option>
