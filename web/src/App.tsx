@@ -220,8 +220,8 @@ function ToTheServer() {
 // `/as/<id>` reached inside the app (the console opens it in a new tab, where it is read before the app starts): a load
 // of the address lets that happen.
 function ToViewAs() {
-  const { pathname } = useLocation()
-  useEffect(() => window.location.replace(pathname), [pathname])
+  const { pathname, search } = useLocation()
+  useEffect(() => window.location.replace(pathname + search), [pathname, search])
   return <PageFallback />
 }
 

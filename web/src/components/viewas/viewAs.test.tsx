@@ -1,12 +1,13 @@
 // @vitest-environment jsdom
-import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { api, ApiError, request } from '@/api/client'
 import { manageApi } from '@/api/manage'
 import type { ViewAsStarted } from '@/api/types'
 import { t } from '@/i18n'
-import { forgetViewAs, startViewAs, viewAsId } from '@/lib/viewAs'
+import { forgetViewAs, leaveView, startViewAs, viewAsEntry, viewAsId, viewAsReturn } from '@/lib/viewAs'
 import { click, installDomShims, mount, settle, type FxMounted } from '@/testing/harness'
 import { addPerson, addSpace } from '@/testing/adminScene'
+import { ExitViewButton } from '@/components/layout/AppSidebar'
 import { ViewAsBanner, exitViewAs } from './Banner'
 
 // Viewing the app as a person (docs/api.md, "Viewing as a person"): the tab opened at /as/<id> keeps the id in its own
@@ -135,5 +136,129 @@ describe('a tab that views the app as a person', () => {
     await click(exit)
     await settle(() => left, 'left')
     expect(viewAsId()).toBeNull()
+  })
+
+  describe('leaving goes back to the console page of the person', () => {
+    const start = (id: string, back?: string) => {
+      history.replaceState(null, '', `/as/${id}${back ? `?back=${encodeURIComponent(back)}` : ''}`)
+      return startViewAs()
+    }
+
+    it('keeps the console address the view was started from, for the site and for an organisation', () => {
+      start('va_1', '/admin/user/u1')
+      expect(viewAsReturn()).toBe('/admin/user/u1')
+      // A reload of the tab (the address is `/` then) keeps it.
+      history.replaceState(null, '', '/')
+      startViewAs()
+      expect(viewAsReturn()).toBe('/admin/user/u1')
+      forgetViewAs()
+      start('va_2', '/o/contoso/admin/t/northwind/user/u2')
+      expect(viewAsReturn()).toBe('/o/contoso/admin/t/northwind/user/u2')
+      forgetViewAs()
+      start('va_3', '/admin/t/northwind/user/u3')
+      expect(viewAsReturn()).toBe('/admin/t/northwind/user/u3')
+    })
+
+    it('writes the entry address with the console page, and without one that is not the console', () => {
+      expect(viewAsEntry('va_1', '/o/contoso/admin/user/u1?x=1')).toBe(
+        '/as/va_1?back=%2Fo%2Fcontoso%2Fadmin%2Fuser%2Fu1%3Fx%3D1',
+      )
+      expect(viewAsEntry('va_1', '/spaces')).toBe('/as/va_1')
+    })
+
+    it('falls back to the console, never to / or the login page', () => {
+      start('va_1')
+      expect(viewAsReturn()).toBe('/admin')
+      forgetViewAs()
+      // An address that is not the console's (another site, the login page) is not kept.
+      for (const bad of ['//evil.example/admin', 'https://evil.example/admin', '/login', '/', '/administrator']) {
+        start('va_2', bad)
+        expect(viewAsReturn()).toBe('/admin')
+        forgetViewAs()
+      }
+    })
+
+    it('the banner leaves to the stored address, once the view is forgotten', async () => {
+      const { amy, view } = await scene()
+      start(view.id, `/admin/t/northwind/user/${amy.id}`)
+      await m!.unmount()
+      const to: string[] = []
+      m = await mount(
+        <ViewAsBanner
+          view={{ ...view, viewer: { name: 'admin' }, hidden: 0 }}
+          user={amy.id}
+          name="amy"
+          leave={(b) => void to.push(b)}
+        />,
+        { fixtures: true },
+      )
+      await click(document.querySelector<HTMLButtonElement>(`button[aria-label="${t.viewAs.exitLabel}"]`)!)
+      await settle(() => to.length > 0, 'left')
+      expect(to).toEqual([`/admin/t/northwind/user/${amy.id}`])
+      expect(viewAsId()).toBeNull()
+    })
+
+    it('the sidebar button leaves to the same address', async () => {
+      const { amy, view } = await scene()
+      start(view.id, `/o/contoso/admin/user/${amy.id}`)
+      await m!.unmount()
+      const to: string[] = []
+      m = await mount(<ExitViewButton user={amy.id} leave={(b) => void to.push(b)} />, { fixtures: true })
+      await click(Array.from(document.querySelectorAll('button')).find((b) => b.textContent === t.viewAs.exitView)!)
+      await settle(() => to.length > 0, 'left')
+      expect(to).toEqual([`/o/contoso/admin/user/${amy.id}`])
+    })
+
+    it('without a stored address both leave to /admin', async () => {
+      const { amy, view } = await scene()
+      start(view.id)
+      await m!.unmount()
+      const to: string[] = []
+      await exitViewAs(amy.id, (b) => void to.push(b))
+      expect(to).toEqual(['/admin'])
+    })
+
+    const win = (opener: unknown) => {
+      const w = {
+        opener,
+        closed: false,
+        close: vi.fn(() => void (w.closed = true)),
+        location: { origin: 'http://pb.test', replace: vi.fn() },
+      }
+      return w as unknown as Window & {
+        close: ReturnType<typeof vi.fn>
+        location: { replace: ReturnType<typeof vi.fn> }
+      }
+    }
+
+    it('with the console tab still open: it is taken to the page and focused, and this tab closes', () => {
+      const opener = { closed: false, focus: vi.fn(), location: { origin: 'http://pb.test', assign: vi.fn() } }
+      const w = win(opener)
+      leaveView('/admin/user/u1', w)
+      expect(opener.location.assign).toHaveBeenCalledWith('/admin/user/u1')
+      expect(opener.focus).toHaveBeenCalled()
+      expect(w.close).toHaveBeenCalled()
+      expect(w.location.replace).not.toHaveBeenCalled()
+    })
+
+    it('with no console tab (or one of another origin) this tab goes to the page', () => {
+      for (const opener of [null, { closed: true, location: { origin: 'http://pb.test' } }]) {
+        const w = win(opener)
+        w.close.mockImplementation(() => {})
+        leaveView('/admin/user/u1', w)
+        expect(w.location.replace).toHaveBeenCalledWith('/admin/user/u1')
+      }
+      const other = {
+        closed: false,
+        focus: vi.fn(),
+        get location(): never {
+          throw new DOMException('blocked', 'SecurityError')
+        },
+      }
+      const w = win(other)
+      w.close.mockImplementation(() => {})
+      leaveView('/admin/user/u1', w)
+      expect(w.location.replace).toHaveBeenCalledWith('/admin/user/u1')
+    })
   })
 })

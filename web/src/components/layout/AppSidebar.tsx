@@ -455,12 +455,12 @@ function TagLink({
 }
 
 // In a view as a person the account menu is the way out of the view.
-function ExitViewButton({ user }: { user: string }) {
+export function ExitViewButton({ user, leave }: { user: string; leave?: (back: string) => void }) {
   return (
     <Button
       variant="ghost"
       className="h-9 min-w-0 flex-1 justify-start gap-2 px-1.5"
-      onClick={() => void exitViewAs(user)}
+      onClick={() => void exitViewAs(user, leave)}
     >
       <LogOut className="size-4" aria-hidden="true" />
       <span className="truncate">{t.viewAs.exitView}</span>
