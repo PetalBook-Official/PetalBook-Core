@@ -215,7 +215,7 @@ export const consoleZhCN = {
     'mail/mail': '服务器发信所用的邮件服务。',
     'daily/settings': '空间能做什么、语言，以及服务器的默认。',
     'daily/sources': '每日文案的来源：内置接口、自己的文案和外部接口。',
-    'settings/settings': '每个设置在全站、组织、空间各层如何生效，以及下级能否更改。',
+    'settings/settings': '每个设置在全站、组织、空间各级如何生效，以及下级能否更改。',
     'tenants/tenants': '租户的列表，以及是否启用多租户。',
     'audit/audit': '管理员做过的事，按时间倒序。',
     'feedback/feedback': '大家发给这台服务器管理员的反馈，按时间倒序。',

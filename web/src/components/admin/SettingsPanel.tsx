@@ -375,27 +375,19 @@ export function RuleEditor({
   const keep = lower.note !== undefined ? { note: lower.note } : {}
   // Without a note the field starts empty; emptying it sends "" so that a stored note is cleared.
   const withNote = (n: string) => onChange({ ...lower, note: n })
-  // Each mode in the words of what it does for this kind of setting. For a boolean, "stricter only" is the lock (the
-  // site is on) or allowing everything (the site is off), so it is not offered; a rule already saved that way is still
-  // shown, and not to be picked again once left.
+  // Each mode in the words of what it does for this kind of setting. "Stricter only" is offered wherever the key has an
+  // order of strictness (a boolean too: it follows the site's value when that changes, which neither allowing nor
+  // locking does).
   const restrictWords: [string, string] =
     kind === 'boolean'
       ? [ts.modes.restrictOff, ts.modeHelp.restrictOff]
       : kind === 'limit'
         ? [ts.modes.restrictMax, ts.modeHelp.restrictMax]
         : [ts.modes.restrict, ts.modeHelp.restrict]
-  const tightens = strictness !== undefined && kind !== 'boolean'
   const modes: SegmentedOption[] = [
     { value: 'allow', label: ts.modes.allow, description: ts.modeHelp.allow },
-    ...(tightens || (strictness !== undefined && lower.mode === 'tighten')
-      ? [
-          {
-            value: 'tighten',
-            label: ts.modes.tighten,
-            description: tightens ? ts.modeHelp.tighten : `${ts.modeHelp.tighten} ${ts.legacyMode}`,
-            disabled: !tightens,
-          },
-        ]
+    ...(strictness !== undefined
+      ? [{ value: 'tighten', label: ts.modes.tighten, description: ts.modeHelp.tighten }]
       : []),
     ...(canRestrict ? [{ value: 'restrict', label: restrictWords[0], description: restrictWords[1] }] : []),
     { value: 'lock', label: ts.modes.lock, description: ts.modeHelp.lock },
@@ -459,7 +451,7 @@ export function RuleEditor({
 // columns of fixed widths that line up from row to row (the section says what each column is once, in its header). A row
 // narrower than its room stacks the three, each with its label. A changed row has a bar at its left edge and says so in
 // words. Everything starts at the top of the row.
-const COLS = '@min-[46rem]:grid-cols-[minmax(0,1fr)_12rem_21rem]'
+const COLS = '@min-[46rem]:grid-cols-[minmax(0,1fr)_minmax(12rem,16rem)_21rem]'
 const ROW = `relative grid scroll-mt-32 items-start gap-x-6 gap-y-3 px-4 py-3 outline-none transition-colors before:absolute before:inset-y-0 before:left-0 before:w-1 before:bg-transparent hover:bg-muted/30 focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:ring-inset data-[changed]:bg-muted/30 data-[changed]:before:bg-primary ${COLS} lg:scroll-mt-24`
 
 // The head of a section's rows: what each column is, said once. Only where the columns are side by side; stacked, each

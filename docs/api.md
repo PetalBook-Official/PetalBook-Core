@@ -13773,10 +13773,10 @@ applies to every layered (b) key of the inventory:
 
 | Mode | The administrators' page calls it | Lower layers may |
 |---|---|---|
-| `allow` | 默认（下面可以改） / default only | set any valid value, looser or stricter than the site's |
-| `tighten` | 最低要求 / minimum | set a value at least as strict as the site's **own value** |
-| `restrict` | 限定范围 / limited to | pick among `options`, or stay at or under `max` (3.3) |
-| `lock` | 强制 / forced | nothing: the site's value applies |
+| `allow` | 允许更改 / Allowed | set any valid value, looser or stricter than the site's |
+| `tighten` | 只能更严 / Stricter only | set a value at least as strict as the site's **own value** |
+| `restrict` | 仅限指定值 / Listed values only (a choice); 不超过上限 / Up to a maximum (a limit); 只能关闭 / Turn off only (a boolean) | pick among `options`, or stay at or under `max` (3.3) |
+| `lock` | 不允许更改 / Not allowed | nothing: the site's value applies |
 
 - Every key says what "stricter" means for it (`strictness`, in each entry of
   `GET /api/admin/settings` and of a tenant's settings; left out for a key that

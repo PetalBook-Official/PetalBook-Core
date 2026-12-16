@@ -7,8 +7,7 @@ import { tt } from '@/i18n/tenants'
 import { tenantsEn } from '@/i18n/tenants/en'
 import { tenantsZhCN } from '@/i18n/tenants/zh-CN'
 import { installDomShims, mount, settle, type FxMounted } from '@/testing/harness'
-import { openGroup, ruleModes, ruleRadios } from '@/testing/settingsPage'
-import { setSite } from '@/testing/adminScene'
+import { openGroup, pickRule, ruleModes, ruleRadios } from '@/testing/settingsPage'
 import { AdminGate } from './AdminGate'
 
 // The words of the rule for the layers below: what the columns are called at the site's layer and at a tenant's, what
@@ -84,9 +83,13 @@ describe('the columns', () => {
     const section = document.getElementById('settings-site-heading')!.closest('section')!
     expect(section.textContent).toContain(ts.siteLayer)
     expect(section.textContent).toContain(ts.siteHelp)
+    // Below 46rem the control stands under the value, so the help names the column and not a side.
     expect(tenantsZhCN.settings.siteHelp).toBe(
-      '此处的值是全站的默认值，适用于所有组织、空间和成员。右侧选项决定组织等下级能否更改该值。',
+      '此处的值是全站的默认值，适用于所有组织、空间和成员。「下级能否更改」一栏决定组织等下级能否更改该值。',
     )
+    expect(tenantsEn.settings.siteHelp).toContain('The "Can lower levels change it" column')
+    expect(tenantsZhCN.settings.siteHelp).not.toContain('右侧')
+    expect(tenantsEn.settings.siteHelp).not.toContain('on the right')
   })
 })
 
@@ -124,22 +127,41 @@ describe('the modes', () => {
     }
   })
 
-  it('offer a boolean only what means something: allow, turn off only, not allowed', async () => {
+  it('offer a boolean with an order what it can do: allow, stricter only, turn off only, not allowed', async () => {
     await open()
-    // registration.approval is a boolean with an order; "stricter only" is the lock or the allowing again.
-    const [site] = rows('registration.approval')
-    expect(ruleModes(site)).toEqual(['allow', 'restrict', 'lock'])
-    expect(ruleRadios(site).map((r) => r.textContent)).toEqual([ts.modes.allow, ts.modes.restrictOff, ts.modes.lock])
-  })
-
-  it('still show a boolean that a saved rule holds to the mode the page no longer offers', async () => {
-    await open((d) => setSite(d, 'registration.approval', true, { mode: 'tighten' }))
     const [site] = rows('registration.approval')
     expect(ruleModes(site)).toEqual(['allow', 'tighten', 'restrict', 'lock'])
-    const kept = ruleRadios(site).find((r) => r.dataset.value === 'tighten')!
-    expect(kept.getAttribute('aria-checked')).toBe('true')
-    expect(kept.hasAttribute('disabled')).toBe(true)
-    expect(kept.textContent).toBe(ts.modes.tighten)
+    expect(ruleRadios(site).map((r) => r.textContent)).toEqual([
+      ts.modes.allow,
+      ts.modes.tighten,
+      ts.modes.restrictOff,
+      ts.modes.lock,
+    ])
+    // A boolean without an order of strictness has no "stricter only".
+    await openGroup('records', () => rows('daily.own').length === 2)
+    expect(ruleModes(rows('daily.own')[0])).toEqual(['allow', 'restrict', 'lock'])
+  })
+
+  it('start a boolean whose default rule is "stricter only" on it, enabled, and can be left and come back', async () => {
+    await open()
+    await openGroup('login', () => rows('signin.ssoOnly').length === 2)
+    const [site] = rows('signin.ssoOnly')
+    const radio = (mode: string) => ruleRadios(site).find((r) => r.dataset.value === mode)!
+    expect(radio('tighten').getAttribute('aria-checked')).toBe('true')
+    expect(radio('tighten').hasAttribute('disabled')).toBe(false)
+    // No word about a mode that is no longer offered.
+    expect(radio('tighten').getAttribute('title')).toBe(ts.modeHelp.tighten)
+    await pickRule(site, 'lock')
+    expect(radio('lock').getAttribute('aria-checked')).toBe('true')
+    await pickRule(site, 'tighten')
+    expect(radio('tighten').getAttribute('aria-checked')).toBe('true')
+  })
+
+  it('keeps the switch of a boolean in a box as tall as the rule beside it', async () => {
+    await open()
+    const sw = rows('registration.approval')[0].querySelector<HTMLElement>('[role="switch"]')!
+    expect(sw.parentElement!.className).toContain('min-h-9')
+    expect(sw.parentElement!.className).toContain('items-center')
   })
 
   it('name a number by its maximum and a boolean by what it may still do', async () => {
@@ -150,7 +172,7 @@ describe('the modes', () => {
 })
 
 describe('the Chinese words of the settings', () => {
-  it('are formal: no "你", "这一层", "吧" or "一下"', () => {
+  it('are formal: none of the casual words, "级" and not "层", one name for each mode', () => {
     const words: string[] = []
     const walk = (v: unknown) => {
       if (typeof v === 'string') words.push(v)
@@ -159,6 +181,31 @@ describe('the Chinese words of the settings', () => {
     }
     walk(tenantsZhCN.settings)
     expect(words.length).toBeGreaterThan(50)
-    for (const w of words) for (const casual of ['你', '这一层', '吧', '一下']) expect(w).not.toContain(casual)
+    for (const w of words)
+      for (const casual of ['你', '这一层', '吧', '一下', '谁都', '谁也', '管不', '锁住', '一层', '层', '最低要求'])
+        expect(w).not.toContain(casual)
+  })
+})
+
+describe('the English words of the settings and of the rule dialog', () => {
+  it('say organisation, never tenant, to the person', () => {
+    const words: string[] = []
+    const walk = (v: unknown) => {
+      if (typeof v === 'string') words.push(v)
+      else if (typeof v === 'function') walk((v as (...a: unknown[]) => unknown)('A', 1, 2))
+      else if (v && typeof v === 'object') Object.values(v).forEach(walk)
+    }
+    walk(tenantsEn.settings)
+    walk(tenantsEn.rules)
+    // The query parameter of a captcha form is an address, not a word.
+    for (const w of words) expect(w.replace('?tenant=', '')).not.toMatch(/tenant/i)
+  })
+
+  it('say organisation in the Chinese rule dialog, and name the modes as the buttons do', () => {
+    const rules = JSON.stringify(tenantsZhCN.rules)
+    expect(rules).not.toContain('租户')
+    expect(tenantsZhCN.rules.lowerLabel).toBe('组织能否更改')
+    for (const text of [tenantsZhCN.rules.lowerHelp, tenantsZhCN.rules.capHelp, tenantsZhCN.plans.rulesHelp])
+      expect(text).not.toContain('限制到')
   })
 })
