@@ -17,6 +17,8 @@ import {
 import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
 import { useInScope } from '@/lib/scopedClient'
+import { browserAddress } from '@/lib/orgAddress'
+import { viewAsEntry } from '@/lib/viewAs'
 import { absoluteTime } from '@/lib/time'
 import { tc } from '@/i18n/console'
 import { tsg } from '@/i18n/safeguards'
@@ -67,7 +69,8 @@ export function ViewAsDialog({
       setPhase({ at: 'waiting', startsAt: view.startsAt })
       return
     }
-    const to = `/as/${encodeURIComponent(view.id)}`
+    // The tab comes back to this page (the person's, in the console's scope) when the view is left.
+    const to = viewAsEntry(view.id, browserAddress())
     if (!tab) return setPhase({ at: 'ready', id: view.id })
     tab.opener = null
     tab.location.href = to
@@ -281,7 +284,7 @@ function Waiting({
             <Button
               className="h-10 sm:h-9"
               render={
-                <a href={`/as/${encodeURIComponent(phase.id)}`} target="_blank" rel="noopener" onClick={onClose} />
+                <a href={viewAsEntry(phase.id, browserAddress())} target="_blank" rel="noopener" onClick={onClose} />
               }
             >
               {tc.person.viewAsDialog.openLink}

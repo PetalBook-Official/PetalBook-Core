@@ -401,7 +401,7 @@ function PlanDetail({ plan, onBack }: { plan: Plan; onBack: () => void }) {
       </div>
       <SettingsSection title={plan.name} id="plan-details-heading" description={tp.detailsTitle}>
         <FormMessage tone={message?.tone}>{message?.text}</FormMessage>
-        <form onSubmit={saveDetails} className="grid gap-3 @xl:grid-cols-2">
+        <form onSubmit={saveDetails} className="grid items-start gap-3 @xl:grid-cols-2">
           <Field label={tp.nameLabel} value={name} maxLength={80} onChange={(e) => setName(e.target.value)} />
           <Field
             label={tp.descriptionLabel}

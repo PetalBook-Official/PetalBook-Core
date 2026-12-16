@@ -422,7 +422,7 @@ function TypeEditor({
         void submit()
       }}
     >
-      <div className="grid gap-3 @xl:grid-cols-2">
+      <div className="grid items-start gap-3 @xl:grid-cols-2">
         <div className="grid content-start gap-1.5">
           <Label htmlFor="type-name">{tp.types.name}</Label>
           {isNew ? (

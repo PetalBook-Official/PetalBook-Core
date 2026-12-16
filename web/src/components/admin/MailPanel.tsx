@@ -170,7 +170,7 @@ function MailForm({ mail, s }: { mail: MailSettings; s: MailState }) {
               </span>
             </label>
           </Changed>
-          <div className="grid gap-4 @xl:grid-cols-[1fr_8rem]">
+          <div className="grid items-start gap-4 @xl:grid-cols-[1fr_8rem]">
             <Changed on={changed('host')}>
               <Field
                 disabled={saving}
@@ -211,7 +211,7 @@ function MailForm({ mail, s }: { mail: MailSettings; s: MailState }) {
             </NativeSelect>
             <p className="text-xs text-muted-foreground">{tm.admin.securityHelp}</p>
           </Changed>
-          <div className="grid gap-4 @xl:grid-cols-2">
+          <div className="grid items-start gap-4 @xl:grid-cols-2">
             <Changed on={changed('username')}>
               <Field
                 disabled={saving}
@@ -247,7 +247,7 @@ function MailForm({ mail, s }: { mail: MailSettings; s: MailState }) {
               {tm.admin.passwordClear}
             </label>
           )}
-          <div className="grid gap-4 @xl:grid-cols-2">
+          <div className="grid items-start gap-4 @xl:grid-cols-2">
             <Changed on={changed('from')}>
               <Field
                 disabled={saving}

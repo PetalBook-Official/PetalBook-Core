@@ -55,7 +55,7 @@ export function SourceFields({
     onChange({ ...draft, filter: draft.filter.map((f, j) => (j === i ? { ...f, ...patch } : f)) })
   return (
     <div className="grid grid-cols-1 gap-4" data-slot="source-fields">
-      <div className="grid grid-cols-1 gap-3 @xl:grid-cols-[10rem_minmax(0,1fr)]">
+      <div className="grid items-start grid-cols-1 gap-3 @xl:grid-cols-[10rem_minmax(0,1fr)]">
         <div className="grid content-start gap-1.5">
           <Label htmlFor={`${id}-kind`}>{th.settings.kindLabel}</Label>
           <NativeSelect

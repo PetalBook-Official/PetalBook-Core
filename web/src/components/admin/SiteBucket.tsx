@@ -235,7 +235,7 @@ function Form({ bucket }: { bucket: Bucket | null }) {
         help: tb.endpointHelp,
         placeholder: 'https://s3.example.com',
       })}
-      <div className="grid min-w-0 gap-3 sm:grid-cols-2">
+      <div className="grid items-start min-w-0 gap-3 sm:grid-cols-2">
         {field('region', tb.region, region, setRegion, { placeholder: 'eu-1' })}
         {field('bucket', tb.bucket, name, setName, { placeholder: 'petalbook' })}
       </div>
@@ -255,7 +255,7 @@ function Form({ bucket }: { bucket: Bucket | null }) {
       <div className="grid min-w-0 gap-3" data-slot="bucket-keys">
         {keysShown ? (
           <>
-            <div className="grid min-w-0 gap-3 sm:grid-cols-2">
+            <div className="grid items-start min-w-0 gap-3 sm:grid-cols-2">
               {field('accessKey', tb.accessKey, accessKey, setAccessKey)}
               {field('secretKey', tb.secretKey, secretKey, setSecretKey, { type: 'password' })}
             </div>

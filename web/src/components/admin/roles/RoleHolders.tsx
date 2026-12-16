@@ -31,7 +31,7 @@ export function RoleHolders({ tenant, role, canManage }: { tenant: string; role:
       await revoke.mutateAsync({ id: role.id, kind: h.kind, subject: h.id })
       toast.success(tr.holders.removed(h.name))
     } catch (e) {
-      setError(roleError(e))
+      setError(roleError(e, 'revoke'))
     }
   }
   const holders = detail.data?.holders
@@ -224,7 +224,7 @@ function HolderPicker({
       toast.success(tr.holders.added(done))
       onClose()
     } catch (e) {
-      setError(roleError(e))
+      setError(roleError(e, 'grant'))
       setBusy(false)
     }
   }

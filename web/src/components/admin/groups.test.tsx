@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { Route, Routes } from 'react-router'
 import type { FixtureData } from '@/api/fixtures/data/model'
 import type { FixtureServer } from '@/api/fixtures/server'
@@ -15,6 +15,7 @@ import {
   click,
   installDomShims,
   mount,
+  press,
   settle,
   type,
   type FxMounted,
@@ -454,5 +455,90 @@ describe('the groups of a GitHub provider are ids with their names beside', () =
     const list = document.querySelector<HTMLElement>('[data-slot="test-groups"]')!
     expect(list.textContent).toContain('org:1000')
     expect(list.textContent).toContain('kazuhahub/eng (Engineering)')
+  })
+})
+
+describe('the dialog of one group keeps its actions in the footer', () => {
+  const open = async () => {
+    await openPage((d) => addGroup(d, 'Design', 'local', { description: 'Makers' }))
+    await settle(() => rows().length === 1, 'the group')
+    await click(button(t_open('Design')))
+    await settle(() => dlg().querySelector('input[maxlength="80"]') !== null, 'the group opens')
+  }
+  const footer = () => dlg().querySelector<HTMLElement>('[data-slot="dialog-footer"]')!
+  const nameInput = () => dlg().querySelector<HTMLInputElement>('input[maxlength="80"]')!
+
+  it('has a header, a scrolling body and a footer, side by side, and the body is the only part that scrolls', async () => {
+    await open()
+    const slots = [...dlg().children].map((c) => c.getAttribute('data-slot'))
+    expect(slots.filter((s) => s === 'dialog-header')).toHaveLength(1)
+    expect(slots.filter((s) => s === 'dialog-body')).toHaveLength(1)
+    expect(slots.filter((s) => s === 'dialog-footer')).toHaveLength(1)
+    const body = dlg().querySelector('[data-slot="dialog-body"]')!
+    expect(body.contains(footer())).toBe(false)
+    expect(body.contains(dlg().querySelector('[data-slot="dialog-header"]'))).toBe(false)
+    expect(body.contains(nameInput())).toBe(true)
+    expect(body.querySelector('section[aria-labelledby="group-people-heading"]')).not.toBeNull()
+    expect(dlg().querySelector('[data-slot="dialog-header"]')!.textContent).toContain('Design')
+  })
+
+  it('puts Save in the footer, not in the body, with Delete on the left and Close after it', async () => {
+    await open()
+    const body = dlg().querySelector('[data-slot="dialog-body"]')!
+    expect(button(ta.save, body)).toBeNull()
+    expect(button(ta.save, footer())).not.toBeNull()
+    expect(button(ta.close, footer())).not.toBeNull()
+    expect([...footer().querySelectorAll('button')].map((b) => b.textContent?.trim())).toEqual([
+      ta.delete,
+      ta.save,
+      ta.close,
+    ])
+  })
+
+  it('keeps Save disabled until the name or the description changes, and again when they are put back', async () => {
+    await open()
+    expect(button(ta.save, footer())!.disabled).toBe(true)
+    await type(nameInput(), 'Design 2')
+    expect(button(ta.save, footer())!.disabled).toBe(false)
+    await type(nameInput(), 'Design')
+    expect(button(ta.save, footer())!.disabled).toBe(true)
+    await type(dlg().querySelector<HTMLInputElement>('input[maxlength="500"]')!, 'Makers and thinkers')
+    expect(button(ta.save, footer())!.disabled).toBe(false)
+  })
+
+  it('saves from the footer button and from Enter in the name field', async () => {
+    await open()
+    await type(nameInput(), 'Design 2')
+    await click(button(ta.save, footer()))
+    await settle(() => sent().some((s) => s.startsWith('PATCH /api/admin/groups/')), 'saved from the button')
+    await settle(() => button(ta.save, footer())!.disabled, 'clean again')
+    await type(nameInput(), 'Design 3')
+    await press(nameInput(), 'Enter')
+    await settle(() => sent().filter((s) => s.startsWith('PATCH /api/admin/groups/')).length === 2, 'saved by Enter')
+  })
+
+  it('asks before closing over unsaved edits, and closes at once with none', async () => {
+    const ask = vi.spyOn(window, 'confirm').mockReturnValue(false)
+    try {
+      await open()
+      await click(button(ta.close, footer()))
+      expect(ask).not.toHaveBeenCalled()
+      await settle(() => document.querySelector('[role="dialog"]') === null, 'closed with nothing to lose')
+
+      await click(button(t_open('Design')))
+      await settle(() => dlg() !== null, 'opened again')
+      await type(nameInput(), 'Design 2')
+      await click(button(ta.close, footer()))
+      expect(ask).toHaveBeenCalledWith(ta.discardEdits)
+      expect(dlg()).not.toBeNull()
+      expect(nameInput().value).toBe('Design 2')
+
+      ask.mockReturnValue(true)
+      await click(button(ta.close, footer()))
+      await settle(() => document.querySelector('[role="dialog"]') === null, 'closed after the yes')
+      expect(sent().some((s) => s.startsWith('PATCH'))).toBe(false)
+    } finally {
+      ask.mockRestore()
+    }
   })
 })

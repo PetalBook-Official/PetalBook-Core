@@ -1,5 +1,5 @@
-import { useState, type FormEvent } from 'react'
-import { Plus, Save, Settings2, ShieldCheck, ShieldOff, Trash2 } from 'lucide-react'
+import { useState } from 'react'
+import { Plus, Settings2, ShieldCheck, ShieldOff, Trash2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { ApiError } from '@/api/client'
 import {
@@ -27,6 +27,7 @@ import { FilterChip } from '@/components/ui/filter-chip'
 import { ListToolbar } from '@/components/ui/list-toolbar'
 import {
   Dialog,
+  DialogBody,
   DialogContent,
   DialogDescription,
   DialogFooter,
@@ -223,7 +224,7 @@ function CreateDialog({ onClose, onCreated }: { onClose: () => void; onCreated: 
   const [description, setDescription] = useState('')
   const [source, setSource] = useState<GroupSource>('local')
   const [error, setError] = useState('')
-  const submit = async (e: FormEvent) => {
+  const submit = async (e: { preventDefault: () => void }) => {
     e.preventDefault()
     if (create.isPending) return
     if (name.trim() === '') return setError(ta.nameRequired)
@@ -293,43 +294,20 @@ function CreateDialog({ onClose, onCreated }: { onClose: () => void; onCreated: 
   )
 }
 
-// One group: its name and description, its people and the spaces it is in.
+// One group: its name and description, its people and the spaces it is in. Only the name and the description wait for
+// Save (in the footer); people, roles and spaces take effect as they are changed, each in its own section.
 function GroupDialog({ group, onClose }: { group: Group; onClose: () => void }) {
   const [asking, setAsking] = useState(false)
-  return (
-    <Dialog open onOpenChange={(o) => !o && onClose()}>
-      <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-2xl">
-        <DialogHeader>
-          <DialogTitle>{group.name}</DialogTitle>
-          <DialogDescription>
-            {tg.sourceNames[group.source]} · {tg.sourceHelp[group.source]}
-          </DialogDescription>
-        </DialogHeader>
-        <Details group={group} />
-        <People group={group} />
-        <GroupRoles id={group.id} name={group.name} />
-        <GroupSpaces group={group} />
-        <DialogFooter className="sm:justify-between">
-          <Button type="button" variant="outline" className="text-danger-text" onClick={() => setAsking(true)}>
-            {ta.delete}
-          </Button>
-          <Button type="button" variant="outline" onClick={onClose}>
-            {ta.close}
-          </Button>
-        </DialogFooter>
-        {asking && <DeleteDialog group={group} onClose={() => setAsking(false)} onDeleted={onClose} />}
-      </DialogContent>
-    </Dialog>
-  )
-}
-
-function Details({ group }: { group: Group }) {
   const update = useUpdateGroup()
   const [name, setName] = useState(group.name)
   const [description, setDescription] = useState(group.description)
   const [error, setError] = useState('')
   const dirty = name.trim() !== group.name || description.trim() !== group.description
-  const submit = async (e: FormEvent) => {
+  const close = () => {
+    if (dirty && !window.confirm(ta.discardEdits)) return
+    onClose()
+  }
+  const submit = async (e: { preventDefault: () => void }) => {
     e.preventDefault()
     if (update.isPending || !dirty) return
     if (name.trim() === '') return setError(ta.nameRequired)
@@ -342,20 +320,93 @@ function Details({ group }: { group: Group }) {
     }
   }
   return (
-    <form className="grid gap-3" onSubmit={(e) => void submit(e)} noValidate aria-label={ta.details}>
+    <Dialog open onOpenChange={(o) => !o && close()}>
+      <DialogContent scroll className="sm:max-w-2xl">
+        <DialogHeader className="pr-8">
+          <DialogTitle className="leading-snug break-words">{group.name}</DialogTitle>
+          <DialogDescription>
+            {tg.sourceNames[group.source]} · {tg.sourceHelp[group.source]}
+          </DialogDescription>
+        </DialogHeader>
+        <DialogBody>
+          <Details
+            group={group}
+            name={name}
+            description={description}
+            error={error}
+            onName={setName}
+            onDescription={setDescription}
+            onSubmit={(e) => void submit(e)}
+          />
+          <People group={group} />
+          <GroupRoles id={group.id} name={group.name} />
+          <GroupSpaces group={group} />
+        </DialogBody>
+        <DialogFooter className="sm:justify-between">
+          <Button type="button" variant="outline" className="text-danger-text" onClick={() => setAsking(true)}>
+            {ta.delete}
+          </Button>
+          <div className="flex flex-col gap-2 sm:flex-row">
+            <Button
+              type="submit"
+              form={DETAILS_FORM}
+              disabled={!dirty || update.isPending}
+              aria-busy={update.isPending || undefined}
+            >
+              {update.isPending ? ta.saving : ta.save}
+            </Button>
+            <Button type="button" variant="outline" onClick={close}>
+              {ta.close}
+            </Button>
+          </div>
+        </DialogFooter>
+        {asking && <DeleteDialog group={group} onClose={() => setAsking(false)} onDeleted={onClose} />}
+      </DialogContent>
+    </Dialog>
+  )
+}
+
+const DETAILS_FORM = 'group-details-form'
+
+// The fields of the name and description. Their Save is in the dialog's footer, which submits this form.
+function Details({
+  group,
+  name,
+  description,
+  error,
+  onName,
+  onDescription,
+  onSubmit,
+}: {
+  group: Group
+  name: string
+  description: string
+  error: string
+  onName: (v: string) => void
+  onDescription: (v: string) => void
+  onSubmit: (e: { preventDefault: () => void }) => void
+}) {
+  return (
+    <form id={DETAILS_FORM} className="grid gap-3" onSubmit={onSubmit} noValidate aria-label={ta.details}>
       <h3 className="text-sm font-semibold">{ta.details}</h3>
-      <div className="grid gap-3 @xl:grid-cols-2">
+      <div className="grid items-start gap-3 @xl:grid-cols-2">
         <Field
           label={ta.nameLabel}
           value={name}
-          onChange={(e) => setName(e.target.value)}
+          onChange={(e) => onName(e.target.value)}
+          // Enter saves; the key is taken here so the browser's own submit does not run a second time.
+          onKeyDown={(e) => {
+            if (e.key !== 'Enter' || e.nativeEvent.isComposing) return
+            e.preventDefault()
+            onSubmit(e)
+          }}
           maxLength={80}
           autoComplete="off"
         />
         <Field
           label={ta.description}
           value={description}
-          onChange={(e) => setDescription(e.target.value)}
+          onChange={(e) => onDescription(e.target.value)}
           maxLength={500}
           autoComplete="off"
         />
@@ -366,12 +417,6 @@ function Details({ group }: { group: Group }) {
         </p>
       )}
       <FormMessage>{error}</FormMessage>
-      <div>
-        <Button type="submit" size="sm" disabled={!dirty || update.isPending}>
-          {update.isPending ? <Spinner /> : <Save aria-hidden="true" />}
-          {update.isPending ? ta.saving : ta.save}
-        </Button>
-      </div>
     </form>
   )
 }
