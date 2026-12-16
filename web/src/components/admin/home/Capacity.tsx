@@ -150,7 +150,7 @@ export function Capacity({ data }: { data: Dashboard }) {
           )}
         </div>
       )}
-      {!c.series && <Measured at={c.measuredAt} />}
+      <Measured at={c.measuredAt} />
     </HomeCard>
   )
 }

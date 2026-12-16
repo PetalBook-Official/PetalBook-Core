@@ -1,14 +1,15 @@
 import type { Dashboard } from '@/api/types'
 import { tc } from '@/i18n/console'
 import { formatBytes } from '@/lib/bytes'
-import { meterName, Measured, plain } from './Capacity'
+import { meterName, plain } from './Capacity'
 import { HomeCard } from './HomeCard'
 import { TrendChart } from './TrendChart'
 
 const td = tc.dashboard.capacity
 
-// How fast usage grows: storage, spaces and people over the last 30 days, and when it was last measured. It is the
-// second half of the capacity, a card of its own so that no single card is taller than the columns can balance.
+// How fast usage grows: storage, spaces and people over the last 30 days. It is the second half of the capacity, a card
+// of its own so that no single card is taller than the columns can balance. (When it was measured is told once, by the
+// capacity card, since it dates the meters too.)
 export function Growth({ data }: { data: Dashboard }) {
   const c = data.capacity
   if (!c?.series) return null
@@ -37,7 +38,6 @@ export function Growth({ data }: { data: Dashboard }) {
           format={plain}
         />
       </div>
-      <Measured at={c.measuredAt} />
     </HomeCard>
   )
 }

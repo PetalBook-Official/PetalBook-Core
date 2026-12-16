@@ -338,11 +338,22 @@ describe("the site's home", () => {
     expect(
       growth.querySelectorAll('[data-slot="chart-row"] [data-slot^="trend"], [data-slot="chart-row"] > *'),
     ).toHaveLength(3)
-    expect(growth.querySelector('[data-slot="measured"]')).not.toBeNull()
+    // The time of the measure dates the meters too: it stays with them, once.
+    expect(growth.querySelector('[data-slot="measured"]')).toBeNull()
     const capacity = q('[data-slot="home-capacity"]')!
     expect(capacity.querySelector('[data-slot="chart-row"]')).toBeNull()
-    expect(capacity.querySelector('[data-slot="measured"]')).toBeNull()
+    expect(capacity.querySelector('[data-slot="measured"]')).not.toBeNull()
     expect(capacity.querySelector('[role="meter"]')).not.toBeNull()
+  })
+
+  it('says when the capacity was measured whether or not there is a growth card', async () => {
+    await open('/admin', (d) => {
+      homeWithProblems(d)
+      d.auth.users[0].permissions = ['tenant.storage.read']
+      d.auth.users[0].siteAdmin = false
+    })
+    expect(q('[data-slot="home-growth"]')).toBeNull()
+    expect(q('[data-slot="home-capacity"] [data-slot="measured"]')!.textContent).toBe(tc.dashboard.capacity.notMeasured)
   })
 
   it('has the server, the clones and the disk only for the site', async () => {
