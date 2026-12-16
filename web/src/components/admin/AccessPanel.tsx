@@ -7,7 +7,8 @@ import { keys } from '@/api/hooks'
 import { useQueryClient } from '@tanstack/react-query'
 import { ApiError } from '@/api/client'
 import type { AdminGrant, AdminToken } from '@/api/types'
-import { ErrorState, PageFallback, Spinner } from '@/components/common'
+import { ErrorState, Spinner } from '@/components/common'
+import { PanelSkeleton, SectionSkeleton } from '@/components/skeletons'
 import { SettingsSection } from '@/components/settings/SettingsParts'
 import { GrantItem } from '@/components/tokens/GrantItem'
 import { TokenItem } from '@/components/tokens/TokenItem'
@@ -69,7 +70,7 @@ function FeatureRow({
 
 function TokenSwitch() {
   const q = useSiteSettings()
-  if (q.isPending) return <PageFallback />
+  if (q.isPending) return <SectionSkeleton />
   if (q.isError)
     return (
       <ErrorState message={t.fmt.labelled(tk.admin.loadFailed, q.error.message)} onRetry={() => void q.refetch()} />
@@ -111,7 +112,7 @@ function AllTokens() {
   return (
     <SettingsSection title={tk.admin.all} description={tk.admin.allHelp}>
       {list.isPending ? (
-        <PageFallback />
+        <PanelSkeleton />
       ) : list.isError ? (
         <ErrorState
           message={t.fmt.labelled(tk.admin.listFailed, list.error.message)}
@@ -226,7 +227,7 @@ function AllGrants() {
   return (
     <SettingsSection title={oa.admin.all} description={oa.admin.allHelp}>
       {list.isPending ? (
-        <PageFallback />
+        <PanelSkeleton />
       ) : list.isError ? (
         <ErrorState
           message={t.fmt.labelled(oa.admin.listFailed, list.error.message)}

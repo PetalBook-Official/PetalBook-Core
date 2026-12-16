@@ -14,7 +14,8 @@ import {
   useSession,
 } from '@/api/hooks'
 import { FormMessage } from '@/components/auth/Field'
-import { ErrorState, PageFallback, Spinner } from '@/components/common'
+import { ErrorState, Spinner } from '@/components/common'
+import { SectionSkeleton } from '@/components/skeletons'
 import {
   AlertDialog,
   AlertDialogAction,
@@ -121,7 +122,7 @@ export function labelsFor(p: Provider): Labels {
 export function ConnectionsPanel() {
   const session = useSession()
   const info = useConnections(session.data?.mode === 'accounts' && !!session.data.user)
-  if (info.isPending || !session.data) return <PageFallback />
+  if (info.isPending || !session.data) return <SectionSkeleton />
   if (info.isError)
     return (
       <ErrorState

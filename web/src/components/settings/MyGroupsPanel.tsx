@@ -16,7 +16,8 @@ import type { MyGroup } from '@/api/types'
 import { AddPeopleDialog } from '@/components/people/AddPeopleDialog'
 import { RowMenu } from '@/components/people/RowMenu'
 import { FormMessage } from '@/components/auth/Field'
-import { ErrorState, PageFallback } from '@/components/common'
+import { ErrorState } from '@/components/common'
+import { PanelSkeleton, SectionSkeleton } from '@/components/skeletons'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -62,7 +63,7 @@ export function MyGroupsPanel() {
   return (
     <SettingsSection title={tm.title} id="my-admin-groups-heading" description={tm.help}>
       {account.isPending ? (
-        <PageFallback />
+        <PanelSkeleton />
       ) : mine.length === 0 ? (
         <SettingsNote>{tm.none}</SettingsNote>
       ) : (
@@ -93,7 +94,7 @@ export function MyGroupsPanel() {
 
 function OneGroup({ id }: { id: string }) {
   const group = useMyGroup(id)
-  if (group.isPending) return <PageFallback />
+  if (group.isPending) return <SectionSkeleton />
   if (group.isError && !group.data)
     return (
       <ErrorState message={t.fmt.labelled(tm.loadFailed, group.error.message)} onRetry={() => void group.refetch()} />
@@ -161,7 +162,7 @@ function People({ group }: { group: MyGroup }) {
       />
       <FormMessage>{error}</FormMessage>
       {people.isPending ? (
-        <PageFallback />
+        <PanelSkeleton />
       ) : people.isError && !people.data ? (
         <ErrorState message={people.error.message} onRetry={() => void people.refetch()} />
       ) : items.length === 0 ? (
@@ -252,7 +253,7 @@ function Spaces({ group }: { group: MyGroup }) {
       </h4>
       <p className="text-xs text-muted-foreground">{tm.readOnlySpaces}</p>
       {spaces.isPending ? (
-        <PageFallback />
+        <PanelSkeleton />
       ) : spaces.isError && !spaces.data ? (
         <ErrorState message={spaces.error.message} onRetry={() => void spaces.refetch()} />
       ) : items.length === 0 ? (

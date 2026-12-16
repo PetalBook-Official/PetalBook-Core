@@ -16,7 +16,8 @@ import {
   useSpacePermissions,
 } from '@/api/hooks'
 import type { GithubPagesState, PublishedPage, Publishing, PublishSection } from '@/api/types'
-import { ErrorState, PageFallback, Spinner } from '@/components/common'
+import { ErrorState, Spinner } from '@/components/common'
+import { PanelSkeleton } from '@/components/skeletons'
 import { Guide, GuideSwitch, type GuideStepDef } from '@/components/guide/Guide'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -55,7 +56,7 @@ export default function PublishingPanel() {
       icon={<Globe className="size-4" />}
     >
       {q.isPending ? (
-        <PageFallback />
+        <PanelSkeleton />
       ) : q.isError ? (
         <ErrorState message={errorMessage(q.error, a.loadFailed)} onRetry={() => void q.refetch()} />
       ) : (

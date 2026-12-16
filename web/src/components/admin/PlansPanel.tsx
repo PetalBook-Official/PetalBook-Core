@@ -4,7 +4,8 @@ import { ApiError } from '@/api/client'
 import { useCreatePlan, useDeletePlan, usePlans, useSiteSettings, useUpdatePlan } from '@/api/admin'
 import type { Plan, PlanRule, SiteSetting } from '@/api/types'
 import { Field, FormMessage } from '@/components/auth/Field'
-import { ErrorState, PageFallback } from '@/components/common'
+import { ErrorState } from '@/components/common'
+import { SectionSkeleton } from '@/components/skeletons'
 import { SettingsSection } from '@/components/settings/SettingsParts'
 import { Button } from '@/components/ui/button'
 import { DataTable, RowAction, type Column } from '@/components/ui/data-table'
@@ -51,7 +52,7 @@ export function PlansPanel() {
   const [creating, setCreating] = useState(false)
   const [deleting, setDeleting] = useState<Plan | null>(null)
   const [text, setText] = useState('')
-  if (q.isPending) return <PageFallback />
+  if (q.isPending) return <SectionSkeleton />
   if (q.isError) return <ErrorState message={tp.loadFailed} onRetry={() => void q.refetch()} />
   const plan = open ? q.data.find((p) => p.slug === open) : undefined
   if (plan) return <PlanDetail plan={plan} onBack={() => setOpen(null)} />

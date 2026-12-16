@@ -1,5 +1,6 @@
 import { useAdminDashboard } from '@/api/admin'
-import { ErrorState, PageFallback } from '@/components/common'
+import { ErrorState } from '@/components/common'
+import { CardsSkeleton } from '@/components/skeletons'
 import { tc } from '@/i18n/console'
 import { Activity } from './Activity'
 import { Attention } from './Attention'
@@ -18,7 +19,7 @@ import { ServerState } from './ServerState'
 // follow it, so they are at the top of the second column where there are two.
 export function HomePanel() {
   const q = useAdminDashboard()
-  if (q.isPending) return <PageFallback />
+  if (q.isPending) return <CardsSkeleton />
   if (q.isError || !q.data) return <ErrorState message={tc.dashboard.loadFailed} onRetry={() => void q.refetch()} />
   const d = q.data
   return (

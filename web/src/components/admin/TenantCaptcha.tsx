@@ -7,7 +7,8 @@ import { useSession } from '@/api/hooks'
 import type { CaptchaProvider, TenantCaptcha as TenantCaptchaSettings, TenantCaptchaPatch } from '@/api/types'
 import { CaptchaWidget } from '@/components/auth/Captcha'
 import { Field, FormMessage } from '@/components/auth/Field'
-import { ErrorState, PageFallback } from '@/components/common'
+import { ErrorState } from '@/components/common'
+import { SectionSkeleton } from '@/components/skeletons'
 import { SettingsSection } from '@/components/settings/SettingsParts'
 import {
   AlertDialog,
@@ -53,7 +54,7 @@ export function OrgCaptcha() {
 export function TenantCaptcha({ tenant }: { tenant: string }) {
   const settings = useTenantSettings(tenant)
   const off = settings.data?.settings.find((s) => s.key === OWN_CAPTCHA)?.effective === false
-  if (settings.isPending) return <PageFallback />
+  if (settings.isPending) return <SectionSkeleton />
   if (settings.isError) return <ErrorState message={to.loadFailed} onRetry={() => void settings.refetch()} />
   return (
     <SettingsDraft key={tenant} className="grid w-full min-w-0 grid-cols-1 gap-8" slot="tenant-captcha">
@@ -72,7 +73,7 @@ export function TenantCaptcha({ tenant }: { tenant: string }) {
 
 function Own({ tenant }: { tenant: string }) {
   const captcha = useTenantCaptcha(tenant)
-  if (captcha.isPending) return <PageFallback />
+  if (captcha.isPending) return <SectionSkeleton />
   if (captcha.isError)
     return (
       <ErrorState

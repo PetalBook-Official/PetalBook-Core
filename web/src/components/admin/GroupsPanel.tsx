@@ -17,7 +17,8 @@ import type { Group, GroupSource } from '@/api/types'
 import { AddPeopleDialog } from '@/components/people/AddPeopleDialog'
 import { RowMenu } from '@/components/people/RowMenu'
 import { Field, FormMessage } from '@/components/auth/Field'
-import { ErrorState, PageFallback, Spinner } from '@/components/common'
+import { ErrorState, Spinner } from '@/components/common'
+import { PanelSkeleton } from '@/components/skeletons'
 import { AdminPageActions } from './AdminPageHeader'
 import { GroupRoles } from './roles/SubjectRoles'
 import { Badge } from '@/components/ui/badge'
@@ -477,7 +478,7 @@ function People({ group }: { group: Group }) {
       />
       <FormMessage>{error}</FormMessage>
       {people.isPending ? (
-        <PageFallback />
+        <PanelSkeleton />
       ) : people.isError && !people.data ? (
         <ErrorState message={people.error.message} onRetry={() => void people.refetch()} />
       ) : items.length === 0 ? (
@@ -591,7 +592,7 @@ function GroupSpaces({ group }: { group: Group }) {
       </h3>
       <p className="text-xs text-muted-foreground">{ta.spacesHelp}</p>
       {spaces.isPending ? (
-        <PageFallback />
+        <PanelSkeleton />
       ) : spaces.isError && !spaces.data ? (
         <ErrorState message={spaces.error.message} onRetry={() => void spaces.refetch()} />
       ) : items.length === 0 ? (

@@ -4,7 +4,8 @@ import { toast } from 'sonner'
 import { ApiError } from '@/api/client'
 import { errorMessage, useBindFolder, useDeleteType, useSaveType, useTypes } from '@/api/hooks'
 import type { FieldKind, FolderBinding, PageType, SettingsNotice, SettingsVersion, TypeInput } from '@/api/types'
-import { ErrorState, PageFallback, Spinner } from '@/components/common'
+import { ErrorState, Spinner } from '@/components/common'
+import { SectionSkeleton } from '@/components/skeletons'
 import {
   AlertDialog,
   AlertDialogAction,
@@ -34,7 +35,7 @@ export default function TypesPanel({ canManage }: { canManage: boolean }) {
   // The type being edited, or `new`.
   const [open, setOpen] = useState<string | 'new' | null>(null)
 
-  if (types.isPending) return <PageFallback />
+  if (types.isPending) return <SectionSkeleton />
   if (types.isError) return <ErrorState message={tp.types.loadFailed} onRetry={() => void types.refetch()} />
   const { types: list, bindings } = types.data
   // Only those who manage the space are told (the server leaves it out for anyone else).

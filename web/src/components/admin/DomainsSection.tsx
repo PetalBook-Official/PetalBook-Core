@@ -6,7 +6,8 @@ import { ApiError } from '@/api/client'
 import { useConfirm } from '@/api/manage'
 import type { AuthProvider, DomainCheck, DomainJoinMode, JoinOffPlanLine, OfferedSSO, TenantDomain } from '@/api/types'
 import { FormMessage } from '@/components/auth/Field'
-import { ErrorState, PageFallback, Spinner } from '@/components/common'
+import { ErrorState, Spinner } from '@/components/common'
+import { SectionSkeleton } from '@/components/skeletons'
 import { SettingsSection } from '@/components/settings/SettingsParts'
 import {
   AlertDialog,
@@ -82,7 +83,7 @@ export function DomainsSection({
     Math.max(d.nextCheckAllowedAt ? Date.parse(d.nextCheckAllowedAt) : 0, cooldown[d.domain] ?? 0)
   const [now, refresh] = useNowUntil(Math.max(0, ...(q.data?.domains ?? []).map(until)))
 
-  if (q.isPending) return <PageFallback />
+  if (q.isPending) return <SectionSkeleton />
   if (q.isError) return <ErrorState message={td.loadFailed} onRetry={() => void q.refetch()} />
   const cool = (d: TenantDomain) => secondsUntil(until(d), now)
   return (

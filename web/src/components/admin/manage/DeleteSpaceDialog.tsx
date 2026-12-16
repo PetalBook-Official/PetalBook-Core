@@ -5,7 +5,8 @@ import { useDeleteSpace } from '@/api/admin'
 import { useSpaceDeletion } from '@/api/manage'
 import type { RecycleItem } from '@/api/types'
 import { FormMessage } from '@/components/auth/Field'
-import { ErrorState, PageFallback, Spinner } from '@/components/common'
+import { ErrorState, Spinner } from '@/components/common'
+import { PanelSkeleton } from '@/components/skeletons'
 import { Button } from '@/components/ui/button'
 import {
   Dialog,
@@ -93,7 +94,7 @@ export function DeleteSpaceDialog({
               <DialogDescription>{p ? tg.del.daysLine(p.recycleDays) : tg.del.daysUnknown}</DialogDescription>
             </DialogHeader>
             {preview.isPending ? (
-              <PageFallback />
+              <PanelSkeleton />
             ) : preview.isError ? (
               <ErrorState
                 message={manageError(preview.error, tg.del.space.loadFailed)}

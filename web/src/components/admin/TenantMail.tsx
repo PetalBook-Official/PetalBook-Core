@@ -6,7 +6,8 @@ import { ApiError } from '@/api/client'
 import { useSession } from '@/api/hooks'
 import type { TenantMail as TenantMailSettings, TenantMailPatch, TenantMailSecurity } from '@/api/types'
 import { Field, FormMessage } from '@/components/auth/Field'
-import { ErrorState, PageFallback } from '@/components/common'
+import { ErrorState } from '@/components/common'
+import { SectionSkeleton } from '@/components/skeletons'
 import { SettingsSection } from '@/components/settings/SettingsParts'
 import {
   AlertDialog,
@@ -58,7 +59,7 @@ export function TenantMail({ tenant }: { tenant: string }) {
   const settings = useTenantSettings(tenant)
   const off = settings.data?.settings.find((s) => s.key === OWN_SENDER)?.effective === false
   const useSite = settings.data?.settings.find((s) => s.key === USE_SITE)
-  if (settings.isPending) return <PageFallback />
+  if (settings.isPending) return <SectionSkeleton />
   if (settings.isError) return <ErrorState message={to.loadFailed} onRetry={() => void settings.refetch()} />
   return (
     <SettingsDraft key={tenant} className="grid w-full min-w-0 grid-cols-1 gap-8" slot="tenant-mail">
@@ -86,7 +87,7 @@ export function TenantMail({ tenant }: { tenant: string }) {
 
 function OwnServer({ tenant }: { tenant: string }) {
   const mail = useTenantMail(tenant)
-  if (mail.isPending) return <PageFallback />
+  if (mail.isPending) return <SectionSkeleton />
   if (mail.isError)
     return (
       <ErrorState message={t.fmt.labelled(to.loadFailed, mail.error.message)} onRetry={() => void mail.refetch()} />

@@ -15,7 +15,8 @@ import { Avatar } from '@/components/people/Avatar'
 import type { Member, RoleRef, SpaceInfo } from '@/api/types'
 import { peopleApi, usePickRunner } from '@/api/people'
 import { FormMessage } from '@/components/auth/Field'
-import { ErrorState, PageFallback } from '@/components/common'
+import { ErrorState } from '@/components/common'
+import { SectionSkeleton } from '@/components/skeletons'
 import {
   AlertDialog,
   AlertDialogAction,
@@ -76,10 +77,10 @@ export function MembersPanel({ space }: { space: string }) {
   // The names of a space's people are open to whoever manages them, in a view or not.
   const readable = can(current, 'read') || can(current, 'members')
   const members = useMembers(space, readable)
-  if (resolving) return <PageFallback />
+  if (resolving) return <SectionSkeleton />
   if (!current) return <SettingsNote>{t.editor.spaceMissing}</SettingsNote>
   if (current.disabled) return <DisabledSpace space={current} />
-  if (members.isPending) return <PageFallback />
+  if (members.isPending) return <SectionSkeleton />
   if (members.isError)
     return (
       <ErrorState

@@ -13,7 +13,8 @@ import { ApiError } from '@/api/client'
 import type { AdminForge, AdminProviderRow } from '@/api/types'
 import { BrandIcon } from '@/components/brand/BrandIcon'
 import { Field, FormMessage } from '@/components/auth/Field'
-import { ErrorState, PageFallback, Spinner } from '@/components/common'
+import { ErrorState, Spinner } from '@/components/common'
+import { SectionSkeleton } from '@/components/skeletons'
 import { SettingsSection } from '@/components/settings/SettingsParts'
 import {
   AlertDialog,
@@ -40,7 +41,7 @@ import { Guide, GuideSwitch, type GuideStepDef } from '@/components/guide/Guide'
 export function ForgeCards() {
   const list = useAdminConnectionProviders()
   const [adding, setAdding] = useState(false)
-  if (list.isPending) return <PageFallback />
+  if (list.isPending) return <SectionSkeleton />
   if (list.isError)
     return (
       <ErrorState
@@ -89,7 +90,7 @@ function explain(e: unknown): string {
 
 function ForgeCard({ row }: { row: AdminProviderRow }) {
   const view = useAdminForge(row.id)
-  if (view.isPending) return <PageFallback />
+  if (view.isPending) return <SectionSkeleton />
   if (view.isError)
     return (
       <ErrorState

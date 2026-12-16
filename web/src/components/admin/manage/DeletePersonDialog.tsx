@@ -4,7 +4,8 @@ import { ApiError } from '@/api/client'
 import { useDeleteUser, useUserDeletion } from '@/api/manage'
 import type { RecycleItem, User } from '@/api/types'
 import { FormMessage } from '@/components/auth/Field'
-import { ErrorState, PageFallback, Spinner } from '@/components/common'
+import { ErrorState, Spinner } from '@/components/common'
+import { PanelSkeleton } from '@/components/skeletons'
 import { Button } from '@/components/ui/button'
 import {
   Dialog,
@@ -102,7 +103,7 @@ export function DeletePersonDialog({ id, username, onClose }: { id: string; user
             </DialogHeader>
             <p className="text-sm text-muted-foreground">{tg.del.user.intro}</p>
             {plan.isPending ? (
-              <PageFallback />
+              <PanelSkeleton />
             ) : plan.isError && !p ? (
               <ErrorState
                 message={manageError(plan.error, tg.del.user.loadFailed)}

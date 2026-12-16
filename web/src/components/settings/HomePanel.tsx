@@ -13,7 +13,8 @@ import {
 } from '@/api/hooks'
 import type { DailyOptionChoice, DailyPrefs, DailySettings } from '@/api/types'
 import { FormMessage } from '@/components/auth/Field'
-import { ErrorState, PageFallback, Spinner } from '@/components/common'
+import { ErrorState, Spinner } from '@/components/common'
+import { SectionSkeleton } from '@/components/skeletons'
 import { Button } from '@/components/ui/button'
 import { Switch } from '@/components/ui/switch'
 import {
@@ -49,7 +50,7 @@ export default function HomePanel({ canManage }: { canManage: boolean }) {
   const tags = useTags()
   const types = useTypes()
   if (!canManage) return <SettingsNote>{th.settings.noManage}</SettingsNote>
-  if (settings.isPending || prefs.isPending) return <PageFallback />
+  if (settings.isPending || prefs.isPending) return <SectionSkeleton />
   if (settings.isError || prefs.isError)
     return (
       <ErrorState

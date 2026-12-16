@@ -6,7 +6,8 @@ import { useAcrossSite, useScope } from './TenantScope'
 import { useSession } from '@/api/hooks'
 import { UsageExport } from './UsageExport'
 import type { PersonUsage, Tenant, TenantQuotaKey } from '@/api/types'
-import { ErrorState, PageFallback } from '@/components/common'
+import { ErrorState } from '@/components/common'
+import { PanelSkeleton } from '@/components/skeletons'
 import { SettingsSection } from '@/components/settings/SettingsParts'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -48,7 +49,7 @@ export function UsagePanel() {
           onSelect={(id) => setTenant(id === tenant ? '' : id)}
         />
       )}
-      {site && tenants.isPending && <PageFallback />}
+      {site && tenants.isPending && <PanelSkeleton />}
       <PeopleUsage
         tenant={many ? tenant : ''}
         tenants={many ? tenants.data! : []}
@@ -174,7 +175,7 @@ function PeopleUsage({
         </label>
       </div>
       {list.isPending ? (
-        <PageFallback />
+        <PanelSkeleton />
       ) : list.isError ? (
         <ErrorState message={tu.admin.loadFailed} onRetry={() => void list.refetch()} />
       ) : items.length === 0 ? (

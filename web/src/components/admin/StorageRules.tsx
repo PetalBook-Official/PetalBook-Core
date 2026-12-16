@@ -3,7 +3,8 @@ import { K } from '@/api/settingsFold'
 import { useConnections } from '@/api/hooks'
 import { ApiError } from '@/api/client'
 import type { AdminStorage, PutAdminStorage } from '@/api/types'
-import { ErrorState, PageFallback } from '@/components/common'
+import { ErrorState } from '@/components/common'
+import { PanelSkeleton } from '@/components/skeletons'
 import { SettingsRow, SettingsRows, SettingsSection } from '@/components/settings/SettingsParts'
 import { Input } from '@/components/ui/input'
 import { NativeSelect } from '@/components/ui/native-select'
@@ -26,7 +27,7 @@ export function StorageRules() {
   return (
     <SettingsDraft className="grid gap-8">
       {storage.isPending ? (
-        <PageFallback />
+        <PanelSkeleton />
       ) : storage.isError ? (
         <ErrorState
           message={t.fmt.labelled(ts.admin.loadFailed, storage.error.message)}

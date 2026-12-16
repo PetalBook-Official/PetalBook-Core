@@ -15,7 +15,7 @@ import {
   Users,
   UsersRound,
 } from 'lucide-react'
-import { PageFallback } from '@/components/common'
+import { SectionSkeleton } from '@/components/skeletons'
 import type { PermissionKey } from '@/api/types'
 import { tc } from '@/i18n/console'
 import { tdom } from '@/i18n/domains'
@@ -126,7 +126,7 @@ export interface NavSection {
   tabs: NavTab[]
 }
 
-const later = (node: ReactNode) => <Suspense fallback={<PageFallback />}>{node}</Suspense>
+const later = (node: ReactNode) => <Suspense fallback={<SectionSkeleton />}>{node}</Suspense>
 
 // The sidebar's items, each with the pages along its top. What only the server's own administrators may open is marked
 // (a tenant's administrator gets the rest, for their tenant).

@@ -1,6 +1,6 @@
 import { useTenantDomains, useTenantProviders, useTenantSettings } from '@/api/admin'
 import { useSession } from '@/api/hooks'
-import { PageFallback } from '@/components/common'
+import { PanelSkeleton } from '@/components/skeletons'
 import { tsec } from '@/i18n/security'
 import { DomainsSection } from './DomainsSection'
 import { JOIN_ROLE_KEY, JoinRole } from './JoinRole'
@@ -47,7 +47,7 @@ export function TenantSignin({ tenant }: { tenant: string }) {
   return (
     <div className="grid min-w-0 gap-8" data-slot="tenant-signin">
       {settings.isPending ? (
-        <PageFallback />
+        <PanelSkeleton />
       ) : (
         <ProvidersSection tenant={tenant} off={ssoOff} idpAdmins={idpAdmins}>
           {!verified && (

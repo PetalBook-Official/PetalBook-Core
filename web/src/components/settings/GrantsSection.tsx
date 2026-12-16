@@ -5,7 +5,7 @@ import { toast } from 'sonner'
 import { api, ApiError } from '@/api/client'
 import { keys } from '@/api/hooks'
 import type { Grant } from '@/api/types'
-import { PageFallback } from '@/components/common'
+import { SectionSkeleton } from '@/components/skeletons'
 import { GrantItem } from '@/components/tokens/GrantItem'
 import {
   AlertDialog,
@@ -49,7 +49,7 @@ export default function GrantsSection({ off = false }: { off?: boolean }) {
     setBusy(false)
   }
 
-  if (list.isPending) return <PageFallback />
+  if (list.isPending) return <SectionSkeleton />
   // No authorization server here: nothing to show, and nothing to explain.
   if (list.isError && list.error instanceof ApiError && list.error.status === 404) return null
   // With MCP off nothing new is connected: with none to disconnect either, there is nothing to say.
