@@ -25,10 +25,12 @@ export function useFeatures() {
 }
 
 // Whether the tenant has a feature: false when an administrator turned it off, true when it is on, and undefined while
-// it is not known. A feature the server does not list is on (only what a feature gates can be switched off).
+// it is not known. A feature the server does not list is on (only what a feature gates can be switched off). When the
+// answer cannot be read (the request failed or was refused) it is on, as for `Feature`: the server decides.
 export function useFeature(key: FeatureKey): boolean | undefined {
   const q = useFeatures()
-  return q.data === undefined ? undefined : q.data[key] !== false
+  if (q.data === undefined) return q.isError ? true : undefined
+  return q.data[key] !== false
 }
 
 // Shows its children while the tenant has the feature, `fallback` (nothing) when it does not. Before the answer is in

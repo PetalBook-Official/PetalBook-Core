@@ -82,6 +82,24 @@ describe('sections that wait for what the server offers', () => {
     expect(navLinks()).not.toContain(sec.tokens)
   })
 
+  it('API tokens: with no authorization server (its grants answer 404) and none kept, the wait ends and it is never listed', async () => {
+    const h = await openHeld(
+      '/settings/profile',
+      (d) => {
+        d.features['features.tokens'] = false
+        d.features['features.mcp'] = false
+      },
+      (url) => url.startsWith('/api/settings'),
+    )
+    const w = watchNav()
+    h.release()
+    await settle(() => m!.requests.some((r) => r.url === '/api/account/grants'), 'the apps asked')
+    await settle(() => placeholders() === 0, 'the placeholders to go')
+    w.stop()
+    expect(w.seen.some((s) => s.includes(sec.tokens))).toBe(false)
+    expect(navLinks()).not.toContain(sec.tokens)
+  })
+
   it('API tokens: when on, listed once known (a placeholder holds the row until then)', async () => {
     const h = await openHeld(
       '/settings/profile',

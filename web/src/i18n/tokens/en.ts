@@ -59,7 +59,9 @@ export const tokensEn: TokensMessages = {
   revoked: 'Revoked',
   mcp: {
     title: 'Connect an MCP client',
-    help: 'MCP (the Model Context Protocol) lets an AI assistant or another compatible client read your pages, and change them when it has read and write access. There are two ways to connect one.',
+    help: 'MCP (the Model Context Protocol) lets an AI assistant or another compatible client read your pages, and change them when it has read and write access.',
+    helpBoth: 'There are two ways to connect one.',
+    helpOne: 'Here is how to connect one.',
     off: 'MCP is turned off for your organisation, so no new client can be connected for now.',
     addressLabel: 'MCP server address',
     addressHelp: 'Enter this address in the client.',
@@ -77,11 +79,14 @@ export const tokensEn: TokensMessages = {
       'This is the common mcpServers shape. Field names differ between clients, so check the documentation of yours; replace YOUR_API_TOKEN with the token you made.',
     snippetLabel: 'MCP client configuration example',
     copySnippet: 'Copy the configuration example',
-    copyFailed: 'Could not copy. Select the text and copy it by hand.',
+    copyFailed: 'Copy failed. Select the text and copy it by hand.',
     abilitiesTitle: 'What a client can do',
     canRead:
       'Read: list your spaces, folders, tags and page types; search and filter pages; read a page’s body, its earlier versions and its backlinks.',
-    canWrite: 'Write (read and write access only): create, edit and move pages, change page tags, and pin folders.',
+    canWrite:
+      'Write (read and write access only): create, edit and move pages, add and remove the tags of one page, and pin a page at the top of its folder.',
+    tagsNote:
+      'Renaming a tag, or merging one tag into another, changes every page in the space that uses it. After a merge the first tag no longer exists, and its colour and saved views may be lost too. No page is ever deleted through MCP.',
     limits:
       'A client never does more than you can: it works only in the spaces chosen for the token or the approval, at no more than the access level given there, and no more than your role in each space allows now. Changes made through MCP are marked in the page history.',
     noWay:

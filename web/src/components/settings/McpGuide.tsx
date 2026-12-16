@@ -31,16 +31,22 @@ function CopyButton({ text, label, onFailed }: { text: string; label: string; on
     }
   }
   return (
-    <Button
-      type="button"
-      variant="outline"
-      className="shrink-0 max-md:min-h-11 max-md:min-w-11"
-      aria-label={label}
-      onClick={() => void copy()}
-    >
-      <Copy aria-hidden="true" />
-      {copied ? tk.copied : tk.copy}
-    </Button>
+    <>
+      <Button
+        type="button"
+        variant="outline"
+        className="shrink-0 max-md:min-h-11 max-md:min-w-11"
+        aria-label={label}
+        onClick={() => void copy()}
+      >
+        <Copy aria-hidden="true" />
+        {copied ? tk.copied : tk.copy}
+      </Button>
+      {/* The button's name is fixed, so the result is said here. */}
+      <span role="status" className="sr-only">
+        {copied ? tk.copied : ''}
+      </span>
+    </>
   )
 }
 
@@ -88,7 +94,11 @@ function Guide({
     setFailed(true)
   }
   return (
-    <SettingsSection title={g.title} description={g.help} id="mcp-guide-title">
+    <SettingsSection
+      title={g.title}
+      description={oauth || tokens ? `${g.help} ${oauth && tokens ? g.helpBoth : g.helpOne}` : g.help}
+      id="mcp-guide-title"
+    >
       <div className="grid min-w-0 gap-5" data-slot="mcp-guide">
         <div className="grid min-w-0 gap-1.5">
           <Label htmlFor="mcp-address">{g.addressLabel}</Label>
@@ -130,6 +140,7 @@ function Guide({
             <pre
               data-slot="mcp-snippet"
               tabIndex={0}
+              role="region"
               aria-label={g.snippetLabel}
               className="max-w-full overflow-x-auto rounded-lg border bg-muted/40 p-3 font-mono text-xs"
             >
@@ -148,6 +159,7 @@ function Guide({
           <ul className="list-disc space-y-1 pl-5 text-sm break-words text-muted-foreground">
             <li>{g.canRead}</li>
             <li>{g.canWrite}</li>
+            <li>{g.tagsNote}</li>
           </ul>
           <p className="text-sm break-words text-muted-foreground">{g.limits}</p>
         </div>

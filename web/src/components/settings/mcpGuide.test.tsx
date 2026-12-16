@@ -66,8 +66,17 @@ describe('the MCP guide', () => {
     expect(text()).toContain(g.canRead)
     expect(text()).toContain(g.canWrite)
     expect(text()).toContain(g.limits)
+    expect(text()).toContain(g.tagsNote)
+    // Both ways are shown, so the help counts two.
+    expect(text()).toContain(g.helpBoth)
+    expect(text()).not.toContain(g.helpOne)
     await click(guide()!.querySelector(`button[aria-label="${g.copyAddress}"]`))
     expect(copied).toEqual(['https://notes.example.test/mcp'])
+    // The result is said where a screen reader hears it: the button's own name stays the same.
+    await settle(
+      () => [...guide()!.querySelectorAll('[role="status"]')].some((e) => e.textContent === tk.copied),
+      'the copied status',
+    )
   })
 
   it('gives a configuration to copy, with a placeholder where the token goes', async () => {
@@ -85,6 +94,8 @@ describe('the MCP guide', () => {
     expect(copied).toEqual([block.textContent])
     // The code block scrolls inside itself, and the buttons are touch targets on a phone.
     expect(block.className).toContain('overflow-x-auto')
+    expect(block.getAttribute('role')).toBe('region')
+    expect(block.getAttribute('aria-label')).toBe(g.snippetLabel)
     for (const b of guide()!.querySelectorAll('button')) expect(b.className).toContain('max-md:min-h-11')
   })
 
@@ -95,6 +106,9 @@ describe('the MCP guide', () => {
     expect(text()).toContain(g.addressGuessed)
     expect(text()).not.toContain(g.oauthBody(oa.yours.title))
     expect(text()).toContain(g.tokenBody)
+    // One way only: the help does not say two.
+    expect(text()).toContain(g.helpOne)
+    expect(text()).not.toContain(g.helpBoth)
   })
 
   it('says only that MCP is off when an administrator switched it off, and asks nothing of /mcp', async () => {
@@ -125,6 +139,8 @@ describe('the MCP guide', () => {
     await settle(() => guide() !== null, 'the guide')
     expect(text()).toContain(g.oauthBody(oa.yours.title))
     expect(text()).not.toContain(g.tokenBody)
+    expect(text()).toContain(g.helpOne)
+    expect(text()).not.toContain(g.helpBoth)
     expect(guide()!.querySelector('[data-slot="mcp-snippet"]')).toBeNull()
     await m!.unmount()
     await open((d) => (onMcp(d), void (d.features['features.tokens'] = false)))
