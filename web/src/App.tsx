@@ -270,7 +270,7 @@ const router = createOrgRouter([
               // Every folder of the space, searchable: the sidebar lists only the first few.
               { path: 'folders', element: later(<AllFoldersPage />, 'list') },
               { path: 'search', element: <SearchList /> },
-              { path: 'import', element: later(<ImportPage />) },
+              { path: 'import', element: later(<ImportPage />, 'import') },
               { path: 'check', element: later(<CheckPage />, 'list') },
               { path: 'p/:id', element: later(<PageEditor />, 'editor') },
               { path: '*', element: <NotFoundPage /> },

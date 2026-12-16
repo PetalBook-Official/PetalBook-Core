@@ -26,9 +26,9 @@ const RAIL_ICON_ONLY = 'mx-auto w-10 justify-center md:w-8 pointer-coarse:w-11'
 const FOOT_ITEM =
   'flex h-8 items-center rounded-md text-xs text-muted-foreground outline-none transition-colors hover:bg-sidebar-accent/60 hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50 pointer-coarse:min-h-11 pointer-coarse:min-w-11'
 
-export // The administration's frame: a sidebar of sections (a drawer on a phone, a rail that folds on a tablet) and the page
+// The administration's frame: a sidebar of sections (a drawer on a phone, a rail that folds on a tablet) and the page
 // beside it. It replaces the app's own sidebar while the administration is open.
-function AdminLayout({
+export function AdminLayout({
   sections,
   active,
   banner,

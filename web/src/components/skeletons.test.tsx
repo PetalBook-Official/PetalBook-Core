@@ -1,6 +1,9 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it } from 'vitest'
 import { createElement, type ReactElement } from 'react'
+import { t } from '@/i18n'
+import { en } from '@/i18n/en'
+import { zhCN } from '@/i18n/zh-CN'
 import { createRoot } from 'react-dom/client'
 import { act } from 'react'
 import {
@@ -10,6 +13,7 @@ import {
   EDITOR_COLUMN,
   EDITOR_TOOLBAR_COLUMN,
   HOME_COLUMN,
+  IMPORT_COLUMN,
   LIST_COLUMN,
   NARROW_COLUMN,
   SETTINGS_BODY,
@@ -74,6 +78,51 @@ describe('every shape', () => {
     })
 })
 
+describe('the loading label', () => {
+  const trees: [string, ReactElement][] = [
+    ['editor', createElement(EditorSkeleton, { toolbar: true })],
+    ['admin page', createElement(AdminPageSkeleton, { tabs: true })],
+    ['admin frame (a page and its cards inside)', createElement(AdminFrameSkeleton)],
+    [
+      'admin frame with a table',
+      createElement(AdminFrameSkeleton, {
+        shape: { tabs: true, content: 'table', wide: true, actions: false, detail: false },
+      }),
+    ],
+    [
+      'admin frame with a form',
+      createElement(AdminFrameSkeleton, {
+        shape: { tabs: true, content: 'form', wide: false, actions: false, detail: false },
+      }),
+    ],
+    ['cards', createElement(CardsSkeleton)],
+    ['section', createElement(SectionSkeleton)],
+    ['panel', createElement(PanelSkeleton)],
+    ['list', createElement(ListSkeleton)],
+    ['home', createElement(HomeSkeleton)],
+    ['route: editor', createElement(RouteSkeleton, { kind: 'editor' })],
+    ['route: home', createElement(RouteSkeleton, { kind: 'home' })],
+    ['route: list', createElement(RouteSkeleton, { kind: 'list' })],
+    ['route: narrow', createElement(RouteSkeleton, { kind: 'narrow' })],
+    ['route: import', createElement(RouteSkeleton, { kind: 'import' })],
+    ['route: settings', createElement(RouteSkeleton, { kind: 'settings' })],
+    ['route: admin', createElement(RouteSkeleton, { kind: 'admin' })],
+  ]
+  for (const [name, el] of trees)
+    it(`${name} is announced once, in words`, () => {
+      const h = draw(el)
+      const status = h.querySelectorAll('[role="status"]')
+      expect(status).toHaveLength(1)
+      expect(h.querySelectorAll('[aria-busy="true"]')).toHaveLength(1)
+      expect(status[0].querySelector('.sr-only')?.textContent).toBe(t.common.loading)
+      expect(status[0].getAttribute('aria-busy')).toBe('true')
+    })
+  it('the label is in the other language too', () => {
+    expect(zhCN.common.loading).not.toBe(en.common.loading)
+    expect(zhCN.common.loading).not.toBe('')
+  })
+})
+
 describe('the editor page', () => {
   it('has the editor column of the real page', () => {
     const h = draw(createElement(EditorSkeleton))
@@ -96,9 +145,23 @@ describe('the console', () => {
     expect(h.querySelector('[data-skeleton="tabs"]')).not.toBeNull()
   })
   it('frames a whole page in the console main, narrow or wide', () => {
-    const h = draw(createElement(AdminFrameSkeleton))
+    const narrow = {
+      tabs: false,
+      content: 'form',
+      wide: false,
+      actions: false,
+      detail: false,
+    } as const
+    const wide = {
+      tabs: true,
+      content: 'table',
+      wide: true,
+      actions: false,
+      detail: false,
+    } as const
+    const h = draw(createElement(AdminFrameSkeleton, { shape: narrow }))
     has(h.querySelector('[data-skeleton="admin-main"]'), `${ADMIN_MAIN} ${ADMIN_MAX}`)
-    act(() => root!.render(createElement(AdminFrameSkeleton, { wide: true })))
+    act(() => root!.render(createElement(AdminFrameSkeleton, { shape: wide })))
     has(h.querySelector('[data-skeleton="admin-main"]'), `${ADMIN_MAIN} ${ADMIN_MAX_WIDE}`)
   })
 })
@@ -130,6 +193,7 @@ describe('a route', () => {
       home: [HOME_COLUMN],
       list: [LIST_COLUMN],
       narrow: [NARROW_COLUMN],
+      import: [IMPORT_COLUMN],
       settings: [SETTINGS_BODY],
     } as const
     for (const [kind, classes] of Object.entries(kinds)) {

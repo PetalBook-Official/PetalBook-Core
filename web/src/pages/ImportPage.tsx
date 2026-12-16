@@ -15,7 +15,7 @@ import type { ImportReport } from '@/api/types'
 import { Field, FormMessage } from '@/components/auth/Field'
 import { ErrorState, Spinner } from '@/components/common'
 import { IMPORT_COLUMN } from '@/components/layout/frames'
-import { SectionSkeleton, TopBarSkeleton } from '@/components/skeletons'
+import { RouteSkeleton } from '@/components/skeletons'
 import { TopBar } from '@/components/layout/TopBar'
 import { Button } from '@/components/ui/button'
 import { formatBytes } from '@/lib/bytes'
@@ -72,15 +72,7 @@ export default function ImportPage() {
     else blocker.reset()
   }, [blocker])
 
-  if (!session || resolving)
-    return (
-      <>
-        <TopBarSkeleton />
-        <div className={IMPORT_COLUMN}>
-          <SectionSkeleton />
-        </div>
-      </>
-    )
+  if (!session || resolving) return <RouteSkeleton kind="import" />
   if (spaces.isError && !spaces.data)
     return <ErrorState message={spaces.error.message} onRetry={() => void spaces.refetch()} />
   if (!current) return <NotFoundPage message={t.editor.spaceMissing} />
