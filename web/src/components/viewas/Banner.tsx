@@ -3,25 +3,20 @@ import { Eye, LogOut } from 'lucide-react'
 import { manageApi } from '@/api/manage'
 import type { ViewAsInfo } from '@/api/types'
 import { Button } from '@/components/ui/button'
-import { forgetViewAs, minutesLeft } from '@/lib/viewAs'
-import { adminPath } from '@/lib/urls'
+import { forgetViewAs, leaveView, minutesLeft, viewAsReturn } from '@/lib/viewAs'
 import { t } from '@/i18n'
 
-// Leaves the view: the server forgets it (asked without the view's header, as the administrator), and the tab closes;
-// a tab the browser will not let a page close goes to the administrator's own app instead.
-export async function exitViewAs(user: string, leave: () => void = leaveTab): Promise<void> {
+// Leaves the view: the server forgets it (asked without the view's header, as the administrator), and the tab goes back
+// to the console page it was started from (lib/viewAs: the person's page, in the scope it was opened in).
+export async function exitViewAs(user: string, leave: (back: string) => void = leaveView): Promise<void> {
+  const back = viewAsReturn()
   forgetViewAs()
   try {
     await manageApi.endViewAs(user)
   } catch {
     // It ends by itself within the hour; the tab leaves it either way.
   }
-  leave()
-}
-
-function leaveTab() {
-  window.close()
-  window.location.replace('/')
+  leave(back)
 }
 
 // The bar of a tab that views the app as a person: above everything, in the safe area at the top, and it cannot be
@@ -30,13 +25,13 @@ export function ViewAsBanner({
   view,
   user,
   name,
-  leave = leaveTab,
+  leave = leaveView,
 }: {
   view: ViewAsInfo
   user: string
   name: string
-  // How the tab leaves once the view is ended (a page load; a test watches it instead).
-  leave?: () => void
+  // How the tab leaves once the view is ended, for the address it goes back to (a test watches it instead).
+  leave?: (back: string) => void
 }) {
   const [now, setNow] = useState(() => Date.now())
   useEffect(() => {
@@ -79,8 +74,9 @@ export function ViewAsBanner({
 // In place of the app when the view is over (its hour, a restart, the key lost, or the server no longer knows it).
 export function ViewAsEnded() {
   const back = () => {
+    const to = viewAsReturn()
     forgetViewAs()
-    window.location.replace(adminPath('users'))
+    window.location.replace(to)
   }
   return (
     <main
