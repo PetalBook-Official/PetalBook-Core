@@ -1,5 +1,14 @@
 // 租户和分层设置的文字（里程碑 3.3）：管理后台的「租户」「设置」两页，和用户行上的管理员种类。
 
+// What a refused delete says is still in an organisation (docs/api.md: 409 tenant_not_empty with the counts and `recycle`).
+export interface TenantContents {
+  users?: number
+  spaces?: number
+  groups?: number
+  invites?: number
+  recycle?: number
+}
+
 export const tenantsZhCN = {
   adminKinds: { site: '全站管理员', tenant: '组织管理员' },
   tenantOf: (name: string) => `组织：${name}`,
@@ -192,8 +201,19 @@ export const tenantsZhCN = {
     deleteTitle: (name: string) => `删除「${name}」？`,
     deleteHelp:
       '只能删除空的组织：没有用户、空间、组、邀请，回收站中也没有其内容。如需保留其中内容，请先将空间迁移到其他组织，或将该组织合并到其他组织。',
-    notEmpty: (u: number, s: number, g: number, i: number) =>
-      `该组织仍有 ${u} 个用户、${s} 个空间、${g} 个组、${i} 个邀请。`,
+    // 删除被拒（409 tenant_not_empty）时说明还剩什么：只列出不为零的项，回收站也算；一项都没有时给出概括的说明。
+    notEmpty: (c: TenantContents) => {
+      const parts = [
+        c.users ? `${c.users} 个用户` : '',
+        c.spaces ? `${c.spaces} 个空间` : '',
+        c.groups ? `${c.groups} 个组` : '',
+        c.invites ? `${c.invites} 个邀请` : '',
+        c.recycle ? `回收站中的 ${c.recycle} 项内容` : '',
+      ].filter(Boolean)
+      return parts.length
+        ? `该组织仍有 ${new Intl.ListFormat('zh-CN', { style: 'long', type: 'conjunction' }).format(parts)}，因此无法删除。`
+        : '该组织尚未清空，因此无法删除。请检查其中的用户、空间、组、邀请和回收站内容。'
+    },
     deleted: (name: string) => `已删除「${name}」`,
     loading: '读取中…',
     empty: '没有组织。',

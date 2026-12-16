@@ -155,6 +155,60 @@ describe('the Tenants page', () => {
     await settle(() => document.querySelectorAll('[data-slot="tenant-list"] [data-tenant]').length === 2, 'gone')
   })
 
+  it('says what still keeps an organisation from being deleted, naming only what there is (the recycle bin too)', async () => {
+    // docs/api.md: 409 tenant_not_empty carries the counts, and `recycle` for the items the bin holds for it.
+    const refuse = (counts: Record<string, number>) =>
+      open(
+        'tenants',
+        (d) => {
+          tenancyOn(d)
+          addTenant(d, 'acme', 'Acme')
+        },
+        (fx) => fx.fail('DELETE', '/api/admin/tenants/:id', 409, { code: 'tenant_not_empty', ...counts }, { times: 1 }),
+      )
+    const tryDelete = async (expected: string) => {
+      await settle(() => document.querySelectorAll('[data-slot="tenant-list"] [data-tenant]').length === 2, 'the list')
+      await openTenantPage(`${tt.list.open}: Acme`, tt.detail.tabs.danger)
+      await settle(() => button(tt.list.delete) !== null, 'the details')
+      await click(button(tt.list.delete))
+      await settle(() => dlg()?.textContent?.includes(tt.list.deleteTitle('Acme')) === true, 'asked')
+      await click(button(tt.list.delete, dlg()))
+      await settle(() => document.querySelector('main')!.textContent!.includes(expected), `refused: ${expected}`)
+    }
+
+    // Only the recycle bin holds it: the message says so and counts nothing that is not there.
+    await refuse({ users: 0, spaces: 0, groups: 0, invites: 0, recycle: 2 })
+    await tryDelete(tt.list.notEmpty({ recycle: 2 }))
+    expect(tt.list.notEmpty({ recycle: 2 })).toContain('回收站')
+    expect(tt.list.notEmpty({ recycle: 2 })).not.toMatch(/(^|\D)0 /)
+    await m!.unmount()
+
+    // Several parts: each one there, none at zero.
+    await refuse({ users: 3, spaces: 0, groups: 1, invites: 0, recycle: 0 })
+    await tryDelete(tt.list.notEmpty({ users: 3, groups: 1 }))
+    expect(tt.list.notEmpty({ users: 3, groups: 1 })).not.toMatch(/(^|\D)0 /)
+    await m!.unmount()
+
+    // A refusal with nothing counted (an older answer, or a count the console does not know) still says why, in general.
+    await refuse({})
+    await tryDelete(tt.list.notEmpty({}))
+    expect(tt.list.notEmpty({})).not.toMatch(/\d/)
+
+    // Both languages: only the non-zero parts, the recycle bin by name, a general sentence when nothing is counted.
+    for (const msg of [tenantsZhCN.list.notEmpty, tenantsEn.list.notEmpty]) {
+      expect(msg({ users: 0, spaces: 0, groups: 0, invites: 0, recycle: 2 })).not.toMatch(/(^|\D)0 /)
+      expect(msg({ users: 1, spaces: 2, groups: 0, invites: 0, recycle: 0 })).not.toMatch(/(^|\D)0 /)
+      expect(msg({})).toBe(msg({ users: 0, spaces: 0, groups: 0, invites: 0, recycle: 0 }))
+    }
+    expect(tenantsEn.list.notEmpty({ recycle: 1 })).toMatch(/1 item in the recycle bin/)
+    expect(tenantsEn.list.notEmpty({ users: 1, spaces: 2, recycle: 3 })).toBe(
+      'The organisation still has 1 user, 2 spaces and 3 items in the recycle bin, so it cannot be deleted.',
+    )
+    expect(tenantsZhCN.list.notEmpty({ users: 1, spaces: 2, recycle: 3 })).toBe(
+      '该组织仍有 1 个用户、2 个空间和回收站中的 3 项内容，因此无法删除。',
+    )
+  })
+
   it('with the switch off, says nothing until the list is known, then why no organisation can be made, with only the default one or with others that stay', async () => {
     // The list is held until the test lets it go: no clock decides whether the line is looked for before or after it.
     let release!: () => void

@@ -51,6 +51,7 @@ import { UsageExport } from './UsageExport'
 import { MergeTenantDialog } from './manage/MergeTenantDialog'
 import { tmv } from '@/i18n/tenantMoves'
 import { tt } from '@/i18n/tenants'
+import type { TenantContents } from '@/i18n/tenants/zh-CN'
 import { tu } from '@/i18n/usage'
 import { formatUsed } from '@/lib/usage'
 import { joinList } from '@/lib/list'
@@ -449,16 +450,11 @@ export function TenantEditor({ tenant, onGone }: { tenant: Tenant; onGone: () =>
       onSuccess: onGone,
       onError: (err) => {
         setConfirm(false)
-        const b =
-          err instanceof ApiError
-            ? (err.body as { users?: number; spaces?: number; groups?: number; invites?: number } | undefined)
-            : undefined
+        // 409 tenant_not_empty carries what is left: users, spaces, groups, invites and the recycle bin's items.
+        const b = (err instanceof ApiError ? err.body : undefined) as TenantContents | undefined
         setMessage({
           tone: 'error',
-          text:
-            err instanceof ApiError && err.code === 'tenant_not_empty'
-              ? tl.notEmpty(b?.users ?? 0, b?.spaces ?? 0, b?.groups ?? 0, b?.invites ?? 0)
-              : tenantError(err),
+          text: err instanceof ApiError && err.code === 'tenant_not_empty' ? tl.notEmpty(b ?? {}) : tenantError(err),
         })
       },
     })

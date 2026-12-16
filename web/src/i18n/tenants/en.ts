@@ -1,4 +1,5 @@
 import type { TenantsMessages } from '../tenantsTypes.ts'
+import type { TenantContents } from './zh-CN.ts'
 
 export const tenantsEn: TenantsMessages = {
   adminKinds: { site: 'Site administrator', tenant: 'Organisation administrator' },
@@ -206,8 +207,21 @@ export const tenantsEn: TenantsMessages = {
     deleteTitle: (name: string) => `Delete "${name}"?`,
     deleteHelp:
       'Only an empty organisation can be deleted: no users, spaces, groups, invites or items in the recycle bin. To keep its content, first move its spaces to another organisation or merge it into another.',
-    notEmpty: (u: number, s: number, g: number, i: number) =>
-      `The organisation still has ${u} users, ${s} spaces, ${g} groups and ${i} invites.`,
+    // Said when a delete is refused (409 tenant_not_empty): only the parts that are there, the recycle bin too; a general
+    // sentence when nothing is counted.
+    notEmpty: (c: TenantContents) => {
+      const n = (k: number | undefined, one: string, many: string) => (k ? `${k} ${k === 1 ? one : many}` : '')
+      const parts = [
+        n(c.users, 'user', 'users'),
+        n(c.spaces, 'space', 'spaces'),
+        n(c.groups, 'group', 'groups'),
+        n(c.invites, 'invite', 'invites'),
+        n(c.recycle, 'item in the recycle bin', 'items in the recycle bin'),
+      ].filter(Boolean)
+      return parts.length
+        ? `The organisation still has ${new Intl.ListFormat('en-GB', { style: 'long', type: 'conjunction' }).format(parts)}, so it cannot be deleted.`
+        : 'The organisation is not empty, so it cannot be deleted. Check its users, spaces, groups, invites and recycle bin.'
+    },
     deleted: (name: string) => `Deleted "${name}"`,
     loading: 'Loading…',
     empty: 'There are no organisations.',
