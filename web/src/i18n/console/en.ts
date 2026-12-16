@@ -216,7 +216,8 @@ export const consoleEn: ConsoleMessages = {
     'mail/mail': 'The mail service the server sends from.',
     'daily/settings': 'What spaces may do, the languages, and the server default.',
     'daily/sources': 'The built-in interfaces, our own lines and the external interfaces the text comes from.',
-    'settings/settings': 'How each setting applies on the server, tenant and space layers: allow, restrict or lock.',
+    'settings/settings':
+      'How each setting applies at the site, organisation and space levels, and whether lower levels may change it.',
     'tenants/tenants': 'The tenants, and whether multi-tenancy is on.',
     'audit/audit': 'What administrators have done, newest first.',
     'feedback/feedback': 'What people sent to the administrators of this server, newest first.',
@@ -226,7 +227,8 @@ export const consoleEn: ConsoleMessages = {
     'users/all': (name) => `See, filter and manage everyone in ${name ?? 'this organisation'}.`,
     'spaces/all': (name) => `Every space in ${name ?? 'this organisation'}, its state and who it belongs to.`,
     'storage/usage': (name) => `How much each person in ${name ?? 'this organisation'} uses.`,
-    'settings/settings': () => 'How each setting applies in this organisation and its spaces: allow, restrict or lock.',
+    'settings/settings': () =>
+      'How each setting applies in this organisation and its spaces, and whether spaces and individuals may change it.',
     'feedback/feedback': (name) =>
       `What people in ${name ?? 'this organisation'} sent to its administrators, newest first.`,
   },

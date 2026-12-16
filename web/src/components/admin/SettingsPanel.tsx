@@ -24,7 +24,7 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { HelpPopover } from '@/components/ui/list-toolbar'
 import { NativeSelect } from '@/components/ui/native-select'
-import { Segmented } from '@/components/ui/segmented'
+import { Segmented, type SegmentedOption } from '@/components/ui/segmented'
 import { Switch } from '@/components/ui/switch'
 import { Textarea } from '@/components/ui/textarea'
 import { tt } from '@/i18n/tenants'
@@ -224,14 +224,17 @@ function ValueEditor({
       )
     case 'boolean':
       return (
-        <Switch
-          className={HIT}
-          checked={value === true}
-          // The control moves to the other value: greyed out when that one is looser than the minimum.
-          disabled={disabled || looser?.(value !== true) === true}
-          aria-label={label}
-          onCheckedChange={onChange}
-        />
+        // As tall as the rule's segmented control beside it, so that the two sit on the line of the name.
+        <div className="flex @min-[46rem]:min-h-9 items-center">
+          <Switch
+            className={HIT}
+            checked={value === true}
+            // The control moves to the other value: greyed out when that one is looser than the minimum.
+            disabled={disabled || looser?.(value !== true) === true}
+            aria-label={label}
+            onCheckedChange={onChange}
+          />
+        </div>
       )
     case 'limit':
       return (
@@ -372,11 +375,30 @@ export function RuleEditor({
   const keep = lower.note !== undefined ? { note: lower.note } : {}
   // Without a note the field starts empty; emptying it sends "" so that a stored note is cleared.
   const withNote = (n: string) => onChange({ ...lower, note: n })
-  const modes = [
-    { value: 'allow', label: ts.modes.allow },
-    ...(strictness ? [{ value: 'tighten', label: ts.modes.tighten }] : []),
-    ...(canRestrict ? [{ value: 'restrict', label: ts.modes.restrict }] : []),
-    { value: 'lock', label: ts.modes.lock },
+  // Each mode in the words of what it does for this kind of setting. For a boolean, "stricter only" is the lock (the
+  // site is on) or allowing everything (the site is off), so it is not offered; a rule already saved that way is still
+  // shown, and not to be picked again once left.
+  const restrictWords: [string, string] =
+    kind === 'boolean'
+      ? [ts.modes.restrictOff, ts.modeHelp.restrictOff]
+      : kind === 'limit'
+        ? [ts.modes.restrictMax, ts.modeHelp.restrictMax]
+        : [ts.modes.restrict, ts.modeHelp.restrict]
+  const tightens = strictness !== undefined && kind !== 'boolean'
+  const modes: SegmentedOption[] = [
+    { value: 'allow', label: ts.modes.allow, description: ts.modeHelp.allow },
+    ...(tightens || (strictness !== undefined && lower.mode === 'tighten')
+      ? [
+          {
+            value: 'tighten',
+            label: ts.modes.tighten,
+            description: tightens ? ts.modeHelp.tighten : `${ts.modeHelp.tighten} ${ts.legacyMode}`,
+            disabled: !tightens,
+          },
+        ]
+      : []),
+    ...(canRestrict ? [{ value: 'restrict', label: restrictWords[0], description: restrictWords[1] }] : []),
+    { value: 'lock', label: ts.modes.lock, description: ts.modeHelp.lock },
   ]
   return (
     <div className="grid gap-2">
@@ -442,7 +464,7 @@ const ROW = `relative grid scroll-mt-32 items-start gap-x-6 gap-y-3 px-4 py-3 ou
 
 // The head of a section's rows: what each column is, said once. Only where the columns are side by side; stacked, each
 // control has its label (the Cell's) instead, as it has where a row stands alone (no header).
-function ColumnHeader({ rule = true }: { rule?: boolean }) {
+function ColumnHeader({ rule = true, tenant = false }: { rule?: boolean; tenant?: boolean }) {
   return (
     <div
       data-slot="column-header"
@@ -450,8 +472,8 @@ function ColumnHeader({ rule = true }: { rule?: boolean }) {
       className={`hidden gap-x-6 border-b bg-muted/40 px-4 py-1.5 text-xs font-medium text-muted-foreground ${COLS} @min-[46rem]:grid`}
     >
       <span>{ts.colSetting}</span>
-      <span>{ts.value}</span>
-      {rule && <span>{ts.rule}</span>}
+      <span>{tenant ? ts.tenantValue : ts.defaultValue}</span>
+      {rule && <span>{tenant ? ts.tenantCanChange : ts.canChange}</span>}
     </div>
   )
 }
@@ -698,7 +720,7 @@ export function SiteRow({
         {!managed && capability.dialog}
       </div>
       <>
-        <Cell label={doc ? '' : ts.value}>
+        <Cell label={doc ? '' : ts.defaultValue}>
           {!doc && (
             <ValueEditor
               kind={s.kind}
@@ -723,7 +745,7 @@ export function SiteRow({
             />
           )}
         </Cell>
-        <Cell label={ts.rule}>
+        <Cell label={ts.canChange}>
           {s.ownPeopleOnly ? (
             <p className="text-xs text-muted-foreground" data-slot="own-people-only">
               {ts.ownPeopleOnly}
@@ -733,7 +755,7 @@ export function SiteRow({
               kind={s.kind}
               lower={lower}
               disabled={busy}
-              label={`${name}: ${ts.rule}`}
+              label={`${name}: ${ts.canChange}`}
               choices={choices}
               words={ts.choices[s.key]}
               strictness={s.layers.includes('tenant') ? s.strictness : undefined}
@@ -900,7 +922,7 @@ function TenantRow({ tenant, s, isSite }: { tenant: string; s: TenantSetting; is
         <FormMessage tone={message?.tone}>{message?.text}</FormMessage>
       </div>
       <>
-        <Cell label={doc ? '' : ts.value} span={frozen || s.kind === 'doc'}>
+        <Cell label={doc ? '' : ts.tenantValue} span={frozen || s.kind === 'doc'}>
           {doc && lockLine}
           {!doc && (
             <div className="grid gap-2">
@@ -964,12 +986,12 @@ function TenantRow({ tenant, s, isSite }: { tenant: string; s: TenantSetting; is
           )}
         </Cell>
         {!frozen && (
-          <Cell label={ts.rule} below={s.kind === 'doc'}>
+          <Cell label={ts.tenantCanChange} below={s.kind === 'doc'}>
             <RuleEditor
               kind={s.kind}
               lower={lower}
               disabled={busy}
-              label={`${name}: ${ts.rule}`}
+              label={`${name}: ${ts.tenantCanChange}`}
               choices={choices}
               words={ts.choices[s.key]}
               strictness={s.strictness}
@@ -994,6 +1016,7 @@ function Grouped<T extends { key: string }>({
   rowId,
   render,
   rule = true,
+  tenant = false,
 }: {
   items: T[]
   idPrefix: string
@@ -1002,6 +1025,8 @@ function Grouped<T extends { key: string }>({
   rowId: (item: T) => string
   render: (item: T) => ReactNode
   rule?: boolean
+  // The layer of an organisation, whose columns are worded for it.
+  tenant?: boolean
 }) {
   const draft = useSettingsDraft()
   const [search] = useSearchParams()
@@ -1042,7 +1067,7 @@ function Grouped<T extends { key: string }>({
               )}
             </div>
             <div data-columns="" className="overflow-hidden rounded-lg border">
-              <ColumnHeader rule={rule} />
+              <ColumnHeader rule={rule} tenant={tenant} />
               <ul className="divide-y">{rows.map(render)}</ul>
             </div>
           </section>
@@ -1107,6 +1132,7 @@ export function TenantLayer({
       <Grouped
         items={items}
         idPrefix="tenant"
+        tenant
         param={isSite ? 'tenantCategory' : 'category'}
         rowId={(s) => `tenant:${tenant}:${s.key}`}
         render={(s) => (

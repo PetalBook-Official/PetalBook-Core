@@ -124,7 +124,7 @@ describe('a minimum from the site', () => {
     })
     const [site, tenant] = rows('registration.mode')
     expect(site.querySelector('[data-slot="own-people-only"]')).not.toBeNull()
-    expect(site.querySelector(`select[aria-label$="${tt.settings.rule}"]`)).toBeNull()
+    expect(site.querySelector(`select[aria-label$="${tt.settings.canChange}"]`)).toBeNull()
     expect(tenant.textContent).not.toContain(tt.settings.lockedBy.site)
     const [, perHour] = rows('registration.perHour')
     expect(perHour.textContent).not.toContain(tt.settings.tightenedBy)

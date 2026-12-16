@@ -411,7 +411,7 @@ describe('the groups', () => {
     await open()
     const heads = document.querySelectorAll('[data-slot="column-header"]')
     expect(heads).toHaveLength(document.querySelectorAll('[data-slot="setting-group"]').length)
-    expect(heads[0].textContent).toBe(`${ts.colSetting}${ts.value}${ts.rule}`)
+    expect(heads[0].textContent).toBe(`${ts.colSetting}${ts.defaultValue}${ts.canChange}`)
     // The labels of a row are for the narrow screen only (hidden where the header is), and not read out twice.
     const labels = row('registration.perHour').querySelectorAll('span[aria-hidden="true"]')
     expect(labels.length).toBeGreaterThan(0)
@@ -632,10 +632,10 @@ describe('the rule for the layers below', () => {
     // A boolean: allow, restrict, lock. A key with an order adds the minimum; a free text has no restriction.
     const radios = () => ruleRadios(row('daily.own'))
     expect(radios().map((r) => r.dataset.value)).toEqual(['allow', 'restrict', 'lock'])
-    expect(radios().map((r) => r.textContent)).toEqual([ts.modes.allow, ts.modes.restrict, ts.modes.lock])
+    expect(radios().map((r) => r.textContent)).toEqual([ts.modes.allow, ts.modes.restrictOff, ts.modes.lock])
     expect(ruleRadios(row('legal.termsUrl')).map((r) => r.dataset.value)).toEqual(['allow', 'lock'])
     const group = row('daily.own').querySelector<HTMLElement>('[role="radiogroup"]')!
-    expect(group.getAttribute('aria-label')).toBe(`${names['daily.own']}: ${ts.rule}`)
+    expect(group.getAttribute('aria-label')).toBe(`${names['daily.own']}: ${ts.canChange}`)
     expect(radios().map((r) => r.getAttribute('aria-checked'))).toEqual(['true', 'false', 'false'])
     // One stop for Tab, on the chosen one.
     expect(radios().map((r) => r.tabIndex)).toEqual([0, -1, -1])
@@ -655,7 +655,7 @@ describe('the rule for the layers below', () => {
     await pickRule(row('registration.perHour'), 'lock')
     await pickRule(row('registration.perHour'), 'restrict')
     const max = row('registration.perHour').querySelector<HTMLInputElement>(
-      `input[aria-label="${names['registration.perHour']}: ${ts.rule}: ${ts.maxLabel}"]`,
+      `input[aria-label="${names['registration.perHour']}: ${ts.canChange}: ${ts.maxLabel}"]`,
     )!
     await type(max, '20')
     await savePage()
@@ -668,7 +668,7 @@ describe('the rule for the layers below', () => {
     const radio = (mode: string) => ruleRadios(r()).find((x) => x.dataset.value === mode)!
     const max = () =>
       r().querySelector<HTMLInputElement>(
-        `input[aria-label="${names['registration.perHour']}: ${ts.rule}: ${ts.maxLabel}"]`,
+        `input[aria-label="${names['registration.perHour']}: ${ts.canChange}: ${ts.maxLabel}"]`,
       )
     const key = (el: HTMLElement, k: string) =>
       act(async () => {
