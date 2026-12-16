@@ -940,7 +940,27 @@ describe('the words of the roles page', () => {
   it('has no casual wording in the Chinese texts', async () => {
     const src = (await import('@/i18n/roles/zh-CN.ts?raw')).default
     const lines = src.split('\n').filter((l) => !l.trim().startsWith('//'))
-    const markers = ['你', '一下', '吧', '啦', '一直', '所以', '没有成功', '人员', '收回', '就够', '比如', '再新建']
+    const markers = [
+      '你',
+      '一下',
+      '吧',
+      '啦',
+      '一直',
+      '所以',
+      '没有成功',
+      '人员',
+      '收回',
+      '就够',
+      '比如',
+      '再新建',
+      '别人',
+      '自己的',
+      '把站点',
+      '不加入',
+      '它们',
+      '会留下',
+      '只有内置',
+    ]
     for (const m of markers)
       expect(
         lines.filter((l) => l.includes(m)),
@@ -955,5 +975,92 @@ describe('the words of the roles page', () => {
 
   it('describes the built-in member role by what it holds', () => {
     expect(tr.builtInDesc.tenant.member).toBe('可访问其所属的空间并创建新空间，不含管理权限。')
+  })
+})
+
+describe('each action tells its own failure', () => {
+  const boom = { code: 'boom' }
+  const alertText = () => top().querySelector('[role="alert"]')?.textContent ?? ''
+
+  it('has a message for each of save, delete, grant, revoke and adding a role', () => {
+    const f = tr.errors.failed as Record<string, string>
+    expect(Object.keys(f).sort()).toEqual(['addRole', 'delete', 'grant', 'revoke', 'save'])
+    expect(new Set(Object.values(f)).size).toBe(5)
+  })
+
+  it('says a failed save could not be saved', async () => {
+    await open()
+    await settle(() => button(tr.create) !== null, 'the page')
+    await click(button(tr.create))
+    await settle(() => dialogs().length > 0, 'the editor')
+    await type(top().querySelector<HTMLInputElement>('input:not([type="checkbox"])')!, 'Fresh')
+    m!.fx.fail('POST', base(), 500, boom)
+    await click(top().querySelector('button[type="submit"]'))
+    await settle(() => alertText() !== '', 'the failure')
+    expect(alertText()).toContain(tr.errors.failed.save)
+  })
+
+  it('says a failed delete could not be deleted', async () => {
+    await open()
+    await settle(() => row(ids.auditors) !== null, 'the roles')
+    await click(button(t.fmt.labelled(tr.more, 'Auditors')))
+    await settle(() => menuItem(tr.delete) !== undefined, 'the menu')
+    await click(menuItem(tr.delete))
+    await settle(() => dialogs().length > 0, 'the question')
+    m!.fx.fail('DELETE', `${base()}/${ids.auditors}`, 500, boom)
+    await click(button(tr.del.confirm, top()))
+    await settle(() => alertText() !== '', 'the failure')
+    expect(alertText()).toContain(tr.errors.failed.delete)
+  })
+
+  it('says a failed revoke could not be revoked, and a failed grant could not be granted', async () => {
+    await open()
+    await settle(() => row(ids.auditors) !== null, 'the roles')
+    await click(button(t.fmt.labelled(tr.edit, 'Auditors')))
+    await click(tab(tr.editor.tabHolders(1)))
+    const section = () => top().querySelector('[data-slot="role-holders-section"]')!
+    await settle(() => section().querySelector('[data-holders="user"] [data-holder]') !== null, 'the holders')
+    m!.fx.fail('DELETE', `${base()}/${ids.auditors}/holders/user/${ids.bob}`, 500, boom)
+    await click(section().querySelector(`[data-holder="${ids.bob}"] button`))
+    await settle(() => menuItem(tr.holders.remove) !== undefined, 'the menu')
+    await click(menuItem(tr.holders.remove))
+    await settle(() => section().textContent!.includes(tr.errors.failed.revoke), 'the revoke failure')
+    expect(section().textContent).not.toContain(tr.errors.failed.save)
+    await click(button(tr.holders.add, section().querySelector('[data-holders="user"]')!))
+    await settle(() => dialogs().length === 2, 'the picker')
+    const picker = () => top().querySelector('[data-slot="holder-picker"]')!
+    await type(picker().querySelector<HTMLInputElement>('input[type="search"]')!, 'ann')
+    await settle(() => picker().querySelector('input[type="checkbox"]') !== null, 'a match')
+    await click(picker().querySelector('input[type="checkbox"]'))
+    m!.fx.fail('PUT', `${base()}/${ids.auditors}/holders/user/${ids.ann}`, 500, boom)
+    await click(button(tr.holders.addSelected(1), top()))
+    await settle(() => alertText() !== '', 'the grant failure')
+    expect(alertText()).toContain(tr.errors.failed.grant)
+  })
+
+  it("says so on a member's page when adding or revoking a role fails", async () => {
+    await open('users')
+    await settle(() => document.querySelector(`[data-member="${ids.bob}"]`) !== null, 'the members')
+    await click(document.querySelector(`[data-member="${ids.bob}"] button[aria-label*="${tc.members.more}"]`))
+    await settle(() => menuItem(tr.subject.manage) !== undefined, 'the menu')
+    await click(menuItem(tr.subject.manage))
+    await settle(() => top().querySelector(`[data-role="${ids.auditors}"]`) !== null, "bob's role")
+    m!.fx.fail('DELETE', `${base()}/${ids.auditors}/holders/user/${ids.bob}`, 500, boom)
+    await click(top().querySelector(`[data-role="${ids.auditors}"] button`))
+    await settle(() => menuItem(tr.subject.remove) !== undefined, 'the menu')
+    await click(menuItem(tr.subject.remove))
+    await settle(() => top().textContent!.includes(tr.errors.failed.revoke), 'the revoke failure')
+    // Add a role for someone who holds none.
+    await m!.unmount()
+    await open('users')
+    await settle(() => document.querySelector(`[data-member="${ids.ann}"]`) !== null, 'the members')
+    await click(document.querySelector(`[data-member="${ids.ann}"] button[aria-label*="${tc.members.more}"]`))
+    await settle(() => menuItem(tr.subject.manage) !== undefined, 'the menu')
+    await click(menuItem(tr.subject.manage))
+    await settle(() => top().querySelector('select') !== null, 'the picker')
+    await type(top().querySelector<HTMLSelectElement>('select')!, ids.auditors)
+    m!.fx.fail('PUT', `${base()}/${ids.auditors}/holders/user/${ids.ann}`, 500, boom)
+    await click(button(tr.subject.confirm, top()))
+    await settle(() => top().textContent!.includes(tr.errors.failed.addRole), 'the add failure')
   })
 })

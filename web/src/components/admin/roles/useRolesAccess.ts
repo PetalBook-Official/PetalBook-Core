@@ -34,12 +34,17 @@ export function useRolesAccess() {
 // What a refusal of a role call means, in plain words (the server's own codes have their texts: the four of roles say
 // what is wrong with the name, the keys, the limit or the use). `forbidden` with `reason: "outranked"` is the rule that
 // nobody gives more than they hold.
-export function roleError(e: unknown): string {
-  if (!(e instanceof ApiError)) return tr.errors.failed
+export type RoleAction = keyof typeof tr.errors.failed
+
+export function roleError(e: unknown, action: RoleAction = 'save'): string {
+  // A code the page has no words for comes with its own name as the text: the action's failure says it better.
+  const failed = tr.errors.failed[action]
+  const said = e instanceof ApiError && e.message !== e.code ? e.message : ''
+  if (!(e instanceof ApiError)) return failed
   const reason = (e.body as { reason?: unknown } | undefined)?.reason
   switch (e.code) {
     case 'forbidden':
-      return reason === 'outranked' ? tr.errors.outranked : e.message || tr.errors.failed
+      return reason === 'outranked' ? tr.errors.outranked : said || failed
     case 'takeover_required':
       return tr.errors.takeover
     case 'role_in_use':
@@ -50,6 +55,6 @@ export function roleError(e: unknown): string {
     case 'feature_off':
       return tr.errors.featureOff
     default:
-      return e.message || tr.errors.failed
+      return said || failed
   }
 }

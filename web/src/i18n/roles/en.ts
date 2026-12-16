@@ -103,7 +103,13 @@ export const rolesEn: RolesMessages = {
   },
 
   errors: {
-    failed: 'The change could not be saved. Try again.',
+    failed: {
+      save: 'The role could not be saved. Try again.',
+      delete: 'The role could not be deleted. Try again.',
+      grant: 'The role could not be granted. Try again.',
+      revoke: 'The role could not be revoked. Try again.',
+      addRole: 'The role could not be added. Try again.',
+    },
     outranked:
       'The current account is not permitted to perform this action: it cannot grant permissions beyond its own, or change a member who holds more permissions than it does.',
     takeover: 'Only a member of the space can change the roles that manage it. Take over the space first.',
@@ -281,8 +287,9 @@ export const rolesEn: RolesMessages = {
     'tenant.spaces.create': 'Create spaces',
     'tenant.spaces.read': "List the organisation's spaces",
     'tenant.spaces.manage':
-      'Manage a space without being its member: its settings and members, but not its owners or its remote; measure, disable and enable it',
-    'tenant.spaces.takeover': 'Take over a space (become its owner) or transfer it; audited, and its owners are told',
+      'Manage a space without being a member of it: its settings and members, but not its owners or its remote; measure, disable and enable the space',
+    'tenant.spaces.takeover':
+      'Take over a space (become its owner) or transfer it; recorded in the audit log, and the owners are notified',
     'tenant.spaces.delete': 'Delete spaces',
     'tenant.data.view': 'Open an audited, read-only view of a space',
     'tenant.users.viewAs':
@@ -299,19 +306,19 @@ export const rolesEn: RolesMessages = {
     'tenant.tokens.revoke': "Revoke members' API tokens and app authorizations",
     'tenant.permissions.read': 'List the permission keys',
     'tenant.github.manage':
-      "Install the site's GitHub App on the organisation's GitHub account, and see, change or disconnect its installations",
+      "Install the site's GitHub App on the organisation's GitHub account, and view, change or disconnect its installations",
     'tenant.storage.manage':
       "See, set, check and remove the organisation's storage target: the GitHub organisation its spaces' repositories are made in",
-    'tenant.daily.manage': "See, switch on, write, try and remove the organisation's own daily text interfaces",
-    'tenant.captcha.manage': "See, set, try and remove the organisation's own captcha provider and its keys",
+    'tenant.daily.manage': "View, enable, write, test and remove the organisation's daily text interfaces",
+    'tenant.captcha.manage': "View, set, test and remove the organisation's captcha provider and its keys",
     // Only the built-in administrator holds these four; the built-in role's list shows them.
     'tenant.roles.manage':
-      "Make, change, delete and give the organisation's roles and the roles of its spaces; held by the built-in administrator only",
+      "Make, change, delete and give the organisation's roles and the roles of its spaces; held by the built-in administrator role only",
     'tenant.signin.manage':
-      "Add, change, test and remove the organisation's own single sign-on providers, and route its verified domains to them; held by the built-in administrator only",
+      "Add, change, test and remove the organisation's single sign-on providers, and route its verified domains to them; held by the built-in administrator role only",
     'tenant.mail.manage':
-      "See, change and remove the organisation's own mail server, and send a test message through it; held by the built-in administrator only",
+      "View, change and remove the organisation's mail server, and send a test message through it; held by the built-in administrator role only",
     'tenant.domains.manage':
-      "Claim the organisation's email domains, verify them by DNS, keep others from making organisations on them, and remove them; held by the built-in administrator only",
+      "Claim the organisation's email domains, verify them by DNS, prevent other organisations from using them, and remove them; held by the built-in administrator role only",
   },
 }
