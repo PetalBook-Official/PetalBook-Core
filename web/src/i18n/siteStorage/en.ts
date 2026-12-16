@@ -6,13 +6,13 @@ import type { SiteStorageMessages } from '../siteStorageTypes.ts'
 export const siteStorageEn: SiteStorageMessages = {
   title: 'Site storage organisation',
   intro:
-    'A site administrator can make one GitHub organisation the storage the site provides to every organisation: each space gets a private repository of its own there (storage mode “Site storage”). Spaces that exist do not move by themselves; move them under To move when you want.',
+    'A site administrator can designate one GitHub organisation as the storage the site provides to every organisation on this site: each space gets its own private repository there (storage mode “Site storage”). Existing spaces do not move automatically; move them from To move when needed.',
   tos: 'GitHub’s terms do not welcome a service using it as general storage, and at volume it may rate limit or suspend the organisation. This is one optional way to store spaces, never the only copy: keep attachments on the server or in object storage where you can.',
   loadFailed: 'Could not load the site storage organisation',
   none: 'No site storage organisation yet: “Site storage” cannot be used, and nobody who picks it can make a space.',
   installation: 'Installation ID of the site’s App',
   installationHelp:
-    'The ID of the PetalBook App’s installation on this GitHub organisation (the number at the end of the installation settings address on GitHub). An installation that no organisation or person holds is claimed for the site when you save.',
+    'The ID of the PetalBook App’s installation on this GitHub organisation (the number at the end of the installation settings address on GitHub). An installation that no organisation on this site and no person holds is claimed for the site when you save.',
   installationInvalid: 'The installation ID is a positive whole number.',
   save: 'Use this installation',
   change: 'Switch to this installation',
@@ -30,7 +30,7 @@ export const siteStorageEn: SiteStorageMessages = {
     'The App was uninstalled from the GitHub organisation, or the installation was deleted: site storage cannot be used for now, and the spaces stored here lost access. Install the App again, then set it here once more.',
   errors: {
     not_site:
-      'That installation is held by an organisation or a person, or it is not an installation of the site’s App.',
+      'That installation is held by an organisation on this site or by a person, or it is not an installation of the site’s App.',
     not_organization: 'That installation is on a personal account: site storage must be a GitHub organisation.',
     host_not_allowed: 'This server does not allow that GitHub host.',
     rate_limited: 'Too many requests: try again in a moment.',

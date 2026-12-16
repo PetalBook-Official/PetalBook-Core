@@ -76,7 +76,7 @@ export const apiErrorsEn: ApiErrorTexts = {
     p.quota === 'spaces' && p.limit
       ? `The limit on spaces is reached (at most ${p.limit}${p.used ? `, ${p.used} used` : ''}).`
       : p.quota === 'bytes' || p.quota === 'pages'
-        ? `${p.scope === 'tenant' ? 'The organization is' : 'The space’s owner is'} over the ${p.quota === 'bytes' ? 'disk' : 'page'} limit${p.limit ? ` (${p.used ? `${p.used} of ` : ''}${p.limit})` : ''}, so this space is read only: you can read and delete, but not save or add.`
+        ? `${p.scope === 'tenant' ? 'The organisation is' : 'The space’s owner is'} over the ${p.quota === 'bytes' ? 'disk' : 'page'} limit${p.limit ? ` (${p.used ? `${p.used} of ` : ''}${p.limit})` : ''}, so this space is read-only: you can read and delete, but not save or add.`
         : 'A limit is reached, so no more can be created.',
   group_not_found: 'There is no such group.',
   group_in_use: (p) =>
@@ -84,13 +84,13 @@ export const apiErrorsEn: ApiErrorTexts = {
   group_limit: 'The limit on groups is reached.',
   group_synced: 'The members of this group come from the sign-in service and cannot be changed by hand.',
   group_not_synced: 'This group is not synced from the sign-in service, so that cannot be set.',
-  group_admin_viewer: 'A viewer of the organization cannot administer a group.',
-  group_admin_inactive: 'Only an active member of the organization can administer a group.',
+  group_admin_viewer: 'A viewer of the organisation cannot administer a group.',
+  group_admin_inactive: 'Only an active member of the organisation can administer a group.',
   group_restricted:
-    "Only the organization's administrators change who is in a group that holds custom roles or the right to manage a space or its members.",
+    "Only the organisation's administrators change who is in a group that holds custom roles or the right to manage a space or its members.",
   group_source_conflict:
     'This group is fed by SCIM. A group is fed by SCIM or by a sign-in claim, not both: choose one.',
-  scim_token_limit: 'An organization has at most five SCIM tokens. Revoke one first.',
+  scim_token_limit: 'An organisation has at most five SCIM tokens. Revoke one first.',
   member_via_group: 'This person is a member through a group. Remove them from the group.',
   default_tenant: 'The default organisation cannot be changed that way.',
   template_limit: 'A space has at most 200 templates. Delete one you do not use first.',
@@ -140,7 +140,7 @@ export const apiErrorsEn: ApiErrorTexts = {
   welcome_space_unknown:
     'There is no such space to use for the welcome pages. Pick a shared space of this organisation.',
   welcome_too_large: 'That space is too large for welcome pages: at most 200 pages and 50 MB of attachments.',
-  needs_tenancy: 'Multiple organisations are not turned on, so that cannot be turned on yet.',
+  needs_tenancy: 'This needs the "Multiple organisations" switch, which is off; switch it on first.',
   slug_reserved: 'That name is reserved. Choose another.',
   slug_taken: 'That address is taken. Choose another.',
   publishing_off: 'Public pages are off for this space. Turn them on in its publishing settings first.',
@@ -163,38 +163,38 @@ export const apiErrorsEn: ApiErrorTexts = {
   saml_needs_https: 'SAML needs an https public address.',
   domain_required: 'Verify the domain first: this needs a verified domain.',
   domain_public:
-    'That is a public mail service’s domain: anyone can have an address there, so no organization can claim it.',
+    'That is a public mail service’s domain: anyone can have an address there, so no organisation can claim it.',
   domain_suffix:
     'That is a public suffix (such as co.uk or github.io), under which anyone can register a name. Claim your own domain below it.',
-  domain_exists: 'This organization has claimed that domain already.',
-  domain_limit: 'An organization can claim at most 20 domains.',
-  domain_claimed: 'Another organization has verified this domain. A site administrator can transfer it.',
+  domain_exists: 'This organisation has already claimed that domain.',
+  domain_limit: 'An organisation can claim at most 20 domains.',
+  domain_claimed: 'Another organisation has verified this domain. A site administrator can transfer it.',
   domain_code_expired: 'The verification code has expired. Make a new one and publish it.',
   passkey_app_host: 'Passkeys are used on the app’s own address. Continue there.',
-  host_taken: 'Another organization holds this address, or it is one of the server’s own.',
-  host_exists: 'This organization has added that address already.',
-  host_limit: 'An organization can have at most 5 addresses of its own.',
+  host_taken: 'Another organisation holds this address, or it is one of the server’s own.',
+  host_exists: 'This organisation has already added that address.',
+  host_limit: 'An organisation can have at most 5 addresses of its own.',
   host_code_expired: 'The verification code has expired. Remove the address and add it again to get a new one.',
-  host_not_verified: 'That address is not verified yet, so the organization cannot be opened there.',
+  host_not_verified: 'That address is not verified yet, so the organisation cannot be opened there.',
   domain_verified: 'The domain is verified: its record stays as it is.',
   domain_managed:
-    'An organization manages the addresses of this email domain. Ask it to add you instead of making another.',
+    'An organisation manages the addresses of this email domain. Ask it to add you instead of making another.',
   join_pending:
-    'You have asked to join this organization already. Wait for its answer, or withdraw that request first.',
+    'You have already asked to join this organisation. Wait for a response, or withdraw that request first.',
   join_decided: 'This request is no longer waiting: it was decided, withdrawn or cancelled, or it expired.',
-  join_limit: 'This organization has too many requests to join waiting. Try again later.',
-  already_member: 'You are in this organization already.',
+  join_limit: 'This organisation has too many requests to join waiting. Try again later.',
+  already_member: 'You are already a member of this organisation.',
   invite_new_account: 'This invitation makes a new account, so an account that exists cannot accept it.',
   invite_other_address:
     'This invitation was sent to another address. Sign in as the account that has that address, or verify the address on this one first.',
   sign_in_required: 'An account already has the address this invitation was sent to. Sign in to it to accept.',
-  join_not_allowed: 'Your verified addresses do not let you join this organization this way.',
+  join_not_allowed: 'Your verified addresses do not let you join this organisation this way.',
   join_address_changed:
     'The address this request was made with is no longer a verified address of that account. Deny the request.',
   join_person_gone: 'The person who asked has no account that can join now. Deny the request.',
   session_scoped:
-    'This sign-in is for one organization only. Sign in with your own password, passkey or sign-in to use the rest of your account.',
-  tenant_disabled: 'This organization is disabled: nobody joins it now.',
+    'This sign-in is for one organisation only. Sign in with your own password, passkey or sign-in to use the rest of your account.',
+  tenant_disabled: 'This organisation is disabled: no one can join it at present.',
   already_linked: 'You already have an account linked at this provider. Unlink it first to link another.',
   last_method: 'This is the last way to sign in. Set a password or link another sign-in method first.',
   github_app_client:
@@ -243,9 +243,9 @@ export const apiErrorsEn: ApiErrorTexts = {
   email_domain_not_verified:
     'This address is not on a verified domain of the organisation, so its single sign-on could never match it. Verify the domain first.',
   sso_default_tenant:
-    'People of the default organisation cannot be created by hand while single sign-on is required: they sign in with it themselves.',
+    'Accounts in the default organisation cannot be created by hand while single sign-on is required: these people sign in with it themselves.',
   site_admin_explicit:
-    'An administrator of the default organisation is an administrator of the whole server: state this explicitly to create one.',
+    'When creating an administrator in the default organisation, state whether they are a site administrator.',
   password_reset_off: 'Password reset is not available.',
   email_domain_not_allowed: 'The domain of this email address is not allowed.',
   email_unverified: 'This email address has not been verified yet.',
@@ -257,8 +257,8 @@ export const apiErrorsEn: ApiErrorTexts = {
   terms_required: 'Accept the terms first.',
   approval_pending: 'A second administrator has to approve this first.',
   passkey_required: 'This account has to sign in with a passkey first.',
-  tenant_sso_required: 'This organization asks you to sign in with its single sign-on first.',
-  session_expired_for_tenant: 'Your verification for this organization has ended. Verify again to continue.',
+  tenant_sso_required: 'This organisation asks you to sign in with its single sign-on first.',
+  session_expired_for_tenant: 'Your verification for this organisation has ended. Verify again to continue.',
   no_passkey: 'You have no passkey yet. Add one in your security settings first.',
   passkey_not_presentable:
     'A passkey added without presenting the one you had does not verify this session. Use a passkey you had before.',

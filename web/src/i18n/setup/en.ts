@@ -193,7 +193,7 @@ export const setupEn: SetupMessages = {
   scim: {
     title: 'Connect your identity provider (SCIM)',
     intro:
-      'Let an identity provider such as Entra ID or Okta make and remove the organization’s people for you. If you know the values, use “Advanced” to set it up directly.',
+      'Let an identity provider such as Entra ID or Okta make and remove the organisation’s people for you. If you know the values, use “Advanced” to set it up directly.',
     enable: {
       title: 'Turn SCIM on',
       body: 'Turn the switch on first. While it is off the provider’s requests are refused.',
@@ -201,7 +201,7 @@ export const setupEn: SetupMessages = {
     },
     token: {
       title: 'Make a token',
-      body: 'A token lets one connection of the provider act for this organization. Give it a name (for example Entra ID) and press “Make a token”. It is shown once, when it is made: copy it at once.',
+      body: 'A token lets one connection of the provider act for this organisation. Give it a name (for example Entra ID) and press “Make a token”. It is shown once, when it is made: copy it at once.',
       needed: 'Make a token first.',
     },
     paste: {

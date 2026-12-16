@@ -190,7 +190,8 @@ export const tenantsZhCN = {
     delete: '删除',
     deleting: '删除中…',
     deleteTitle: (name: string) => `删除「${name}」？`,
-    deleteHelp: '只能删除空的组织：没有用户、空间、组和邀请。3.3 版本无法将人员或空间迁移到其他组织。',
+    deleteHelp:
+      '只能删除空的组织：没有用户、空间、组、邀请，回收站中也没有其内容。如需保留其中内容，请先将空间迁移到其他组织，或将该组织合并到其他组织。',
     notEmpty: (u: number, s: number, g: number, i: number) =>
       `该组织仍有 ${u} 个用户、${s} 个空间、${g} 个组、${i} 个邀请。`,
     deleted: (name: string) => `已删除「${name}」`,
@@ -386,7 +387,7 @@ export const tenantsZhCN = {
       setting_above_max: '该值超过上限；请先提高上限。',
       mail_not_configured: '开放注册需要通过邮件验证地址，目前尚未启用发信。',
       needs_mail: '自行创建组织需要通过邮件确认，目前尚未启用发信。',
-      needs_tenancy: '自己创建组织需要先开启多组织开关。',
+      needs_tenancy: '个人创建组织需要先开启「多个组织」开关。',
       sso_only_with_registration: '只允许单点登录时不能开放注册。',
       conflict: '这一项由命令行参数设定。',
       invalid: '该值不符合要求。',
@@ -528,7 +529,7 @@ export const tenantsZhCN = {
       'tenants.newAuditDefault':
         '默认关闭。新建组织时“组织管理员查看本组织的审计日志”取这个值，并且被锁定：组织自己改不了。只影响设置之后新建的组织；已有的组织请到它自己的页面里改。审计记录照常写入，站点管理员始终能看到所有组织的记录。',
       'features.orgCreation':
-        '默认关闭。开启后，注册页提供“创建我自己的组织”：填写名称和地址，确认邮箱，就成为新组织的管理员（绝不会是站点管理员）。需要先开启多组织开关并配置发信。仅站点管理员可改。',
+        '默认关闭。开启后，注册页提供“创建我自己的组织”：填写名称和地址，确认邮箱，就成为新组织的管理员（绝不会是站点管理员）。需要先开启「多个组织」开关并配置发信。仅站点管理员可改。',
       'orgCreation.perPerson':
         '每个账号最多可创建这么多个组织；0 表示不允许。统计的是该账号创建的组织数，登录后创建（3.7）上线后才真正起作用：一次注册最多创建一个。仅站点管理员可改。',
       'domains.checksPerMinute':

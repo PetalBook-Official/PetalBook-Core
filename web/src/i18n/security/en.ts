@@ -122,7 +122,7 @@ export const securityEn: SecurityMessages = {
     invalid: 'A value is not right.',
     local_admin_required:
       'No enabled administrator has a password, so “Single sign-on only” cannot be turned on. Give an administrator a password first.',
-    sso_only_with_registration: '“Single sign-on only” cannot be on while people can create organizations.',
+    sso_only_with_registration: '“Single sign-on only” cannot be on while people can create organisations.',
     captcha_site_key_required: 'A third-party captcha needs a site key.',
     captcha_secret_required:
       'A third-party captcha needs a secret. One stored for another provider does not count: when you change provider, give the new secret in the same save.',
@@ -141,13 +141,13 @@ export const securityEn: SecurityMessages = {
     // The organisation's own single sign-on (3.6 d3).
     org: {
       title: 'Single sign-on',
-      help: "The organization's own OpenID Connect or SAML providers, at most 50. They sign in and make only this organization's accounts, map only to its groups, and never sign in a site administrator.",
-      featureOff: "This organization's single sign-on is turned off: its providers are kept, but sign nobody in.",
+      help: "The organisation's own OpenID Connect or SAML providers, at most 50. They sign in and make only this organisation's accounts, map only to its groups, and never sign in a site administrator.",
+      featureOff: "This organisation's single sign-on is turned off: its providers are kept, but sign nobody in.",
       needDomain: 'Verify an email domain below first: a provider can be turned on only then.',
       trust:
-        "Only addresses on the organization's verified domains are trusted (each exactly: a subdomain is verified by itself).",
+        "Only addresses on the organisation's verified domains are trusted (each exactly: a subdomain is verified by itself).",
       slugHelp:
-        "Starts with the organization's own slug and a hyphen, such as acme-okta; then lower-case letters, digits and hyphens, 32 characters at most. It is in the callback addresses and cannot change.",
+        "Starts with the organisation's own slug and a hyphen, such as acme-okta; then lower-case letters, digits and hyphens, 32 characters at most. It is in the callback addresses and cannot change.",
       domains: (list: string) => `Domains routed here: ${list}`,
     },
     empty: 'No providers yet.',
@@ -255,7 +255,7 @@ export const securityEn: SecurityMessages = {
     order: 'Order',
     orderHelp: 'Lower numbers come first.',
     registrationNote:
-      'Whether a first sign-in makes an account is decided by the registration mode of the organization it lands in (the site’s, for people who belong to none).',
+      'Whether a first sign-in makes an account is decided by the registration mode of the organisation it lands in (the site’s, for people who belong to none).',
     registrationNoteLink: 'Registration settings',
     mergeVerifiedEmail: "Trust this provider's verified email addresses",
     mergeVerifiedEmailHelp:
@@ -434,12 +434,12 @@ export const securityEn: SecurityMessages = {
     actorPlaceholder: 'Actor ID',
     from: 'From',
     to: 'To',
-    tenant: 'Organization',
-    allTenants: 'All organizations',
+    tenant: 'Organisation',
+    allTenants: 'All organisations',
     download: 'Download CSV',
     downloadNote: 'Downloads are capped at 100,000 rows.',
     downloadHelp: 'Downloads what the filters show: at most 100,000 rows, newest first.',
-    capacities: { site_admin: 'As site administrator', tenant_admin: 'As organization administrator' } as Record<
+    capacities: { site_admin: 'As site administrator', tenant_admin: 'As organisation administrator' } as Record<
       string,
       string
     >,
@@ -502,18 +502,18 @@ export const securityEn: SecurityMessages = {
       provider_changed: 'Provider changed',
       provider_deleted: 'Provider deleted',
       provider_saml_key: 'SAML signing key rotation',
-      tenant_provider_saml_key: "Organization's SAML signing key rotation",
-      tenant_provider_created: "Organization's sign-in provider added",
-      tenant_provider_changed: "Organization's sign-in provider changed",
-      tenant_provider_deleted: "Organization's sign-in provider deleted",
+      tenant_provider_saml_key: "Organisation's SAML signing key rotation",
+      tenant_provider_created: "Organisation's sign-in provider added",
+      tenant_provider_changed: "Organisation's sign-in provider changed",
+      tenant_provider_deleted: "Organisation's sign-in provider deleted",
       plan_created: 'Plan made',
       plan_changed: 'Plan changed',
       plan_deleted: 'Plan deleted',
-      tenant_plan_changed: "Organization's plan changed",
-      tenant_created: 'Organization made',
-      tenant_changed: 'Organization changed',
-      tenant_deleted: 'Organization deleted',
-      tenant_console_opened: 'Organization managed as its administrator',
+      tenant_plan_changed: "Organisation's plan changed",
+      tenant_created: 'Organisation made',
+      tenant_changed: 'Organisation changed',
+      tenant_deleted: 'Organisation deleted',
+      tenant_console_opened: 'Organisation managed as its administrator',
       registered: 'Registered',
       user_changed: 'User changed',
       user_deleted: 'User deleted',

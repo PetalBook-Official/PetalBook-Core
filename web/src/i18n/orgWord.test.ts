@@ -1,8 +1,14 @@
 import { describe, expect, it } from 'vitest'
+import { apiErrorsEn as apiEn } from './apiErrors/en'
+import { apiErrorsZhCN as apiZh } from './apiErrors/zh-CN'
+import { siteStorageEn as siteEn } from './siteStorage/en'
+import { siteStorageZhCN as siteZh } from './siteStorage/zh-CN'
+import type { tenantsEn } from './tenants/en'
+import type { tenantsZhCN } from './tenants/zh-CN'
 
 // The console calls what the code and the API name a "tenant" an organisation (组织): one word on every page. This walks
 // every message in both languages (a message that is a function is called with sample values, each branch it can) and
-// fails on 租户 in Chinese or "tenant" in English. Keys and code are not looked at, only what a person reads.
+// fails on 租户 in Chinese, or on "tenant" or the American "organization" in English. Keys and code are not looked at, only what a person reads.
 
 const modules = import.meta.glob<Record<string, unknown>>(['./*/en.ts', './*/zh-CN.ts', './en.ts', './zh-CN.ts'], {
   eager: true,
@@ -35,7 +41,7 @@ const allowed: { path: RegExp; text: RegExp; why: string }[] = [
 const used = new Set<number>()
 
 const zhWord = /租户/
-const enWord = /tenan(t|cy)/i
+const enWord = /tenan(t|cy)|organiz/i
 
 // Sample values for a message's parameters: plain ones, numbers, and the words a message branches on. A Proxy stands
 // in for an object parameter and answers every property with the same word.
@@ -88,15 +94,17 @@ describe('the word for an organisation', () => {
     const sample = {
       a: { b: (k: string) => (k === 'tenant' ? '某个租户' : '组织') },
       c: (name: string) => `Join ${name}`,
+      d: 'Organizations',
     }
     const seen = [...texts(sample, 'x')].map(([path, text, arg]) => `${path}: ${arg ? text.split(arg).join('') : text}`)
     expect(seen.some((t) => t === 'x.a.b: 某个租户')).toBe(true)
     expect(seen.filter((t) => t.startsWith('x.c') && /tenant/i.test(t))).toEqual([])
+    expect(seen.filter((t) => enWord.test(t))).toEqual(['x.d: Organizations'])
   })
   it('is 组织 in every Chinese message, never 租户', () => {
     expect(offenders('zh-CN')).toEqual([])
   })
-  it('is "organisation" in every English message, never "tenant"', () => {
+  it('is "organisation" in every English message, never "tenant" nor the American spelling', () => {
     expect(offenders('en')).toEqual([])
   })
   it('is the same in the feature names and the error and notice lists', () => {
@@ -113,5 +121,52 @@ describe('the word for an organisation', () => {
     offenders('en')
     offenders('zh-CN')
     expect(allowed.filter((_, i) => !used.has(i)).map((a) => a.why)).toEqual([])
+  })
+})
+
+// What some of these messages say has to be true of the server (docs/api.md), and say it in the console's own words.
+describe('what the organisation messages say', () => {
+  const zh = (modules['./tenants/zh-CN.ts'] as { tenantsZhCN: typeof tenantsZhCN }).tenantsZhCN
+  const en = (modules['./tenants/en.ts'] as { tenantsEn: typeof tenantsEn }).tenantsEn
+
+  it('deleting names every condition (the recycle bin too) and the way to keep the content, with no version', () => {
+    // docs/api.md, "The recycle bin": an organisation is not deleted while an item of the bin is held for it; "Moving
+    // spaces and organisations": spaces move and organisations merge.
+    expect(zh.list.deleteHelp).toContain('回收站')
+    expect(zh.list.deleteHelp).toMatch(/迁移/)
+    expect(zh.list.deleteHelp).toMatch(/合并/)
+    expect(en.list.deleteHelp).toMatch(/recycle bin/)
+    expect(en.list.deleteHelp).toMatch(/move its spaces/)
+    expect(en.list.deleteHelp).toMatch(/merge/)
+    for (const s of [zh.list.deleteHelp, en.list.deleteHelp]) expect(s).not.toMatch(/\b\d+\.\d+\b/)
+  })
+
+  it('making an administrator in the default organisation asks whether they are a site administrator, nothing more', () => {
+    // siteAdmin: false makes an administrator of the default organisation only, not of the whole server.
+    expect(apiZh.site_admin_explicit).toContain('是否为站点管理员')
+    expect(apiZh.site_admin_explicit).not.toContain('整个服务器的管理员')
+    expect(apiEn.site_admin_explicit).toMatch(/whether they are a site administrator/)
+    expect(apiEn.site_admin_explicit).not.toMatch(/administrator of the whole server/)
+  })
+
+  it('site storage tells a GitHub organisation from an organisation on this site', () => {
+    for (const s of [siteZh.intro, siteZh.installationHelp, siteZh.errors.not_site]) {
+      // Every 组织 is either a GitHub one or one on this site.
+      expect(s.replace(/GitHub 组织|本站点上的?(任何|所有|某个)?组织/g, ''), s).not.toContain('组织')
+    }
+    for (const s of [siteEn.intro, siteEn.installationHelp, siteEn.errors.not_site]) {
+      expect(s.replace(/GitHub organisation|organisations? on this site/g, ''), s).not.toMatch(/organisation/)
+    }
+  })
+
+  it('names the switch by its title', () => {
+    expect(zh.tenancy.title).toBe('多个组织')
+    expect(en.tenancy.title).toBe('Multiple organisations')
+    for (const s of [zh.settings.errors.needs_tenancy, zh.settings.helps['features.orgCreation'], apiZh.needs_tenancy])
+      expect(s).toContain('「多个组织」开关')
+    for (const s of [en.settings.errors.needs_tenancy, en.settings.helps['features.orgCreation'], apiEn.needs_tenancy])
+      expect(s).toContain('the "Multiple organisations" switch')
+    for (const s of [JSON.stringify(zh), JSON.stringify(apiZh)]) expect(s).not.toContain('多组织')
+    expect(JSON.stringify(en)).not.toMatch(/the organisations switch/)
   })
 })

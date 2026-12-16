@@ -95,7 +95,7 @@ export const pressureEn = {
       `Your spaces hold ${used}, more than the allocation of ${of}. Free some space, or ask the site's administrators for more.`,
     waitsOver: "Over the target (5% and 30 seconds). Ask the site's administrators for more storage.",
     nextTitle: 'Likely next',
-    nextHelp: 'The spaces of this organization the server will probably reclaim from next, if it needs room.',
+    nextHelp: 'The spaces of this organisation the server will probably reclaim from next, if it needs room.',
   },
   partialSync: {
     title: 'Partial sync by host',

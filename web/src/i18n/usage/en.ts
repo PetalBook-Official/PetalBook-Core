@@ -25,12 +25,12 @@ export const usageEn: UsageMessages = {
       person: (what, used, limit) =>
         `Your ${what} is ${used}, over your limit of ${limit}. The spaces that count toward it are read only now: delete a space you do not need, or tell an administrator.`,
       tenant: (what, used, limit) =>
-        `Your organisation's ${what} is ${used}, over its total of ${limit}. The organisation's spaces are read only now; its administrators can see this.`,
+        `Your organisation's ${what} is ${used}, over its total of ${limit}. The organisation's spaces are now read-only; its administrators can see this.`,
     },
   },
   readOnly: {
     title: (quota, scope) =>
-      `This space is read only: ${scope === 'tenant' ? 'your organization is' : 'the person it counts for (its first owner) is'} over the ${quota === 'bytes' ? 'disk' : 'page'} limit`,
+      `This space is read only: ${scope === 'tenant' ? 'your organisation is' : 'the person it counts for (its first owner) is'} over the ${quota === 'bytes' ? 'disk' : 'page'} limit`,
     body: (used, limit) =>
       `${used} used of ${limit}. You can read, and delete pages, folders and tags, but nothing can be saved or added. A draft you were typing is kept.`,
     ways: 'What you can do',
@@ -48,7 +48,7 @@ export const usageEn: UsageMessages = {
   },
   admin: {
     title: 'Usage',
-    help: 'What each person and each organisation use. The numbers come from the background measurement; reading them walks no files.',
+    help: 'How much each person and each organisation uses. The figures come from the background measurement; viewing them does not scan any files.',
     loadFailed: 'Could not read the usage',
     tenants: 'Organisations',
     people: 'People',
@@ -76,27 +76,29 @@ export const usageEn: UsageMessages = {
   },
   own: {
     title: "This person's own limits",
-    help: "Leave one empty to follow the organisation and the site; a value applies to this person alone. Above the organisation's value only a site administrator can go. 0 spaces is no limit.",
+    help: "Leave a field empty to use the organisation's and the site's settings; a value applies to this person only. Only a site administrator can set a value above the organisation's. 0 spaces means no limit.",
     spaces: 'Spaces',
     bytes: 'Disk (bytes)',
     bytesGb: 'Disk (GB)',
     pages: 'Pages',
-    spacesHelp: 'How many spaces this person may own. Empty follows the organisation and the site; 0 is no limit.',
-    bytesHelp: 'How much disk this person may use. Empty follows the organisation and the site.',
-    pagesHelp: 'How many pages this person may have. Empty follows the organisation and the site.',
-    follow: 'Follow the organisation and the site',
+    spacesHelp:
+      "The most spaces this person may own. Leave empty to use the organisation's and the site's settings; 0 means no limit.",
+    bytesHelp:
+      "The most disk space this person may use. Leave empty to use the organisation's and the site's settings.",
+    pagesHelp: "The most pages this person may have. Leave empty to use the organisation's and the site's settings.",
+    follow: "Use the organisation's and the site's settings",
     save: 'Save limits',
     saving: 'Saving…',
     saved: 'Saved',
     invalid: 'Enter a whole number, or leave it empty',
-    forbidden: 'Only an administrator of the whole server may give a person more than their organisation allows.',
+    forbidden: 'Only a site administrator can give a person a limit above what their organisation allows.',
     locked: 'The layer above locks this: it cannot be changed here.',
     restricted: 'Above what the layer above allows.',
     failed: 'Could not save',
   },
   tenant: {
     usageTitle: 'Usage',
-    usageHelp: 'What everyone in the organisation uses together.',
+    usageHelp: 'Total usage of everyone in the organisation.',
     over: (list) => `Over: ${list}`,
   },
   export: {
