@@ -9,7 +9,15 @@ import { ErrorState, PageFallback, Spinner } from '@/components/common'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { DataTable, type Column } from '@/components/ui/data-table'
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import {
+  Dialog,
+  DialogBody,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog'
 import { FilterChip } from '@/components/ui/filter-chip'
 import { ListToolbar } from '@/components/ui/list-toolbar'
 import { Label } from '@/components/ui/label'
@@ -170,7 +178,7 @@ function FeedbackPanel({ to }: { to: FeedbackTo }) {
         />
       </div>
       <Dialog open={opened !== null} onOpenChange={(o) => !o && setOpened(null)}>
-        <DialogContent sheet className="sm:max-w-2xl" data-slot="feedback-detail">
+        <DialogContent scroll className="sm:max-w-2xl" data-slot="feedback-detail">
           {opened !== null && <Detail id={opened} />}
         </DialogContent>
       </Dialog>
@@ -202,80 +210,91 @@ function Field({ label, children }: { label: string; children: React.ReactNode }
 
 function Body({ f }: { f: FeedbackDetail }) {
   const scope = useScope()
+  const closing = useClosing(f)
   const d = tfba.detail
   return (
-    <div className="grid min-w-0 gap-4" data-slot="feedback-body" data-state={f.state}>
-      <DialogHeader>
+    <>
+      <DialogHeader className="pr-8">
         <DialogTitle className="flex flex-wrap items-center gap-2">
           <Badge variant="secondary">{tfba.kinds[f.kind]}</Badge>
           <StatusBadge tone={f.state === 'open' ? 'warning' : 'neutral'}>{d.state[f.state]}</StatusBadge>
         </DialogTitle>
         <DialogDescription>{tfba.row.from(f.from.name)}</DialogDescription>
       </DialogHeader>
-      <dl className="grid min-w-0 gap-3">
-        <Field label={d.sender}>
-          {f.from.name} <span className="text-muted-foreground">({f.from.username})</span>
-        </Field>
-        <Field label={d.sent}>
-          <time dateTime={f.created}>{absoluteTime(f.created)}</time>
-        </Field>
-        {f.page && (
-          <Field label={d.page}>
-            <code className="text-xs break-all" data-slot="feedback-page">
-              {f.page}
-            </code>
+      <DialogBody data-feedback-state={f.state}>
+        <dl className="grid min-w-0 gap-3">
+          <Field label={d.sender}>
+            {f.from.name} <span className="text-muted-foreground">({f.from.username})</span>
           </Field>
-        )}
-        <Field label={d.text}>
-          {/* The sender's words, as text: line breaks kept by CSS, nothing read as markup. */}
-          <p className="whitespace-pre-wrap break-words" data-slot="feedback-text">
-            {f.text}
-          </p>
-        </Field>
-        <Field label={d.diagnostics}>
-          {f.diagnostics ? (
-            <dl
-              className="grid min-w-0 grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1 text-xs"
-              data-slot="feedback-diagnostics"
-            >
-              {f.diagnostics.version && (
-                <>
-                  <dt className="text-muted-foreground">{d.diag.version}</dt>
-                  <dd className="break-words">{f.diagnostics.version}</dd>
-                </>
-              )}
-              <dt className="text-muted-foreground">{d.diag.userAgent}</dt>
-              <dd className="break-words">{f.diagnostics.userAgent}</dd>
-              {f.diagnostics.screen && (
-                <>
-                  <dt className="text-muted-foreground">{d.diag.screen}</dt>
-                  <dd className="break-words">{f.diagnostics.screen}</dd>
-                </>
-              )}
-              {f.diagnostics.language && (
-                <>
-                  <dt className="text-muted-foreground">{d.diag.language}</dt>
-                  <dd className="break-words">{f.diagnostics.language}</dd>
-                </>
-              )}
-            </dl>
-          ) : (
-            <span className="text-muted-foreground">{d.noDiagnostics}</span>
+          <Field label={d.sent}>
+            <time dateTime={f.created}>{absoluteTime(f.created)}</time>
+          </Field>
+          {f.page && (
+            <Field label={d.page}>
+              <code className="text-xs break-all" data-slot="feedback-page">
+                {f.page}
+              </code>
+            </Field>
           )}
-        </Field>
-        {f.screenshot && (
-          <Field label={d.screenshot}>
-            <img
-              src={feedbackScreenshotUrl(f.screenshot, scope)}
-              alt={d.screenshotAlt}
-              className="h-auto max-w-full rounded-lg border"
-              data-slot="feedback-image"
-            />
+          <Field label={d.text}>
+            {/* The sender's words, as text: line breaks kept by CSS, nothing read as markup. */}
+            <p className="whitespace-pre-wrap break-words" data-slot="feedback-text">
+              {f.text}
+            </p>
           </Field>
-        )}
-      </dl>
-      {f.state === 'closed' ? <Closed f={f} /> : <Close f={f} />}
-    </div>
+          <Field label={d.diagnostics}>
+            {f.diagnostics ? (
+              <dl
+                className="grid min-w-0 grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1 text-xs"
+                data-slot="feedback-diagnostics"
+              >
+                {f.diagnostics.version && (
+                  <>
+                    <dt className="text-muted-foreground">{d.diag.version}</dt>
+                    <dd className="break-words">{f.diagnostics.version}</dd>
+                  </>
+                )}
+                <dt className="text-muted-foreground">{d.diag.userAgent}</dt>
+                <dd className="break-words">{f.diagnostics.userAgent}</dd>
+                {f.diagnostics.screen && (
+                  <>
+                    <dt className="text-muted-foreground">{d.diag.screen}</dt>
+                    <dd className="break-words">{f.diagnostics.screen}</dd>
+                  </>
+                )}
+                {f.diagnostics.language && (
+                  <>
+                    <dt className="text-muted-foreground">{d.diag.language}</dt>
+                    <dd className="break-words">{f.diagnostics.language}</dd>
+                  </>
+                )}
+              </dl>
+            ) : (
+              <span className="text-muted-foreground">{d.noDiagnostics}</span>
+            )}
+          </Field>
+          {f.screenshot && (
+            <Field label={d.screenshot}>
+              <img
+                src={feedbackScreenshotUrl(f.screenshot, scope)}
+                alt={d.screenshotAlt}
+                className="h-auto max-w-full rounded-lg border"
+                data-slot="feedback-image"
+              />
+            </Field>
+          )}
+        </dl>
+        {f.state === 'closed' ? <Closed f={f} /> : <CloseFields {...closing} f={f} />}
+      </DialogBody>
+      {f.state === 'open' && (
+        <DialogFooter>
+          <Button type="submit" form={CLOSE_FORM} disabled={closing.pending || closing.tooLong}>
+            {closing.pending ? <Spinner /> : null}
+            {tfba.close.button}
+          </Button>
+        </DialogFooter>
+      )}
+    </>
   )
 }
 
@@ -299,17 +318,18 @@ function Closed({ f }: { f: FeedbackDetail }) {
   )
 }
 
-// Closing: with a reply the sender is told of, or without one.
-function Close({ f }: { f: FeedbackDetail }) {
+// Closing: with a reply the sender is told of, or without one. The reply is typed in the body; the button that closes
+// the item is in the dialog's footer, and submits that form.
+const CLOSE_FORM = 'feedback-close-form'
+
+function useClosing(f: FeedbackDetail) {
   const [reply, setReply] = useState('')
   const [error, setError] = useState('')
   const close = useCloseFeedback()
-  const id = useId()
-  const n = [...reply].length
-  const tooLong = n > MAX_REPLY
+  const tooLong = [...reply].length > MAX_REPLY
   const submit = (e: FormEvent) => {
     e.preventDefault()
-    if (tooLong) return
+    if (tooLong || close.isPending) return
     setError('')
     close.mutate(
       { id: f.id, reply: reply.trim() },
@@ -320,8 +340,20 @@ function Close({ f }: { f: FeedbackDetail }) {
       },
     )
   }
+  return { reply, setReply, error, tooLong, pending: close.isPending, submit }
+}
+
+function CloseFields({
+  reply,
+  setReply,
+  error,
+  tooLong,
+  submit,
+}: ReturnType<typeof useClosing> & { f: FeedbackDetail }) {
+  const id = useId()
+  const n = [...reply].length
   return (
-    <form onSubmit={submit} className="grid min-w-0 gap-2 border-t pt-4" data-slot="feedback-close">
+    <form id={CLOSE_FORM} onSubmit={submit} className="grid min-w-0 gap-2 border-t pt-4" data-slot="feedback-close">
       <Label htmlFor={id}>{tfba.close.replyLabel}</Label>
       <Textarea
         id={id}
@@ -337,10 +369,6 @@ function Close({ f }: { f: FeedbackDetail }) {
       </p>
       <p className="text-xs text-muted-foreground">{tfba.close.help}</p>
       <FormMessage>{error}</FormMessage>
-      <Button type="submit" className="justify-self-start" disabled={close.isPending || tooLong}>
-        {close.isPending ? <Spinner /> : null}
-        {tfba.close.button}
-      </Button>
     </form>
   )
 }

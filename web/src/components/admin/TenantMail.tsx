@@ -259,7 +259,7 @@ function ServerForm({ tenant, mail, s }: { tenant: string; mail: TenantMailSetti
               </span>
             </label>
           </Changed>
-          <div className="grid gap-4 @xl:grid-cols-[1fr_8rem]">
+          <div className="grid items-start gap-4 @xl:grid-cols-[1fr_8rem]">
             <Changed on={changed('host')}>
               <Field
                 disabled={saving}
@@ -301,7 +301,7 @@ function ServerForm({ tenant, mail, s }: { tenant: string; mail: TenantMailSetti
             </NativeSelect>
             <p className="text-xs text-muted-foreground">{to.securityHelp}</p>
           </Changed>
-          <div className="grid gap-4 @xl:grid-cols-2">
+          <div className="grid items-start gap-4 @xl:grid-cols-2">
             <Changed on={changed('username')}>
               <Field
                 disabled={saving}
@@ -337,7 +337,7 @@ function ServerForm({ tenant, mail, s }: { tenant: string; mail: TenantMailSetti
               {to.passwordClear}
             </label>
           )}
-          <div className="grid gap-4 @xl:grid-cols-2">
+          <div className="grid items-start gap-4 @xl:grid-cols-2">
             <Changed on={changed('from')}>
               <Field
                 disabled={saving}

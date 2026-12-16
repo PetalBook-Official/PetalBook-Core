@@ -633,7 +633,7 @@ function CreateApp({ app, of }: { app: AdminGitHub; of: GitHubOf }) {
         <h3 className="text-sm font-medium">{tg.admin.createTitle}</h3>
         <p className="text-xs text-muted-foreground">{tg.admin.createHelp}</p>
       </div>
-      <div className="grid grid-cols-1 gap-3 @xl:grid-cols-2">
+      <div className="grid items-start grid-cols-1 gap-3 @xl:grid-cols-2">
         <Field
           label={tg.admin.createOrg}
           help={tg.admin.createOrgHelp}

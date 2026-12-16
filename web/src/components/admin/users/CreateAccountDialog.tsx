@@ -105,7 +105,7 @@ export function CreateAccountDialog({ across, onClose }: { across: boolean; onCl
               onChange={(e) => setEmail(e.target.value)}
               autoComplete="off"
             />
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <div className="grid items-start grid-cols-1 gap-4 sm:grid-cols-2">
               <div className="grid gap-1.5">
                 <Label htmlFor="create-account-role">{d.role}</Label>
                 <NativeSelect id="create-account-role" value={role} onChange={(e) => setRole(e.target.value as Role)}>

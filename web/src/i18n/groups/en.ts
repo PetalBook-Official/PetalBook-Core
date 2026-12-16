@@ -43,6 +43,7 @@ export const groupsEn: GroupsMessages = {
     save: 'Save',
     saving: 'Saving…',
     saved: 'Saved',
+    discardEdits: 'Discard the changes to the name and description? They have not been saved.',
     details: 'Details',
     peopleTitle: 'People',
     spacesTitle: 'Spaces it is in',

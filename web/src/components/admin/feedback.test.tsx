@@ -63,13 +63,17 @@ const panel = () => document.querySelector<HTMLElement>('[data-slot="feedback-pa
 const rowIds = () =>
   [...document.querySelectorAll<HTMLElement>('[data-slot="feedback-row"]')].map((r) => r.dataset.feedback)
 const row = (id: string) => document.querySelector<HTMLElement>(`[data-slot="feedback-row"][data-feedback="${id}"]`)!
-const detail = () => document.querySelector<HTMLElement>('[data-slot="feedback-body"]')
+// The whole open dialog once an item is loaded in it (its header, body and footer).
+const detail = () => document.querySelector<HTMLElement>('[data-slot="feedback-detail"]:has([data-feedback-state])')
 const reads = () => m!.requests.filter((r) => r.method === 'GET' && r.url.startsWith('/api/admin/feedback?'))
 async function openItem(id: string) {
   await click(row(id).querySelector('button'))
   await settle(() => detail() !== null, 'the detail')
 }
-const closeButton = () => [...detail()!.querySelectorAll('button')].find((b) => b.textContent === tfba.close.button)!
+const closeButton = () =>
+  [...document.querySelectorAll<HTMLButtonElement>('[data-slot="feedback-detail"] button')].find(
+    (b) => b.textContent === tfba.close.button,
+  )!
 
 describe('the Feedback page of the site’s console', () => {
   it('is in the sidebar and lists what was sent to the site, open first and newest first', async () => {
@@ -225,6 +229,18 @@ describe('the Feedback page of the site’s console', () => {
     expect(img.className).toContain('max-w-full')
     expect(detail()!.textContent).toContain('Ada Lovelace')
     expect(detail()!.textContent).toContain(tfba.detail.state.open)
+  })
+
+  it('keeps the close action in the footer of the dialog, outside the scrolling body', async () => {
+    await open('site')
+    await openItem('01FBSITE02')
+    const box = document.querySelector<HTMLElement>('[data-slot="feedback-detail"]')!
+    const foot = box.querySelector<HTMLElement>('[data-slot="dialog-footer"]')!
+    const body = box.querySelector<HTMLElement>('[data-slot="dialog-body"]')!
+    expect(foot.contains(closeButton())).toBe(true)
+    expect(body.contains(closeButton())).toBe(false)
+    expect(body.querySelector('textarea')).not.toBeNull()
+    expect(body.contains(box.querySelector('[data-slot="dialog-header"]'))).toBe(false)
   })
 
   it('closes with a reply that is sent as typed, and then shows the reply and who closed it', async () => {
