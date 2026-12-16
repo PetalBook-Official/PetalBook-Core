@@ -1,10 +1,12 @@
 import { useMemo, useRef } from 'react'
+import { NARROW_COLUMN } from '@/components/layout/frames'
 import { scrollFadeClass, useScrollFade } from '@/components/ui/scroll-fade'
 import { topBarButton, topBarTextButton } from '@/components/layout/topBarStyles'
 import { Link, useSearchParams } from 'react-router'
 import { ArrowLeft, CheckCheck } from 'lucide-react'
 import { useMarkAllNotificationsRead, useNotificationList } from '@/api/hooks'
-import { ErrorState, PageFallback } from '@/components/common'
+import { ErrorState } from '@/components/common'
+import { ListSkeleton } from '@/components/skeletons'
 import { TopBar } from '@/components/layout/TopBar'
 import { hideFrom } from '@/components/layout/topBarFold'
 import { Button } from '@/components/ui/button'
@@ -67,7 +69,7 @@ export default function NotificationsPage() {
         </Link>
         <h1 className="truncate text-base font-semibold">{tn.title}</h1>
       </TopBar>
-      <main className="mx-auto w-full max-w-2xl flex-1 px-4 py-4">
+      <main className={NARROW_COLUMN}>
         <div
           ref={fadeRef}
           role="group"
@@ -87,7 +89,7 @@ export default function NotificationsPage() {
             </button>
           ))}
         </div>
-        {list.isPending && <PageFallback />}
+        {list.isPending && <ListSkeleton toolbar={false} />}
         {list.isError && !list.data && <ErrorState message={tn.loadFailed} onRetry={() => void list.refetch()} />}
         {list.isSuccess && items.length === 0 && (
           <div className="rounded-xl border px-4 py-10 text-center text-sm">

@@ -1,11 +1,12 @@
 import { lazy, Suspense, useCallback, type ReactNode, useRef } from 'react'
+import { SETTINGS_BODY, SETTINGS_DIALOG_SIZE, SETTINGS_NAV_WIDTH } from '@/components/layout/frames'
 import { scrollFadeClass, useScrollCurrentIntoView, useScrollFade } from '@/components/ui/scroll-fade'
 import { Link, Navigate, useLocation, useNavigate, useParams } from 'react-router'
 import { Dialog as DialogPrimitive } from '@base-ui/react/dialog'
 import { ArrowLeft, X } from 'lucide-react'
 import { useAccount, useActiveSpace, useSession } from '@/api/hooks'
 import { can, canWrite } from '@/lib/permissions'
-import { PageFallback } from '@/components/common'
+import { SectionSkeleton } from '@/components/skeletons'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import { trapTab } from '@/components/ui/focusTrap'
@@ -123,7 +124,7 @@ export default function SettingsRoute() {
   // The sections that need a space are only offered while there is one, so
   // `sp` is a real space id whenever one of them is showing.
   const sp = space ?? ''
-  let body: ReactNode = <PageFallback />
+  let body: ReactNode = <SectionSkeleton />
   if (session && spacesReady) {
     switch (section) {
       case 'profile':
@@ -134,7 +135,7 @@ export default function SettingsRoute() {
         break
       case 'tokens':
         body = (
-          <Suspense fallback={<PageFallback />}>
+          <Suspense fallback={<SectionSkeleton />}>
             <TokensPanel />
           </Suspense>
         )
@@ -150,7 +151,7 @@ export default function SettingsRoute() {
         break
       case 'usage':
         body = (
-          <Suspense fallback={<PageFallback />}>
+          <Suspense fallback={<SectionSkeleton />}>
             <UsagePanel />
           </Suspense>
         )
@@ -163,21 +164,21 @@ export default function SettingsRoute() {
         break
       case 'types':
         body = (
-          <Suspense fallback={<PageFallback />}>
+          <Suspense fallback={<SectionSkeleton />}>
             <TypesPanel canManage={can(current, 'manage')} />
           </Suspense>
         )
         break
       case 'templates':
         body = (
-          <Suspense fallback={<PageFallback />}>
+          <Suspense fallback={<SectionSkeleton />}>
             <TemplatesPanel canManage={can(current, 'manage')} />
           </Suspense>
         )
         break
       case 'home':
         body = (
-          <Suspense fallback={<PageFallback />}>
+          <Suspense fallback={<SectionSkeleton />}>
             <HomePanel canManage={can(current, 'manage')} />
           </Suspense>
         )
@@ -190,7 +191,7 @@ export default function SettingsRoute() {
         break
       case 'publishing':
         body = (
-          <Suspense fallback={<PageFallback />}>
+          <Suspense fallback={<SectionSkeleton />}>
             <PublishingPanel />
           </Suspense>
         )
@@ -209,9 +210,11 @@ export default function SettingsRoute() {
           data-slot="settings-dialog"
           ref={ghost}
           onKeyDown={trapTab}
-          className="group/depth fixed inset-0 z-50 flex flex-col overflow-hidden bg-background pt-[env(safe-area-inset-top)] pr-[env(safe-area-inset-right)] pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)] md:p-0 text-sm text-foreground outline-none duration-100 data-open:animate-in data-open:fade-in-0 data-closed:animate-out data-closed:fill-mode-forwards data-closed:fade-out-0 md:inset-auto md:top-1/2 md:left-1/2 md:h-[min(46rem,calc(100dvh-4rem))] md:w-[min(64rem,calc(100vw-4rem))] md:-translate-x-1/2 md:-translate-y-1/2 md:flex-row md:rounded-xl md:shadow-2xl md:ring-1 md:ring-foreground/10 md:data-open:zoom-in-95 data-nested-dialog-open:brightness-75 md:data-nested-dialog-open:scale-[0.97]"
+          className={`group/depth fixed inset-0 z-50 flex flex-col overflow-hidden bg-background pt-[env(safe-area-inset-top)] pr-[env(safe-area-inset-right)] pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)] md:p-0 text-sm text-foreground outline-none duration-100 data-open:animate-in data-open:fade-in-0 data-closed:animate-out data-closed:fill-mode-forwards data-closed:fade-out-0 md:inset-auto md:top-1/2 md:left-1/2 ${SETTINGS_DIALOG_SIZE} md:-translate-x-1/2 md:-translate-y-1/2 md:flex-row md:rounded-xl md:shadow-2xl md:ring-1 md:ring-foreground/10 md:data-open:zoom-in-95 data-nested-dialog-open:brightness-75 md:data-nested-dialog-open:scale-[0.97]`}
         >
-          <aside className="flex shrink-0 flex-col border-b md:w-60 md:border-r md:border-b-0 md:bg-sidebar md:text-sidebar-foreground">
+          <aside
+            className={`flex shrink-0 flex-col border-b ${SETTINGS_NAV_WIDTH} md:border-r md:border-b-0 md:bg-sidebar md:text-sidebar-foreground`}
+          >
             <div className="flex items-center gap-1 py-1 pr-14 pl-2 md:px-5 md:pt-5 md:pr-14 md:pb-3">
               {/* On a phone the dialog is a screen of its own: a way back, where the thumb expects it. */}
               <DialogPrimitive.Close
@@ -270,7 +273,7 @@ export default function SettingsRoute() {
               <h2 className="truncate text-sm font-semibold">{t.settingsUi.sections[section]}</h2>
             </header>
             <div className="scroll-gutter min-h-0 flex-1 overflow-y-auto overscroll-contain">
-              <div className="mx-auto w-full max-w-2xl px-4 py-5 md:px-8 md:py-7">{body}</div>
+              <div className={SETTINGS_BODY}>{body}</div>
             </div>
           </div>
           {/* The dialog's own corner, not the right pane's header row. */}

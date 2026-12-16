@@ -16,7 +16,8 @@ import {
 } from '@/api/admin'
 import type { SettingKind, SettingLower, SiteSetting, Strictness, TenantSetting } from '@/api/types'
 import { FormMessage } from '@/components/auth/Field'
-import { ErrorState, PageFallback } from '@/components/common'
+import { ErrorState } from '@/components/common'
+import { SectionSkeleton } from '@/components/skeletons'
 import { SettingsSection } from '@/components/settings/SettingsParts'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -1073,7 +1074,7 @@ const inGroup = (key: string, group: SettingGroupId | undefined) => group === un
 
 function SiteLayer({ group }: { group?: SettingGroupId }) {
   const q = useSiteSettings()
-  if (q.isPending) return <PageFallback />
+  if (q.isPending) return <SectionSkeleton />
   if (q.isError) return <ErrorState message={ts.loadFailed} onRetry={() => void q.refetch()} />
   const items = q.data.settings.filter((s) => !OWN_PAGE.has(s.key) && inGroup(s.key, group))
   if (items.length === 0) return null
@@ -1102,7 +1103,7 @@ export function TenantLayer({
   group?: SettingGroupId
 }) {
   const q = useTenantSettings(tenant)
-  if (q.isPending) return <PageFallback />
+  if (q.isPending) return <SectionSkeleton />
   if (q.isError) return <ErrorState message={ts.loadFailed} onRetry={() => void q.refetch()} />
   const items = q.data.settings.filter(
     (s) => s.layers.includes('tenant') && !OWN_PAGE.has(s.key) && inGroup(s.key, group),

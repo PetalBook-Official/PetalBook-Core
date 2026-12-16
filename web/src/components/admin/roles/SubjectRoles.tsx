@@ -4,7 +4,8 @@ import { toast } from 'sonner'
 import { useGrantRole, useRevokeRole, useSubjectRoles } from '@/api/roles'
 import type { HeldRole, OrgMember } from '@/api/types'
 import { FormMessage } from '@/components/auth/Field'
-import { ErrorState, PageFallback, Spinner } from '@/components/common'
+import { ErrorState, Spinner } from '@/components/common'
+import { SectionSkeleton } from '@/components/skeletons'
 import { ResponsiveDialog } from '@/components/people/ResponsiveDialog'
 import { RowMenu } from '@/components/people/RowMenu'
 import { Button } from '@/components/ui/button'
@@ -35,7 +36,7 @@ export function SubjectRoles({
   const [choice, setChoice] = useState('')
   const [error, setError] = useState('')
   const selectId = useId()
-  if (subject.pending) return <PageFallback />
+  if (subject.pending) return <SectionSkeleton />
   if (subject.error) return <ErrorState message={tr.subject.loadFailed} onRetry={subject.retry} />
   const all = (subject.list.data?.roles ?? []).filter((r) => r.scope === 'tenant')
   // What is held directly is taken back here; what a group gives is the group's to take back.

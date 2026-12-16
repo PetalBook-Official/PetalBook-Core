@@ -5,7 +5,8 @@ import { feedbackScreenshotUrl, useCloseFeedback, useFeedbackItem, useFeedbackLi
 import { ApiError } from '@/api/client'
 import type { FeedbackDetail, FeedbackItem, FeedbackState, FeedbackTo } from '@/api/types'
 import { FormMessage } from '@/components/auth/Field'
-import { ErrorState, PageFallback, Spinner } from '@/components/common'
+import { ErrorState, Spinner } from '@/components/common'
+import { PanelSkeleton } from '@/components/skeletons'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { DataTable, type Column } from '@/components/ui/data-table'
@@ -192,7 +193,7 @@ function Detail({ id }: { id: string }) {
     return (
       <>
         <DialogTitle className="sr-only">{tfba.title}</DialogTitle>
-        <PageFallback />
+        <PanelSkeleton />
       </>
     )
   if (q.isError) return <ErrorState message={tfba.detail.loadFailed} onRetry={() => void q.refetch()} />

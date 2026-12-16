@@ -1,4 +1,5 @@
 import { lazy, Suspense, useEffect, useState, useSyncExternalStore, type ReactNode } from 'react'
+import { RouteSkeleton, type RouteKind } from '@/components/skeletons'
 import { Navigate, Outlet, RouterProvider, useLocation } from 'react-router'
 import { MutationCache, QueryCache, QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { ThemeProvider } from '@/providers/theme'
@@ -112,7 +113,10 @@ function PrefsGate({ userId, children }: { userId: string; children: ReactNode }
   return ready ? children : <PageFallback />
 }
 
-const later = (el: ReactNode) => <Suspense fallback={<PageFallback />}>{el}</Suspense>
+// A route's chunk is read: the page's own shape in its place (RouteSkeleton), the plain one for a page with none.
+const later = (el: ReactNode, kind?: RouteKind) => (
+  <Suspense fallback={kind ? <RouteSkeleton kind={kind} /> : <PageFallback />}>{el}</Suspense>
+)
 
 // A request refused with 403 feature_off means what is on screen is out of date: the features are read again, and what
 // needs the feature goes away.
@@ -246,29 +250,29 @@ const router = createOrgRouter([
         children: [
           { index: true, element: <ToLastSpace /> },
           // The settings dialog. `/settings` with no section picks the first one.
-          { path: 'settings/:section?', element: later(<SettingsRoute />) },
+          { path: 'settings/:section?', element: later(<SettingsRoute />, 'settings') },
           // The full page of the notification centre; on a phone it is where the bell goes.
-          { path: 'notifications', element: later(<NotificationsPage />) },
+          { path: 'notifications', element: later(<NotificationsPage />, 'narrow') },
           // The person's drop area (中转站): theirs alone, in no space.
-          { path: 'drop', element: later(<DropPage />) },
+          { path: 'drop', element: later(<DropPage />, 'narrow') },
           // Every space of the person, to find one and to pin it.
-          { path: 'spaces', element: later(<AllSpacesPage />) },
+          { path: 'spaces', element: later(<AllSpacesPage />, 'list') },
           { path: 'admin/*', element: <AdminGate /> },
           {
             path: 's/:space',
             element: <SpaceGate />,
             children: [
-              { index: true, element: later(<HomePage />) },
+              { index: true, element: later(<HomePage />, 'home') },
               { path: 'recent', element: <RecentList /> },
               { path: 'f/*', element: <FolderList /> },
               { path: 't/*', element: <TagList /> },
-              { path: 'tags', element: later(<TagsPage />) },
+              { path: 'tags', element: later(<TagsPage />, 'list') },
               // Every folder of the space, searchable: the sidebar lists only the first few.
-              { path: 'folders', element: later(<AllFoldersPage />) },
+              { path: 'folders', element: later(<AllFoldersPage />, 'list') },
               { path: 'search', element: <SearchList /> },
-              { path: 'import', element: later(<ImportPage />) },
-              { path: 'check', element: later(<CheckPage />) },
-              { path: 'p/:id', element: later(<PageEditor />) },
+              { path: 'import', element: later(<ImportPage />, 'import') },
+              { path: 'check', element: later(<CheckPage />, 'list') },
+              { path: 'p/:id', element: later(<PageEditor />, 'editor') },
               { path: '*', element: <NotFoundPage /> },
             ],
           },

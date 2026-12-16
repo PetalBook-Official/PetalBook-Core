@@ -1,6 +1,7 @@
 // The check page of a space: the files that have a problem, from the index, grouped by kind. The two kinds that can
 // be mended in place have a button. The code is a chunk of its own, loaded when the page is opened.
 
+import { LIST_COLUMN } from '@/components/layout/frames'
 import { useState } from 'react'
 import { Link, useSearchParams } from 'react-router'
 import { CheckCircle2, History } from 'lucide-react'
@@ -11,7 +12,8 @@ import { fileUrl } from '@/api/client'
 import { formatBytes } from '@/lib/bytes'
 import { daysSince } from '@/lib/time'
 import type { Problem, ProblemKind } from '@/api/types'
-import { ErrorState, PageFallback, Spinner } from '@/components/common'
+import { ErrorState, Spinner } from '@/components/common'
+import { ListSkeleton } from '@/components/skeletons'
 import { TopBar } from '@/components/layout/TopBar'
 import {
   AlertDialog,
@@ -92,7 +94,7 @@ export default function CheckPage() {
   }
 
   let body
-  if (checks.isPending) body = <PageFallback />
+  if (checks.isPending) body = <ListSkeleton />
   else if (checks.isError) body = <ErrorState message={ct.loadFailed} onRetry={() => void checks.refetch()} />
   else {
     const counts = checks.data.pages[0].counts
@@ -217,7 +219,7 @@ export default function CheckPage() {
           </span>
         )}
       </TopBar>
-      <div className="mx-auto w-full max-w-[760px] min-w-0 flex-1 space-y-5 px-4 py-6 @xl:px-5">
+      <div className={`${LIST_COLUMN} space-y-5`}>
         {manage && (
           <div className="flex justify-end">
             <Button

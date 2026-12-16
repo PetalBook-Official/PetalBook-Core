@@ -1,5 +1,6 @@
 import { useAdminStorage } from '@/api/admin'
-import { ErrorState, PageFallback } from '@/components/common'
+import { ErrorState } from '@/components/common'
+import { PanelSkeleton } from '@/components/skeletons'
 import { SettingsSection } from '@/components/settings/SettingsParts'
 import { formatBytes } from '@/lib/bytes'
 import { absoluteTime } from '@/lib/time'
@@ -23,7 +24,7 @@ export function StorageSummary() {
   return (
     <SettingsSection title={tg.summary.title} id="manage-summary-heading" description={tg.summary.help}>
       {q.isPending ? (
-        <PageFallback />
+        <PanelSkeleton />
       ) : q.isError || !s ? (
         <ErrorState message={tg.summary.loadFailed} onRetry={() => void q.refetch()} />
       ) : (

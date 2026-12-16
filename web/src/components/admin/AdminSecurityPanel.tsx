@@ -10,7 +10,8 @@ import type {
   LoginMode,
   SecuritySettings,
 } from '@/api/types'
-import { ErrorState, PageFallback } from '@/components/common'
+import { ErrorState } from '@/components/common'
+import { SectionSkeleton } from '@/components/skeletons'
 import { SettingsRow, SettingsRows, SettingsSection } from '@/components/settings/SettingsParts'
 import { BlockError, BlockPart } from './settings/Changed'
 import { SettingsDraft, useDraftBlock, useFormValues, useSettingsDraft } from './settings/draft'
@@ -49,7 +50,7 @@ const SCOPES: readonly LockoutScope[] = ['ip_account', 'ip', 'account']
 // log are pages of their own. The settings are one form that saves with the page's bar: only what changed is sent.
 export function AdminSecurityPanel() {
   const settings = useSecuritySettings()
-  if (settings.isPending) return <PageFallback />
+  if (settings.isPending) return <SectionSkeleton />
   if (settings.isError)
     return (
       <ErrorState

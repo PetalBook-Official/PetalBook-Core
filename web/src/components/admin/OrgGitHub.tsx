@@ -2,7 +2,8 @@ import { useState } from 'react'
 import { Plus } from 'lucide-react'
 import { useOrgGitHubProviders } from '@/api/admin'
 import { GitHubInstallations } from '@/components/settings/GitHubInstallations'
-import { ErrorState, PageFallback } from '@/components/common'
+import { ErrorState } from '@/components/common'
+import { SectionSkeleton } from '@/components/skeletons'
 import { Button } from '@/components/ui/button'
 import { t } from '@/i18n'
 import { tg } from '@/i18n/github'
@@ -26,7 +27,7 @@ export function OrgGitHub() {
 function OrgGitHubProviders() {
   const list = useOrgGitHubProviders()
   const [adding, setAdding] = useState(false)
-  if (list.isPending) return <PageFallback />
+  if (list.isPending) return <SectionSkeleton />
   if (list.isError)
     return (
       <ErrorState

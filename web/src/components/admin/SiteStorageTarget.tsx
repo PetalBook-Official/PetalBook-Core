@@ -10,7 +10,8 @@ import {
 } from '@/api/siteStorage'
 import type { SiteStorageTarget as Target } from '@/api/types'
 import { FormMessage } from '@/components/auth/Field'
-import { ErrorState, PageFallback, Spinner } from '@/components/common'
+import { ErrorState, Spinner } from '@/components/common'
+import { SectionSkeleton } from '@/components/skeletons'
 import { SettingsSection } from '@/components/settings/SettingsParts'
 import {
   AlertDialog,
@@ -60,7 +61,7 @@ export function SiteStorageTarget() {
 
 function Part() {
   const targets = useSiteStorageTarget()
-  if (targets.isPending) return <PageFallback />
+  if (targets.isPending) return <SectionSkeleton />
   if (targets.isError)
     return (
       <ErrorState

@@ -5,7 +5,8 @@ import { useAdminSpaces, usePutSetting, useWelcome } from '@/api/admin'
 import { ApiError } from '@/api/client'
 import { useSession } from '@/api/hooks'
 import type { WelcomeState, WelcomeStatus } from '@/api/types'
-import { ErrorState, PageFallback } from '@/components/common'
+import { ErrorState } from '@/components/common'
+import { PanelSkeleton } from '@/components/skeletons'
 import { SettingsSection } from '@/components/settings/SettingsParts'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
@@ -49,7 +50,7 @@ function Welcome({ tenant }: { tenant: string | undefined }) {
         {tenant ? tw.helpOrg : tw.helpSite}
       </p>
       {q.isPending ? (
-        <PageFallback />
+        <PanelSkeleton />
       ) : q.isError ? (
         <ErrorState message={tw.loadFailed} onRetry={() => void q.refetch()} />
       ) : (

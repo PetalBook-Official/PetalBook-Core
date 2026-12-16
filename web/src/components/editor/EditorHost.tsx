@@ -18,7 +18,8 @@ import { docToMarkdown } from '@/markdown'
 import { draftRefFor, loadDraft } from '@/editor/draftStore'
 import { recoverDraft } from '@/editor/recoverDraft'
 import { Button } from '@/components/ui/button'
-import { ErrorState, PageFallback } from '@/components/common'
+import { ErrorState } from '@/components/common'
+import { EditorSkeleton } from '@/components/skeletons'
 import { EditorSession } from '@/components/editor/EditorSession'
 import { PAGE_FRAME, type EditorFrame } from '@/components/editor/editorFrame'
 import { PeekControls } from '@/components/peek/PeekControls'
@@ -74,7 +75,7 @@ export function EditorHost({ space, id, frame = PAGE_FRAME }: { space: string; i
   return (
     <>
       <FrameBar frame={frame} id={id} />
-      <PageFallback />
+      <EditorSkeleton toolbar={write} />
     </>
   )
 }

@@ -2,12 +2,14 @@
 // only the most used; this is the rest. One request reads every tag with its count and time (GET tags), so searching
 // and sorting are done here, and the rows are drawn 200 at a time.
 
+import { LIST_COLUMN } from '@/components/layout/frames'
 import { useMemo, useState } from 'react'
 import { NavLink, useSearchParams } from 'react-router'
 import { MoreHorizontal } from 'lucide-react'
 import { useActiveSpace, useTags, useUrls } from '@/api/hooks'
 import type { TagInfo } from '@/api/types'
-import { ErrorState, PageFallback } from '@/components/common'
+import { ErrorState } from '@/components/common'
+import { ListSkeleton } from '@/components/skeletons'
 import { TopBar } from '@/components/layout/TopBar'
 import { TagColorMenu, TAG_ATTR, useOpenTagColorMenu } from '@/components/TagColorMenu'
 import { tagPillClass, tagPillStyle } from '@/components/TagChip'
@@ -57,7 +59,7 @@ export default function TagsPage() {
   )
 
   let body
-  if (tags.isPending) body = <PageFallback />
+  if (tags.isPending) body = <ListSkeleton />
   else if (tags.isError) body = <ErrorState message={t.tags.loadFailed} onRetry={() => void tags.refetch()} />
   else if (all.length === 0) body = <p className="py-16 text-center text-sm text-muted-foreground">{t.tags.empty}</p>
   else
@@ -118,7 +120,7 @@ export default function TagsPage() {
         <h1 className="truncate text-sm font-medium">{t.tags.title}</h1>
         {tags.data && <span className="shrink-0 text-xs text-muted-foreground">{t.tags.summary(all.length)}</span>}
       </TopBar>
-      <div className="mx-auto w-full max-w-[760px] min-w-0 flex-1 space-y-4 px-4 py-6 @xl:px-5">{body}</div>
+      <div className={`${LIST_COLUMN} space-y-4`}>{body}</div>
     </>
   )
 }

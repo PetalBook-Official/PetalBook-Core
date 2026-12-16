@@ -7,7 +7,8 @@ import { ApiError } from '@/api/client'
 import { useSession } from '@/api/hooks'
 import { can, isAdminAccount } from '@/lib/access'
 import { useAcrossSite, useAdminPaths } from '../TenantScope'
-import { ErrorState, PageFallback } from '@/components/common'
+import { ErrorState } from '@/components/common'
+import { AdminPageSkeleton } from '@/components/skeletons'
 import { FormMessage } from '@/components/auth/Field'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -56,7 +57,7 @@ export function PersonPage({ id, tab }: { id: string; tab?: string }) {
 
   // Until the signed-in person is known the page waits: nobody is taken for a site administrator (the Sessions tab
   // would flash), and a link to that tab is not sent away before it is known.
-  if (session.isPending) return <PageFallback />
+  if (session.isPending) return <AdminPageSkeleton tabs detail actions />
   const tabs = PERSON_TABS.filter(
     (x) => (x !== 'sessions' || site) && (x !== 'audit' || !auditOff) && (x !== 'roles' || roles.available),
   )
@@ -73,7 +74,7 @@ export function PersonPage({ id, tab }: { id: string; tab?: string }) {
       {tc.person.back}
     </Link>
   )
-  if (row.isPending) return <PageFallback />
+  if (row.isPending) return <AdminPageSkeleton tabs detail actions />
   if (row.isError || !u)
     return (
       <div className="space-y-4">

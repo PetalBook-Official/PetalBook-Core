@@ -4,7 +4,8 @@ import { api, ApiError } from '@/api/client'
 import { useAccount, useAuthProviders, useSession } from '@/api/hooks'
 import type { AccountInfo } from '@/api/types'
 import { FormMessage } from '@/components/auth/Field'
-import { ErrorState, PageFallback } from '@/components/common'
+import { ErrorState } from '@/components/common'
+import { SectionSkeleton } from '@/components/skeletons'
 import { SettingsSection } from './SettingsParts'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -23,7 +24,7 @@ import { PictureActions } from './PictureSection'
 export function ProfilePanel() {
   const session = useSession()
   const account = useAccount(session.data?.mode === 'accounts' && !!session.data.user)
-  if (account.isPending || !session.data) return <PageFallback />
+  if (account.isPending || !session.data) return <SectionSkeleton />
   if (account.isError)
     return (
       <ErrorState

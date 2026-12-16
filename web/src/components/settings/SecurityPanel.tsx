@@ -8,7 +8,8 @@ import { keys, useAccount, useSession } from '@/api/hooks'
 import type { AccountInfo } from '@/api/types'
 import { ssoErrorMessage } from '@/pages/auth/LoginPage'
 import { Field, FormMessage } from '@/components/auth/Field'
-import { ErrorState, PageFallback } from '@/components/common'
+import { ErrorState } from '@/components/common'
+import { SectionSkeleton } from '@/components/skeletons'
 import { Button } from '@/components/ui/button'
 import {
   Dialog,
@@ -28,7 +29,7 @@ import { SignInMethods } from './SignInMethods'
 export function SecurityPanel() {
   const session = useSession()
   const account = useAccount(session.data?.mode === 'accounts' && !!session.data.user)
-  if (account.isPending || !session.data) return <PageFallback />
+  if (account.isPending || !session.data) return <SectionSkeleton />
   if (account.isError)
     return (
       <ErrorState
