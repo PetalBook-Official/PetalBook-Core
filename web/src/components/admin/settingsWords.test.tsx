@@ -160,7 +160,7 @@ describe('the modes', () => {
   it('keeps the switch of a boolean in a box as tall as the rule beside it', async () => {
     await open()
     const sw = rows('registration.approval')[0].querySelector<HTMLElement>('[role="switch"]')!
-    expect(sw.parentElement!.className).toContain('min-h-9')
+    expect(sw.parentElement!.className).toContain('min-h-(--ctl)')
     expect(sw.parentElement!.className).toContain('items-center')
   })
 

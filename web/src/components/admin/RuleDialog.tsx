@@ -15,15 +15,16 @@ import {
 import { Input } from '@/components/ui/input'
 import { NativeSelect } from '@/components/ui/native-select'
 import { Switch } from '@/components/ui/switch'
+import { SizeInput } from '@/components/ui/size-input'
 import { tt } from '@/i18n/tenants'
+import { isSizeKey } from '@/lib/bytes'
 import { useAssetsChoices } from './assetsChoices'
 import { RuleEditor } from './SettingsPanel'
 
 const tx = tt.rules
-const GB = 1024 ** 3
 
-// A key counted in bytes is typed in GB; the API counts bytes.
-export const inBytes = (key: string) => /bytes$/i.test(key)
+// A key counted in bytes is typed as a number and a unit (lib/bytes); the API counts bytes.
+export const inBytes = isSizeKey
 
 export const nameOf = (key: string) => tt.settings.names[key] ?? key
 
@@ -61,8 +62,8 @@ export function readValue(s: RuleSetting, flag: boolean, choice: string, text: s
   if (s.kind === 'text') return text
   const n = Number(text.trim())
   const ok = /^\d+(\.\d{1,2})?$/.test(text.trim()) && Number.isFinite(n)
-  if (!ok || (!inBytes(s.key) && !Number.isInteger(n))) return undefined
-  return inBytes(s.key) ? Math.round(n * GB) : n
+  if (!ok || !Number.isInteger(n)) return undefined
+  return n
 }
 
 // Whether a rule is accepted without asking the server: the message that says why not, or ''. With `capRequired` (a
@@ -124,14 +125,14 @@ export function RuleDialog({
   const [flag, setFlag] = useState(first === true)
   const [choice, setChoice] = useState(typeof first === 'string' ? first : (s.choices?.[0] ?? ''))
   const [text, setText] = useState(
-    typeof first === 'number'
-      ? inBytes(s.key)
-        ? String(Math.round((first / GB) * 100) / 100)
-        : String(first)
+    typeof first === 'number' && !inBytes(s.key)
+      ? String(first)
       : typeof first === 'string' && s.kind === 'text'
         ? first
         : '',
   )
+  // A size is a number and a unit, kept as the bytes it makes.
+  const [size, setSize] = useState<number | null | undefined>(typeof first === 'number' ? first : null)
   const [lower, setLower] = useState<SettingLower>(
     rule?.lower ?? (capped ? { mode: 'restrict', max: typeof first === 'number' ? first : 1 } : { mode: 'allow' }),
   )
@@ -144,10 +145,12 @@ export function RuleDialog({
     setProblem('')
     const out: RuleWrite = {}
     if (giveValue) {
-      const v = readValue(s, flag, choice, text)
+      const v = s.kind === 'limit' && inBytes(s.key) ? (size ?? undefined) : readValue(s, flag, choice, text)
       if (v === undefined) return setProblem(tx.invalidValue)
       out.value = v
     }
+    // The maximum of a restriction that is no size is refused, not sent without it.
+    if (lower.mode === 'restrict' && 'max' in lower && lower.max === undefined) return setProblem(tx.invalidValue)
     if (lower.mode !== 'allow') out.lower = lower
     const why = ruleProblem(s, out, capRequired)
     if (why) return setProblem(why)
@@ -189,13 +192,21 @@ export function RuleDialog({
                 {giveValue && s.kind === 'boolean' && (
                   <Switch id="rule-value" checked={flag} onCheckedChange={setFlag} aria-label={tx.valueLabel} />
                 )}
-                {giveValue && s.kind === 'limit' && (
+                {giveValue && s.kind === 'limit' && inBytes(s.key) && (
+                  <SizeInput
+                    id="rule-value"
+                    label={tx.valueLabel}
+                    unitLabel={tt.settings.sizeUnit(tx.valueLabel)}
+                    value={size}
+                    onChange={setSize}
+                  />
+                )}
+                {giveValue && s.kind === 'limit' && !inBytes(s.key) && (
                   <Input
                     id="rule-value"
                     value={text}
                     inputMode="decimal"
                     className="h-10 lg:h-8"
-                    placeholder={inBytes(s.key) ? tx.gb : ''}
                     aria-label={tx.valueLabel}
                     onChange={(e) => setText(e.target.value)}
                   />
@@ -235,6 +246,7 @@ export function RuleDialog({
                 choices={offered}
                 words={tt.settings.choices[s.key]}
                 strictness={s.strictness}
+                size={inBytes(s.key)}
                 noteLabel={tx.noteLabel}
                 notePlaceholder={tx.notePlaceholder}
                 onChange={setLower}

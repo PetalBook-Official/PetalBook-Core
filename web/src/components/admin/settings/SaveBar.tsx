@@ -1,7 +1,7 @@
 import { RotateCcw, Save } from 'lucide-react'
 import { Spinner } from '@/components/common'
 import { Button } from '@/components/ui/button'
-import { floatingBarClass, useFloatingBar } from '@/components/ui/floating-bar'
+import { floatingBarClass, useBarPresence, useFloatingBar } from '@/components/ui/floating-bar'
 import { tt } from '@/i18n/tenants'
 
 const ts = tt.settings
@@ -21,12 +21,14 @@ export function SaveBar({
 }) {
   const shown = count > 0
   useFloatingBar(shown)
-  if (!shown) return null
+  // On its way out the bar still says the count it had, and nothing in it can be pressed.
+  const bar = useBarPresence(shown, count)
+  if (!bar.render) return null
   return (
     // The count is said once, by the status (read out when it changes), not again as a name of the bar.
-    <div data-slot="save-bar" className={floatingBarClass}>
+    <div data-slot="save-bar" data-state={bar.state} inert={!shown} className={floatingBarClass}>
       <span className="pr-1 text-sm font-medium" role="status">
-        {ts.unsaved(count)}
+        {ts.unsaved(bar.last)}
       </span>
       <Button
         type="button"
@@ -49,7 +51,7 @@ export function SaveBar({
         data-slot="save-bar-save"
       >
         {saving ? <Spinner /> : <Save aria-hidden="true" />}
-        {saving ? ts.saving : ts.saveAll(count)}
+        {saving ? ts.saving : ts.saveAll(bar.last)}
       </Button>
     </div>
   )

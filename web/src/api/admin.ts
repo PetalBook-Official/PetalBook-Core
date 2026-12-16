@@ -8,6 +8,7 @@ import {
   useInfiniteQuery,
   useMutation,
   useQuery,
+  keepPreviousData,
   useQueryClient,
   type QueryClient,
   type UseQueryResult,
@@ -1096,6 +1097,19 @@ export function useTenants(enabled = true, fresh = false, origin?: TenantOrigin)
     },
   })
 }
+// A search among the tenants, the server's: the first `limit` whose name or slug holds `q` (the default one first, then by
+// name). It is for a picker that must not hold every tenant; `next` says there are more than were asked for. The answer
+// before stays on show while the next one comes.
+export const TENANT_SEARCH_LIMIT = 20
+export function useTenantSearch(q: string, enabled: boolean) {
+  return useQuery({
+    queryKey: [...keys.tenants, 'search', q],
+    enabled,
+    staleTime: 15_000,
+    placeholderData: keepPreviousData,
+    queryFn: ({ signal }) => adminApi.tenants({ q, limit: TENANT_SEARCH_LIMIT }, signal),
+  })
+}
 // One tenant (its name, for a banner or a heading); under keys.tenants, so a rename reads it again.
 export function useTenant(id: string | null) {
   return useQuery({
@@ -1211,6 +1225,13 @@ export function useTenantSettings(tenant: string, enabled = true) {
   })
 }
 // A change at one layer can change what every other layer shows (a lock, a restriction), so all of them are read again.
+// A value that was typed and is no value of its kind (a size that is no number): it is not sent, and the row says so.
+export class UnsendableValueError extends Error {
+  constructor() {
+    super('the value is not one of its kind')
+  }
+}
+
 export function usePutSetting() {
   const qc = useQueryClient()
   return useMutation({
@@ -1227,8 +1248,15 @@ export function usePutSetting() {
       siteRule?: RuleWrite | null
       confirm?: string
       notify?: boolean
-    }): Promise<{ affected?: number; warning?: { code: string; keys: string[]; message: string } }> =>
-      tenant ? adminApi.putTenantSetting(tenant, key, input) : adminApi.putSiteSetting(key, input),
+    }): Promise<{ affected?: number; warning?: { code: string; keys: string[]; message: string } }> => {
+      // `undefined` is what a field says of a text that is no value (a key that is there with nothing in it).
+      if (
+        ('value' in input && input.value === undefined) ||
+        (input.lower && 'max' in input.lower && input.lower.max === undefined)
+      )
+        return Promise.reject(new UnsendableValueError())
+      return tenant ? adminApi.putTenantSetting(tenant, key, input) : adminApi.putSiteSetting(key, input)
+    },
     onSuccess: () =>
       Promise.all([
         qc.invalidateQueries({ queryKey: ['admin', 'settings'] }),
