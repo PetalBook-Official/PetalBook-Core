@@ -13,7 +13,8 @@ import {
 } from '@/api/storageTarget'
 import type { StorageTarget } from '@/api/types'
 import { FormMessage } from '@/components/auth/Field'
-import { ErrorState, PageFallback, Spinner } from '@/components/common'
+import { ErrorState, Spinner } from '@/components/common'
+import { SectionSkeleton } from '@/components/skeletons'
 import { SettingsSection } from '@/components/settings/SettingsParts'
 import {
   AlertDialog,
@@ -49,7 +50,7 @@ export function OrgStorageTarget() {
   const own = ownTenantOf(useSession().data?.user)?.id ?? ''
   const tenant = scope ?? own
   const targets = useStorageTarget(tenant)
-  if (targets.isPending) return <PageFallback />
+  if (targets.isPending) return <SectionSkeleton />
   if (targets.isError)
     return (
       <ErrorState
@@ -238,7 +239,7 @@ function Choose({ tenant, target }: { tenant: string; target: StorageTarget | nu
       },
     )
   }
-  if (installs.isPending) return <PageFallback />
+  if (installs.isPending) return <SectionSkeleton />
   if (installs.isError) return <FormMessage>{errorText(installs.error)}</FormMessage>
   if (orgs.length === 0)
     return (

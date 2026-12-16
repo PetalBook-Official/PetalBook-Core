@@ -49,7 +49,8 @@ import type {
   StorageMode,
 } from '@/api/types'
 import { Field, FormMessage } from '@/components/auth/Field'
-import { ErrorState, PageFallback, Spinner } from '@/components/common'
+import { ErrorState, Spinner } from '@/components/common'
+import { PanelSkeleton, SectionSkeleton } from '@/components/skeletons'
 import { can } from '@/lib/permissions'
 import { SettingsNote, SettingsSection } from './SettingsParts'
 import { AssetsSection } from './AssetsSection'
@@ -86,7 +87,7 @@ import { BrandIcon } from '@/components/brand/BrandIcon'
 export function SyncPanel({ space }: { space: string }) {
   const { spaces, resolving } = useActiveSpace()
   const current = spaces.find((s) => s.id === space)
-  if (resolving) return <PageFallback />
+  if (resolving) return <SectionSkeleton />
   if (!current) return <SettingsNote>{t.editor.spaceMissing}</SettingsNote>
   if (current.disabled) return <SettingsNote>{t.spaces.disabledTitle}</SettingsNote>
   if (!can(current, 'manage')) return <SettingsNote>{t.remote.ownerOnly}</SettingsNote>
@@ -301,7 +302,7 @@ function RemoteSection({ space }: { space: string }) {
   return (
     <SettingsSection title={t.remote.title} id="remote-title">
       {remote.isPending ? (
-        <PageFallback />
+        <PanelSkeleton />
       ) : remote.isError ? (
         <ErrorState
           message={t.fmt.labelled(t.remote.loadFailed, remote.error.message)}
@@ -1232,7 +1233,7 @@ function RepoPicker({ onPick }: { onPick: (fullName: string) => void }) {
       {open && (
         <div className="grid min-w-0 grid-cols-1 gap-2 rounded-lg border p-3">
           {owners.isPending ? (
-            <PageFallback />
+            <PanelSkeleton />
           ) : list.length === 0 ? (
             <p className="text-sm text-muted-foreground">{tg.sync.noOwners}</p>
           ) : (
@@ -1270,7 +1271,7 @@ function RepoPicker({ onPick }: { onPick: (fullName: string) => void }) {
                 autoComplete="off"
               />
               {repos.isPending ? (
-                <PageFallback />
+                <PanelSkeleton />
               ) : repos.isError ? (
                 <p role="alert" className="text-sm text-destructive break-words">
                   {t.fmt.labelled(tg.sync.reposFailed, repos.error.message)}

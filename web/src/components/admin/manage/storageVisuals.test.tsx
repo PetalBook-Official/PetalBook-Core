@@ -191,7 +191,15 @@ describe('when there is nothing to draw, or no right to read it', () => {
       void _s
       fx.reply('GET', '/api/admin/storage', rest)
     })
-    await settle(() => m!.requests.some((r) => r.url.startsWith('/api/admin/dashboard')), 'the home read')
+    // After the refusals have been handled, not when the last request is sent: every read has been asked for and none
+    // is on its way, and nothing of the part is waiting.
+    await settle(
+      () =>
+        m!.requests.some((r) => r.url.startsWith('/api/admin/dashboard')) &&
+        m!.qc.isFetching() === 0 &&
+        document.querySelector('[data-slot="visual-loading"]') === null,
+      'every read answered',
+    )
     expect(document.querySelector('[data-slot="storage-visuals"]')).toBeNull()
     expect(document.body.textContent).not.toContain(tg.visuals.title)
   })

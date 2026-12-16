@@ -5,7 +5,8 @@ import { useSession } from '@/api/hooks'
 import { useCreateOrganization, useJoinable, useRequestJoin, useWithdrawJoin } from '@/api/organizations'
 import type { JoinableOrg, UserTenant } from '@/api/types'
 import { Field, FormMessage } from '@/components/auth/Field'
-import { ErrorState, PageFallback, Spinner } from '@/components/common'
+import { ErrorState, Spinner } from '@/components/common'
+import { SectionSkeleton } from '@/components/skeletons'
 import { TakeOutDialog } from '@/components/organizations/TakeOutDialog'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -21,7 +22,7 @@ export function OrganizationsPanel() {
   const session = useSession()
   const joinable = useJoinable()
   const [leaving, setLeaving] = useState<UserTenant | null>(null)
-  if (session.isPending || joinable.isPending) return <PageFallback />
+  if (session.isPending || joinable.isPending) return <SectionSkeleton />
   if (session.isError || joinable.isError)
     return (
       <ErrorState

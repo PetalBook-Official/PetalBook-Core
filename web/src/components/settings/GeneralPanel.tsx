@@ -8,7 +8,8 @@ import { can } from '@/lib/permissions'
 import { tu } from '@/i18n/usage'
 import type { SpaceInfo } from '@/api/types'
 import { Field } from '@/components/auth/Field'
-import { PageFallback, Spinner } from '@/components/common'
+import { Spinner } from '@/components/common'
+import { SectionSkeleton } from '@/components/skeletons'
 import { Button } from '@/components/ui/button'
 import { spaceUrls } from '@/lib/urls'
 import { t } from '@/i18n'
@@ -24,7 +25,7 @@ export function GeneralPanel({ space }: { space: string }) {
   const session = useSession().data
   const { spaces, resolving } = useActiveSpace()
   const current = spaces.find((s) => s.id === space)
-  if (!session || resolving) return <PageFallback />
+  if (!session || resolving) return <SectionSkeleton />
   if (!current) return <SettingsNote>{t.editor.spaceMissing}</SettingsNote>
   if (current.disabled) return <SettingsNote>{t.spaces.disabledTitle}</SettingsNote>
   const single = session.mode === 'single'

@@ -6,7 +6,8 @@ import { ApiError } from '@/api/client'
 import { useSession } from '@/api/hooks'
 import type { DomainCheck, TenantHost } from '@/api/types'
 import { FormMessage } from '@/components/auth/Field'
-import { ErrorState, PageFallback } from '@/components/common'
+import { ErrorState } from '@/components/common'
+import { SectionSkeleton } from '@/components/skeletons'
 import { SettingsSection } from '@/components/settings/SettingsParts'
 import {
   AlertDialog,
@@ -61,7 +62,7 @@ export function HostsSection({ tenant }: { tenant: string }) {
     Math.max(h.nextCheckAllowedAt ? Date.parse(h.nextCheckAllowedAt) : 0, cooldown[h.host] ?? 0)
   const [now, refresh] = useNowUntil(Math.max(0, ...(q.data?.hosts ?? []).map(until)))
 
-  if (q.isPending) return <PageFallback />
+  if (q.isPending) return <SectionSkeleton />
   if (q.isError) return <ErrorState message={th.loadFailed} onRetry={() => void q.refetch()} />
   const { hosts, slugHost, serverHost, max } = q.data
   return (

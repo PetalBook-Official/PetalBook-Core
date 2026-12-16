@@ -4,6 +4,8 @@ import { ArrowLeft, ChevronRight, Menu, PanelLeftClose, PanelLeftOpen } from 'lu
 import { useActiveSpace, useSession } from '@/api/hooks'
 import { can } from '@/lib/access'
 import { Logo } from '@/components/brand/Logo'
+import { COLLAPSED_KEY, startCollapsed } from './adminRail'
+import { ADMIN_MAIN, ADMIN_MAX, ADMIN_MAX_WIDE, ADMIN_RAIL_FOLDED, ADMIN_RAIL_OPEN } from '@/components/layout/frames'
 import { topBarButton, topBarFrame } from '@/components/layout/topBarStyles'
 import { Sheet, SheetContent, SheetTitle } from '@/components/ui/sheet'
 import { spaceUrls, type AdminSection } from '@/lib/urls'
@@ -23,20 +25,6 @@ const RAIL_ICON_ONLY = 'mx-auto w-10 justify-center md:w-8 pointer-coarse:w-11'
 // The foot's items are smaller than the sections: a desktop row is 32 px, a touch screen keeps 44 px.
 const FOOT_ITEM =
   'flex h-8 items-center rounded-md text-xs text-muted-foreground outline-none transition-colors hover:bg-sidebar-accent/60 hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50 pointer-coarse:min-h-11 pointer-coarse:min-w-11'
-
-const COLLAPSED_KEY = 'pb.admin.collapsed'
-
-// Whether the sidebar starts collapsed: what the administrator chose (kept in this browser only), else on a tablet (under
-// 1024 wide) it starts collapsed so the page has the room.
-function startCollapsed(): boolean {
-  try {
-    const saved = localStorage.getItem(COLLAPSED_KEY)
-    if (saved === '1' || saved === '0') return saved === '1'
-  } catch {
-    // Not kept; the width decides.
-  }
-  return typeof window !== 'undefined' && window.innerWidth > 0 && window.innerWidth < 1024
-}
 
 // The administration's frame: a sidebar of sections (a drawer on a phone, a rail that folds on a tablet) and the page
 // beside it. It replaces the app's own sidebar while the administration is open.
@@ -95,7 +83,7 @@ export function AdminLayout({
         <aside
           aria-label={tc.nav}
           data-collapsed={collapsed || undefined}
-          className={`sticky top-(--banner-h) hidden h-[calc(100dvh-var(--banner-h))] shrink-0 flex-col border-r bg-sidebar text-sidebar-foreground transition-[width] duration-200 md:flex ${collapsed ? 'w-16' : 'w-[232px]'}`}
+          className={`sticky top-(--banner-h) hidden h-[calc(100dvh-var(--banner-h))] shrink-0 flex-col border-r bg-sidebar text-sidebar-foreground transition-[width] duration-200 md:flex ${collapsed ? ADMIN_RAIL_FOLDED : ADMIN_RAIL_OPEN}`}
         >
           <Nav
             sections={sections}
@@ -142,7 +130,7 @@ export function AdminLayout({
           <Crumbs section={current} tab={tab} detail={detail} />
           <main
             data-wide={wide ? '' : undefined}
-            className={`@container/admin mx-auto w-full min-w-0 flex-1 px-4 py-5 md:px-8 md:py-7 ${wide ? 'max-w-[1600px]' : 'max-w-6xl'}`}
+            className={`@container/admin ${ADMIN_MAIN} ${wide ? ADMIN_MAX_WIDE : ADMIN_MAX}`}
           >
             {children}
           </main>

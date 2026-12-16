@@ -8,6 +8,7 @@ import {
   type DragEvent,
   type FormEvent,
 } from 'react'
+import { NARROW_COLUMN } from '@/components/layout/frames'
 import { Link, useNavigate } from 'react-router'
 import { toast } from 'sonner'
 import { ArrowLeft, FilePlus2, Plus, X } from 'lucide-react'
@@ -24,7 +25,8 @@ import {
 } from '@/api/drop'
 import { useSession } from '@/api/hooks'
 import type { DropExpiryDays } from '@/api/types'
-import { ErrorState, PageFallback } from '@/components/common'
+import { ErrorState } from '@/components/common'
+import { ListSkeleton } from '@/components/skeletons'
 import { TopBar } from '@/components/layout/TopBar'
 import { topBarButton } from '@/components/layout/topBarStyles'
 import {
@@ -280,7 +282,7 @@ export default function DropPage() {
         </Link>
         <h1 className="truncate text-base font-semibold">{tdr.title}</h1>
       </TopBar>
-      <main className="mx-auto w-full max-w-2xl flex-1 px-4 py-4">
+      <main className={NARROW_COLUMN}>
         <p className="mb-4 text-sm text-muted-foreground">{tdr.description}</p>
 
         <form onSubmit={(e) => void submit(e)} className="mb-4 space-y-2" aria-label={tdr.add.label}>
@@ -365,7 +367,7 @@ export default function DropPage() {
 
         {!live && accounts && <p className="mb-3 text-xs text-muted-foreground">{tdr.stream.offline}</p>}
 
-        {list.isPending && accounts && <PageFallback />}
+        {list.isPending && accounts && <ListSkeleton toolbar={false} />}
         {list.isError && !list.data && <ErrorState message={tdr.list.failed} onRetry={() => void list.refetch()} />}
         {(items.length > 0 || sending.length > 0) && (
           <ul className="space-y-2" aria-label={tdr.list.label}>

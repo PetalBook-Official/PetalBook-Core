@@ -11,7 +11,7 @@ import {
   type ReactNode,
 } from 'react'
 import { useSpaceId } from '@/api/hooks'
-import { PageFallback } from '@/components/common'
+import { EditorSkeleton } from '@/components/skeletons'
 import { TopBar } from '@/components/layout/TopBar'
 import type { PeekFrame } from '@/components/editor/editorFrame'
 import { MainWidthScope, useColumnWidth, useMainBelow, useMainWidth } from '@/hooks/use-main-width'
@@ -216,7 +216,7 @@ function PeekPanel({ id, docked }: { id: string; docked: boolean }) {
                 <PeekControls frame={frame} id={id} />
               </TopBar>
               {failure.kind === 'reloading' ? (
-                <PageFallback />
+                <EditorSkeleton />
               ) : (
                 <div data-slot="peek-error" className="flex flex-col items-center gap-3 px-5 py-24 text-center">
                   <p className="text-sm text-muted-foreground">
@@ -249,7 +249,7 @@ function PeekPanel({ id, docked }: { id: string; docked: boolean }) {
                     <TopBar variant="panel">
                       <PeekControls frame={frame} id={id} />
                     </TopBar>
-                    <PageFallback />
+                    <EditorSkeleton />
                   </>
                 }
               >

@@ -4,7 +4,8 @@ import { ApiError } from '@/api/client'
 import { useRemovalPlan, useTakeOut } from '@/api/organizations'
 import { usePeopleSearch, type PersonRef } from '@/api/people'
 import { FormMessage } from '@/components/auth/Field'
-import { ErrorState, PageFallback, Spinner } from '@/components/common'
+import { ErrorState, Spinner } from '@/components/common'
+import { PanelSkeleton } from '@/components/skeletons'
 import { Button } from '@/components/ui/button'
 import {
   Dialog,
@@ -90,7 +91,7 @@ export function TakeOutDialog({
             <DialogDescription>{user ? torg.removeHelp : torg.leaveHelp}</DialogDescription>
           </DialogHeader>
           {plan.isPending ? (
-            <PageFallback />
+            <PanelSkeleton />
           ) : plan.isError ? (
             <ErrorState
               message={plan.error instanceof ApiError ? plan.error.message : torg.planFailed}

@@ -4,7 +4,8 @@ import { adminApi, useMail, usePutMail } from '@/api/admin'
 import { ApiError } from '@/api/client'
 import type { MailPatch, MailSecurity, MailSettings } from '@/api/types'
 import { Field, FormMessage } from '@/components/auth/Field'
-import { ErrorState, PageFallback } from '@/components/common'
+import { ErrorState } from '@/components/common'
+import { SectionSkeleton } from '@/components/skeletons'
 import { SettingsSection } from '@/components/settings/SettingsParts'
 import { Button } from '@/components/ui/button'
 import { NativeSelect } from '@/components/ui/native-select'
@@ -23,7 +24,7 @@ import { SettingsDraft, useDraftBlock, useFormValues, useSettingsDraft } from '.
 // until mail is enabled.
 export function MailPanel() {
   const mail = useMail()
-  if (mail.isPending) return <PageFallback />
+  if (mail.isPending) return <SectionSkeleton />
   if (mail.isError)
     return (
       <ErrorState

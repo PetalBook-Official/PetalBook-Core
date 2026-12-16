@@ -3,7 +3,8 @@ import { ChevronRight, Pencil, Plus, Trash2, Users } from 'lucide-react'
 import { useSearchParams } from 'react-router'
 import { useRoleList } from '@/api/roles'
 import type { BuiltInOrgRole, BuiltInSpaceRole, CustomRole, RoleLevel, RoleList } from '@/api/types'
-import { ErrorState, PageFallback } from '@/components/common'
+import { ErrorState } from '@/components/common'
+import { SectionSkeleton } from '@/components/skeletons'
 import { RowMenu } from '@/components/people/RowMenu'
 import { SettingsNote } from '@/components/settings/SettingsParts'
 import { Button } from '@/components/ui/button'
@@ -31,7 +32,7 @@ export function RolesPanel() {
   const [builtIn, setBuiltIn] = useState<{ role: BuiltInOrgRole | BuiltInSpaceRole; level: RoleLevel } | null>(null)
 
   if (!available) return <SettingsNote>{tr.offHelp}</SettingsNote>
-  if (list.isPending) return <PageFallback />
+  if (list.isPending) return <SectionSkeleton />
   if (list.isError)
     return (
       <ErrorState message={t.fmt.labelled(tr.loadFailed, list.error.message)} onRetry={() => void list.refetch()} />

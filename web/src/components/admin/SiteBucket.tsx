@@ -5,7 +5,8 @@ import { ApiError } from '@/api/client'
 import { useCheckSiteBucket, useDeleteSiteBucket, usePutSiteBucket, useSiteBucket } from '@/api/siteBucket'
 import type { SiteBucket as Bucket, SiteBucketInput } from '@/api/types'
 import { FormMessage } from '@/components/auth/Field'
-import { ErrorState, PageFallback, Spinner } from '@/components/common'
+import { ErrorState, Spinner } from '@/components/common'
+import { SectionSkeleton } from '@/components/skeletons'
 import { SettingsSection } from '@/components/settings/SettingsParts'
 import {
   AlertDialog,
@@ -52,7 +53,7 @@ export function SiteBucket() {
 
 function Part() {
   const q = useSiteBucket()
-  if (q.isPending) return <PageFallback />
+  if (q.isPending) return <SectionSkeleton />
   if (q.isError)
     return <ErrorState message={t.fmt.labelled(tb.loadFailed, errorText(q.error))} onRetry={() => void q.refetch()} />
   const bucket = q.data.bucket

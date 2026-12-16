@@ -2,11 +2,13 @@
 // rest. The sidebar's own request reads every folder (GET tree), so the search is done here, and the rows are drawn
 // 50 at a time.
 
+import { LIST_COLUMN } from '@/components/layout/frames'
 import { useMemo, useState } from 'react'
 import { NavLink } from 'react-router'
 import { Folder } from 'lucide-react'
 import { useActiveSpace, useTree, useUrls } from '@/api/hooks'
-import { ErrorState, PageFallback } from '@/components/common'
+import { ErrorState } from '@/components/common'
+import { ListSkeleton } from '@/components/skeletons'
 import { TopBar } from '@/components/layout/TopBar'
 import { Button } from '@/components/ui/button'
 import { FOLDER_PAGE_SIZE, folderEntries, searchFolders, type FolderEntry } from '@/lib/folderList'
@@ -26,7 +28,7 @@ export default function AllFoldersPage() {
   const rows = useMemo(() => searchFolders(all, search), [all, search])
 
   let body
-  if (tree.isPending) body = <PageFallback />
+  if (tree.isPending) body = <ListSkeleton />
   else if (tree.isError) body = <ErrorState message={t.allFolders.loadFailed} onRetry={() => void tree.refetch()} />
   else if (all.length === 0)
     body = <p className="py-16 text-center text-sm text-muted-foreground">{t.allFolders.empty}</p>
@@ -68,10 +70,7 @@ export default function AllFoldersPage() {
           <span className="shrink-0 text-xs text-muted-foreground">{t.allFolders.summary(all.length)}</span>
         )}
       </TopBar>
-      <div
-        className="mx-auto w-full max-w-[760px] min-w-0 flex-1 space-y-4 px-4 py-6 @xl:px-5"
-        data-slot="all-folders-page"
-      >
+      <div className={`${LIST_COLUMN} space-y-4`} data-slot="all-folders-page">
         {body}
       </div>
     </>

@@ -2,12 +2,14 @@
 // spaces and the last visited once there are many; this is the rest. The whole list is on the client (GET /api/spaces),
 // so the search is done here, and the rows are drawn 50 at a time.
 
+import { LIST_COLUMN } from '@/components/layout/frames'
 import { useMemo, useState } from 'react'
 import { Link } from 'react-router'
 import { Pin } from 'lucide-react'
 import { useSpaces } from '@/api/hooks'
 import type { SpaceInfo } from '@/api/types'
-import { ErrorState, PageFallback } from '@/components/common'
+import { ErrorState } from '@/components/common'
+import { ListSkeleton } from '@/components/skeletons'
 import { TopBar } from '@/components/layout/TopBar'
 import { useTenant } from '@/components/layout/TenantProvider'
 import { Button } from '@/components/ui/button'
@@ -34,7 +36,7 @@ export default function AllSpacesPage() {
   const org = places.length > 1 ? places.find((p) => p.id === current)?.name : undefined
 
   let body
-  if (spaces.isPending) body = <PageFallback />
+  if (spaces.isPending) body = <ListSkeleton />
   else if (spaces.isError) body = <ErrorState message={spaces.error.message} onRetry={() => void spaces.refetch()} />
   else
     body = (
@@ -75,10 +77,7 @@ export default function AllSpacesPage() {
           <span className="shrink-0 text-xs text-muted-foreground">{t.spaces.allSpacesSummary(all.length)}</span>
         )}
       </TopBar>
-      <div
-        className="mx-auto w-full max-w-[760px] min-w-0 flex-1 space-y-4 px-4 py-6 @xl:px-5"
-        data-slot="all-spaces-page"
-      >
+      <div className={`${LIST_COLUMN} space-y-4`} data-slot="all-spaces-page">
         {body}
       </div>
     </>

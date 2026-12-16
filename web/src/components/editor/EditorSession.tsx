@@ -1,4 +1,5 @@
 import { usePresence } from '@/hooks/usePresence'
+import { EDITOR_COLUMN, EDITOR_TOOLBAR_COLUMN } from '@/components/layout/frames'
 import { lazy, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { useBlocker, useLocation, useNavigate } from 'react-router'
 import { useQueryClient } from '@tanstack/react-query'
@@ -68,7 +69,7 @@ import {
   DropdownMenuRadioItem,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
-import { PageFallback } from '@/components/common'
+import { PanelSkeleton } from '@/components/skeletons'
 import { setEditableQuietly } from '@/components/editor/editable'
 import { Breadcrumbs } from '@/components/files/Breadcrumbs'
 import { StarButton } from '@/components/favorites/StarButton'
@@ -1224,7 +1225,7 @@ export function EditorSession({
           className={`${peek ? '@container/main flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain' : ''} group-data-[keyboard-shell]/shell:min-h-0 group-data-[keyboard-shell]/shell:flex-1 group-data-[keyboard-shell]/shell:overflow-y-auto group-data-[keyboard-shell]/shell:overscroll-contain ${backlinksOpen && !historyOpen ? 'lg:pr-80' : ''}`}
         >
           {historyOpen && (
-            <Suspense fallback={<PageFallback />}>
+            <Suspense fallback={<PanelSkeleton />}>
               <HistoryMode
                 space={space}
                 pageId={page.id}
@@ -1309,7 +1310,7 @@ export function EditorSession({
                       {t.modes.withHeader}
                     </label>
                   )}
-                  <Suspense fallback={<PageFallback />}>
+                  <Suspense fallback={<PanelSkeleton />}>
                     <SourceEditor
                       key={sourceKey}
                       ref={sourceRef}
@@ -1344,7 +1345,7 @@ export function EditorSession({
                   <div
                     className={`sticky z-20 border-b bg-background/90 backdrop-blur ${mode === 'split' || peek ? 'top-0' : 'top-(--topbar-h) group-data-[keyboard-shell]/shell:top-0'} ${keyboardBar ? 'hidden' : ''}`}
                   >
-                    <div className="mx-auto max-w-[720px] px-3">
+                    <div className={EDITOR_TOOLBAR_COLUMN}>
                       <EditorToolbar editor={editor} />
                     </div>
                   </div>
@@ -1359,7 +1360,7 @@ export function EditorSession({
                     onRemove={removeCover}
                   />
                 )}
-                <div className="group/title mx-auto w-full max-w-[720px] flex-1 px-5 pt-10 pb-24">
+                <div className={`group/title ${EDITOR_COLUMN}`}>
                   <div className="flex flex-wrap items-end gap-1">
                     <PageHeaderIcon
                       id={initial.id}

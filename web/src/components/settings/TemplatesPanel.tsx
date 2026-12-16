@@ -16,7 +16,8 @@ import {
   useTypes,
 } from '@/api/hooks'
 import type { PageMeta, PageTemplate, PutTemplateInput, TemplateDefaults } from '@/api/types'
-import { ErrorState, PageFallback, Spinner } from '@/components/common'
+import { ErrorState, Spinner } from '@/components/common'
+import { SectionSkeleton } from '@/components/skeletons'
 import {
   AlertDialog,
   AlertDialogAction,
@@ -54,7 +55,7 @@ export default function TemplatesPanel({ canManage }: { canManage: boolean }) {
   // The template being edited, or `new`.
   const [open, setOpen] = useState<string | 'new' | null>(null)
 
-  if (templates.isPending) return <PageFallback />
+  if (templates.isPending) return <SectionSkeleton />
   if (templates.isError) return <ErrorState message={tt.settings.loadFailed} onRetry={() => void templates.refetch()} />
   const { templates: list, defaults } = templates.data
   const foldersOf = (name: string) => Object.values(defaults.folders).filter((x) => x === name).length
@@ -146,7 +147,7 @@ function OneTemplate({
 }) {
   // The list leaves the body out; it is read when the template is opened.
   const one = useTemplate(template.name)
-  if (one.isPending) return <PageFallback />
+  if (one.isPending) return <SectionSkeleton />
   // A failed read again (after a conflict) leaves the form as it is: what was typed is not thrown away.
   if (one.isError && !one.data) return <ErrorState message={tt.settings.loadOne} onRetry={() => void one.refetch()} />
   if (!canManage) return <TemplateView template={one.data} />

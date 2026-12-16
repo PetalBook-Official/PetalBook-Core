@@ -3,7 +3,8 @@ import { Link, Navigate, useNavigate } from 'react-router'
 import { ArrowLeft } from 'lucide-react'
 import { useTenantOverview } from '@/api/admin'
 import type { TenantOverview } from '@/api/types'
-import { ErrorState, PageFallback } from '@/components/common'
+import { ErrorState } from '@/components/common'
+import { AdminPageSkeleton, SectionSkeleton } from '@/components/skeletons'
 import { OrgLogo } from '@/components/people/Avatar'
 import { Badge } from '@/components/ui/badge'
 import { featureName } from '@/i18n/featureNames'
@@ -57,7 +58,7 @@ export function TenantPage({ id, tab }: { id: string; tab?: string }) {
   const navigate = useNavigate()
   const active = TENANT_TABS.find((x) => x === tab)
   if (tab !== undefined && !active) return <Navigate to={adminTenantPath(id)} replace />
-  if (overview.isPending) return <PageFallback />
+  if (overview.isPending) return <AdminPageSkeleton tabs detail actions />
   if (overview.isError) return <ErrorState message={td.loadFailed} onRetry={() => void overview.refetch()} />
   const o = overview.data
   const tenant = o.tenant
@@ -80,7 +81,7 @@ export function TenantPage({ id, tab }: { id: string; tab?: string }) {
       </div>
     ),
     audit: () => (
-      <Suspense fallback={<PageFallback />}>
+      <Suspense fallback={<SectionSkeleton />}>
         <AuditSection />
       </Suspense>
     ),

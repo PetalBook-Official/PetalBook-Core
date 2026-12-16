@@ -16,7 +16,8 @@ import {
 import { ApiError } from '@/api/client'
 import type { AdminGitHub } from '@/api/types'
 import { Field, FormMessage } from '@/components/auth/Field'
-import { ErrorState, PageFallback, Spinner } from '@/components/common'
+import { ErrorState, Spinner } from '@/components/common'
+import { SectionSkeleton } from '@/components/skeletons'
 import { SettingsSection } from '@/components/settings/SettingsParts'
 import {
   AlertDialog,
@@ -88,7 +89,7 @@ function GitHubProviders() {
 
 export function GitHubCard({ of }: { of: GitHubOf }) {
   const app = useAdminGitHub(of)
-  if (app.isPending) return <PageFallback />
+  if (app.isPending) return <SectionSkeleton />
   if (app.isError)
     return (
       <ErrorState message={t.fmt.labelled(tg.admin.loadFailed, app.error.message)} onRetry={() => void app.refetch()} />

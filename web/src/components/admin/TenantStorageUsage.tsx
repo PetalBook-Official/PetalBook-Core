@@ -1,6 +1,7 @@
 import { useTenantStorageUsage } from '@/api/admin'
 import { useSession } from '@/api/hooks'
-import { ErrorState, PageFallback } from '@/components/common'
+import { ErrorState } from '@/components/common'
+import { SectionSkeleton } from '@/components/skeletons'
 import { SettingsSection } from '@/components/settings/SettingsParts'
 import { tp } from '@/i18n/pressure'
 import { formatBytes } from '@/lib/bytes'
@@ -16,7 +17,7 @@ export function TenantStorageUsage() {
   const scope = useScope()
   const own = ownTenantOf(useSession().data?.user)?.id ?? null
   const usage = useTenantStorageUsage(scope ?? own)
-  if (usage.isPending) return <PageFallback />
+  if (usage.isPending) return <SectionSkeleton />
   if (usage.isError)
     return (
       <ErrorState message={`${tp.usage.loadFailed}: ${usage.error.message}`} onRetry={() => void usage.refetch()} />
