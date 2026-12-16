@@ -1,5 +1,5 @@
 import { useState, type FormEvent, type ReactNode } from 'react'
-import { Pencil, Plus, Save, Trash2 } from 'lucide-react'
+import { Pencil, Plus, Trash2 } from 'lucide-react'
 import { useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
 import { api, ApiError, ensureFresh } from '@/api/client'
@@ -18,7 +18,15 @@ import {
 } from '@/components/ui/alert-dialog'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import {
+  Dialog,
+  DialogBody,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog'
 import { goToAppForPasskey, useTenantHost } from '@/lib/orgHost'
 import { createCredential, passkeyFailure } from '@/lib/webauthn'
 import { absoluteTime } from '@/lib/time'
@@ -314,26 +322,29 @@ function RenameForm({
     setBusy(false)
   }
   return (
-    <form className="grid gap-4" onSubmit={(e) => void submit(e)}>
-      <Field
-        label={ts.passkeys.nameLabel}
-        value={name}
-        onChange={(e) => setName(e.target.value)}
-        maxLength={64}
-        autoComplete="off"
-        autoFocus
-        required
-      />
-      <FormMessage>{error}</FormMessage>
-      <div className="flex gap-2">
-        <Button type="submit" disabled={busy || !name.trim()}>
-          <Save aria-hidden="true" />
-          {busy ? ts.passkeys.saving : ts.passkeys.save}
-        </Button>
-        <Button type="button" variant="ghost" onClick={onClose}>
+    <>
+      <DialogBody>
+        <form id="rename-passkey-form" className="grid gap-4" onSubmit={(e) => void submit(e)}>
+          <Field
+            label={ts.passkeys.nameLabel}
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+            maxLength={64}
+            autoComplete="off"
+            autoFocus
+            required
+          />
+          <FormMessage>{error}</FormMessage>
+        </form>
+      </DialogBody>
+      <DialogFooter>
+        <Button type="button" variant="outline" onClick={onClose}>
           {ts.passkeys.cancel}
         </Button>
-      </div>
-    </form>
+        <Button type="submit" form="rename-passkey-form" disabled={busy || !name.trim()}>
+          {busy ? ts.passkeys.saving : ts.passkeys.save}
+        </Button>
+      </DialogFooter>
+    </>
   )
 }

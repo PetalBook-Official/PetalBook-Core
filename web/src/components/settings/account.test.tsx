@@ -113,6 +113,25 @@ describe('the passkeys of the account', () => {
     expect(JSON.parse(calls('PATCH', '/api/account/passkeys/')[0].body!)).toEqual({ name: 'Phone' })
   })
 
+  it('renames from the footer of its dialog, not from a button in the middle of it', async () => {
+    await open()
+    stubCreate()
+    await click(buttonWith(ts.passkeys.add))
+    await settle(() => rows().length === 1, 'the passkey')
+    await pickFromMenu(document.querySelector('tbody [data-method^="passkey:"]'), ts.passkeys.rename)
+    await settle(() => document.querySelector('[data-slot="dialog-content"] input') !== null, 'the dialog')
+    const box = document.querySelector<HTMLElement>('[data-slot="dialog-content"]')!
+    const foot = box.querySelector<HTMLElement>('[data-slot="dialog-footer"]')!
+    expect(foot).not.toBeNull()
+    expect(box.querySelector('[data-slot="dialog-body"]')!.querySelector('button')).toBeNull()
+    expect(buttonWith(ts.passkeys.save, foot)).toBeDefined()
+    expect(buttonWith(ts.passkeys.cancel, foot)).toBeDefined()
+    const input = box.querySelector<HTMLInputElement>('input')!
+    await type(input, 'Phone')
+    await click(buttonWith(ts.passkeys.save, foot))
+    await settle(() => rows()[0]?.textContent?.includes('Phone') === true, 'renamed')
+  })
+
   it('deletes one after asking', async () => {
     await open()
     stubCreate()
