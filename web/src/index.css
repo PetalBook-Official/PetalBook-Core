@@ -260,6 +260,33 @@
     animation: pb-page-in 200ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
+/* A floating bar (ui/floating-bar) fades in with a slight rise and fades out again; only opacity and transform move.
+   Under prefers-reduced-motion it neither moves nor waits: the bar is drawn and removed at once. */
+@keyframes pb-bar-in {
+    from {
+        opacity: 0;
+        transform: translateY(0.5rem);
+    }
+}
+@keyframes pb-bar-out {
+    to {
+        opacity: 0;
+        transform: translateY(0.5rem);
+    }
+}
+.pb-bar[data-state="open"] {
+    animation: pb-bar-in 180ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+.pb-bar[data-state="closed"] {
+    animation: pb-bar-out 180ms cubic-bezier(0.4, 0, 1, 1) both;
+    pointer-events: none;
+}
+@media (prefers-reduced-motion: reduce) {
+    .pb-bar[data-state] {
+        animation: none;
+    }
+}
+
 /* The sheets of the phone's bar above the keyboard come up from the bottom, and go back down, with a
    short move rather than a cut. Only opacity and transform move, so nothing is laid out again while it runs. */
 @keyframes pb-bar-sheet-up {

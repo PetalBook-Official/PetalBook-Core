@@ -12,7 +12,7 @@ import {
   type LucideIcon,
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
-import { floatingBarClass, useFloatingBar } from '@/components/ui/floating-bar'
+import { floatingBarClass, useBarPresence, useFloatingBar } from '@/components/ui/floating-bar'
 import type { ConfirmAction } from '@/api/types'
 import { tg } from '@/i18n/manage'
 import { tapTarget } from './shared'
@@ -48,13 +48,22 @@ export function BulkBar({
 }) {
   const shown = count > 0
   useFloatingBar(shown)
-  if (!shown) return null
+  // On its way out the bar still shows what it had, and nothing in it can be pressed.
+  const bar = useBarPresence(shown, { count, actions })
+  if (!bar.render) return null
   return (
-    <div role="toolbar" aria-label={tg.bulk.selected(count)} data-slot="bulk-bar" className={floatingBarClass}>
+    <div
+      role="toolbar"
+      aria-label={tg.bulk.selected(bar.last.count)}
+      data-slot="bulk-bar"
+      data-state={bar.state}
+      inert={!shown}
+      className={floatingBarClass}
+    >
       <span className="pr-1 text-sm font-medium" aria-live="polite">
-        {tg.bulk.selected(count)}
+        {tg.bulk.selected(bar.last.count)}
       </span>
-      {actions.map((a) => {
+      {bar.last.actions.map((a) => {
         const Icon = ICONS[a]
         const danger = a.startsWith('delete') || a === 'purge'
         return (
