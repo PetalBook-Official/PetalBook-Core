@@ -444,7 +444,7 @@ function TemplateEditor({
           {nameProblem && name !== '' ? nameText[nameProblem] : tt.settings.nameHelp}
         </p>
       </div>
-      <div className="grid gap-3 @xl:grid-cols-2">
+      <div className="grid items-start gap-3 @xl:grid-cols-2">
         <div className="grid content-start gap-1.5">
           <Label htmlFor="template-title">{tt.settings.pageTitle}</Label>
           <Input
@@ -720,7 +720,7 @@ function DefaultsSection({
       )}
       {canManage && (
         <form
-          className="grid gap-2 @xl:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto]"
+          className="grid items-start gap-2 @xl:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto]"
           onSubmit={(e) => {
             e.preventDefault()
             if (folder === '' || template === '') return
