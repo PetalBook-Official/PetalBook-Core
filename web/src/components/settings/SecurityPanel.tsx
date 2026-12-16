@@ -10,7 +10,15 @@ import { ssoErrorMessage } from '@/pages/auth/LoginPage'
 import { Field, FormMessage } from '@/components/auth/Field'
 import { ErrorState, PageFallback } from '@/components/common'
 import { Button } from '@/components/ui/button'
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import {
+  Dialog,
+  DialogBody,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog'
 import { t } from '@/i18n'
 import { ts } from '@/i18n/signin'
 import { SignInMethods } from './SignInMethods'
@@ -38,6 +46,7 @@ export function SecurityPanel() {
 function Sections({ account }: { account: AccountInfo }) {
   const [params, setParams] = useSearchParams()
   const [passwordOpen, setPasswordOpen] = useState(false)
+  const [passwordBusy, setPasswordBusy] = useState(false)
   const has = account.hasPassword
   // `?sso_error=` from a link that failed at the provider: shown once, then taken out of the address.
   const [linkError] = useState(() => ssoErrorMessage(params.get('sso_error')))
@@ -72,13 +81,25 @@ function Sections({ account }: { account: AccountInfo }) {
               {has ? t.settings.passwordIsSet : t.settings.setHelp}
             </DialogDescription>
           </DialogHeader>
-          <PasswordForm
-            account={account}
-            onDone={(message) => {
-              setPasswordOpen(false)
-              toast.success(message)
-            }}
-          />
+          <DialogBody>
+            <PasswordForm
+              account={account}
+              formId={PASSWORD_FORM}
+              onBusy={setPasswordBusy}
+              onDone={(message) => {
+                setPasswordOpen(false)
+                toast.success(message)
+              }}
+            />
+          </DialogBody>
+          <DialogFooter>
+            <Button type="button" variant="outline" onClick={() => setPasswordOpen(false)}>
+              {t.settings.cancel}
+            </Button>
+            <Button type="submit" form={PASSWORD_FORM} disabled={passwordBusy}>
+              {has ? t.settings.changePassword : t.settings.setPassword}
+            </Button>
+          </DialogFooter>
         </DialogContent>
       </Dialog>
     </>
@@ -87,13 +108,28 @@ function Sections({ account }: { account: AccountInfo }) {
 
 // The form is built when the dialog opens and dropped when it closes, so it
 // starts empty each time.
-export function PasswordForm({ account, onDone }: { account: AccountInfo; onDone: (message: string) => void }) {
+const PASSWORD_FORM = 'password-form'
+
+// With a `formId` the form has no button of its own: the one who places it puts the submit button elsewhere (a dialog's
+// footer) with that `form`, and hears of the form being busy by `onBusy`.
+export function PasswordForm({
+  account,
+  onDone,
+  formId,
+  onBusy,
+}: {
+  account: AccountInfo
+  onDone: (message: string) => void
+  formId?: string
+  onBusy?: (busy: boolean) => void
+}) {
   const qc = useQueryClient()
   const has = account.hasPassword
   const [current, setCurrent] = useState('')
   const [next, setNext] = useState('')
   const [again, setAgain] = useState('')
   const [busy, setBusy] = useState(false)
+  useEffect(() => onBusy?.(busy), [busy, onBusy])
   const [error, setError] = useState('')
   const [fieldError, setFieldError] = useState<{ current?: string; password?: string }>({})
 
@@ -122,7 +158,7 @@ export function PasswordForm({ account, onDone }: { account: AccountInfo; onDone
   }
 
   return (
-    <form className="grid gap-4" onSubmit={(e) => void submit(e)} noValidate>
+    <form id={formId} className="grid gap-4" onSubmit={(e) => void submit(e)} noValidate>
       {/* Lets a password manager tie the new password to this account. */}
       <input type="text" name="username" autoComplete="username" value={account.user.username} readOnly hidden />
       {has && (
@@ -155,12 +191,14 @@ export function PasswordForm({ account, onDone }: { account: AccountInfo; onDone
         required
       />
       <FormMessage>{error}</FormMessage>
-      <div className="flex items-center gap-3">
-        <Button type="submit" disabled={busy}>
-          <KeyRound aria-hidden="true" />
-          {has ? t.settings.changePassword : t.settings.setPassword}
-        </Button>
-      </div>
+      {formId === undefined && (
+        <div className="flex items-center gap-3">
+          <Button type="submit" disabled={busy}>
+            <KeyRound aria-hidden="true" />
+            {has ? t.settings.changePassword : t.settings.setPassword}
+          </Button>
+        </div>
+      )}
     </form>
   )
 }

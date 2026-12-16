@@ -142,6 +142,19 @@ describe('the settings dialog, accounts mode, administrator', () => {
     expect(box.querySelectorAll('input[type="password"]')).toHaveLength(3)
   })
 
+  it('security: the password dialog has its action in the footer, not in the form', async () => {
+    await open('/settings/security')
+    await settle(() => panelText().includes(ts.identities.link('Company SSO')), 'security loaded')
+    await pickFromMenu(document.querySelector('tbody [data-method="password"]'), t.settings.changePassword)
+    await settle(() => document.querySelector('[data-slot="dialog-content"] input[type="password"]') !== null, 'dialog')
+    const box = document.querySelector<HTMLElement>('[data-slot="dialog-content"]')!
+    const foot = box.querySelector<HTMLElement>('[data-slot="dialog-footer"]')
+    expect(foot).not.toBeNull()
+    expect(box.querySelector('[data-slot="dialog-body"] button[type="submit"]')).toBeNull()
+    expect(foot!.querySelector('button[type="submit"]')?.textContent).toBe(t.settings.changePassword)
+    expect([...foot!.querySelectorAll('button')]).toHaveLength(2)
+  })
+
   it('the navigation has an icon for each entry', async () => {
     await open('/settings/profile')
     await settle(() => !navLinks().includes(t.settingsUi.sections.connections), 'the entry to go')
