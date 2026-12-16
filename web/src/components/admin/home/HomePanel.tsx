@@ -4,13 +4,14 @@ import { tc } from '@/i18n/console'
 import { Activity } from './Activity'
 import { Attention } from './Attention'
 import { Capacity } from './Capacity'
+import { Growth } from './Growth'
 import { KeyNumbers } from './KeyNumbers'
 import { Masonry } from './Masonry'
 import { Sensitive } from './Sensitive'
 import { ServerState } from './ServerState'
 
 // The administration's home. The key numbers run across the top; under them the cards (what needs attention, the recent
-// sensitive actions, capacity, for the site the server, activity) are packed as a masonry: as many columns as fit at 28rem
+// sensitive actions, capacity, growth, activity, for the site the server) are packed as a masonry: as many columns as fit at 28rem
 // or more each (one on a phone, two on a tablet or a laptop, three on a very wide window), every card in the highest free
 // spot, so the columns end near level and no part of the page is left empty at any width or aspect ratio. A card is never
 // split. The order is the reading order: what needs acting on comes first, at the top left, and the sensitive actions
@@ -27,8 +28,9 @@ export function HomePanel() {
         <Attention data={d} />
         <Sensitive data={d} />
         <Capacity data={d} />
-        <ServerState data={d} />
+        <Growth data={d} />
         <Activity data={d} />
+        <ServerState data={d} />
       </Masonry>
     </div>
   )

@@ -70,15 +70,16 @@ const open_ = async (kind: string) => {
 const blocks = () => all('[data-slot="home"] section[data-slot^="home-"]').map((s) => s.getAttribute('data-slot'))
 
 describe("the site's home", () => {
-  it('answers the questions in order: key numbers, attention, sensitive actions, capacity, the server, activity', async () => {
+  it('answers the questions in order: key numbers, attention, sensitive actions, capacity, growth, activity, the server', async () => {
     await open('/admin')
     expect(blocks()).toEqual([
       'home-numbers',
       'home-attention',
       'home-sensitive',
       'home-capacity',
-      'home-server',
+      'home-growth',
       'home-activity',
+      'home-server',
     ])
     expect(document.querySelector('h1')!.textContent).toBe(tc.sections.home)
     // The home is the marked item of the sidebar.
@@ -88,8 +89,9 @@ describe("the site's home", () => {
       'home-attention',
       'home-sensitive',
       'home-capacity',
-      'home-server',
+      'home-growth',
       'home-activity',
+      'home-server',
     ])
     expect(q('[data-slot="home-main"]')).toBeNull()
     expect(q('[data-slot="home-side"]')).toBeNull()
@@ -329,6 +331,20 @@ describe("the site's home", () => {
     expect(slots[1]).toBe('home-sensitive')
   })
 
+  it('has the growth charts and the time of the last measure in a card of their own, apart from the capacity', async () => {
+    await open('/admin')
+    const growth = q('[data-slot="home-columns"] > [data-slot="home-growth"]')!
+    expect(growth.querySelector('h2')!.textContent).toBe(tc.dashboard.capacity.growth)
+    expect(
+      growth.querySelectorAll('[data-slot="chart-row"] [data-slot^="trend"], [data-slot="chart-row"] > *'),
+    ).toHaveLength(3)
+    expect(growth.querySelector('[data-slot="measured"]')).not.toBeNull()
+    const capacity = q('[data-slot="home-capacity"]')!
+    expect(capacity.querySelector('[data-slot="chart-row"]')).toBeNull()
+    expect(capacity.querySelector('[data-slot="measured"]')).toBeNull()
+    expect(capacity.querySelector('[role="meter"]')).not.toBeNull()
+  })
+
   it('has the server, the clones and the disk only for the site', async () => {
     await open('/admin')
     expect(q('[data-slot="home-server"]')!.textContent).toContain('fixture')
@@ -365,7 +381,14 @@ describe("the site's home", () => {
 describe('a scope and the keys', () => {
   it("has an organisation's own problems only, with no server and no site-only kinds, inside its scope", async () => {
     await open((id) => `/admin/t/${id}`)
-    expect(blocks()).toEqual(['home-numbers', 'home-attention', 'home-sensitive', 'home-capacity', 'home-activity'])
+    expect(blocks()).toEqual([
+      'home-numbers',
+      'home-attention',
+      'home-sensitive',
+      'home-capacity',
+      'home-growth',
+      'home-activity',
+    ])
     // No server, so none of its numbers either.
     expect(all('[data-slot="home-numbers"] [data-tile]').map((x) => x.getAttribute('data-tile'))).toEqual([
       'people',

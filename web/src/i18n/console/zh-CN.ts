@@ -116,7 +116,7 @@ export const consoleZhCN = {
       nobody: '没有人接近限额',
       overFor: (list: string) => `超出：${list}`,
       nearFor: (list: string) => `接近：${list}`,
-      growth: '最近 30 天的增长',
+      growth: '增长（近 30 天）',
       growthOf: (name: string) => `${name}，最近 30 天`,
       projection: (month: string) => `按最近 30 天的速度，约在 ${month} 用完`,
       measured: (when: string) => `最近一次测量：${when}`,

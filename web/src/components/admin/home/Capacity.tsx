@@ -11,12 +11,19 @@ import { useAdminPaths } from '../TenantScope'
 import { countText, monthOf } from './format'
 import { cardLinkClass, HomeCard } from './HomeCard'
 import { Meter } from './Meter'
-import { TrendChart } from './TrendChart'
 
 const td = tc.dashboard.capacity
-const plain = (n: number) => String(n)
+export const plain = (n: number) => String(n)
 
-const meterName = (key: string): string => (td.meters as Record<string, string>)[key] ?? key
+export function Measured({ at }: { at: string | null | undefined }) {
+  return (
+    <p className="text-xs text-muted-foreground" data-slot="measured">
+      {at ? td.measured(absoluteTime(at)) : td.notMeasured}
+    </p>
+  )
+}
+
+export const meterName = (key: string): string => (td.meters as Record<string, string>)[key] ?? key
 
 const FORMAT: Record<string, (n: number) => string> = {
   bytes: formatBytes,
@@ -59,9 +66,9 @@ function Person({ p, to }: { p: DashboardPerson; to: string | null }) {
   )
 }
 
-// Will capacity become a problem: the totals against their limits, the people who are near or over theirs, the growth of
-// the last 30 days and, when it is steady and there is a limit to reach, the month it would be reached. Only what the
-// caller may read is here.
+// Will capacity become a problem: the totals against their limits, the people who are near or over theirs and, when it
+// is steady and there is a limit to reach, the month it would be reached. (The growth of the last 30 days is the card
+// after it.) Only what the caller may read is here.
 export function Capacity({ data }: { data: Dashboard }) {
   const { path } = useAdminPaths()
   const me = useSession().data?.user
@@ -143,37 +150,7 @@ export function Capacity({ data }: { data: Dashboard }) {
           )}
         </div>
       )}
-      {c.series && (
-        <div className="grid min-w-0 gap-3 border-t pt-3" data-slot="growth">
-          <h3 className="text-sm font-medium">{td.growth}</h3>
-          <div className="grid min-w-0 grid-cols-1 gap-x-6 gap-y-5 @min-[36rem]/body:grid-cols-3" data-slot="chart-row">
-            <TrendChart
-              slot="bytes"
-              title={td.growthOf(meterName('bytes'))}
-              days={c.series.days}
-              values={c.series.bytes}
-              format={formatBytes}
-            />
-            <TrendChart
-              slot="spaces"
-              title={td.growthOf(meterName('spaces'))}
-              days={c.series.days}
-              values={c.series.spaces}
-              format={plain}
-            />
-            <TrendChart
-              slot="people"
-              title={td.growthOf(meterName('people'))}
-              days={c.series.days}
-              values={c.series.people}
-              format={plain}
-            />
-          </div>
-        </div>
-      )}
-      <p className="text-xs text-muted-foreground" data-slot="measured">
-        {c.measuredAt ? td.measured(absoluteTime(c.measuredAt)) : td.notMeasured}
-      </p>
+      {!c.series && <Measured at={c.measuredAt} />}
     </HomeCard>
   )
 }
