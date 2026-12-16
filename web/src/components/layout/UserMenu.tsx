@@ -19,6 +19,7 @@ import { useOpenSettings } from '@/components/settings/useSettings'
 import { flushAllSaves } from '@/editor/saveController'
 import { syncedPrefs } from '@/lib/syncedPrefs'
 import { adminPath } from '@/lib/urls'
+import { useOrgConsole } from '@/components/admin/useOrgConsole'
 import { t } from '@/i18n'
 import { tfb } from '@/i18n/feedback'
 
@@ -31,6 +32,8 @@ export function UserMenu() {
   const openSettings = useOpenSettings()
   const user = session?.user
   const consoleOpen = useConsoleAccess().open
+  // In an organization the person administers, the console is that organization's.
+  const orgConsole = useOrgConsole()
   const feedback = useFeedbackAvailable()
   const [feedbackOpen, setFeedbackOpen] = useState(false)
   if (!user) return null
@@ -71,7 +74,7 @@ export function UserMenu() {
             {t.userMenu.settings}
           </DropdownMenuItem>
           {consoleOpen && (
-            <DropdownMenuItem onClick={() => navigate(adminPath())}>
+            <DropdownMenuItem onClick={() => navigate(orgConsole ?? adminPath())}>
               <ShieldCheck />
               {t.userMenu.admin}
             </DropdownMenuItem>

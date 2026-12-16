@@ -53,7 +53,7 @@ async function boot(scene?: (d: FixtureData) => void): Promise<FixtureServer> {
 }
 
 const text = () => document.body.textContent ?? ''
-const switcher = () => document.querySelector<HTMLElement>('[data-slot="tenant-switcher"]')
+const switcher = () => document.querySelector<HTMLElement>('[data-slot="switcher"]')
 
 // The administrator is in Acme and Globex; each has a space, and the personal home has the demo's own.
 function twoOrganisations(d: FixtureData) {
@@ -77,7 +77,7 @@ function twoOrganisations(d: FixtureData) {
 }
 
 describe('the organization switcher', () => {
-  it('is not there for a person who has only their own home', async () => {
+  it('shows no organization line for a person who has only their own home', async () => {
     await boot()
     await settle(
       () =>
@@ -85,7 +85,7 @@ describe('the organization switcher', () => {
         document.querySelector('[aria-label^="' + t.spaces.switcher + '"]') !== null,
       'the shell',
     )
-    expect(switcher()).toBeNull()
+    expect(switcher()!.querySelector('[data-slot="switcher-org"]')).toBeNull()
   })
 
   it('shows the current organization, and what the lists hold is its own', async () => {
@@ -108,11 +108,11 @@ describe('the organization switcher', () => {
     await settle(() => text().includes('Acme 手册'), "Acme's space")
     const globex = fx.data.admin.tenants.find((x) => x.slug === 'globex')!
     await click(switcher())
-    await settle(() => document.querySelectorAll('[role="menuitemradio"]').length === 3, 'the places')
-    const labels = [...document.querySelectorAll('[role="menuitemradio"]')].map((e) => e.textContent)
+    await settle(() => document.querySelectorAll('[data-place]').length === 3, 'the places')
+    const labels = [...document.querySelectorAll('[data-place]')].map((e) => e.textContent)
     expect(labels[0]).toContain(t.tenantSwitcher.home)
     const before = fx.requests.length
-    await click([...document.querySelectorAll('[role="menuitemradio"]')].find((e) => e.textContent?.includes('Globex')))
+    await click([...document.querySelectorAll('[data-place]')].find((e) => e.textContent?.includes('Globex')))
     await settle(() => text().includes('Globex 公告'), "Globex's space")
     // None of the first organization's data stays on screen, and the requests since carry the new one.
     expect(text()).not.toContain('Acme 手册')
@@ -130,11 +130,9 @@ describe('the organization switcher', () => {
     const fx = await boot(twoOrganisations)
     await settle(() => switcher() !== null, 'the switcher')
     await click(switcher())
-    await settle(() => document.querySelectorAll('[role="menuitemradio"]').length === 3, 'the places')
+    await settle(() => document.querySelectorAll('[data-place]').length === 3, 'the places')
     await click(
-      [...document.querySelectorAll('[role="menuitemradio"]')].find((e) =>
-        e.textContent?.includes(t.tenantSwitcher.home),
-      ),
+      [...document.querySelectorAll('[data-place]')].find((e) => e.textContent?.includes(t.tenantSwitcher.home)),
     )
     await settle(() => switcher()!.textContent!.includes(t.tenantSwitcher.home), 'the home')
     await settle(() => text().includes(fx.data.spaces[0].info.name), 'the personal space')
@@ -167,7 +165,7 @@ describe('the list of places on a larger screen', () => {
     await boot(organisations(7))
     await settle(() => switcher() !== null, 'the switcher')
     await click(switcher())
-    await settle(() => document.querySelectorAll('[role="menuitemradio"]').length === 8, 'eight places')
+    await settle(() => document.querySelectorAll('[data-place]').length === 8, 'eight places')
     expect(document.querySelector('input[type="search"]')).toBeNull()
   })
 

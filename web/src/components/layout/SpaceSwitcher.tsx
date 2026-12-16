@@ -1,14 +1,16 @@
 import { useState } from 'react'
 import { Logo } from '@/components/brand/Logo'
 import { NavLink, useNavigate } from 'react-router'
-import { ChevronsUpDown, Pin } from 'lucide-react'
+import { ChevronsUpDown, Pin, ShieldCheck } from 'lucide-react'
 import { rememberSpace, syncOf, useActiveSpace, useRenameSpace, useSession } from '@/api/hooks'
 import { can as canDo } from '@/lib/access'
 import { can } from '@/lib/permissions'
 import {
   DropdownMenu,
   DropdownMenuContent,
+  DropdownMenuGroup,
   DropdownMenuItem,
+  DropdownMenuLabel,
   DropdownMenuRadioGroup,
   DropdownMenuRadioItem,
   DropdownMenuSeparator,
@@ -31,12 +33,21 @@ import { NewLocalSpaceDialog } from './NewLocalSpaceDialog'
 import { NewSpaceDialog } from './NewSpaceDialog'
 import { RemoveSpaceDialog } from './RemoveSpaceDialog'
 import { SyncIndicator } from './SyncIndicator'
+import { useOrgConsole } from '@/components/admin/useOrgConsole'
+import { asksSomething, Locked, Mark, PlaceList, SEARCH_FROM } from './TenantSwitcher'
+import { useTenant } from './TenantProvider'
 import { viewAsId } from '@/lib/viewAs'
 
 // Accounts mode, and the engine of several local spaces: the space in use, the others to switch to, and making,
 // renaming or (local only) removing one. The space is in the address, so switching is navigating.
 export function SpaceSwitcher() {
   const { id, spaces } = useActiveSpace()
+  const { current: place, places, switching, switchTo } = useTenant()
+  const orgConsole = useOrgConsole()
+  const [open, setOpen] = useState(false)
+  // The organizations are listed once the person has more than their own home.
+  const orgs = places.length >= 2
+  const here = places.find((p) => p.id === place) ?? places[0]
   const navigate = useNavigate()
   const openSettings = useOpenSettings()
   const rename = useRenameSpace()
@@ -70,17 +81,71 @@ export function SpaceSwitcher() {
         >
           <Logo />
         </NavLink>
-        <DropdownMenu onOpenChange={(open) => !open && setQuery('')}>
+        <DropdownMenu
+          open={open}
+          onOpenChange={(o) => {
+            setOpen(o)
+            if (!o) setQuery('')
+          }}
+        >
           <DropdownMenuTrigger
             aria-label={t.fmt.labelled(t.spaces.switcher, current?.name ?? '')}
-            className="flex min-w-0 flex-1 items-center gap-1 rounded-md px-1.5 py-1 text-left text-sm font-semibold outline-none hover:bg-sidebar-accent focus-visible:ring-2 focus-visible:ring-ring/50"
+            disabled={switching}
+            data-slot="switcher"
+            className="relative flex min-w-0 flex-1 items-center gap-1 rounded-md px-1.5 py-1 text-left text-sm font-semibold outline-none after:absolute after:-inset-y-1.5 after:inset-x-0 hover:bg-sidebar-accent focus-visible:ring-2 focus-visible:ring-ring/50 disabled:opacity-60 md:after:hidden pointer-coarse:after:block"
           >
             <SpaceMark icon={current?.icon} />
-            <span className="truncate">{current?.name ?? t.appName}</span>
+            <span className="flex min-w-0 flex-col leading-tight">
+              {orgs && here && (
+                <span className="truncate text-xs font-normal text-muted-foreground" data-slot="switcher-org">
+                  {here.name}
+                </span>
+              )}
+              <span className="truncate">{current?.name ?? t.appName}</span>
+            </span>
             <ProblemDot />
             <ChevronsUpDown className="ml-auto size-3.5 shrink-0 text-muted-foreground" />
           </DropdownMenuTrigger>
           <DropdownMenuContent align="start" className="max-w-[min(24rem,calc(100vw-1rem))] min-w-56">
+            {orgs && (
+              <>
+                <DropdownMenuGroup>
+                  <DropdownMenuLabel>{t.tenantSwitcher.sectionTitle}</DropdownMenuLabel>
+                  {places.length > SEARCH_FROM ? (
+                    <PlaceList
+                      places={places}
+                      current={place}
+                      compact
+                      onPick={(pid) => {
+                        setOpen(false)
+                        switchTo(pid)
+                      }}
+                    />
+                  ) : (
+                    <DropdownMenuRadioGroup value={place} onValueChange={(v) => switchTo(String(v))}>
+                      {places.map((p) => (
+                        <DropdownMenuRadioItem key={p.id} value={p.id} title={p.name} className={row} data-place>
+                          <Mark place={p} />
+                          <span className="min-w-0 flex-1 truncate">{p.name}</span>
+                          {p.home && <span className="text-xs text-muted-foreground">{t.tenantSwitcher.homeNote}</span>}
+                          {asksSomething(p) && <Locked />}
+                        </DropdownMenuRadioItem>
+                      ))}
+                    </DropdownMenuRadioGroup>
+                  )}
+                  {orgConsole && (
+                    <DropdownMenuItem className={row} onClick={() => navigate(orgConsole)}>
+                      <ShieldCheck />
+                      {t.tenantSwitcher.manage}
+                    </DropdownMenuItem>
+                  )}
+                </DropdownMenuGroup>
+                <DropdownMenuSeparator />
+                <DropdownMenuGroup>
+                  <DropdownMenuLabel>{t.spaces.section}</DropdownMenuLabel>
+                </DropdownMenuGroup>
+              </>
+            )}
             {many && (
               <input
                 type="search"

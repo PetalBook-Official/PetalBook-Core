@@ -69,10 +69,10 @@ async function boot(
 }
 
 const text = () => document.body.textContent ?? ''
-const switcher = () => document.querySelector<HTMLElement>('[data-slot="tenant-switcher"]')
+const switcher = () => document.querySelector<HTMLElement>('[data-slot="switcher"]')
 const button = (label: string) =>
   [...document.querySelectorAll('button')].find((b) => b.textContent?.trim() === label) ?? null
-const items = () => [...document.querySelectorAll('[role="menuitemradio"]')]
+const items = () => [...document.querySelectorAll('[data-place]')]
 
 const SSO: TenantVerify = {
   code: 'tenant_sso_required',

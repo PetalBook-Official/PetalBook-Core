@@ -58,7 +58,6 @@ import { SidebarToggle } from './SidebarToggle'
 import { isLocalMulti } from '@/lib/localSpaces'
 import { SpaceMark } from '@/components/spaces/SpaceMark'
 import { SpaceSwitcher } from './SpaceSwitcher'
-import { TenantSwitcher } from './TenantSwitcher'
 import { ThemeToggle } from './ThemeToggle'
 import { UserMenu } from './UserMenu'
 import { viewAsId } from '@/lib/viewAs'
@@ -489,8 +488,6 @@ export function AppSidebar() {
     // Below the banner of a view as a person, in its tab (0 otherwise).
     <Sidebar className="top-(--viewas-h) h-[calc(100svh-var(--viewas-h))]">
       <SidebarHeader className="gap-3 p-3 pb-1">
-        {/* The organization the app acts in; nothing while the person has only their own home. */}
-        {accounts && <TenantSwitcher />}
         <div className="flex items-center gap-1">
           <div className="min-w-0 flex-1">
             {switcher ? (

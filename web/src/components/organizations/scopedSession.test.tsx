@@ -87,7 +87,7 @@ describe('a session for one organization only', () => {
 
   it('is not there for a session of the account', async () => {
     await boot(false)
-    await settle(() => document.querySelector('[data-slot="tenant-switcher"]') !== null, 'the app')
+    await settle(() => document.querySelector('[data-slot="switcher"]') !== null, 'the app')
     expect(banner()).toBeNull()
     expect(document.documentElement.dataset.scoped).toBeUndefined()
   })
