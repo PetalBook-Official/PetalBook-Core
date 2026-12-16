@@ -1,6 +1,7 @@
 import { useAccountUsage } from '@/api/hooks'
 import type { AccountUsage, TenantQuotaKey, UsageNotice } from '@/api/types'
-import { ErrorState, PageFallback } from '@/components/common'
+import { ErrorState } from '@/components/common'
+import { SectionSkeleton } from '@/components/skeletons'
 import { formatLimit, formatUsed, share } from '@/lib/usage'
 import { absoluteTime } from '@/lib/time'
 import { tu } from '@/i18n/usage'
@@ -10,7 +11,7 @@ import { SettingsSection } from './SettingsParts'
 // the server measured in the background; a person over a limit is told, never stopped, except at the number of spaces.
 export default function UsagePanel() {
   const usage = useAccountUsage()
-  if (usage.isPending) return <PageFallback />
+  if (usage.isPending) return <SectionSkeleton />
   if (usage.isError) return <ErrorState message={tu.account.loadFailed} onRetry={() => void usage.refetch()} />
   const u = usage.data
   return (

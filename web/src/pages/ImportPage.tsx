@@ -13,7 +13,9 @@ import { invalidateListings, useActiveSpace, useSession, useSpaces } from '@/api
 import { canWrite } from '@/lib/permissions'
 import type { ImportReport } from '@/api/types'
 import { Field, FormMessage } from '@/components/auth/Field'
-import { ErrorState, PageFallback, Spinner } from '@/components/common'
+import { ErrorState, Spinner } from '@/components/common'
+import { IMPORT_COLUMN } from '@/components/layout/frames'
+import { SectionSkeleton, TopBarSkeleton } from '@/components/skeletons'
 import { TopBar } from '@/components/layout/TopBar'
 import { Button } from '@/components/ui/button'
 import { formatBytes } from '@/lib/bytes'
@@ -70,7 +72,15 @@ export default function ImportPage() {
     else blocker.reset()
   }, [blocker])
 
-  if (!session || resolving) return <PageFallback />
+  if (!session || resolving)
+    return (
+      <>
+        <TopBarSkeleton />
+        <div className={IMPORT_COLUMN}>
+          <SectionSkeleton />
+        </div>
+      </>
+    )
   if (spaces.isError && !spaces.data)
     return <ErrorState message={spaces.error.message} onRetry={() => void spaces.refetch()} />
   if (!current) return <NotFoundPage message={t.editor.spaceMissing} />
@@ -162,7 +172,7 @@ export default function ImportPage() {
       <TopBar>
         <h1 className="truncate text-sm font-medium">{t.import.title}</h1>
       </TopBar>
-      <div className="mx-auto w-full max-w-[640px] flex-1 space-y-6 px-4 py-6 @xl:px-5">
+      <div className={`${IMPORT_COLUMN} space-y-6`}>
         {report ? (
           <ImportDone
             report={report.total}

@@ -6,7 +6,8 @@ import { api, ApiError } from '@/api/client'
 import { keys, useSession, useSpaces } from '@/api/hooks'
 import type { ApiToken, CreatedToken, TokenAccess } from '@/api/types'
 import { Field, FormMessage } from '@/components/auth/Field'
-import { ErrorState, PageFallback } from '@/components/common'
+import { ErrorState } from '@/components/common'
+import { PanelSkeleton } from '@/components/skeletons'
 import { TokenItem } from '@/components/tokens/TokenItem'
 import {
   AlertDialog,
@@ -98,7 +99,7 @@ function TokensBlock({ off = false }: { off?: boolean }) {
       </div>
       <SettingsSection title={tk.yours}>
         {list.isPending ? (
-          <PageFallback />
+          <PanelSkeleton />
         ) : list.isError ? (
           <ErrorState message={t.fmt.labelled(tk.loadFailed, list.error.message)} onRetry={() => void list.refetch()} />
         ) : list.data.tokens.length === 0 ? (

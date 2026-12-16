@@ -1,6 +1,7 @@
 import { useTenantDaily, useTenantSettings } from '@/api/admin'
 import { useSession } from '@/api/hooks'
-import { ErrorState, PageFallback } from '@/components/common'
+import { ErrorState } from '@/components/common'
+import { SectionSkeleton } from '@/components/skeletons'
 import { SettingsSection } from '@/components/settings/SettingsParts'
 import { t } from '@/i18n'
 import { tm } from '@/i18n/mail'
@@ -33,7 +34,7 @@ export function TenantDaily({ tenant }: { tenant: string }) {
   const settings = useTenantSettings(tenant)
   const off = settings.data?.settings.find((s) => s.key === OWN_DAILY)?.effective === false
   const useSite = settings.data?.settings.find((s) => s.key === USE_SITE_APIS)
-  if (settings.isPending) return <PageFallback />
+  if (settings.isPending) return <SectionSkeleton />
   if (settings.isError) return <ErrorState message={to.loadFailed} onRetry={() => void settings.refetch()} />
   return (
     <SettingsDraft key={tenant} className="grid w-full min-w-0 grid-cols-1 gap-8" slot="tenant-daily">
@@ -59,7 +60,7 @@ export function TenantDaily({ tenant }: { tenant: string }) {
 
 function Own({ tenant }: { tenant: string }) {
   const daily = useTenantDaily(tenant)
-  if (daily.isPending) return <PageFallback />
+  if (daily.isPending) return <SectionSkeleton />
   if (daily.isError)
     return (
       <ErrorState message={t.fmt.labelled(to.loadFailed, daily.error.message)} onRetry={() => void daily.refetch()} />

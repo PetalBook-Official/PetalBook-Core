@@ -5,7 +5,7 @@ import { useSiteSettings, useTenant, useTenantOverview, useUserRow } from '@/api
 import { useSession } from '@/api/hooks'
 import { useApprovals } from '@/api/safeguards'
 import { useTenant as usePlace } from '@/components/layout/TenantProvider'
-import { PageFallback } from '@/components/common'
+import { AdminFrameSkeleton } from '@/components/skeletons'
 import { NotFoundPage } from '@/pages/NotFoundPage'
 import { acrossSite, administers, can, ownTenantOf } from '@/lib/access'
 import { useDocumentTitle } from '@/lib/useDocumentTitle'
@@ -55,7 +55,7 @@ export default function AdminRoute() {
   // Who is not a site administrator may enter the scope of a tenant they hold a role in besides their own (the list
   // of scopes says which); their own tenant is their console already, and any other is an address that leads there.
   if (scope !== null && !siteUser && forced === null) {
-    if (scopes.isPending) return <PageFallback />
+    if (scopes.isPending) return <AdminFrameSkeleton />
     // Their own tenant is their console without a scope only while they administer it: someone who holds a role
     // there and administers it only through the list of scopes stays in the scope (the other way, to "/admin", would
     // send them straight back here: a loop that never settles).
@@ -65,7 +65,7 @@ export default function AdminRoute() {
   }
   // Someone who administers nothing in their own tenant, only others (a role there), lands in the first of them.
   if (scope === null && !administers(user)) {
-    if (scopes.isPending) return <PageFallback />
+    if (scopes.isPending) return <AdminFrameSkeleton />
     const first = scopes.data?.find((s) => s.kind === 'tenant' && s.id)
     if (first?.id) return <Navigate to={['/admin', 't', encodeURIComponent(first.id), ...rest].join('/')} replace />
   }
@@ -155,9 +155,9 @@ function Console({ scope, segments, siteUser }: { scope: string | null; segments
   // A tenant that is not there (or not this person's to manage) is an address that does not exist.
   if (scope !== null && tenant.isError && tenant.error instanceof ApiError && tenant.error.status === 404)
     return <NotFoundPage />
-  if (scope !== null && tenant.isPending) return <PageFallback />
+  if (scope !== null && tenant.isPending) return <AdminFrameSkeleton />
   // A link to the roles page waits until it is known whether roles are on, rather than being sent away at once.
-  if (!section && first === 'roles' && roles.pending) return <PageFallback />
+  if (!section && first === 'roles' && roles.pending) return <AdminFrameSkeleton />
   // The settings were one page (`/admin/settings/settings`, or `/admin/settings?category=…`): a link to a category opens
   // the group that holds it, the older address the first group.
   if (section?.key === 'settings' && !person && !ofTenant && (second === 'settings' || second === undefined)) {
@@ -173,7 +173,7 @@ function Console({ scope, segments, siteUser }: { scope: string | null; segments
   }
   // /admin/home is the home's own address, /admin.
   if (first === 'home' && section) return <Navigate to={path('home')} replace />
-  if (site && first === 'users' && second === 'requests' && siteSettings.isPending) return <PageFallback />
+  if (site && first === 'users' && second === 'requests' && siteSettings.isPending) return <AdminFrameSkeleton />
   if (!section) return <Navigate to={path(sections[0]?.key)} replace />
   // A person's page is their account's, which only the site's administrators act on: an organization's console lists
   // its members and has no page of a person (3.7).

@@ -1,6 +1,7 @@
 import { RefreshCw } from 'lucide-react'
 import { useAdminStatus } from '@/api/admin'
-import { ErrorState, PageFallback, Spinner } from '@/components/common'
+import { ErrorState, Spinner } from '@/components/common'
+import { SectionSkeleton } from '@/components/skeletons'
 import { SettingsSection } from '@/components/settings/SettingsParts'
 import { Button } from '@/components/ui/button'
 import { formatBytes } from '@/lib/bytes'
@@ -12,7 +13,7 @@ import { ts } from '@/i18n/storage'
 // What the server says about itself (GET /api/admin/status).
 export function StatusPanel() {
   const status = useAdminStatus()
-  if (status.isPending) return <PageFallback />
+  if (status.isPending) return <SectionSkeleton />
   if (status.isError)
     return (
       <ErrorState

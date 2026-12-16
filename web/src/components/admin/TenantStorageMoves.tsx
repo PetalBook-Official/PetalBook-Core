@@ -4,7 +4,8 @@ import { useTenantStorageMoves } from '@/api/admin'
 import { useSession, useMoveStorage } from '@/api/hooks'
 import { useJob } from '@/api/manage'
 import type { Job, StorageMoveItem } from '@/api/types'
-import { ErrorState, PageFallback, Spinner } from '@/components/common'
+import { ErrorState, Spinner } from '@/components/common'
+import { SectionSkeleton } from '@/components/skeletons'
 import { Notice } from './storageParts'
 import { BulkDialog } from './manage/BulkDialog'
 import { JobBar } from './manage/JobProgress'
@@ -26,7 +27,7 @@ export function TenantStorageMoves() {
   const own = ownTenantOf(useSession().data?.user)?.id ?? null
   const moves = useTenantStorageMoves(scope ?? own)
   const [bulk, setBulk] = useState<{ ids: string[]; mode: 'tenant' | 'server' | 'site' } | null>(null)
-  if (moves.isPending) return <PageFallback />
+  if (moves.isPending) return <SectionSkeleton />
   if (moves.isError)
     return <ErrorState message={`${tm.loadFailed}: ${moves.error.message}`} onRetry={() => void moves.refetch()} />
   const pages = moves.data.pages

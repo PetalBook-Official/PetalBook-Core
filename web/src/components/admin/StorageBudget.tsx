@@ -3,7 +3,8 @@ import { ChevronDown, TriangleAlert } from 'lucide-react'
 import { usePressureSettings, useSavePressureSettings, useStoragePressure } from '@/api/admin'
 import { ApiError } from '@/api/client'
 import type { PressureBand, PresetName, StorageAdvancedDoc, StoragePressure } from '@/api/types'
-import { ErrorState, PageFallback } from '@/components/common'
+import { ErrorState } from '@/components/common'
+import { SectionSkeleton } from '@/components/skeletons'
 import { SettingsRow, SettingsRows, SettingsSection } from '@/components/settings/SettingsParts'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -58,7 +59,7 @@ function explain(e: unknown): string {
 function Budget() {
   const pressure = useStoragePressure()
   const settings = usePressureSettings()
-  if (pressure.isPending) return <PageFallback />
+  if (pressure.isPending) return <SectionSkeleton />
   if (pressure.isError)
     return (
       <ErrorState message={`${tp.loadFailed}: ${pressure.error.message}`} onRetry={() => void pressure.refetch()} />

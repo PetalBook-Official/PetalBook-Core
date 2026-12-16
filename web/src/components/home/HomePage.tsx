@@ -1,4 +1,5 @@
 import { useState, type ReactNode } from 'react'
+import { HOME_COLUMN } from '@/components/layout/frames'
 import { Link } from 'react-router'
 import { ArrowRight, Inbox as InboxIcon } from 'lucide-react'
 import { useActiveSpace, useSession, useSpacePermissions, useTopPages, useTree, useUrls } from '@/api/hooks'
@@ -100,10 +101,7 @@ export default function HomePage() {
         <h1 className="sr-only">{th.title}</h1>
         <span className="truncate text-sm font-medium">{current.name}</span>
       </TopBar>
-      <div
-        className="mx-auto grid w-full max-w-3xl grid-cols-1 flex-1 content-start gap-8 px-4 py-8 @min-[46rem]:px-8 @min-[46rem]:py-10"
-        data-slot="home"
-      >
+      <div className={HOME_COLUMN} data-slot="home">
         <header className="grid gap-4">
           <Greeting
             now={now}

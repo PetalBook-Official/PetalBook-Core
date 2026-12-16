@@ -5,7 +5,8 @@ import { useOrgMembersPage, useAdminGroups } from '@/api/admin'
 import { useGrantRole, useRevokeRole, useRoleDetail } from '@/api/roles'
 import type { CustomRole, RoleHolder } from '@/api/types'
 import { FormMessage } from '@/components/auth/Field'
-import { ErrorState, PageFallback, Spinner } from '@/components/common'
+import { ErrorState, Spinner } from '@/components/common'
+import { PanelSkeleton } from '@/components/skeletons'
 import { ResponsiveDialog } from '@/components/people/ResponsiveDialog'
 import { RowMenu } from '@/components/people/RowMenu'
 import { Badge } from '@/components/ui/badge'
@@ -40,7 +41,7 @@ export function RoleHolders({ tenant, role, canManage }: { tenant: string; role:
       <p className="text-xs text-muted-foreground">{tr.holders.help}</p>
       <FormMessage>{error}</FormMessage>
       {detail.isPending ? (
-        <PageFallback />
+        <PanelSkeleton />
       ) : detail.isError ? (
         <ErrorState
           message={t.fmt.labelled(tr.holders.loadFailed, detail.error.message)}

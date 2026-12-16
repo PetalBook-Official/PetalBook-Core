@@ -5,7 +5,8 @@ import { ApiError } from '@/api/client'
 import { useAddGroup, useEffectiveMembers, useRemoveGroup, useSetGroupRole } from '@/api/hooks'
 import type { GroupMember, RoleRef, SpaceInfo } from '@/api/types'
 import { FormMessage } from '@/components/auth/Field'
-import { ErrorState, PageFallback } from '@/components/common'
+import { ErrorState } from '@/components/common'
+import { PanelSkeleton } from '@/components/skeletons'
 import {
   AlertDialog,
   AlertDialogAction,
@@ -244,7 +245,7 @@ export function EffectiveMembers({ space, manage }: { space: string; manage: boo
             autoComplete="off"
           />
           {list.isPending ? (
-            <PageFallback />
+            <PanelSkeleton />
           ) : list.isError && !list.data ? (
             <ErrorState
               message={t.fmt.labelled(tgs.effectiveLoadFailed, list.error.message)}

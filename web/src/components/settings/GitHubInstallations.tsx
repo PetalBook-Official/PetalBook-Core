@@ -17,7 +17,8 @@ import {
 } from '@/api/githubInstalls'
 import type { GitHubInstallation, GitHubInstallationsOf, GitHubPendingClaim, Provider } from '@/api/types'
 import { FormMessage } from '@/components/auth/Field'
-import { ErrorState, PageFallback, Spinner } from '@/components/common'
+import { ErrorState, Spinner } from '@/components/common'
+import { SectionSkeleton } from '@/components/skeletons'
 import {
   AlertDialog,
   AlertDialogAction,
@@ -256,7 +257,7 @@ function List({ of, justBack, providers }: { of: GitHubInstallationsOf; justBack
     const timers = PENDING_RETRY_MS.map((ms) => setTimeout(() => void refetch(), ms))
     return () => timers.forEach(clearTimeout)
   }, [justBack, waiting, refetch])
-  if (list.isPending) return <PageFallback />
+  if (list.isPending) return <SectionSkeleton />
   if (list.isError)
     return <ErrorState message={t.fmt.labelled(c.loadFailed, list.error.message)} onRetry={() => void list.refetch()} />
   const pending = list.data.pending.filter(
@@ -386,7 +387,7 @@ function Row({
 function Repos({ of, id, provider }: { of: GitHubInstallationsOf; id: number; provider: string }) {
   const c = tg.installs
   const q = useGitHubInstallationRepos(of, id, provider, true)
-  if (q.isPending) return <PageFallback />
+  if (q.isPending) return <SectionSkeleton />
   if (q.isError)
     return <ErrorState message={t.fmt.labelled(c.reposFailed, q.error.message)} onRetry={() => void q.refetch()} />
   const items = q.data.pages.flatMap((p) => p.items)

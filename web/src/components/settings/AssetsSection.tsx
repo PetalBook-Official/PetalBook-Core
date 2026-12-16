@@ -13,7 +13,8 @@ import {
 import { useBucketAllowed } from '@/api/siteBucket'
 import type { AssetMove, AssetsRemote, RemoteState } from '@/api/types'
 import { Field, FormMessage } from '@/components/auth/Field'
-import { ErrorState, PageFallback, Spinner } from '@/components/common'
+import { ErrorState, Spinner } from '@/components/common'
+import { PanelSkeleton } from '@/components/skeletons'
 import {
   AlertDialog,
   AlertDialogAction,
@@ -63,7 +64,7 @@ export function AssetsSection({ space }: { space: string }) {
   return (
     <SettingsSection title={a.title} id="assets-title">
       {assets.isPending ? (
-        <PageFallback />
+        <PanelSkeleton />
       ) : assets.isError ? (
         <ErrorState
           message={t.fmt.labelled(a.connectFailed, assets.error.message)}

@@ -5,7 +5,8 @@ import { useChangeSecret, useSecrets, useTenantSettings } from '@/api/admin'
 import { ApiError } from '@/api/client'
 import type { SecretMeta } from '@/api/types'
 import { FormMessage } from '@/components/auth/Field'
-import { ErrorState, PageFallback, Spinner } from '@/components/common'
+import { ErrorState, Spinner } from '@/components/common'
+import { SectionSkeleton } from '@/components/skeletons'
 import { SettingsSection } from '@/components/settings/SettingsParts'
 import {
   AlertDialog,
@@ -64,7 +65,7 @@ export function SecretsSection({ tenant, name }: { tenant?: string; name?: strin
   const [replacing, setReplacing] = useState<SecretMeta | null>(null)
   const [clearing, setClearing] = useState<SecretMeta | null>(null)
 
-  if (q.isPending) return <PageFallback />
+  if (q.isPending) return <SectionSkeleton />
   if (q.isError) return <ErrorState message={ts.loadFailed} onRetry={() => void q.refetch()} />
   return (
     <SettingsSection

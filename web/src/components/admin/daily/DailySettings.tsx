@@ -3,7 +3,8 @@ import { X } from 'lucide-react'
 import { failedKey, useAdminDaily, useAdminSpaces, useWriteSettings } from '@/api/admin'
 import { dailyWrites } from '@/api/settingsFold'
 import type { AdminDaily } from '@/api/types'
-import { ErrorState, PageFallback } from '@/components/common'
+import { ErrorState } from '@/components/common'
+import { SectionSkeleton } from '@/components/skeletons'
 import { SettingsRow, SettingsRows, SettingsSection } from '@/components/settings/SettingsParts'
 import { HelpPopover } from '@/components/ui/list-toolbar'
 import { Label } from '@/components/ui/label'
@@ -23,7 +24,7 @@ import { d, message } from './words'
 // The sources the text comes from are the other tab.
 export function DailySettings() {
   const q = useAdminDaily()
-  if (q.isPending) return <PageFallback />
+  if (q.isPending) return <SectionSkeleton />
   if (q.isError)
     return <ErrorState message={t.fmt.labelled(d.loadFailed, q.error.message)} onRetry={() => void q.refetch()} />
   return (

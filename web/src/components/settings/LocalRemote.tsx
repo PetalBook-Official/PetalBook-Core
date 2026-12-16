@@ -12,7 +12,8 @@ import { ApiError, spaceApi } from '@/api/client'
 import { useActiveSpace, useConnectRemote, useDisconnectRemote, useRemote, useSyncRemote } from '@/api/hooks'
 import type { ConnectRemoteInput, Remote, RemoteKey, SyncResult } from '@/api/types'
 import { FormMessage, Field } from '@/components/auth/Field'
-import { ErrorState, PageFallback, Spinner } from '@/components/common'
+import { ErrorState, Spinner } from '@/components/common'
+import { PanelSkeleton, SectionSkeleton } from '@/components/skeletons'
 import {
   AlertDialog,
   AlertDialogAction,
@@ -40,7 +41,7 @@ const TALL = 'pointer-coarse:min-h-11'
 
 export function LocalSyncPanel({ space }: { space: string }) {
   const { spaces, resolving } = useActiveSpace()
-  if (resolving) return <PageFallback />
+  if (resolving) return <SectionSkeleton />
   if (!spaces.some((s) => s.id === space)) return <SettingsNote>{t.editor.spaceMissing}</SettingsNote>
   return (
     <div className="min-w-0 space-y-8" data-slot="local-sync">
@@ -54,7 +55,7 @@ function RemoteSection({ space }: { space: string }) {
   return (
     <SettingsSection title={t.localSync.title} id="local-sync-title">
       {remote.isPending ? (
-        <PageFallback />
+        <PanelSkeleton />
       ) : remote.isError ? (
         <ErrorState
           message={t.fmt.labelled(t.remote.loadFailed, remote.error.message)}

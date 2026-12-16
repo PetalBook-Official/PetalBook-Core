@@ -3,7 +3,8 @@ import { Save } from 'lucide-react'
 import { toast } from 'sonner'
 import { errorMessage, useAutoCleanup, usePutAutoCleanup, useSpacePermissions } from '@/api/hooks'
 import type { AutoCleanup, AutoCleanupInput } from '@/api/types'
-import { ErrorState, PageFallback, Spinner } from '@/components/common'
+import { ErrorState, Spinner } from '@/components/common'
+import { PanelSkeleton } from '@/components/skeletons'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Switch } from '@/components/ui/switch'
@@ -20,7 +21,7 @@ export function AutoCleanupSection() {
   return (
     <SettingsSection title={a.title} id="auto-cleanup-title" description={a.description}>
       {q.isPending ? (
-        <PageFallback />
+        <PanelSkeleton />
       ) : q.isError ? (
         <ErrorState message={errorMessage(q.error, a.failed)} onRetry={() => void q.refetch()} />
       ) : (

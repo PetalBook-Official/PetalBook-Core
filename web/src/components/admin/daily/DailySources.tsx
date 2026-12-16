@@ -1,6 +1,7 @@
 import { useAdminDaily } from '@/api/admin'
 import type { AdminDaily } from '@/api/types'
-import { ErrorState, PageFallback } from '@/components/common'
+import { ErrorState } from '@/components/common'
+import { SectionSkeleton } from '@/components/skeletons'
 import { t } from '@/i18n'
 import { SourceList } from './SourceList'
 import { d } from './words'
@@ -14,7 +15,7 @@ const nothingOn = (data: AdminDaily) =>
 // lines and the external interfaces. It is a chunk of its own, loaded by the administration.
 export function DailySources() {
   const q = useAdminDaily()
-  if (q.isPending) return <PageFallback />
+  if (q.isPending) return <SectionSkeleton />
   if (q.isError)
     return <ErrorState message={t.fmt.labelled(d.loadFailed, q.error.message)} onRetry={() => void q.refetch()} />
   const data = q.data
