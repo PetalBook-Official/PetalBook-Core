@@ -6,7 +6,9 @@ import { SidebarProvider } from '@/components/ui/sidebar'
 import { t } from '@/i18n'
 import { tc } from '@/i18n/console'
 import { ta } from '@/i18n/admin'
-import { chooseChip, click, installDomShims, mount, settle, type, type FxMounted } from '@/testing/harness'
+import { adminEn } from '@/i18n/admin/en'
+import { adminZhCN } from '@/i18n/admin/zh-CN'
+import { chooseChip, click, installDomShims, mount, press, settle, type, type FxMounted } from '@/testing/harness'
 import { pressSave, saveBar } from '@/testing/settingsPage'
 import { tt } from '@/i18n/tenants'
 import { AdminGate } from './AdminGate'
@@ -97,6 +99,28 @@ const byText = (selector: string, text: string) =>
 const formSave = () => document.querySelector<HTMLElement>('[data-slot="api-form"] button[type="submit"]')
 const api = (id: string) => document.querySelector<HTMLElement>(`[data-api="${id}"]`)
 const input = (id: string) => document.getElementById(id) as HTMLInputElement
+// The per-language sources of the default: a summary row for each language, and a panel that edits one of them.
+const rowOf = (l: string) => document.querySelector<HTMLElement>(`[data-slot="daily-source-row"][data-lang="${l}"]`)
+const rowLangs = () =>
+  [...document.querySelectorAll('[data-slot="daily-source-row"]')].map((e) => e.getAttribute('data-lang'))
+const chipsOf = (l: string) =>
+  [...(rowOf(l)?.querySelectorAll('[data-slot="source-chip"]') ?? [])].map((e) => e.textContent?.trim())
+const panel = () => document.querySelector<HTMLElement>('[data-slot="daily-source-panel"]')
+const editRow = async (l: string) => {
+  await click(rowOf(l)!.querySelector('[data-action="edit"]'))
+  await settle(() => panel() !== null, 'the panel')
+}
+const closePanel = async () => {
+  if (panel() === null) return
+  await click(panel()!.querySelector('[data-slot="sheet-close"]'))
+  await settle(() => panel() === null, 'the panel closed')
+}
+const sourceKind = async () => click([...document.querySelectorAll<HTMLInputElement>('input[name="daily-default"]')][3])
+const panelItems = () =>
+  [...(panel()?.querySelectorAll('[data-source-kind]') ?? [])].map(
+    (e) => e.getAttribute('data-api-item') ?? e.getAttribute('data-source-kind'),
+  )
+const panelSelect = (l: string) => document.getElementById(`daily-default-api-${l}`) as unknown as HTMLSelectElement
 const GOOD = {
   id: 'quotes',
   name: '语录',
@@ -372,22 +396,24 @@ describe("the administrators' daily text page", () => {
       admin('PUT', '/api/admin/daily/apis/quotes', GOOD)
       admin('PUT', '/api/admin/daily/apis/english', { ...GOOD, id: 'english', name: 'English quotes', lang: 'en' })
     })
-    const radios = () => [...document.querySelectorAll<HTMLInputElement>('input[name="daily-default"]')]
-    await click(radios()[3])
-    const select = (l: string) => document.getElementById(`daily-default-api-${l}`) as unknown as HTMLSelectElement
+    await sourceKind()
     // Nothing chosen is not sent.
     await pressSave()
     await settle(() => document.body.textContent!.includes(d.defaultApiIncomplete), 'asked for more')
     expect(calls()).toEqual([])
-    await type(select('zh-Hans'), 'quotes')
-    await type(select('rest'), 'english')
+    await editRow('zh-Hans')
+    await type(panelSelect('zh-Hans'), 'quotes')
+    await closePanel()
+    await editRow('')
+    await type(panelSelect('rest'), 'english')
+    await closePanel()
     await pressSave()
     await settle(() => calls().some((c) => c.body?.default?.kind === 'api'), 'saved')
     expect(calls().find((c) => c.body?.default?.kind === 'api')!.body).toEqual({
       default: { kind: 'api', apis: { 'zh-Hans': ['quotes'], '': ['english'] } },
     })
-    await settle(() => document.getElementById('daily-default-api-zh-Hans') !== null, 'still there')
-    expect(document.querySelector('[data-lang="zh-Hans"] [data-api-item="quotes"]')).not.toBeNull()
+    await settle(() => rowOf('zh-Hans') !== null, 'still there')
+    expect(chipsOf('zh-Hans')).toEqual(['语录'])
   })
 
   it('a language lists several interfaces in order, and a built-in one has its categories', async () => {
@@ -395,28 +421,29 @@ describe("the administrators' daily text page", () => {
       admin('PUT', '/api/admin/daily/apis/quotes', GOOD)
       admin('PUT', '/api/admin/daily/providers/hitokoto', { enabled: true })
     })
-    await click([...document.querySelectorAll<HTMLInputElement>('input[name="daily-default"]')][3])
-    const select = (l: string) => document.getElementById(`daily-default-api-${l}`) as unknown as HTMLSelectElement
-    await type(select('zh-Hans'), 'quotes')
-    await type(select('zh-Hans'), 'hitokoto')
-    const items = () =>
-      [...document.querySelectorAll('[data-lang="zh-Hans"] [data-api-item]')].map((e) =>
-        e.getAttribute('data-api-item'),
-      )
-    expect(items()).toEqual(['quotes', 'hitokoto'])
+    await sourceKind()
+    await editRow('zh-Hans')
+    await type(panelSelect('zh-Hans'), 'quotes')
+    await type(panelSelect('zh-Hans'), 'hitokoto')
+    expect(panelItems()).toEqual(['quotes', 'hitokoto'])
     // Moved up, it goes first.
-    const up = document.querySelector<HTMLElement>('[data-api-item="hitokoto"] [data-action="up"]')!
-    await click(up)
-    expect(items()).toEqual(['hitokoto', 'quotes'])
-    // Categories: none is "All"; two are sent in the order they are declared.
-    const box = (v: string) =>
-      document.querySelector<HTMLInputElement>(
-        `[data-api-item="hitokoto"] [data-option="categories"] [data-value="${v}"]`,
-      )!
-    expect(box('').checked).toBe(true)
-    await click(box('i'))
-    await click(box('d'))
-    expect(box('').checked).toBe(false)
+    await click(panel()!.querySelector('[data-api-item="hitokoto"] [data-action="up"]'))
+    expect(panelItems()).toEqual(['hitokoto', 'quotes'])
+    // Categories: one dropdown that says All until some are chosen; two are sent in the order they are declared.
+    const trigger = () => panel()!.querySelector<HTMLElement>('[data-api-item="hitokoto"] [data-slot="option-multi"]')!
+    expect(trigger().textContent).toContain(d.choice.all)
+    await click(trigger())
+    const item = (v: string) => document.querySelector<HTMLElement>(`[role="menuitemcheckbox"][data-value="${v}"]`)!
+    await settle(() => item('i') !== null, 'the types menu')
+    expect(item('').getAttribute('aria-checked')).toBe('true')
+    await click(item('i'))
+    await click(item('d'))
+    expect(item('').getAttribute('aria-checked')).toBe('false')
+    expect(item('d').getAttribute('aria-checked')).toBe('true')
+    await press(document, 'Escape')
+    await settle(() => document.querySelector('[role="menuitemcheckbox"]') === null, 'the menu closed')
+    await closePanel()
+    expect(chipsOf('zh-Hans')[0]).toContain('一言')
     await pressSave()
     await settle(() => calls().some((c) => c.body?.default?.kind === 'api'), 'saved')
     expect(calls().find((c) => c.body?.default?.kind === 'api')!.body).toEqual({
@@ -426,9 +453,22 @@ describe("the administrators' daily text page", () => {
         options: { hitokoto: { categories: ['d', 'i'] } },
       },
     })
-    // "All" takes the choice back.
-    await click(box(''))
-    expect(box('d').checked).toBe(false)
+  })
+
+  it('the types dropdown takes the choice back to All', async () => {
+    await open((admin) => admin('PUT', '/api/admin/daily/providers/hitokoto', { enabled: true }))
+    await sourceKind()
+    await editRow('zh-Hans')
+    await type(panelSelect('zh-Hans'), 'hitokoto')
+    const trigger = () => panel()!.querySelector<HTMLElement>('[data-slot="option-multi"]')!
+    await click(trigger())
+    const item = (v: string) => document.querySelector<HTMLElement>(`[role="menuitemcheckbox"][data-value="${v}"]`)!
+    await settle(() => item('d') !== null, 'the types menu')
+    await click(item('d'))
+    expect(trigger().textContent).not.toContain(d.choice.all)
+    await click(item(''))
+    expect(item('d').getAttribute('aria-checked')).toBe('false')
+    expect(item('').getAttribute('aria-checked')).toBe('true')
   })
 
   it('lines are split into text, author and source for a preview that can be corrected before it is kept', async () => {
@@ -469,32 +509,252 @@ describe("the administrators' daily text page", () => {
   it('一言 is offered for Chinese and for all the other languages, never for English', async () => {
     await open((admin) => admin('PUT', '/api/admin/daily/providers/hitokoto', { enabled: true }))
     await settle(() => document.querySelectorAll('input[name="daily-default"]').length === 4, 'the default editor')
-    await click([...document.querySelectorAll<HTMLInputElement>('input[name="daily-default"]')][3])
-    const offered = (l: string) =>
-      [...document.getElementById(`daily-default-api-${l}`)!.querySelectorAll('option')].map((o) => o.value)
-    expect(offered('en')).not.toContain('hitokoto')
-    expect(offered('zh-Hans')).toContain('hitokoto')
-    expect(offered('rest')).toContain('hitokoto')
+    await sourceKind()
+    const offered = async (l: string) => {
+      await editRow(l)
+      const out = [...panelSelect(l === '' ? 'rest' : l).querySelectorAll('option')].map((o) => o.value)
+      await closePanel()
+      return out
+    }
+    expect(await offered('en')).not.toContain('hitokoto')
+    expect(await offered('zh-Hans')).toContain('hitokoto')
+    expect(await offered('')).toContain('hitokoto')
   })
 
   it('the default can list sources of several kinds for a language, one text at a time', async () => {
     await open((admin) => admin('PUT', '/api/admin/daily/apis/quotes', GOOD))
-    await click([...document.querySelectorAll<HTMLInputElement>('input[name="daily-default"]')][3])
-    const add = (l: string) => document.getElementById(`daily-default-api-${l}`) as unknown as HTMLSelectElement
+    await sourceKind()
+    await editRow('')
+    const add = (l: string) => panelSelect(l)
     await type(add('rest'), 'quotes')
     await type(add('rest'), '@list')
     // The lines can be in the list once.
     expect([...add('rest').querySelectorAll('option')].some((o) => o.value === '@list')).toBe(false)
-    expect(
-      [...document.querySelectorAll('[data-lang=""] [data-source-kind]')].map((e) =>
-        e.getAttribute('data-source-kind'),
-      ),
-    ).toEqual(['api', 'list'])
-    await click(document.querySelector<HTMLElement>('[data-lang=""] [data-source-kind="list"] [data-action="up"]')!)
+    expect(panelItems()).toEqual(['quotes', 'list'])
+    await click(panel()!.querySelector('[data-source-kind="list"] [data-action="up"]'))
+    expect(panelItems()).toEqual(['list', 'quotes'])
+    expect(chipsOf('')).toEqual([d.sourceLines, '语录'])
+    await closePanel()
     await pressSave()
     await settle(() => calls().some((c) => c.body?.default?.kind === 'sources'), 'saved')
     expect(calls().find((c) => c.body?.default?.kind === 'sources')!.body).toEqual({
       default: { kind: 'sources', sources: { '': [{ kind: 'list' }, { kind: 'api', id: 'quotes' }] } },
+    })
+  })
+
+  describe('the sources of each language, as summary rows and an edit panel', () => {
+    const seed = (admin: Admin) => {
+      admin('PUT', '/api/admin/daily/apis/quotes', GOOD)
+      admin('PUT', '/api/admin/daily/providers/hitokoto', { enabled: true })
+      admin('PUT', '/api/admin/settings/daily.default', {
+        value: { kind: 'sources', sources: { 'zh-Hans': [{ kind: 'api', id: 'hitokoto' }, { kind: 'list' }] } },
+      })
+    }
+
+    it('shows one row for each language with its sources as chips in order, and all other languages last', async () => {
+      await open(seed)
+      expect(rowLangs()).toEqual(['zh-Hans', 'en', ''])
+      expect(chipsOf('zh-Hans')).toEqual([d.sourceChip('一言', d.choice.allTypes), d.sourceLines])
+      expect(rowOf('zh-Hans')!.textContent).toContain('zh-Hans')
+      // A language with no list of its own says whose it uses.
+      expect(rowOf('en')!.textContent).toContain(d.sourceUnset)
+      expect(chipsOf('en')).toEqual([])
+      expect(rowOf('')!.textContent).toContain(d.defaultApiRest)
+      // Nothing is held in a long wall of checkboxes any more.
+      expect(document.querySelectorAll('[data-slot="default-apis"] input[type="checkbox"]')).toHaveLength(0)
+      expect(panel()).toBeNull()
+    })
+
+    it("opens the panel with Edit, and the panel changes the row and the page's unsaved bar", async () => {
+      await open(seed)
+      expect(saveBar()).toBeNull()
+      await editRow('zh-Hans')
+      expect(panelItems()).toEqual(['hitokoto', 'list'])
+      await click(panel()!.querySelector('[data-source-kind="list"] [data-action="up"]'))
+      expect(chipsOf('zh-Hans')).toEqual([d.sourceLines, d.sourceChip('一言', d.choice.allTypes)])
+      await settle(() => saveBar()?.textContent?.includes(tt.settings.unsaved(1)) === true, 'one change')
+      // Added, then removed again: back to what the server has, so no change is left.
+      await type(panelSelect('zh-Hans'), 'quotes')
+      expect(chipsOf('zh-Hans')).toHaveLength(3)
+      await click(panel()!.querySelector('[data-api-item="quotes"] [data-action="remove"]'))
+      expect(chipsOf('zh-Hans')).toHaveLength(2)
+      // Closing the panel keeps the edit pending in the page's bar.
+      await closePanel()
+      expect(saveBar()?.textContent).toContain(tt.settings.unsaved(1))
+      expect(calls()).toEqual([])
+      await pressSave()
+      await settle(() => calls().length > 0, 'saved')
+      expect(calls()[0]).toEqual({
+        method: 'PUT',
+        url: '/api/admin/daily',
+        body: {
+          default: { kind: 'sources', sources: { 'zh-Hans': [{ kind: 'list' }, { kind: 'api', id: 'hitokoto' }] } },
+        },
+      })
+    })
+
+    it('the types are one multi-select that defaults to All and saves the same payload as before', async () => {
+      await open(seed)
+      await editRow('zh-Hans')
+      const trigger = panel()!.querySelector<HTMLElement>('[data-api-item="hitokoto"] [data-slot="option-multi"]')!
+      expect(panel()!.querySelectorAll('input[type="checkbox"]')).toHaveLength(0)
+      expect(trigger.textContent).toContain(d.choice.all)
+      await click(trigger)
+      const item = (v: string) => document.querySelector<HTMLElement>(`[role="menuitemcheckbox"][data-value="${v}"]`)!
+      await settle(() => item('a') !== null, 'the menu')
+      // All the values of the option are in the one menu.
+      expect(document.querySelectorAll('[role="menuitemcheckbox"]').length).toBeGreaterThan(5)
+      await click(item('d'))
+      await click(item('a'))
+      expect(chipsOf('zh-Hans')[0]).not.toContain(d.choice.allTypes)
+      await pressSave()
+      await settle(() => calls().length > 0, 'saved')
+      const sent = calls()[0].body as { default: { sources: Record<string, unknown[]> } }
+      expect(sent).toEqual({
+        default: {
+          kind: 'sources',
+          sources: {
+            'zh-Hans': [{ kind: 'api', id: 'hitokoto', options: { categories: ['a', 'd'] } }, { kind: 'list' }],
+          },
+        },
+      })
+    })
+
+    it('ticking every type is the same as All: no categories are sent', async () => {
+      await open(seed)
+      await editRow('zh-Hans')
+      // A change to send along: the lines go first.
+      await click(panel()!.querySelector('[data-source-kind="list"] [data-action="up"]'))
+      const trigger = panel()!.querySelector<HTMLElement>('[data-api-item="hitokoto"] [data-slot="option-multi"]')!
+      await click(trigger)
+      await settle(() => document.querySelector('[role="menuitemcheckbox"][data-value="a"]') !== null, 'the menu')
+      const values = [...document.querySelectorAll<HTMLElement>('[role="menuitemcheckbox"]')]
+        .map((e) => e.getAttribute('data-value')!)
+        .filter((v) => v !== '')
+      for (const v of values) await click(document.querySelector(`[role="menuitemcheckbox"][data-value="${v}"]`))
+      expect(document.querySelector('[role="menuitemcheckbox"][data-value=""]')!.getAttribute('aria-checked')).toBe(
+        'true',
+      )
+      await press(document, 'Escape')
+      await settle(() => document.querySelector('[role="menuitemcheckbox"]') === null, 'the menu closed')
+      await closePanel()
+      await pressSave()
+      await settle(() => calls().length > 0, 'saved')
+      expect(calls()[0].body).toEqual({
+        default: { kind: 'sources', sources: { 'zh-Hans': [{ kind: 'list' }, { kind: 'api', id: 'hitokoto' }] } },
+      })
+    })
+
+    it('going back to All takes the interface out of the options instead of sending an empty entry', async () => {
+      await open(seed)
+      await editRow('zh-Hans')
+      // A change to send along: the lines go first.
+      await click(panel()!.querySelector('[data-source-kind="list"] [data-action="up"]'))
+      const trigger = panel()!.querySelector<HTMLElement>('[data-api-item="hitokoto"] [data-slot="option-multi"]')!
+      await click(trigger)
+      const item = (v: string) => document.querySelector<HTMLElement>(`[role="menuitemcheckbox"][data-value="${v}"]`)!
+      await settle(() => item('d') !== null, 'the menu')
+      await click(item('d'))
+      await click(item(''))
+      expect(item('').getAttribute('aria-checked')).toBe('true')
+      await press(document, 'Escape')
+      await settle(() => document.querySelector('[role="menuitemcheckbox"]') === null, 'the menu closed')
+      await closePanel()
+      await pressSave()
+      await settle(() => calls().length > 0, 'saved')
+      const body = calls()[0].body as { default: { sources: Record<string, unknown[]> } }
+      expect(body).toEqual({
+        default: { kind: 'sources', sources: { 'zh-Hans': [{ kind: 'list' }, { kind: 'api', id: 'hitokoto' }] } },
+      })
+      expect(JSON.stringify(body)).not.toContain('options')
+    })
+
+    it('the chips are an ordered list', async () => {
+      await open(seed)
+      expect(rowOf('zh-Hans')!.querySelector('ol[data-slot="source-chips"]')).not.toBeNull()
+    })
+
+    it('adds a language of its own through the picker, and removing its list puts it back to unset', async () => {
+      await open(seed)
+      await click(byText('button', d.sourceAddLanguage))
+      await settle(() => document.querySelector('[data-slot="language-picker"] [data-tag="pt-BR"]') !== null, 'picker')
+      await click(document.querySelector('[data-slot="source-add-language"] [data-tag="pt-BR"]'))
+      // The new language is a row (before "all other languages") and its panel opens.
+      await settle(() => panel() !== null, 'the panel')
+      expect(rowLangs()).toEqual(['zh-Hans', 'en', 'pt-BR', ''])
+      await type(panelSelect('pt-BR'), 'quotes')
+      expect(chipsOf('pt-BR')).toEqual(['语录'])
+      await click(panel()!.querySelector('[data-action="clear-language"]'))
+      expect(chipsOf('pt-BR')).toEqual([])
+      expect(rowOf('pt-BR')!.textContent).toContain(d.sourceUnset)
+      await closePanel()
+      // An own list that was set before can be taken away as well.
+      await editRow('zh-Hans')
+      await click(panel()!.querySelector('[data-action="clear-language"]'))
+      await closePanel()
+      expect(rowOf('zh-Hans')!.textContent).toContain(d.sourceUnset)
+      await settle(() => saveBar() !== null, 'the bar')
+    })
+  })
+
+  it('the format select of the lines drawer is one control: its border, text and chevron share one box', async () => {
+    await onSources()
+    await addLines()
+    await settle(() => document.querySelector('[data-slot="lines-drawer"]') !== null, 'the drawer')
+    const select = document.querySelector<HTMLSelectElement>(`select[aria-label="${d.linesFormat}"]`)!
+    const box = select.parentElement!
+    // The width is the box's, so the chevron sits inside the border; the select fills the box.
+    expect(box.classList.contains('w-64')).toBe(true)
+    expect(select.classList.contains('w-64')).toBe(false)
+    expect(select.classList.contains('w-full')).toBe(true)
+    expect(box.querySelector('svg')).not.toBeNull()
+    // The long label is not cut by a fixed width that the border does not share.
+    expect(box.classList.contains('shrink-0')).toBe(false)
+  })
+
+  describe('the words of the daily text pages', () => {
+    it('keep the help and the failure of each page in its own block, and the zh-CN daily block is formal', () => {
+      for (const a of [adminZhCN, adminEn]) {
+        for (const text of [a.spaces.help, a.spaces.loadFailed, a.spaces.failed])
+          expect(text).not.toMatch(/每日文案|daily text/i)
+      }
+      expect(adminZhCN.spaces.help).toBe('服务器上的每一个空间。管理员可以打开任何空间，但不算它的成员。')
+      expect(adminEn.spaces.loadFailed).toBe('Could not load the spaces')
+      const flat = (o: unknown): string[] =>
+        typeof o === 'string'
+          ? [o]
+          : typeof o === 'function'
+            ? [(o as (...a: unknown[]) => string)('x', 'y', 1, 2)].filter((x) => typeof x === 'string')
+            : o && typeof o === 'object'
+              ? Object.values(o).flatMap(flat)
+              : []
+      for (const text of flat(adminZhCN.daily)) expect(text).not.toMatch(/去掉|试一下|对方|你|吧/)
+    })
+
+    it("the all-spaces panel shows its own help and load error, never the daily text's", async () => {
+      m = await mount(routes, { entries: ['/admin/spaces'], signIn: true, fixtures: { mode: 'accounts' } })
+      await settle(() => document.querySelector('[aria-label="' + tc.help.label + '"]') !== null, 'the help button')
+      await click(document.querySelector('[aria-label="' + tc.help.label + '"]'))
+      await settle(() => document.body.textContent!.includes(ta.spaces.help), 'the help')
+      expect(document.body.textContent).not.toContain(d.help)
+      await m.unmount()
+      m = await mount(routes, {
+        entries: (fx) => {
+          fx.fail('GET', '/api/admin/spaces', 500, { code: 'internal', message: 'x' })
+          return ['/admin/spaces']
+        },
+        signIn: true,
+        fixtures: { mode: 'accounts' },
+      })
+      await settle(() => document.body.textContent!.includes(ta.spaces.loadFailed), 'the load error')
+      expect(document.body.textContent).not.toContain(d.loadFailed)
+    })
+
+    it('the daily page shows its own help', async () => {
+      await open()
+      await click(document.querySelector('[aria-label="' + tc.help.label + '"]'))
+      await settle(() => document.body.textContent!.includes(d.help), 'the help')
+      expect(d.help).toContain('每日文案')
     })
   })
 
@@ -978,9 +1238,8 @@ describe("the administrators' daily text page", () => {
         document.querySelector('label[for="daily-lang"]')!.querySelector('[data-slot="required-mark"]'),
       ).not.toBeNull()
       // The default's per-language lists.
-      await click([...document.querySelectorAll<HTMLInputElement>('input[name="daily-default"]')][3])
-      for (const row of page.querySelectorAll('[data-slot="default-apis"] [data-lang]'))
-        expect(has(row, 'min-w-0', 'grid-cols-1')).toBe(true)
+      await sourceKind()
+      for (const row of page.querySelectorAll('[data-slot="daily-source-row"]')) expect(has(row, 'min-w-0')).toBe(true)
     })
 
     it('an interface that did not answer says why', async () => {
@@ -1045,7 +1304,7 @@ describe('the hint on a server where nothing is switched on', () => {
 
   it('says the daily text is off by default, until a built-in interface is switched on', async () => {
     await onSources()
-    expect(hint()?.textContent).toBe('每日文案默认关闭。打开内置接口或添加自己的文案后，首页就会显示。')
+    expect(hint()?.textContent).toBe('每日文案默认关闭。启用内置接口或添加本站文案后，首页将显示每日文案。')
     expect(hint()!.classList.contains('break-words')).toBe(true)
     const hitokoto = document.querySelector<HTMLElement>('[data-provider="hitokoto"] [role="switch"]')!
     await click(hitokoto)
