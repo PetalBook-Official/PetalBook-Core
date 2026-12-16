@@ -12,7 +12,6 @@ import { t } from '@/i18n'
 import { ts } from '@/i18n/signin'
 import { click, installDomShims, settle } from '@/testing/harness'
 import { addTenant } from '@/testing/adminScene'
-import { PlaceList } from './TenantSwitcher'
 
 // An organization that asks more of the session than it has proved (docs/api.md, "Security rules per
 // organisation"): the switcher marks it with a lock, choosing it opens the verification step, and a request the
@@ -69,10 +68,10 @@ async function boot(
 }
 
 const text = () => document.body.textContent ?? ''
-const switcher = () => document.querySelector<HTMLElement>('[data-slot="tenant-switcher"]')
+const switcher = () => document.querySelector<HTMLElement>('[data-slot="switcher"]')
 const button = (label: string) =>
   [...document.querySelectorAll('button')].find((b) => b.textContent?.trim() === label) ?? null
-const items = () => [...document.querySelectorAll('[role="menuitemradio"]')]
+const items = () => [...document.querySelectorAll('[data-place]')]
 
 const SSO: TenantVerify = {
   code: 'tenant_sso_required',
@@ -127,6 +126,8 @@ describe('an organization that needs verification', () => {
     await click(row)
     await settle(() => text().includes(t.tenantVerify.ssoTitle('Globex')), 'the verification step')
     expect(text()).toContain(t.tenantVerify.unaffected)
+    // The menu is closed under the dialog.
+    expect(document.querySelector('[role="menu"]')).toBeNull()
     // The step is a dialog over the organization they were in: nothing was switched, nothing of Globex was asked.
     expect(switcher()!.textContent).toContain('Acme')
     expect(fx.requests.slice(before).some((r) => r.tenant === globexOf(fx).id)).toBe(false)
@@ -244,24 +245,5 @@ describe('an organization that needs verification', () => {
     await boot(scene(SSO), '/?verify_error=different_account')
     await settle(() => text().includes(t.tenantVerify.errors.different_account), 'the reason')
     expect(window.location.search).toBe('')
-  })
-})
-
-describe('the sheet of places with a locked one', () => {
-  it('marks it and still names it when picked', async () => {
-    host = document.createElement('div')
-    document.body.appendChild(host)
-    root = createRoot(host)
-    const onPick = vi.fn()
-    const places = [
-      { id: '0000000000', slug: '', name: 'Personal', home: true },
-      { id: 'T1', slug: 'globex', name: 'Globex', home: false, verify: SSO },
-    ]
-    await act(async () => root!.render(<PlaceList places={places} current="0000000000" onPick={onPick} />))
-    const row = document.querySelectorAll('[role="option"]')[1]
-    expect(row.querySelector('[data-slot="place-lock"]')).not.toBeNull()
-    expect(row.textContent).toContain(t.tenantSwitcher.locked)
-    await click(row.querySelector('button'))
-    expect(onPick).toHaveBeenCalledWith('T1')
   })
 })

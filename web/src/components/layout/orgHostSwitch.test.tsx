@@ -64,8 +64,8 @@ async function boot(here: string, scene: (d: FixtureData) => void): Promise<Fixt
 }
 
 const text = () => document.body.textContent ?? ''
-const switcher = () => document.querySelector<HTMLElement>('[data-slot="tenant-switcher"]')
-const items = () => [...document.querySelectorAll('[role="menuitemradio"]')]
+const switcher = () => document.querySelector<HTMLElement>('[data-slot="switcher"]')
+const items = () => [...document.querySelectorAll('[data-place]')]
 async function choose(label: string) {
   await click(switcher())
   await settle(() => items().length >= 3, 'the places')

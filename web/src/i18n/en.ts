@@ -749,6 +749,8 @@ export const en: Messages = {
     fileCopy: (path, copy) => `${path} (the other side’s version is saved as ${copy})`,
   },
   spaces: {
+    switcherOrg: 'Switch organization or space',
+    section: 'Spaces',
     switcher: 'Switch space',
     current: 'Current space',
     new: 'New space…',
@@ -812,7 +814,8 @@ export const en: Messages = {
   },
   // The switcher of the organization the app acts in (the top of the sidebar).
   tenantSwitcher: {
-    label: 'Switch organization',
+    manage: 'Manage organization',
+    sectionTitle: 'Organizations',
     title: 'Switch organization',
     home: 'Personal',
     homeNote: 'Your own spaces',

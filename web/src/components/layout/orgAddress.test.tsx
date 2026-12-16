@@ -108,8 +108,8 @@ async function start() {
 
 const text = () => document.body.textContent ?? ''
 const path = () => window.location.pathname
-const switcher = () => document.querySelector<HTMLElement>('[data-slot="tenant-switcher"]')
-const items = () => [...document.querySelectorAll('[role="menuitemradio"]')]
+const switcher = () => document.querySelector<HTMLElement>('[data-slot="switcher"]')
+const items = () => [...document.querySelectorAll('[data-place]')]
 // The places, once the switcher is ready for a choice (not while one is still being told to the server).
 async function openPlaces() {
   await settle(() => switcher() !== null && !switcher()!.hasAttribute('disabled'), 'the switcher')

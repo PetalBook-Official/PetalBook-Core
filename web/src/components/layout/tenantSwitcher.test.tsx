@@ -8,9 +8,8 @@ import { MOCK_ADMIN } from '@/api/fixtures/data/people'
 import { sharedSpace, type FixtureData } from '@/api/fixtures/data/model'
 import { createFixtureServer, type FixtureServer } from '@/api/fixtures/server'
 import { t } from '@/i18n'
-import { click, installDomShims, settle } from '@/testing/harness'
+import { click, installDomShims, settle, type } from '@/testing/harness'
 import { addTenant } from '@/testing/adminScene'
-import { PlaceList } from './TenantSwitcher'
 
 // The organization the app acts in: the switcher at the top of the sidebar, the header every request carries, and a
 // cache of each organization's own, against the fixture server.
@@ -53,7 +52,7 @@ async function boot(scene?: (d: FixtureData) => void): Promise<FixtureServer> {
 }
 
 const text = () => document.body.textContent ?? ''
-const switcher = () => document.querySelector<HTMLElement>('[data-slot="tenant-switcher"]')
+const switcher = () => document.querySelector<HTMLElement>('[data-slot="switcher"]')
 
 // The administrator is in Acme and Globex; each has a space, and the personal home has the demo's own.
 function twoOrganisations(d: FixtureData) {
@@ -77,7 +76,7 @@ function twoOrganisations(d: FixtureData) {
 }
 
 describe('the organization switcher', () => {
-  it('is not there for a person who has only their own home', async () => {
+  it('shows no organization line for a person who has only their own home', async () => {
     await boot()
     await settle(
       () =>
@@ -85,7 +84,7 @@ describe('the organization switcher', () => {
         document.querySelector('[aria-label^="' + t.spaces.switcher + '"]') !== null,
       'the shell',
     )
-    expect(switcher()).toBeNull()
+    expect(switcher()!.querySelector('[data-slot="switcher-org"]')).toBeNull()
   })
 
   it('shows the current organization, and what the lists hold is its own', async () => {
@@ -108,11 +107,11 @@ describe('the organization switcher', () => {
     await settle(() => text().includes('Acme 手册'), "Acme's space")
     const globex = fx.data.admin.tenants.find((x) => x.slug === 'globex')!
     await click(switcher())
-    await settle(() => document.querySelectorAll('[role="menuitemradio"]').length === 3, 'the places')
-    const labels = [...document.querySelectorAll('[role="menuitemradio"]')].map((e) => e.textContent)
+    await settle(() => document.querySelectorAll('[data-place]').length === 3, 'the places')
+    const labels = [...document.querySelectorAll('[data-place]')].map((e) => e.textContent)
     expect(labels[0]).toContain(t.tenantSwitcher.home)
     const before = fx.requests.length
-    await click([...document.querySelectorAll('[role="menuitemradio"]')].find((e) => e.textContent?.includes('Globex')))
+    await click([...document.querySelectorAll('[data-place]')].find((e) => e.textContent?.includes('Globex')))
     await settle(() => text().includes('Globex 公告'), "Globex's space")
     // None of the first organization's data stays on screen, and the requests since carry the new one.
     expect(text()).not.toContain('Acme 手册')
@@ -130,11 +129,9 @@ describe('the organization switcher', () => {
     const fx = await boot(twoOrganisations)
     await settle(() => switcher() !== null, 'the switcher')
     await click(switcher())
-    await settle(() => document.querySelectorAll('[role="menuitemradio"]').length === 3, 'the places')
+    await settle(() => document.querySelectorAll('[data-place]').length === 3, 'the places')
     await click(
-      [...document.querySelectorAll('[role="menuitemradio"]')].find((e) =>
-        e.textContent?.includes(t.tenantSwitcher.home),
-      ),
+      [...document.querySelectorAll('[data-place]')].find((e) => e.textContent?.includes(t.tenantSwitcher.home)),
     )
     await settle(() => switcher()!.textContent!.includes(t.tenantSwitcher.home), 'the home')
     await settle(() => text().includes(fx.data.spaces[0].info.name), 'the personal space')
@@ -167,7 +164,7 @@ describe('the list of places on a larger screen', () => {
     await boot(organisations(7))
     await settle(() => switcher() !== null, 'the switcher')
     await click(switcher())
-    await settle(() => document.querySelectorAll('[role="menuitemradio"]').length === 8, 'eight places')
+    await settle(() => document.querySelectorAll('[data-place]').length === 8, 'eight places')
     expect(document.querySelector('input[type="search"]')).toBeNull()
   })
 
@@ -176,59 +173,12 @@ describe('the list of places on a larger screen', () => {
     await settle(() => switcher() !== null, 'the switcher')
     await click(switcher())
     await settle(() => document.querySelector('input[type="search"]') !== null, 'the search box')
-    expect(document.querySelectorAll('[role="option"]')).toHaveLength(10)
-    const box = document.querySelector<HTMLInputElement>('input[type="search"]')!
-    await act(async () => {
-      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(box, 'organization 7')
-      box.dispatchEvent(new Event('input', { bubbles: true }))
-    })
-    expect([...document.querySelectorAll('[role="option"]')].map((r) => r.textContent)).toEqual(['Organization 7'])
-    await click(document.querySelector('[role="option"] button'))
+    expect(document.querySelectorAll('[data-place]')).toHaveLength(10)
+    const box = document.querySelector<HTMLInputElement>('[data-slot="place-search"]')!
+    await type(box, 'organization 7')
+    expect([...document.querySelectorAll('[data-place]')].map((r) => r.textContent)).toEqual(['Organization 7'])
+    await click(document.querySelector('[data-place]'))
     await settle(() => switcher()!.textContent!.includes('Organization 7'), 'the organization chosen')
     expect(window.location.pathname.startsWith('/o/org07/')).toBe(true)
-  })
-})
-
-describe('the sheet of places (a phone)', () => {
-  const places = (n: number) =>
-    Array.from({ length: n }, (_, i) => ({
-      id: i === 0 ? '0000000000' : `T${i}`,
-      slug: i === 0 ? '' : `org-${i}`,
-      name: i === 0 ? 'Personal' : `Organization ${i}`,
-      home: i === 0,
-    }))
-
-  async function render(n: number, onPick = vi.fn()) {
-    host = document.createElement('div')
-    document.body.appendChild(host)
-    root = createRoot(host)
-    await act(async () => root!.render(<PlaceList places={places(n)} current="0000000000" onPick={onPick} />))
-    return onPick
-  }
-
-  it('has 44px rows and no search box with a few places', async () => {
-    await render(4)
-    expect(document.querySelector('input[type="search"]')).toBeNull()
-    const rows = [...document.querySelectorAll('[role="option"] button')]
-    expect(rows).toHaveLength(4)
-    for (const r of rows) expect(r.className).toContain('min-h-11')
-  })
-
-  it('has a search box past 8 places, which narrows the rows', async () => {
-    await render(12)
-    const box = document.querySelector<HTMLInputElement>('input[type="search"]')!
-    expect(box).not.toBeNull()
-    await act(async () => {
-      const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!
-      set.call(box, 'organization 11')
-      box.dispatchEvent(new Event('input', { bubbles: true }))
-    })
-    expect([...document.querySelectorAll('[role="option"]')].map((r) => r.textContent)).toEqual(['Organization 11'])
-  })
-
-  it('picking a row names the place', async () => {
-    const onPick = await render(3)
-    await click(document.querySelectorAll('[role="option"] button')[2])
-    expect(onPick).toHaveBeenCalledWith('T2')
   })
 })

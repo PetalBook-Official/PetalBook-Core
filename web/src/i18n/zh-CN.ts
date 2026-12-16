@@ -733,6 +733,8 @@ export const zhCN = {
     fileCopy: (path: string, copy: string) => `${path}（对方的版本另存为 ${copy}）`,
   },
   spaces: {
+    switcherOrg: '切换组织或空间',
+    section: '空间',
     switcher: '切换空间',
     current: '当前空间',
     new: '新建空间…',
@@ -794,7 +796,8 @@ export const zhCN = {
   },
   // The switcher of the organization the app acts in (the top of the sidebar).
   tenantSwitcher: {
-    label: '切换组织',
+    manage: '管理组织',
+    sectionTitle: '组织',
     title: '切换组织',
     home: '个人',
     homeNote: '你自己的空间',
