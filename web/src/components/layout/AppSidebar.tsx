@@ -58,6 +58,7 @@ import { SidebarToggle } from './SidebarToggle'
 import { isLocalMulti } from '@/lib/localSpaces'
 import { SpaceMark } from '@/components/spaces/SpaceMark'
 import { SpaceSwitcher } from './SpaceSwitcher'
+import { settingsPreload } from '@/lib/preload'
 import { ThemeToggle } from './ThemeToggle'
 import { UserMenu } from './UserMenu'
 import { viewAsId } from '@/lib/viewAs'
@@ -593,6 +594,7 @@ export function AppSidebar() {
               aria-label={t.nav.settings}
               title={t.nav.settings}
               onClick={() => openSettings(accounts ? 'profile' : 'preferences')}
+              {...settingsPreload}
             >
               <Settings className="size-4" />
             </Button>

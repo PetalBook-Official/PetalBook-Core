@@ -1,7 +1,7 @@
 import { lazy, Suspense, useCallback, type ReactNode, useRef } from 'react'
 import { SETTINGS_BODY, SETTINGS_DIALOG_SIZE, SETTINGS_NAV_WIDTH } from '@/components/layout/frames'
 import { scrollFadeClass, useScrollCurrentIntoView, useScrollFade } from '@/components/ui/scroll-fade'
-import { Link, Navigate, useLocation, useNavigate, useParams } from 'react-router'
+import { Link, Navigate, useLocation, useMatch, useNavigate } from 'react-router'
 import { Dialog as DialogPrimitive } from '@base-ui/react/dialog'
 import { ArrowLeft, X } from 'lucide-react'
 import { useAccount, useActiveSpace, useSession } from '@/api/hooks'
@@ -65,7 +65,7 @@ export default function SettingsRoute() {
   const ghost = useExitGhost()
   useScrollFade(fadeRef)
   useScrollCurrentIntoView(fadeRef)
-  const { section: requested } = useParams()
+  const requested = useMatch('/settings/:section')?.params.section
   const location = useLocation()
   const navigate = useNavigate()
   const session = useSession().data
