@@ -196,7 +196,8 @@ export function RowAction({
     <Button
       type={render ? undefined : 'button'}
       variant="ghost"
-      className={narrow ? 'size-10 pointer-coarse:size-9 px-0' : 'h-10 pointer-coarse:h-9 px-3'}
+      size={narrow ? 'icon' : 'default'}
+      className={narrow ? undefined : 'px-3'}
       title={narrow ? label : undefined}
       aria-label={narrow ? name : ariaLabel}
       render={render && cloneElement(render, { 'aria-label': name, title: narrow ? label : undefined })}
@@ -210,10 +211,10 @@ export function RowAction({
   )
 }
 
-// The "⋯" button that opens a row's menu of the less common actions: 40px for a mouse, 32px on a touch screen (with a
+// The "⋯" button that opens a row's menu of the less common actions: 32px for a mouse, 36px on a touch screen (with a
 // 44px tap area around it).
 export const rowMenuTrigger =
-  'inline-flex size-10 pointer-coarse:size-9 touch-hit items-center justify-center rounded-md text-muted-foreground outline-none transition-colors hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50 data-popup-open:bg-muted'
+  'inline-flex size-8 pointer-coarse:size-9 touch-hit items-center justify-center rounded-md text-muted-foreground outline-none transition-colors hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50 data-popup-open:bg-muted'
 
 const ROW_HEIGHT: Record<Density, string> = { compact: 'h-10', comfortable: 'h-14' }
 const SELECT_W = 40
@@ -743,7 +744,7 @@ export function DataTable<T>(props: DataTableProps<T>) {
               {hasLast && <col style={{ width: lastW + slack }} />}
             </colgroup>
             <thead className="group/head border-b bg-muted/40 text-xs text-muted-foreground">
-              <tr>
+              <tr className="h-14">
                 {selection && (
                   <th scope="col" className="px-0 py-0">
                     <label className="flex size-10 cursor-pointer touch-hit items-center justify-center">
@@ -788,7 +789,7 @@ export function DataTable<T>(props: DataTableProps<T>) {
                         onClick={() => clickSort(c)}
                         aria-label={tc.table.sortBy(c.header)}
                         data-fit
-                        className="-mx-2 inline-flex h-10 max-w-full items-center gap-1 rounded-md px-2 outline-none transition-colors hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50"
+                        className="-mx-2 inline-flex h-8 pointer-coarse:h-10 max-w-full items-center gap-1 rounded-md px-2 outline-none transition-colors hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50"
                       >
                         <span className="truncate">{c.header}</span>
                         {sortOf(c) === 'ascending' ? (
@@ -851,7 +852,7 @@ export function DataTable<T>(props: DataTableProps<T>) {
                   <td colSpan={colCount} className="px-3 py-10 text-center text-sm text-muted-foreground">
                     <p>{error}</p>
                     {onRetry && (
-                      <Button type="button" variant="outline" className="mt-3 h-10" onClick={onRetry}>
+                      <Button type="button" variant="outline" className="mt-3" onClick={onRetry}>
                         {tc.table.retry}
                       </Button>
                     )}
@@ -937,11 +938,7 @@ export function DataTable<T>(props: DataTableProps<T>) {
             <div className="flex items-center gap-2" data-slot="card-sort">
               <label className="flex min-w-0 flex-1 items-center gap-2 text-sm text-muted-foreground">
                 <span className="shrink-0">{tc.table.sort}</span>
-                <NativeSelect
-                  className="h-10"
-                  value={sort.key}
-                  onChange={(e) => onSort({ key: e.target.value, order: sort.order })}
-                >
+                <NativeSelect value={sort.key} onChange={(e) => onSort({ key: e.target.value, order: sort.order })}>
                   {sortable.map((c) => (
                     <option key={c.id} value={c.sortKey}>
                       {c.header}
@@ -952,7 +949,8 @@ export function DataTable<T>(props: DataTableProps<T>) {
               <Button
                 type="button"
                 variant="outline"
-                className="size-10 pointer-coarse:size-9 shrink-0 px-0"
+                size="icon"
+                className="shrink-0 px-0"
                 aria-label={sort.order === 'asc' ? tc.table.sortAscending : tc.table.sortDescending}
                 onClick={() => onSort({ key: sort.key, order: sort.order === 'asc' ? 'desc' : 'asc' })}
               >
@@ -988,7 +986,7 @@ export function DataTable<T>(props: DataTableProps<T>) {
               <li className="px-3 py-10 text-center text-sm text-muted-foreground">
                 <p>{error}</p>
                 {onRetry && (
-                  <Button type="button" variant="outline" className="mt-3 h-10" onClick={onRetry}>
+                  <Button type="button" variant="outline" className="mt-3" onClick={onRetry}>
                     {tc.table.retry}
                   </Button>
                 )}
@@ -1083,7 +1081,6 @@ export function DataTable<T>(props: DataTableProps<T>) {
             {tc.table.pageSize}
             <span className="w-20">
               <NativeSelect
-                className="h-10"
                 value={String(prefs.pageSize)}
                 onChange={(e) => update({ pageSize: Number(e.target.value) })}
               >
@@ -1099,23 +1096,11 @@ export function DataTable<T>(props: DataTableProps<T>) {
             <span className="text-sm text-muted-foreground" aria-live="polite">
               {tc.table.page(paging.page)}
             </span>
-            <Button
-              type="button"
-              variant="outline"
-              className="h-10 pointer-coarse:h-9"
-              disabled={!paging.hasPrev}
-              onClick={paging.onPrev}
-            >
+            <Button type="button" variant="outline" disabled={!paging.hasPrev} onClick={paging.onPrev}>
               <ChevronLeft className="size-4" aria-hidden="true" />
               {tc.table.previous}
             </Button>
-            <Button
-              type="button"
-              variant="outline"
-              className="h-10 pointer-coarse:h-9"
-              disabled={!paging.hasNext}
-              onClick={paging.onNext}
-            >
+            <Button type="button" variant="outline" disabled={!paging.hasNext} onClick={paging.onNext}>
               {tc.table.next}
               <ChevronRight className="size-4" aria-hidden="true" />
             </Button>
@@ -1177,7 +1162,7 @@ function TableSettings<T>({
       <PopoverTrigger
         aria-label={tc.table.settings}
         data-slot="table-settings"
-        className="inline-flex size-10 pointer-coarse:size-9 touch-hit items-center justify-center rounded-md text-muted-foreground outline-none transition-colors hover:bg-muted hover:text-foreground focus-visible:bg-muted focus-visible:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50 data-popup-open:bg-muted"
+        className="inline-flex size-8 pointer-coarse:size-9 touch-hit items-center justify-center rounded-md text-muted-foreground outline-none transition-colors hover:bg-muted hover:text-foreground focus-visible:bg-muted focus-visible:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50 data-popup-open:bg-muted"
       >
         <ListFilter className="size-4" strokeWidth={1.75} aria-hidden="true" />
       </PopoverTrigger>
@@ -1203,7 +1188,7 @@ function TableSettings<T>({
                   aria-label={tc.table.moveUp(c.header)}
                   disabled={i === 0}
                   onClick={() => move(i, -1)}
-                  className="inline-flex size-10 items-center justify-center rounded-md text-muted-foreground outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring/50 disabled:opacity-30"
+                  className="inline-flex size-8 pointer-coarse:size-9 touch-hit items-center justify-center rounded-md text-muted-foreground outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring/50 disabled:opacity-30"
                 >
                   <ChevronUp className="size-4" aria-hidden="true" />
                 </button>
@@ -1212,17 +1197,17 @@ function TableSettings<T>({
                   aria-label={tc.table.moveDown(c.header)}
                   disabled={i === all.length - 1}
                   onClick={() => move(i, 1)}
-                  className="inline-flex size-10 items-center justify-center rounded-md text-muted-foreground outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring/50 disabled:opacity-30"
+                  className="inline-flex size-8 pointer-coarse:size-9 touch-hit items-center justify-center rounded-md text-muted-foreground outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring/50 disabled:opacity-30"
                 >
                   <ChevronDown className="size-4" aria-hidden="true" />
                 </button>
               </li>
             ))}
           </ul>
-          <Button type="button" variant="outline" className="mt-1 h-10" onClick={onResetColumns}>
+          <Button type="button" variant="outline" className="mt-1" onClick={onResetColumns}>
             {tc.table.resetColumns}
           </Button>
-          <Button type="button" variant="outline" className="h-10" onClick={onResetWidths}>
+          <Button type="button" variant="outline" onClick={onResetWidths}>
             {tc.table.resetWidths}
           </Button>
         </div>
@@ -1235,7 +1220,7 @@ function TableSettings<T>({
                 type="button"
                 aria-pressed={density === d}
                 onClick={() => onDensity(d)}
-                className={`h-10 flex-1 rounded-md border text-sm outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring/50 ${density === d ? 'border-primary bg-primary/10 font-medium' : 'hover:bg-muted'}`}
+                className={`h-8 pointer-coarse:h-9 flex-1 rounded-md border text-sm outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring/50 ${density === d ? 'border-primary bg-primary/10 font-medium' : 'hover:bg-muted'}`}
               >
                 {tc.table[d]}
               </button>
@@ -1244,7 +1229,7 @@ function TableSettings<T>({
         </fieldset>
         <label className="grid gap-1 text-sm font-medium">
           {tc.table.pageSize}
-          <NativeSelect className="h-10" value={String(pageSize)} onChange={(e) => onPageSize(Number(e.target.value))}>
+          <NativeSelect value={String(pageSize)} onChange={(e) => onPageSize(Number(e.target.value))}>
             {PAGE_SIZES.map((n) => (
               <option key={n} value={n}>
                 {n}
@@ -1252,7 +1237,7 @@ function TableSettings<T>({
             ))}
           </NativeSelect>
         </label>
-        <Button type="button" variant="outline" className="h-10" onClick={onReset}>
+        <Button type="button" variant="outline" onClick={onReset}>
           {tc.table.reset}
         </Button>
       </PopoverContent>

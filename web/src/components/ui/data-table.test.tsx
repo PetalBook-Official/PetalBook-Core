@@ -92,6 +92,9 @@ const open = async () => {
 }
 const saved = () => JSON.parse(localStorage.getItem('pb.table.probe') ?? 'null')
 
+// Height classes that apply on a fine pointer: the ones without a variant prefix.
+const desktopHeights = (el: Element) => el.className.split(/\s+/).filter((c) => /^(h|size|min-h)-(9|10|11)$/.test(c))
+
 describe('the table', () => {
   it('shows the columns and a row each, the actions at the right end, and a ghost icon for the settings', async () => {
     m = await mount(<Probe />, { fixtures: true })
@@ -104,7 +107,10 @@ describe('the table', () => {
     // No border or fill until hovered: a plain icon, 40px for a finger.
     const plain = settings.className.split(/\s+/).filter((c) => !c.includes(':'))
     expect(plain.filter((c) => /^(border|bg-|ring)/.test(c))).toEqual([])
-    expect(settings.className).toContain('size-10')
+    // A mouse gets the default control size: no desktop height class, only coarse-pointer ones.
+    expect(desktopHeights(settings)).toEqual([])
+    expect(settings.className).toContain('size-8')
+    expect(settings.className).toContain('pointer-coarse:size-9')
     expect(settings.getAttribute('aria-label')).toBe(tc.table.settings)
   })
 
@@ -131,6 +137,15 @@ describe('the table', () => {
     await click(box('Mail'))
     expect(headers()).toEqual(['name', 'role', 'mail', 'seen'])
     expect(saved().hidden).toEqual([])
+  })
+
+  it('sizes every control of the settings panel for a mouse, with only coarse-pointer enlargements', async () => {
+    m = await mount(<Probe />, { fixtures: true })
+    await open()
+    const panel = document.querySelector('[data-slot="popover-content"]')!
+    const controls = panel.querySelectorAll('button, select')
+    expect(controls.length).toBeGreaterThan(6)
+    for (const el of controls) expect(desktopHeights(el)).toEqual([])
   })
 
   it('reorders the columns, and a saved order is read again when the page opens', async () => {
@@ -323,6 +338,8 @@ describe('the table', () => {
     await click(button(tc.table.next))
     expect(moves).toEqual(['next'])
     expect(document.querySelector('[data-slot="table-footer"]')!.textContent).toContain(tc.table.page(1))
+    for (const el of document.querySelectorAll('[data-slot="table-footer"] select, [data-slot="table-footer"] button'))
+      expect(desktopHeights(el)).toEqual([])
     expect(
       [...document.querySelectorAll('[data-slot="table-footer"] option')].map((o) => Number(o.textContent)),
     ).toEqual([...PAGE_SIZES])
@@ -1092,6 +1109,7 @@ describe('row actions in a narrow box', () => {
     vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(1000)
     m = await mount(<Acting />, { fixtures: true })
     expect(action().textContent).toBe('View')
+    expect(desktopHeights(action())).toEqual([])
     expect(document.querySelectorAll('col')[4].style.width).toBe('196px')
   })
 
@@ -1100,7 +1118,8 @@ describe('row actions in a narrow box', () => {
     m = await mount(<Acting />, { fixtures: true })
     expect(action().textContent).toBe('')
     expect(action().getAttribute('title')).toBe('View')
-    expect(action().className).toContain('size-10')
+    expect(desktopHeights(action())).toEqual([])
+    expect(action().className).toContain('pointer-coarse:size-9')
     // The column of the actions shrinks with them.
     expect(parseFloat(document.querySelector<HTMLElement>('colgroup > col:last-child')!.style.width)).toBeLessThan(120)
   })
