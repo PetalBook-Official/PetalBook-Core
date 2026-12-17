@@ -358,7 +358,6 @@ export function AuditSection() {
           <Button
             type="button"
             variant="outline"
-            className="h-10"
             disabled={log.isFetchingNextPage}
             onClick={() => void log.fetchNextPage()}
           >
