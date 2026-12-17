@@ -10882,6 +10882,19 @@ site-only setting that must be the same for every tenant says why in
 `serverWide` there (`recycle.days`, `exports.maxBytes`, `users.reuseUsernames`,
 `users.emailNonAscii`) and is not in this list.
 
+**The default organisation (`0000000000`) has no layer of its own: it follows
+the site.** Its people are given the site's values (`GET /api/settings`, and
+every check of the server), `registration.mode` included. `GET
+/api/admin/tenants/0000000000/settings` answers every setting with `tenant:
+null` and `effective` the site's value; no rule of the site's for it and no plan
+counts (none can be stored). Every write of its layer is refused with `409
+default_follows_site`, whoever makes it (a site administrator from the whole
+site or in its scope, or its own administrator): `PUT
+/api/admin/tenants/0000000000/settings/{key}` with any body (`value`, `lower`,
+`siteRule`, `siteLock`), and `PUT /api/admin/tenants/0000000000/plan` from the
+whole site (in an organisation's scope that route is `403 forbidden`, as for
+any organisation).
+
 ```json
 {"settings": [{"key": "daily.useSiteApis", "kind": "boolean", "layers": ["site", "tenant"],
                "site": {"value": true, "lower": {"mode": "allow"}},
@@ -11723,6 +11736,7 @@ not fill the log).
 | `tenant_limit` | 409 | 1,000 tenants |
 | `tenant_not_empty` | 409 | deleting a tenant that has users, spaces, groups or invites (with the counts) |
 | `default_tenant` | 409 | disabling or deleting the default tenant |
+| `default_follows_site` | 409 | a write of the default organisation's layer (`PUT /api/admin/tenants/0000000000/settings/{key}`, any body, or `PUT …/plan`): it has none and follows the site's settings |
 | `setting_locked` | 409 | setting a value the layer above locks |
 | `setting_restricted` | 409 | a value outside the layer above's options or `max`, or a `lower` looser than it |
 | `setting_above_max` | 400 | a site value (or the value of the site's rule for a tenant) above the `max` it is held to |
@@ -13533,7 +13547,8 @@ internal billing module's unit; the site's administrators define them.
   answers `affected`, the tenants that have the plan, and `ssoOnlyUncovered`
   (below).
 - `PUT /api/admin/tenants/{tenant}/plan` `{"plan": "slug"|null}` gives a tenant a
-  plan. It clears **every** manual rule of the tenant, undated adjustments and
+  plan (`409 default_follows_site` for the default organisation, which has
+  none). It clears **every** manual rule of the tenant, undated adjustments and
   dated grants alike (a grant that should outlive the change is set again
   after it), the rule of `features.tenantAudit` included (a site administrator
   sets it again after the change). Billing's rules stay. The answer is `{"plan", "cleared": [...], "ssoOnlyUncovered"}`,
@@ -16158,8 +16173,11 @@ tenant:0000000000`) is that organisation alone, as any organisation's: its
 people (the accounts of no other organisation), its shared spaces, its groups,
 its invitations and its audit rows; another organisation's ids answer `404`.
 It has no custom roles (`/api/admin/tenants/0000000000/roles` is `404`), and
-its people follow the site's settings: the console in its scope edits none
-and points to the site's.
+it has no settings of its own: its people follow the site's (`409
+default_follows_site` for every write of its layer; see "Settings by layer").
+Its console, in its scope or its own administrator's, shows a note in place of
+the settings and leads a site administrator to the site's; the site's page of
+the organisation shows the same note in place of its settings, plan and rules.
 
 ### The viewer role
 

@@ -748,7 +748,8 @@ export const tenantsEn: TenantsMessages = {
       // The organisations past the ones the person administers, while they are read.
       loadingMore: 'Loading organisations…',
     },
-    // The settings of the default organisation, in its scope: it has none of its own.
+    // The settings of the default organisation, in its console and on its page: it has none of its own (the server
+    // refuses every write of its layer, default_follows_site).
     defaultSettings: {
       title: 'Settings of the default organisation',
       body: 'The default organisation is the server’s own. It has no settings of its own: its people follow the values set for the whole site.',

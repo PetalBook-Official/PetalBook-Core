@@ -1840,6 +1840,19 @@ function suite(target: Target) {
                 'default_tenant',
               )
             expect((await call(admin, 'DELETE', '/api/admin/tenants/0000000000')).json.error).toBe('default_tenant')
+            // The default organisation has no settings layer: it follows the site, and every write of its layer is refused.
+            for (const [path, body] of [
+              ['/settings/quota.spaces', { value: 3 }],
+              ['/settings/quota.spaces', { siteRule: { value: 3 } }],
+              ['/plan', { plan: null }],
+            ] as const) {
+              const r = await call(admin, 'PUT', `/api/admin/tenants/0000000000${path}`, body)
+              expect([r.status, r.json.error]).toEqual([409, 'default_follows_site'])
+            }
+            const home = (await call(admin, 'GET', '/api/admin/tenants/0000000000/settings')).json as {
+              settings: { tenant: unknown; effective: unknown; site: { value: unknown } }[]
+            }
+            for (const s of home.settings) expect([s.tenant, s.effective]).toEqual([null, s.site.value])
             expect((await call(admin, 'DELETE', `/api/admin/tenants/${t.id}`)).status).toBe(204)
             expect((await call(admin, 'GET', `/api/admin/tenants/${t.id}`)).status).toBe(404)
           } finally {
@@ -2505,6 +2518,28 @@ function suite(target: Target) {
       })
 
       describe('rules for a tenant (3.6)', () => {
+        // An organisation of the site's: the default organisation has no rules or plan of its own (it follows the
+        // site, 409 default_follows_site). Made with tenancy on, deleted after, the switch put back.
+        const orgFor = (p: string) => {
+          const o = { id: '', base: '', was: undefined as unknown }
+          beforeAll(async () => {
+            o.was = await siteValue(admin, 'features.tenancy')
+            await call(admin, 'PUT', '/api/admin/settings/features.tenancy', { value: true })
+            const slug = `${p}${run}`
+              .toLowerCase()
+              .replace(/[^a-z0-9]/g, '')
+              .slice(0, 24)
+            const made = await call(admin, 'POST', '/api/admin/tenants', { slug, name: 'Rules' })
+            expect(made.status).toBe(201)
+            o.id = (made.json as { id: string }).id
+            o.base = `/api/admin/tenants/${o.id}`
+          })
+          afterAll(async () => {
+            if (o.id) await call(admin, 'DELETE', o.base)
+            await call(admin, 'PUT', '/api/admin/settings/features.tenancy', { value: o.was })
+          })
+          return o
+        }
         type Rule = {
           source: string
           value: unknown
@@ -2519,14 +2554,14 @@ function suite(target: Target) {
           effective: unknown
           tenant: { value: unknown; siteLocked: boolean; rules?: Rule[]; next?: string }
         }
-        const base = '/api/admin/tenants/0000000000'
+        const org = orgFor('ru')
         const rowOf = async (key: string) =>
-          ((await call(admin, 'GET', `${base}/settings`)).json.settings as Row[]).find((x) => x.key === key)!
-        const put = (key: string, siteRule: unknown) => call(admin, 'PUT', `${base}/settings/${key}`, { siteRule })
+          ((await call(admin, 'GET', `${org.base}/settings`)).json.settings as Row[]).find((x) => x.key === key)!
+        const put = (key: string, siteRule: unknown) => call(admin, 'PUT', `${org.base}/settings/${key}`, { siteRule })
         const iso = (ms: number) => new Date(ms).toISOString().replace(/\.\d+Z$/, 'Z')
 
         it('lists the settings a rule can be set for, with the features on and mail.ownSender off by default', async () => {
-          const r = await call(admin, 'GET', `${base}/settings`)
+          const r = await call(admin, 'GET', `${org.base}/settings`)
           expect(r.status).toBe(200)
           const keys = (r.json.settings as Row[]).map((x) => x.key)
           for (const k of ['features.adminView', 'mail.ownSender', 'quota.people', 'quota.bytes', 'rate.mailPerDay'])
@@ -2577,6 +2612,7 @@ function suite(target: Target) {
         })
 
         it('answers 404 for what the limits sheet answered, and a tenant administrator may read the rules but not write one', async () => {
+          const base = '/api/admin/tenants/0000000000'
           for (const path of [`${base}/limits`, `${base}/capabilities`, '/api/admin/capabilities'])
             expect((await call(admin, 'GET', path)).status, path).toBe(404)
           const m = await newMember(uniq('rl'))
@@ -2588,6 +2624,28 @@ function suite(target: Target) {
       })
 
       describe('plans and the plan of a tenant (3.6)', () => {
+        // An organisation of the site's: the default organisation has no rules or plan of its own (it follows the
+        // site, 409 default_follows_site). Made with tenancy on, deleted after, the switch put back.
+        const orgFor = (p: string) => {
+          const o = { id: '', base: '', was: undefined as unknown }
+          beforeAll(async () => {
+            o.was = await siteValue(admin, 'features.tenancy')
+            await call(admin, 'PUT', '/api/admin/settings/features.tenancy', { value: true })
+            const slug = `${p}${run}`
+              .toLowerCase()
+              .replace(/[^a-z0-9]/g, '')
+              .slice(0, 24)
+            const made = await call(admin, 'POST', '/api/admin/tenants', { slug, name: 'Plans' })
+            expect(made.status).toBe(201)
+            o.id = (made.json as { id: string }).id
+            o.base = `/api/admin/tenants/${o.id}`
+          })
+          afterAll(async () => {
+            if (o.id) await call(admin, 'DELETE', o.base)
+            await call(admin, 'PUT', '/api/admin/settings/features.tenancy', { value: o.was })
+          })
+          return o
+        }
         type PlanRuleBody = { value?: unknown; lower?: { mode: string; max?: number } | null }
         type PlanBody = {
           slug: string
@@ -2596,7 +2654,7 @@ function suite(target: Target) {
           rules: Record<string, PlanRuleBody>
           tenants: number
         }
-        const tenant = '/api/admin/tenants/0000000000'
+        const org = orgFor('pt')
         const slug = `pl${run}`.toLowerCase().replace(/[^a-z0-9]/g, '')
         const other = `po${run}`.toLowerCase().replace(/[^a-z0-9]/g, '')
         const plan = async (s: string) =>
@@ -2665,7 +2723,8 @@ function suite(target: Target) {
         })
 
         it('PUT …/plan gives a tenant a plan and clears every manual rule, dated or not, and answers them as cleared; the tenant says which plan it has', async () => {
-          const put = (key: string, siteRule: unknown) => call(admin, 'PUT', `${tenant}/settings/${key}`, { siteRule })
+          const put = (key: string, siteRule: unknown) =>
+            call(admin, 'PUT', `${org.base}/settings/${key}`, { siteRule })
           try {
             expect((await call(admin, 'POST', '/api/admin/plans', { slug, name: 'One' })).status).toBe(201)
             expect(
@@ -2677,12 +2736,14 @@ function suite(target: Target) {
                 })
               ).status,
             ).toBe(201)
-            expect((await call(admin, 'PUT', `${tenant}/plan`, { plan: slug })).json).toMatchObject({
-              plan: { slug },
-              cleared: [],
-            })
+            // A new organisation's only manual rule is its audit switch (set when it is made): the plan clears it too.
+            const first = await call(admin, 'PUT', `${org.base}/plan`, { plan: slug })
+            expect(first.json).toMatchObject({ plan: { slug } })
+            expect((first.json.cleared as { key: string }[]).filter((c) => c.key !== 'features.tenantAudit')).toEqual(
+              [],
+            )
             expect(
-              ((await call(admin, 'GET', tenant)).json as unknown as { plan: { slug: string } | null }).plan,
+              ((await call(admin, 'GET', org.base)).json as unknown as { plan: { slug: string } | null }).plan,
             ).toEqual({
               slug,
               name: 'One',
@@ -2694,14 +2755,14 @@ function suite(target: Target) {
             expect((await put('quota.people', { value: 7 })).status).toBe(200)
             const until = new Date(Date.now() + 48 * 3600_000).toISOString().replace(/\.\d+Z$/, 'Z')
             expect((await put('quota.spaces', { value: 3, until })).status).toBe(200)
-            const changed = await call(admin, 'PUT', `${tenant}/plan`, { plan: other })
+            const changed = await call(admin, 'PUT', `${org.base}/plan`, { plan: other })
             expect(changed.status).toBe(200)
             expect(changed.json.plan).toEqual({ slug: other, name: 'Two' })
             expect((changed.json.cleared as { key: string }[]).map((c) => c.key).sort()).toEqual([
               'quota.people',
               'quota.spaces',
             ])
-            const rows = (await call(admin, 'GET', `${tenant}/settings`)).json.settings as {
+            const rows = (await call(admin, 'GET', `${org.base}/settings`)).json.settings as {
               key: string
               effective: unknown
               tenant: { rules?: { source: string; inEffect: boolean }[] }
@@ -2713,13 +2774,13 @@ function suite(target: Target) {
               true,
             ])
             expect(rows.find((r) => r.key === 'quota.people')!.tenant.rules).toBeUndefined()
-            expect((await call(admin, 'PUT', `${tenant}/plan`, { plan: 'nowhere' })).json.error).toBe('invalid')
+            expect((await call(admin, 'PUT', `${org.base}/plan`, { plan: 'nowhere' })).json.error).toBe('invalid')
           } finally {
-            await call(admin, 'PUT', `${tenant}/plan`, { plan: null })
+            await call(admin, 'PUT', `${org.base}/plan`, { plan: null })
             await call(admin, 'DELETE', `/api/admin/plans/${slug}`)
             await call(admin, 'DELETE', `/api/admin/plans/${other}`)
           }
-          expect(((await call(admin, 'GET', tenant)).json as unknown as { plan: unknown }).plan).toBeNull()
+          expect(((await call(admin, 'GET', org.base)).json as unknown as { plan: unknown }).plan).toBeNull()
         })
 
         it('only the site administrators see the plans', async () => {
@@ -2727,7 +2788,7 @@ function suite(target: Target) {
           for (const [method, path] of [
             ['GET', '/api/admin/plans'],
             ['POST', '/api/admin/plans'],
-            ['PUT', `${tenant}/plan`],
+            ['PUT', `${org.base}/plan`],
           ] as const)
             expect((await call(m.browser, method, path, method === 'GET' ? undefined : {})).status, path).toBe(403)
         })

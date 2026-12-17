@@ -31,7 +31,9 @@ import { Switch } from '@/components/ui/switch'
 import { Textarea } from '@/components/ui/textarea'
 import { tt } from '@/i18n/tenants'
 import { TenantLogo } from './TenantLogo'
+import { HOME_TENANT } from '@/lib/currentTenant'
 import { TenantPicker } from './TenantPicker'
+import { DefaultSettings } from './DefaultSettings'
 import { SecretsSection } from './SecretsSection'
 import { needsCapabilityConfirm, useCapabilityConfirm } from './CapabilityConfirm'
 import { isLooser } from '@/api/strictness'
@@ -1247,7 +1249,11 @@ export function SettingsPanel({ group }: { group: SettingGroupId }) {
       {isSite && <SiteLayer group={group} />}
       {isSite && group === 'records' && <SecretsSection />}
       {pickable && <TenantPicker value={tenantId} name={tenantName} onPick={onPick} />}
-      {tenantId && <TenantLayer tenant={tenantId} name={tenantName ?? ''} isSite={isSite} group={group} />}
+      {/* The default organisation has no layer of its own (it follows the site's): the site's page shows the site's
+          layer alone for a site administrator whose own it is, and the note when it is asked for by name. */}
+      {tenantId === HOME_TENANT
+        ? picked === HOME_TENANT && <DefaultSettings link={false} />
+        : tenantId && <TenantLayer tenant={tenantId} name={tenantName ?? ''} isSite={isSite} group={group} />}
       {tenantId && group === 'people' && <TenantLogo tenant={tenantId} name={tenantName ?? ''} />}
       {tenantId && group === 'records' && <SecretsSection tenant={tenantId} name={tenantName ?? ''} />}
     </SettingsDraft>

@@ -711,7 +711,8 @@ export const tenantsZhCN = {
       // The organisations past the ones the person administers, while they are read.
       loadingMore: '正在读取组织…',
     },
-    // The settings of the default organisation, in its scope: it has none of its own.
+    // The settings of the default organisation, in its console and on its page: it has none of its own (the server
+    // refuses every write of its layer, default_follows_site).
     defaultSettings: {
       title: '默认组织的设置',
       body: '默认组织是本服务器自身的组织，没有单独的设置：其成员遵循为全站设定的值。',

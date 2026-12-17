@@ -329,8 +329,16 @@ describe('the Tenants page', () => {
 })
 
 describe('the Settings page', () => {
+  // The page with an organisation picked under the site's layer: the default organisation (the administrator's own)
+  // has no layer of its own.
+  const openOurs = (section: string, scene?: (d: FixtureData) => unknown) =>
+    open(`${section}?tenant=01TNOURSXX`, (d) => {
+      addTenant(d, 'ours', 'Ours')
+      scene?.(d)
+    })
+
   it("has a boolean on both layers, named and explained, and a tenant's switch writes the tenant layer", async () => {
-    await open('settings/records')
+    await openOurs('settings/records')
     await settle(
       () => document.querySelectorAll('[data-slot="setting-row"][data-key="daily.own"]').length === 2,
       'the rows',
@@ -342,17 +350,17 @@ describe('the Settings page', () => {
     await click(rows[1].querySelector(`[role="switch"][aria-label="${tt.settings.names['daily.own']}"]`))
     await savePage()
     await settle(
-      () => m!.requests.some((r) => r.method === 'PUT' && r.url === '/api/admin/tenants/0000000000/settings/daily.own'),
+      () => m!.requests.some((r) => r.method === 'PUT' && r.url === '/api/admin/tenants/01TNOURSXX/settings/daily.own'),
       'saved',
     )
     expect(
-      JSON.parse(m!.requests.find((r) => r.url === '/api/admin/tenants/0000000000/settings/daily.own')!.body!),
+      JSON.parse(m!.requests.find((r) => r.url === '/api/admin/tenants/01TNOURSXX/settings/daily.own')!.body!),
     ).toEqual({ value: false })
   })
 
   it('shows the site layer and the tenant layer with the lock source, keeps a value a lock hides and brings it back', async () => {
     // A setting the site locks for tenants: the tenant layer says so and cannot change it.
-    await open('settings/records', (d) => void (setting(d, 'legal.termsUrl').site.lower = { mode: 'lock' }))
+    await openOurs('settings/records', (d) => void (setting(d, 'legal.termsUrl').site.lower = { mode: 'lock' }))
     await settle(
       () => document.querySelectorAll('[data-slot="setting-row"][data-key="legal.termsUrl"]').length === 2,
       'both layers',
@@ -370,14 +378,14 @@ describe('the Settings page', () => {
     )
     // (The server works out that the tenant's 30 is above the new maximum: its rule is not in effect.)
     const d = m!.fx.data
-    ownRule(d, '0000000000', 'registration.perHour', { value: 30, inEffect: false })
+    ownRule(d, '01TNOURSXX', 'registration.perHour', { value: 30, inEffect: false })
     setting(d, 'registration.perHour').site.lower = { mode: 'restrict', max: 10 }
     await m!.qc.invalidateQueries()
     await settle(() => document.querySelector('[data-slot="not-in-effect"]') !== null, 'the kept value is marked')
     expect(document.querySelector('[data-slot="not-in-effect"]')!.closest('li')!.textContent).toContain(
       tt.settings.keptHint,
     )
-    ownRule(d, '0000000000', 'registration.perHour', { value: 30, inEffect: true })
+    ownRule(d, '01TNOURSXX', 'registration.perHour', { value: 30, inEffect: true })
     setting(d, 'registration.perHour').site.lower = { mode: 'allow' }
     await m!.qc.invalidateQueries()
     await settle(() => document.querySelector('[data-slot="not-in-effect"]') === null, 'it counts again')
@@ -440,7 +448,7 @@ describe('the Settings page', () => {
   })
 
   it('lets a site administrator force where attachments go for one tenant, and shows that it is forced', async () => {
-    await open('settings/storage')
+    await openOurs('settings/storage')
     await settle(
       () => document.querySelectorAll('[data-slot="setting-row"][data-key="storage.assets"]').length === 2,
       'both layers',
@@ -460,7 +468,7 @@ describe('the Settings page', () => {
     expect(
       JSON.parse(
         m!.requests.find(
-          (r) => r.method === 'PUT' && r.url === '/api/admin/tenants/0000000000/settings/storage.assets',
+          (r) => r.method === 'PUT' && r.url === '/api/admin/tenants/01TNOURSXX/settings/storage.assets',
         )!.body!,
       ),
     ).toEqual({ value: 'space', siteLock: true })
@@ -474,14 +482,14 @@ describe('the Settings page', () => {
   })
 
   it("forces the tenant's saved value as it is: forcing alone names the value and changes nothing the tenant gets", async () => {
-    await open('settings/storage')
+    await openOurs('settings/storage')
     await settle(
       () => document.querySelectorAll('[data-slot="setting-row"][data-key="storage.assets"]').length === 2,
       'both layers',
     )
     const name = tt.settings.names['storage.assets']
     const puts = () =>
-      m!.requests.filter((r) => r.method === 'PUT' && r.url === '/api/admin/tenants/0000000000/settings/storage.assets')
+      m!.requests.filter((r) => r.method === 'PUT' && r.url === '/api/admin/tenants/01TNOURSXX/settings/storage.assets')
     await click(switchOf(`${name}: ${tt.settings.follow}`))
     const row = () => document.querySelectorAll<HTMLElement>('[data-slot="setting-row"][data-key="storage.assets"]')[1]
     await type(row().querySelector<HTMLSelectElement>(`select[aria-label="${name}"]`)!, 'space')
@@ -491,14 +499,14 @@ describe('the Settings page', () => {
     await savePage()
     await settle(() => puts().length === 2, 'forced')
     expect(JSON.parse(puts()[1].body!)).toEqual({ value: 'space', siteLock: true })
-    const got = m!.fx.call('GET', '/api/admin/tenants/0000000000/settings').body
+    const got = m!.fx.call('GET', '/api/admin/tenants/01TNOURSXX/settings').body
     const s = (got.settings as { key: string; effective: unknown }[]).find((x) => x.key === 'storage.assets')!
     expect(s.effective).toBe('space')
   })
 
   it('keeps a forced value forced when its row is switched to follow: the save names the value in effect', async () => {
-    await open('settings/storage', (d) =>
-      ownRule(d, '0000000000', 'storage.assets', {
+    await openOurs('settings/storage', (d) =>
+      ownRule(d, '01TNOURSXX', 'storage.assets', {
         value: 'space',
         siteLocked: true,
         rules: [{ source: 'manual', value: 'space', lower: { mode: 'lock' }, inEffect: true }],
@@ -510,12 +518,12 @@ describe('the Settings page', () => {
     )
     const name = tt.settings.names['storage.assets']
     const puts = () =>
-      m!.requests.filter((r) => r.method === 'PUT' && r.url === '/api/admin/tenants/0000000000/settings/storage.assets')
+      m!.requests.filter((r) => r.method === 'PUT' && r.url === '/api/admin/tenants/01TNOURSXX/settings/storage.assets')
     await click(switchOf(`${name}: ${tt.settings.follow}`))
     await savePage()
     await settle(() => puts().length === 1, 'saved')
     expect(JSON.parse(puts()[0].body!)).toEqual({ value: 'space', siteLock: true })
-    const got = m!.fx.call('GET', '/api/admin/tenants/0000000000/settings').body
+    const got = m!.fx.call('GET', '/api/admin/tenants/01TNOURSXX/settings').body
     const s = (got.settings as { key: string; effective: unknown; tenant: { siteLocked?: boolean } }[]).find(
       (x) => x.key === 'storage.assets',
     )!
@@ -523,9 +531,9 @@ describe('the Settings page', () => {
   })
 
   it('starts the editor of a value not in effect from the value in effect, with nothing to save', async () => {
-    await open('settings/people', (d) => {
+    await openOurs('settings/people', (d) => {
       // The tenant took 30 and the site tightened the maximum to 10 after: the rule is kept, not in effect.
-      ownRule(d, '0000000000', 'registration.perHour', { value: 30, inEffect: false })
+      ownRule(d, '01TNOURSXX', 'registration.perHour', { value: 30, inEffect: false })
       setSite(d, 'registration.perHour', 10, { mode: 'restrict', max: 10 })
     })
     await settle(() => document.querySelector('[data-slot="not-in-effect"]') !== null, 'the kept value')

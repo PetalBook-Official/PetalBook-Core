@@ -6,7 +6,7 @@ import { tc } from '@/i18n/console'
 import { tt } from '@/i18n/tenants'
 import { click, installDomShims, locationText, mount, settle, type FxMounted } from '@/testing/harness'
 import type { FixtureData } from '@/api/fixtures/data/model'
-import { addPerson, addTenant, asTenantAdmin } from '@/testing/adminScene'
+import { addPerson, addTenant, asOrgAdmin, asTenantAdmin } from '@/testing/adminScene'
 import { AdminGate } from './AdminGate'
 import { expectCompactHit, expectTapArea } from '@/testing/touch'
 
@@ -324,7 +324,11 @@ describe('the trail along the top', () => {
   })
 
   it('names the pages of the settings by their group: no page is called Settings, as the section and the heading are', async () => {
-    m = await open('/admin/settings', tenantAdmin)
+    // An organisation's own administrator: the default organisation's console has no groups of settings.
+    m = await open('/admin/settings', (d) => {
+      addPerson(d, 'second', { role: 'admin', siteAdmin: true })
+      asOrgAdmin(d, addTenant(d, 'ours', 'Ours'))
+    })
     await settle(() => tabs().length > 1, 'the tabs')
     expect(tabs()[0]).toBe(tt.settings.groupTabs.features)
     expect(tabs()).not.toContain(tc.sections.settings)

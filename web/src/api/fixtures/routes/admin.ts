@@ -259,7 +259,29 @@ function termsNotice(c: Ctx, layer: string, before: unknown, after: unknown) {
     c.data.sent.mail.push({ to: c.data.auth.users.find((u) => u.id === id)?.email ?? id, kind: 'terms_notice' })
 }
 
+// The default organisation has no settings layer of its own (docs/api.md, "Settings by layer"): it follows the site, and
+// every write of its layer (its values, the site's rules and locks for it, its plan) is refused.
+function followsSite(tenant: string) {
+  if (tenant === DEFAULT_TENANT)
+    throw new Refusal(
+      409,
+      'default_follows_site',
+      "The default organisation has no settings of its own: it follows the site's. Change the site's settings instead.",
+    )
+}
+
 function tenantSetting(c: Ctx, tenant: string, def: SiteSetting): TenantSetting {
+  if (tenant === DEFAULT_TENANT)
+    return {
+      key: def.key,
+      kind: def.kind,
+      layers: def.layers,
+      ...(def.choices ? { choices: def.choices } : {}),
+      ...(def.strictness ? { strictness: def.strictness } : {}),
+      site: { value: def.site.value, lower: def.site.lower },
+      tenant: null,
+      effective: def.site.value,
+    }
   const own = A(c).tenantRules[tenant]?.[def.key] ?? null
   const above = aboveOf(def, own)
   // A tenant's value under a minimum counts only while it is not looser than it (kept, not in effect, otherwise).
@@ -1835,6 +1857,7 @@ export const adminRoutes: Route[] = [
     '/api/admin/tenants/:id/plan',
     (c) => {
       const t = find(A(c).tenants, (x) => x.id === c.params.id, 'the tenant')
+      followsSite(t.id)
       const plan = c.body.plan ? find(A(c).plans, (p) => p.slug === c.body.plan, 'the plan') : null
       planRefusal(c, plan?.rules as Record<string, unknown> | undefined, [t.id])
       t.plan = plan ? { slug: plan.slug, name: plan.name } : null
@@ -1854,6 +1877,7 @@ export const adminRoutes: Route[] = [
     'PUT',
     '/api/admin/tenants/:id/settings/:key',
     (c) => {
+      followsSite(c.params.id)
       capabilityRefusal(c, c.params.id)
       const def = siteOf(c, c.params.key)
       noticeRefusal(c)
