@@ -6,7 +6,7 @@ import { useActiveSpace, useSession, useSpacePermissions, useTopPages, useTree, 
 import type { PageSummary } from '@/api/types'
 import { ErrorState } from '@/components/common'
 import { TopBar } from '@/components/layout/TopBar'
-import { Skeleton } from '@/components/ui/skeleton'
+import { PageLinesSkeleton } from '@/components/skeletons'
 import { getVariety, visitKey, wroteKey } from '@/lib/homePrefs'
 import { relativeTime } from '@/lib/time'
 import { useDocumentTitle } from '@/lib/useDocumentTitle'
@@ -134,7 +134,7 @@ export default function HomePage() {
           }
         >
           {recent.isPending ? (
-            <Skeleton className="h-24 w-full" />
+            <PageLinesSkeleton rows={5} />
           ) : recent.isError ? (
             <ErrorState message={th.loadFailed} onRetry={() => void recent.refetch()} />
           ) : (
@@ -158,7 +158,7 @@ export default function HomePage() {
           >
             {inboxCount > 0 && <p className="text-xs text-muted-foreground">{th.inbox.count(inboxCount)}</p>}
             {inboxPages.isPending ? (
-              <Skeleton className="h-16 w-full" />
+              <PageLinesSkeleton rows={3} />
             ) : inboxPages.isError ? (
               <ErrorState message={th.loadFailed} onRetry={() => void inboxPages.refetch()} />
             ) : (

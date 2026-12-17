@@ -1,3 +1,4 @@
+import { TableSkeleton } from '@/components/skeletons'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useSearchParams } from 'react-router'
 import { useQueryClient } from '@tanstack/react-query'
@@ -245,7 +246,7 @@ export function AuditSection() {
       </ListToolbar>
       {(customOpen || rangeOf(filters, rangeParam) === 'custom') && <Custom filters={filters} set={set} />}
       {log.isPending ? (
-        <div aria-busy="true" className="h-16 animate-pulse rounded-lg bg-muted" />
+        <TableSkeleton toolbar={false} rows={6} columns={5} sortable={false} />
       ) : log.isError ? (
         <ErrorState message={t.fmt.labelled(ta.loadFailed, log.error.message)} onRetry={() => void log.refetch()} />
       ) : rows.length === 0 ? (

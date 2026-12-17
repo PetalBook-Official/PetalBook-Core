@@ -5,7 +5,7 @@ import { useCreatePlan, useDeletePlan, usePlans, useSiteSettings, useUpdatePlan 
 import type { Plan, PlanRule, SiteSetting } from '@/api/types'
 import { Field, FormMessage } from '@/components/auth/Field'
 import { ErrorState } from '@/components/common'
-import { SectionSkeleton } from '@/components/skeletons'
+import { TableSkeleton } from '@/components/skeletons'
 import { SettingsSection } from '@/components/settings/SettingsParts'
 import { Button } from '@/components/ui/button'
 import { DataTable, RowAction, type Column } from '@/components/ui/data-table'
@@ -52,7 +52,7 @@ export function PlansPanel() {
   const [creating, setCreating] = useState(false)
   const [deleting, setDeleting] = useState<Plan | null>(null)
   const [text, setText] = useState('')
-  if (q.isPending) return <SectionSkeleton />
+  if (q.isPending) return <TableSkeleton chips={0} columns={3} sortable={false} />
   if (q.isError) return <ErrorState message={tp.loadFailed} onRetry={() => void q.refetch()} />
   const plan = open ? q.data.find((p) => p.slug === open) : undefined
   if (plan) return <PlanDetail plan={plan} onBack={() => setOpen(null)} />

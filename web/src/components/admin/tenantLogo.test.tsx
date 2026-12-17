@@ -69,7 +69,7 @@ const error = () => section()?.querySelector('[role="alert"]')?.textContent ?? '
 describe("an organisation's logo", () => {
   it("is set from the tenant's page for the site: preview as a rounded square, upload, then it shows in the header", async () => {
     await open((id) => `/admin/tenants/${id}/settings?group=people`)
-    expect(section()!.textContent).toContain(w.none)
+    await settle(() => section()!.textContent!.includes(w.none), 'the logo said to be none')
     expect(button(w.remove)).toBeUndefined()
     await choose(file())
     const preview = section()!.querySelector('[data-slot="image-preview"] img')!

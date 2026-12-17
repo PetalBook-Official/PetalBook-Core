@@ -21,14 +21,25 @@ import {
 import {
   AdminFrameSkeleton,
   AdminPageSkeleton,
+  BorderedListSkeleton,
+  CardRowsSkeleton,
   CardsSkeleton,
   EditorSkeleton,
   HomeSkeleton,
   ListSkeleton,
   PanelSkeleton,
+  RolesSkeleton,
   RouteSkeleton,
   SectionSkeleton,
+  SettingsRowsSkeleton,
+  SettingsTableSkeleton,
+  StackSkeleton,
+  StepsCardSkeleton,
+  TableSkeleton,
 } from './skeletons'
+import { columns } from './admin/home/tileColumns'
+import { SettingsRow, SettingsRows, SettingsSection } from './settings/SettingsParts'
+import { SETTING_COLS, SETTING_CTL, SETTING_HEAD, SETTING_ROW_SPACE } from './admin/settings/rowLayout'
 
 // The loading shapes stand where the real page will be: the same container, width and padding, taken from the one
 // constant the real component also uses, so they cannot drift apart.
@@ -64,6 +75,11 @@ describe('every shape', () => {
     ['admin-frame', createElement(AdminFrameSkeleton)],
     ['cards', createElement(CardsSkeleton)],
     ['section', createElement(SectionSkeleton)],
+    ['settings-table', createElement(SettingsTableSkeleton)],
+    ['table', createElement(TableSkeleton)],
+    ['card-rows', createElement(CardRowsSkeleton)],
+    ['steps', createElement(StepsCardSkeleton)],
+    ['roles', createElement(RolesSkeleton)],
     ['panel', createElement(PanelSkeleton)],
     ['list', createElement(ListSkeleton)],
     ['home', createElement(HomeSkeleton)],
@@ -97,6 +113,21 @@ describe('the loading label', () => {
     ],
     ['cards', createElement(CardsSkeleton)],
     ['section', createElement(SectionSkeleton)],
+    ['sections', createElement(SectionSkeleton, { sections: 3 })],
+    ['settings table', createElement(SettingsTableSkeleton)],
+    ['table', createElement(TableSkeleton)],
+    ['card rows', createElement(CardRowsSkeleton)],
+    ['steps', createElement(StepsCardSkeleton)],
+    ['roles', createElement(RolesSkeleton)],
+    [
+      'a stack of shapes',
+      createElement(
+        StackSkeleton,
+        null,
+        createElement(SectionSkeleton, { rows: 1, help: true }),
+        createElement(SectionSkeleton, { table: true, description: false }),
+      ),
+    ],
     ['panel', createElement(PanelSkeleton)],
     ['list', createElement(ListSkeleton)],
     ['home', createElement(HomeSkeleton)],
@@ -309,5 +340,202 @@ describe('the page of one person or one tenant', () => {
       expect(uses.length).toBeGreaterThan(0)
       for (const u of uses) expect(u).toMatch(/\bdetail\b/)
     }
+  })
+})
+
+describe('the section of settings', () => {
+  const rowsOf = (h: HTMLElement) => [...h.querySelectorAll('[data-skeleton-row]')]
+
+  it('is a heading with its line of help over a rule, then the divided rows, as many as asked', () => {
+    const h = draw(createElement(SectionSkeleton, { rows: 4 }))
+    const sections = h.querySelectorAll('[data-skeleton="settings-section"]')
+    expect(sections).toHaveLength(1)
+    // The heading: a title line and a line of help over a rule.
+    const head = sections[0].firstElementChild!
+    has(head, 'grid gap-0.5 border-b pb-2')
+    expect(head.children).toHaveLength(2)
+    // The rows: divided, each with the name and its line on the left and the control on the right.
+    expect(rowsOf(h)).toHaveLength(4)
+    has(rowsOf(h)[0].parentElement, 'divide-y')
+    for (const r of rowsOf(h)) {
+      expect(r.children).toHaveLength(2)
+      expect(r.firstElementChild!.querySelectorAll('[data-slot="skeleton"]')).toHaveLength(2)
+      expect(r.lastElementChild!.querySelectorAll('[data-slot="skeleton"]')).toHaveLength(1)
+    }
+  })
+
+  it('stands several sections 32 px apart, each with its own heading and rows', () => {
+    const h = draw(createElement(SectionSkeleton, { rows: 2, sections: 3 }))
+    expect(h.querySelectorAll('[data-skeleton="settings-section"]')).toHaveLength(3)
+    expect(rowsOf(h)).toHaveLength(6)
+    has(slot(h, 'section'), 'gap-8')
+  })
+
+  it('has a "?" beside the heading where the real one has, and then the button’s own height', () => {
+    const plain = draw(createElement(SectionSkeleton))
+    expect(plain.querySelector('.h-10')).toBeNull()
+    act(() => root?.unmount())
+    plain.remove()
+    const h = draw(createElement(SectionSkeleton, { help: true }))
+    expect(h.querySelector('[data-skeleton="settings-section"] .h-10')).not.toBeNull()
+  })
+
+  it('has the real rows’ own classes: the padding, the gap and the line heights of SettingsRow', () => {
+    const real = draw(
+      <SettingsSection title="T" description="D">
+        <SettingsRows>
+          <SettingsRow title="A" help="B">
+            <input />
+          </SettingsRow>
+        </SettingsRows>
+      </SettingsSection>,
+    )
+    const realRow = real.querySelector('[data-slot="settings-row"]')!
+    const realRows = realRow.parentElement!
+    const realHead = real.querySelector('section > div')!
+    act(() => root?.unmount())
+    real.remove()
+    const h = draw(createElement(SectionSkeleton, { rows: 1 }))
+    const row = rowsOf(h)[0]
+    // What the real row's box is made of is the skeleton row's too.
+    for (const c of ['flex', 'items-center', 'justify-between', 'gap-6', 'py-3']) {
+      expect(tokens(realRow.getAttribute('class')!)).toContain(c)
+      expect(tokens(row.getAttribute('class')!)).toContain(c)
+    }
+    for (const c of tokens(realRows.getAttribute('class')!))
+      expect(tokens(row.parentElement!.getAttribute('class')!)).toContain(c)
+    for (const c of tokens(realHead.getAttribute('class')!))
+      expect(
+        tokens(h.querySelector('[data-skeleton="settings-section"]')!.firstElementChild!.getAttribute('class')!),
+      ).toContain(c)
+  })
+
+  it('the panel is the same rows, with no heading', () => {
+    const h = draw(createElement(PanelSkeleton, { rows: 2 }))
+    expect(rowsOf(h)).toHaveLength(2)
+    expect(h.querySelector('.border-b')).toBeNull()
+  })
+
+  it('the rows alone are the divided rows', () => {
+    const h = draw(createElement(SettingsRowsSkeleton, { rows: 5 }))
+    expect(rowsOf(h)).toHaveLength(5)
+  })
+})
+
+describe('the table of settings', () => {
+  it('is the layer’s heading with a "?", then each group’s name and count over a table with its head and rows', () => {
+    const h = draw(createElement(SettingsTableSkeleton, { groups: [4, 2] }))
+    const top = slot(h, 'settings-table')!
+    expect(top.getAttribute('aria-busy')).toBe('true')
+    expect(top.querySelector('.h-10')).not.toBeNull()
+    const groups = h.querySelectorAll('[data-skeleton="setting-group"]')
+    expect(groups).toHaveLength(2)
+    expect(groups[0].querySelectorAll('[data-skeleton-row]')).toHaveLength(4)
+    expect(groups[1].querySelectorAll('[data-skeleton-row]')).toHaveLength(2)
+    // The head of the columns (three of them) is the real one's class, and so are the rows' columns and heights.
+    const head = groups[0].querySelector('.border-b.bg-muted\\/40')!
+    has(head, SETTING_HEAD)
+    has(head, SETTING_COLS)
+    expect(head.children).toHaveLength(3)
+    const row = groups[0].querySelector('[data-skeleton-row]')!
+    has(row, SETTING_COLS)
+    has(row, SETTING_CTL)
+    has(row, SETTING_ROW_SPACE)
+    expect(row.children).toHaveLength(3)
+  })
+})
+
+describe('the table', () => {
+  it('is the toolbar (a search field, its chips, two tools), the head of the columns and the rows', () => {
+    const h = draw(createElement(TableSkeleton, { rows: 4, columns: 3, chips: 2 }))
+    const top = slot(h, 'table')!
+    const toolbar = top.querySelector('.flex-wrap')!
+    // The search field is as tall as the real one (40 px) and the tools are square.
+    expect(toolbar.querySelector('.h-10')).not.toBeNull()
+    expect(toolbar.querySelectorAll('.size-10')).toHaveLength(2)
+    expect(h.querySelectorAll('[data-skeleton-row]')).toHaveLength(4)
+    // The rows are 56 px, divided, in a bordered box; the head over them has a column for each.
+    const row = h.querySelector('[data-skeleton-row]')!
+    has(row, 'h-14')
+    has(row.parentElement, 'divide-y')
+    has(row.parentElement!.parentElement, 'rounded-lg border')
+    expect(row.querySelectorAll('[data-slot="skeleton"]')).toHaveLength(3)
+    expect(row.parentElement!.previousElementSibling!.children).toHaveLength(3)
+  })
+  it('has the head of 57 px where columns sort and of 33 where none does, and no toolbar when told so', () => {
+    const sorting = draw(createElement(TableSkeleton))
+    has(sorting.querySelector('.bg-muted\\/40'), 'h-[57px]')
+    act(() => root?.unmount())
+    sorting.remove()
+    const plain = draw(createElement(TableSkeleton, { sortable: false, toolbar: false }))
+    has(plain.querySelector('.bg-muted\\/40'), 'h-[33px]')
+    expect(plain.querySelector('.h-10')).toBeNull()
+  })
+  it('stands in a section under its heading', () => {
+    const h = draw(createElement(SectionSkeleton, { table: true, description: false, rows: 3 }))
+    const section = h.querySelector('[data-skeleton="settings-section"]')!
+    expect(section.firstElementChild!.children).toHaveLength(1)
+    expect(section.querySelectorAll('[data-skeleton-row]')).toHaveLength(3)
+  })
+})
+
+describe('the other patterns', () => {
+  it('a stack announces once and holds its parts 32 px apart', () => {
+    const h = draw(
+      createElement(StackSkeleton, null, createElement(SectionSkeleton, { rows: 1 }), createElement(TableSkeleton)),
+    )
+    expect(h.querySelectorAll('[role="status"]')).toHaveLength(1)
+    has(slot(h, 'stack'), 'gap-8')
+    expect(h.querySelector('[data-skeleton="settings-section"]')).not.toBeNull()
+    expect(h.querySelector('[data-skeleton="table"]')).not.toBeNull()
+  })
+  it('cards in a column have a name, a line and a row of buttons each', () => {
+    const h = draw(createElement(CardRowsSkeleton, { rows: 2 }))
+    const cards = h.querySelectorAll('[data-skeleton-row]')
+    expect(cards).toHaveLength(2)
+    has(cards[0], 'rounded-lg border')
+    expect(cards[0].children).toHaveLength(2)
+  })
+  it('a bordered list is a heading over divided rows of 52 px, with the action at the end of the heading where asked', () => {
+    const h = draw(createElement(BorderedListSkeleton, { rows: 3, action: true }))
+    const rows = h.querySelectorAll('[data-skeleton-row]')
+    expect(rows).toHaveLength(3)
+    has(rows[0], 'h-[52px]')
+    has(rows[0].parentElement, 'divide-y rounded-lg border')
+    expect(h.querySelector('.h-10.w-24')).not.toBeNull()
+  })
+  it('the roles page is a paragraph, two tabs, a paragraph and two lists', () => {
+    const h = draw(createElement(RolesSkeleton))
+    expect(h.querySelectorAll('[data-skeleton="paragraph"]')).toHaveLength(2)
+    expect(h.querySelectorAll('[data-skeleton="tabs"]')).toHaveLength(1)
+    expect(h.querySelectorAll('[data-skeleton="bordered-list"]')).toHaveLength(2)
+  })
+  it('the steps are a card with its title, then a numbered step each, the first open', () => {
+    const h = draw(createElement(StepsCardSkeleton, { steps: 3 }))
+    const card = slot(h, 'steps')!
+    has(card, 'rounded-lg border')
+    expect(card.querySelectorAll('.size-6.rounded-full')).toHaveLength(3)
+  })
+  it('the overview’s figures are in the columns of the real ones, and its cards in the masonry’s', () => {
+    const h = draw(createElement(CardsSkeleton))
+    const figures = h.querySelector('[data-skeleton-row]')!
+    for (const c of tokens(columns(6))) expect(tokens(figures.className), c).toContain(c)
+    expect(figures.children).toHaveLength(6)
+    expect(h.querySelectorAll('[data-skeleton="card"]')).toHaveLength(3)
+  })
+})
+
+describe('no bar of a page’s own', () => {
+  // A bar that waits for a page's data is a skeleton shape (or Skeleton itself), never a block that pulses by its own
+  // classes: they would sit where the page's own shape does not.
+  const files = import.meta.glob('/src/**/*.tsx', { query: '?raw', import: 'default', eager: true }) as Record<
+    string,
+    string
+  >
+  it('no component pulses a div of its own', () => {
+    const own = Object.keys(files).filter(
+      (p) => !p.endsWith('.test.tsx') && !p.includes('/components/ui/') && /animate-pulse/.test(files[p]),
+    )
+    expect(own).toEqual([])
   })
 })

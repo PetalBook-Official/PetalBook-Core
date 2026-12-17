@@ -35,6 +35,7 @@ import { BlockError, BlockPart } from '../settings/Changed'
 import { SettingsDraft, useDraftBlock, useFormValues, useSettingsDraft } from '../settings/draft'
 import { conflictMessage, type UserPatch } from './useUserChange'
 import { useInScope } from '@/lib/scopedClient'
+import { PanelSkeleton } from '@/components/skeletons'
 
 // How a person signs in and what an administrator can do when they cannot: the passkey requirement, the passkeys of
 // someone who lost a device, a reset mail, and (for the site's administrators) the accounts they connected.
@@ -170,7 +171,7 @@ function SecurityCards({
         {passkeys === null ? (
           error ? null : (
             <CardBody>
-              <div aria-busy="true" className="h-10 animate-pulse rounded-md bg-muted" />
+              <PanelSkeleton rows={1} />
             </CardBody>
           )
         ) : passkeys.length === 0 ? (
@@ -294,7 +295,7 @@ function ConnectedAccounts({ u }: { u: User }) {
     >
       {list.isPending ? (
         <CardBody>
-          <div aria-busy="true" className="h-10 animate-pulse rounded-md bg-muted" />
+          <PanelSkeleton rows={1} />
         </CardBody>
       ) : list.isError ? (
         <CardBody>
