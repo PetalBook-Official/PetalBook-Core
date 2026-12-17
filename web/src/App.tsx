@@ -33,7 +33,7 @@ import { RememberAccount } from '@/components/auth/RememberAccount'
 import { ReverifyHost } from '@/components/auth/ReverifyDialog'
 import { signedOutUrl } from '@/lib/auth'
 import { browserAddress, createOrgRouter } from '@/lib/orgAddress'
-import { loadSettings, preloadSettingsWhenIdle, settingsReady } from '@/lib/preload'
+import { loadSettings, settingsReady } from '@/lib/preload'
 import { refreshFeaturesOnRefusal } from '@/lib/features'
 import { activeTenantClient } from '@/lib/tenantClient'
 import { StripOrgAddress, TenantProvider } from '@/components/layout/TenantProvider'
@@ -307,8 +307,6 @@ const router = createOrgRouter([
 ])
 
 export default function App() {
-  // The settings dialog is read once the app is idle, so the first click on it does not wait for it.
-  useEffect(() => preloadSettingsWhenIdle(), [])
   // A view as a person that the server says is over takes the tab's place (lib/viewAs).
   const [viewEnded, setViewEnded] = useState(false)
   useEffect(() => onViewAsEnded(() => setViewEnded(true)), [])

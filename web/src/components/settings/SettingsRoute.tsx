@@ -12,7 +12,7 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { trapTab } from '@/components/ui/focusTrap'
 import { useExitGhost } from '@/components/ui/exitGhost'
 import { DialogOverlay, DialogPortal, DialogTitle } from '@/components/ui/dialog'
-import { useDocumentTitle } from '@/lib/useDocumentTitle'
+import { useDocumentTitle, useRestoreDocumentTitle } from '@/lib/useDocumentTitle'
 import { t } from '@/i18n'
 import { GeneralPanel } from './GeneralPanel'
 import { ConnectionsPanel } from './ConnectionsPanel'
@@ -96,6 +96,7 @@ export default function SettingsRoute() {
   // What is still being asked is a placeholder row, neither listed nor left out: nothing shows and then goes.
   const { off: unavailable, pending } = useUnavailable(shown.map((s) => s.id))
   const listed = shown.filter((s) => !unavailable.includes(s.id))
+  useRestoreDocumentTitle()
   useDocumentTitle(`${t.settingsUi.sections[section]} · ${t.settingsUi.title} · ${t.appName}`)
 
   const from = (location.state as SettingsState | null)?.from

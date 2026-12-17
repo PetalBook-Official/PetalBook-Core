@@ -10,6 +10,7 @@ import { useOpenSettings } from '@/components/settings/useSettings'
 import PageEditor from '@/pages/PageEditor'
 import { bodyEl, editorOf } from '@/components/editor/editorPageKit'
 import { t } from '@/i18n'
+import { useDocumentTitle } from '@/lib/useDocumentTitle'
 import { click, installDomShims, locationText, mount, press, settle, type FxMounted } from '@/testing/harness'
 import { AppPages } from './AppPages'
 
@@ -38,6 +39,7 @@ afterEach(async () => {
 const counts = { mounts: 0, effects: 0 }
 
 function Recent() {
+  useDocumentTitle(`Recent · ${t.appName}`)
   const [note, setNote] = useState('')
   const openSettings = useOpenSettings()
   const location = useLocation()
@@ -154,6 +156,24 @@ describe('the page behind the settings dialog', () => {
     expect(heading('The home of the space')).toBeDefined()
   })
 
+  it("the title is the page's again once the dialog is closed", async () => {
+    await openApp(['/s/default/recent'])
+    await settle(() => heading('The recent pages') !== undefined, 'the page')
+    expect(document.title).toBe(`Recent · ${t.appName}`)
+    await click([...document.querySelectorAll('button')].find((b) => b.textContent === 'open settings'))
+    await settle(() => dialog() !== null, 'the dialog')
+    expect(document.title).toContain(t.settingsUi.title)
+    await press(dialog()!, 'Escape')
+    await settle(() => locationText() === '/s/default/recent' && dialog() === null, 'closed')
+    expect(document.title).toBe(`Recent · ${t.appName}`)
+  })
+
+  it('an address with more than a section is not settings: not found, no dialog', async () => {
+    await openApp(['/settings/profile/deeper'])
+    await settle(() => heading('elsewhere') !== undefined, 'not found')
+    expect(dialog()).toBeNull()
+  })
+
   it('Escape goes back one entry, to the page', async () => {
     await openApp(['/s/default/recent'])
     await settle(() => heading('The recent pages') !== undefined, 'the page')
@@ -252,6 +272,8 @@ describe('an open editor behind the dialog', () => {
     expect(editorOf()).toBe(editor)
     expect(editorOf().getText()).toBe(text)
     expect(editor.isDestroyed).toBe(false)
+    // The tab is named for the page again, not for settings.
+    expect(document.title).toBe(`当前页 · ${t.appName}`)
     // Nothing of the page was read again for it (the dialog's own requests are not the page's).
     const pageReads = m!.requests.slice(requests).filter((r) => /\/pages\//.test(r.url) && r.method === 'GET')
     expect(pageReads).toEqual([])

@@ -6,3 +6,14 @@ export function useDocumentTitle(title: string | null) {
     if (title !== null) document.title = title
   }, [title])
 }
+
+// A surface drawn over a page (the settings dialog) puts the title back on closing: the page behind stays mounted and
+// does not write its own again. Called before the surface's own useDocumentTitle, so it takes the page's title first.
+export function useRestoreDocumentTitle() {
+  useEffect(() => {
+    const before = document.title
+    return () => {
+      document.title = before
+    }
+  }, [])
+}

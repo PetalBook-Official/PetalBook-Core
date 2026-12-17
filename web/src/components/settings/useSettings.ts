@@ -26,8 +26,8 @@ export function useOpenSettings() {
   )
 }
 
-// Whether an address is the settings dialog's.
-export const isSettingsPath = (pathname: string) => pathname === '/settings' || pathname.startsWith('/settings/')
+// Whether an address is the settings dialog's: `/settings` or `/settings/<section>`, nothing deeper (that is not-found).
+export const isSettingsPath = (pathname: string) => /^\/settings(\/[^/]+)?\/?$/.test(pathname)
 
 // A move that only puts the settings dialog over the page, or takes it away again: the page stays mounted (see
 // layout/AppPages), so it is not being left, and what guards leaving it has nothing to ask.
