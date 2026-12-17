@@ -3,7 +3,18 @@ import docs from '../../../../docs/api.md?raw'
 import registries from '@/api/generated/registries.json'
 import type { AuditItem } from '@/api/types'
 import { tsec } from '@/i18n/security'
-import { actorOf, auditTone, dayLabel, dayOf, groupByDay, nameIndex, rangeFrom, rangeOf, targetOf } from './auditView'
+import {
+  actorOf,
+  orgOf,
+  auditTone,
+  dayLabel,
+  dayOf,
+  groupByDay,
+  nameIndex,
+  rangeFrom,
+  rangeOf,
+  targetOf,
+} from './auditView'
 
 const ta = tsec.audit
 const row = (id: string, at: Date, extra: Partial<AuditItem> = {}): AuditItem => ({
@@ -91,11 +102,11 @@ describe('what a row says', () => {
 
   it('reads an actor only from an actor id: the username on a row is who it was done to, never who did it', () => {
     const rows = [
-      row('1', new Date(), { user: 'U1', username: 'carol' }),
+      row('1', new Date(), { kind: 'user_changed', category: 'admin', user: 'U1', username: 'carol' }),
       row('2', new Date(), { actor: 'ME', user: 'U1', username: 'carol' }),
       row('3', new Date(), { actor: '01HXYZABCDEFGH' }),
       row('4', new Date(), { detail: { by: 'cli' } }),
-      row('5', new Date(), { detail: { name: 'Acme' } }),
+      row('5', new Date(), { kind: 'tenant_changed', category: 'admin', detail: { name: 'Acme' } }),
       row('6', new Date(), { category: 'system', kind: 'audit_purged' }),
       row('7', new Date(), { kind: 'login_failed', category: 'security', username: 'alice' }),
     ]
@@ -106,10 +117,51 @@ describe('what a row says', () => {
     expect(actorOf(rows[3], names)).toMatchObject({ kind: 'cli', text: ta.cli })
     expect(actorOf(rows[5], names)).toMatchObject({ kind: 'system', text: ta.system })
     // No actor id: nothing is made up, and the person named on the row is the target.
-    for (const i of [0, 4, 6]) expect(actorOf(rows[i], names)).toEqual({ kind: 'none', text: '—', title: ta.noActor })
+    for (const i of [0, 4]) expect(actorOf(rows[i], names)).toEqual({ kind: 'none', text: '—', title: ta.noActor })
     expect(targetOf(rows[0])).toBe('carol')
-    expect(targetOf(rows[6])).toBe('alice')
     expect(targetOf(rows[4])).toBe('Acme')
     expect(targetOf(rows[2])).toBe('')
+  })
+
+  it('takes the person of a sign-in row as its actor (the server writes the account, not an actor) and not as its object', () => {
+    const names = new Map([['U1', 'Carol Doe']])
+    // A sign-in: the account and its name. The person is the actor; there is no object.
+    const ok = row('1', new Date(), { user: 'U1', username: 'carol' })
+    expect(actorOf(ok, names)).toEqual({ kind: 'name', text: 'carol', title: 'U1' })
+    expect(targetOf(ok)).toBe('')
+    // No username on it: the name the page knows for the account, else its short id.
+    expect(actorOf(row('2', new Date(), { user: 'U1' }), names)).toMatchObject({ kind: 'name', text: 'Carol Doe' })
+    expect(actorOf(row('3', new Date(), { user: '01HXYZABCDEFGH' }), names)).toEqual({
+      kind: 'id',
+      text: '01HXYZAB',
+      title: '01HXYZABCDEFGH',
+    })
+    // A refused one: what was typed, which may be nobody's name.
+    const refused = row('4', new Date(), { kind: 'login_failed', category: 'security', username: 'alice' })
+    expect(actorOf(refused, names)).toEqual({ kind: 'typed', text: 'alice', title: ta.typedName })
+    expect(targetOf(refused)).toBe('')
+    // With nothing typed and nobody, the row still says there is no actor.
+    expect(actorOf(row('5', new Date(), { kind: 'login_failed', category: 'security' }), names).kind).toBe('none')
+    // An actor id on the row always wins.
+    expect(actorOf(row('6', new Date(), { actor: 'U1', user: 'U2', username: 'bob' }), names)).toMatchObject({
+      kind: 'name',
+      text: 'Carol Doe',
+    })
+  })
+
+  it('names the organisation of a "manage as" row from the names it is given, else by its short id', () => {
+    const r = row('1', new Date(), {
+      kind: 'tenant_console_opened',
+      category: 'admin',
+      actor: 'ME',
+      detail: { tenant: '01JACMEORGANISATION' },
+    })
+    expect(orgOf(r)).toBe('01JACMEORGANISATION')
+    expect(targetOf(r, new Map([['01JACMEORGANISATION', 'Acme']]))).toBe('Acme')
+    expect(targetOf(r)).toBe('01JACMEO')
+    // Another kind that merely mentions a tenant is not "about" it.
+    const other = row('2', new Date(), { kind: 'identity_linked', detail: { tenant: '01JACMEORGANISATION' } })
+    expect(orgOf(other)).toBe('')
+    expect(targetOf(other)).toBe('')
   })
 })
