@@ -16,7 +16,7 @@ import { tagPillClass, tagPillStyle } from '@/components/TagChip'
 import { Button } from '@/components/ui/button'
 import { isTagColor, TAG_HUES, parseTagColor } from '@/lib/tagColors'
 import { relativeTime } from '@/lib/time'
-import { touchField, touchHeight, touchMinHeight } from '@/lib/touch'
+import { touchField, touchHeight } from '@/lib/touch'
 import { useDocumentTitle } from '@/lib/useDocumentTitle'
 import { lang, t } from '@/i18n'
 
@@ -89,7 +89,7 @@ export default function TagsPage() {
                 role="radio"
                 aria-checked={s === sort}
                 onClick={() => setParams(s === 'count' ? {} : { sort: s }, { replace: true })}
-                className={`min-w-0 flex-1 rounded-md px-3 text-sm font-medium transition-colors outline-none focus-visible:ring-3 focus-visible:ring-ring/50 ${touchMinHeight} touch-hit-y ${s === sort ? 'bg-background shadow-sm' : 'text-muted-foreground hover:text-foreground'}`}
+                className={`h-8 min-w-0 flex-1 rounded-md px-3 text-sm font-medium whitespace-nowrap transition-colors outline-none @md:flex-none focus-visible:ring-3 focus-visible:ring-ring/50 touch-hit-y ${s === sort ? 'bg-background shadow-sm' : 'text-muted-foreground hover:text-foreground'}`}
               >
                 {t.tags.sort[s]}
               </button>
