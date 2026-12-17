@@ -701,9 +701,11 @@ export const tenantsZhCN = {
     selector: {
       label: '管理范围',
       current: (name: string) => `管理范围：${name}`,
-      site: '整个站点',
+      site: '全站',
       siteSub: '站点管理员',
       tenantSub: '组织管理员',
+      search: '搜索组织',
+      searchHint: '输入名称或标识，搜索其他组织。',
     },
   },
   // A tenant's own page: /admin/tenants/<id>/<tab>.

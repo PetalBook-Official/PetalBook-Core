@@ -1,0 +1,326 @@
+// @vitest-environment jsdom
+import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
+import { Route, Routes } from 'react-router'
+import type { FixtureData } from '@/api/fixtures/data/model'
+import { SidebarProvider } from '@/components/ui/sidebar'
+import { ADMIN_HEADER_LINE, ADMIN_HEADER_ROW, ADMIN_MAX, ADMIN_READABLE } from '@/components/layout/frames'
+import { tc } from '@/i18n/console'
+import { tt } from '@/i18n/tenants'
+import { click, installDomShims, locationText, mount, press, settle, type, type FxMounted } from '@/testing/harness'
+import { addTenant, tenancyOn } from '@/testing/adminScene'
+import { AdminGate } from './AdminGate'
+import { NAV } from './adminNav'
+import { GROUP_IDS } from './settings/categories'
+
+// What every page of the console shares: one header of a fixed shape (so the tabs stand at the same height), one column
+// (so the title, the tabs and the edges line up), the switcher in the whole site as in an organisation, and the bar that
+// says the console acts beyond the person's own rights only where it does.
+
+beforeAll(installDomShims)
+beforeEach(() => localStorage.clear())
+
+let m: FxMounted | undefined
+afterEach(async () => {
+  await m?.unmount()
+  m = undefined
+})
+
+const routes = (
+  <SidebarProvider>
+    <Routes>
+      <Route path="/admin/*" element={<AdminGate />} />
+      <Route path="*" element={<div>elsewhere</div>} />
+    </Routes>
+  </SidebarProvider>
+)
+
+const ids: Record<string, string> = {}
+async function open(
+  path: (id: Record<string, string>) => string,
+  scene: (d: FixtureData) => void = () => {},
+  delay?: (method: string, url: string) => number | Promise<unknown>,
+) {
+  await m?.unmount()
+  m = await mount(routes, {
+    signIn: true,
+    delay,
+    fixtures: {
+      mode: 'accounts',
+      empty: true,
+      data: (d) => {
+        tenancyOn(d)
+        ids.acme = addTenant(d, 'acme', 'Acme').id
+        ids.beta = addTenant(d, 'beta', 'Beta Labs').id
+        scene(d)
+      },
+    },
+    entries: () => [path(ids)],
+  })
+}
+const q = (sel: string) => document.querySelector<HTMLElement>(sel)
+const banner = () => q('[data-slot="scope-banner"]')
+const trigger = () => q('[data-slot="scope-side"] [data-slot="popover-trigger"]')
+const options = () => [...document.querySelectorAll<HTMLElement>('[data-slot="scope-panel"] [role="option"]')]
+const names = () => options().map((o) => o.querySelector('[data-slot="scope-name"]')!.textContent)
+const field = () => q('[data-slot="scope-panel"] [role="combobox"]') as HTMLInputElement | null
+
+describe('the header of an administration page', () => {
+  const pages = [
+    '/admin/tenants/tenants',
+    '/admin/tenants/plans',
+    '/admin/tenants/domains',
+    '/admin/storage/usage',
+    '/admin/security/signin',
+    '/admin/users/all',
+    '/admin/settings',
+  ]
+  it('has one shape on every page, with an action or without and with a line of help or without', async () => {
+    const shapes = new Set<string>()
+    for (const path of pages) {
+      await open(() => path)
+      await settle(
+        () => q('[data-slot="admin-page-header"]') !== null && q('[data-slot="page-description"]') !== null,
+        path,
+      )
+      const row = q('[data-slot="admin-page-title-row"]')!
+      const line = q('[data-slot="page-description"]')!
+      // The title's row is a fixed height whatever it holds, and the line under it is a slot that is always there.
+      expect(row.className, path).toContain(ADMIN_HEADER_ROW)
+      expect(line.className, path).toContain(ADMIN_HEADER_LINE)
+      expect(line.className, path).toContain('truncate')
+      // The tab strip follows the header directly.
+      expect(q('[data-slot="admin-page-header"]')!.nextElementSibling?.tagName, path).toBe('NAV')
+      shapes.add(`${row.className}|${line.className}|${q('[data-slot="admin-page-header"]')!.className}`)
+      await m!.unmount()
+      m = undefined
+    }
+    expect(shapes.size).toBe(1)
+  })
+
+  it('keeps the action in the title row, so it does not make the row taller', async () => {
+    await open(() => '/admin/tenants/plans')
+    await settle(() => q('[data-slot="admin-page-actions"]')?.textContent === tt.plans.create, 'the action')
+    expect(q('[data-slot="admin-page-title-row"]')!.contains(q('[data-slot="admin-page-actions"]'))).toBe(true)
+    expect(q('[data-slot="admin-page-title-row"]')!.className).toContain(ADMIN_HEADER_ROW)
+  })
+
+  it('has a line of help for every page of the console, in both languages', () => {
+    const missing: string[] = []
+    for (const s of NAV)
+      for (const t of s.tabs) {
+        const key =
+          s.key === 'settings' && (GROUP_IDS as readonly string[]).includes(t.key)
+            ? 'settings/settings'
+            : `${s.key}/${t.key}`
+        if (!(tc.pageHelp as Record<string, string>)[key]) missing.push(key)
+      }
+    expect(missing).toEqual([])
+  })
+})
+
+describe('the column of an administration page', () => {
+  it('is one container for every section, a person, an organisation and a scope, with the readable width inside it', async () => {
+    const seen = new Set<string>()
+    const narrow: Record<string, boolean> = {}
+    const paths = (id: Record<string, string>) => [
+      '/admin',
+      '/admin/users/all',
+      '/admin/security/signin',
+      '/admin/mail',
+      '/admin/settings/features',
+      `/admin/tenants/${id.acme}`,
+      `/admin/t/${id.acme}/users/all`,
+      `/admin/t/${id.acme}/roles`,
+    ]
+    for (const path of paths({ acme: '01TNACMEXX' })) {
+      await open((id) => paths(id)[paths({ acme: '01TNACMEXX' }).indexOf(path)])
+      await settle(() => q('main') !== null && q('[data-slot="admin-page-header"]') !== null, path)
+      seen.add(q('main')!.className)
+      narrow[path] = q('[data-slot="admin-page-content"]')?.className.includes(ADMIN_READABLE) ?? false
+      await m!.unmount()
+      m = undefined
+    }
+    expect([...seen]).toHaveLength(1)
+    expect([...seen][0]).toContain(ADMIN_MAX)
+    // A list fills the column; a form keeps the readable width at its left edge.
+    expect(narrow['/admin/users/all']).toBe(false)
+    expect(narrow['/admin/security/signin']).toBe(true)
+    expect(narrow['/admin/mail']).toBe(true)
+  })
+
+  it('is built in one place: the pages use the shared header and the shared container, and none writes its own', () => {
+    const sources = import.meta.glob('/src/components/admin/**/*.tsx', {
+      query: '?raw',
+      import: 'default',
+      eager: true,
+    }) as Record<string, string>
+    const own = (re: RegExp) =>
+      Object.entries(sources)
+        .filter(([f]) => !f.endsWith('.test.tsx') && re.test(sources[f]))
+        .map(([f]) => f.replace('/src/components/admin/', ''))
+    // The page's title is the shared header's h1; the page's column is the layout's main.
+    expect(own(/<h1[\s>]/)).toEqual(['AdminPageHeader.tsx'])
+    expect(own(/<main[\s>]/)).toEqual(['AdminLayout.tsx'])
+    expect(own(/data-slot="admin-page-header"/)).toEqual(['AdminPageHeader.tsx'])
+    expect(own(/max-w-\[1600px\]/)).toEqual([])
+    // Every page with a header (a section's, a person's, an organisation's) gets it from AdminPage.
+    expect(own(/<AdminPageHeader[\s>]/)).toEqual(['AdminPage.tsx'])
+    expect(own(/<AdminPage[\s>]/).sort()).toEqual(['AdminRoute.tsx', 'TenantPage.tsx', 'users/PersonPage.tsx'])
+  })
+})
+
+describe("the console's switcher in the whole site", () => {
+  it('shows the whole site as the current place, with the search, in the sidebar of the site console', async () => {
+    await open(() => '/admin/users/all')
+    await settle(() => trigger() !== null, 'the switcher')
+    expect(trigger()!.getAttribute('aria-label')).toBe(tt.scope.selector.current(tt.scope.selector.site))
+    expect(q('aside')!.contains(trigger())).toBe(true)
+    await click(trigger())
+    await settle(() => options().length === 1 && field() !== null, 'the panel')
+    expect(names()).toEqual([tt.scope.selector.site])
+    expect(options()[0].getAttribute('aria-selected')).toBe('true')
+    expect(field()!.getAttribute('aria-label')).toBe(tt.scope.selector.search)
+  })
+
+  it('searches the organisations on the server, as it is typed, and enters the one chosen', async () => {
+    await open(() => '/admin')
+    await settle(() => trigger() !== null, 'the switcher')
+    await click(trigger())
+    await settle(() => field() !== null, 'the field')
+    const searches = () => m!.requests.filter((r) => /^\/api\/admin\/tenants\?/.test(r.url) && r.url.includes('q='))
+    // Nothing is asked until something is typed.
+    expect(searches()).toHaveLength(0)
+    await type(field()!, 'beta')
+    await settle(() => names().includes('Beta Labs'), 'the match')
+    expect(searches().length).toBeGreaterThan(0)
+    const asked = new URL(searches().at(-1)!.url, 'http://x').searchParams
+    expect(asked.get('q')).toBe('beta')
+    expect(asked.get('limit')).toBe('20')
+    // The search is the site's: no scope header.
+    for (const r of searches()) expect(r.scope).toBeFalsy()
+    await click(options().find((o) => o.textContent?.includes('Beta Labs')))
+    await settle(() => locationText() === `/admin/t/${ids.beta}`, 'in Beta')
+    // The person entered it from a search: the bar says they act beyond their own rights, and the switcher says where.
+    await settle(() => banner() !== null, 'the bar')
+    expect(trigger()!.getAttribute('aria-label')).toBe(tt.scope.selector.current('Beta Labs'))
+  })
+
+  it('is used with the keyboard: arrows move, Enter takes the active option, and the field names it', async () => {
+    await open(() => '/admin')
+    await settle(() => trigger() !== null, 'the switcher')
+    await click(trigger())
+    await settle(() => field() !== null, 'the field')
+    await type(field()!, 'acme')
+    await settle(() => names().includes('Acme'), 'the match')
+    const input = field()!
+    expect(input.getAttribute('aria-activedescendant')).toBe(options()[0].id)
+    expect(input.getAttribute('aria-controls')).toBe(q('[data-slot="scope-panel"] [role="listbox"]')!.id)
+    await press(input, 'Enter')
+    await settle(() => locationText() === `/admin/t/${ids.acme}`, 'in Acme')
+  })
+
+  it('has the same switcher inside an organisation, to search again or to go back to the whole site', async () => {
+    await open((id) => `/admin/t/${id.acme}/users/all`)
+    await settle(() => trigger()?.getAttribute('aria-label') === tt.scope.selector.current('Acme'), 'Acme chosen')
+    await click(trigger())
+    await settle(() => field() !== null, 'the field')
+    expect(names()).toEqual([tt.scope.selector.site, 'Acme'])
+    // A search made inside a scope is the site's own request, not the scope's.
+    await type(field()!, 'beta')
+    await settle(() => names().includes('Beta Labs'), 'the match')
+    const searches = m!.requests.filter((r) => /^\/api\/admin\/tenants\?/.test(r.url) && r.url.includes('q=beta'))
+    expect(searches.length).toBeGreaterThan(0)
+    for (const r of searches) expect(r.scope).toBeFalsy()
+    await type(field()!, '')
+    await settle(() => names().length === 2, 'the places as they were')
+    await click(options().find((o) => o.textContent?.includes(tt.scope.selector.site)))
+    await settle(() => locationText() === '/admin/users', 'back in the site')
+    expect(banner()).toBeNull()
+  })
+
+  it('is in the phone menu, where its rows are touch targets', async () => {
+    await open(() => '/admin/users/all')
+    await settle(() => trigger() !== null, 'the switcher')
+    await click(q(`button[aria-label="${tc.menu}"]`))
+    await settle(() => q('[data-slot="scope-drawer"]') !== null, 'the drawer')
+    await click(q('[data-slot="scope-drawer"] [data-slot="popover-trigger"]'))
+    await settle(() => field() !== null, 'the field')
+    expect(field()!.className).toContain('pointer-coarse:h-11')
+    expect(options()[0].className).toContain('pointer-coarse:min-h-11')
+  })
+})
+
+describe('the bar that says the console acts beyond the person own rights', () => {
+  it('shows for a scope entered from the list or a search, which the person does not hold by a role of their own', async () => {
+    await open((id) => `/admin/t/${id.acme}/users/all`)
+    await settle(() => banner() !== null, 'the bar')
+    expect(banner()!.textContent).toContain(tt.scope.managing('Acme'))
+  })
+
+  it('shows where the list says capacity site_admin: some of what they hold there is held across the site only', async () => {
+    await open(
+      (id) => `/admin/t/${id.acme}/users/all`,
+      (d) => {
+        d.admin.scopeTenants.push(ids.acme)
+        d.admin.scopeSiteHeld.push(ids.acme)
+      },
+    )
+    await settle(() => banner() !== null, 'the bar')
+  })
+
+  it('has none where the list says tenant_admin: they administer the organisation by its own roles, and the switcher says where', async () => {
+    await open(
+      (id) => `/admin/t/${id.acme}/users/all`,
+      (d) => void d.admin.scopeTenants.push(ids.acme),
+    )
+    await settle(() => trigger()?.getAttribute('aria-label') === tt.scope.selector.current('Acme'), 'in Acme')
+    await settle(() => q('main [data-slot="admin-page-header"]') !== null, 'the page')
+    expect(banner()).toBeNull()
+    expect(q('[data-slot="admin-layout"]')!.hasAttribute('data-banner')).toBe(false)
+  })
+
+  it('is decided once the list is known: it is never drawn and taken away while the list loads', async () => {
+    let seen = false
+    const watch = new MutationObserver(() => {
+      if (banner()) seen = true
+    })
+    watch.observe(document.body, { childList: true, subtree: true })
+    try {
+      await open(
+        (id) => `/admin/t/${id.acme}/users/all`,
+        (d) => void d.admin.scopeTenants.push(ids.acme),
+        (_method, url) => (url.startsWith('/api/admin/scopes') ? 150 : 0),
+      )
+      // While the list is on its way the frame is the loading shape, with the bar where a bar would be for a site
+      // administrator entering from outside the list.
+      await settle(() => q('[data-slot="admin-page-header"]') !== null, 'the page')
+      expect(seen).toBe(false)
+      expect(banner()).toBeNull()
+    } finally {
+      watch.disconnect()
+    }
+  })
+
+  it('has its loading shape draw the bar where it will be, and none where there will be none', async () => {
+    const { AdminFrameSkeleton } = await import('@/components/skeletons')
+    const { shapeOfPath } = await import('@/components/admin/adminShapes')
+    const { bannerExpected } = await import('./TenantScope')
+    const host = document.createElement('div')
+    document.body.appendChild(host)
+    const { createRoot } = await import('react-dom/client')
+    const { act, createElement } = await import('react')
+    const root = createRoot(host)
+    const draw = (scoped: boolean) =>
+      act(() =>
+        root.render(createElement(AdminFrameSkeleton, { shape: { ...shapeOfPath('/admin/t/x/users'), scoped } })),
+      )
+    draw(bannerExpected(undefined, 'x', true))
+    expect(host.querySelector('[data-skeleton="scope-bar"]')).not.toBeNull()
+    draw(bannerExpected([{ kind: 'tenant', id: 'x', capacity: 'tenant_admin', permissions: [] }], 'x', true))
+    expect(host.querySelector('[data-skeleton="scope-bar"]')).toBeNull()
+    draw(bannerExpected(undefined, 'x', false))
+    expect(host.querySelector('[data-skeleton="scope-bar"]')).toBeNull()
+    act(() => root.unmount())
+    host.remove()
+  })
+})

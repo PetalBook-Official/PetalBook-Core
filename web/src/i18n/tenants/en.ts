@@ -741,6 +741,8 @@ export const tenantsEn: TenantsMessages = {
       site: 'Whole site',
       siteSub: 'Site administrator',
       tenantSub: 'Organisation administrator',
+      search: 'Search organisations',
+      searchHint: 'Type a name or identifier to search other organisations.',
     },
   },
   // A tenant's own page: /admin/tenants/<id>/<tab>.

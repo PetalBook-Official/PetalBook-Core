@@ -67,10 +67,9 @@ async function open(path: (id: Record<string, string>) => string, scene: (d: Fix
 }
 
 // The selector as a person sees it: its button (or, with one place only, its name).
-const trigger = () =>
-  document.querySelector<HTMLElement>('[data-slot="scope-side"] [data-slot="dropdown-menu-trigger"]')
+const trigger = () => document.querySelector<HTMLElement>('[data-slot="scope-side"] [data-slot="popover-trigger"]')
 const card = () => document.querySelector<HTMLElement>('[data-slot="scope-side"]')
-const items = () => [...document.querySelectorAll<HTMLElement>('[role="menuitemradio"]')]
+const items = () => [...document.querySelectorAll<HTMLElement>('[data-slot="scope-panel"] [role="option"]')]
 const label = (el: Element) => el.querySelector('[data-slot="scope-name"]')?.textContent
 const choose = async (name: string) => {
   await settle(() => trigger() !== null, 'the selector')
@@ -98,7 +97,7 @@ describe("the console's scope selector", () => {
     await click(trigger())
     await settle(() => items().length === 3, 'the three choices')
     expect(items().map(label)).toEqual([tt.scope.selector.site, 'Acme', 'Beta Labs'])
-    expect(items().map((i) => i.getAttribute('aria-checked'))).toEqual(['true', 'false', 'false'])
+    expect(items().map((i) => i.getAttribute('aria-selected'))).toEqual(['true', 'false', 'false'])
   })
 
   it("switching changes the requests' scope header, and back leaves none", async () => {
@@ -175,13 +174,18 @@ describe("the console's scope selector", () => {
     expect(card()!.querySelector('[role="group"]')?.getAttribute('aria-label')).toBe(tt.scope.selector.label)
   })
 
-  it("shows a site administrator who administers no tenant of their own nothing, until they enter one's scope", async () => {
+  it('shows a site administrator who administers no tenant of their own the whole site, with a search for the rest', async () => {
     await open(
       () => '/admin/users/all',
       () => {},
     )
-    await settle(() => adminCalls().length > 0, 'the people')
-    expect(card()).toBeNull()
+    await settle(() => trigger() !== null, 'the switcher')
+    expect(trigger()!.getAttribute('aria-label')).toBe(tt.scope.selector.current(tt.scope.selector.site))
+    await click(trigger())
+    await settle(() => items().length === 1, 'the one place')
+    expect(items().map(label)).toEqual([tt.scope.selector.site])
+    expect(document.querySelector('[data-slot="scope-panel"] [role="combobox"]')).not.toBeNull()
+    await click(document.body)
     // Entered from a tenant's page: the way back is in the menu.
     await open(
       (id) => `/admin/t/${id.acme}/users/all`,
@@ -271,7 +275,7 @@ describe("the console's scope selector", () => {
     await click(document.querySelector(`button[aria-label="${tc.menu}"]`))
     await settle(() => document.querySelector('[data-slot="scope-drawer"]') !== null, 'the drawer')
     const inDrawer = () =>
-      document.querySelector<HTMLElement>('[data-slot="scope-drawer"] [data-slot="dropdown-menu-trigger"]')!
+      document.querySelector<HTMLElement>('[data-slot="scope-drawer"] [data-slot="popover-trigger"]')!
     expect(inDrawer().querySelector('[data-slot="scope-current"]')!.textContent).toBe(tt.scope.selector.site)
     await click(inDrawer())
     await settle(() => items().length === 3, 'the menu')

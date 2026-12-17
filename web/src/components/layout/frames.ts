@@ -7,10 +7,17 @@ export const EDITOR_COLUMN = 'mx-auto w-full max-w-[720px] flex-1 px-5 pt-10 pb-
 // The strip of tools above the text, in the same column as the text.
 export const EDITOR_TOOLBAR_COLUMN = 'mx-auto max-w-[720px] px-3'
 
-// The console's page beside its sidebar. A list page uses the room it is given; forms and settings keep a readable width.
+// The console's page beside its sidebar: one column for every page of it (a section's, a person's, an organisation's, in
+// the site's scope or an organisation's), so the title, the tabs and the frame's edges stand in the same place from page to
+// page. A page of a form keeps a readable width inside it (AdminPage, `narrow`), at the column's left edge.
 export const ADMIN_MAIN = 'mx-auto w-full min-w-0 flex-1 px-4 py-5 md:px-8 md:py-7'
-export const ADMIN_MAX = 'max-w-6xl'
-export const ADMIN_MAX_WIDE = 'max-w-[1600px]'
+export const ADMIN_MAX = 'max-w-[1600px]'
+// The header of an administration page (AdminPageHeader, and its skeleton): the title's row is 40 px with or without an
+// action, and the line under it is always there, so the tabs stand at the same height on every page.
+export const ADMIN_HEADER_ROW = 'h-10'
+export const ADMIN_HEADER_LINE = 'mt-1 h-5'
+// The readable width of the content of a page that is a form or a detail.
+export const ADMIN_READABLE = 'max-w-6xl'
 // The console's sidebar, open and folded.
 export const ADMIN_RAIL_OPEN = 'w-[232px]'
 export const ADMIN_RAIL_FOLDED = 'w-16'

@@ -126,6 +126,9 @@ export interface AdminData {
   scopeTenants: string[]
   // The keys a tenant's role gives the signed-in person there, where it is narrower than a tenant administrator's.
   scopeKeys: Record<string, PermissionKey[]>
+  // The tenants whose scope the person holds in part across the site only (capacity site_admin), where it is not
+  // tenant_admin.
+  scopeSiteHeld: string[]
   // A tenant's own value and rule per setting key: tenant id, then key.
   tenantRules: Record<string, Record<string, NonNullable<TenantSetting['tenant']>>>
   plans: Plan[]
@@ -238,6 +241,7 @@ export function createAdminData(now: number, admin: { id: string; username: stri
     members: {},
     scopeTenants: [],
     scopeKeys: {},
+    scopeSiteHeld: [],
     tenantRules: {},
     plans: [],
     groups: [],

@@ -1316,7 +1316,7 @@ export const adminRoutes: Route[] = [
           kind: 'tenant' as const,
           id: t.id,
           name: t.name,
-          capacity: 'tenant_admin' as const,
+          capacity: A(c).scopeSiteHeld.includes(t.id) ? ('site_admin' as const) : ('tenant_admin' as const),
           permissions: A(c).scopeKeys[t.id] ?? tenantKeys,
         }))
       const scopes = [

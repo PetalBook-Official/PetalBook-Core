@@ -4,6 +4,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { Route, Routes } from 'react-router'
 import type { FixtureData } from '@/api/fixtures/data/model'
 import { homeClean, homeWithProblems } from '@/api/fixtures/data/home'
+import { ADMIN_MAX } from '@/components/layout/frames'
 import { SidebarProvider } from '@/components/ui/sidebar'
 import type { Dashboard, DashboardItem, DashboardKind } from '@/api/types'
 import { formatBytes } from '@/lib/bytes'
@@ -750,8 +751,8 @@ describe('the home is not offered', () => {
 })
 
 describe('the home width', () => {
-  it('is a wide page, so very wide windows use the room', async () => {
+  it('is in the console column, so very wide windows use the room', async () => {
     await open('/admin')
-    expect(document.querySelector('main[data-wide]')).not.toBeNull()
+    expect(document.querySelector('main')!.className).toContain(ADMIN_MAX)
   })
 })
