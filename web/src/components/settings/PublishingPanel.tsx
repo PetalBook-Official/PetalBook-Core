@@ -363,7 +363,7 @@ function Form({ v, manage }: { v: Publishing; manage: boolean }) {
           <Button
             type="submit"
             variant="outline"
-            className="max-md:h-10 pointer-coarse:min-h-11"
+
             disabled={put.isPending}
           >
             {put.isPending ? <Spinner /> : <Save aria-hidden="true" />}
@@ -653,7 +653,7 @@ function GithubStatus({ g, manage }: { g: GithubPagesState; manage: boolean }) {
           <Button
             type="button"
             variant="outline"
-            className="max-md:h-10 pointer-coarse:min-h-11"
+
             disabled={now.isPending || g.state === 'pushing'}
             onClick={() =>
               now.mutate(undefined, {
@@ -715,7 +715,7 @@ function PublicPages({ v, manage }: { v: Publishing; manage: boolean }) {
           <Button
             type="button"
             variant="ghost"
-            className="max-md:h-10 pointer-coarse:min-h-11"
+
             disabled={more.isPending}
             onClick={() =>
               more.mutate(next, {
@@ -766,7 +766,7 @@ function Row({ space, p, manage, onGone }: { space: string; p: PublishedPage; ma
           type="button"
           variant="ghost"
           size="sm"
-          className="max-md:h-10 pointer-coarse:min-h-11"
+
           onClick={() => void copy()}
         >
           <Copy aria-hidden="true" />
@@ -777,7 +777,7 @@ function Row({ space, p, manage, onGone }: { space: string; p: PublishedPage; ma
             type="button"
             variant="ghost"
             size="sm"
-            className="max-md:h-10 pointer-coarse:min-h-11"
+
             disabled={unpublish.isPending}
             onClick={() =>
               unpublish.mutate(

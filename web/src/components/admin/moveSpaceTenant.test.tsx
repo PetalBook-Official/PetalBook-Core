@@ -13,7 +13,7 @@ import { tmv } from '@/i18n/tenantMoves'
 import { byLabel, click, installDomShims, mount, settle, type, type FxMounted } from '@/testing/harness'
 import { addPerson, addSpace, addTenant, tenancyOn } from '@/testing/adminScene'
 import { AdminGate } from './AdminGate'
-import { tapTarget } from './manage/shared'
+import { expectCompactHit } from '@/testing/touch'
 
 // "Move to another organisation" on a space of the administration: the dry run that runs by itself whenever the target
 // or the owner changes, what it says, when the confirmation is held back, and the job that follows.
@@ -261,7 +261,7 @@ describe('Move to another organisation', () => {
     await open()
     await openDialog()
     expect(targetSelect().className).toContain('pointer-coarse:min-h-11')
-    expect(confirm().className).toContain(tapTarget)
+    expectCompactHit(confirm())
     expect(dlg().className).toContain('overflow-y-auto')
     expect(text()).toContain(tmv.space.title('手册'))
   })

@@ -9,6 +9,7 @@ import { addNotification, addProblems } from '@/api/fixtures/data/area'
 import { invitedBy, shareSpace } from '@/api/fixtures/data/scenes'
 import type { FixtureServer } from '@/api/fixtures/server'
 import NotificationsPage from './NotificationsPage'
+import { expectCompactHit } from '@/testing/touch'
 
 beforeAll(installDomShims)
 beforeEach(() => localStorage.clear())
@@ -101,7 +102,7 @@ describe('the bell', () => {
     const markAll = [...panel()!.querySelectorAll('button')].find((b) => b.textContent === tn.markAll)!
     const viewAll = [...panel()!.querySelectorAll('a')].find((a) => a.textContent === tn.viewAll)!
     for (const el of [markAll, viewAll]) {
-      expect(el.className).toMatch(/pointer-coarse:h-11\b/)
+      expectCompactHit(el)
       expect(el.className).toMatch(/\bh-8\b/)
     }
   })
@@ -163,7 +164,7 @@ describe('the bell', () => {
 
   it('is 44 px to touch (the tap area the owner asked for) and 36 px for a mouse (a little smaller, also asked)', async () => {
     await open(() => ['/'])
-    expect(bell()!.className).toContain('pointer-coarse:size-11')
+    expectCompactHit(bell())
     expect(bell()!.className).toMatch(/(^| )size-9( |$)/)
   })
 })

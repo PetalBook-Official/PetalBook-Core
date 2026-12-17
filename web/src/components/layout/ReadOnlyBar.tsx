@@ -29,7 +29,7 @@ export function ReadOnlyBar() {
         {/* On a phone the numbers go with the ways out, so the bar is a title and one line. */}
         <p className="break-words max-md:hidden">{r.body(used, limit)}</p>
         <details className="group mt-1">
-          <summary className="inline-flex cursor-pointer items-center rounded-md py-1 font-medium underline underline-offset-2 outline-none focus-visible:ring-2 focus-visible:ring-ring/50 max-md:min-h-10 pointer-coarse:min-h-11">
+          <summary className="inline-flex cursor-pointer items-center rounded-md py-1 font-medium underline underline-offset-2 outline-none focus-visible:ring-2 focus-visible:ring-ring/50 touch-hit-y">
             {r.ways}
           </summary>
           <p className="mt-1 break-words md:hidden">{r.body(used, limit)}</p>
@@ -40,7 +40,7 @@ export function ReadOnlyBar() {
                 {r.own}{' '}
                 <Link
                   to={settingsPath('sync')}
-                  className="inline-flex items-center font-medium underline underline-offset-2 max-md:min-h-10 pointer-coarse:min-h-11"
+                  className="inline-flex items-center font-medium underline underline-offset-2 touch-hit-y"
                 >
                   {r.ownLink}
                 </Link>

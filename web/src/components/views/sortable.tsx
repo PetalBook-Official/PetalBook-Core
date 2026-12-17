@@ -235,7 +235,7 @@ export const sortStateClass =
   'data-[sort-state=dragging]:opacity-50 data-[sort-state=before]:shadow-[inset_0_2px_0_0_var(--color-primary)] data-[sort-state=after]:shadow-[inset_0_-2px_0_0_var(--color-primary)]'
 
 const button =
-  'flex shrink-0 items-center justify-center rounded-md text-muted-foreground outline-none transition-colors hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50 aria-disabled:opacity-40 aria-disabled:hover:bg-transparent size-8 pointer-coarse:size-11'
+  'flex shrink-0 items-center justify-center rounded-md text-muted-foreground outline-none transition-colors hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50 aria-disabled:opacity-40 aria-disabled:hover:bg-transparent size-8 touch-hit'
 
 // The handle of an item: the pointer takes it up here (a finger after a long press), and the arrow keys move it.
 export function SortHandle({ sorting, id, name }: { sorting: Sorting; id: string; name: string }) {

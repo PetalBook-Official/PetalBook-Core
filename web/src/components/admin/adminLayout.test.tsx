@@ -8,6 +8,7 @@ import { click, installDomShims, locationText, mount, settle, type FxMounted } f
 import type { FixtureData } from '@/api/fixtures/data/model'
 import { addPerson, addTenant, asTenantAdmin } from '@/testing/adminScene'
 import { AdminGate } from './AdminGate'
+import { expectCompactHit, expectTapArea } from '@/testing/touch'
 
 // The frame of the administration: a sidebar of sections with the pages of each along its top, a drawer on a phone, a
 // rail that folds on a tablet.
@@ -91,8 +92,7 @@ describe('the administration frame', () => {
     // None of the three is a tall row on a desktop (no h-10 / h-11 of its own), and each keeps a 44 px target on a touch screen.
     for (const el of [back, fold, badge]) {
       expect(el.className).not.toMatch(/(^|\s)(md:)?h-(10|11)(\s|$)/)
-      expect(el.className).toContain('pointer-coarse:min-h-11')
-      expect(el.className).toContain('pointer-coarse:min-w-11')
+      expectTapArea(el)
     }
     expect(badge.className).toContain('text-xs')
     // Folded to the rail, the three are small squares on a desktop and still 44 px wide as well as tall on a touch screen.
@@ -106,8 +106,7 @@ describe('the administration frame', () => {
     ]
     for (const el of items) {
       expect(el.className).toContain('size-8')
-      expect(el.className).toContain('pointer-coarse:min-h-11')
-      expect(el.className).toContain('pointer-coarse:min-w-11')
+      expectTapArea(el)
     }
   })
 
@@ -253,8 +252,8 @@ describe('the administration frame', () => {
     m = await open('/admin/groups')
     await settle(() => document.querySelector('[data-slot="admin-layout"]') !== null, 'the frame')
     const menu = document.querySelector<HTMLButtonElement>(`button[aria-label="${tc.menu}"]`)!
-    // The button is the phone's: a finger-sized target, hidden from a desktop.
-    expect(menu.className).toContain('pointer-coarse:size-11')
+    // The button is the phone's: a finger-sized target (the tap box of a 36 px button), hidden from a desktop.
+    expectCompactHit(menu)
     expect(menu.closest('header')!.className).toContain('md:hidden')
     expect(document.querySelector('[data-slot="sheet-content"]')).toBeNull()
     await click(menu)

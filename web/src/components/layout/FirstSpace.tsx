@@ -14,9 +14,7 @@ export function FirstSpace() {
     <div className="mx-auto flex min-h-[60dvh] w-full max-w-md flex-col items-center justify-center gap-4 px-4 py-10 text-center">
       <h1 className="font-heading text-xl font-semibold break-words">{t.spaces.emptyTitle}</h1>
       <p className="text-sm text-muted-foreground">{t.spaces.emptyBody}</p>
-      <Button className="pointer-coarse:min-h-11" onClick={() => setOpen(true)}>
-        {t.spaces.emptyAction}
-      </Button>
+      <Button onClick={() => setOpen(true)}>{t.spaces.emptyAction}</Button>
       <NewLocalSpaceDialog
         open={open}
         onOpenChange={setOpen}

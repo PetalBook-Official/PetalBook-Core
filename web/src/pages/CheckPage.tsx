@@ -115,7 +115,7 @@ export default function CheckPage() {
         <Button
           variant="outline"
           size="sm"
-          className="max-sm:min-h-11 pointer-coarse:min-h-11"
+
           data-review-attachments
           onClick={() => setReviewing(true)}
         >
@@ -225,7 +225,7 @@ export default function CheckPage() {
             <Button
               variant="ghost"
               size="sm"
-              className="max-sm:min-h-11 pointer-coarse:min-h-11"
+
               data-removed-attachments
               onClick={() => setRemoved(true)}
             >

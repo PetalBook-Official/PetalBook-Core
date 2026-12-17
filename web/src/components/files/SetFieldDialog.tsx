@@ -96,12 +96,7 @@ export default function SetFieldDialog({
           </DialogHeader>
           <div className="grid gap-1.5">
             <Label htmlFor="bulk-field">{tbk.field}</Label>
-            <NativeSelect
-              id="bulk-field"
-              value={pick}
-              onChange={(e) => choose(e.target.value)}
-              className="pointer-coarse:h-11"
-            >
+            <NativeSelect id="bulk-field" value={pick} onChange={(e) => choose(e.target.value)}>
               {props.length > 0 && (
                 <optgroup label={tbk.propsGroup(typeName)}>
                   {props.map((c) => (
@@ -130,7 +125,6 @@ export default function SetFieldDialog({
                 value={otherKey}
                 placeholder={tbk.keyPlaceholder}
                 onChange={(e) => setOtherKey(e.target.value)}
-                className="pointer-coarse:h-11"
               />
             </div>
           )}
@@ -166,10 +160,10 @@ export default function SetFieldDialog({
           </label>
           {refused && <RefusedPages pages={refused} nameOf={nameOf} />}
           <DialogFooter>
-            <Button type="button" variant="outline" onClick={onClose} className="pointer-coarse:h-11">
+            <Button type="button" variant="outline" onClick={onClose}>
               {tbk.cancel}
             </Button>
-            <Button type="submit" disabled={!ready || batch.isPending} className="pointer-coarse:h-11">
+            <Button type="submit" disabled={!ready || batch.isPending}>
               {batch.isPending ? <Spinner /> : null}
               {batch.isPending ? tbk.applying : tbk.apply}
             </Button>

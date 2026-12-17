@@ -236,7 +236,7 @@ function BudgetForm({ p, saved, ready }: { p: StoragePressure; saved: number | n
                 value={value}
                 placeholder={b.placeholder}
                 onChange={(e) => form.set({ value: e.target.value })}
-                className="w-40 max-w-full pointer-coarse:h-11"
+                className="w-40 max-w-full"
                 aria-invalid={bytesNow === undefined || undefined}
               />
               <NativeSelect
@@ -245,7 +245,6 @@ function BudgetForm({ p, saved, ready }: { p: StoragePressure; saved: number | n
                 value={unit}
                 onChange={(e) => form.set({ unit: e.target.value as BudgetUnit })}
                 wrapperClassName="w-24"
-                className="pointer-coarse:h-11"
               >
                 <option value="GiB">GiB</option>
                 <option value="TiB">TiB</option>
@@ -255,7 +254,6 @@ function BudgetForm({ p, saved, ready }: { p: StoragePressure; saved: number | n
                 variant="outline"
                 disabled={!ready || value.trim() === '' || saving}
                 onClick={() => form.set({ value: '', unit: 'GiB' })}
-                className="pointer-coarse:h-11"
               >
                 {b.useDisk}
               </Button>
@@ -433,7 +431,6 @@ function AdvancedForm({ doc }: { doc: StorageAdvancedDoc }) {
               value={d.preset}
               onChange={(e) => patch({ preset: e.target.value as PresetName })}
               wrapperClassName="w-full @xl:w-56"
-              className="pointer-coarse:h-11"
             >
               {PRESET_NAMES.map((n) => (
                 <option key={n} value={n}>
@@ -449,7 +446,6 @@ function AdvancedForm({ doc }: { doc: StorageAdvancedDoc }) {
               value={d.mode}
               onChange={(e) => patch({ mode: e.target.value as 'auto' | 'manual' })}
               wrapperClassName="w-full @xl:w-56"
-              className="pointer-coarse:h-11"
             >
               <option value="auto">{a.modes.auto}</option>
               <option value="manual">{a.modes.manual}</option>
@@ -519,7 +515,7 @@ function FieldRow({
           autoComplete="off"
           value={value}
           onChange={(e) => onChange(e.target.value)}
-          className="w-28 pointer-coarse:h-11"
+          className="w-28"
         />
         {byHand ? (
           <Button
@@ -529,7 +525,6 @@ function FieldRow({
             aria-label={a.resetFor(label)}
             disabled={saving}
             onClick={onReset}
-            className="pointer-coarse:h-11"
           >
             {a.reset}
           </Button>

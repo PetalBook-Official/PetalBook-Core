@@ -22,6 +22,7 @@ import {
   type FxMounted,
 } from '@/testing/harness'
 import SettingsRoute from './SettingsRoute'
+import { expectCompactHit } from '@/testing/touch'
 
 // The account's security page: one list of sign-in methods (the password, the linked sign-ins, the passkeys).
 
@@ -417,8 +418,8 @@ describe('the list of sign-in methods', () => {
       expect(buttons, key).toHaveLength(1)
       expect(buttons[0].getAttribute('aria-haspopup')).toBe('menu')
       expect(buttons[0].getAttribute('aria-label')).toMatch(/\S/)
-      // 44 px to touch.
-      expect(buttons[0].className).toContain('pointer-coarse:min-h-11')
+      // A 44 px tap area on a touch screen.
+      expectCompactHit(buttons[0])
     }
     await click(rowOf('passkey:pk1')!.querySelector('button'))
     await settle(() => document.querySelector('[role="menuitem"]') !== null, 'the menu')

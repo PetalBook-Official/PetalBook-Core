@@ -11,7 +11,7 @@ export interface SegmentedOption {
 
 // A few exclusive choices side by side, as one radio group: one stop for Tab, the arrow keys move the choice (and the
 // focus with it), Home and End jump to the ends. The labels wrap inside their button, so on a phone four of them still
-// fit the width; a button is 40px tall to touch.
+// fit the width; a button is 32px tall, and 44px to touch by an invisible box above and below it.
 export function Segmented({
   value,
   options,
@@ -103,7 +103,7 @@ export function Segmented({
               aria-describedby={o.description ? `${id}-${o.value}` : undefined}
               data-value={o.value}
               onClick={() => onChange(o.value)}
-              className={`relative min-h-8 min-w-0 flex-1 rounded-md px-2 py-1 text-center text-xs leading-tight font-medium transition-colors outline-none focus-visible:ring-3 focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:opacity-60 max-lg:min-h-10 pointer-coarse:min-h-11 ${on ? 'text-foreground' : 'text-muted-foreground hover:text-foreground'}`}
+              className={`relative min-h-8 min-w-0 flex-1 rounded-md px-2 py-1 text-center text-xs leading-tight font-medium transition-colors outline-none focus-visible:ring-3 focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:opacity-60 touch-hit-y ${on ? 'text-foreground' : 'text-muted-foreground hover:text-foreground'}`}
             >
               {o.label}
             </button>

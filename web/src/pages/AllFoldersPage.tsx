@@ -12,7 +12,7 @@ import { ListSkeleton } from '@/components/skeletons'
 import { TopBar } from '@/components/layout/TopBar'
 import { Button } from '@/components/ui/button'
 import { FOLDER_PAGE_SIZE, folderEntries, searchFolders, type FolderEntry } from '@/lib/folderList'
-import { touchHeight } from '@/lib/touch'
+import { touchField, touchHeight } from '@/lib/touch'
 import { useDocumentTitle } from '@/lib/useDocumentTitle'
 import { t } from '@/i18n'
 
@@ -44,7 +44,7 @@ export default function AllFoldersPage() {
           }}
           placeholder={t.allFolders.search}
           aria-label={t.allFolders.search}
-          className={`w-full rounded-md border border-input bg-background px-3 text-base outline-none placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/40 md:text-sm [&::-webkit-search-cancel-button]:hidden ${touchHeight}`}
+          className={`w-full rounded-md border border-input bg-background px-3 text-base outline-none placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/40 md:text-sm [&::-webkit-search-cancel-button]:hidden ${touchField}`}
         />
         <ul aria-label={t.allFolders.title} className="divide-y rounded-lg border">
           {rows.slice(0, shown).map((e) => (

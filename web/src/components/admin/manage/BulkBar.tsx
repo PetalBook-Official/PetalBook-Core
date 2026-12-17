@@ -15,7 +15,6 @@ import { Button } from '@/components/ui/button'
 import { floatingBarClass, useBarPresence, useFloatingBar } from '@/components/ui/floating-bar'
 import type { ConfirmAction } from '@/api/types'
 import { tg } from '@/i18n/manage'
-import { tapTarget } from './shared'
 
 const ICONS: Record<ConfirmAction, LucideIcon> = {
   delete_spaces: Trash2,
@@ -68,7 +67,7 @@ export function BulkBar({
         const danger = a.startsWith('delete') || a === 'purge'
         return (
           <Button
-            className={`${tapTarget} ${danger ? 'text-danger-text hover:bg-danger-soft hover:text-danger-text' : ''}`}
+            className={danger ? 'text-danger-text hover:bg-danger-soft hover:text-danger-text' : undefined}
             key={a}
             type="button"
             size="sm"
@@ -80,7 +79,7 @@ export function BulkBar({
           </Button>
         )
       })}
-      <Button className={tapTarget} type="button" size="sm" variant="ghost" onClick={onClear}>
+      <Button type="button" size="sm" variant="ghost" onClick={onClear}>
         <X aria-hidden="true" />
         {tg.bulk.clear}
       </Button>

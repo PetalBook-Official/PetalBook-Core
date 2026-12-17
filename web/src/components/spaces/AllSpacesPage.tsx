@@ -14,7 +14,7 @@ import { TopBar } from '@/components/layout/TopBar'
 import { useTenant } from '@/components/layout/TenantProvider'
 import { Button } from '@/components/ui/button'
 import { PAGE_SIZE, searchSpaces } from '@/lib/spaceList'
-import { touchHeight } from '@/lib/touch'
+import { touchField, touchHeight } from '@/lib/touch'
 import { useDocumentTitle } from '@/lib/useDocumentTitle'
 import { spaceUrls } from '@/lib/urls'
 import { t } from '@/i18n'
@@ -51,7 +51,7 @@ export default function AllSpacesPage() {
           }}
           placeholder={t.spaces.searchSpaces}
           aria-label={t.spaces.searchSpaces}
-          className={`w-full rounded-md border border-input bg-background px-3 text-base outline-none placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/40 md:text-sm [&::-webkit-search-cancel-button]:hidden ${touchHeight}`}
+          className={`w-full rounded-md border border-input bg-background px-3 text-base outline-none placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/40 md:text-sm [&::-webkit-search-cancel-button]:hidden ${touchField}`}
         />
         <ul aria-label={t.spaces.allSpaces} className="divide-y rounded-lg border">
           {rows.slice(0, shown).map((s) => (
@@ -115,7 +115,7 @@ function SpaceRow({ space, onTogglePin }: { space: SpaceInfo; onTogglePin: () =>
         aria-label={label}
         title={label}
         onClick={onTogglePin}
-        className="size-11 shrink-0 md:size-9 pointer-coarse:size-11"
+        className="size-9 shrink-0"
       >
         {space.pinned ? <Pin className="size-4 fill-current" /> : <Pin className="size-4 text-muted-foreground" />}
       </Button>

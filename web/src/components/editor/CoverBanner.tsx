@@ -74,4 +74,5 @@ export function CoverBanner({
 const coverButton = cn(
   'inline-flex items-center rounded-md border bg-background/90 px-3 text-sm font-medium shadow-sm backdrop-blur outline-none transition-colors hover:bg-background focus-visible:ring-3 focus-visible:ring-ring/50',
   touchHeight,
+  'touch-hit',
 )

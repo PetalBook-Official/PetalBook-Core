@@ -9,6 +9,7 @@ import { SidebarProvider } from '@/components/ui/sidebar'
 import { t } from '@/i18n'
 import { ct } from '@/i18n/checks'
 import { click, installDomShims, mount, settle, type FxMounted } from '@/testing/harness'
+import { expectCompactHit } from '@/testing/touch'
 import SettingsRoute from './SettingsRoute'
 
 // The page of the problems of a space is no longer in the sidebar: it is reached from the space's settings, and a red
@@ -98,8 +99,8 @@ describe('the close button of the settings dialog', () => {
     expect(close.parentElement).toBe(dialog())
     expect(dialog()!.querySelector('header [data-slot="settings-close"]')).toBeNull()
     expect(close.textContent).toBe(t.settingsUi.close)
-    // On a phone the corner is bigger, and a way back is drawn next to the title.
-    expect(close.className).toContain('size-11')
+    // On a phone the corner button is as small as anywhere (its tap area is the box of touch-hit), and a way back is drawn next to the title.
+    expectCompactHit(close)
     const back = [...dialog()!.querySelectorAll('button')].find((b) => b.textContent === t.settingsUi.back)
     expect(back).toBeDefined()
     await click(close)

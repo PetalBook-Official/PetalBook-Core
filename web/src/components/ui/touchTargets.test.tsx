@@ -18,9 +18,11 @@ import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuTrigger } 
 import { createRoot, type Root } from 'react-dom/client'
 import { act, type ReactNode } from 'react'
 import { installDomShims } from '@/testing/harness'
+import { expectCompactHit } from '@/testing/touch'
 
-// jsdom cannot measure, so these check that the shared controls carry the classes that make them 44 px tall on a
-// touch screen (the `pointer-coarse:` variant), and nothing for the mouse.
+// jsdom cannot measure, so these check that the shared controls carry the classes that give them a 44 px tap area on a
+// touch screen (the owner's rule), and nothing for the mouse. A compact control (a button, a switch, a chip) keeps its
+// look and has the `touch-hit` box; a field, a menu row and a list row are 44 px tall by their own size.
 
 beforeAll(installDomShims)
 
@@ -43,7 +45,7 @@ const sizes = ['default', 'xs', 'sm', 'lg'] as const
 const iconSizes = ['icon', 'icon-xs', 'icon-sm', 'icon-lg'] as const
 
 describe('touch targets of the shared controls', () => {
-  it('every Button size is 44 px tall on a touch screen, icon buttons 44 wide too', async () => {
+  it('every Button size keeps its compact look and has the tap box of touch-hit, icon buttons too', async () => {
     m = await mount(
       <div>
         {sizes.map((s) => (
@@ -56,15 +58,17 @@ describe('touch targets of the shared controls', () => {
         ))}
       </div>,
     )
-    for (const s of sizes) {
+    for (const s of [...sizes, ...iconSizes]) {
       const b = m.container.querySelector(`[data-size="${s}"]`)!
-      expect(b.className).toContain('pointer-coarse:min-h-11')
+      expectCompactHit(b, s)
+      // Nothing that makes the box itself 44 px, not on a touch screen and not at a width.
+      expect(b.className, s).not.toMatch(/(min-h|min-w|h|w|size)-11/)
     }
-    for (const s of iconSizes) {
-      const b = m.container.querySelector(`[data-size="${s}"]`)!
-      expect(b.className).toContain('pointer-coarse:min-h-11')
-      expect(b.className).toContain('pointer-coarse:min-w-11')
-    }
+    // The default and the large size are one step taller to touch, the others are as for a mouse.
+    expect(m.container.querySelector('[data-size="default"]')!.className).toContain('pointer-coarse:h-9')
+    expect(m.container.querySelector('[data-size="lg"]')!.className).toContain('pointer-coarse:h-10')
+    for (const s of ['xs', 'sm', ...iconSizes])
+      expect(m.container.querySelector(`[data-size="${s}"]`)!.className).not.toContain('pointer-coarse:h-')
   })
 
   it('fields and the native select are 44 px tall on a touch screen', async () => {
@@ -86,9 +90,7 @@ describe('touch targets of the shared controls', () => {
     m = await mount(<Switch aria-label="on" />)
     const cls = m.container.querySelector('[role="switch"]')!.className
     expect(cls).toContain('h-5 w-9')
-    expect(cls).toContain('pointer-coarse:before:absolute')
-    expect(cls).toContain('pointer-coarse:before:-inset-y-3')
-    expect(cls).toContain('pointer-coarse:before:-inset-x-1')
+    expectCompactHit(m.container.querySelector('[role="switch"]'))
   })
 
   it('menu rows are 44 px tall on a touch screen', async () => {

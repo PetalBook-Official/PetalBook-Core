@@ -66,7 +66,7 @@ export function ScopeSwitch({
       type="button"
       aria-pressed={value === v}
       onClick={() => onChange(v)}
-      className={`min-h-9 flex-1 rounded-md px-3 text-[0.8rem] font-medium whitespace-nowrap outline-none focus-visible:ring-3 focus-visible:ring-ring/50 max-md:min-h-11 pointer-coarse:min-h-11 ${
+      className={`min-h-9 flex-1 rounded-md px-3 text-[0.8rem] font-medium whitespace-nowrap outline-none focus-visible:ring-3 focus-visible:ring-ring/50 touch-hit-y ${
         value === v ? 'bg-background text-foreground shadow-sm' : 'text-muted-foreground hover:text-foreground'
       }`}
     >

@@ -15,13 +15,13 @@ import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover
 import { tc } from '@/i18n/console'
 
 // A filter as a chip: "+ Role" while it is not set, "Role: Member" once it is, with a × that clears it. It opens a small
-// menu of the choices (or, for a text filter, a field). A chip is a 40px target on a touch screen and 32px with a pointer.
+// menu of the choices (or, for a text filter, a field). A chip is 32px with a pointer and on a touch screen alike; on touch
+// its tap area is 44px tall by an invisible box (touch-hit-y: the chips sit side by side, so it grows no wider).
 const FRAME =
-  'inline-flex max-w-full min-w-0 items-center rounded-lg border text-sm transition-colors has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-ring/50 pointer-coarse:min-h-11'
+  'inline-flex max-w-full min-w-0 items-center rounded-lg border text-sm transition-colors has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-ring/50'
 const UNSET = 'border-dashed border-border text-muted-foreground hover:bg-muted hover:text-foreground'
 const SET = 'border-solid border-border bg-secondary text-foreground'
-const BODY =
-  'inline-flex h-10 min-w-0 flex-1 items-center gap-1.5 rounded-lg px-2.5 outline-none sm:h-8 pointer-coarse:h-11'
+const BODY = 'inline-flex h-8 min-w-0 flex-1 touch-hit-y items-center gap-1.5 rounded-lg px-2.5 outline-none'
 
 function ChipFace({ label, value, set }: { label: string; value: string; set: boolean }) {
   return (
@@ -45,7 +45,7 @@ function ClearChip({ label, onClear }: { label: string; onClear: () => void }) {
       type="button"
       aria-label={tc.chips.clear(label)}
       onClick={onClear}
-      className="mr-0.5 inline-flex size-8 shrink-0 items-center justify-center rounded-md text-muted-foreground outline-none hover:bg-background hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50 sm:size-6 pointer-coarse:size-10"
+      className="mr-0.5 inline-flex size-6 shrink-0 items-center justify-center rounded-md text-muted-foreground outline-none hover:bg-background hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50 pointer-coarse:size-7 pointer-coarse:touch-hit"
     >
       <X className="size-3.5" aria-hidden="true" />
     </button>

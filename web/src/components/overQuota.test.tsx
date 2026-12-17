@@ -15,6 +15,7 @@ import { byLabel, click, installDomShims, mount, settle, type FxMounted } from '
 import { sharedSpace, type SpaceData } from '@/api/fixtures/data/model'
 import type { SpaceReadOnly } from '@/api/types'
 import { addPage } from '@/testing/adminScene'
+import { expectCompactHit } from '@/testing/touch'
 
 // A space that is read only because a quota it counts toward is over (docs/api.md, "Read-only over a quota"): a bar says
 // which quota and whose, pages open read only, nothing that the server would refuse is offered, and what still works
@@ -90,8 +91,7 @@ describe('the bar and the file list of a space that is read only', () => {
     expect(ways[0]).toContain(tu.readOnly.free('bytes'))
     expect(bar.querySelector('details a')?.getAttribute('href')).toBe('/settings/sync')
     // Every target is a finger's size on a touch screen.
-    for (const el of bar.querySelectorAll('summary, details a'))
-      expect(el.className).toContain('pointer-coarse:min-h-11')
+    for (const el of bar.querySelectorAll('summary, details a')) expectCompactHit(el)
   })
 
   it('names the organization when its total is over, and shows nothing when no quota is', async () => {

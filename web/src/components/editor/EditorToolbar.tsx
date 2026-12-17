@@ -19,6 +19,8 @@ import {
   Undo2,
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
+import { touchDense } from '@/lib/touch'
+import { cn } from 'cn'
 import {
   DropdownMenu,
   DropdownMenuCheckboxItem,
@@ -70,7 +72,7 @@ function Tool({
       // Keep the text selection and focus in the editor while clicking.
       onMouseDown={(e) => e.preventDefault()}
       onClick={onClick}
-      className={active ? 'bg-muted text-foreground' : 'text-muted-foreground'}
+      className={cn(touchDense, active ? 'bg-muted text-foreground' : 'text-muted-foreground')}
     >
       {children}
     </Button>
@@ -118,7 +120,7 @@ function HeadingMenu({ editor, level, disabled }: { editor: Editor; level: numbe
             size="sm"
             title={t.toolbar.headingMenu}
             aria-label={`${t.toolbar.headingMenu}: ${label}`}
-            className="min-w-[4.5rem] justify-between gap-1 text-muted-foreground"
+            className="min-w-[4.5rem] touch-hit-y justify-between gap-1 text-muted-foreground pointer-coarse:h-9"
             onMouseDown={(e) => e.preventDefault()}
           />
         }
@@ -414,7 +416,7 @@ export function EditorToolbar({ editor }: { editor: Editor }) {
                 type="button"
                 variant="ghost"
                 size="icon-sm"
-                className={s.link ? 'bg-muted text-foreground' : 'text-muted-foreground'}
+                className={cn(touchDense, s.link ? 'bg-muted text-foreground' : 'text-muted-foreground')}
               />
             }
           >
@@ -451,7 +453,14 @@ export function EditorToolbar({ editor }: { editor: Editor }) {
                 title={t.editor.more}
                 aria-label={t.editor.more}
                 onMouseDown={(e) => e.preventDefault()}
-                render={<Button type="button" variant="ghost" size="icon-sm" className="text-muted-foreground" />}
+                render={
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon-sm"
+                    className={cn(touchDense, 'text-muted-foreground')}
+                  />
+                }
               >
                 <MoreHorizontal />
               </DropdownMenuTrigger>

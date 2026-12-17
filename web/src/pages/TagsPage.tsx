@@ -16,7 +16,7 @@ import { tagPillClass, tagPillStyle } from '@/components/TagChip'
 import { Button } from '@/components/ui/button'
 import { isTagColor, TAG_HUES, parseTagColor } from '@/lib/tagColors'
 import { relativeTime } from '@/lib/time'
-import { touchHeight, touchMinHeight } from '@/lib/touch'
+import { touchField, touchHeight, touchMinHeight } from '@/lib/touch'
 import { useDocumentTitle } from '@/lib/useDocumentTitle'
 import { lang, t } from '@/i18n'
 
@@ -75,7 +75,7 @@ export default function TagsPage() {
             }}
             placeholder={t.tags.search}
             aria-label={t.tags.search}
-            className={`w-full shrink-0 rounded-md border border-input bg-background px-3 text-sm outline-none placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/40 [&::-webkit-search-cancel-button]:hidden @md:w-auto @md:min-w-0 @md:flex-1 ${touchHeight}`}
+            className={`w-full shrink-0 rounded-md border border-input bg-background px-3 text-sm outline-none placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/40 [&::-webkit-search-cancel-button]:hidden @md:w-auto @md:min-w-0 @md:flex-1 ${touchField}`}
           />
           <div
             role="radiogroup"
@@ -89,7 +89,7 @@ export default function TagsPage() {
                 role="radio"
                 aria-checked={s === sort}
                 onClick={() => setParams(s === 'count' ? {} : { sort: s }, { replace: true })}
-                className={`min-w-0 flex-1 rounded-md px-3 text-sm font-medium transition-colors outline-none focus-visible:ring-3 focus-visible:ring-ring/50 ${touchMinHeight} ${s === sort ? 'bg-background shadow-sm' : 'text-muted-foreground hover:text-foreground'}`}
+                className={`min-w-0 flex-1 rounded-md px-3 text-sm font-medium transition-colors outline-none focus-visible:ring-3 focus-visible:ring-ring/50 ${touchMinHeight} touch-hit-y ${s === sort ? 'bg-background shadow-sm' : 'text-muted-foreground hover:text-foreground'}`}
               >
                 {t.tags.sort[s]}
               </button>
@@ -142,10 +142,10 @@ function TagRow({ info, to }: { info: TagInfo; to: string }) {
         data-empty={swatch ? undefined : 'true'}
       />
       <div className="flex min-w-0 flex-1 flex-col items-start gap-0.5 py-1.5">
-        {/* The pill keeps its size; the link around it is the 44 px target on a touch screen or a tablet. */}
+        {/* The pill keeps its size; the link around it has a 44 px tap area on a touch screen. */}
         <NavLink
           to={to}
-          className="group flex max-w-full min-w-0 items-center rounded-full outline-none focus-visible:ring-2 focus-visible:ring-ring/50 max-lg:min-h-11 max-lg:min-w-11 pointer-coarse:min-h-11 pointer-coarse:min-w-11"
+          className="group flex max-w-full min-w-0 items-center rounded-full outline-none focus-visible:ring-2 focus-visible:ring-ring/50 touch-hit"
         >
           <span
             style={tagPillStyle(color)}
@@ -166,7 +166,7 @@ function TagRow({ info, to }: { info: TagInfo; to: string }) {
           type="button"
           aria-label={t.tags.more(info.tag)}
           onClick={(e) => openMenu(e.currentTarget)}
-          className="flex size-11 shrink-0 items-center justify-center rounded-md text-muted-foreground outline-none hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50"
+          className="flex size-11 shrink-0 touch-hit items-center pointer-coarse:size-9 justify-center rounded-md text-muted-foreground outline-none hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50"
         >
           <MoreHorizontal className="size-4" />
         </button>

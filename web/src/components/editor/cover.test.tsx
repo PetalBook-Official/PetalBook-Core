@@ -16,6 +16,7 @@ import { UPLOAD_ORIGINAL_KEY } from '@/lib/uploadPrefs'
 import { click as menuClick } from '@/components/editor/pageTestKit'
 import { byLabel, click, installDomShims, mount, settle, type FxMounted } from '@/testing/harness'
 import { t } from '@/i18n'
+import { expectCompactHit } from '@/testing/touch'
 
 // The page's cover: the banner over the page, its dialog, and the menu's items. Setting it is a save of the header
 // alone, like the icon: nothing typed is part of it, and nothing typed is lost or shown again because of it.
@@ -268,7 +269,7 @@ describe('changing and removing it', () => {
       b.compareDocumentPosition(document.querySelector('textarea.pb-title')!) & Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy()
     const change = buttonNamed(b, t.cover.change)!
-    expect(change.className).toContain('pointer-coarse:h-11')
+    expectCompactHit(change)
     expect(change.parentElement!.className).toContain('pointer-coarse:opacity-100')
     // Shown on hover by the same rule as the header's quiet buttons, which a screen without hover media still follows.
     expect(change.parentElement!.className).toContain('[.group\\/cover:hover_&]:opacity-100')

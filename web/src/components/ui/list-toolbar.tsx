@@ -16,7 +16,7 @@ export function HelpPopover({ children, label = tc.help.label }: { children: Rea
       <PopoverTrigger
         aria-label={label}
         data-slot="help-popover"
-        className="inline-flex size-10 items-center justify-center rounded-md text-muted-foreground outline-none transition-colors hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50 data-popup-open:bg-muted"
+        className="inline-flex size-10 pointer-coarse:size-8 touch-hit items-center justify-center rounded-md text-muted-foreground outline-none transition-colors hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50 data-popup-open:bg-muted"
       >
         <CircleHelp className="size-4" strokeWidth={1.75} aria-hidden="true" />
       </PopoverTrigger>
@@ -81,7 +81,7 @@ export function ListToolbar({
       )}
       <div
         data-slot="list-tools"
-        className="ml-auto flex shrink-0 flex-wrap items-center justify-end gap-1 empty:hidden"
+        className="ml-auto flex shrink-0 flex-wrap items-center justify-end gap-1 pointer-coarse:gap-2 empty:hidden"
       >
         {trailing}
         {help && <HelpPopover>{help}</HelpPopover>}

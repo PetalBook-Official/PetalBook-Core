@@ -67,7 +67,7 @@ export function Guide({
             type="button"
             variant="ghost"
             size="sm"
-            className="max-md:h-10 pointer-coarse:min-h-11"
+
             onClick={advanced}
           >
             <Wrench aria-hidden="true" />
@@ -102,7 +102,7 @@ export function Guide({
               {n < i ? (
                 <button
                   type="button"
-                  className="min-h-7 pointer-coarse:min-h-11 text-left text-sm font-medium underline-offset-4 hover:underline"
+                  className="min-h-7 touch-hit-y text-left text-sm font-medium underline-offset-4 hover:underline"
                   title={tgd.edit}
                   onClick={() => setAt(n)}
                 >
@@ -160,7 +160,7 @@ function StepBody({
                 href={l.href}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="inline-flex min-h-7 pointer-coarse:min-h-11 items-center gap-1 text-sm underline underline-offset-4"
+                className="inline-flex min-h-7 touch-hit-y items-center gap-1 text-sm underline underline-offset-4"
               >
                 {l.label}
                 <ExternalLink aria-hidden="true" className="size-3.5 shrink-0" />
@@ -184,19 +184,19 @@ function StepBody({
       {!ready && s.hint && <p className="text-xs text-muted-foreground">{s.hint}</p>}
       <div className="flex flex-wrap gap-2">
         {back && (
-          <Button type="button" variant="outline" className="max-md:h-10 pointer-coarse:min-h-11" onClick={back}>
+          <Button type="button" variant="outline" onClick={back}>
             {tgd.back}
           </Button>
         )}
         {next && (
-          <Button type="button" className="max-md:h-10 pointer-coarse:min-h-11" disabled={!ready} onClick={next}>
+          <Button type="button" disabled={!ready} onClick={next}>
             {tgd.next}
           </Button>
         )}
         {finish && (
           <Button
             type="button"
-            className="max-md:h-10 pointer-coarse:min-h-11"
+
             disabled={!ready || finish.pending || finish.disabled}
             onClick={finish.onClick}
           >
@@ -251,7 +251,7 @@ function TestRun({ run }: { run: () => Promise<{ ok: boolean; message?: string }
         <Button
           type="button"
           variant="outline"
-          className="max-md:h-10 pointer-coarse:min-h-11"
+
           disabled={state.pending}
           onClick={go}
         >
@@ -284,7 +284,7 @@ export function UseGuideButton() {
   if (!back) return null
   return (
     <div>
-      <Button type="button" variant="ghost" size="sm" className="max-md:h-10 pointer-coarse:min-h-11" onClick={back}>
+      <Button type="button" variant="ghost" size="sm" onClick={back}>
         {tgd.useGuide}
       </Button>
     </div>

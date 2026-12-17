@@ -71,7 +71,7 @@ function Rows({ v, manage }: { v: AutoCleanup; manage: boolean }) {
               type="button"
               variant="ghost"
               size="sm"
-              className="max-md:h-10 pointer-coarse:min-h-11"
+
               disabled={put.isPending}
               onClick={() => save({ enabled: null })}
             >
@@ -105,7 +105,7 @@ function Rows({ v, manage }: { v: AutoCleanup; manage: boolean }) {
             <Button
               type="submit"
               variant="outline"
-              className="max-md:h-10 pointer-coarse:min-h-11"
+
               disabled={put.isPending || n === v.effective.days}
             >
               {put.isPending ? <Spinner /> : <Save aria-hidden="true" />}

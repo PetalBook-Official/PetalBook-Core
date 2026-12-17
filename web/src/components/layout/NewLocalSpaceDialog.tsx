@@ -131,10 +131,10 @@ function NewLocalSpaceForm({ onClose, onCreated }: { onClose: () => void; onCrea
           </p>
         )}
         <DialogFooter>
-          <Button type="button" variant="outline" className="pointer-coarse:min-h-11" onClick={onClose}>
+          <Button type="button" variant="outline" onClick={onClose}>
             {t.spaces.cancel}
           </Button>
-          <Button type="submit" className="pointer-coarse:min-h-11" disabled={busy}>
+          <Button type="submit" disabled={busy}>
             {t.spaces.create}
           </Button>
         </DialogFooter>

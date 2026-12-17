@@ -350,14 +350,9 @@ function Range({
     else set({ from: rangeFrom(r), to: '' }, r)
   }
   const btn = (pressed: boolean) =>
-    `h-10 px-3 text-sm outline-none transition-colors first:rounded-l-lg last:rounded-r-lg focus-visible:z-10 focus-visible:ring-2 focus-visible:ring-ring/50 sm:h-8 pointer-coarse:h-11 ${pressed ? 'bg-secondary font-medium text-foreground' : 'text-muted-foreground hover:bg-muted hover:text-foreground'}`
+    `h-8 px-3 text-sm outline-none transition-colors first:rounded-l-lg last:rounded-r-lg focus-visible:z-10 focus-visible:ring-2 focus-visible:ring-ring/50 touch-hit-y ${pressed ? 'bg-secondary font-medium text-foreground' : 'text-muted-foreground hover:bg-muted hover:text-foreground'}`
   return (
-    <div
-      role="group"
-      aria-label={ta.range}
-      data-slot="audit-range"
-      className="inline-flex divide-x overflow-hidden rounded-lg border"
-    >
+    <div role="group" aria-label={ta.range} data-slot="audit-range" className="inline-flex divide-x rounded-lg border">
       {(['h24', 'd7', 'd30'] as const).map((r) => (
         <button
           key={r}

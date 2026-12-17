@@ -85,7 +85,7 @@ export function NavButton({
       title={label}
       aria-pressed={pressed}
       onClick={onClick}
-      className={compact ? 'h-11 min-w-11 px-3 text-sm' : 'pointer-coarse:h-11 pointer-coarse:min-w-11'}
+      className={compact ? 'h-9 min-w-9 px-3 text-sm' : undefined}
     >
       {children}
     </Button>
@@ -119,7 +119,7 @@ export function Notes({
       {error && (
         <p role="alert" className="mb-2 flex flex-wrap items-center gap-2 text-xs text-destructive">
           {failedText}
-          <Button variant="outline" size="sm" onClick={onRetry} className="pointer-coarse:h-11">
+          <Button variant="outline" size="sm" onClick={onRetry}>
             {retryText}
           </Button>
         </p>

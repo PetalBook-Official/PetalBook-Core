@@ -25,7 +25,7 @@ import { useAdminPaths } from '../TenantScope'
 import { tg } from '@/i18n/manage'
 import { ts } from '@/i18n/storage'
 import { ExportDialog } from './ExportDialog'
-import { manageError, tapTarget, fitScreen } from './shared'
+import { manageError, fitScreen } from './shared'
 
 const sameName = (a: string, b: string) => a.trim().normalize('NFC') === b.trim().normalize('NFC')
 
@@ -69,14 +69,13 @@ export function DeleteSpaceDialog({
             </DialogHeader>
             <DialogFooter>
               <Button
-                className={tapTarget}
                 type="button"
                 variant="outline"
                 render={<Link to={adminPath('spaces', 'deleted')} onClick={onClose} />}
               >
                 {tg.del.space.goBin}
               </Button>
-              <Button className={tapTarget} type="button" onClick={onClose}>
+              <Button type="button" onClick={onClose}>
                 {tg.bulk.close}
               </Button>
             </DialogFooter>
@@ -126,7 +125,7 @@ export function DeleteSpaceDialog({
                       type="button"
                       variant="outline"
                       size="sm"
-                      className={`w-fit ${tapTarget}`}
+                      className="w-fit"
                       disabled={!p.exportable}
                       onClick={() => setExporting(true)}
                     >
@@ -165,15 +164,10 @@ export function DeleteSpaceDialog({
             </div>
             <FormMessage>{error}</FormMessage>
             <DialogFooter>
-              <Button className={tapTarget} type="button" variant="outline" onClick={onClose}>
+              <Button type="button" variant="outline" onClick={onClose}>
                 {tg.cancel}
               </Button>
-              <Button
-                className={tapTarget}
-                type="submit"
-                variant="destructive"
-                disabled={!ok || del.isPending || preview.isPending}
-              >
+              <Button type="submit" variant="destructive" disabled={!ok || del.isPending || preview.isPending}>
                 {del.isPending && <Spinner />}
                 {tg.del.space.confirm}
               </Button>

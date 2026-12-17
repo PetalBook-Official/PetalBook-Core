@@ -42,7 +42,7 @@ import { BulkBar } from './BulkBar'
 import { BulkDialog } from './BulkDialog'
 import { ExportDialog } from './ExportDialog'
 import { JobWatch } from './JobProgress'
-import { daysLeft, ListFooter, manageError, UserPicker, useIsSite, tapTarget, fitScreen } from './shared'
+import { daysLeft, ListFooter, manageError, UserPicker, useIsSite, fitScreen } from './shared'
 
 const nameOf = (i: RecycleItem) =>
   i.kind === 'user' ? (i.user?.username ?? '') : i.kind === 'tenant' ? (i.name ?? '') : (i.space?.name ?? '')
@@ -363,7 +363,7 @@ function RestoreDialog({ item, onClose }: { item: RecycleItem; onClose: () => vo
               </section>
             )}
             <DialogFooter>
-              <Button className={tapTarget} type="button" onClick={onClose}>
+              <Button type="button" onClick={onClose}>
                 {tg.bulk.close}
               </Button>
             </DialogFooter>
@@ -384,15 +384,10 @@ function RestoreDialog({ item, onClose }: { item: RecycleItem; onClose: () => vo
             )}
             <FormMessage>{error}</FormMessage>
             <DialogFooter>
-              <Button className={tapTarget} type="button" variant="outline" onClick={onClose}>
+              <Button type="button" variant="outline" onClick={onClose}>
                 {tg.cancel}
               </Button>
-              <Button
-                className={tapTarget}
-                type="button"
-                disabled={restore.isPending || (needsOwner && !owner)}
-                onClick={go}
-              >
+              <Button type="button" disabled={restore.isPending || (needsOwner && !owner)} onClick={go}>
                 {restore.isPending && <Spinner />}
                 {tg.recycle.restoreConfirm}
               </Button>
@@ -481,7 +476,7 @@ function PurgeDialog({ item, onClose }: { item: RecycleItem; onClose: () => void
             {!token && !error && <p className="text-xs text-muted-foreground">{tg.recycle.purgeChecking}</p>}
             <FormMessage>{error}</FormMessage>
             {!token && error && (
-              <Button type="button" variant="outline" size="sm" className={`w-fit ${tapTarget}`} onClick={look}>
+              <Button type="button" variant="outline" size="sm" className="w-fit" onClick={look}>
                 {tg.bulk.lookAgain}
               </Button>
             )}
@@ -489,16 +484,15 @@ function PurgeDialog({ item, onClose }: { item: RecycleItem; onClose: () => void
         )}
         <DialogFooter>
           {started ? (
-            <Button className={tapTarget} type="button" onClick={onClose}>
+            <Button type="button" onClick={onClose}>
               {tg.bulk.close}
             </Button>
           ) : (
             <>
-              <Button className={tapTarget} type="button" variant="outline" onClick={onClose}>
+              <Button type="button" variant="outline" onClick={onClose}>
                 {tg.cancel}
               </Button>
               <Button
-                className={tapTarget}
                 type="button"
                 variant="destructive"
                 disabled={!token || purge.isPending || typed.trim().normalize('NFC') !== name.normalize('NFC')}

@@ -12,7 +12,7 @@ import { usePinList } from './usePinList'
 // A 32 px button that is 44 px on a phone and on a touch screen. It shows when its row is hovered or has the keyboard,
 // and always where there is no hover.
 const btn =
-  'flex size-8 shrink-0 items-center justify-center rounded-md text-muted-foreground outline-none hover:bg-muted hover:text-foreground focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-ring/50 disabled:pointer-events-none disabled:opacity-30 max-md:size-11 pointer-coarse:size-11 md:opacity-0 md:group-focus-within/pin:opacity-100 md:group-hover/pin:opacity-100 pointer-coarse:opacity-100'
+  'flex size-8 shrink-0 items-center justify-center rounded-md text-muted-foreground outline-none hover:bg-muted hover:text-foreground focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-ring/50 disabled:pointer-events-none disabled:opacity-30 touch-hit md:opacity-0 md:group-focus-within/pin:opacity-100 md:group-hover/pin:opacity-100 pointer-coarse:opacity-100'
 
 // The pages a folder shows first, ahead of its listing, in the order the folder's editors gave them. Anyone who can
 // write puts them in order: by dragging a row onto another, by Alt+Up and Alt+Down on a row, or by the buttons at its

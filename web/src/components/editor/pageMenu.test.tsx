@@ -24,6 +24,7 @@ import {
 } from '@/testing/harness'
 import { closeEditorPage, editorOf, installPageShims, openEditorPage } from './editorPageKit'
 import { SHELL_ATTR } from './keyboardShell'
+import { expectCompactHit } from '@/testing/touch'
 
 // The page's "…" menu: a list of actions that can be searched, with the size and the dates of the page under it. It is
 // a combobox over a listbox, in a popover on a computer and a sheet from the bottom on a phone. jsdom has no media
@@ -448,7 +449,7 @@ describe('the page menu on a phone', () => {
     expect(sheet.className).toContain('safe-area-inset-bottom')
     expect(sheet.querySelector('button[aria-label="' + t.common.close + '"]')!.className).toContain('size-11')
     expect(field().className).toContain('h-11')
-    expect(q('[data-slot="action-menu-footer"] button')!.className).toContain('max-md:min-h-11')
+    expectCompactHit(q('[data-slot="action-menu-footer"] button'))
     // The panel has the focus, so nothing is typed into the field and no keyboard comes up.
     await act(async () => new Promise((r) => setTimeout(r, 50)))
     expect(document.activeElement).not.toBe(field())

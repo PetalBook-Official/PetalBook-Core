@@ -23,6 +23,7 @@ import {
   type FxMounted,
 } from '@/testing/harness'
 import { columnsOf, nextSort, tableSortOf } from './TableView'
+import { expectCompactHit } from '@/testing/touch'
 
 // The table view of a folder that has a type, against the fixture server.
 
@@ -233,7 +234,7 @@ describe('the table', () => {
     await showTable()
     const header = (label: string) =>
       [...document.querySelectorAll('[role="columnheader"]')].find((h) => h.textContent?.trim() === label)!
-    expect(header('点数').querySelector('button')!.className).toContain('pointer-coarse:min-w-11')
+    expectCompactHit(header('点数').querySelector('button'))
     await click(header('点数').querySelector('button'))
     await settle(() => titlesInOrder().join('') === 'ACBD', 'ascending by points')
     expect(decoded(listRequests().at(-1)!.url)).toContain('sort=prop:points')
@@ -278,12 +279,10 @@ describe('the table', () => {
     await choose('status')
     // Nothing to add until a value is chosen.
     expect([...form().querySelectorAll('button')].find((b) => b.textContent === tp.filter.apply)!.disabled).toBe(true)
-    // A short option is still 44 px wide on a touch screen (the class says so; a test has no layout).
-    expect(
-      [...form().querySelectorAll('button[aria-pressed]')].every((b) =>
-        b.className.includes('pointer-coarse:min-w-11'),
-      ),
-    ).toBe(true)
+    // A short option still has a 44 px tap area on a touch screen (the class says so; a test has no layout).
+    expect([...form().querySelectorAll('button[aria-pressed]')].every((b) => b.className.includes('touch-hit'))).toBe(
+      true,
+    )
     await click([...form().querySelectorAll('button')].find((b) => b.textContent === 'todo'))
     await click([...form().querySelectorAll('button')].find((b) => b.textContent === 'doing'))
     await apply()

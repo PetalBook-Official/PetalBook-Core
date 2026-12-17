@@ -6,6 +6,7 @@ import type { FixtureData } from '@/api/fixtures/data/model'
 import { click, installDomShims, mount, settle, type FxMounted } from '@/testing/harness'
 import { oa } from '@/i18n/oauth'
 import { tk } from '@/i18n/tokens'
+import { expectCompactHit } from '@/testing/touch'
 import SettingsRoute from './SettingsRoute'
 
 // "Connect an MCP client" on the API tokens page: where to point the client, the two ways to connect, a configuration
@@ -96,7 +97,7 @@ describe('the MCP guide', () => {
     expect(block.className).toContain('overflow-x-auto')
     expect(block.getAttribute('role')).toBe('region')
     expect(block.getAttribute('aria-label')).toBe(g.snippetLabel)
-    for (const b of guide()!.querySelectorAll('button')) expect(b.className).toContain('max-md:min-h-11')
+    for (const b of guide()!.querySelectorAll('button')) expectCompactHit(b)
   })
 
   it('without an authorization server there is no OAuth way, and the address is the page’s, said so', async () => {

@@ -1,14 +1,13 @@
 import type { MouseEvent } from 'react'
 import { Link } from 'react-router'
 import { ChevronDown, ChevronUp, Maximize2, X } from 'lucide-react'
-import { cn } from 'cn'
 import { useUrls } from '@/api/hooks'
 import type { PeekFrame } from '@/components/editor/editorFrame'
 import { topBarButton } from '@/components/layout/topBarStyles'
 import { t } from '@/i18n'
 
 // 44 px to touch, where the bar's own buttons are 40: these are the panel's way out and along the list.
-const peekButton = cn(topBarButton, 'pointer-coarse:size-11')
+const peekButton = topBarButton
 
 // The start of a peek's bar: close, open the full page, and the listing's previous and next page.
 export function PeekControls({ frame, id }: { frame: PeekFrame; id: string }) {

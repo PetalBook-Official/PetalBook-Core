@@ -76,7 +76,7 @@ export function DropRow({ item, actions }: { item: DropItem; actions: RowActions
   const href = safeHref(item.url)
   const when = tdr.item.when(relativeTime(item.created))
   const kindLabel = item.kind === 'file' ? (isShown(item.type) ? tdr.item.image : tdr.item.file) : tdr.item[item.kind]
-  const cell = 'size-11 sm:size-8 pointer-coarse:size-11'
+  const cell = 'size-8'
 
   return (
     <li
@@ -112,7 +112,7 @@ export function DropRow({ item, actions }: { item: DropItem; actions: RowActions
             {long && (
               <button
                 type="button"
-                className="mt-1 inline-flex min-h-8 items-center text-xs text-primary underline-offset-4 outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring/50 pointer-coarse:min-h-11"
+                className="mt-1 inline-flex min-h-8 items-center text-xs text-primary underline-offset-4 outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring/50 touch-hit"
                 aria-expanded={open}
                 onClick={() => setOpen((o) => !o)}
               >
@@ -130,7 +130,7 @@ export function DropRow({ item, actions }: { item: DropItem; actions: RowActions
                 href={href}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="text-primary underline-offset-4 [overflow-wrap:anywhere] hover:underline"
+                className="touch-hit-y text-primary underline-offset-4 [overflow-wrap:anywhere] hover:underline"
               >
                 {item.url}
               </a>
@@ -208,7 +208,7 @@ export function DropRow({ item, actions }: { item: DropItem; actions: RowActions
         {sure ? (
           <Button
             variant="destructive"
-            className="h-11 sm:h-8 pointer-coarse:h-11"
+
             disabled={actions.busy}
             onClick={() => actions.remove(item.id)}
           >
