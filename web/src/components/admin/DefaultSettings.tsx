@@ -17,7 +17,7 @@ export function DefaultSettings({ link }: { link: boolean }) {
           render={<Link to={adminPath('settings', GROUP_IDS[0])} />}
           nativeButton={false}
           variant="outline"
-          className="h-10 w-fit lg:h-8"
+          className="w-fit"
         >
           {tt.scope.defaultSettings.link}
         </Button>
