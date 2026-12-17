@@ -743,8 +743,8 @@ export const tenantsEn: TenantsMessages = {
       tenantSub: 'Organisation administrator',
       search: 'Search organisations',
       searchHint: 'Type a name or identifier to search other organisations.',
-      // The default organisation: the server's own, beside the whole site.
-      defaultSub: 'The server’s own organisation',
+      // The default organisation, beside the whole site: who is in it.
+      defaultSub: 'People not in another organisation',
       // The organisations past the ones the person administers, while they are read.
       loadingMore: 'Loading organisations…',
     },
@@ -752,7 +752,7 @@ export const tenantsEn: TenantsMessages = {
     // refuses every write of its layer, default_follows_site).
     defaultSettings: {
       title: 'Settings of the default organisation',
-      body: 'The default organisation is the server’s own. It has no settings of its own: its people follow the values set for the whole site.',
+      body: 'The default organisation holds the people not in another organisation. It has no settings of its own: they follow the values set for the whole site.',
       link: 'Open the site’s settings',
     },
   },

@@ -16153,7 +16153,8 @@ when some of it is held only across the site (a site administrator with a
 narrow role in the tenant): such acts are a site administrator's, and entering
 the scope is recorded as `tenant_console_opened`. `site` comes first, for whoever holds
 `tenant.settings.read` across the site; then the default organisation
-(`0000000000`, the server's own), for the same people and for whoever holds it
+(`0000000000`, the people not in another organisation; the switcher's line
+under its name says so), for the same people and for whoever holds it
 through a role there; then every tenant the person holds it in through a role
 of that tenant (their own tenant's administrator, and a built-in or custom role
 held in another tenant), by name. It asks for no key of the person's own

@@ -706,8 +706,8 @@ export const tenantsZhCN = {
       tenantSub: '组织管理员',
       search: '搜索组织',
       searchHint: '输入名称或标识，搜索其他组织。',
-      // The default organisation: the server's own, beside the whole site.
-      defaultSub: '本服务器自身的组织',
+      // The default organisation, beside the whole site: who is in it.
+      defaultSub: '未加入其他组织的用户',
       // The organisations past the ones the person administers, while they are read.
       loadingMore: '正在读取组织…',
     },
@@ -715,7 +715,7 @@ export const tenantsZhCN = {
     // refuses every write of its layer, default_follows_site).
     defaultSettings: {
       title: '默认组织的设置',
-      body: '默认组织是本服务器自身的组织，没有单独的设置：其成员遵循为全站设定的值。',
+      body: '默认组织包含未加入其他组织的用户。它没有单独的设置：这些用户遵循为全站设定的值。',
       link: '前往全站设置',
     },
   },

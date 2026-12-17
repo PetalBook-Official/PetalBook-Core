@@ -284,8 +284,8 @@ function Crumbs({ section, tab, detail }: { section: NavSection | undefined; tab
   const label = section?.label ?? tc.title
   // A page named like its section is the section itself: one crumb.
   const page = tab && tab !== label ? tab : undefined
-  const trail: { key: string; label: string; to?: string; scope?: boolean }[] = []
-  if (scope) trail.push({ key: 'scope', label: scope.name, scope: true })
+  const trail: { key: string; label: string; to?: string; scope?: boolean; pending?: boolean }[] = []
+  if (scope) trail.push({ key: 'scope', label: scope.name, scope: true, pending: scope.pending })
   trail.push({ key: 'section', label, to: (page || detail) && section ? path(section.key) : undefined })
   if (page) trail.push({ key: 'tab', label: page })
   if (detail) trail.push({ key: 'detail', label: detail })
@@ -304,7 +304,13 @@ function Crumbs({ section, tab, detail }: { section: NavSection | undefined; tab
                 data-crumb={c.key}
                 className={`flex min-w-0 items-center gap-1.5 ${c.scope ? 'max-w-36 lg:max-w-56' : ''} ${last ? '' : 'shrink-0'}`}
               >
-                {c.to ? (
+                {c.pending ? (
+                  <span
+                    data-slot="crumb-skeleton"
+                    aria-hidden="true"
+                    className="h-4 w-24 animate-pulse rounded bg-muted lg:w-32"
+                  />
+                ) : c.to ? (
                   <Link
                     to={c.to}
                     className="truncate rounded-sm outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50"

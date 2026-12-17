@@ -5,6 +5,8 @@ import { Route, Routes } from 'react-router'
 import type { FixtureData } from '@/api/fixtures/data/model'
 import { SidebarProvider } from '@/components/ui/sidebar'
 import { tt } from '@/i18n/tenants'
+import { tenantsEn } from '@/i18n/tenants/en'
+import { tenantsZhCN } from '@/i18n/tenants/zh-CN'
 import { click, installDomShims, locationText, mount, settle, type, type FxMounted } from '@/testing/harness'
 import { addPerson, addTenant, asTenantAdmin, tenancyOn } from '@/testing/adminScene'
 import { AdminGate } from './AdminGate'
@@ -107,6 +109,12 @@ describe("the console's scope selector", () => {
     expect(items().map((i) => i.getAttribute('aria-selected'))).toEqual(['true', 'false', 'false', 'false'])
     // The default organisation says what it is.
     expect(items()[1]!.textContent).toContain(tt.scope.selector.defaultSub)
+    // Who is in it, in both languages.
+    expect([tenantsZhCN.scope.selector.defaultSub, tenantsEn.scope.selector.defaultSub]).toEqual([
+      '未加入其他组织的用户',
+      'People not in another organisation',
+    ])
+    expect(items()[1]!.textContent).toContain('未加入其他组织的用户')
   })
 
   it("switching changes the requests' scope header, and back leaves none", async () => {

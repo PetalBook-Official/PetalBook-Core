@@ -99,7 +99,7 @@ describe('the default organisation follows the site', () => {
     await m!.unmount()
     await open(`/admin/settings/people?tenant=${HOME_TENANT}`)
     await settle(() => note() !== null, 'the note')
-    expect(layers()).toHaveLength(1)
+    await settle(() => layers().length === 1, "the site's layer")
     expect(note()!.querySelector('a')).toBeNull()
   })
 

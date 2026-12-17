@@ -144,14 +144,23 @@ function useChoices(): { choices: Choice[]; current: string; search: boolean; pe
   return { choices, current: scope ?? (site ? 'site' : (own ?? '')), search: site, pending }
 }
 
-// Where the console acts now, for the trail along the top; null where the selector is not shown (nothing to choose), and
-// where the site is the only place there is (a site administrator who has not entered an organisation's scope): the trail
-// then starts at the section.
-export function useCurrentScope(): { name: string; sub: string; site: boolean } | null {
+// Where the console acts now, for the trail along the top; null where the selector is not shown (nothing to choose): the
+// trail then starts at the section. A site administrator always has the whole site and the default organisation, so their
+// trail starts at the place from the first drawing, without waiting for the list; `pending` is a place whose name is not
+// read yet (an organisation entered from the tenant list), which the trail keeps a placeholder for.
+export function useCurrentScope(): { name: string; sub: string; site: boolean; pending?: boolean } | null {
   const state = useChoices()
+  const site = useIsSiteAdministrator()
+  const scope = useScope()
+  if (site && scope === null) return { name: tt.scope.selector.site, sub: tt.scope.selector.siteSub, site: true }
   if (!state || (state.choices.length === 1 && state.choices[0].value === 'site')) return null
   const now = state.choices.find((c) => c.value === state.current) ?? state.choices[0]
-  return { name: now.name, sub: now.here, site: now.value === 'site' }
+  return {
+    name: now.name,
+    sub: now.here,
+    site: now.value === 'site',
+    pending: now.value === scope && now.name === scope,
+  }
 }
 
 // The scope's mark: a globe for the whole site, the first letter of an organisation's name.
