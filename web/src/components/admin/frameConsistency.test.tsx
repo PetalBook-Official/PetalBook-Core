@@ -39,6 +39,9 @@ const routes = (
 )
 
 const ids: Record<string, string> = {}
+// Holds back the switcher's first organisations (the request with no text) until the test ends.
+const holdFill = (_method: string, url: string) => (url === '/api/admin/tenants?limit=8' ? Infinity : 0)
+
 async function open(
   path: (id: Record<string, string>) => string,
   scene: (d: FixtureData) => void = () => {},
@@ -244,14 +247,16 @@ describe("the console's switcher in the whole site", () => {
     expect(trigger()!.getAttribute('aria-label')).toBe(tt.scope.selector.current(tt.scope.selector.site))
     expect(q('aside')!.contains(trigger())).toBe(true)
     await click(trigger())
-    await settle(() => options().length === 1 && field() !== null, 'the panel')
-    expect(names()).toEqual([tt.scope.selector.site])
+    // The whole site, the default organisation, and the first organisations, before anything is typed.
+    await settle(() => options().length === 4 && field() !== null, 'the panel')
+    expect(names()).toEqual([tt.scope.selector.site, 'Default', 'Acme', 'Beta Labs'])
     expect(options()[0].getAttribute('aria-selected')).toBe('true')
     expect(field()!.getAttribute('aria-label')).toBe(tt.scope.selector.search)
   })
 
   it('searches the organisations on the server, as it is typed, and enters the one chosen', async () => {
-    await open(() => '/admin')
+    // The first organisations are held back, so what is found is the search's.
+    await open(() => '/admin', undefined, holdFill)
     await settle(() => trigger() !== null, 'the switcher')
     await click(trigger())
     await settle(() => field() !== null, 'the field')
@@ -288,11 +293,11 @@ describe("the console's switcher in the whole site", () => {
   })
 
   it('has the same switcher inside an organisation, to search again or to go back to the whole site', async () => {
-    await open((id) => `/admin/t/${id.acme}/users/all`)
+    await open((id) => `/admin/t/${id.acme}/users/all`, undefined, holdFill)
     await settle(() => trigger()?.getAttribute('aria-label') === tt.scope.selector.current('Acme'), 'Acme chosen')
     await click(trigger())
     await settle(() => field() !== null, 'the field')
-    expect(names()).toEqual([tt.scope.selector.site, 'Acme'])
+    expect(names()).toEqual([tt.scope.selector.site, 'Default', 'Acme'])
     // A search made inside a scope is the site's own request, not the scope's.
     await type(field()!, 'beta')
     await settle(() => names().includes('Beta Labs'), 'the match')
@@ -300,7 +305,7 @@ describe("the console's switcher in the whole site", () => {
     expect(searches.length).toBeGreaterThan(0)
     for (const r of searches) expect(r.scope).toBeFalsy()
     await type(field()!, '')
-    await settle(() => names().length === 2, 'the places as they were')
+    await settle(() => names().length === 3, 'the places as they were')
     await click(options().find((o) => o.textContent?.includes(tt.scope.selector.site)))
     await settle(() => locationText() === '/admin/users', 'back in the site')
     expect(banner()).toBeNull()
@@ -323,8 +328,9 @@ describe('the search of the switcher', () => {
     await open(
       () => '/admin',
       undefined,
-      // The answers are slow, so the new text is typed while the old rows are still on show.
-      (_method, url) => (/^\/api\/admin\/tenants\?/.test(url) && url.includes('q=') ? 200 : 0),
+      // The answers are slow, so the new text is typed while the old rows are still on show; the first organisations
+      // are held back, so what is found is the search's.
+      (method, url) => (/^\/api\/admin\/tenants\?/.test(url) && url.includes('q=') ? 200 : holdFill(method, url)),
     )
     await settle(() => trigger() !== null, 'the switcher')
     await click(trigger())

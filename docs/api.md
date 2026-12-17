@@ -16097,7 +16097,9 @@ administrator**:
 
 The header only narrows. Who does not hold `tenant.settings.read` in the
 tenant, and a tenant that does not exist, get `404 not_found` (never the
-caller's own scope instead). A malformed header, or the header on a route that
+caller's own scope instead). The default organisation's id
+(`tenant:0000000000`) is a tenant like the others here: a site administrator
+may send it (as `site_admin`), anyone else only through a role held there. A malformed header, or the header on a route that
 is not administration (a person's own routes, a space's content), is
 `400 invalid`. No reason is asked; a site administrator's entering a tenant's
 scope is audited as `tenant_console_opened` (`admin`, the tenant's row), at
@@ -16133,15 +16135,31 @@ tenant's own roles give the person everything they hold there, `site_admin`
 when some of it is held only across the site (a site administrator with a
 narrow role in the tenant): such acts are a site administrator's, and entering
 the scope is recorded as `tenant_console_opened`. `site` comes first, for whoever holds
-`tenant.settings.read` across the site; then every tenant the person holds it
-in through a role of that tenant (their own tenant's administrator, and a
-built-in or custom role held in another tenant), by name. It asks for no key
-of the person's own tenant: a member of one tenant who administers another has
-the console for that one. `403 forbidden` when the list would be empty (no
-console). It reads the session's cached subject and the cached tenants' names:
-no query. It is a person's own route, so the scope header on it is `400`. A
-site administrator's other tenants are not listed (there may be thousands):
-they are entered from the tenant list.
+`tenant.settings.read` across the site; then the default organisation
+(`0000000000`, the server's own), for the same people and for whoever holds it
+through a role there; then every tenant the person holds it in through a role
+of that tenant (their own tenant's administrator, and a built-in or custom role
+held in another tenant), by name. It asks for no key of the person's own
+tenant: a member of one tenant who administers another has the console for that
+one. `403 forbidden` when the list would be empty (no console). It reads the
+session's cached subject and the cached tenants' names: no query. It is a
+person's own route, so the scope header on it is `400`. A site administrator's
+other tenants are not listed (there may be thousands): they are entered from
+the tenant list, or found with `GET /api/admin/tenants?q=` (the console's
+switcher asks it once with `limit=8` and no `q` to offer the first few by
+name).
+
+The whole site (`site`) and the default organisation are two places. The site
+holds what is the server's across every organisation: everyone's accounts and
+spaces (the default organisation's people among them), the organisations and
+their plans, storage, the server's status, mail, sign-in policy and the site's
+settings. The default organisation's scope (`PetalBook-Scope:
+tenant:0000000000`) is that organisation alone, as any organisation's: its
+people (the accounts of no other organisation), its shared spaces, its groups,
+its invitations and its audit rows; another organisation's ids answer `404`.
+It has no custom roles (`/api/admin/tenants/0000000000/roles` is `404`), and
+its people follow the site's settings: the console in its scope edits none
+and points to the site's.
 
 ### The viewer role
 

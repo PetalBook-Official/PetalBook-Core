@@ -706,6 +706,16 @@ export const tenantsZhCN = {
       tenantSub: '组织管理员',
       search: '搜索组织',
       searchHint: '输入名称或标识，搜索其他组织。',
+      // The default organisation: the server's own, beside the whole site.
+      defaultSub: '本服务器自身的组织',
+      // The organisations past the ones the person administers, while they are read.
+      loadingMore: '正在读取组织…',
+    },
+    // The settings of the default organisation, in its scope: it has none of its own.
+    defaultSettings: {
+      title: '默认组织的设置',
+      body: '默认组织是本服务器自身的组织，没有单独的设置：其成员遵循为全站设定的值。',
+      link: '前往全站设置',
     },
   },
   // A tenant's own page: /admin/tenants/<id>/<tab>.

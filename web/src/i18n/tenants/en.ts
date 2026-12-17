@@ -743,6 +743,16 @@ export const tenantsEn: TenantsMessages = {
       tenantSub: 'Organisation administrator',
       search: 'Search organisations',
       searchHint: 'Type a name or identifier to search other organisations.',
+      // The default organisation: the server's own, beside the whole site.
+      defaultSub: 'The server’s own organisation',
+      // The organisations past the ones the person administers, while they are read.
+      loadingMore: 'Loading organisations…',
+    },
+    // The settings of the default organisation, in its scope: it has none of its own.
+    defaultSettings: {
+      title: 'Settings of the default organisation',
+      body: 'The default organisation is the server’s own. It has no settings of its own: its people follow the values set for the whole site.',
+      link: 'Open the site’s settings',
     },
   },
   // A tenant's own page: /admin/tenants/<id>/<tab>.

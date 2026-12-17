@@ -5,13 +5,14 @@ import { Route, Routes } from 'react-router'
 import type { FixtureData } from '@/api/fixtures/data/model'
 import { SidebarProvider } from '@/components/ui/sidebar'
 import { tt } from '@/i18n/tenants'
-import { click, installDomShims, locationText, mount, settle, type FxMounted } from '@/testing/harness'
+import { click, installDomShims, locationText, mount, settle, type, type FxMounted } from '@/testing/harness'
 import { addPerson, addTenant, asTenantAdmin, tenancyOn } from '@/testing/adminScene'
 import { AdminGate } from './AdminGate'
 import { UserMenu } from '@/components/layout/UserMenu'
 import { t } from '@/i18n'
 import { tc } from '@/i18n/console'
 import { tr } from '@/i18n/roles'
+import { RECENT_SCOPES_MAX } from './recentScopes'
 import { MEMBER_PERMISSIONS } from '@/api/fixtures/data/people'
 
 // The console's scope selector: the site and every tenant the person administers, chosen from the header. A choice is
@@ -37,10 +38,16 @@ const routes = (
 
 const ids: Record<string, string> = {}
 // `member`: the person at the console is one of Acme's people (else their reach there is the scope list alone).
-async function open(path: (id: Record<string, string>) => string, scene: (d: FixtureData) => void, member = true) {
+async function open(
+  path: (id: Record<string, string>) => string,
+  scene: (d: FixtureData) => void,
+  member = true,
+  delay?: (method: string, url: string) => number | Promise<unknown>,
+) {
   await m?.unmount()
   m = await mount(routes, {
     signIn: true,
+    delay,
     fixtures: {
       mode: 'accounts',
       empty: true,
@@ -90,14 +97,16 @@ const adminCalls = () =>
 const dual = (d: FixtureData) => void d.admin.scopeTenants.push(ids.acme, ids.beta)
 
 describe("the console's scope selector", () => {
-  it('lists the site, then the tenants the person administers by name, and the current one is checked', async () => {
+  it('lists the site, the default organisation, then the tenants the person administers by name; the current one is checked', async () => {
     await open(() => '/admin/users/all', dual)
     await settle(() => trigger() !== null, 'the selector')
     expect(trigger()!.getAttribute('aria-label')).toBe(tt.scope.selector.current(tt.scope.selector.site))
     await click(trigger())
-    await settle(() => items().length === 3, 'the three choices')
-    expect(items().map(label)).toEqual([tt.scope.selector.site, 'Acme', 'Beta Labs'])
-    expect(items().map((i) => i.getAttribute('aria-selected'))).toEqual(['true', 'false', 'false'])
+    await settle(() => items().length === 4, 'the four choices')
+    expect(items().map(label)).toEqual([tt.scope.selector.site, 'Default', 'Acme', 'Beta Labs'])
+    expect(items().map((i) => i.getAttribute('aria-selected'))).toEqual(['true', 'false', 'false', 'false'])
+    // The default organisation says what it is.
+    expect(items()[1]!.textContent).toContain(tt.scope.selector.defaultSub)
   })
 
   it("switching changes the requests' scope header, and back leaves none", async () => {
@@ -145,7 +154,7 @@ describe("the console's scope selector", () => {
     expect(locationText()).toBe(`/admin/t/${ids.acme}/users/all`)
     await click(trigger())
     await settle(() => items().length === 2, 'the choices')
-    expect(items().map(label)).toEqual(['Acme', 'Default'])
+    expect(items().map(label)).toEqual(['Default', 'Acme'])
 
     // A tenant they hold nothing in is not theirs to enter: the address goes to their own console.
     await open(
@@ -174,7 +183,7 @@ describe("the console's scope selector", () => {
     expect(card()!.querySelector('[role="group"]')?.getAttribute('aria-label')).toBe(tt.scope.selector.label)
   })
 
-  it('shows a site administrator who administers no tenant of their own the whole site, with a search for the rest', async () => {
+  it('shows a site administrator who administers no tenant of their own the whole site, the default organisation and the first organisations, with a search for the rest', async () => {
     await open(
       () => '/admin/users/all',
       () => {},
@@ -182,9 +191,11 @@ describe("the console's scope selector", () => {
     await settle(() => trigger() !== null, 'the switcher')
     expect(trigger()!.getAttribute('aria-label')).toBe(tt.scope.selector.current(tt.scope.selector.site))
     await click(trigger())
-    await settle(() => items().length === 1, 'the one place')
-    expect(items().map(label)).toEqual([tt.scope.selector.site])
+    // Shown without typing anything.
+    await settle(() => items().length === 4, 'the places')
+    expect(items().map(label)).toEqual([tt.scope.selector.site, 'Default', 'Acme', 'Beta Labs'])
     expect(document.querySelector('[data-slot="scope-panel"] [role="combobox"]')).not.toBeNull()
+    expect(document.querySelector('[data-slot="scope-hint"]')?.textContent).toBe(tt.scope.selector.searchHint)
     await click(document.body)
     // Entered from a tenant's page: the way back is in the menu.
     await open(
@@ -193,8 +204,14 @@ describe("the console's scope selector", () => {
     )
     await settle(() => trigger()?.getAttribute('aria-label') === tt.scope.selector.current('Acme'), 'Acme chosen')
     await click(trigger())
-    await settle(() => items().length === 2, 'the choices')
-    expect(items().map(label)).toEqual([tt.scope.selector.site, 'Acme'])
+    await settle(() => items().length === 4, 'the choices')
+    // Acme, entered now, is the first of the remembered places.
+    expect(items().map(label)).toEqual([tt.scope.selector.site, 'Default', 'Acme', 'Beta Labs'])
+    expect(
+      items()
+        .find((i) => label(i) === 'Acme')!
+        .getAttribute('aria-selected'),
+    ).toBe('true')
   })
 
   it("reads the list again when a person's role changes, rather than waiting out its freshness", async () => {
@@ -245,7 +262,7 @@ describe("the console's scope selector", () => {
     expect(trigger()!.tagName).toBe('BUTTON')
     expect(trigger()!.tabIndex).toBeGreaterThanOrEqual(0)
     await click(trigger())
-    await settle(() => items().length === 3, 'the menu')
+    await settle(() => items().length === 4, 'the menu')
   })
 
   it('shows the mark alone on the folded rail, named by its tooltip and label, and still opens the menu', async () => {
@@ -257,7 +274,7 @@ describe("the console's scope selector", () => {
     expect(trigger()!.title).toBe(tt.scope.selector.site)
     expect(trigger()!.querySelector('[data-slot="scope-current"]')).toBeNull()
     await click(trigger())
-    await settle(() => items().length === 3, 'the menu')
+    await settle(() => items().length === 4, 'the menu')
     await click(items().find((i) => label(i) === 'Acme'))
     await settle(() => locationText() === `/admin/t/${ids.acme}/users`, 'in Acme')
     await settle(() => trigger()?.getAttribute('aria-label') === tt.scope.selector.current('Acme'), 'Acme chosen')
@@ -278,7 +295,7 @@ describe("the console's scope selector", () => {
       document.querySelector<HTMLElement>('[data-slot="scope-drawer"] [data-slot="popover-trigger"]')!
     expect(inDrawer().querySelector('[data-slot="scope-current"]')!.textContent).toBe(tt.scope.selector.site)
     await click(inDrawer())
-    await settle(() => items().length === 3, 'the menu')
+    await settle(() => items().length === 4, 'the menu')
     await click(items().find((i) => label(i) === 'Beta Labs'))
     await settle(() => locationText() === `/admin/t/${ids.beta}/users`, 'in Beta')
     await settle(() => document.querySelector('[data-slot="scope-drawer"]') === null, 'the drawer closed')
@@ -449,6 +466,180 @@ describe("the console's scope selector", () => {
       // And the address is one that does not exist.
       await settle(() => document.body.textContent?.includes('elsewhere') === false, 'no page')
       expect(locationText().startsWith('/admin/t/')).toBe(false)
+    })
+  })
+
+  describe('the places offered before anything is typed', () => {
+    const HOME = '0000000000'
+    const fills = () => m!.requests.filter((r) => r.url === '/api/admin/tenants?limit=8')
+    const remembered = (d: FixtureData) => `pb.admin.recentScopes.${d.auth.users[0]!.id}`
+    let me = ''
+    // Nine more organisations, after Acme and Beta by name.
+    const many = (d: FixtureData) => {
+      me = d.auth.users[0]!.id
+      for (let i = 1; i <= 9; i++) ids[`zeta${i}`] = addTenant(d, `zeta${i}`, `Zeta ${i}`).id
+    }
+    const stored = () => JSON.parse(localStorage.getItem(`pb.admin.recentScopes.${me}`) ?? '[]') as string[]
+
+    it('lists the remembered places after the listed ones, then fills up to eight organisations by name with one request', async () => {
+      await open(
+        () => '/admin/users/all',
+        (d) => {
+          many(d)
+          localStorage.setItem(remembered(d), JSON.stringify([ids.zeta9, ids.zeta8, 'NOSUCHTNT0']))
+        },
+      )
+      await settle(() => trigger() !== null, 'the selector')
+      await click(trigger())
+      await settle(() => items().length === 9, 'the places')
+      expect(items().map(label)).toEqual([
+        tt.scope.selector.site,
+        'Default',
+        'Zeta 9',
+        'Zeta 8',
+        'Acme',
+        'Beta Labs',
+        'Zeta 1',
+        'Zeta 2',
+        'Zeta 3',
+      ])
+      // No place twice, the current one marked.
+      expect(new Set(items().map((i) => i.dataset.value)).size).toBe(items().length)
+      expect(
+        items()
+          .filter((i) => i.getAttribute('aria-selected') === 'true')
+          .map(label),
+      ).toEqual([tt.scope.selector.site])
+      // The one that no longer leads anywhere is taken out of the device's list.
+      await settle(() => !stored().includes('NOSUCHTNT0'), 'the stale one forgotten')
+      expect(stored()).toEqual([ids.zeta9, ids.zeta8])
+      // One request for the first organisations, of the site's own client, however often the panel opens.
+      await click(document.body)
+      await settle(() => items().length === 0, 'closed')
+      await click(trigger())
+      await settle(() => items().length === 9, 'open again')
+      expect(fills().length).toBe(1)
+      expect(fills()[0]!.scope).toBeFalsy()
+      expect(m!.requests.filter((r) => r.url.startsWith('/api/admin/tenants?')).length).toBe(1)
+    })
+
+    it('remembers the places entered, newest first, at most five', async () => {
+      await open(() => '/admin/users/all', many)
+      // The first ones are offered; Zeta 6 is past the eight, and is found by its name.
+      for (const n of [1, 2, 3, 4, 5, 6, 2]) {
+        if (n === 6) {
+          await settle(() => trigger() !== null, 'the selector')
+          await click(trigger())
+          await settle(() => items().length > 0, 'the panel')
+          const field = document.querySelector<HTMLInputElement>('[data-slot="scope-panel"] [role="combobox"]')!
+          await type(field, 'Zeta 6')
+          await settle(() => items().some((i) => label(i) === 'Zeta 6'), 'Zeta 6 found')
+          await click(items().find((i) => label(i) === 'Zeta 6'))
+          await settle(() => items().length === 0, 'the menu closed')
+        } else await choose(`Zeta ${n}`)
+        await settle(() => locationText() === `/admin/t/${ids[`zeta${n}`]}/users`, `in Zeta ${n}`)
+      }
+      expect(stored()).toEqual([ids.zeta2, ids.zeta6, ids.zeta5, ids.zeta4, ids.zeta3])
+      expect(stored().length).toBe(RECENT_SCOPES_MAX)
+      await click(trigger())
+      await settle(() => items().length > 0, 'the panel')
+      expect(items().map(label).slice(0, 7)).toEqual([
+        tt.scope.selector.site,
+        'Default',
+        'Zeta 2',
+        'Zeta 6',
+        'Zeta 5',
+        'Zeta 4',
+        'Zeta 3',
+      ])
+    })
+
+    it('asks nothing more for someone who is not a site administrator: no search, no fill', async () => {
+      await open(
+        () => '/admin/users/all',
+        (d) => {
+          many(d)
+          asTenantAdmin(d)
+          d.admin.scopeTenants.push(ids.acme)
+          // A place they once entered and no longer administer is not offered, and is forgotten.
+          localStorage.setItem(remembered(d), JSON.stringify([ids.zeta1, ids.acme]))
+        },
+        false,
+      )
+      await settle(() => trigger() !== null, 'the selector')
+      await click(trigger())
+      await settle(() => items().length === 2, 'the places')
+      expect(items().map(label)).toEqual(['Default', 'Acme'])
+      expect(document.querySelector('[data-slot="scope-panel"] [role="combobox"]')).toBeNull()
+      await settle(() => stored().length === 1, 'the other one forgotten')
+      expect(stored()).toEqual([ids.acme])
+      expect(
+        m!.requests.filter((r) => r.url.startsWith('/api/admin/tenants?') || r.url.startsWith('/api/admin/tenants/')),
+      ).toEqual([])
+    })
+
+    it('enters the default organisation as an organisation: its pages carry its scope, and its settings point to the site', async () => {
+      await open(() => '/admin/users/all', many)
+      await choose('Default')
+      await settle(() => locationText() === `/admin/t/${HOME}/users`, 'in the default organisation')
+      // Its people are accounts (it has no memberships), listed in its scope.
+      await settle(
+        () => adminCalls().some((r) => r.url.startsWith('/api/users') && r.scope === `tenant:${HOME}`),
+        'its people, in its scope',
+      )
+      await settle(() => document.querySelectorAll('[data-user]').length > 0, 'its people shown')
+      expect(m!.requests.some((r) => r.url.startsWith(`/api/admin/tenants/${HOME}/members`))).toBe(false)
+      // An account is acted on from the whole site: no write here, and each person's page is the site's.
+      expect(document.querySelector(`button[aria-label*="${tc.table.more}"]`)).toBeNull()
+      const person = document.querySelector<HTMLAnchorElement>('[data-user] a[href*="/admin/user/"]')
+      expect(person?.getAttribute('href')?.startsWith('/admin/user/')).toBe(true)
+      expect(trigger()!.getAttribute('aria-label')).toBe(tt.scope.selector.current('Default'))
+      // A site administrator acting there by the site's keys: the bar says so.
+      await settle(() => document.querySelector('[data-slot="scope-banner"]') !== null, 'the bar')
+      // Its settings: none of its own, and the way to the site's.
+      await open(() => `/admin/t/${HOME}/settings`, many)
+      await settle(() => document.querySelector('[data-slot="default-settings"]') !== null, 'the note')
+      const link = document.querySelector<HTMLAnchorElement>('[data-slot="default-settings"] a')!
+      expect(link.textContent).toBe(tt.scope.defaultSettings.link)
+      expect(link.getAttribute('href')!.startsWith('/admin/settings/')).toBe(true)
+      // No layer of its own to edit.
+      expect(document.getElementById('settings-tenant-heading')).toBeNull()
+      expect(m!.requests.some((r) => r.method !== 'GET' && r.url.includes('/settings'))).toBe(false)
+    })
+
+    it('shows nothing and then takes it away while the rest is read: rows are only added, below the ones shown', async () => {
+      let release = () => {}
+      const held = new Promise<void>((r) => (release = r))
+      await open(
+        () => '/admin/users/all',
+        (d) => {
+          many(d)
+          localStorage.setItem(remembered(d), JSON.stringify([ids.zeta9]))
+        },
+        true,
+        (_m, url) => (url === '/api/admin/tenants?limit=8' ? held : 0),
+      )
+      await settle(() => trigger() !== null, 'the selector')
+      await click(trigger())
+      await settle(() => items().length === 2, 'the listed places')
+      // Seen over time, each list of rows begins with the one before it.
+      const seen: string[][] = [items().map((i) => i.dataset.value!)]
+      const watch = new MutationObserver(() => {
+        const now = items().map((i) => i.dataset.value!)
+        if (now.join() !== seen[seen.length - 1]!.join()) seen.push(now)
+      })
+      watch.observe(document.body, { childList: true, subtree: true })
+      expect(items().map(label)).toEqual([tt.scope.selector.site, 'Default'])
+      // One line where the rest will be, a row's height.
+      const loading = document.querySelector('[data-slot="scope-loading"]')!
+      expect(loading.textContent).toBe(tt.scope.selector.loadingMore)
+      expect(loading.className).toContain('min-h-12')
+      release()
+      await settle(() => items().length === 9, 'all of them')
+      watch.disconnect()
+      expect(document.querySelector('[data-slot="scope-loading"]')).toBeNull()
+      expect(items().map(label).slice(0, 3)).toEqual([tt.scope.selector.site, 'Default', 'Zeta 9'])
+      for (let i = 1; i < seen.length; i++) expect(seen[i]!.slice(0, seen[i - 1]!.length)).toEqual(seen[i - 1])
     })
   })
 })

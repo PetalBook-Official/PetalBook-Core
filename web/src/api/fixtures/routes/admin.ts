@@ -866,6 +866,8 @@ export const adminRoutes: Route[] = [
     'GET',
     '/api/admin/tenants/:tenant/members',
     (c) => {
+      // The default organisation has no memberships (its people are accounts): as the server, no such tenant here.
+      if (c.params.tenant === DEFAULT_TENANT) throw new Refusal(404, 'not_found', 'No such tenant.')
       const q = c.query
       const rows = membersOf(c, c.params.tenant)
         .map((m) => memberView(c, m))
@@ -1296,8 +1298,8 @@ export const adminRoutes: Route[] = [
     }),
   ],
   ['GET', '/api/admin/permissions', () => ({ permissions: [] })],
-  // Where the signed-in person may act: the site for a site administrator, else their own tenant, and every tenant
-  // they hold a role in besides (scopeTenants), by name.
+  // Where the signed-in person may act: the site and the default organisation for a site administrator, else their own
+  // tenant, and every tenant they hold a role in besides (scopeTenants), the default organisation first, then by name.
   [
     'GET',
     '/api/admin/scopes',
@@ -1308,15 +1310,28 @@ export const adminRoutes: Route[] = [
       const own = mine.includes('tenant.settings.read')
       // The keys a tenant's own role gives: every tenant key (the fixture has no narrower role).
       const tenantKeys = registries.permissions.filter((p) => p.scope === 'tenant').map((p) => p.name as PermissionKey)
-      const ids = new Set([...(!site && own ? [me.tenant?.id ?? DEFAULT_TENANT] : []), ...A(c).scopeTenants])
+      const ids = new Set([
+        ...(site ? [DEFAULT_TENANT] : []),
+        ...(!site && own ? [me.tenant?.id ?? DEFAULT_TENANT] : []),
+        ...A(c).scopeTenants,
+      ])
       const tenants = A(c)
         .tenants.filter((t) => ids.has(t.id))
-        .sort((a, b) => a.name.toLowerCase().localeCompare(b.name.toLowerCase()) || a.id.localeCompare(b.id))
+        .sort(
+          (a, b) =>
+            Number(b.id === DEFAULT_TENANT) - Number(a.id === DEFAULT_TENANT) ||
+            a.name.toLowerCase().localeCompare(b.name.toLowerCase()) ||
+            a.id.localeCompare(b.id),
+        )
         .map((t) => ({
           kind: 'tenant' as const,
           id: t.id,
           name: t.name,
-          capacity: A(c).scopeSiteHeld.includes(t.id) ? ('site_admin' as const) : ('tenant_admin' as const),
+          // A site administrator holds the default organisation by the site's keys (no role of its own there).
+          capacity:
+            A(c).scopeSiteHeld.includes(t.id) || (site && t.id === DEFAULT_TENANT && !A(c).scopeTenants.includes(t.id))
+              ? ('site_admin' as const)
+              : ('tenant_admin' as const),
           permissions: A(c).scopeKeys[t.id] ?? tenantKeys,
         }))
       const scopes = [
@@ -1714,6 +1729,13 @@ export const adminRoutes: Route[] = [
       const rows = A(c)
         .tenants.filter((t) => has(`${t.name} ${t.slug}`, c.query.get('q')))
         .filter((t) => !c.query.get('origin') || t.origin === c.query.get('origin'))
+        // The server's order: the default organisation first, then by name.
+        .sort(
+          (a, b) =>
+            Number(b.id === DEFAULT_TENANT) - Number(a.id === DEFAULT_TENANT) ||
+            a.name.toLowerCase().localeCompare(b.name.toLowerCase()) ||
+            a.id.localeCompare(b.id),
+        )
         .map((t) => tenantView(c, t))
       return { ...page(c, rows), count: A(c).tenants.length }
     },

@@ -295,10 +295,12 @@ describe('the trail along the top', () => {
     expect(bar()!.contains(document.querySelector('header.md\\:hidden'))).toBe(false)
   })
 
-  it('names the section, and the page of it when the section has several', async () => {
+  it('names the scope, the section, and the page of it when the section has several', async () => {
     m = await open('/admin/users/invites')
-    await settle(() => crumbs().length === 2, 'the trail')
-    expect(crumbs()).toEqual([tc.sections.users, tc.tabs.users.invites])
+    // A site administrator has two places at least (the whole site and the default organisation): the trail starts
+    // with the one the console is in.
+    await settle(() => crumbs().length === 3, 'the trail')
+    expect(crumbs()).toEqual([tt.scope.selector.site, tc.sections.users, tc.tabs.users.invites])
     // The page is the one you are on; the section leads back to its first.
     // Only the sidebar's item carries aria-current; the last crumb is plain text.
     expect(bar()!.querySelector('[aria-current]')).toBeNull()
@@ -307,10 +309,10 @@ describe('the trail along the top', () => {
     await m.unmount()
     // One page only: the section alone, and it is the page.
     m = await open('/admin/groups')
-    await settle(() => crumbs().length === 1, 'the trail')
-    expect(crumbs()).toEqual([tc.sections.groups])
+    await settle(() => crumbs().length === 2, 'the trail')
+    expect(crumbs()).toEqual([tt.scope.selector.site, tc.sections.groups])
     expect(bar()!.querySelector('[aria-current]')).toBeNull()
-    expect(bar()!.querySelector('a')).toBeNull()
+    expect(bar()!.querySelector('a[href^="/admin/groups"]')).toBeNull()
   })
 
   it('follows the page chosen from the tabs, and has no search box', async () => {
@@ -355,8 +357,8 @@ describe('the trail along the top', () => {
         (d) => `/admin/user/${d.auth.users[0].id}`,
         (d) => void (name = d.auth.users[0].name),
       )
-      await settle(() => crumbs().length === 2 && crumbs()[1] === name, 'the name in the trail')
-      expect(crumbs()[0]).toBe(tc.sections.users)
+      await settle(() => crumbs().length === 3 && crumbs()[2] === name, 'the name in the trail')
+      expect(crumbs().slice(0, 2)).toEqual([tt.scope.selector.site, tc.sections.users])
       expect(bar()!.querySelector('a[href="/admin/users"]')!.textContent).toBe(tc.sections.users)
       expect(bar()!.querySelector('[aria-current]')).toBeNull()
     })
@@ -367,7 +369,7 @@ describe('the trail along the top', () => {
         (d) => void addTenant(d, 'acme', 'Acme'),
       )
       await settle(() => crumbs().at(-1) === 'Acme', 'the name in the trail')
-      expect(crumbs()[0]).toBe(tc.sections.tenants)
+      expect(crumbs().slice(0, 2)).toEqual([tt.scope.selector.site, tc.sections.tenants])
       expect(bar()!.querySelector('a[href="/admin/tenants"]')!.textContent).toBe(tc.sections.tenants)
     })
 
@@ -376,15 +378,15 @@ describe('the trail along the top', () => {
         () => '/admin/user/01NOSUCHUSERXXXXXXXXXXXXXX',
         () => {},
       )
-      await settle(() => crumbs().length === 2, 'the trail')
-      expect(crumbs()[1]).toBe(tc.crumbPerson)
+      await settle(() => crumbs().length === 3, 'the trail')
+      expect(crumbs()[2]).toBe(tc.crumbPerson)
     })
   })
 
-  it('has the home as its one crumb at /admin', async () => {
+  it('has the home as its one crumb after the scope at /admin', async () => {
     m = await open('/admin')
-    await settle(() => crumbs().length === 1, 'the trail')
-    expect(crumbs()).toEqual([tc.sections.home])
+    await settle(() => crumbs().length === 2, 'the trail')
+    expect(crumbs()).toEqual([tt.scope.selector.site, tc.sections.home])
   })
 })
 

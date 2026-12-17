@@ -1,15 +1,25 @@
-import { useId, useState } from 'react'
+import { useEffect, useId, useMemo, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { useNavigate } from 'react-router'
 import { Check, ChevronsUpDown, Globe } from 'lucide-react'
-import { consoleScopesQuery, useTenant, useTenantSearch } from '@/api/admin'
+import { ApiError } from '@/api/client'
+import {
+  consoleScopesQuery,
+  SWITCHER_FILL_LIMIT,
+  useFirstTenants,
+  useTenant,
+  useTenantSearch,
+  useTenantsById,
+} from '@/api/admin'
 import { useSession } from '@/api/hooks'
 import { ownTenantOf } from '@/lib/access'
+import { HOME_TENANT } from '@/lib/currentTenant'
 import { adminPath, type AdminSection } from '@/lib/urls'
 import { Input } from '@/components/ui/input'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { tt } from '@/i18n/tenants'
 import { useDebounced } from '@/lib/useDebounced'
+import { forgetScopes, rememberScope, useRecentScopes } from './recentScopes'
 import { useIsSiteAdministrator, useMainClient, useScope } from './TenantScope'
 
 // The console's scope selector (the server's docs/design/3-6-c.md section 7): where the console acts, the whole site or one of the
@@ -26,7 +36,10 @@ interface Choice {
   // 'site' or a tenant's id.
   value: string
   name: string
+  // The line under the name in the list.
   sub: string
+  // What the person is there, under the name of the current place.
+  here: string
   // The scope of the address it leads to (null: the console's own, `/admin`).
   to: string | null
 }
@@ -35,34 +48,100 @@ interface Choice {
 const PAUSE_MS = 250
 
 // The choices, and which one the console is in; null when there is nothing to choose or show (someone who administers
-// no tenant but one has nothing to choose). A site administrator always has it: their other organisations are not listed
-// (there may be thousands), so they are searched for; `search` says so. Their own place, the whole site, is known before the
-// list is read, so the control is there from the first draw.
-function useChoices(): { choices: Choice[]; current: string; search: boolean } | null {
+// no tenant but one has nothing to choose). In order: the whole site, then the places the server lists (the default
+// organisation, the server's own, first), then the organisations this person entered lately on this device, then for a
+// site administrator the first organisations by name, up to SWITCHER_FILL_LIMIT organisations in all; the rest are
+// searched for (`search`). The site administrator's own place, the whole site, is known before anything is read, so the
+// control is there from the first draw. What is past the listed places is shown only once all of it is read
+// (`pending` until then), so no row is shown and then moved or taken away.
+function useChoices(): { choices: Choice[]; current: string; search: boolean; pending: boolean } | null {
   const user = useSession().data?.user
   // Asked of the site's own session: inside a tenant's scope the session is the scope's, which holds no site key.
   const site = useIsSiteAdministrator()
   const own = ownTenantOf(user)?.id
+  const me = user?.id
   const scope = useScope()
-  const listed = useConsoleScopes().data
+  const main = useMainClient()
+  const scopes = useConsoleScopes()
+  const listed = scopes.data
   // A tenant the site's administrator entered from the tenant list is not in the list: it is shown too, and is the way
   // back.
   const entered = useTenant(scope).data
+  // The places entered lately, on this device: the one entered now goes first.
+  const recent = useRecentScopes(me)
+  useEffect(() => {
+    if (scope !== null) rememberScope(me, scope)
+  }, [me, scope])
+  const listedIds = useMemo(() => new Set((listed ?? []).flatMap((s) => (s.id ? [s.id] : []))), [listed])
+  // A site administrator's remembered places are read by id (the site's client: never in a scope); anyone else's are
+  // the listed ones, and the others are no longer theirs.
+  const unknown = site ? recent.filter((id) => !listedIds.has(id)) : []
+  const named = useTenantsById(unknown, main)
+  const fill = useFirstTenants(site, main)
+  const gone = unknown.filter(
+    (_, i) => named[i]?.error instanceof ApiError && (named[i]?.error as ApiError).status === 404,
+  )
+  const goneKey = (!site && listed ? recent.filter((id) => !listedIds.has(id)) : gone).join(',')
+  useEffect(() => {
+    if (goneKey === '') return
+    forgetScopes(me, goneKey.split(','))
+  }, [me, goneKey])
+
   if (!listed && !site) return null
-  const choices: Choice[] = (listed ?? []).flatMap((s) => {
-    if (s.kind === 'site')
-      return [{ value: 'site', name: tt.scope.selector.site, sub: tt.scope.selector.siteSub, to: null }]
-    if (!s.id) return []
+  const choices: Choice[] = []
+  const has = (id: string) => choices.some((c) => c.value === id)
+  if (site || listed?.some((s) => s.kind === 'site'))
+    choices.push({
+      value: 'site',
+      name: tt.scope.selector.site,
+      sub: tt.scope.selector.siteSub,
+      here: tt.scope.selector.siteSub,
+      to: null,
+    })
+  for (const s of listed ?? []) {
+    if (s.kind !== 'tenant' || !s.id || has(s.id)) continue
+    const here = s.capacity === 'site_admin' ? tt.scope.selector.siteSub : tt.scope.selector.tenantSub
     // A tenant administrator's own tenant is the console without a scope; only a site administrator names it.
     const to = !site && s.id === own ? null : s.id
-    return [{ value: s.id, name: s.name ?? s.id, sub: tt.scope.selector.tenantSub, to }]
-  })
-  if (site && !choices.some((c) => c.value === 'site'))
-    choices.unshift({ value: 'site', name: tt.scope.selector.site, sub: tt.scope.selector.siteSub, to: null })
-  if (scope !== null && !choices.some((c) => c.value === scope))
-    choices.push({ value: scope, name: entered?.name ?? scope, sub: tt.scope.selector.siteSub, to: scope })
+    choices.push({
+      value: s.id,
+      name: s.name ?? s.id,
+      sub: s.id === HOME_TENANT ? tt.scope.selector.defaultSub : tt.scope.selector.tenantSub,
+      here,
+      to,
+    })
+  }
+  // The place the console is in, where the list does not hold it: first of the remembered ones, which it is.
+  if (scope !== null && !has(scope))
+    choices.push({
+      value: scope,
+      name: entered?.name ?? scope,
+      sub: entered?.slug ?? '',
+      here: tt.scope.selector.siteSub,
+      to: scope,
+    })
+  const pending =
+    site && (scopes.isPending || fill.isPending || named.some((q) => q.isPending && q.fetchStatus !== 'idle'))
+  if (site && !pending) {
+    const orgs = () => choices.filter((c) => c.value !== 'site').length
+    unknown.forEach((id, i) => {
+      const t = named[i]?.data
+      if (t && !has(id)) choices.push({ value: id, name: t.name, sub: t.slug, here: tt.scope.selector.siteSub, to: id })
+    })
+    for (const t of fill.data?.items ?? []) {
+      if (orgs() >= SWITCHER_FILL_LIMIT) break
+      if (has(t.id)) continue
+      choices.push({
+        value: t.id,
+        name: t.name,
+        sub: t.id === HOME_TENANT ? tt.scope.selector.defaultSub : t.slug,
+        here: tt.scope.selector.siteSub,
+        to: t.id,
+      })
+    }
+  }
   if (!site && (choices.length === 0 || (choices.length === 1 && choices[0].value === 'site'))) return null
-  return { choices, current: scope ?? (site ? 'site' : (own ?? '')), search: site }
+  return { choices, current: scope ?? (site ? 'site' : (own ?? '')), search: site, pending }
 }
 
 // Where the console acts now, for the trail along the top; null where the selector is not shown (nothing to choose), and
@@ -72,7 +151,7 @@ export function useCurrentScope(): { name: string; sub: string; site: boolean } 
   const state = useChoices()
   if (!state || (state.choices.length === 1 && state.choices[0].value === 'site')) return null
   const now = state.choices.find((c) => c.value === state.current) ?? state.choices[0]
-  return { name: now.name, sub: now.sub, site: now.value === 'site' }
+  return { name: now.name, sub: now.here, site: now.value === 'site' }
 }
 
 // The scope's mark: a globe for the whole site, the first letter of an organisation's name.
@@ -106,7 +185,7 @@ export function ScopeSelector({
   const navigate = useNavigate()
   const [open, setOpen] = useState(false)
   if (!state) return null
-  const { choices, current, search } = state
+  const { choices, current, search, pending } = state
   const now = choices.find((c) => c.value === current) ?? choices[0]
   const site = now.value === 'site'
   const wrap = (children: React.ReactNode) => (
@@ -121,7 +200,7 @@ export function ScopeSelector({
         <span data-slot="scope-current" className="truncate text-sm font-medium">
           {now.name}
         </span>
-        <span className="truncate text-xs text-muted-foreground">{now.sub}</span>
+        <span className="truncate text-xs text-muted-foreground">{now.here}</span>
       </span>
     </>
   )
@@ -172,6 +251,7 @@ export function ScopeSelector({
           choices={choices}
           current={now.value}
           search={search}
+          pending={pending}
           onPick={(c) => {
             setOpen(false)
             if (c.value === now.value) return
@@ -184,20 +264,23 @@ export function ScopeSelector({
   )
 }
 
-// What is in the open panel: the places the server lists (the site first), and for a site administrator a field above them
-// that searches the organisations on the server (the first few whose name or slug holds the text; the listed places that
-// match are shown as they are typed). It is the combobox pattern of ARIA 1.2: the focus stays in the field (or, with no
+// What is in the open panel: the places of useChoices (the site first), and for a site administrator a field above them
+// that searches the organisations on the server (the first few whose name or slug holds the text; the places shown that
+// match are kept as they are typed). While the places past the listed ones are read, one line of the same height as a
+// row says so where they will be. It is the combobox pattern of ARIA 1.2: the focus stays in the field (or, with no
 // field, on the list), which names the active option with `aria-activedescendant`. Arrow keys and Home and End move,
 // Enter takes the active option, Escape closes the panel.
 function ScopePanel({
   choices,
   current,
   search,
+  pending,
   onPick,
 }: {
   choices: Choice[]
   current: string
   search: boolean
+  pending: boolean
   onPick: (c: Choice) => void
 }) {
   const uid = useId()
@@ -214,7 +297,7 @@ function ScopePanel({
     search && q !== '' && settled
       ? (found.data?.items ?? [])
           .filter((r) => !choices.some((c) => c.value === r.id))
-          .map((r) => ({ value: r.id, name: r.name, sub: r.slug, to: r.id }))
+          .map((r) => ({ value: r.id, name: r.name, sub: r.slug, here: tt.scope.selector.siteSub, to: r.id }))
       : []
   const options = [...listed, ...rows]
   const [moved, setMoved] = useState<number | null>(null)
@@ -307,6 +390,15 @@ function ScopePanel({
         />
       )}
       {list}
+      {pending && !needle && (
+        <p
+          data-slot="scope-loading"
+          aria-hidden="true"
+          className="flex min-h-12 items-center px-2 text-xs text-muted-foreground"
+        >
+          {tt.scope.selector.loadingMore}
+        </p>
+      )}
       <div role="status" data-slot="scope-status" className="sr-only">
         {search ? said : ''}
       </div>

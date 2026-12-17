@@ -1,4 +1,4 @@
-import { Navigate, useLocation } from 'react-router'
+import { Link, Navigate, useLocation } from 'react-router'
 import { shapeOfPath } from './adminShapes'
 import { TriangleAlert } from 'lucide-react'
 import { ApiError } from '@/api/client'
@@ -12,9 +12,12 @@ import { acrossSite, administers, can, ownTenantOf } from '@/lib/access'
 import { useDocumentTitle } from '@/lib/useDocumentTitle'
 import { t } from '@/i18n'
 import { tc } from '@/i18n/console'
+import { tt } from '@/i18n/tenants'
+import { adminPath } from '@/lib/urls'
+import { Button } from '@/components/ui/button'
 import { AdminLayout } from './AdminLayout'
 import { AdminPage } from './AdminPage'
-import { emergencyNav, HOME_KEYS, navFor, type NavSection } from './adminNav'
+import { emergencyNav, HOME_KEYS, navFor, type NavSection, type NavTab } from './adminNav'
 import { useConsoleFeature } from './useConsoleFeature'
 import { useRolesAccess } from './roles/useRolesAccess'
 import { useConsoleScopes } from './ScopeSelector'
@@ -120,7 +123,9 @@ function Console({ scope, segments, siteUser }: { scope: string | null; segments
       )
       .map((s) => ({
         ...s,
-        tabs: s.tabs
+        // The default organisation has no settings of its own (its people follow the site's): in its scope the
+        // section is one page that says so and leads to the site's.
+        tabs: (scope === DEFAULT_TENANT_ID && s.key === 'settings' ? DEFAULT_SETTINGS_TABS : s.tabs)
           .filter(
             (x) =>
               (x.needs === undefined || can(me, x.needs)) &&
@@ -231,6 +236,28 @@ function Console({ scope, segments, siteUser }: { scope: string | null; segments
         </AdminPage>
       )}
     </AdminLayout>
+  )
+}
+
+const DEFAULT_SETTINGS_TABS: NavTab[] = [
+  { key: GROUP_IDS[0], label: tc.sections.settings, render: () => <DefaultSettings /> },
+]
+
+// The default organisation's settings, in its scope: it has none of its own, and the site's are a link away.
+function DefaultSettings() {
+  return (
+    <div data-slot="default-settings" className="grid gap-3 rounded-lg border bg-muted/30 p-4 text-sm">
+      <p className="font-medium">{tt.scope.defaultSettings.title}</p>
+      <p className="text-muted-foreground">{tt.scope.defaultSettings.body}</p>
+      <Button
+        render={<Link to={adminPath('settings', GROUP_IDS[0])} />}
+        nativeButton={false}
+        variant="outline"
+        className="h-10 w-fit lg:h-8"
+      >
+        {tt.scope.defaultSettings.link}
+      </Button>
+    </div>
   )
 }
 
