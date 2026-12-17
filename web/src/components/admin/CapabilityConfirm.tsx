@@ -135,13 +135,12 @@ function ConfirmBody({ change, onClose }: { change: CapabilityChange; onClose: (
       )}
       <FormMessage>{error}</FormMessage>
       <DialogFooter>
-        <Button type="button" variant="outline" className="h-10 sm:h-9" onClick={() => onClose(false)}>
+        <Button type="button" variant="outline" onClick={() => onClose(false)}>
           {tc.cancel}
         </Button>
         <Button
           type="button"
           variant="destructive"
-          className="h-10 sm:h-9"
           disabled={!plan || sending || typed.trim() !== String(n)}
           onClick={go}
         >

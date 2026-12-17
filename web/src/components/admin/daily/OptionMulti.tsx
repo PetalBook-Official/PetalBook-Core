@@ -56,7 +56,7 @@ export function OptionMulti({
               variant="outline"
               data-slot="option-multi"
               aria-labelledby={`opt-${owner}-${option.key}-label opt-${owner}-${option.key}-value`}
-              className="h-10 w-full min-w-0 justify-between gap-2 font-normal sm:h-8"
+              className="w-full min-w-0 justify-between gap-2 font-normal"
             />
           }
         >

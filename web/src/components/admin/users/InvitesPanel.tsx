@@ -85,7 +85,7 @@ export function InvitesPanel() {
   return (
     <div className="min-w-0 space-y-4">
       <AdminPageActions>
-        <Button type="button" className="h-10" onClick={() => setAdding(true)}>
+        <Button type="button" onClick={() => setAdding(true)}>
           <Plus aria-hidden="true" />
           {tp.add}
         </Button>

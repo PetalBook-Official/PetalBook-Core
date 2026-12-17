@@ -131,12 +131,7 @@ export function SubjectRoles({
                   ))}
                 </NativeSelect>
               </div>
-              <Button
-                type="button"
-                className="h-10"
-                disabled={choice === '' || grant.isPending}
-                onClick={() => void give()}
-              >
+              <Button type="button" disabled={choice === '' || grant.isPending} onClick={() => void give()}>
                 {grant.isPending ? <Spinner /> : <Plus aria-hidden="true" />}
                 {grant.isPending ? tr.subject.adding : tr.subject.confirm}
               </Button>
@@ -161,7 +156,7 @@ export function PersonRolesDialog({ member, onClose }: { member: OrgMember; onCl
       onOpenChange={(o) => !o && onClose()}
       title={tr.subject.openFor(member.name)}
       footer={
-        <Button type="button" variant="outline" className="h-10" onClick={onClose}>
+        <Button type="button" variant="outline" onClick={onClose}>
           {tr.subject.close}
         </Button>
       }

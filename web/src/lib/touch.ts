@@ -14,10 +14,10 @@ export const touchHitTall = 'touch-hit-y pointer-coarse:w-11'
 // area as tall as 44 px and as wide as the row's pitch (a wider box would sit on the next button).
 export const touchDense = 'pointer-coarse:size-9 touch-hit-y'
 
-// The height of a button that is a step taller than the default (36 px), on a touch screen as for a mouse: the tap area
-// is the invisible box of the button itself, not its height.
-export const touchHeight = 'h-9'
-export const touchMinHeight = 'min-h-9'
+// The height of a raw (not Button) control that stands beside buttons: a button's own, 32 px for a mouse and 36 on a touch
+// screen, the tap area being the invisible box of the control itself, not its height. A Button needs none of this.
+export const touchHeight = 'h-8 pointer-coarse:h-9'
+export const touchMinHeight = 'min-h-8 pointer-coarse:min-h-9'
 
 // A raw input: 36 px for a mouse and for a touch screen alike, the height of a default button and of a chip beside it.
 // Never for a Button (it has its own sizes). The text stays 16 px on a touch screen by the field's own text-base.

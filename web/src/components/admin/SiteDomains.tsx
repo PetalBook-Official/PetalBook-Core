@@ -177,7 +177,6 @@ export function SiteDomains() {
           <Button
             type="button"
             variant="outline"
-            className="h-10 sm:h-9"
             disabled={q.isFetchingNextPage}
             onClick={() => void q.fetchNextPage()}
           >
@@ -239,10 +238,10 @@ function TransferForm({ d, onClose }: { d: TenantDomain; onClose: () => void }) 
       </div>
       <FormMessage>{error}</FormMessage>
       <DialogFooter>
-        <Button type="button" variant="outline" className="h-10 sm:h-9" onClick={onClose}>
+        <Button type="button" variant="outline" onClick={onClose}>
           {ts.cancel}
         </Button>
-        <Button type="button" className="h-10 sm:h-9" disabled={!to || assign.isPending} onClick={go}>
+        <Button type="button" disabled={!to || assign.isPending} onClick={go}>
           {ts.confirm}
         </Button>
       </DialogFooter>

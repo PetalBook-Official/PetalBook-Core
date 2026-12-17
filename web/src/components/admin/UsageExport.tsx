@@ -63,7 +63,7 @@ export function UsageExport({ tenant }: { tenant: string }) {
           <a
             href={adminApi.usageExportUrl(tenant, { from, to, format })}
             download
-            className={buttonVariants({ variant: 'outline', className: 'h-10 w-full sm:h-8 @xl:w-fit' })}
+            className={buttonVariants({ variant: 'outline', className: 'w-full @xl:w-fit' })}
             data-slot="usage-export-download"
           >
             <Download aria-hidden="true" />

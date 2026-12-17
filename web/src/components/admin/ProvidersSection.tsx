@@ -1677,7 +1677,7 @@ function SamlRotation({ provider }: { provider: AuthProvider }) {
           <Button
             type="button"
             variant="outline"
-            className="min-h-11 sm:min-h-0"
+            className="sm:min-h-0"
             disabled={busy}
             onClick={() => void act(() => api.rotate(provider.id), tr.started)}
           >
@@ -1688,7 +1688,7 @@ function SamlRotation({ provider }: { provider: AuthProvider }) {
           <Button
             type="button"
             variant="outline"
-            className="min-h-11 sm:min-h-0"
+            className="sm:min-h-0"
             disabled={busy}
             onClick={() => void act(() => api.finishRotation(provider.id, false), tr.finished)}
           >
@@ -1699,7 +1699,7 @@ function SamlRotation({ provider }: { provider: AuthProvider }) {
           <Button
             type="button"
             variant="outline"
-            className="min-h-11 sm:min-h-0"
+            className="sm:min-h-0"
             disabled={busy}
             onClick={() => void act(() => api.finishRotation(provider.id, true), tr.finished)}
           >
@@ -1710,7 +1710,7 @@ function SamlRotation({ provider }: { provider: AuthProvider }) {
           <Button
             type="button"
             variant="outline"
-            className="min-h-11 sm:min-h-0"
+            className="sm:min-h-0"
             disabled={busy}
             onClick={() => void act(() => api.cancelRotation(provider.id), tr.cancelled)}
           >

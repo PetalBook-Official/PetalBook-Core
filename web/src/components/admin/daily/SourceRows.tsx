@@ -118,7 +118,7 @@ export function SourceRows({
                 variant="outline"
                 data-action="edit"
                 aria-label={d.sourceEditFor(label ? `${label} ${l}`.trim() : l)}
-                className="h-10 justify-self-start sm:h-8 @xl:justify-self-end"
+                className="justify-self-start @xl:justify-self-end"
                 onClick={() => setEditing(l)}
               >
                 <Pencil aria-hidden="true" />
@@ -133,7 +133,6 @@ export function SourceRows({
           <Button
             type="button"
             variant="ghost"
-            className="h-10 sm:h-8"
             disabled={disabled}
             aria-expanded={picking}
             onClick={() => setPicking((p) => !p)}
@@ -351,7 +350,6 @@ function SourcePanel({
           type="button"
           variant="ghost"
           data-action="clear-language"
-          className="h-10 sm:h-8"
           disabled={disabled || items.length === 0}
           onClick={() => setItems([])}
         >

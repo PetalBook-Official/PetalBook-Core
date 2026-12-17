@@ -243,7 +243,6 @@ function TenantList({ enabled }: { enabled: boolean }) {
       <AdminPageActions>
         <Button
           type="button"
-          className="h-10"
           disabled={!enabled}
           aria-describedby={enabled ? undefined : 'tenants-create-off'}
           onClick={() => setCreating(true)}
@@ -635,7 +634,6 @@ export function TenantPlanBlock({ tenant }: { tenant: Tenant }) {
           type="button"
           size="sm"
           variant="outline"
-          className="h-10 lg:h-8"
           disabled={picked === current || put.isPending}
           onClick={() => setAsking(true)}
         >

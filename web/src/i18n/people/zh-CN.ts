@@ -106,7 +106,6 @@ export const peopleZhCN = {
   failed: '操作失败',
   profile: {
     editProfile: '编辑资料',
-    change: '更改',
     avatar: '头像',
     avatarNote: '更换头像会立即生效，不用点保存。在上传头像之前，头像是已保存姓名的首字。',
     name: '名字',
@@ -119,8 +118,6 @@ export const peopleZhCN = {
     save: '保存',
     saving: '正在保存…',
     saved: '已保存',
-    newEmail: '新邮箱',
-    changeEmail: '更改邮箱',
     changeEmailHelp: '我们会给新邮箱发一封验证邮件；旧邮箱会收到一条通知，里面没有链接。',
     emailSent: (email: string) => `验证邮件已发到 ${email}。点开里面的链接后，这个邮箱才算已验证。`,
     emailWithdraw: '取消',
@@ -206,7 +203,9 @@ export const peopleZhCN = {
     modeVerifyHelp: '给新邮箱发一个链接，对方点开后才算已验证。旧邮箱会收到通知。',
     modeMark: '标记为已验证',
     modeMarkHelp: '直接视为已验证，不发送邮件。站点管理员的标记有效；组织管理员的标记仅作显示，不占用该邮箱。',
-    saveEmail: '更改邮箱',
+    emailNote:
+      '更改后的邮箱必须重新验证。验证之前，对方不能用它登录，也收不到发往它的重置密码链接。旧邮箱会收到一条没有链接的通知。',
+    profileSaved: '姓名和用户名已保存，邮箱没有更改。',
     edited: '已保存。对方会收到一条通知。',
     emailSent: (email: string) => `已给 ${email} 发了验证邮件。`,
     emailNotSent: '邮箱已更改，但验证邮件没有发出（没有配置邮件，或发信太频繁）。',

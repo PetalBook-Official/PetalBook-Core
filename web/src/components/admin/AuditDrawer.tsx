@@ -42,7 +42,7 @@ function CopyButton({ label, value }: { label: string; value: string }) {
         type="button"
         variant="outline"
         size="icon"
-        className="size-10 shrink-0"
+        className="shrink-0"
         aria-label={td.copy(label)}
         onClick={() => void copy()}
       >
@@ -181,7 +181,6 @@ export function AuditDrawer({
                   <Button
                     type="button"
                     variant="outline"
-                    className="h-10"
                     data-slot="audit-only-actor"
                     onClick={() => onOnly({ actor: r.actor! })}
                   >
@@ -192,7 +191,6 @@ export function AuditDrawer({
                   <Button
                     type="button"
                     variant="outline"
-                    className="h-10"
                     data-slot="audit-only-target"
                     onClick={() => onOnly({ user: r.user! })}
                   >

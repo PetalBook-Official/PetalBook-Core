@@ -608,7 +608,6 @@ function RowTitle({
               type="button"
               variant="ghost"
               size="icon-sm"
-              className="size-8 pointer-coarse:size-10"
               aria-label={ts.undo(name)}
               data-slot="undo-row"
               disabled={undoDisabled}
@@ -628,13 +627,7 @@ function RowTitle({
 function OwnSave({ busy, dirty, onSave }: { busy: boolean; dirty: boolean; onSave: () => void }) {
   return (
     <div className="flex justify-end @min-[46rem]:col-span-2 @min-[46rem]:col-start-2">
-      <Button
-        type="button"
-        size="sm"
-        className="h-10 w-full sm:w-auto lg:h-8"
-        disabled={busy || !dirty}
-        onClick={onSave}
-      >
+      <Button type="button" size="sm" className="w-full sm:w-auto" disabled={busy || !dirty} onClick={onSave}>
         <Save aria-hidden="true" />
         {busy ? ts.saving : ts.save}
       </Button>

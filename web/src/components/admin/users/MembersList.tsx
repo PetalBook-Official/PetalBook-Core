@@ -310,7 +310,7 @@ export function MembersList({ tenant }: { tenant: string }) {
     <div className="min-w-0 space-y-4">
       {canInvite && (
         <AdminPageActions>
-          <Button className="h-10" render={<Link to={adminPath('users', 'invites')} />} nativeButton={false}>
+          <Button render={<Link to={adminPath('users', 'invites')} />} nativeButton={false}>
             <UserPlus aria-hidden="true" />
             {tc.users.invite}
           </Button>

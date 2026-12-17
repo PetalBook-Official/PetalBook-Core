@@ -131,17 +131,16 @@ function PickerForm({
         <Button
           type="button"
           variant="ghost"
-          className="h-10"
           disabled={busy || (first === '' && firstColor === '')}
           onClick={() => void save({ icon: '', color: '' })}
         >
           {t.icons.remove}
         </Button>
         <div className="flex gap-2">
-          <Button type="button" variant="outline" className="h-10" onClick={onClose}>
+          <Button type="button" variant="outline" onClick={onClose}>
             {t.icons.cancel}
           </Button>
-          <Button type="button" className="h-10" disabled={busy} onClick={() => void save(draft)}>
+          <Button type="button" disabled={busy} onClick={() => void save(draft)}>
             {t.icons.save}
           </Button>
         </div>

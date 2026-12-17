@@ -168,15 +168,15 @@ export function RoleEditor({
         title={title}
         footer={
           onHolders || readOnly ? (
-            <Button type="button" variant="outline" className="h-10" onClick={onClose}>
+            <Button type="button" variant="outline" onClick={onClose}>
               {tr.editor.close}
             </Button>
           ) : (
             <>
-              <Button type="button" variant="outline" className="h-10" onClick={onClose}>
+              <Button type="button" variant="outline" onClick={onClose}>
                 {tr.editor.cancel}
               </Button>
-              <Button type="submit" form={FORM} className="h-10" disabled={busy}>
+              <Button type="submit" form={FORM} disabled={busy}>
                 {busy && <Spinner />}
                 {role ? (busy ? tr.editor.saving : tr.editor.save) : busy ? tr.editor.creating : tr.editor.create}
               </Button>
@@ -259,7 +259,7 @@ export function RoleEditor({
                   <Button
                     type="button"
                     variant="outline"
-                    className="h-10 shrink-0 text-destructive"
+                    className="shrink-0 text-destructive"
                     onClick={() => setDeleting(true)}
                   >
                     {tr.editor.deleteRole}
@@ -446,10 +446,10 @@ function TemplatePicker({
         >
           <p>{tr.editor.replaceAsk}</p>
           <div className="flex flex-wrap gap-2">
-            <Button type="button" variant="outline" className="h-10" onClick={onKeep}>
+            <Button type="button" variant="outline" onClick={onKeep}>
               {tr.editor.keep}
             </Button>
-            <Button type="button" className="h-10" onClick={onReplace}>
+            <Button type="button" onClick={onReplace}>
               {tr.editor.replace}
             </Button>
           </div>

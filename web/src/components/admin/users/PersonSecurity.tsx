@@ -195,7 +195,6 @@ function SecurityCards({
                 <Button
                   type="button"
                   variant="outline"
-                  className="h-10"
                   aria-label={tsec.users.deletePasskeyFor(p.name)}
                   onClick={() => setRemoving(p)}
                 >
@@ -216,19 +215,13 @@ function SecurityCards({
         <CardBody>
           <div className="flex flex-wrap items-center gap-2">
             {mailOn && u.email && u.emailVerified && (
-              <Button
-                type="button"
-                variant="outline"
-                className="h-10"
-                disabled={sending}
-                onClick={() => void sendReset()}
-              >
+              <Button type="button" variant="outline" disabled={sending} onClick={() => void sendReset()}>
                 <Mail aria-hidden="true" />
                 {sending ? tm.users.sending : tm.users.sendReset}
               </Button>
             )}
             {(site || adminKindOf(u) !== 'site') && (
-              <Button type="button" variant="outline" className="h-10" onClick={() => setTemporary(true)}>
+              <Button type="button" variant="outline" onClick={() => setTemporary(true)}>
                 <KeyRound aria-hidden="true" />
                 {tp.admin.setTemporary}
               </Button>
@@ -315,7 +308,6 @@ function ConnectedAccounts({ u }: { u: User }) {
               <Button
                 type="button"
                 variant="outline"
-                className="h-10"
                 aria-label={tc.person.security.disconnectFor(label(i))}
                 onClick={() => setRemoving(i)}
               >
