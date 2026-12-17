@@ -8,6 +8,7 @@ import { COLLAPSED_KEY, startCollapsed } from './adminRail'
 import { ADMIN_MAIN, ADMIN_MAX, ADMIN_RAIL_FOLDED, ADMIN_RAIL_OPEN } from '@/components/layout/frames'
 import { topBarButton, topBarFrame } from '@/components/layout/topBarStyles'
 import { Sheet, SheetContent, SheetTitle } from '@/components/ui/sheet'
+import { Skeleton } from '@/components/ui/skeleton'
 import { spaceUrls, type AdminSection } from '@/lib/urls'
 import { t } from '@/i18n'
 import { tc } from '@/i18n/console'
@@ -305,11 +306,7 @@ function Crumbs({ section, tab, detail }: { section: NavSection | undefined; tab
                 className={`flex min-w-0 items-center gap-1.5 ${c.scope ? 'max-w-36 lg:max-w-56' : ''} ${last ? '' : 'shrink-0'}`}
               >
                 {c.pending ? (
-                  <span
-                    data-slot="crumb-skeleton"
-                    aria-hidden="true"
-                    className="h-4 w-24 animate-pulse rounded bg-muted lg:w-32"
-                  />
+                  <Skeleton data-slot="crumb-skeleton" aria-hidden="true" className="h-4 w-24 rounded lg:w-32" />
                 ) : c.to ? (
                   <Link
                     to={c.to}
