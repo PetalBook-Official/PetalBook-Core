@@ -10,8 +10,9 @@ const ActionsSlot = createContext<HTMLElement | null | undefined>(undefined)
 // primary action at its end, and under it one line saying what the page is for. The shape is fixed, so the tabs under it
 // stand at the same height on every page: the row is 40 px whether or not there is an action (the button is centred in
 // the row and never makes it taller), and the line is always there (empty when the page has none), cut short with the
-// whole text in its title. A page of a person or an organisation has its picture before the title (64 px, as tall as the
-// two lines); there the actions may wrap under the title on a phone. The tab strip and the page itself are the
+// whole text in its title; on a phone it wraps to two lines and the room for both is always reserved.
+// A page of a person or an organisation has its picture before the title (64 px, as tall as the row and the line on a
+// desktop); there the actions may wrap under the title on a phone. The tab strip and the page itself are the
 // children, under the header.
 export function AdminPageHeader({
   title,
@@ -62,7 +63,7 @@ export function AdminPageHeader({
             <p
               data-slot="page-description"
               title={description}
-              className={`${ADMIN_HEADER_LINE} truncate text-sm leading-5 text-muted-foreground`}
+              className={`${ADMIN_HEADER_LINE} line-clamp-2 overflow-hidden text-sm leading-5 text-muted-foreground md:truncate`}
             >
               {description}
             </p>

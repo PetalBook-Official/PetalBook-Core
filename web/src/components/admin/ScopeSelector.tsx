@@ -207,8 +207,11 @@ function ScopePanel({
   const found = useTenantSearch(q, search && q !== '', useMainClient())
   const needle = typed.trim().toLowerCase()
   const listed = needle ? choices.filter((c) => c.name.toLowerCase().includes(needle)) : choices
+  // The rows the server found are for the text they were asked for: while the typing has moved on (the pause, the answer on its
+  // way) or what is on show is the answer to the text before, none of them is shown or can be taken.
+  const settled = typed.trim() === q && !found.isPlaceholderData && !found.isFetching
   const rows: Choice[] =
-    search && q !== ''
+    search && q !== '' && settled
       ? (found.data?.items ?? [])
           .filter((r) => !choices.some((c) => c.value === r.id))
           .map((r) => ({ value: r.id, name: r.name, sub: r.slug, to: r.id }))
@@ -224,7 +227,7 @@ function ScopePanel({
       )
   const at = options.length === 0 ? -1 : Math.min(moved ?? start, options.length - 1)
   const optionId = (i: number) => `${uid}-opt-${i}`
-  const waiting = search && q !== '' && (found.isFetching || typed.trim() !== q)
+  const waiting = search && needle !== '' && !settled
   const failed = search && q !== '' && found.isError
   const onKey = (e: React.KeyboardEvent) => {
     if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {

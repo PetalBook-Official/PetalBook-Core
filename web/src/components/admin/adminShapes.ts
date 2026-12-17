@@ -16,8 +16,8 @@ export interface AdminShape {
   // The page of one person or one tenant: a way back above the header, and a picture before the title.
   detail: boolean
   // The bar saying that the console acts beyond the person's own rights (a site administrator in one tenant's console,
-  // `/admin/t/<tenant>/…`) sits above everything. The address alone guesses it for any scope; AdminRoute says when the list of
-  // scopes tells otherwise.
+  // `/admin/t/<tenant>/…`) sits above everything. The address does not say it (the list of scopes does): the shape of an address has none, and
+  // AdminRoute sets it only once the list is known, so a bar is never drawn and then taken away.
   scoped?: boolean
 }
 
@@ -61,5 +61,7 @@ export function shapeOfPath(pathname: string): AdminShape {
     (first === 'tenants' && second !== undefined && !['tenants', 'plans', 'domains'].includes(second))
       ? DETAIL_SHAPE
       : SECTION_SHAPE[isAdminSection(first) ? first : 'home']
-  return scoped ? { ...shape, scoped } : shape
+  // Whether the bar of a scope is there is not in the address (the list of scopes says it): the shape has none, and the
+  // console adds it only once it is known.
+  return shape
 }

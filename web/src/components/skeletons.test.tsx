@@ -281,14 +281,18 @@ describe('no generic page skeleton where a shape is known', () => {
 })
 
 describe('a site administrator in a tenant’s console', () => {
-  it('draws the scope bar above the frame only for a tenant’s address', async () => {
+  it('draws the scope bar above the frame only where the shape says so', async () => {
     const { shapeOfPath } = await import('@/components/admin/adminShapes')
-    const scoped = draw(createElement(AdminFrameSkeleton, { shape: shapeOfPath('/admin/t/acme/users') }))
+    const scoped = draw(
+      createElement(AdminFrameSkeleton, { shape: { ...shapeOfPath('/admin/t/acme/users'), scoped: true } }),
+    )
     const bar = slot(scoped, 'scope-bar')
     expect(bar).not.toBeNull()
     expect(bar!.nextElementSibling?.contains(slot(scoped, 'admin-main'))).toBe(true)
     act(() => root?.unmount())
     host?.remove()
+    // The address alone does not say it: the console sets it once the list of scopes is known.
+    expect(shapeOfPath('/admin/t/acme/users').scoped).toBeFalsy()
     const own = draw(createElement(AdminFrameSkeleton, { shape: shapeOfPath('/admin/users') }))
     expect(slot(own, 'scope-bar')).toBeNull()
   })

@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { Route, Routes } from 'react-router'
+import type { ConsoleScope } from '@/api/types'
 import type { FixtureData } from '@/api/fixtures/data/model'
 import { SidebarProvider } from '@/components/ui/sidebar'
 import { ADMIN_HEADER_LINE, ADMIN_HEADER_ROW, ADMIN_MAX, ADMIN_READABLE } from '@/components/layout/frames'
@@ -8,7 +9,9 @@ import { tc } from '@/i18n/console'
 import { tt } from '@/i18n/tenants'
 import { click, installDomShims, locationText, mount, press, settle, type, type FxMounted } from '@/testing/harness'
 import { addTenant, tenancyOn } from '@/testing/adminScene'
+import type { ReactNode } from 'react'
 import { AdminGate } from './AdminGate'
+import { AdminPageHeader } from './AdminPageHeader'
 import { NAV } from './adminNav'
 import { GROUP_IDS } from './settings/categories'
 
@@ -115,6 +118,61 @@ describe('the header of an administration page', () => {
         if (!(tc.pageHelp as Record<string, string>)[key]) missing.push(key)
       }
     expect(missing).toEqual([])
+  })
+})
+
+describe('the header component', () => {
+  const tokens = (el: Element | null) => (el?.getAttribute('class') ?? '').split(/\s+/)
+  const draw = async (props: { title: string; description?: string; actions?: ReactNode }) => {
+    const { createRoot } = await import('react-dom/client')
+    const { act } = await import('react')
+    const host = document.createElement('div')
+    document.body.appendChild(host)
+    const root = createRoot(host)
+    act(() => root.render(<AdminPageHeader {...props} />))
+    return {
+      host,
+      done: () => {
+        act(() => root.unmount())
+        host.remove()
+      },
+    }
+  }
+  it('is one structure with an action or without, and with a line of help or with an empty one', async () => {
+    const forms = [
+      { title: 'T' },
+      { title: 'T', description: 'A line.' },
+      { title: 'T', actions: <button type="button">Go</button> },
+      { title: 'T', description: 'A line.', actions: <button type="button">Go</button> },
+    ]
+    const shapes = new Set<string>()
+    for (const f of forms) {
+      const d = await draw(f)
+      const row = d.host.querySelector('[data-slot="admin-page-title-row"]')
+      const line = d.host.querySelector('[data-slot="page-description"]')
+      // The row's height is fixed (`h-10`, not a minimum), and the slot of the line is there with no text in it.
+      expect(tokens(row)).toContain('h-10')
+      expect(tokens(row)).not.toContain('min-h-10')
+      expect(line).not.toBeNull()
+      // A phone reserves two lines (the text wraps and is cut at two), a tablet and a desktop one.
+      expect(tokens(line)).toEqual(expect.arrayContaining(['h-10', 'md:h-5', 'line-clamp-2', 'md:truncate']))
+      shapes.add(`${row!.className}|${line!.className}|${d.host.querySelector('header')!.className}`)
+      d.done()
+    }
+    expect(shapes.size).toBe(1)
+  })
+  it('keeps the heights in the constants the loading shape shares, and always draws the slot of the line', () => {
+    expect(ADMIN_HEADER_ROW.split(' ')).toEqual(['h-10'])
+    expect(ADMIN_HEADER_LINE.split(' ')).toEqual(expect.arrayContaining(['h-10', 'md:h-5']))
+    const sources = import.meta.glob('/src/components/admin/AdminPageHeader.tsx', {
+      query: '?raw',
+      import: 'default',
+      eager: true,
+    }) as Record<string, string>
+    const src = Object.values(sources)[0]
+    // The slot of the line is not conditional on its text, and the row's height is not a minimum.
+    expect(src).not.toMatch(/\{\s*description\s*(&&|\?\s*[(<])/)
+    expect(src).toMatch(/data-slot="page-description"/)
   })
 })
 
@@ -250,6 +308,30 @@ describe("the console's switcher in the whole site", () => {
   })
 })
 
+describe('the search of the switcher', () => {
+  it('takes nothing from the answer to what was typed before: retyped, Enter waits for the answer to the new text', async () => {
+    await open(
+      () => '/admin',
+      undefined,
+      // The answers are slow, so the new text is typed while the old rows are still on show.
+      (_method, url) => (/^\/api\/admin\/tenants\?/.test(url) && url.includes('q=') ? 200 : 0),
+    )
+    await settle(() => trigger() !== null, 'the switcher')
+    await click(trigger())
+    await settle(() => field() !== null, 'the field')
+    await type(field()!, 'acme')
+    await settle(() => names().includes('Acme'), 'Acme found')
+    await type(field()!, 'beta')
+    // Straight after retyping: the rows of "acme" are not shown, and Enter takes none of them.
+    await settle(() => !names().includes('Acme'), 'the old rows gone')
+    await press(field()!, 'Enter')
+    expect(locationText()).toBe('/admin')
+    await settle(() => names().includes('Beta Labs'), 'Beta found')
+    await press(field()!, 'Enter')
+    await settle(() => locationText() === `/admin/t/${ids.beta}`, 'in Beta')
+  })
+})
+
 describe('the bar that says the console acts beyond the person own rights', () => {
   it('shows for a scope entered from the list or a search, which the person does not hold by a role of their own', async () => {
     await open((id) => `/admin/t/${id.acme}/users/all`)
@@ -279,46 +361,78 @@ describe('the bar that says the console acts beyond the person own rights', () =
     expect(q('[data-slot="admin-layout"]')!.hasAttribute('data-banner')).toBe(false)
   })
 
-  it('is decided once the list is known: it is never drawn and taken away while the list loads', async () => {
-    let seen = false
+  // Whether a bar is on screen: the real one, or the loading shape's. Recorded at every change of the page.
+  const watchBar = () => {
+    const seen: boolean[] = []
     const watch = new MutationObserver(() => {
-      if (banner()) seen = true
+      const on = banner() !== null || q('[data-skeleton="scope-bar"]') !== null
+      if (seen.at(-1) !== on) seen.push(on)
     })
     watch.observe(document.body, { childList: true, subtree: true })
+    return { seen, stop: () => watch.disconnect() }
+  }
+  const slowScopes = (_method: string, url: string) => (url.startsWith('/api/admin/scopes') ? 150 : 0)
+
+  it('is never drawn and taken away for a site administrator who administers the organisation: not by the page, not by its loading shape', async () => {
+    const w = watchBar()
     try {
       await open(
         (id) => `/admin/t/${id.acme}/users/all`,
         (d) => void d.admin.scopeTenants.push(ids.acme),
-        (_method, url) => (url.startsWith('/api/admin/scopes') ? 150 : 0),
+        slowScopes,
       )
-      // While the list is on its way the frame is the loading shape, with the bar where a bar would be for a site
-      // administrator entering from outside the list.
       await settle(() => q('[data-slot="admin-page-header"]') !== null, 'the page')
-      expect(seen).toBe(false)
+      await settle(() => trigger()?.getAttribute('aria-label') === tt.scope.selector.current('Acme'), 'in Acme')
+      // Nothing is shown while the list is unknown, and nothing after it says there is none.
+      expect(w.seen.includes(true)).toBe(false)
       expect(banner()).toBeNull()
     } finally {
-      watch.disconnect()
+      w.stop()
     }
   })
 
-  it('has its loading shape draw the bar where it will be, and none where there will be none', async () => {
+  it('shows the bar once it is known for a site administrator who holds some of the scope across the site, and keeps it', async () => {
+    const w = watchBar()
+    try {
+      await open(
+        (id) => `/admin/t/${id.acme}/users/all`,
+        (d) => {
+          d.admin.scopeTenants.push(ids.acme)
+          d.admin.scopeSiteHeld.push(ids.acme)
+        },
+        slowScopes,
+      )
+      await settle(() => banner() !== null, 'the bar')
+      await settle(() => q('[data-slot="admin-page-header"]') !== null, 'the page')
+      // It comes, and once it has come it is not taken away (the loading shape may draw it too, once known).
+      expect(w.seen.at(-1)).toBe(true)
+      expect(w.seen.indexOf(false, w.seen.indexOf(true))).toBe(-1)
+    } finally {
+      w.stop()
+    }
+  })
+
+  it('has a loading shape that draws the bar only where it is known to be, never for an unknown list', async () => {
     const { AdminFrameSkeleton } = await import('@/components/skeletons')
     const { shapeOfPath } = await import('@/components/admin/adminShapes')
     const { bannerExpected } = await import('./TenantScope')
-    const host = document.createElement('div')
-    document.body.appendChild(host)
     const { createRoot } = await import('react-dom/client')
     const { act, createElement } = await import('react')
+    const host = document.createElement('div')
+    document.body.appendChild(host)
     const root = createRoot(host)
+    const known: ConsoleScope[] = [{ kind: 'tenant', id: 'x', capacity: 'tenant_admin', permissions: [] }]
     const draw = (scoped: boolean) =>
       act(() =>
         root.render(createElement(AdminFrameSkeleton, { shape: { ...shapeOfPath('/admin/t/x/users'), scoped } })),
       )
-    draw(bannerExpected(undefined, 'x', true))
-    expect(host.querySelector('[data-skeleton="scope-bar"]')).not.toBeNull()
-    draw(bannerExpected([{ kind: 'tenant', id: 'x', capacity: 'tenant_admin', permissions: [] }], 'x', true))
+    // The address alone says nothing of it.
+    expect(shapeOfPath('/admin/t/x/users').scoped).toBeFalsy()
+    draw(!!shapeOfPath('/admin/t/x/users').scoped)
     expect(host.querySelector('[data-skeleton="scope-bar"]')).toBeNull()
-    draw(bannerExpected(undefined, 'x', false))
+    draw(bannerExpected([{ ...known[0], capacity: 'site_admin' }], 'x', true))
+    expect(host.querySelector('[data-skeleton="scope-bar"]')).not.toBeNull()
+    draw(bannerExpected(known, 'x', true))
     expect(host.querySelector('[data-skeleton="scope-bar"]')).toBeNull()
     act(() => root.unmount())
     host.remove()

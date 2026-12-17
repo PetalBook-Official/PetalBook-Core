@@ -56,7 +56,7 @@ export default function AdminRoute() {
   // Who is not a site administrator may enter the scope of a tenant they hold a role in besides their own (the list
   // of scopes says which); their own tenant is their console already, and any other is an address that leads there.
   if (scope !== null && !siteUser && forced === null) {
-    if (scopes.isPending) return <AdminFrameSkeleton shape={{ ...shapeOfPath(pathname), scoped: false }} />
+    if (scopes.isPending) return <AdminFrameSkeleton shape={shapeOfPath(pathname)} />
     // Their own tenant is their console without a scope only while they administer it: someone who holds a role
     // there and administers it only through the list of scopes stays in the scope (the other way, to "/admin", would
     // send them straight back here: a loop that never settles).
@@ -159,7 +159,9 @@ function Console({ scope, segments, siteUser }: { scope: string | null; segments
     return <NotFoundPage />
   if (scope !== null && (tenant.isPending || scopes.isPending))
     return (
-      <AdminFrameSkeleton shape={{ ...shapeOfPath(pathname), scoped: bannerExpected(scopes.data, scope, siteUser) }} />
+      <AdminFrameSkeleton
+        shape={{ ...shapeOfPath(pathname), scoped: scopes.data ? bannerExpected(scopes.data, scope, siteUser) : false }}
+      />
     )
   // A link to the roles page waits until it is known whether roles are on, rather than being sent away at once.
   if (!section && first === 'roles' && roles.pending) return <AdminFrameSkeleton shape={shapeOfPath(pathname)} />

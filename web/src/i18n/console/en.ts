@@ -194,8 +194,7 @@ export const consoleEn: ConsoleMessages = {
     unknown: 'unknown',
   },
   pageHelp: {
-    'home/home':
-      'Anything to act on, whether capacity will become a problem, whether it is used, and recent sensitive actions.',
+    'home/home': 'What needs action, whether capacity is at risk, who uses it, and recent sensitive actions.',
     'users/all': 'See, filter and manage everyone on this server.',
     'users/invites': 'Create invite links and see the ones not yet used.',
     'users/deleted': 'Deleted people can be restored until they are purged.',
@@ -222,8 +221,7 @@ export const consoleEn: ConsoleMessages = {
     'audit/audit': 'What administrators have done, newest first.',
     'feedback/feedback': 'What people sent to the administrators of this server, newest first.',
     'status/status': 'How the server is running right now.',
-    'tenants/plans':
-      'Plans give an organisation a set of capacity and feature rules, and show which organisations use them.',
+    'tenants/plans': 'Capacity and feature rules for organisations, and the organisations that use each plan.',
     'tenants/domains': 'The email domains that organisations have claimed, and their transfer between organisations.',
     'storage/waits': "This organisation's usage, and the spaces that are waiting.",
     'storage/moves': "The spaces that are not where this organisation's new ones go, and their move.",
@@ -244,8 +242,7 @@ export const consoleEn: ConsoleMessages = {
     'users/all': (name) => `See, filter and manage everyone in ${name ?? 'this organisation'}.`,
     'spaces/all': (name) => `Every space in ${name ?? 'this organisation'}, its state and who it belongs to.`,
     'storage/usage': (name) => `How much each person in ${name ?? 'this organisation'} uses.`,
-    'settings/settings': () =>
-      'How each setting applies in this organisation and its spaces, and whether spaces and individuals may change it.',
+    'settings/settings': () => 'How each setting applies in this organisation and its spaces, and who may change it.',
     'feedback/feedback': (name) =>
       `What people in ${name ?? 'this organisation'} sent to its administrators, newest first.`,
   },

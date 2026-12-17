@@ -33,10 +33,10 @@ describe('the shape of the address', () => {
       detail: false,
     })
   })
-  it('a tenant scope is the same pages under /t/<id>', () => {
-    expect(shapeOfPath('/admin/t/acme/users')).toEqual({ ...shapeOfPath('/admin/users'), scoped: true })
-    expect(shapeOfPath('/admin/t/acme')).toEqual({ ...shapeOfPath('/admin'), scoped: true })
-    expect(shapeOfPath('/admin/users').scoped).toBeUndefined()
+  it('a tenant scope is the same pages under /t/<id>, with no bar guessed from the address', () => {
+    expect(shapeOfPath('/admin/t/acme/users')).toEqual(shapeOfPath('/admin/users'))
+    expect(shapeOfPath('/admin/t/acme')).toEqual(shapeOfPath('/admin'))
+    expect(shapeOfPath('/admin/t/acme/users').scoped).toBeUndefined()
   })
   it('the tenants list is a table; one tenant, and one person, is a detail page', () => {
     expect(shapeOfPath('/admin/tenants')).toEqual({

@@ -13,9 +13,10 @@ export const EDITOR_TOOLBAR_COLUMN = 'mx-auto max-w-[720px] px-3'
 export const ADMIN_MAIN = 'mx-auto w-full min-w-0 flex-1 px-4 py-5 md:px-8 md:py-7'
 export const ADMIN_MAX = 'max-w-[1600px]'
 // The header of an administration page (AdminPageHeader, and its skeleton): the title's row is 40 px with or without an
-// action, and the line under it is always there, so the tabs stand at the same height on every page.
+// action, and the line under it is always there (two lines high on a phone, where the text wraps and is cut at two; one
+// on a tablet and a desktop, where it is cut at one), so the tabs stand at the same height on every page.
 export const ADMIN_HEADER_ROW = 'h-10'
-export const ADMIN_HEADER_LINE = 'mt-1 h-5'
+export const ADMIN_HEADER_LINE = 'mt-1 h-10 md:h-5'
 // The readable width of the content of a page that is a form or a detail.
 export const ADMIN_READABLE = 'max-w-6xl'
 // The console's sidebar, open and folded.
