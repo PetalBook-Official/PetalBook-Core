@@ -3,7 +3,7 @@ import { useState } from 'react'
 import { act } from 'react'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { DataTable, RowAction, type Column, type DataTableSort } from '@/components/ui/data-table'
-import { readPrefs, shares, sanitize, useTablePrefs, orderIds, PAGE_SIZES } from '@/lib/tablePrefs'
+import { readPrefs, sanitize, useTablePrefs, orderIds, PAGE_SIZES } from '@/lib/tablePrefs'
 import { tc } from '@/i18n/console'
 import { click, installDomShims, mount, press, settle, type, type FxMounted } from '@/testing/harness'
 
@@ -40,6 +40,7 @@ const COLUMNS: Column<Row>[] = [
 
 function Probe(props: {
   rows?: Row[]
+  columns?: Column<Row>[]
   onSort?: (s: DataTableSort) => void
   onPage?: (d: 'next' | 'prev') => void
   hasNext?: boolean
@@ -55,7 +56,7 @@ function Probe(props: {
       <output data-testid="size">{prefs.prefs.pageSize}</output>
       <DataTable
         prefs={prefs}
-        columns={COLUMNS}
+        columns={props.columns ?? COLUMNS}
         rows={props.rows ?? ROWS}
         rowId={(r) => r.id}
         rowLabel={(r) => r.name}
@@ -185,22 +186,17 @@ describe('the table', () => {
     expect(headers()).toEqual(['name', 'role', 'seen'])
   })
 
-  it('keeps a width as a share of the table, never as pixels, and never below the least width', async () => {
+  it('keeps a width in pixels, one column at a time, and never below the least width', async () => {
     m = await mount(<Probe />, { fixtures: true })
     const handle = document.querySelector<HTMLElement>('[role="separator"]')!
     await press(handle, 'ArrowRight')
     await press(handle, 'ArrowRight')
     const widths = saved().widths as Record<string, number>
     expect(Object.keys(widths).sort()).toEqual(['mail', 'name', 'role', 'seen'])
-    for (const v of Object.values(widths)) {
-      expect(v).toBeGreaterThan(0)
-      expect(v).toBeLessThan(1)
-    }
-    expect(Object.values(widths).reduce((a, b) => a + b, 0)).toBeCloseTo(1, 5)
-    expect(widths.name).toBeGreaterThan(widths.role)
-    expect(localStorage.getItem('pb.table.probe')).not.toMatch(/px/)
-    // The columns have their widths as shares of the table's width.
-    expect(document.querySelector('col:nth-child(1)')!.getAttribute('style')).toContain('%')
+    for (const v of Object.values(widths)) expect(v).toBeGreaterThanOrEqual(100)
+    expect(widths.name).toBe(120 + 32)
+    // The columns have their widths in pixels.
+    expect(document.querySelector('col:nth-child(1)')!.getAttribute('style')).toContain('px')
   })
 
   it('takes its listeners off the window when it goes away in the middle of a drag', async () => {
@@ -342,36 +338,8 @@ describe('the saved preferences', () => {
   it('orders columns by the saved order, new ones after', () => {
     expect(orderIds(['a', 'b', 'c'], ['c', 'gone', 'a'])).toEqual(['c', 'a', 'b'])
   })
-  it('shares the width out: the saved shares, the others by weight, adding up to one', () => {
-    const out = shares(
-      [
-        { id: 'a', weight: 1 },
-        { id: 'b', weight: 1 },
-        { id: 'c', weight: 2 },
-      ],
-      {},
-    )
-    expect(out).toEqual({ a: 0.25, b: 0.25, c: 0.5 })
-    const kept = shares(
-      [
-        { id: 'a', weight: 1 },
-        { id: 'b', weight: 1 },
-      ],
-      { a: 0.75, b: 0.25 },
-    )
-    expect(kept).toEqual({ a: 0.75, b: 0.25 })
-    // A column with no saved share (it was hidden, or a wider screen shows it) gets its weight's share, not its weight.
-    const wider = shares(
-      [
-        { id: 'a', weight: 1 },
-        { id: 'b', weight: 1 },
-        { id: 'c', weight: 2 },
-      ],
-      { a: 0.5, b: 0.5 },
-    )
-    expect(wider.a).toBeCloseTo(0.5 / 1.5)
-    expect(wider.c).toBeCloseTo(0.5 / 1.5)
-    expect(wider.a + wider.b + wider.c).toBeCloseTo(1)
+  it('keeps a width saved in pixels or (from before) as a share of the table, and nothing else', () => {
+    expect(sanitize({ widths: { a: 0.4, b: 180, c: 7, d: 'x', e: 9000, f: -3 } }).widths).toEqual({ a: 0.4, b: 180 })
   })
 })
 
@@ -548,85 +516,173 @@ describe('moving a column by dragging its header', () => {
 })
 
 describe('resizing a column', () => {
-  it('follows the pointer in pixels of the room the columns share, and every column keeps its least width', async () => {
-    vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(1000)
+  const widthOf = (i: number) => parseFloat(document.querySelectorAll('col')[i].style.width)
+  const all = () => [0, 1, 2, 3].map(widthOf)
+  const edge = (i: number) => document.querySelectorAll<HTMLElement>('[role="separator"]')[i]
+  const wide = () => vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(1000)
+  // Mail is the flexible column: it lies after the role's edge.
+  const MAIL_FLEX = COLUMNS.map((c) => ({ ...c, flex: c.id === 'mail' }))
+
+  it('changes only the column whose edge is dragged: the others keep their widths', async () => {
+    wide()
     m = await mount(<Probe />, { fixtures: true })
-    const widthOf = (i: number) => parseFloat(document.querySelectorAll('col')[i].style.width)
-    // 1000 less the actions (148) and the settings (48): 804 to share, as pixels the browser can lay out.
-    expect(document.querySelectorAll('col')[0].style.width).toMatch(/px$/)
-    const sum = () => [0, 1, 2, 3, 4].reduce((n, i) => n + widthOf(i), 0)
-    expect(sum()).toBe(804 + 196)
-    const edge = document.querySelector<HTMLElement>('[role="separator"]')!
-    const before = [widthOf(0), widthOf(1)]
-    await pointer('pointerdown', edge, 100)
-    await pointer('pointermove', window, 140)
-    expect(widthOf(0)).toBeCloseTo(before[0] + 40, 0)
-    expect(widthOf(1)).toBeCloseTo(before[1] - 40, 0)
-    // Pulled far past the neighbour's least width (100), it stops there and the others stay as they were.
-    await pointer('pointermove', window, 5000)
-    expect(widthOf(1)).toBeCloseTo(100, 0)
-    await pointer('pointerup', window, 5000)
-    expect(saved().widths.role).toBeCloseTo(100 / 804, 3)
-    expect(Object.values(saved().widths as Record<string, number>).reduce((a, b) => a + b, 0)).toBeCloseTo(1, 5)
-    expect(sum()).toBe(804 + 196)
-    // The other way: the first column stops at its own least width (120).
-    const again = document.querySelector<HTMLElement>('[role="separator"]')!
-    await pointer('pointerdown', again, 400)
-    await pointer('pointermove', window, -5000)
-    await pointer('pointerup', window, -5000)
-    expect(widthOf(0)).toBeCloseTo(120, 0)
+    // 804 of room: the name (flexible) takes what the others (100, 160, 100) leave.
+    expect(all()).toEqual([444, 100, 160, 100])
+    await pointer('pointerdown', edge(1), 300)
+    await pointer('pointermove', window, 340)
+    expect(all()).toEqual([444, 140, 160, 100])
+    await pointer('pointerup', window, 340)
+    expect(all()).toEqual([444, 140, 160, 100])
+    expect(saved().widths).toEqual({ name: 444, role: 140, mail: 160, seen: 100 })
+    // The same the other way, on a column further on.
+    await pointer('pointerdown', edge(3), 800)
+    await pointer('pointermove', window, 760)
+    await pointer('pointerup', window, 760)
+    expect(all()).toEqual([444, 140, 160, 100])
   })
 
-  it('lifts a saved width that is below the least, and shares what it took from the others', async () => {
-    vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(1000)
+  it('has the flexible column give the room when it lies after the edge, and take it back', async () => {
+    wide()
+    m = await mount(<Probe columns={MAIL_FLEX} />, { fixtures: true })
+    expect(all()).toEqual([120, 100, 484, 100])
+    await pointer('pointerdown', edge(1), 300)
+    await pointer('pointermove', window, 340)
+    expect(all()).toEqual([120, 140, 444, 100])
+    await pointer('pointerup', window, 340)
+    // The flexible column was not fixed: it keeps taking the slack.
+    expect(saved().widths).toEqual({ name: 120, role: 140, seen: 100 })
+    await pointer('pointerdown', edge(1), 340)
+    await pointer('pointermove', window, 300)
+    await pointer('pointerup', window, 300)
+    expect(all()).toEqual([120, 100, 484, 100])
+  })
+
+  it('scrolls the table in its own box once the flexible column is at its least width, and not before', async () => {
+    wide()
+    m = await mount(<Probe columns={MAIL_FLEX} />, { fixtures: true })
+    const table = document.querySelector('table')!
+    expect(table.style.width).toBe('1000px')
+    // Pulled far past what the flexible column (least 160) can give: the column stops at its most, 640.
+    await pointer('pointerdown', edge(1), 300)
+    await pointer('pointermove', window, 5000)
+    await pointer('pointerup', window, 5000)
+    expect(all()).toEqual([120, 640, 160, 100])
+    expect(table.style.width).toBe(`${120 + 640 + 160 + 100 + 196}px`)
+    expect(document.querySelector('[data-slot="data-table"] > div.overflow-x-auto')).not.toBeNull()
+  })
+
+  it('holds a column between its least width and 640, wherever the pointer goes', async () => {
+    wide()
+    m = await mount(<Probe />, { fixtures: true })
+    await pointer('pointerdown', edge(2), 500)
+    await pointer('pointermove', window, -5000)
+    expect(widthOf(2)).toBe(160)
+    await pointer('pointermove', window, 5000)
+    expect(widthOf(2)).toBe(640)
+    await pointer('pointerup', window, 5000)
+    expect(saved().widths.mail).toBe(640)
+  })
+
+  it('has the page show the resize cursor, and pick up no text, only while the edge is held', async () => {
+    wide()
+    m = await mount(<Probe />, { fixtures: true })
+    await pointer('pointerdown', edge(1), 300)
+    expect(document.documentElement.style.cursor).toBe('col-resize')
+    expect(document.documentElement.style.userSelect).toBe('none')
+    await pointer('pointerup', window, 300)
+    expect(document.documentElement.style.cursor).toBe('')
+    expect(document.documentElement.style.userSelect).toBe('')
+  })
+
+  it('moves an edge with the arrows (16px, Shift 64px) and says where it is', async () => {
+    wide()
+    m = await mount(<Probe />, { fixtures: true })
+    expect(edge(1).getAttribute('aria-valuenow')).toBe('100')
+    expect(edge(1).getAttribute('aria-valuemin')).toBe('100')
+    expect(edge(1).getAttribute('aria-valuemax')).toBe('640')
+    await press(edge(1), 'ArrowRight')
+    expect(widthOf(1)).toBe(116)
+    await press(edge(1), 'ArrowRight', { shiftKey: true })
+    expect(widthOf(1)).toBe(180)
+    await press(edge(1), 'ArrowLeft')
+    expect(all()).toEqual([444, 164, 160, 100])
+    expect(edge(1).getAttribute('aria-valuenow')).toBe('164')
+    // At the least width nothing is saved and nothing moves.
+    await press(edge(2), 'ArrowLeft')
+    expect(widthOf(2)).toBe(160)
+  })
+
+  it('turns widths saved as shares of the table into pixels of the room it has now', async () => {
+    wide()
     localStorage.setItem(
       'pb.table.probe',
-      JSON.stringify({ widths: { name: 0.6, role: 0.02, mail: 0.2, seen: 0.18 }, custom: true }),
+      JSON.stringify({ widths: { name: 0.25, role: 0.25, mail: 0.25, seen: 0.25 }, custom: true }),
     )
     m = await mount(<Probe />, { fixtures: true })
-    const w = [...document.querySelectorAll('col')].slice(0, 4).map((c) => parseFloat(c.style.width))
-    expect(w[1]).toBeGreaterThanOrEqual(100)
-    expect(w[0]).toBeGreaterThanOrEqual(120)
-    expect(w[2]).toBeGreaterThanOrEqual(160)
-    expect(w[3]).toBeGreaterThanOrEqual(100)
+    expect(all()).toEqual([201, 201, 201, 201])
+    // Changing one writes pixels for all of them.
+    await press(edge(1), 'ArrowRight')
+    expect(saved().widths).toEqual({ name: 201, role: 217, mail: 201, seen: 201 })
   })
 
-  it('goes back to the usual proportion of the two columns on a double click', async () => {
+  it('lifts a saved width that is below the least, and clips one over the most', async () => {
+    wide()
+    localStorage.setItem(
+      'pb.table.probe',
+      JSON.stringify({ widths: { name: 40, role: 30, mail: 5000, seen: 150 }, custom: true }),
+    )
     m = await mount(<Probe />, { fixtures: true })
-    const edge = document.querySelector<HTMLElement>('[role="separator"]')!
-    await press(edge, 'ArrowRight')
-    await press(edge, 'ArrowRight')
-    const moved = saved().widths
-    expect(moved.name).toBeGreaterThan(moved.role)
-    await act(async () => {
-      edge.dispatchEvent(new MouseEvent('dblclick', { bubbles: true }))
-    })
-    const back = saved().widths
-    // Equal weights: the two share what they had between them evenly again; the others are as they were.
-    expect(back.name).toBeCloseTo(back.role, 5)
-    expect(back.name + back.role).toBeCloseTo(moved.name + moved.role, 5)
-    expect(back.mail).toBeCloseTo(moved.mail, 5)
+    expect(all()).toEqual([120, 100, 640, 150])
   })
 
-  it('takes a double press on an edge for a double click, and does not save a press with no travel', async () => {
+  it('goes back to the usual widths from the table settings, and leaves the other settings alone', async () => {
+    wide()
     m = await mount(<Probe />, { fixtures: true })
-    const edge = document.querySelector<HTMLElement>('[role="separator"]')!
-    await pointer('pointerdown', edge, 100)
+    await press(edge(1), 'ArrowRight')
+    expect(all()[1]).toBe(116)
+    await open()
+    await click(
+      [...document.querySelectorAll('[data-slot="popover-content"] button')].find(
+        (b) => b.textContent === tc.table.resetWidths,
+      ),
+    )
+    expect(all()).toEqual([444, 100, 160, 100])
+    expect(saved().widths).toEqual({})
+  })
+
+  it('has an edge on every column, the last one too', async () => {
+    m = await mount(<Probe />, { fixtures: true })
+    expect(document.querySelectorAll('[role="separator"]')).toHaveLength(4)
+  })
+
+  it('takes a press with no travel for nothing, and does not save it', async () => {
+    m = await mount(<Probe />, { fixtures: true })
+    await pointer('pointerdown', edge(0), 100)
     await pointer('pointerup', window, 100)
     expect(saved()).toBeNull()
   })
 
-  it('has a hit area a finger can use, takes no scroll of the page, and shows its grip only on hover or focus', async () => {
+  it('has a hit area a finger can use, takes no scroll of the page, and shows its grip on hover or focus of the header', async () => {
     m = await mount(<Probe />, { fixtures: true })
-    const edge = document.querySelector<HTMLElement>('[role="separator"]')!
-    expect(edge.className).toContain('touch-none')
-    expect(edge.className).toContain('w-4')
-    expect(edge.className).toContain('pointer-coarse:w-6')
-    expect(edge.className).toContain('cursor-col-resize')
-    const grip = edge.firstElementChild as HTMLElement
-    expect(grip.className).toContain('opacity-0')
-    expect(grip.className).toContain('group-hover/th:opacity-100')
-    expect(grip.className).toContain('group-focus-within/th:opacity-100')
+    const grip = edge(0)
+    expect(grip.className).toContain('touch-none')
+    expect(grip.className).toContain('touch-hit')
+    expect(grip.className).toContain('w-4')
+    expect(grip.className).toContain('cursor-col-resize')
+    const bar = grip.firstElementChild as HTMLElement
+    expect(bar.className).toContain('opacity-0')
+    expect(bar.className).toContain('group-hover/head:opacity-100')
+    expect(bar.className).toContain('group-hover/grip:bg-primary')
+    expect(bar.className).toContain('group-focus-within/head:opacity-100')
+  })
+
+  it('drags with a finger the same as with a mouse', async () => {
+    wide()
+    m = await mount(<Probe />, { fixtures: true })
+    await pointer('pointerdown', edge(1), 300, 'touch')
+    await pointer('pointermove', window, 350, 'touch')
+    await pointer('pointerup', window, 350, 'touch')
+    expect(widthOf(1)).toBe(150)
   })
 })
 
@@ -686,17 +742,16 @@ describe('fitting the columns to their content', () => {
     await settle(() => document.querySelector('[data-slot="popover-content"]') !== null, 'the settings')
   }
 
-  it('starts each column at its content, cuts a long one at its cap, and shares the rest', async () => {
+  it('starts each column at its content, cuts a long one at its cap, and gives the rest to the flexible column', async () => {
     measure()
     m = await mount(<Probe rows={long} />, { fixtures: true })
-    // Content with the padding: name and seen below their least (120, 100), role 224, mail 624 capped at 320.
-    // 804 of room less 764 leaves 40, ten to each column.
-    expect(widths()).toEqual([130, 234, 330, 110])
+    // Content with the padding: seen below its least (100), role 224, mail 624 capped at 320; the name takes the rest.
+    expect(widths()).toEqual([160, 224, 320, 100])
     expect(widths().reduce((n, w) => n + w, 0)).toBe(804)
     expect(saved()).toBeNull()
   })
 
-  it('does not measure again for a new array of the same rows, nor at all while widths are saved', async () => {
+  it('does not measure again for a new array of the same rows', async () => {
     let reads = 0
     const real = HTMLElement.prototype.getBoundingClientRect
     vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
@@ -721,15 +776,6 @@ describe('fitting the columns to their content', () => {
     await click(document.querySelector('[data-testid="again"]'))
     await click(document.querySelector('[data-testid="again"]'))
     expect(reads).toBe(first)
-    await m.unmount()
-    m = undefined
-    reads = 0
-    localStorage.setItem(
-      'pb.table.probe',
-      JSON.stringify({ widths: { name: 0.25, role: 0.25, mail: 0.25, seen: 0.25 }, custom: true }),
-    )
-    m = await mount(<Probe rows={long} />, { fixtures: true })
-    expect(reads).toBe(0)
   })
 
   it('shrinks the long columns toward their least width before it scrolls', async () => {
@@ -739,9 +785,10 @@ describe('fitting the columns to their content', () => {
     // 504 of room against 764 of content: the least widths (480) fit, so the table does not overflow.
     const w = widths()
     expect(w.reduce((n, x) => n + x, 0)).toBe(504)
-    expect(w[0]).toBe(120)
+    expect(w[0]).toBeGreaterThanOrEqual(120)
+    expect(w[1]).toBeGreaterThanOrEqual(100)
+    expect(w[2]).toBeGreaterThanOrEqual(160)
     expect(w[3]).toBe(100)
-    expect(w[2]).toBeGreaterThan(w[1])
     expect(document.querySelector('table')!.style.minWidth).toBe(`${480 + 196}px`)
   })
 
@@ -754,40 +801,58 @@ describe('fitting the columns to their content', () => {
     expect(box.className).toContain('[--fade-right:0px]!')
   })
 
-  it('keeps a width the person set over the content, and goes back to it on reset', async () => {
+  it('keeps a width the person set over the content, and goes back to the content on reset', async () => {
     measure()
     localStorage.setItem(
       'pb.table.probe',
-      JSON.stringify({ widths: { name: 0.25, role: 0.25, mail: 0.25, seen: 0.25 }, custom: true }),
+      JSON.stringify({ widths: { name: 300, role: 200, mail: 200, seen: 150 }, custom: true }),
     )
     m = await mount(<Probe rows={long} />, { fixtures: true })
-    expect(widths()).toEqual([201, 201, 201, 201])
+    expect(widths()).toEqual([300, 200, 200, 150])
     await open()
     await click(
       [...document.querySelectorAll('[data-slot="popover-content"] button')].find(
-        (b) => b.textContent === tc.table.resetColumns,
+        (b) => b.textContent === tc.table.resetWidths,
       ),
     )
-    expect(widths()).toEqual([130, 234, 330, 110])
+    expect(widths()).toEqual([160, 224, 320, 100])
     expect(saved().widths).toEqual({})
   })
 
-  it('fits a column to its content on a double click of its edge, and on Enter', async () => {
+  it('fits a column to its widest cell on a double click of its edge, and on Enter, as far as 640', async () => {
     measure()
     localStorage.setItem(
       'pb.table.probe',
-      JSON.stringify({ widths: { name: 0.25, role: 0.25, mail: 0.25, seen: 0.25 }, custom: true }),
+      JSON.stringify({ widths: { name: 300, role: 150, mail: 150, seen: 150 }, custom: true }),
     )
     m = await mount(<Probe rows={long} />, { fixtures: true })
     const edges = () => document.querySelectorAll<HTMLElement>('[role="separator"]')
     await act(async () => {
       edges()[1].dispatchEvent(new MouseEvent('dblclick', { bubbles: true }))
     })
-    expect(saved().widths.role * 804).toBeCloseTo(224, 0)
+    expect(saved().widths).toEqual({ name: 300, role: 224, mail: 160, seen: 150 })
     expect(widths()[1]).toBe(224)
     await press(edges()[2], 'Enter')
-    // The mail is cut at its cap.
-    expect(saved().widths.mail * 804).toBeCloseTo(320, 0)
+    expect(saved().widths.mail).toBe(624)
+    // A column narrower than its content (a long cell) can be fitted back from a wide width, too.
+    await press(edges()[3], 'Enter')
+    expect(saved().widths.seen).toBe(100)
+  })
+
+  it("takes a header wider than the declared least width as the least, and a `fitMin` column's cells as well", async () => {
+    measure()
+    const cols: Column<Row>[] = [
+      { id: 'name', header: 'Name', required: true, min: 120, cell: (r) => r.name },
+      { id: 'role', header: 'A long header', min: 50, cell: (r) => r.role },
+      { id: 'mail', header: 'Mail', min: 50, fitMin: true, cell: (r) => r.mail },
+      { id: 'seen', header: 'Seen', min: 50, cell: (r) => r.seen },
+    ]
+    m = await mount(<Probe rows={long} columns={cols} />, { fixtures: true })
+    const edge = (i: number) => document.querySelectorAll<HTMLElement>('[role="separator"]')[i]
+    // 13 letters and the padding: 154. The mail cell: 600 and the padding, cut at the cap, 320.
+    expect(edge(1).getAttribute('aria-valuemin')).toBe('154')
+    expect(edge(2).getAttribute('aria-valuemin')).toBe('320')
+    expect(edge(3).getAttribute('aria-valuemin')).toBe('64')
   })
 
   it('gives a cut cell its full text as a tooltip, once the pointer is on it', async () => {

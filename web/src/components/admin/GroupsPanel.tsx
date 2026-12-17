@@ -99,7 +99,6 @@ export function GroupsPanel() {
       header: ta.name,
       required: true,
       min: 200,
-      weight: 4,
       cell: (g) => (
         <div className="min-w-0">
           <button
@@ -117,12 +116,11 @@ export function GroupsPanel() {
       id: 'source',
       header: ta.source,
       min: 110,
-      weight: 1.2,
       priority: 1,
       cell: (g) => <Badge variant={g.source === 'synced' ? 'secondary' : 'outline'}>{tg.sourceNames[g.source]}</Badge>,
     },
-    { id: 'people', header: ta.people, min: 90, weight: 1, priority: 2, align: 'right', cell: (g) => g.people },
-    { id: 'spaces', header: ta.spaces, min: 90, weight: 1, priority: 3, align: 'right', cell: (g) => g.spaces },
+    { id: 'people', header: ta.people, min: 90, priority: 2, align: 'right', cell: (g) => g.people },
+    { id: 'spaces', header: ta.spaces, min: 90, priority: 3, align: 'right', cell: (g) => g.spaces },
   ]
 
   return (

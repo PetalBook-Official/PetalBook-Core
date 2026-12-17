@@ -96,7 +96,6 @@ function AccountsList() {
         header: tc.users.cols.user,
         required: true,
         min: 180,
-        weight: 3,
         sortKey: 'name',
         cell: (u) => (
           <div className="flex min-w-0 items-center gap-3">
@@ -120,7 +119,8 @@ function AccountsList() {
         id: 'role',
         header: tc.users.cols.role,
         min: 100,
-        weight: 1.2,
+        // The label and the badge beside it show in full.
+        fitMin: true,
         priority: 2,
         cell: (u) => (
           <span className="flex items-center gap-1.5">
@@ -137,7 +137,6 @@ function AccountsList() {
         id: 'tenant',
         header: tc.users.cols.tenant,
         min: 100,
-        weight: 1.2,
         priority: 6,
         cell: (u) => (u.tenant ? u.tenant.name : ''),
       },
@@ -145,7 +144,6 @@ function AccountsList() {
         id: 'state',
         header: tc.users.cols.state,
         min: 80,
-        weight: 1,
         priority: 2,
         cell: (u) => (
           <StatusDot tone={u.disabled ? 'warning' : 'success'}>
@@ -156,8 +154,7 @@ function AccountsList() {
       {
         id: 'email',
         header: tc.users.cols.email,
-        min: 140,
-        weight: 2,
+        min: 120,
         priority: 4,
         cell: (u) => u.email,
       },
@@ -165,7 +162,6 @@ function AccountsList() {
         id: 'lastActive',
         header: tc.users.cols.lastActive,
         min: 120,
-        weight: 1.2,
         priority: 3,
         sortKey: 'lastActive',
         cell: (u) =>
@@ -181,7 +177,6 @@ function AccountsList() {
         id: 'signIn',
         header: tc.users.cols.signIn,
         min: 120,
-        weight: 1.5,
         priority: 6,
         cell: (u) => (
           <span className="text-xs text-muted-foreground" data-slot="user-counts">
@@ -193,7 +188,6 @@ function AccountsList() {
         id: 'created',
         header: tc.users.cols.created,
         min: 120,
-        weight: 1.2,
         priority: 7,
         sortKey: 'created',
         cell: (u) => (

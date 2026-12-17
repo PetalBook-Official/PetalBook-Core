@@ -32,27 +32,25 @@ import { NativeSelect } from '@/components/ui/native-select'
 import { Skeleton } from '@/components/ui/skeleton'
 import { tc } from '@/i18n/console'
 import {
-  autoWidths,
-  leastWidths,
-  clampShares,
+  clampWidth,
   dropColumn,
-  fitColumn,
   dropGap,
-  pixelWidths,
-  resetPair,
-  resizePair,
-  roomOf,
+  layoutWidths,
+  leastWidths,
+  migrateWidths,
   stepColumn,
 } from '@/lib/columnLayout'
-import { orderIds, PAGE_SIZES, shares, useTablePrefs, type Density } from '@/lib/tablePrefs'
+import { orderIds, PAGE_SIZES, useTablePrefs, type Density } from '@/lib/tablePrefs'
 
 // A table of rows the server pages by cursor, for lists that grow to hundreds and thousands. What it does, so a list
 // does not have to:
-//  - the columns an administrator shows, hides and orders (by dragging a header, or Alt and an arrow on it), their widths (kept as shares of the table, never pixels,
-//    each at least its own least width), the density and the page size, all kept in this browser only;
+//  - the columns an administrator shows, hides and orders (by dragging a header, or Alt and an arrow on it), their widths
+//    (pixels, each between its least width and 640), the density and the page size, all kept in this browser only;
 //  - until a width is set, each column is as wide as its content on the page shown (one measure of the visible cells
-//    after the rows or the columns change), up to a cap, the room left over shared by weight; a double click on a
-//    column's edge, or Enter on it, fits that column again;
+//    after the rows or the columns change), up to a cap, the flexible column (`flex`) taking the room that is left;
+//  - dragging a column's right edge changes that column only (Arrow keys on it by 16px, Shift 64px): the flexible
+//    column gives or takes the difference while it lies after the edge, and past its least width the table scrolls in
+//    its own box; a double click on the edge, or Enter on it, fits the column to its widest cell;
 //  - columns of lower importance leave first when the table is narrow (`priority`), and what still does not fit
 //    scrolls inside the table's own box, never the page;
 //  - sorting by a header the server can sort by, a tick for each row, a row's common actions at its right end;
@@ -68,8 +66,6 @@ export interface Column<T> {
   // The least width in a narrow box (under 640px) whose columns do not fit at their least widths (default 140, or
   // `min` if that is less): the column gives way to it before the table scrolls.
   narrowMin?: number
-  // The share of the room left over once every column has its content's width, against the others (default 1).
-  weight?: number
   // The most width the column takes to fit its content, in pixels (default 320): a longer text is cut there, ends in
   // an ellipsis and shows in full as a tooltip. A column of badges or dates never reaches it.
   maxAutoWidth?: number
@@ -80,6 +76,12 @@ export interface Column<T> {
   align?: 'left' | 'right'
   // A column that cannot be hidden.
   required?: boolean
+  // The table's flexible column: it takes the room the others leave, and gives it back as they widen (default: the
+  // first column shown). Name or title columns are the flexible ones.
+  flex?: boolean
+  // The column's least width is also what its cells need to show in full (a label with a badge beside it), as far as
+  // `maxAutoWidth`. A column's least width is never less than its header needs.
+  fitMin?: boolean
 }
 
 export interface DataTableSort {
@@ -149,6 +151,19 @@ function titleIfClipped(e: ReactPointerEvent<HTMLElement>) {
   const el = e.currentTarget
   if (el.scrollWidth > el.clientWidth + 1) el.title = el.textContent ?? ''
   else el.removeAttribute('title')
+}
+
+// The whole page shows the resize cursor, and picks up no text, while an edge is held; the function it returns puts
+// both back.
+function holdResizeCursor() {
+  const root = document.documentElement
+  const kept = [root.style.cursor, root.style.userSelect]
+  root.style.cursor = 'col-resize'
+  root.style.userSelect = 'none'
+  return () => {
+    root.style.cursor = kept[0]
+    root.style.userSelect = kept[1]
+  }
 }
 
 const NarrowContext = createContext(false)
@@ -308,12 +323,25 @@ export function DataTable<T>(props: DataTableProps<T>) {
   const fixed = (selection ? SELECT_W : 0) + lastW
   const declaredMin = (c: Column<T>) => c.min ?? 96
 
+  // What the shown columns need, in pixels, measured from the page: `fit` for a header and its cells together, `head`
+  // for the header alone.
+  const [measured, setMeasured] = useState<{ fit: Record<string, number>; head: Record<string, number> }>({
+    fit: {},
+    head: {},
+  })
+  // A column's least width: the one it declares, what its header needs, and for a column marked `fitMin` its cells too.
+  const ownMin = (c: Column<T>) =>
+    Math.max(
+      declaredMin(c),
+      Math.min(measured.head[c.id] ?? 0, AUTO_MAX),
+      c.fitMin ? Math.min(measured.fit[c.id] ?? 0, c.maxAutoWidth ?? AUTO_MAX) : 0,
+    )
   // What still fits: the least important column goes first (the last of those, when equal) until the rest fit. A
   // width of 0 is a box that was never measured (a test, a hidden tab): nothing is taken away.
   const shown = (() => {
     const list = [...chosen]
     if (boxW <= 0) return list
-    const total = () => list.reduce((n, c) => n + declaredMin(c), fixed)
+    const total = () => list.reduce((n, c) => n + ownMin(c), fixed)
     while (total() > boxW) {
       let worst = -1
       list.forEach((c, i) => {
@@ -327,15 +355,16 @@ export function DataTable<T>(props: DataTableProps<T>) {
   })()
   const squeezed = cards ? 0 : chosen.length - shown.length
 
-  // The widths, as shares: the saved ones while resizing are a draft, saved when the pointer is let go.
+  // The widths while an edge is dragged: those of the columns as they were when the pointer took hold, and the
+  // dragged one's following the pointer. Saved when the pointer is let go.
   const [draft, setDraft] = useState<Record<string, number> | null>(null)
-  // The least widths as they are in this box: the declared ones, or in a narrow box where those do not fit, the narrow ones.
+  // The least widths as they are in this box: those, or in a narrow box where they do not fit, the narrow ones.
   const least = leastWidths(
-    shown.map((c) => ({ id: c.id, min: declaredMin(c), narrowMin: c.narrowMin ?? Math.min(declaredMin(c), 140) })),
+    shown.map((c) => ({ id: c.id, min: ownMin(c), narrowMin: c.narrowMin ?? Math.min(ownMin(c), 140) })),
     Math.max(0, boxW - fixed),
     narrow,
   )
-  const minOf = (c: Column<T>) => least[c.id] ?? declaredMin(c)
+  const minOf = (c: Column<T>) => least[c.id] ?? ownMin(c)
   const tableMin = shown.reduce((n, c) => n + minOf(c), fixed)
   const table = useRef<HTMLTableElement>(null)
 
@@ -348,107 +377,106 @@ export function DataTable<T>(props: DataTableProps<T>) {
       e.style.width = 'max-content'
       e.style.maxWidth = 'none'
     }
-    const out: Record<string, number> = {}
+    const fit: Record<string, number> = {}
+    const head: Record<string, number> = {}
     for (const e of els) {
       const id = e.closest<HTMLElement>('[data-column]')?.dataset.column
       if (!id) continue
       const w = Math.ceil(e.getBoundingClientRect().width) + (e.tagName === 'BUTTON' ? SORT_PAD : CELL_PAD)
-      out[id] = Math.max(out[id] ?? 0, w)
+      fit[id] = Math.max(fit[id] ?? 0, w)
+      if (e.closest('thead')) head[id] = w
     }
     els.forEach((e, i) => {
       e.style.width = kept[i][0]
       e.style.maxWidth = kept[i][1]
     })
-    return out
+    return { fit, head }
   }
   // Measured once after the rows, the shown columns or the density change; never in a box that has no width.
-  const [natural, setNatural] = useState<Record<string, number>>({})
   const measurable = boxW > 0
-  const keepNatural = (next: Record<string, number>) =>
-    setNatural((prev) => {
-      const ids = Object.keys(next)
-      return ids.length === Object.keys(prev).length && ids.every((k) => prev[k] === next[k]) ? prev : next
+  const keepMeasured = (next: { fit: Record<string, number>; head: Record<string, number> }) =>
+    setMeasured((prev) => {
+      const same = (a: Record<string, number>, b: Record<string, number>) => {
+        const ids = Object.keys(b)
+        return ids.length === Object.keys(a).length && ids.every((k) => a[k] === b[k])
+      }
+      // What was measured of a column that is not shown now (taken away for want of room) is kept, so that it is not
+      // brought back on its declared least width and taken away again.
+      const fit = { ...prev.fit, ...next.fit }
+      const head = { ...prev.head, ...next.head }
+      return same(prev.fit, fit) && same(prev.head, head) ? prev : { fit, head }
     })
   // What the rows are, not which array holds them: a list that builds a new array each render does not measure again.
   const shownKey = shown.map((c) => c.id).join()
   const rowsKey = rows.map(rowId).join('\u0001')
-  const hasSaved = Object.keys(prefs.widths).length > 0
+  const headKey = shown.map((c) => c.header).join('\u0001')
   useLayoutEffect(() => {
-    if (!measurable || hasSaved) return
+    if (!measurable) return
     // Layout is read from the DOM after it is committed, before it is painted: the one place this can be known.
     // eslint-disable-next-line react-hooks/set-state-in-effect
-    keepNatural(measureFit())
-  }, [measurable, hasSaved, rowsKey, shownKey, prefs.density, loading, error])
-  // The columns' widths are whole pixels of the room they share. (A `calc()` with a percentage is not a width a
-  // `<col>` understands: the browser took it for auto, every column came out the same and no drag changed anything.)
-  // A box never measured (a test, a hidden tab) keeps plain percentages.
-  // Nobody has set a width (and none is being dragged): each column starts as wide as its content.
-  const auto =
-    boxW > 0 && !draft && !hasSaved && shown.length > 0
-      ? autoWidths(
-          shown.map((c) => ({
-            id: c.id,
-            content: natural[c.id] ?? 0,
-            min: minOf(c),
-            max: c.maxAutoWidth ?? AUTO_MAX,
-            weight: c.weight ?? 1,
-          })),
-          Math.max(0, boxW - fixed),
-        )
-      : null
-  const room = auto ? auto.total : roomOf(boxW > 0 ? Math.max(boxW, tableMin) : 0, fixed)
-  const shownMins = Object.fromEntries(shown.map((c) => [c.id, minOf(c)]))
-  const have = auto
-    ? Object.fromEntries(shown.map((c) => [c.id, auto.widths[c.id] / (room || 1)]))
-    : clampShares(
-        shares(
-          shown.map((c) => ({ id: c.id, weight: c.weight ?? 1 })),
-          draft ?? prefs.widths,
-        ),
-        shownMins,
-        room,
-      )
-  const px = auto
-    ? auto.widths
-    : boxW > 0
-      ? pixelWidths(
-          shown.map((c) => c.id),
-          have,
-          room,
-        )
-      : null
-  // The room as it is now, and the least widths against it: a table never measured (a test, a hidden tab) has no
-  // room to speak of, so a width there moves by shares of a nominal 100 and has no least.
-  const geometry = (left: Column<T>, right: Column<T>) => {
-    const r = roomOf(table.current?.clientWidth || boxW, fixed)
-    return r > 0 ? { r, lo: minOf(left), hi: minOf(right) } : { r: 100, lo: 0, hi: 0 }
+    keepMeasured(measureFit())
+  }, [measurable, rowsKey, shownKey, headKey, prefs.density, loading, error])
+  // The room the columns share, the flexible one, and the widths: those the person set (saved ones in shares are turned
+  // into pixels of this room), the others as their content needs, the flexible column taking what is left.
+  const boxRoom = Math.max(0, boxW - fixed)
+  const flexAt = Math.max(
+    0,
+    shown.findIndex((c) => c.flex),
+  )
+  const flexId = shown[flexAt]?.id
+  const savedPx = migrateWidths(prefs.widths, boxRoom)
+  const layout = layoutWidths(
+    shown.map((c) => ({
+      id: c.id,
+      content: measured.fit[c.id] ?? 0,
+      min: minOf(c),
+      autoMax: c.maxAutoWidth ?? AUTO_MAX,
+      flex: c.id === flexId,
+      saved: draft?.[c.id] ?? savedPx[c.id],
+    })),
+    boxRoom,
+  )
+  const px = layout.widths
+  // What a table narrower than its box leaves over goes to the last column (the row actions), so the table fills its box.
+  const slack = boxW > 0 ? Math.max(0, boxRoom - layout.total) : 0
+  // The widths to save when the edge of column `i` is dragged or stepped: every column as it is now, so the others keep
+  // their widths. The flexible column is left to take up the slack only when it lies after the edge (the edge then
+  // follows the pointer, the room coming from the columns between); a flexible column before it keeps its width.
+  const frozen = (i: number) => {
+    const out = { ...savedPx }
+    shown.forEach((c, j) => {
+      if (c.id === flexId && j > i) delete out[c.id]
+      else out[c.id] = px[c.id]
+    })
+    return out
   }
-
   // What ends a drag in progress (it takes the listeners off the window), so a table that goes away mid-drag leaves none.
   const dragEnd = useRef<(() => void) | null>(null)
   useEffect(() => () => dragEnd.current?.(), [])
   // Two presses on an edge close together are a double click, counted here because a press whose default was
   // prevented does not always go on to make the browser's own `dblclick`.
   const lastPress = useRef({ at: 0, x: 0, i: -1 })
+  // Sets one column to `w` (within its least and most width) and keeps every other column as it is.
+  const widthsWith = (i: number, w: number) => ({
+    ...frozen(i),
+    [shown[i].id]: clampWidth(w, minOf(shown[i]), layout.max[shown[i].id]),
+  })
   const startResize = (i: number, e: ReactPointerEvent) => {
     dragEnd.current?.()
     const prev = lastPress.current
     lastPress.current = { at: e.timeStamp, x: e.clientX, i }
     if (prev.i === i && e.timeStamp - prev.at < 400 && Math.abs(e.clientX - prev.x) < 6) {
       lastPress.current = { at: 0, x: 0, i: -1 }
-      resetEdge(i)
+      fitEdge(i)
       return
     }
     const clientX = e.clientX
     const pid = e.pointerId
-    const left = shown[i]
-    const right = shown[i + 1]
-    if (!right) return
-    const start = { ...have }
-    const at = (x: number) => {
-      const g = geometry(left, right)
-      return resizePair(start, left.id, right.id, x - clientX, g.r, g.lo, g.hi)
-    }
+    const col = shown[i]
+    const from = px[col.id]
+    const at = (x: number) => widthsWith(i, from + x - clientX)
+    // The whole page shows the resize cursor while the edge is held, and no text is picked up on the way.
+    const release = holdResizeCursor()
     const onMove = (ev: PointerEvent) => {
       if (ev.pointerId === pid || !pid) setDraft(at(ev.clientX))
     }
@@ -456,6 +484,7 @@ export function DataTable<T>(props: DataTableProps<T>) {
       window.removeEventListener('pointermove', onMove)
       window.removeEventListener('pointerup', done)
       window.removeEventListener('pointercancel', cancel)
+      release()
       dragEnd.current = null
     }
     const cancel = () => {
@@ -466,7 +495,7 @@ export function DataTable<T>(props: DataTableProps<T>) {
       stop()
       const next = at(ev.clientX)
       // A press with no movement (the first half of a double click) changes nothing.
-      if (next[left.id] !== start[left.id]) update({ widths: next })
+      if (next[col.id] !== from) update({ widths: next })
       setDraft(null)
     }
     window.addEventListener('pointermove', onMove)
@@ -474,34 +503,26 @@ export function DataTable<T>(props: DataTableProps<T>) {
     window.addEventListener('pointercancel', cancel)
     dragEnd.current = stop
   }
-  // A double click on an edge fits the column to its left to its content; in a table that was never measured (a test,
-  // a hidden tab) there is no content width, and it puts the two columns beside it back to their usual proportion.
-  const resetEdge = (i: number) => {
-    const left = shown[i]
-    const right = shown[i + 1]
-    if (!right) return
-    if (boxW > 0) fitEdge(i)
-    else update({ widths: resetPair(have, left.id, right.id, left.weight ?? 1, right.weight ?? 1) })
-  }
+  // A double click on an edge (or Enter on it) fits the column to its left to its widest cell, header included, as far
+  // as its most width. A table that was never measured (a test, a hidden tab) has no content width: nothing changes.
   const fitEdge = (i: number) => {
     const c = shown[i]
-    const want = measureFit()[c.id] ?? 0
-    const target = Math.min(Math.max(want, minOf(c)), Math.max(c.maxAutoWidth ?? AUTO_MAX, minOf(c)))
-    update({ widths: fitColumn(have, c.id, target, room, shownMins) })
+    const want = measureFit().fit[c.id]
+    if (!want) return
+    update({ widths: widthsWith(i, Math.max(want, minOf(c))) })
   }
+  // An arrow on a focused edge moves it by 16px, with Shift by 64px.
   const nudge = (i: number, e: KeyboardEvent) => {
     if (e.key === 'Enter' && !e.altKey) {
       e.preventDefault()
-      resetEdge(i)
+      fitEdge(i)
       return
     }
     const step = e.key === 'ArrowLeft' ? -1 : e.key === 'ArrowRight' ? 1 : 0
-    const left = shown[i]
-    const right = shown[i + 1]
-    if (!step || !right || e.altKey) return
+    if (!step || e.altKey) return
     e.preventDefault()
-    const g = geometry(left, right)
-    update({ widths: resizePair(have, left.id, right.id, step * 0.01 * g.r, g.r, g.lo, g.hi) })
+    const next = widthsWith(i, px[shown[i].id] + step * (e.shiftKey ? 64 : 16))
+    if (next[shown[i].id] !== px[shown[i].id]) update({ widths: next })
   }
 
   // Moving a column: by dragging its header, or Alt and an arrow on it. The order is all the columns', hidden ones too.
@@ -663,6 +684,7 @@ export function DataTable<T>(props: DataTableProps<T>) {
       onPageSize={(n) => update({ pageSize: n })}
       onReset={reset}
       onResetColumns={() => update({ order: [], hidden: [], shown: [], widths: {}, custom: false })}
+      onResetWidths={() => update({ widths: {}, custom: prefs.custom })}
     />
   )
   const sortable = columns.filter((c) => c.sortKey)
@@ -682,17 +704,17 @@ export function DataTable<T>(props: DataTableProps<T>) {
           <table
             ref={table}
             className="w-full table-fixed border-collapse text-left text-sm"
-            style={{ minWidth: auto && auto.total > boxW - fixed ? fixed + auto.total : tableMin }}
+            style={{ width: fixed + layout.total + slack, minWidth: tableMin }}
             data-density={prefs.density}
           >
             <colgroup>
               {selection && <col style={{ width: SELECT_W }} />}
               {shown.map((c) => (
-                <col key={c.id} style={{ width: px ? px[c.id] : `${have[c.id] * 100}%` }} />
+                <col key={c.id} style={{ width: px[c.id] }} />
               ))}
-              {hasLast && <col style={{ width: lastW }} />}
+              {hasLast && <col style={{ width: lastW + slack }} />}
             </colgroup>
-            <thead className="border-b bg-muted/40 text-xs text-muted-foreground">
+            <thead className="group/head border-b bg-muted/40 text-xs text-muted-foreground">
               <tr>
                 {selection && (
                   <th scope="col" className="px-0 py-0">
@@ -754,25 +776,26 @@ export function DataTable<T>(props: DataTableProps<T>) {
                         {c.header}
                       </span>
                     )}
-                    {i < shown.length - 1 && (
-                      <span
-                        role="separator"
-                        aria-orientation="vertical"
-                        aria-label={tc.table.resize(c.header)}
-                        tabIndex={0}
-                        onPointerDown={(e) => {
-                          // Not a drag of the header, and not a text selection.
-                          e.preventDefault()
-                          e.stopPropagation()
-                          startResize(i, e)
-                        }}
-                        onDoubleClick={() => resetEdge(i)}
-                        onKeyDown={(e) => nudge(i, e)}
-                        className="group/grip absolute top-0 -right-2 z-10 flex h-full w-4 cursor-col-resize touch-none items-center justify-center outline-none pointer-coarse:-right-3 pointer-coarse:w-6"
-                      >
-                        <span className="h-5 w-0.5 rounded-full bg-muted-foreground/40 opacity-0 transition-opacity duration-150 group-focus-within/th:opacity-100 group-hover/th:opacity-100 group-hover/grip:bg-primary group-focus-visible/grip:bg-primary" />
-                      </span>
-                    )}
+                    <span
+                      role="separator"
+                      aria-orientation="vertical"
+                      aria-label={tc.table.resize(c.header)}
+                      aria-valuenow={px[c.id]}
+                      aria-valuemin={minOf(c)}
+                      aria-valuemax={layout.max[c.id]}
+                      tabIndex={0}
+                      onPointerDown={(e) => {
+                        // Not a drag of the header, and not a text selection.
+                        e.preventDefault()
+                        e.stopPropagation()
+                        startResize(i, e)
+                      }}
+                      onDoubleClick={() => fitEdge(i)}
+                      onKeyDown={(e) => nudge(i, e)}
+                      className={`group/grip absolute top-0 z-20 flex h-full cursor-col-resize touch-hit touch-none items-center justify-center outline-none ${i === shown.length - 1 && !hasLast ? 'right-0 w-3' : '-right-2 w-4'}`}
+                    >
+                      <span className="h-5 w-0.5 rounded-full bg-muted-foreground/30 opacity-0 transition-opacity duration-150 group-focus-within/head:opacity-100 group-hover/head:opacity-100 group-hover/grip:bg-primary group-focus-visible/grip:bg-primary" />
+                    </span>
                   </th>
                 ))}
                 {hasLast && (
@@ -1091,6 +1114,7 @@ function TableSettings<T>({
   onPageSize,
   onReset,
   onResetColumns,
+  onResetWidths,
 }: {
   all: Column<T>[]
   hidden: string[]
@@ -1103,6 +1127,7 @@ function TableSettings<T>({
   onPageSize: (n: number) => void
   onReset: () => void
   onResetColumns: () => void
+  onResetWidths: () => void
 }) {
   const move = (i: number, by: -1 | 1) => {
     const next = [...order]
@@ -1168,6 +1193,9 @@ function TableSettings<T>({
           </ul>
           <Button type="button" variant="outline" className="mt-1 h-10" onClick={onResetColumns}>
             {tc.table.resetColumns}
+          </Button>
+          <Button type="button" variant="outline" className="h-10" onClick={onResetWidths}>
+            {tc.table.resetWidths}
           </Button>
         </div>
         <fieldset className="grid gap-1">
