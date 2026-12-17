@@ -744,10 +744,17 @@ export function DataTable<T>(props: DataTableProps<T>) {
               {hasLast && <col style={{ width: lastW + slack }} />}
             </colgroup>
             <thead className="group/head border-b bg-muted/40 text-xs text-muted-foreground">
-              <tr className="h-14">
+              <tr className="h-9 pointer-coarse:h-10">
                 {selection && (
                   <th scope="col" className="px-0 py-0">
-                    <label className="flex size-10 cursor-pointer touch-hit items-center justify-center">
+                    {/* Not a label: on a touch screen a label with a tick is made 44px tall, and the header row would be. The
+                        box around the tick is the tap area (touch-hit), and a press on it ticks. */}
+                    <div
+                      className="flex size-9 cursor-pointer touch-hit items-center justify-center pointer-coarse:size-10"
+                      onClick={(e) => {
+                        if (e.target === e.currentTarget && rows.length > 0) toggleAll()
+                      }}
+                    >
                       <input
                         type="checkbox"
                         aria-label={tc.table.selectAll}
@@ -756,7 +763,7 @@ export function DataTable<T>(props: DataTableProps<T>) {
                         onChange={toggleAll}
                         className="size-4 accent-[var(--color-primary)]"
                       />
-                    </label>
+                    </div>
                   </th>
                 )}
                 {shown.map((c, i) => (
@@ -769,7 +776,7 @@ export function DataTable<T>(props: DataTableProps<T>) {
                     aria-keyshortcuts={shown.length > 1 ? 'Alt+ArrowLeft Alt+ArrowRight' : undefined}
                     onPointerDown={(e) => startMove(c, e)}
                     onKeyDown={(e) => moveByKey(c, e)}
-                    className={`group/th relative px-3 py-2 font-medium select-none focus-visible:bg-muted/60 focus-visible:outline-none ${drag?.id === c.id ? 'opacity-40' : ''} ${c.align === 'right' ? 'text-right' : ''}`}
+                    className={`group/th relative px-3 py-0 font-medium select-none focus-visible:bg-muted/60 focus-visible:outline-none ${drag?.id === c.id ? 'opacity-40' : ''} ${c.align === 'right' ? 'text-right' : ''}`}
                   >
                     {dropAt === i && (
                       <span
@@ -789,7 +796,7 @@ export function DataTable<T>(props: DataTableProps<T>) {
                         onClick={() => clickSort(c)}
                         aria-label={tc.table.sortBy(c.header)}
                         data-fit
-                        className="-mx-2 inline-flex h-8 pointer-coarse:h-10 max-w-full items-center gap-1 rounded-md px-2 outline-none transition-colors hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50"
+                        className="-mx-2 inline-flex h-9 pointer-coarse:h-8 pointer-coarse:touch-hit-y max-w-full items-center gap-1 rounded-md px-2 outline-none transition-colors hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50"
                       >
                         <span className="truncate">{c.header}</span>
                         {sortOf(c) === 'ascending' ? (
@@ -830,7 +837,7 @@ export function DataTable<T>(props: DataTableProps<T>) {
                 {hasLast && (
                   <th
                     scope="col"
-                    className={`sticky right-0 z-10 bg-background bg-[linear-gradient(color-mix(in_oklab,var(--color-muted)_40%,transparent),color-mix(in_oklab,var(--color-muted)_40%,transparent))] px-1 py-1 text-right ${STICKY_SHADE}`}
+                    className={`sticky right-0 z-10 bg-background bg-[linear-gradient(color-mix(in_oklab,var(--color-muted)_40%,transparent),color-mix(in_oklab,var(--color-muted)_40%,transparent))] px-1 py-0 text-right ${STICKY_SHADE}`}
                   >
                     <span className="sr-only">{tc.table.actions}</span>
                     {!toolbar && settingsMenu}
@@ -898,7 +905,7 @@ export function DataTable<T>(props: DataTableProps<T>) {
                             key={c.id}
                             scope="row"
                             data-column={c.id}
-                            className={`min-w-0 px-3 font-normal ${c.align === 'right' ? 'text-right' : ''}`}
+                            className={`min-w-0 px-3 py-2.5 font-normal ${c.align === 'right' ? 'text-right' : ''}`}
                           >
                             <div data-fit className="min-w-0 truncate" onPointerEnter={titleIfClipped}>
                               {c.cell(row)}
@@ -908,7 +915,7 @@ export function DataTable<T>(props: DataTableProps<T>) {
                           <td
                             key={c.id}
                             data-column={c.id}
-                            className={`min-w-0 px-3 ${c.align === 'right' ? 'text-right tabular-nums' : ''}`}
+                            className={`min-w-0 px-3 py-2.5 ${c.align === 'right' ? 'text-right tabular-nums' : ''}`}
                           >
                             <div data-fit className="min-w-0 truncate" onPointerEnter={titleIfClipped}>
                               {c.cell(row)}

@@ -114,6 +114,37 @@ describe('the table', () => {
     expect(settings.getAttribute('aria-label')).toBe(tc.table.settings)
   })
 
+  it('has a compact header, rows that are a least height and never a fixed one, and room above and below a cell', async () => {
+    m = await mount(<Probe selected={new Set()} onSelect={() => {}} />, { fixtures: true })
+    // The header: 36px for a mouse, the sort button filling it; 40px on a touch screen, where the button keeps a 44px
+    // tap area through touch-hit-y instead of a taller row.
+    const head = document.querySelector('thead tr')!
+    expect(head.className).toContain('h-9')
+    expect(head.className).toContain('pointer-coarse:h-10')
+    expect(head.className).not.toMatch(/(^|\s)h-(10|11|14)/)
+    for (const th of document.querySelectorAll('thead th[data-column]')) {
+      expect(th.className).toContain('py-0')
+      expect(th.className).not.toMatch(/(^|\s)(pointer-coarse:)?py-[1-9]/)
+    }
+    // Nothing else in the header row (the tick, the settings cell) is taller than the row.
+    expect(document.querySelector('thead th input[type="checkbox"]')!.parentElement!.className).toContain('size-9')
+    expect(document.querySelector('thead th label')).toBeNull()
+    expect(document.querySelector('thead th:last-child')!.className).toContain('py-0')
+    const sort = document.querySelector('thead th[data-column] button')!
+    expect(sort.className).toContain('h-9')
+    expect(sort.className).toContain('pointer-coarse:h-8')
+    expect(sort.className).toContain('pointer-coarse:touch-hit-y')
+    // A row is as tall as its density says at least (a table row grows with its cell, never clips it); the cells have
+    // their own room, so a row of several lines does not touch its borders.
+    const row = document.querySelector('tbody tr')!
+    expect(row.className).toContain('h-14')
+    expect(row.className).not.toMatch(/(^|\s)(max-h|overflow)/)
+    for (const cell of document.querySelectorAll('tbody tr[data-row] > :is(td, th)[data-column]')) {
+      expect(cell.className).toContain('py-2.5')
+      expect(cell.className).not.toMatch(/(^|\s)(h-|max-h|overflow)/)
+    }
+  })
+
   it('says so when there is nothing, and what went wrong with a way to try again', async () => {
     m = await mount(<Probe rows={[]} />, { fixtures: true })
     expect(document.body.textContent).toContain('Nobody.')
