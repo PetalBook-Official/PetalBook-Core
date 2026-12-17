@@ -90,7 +90,7 @@ export function useTablePrefs(id: string) {
     clearPrefs(id)
     setPrefs(defaultPrefs())
   }, [id])
-  return { prefs, update, reset }
+  return { id, prefs, update, reset }
 }
 
 // The columns in the order the administrator chose: the ones they placed first, the rest after, in their own order.

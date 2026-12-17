@@ -265,7 +265,7 @@ export function DataTable<T>(props: DataTableProps<T>) {
   const { selection, bulk, actions, rowAttrs, rowClass, footer, defaultHidden, toolbar, card } = props
   const phone = usePhone()
   const cards = Boolean(card) && phone
-  const { prefs, update, reset } = prefsApi
+  const { id: prefsId, prefs, update, reset } = prefsApi
 
   // The box the table scrolls in: its width decides which columns fit.
   const box = useRef<HTMLDivElement>(null)
@@ -360,8 +360,9 @@ export function DataTable<T>(props: DataTableProps<T>) {
   const [draft, setDraft] = useState<Record<string, number> | null>(null)
   // What an edge that was let go leaves where it was: the widths of the other columns as they were during the drag
   // (the flexible one among them when it lies before the edge), so nothing moves on release. In memory only, never
-  // saved; it is good for the box width it was made at, and is dropped on reset and when the table is drawn again.
-  const [hold, setHold] = useState<{ at: number; widths: Record<string, number> } | null>(null)
+  // saved; it is good for the box width, the table's preferences and the shown columns it was made with, and is dropped when
+  // any of them changes, on reset and when the table is drawn again.
+  const [hold, setHold] = useState<{ key: string; widths: Record<string, number> } | null>(null)
   // The least widths as they are in this box: those, or in a narrow box where they do not fit, the narrow ones.
   const least = leastWidths(
     shown.map((c) => ({ id: c.id, min: ownMin(c), narrowMin: c.narrowMin ?? Math.min(ownMin(c), 140) })),
@@ -429,6 +430,10 @@ export function DataTable<T>(props: DataTableProps<T>) {
   )
   const flexId = shown[flexAt]?.id
   const savedPx = migrateWidths(prefs.widths, boxRoom)
+  const holdKey = `${prefsId}|${boxW}|${shownKey}`
+  // A hold made with something else is dropped (not just ignored: the old widths must not come back with the old box).
+  if (hold && hold.key !== holdKey) setHold(null)
+  const holdWidths = hold?.key === holdKey ? hold.widths : {}
   const layout = layoutWidths(
     shown.map((c) => ({
       id: c.id,
@@ -436,7 +441,7 @@ export function DataTable<T>(props: DataTableProps<T>) {
       min: minOf(c),
       autoMax: c.maxAutoWidth ?? AUTO_MAX,
       flex: c.id === flexId,
-      saved: draft?.[c.id] ?? (hold?.at === boxW ? hold.widths[c.id] : undefined) ?? savedPx[c.id],
+      saved: draft?.[c.id] ?? holdWidths[c.id] ?? savedPx[c.id],
     })),
     boxRoom,
   )
@@ -463,7 +468,7 @@ export function DataTable<T>(props: DataTableProps<T>) {
   // Saves the width of column `i` and holds the others where they are.
   const commit = (i: number, w: number) => {
     update({ widths: widthsWith(i, w) })
-    setHold({ at: boxW, widths: { ...held(i), [shown[i].id]: clampedAt(i, w) } })
+    setHold({ key: holdKey, widths: { ...held(i), [shown[i].id]: clampedAt(i, w) } })
   }
   const startResize = (i: number, e: ReactPointerEvent) => {
     dragEnd.current?.()
@@ -686,12 +691,13 @@ export function DataTable<T>(props: DataTableProps<T>) {
       order={ordered.map((c) => c.id)}
       density={prefs.density}
       pageSize={prefs.pageSize}
-      onToggle={(id, on) =>
+      onToggle={(id, on) => {
+        setHold(null)
         update({
           hidden: on ? hiddenIds.filter((h) => h !== id) : [...hiddenIds, id],
           shown: on ? [...prefs.shown.filter((h) => h !== id), id] : prefs.shown.filter((h) => h !== id),
         })
-      }
+      }}
       onOrder={(order) => update({ order })}
       onDensity={(density) => update({ density })}
       onPageSize={(n) => update({ pageSize: n })}

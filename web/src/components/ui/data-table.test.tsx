@@ -606,6 +606,81 @@ describe('resizing a column', () => {
     expect(all()).toEqual([1804 - 140 - 160 - 100, 140, 160, 100])
   })
 
+  it('drops what is held when a column is shown or hidden', async () => {
+    wide()
+    m = await mount(<Probe />, { fixtures: true })
+    await pointer('pointerdown', edge(1), 300)
+    await pointer('pointermove', window, 340)
+    await pointer('pointerup', window, 340)
+    expect(all()).toEqual([444, 140, 160, 100])
+    await open()
+    const box = (name: string) =>
+      [...document.querySelectorAll<HTMLLabelElement>('[data-slot="popover-content"] label')]
+        .find((l) => l.textContent === name)!
+        .querySelector<HTMLInputElement>('input')!
+    await click(box('Seen'))
+    await click(box('Seen'))
+    // Shown again: the flexible column fills (804 less 140, 160 and 100), not the 444 it was held at.
+    expect(all()).toEqual([404, 140, 160, 100])
+  })
+
+  it('drops what is held when the box changes width, so the old widths do not come back with the old box', async () => {
+    const width = wide()
+    const watchers: (() => void)[] = []
+    vi.stubGlobal(
+      'ResizeObserver',
+      class {
+        constructor(cb: () => void) {
+          watchers.push(cb)
+        }
+        observe() {}
+        unobserve() {}
+        disconnect() {}
+      },
+    )
+    m = await mount(<Probe />, { fixtures: true })
+    await pointer('pointerdown', edge(1), 300)
+    await pointer('pointermove', window, 340)
+    await pointer('pointerup', window, 340)
+    expect(all()).toEqual([444, 140, 160, 100])
+    for (const w of [2000, 1000]) {
+      width.mockReturnValue(w)
+      await act(async () => {
+        watchers.forEach((f) => f())
+      })
+    }
+    expect(all()).toEqual([404, 140, 160, 100])
+  })
+
+  it('drops what is held when the table gets the preferences of another list (a folder to another)', async () => {
+    wide()
+    function Folders() {
+      const [id, setId] = useState('probe')
+      const prefs = useTablePrefs(id)
+      return (
+        <>
+          <button type="button" data-testid="next" onClick={() => setId('other')} />
+          <DataTable
+            prefs={prefs}
+            columns={COLUMNS}
+            rows={ROWS}
+            rowId={(r) => r.id}
+            rowLabel={(r) => r.name}
+            empty="Nobody."
+            actions={(r) => <button type="button">act {r.name}</button>}
+          />
+        </>
+      )
+    }
+    m = await mount(<Folders />, { fixtures: true })
+    await pointer('pointerdown', edge(1), 300)
+    await pointer('pointermove', window, 340)
+    await pointer('pointerup', window, 340)
+    expect(all()).toEqual([444, 140, 160, 100])
+    await click(document.querySelector('[data-testid="next"]'))
+    expect(all()).toEqual([404, 140, 160, 100])
+  })
+
   it('does not widen a table with no actions column past its columns: an edge stays under the pointer', async () => {
     wide()
     m = await mount(<Probe bare />, { fixtures: true })
