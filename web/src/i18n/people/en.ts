@@ -213,7 +213,7 @@ export const peopleEn: PeopleMessages = {
     modeMarkHelp:
       'It counts as verified without an email. A site administrator’s mark counts; an organisation administrator’s is shown but does not hold the address.',
     emailNote:
-      'A changed address has to be verified again. Until it is, the person cannot sign in with it, and password reset links are not sent to it. The old address gets a note with no link.',
+      'A changed address is not trusted until it has been verified: until then the person cannot sign in with it, and no password reset link is sent to it. With a verification email, the person verifies it by opening the link; marking it as verified yourself skips that step. The old address receives a notice without a link.',
     profileSaved: 'The name and username were saved. The address was not changed.',
     edited: 'Saved. The person gets a notice.',
     emailSent: (email: string) => `A verification email was sent to ${email}.`,

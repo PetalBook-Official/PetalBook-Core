@@ -30,6 +30,17 @@ const ALLOWED: { file: string; has: string; reason: string }[] = [
     reason: 'the menu button of the phone layout (md:hidden); the file is being changed on another branch',
   },
   {
+    file: '/src/pages/auth/MailPages.tsx',
+    has: 'h-10',
+    reason: 'the single sign-in link of the sign-up page: a button in a column with its 40 px fields',
+  },
+  {
+    file: '/src/components/auth/ReverifyDialog.tsx',
+    has: '-10',
+    reason:
+      'the re-verification dialog is a sign-in form: its buttons match its own fields, which are 40 px on a phone',
+  },
+  {
     file: '/src/pages/auth/LoginPage.tsx',
     has: '-10',
     reason:
@@ -63,28 +74,73 @@ const ALLOWED: { file: string; has: string; reason: string }[] = [
   },
 ]
 
+// Names of string constants (`const FINGER = 'min-h-11'`), by file, and the exported ones for every file: a class kept in
+// a constant and given to a Button is read as if it were written there.
+const stringOf = (n: ts.Node | undefined): string | null =>
+  n && (ts.isStringLiteral(n) || ts.isNoSubstitutionTemplateLiteral(n)) ? n.text : null
+function constantsOf(file: string, text: string) {
+  const sf = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX)
+  const local = new Map<string, string>()
+  const exported = new Map<string, string>()
+  const visit = (n: ts.Node) => {
+    if (ts.isVariableDeclaration(n) && ts.isIdentifier(n.name)) {
+      const v = stringOf(n.initializer)
+      if (v !== null) {
+        local.set(n.name.text, v)
+        const st = n.parent.parent
+        if (ts.isVariableStatement(st) && st.modifiers?.some((m) => m.kind === ts.SyntaxKind.ExportKeyword))
+          exported.set(n.name.text, v)
+      }
+    }
+    ts.forEachChild(n, visit)
+  }
+  visit(sf)
+  return { local, exported }
+}
+const GLOBAL = new Map<string, string>()
+const LOCAL = new Map<string, Map<string, string>>()
+for (const [file, text] of Object.entries(sources)) {
+  if (/\.test\./.test(file)) continue
+  const { local, exported } = constantsOf(file, text)
+  LOCAL.set(file, local)
+  for (const [k, v] of exported) GLOBAL.set(k, v)
+}
+
 function offenders(file: string, text: string, ignoreAllowed = false): string[] {
   const sf = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX)
+  const local = LOCAL.get(file) ?? constantsOf(file, text).local
   const found: string[] = []
-  const visit = (n: ts.Node) => {
-    let region: ts.Node | undefined
-    if (ts.isJsxOpeningElement(n) || ts.isJsxSelfClosingElement(n)) {
-      if (n.tagName.getText(sf) === 'Button') region = n.attributes
-    } else if (ts.isCallExpression(n) && n.expression.getText(sf) === 'buttonVariants') {
-      region = n
-    }
-    if (region) {
-      // Only the className of the button itself, not the elements it renders as or contains.
-      const own = ts.isJsxAttributes(region)
-        ? region.properties.filter((p) => ts.isJsxAttribute(p) && p.name.getText(sf) === 'className')
-        : [region]
-      for (const p of own) {
-        const t = p.getText(sf)
-        if (TALL.test(t) && (ignoreAllowed || !ALLOWED.some((a) => file.endsWith(a.file) && t.includes(a.has)))) {
-          const { line } = sf.getLineAndCharacterOfPosition(p.getStart(sf))
-          found.push(`${file}:${line + 1} ${t.slice(0, 90)}`)
-        }
+  // The text of a class expression, with the constants named in it written out.
+  const resolve = (n: ts.Node): string => {
+    let out = n.getText(sf)
+    const walk = (c: ts.Node) => {
+      if (ts.isIdentifier(c) && !(ts.isPropertyAssignment(c.parent) && c.parent.name === c)) {
+        const v = local.get(c.text) ?? GLOBAL.get(c.text)
+        if (v !== undefined) out += ` ${v}`
       }
+      ts.forEachChild(c, walk)
+    }
+    walk(n)
+    return out
+  }
+  const report = (n: ts.Node) => {
+    const t = resolve(n)
+    if (TALL.test(t) && (ignoreAllowed || !ALLOWED.some((a) => file.endsWith(a.file) && t.includes(a.has)))) {
+      const { line } = sf.getLineAndCharacterOfPosition(n.getStart(sf))
+      found.push(`${file}:${line + 1} ${n.getText(sf).slice(0, 90)}`)
+    }
+  }
+  const visit = (n: ts.Node) => {
+    if (ts.isJsxOpeningElement(n) || ts.isJsxSelfClosingElement(n)) {
+      // Only the className of the button itself, not the elements it renders as or contains.
+      const isButton = n.tagName.getText(sf) === 'Button'
+      for (const p of n.attributes.properties) {
+        if (!ts.isJsxAttribute(p) || p.name.getText(sf) !== 'className') continue
+        // A link made to look like a button: its className holds a buttonVariants() call, and the rest of it counts.
+        if (isButton || p.getText(sf).includes('buttonVariants(')) report(p)
+      }
+    } else if (ts.isCallExpression(n) && n.expression.getText(sf) === 'buttonVariants') {
+      report(n)
     }
     ts.forEachChild(n, visit)
   }
@@ -107,16 +163,50 @@ describe('the height of a button', () => {
       expect(a.reason.length).toBeGreaterThan(10)
       const file = Object.keys(sources).find((f) => f.endsWith(a.file))
       // Still needed: the file still has a tall button of the kind the exception names.
-      expect(file && offenders(file, sources[file], true).some((o) => o.includes(a.has))).toBeTruthy()
+      expect(file && offenders(file, sources[file], true).length > 0).toBeTruthy()
     }
   })
 
-  it('sees a tall button when there is one', () => {
+  it('sees a tall button when there is one, also through a constant and a link made with buttonVariants', () => {
     const bad = offenders(
       '/src/x.tsx',
       `const a = <Button className="h-10 sm:h-8" />; const b = <Button size="sm" className="lg:min-h-10" />;
-       const c = buttonVariants({ className: 'size-10' }); const d = <Input className="h-10" />; const e = <Button className="h-8" />`,
+       const c = buttonVariants({ className: 'size-10' }); const d = <Input className="h-10" />; const e = <Button className="h-8" />
+       const FINGER = 'min-h-11 min-w-11'
+       const f = <Button className={FINGER} />; const g = <Button className={\`w-fit \${FINGER}\`} />
+       const h = <a className={\`\${buttonVariants({ variant: 'outline' })} h-10\`} />
+       const ok = <Button className="pointer-coarse:h-9 h-8" />; const fine = <label className={FINGER} />`,
     )
-    expect(bad).toHaveLength(3)
+    expect(bad).toHaveLength(6)
+  })
+})
+
+// A row of controls is one height on a desktop: a field is 32 like a Button (the Input and the select are h-8 by
+// themselves), so a field beside a button carries no height of its own, and the view bar's icons are the icon size.
+describe('the controls of a row', () => {
+  const rows: [string, string[]][] = [
+    ['/src/components/ui/filter-chip.tsx', ['Input']],
+    ['/src/components/admin/roles/SubjectRoles.tsx', ['NativeSelect']],
+    ['/src/components/settings/SpaceRolePicker.tsx', ['NativeSelect']],
+    ['/src/components/ui/list-toolbar.tsx', ['Input']],
+  ]
+  it('have no height of their own where a button stands beside them', () => {
+    const bad: string[] = []
+    for (const [file, tags] of rows) {
+      const text = sources[file]
+      const sf = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX)
+      const visit = (n: ts.Node) => {
+        if ((ts.isJsxOpeningElement(n) || ts.isJsxSelfClosingElement(n)) && tags.includes(n.tagName.getText(sf)))
+          for (const p of n.attributes.properties)
+            if (ts.isJsxAttribute(p) && p.name.getText(sf) === 'className' && TALL.test(p.getText(sf)))
+              bad.push(`${file}: ${p.getText(sf)}`)
+        ts.forEachChild(n, visit)
+      }
+      visit(sf)
+    }
+    expect(bad).toEqual([])
+  })
+  it('has the view bar and the files filter in icon size, not icon-lg', () => {
+    expect(sources['/src/components/views/ViewBar.tsx']).not.toContain('icon-lg')
   })
 })

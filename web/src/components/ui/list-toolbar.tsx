@@ -63,7 +63,7 @@ export function ListToolbar({
             onChange={(e) => search.onChange(e.target.value)}
             placeholder={search.placeholder}
             aria-label={search.label}
-            className="h-10 pl-8"
+            className="pl-8"
             autoComplete="off"
           />
         </div>

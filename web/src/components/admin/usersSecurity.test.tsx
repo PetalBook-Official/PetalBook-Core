@@ -239,6 +239,19 @@ describe('users and their sign-in', () => {
     expect(patchBodies(carol.id)[2]).toEqual({ email: 'carol@example.org', emailMode: 'verify' })
   })
 
+  it('refuses an address another account holds even unverified, on the field', async () => {
+    const carol = await open(
+      person(''),
+      (d) => void addPerson(d, 'erin', { email: 'erin@example.test', emailVerified: false }),
+      { email: 'carol@example.test', emailVerified: true },
+    )
+    await openEdit()
+    await type(emailInput(), 'erin@example.test')
+    await saveEdit()
+    await settle(() => emailInput().getAttribute('aria-invalid') === 'true', 'the refusal on the field')
+    expect(patchBodies(carol.id)).toEqual([{ email: 'erin@example.test', emailMode: 'verify' }])
+  })
+
   it('shows a refused username on its field and sends no email request', async () => {
     const carol = await open(person(''), undefined, { email: 'carol@example.test', emailVerified: true })
     await openEdit()

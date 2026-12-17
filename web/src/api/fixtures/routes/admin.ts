@@ -962,10 +962,10 @@ export const adminRoutes: Route[] = [
       const u = userOf(c, c.params.id)
       const { quota, emailMode: _mode, ...rest } = c.body
       void _mode
-      // The address stays unique on the server (a person who holds it unverified is not asked here).
+      // The address stays unique on the whole server: another account's, verified or not, is refused (docs/api.md).
       if (typeof rest.email === 'string' && rest.email !== '' && rest.email !== u.email) {
         const holder = c.data.auth.users.find((o) => o.id !== u.id && o.email === rest.email)
-        if (holder?.emailVerified) throw new Refusal(409, 'email_taken', 'That address belongs to another account.')
+        if (holder) throw new Refusal(409, 'email_taken', 'That address belongs to another account.')
       }
       Object.assign(u, rest)
       if (quota) person(c, u.id).quota = { spaces: null, bytes: null, pages: null, ...person(c, u.id).quota, ...quota }

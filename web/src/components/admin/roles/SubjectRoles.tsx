@@ -122,7 +122,7 @@ export function SubjectRoles({
             <Label htmlFor={selectId}>{tr.subject.add}</Label>
             <div className="flex min-w-0 flex-wrap items-center gap-2">
               <div className="min-w-40 flex-1">
-                <NativeSelect id={selectId} className="h-10" value={choice} onChange={(e) => setChoice(e.target.value)}>
+                <NativeSelect id={selectId} value={choice} onChange={(e) => setChoice(e.target.value)}>
                   <option value="">{tr.subject.pick}</option>
                   {addable.map((r) => (
                     <option key={r.id} value={r.id}>
