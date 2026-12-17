@@ -10886,8 +10886,10 @@ site-only setting that must be the same for every tenant says why in
 the site.** Its people are given the site's values (`GET /api/settings`, and
 every check of the server), `registration.mode` included. `GET
 /api/admin/tenants/0000000000/settings` answers every setting with `tenant:
-null` and `effective` the site's value; no rule of the site's for it and no plan
-counts (none can be stored). Every write of its layer is refused with `409
+null` and `effective` the site's value. The API never writes its organisation
+layer, and every read resolves to the site's values: no rule of the site's for
+it and no plan counts, even one stored before. Every write of its layer is
+refused with `409
 default_follows_site`, whoever makes it (a site administrator from the whole
 site or in its scope, or its own administrator): `PUT
 /api/admin/tenants/0000000000/settings/{key}` with any body (`value`, `lower`,
