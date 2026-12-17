@@ -1,13 +1,19 @@
 import { createContext, useContext, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
+import { ADMIN_HEADER_LINE, ADMIN_HEADER_ROW } from '@/components/layout/frames'
 
 // The slot a page's primary action goes in. The header owns it; the page's own component fills it with
 // AdminPageActions, so a panel keeps its action next to the state it acts on.
 const ActionsSlot = createContext<HTMLElement | null | undefined>(undefined)
 
-// The top of an administration page: the title (the page's h1), a line saying what the page is for, and on the right
-// the page's primary action. On a phone the title wraps and the actions go below it. The tab strip and the page itself
-// are the children, under the header.
+// The one header of every administration page, with tabs or without: a row of the title (the page's h1) with the page's
+// primary action at its end, and under it one line saying what the page is for. The shape is fixed, so the tabs under it
+// stand at the same height on every page: the row is 40 px whether or not there is an action (the button is centred in
+// the row and never makes it taller), and the line is always there (empty when the page has none), cut short with the
+// whole text in its title; on a phone it wraps to two lines and the room for both is always reserved.
+// A page of a person or an organisation has its picture before the title (64 px, as tall as the row and the line on a
+// desktop); there the actions may wrap under the title on a phone. The tab strip and the page itself are the
+// children, under the header.
 export function AdminPageHeader({
   title,
   description,
@@ -26,34 +32,57 @@ export function AdminPageHeader({
   children?: ReactNode
 }) {
   const [slot, setSlot] = useState<HTMLElement | null>(null)
+  const detail = leading !== undefined
+  // Every button in the slot is 40 px, the height of the title row, whichever page put it there.
+  // On a page of a person or an organisation the actions sit beside the picture and the title on a desktop, and on a
+  // phone take a row of their own under them, the whole width, where they wrap: beside a 64 px picture a long action
+  // ("Manage as organisation administrator") would run past a 375 px screen.
+  const actionSlot = (
+    <div
+      ref={setSlot}
+      data-slot="admin-page-actions"
+      className={
+        detail
+          ? 'ml-auto flex min-w-0 flex-wrap items-center justify-end gap-2 empty:hidden *:data-[slot=button]:h-10 max-sm:ml-0 max-sm:basis-full max-sm:justify-start sm:min-h-10'
+          : 'ml-auto flex shrink-0 items-center justify-end gap-2 empty:hidden *:data-[slot=button]:h-10'
+      }
+    >
+      {actions}
+    </div>
+  )
   return (
     <ActionsSlot.Provider value={slot}>
       <div data-slot="admin-page" className="min-w-0 space-y-5">
         <header
           data-slot="admin-page-header"
-          className="flex min-w-0 flex-wrap items-start justify-between gap-x-3 gap-y-3"
+          className={`flex min-w-0 items-start gap-3 ${detail ? 'flex-wrap sm:flex-nowrap' : ''}`}
         >
-          <div className="flex min-w-0 flex-1 basis-60 items-center gap-3">
-            {leading}
-            <div className="min-w-0">
-              <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
-                <h1 className="min-w-0 text-xl font-semibold tracking-tight [overflow-wrap:anywhere]">{title}</h1>
+          {leading}
+          <div className={`min-w-0 flex-1 ${detail ? 'max-sm:basis-[calc(100%-4.75rem)]' : ''}`}>
+            <div
+              data-slot="admin-page-title-row"
+              className={`flex min-w-0 items-center gap-x-3 ${detail ? 'min-h-10 flex-wrap gap-y-2' : ADMIN_HEADER_ROW}`}
+            >
+              <div className="flex min-w-0 flex-1 items-center gap-x-2 max-sm:basis-40">
+                <h1
+                  title={title}
+                  className={`min-w-0 text-xl font-semibold tracking-tight ${detail ? '[overflow-wrap:anywhere]' : 'truncate'}`}
+                >
+                  {title}
+                </h1>
                 {meta}
               </div>
-              {description && (
-                <p data-slot="page-description" className="mt-1 text-sm text-muted-foreground">
-                  {description}
-                </p>
-              )}
+              {!detail && actionSlot}
             </div>
+            <p
+              data-slot="page-description"
+              title={description}
+              className={`${ADMIN_HEADER_LINE} line-clamp-2 overflow-hidden text-sm leading-5 text-muted-foreground md:truncate`}
+            >
+              {description}
+            </p>
           </div>
-          <div
-            ref={setSlot}
-            data-slot="admin-page-actions"
-            className="ml-auto flex shrink-0 flex-wrap items-center justify-end gap-2 empty:hidden"
-          >
-            {actions}
-          </div>
+          {detail && actionSlot}
         </header>
         {children}
       </div>

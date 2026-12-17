@@ -109,6 +109,7 @@ export function PersonPage({ id, tab }: { id: string; tab?: string }) {
         tabsLabel={tc.person.tabsLabel}
         active={active}
         contentKey={active}
+        narrow
         before={<FormMessage focusRef={messageRef}>{error ? error.message : ''}</FormMessage>}
         leading={<Avatar id={u.id} name={u.name} username={u.username} avatar={u.avatar} size={64} />}
         meta={

@@ -1101,14 +1101,18 @@ export function useTenants(enabled = true, fresh = false, origin?: TenantOrigin)
 // name). It is for a picker that must not hold every tenant; `next` says there are more than were asked for. The answer
 // before stays on show while the next one comes.
 export const TENANT_SEARCH_LIMIT = 20
-export function useTenantSearch(q: string, enabled: boolean) {
-  return useQuery({
-    queryKey: [...keys.tenants, 'search', q],
-    enabled,
-    staleTime: 15_000,
-    placeholderData: keepPreviousData,
-    queryFn: ({ signal }) => adminApi.tenants({ q, limit: TENANT_SEARCH_LIMIT }, signal),
-  })
+// `client` is the site's own, for a search made inside a tenant's scope (the scope's client carries its header).
+export function useTenantSearch(q: string, enabled: boolean, client?: QueryClient) {
+  return useQuery(
+    {
+      queryKey: [...keys.tenants, 'search', q],
+      enabled,
+      staleTime: 15_000,
+      placeholderData: keepPreviousData,
+      queryFn: ({ signal }) => adminApi.tenants({ q, limit: TENANT_SEARCH_LIMIT }, signal),
+    },
+    client,
+  )
 }
 // One tenant (its name, for a banner or a heading); under keys.tenants, so a rename reads it again.
 export function useTenant(id: string | null) {

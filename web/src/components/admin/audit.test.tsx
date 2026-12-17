@@ -2,6 +2,7 @@
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { Route, Routes } from 'react-router'
 import { SidebarProvider } from '@/components/ui/sidebar'
+import { ADMIN_HEADER_ROW, ADMIN_MAX } from '@/components/layout/frames'
 import type { FixtureData } from '@/api/fixtures/data/model'
 import { tc } from '@/i18n/console'
 import { tsec } from '@/i18n/security'
@@ -221,9 +222,9 @@ describe('the table of the audit log', () => {
     expect(login.textContent).toContain('admin')
   })
 
-  it('uses the full width of the console', async () => {
+  it('is in the console column, which uses the room of a wide window', async () => {
     await open('/admin/audit')
-    expect(document.querySelector('main')!.hasAttribute('data-wide')).toBe(true)
+    expect(document.querySelector('main')!.className).toContain(ADMIN_MAX)
   })
 
   it('opens a drawer with every field, the detail as JSON and the identifiers, and narrows to its actor or target', async () => {
@@ -381,9 +382,9 @@ describe('the table of the audit log', () => {
 
   it('keeps the header\'s "⋯" on the title row: the title takes the room and the actions sit at the right', async () => {
     await open('/admin/audit')
-    const header = q('[data-slot="admin-page-header"]')!
-    expect(header.className).toContain('flex-wrap')
-    expect(header.firstElementChild!.className).toContain('basis-60')
+    const row = q('[data-slot="admin-page-title-row"]')!
+    expect(row.className).toContain(ADMIN_HEADER_ROW)
+    expect(row.contains(q('[data-slot="admin-page-actions"]'))).toBe(true)
     expect(q('[data-slot="admin-page-actions"]')!.className).toContain('ml-auto')
   })
 })

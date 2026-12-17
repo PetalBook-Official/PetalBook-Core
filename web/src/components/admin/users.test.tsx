@@ -2,6 +2,7 @@
 import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { Route, Routes } from 'react-router'
 import { SidebarProvider } from '@/components/ui/sidebar'
+import { ADMIN_MAX, ADMIN_READABLE } from '@/components/layout/frames'
 import { tc } from '@/i18n/console'
 import { t } from '@/i18n'
 import { tsec } from '@/i18n/security'
@@ -164,19 +165,23 @@ describe('the list of people', () => {
     expect(document.querySelector('[data-slot="bulk-bar"]')).not.toBeNull()
   })
 
-  it('uses the full width of the console, where a page of one form keeps a readable one', async () => {
+  it('has the console column of every page, where a page of one form keeps a readable width inside it', async () => {
     await open('/admin/users')
     await settle(() => rows().length >= 1, 'people')
-    expect(document.querySelector('main')!.hasAttribute('data-wide')).toBe(true)
+    const column = document.querySelector('main')!.className
+    expect(column).toContain(ADMIN_MAX)
+    const content = () => document.querySelector('[data-slot="admin-page-content"]')!.className
+    expect(content()).not.toContain(ADMIN_READABLE)
     await m!.unmount()
-    // The settings are wide too, for the directory of their groups beside the rows; a page of one form is not.
+    // The settings are the same column, and so is a page of one form: its content alone is held to a readable width.
     await open('/admin/settings')
     await settle(() => document.querySelector('main') !== null && text().length > 0, 'the settings')
-    expect(document.querySelector('main')!.hasAttribute('data-wide')).toBe(true)
+    expect(document.querySelector('main')!.className).toBe(column)
     await m!.unmount()
     await open('/admin/security/access')
     await settle(() => document.querySelector('main') !== null && text().length > 0, 'the access page')
-    expect(document.querySelector('main')!.hasAttribute('data-wide')).toBe(false)
+    expect(document.querySelector('main')!.className).toBe(column)
+    expect(content()).toContain(ADMIN_READABLE)
   })
 
   it('is a stack of cards on a phone, each a link to the person, with the state as a dot and the role', async () => {

@@ -5,8 +5,10 @@ import { SECTION_SHAPE, type AdminShape } from '@/components/admin/adminShapes'
 import { t } from '@/i18n'
 import {
   ADMIN_MAIN,
+  ADMIN_HEADER_LINE,
+  ADMIN_HEADER_ROW,
   ADMIN_MAX,
-  ADMIN_MAX_WIDE,
+  ADMIN_READABLE,
   ADMIN_RAIL_FOLDED,
   ADMIN_RAIL_OPEN,
   EDITOR_COLUMN,
@@ -168,11 +170,14 @@ export function AdminPageSkeleton({
   content = 'cards',
   actions,
   detail,
+  readable,
 }: {
   tabs?: boolean
   content?: AdminShape['content']
   actions?: boolean
   detail?: boolean
+  // The content keeps the readable width (a form, a detail), at the left edge.
+  readable?: boolean
 }) {
   return (
     <Busy slot="admin-page" className={detail ? 'grid min-w-0 gap-3' : 'min-w-0 space-y-5'}>
@@ -182,25 +187,24 @@ export function AdminPageSkeleton({
         </div>
       )}
       <div className="min-w-0 space-y-5">
-        <div className="flex min-w-0 flex-wrap items-start justify-between gap-x-3 gap-y-3">
-          <div className="flex min-w-0 flex-1 basis-60 items-center gap-3">
-            {detail && <Skeleton className="size-16 shrink-0 rounded-full" />}
-            <div className="min-w-0 flex-1">
-              <Line slot="title" line="h-7" bar="h-6" w="w-48" />
-              <Line line="mt-1 h-5" bar="h-4" w="w-80 max-w-full" />
-              {/* On a phone the line of help wraps: a page with an action or a name under it has one short line, the
-                  overview's is three, the others' two. */}
-              {Array.from({ length: detail || actions ? 0 : content === 'cards' ? 2 : 1 }, (_, i) => (
-                <Line key={i} line="h-5 sm:hidden" bar="h-4" w={i === 0 ? 'w-full' : 'w-2/3'} />
-              ))}
+        {/* The header's fixed shape (AdminPageHeader): the title's row of 40 px with the action at its end, and the line of
+            help under it, always there. */}
+        <div className="flex min-w-0 items-start gap-3">
+          {detail && <Skeleton className="size-16 shrink-0 rounded-full" />}
+          <div className="min-w-0 flex-1">
+            <div className={`flex min-w-0 items-center gap-x-3 ${detail ? 'min-h-10' : ADMIN_HEADER_ROW}`}>
+              <Line slot="title" line="min-w-0 flex-1" bar="h-6" w="w-48 max-w-full" />
+              {actions && (
+                <div data-skeleton="actions" className="ml-auto flex shrink-0 items-center justify-end gap-2">
+                  <Skeleton className="h-9 w-32" />
+                  <Skeleton className="h-9 w-28 max-sm:hidden" />
+                </div>
+              )}
+            </div>
+            <div className={`${ADMIN_HEADER_LINE} flex items-center`}>
+              <Skeleton className="h-4 w-80 max-w-full" />
             </div>
           </div>
-          {actions && (
-            <div data-skeleton="actions" className="ml-auto flex shrink-0 flex-wrap items-center justify-end gap-2">
-              <Skeleton className="h-9 w-32" />
-              <Skeleton className="h-9 w-28" />
-            </div>
-          )}
         </div>
         {tabs && (
           <div className="-mx-4 px-4 md:mx-0 md:px-0">
@@ -211,7 +215,7 @@ export function AdminPageSkeleton({
             </div>
           </div>
         )}
-        <div data-skeleton="content" className="min-w-0">
+        <div data-skeleton="content" className={`min-w-0 ${readable ? ADMIN_READABLE : ''}`}>
           {content === 'table' ? <ListSkeleton /> : content === 'form' ? <SectionSkeleton /> : <CardsSkeleton />}
         </div>
       </div>
@@ -244,15 +248,13 @@ export function AdminFrameSkeleton({ shape = SECTION_SHAPE.home }: { shape?: Adm
           <div className="flex h-14 shrink-0 items-center border-b px-3 md:hidden">
             <Skeleton className="h-4 w-32" />
           </div>
-          <main
-            data-skeleton="admin-main"
-            className={`@container/admin ${ADMIN_MAIN} ${shape.wide ? ADMIN_MAX_WIDE : ADMIN_MAX}`}
-          >
+          <main data-skeleton="admin-main" className={`@container/admin ${ADMIN_MAIN} ${ADMIN_MAX}`}>
             <AdminPageSkeleton
               tabs={shape.tabs}
               content={shape.content}
               actions={shape.actions}
               detail={shape.detail}
+              readable={!shape.wide}
             />
           </main>
         </div>

@@ -4,7 +4,7 @@ import { QueryClientProvider, useQuery, useQueryClient, type QueryClient } from 
 import { LogOut, UserCog } from 'lucide-react'
 import { consoleScopesQuery } from '@/api/admin'
 import { keys, useSession } from '@/api/hooks'
-import type { SessionInfo } from '@/api/types'
+import type { ConsoleScope, SessionInfo } from '@/api/types'
 import { acrossSite } from '@/lib/access'
 import { scopedClient } from '@/lib/scopedClient'
 import { adminPath, adminTenantPath, adminUserPath, type AdminSection } from '@/lib/urls'
@@ -19,6 +19,10 @@ import { tt } from '@/i18n/tenants'
 // reads through the site's client and never carries the header.
 
 const ScopeContext = createContext<string | null>(null)
+// Whether the person is a site administrator, as the site's own session says (inside a scope the session is the scope's,
+// which holds no site key).
+const SiteAdminContext = createContext(false)
+export const useIsSiteAdministrator = (): boolean => useContext(SiteAdminContext)
 
 // The site's own client, which a tenant's scope sits under: what the console's frame reads without the scope (the
 // selector's list of scopes).
@@ -57,7 +61,9 @@ export function useAcrossSite(): boolean {
 // each tenant (the tabs of its page share it). A write made in it has the site's client read the tenants again.
 export function TenantScope({ tenant, children }: { tenant: string | null; children: ReactNode }) {
   const main = useQueryClient()
-  const who = useSession().data?.user?.id ?? null
+  const me = useSession().data?.user
+  const who = me?.id ?? null
+  const siteAdministrator = acrossSite(me)
   const listed = useQuery(consoleScopesQuery, main).data
   const client = useMemo(() => {
     if (tenant === null) return main
@@ -81,9 +87,11 @@ export function TenantScope({ tenant, children }: { tenant: string | null; child
   }, [main, tenant, who, listed])
   return (
     <MainClientContext.Provider value={main}>
-      <ScopeContext.Provider value={tenant}>
-        {client === main ? children : <QueryClientProvider client={client}>{children}</QueryClientProvider>}
-      </ScopeContext.Provider>
+      <SiteAdminContext.Provider value={siteAdministrator}>
+        <ScopeContext.Provider value={tenant}>
+          {client === main ? children : <QueryClientProvider client={client}>{children}</QueryClientProvider>}
+        </ScopeContext.Provider>
+      </SiteAdminContext.Provider>
     </MainClientContext.Provider>
   )
 }
@@ -112,6 +120,22 @@ export function ManageAsButton({
       {tt.scope.manageAs}
     </Button>
   )
+}
+
+// Whether the console in a tenant's scope says so (ScopeBanner): only where the person acts beyond their own rights there.
+// The list of scopes gives the capacity: `tenant_admin` when the organisation's own roles give them all they hold in it (no
+// bar: it is their console), `site_admin` when some of it is held across the site only (the bar). A scope that is not in
+// the list is a site administrator's entry from the organisations' list or the search (the bar); for anyone else it is
+// not a place they act in. Until the list is known the answer is the likelier one, which the loading shape draws and the
+// console waits for before it shows the page, so the bar is never shown and taken away.
+export function bannerExpected(
+  listed: readonly ConsoleScope[] | undefined,
+  tenant: string,
+  siteAdministrator: boolean,
+): boolean {
+  const here = listed?.find((s) => s.kind === 'tenant' && s.id === tenant)
+  if (here) return here.capacity === 'site_admin'
+  return siteAdministrator
 }
 
 // The bar that says the console is in a tenant's scope and leads out of it, back to the tenant's page. It is the first

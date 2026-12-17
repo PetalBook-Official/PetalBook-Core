@@ -1,5 +1,5 @@
 import { Navigate, useLocation } from 'react-router'
-import { shapeOfPath, shapeOfSection } from './adminShapes'
+import { shapeOfPath } from './adminShapes'
 import { TriangleAlert } from 'lucide-react'
 import { ApiError } from '@/api/client'
 import { useSiteSettings, useTenant, useTenantOverview, useUserRow } from '@/api/admin'
@@ -22,7 +22,7 @@ import { GROUP_IDS, groupOfCategory } from './settings/categories'
 
 // The tenant made with the server: its people are no organisation's (their spaces are their own).
 const DEFAULT_TENANT_ID = '0000000000'
-import { ScopeBanner, TenantScope, useAdminPaths } from './TenantScope'
+import { bannerExpected, ScopeBanner, TenantScope, useAdminPaths } from './TenantScope'
 import { TenantPage } from './TenantPage'
 import { PersonPage } from './users/PersonPage'
 
@@ -85,6 +85,7 @@ function Console({ scope, segments, siteUser }: { scope: string | null; segments
   const actsAsSite = siteUser
   const site = actsAsSite && scope === null
   const tenant = useTenant(scope)
+  const scopes = useConsoleScopes()
   const me = useSession().data?.user
   const ownTenant = ownTenantOf(me)
   const ownTenantName = ownTenant?.name
@@ -147,9 +148,7 @@ function Console({ scope, segments, siteUser }: { scope: string | null; segments
   // The names for the trail of a detail page: the same queries the page itself reads, so no further request.
   const personRow = useUserRow(second ?? '', person)
   const tenantRow = useTenantOverview(second ?? '', ofTenant)
-  // The frame is as wide for every page of a section as its widest page needs, so that the title and the tabs stay where
-  // they are when the page changes; a page that is a form keeps its own readable width inside it.
-  const wide = !person && !ofTenant && !!section && shapeOfSection(section.key, tabs).wide
+  // The frame is one width for every page; a page that is a form keeps its own readable width inside it.
   const tab = person || ofTenant ? undefined : (tabs.find((x) => x.key === second) ?? tabs[0])
   useDocumentTitle(
     `${(person || ofTenant ? section?.label : tab && tabs.length > 1 && tab.label !== section?.label ? `${tab.label} · ${section?.label}` : section?.label) ?? tc.title} · ${tc.title} · ${t.appName}`,
@@ -158,7 +157,12 @@ function Console({ scope, segments, siteUser }: { scope: string | null; segments
   // A tenant that is not there (or not this person's to manage) is an address that does not exist.
   if (scope !== null && tenant.isError && tenant.error instanceof ApiError && tenant.error.status === 404)
     return <NotFoundPage />
-  if (scope !== null && tenant.isPending) return <AdminFrameSkeleton shape={shapeOfPath(pathname)} />
+  if (scope !== null && (tenant.isPending || scopes.isPending))
+    return (
+      <AdminFrameSkeleton
+        shape={{ ...shapeOfPath(pathname), scoped: scopes.data ? bannerExpected(scopes.data, scope, siteUser) : false }}
+      />
+    )
   // A link to the roles page waits until it is known whether roles are on, rather than being sent away at once.
   if (!section && first === 'roles' && roles.pending) return <AdminFrameSkeleton shape={shapeOfPath(pathname)} />
   if (!section && first === 'audit' && auditFeature === undefined)
@@ -193,7 +197,6 @@ function Console({ scope, segments, siteUser }: { scope: string | null; segments
       sections={sections}
       active={section.key}
       tab={!person && !ofTenant && tabs.length > 1 ? tab?.label : undefined}
-      wide={wide}
       detail={
         person
           ? (personRow.data?.user.name ?? tc.crumbPerson)
@@ -201,8 +204,14 @@ function Console({ scope, segments, siteUser }: { scope: string | null; segments
             ? (tenantRow.data?.tenant.name ?? tc.crumbTenant)
             : undefined
       }
-      // A site administrator acting as a tenant's says so, and leads out to its page; a tenant's own administrator is in their console, not acting.
-      banner={scope !== null && actsAsSite ? <ScopeBanner tenantId={scope} name={tenant.data?.name} /> : undefined}
+      // Acting beyond one's own rights says so, and leads out to the organisation's page: a site administrator's entry from
+      // the list or the search, or a scope where something is held across the site only. Whoever administers the
+      // organisation by its own roles (capacity tenant_admin) is in their console, not acting, and has none.
+      banner={
+        scope !== null && bannerExpected(scopes.data, scope, actsAsSite) ? (
+          <ScopeBanner tenantId={scope} name={tenant.data?.name} />
+        ) : undefined
+      }
     >
       {person ? (
         <PersonPage id={second} tab={third} />
@@ -216,7 +225,7 @@ function Console({ scope, segments, siteUser }: { scope: string | null; segments
           active={tab?.key}
           before={org && scope !== null && tenant.data?.emergencyWarning ? <EmergencyWarning /> : undefined}
           contentKey={`${section.key}/${tab?.key}`}
-          narrow={wide && !tab?.wide}
+          narrow={!tab?.wide}
         >
           {tab?.render()}
         </AdminPage>

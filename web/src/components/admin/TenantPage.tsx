@@ -120,6 +120,7 @@ export function TenantPage({ id, tab }: { id: string; tab?: string }) {
         tabsLabel={td.tabsLabel}
         active={current}
         contentKey={current}
+        narrow
       >
         <TenantScope tenant={SCOPED.includes(current) ? id : null}>{body[current]()}</TenantScope>
       </AdminPage>

@@ -9,7 +9,7 @@ import { act } from 'react'
 import {
   ADMIN_MAIN,
   ADMIN_MAX,
-  ADMIN_MAX_WIDE,
+  ADMIN_READABLE,
   EDITOR_COLUMN,
   EDITOR_TOOLBAR_COLUMN,
   HOME_COLUMN,
@@ -144,7 +144,7 @@ describe('the console', () => {
     expect(top.className).not.toMatch(/\bmx-auto\b/)
     expect(h.querySelector('[data-skeleton="tabs"]')).not.toBeNull()
   })
-  it('frames a whole page in the console main, narrow or wide', () => {
+  it('frames a whole page in the one console main, its content narrow or wide', () => {
     const narrow = {
       tabs: false,
       content: 'form',
@@ -161,8 +161,11 @@ describe('the console', () => {
     } as const
     const h = draw(createElement(AdminFrameSkeleton, { shape: narrow }))
     has(h.querySelector('[data-skeleton="admin-main"]'), `${ADMIN_MAIN} ${ADMIN_MAX}`)
+    // A form keeps the readable width for its content, at the left edge; the frame is the same.
+    expect(h.querySelector('[data-skeleton="content"]')!.className).toContain(ADMIN_READABLE)
     act(() => root!.render(createElement(AdminFrameSkeleton, { shape: wide })))
-    has(h.querySelector('[data-skeleton="admin-main"]'), `${ADMIN_MAIN} ${ADMIN_MAX_WIDE}`)
+    has(h.querySelector('[data-skeleton="admin-main"]'), `${ADMIN_MAIN} ${ADMIN_MAX}`)
+    expect(h.querySelector('[data-skeleton="content"]')!.className).not.toContain(ADMIN_READABLE)
   })
 })
 
@@ -224,7 +227,12 @@ describe('the real layout and its skeleton share one constant', () => {
     ['components/editor/EditorSession.tsx', 'EDITOR_COLUMN'],
     ['components/editor/EditorSession.tsx', 'EDITOR_TOOLBAR_COLUMN'],
     ['components/admin/AdminLayout.tsx', 'ADMIN_MAIN'],
-    ['components/admin/AdminLayout.tsx', 'ADMIN_MAX_WIDE'],
+    ['components/admin/AdminLayout.tsx', 'ADMIN_MAX'],
+    ['components/skeletons.tsx', 'ADMIN_MAX'],
+    ['components/admin/AdminPageHeader.tsx', 'ADMIN_HEADER_ROW'],
+    ['components/skeletons.tsx', 'ADMIN_HEADER_ROW'],
+    ['components/admin/AdminPageHeader.tsx', 'ADMIN_HEADER_LINE'],
+    ['components/skeletons.tsx', 'ADMIN_HEADER_LINE'],
     ['components/settings/SettingsRoute.tsx', 'SETTINGS_BODY'],
     ['components/home/HomePage.tsx', 'HOME_COLUMN'],
     ['pages/TagsPage.tsx', 'LIST_COLUMN'],
@@ -273,14 +281,18 @@ describe('no generic page skeleton where a shape is known', () => {
 })
 
 describe('a site administrator in a tenant’s console', () => {
-  it('draws the scope bar above the frame only for a tenant’s address', async () => {
+  it('draws the scope bar above the frame only where the shape says so', async () => {
     const { shapeOfPath } = await import('@/components/admin/adminShapes')
-    const scoped = draw(createElement(AdminFrameSkeleton, { shape: shapeOfPath('/admin/t/acme/users') }))
+    const scoped = draw(
+      createElement(AdminFrameSkeleton, { shape: { ...shapeOfPath('/admin/t/acme/users'), scoped: true } }),
+    )
     const bar = slot(scoped, 'scope-bar')
     expect(bar).not.toBeNull()
     expect(bar!.nextElementSibling?.contains(slot(scoped, 'admin-main'))).toBe(true)
     act(() => root?.unmount())
     host?.remove()
+    // The address alone does not say it: the console sets it once the list of scopes is known.
+    expect(shapeOfPath('/admin/t/acme/users').scoped).toBeFalsy()
     const own = draw(createElement(AdminFrameSkeleton, { shape: shapeOfPath('/admin/users') }))
     expect(slot(own, 'scope-bar')).toBeNull()
   })
