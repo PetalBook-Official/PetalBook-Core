@@ -3,6 +3,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { Route, Routes } from 'react-router'
 import type { ConsoleScope } from '@/api/types'
 import type { FixtureData } from '@/api/fixtures/data/model'
+import { Button } from '@/components/ui/button'
 import { SidebarProvider } from '@/components/ui/sidebar'
 import { ADMIN_HEADER_LINE, ADMIN_HEADER_ROW, ADMIN_MAX, ADMIN_READABLE } from '@/components/layout/frames'
 import { tc } from '@/i18n/console'
@@ -123,7 +124,7 @@ describe('the header of an administration page', () => {
 
 describe('the header component', () => {
   const tokens = (el: Element | null) => (el?.getAttribute('class') ?? '').split(/\s+/)
-  const draw = async (props: { title: string; description?: string; actions?: ReactNode }) => {
+  const draw = async (props: { title: string; description?: string; actions?: ReactNode; leading?: ReactNode }) => {
     const { createRoot } = await import('react-dom/client')
     const { act } = await import('react')
     const host = document.createElement('div')
@@ -161,6 +162,15 @@ describe('the header component', () => {
     }
     expect(shapes.size).toBe(1)
   })
+  it('gives every button in the slot of the actions one height, whatever size the page asked for', async () => {
+    // A page's own button may be the small or the default size; side by side in the header they must match the row.
+    for (const leading of [undefined, <span key="a">A</span>]) {
+      const d = await draw({ title: 'T', leading, actions: <Button size="sm">One</Button> })
+      expect(tokens(d.host.querySelector('[data-slot="admin-page-actions"]'))).toContain('*:data-[slot=button]:h-10')
+      d.done()
+    }
+  })
+
   it('keeps the heights in the constants the loading shape shares, and always draws the slot of the line', () => {
     expect(ADMIN_HEADER_ROW.split(' ')).toEqual(['h-10'])
     expect(ADMIN_HEADER_LINE.split(' ')).toEqual(expect.arrayContaining(['h-10', 'md:h-5']))
@@ -324,6 +334,15 @@ describe('the search of the switcher', () => {
     await type(field()!, 'beta')
     // Straight after retyping: the rows of "acme" are not shown, and Enter takes none of them.
     await settle(() => !names().includes('Acme'), 'the old rows gone')
+    await press(field()!, 'Enter')
+    expect(locationText()).toBe('/admin')
+    // After the pause, while the answer to "beta" is on its way: the old rows still stay away and Enter takes none.
+    await settle(
+      () => m!.requests.some((r) => /^\/api\/admin\/tenants\?/.test(r.url) && r.url.includes('q=beta')),
+      'the search for beta sent',
+    )
+    expect(names()).not.toContain('Beta Labs')
+    expect(names()).not.toContain('Acme')
     await press(field()!, 'Enter')
     expect(locationText()).toBe('/admin')
     await settle(() => names().includes('Beta Labs'), 'Beta found')

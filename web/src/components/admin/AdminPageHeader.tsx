@@ -33,12 +33,32 @@ export function AdminPageHeader({
 }) {
   const [slot, setSlot] = useState<HTMLElement | null>(null)
   const detail = leading !== undefined
+  // Every button in the slot is 40 px, the height of the title row, whichever page put it there.
+  // On a page of a person or an organisation the actions sit beside the picture and the title on a desktop, and on a
+  // phone take a row of their own under them, the whole width, where they wrap: beside a 64 px picture a long action
+  // ("Manage as organisation administrator") would run past a 375 px screen.
+  const actionSlot = (
+    <div
+      ref={setSlot}
+      data-slot="admin-page-actions"
+      className={
+        detail
+          ? 'ml-auto flex min-w-0 flex-wrap items-center justify-end gap-2 empty:hidden *:data-[slot=button]:h-10 max-sm:ml-0 max-sm:basis-full max-sm:justify-start sm:min-h-10'
+          : 'ml-auto flex shrink-0 items-center justify-end gap-2 empty:hidden *:data-[slot=button]:h-10'
+      }
+    >
+      {actions}
+    </div>
+  )
   return (
     <ActionsSlot.Provider value={slot}>
       <div data-slot="admin-page" className="min-w-0 space-y-5">
-        <header data-slot="admin-page-header" className="flex min-w-0 items-start gap-3">
+        <header
+          data-slot="admin-page-header"
+          className={`flex min-w-0 items-start gap-3 ${detail ? 'flex-wrap sm:flex-nowrap' : ''}`}
+        >
           {leading}
-          <div className="min-w-0 flex-1">
+          <div className={`min-w-0 flex-1 ${detail ? 'max-sm:basis-[calc(100%-4.75rem)]' : ''}`}>
             <div
               data-slot="admin-page-title-row"
               className={`flex min-w-0 items-center gap-x-3 ${detail ? 'min-h-10 flex-wrap gap-y-2' : ADMIN_HEADER_ROW}`}
@@ -52,13 +72,7 @@ export function AdminPageHeader({
                 </h1>
                 {meta}
               </div>
-              <div
-                ref={setSlot}
-                data-slot="admin-page-actions"
-                className={`ml-auto flex shrink-0 items-center justify-end gap-2 empty:hidden ${detail ? 'flex-wrap' : ''}`}
-              >
-                {actions}
-              </div>
+              {!detail && actionSlot}
             </div>
             <p
               data-slot="page-description"
@@ -68,6 +82,7 @@ export function AdminPageHeader({
               {description}
             </p>
           </div>
+          {detail && actionSlot}
         </header>
         {children}
       </div>

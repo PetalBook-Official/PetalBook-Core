@@ -194,7 +194,7 @@ export const consoleEn: ConsoleMessages = {
     unknown: 'unknown',
   },
   pageHelp: {
-    'home/home': 'What needs action, whether capacity is at risk, who uses it, and recent sensitive actions.',
+    'home/home': 'What needs action, whether capacity is at risk, how much it is used, and recent sensitive actions.',
     'users/all': 'See, filter and manage everyone on this server.',
     'users/invites': 'Create invite links and see the ones not yet used.',
     'users/deleted': 'Deleted people can be restored until they are purged.',
