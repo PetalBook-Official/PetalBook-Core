@@ -36,37 +36,55 @@ export function resetChartChoice() {
   memory = null
 }
 
-const W = 300
-const H = 64
-const PAD = 4
+export const W = 300
+export const H = 64
+const PAD = 5
 
-// A day's value as a drawing: contiguous days are one area and one line; a day without a value (null) breaks them, so
-// a gap is never drawn as a zero.
-function segments(values: (number | null)[]): { x: number; y: number }[][] {
+type Pt = { x: number; y: number }
+
+// Where each day sits across the period: by its date, not by its place in the list, so a day that is missing from the
+// list leaves a gap instead of squeezing its neighbours together. The first listed day is the left edge and the last
+// the right edge, whatever there is to draw in between. A list that holds no dates falls back to even steps.
+export function placeDays(days: string[]): number[] {
+  const t = days.map((d) => Date.parse(`${d}T00:00:00Z`))
+  const even = t.some(Number.isNaN) || t.length < 2 || t[t.length - 1] <= t[0]
+  if (even) return days.map((_, i) => (days.length > 1 ? (i / (days.length - 1)) * W : W / 2))
+  const span = t[t.length - 1] - t[0]
+  return t.map((v) => ((v - t[0]) / span) * W)
+}
+
+// The days with a value as stretches of points: contiguous days are one line and one area; a day without a value (null)
+// breaks them, so a gap is never drawn as a zero. A flat series sits in the middle rather than on the floor.
+export function segments(days: string[], values: (number | null)[]): { flat: boolean; segs: Pt[][] } {
   const known = values.filter((v): v is number => v !== null)
-  if (known.length === 0) return []
+  if (known.length === 0) return { flat: false, segs: [] }
   const lo = Math.min(...known)
   const hi = Math.max(...known)
+  const flat = hi === lo
   const span = hi - lo || 1
-  const x = (i: number) => (values.length > 1 ? (i / (values.length - 1)) * W : W / 2)
-  // A flat series sits in the middle rather than on the floor.
-  const y = (v: number) => (hi === lo ? H / 2 : H - PAD - ((v - lo) / span) * (H - 2 * PAD))
-  const out: { x: number; y: number }[][] = []
-  let cur: { x: number; y: number }[] = []
+  const xs = placeDays(days)
+  const y = (v: number) => (flat ? H / 2 : H - PAD - ((v - lo) / span) * (H - 2 * PAD))
+  const out: Pt[][] = []
+  let cur: Pt[] = []
   values.forEach((v, i) => {
     if (v === null) {
       if (cur.length) out.push(cur)
       cur = []
-    } else cur.push({ x: x(i), y: y(v) })
+    } else cur.push({ x: xs[i], y: y(v) })
   })
   if (cur.length) out.push(cur)
-  return out
+  return { flat, segs: out }
 }
 
-// One series over 30 days: a line and a faint area in the info blue (the brand's colour is for actions), as inline SVG
-// with no chart library, 64 px tall; the lowest, highest and latest values as text beside it (one under another where the
-// chart is narrow, as three in a row are); and a switch that turns the drawing into a table of the same days. The drawing
-// has a text summary for a reader that cannot see it.
+const num = (n: number) => String(Math.round(n * 100) / 100)
+
+// One series over the period, as a tile: the title and the switch on one row; the latest value large, with the change
+// over the period and the lowest and highest as small text beside it; and under that a drawing across the full width of
+// the card, 64 px tall, in the info blue (the brand's colour is for actions), as inline SVG with no chart library. The
+// drawing is placed by date over the whole period, with a dotted baseline so that days before the first record read as
+// "nothing yet" and not as a short chart. With fewer than two days of values there is no trend to draw: the value is
+// shown with a note instead. The drawing has a text summary for a reader that cannot see it, and the switch turns it
+// into a table of the same days.
 export function TrendChart({
   title,
   days,
@@ -87,13 +105,20 @@ export function TrendChart({
   const hi = known.length ? Math.max(...known.map((p) => p.v)) : null
   const first = known[0]
   const last = known.at(-1)
+  const enough = known.length >= 2
   const summary =
     first && last
       ? tch.summary(title, absoluteDay(days[first.i]), absoluteDay(days[last.i]), format(first.v), format(last.v))
       : tch.nothing(title)
-  const segs = segments(values)
+  const { flat, segs } = segments(days, values)
+  const delta = enough ? last!.v - first.v : 0
+  const change = !enough
+    ? null
+    : delta === 0
+      ? tch.unchanged
+      : tch.change(`${delta > 0 ? '+' : '−'}${format(Math.abs(delta))}`)
   return (
-    <figure data-slot="trend-chart" data-chart={slot} className="@container/chart m-0 flex min-w-0 flex-col gap-2">
+    <figure data-slot="trend-chart" data-chart={slot} className="m-0 flex w-full min-w-0 flex-col gap-1.5">
       <div className="flex min-w-0 items-center justify-between gap-x-3">
         <figcaption className="min-w-0 flex-1 text-sm font-medium break-words">{title}</figcaption>
         <button
@@ -107,6 +132,36 @@ export function TrendChart({
           {asTable ? tch.showChart : tch.showTable}
         </button>
       </div>
+      {!asTable && (
+        <div
+          className="flex min-w-0 flex-wrap items-baseline justify-between gap-x-4 gap-y-0.5"
+          data-slot="chart-figures"
+        >
+          <p className="m-0 flex min-w-0 items-baseline gap-2">
+            <span className="sr-only">{tch.last}</span>
+            <span className="text-xl leading-tight font-semibold break-words tabular-nums" data-slot="chart-latest">
+              {last ? format(last.v) : tch.noValue}
+            </span>
+            {change && (
+              <span className="text-xs text-muted-foreground tabular-nums" data-slot="chart-change">
+                {change}
+              </span>
+            )}
+          </p>
+          {enough && (
+            <dl className="m-0 flex flex-wrap gap-x-3 text-xs text-muted-foreground" data-slot="chart-range">
+              <div className="flex gap-1">
+                <dt>{tch.min}</dt>
+                <dd className="m-0 tabular-nums">{format(lo as number)}</dd>
+              </div>
+              <div className="flex gap-1">
+                <dt>{tch.max}</dt>
+                <dd className="m-0 tabular-nums">{format(hi as number)}</dd>
+              </div>
+            </dl>
+          )}
+        </div>
+      )}
       <div id={id} className="min-w-0">
         {asTable ? (
           <div className="max-h-64 min-w-0 overflow-auto rounded-md border" data-slot="chart-table">
@@ -136,7 +191,7 @@ export function TrendChart({
               </tbody>
             </table>
           </div>
-        ) : (
+        ) : enough ? (
           <div className="text-info">
             <svg
               viewBox={`0 0 ${W} ${H}`}
@@ -146,21 +201,45 @@ export function TrendChart({
               className="block h-16 w-full"
               data-slot="chart-svg"
             >
+              <line
+                x1="0"
+                x2={W}
+                y1={H - 0.5}
+                y2={H - 0.5}
+                className="stroke-border"
+                strokeWidth="1"
+                strokeDasharray="2 3"
+                vectorEffect="non-scaling-stroke"
+                data-slot="chart-baseline"
+              />
               {segs.map((seg, i) =>
                 seg.length === 1 ? (
-                  <circle key={i} cx={seg[0].x} cy={seg[0].y} r="2" fill="currentColor" />
+                  // A lone day is a round dot: a zero-length line with a round cap keeps its shape when the drawing
+                  // is stretched.
+                  <path
+                    key={i}
+                    d={`M${num(seg[0].x)},${num(seg[0].y)} h0`}
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="5"
+                    strokeLinecap="round"
+                    vectorEffect="non-scaling-stroke"
+                    data-slot="chart-dot"
+                  />
                 ) : (
                   <g key={i}>
+                    {!flat && (
+                      <path
+                        d={`M${num(seg[0].x)},${H} ${seg.map((p) => `L${num(p.x)},${num(p.y)}`).join(' ')} L${num(seg.at(-1)!.x)},${H} Z`}
+                        fill="currentColor"
+                        opacity="0.12"
+                      />
+                    )}
                     <path
-                      d={`M${seg[0].x},${H} ${seg.map((p) => `L${p.x},${p.y}`).join(' ')} L${seg.at(-1)!.x},${H} Z`}
-                      fill="currentColor"
-                      opacity="0.12"
-                    />
-                    <path
-                      d={`M${seg.map((p) => `${p.x},${p.y}`).join(' L')}`}
+                      d={`M${seg.map((p) => `${num(p.x)},${num(p.y)}`).join(' L')}`}
                       fill="none"
                       stroke="currentColor"
-                      strokeWidth="2"
+                      strokeWidth={flat ? 1.5 : 2}
                       strokeLinejoin="round"
                       vectorEffect="non-scaling-stroke"
                     />
@@ -169,28 +248,12 @@ export function TrendChart({
               )}
             </svg>
           </div>
+        ) : (
+          <p className="m-0 text-xs text-muted-foreground" data-slot="chart-note">
+            {tch.notEnough}
+          </p>
         )}
       </div>
-      {known.length > 0 && !asTable && (
-        <dl
-          className="grid grid-cols-3 gap-2 text-xs @max-[12rem]/chart:grid-cols-1 @max-[12rem]/chart:gap-0.5"
-          data-slot="chart-figures"
-        >
-          {[
-            [tch.min, lo],
-            [tch.max, hi],
-            [tch.last, last?.v ?? null],
-          ].map(([label, v]) => (
-            <div
-              key={String(label)}
-              className="min-w-0 @max-[12rem]/chart:flex @max-[12rem]/chart:items-baseline @max-[12rem]/chart:justify-between @max-[12rem]/chart:gap-2"
-            >
-              <dt className="text-muted-foreground">{label}</dt>
-              <dd className="font-medium break-words tabular-nums">{v === null ? tch.noValue : format(v as number)}</dd>
-            </div>
-          ))}
-        </dl>
-      )}
     </figure>
   )
 }

@@ -5,10 +5,12 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { tc } from '@/i18n/console'
 import { installDomShims } from '@/testing/harness'
 import { absoluteDay } from './format'
-import { resetChartChoice, TrendChart } from './TrendChart'
+import { placeDays, resetChartChoice, TrendChart, W } from './TrendChart'
 
-// The chart is inline SVG: a line and a faint area, the lowest, highest and latest values as text, a text summary for a
-// reader who cannot see it, gaps for days without a value, and a switch to a table of the same days that is remembered.
+// The chart is inline SVG across the full width of its card: a line and a faint area placed by date over the period, the
+// latest value large with the change, lowest and highest as small text, a text summary for a reader who cannot see it,
+// gaps for days without a value, a note instead of a drawing when there is no trend yet, and a switch to a table of the
+// same days that is remembered.
 
 beforeAll(installDomShims)
 const days = ['2026-11-01', '2026-11-02', '2026-11-03', '2026-11-04', '2026-11-05']
@@ -45,10 +47,12 @@ describe('the trend chart', () => {
     expect(paths[0].getAttribute('opacity')).toBe('0.12')
     expect(paths[1].getAttribute('stroke')).toBe('currentColor')
     expect(paths[1].getAttribute('vector-effect')).toBe('non-scaling-stroke')
-    // The lowest, highest and latest are text beside it, not inside the drawing.
+    // The latest is large, with the change over the period; the lowest and highest are small text, not in the drawing.
     expect(svg().querySelector('text')).toBeNull()
-    expect(host.querySelector('[data-slot="chart-figures"]')!.textContent).toBe(
-      `${tc.dashboard.chart.min}1 x${tc.dashboard.chart.max}5 x${tc.dashboard.chart.last}4 x`,
+    expect(host.querySelector('[data-slot="chart-latest"]')!.textContent).toBe('4 x')
+    expect(host.querySelector('[data-slot="chart-change"]')!.textContent).toBe(tc.dashboard.chart.change('+3 x'))
+    expect(host.querySelector('[data-slot="chart-range"]')!.textContent).toBe(
+      `${tc.dashboard.chart.min}1 x${tc.dashboard.chart.max}5 x`,
     )
     expect(host.querySelector('figure figcaption')!.textContent).toBe('Changes')
     // The line is the info blue, not the brand's rose (which is for actions); the figure is not a card of its own.
@@ -62,12 +66,76 @@ describe('the trend chart', () => {
     expect(svg().querySelectorAll('g')).toHaveLength(2)
     expect(svg().querySelectorAll('path')).toHaveLength(4)
     // A lone day is a dot, and nothing at all is said so.
-    await draw([null, 4, null, null, null])
-    expect(svg().querySelectorAll('circle')).toHaveLength(1)
+    await draw([2, null, 4, null, 3])
+    expect(svg().querySelectorAll('[data-slot="chart-dot"]')).toHaveLength(3)
+    expect(svg().querySelectorAll('g')).toHaveLength(0)
+  })
+
+  it('draws no trend from fewer than two days of values: the value and a short note instead', async () => {
+    await draw([null, null, null, 4, null])
+    expect(host.querySelector('svg')).toBeNull()
+    expect(host.querySelector('[data-slot="chart-note"]')!.textContent).toBe(tc.dashboard.chart.notEnough)
+    expect(host.querySelector('[data-slot="chart-latest"]')!.textContent).toBe('4 x')
+    expect(host.querySelector('[data-slot="chart-change"]')).toBeNull()
+    expect(host.querySelector('[data-slot="chart-range"]')).toBeNull()
+    // Nothing at all: no value to show, and the same note.
     await draw([null, null, null, null, null])
-    expect(svg().querySelectorAll('path, circle')).toHaveLength(0)
-    expect(svg().getAttribute('aria-label')).toBe(tc.dashboard.chart.nothing('Changes'))
-    expect(host.querySelector('[data-slot="chart-figures"]')).toBeNull()
+    expect(host.querySelector('svg')).toBeNull()
+    expect(host.querySelector('[data-slot="chart-latest"]')!.textContent).toBe(tc.dashboard.chart.noValue)
+    expect(host.querySelector('[data-slot="chart-note"]')!.textContent).toBe(tc.dashboard.chart.notEnough)
+  })
+
+  it('draws a flat series as a thin line without an area, in the middle of the drawing', async () => {
+    await draw([3, 3, 3, 3, 3])
+    expect(svg().querySelectorAll('g')).toHaveLength(1)
+    const paths = svg().querySelectorAll('g path')
+    expect(paths).toHaveLength(1)
+    expect(paths[0].getAttribute('opacity')).toBeNull()
+    expect(paths[0].getAttribute('stroke-width')).toBe('1.5')
+    expect(paths[0].getAttribute('d')).toBe('M0,32 L75,32 L150,32 L225,32 L300,32')
+    expect(host.querySelector('[data-slot="chart-change"]')!.textContent).toBe(tc.dashboard.chart.unchanged)
+  })
+
+  it('places each day by its date over the whole period, whatever is listed', () => {
+    expect(placeDays(['2026-11-01', '2026-11-02', '2026-11-05'])).toEqual([0, W / 4, W])
+    // Even steps for the days of a plain list; a lone day is in the middle; unreadable dates fall back to even steps.
+    expect(placeDays(days)).toEqual([0, 75, 150, 225, 300])
+    expect(placeDays(['2026-11-01'])).toEqual([W / 2])
+    expect(placeDays(['a', 'b', 'c'])).toEqual([0, 150, 300])
+  })
+
+  it('keeps the last days of a thirty-day period at the right, and a dotted baseline across the rest', async () => {
+    const month = Array.from({ length: 30 }, (_, i) => `2026-11-${String(i + 1).padStart(2, '0')}`)
+    const sparse = month.map((_, i) => (i >= 27 ? i - 26 : null))
+    await act(async () => {
+      root.render(<TrendChart title="Changes" days={month} values={sparse} format={(n) => `${n}`} slot="t" />)
+    })
+    const line = svg().querySelectorAll('g path')[1].getAttribute('d')!
+    const xs = line
+      .replace('M', '')
+      .split(' L')
+      .map((p) => Number(p.split(',')[0]))
+    expect(xs).toHaveLength(3)
+    expect(xs[0]).toBeCloseTo((27 / 29) * W, 1)
+    expect(xs[2]).toBe(W)
+    const base = svg().querySelector('[data-slot="chart-baseline"]')!
+    expect(base.getAttribute('x1')).toBe('0')
+    expect(base.getAttribute('x2')).toBe(String(W))
+  })
+
+  it('is as wide as its card and 64 px tall, with no block of its own in a corner', async () => {
+    await draw([1, 3, 2, 5, 4])
+    const fig = host.querySelector('figure')!
+    expect(fig.className).toContain('w-full')
+    expect(fig.className).toContain('min-w-0')
+    expect(svg().getAttribute('class')).toContain('w-full')
+    expect(svg().getAttribute('class')).toContain('h-16')
+    expect(svg().getAttribute('class')).toContain('block')
+    // The title and the switch are one row; the value comes before the drawing.
+    const kids = [...fig.children].map((c) => c.getAttribute('data-slot') ?? c.tagName)
+    expect(kids).toEqual(['DIV', 'chart-figures', 'DIV'])
+    expect(fig.children[0].contains(host.querySelector('figcaption'))).toBe(true)
+    expect(fig.children[0].contains(sw())).toBe(true)
   })
 
   it('turns into a table of the same days with a caption, says "no record" for a gap, and remembers the choice', async () => {
@@ -105,9 +173,10 @@ describe('the trend chart', () => {
     // One stretch: an area and a line, unbroken.
     expect(svg().querySelectorAll('g')).toHaveLength(1)
     expect(svg().querySelectorAll('path')).toHaveLength(2)
-    expect(host.querySelector('[data-slot="chart-figures"]')!.textContent).toBe(
-      `${tc.dashboard.chart.min}0 x${tc.dashboard.chart.max}3 x${tc.dashboard.chart.last}0 x`,
+    expect(host.querySelector('[data-slot="chart-range"]')!.textContent).toBe(
+      `${tc.dashboard.chart.min}0 x${tc.dashboard.chart.max}3 x`,
     )
+    expect(host.querySelector('[data-slot="chart-latest"]')!.textContent).toBe('0 x')
     // Before counting began is no record; after it, a quiet day is 0.
     await draw([null, null, 0, 0, 0])
     expect(svg().querySelectorAll('g')).toHaveLength(1)
