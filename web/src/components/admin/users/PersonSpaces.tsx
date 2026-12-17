@@ -8,7 +8,7 @@ import { PersonCard, CardBody } from './PersonCard'
 import { Badge } from '@/components/ui/badge'
 import { t } from '@/i18n'
 import { tc } from '@/i18n/console'
-import { CardRowsSkeleton } from '@/components/skeletons'
+import { PersonCardsSkeleton } from '@/components/skeletons'
 
 // Where a person belongs: the spaces they are a member of with their role there, and the groups they are in.
 export function PersonSpaces({ u }: { u: User }) {
@@ -17,7 +17,7 @@ export function PersonSpaces({ u }: { u: User }) {
     queryFn: ({ signal }) => adminApi.userMemberships(u.id, signal),
     staleTime: 10_000,
   })
-  if (list.isPending) return <CardRowsSkeleton rows={2} />
+  if (list.isPending) return <PersonCardsSkeleton />
   if (list.isError) return <ErrorState message={tc.person.memberships.loadFailed} onRetry={() => void list.refetch()} />
   const { spaces, groups } = list.data
   return (

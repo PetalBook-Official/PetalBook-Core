@@ -295,7 +295,7 @@ function ConnectedAccounts({ u }: { u: User }) {
     >
       {list.isPending ? (
         <CardBody>
-          <PanelSkeleton rows={1} />
+          <PanelSkeleton rows={1} quiet />
         </CardBody>
       ) : list.isError ? (
         <CardBody>

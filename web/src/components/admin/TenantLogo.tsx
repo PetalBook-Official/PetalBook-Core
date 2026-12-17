@@ -13,6 +13,7 @@ import { Button } from '@/components/ui/button'
 import { tp } from '@/i18n/people'
 import { useInScope } from '@/lib/scopedClient'
 import { Skeleton } from '@/components/ui/skeleton'
+import { t } from '@/i18n'
 
 const say = (e: unknown, fallback: string) => (e instanceof ApiError || e instanceof Error ? e.message : fallback)
 
@@ -53,7 +54,10 @@ export function TenantLogo({ tenant, name }: { tenant: string; name: string }) {
       <div className="flex items-center gap-4" data-slot="tenant-logo">
         <OrgLogo logo={current} name={name} size={64} beside={false} letter />
         {known.isPending ? (
-          <Skeleton className="h-4 w-32" />
+          <span role="status" aria-busy="true" className="min-w-0">
+            <span className="sr-only">{t.common.loading}</span>
+            <Skeleton className="h-4 w-32" />
+          </span>
         ) : (
           <p className="min-w-0 text-sm text-muted-foreground">{current ? w.has : w.none}</p>
         )}

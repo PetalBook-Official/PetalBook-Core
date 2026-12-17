@@ -75,10 +75,15 @@ describe('the Roles page while it is read', () => {
     await settle(() => content() !== null, 'the page')
     expect(skeleton()).not.toBeNull()
     for (const words of EMPTY_WORDS) expect(content()!.textContent).not.toContain(words)
+    // Everything painted before the answer came: none of the empty or "off" words, in any render.
+    const whileHeld = w.seen.length
+    expect(whileHeld).toBeGreaterThan(0)
     h.release()
     await settle(() => document.querySelector('[data-slot="roles-page"]') !== null, 'the roles')
     w.stop()
-    for (const words of EMPTY_WORDS.slice(0, 1)) expect(w.seen.some((s) => s.includes(words))).toBe(false)
+    for (const words of EMPTY_WORDS) expect(w.seen.slice(0, whileHeld).some((s) => s.includes(words))).toBe(false)
+    // The "off" note is never painted at all in an organisation that has the feature on; "none yet" may be, once known.
+    expect(w.seen.some((s) => s.includes(tr.offHelp))).toBe(false)
   })
 
   it('shows a skeleton, and not "no custom roles", while the roles are asked', async () => {

@@ -36,7 +36,7 @@ export default function AllSpacesPage() {
   const org = places.length > 1 ? places.find((p) => p.id === current)?.name : undefined
 
   let body
-  if (spaces.isPending) body = <ListSkeleton />
+  if (spaces.isPending) body = <ListSkeleton toolbar="field" />
   else if (spaces.isError) body = <ErrorState message={spaces.error.message} onRetry={() => void spaces.refetch()} />
   else
     body = (

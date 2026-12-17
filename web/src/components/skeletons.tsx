@@ -151,7 +151,17 @@ export function PageLinesSkeleton({ rows = 4 }: { rows?: number }) {
 }
 
 // A few rows that fill the width of the card, dialog or drawer they are in.
-export function PanelSkeleton({ rows = 3 }: { rows?: number }) {
+// `quiet` is for one of several that wait together on a page (the cards of a person's security): the page announces
+// once, and this one is only bars, marked busy.
+export function PanelSkeleton({ rows = 3, quiet }: { rows?: number; quiet?: boolean }) {
+  if (quiet)
+    return (
+      <div data-skeleton="panel" aria-busy="true" className="w-full">
+        <Inside.Provider value>
+          <SettingsRowsSkeleton rows={rows} />
+        </Inside.Provider>
+      </div>
+    )
   return (
     <Busy slot="panel" className="w-full">
       <SettingsRowsSkeleton rows={rows} />
@@ -168,6 +178,7 @@ export function SectionSkeleton({
   help,
   description,
   table,
+  list,
 }: {
   rows?: number
   sections?: number
@@ -176,13 +187,28 @@ export function SectionSkeleton({
   description?: boolean
   // The section's body is a table with its toolbar, not rows of settings.
   table?: boolean
+  // The section's body is a bordered list of two lines to a row (the organisations and their figures).
+  list?: boolean
 }) {
   return (
     <Busy slot="section" className="grid w-full grid-cols-1 gap-8">
       {Array.from({ length: sections }, (_, i) => (
         <div key={i} data-skeleton="settings-section" className="grid grid-cols-1 gap-3">
           <SectionHead help={help} description={description ?? true} />
-          {table ? <TableSkeleton rows={rows} /> : <SettingsRowsSkeleton rows={rows} />}
+          {table ? (
+            <TableSkeleton rows={rows} />
+          ) : list ? (
+            <div className="divide-y rounded-lg border">
+              {Array.from({ length: rows }, (_, k) => (
+                <div key={k} data-skeleton-row="" className="grid h-11 content-center gap-0.5 px-3">
+                  <Line line="h-5" bar="h-4" w="w-1/4" />
+                  <Line line="h-4" bar="h-3" w="w-1/2" />
+                </div>
+              ))}
+            </div>
+          ) : (
+            <SettingsRowsSkeleton rows={rows} />
+          )}
         </div>
       ))}
     </Busy>
@@ -338,6 +364,46 @@ export function CardRowsSkeleton({ rows = 3 }: { rows?: number }) {
   )
 }
 
+// Cards of a person's page (PersonCard) before they are read: each a head of 56 px (its name, and a line under it) over a
+// rule, then lines of 44 px.
+export function PersonCardsSkeleton({ cards = 2, rows = 3 }: { cards?: number; rows?: number }) {
+  return (
+    <Busy slot="person-cards" className="grid min-w-0 gap-6">
+      {Array.from({ length: cards }, (_, i) => (
+        <div key={i} data-skeleton="person-card" className={`${PANEL} overflow-hidden`}>
+          <div className="flex min-h-14 items-center border-b px-4 py-2">
+            <Line line="h-5" bar="h-4" w="w-32" />
+          </div>
+          <div className="grid divide-y">
+            {Array.from({ length: rows }, (_, k) => (
+              <div key={k} data-skeleton-row="" className="flex h-11 items-center gap-3 px-4">
+                <Skeleton className="h-4 w-1/3" />
+                <Skeleton className="ml-auto h-4 w-16" />
+              </div>
+            ))}
+          </div>
+        </div>
+      ))}
+    </Busy>
+  )
+}
+
+// The entries of a list of pages (PageListView): rows of 68 px, divided, each with its icon at the start, a title and a line
+// of tags under it.
+export function PageEntriesSkeleton({ rows = 6 }: { rows?: number }) {
+  return (
+    <Busy slot="page-entries" className="divide-y divide-border/60">
+      {Array.from({ length: rows }, (_, i) => (
+        <div key={i} data-skeleton-row="" className="relative grid h-[68px] content-center gap-1 pl-11">
+          <Skeleton className="absolute top-2.5 left-3 size-6 rounded-md" />
+          <Line line="h-5" bar="h-4" w={i % 2 ? 'w-1/3' : 'w-1/2'} />
+          <Skeleton className="h-4 w-16 rounded-full" />
+        </div>
+      ))}
+    </Busy>
+  )
+}
+
 // A toolbar (a search field and a button) and the rows of a table or a list. Alone it fills the column it is in; `framed`
 // gives it the column of a list page, for a route that has no page around it yet.
 export function ListSkeleton({
@@ -346,15 +412,17 @@ export function ListSkeleton({
   framed,
 }: {
   rows?: number
-  toolbar?: boolean
+  // A search field with a control at the end of it (the tags), or the search field alone (all spaces), or nothing.
+  toolbar?: boolean | 'field'
   framed?: boolean
 }) {
   return (
     <Busy slot="list" className={framed ? `${LIST_COLUMN} space-y-4` : 'w-full min-w-0 space-y-4'}>
-      {toolbar && (
+      {toolbar === 'field' && <Skeleton className="h-9 w-full" />}
+      {toolbar === true && (
         <div className="flex items-center gap-2">
-          <Skeleton className="h-9 w-56 max-w-full" />
-          <Skeleton className="ml-auto h-9 w-24" />
+          <Skeleton className="h-9 min-w-0 flex-1" />
+          <Skeleton className="h-9 w-48 shrink-0" />
         </div>
       )}
       <ListRows rows={rows} />
@@ -619,16 +687,19 @@ export function HomeSkeleton() {
     <Busy slot="home" className={HOME_COLUMN}>
       <div className="grid gap-4">
         <Line line="h-9" bar="h-7" w="w-1/2" />
-        <Skeleton className="h-4 w-1/3" />
       </div>
+      {/* The note box: its title, the field of 80 px and the line under it. */}
       <div className="grid gap-2">
         <Line line="h-5" bar="h-4" w="w-24" />
-        <Skeleton className="h-24 rounded-lg" />
+        <div className="grid gap-2">
+          <Skeleton className="h-20 rounded-lg" />
+          <Skeleton className="ml-auto h-7 w-24" />
+        </div>
       </div>
       {[0, 1].map((i) => (
         <div key={i} className="grid gap-2">
           <Line line="h-5" bar="h-4" w="w-28" />
-          <PageLinesSkeleton rows={i === 0 ? 5 : 3} />
+          <PageLinesSkeleton rows={i === 0 ? 3 : 2} />
         </div>
       ))}
     </Busy>

@@ -22,6 +22,8 @@ import {
   AdminFrameSkeleton,
   AdminPageSkeleton,
   BorderedListSkeleton,
+  PageEntriesSkeleton,
+  PersonCardsSkeleton,
   CardRowsSkeleton,
   CardsSkeleton,
   EditorSkeleton,
@@ -522,6 +524,63 @@ describe('the other patterns', () => {
     for (const c of tokens(columns(6))) expect(tokens(figures.className), c).toContain(c)
     expect(figures.children).toHaveLength(6)
     expect(h.querySelectorAll('[data-skeleton="card"]')).toHaveLength(3)
+  })
+})
+
+describe('the shapes of the second round', () => {
+  it('cards of a person are a head of 56 px over a rule, then rows of 44', () => {
+    const h = draw(createElement(PersonCardsSkeleton, { cards: 2, rows: 3 }))
+    expect(h.querySelectorAll('[data-skeleton="person-card"]')).toHaveLength(2)
+    const card = h.querySelector('[data-skeleton="person-card"]')!
+    has(card.firstElementChild, 'min-h-14 border-b')
+    expect(card.querySelectorAll('[data-skeleton-row]')).toHaveLength(3)
+    has(card.querySelector('[data-skeleton-row]'), 'h-11')
+    expect(h.querySelectorAll('[role="status"]')).toHaveLength(1)
+  })
+  it('a section may hold a bordered list of two lines to a row', () => {
+    const h = draw(createElement(SectionSkeleton, { list: true, rows: 2 }))
+    const rows = h.querySelectorAll('[data-skeleton-row]')
+    expect(rows).toHaveLength(2)
+    has(rows[0], 'h-11')
+    has(rows[0].parentElement, 'divide-y rounded-lg border')
+  })
+  it('a quiet panel is only bars, marked busy, so that several waiting together announce once', () => {
+    const h = draw(
+      createElement(
+        'div',
+        null,
+        createElement(PanelSkeleton, { rows: 1 }),
+        createElement(PanelSkeleton, { rows: 1, quiet: true }),
+      ),
+    )
+    expect(h.querySelectorAll('[role="status"]')).toHaveLength(1)
+    expect(h.querySelectorAll('[aria-busy="true"]')).toHaveLength(2)
+    expect(h.querySelectorAll('[data-skeleton="panel"] [data-skeleton-row]')).toHaveLength(2)
+  })
+  it('the list has a search field and a control, or the field alone, or no toolbar', () => {
+    const both = draw(createElement(ListSkeleton))
+    expect(both.querySelectorAll('.h-9')).toHaveLength(2)
+    act(() => root?.unmount())
+    both.remove()
+    const field = draw(createElement(ListSkeleton, { toolbar: 'field' }))
+    expect(field.querySelectorAll('.h-9.w-full')).toHaveLength(1)
+    act(() => root?.unmount())
+    field.remove()
+    expect(draw(createElement(ListSkeleton, { toolbar: false })).querySelector('.h-9.w-full')).toBeNull()
+  })
+  it('the entries of a list of pages are rows of 68 px with an icon, a title and a line', () => {
+    const h = draw(createElement(PageEntriesSkeleton, { rows: 3 }))
+    const rows = h.querySelectorAll('[data-skeleton-row]')
+    expect(rows).toHaveLength(3)
+    has(rows[0], 'h-[68px]')
+    has(rows[0].parentElement, 'divide-y')
+    expect(rows[0].querySelector('.size-6')).not.toBeNull()
+  })
+  it('the home page has its greeting of 36 px, the note field and two lists', () => {
+    const h = draw(createElement(HomeSkeleton))
+    expect(h.querySelector('.h-9')).not.toBeNull()
+    expect(h.querySelector('.h-20.rounded-lg')).not.toBeNull()
+    expect(h.querySelectorAll('[data-skeleton="page-lines"]')).toHaveLength(2)
   })
 })
 
