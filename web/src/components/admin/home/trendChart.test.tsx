@@ -5,7 +5,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { tc } from '@/i18n/console'
 import { installDomShims } from '@/testing/harness'
 import { absoluteDay } from './format'
-import { placeDays, resetChartChoice, TrendChart, W } from './TrendChart'
+import { placeDays, resetChartChoice, TrendChart, TrendRow, W } from './TrendChart'
 
 // The chart is inline SVG across the full width of its card: a line and a faint area placed by date over the period, the
 // latest value large with the change, lowest and highest as small text, a text summary for a reader who cannot see it,
@@ -183,6 +183,43 @@ describe('the trend chart', () => {
     await act(async () => sw().click())
     const cells = [...host.querySelectorAll('tbody td')].map((c) => c.textContent)
     expect(cells).toEqual([tc.dashboard.chart.noValue, tc.dashboard.chart.noValue, '0 x', '0 x', '0 x'])
+  })
+
+  it('keeps the title on one line, truncated with the full text on hover, and the switch whole', async () => {
+    await draw([1, 2, 3, 4, 5], 'A very long title of a chart that does not fit')
+    const cap = host.querySelector('figcaption')!
+    expect(cap.className).toContain('truncate')
+    expect(cap.getAttribute('title')).toBe('A very long title of a chart that does not fit')
+    expect(sw().className).toContain('shrink-0')
+    expect(sw().className).toContain('whitespace-nowrap')
+  })
+
+  it('lays tiles in rows by the width of the card: one, two from 34 rem, three from 52 rem, each tile on three shared rows', async () => {
+    await act(async () => {
+      root.render(
+        <TrendRow columns={3}>
+          <TrendChart title="A" days={days} values={[1, 2, 3, 4, 5]} format={String} slot="a" />
+          <TrendChart title="B" days={days} values={[1, 2, 3, 4, 5]} format={String} slot="b" />
+        </TrendRow>,
+      )
+    })
+    const row = host.querySelector('[data-slot="chart-row"]')!
+    expect(row.className).toContain('grid-cols-1')
+    expect(row.className).toContain('@min-[34rem]/body:grid-cols-2')
+    expect(row.className).toContain('@min-[52rem]/body:grid-cols-3')
+    expect(row.className).not.toMatch(/(^|\s)(sm|md|lg|xl):/)
+    for (const f of row.querySelectorAll('figure')) {
+      expect(f.className).toContain('row-span-3')
+      expect(f.className).toContain('grid-rows-subgrid')
+    }
+    await act(async () => {
+      root.render(
+        <TrendRow columns={2}>
+          <TrendChart title="A" days={days} values={[1, 2, 3, 4, 5]} format={String} slot="a" />
+        </TrendRow>,
+      )
+    })
+    expect(host.querySelector('[data-slot="chart-row"]')!.className).not.toContain('grid-cols-3')
   })
 
   it('has a switch that is at least 44 px tall on a phone', async () => {

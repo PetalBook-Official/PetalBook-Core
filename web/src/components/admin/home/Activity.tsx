@@ -1,7 +1,7 @@
 import type { Dashboard } from '@/api/types'
 import { tc } from '@/i18n/console'
 import { HomeCard } from './HomeCard'
-import { TrendChart } from './TrendChart'
+import { TrendChart, TrendRow } from './TrendChart'
 
 const td = tc.dashboard.activity
 
@@ -16,7 +16,7 @@ export function Activity({ data }: { data: Dashboard }) {
   return (
     <HomeCard id="home-activity" slot="home-activity" title={td.title} help={<p>{td.editsHelp}</p>}>
       {counted ? (
-        <div className="grid min-w-0 grid-cols-1 gap-x-6 gap-y-5 @min-[36rem]/body:grid-cols-2" data-slot="chart-row">
+        <TrendRow columns={2}>
           <TrendChart
             slot="activePeople"
             title={td.activePeople}
@@ -25,7 +25,7 @@ export function Activity({ data }: { data: Dashboard }) {
             format={plain}
           />
           <TrendChart slot="edits" title={td.edits} days={a.days} values={a.edits} format={plain} />
-        </div>
+        </TrendRow>
       ) : (
         <p className="text-sm text-muted-foreground" data-slot="activity-empty">
           {td.empty}
