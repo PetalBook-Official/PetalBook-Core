@@ -1,17 +1,24 @@
-// Tap areas on touch screens (the owner's rule: at least 44 px). A small control keeps its look and gets a bigger area
-// to hit, by a transparent box around it that exists only on a phone-width screen or a coarse pointer, so the desktop
-// does not change. The Tailwind classes are written out in full here so the build finds them.
+// Tap areas on touch screens (the owner's rule: at least 44 px, and the look stays compact). A small control keeps the
+// size it has for a mouse and gets a bigger area to hit, by a transparent box around it that exists only with a coarse
+// pointer, so a desktop does not change. The boxes are the `touch-hit` and `touch-hit-y` utilities (index.css); the
+// classes are written out in full here so the build finds them.
 
-// Grows the area by 10 px on every side (a 24 px control becomes 44 px).
-export const touchHit =
-  'relative max-md:before:absolute max-md:before:-inset-2.5 pointer-coarse:before:absolute pointer-coarse:before:-inset-2.5'
+// Grows the area to 44 px on both axes (a 24 px control gets 10 px on every side; a control that is 44 already gets none).
+export const touchHit = 'touch-hit'
 
-// For controls that sit side by side, where growing sideways would overlap the next one: 44 px wide by layout, and
-// 10 px more above and below.
-export const touchHitTall =
-  'relative max-md:w-11 pointer-coarse:w-11 max-md:before:absolute max-md:before:inset-x-0 max-md:before:-inset-y-2.5 pointer-coarse:before:absolute pointer-coarse:before:inset-x-0 pointer-coarse:before:-inset-y-2.5'
+// For controls that sit side by side, where growing sideways would cover the next one: 44 px wide by layout, and the
+// box grows above and below only.
+export const touchHitTall = 'touch-hit-y pointer-coarse:w-11'
 
-// Controls that are 36 px for a mouse on a desktop and 44 px tall on a touch screen and on any screen under 1024 px
-// wide (a tablet held either way, where the pointer may still report itself as fine).
-export const touchHeight = 'h-9 max-lg:h-11 pointer-coarse:h-11'
-export const touchMinHeight = 'min-h-9 max-lg:min-h-11 pointer-coarse:min-h-11'
+// A square icon button in a dense row (the editor's toolbars: no room between them): 36 px on a touch screen, with a tap
+// area as tall as 44 px and as wide as the row's pitch (a wider box would sit on the next button).
+export const touchDense = 'pointer-coarse:size-9 touch-hit-y'
+
+// The height of a button that is a step taller than the default (36 px), on a touch screen as for a mouse: the tap area
+// is the invisible box of the button itself, not its height.
+export const touchHeight = 'h-9'
+export const touchMinHeight = 'min-h-9'
+
+// A raw input: 36 px for a mouse and for a touch screen alike, the height of a default button and of a chip beside it.
+// Never for a Button (it has its own sizes). The text stays 16 px on a touch screen by the field's own text-base.
+export const touchField = 'h-9'

@@ -22,6 +22,7 @@ import { addSpaces } from '@/api/fixtures/data/scenes'
 import { SearchList } from '@/pages/Lists'
 import { SearchDialogProvider } from './SearchDialog'
 import { TIME_GROUPS } from './searchModel'
+import { expectCompactHit } from '@/testing/touch'
 
 // The dialog is built only when it opens, and every filter is a popover that is
 // built only when it opens: each is opened here, and each request is read back.
@@ -536,12 +537,12 @@ describe('the scope switch: in this space, in all spaces', () => {
     expect(dialog()!.querySelector('[aria-label="' + t.search.filters + '"]')).not.toBeNull()
   })
 
-  it('keeps the switch and the buttons at 44px on a phone', async () => {
+  it('keeps the switch and the buttons at a 44px tap area on a phone', async () => {
     await openMany()
     await searchAll('notes')
     const sheet = document.querySelector('[data-slot="search-dialog"]')!.outerHTML
-    expect(sheet).toContain('max-md:min-h-11')
-    expect(footer()!.querySelector('button')!.className).toMatch(/max-lg:h-11/)
+    expect(sheet).toContain('touch-hit-y')
+    expectCompactHit(footer()!.querySelector('button'))
   })
 })
 

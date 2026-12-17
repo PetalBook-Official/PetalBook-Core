@@ -358,7 +358,7 @@ function DayList({
           variant="outline"
           onClick={() => onCreate(day)}
           aria-label={tcal.calendar.newOn(day)}
-          className="h-9 justify-start pointer-coarse:h-11"
+          className="h-9 justify-start"
         >
           <Plus />
           {tcal.calendar.newHere}

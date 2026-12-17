@@ -155,7 +155,7 @@ export function ScopeBanner({ tenantId, name }: { tenantId: string; name: string
         nativeButton={false}
         variant="outline"
         size="sm"
-        className="h-9 shrink-0 bg-background pointer-coarse:h-11 pointer-coarse:min-w-11"
+        className="h-9 shrink-0 bg-background"
         aria-label={tt.scope.exit}
       >
         <LogOut aria-hidden="true" />

@@ -29,6 +29,7 @@ import { draftRef, saveDraft } from '@/editor/draftStore'
 import { sharedSpace } from '@/api/fixtures/data/model'
 import { click as menuClick } from '@/components/editor/pageTestKit'
 import { addPage } from '@/testing/adminScene'
+import { expectCompactHit } from '@/testing/touch'
 
 // The side peek of a listing: a page open beside the list (docked on a wide screen, over it on a tablet, never on a
 // phone), named in the address so back and reload agree, and reached by the keyboard.
@@ -208,8 +209,7 @@ describe('where the peek stands', () => {
     expect(p.getAttribute('aria-modal')).toBe('true')
     expect(document.querySelector('[data-slot="peek-backdrop"]')).not.toBeNull()
     expect(listing().hasAttribute('inert')).toBe(true)
-    for (const label of [t.peek.close, t.peek.expand, t.peek.prev, t.peek.next])
-      expect(byLabel(label)!.className).toContain('pointer-coarse:size-11')
+    for (const label of [t.peek.close, t.peek.expand, t.peek.prev, t.peek.next]) expectCompactHit(byLabel(label))
     // The overlay is not resizable.
     expect(p.querySelector('[role="separator"]')).toBeNull()
     await click(document.querySelector('[data-slot="peek-backdrop"]'))

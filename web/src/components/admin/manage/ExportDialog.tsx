@@ -18,7 +18,7 @@ import { useAdminPaths } from '../TenantScope'
 import { tg } from '@/i18n/manage'
 import { tsg } from '@/i18n/safeguards'
 import { JobWatch } from './JobProgress'
-import { daysLeft, manageError, useIsSite, tapTarget, fitScreen } from './shared'
+import { daysLeft, manageError, useIsSite, fitScreen } from './shared'
 
 // Starts an export of some spaces (or recycle items). The history is the site's.
 export function ExportDialog({
@@ -106,23 +106,22 @@ export function ExportDialog({
           {made ? (
             <>
               <Button
-                className={tapTarget}
                 type="button"
                 variant="outline"
                 render={<Link to={adminPath('spaces', 'deleted')} onClick={onClose} />}
               >
                 {tg.exports.goList}
               </Button>
-              <Button className={tapTarget} type="button" onClick={onClose}>
+              <Button type="button" onClick={onClose}>
                 {tg.bulk.close}
               </Button>
             </>
           ) : (
             <>
-              <Button className={tapTarget} type="button" variant="outline" onClick={onClose}>
+              <Button type="button" variant="outline" onClick={onClose}>
                 {tg.cancel}
               </Button>
-              <Button className={tapTarget} type="button" disabled={make.isPending} onClick={go}>
+              <Button type="button" disabled={make.isPending} onClick={go}>
                 {make.isPending && <Spinner />}
                 {held ? tsg.exportWaiting.again : tg.exports.start}
               </Button>

@@ -24,7 +24,7 @@ import { formatBytes } from '@/lib/bytes'
 import { tmv } from '@/i18n/tenantMoves'
 import { JobView } from './BulkDialog'
 import { moveError, QuotaLine } from './moveParts'
-import { fitScreen, manageError, tapTarget, UserPicker, useIsSite } from './shared'
+import { fitScreen, manageError, UserPicker, useIsSite } from './shared'
 
 const PERSONAL = 'personal'
 const place = (mode: string) => tmv.space.storagePlaces[mode] ?? mode
@@ -154,15 +154,15 @@ export function MoveSpaceTenantDialog({ space, onClose }: { space: AdminSpace; o
         <FormMessage>{error}</FormMessage>
         <DialogFooter>
           {running ? (
-            <Button className={tapTarget} type="button" onClick={onClose} disabled={!finished}>
+            <Button type="button" onClick={onClose} disabled={!finished}>
               {tmv.space.close}
             </Button>
           ) : (
             <>
-              <Button className={tapTarget} type="button" variant="outline" onClick={onClose}>
+              <Button type="button" variant="outline" onClick={onClose}>
                 {tmv.space.cancel}
               </Button>
-              <Button className={tapTarget} type="button" disabled={blocked} onClick={go}>
+              <Button type="button" disabled={blocked} onClick={go}>
                 {start.isPending && <Spinner />}
                 {start.isPending ? tmv.space.starting : tmv.space.confirm}
               </Button>

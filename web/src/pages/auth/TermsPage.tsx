@@ -13,7 +13,7 @@ import { t } from '@/i18n'
 import { ts } from '@/i18n/signin'
 
 const LINK =
-  'inline-flex min-h-6 items-center text-sm text-primary underline underline-offset-4 hover:no-underline pointer-coarse:min-h-11 [overflow-wrap:anywhere]'
+  'inline-flex min-h-6 items-center text-sm text-primary underline underline-offset-4 hover:no-underline touch-hit-y [overflow-wrap:anywhere]'
 
 // A link to a page of the terms, opened beside the app so what the person is agreeing to stays on screen. A link
 // the layer has not set is not shown.

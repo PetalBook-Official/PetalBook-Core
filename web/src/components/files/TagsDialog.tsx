@@ -91,7 +91,6 @@ export default function TagsDialog({
               list="bulk-tags"
               value={add}
               onChange={(e) => setAdd(e.target.value)}
-              className="pointer-coarse:h-11"
             />
           </div>
           <div className="grid gap-1.5">
@@ -102,7 +101,6 @@ export default function TagsDialog({
               list="bulk-tags"
               value={remove}
               onChange={(e) => setRemove(e.target.value)}
-              className="pointer-coarse:h-11"
             />
           </div>
           <datalist id="bulk-tags">
@@ -117,10 +115,10 @@ export default function TagsDialog({
           )}
           {refused && <RefusedPages pages={refused} nameOf={nameOf} />}
           <DialogFooter>
-            <Button type="button" variant="outline" onClick={onClose} className="pointer-coarse:h-11">
+            <Button type="button" variant="outline" onClick={onClose}>
               {tbk.cancel}
             </Button>
-            <Button type="submit" disabled={!!problem || batch.isPending} className="pointer-coarse:h-11">
+            <Button type="submit" disabled={!!problem || batch.isPending}>
               {batch.isPending ? <Spinner /> : null}
               {batch.isPending ? tbk.applying : tbk.apply}
             </Button>

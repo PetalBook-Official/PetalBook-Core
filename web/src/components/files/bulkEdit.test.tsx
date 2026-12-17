@@ -5,6 +5,7 @@ import { listShell, peek, putViews, seedWork, sender } from '@/testing/listKit'
 import { t } from '@/i18n'
 import { tbk } from '@/i18n/bulk'
 import { tc } from '@/i18n/console'
+import { expectCompactHit } from '@/testing/touch'
 
 // Changing a field, or the tags, of several selected pages: from the table and the board (and the list), through
 // the dialogs, against the fixture server.
@@ -126,8 +127,8 @@ describe('the table', () => {
   it('has no touch target under 44 pixels in the check column and the bar (by class)', async () => {
     await open('table')
     await selectIn('A')
-    expect(checkFor('A').className).toContain('pointer-coarse:size-11')
-    for (const b of bar()!.querySelectorAll('button')) expect(b.className).toContain('pointer-coarse:min-h-11')
+    expectCompactHit(checkFor('A'))
+    for (const b of bar()!.querySelectorAll('button')) expectCompactHit(b)
   })
 })
 

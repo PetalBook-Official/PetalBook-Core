@@ -401,7 +401,7 @@ export default function DropPage() {
                   type="button"
                   variant="ghost"
                   size="icon"
-                  className="size-11 shrink-0 sm:size-8 pointer-coarse:size-11"
+                  className="size-8 shrink-0"
                   aria-label={tdr.add.cancel(s.name)}
                   title={tdr.add.cancelTitle}
                   disabled={allSent(s)}

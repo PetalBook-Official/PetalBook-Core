@@ -37,7 +37,6 @@ const looksSsh = (url: string) => /^(ssh:\/\/|[\w.-]+@[\w.-]+:)/.test(url.trim()
 const looksHttps = (url: string) => /^https:\/\//i.test(url.trim())
 
 // What a button is for a finger: tall on a touch screen.
-const TALL = 'pointer-coarse:min-h-11'
 
 export function LocalSyncPanel({ space }: { space: string }) {
   const { spaces, resolving } = useActiveSpace()
@@ -160,14 +159,14 @@ function Following({ space, remote }: { space: string; remote: Remote }) {
       )}
 
       <div className="flex flex-wrap gap-2">
-        <Button className={TALL} onClick={() => void syncNow()} disabled={sync.isPending}>
+        <Button onClick={() => void syncNow()} disabled={sync.isPending}>
           {sync.isPending ? <Spinner /> : <RefreshCw />}
           {sync.isPending ? t.localSync.syncing : t.localSync.syncNow}
         </Button>
-        <Button className={TALL} variant="outline" onClick={() => setEditing((v) => !v)} aria-expanded={editing}>
+        <Button variant="outline" onClick={() => setEditing((v) => !v)} aria-expanded={editing}>
           {editing ? t.localSync.cancelEdit : t.localSync.editConnection}
         </Button>
-        <Button className={TALL} variant="outline" onClick={() => setConfirmDisconnect(true)}>
+        <Button variant="outline" onClick={() => setConfirmDisconnect(true)}>
           <Unlink aria-hidden="true" />
           {t.localSync.disconnect}
         </Button>
@@ -186,9 +185,8 @@ function Following({ space, remote }: { space: string; remote: Remote }) {
             <AlertDialogDescription>{t.localSync.disconnectDescription}</AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
-            <AlertDialogCancel className={TALL}>{t.localSync.disconnectCancel}</AlertDialogCancel>
+            <AlertDialogCancel>{t.localSync.disconnectCancel}</AlertDialogCancel>
             <AlertDialogAction
-              className={TALL}
               variant="destructive"
               disabled={disconnect.isPending}
               onClick={() => void doDisconnect()}
@@ -238,7 +236,7 @@ function Result({ space, result }: { space: string; result: SyncResult }) {
               <li key={id} className="grid min-w-0 gap-0.5 text-xs">
                 <Link
                   to={urls.page(id)}
-                  className="inline-flex min-h-6 items-center break-all underline underline-offset-4 pointer-coarse:min-h-11"
+                  className="inline-flex min-h-6 items-center break-all underline underline-offset-4 touch-hit-y"
                 >
                   {t.localSync.keptHere}
                   {t.fmt.colon}
@@ -247,7 +245,7 @@ function Result({ space, result }: { space: string; result: SyncResult }) {
                 {p.copyId && (
                   <Link
                     to={urls.page(p.copyId)}
-                    className="inline-flex min-h-6 items-center break-all underline underline-offset-4 pointer-coarse:min-h-11"
+                    className="inline-flex min-h-6 items-center break-all underline underline-offset-4 touch-hit-y"
                   >
                     {t.localSync.otherVersion}
                     {t.fmt.colon}
@@ -422,8 +420,8 @@ function ConnectForm({ space, existing, onDone }: { space: string; existing: Rem
             <AlertDialogDescription>{t.localSync.rotateDescription}</AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
-            <AlertDialogCancel className={TALL}>{t.localSync.disconnectCancel}</AlertDialogCancel>
-            <AlertDialogAction className={TALL} disabled={keyBusy} onClick={() => void makeKey(true)}>
+            <AlertDialogCancel>{t.localSync.disconnectCancel}</AlertDialogCancel>
+            <AlertDialogAction disabled={keyBusy} onClick={() => void makeKey(true)}>
               {t.localSync.rotateConfirm}
             </AlertDialogAction>
           </AlertDialogFooter>
@@ -447,7 +445,6 @@ function ConnectForm({ space, existing, onDone }: { space: string; existing: Rem
                     type="button"
                     variant="ghost"
                     size="sm"
-                    className={TALL}
                     onClick={() => setRotateOpen(true)}
                     disabled={keyBusy}
                   >
@@ -459,13 +456,7 @@ function ConnectForm({ space, existing, onDone }: { space: string; existing: Rem
             </>
           ) : (
             <div>
-              <Button
-                type="button"
-                variant="outline"
-                className={TALL}
-                onClick={() => void makeKey(false)}
-                disabled={keyBusy}
-              >
+              <Button type="button" variant="outline" onClick={() => void makeKey(false)} disabled={keyBusy}>
                 {keyBusy ? <Spinner /> : <KeyRound />}
                 {keyBusy ? t.localSync.makingKey : t.localSync.makeKey}
               </Button>
@@ -512,7 +503,7 @@ function ConnectForm({ space, existing, onDone }: { space: string; existing: Rem
       {credentialBody}
       <Problem error={error} />
       <div className="flex items-center gap-3">
-        <Button type="submit" className={TALL} disabled={connect.isPending}>
+        <Button type="submit" disabled={connect.isPending}>
           {connect.isPending ? <Spinner /> : <Save aria-hidden="true" />}
           {connect.isPending ? t.localSync.connecting : existing ? t.localSync.saveChanges : t.localSync.connect}
         </Button>

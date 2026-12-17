@@ -6,7 +6,7 @@ import { tp } from '@/i18n/props'
 export function SystemFields({ id, created }: { id: string; created?: string }) {
   return (
     <details className="group text-xs text-muted-foreground" data-slot="system-fields">
-      <summary className="flex min-h-8 cursor-pointer list-none items-center gap-1 outline-none focus-visible:ring-2 focus-visible:ring-ring/50 [&::-webkit-details-marker]:hidden">
+      <summary className="flex min-h-8 cursor-pointer touch-hit-y list-none items-center gap-1 outline-none focus-visible:ring-2 focus-visible:ring-ring/50 [&::-webkit-details-marker]:hidden">
         <ChevronRight className="size-3.5 transition-transform group-open:rotate-90" aria-hidden />
         {tp.panel.system}
       </summary>

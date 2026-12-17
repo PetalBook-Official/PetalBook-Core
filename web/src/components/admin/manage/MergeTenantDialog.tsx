@@ -21,7 +21,7 @@ import { formatBytes } from '@/lib/bytes'
 import { tmv } from '@/i18n/tenantMoves'
 import { JobView } from './BulkDialog'
 import { moveError, QuotaLine } from './moveParts'
-import { fitScreen, manageError, tapTarget } from './shared'
+import { fitScreen, manageError } from './shared'
 
 // "Merge into…" (docs/api.md, "Moving spaces and organisations"; site administrators only): the target, the dry run the
 // server makes when it is chosen with what will not carry over, one more confirmation, and then the job.
@@ -131,25 +131,25 @@ export function MergeTenantDialog({ tenant, onClose }: { tenant: Tenant; onClose
         <FormMessage>{error}</FormMessage>
         <DialogFooter>
           {running ? (
-            <Button className={tapTarget} type="button" onClick={onClose} disabled={!finished}>
+            <Button type="button" onClick={onClose} disabled={!finished}>
               {tmv.merge.close}
             </Button>
           ) : sure ? (
             <>
-              <Button className={tapTarget} type="button" variant="outline" onClick={() => setSure(false)}>
+              <Button type="button" variant="outline" onClick={() => setSure(false)}>
                 {tmv.merge.back}
               </Button>
-              <Button className={tapTarget} type="button" variant="destructive" disabled={blocked} onClick={go}>
+              <Button type="button" variant="destructive" disabled={blocked} onClick={go}>
                 {start.isPending && <Spinner />}
                 {start.isPending ? tmv.merge.starting : tmv.merge.confirmAgain}
               </Button>
             </>
           ) : (
             <>
-              <Button className={tapTarget} type="button" variant="outline" onClick={onClose}>
+              <Button type="button" variant="outline" onClick={onClose}>
                 {tmv.merge.cancel}
               </Button>
-              <Button className={tapTarget} type="button" disabled={blocked} onClick={() => setSure(true)}>
+              <Button type="button" disabled={blocked} onClick={() => setSure(true)}>
                 {tmv.merge.confirm}
               </Button>
             </>

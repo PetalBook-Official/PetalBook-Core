@@ -145,7 +145,7 @@ function DeviceDialog({ phase, onAgain, onClose }: { phase: Phase; onAgain: () =
                   type="button"
                   variant="outline"
                   size="sm"
-                  className="pointer-coarse:min-h-11"
+
                   onClick={() => void copy(phase.start.userCode)}
                 >
                   {copied ? <Check aria-hidden="true" /> : <Copy aria-hidden="true" />}
@@ -157,7 +157,7 @@ function DeviceDialog({ phase, onAgain, onClose }: { phase: Phase; onAgain: () =
               <div>
                 <Button
                   variant="default"
-                  className="pointer-coarse:min-h-11"
+
                   render={<a href={phase.start.verificationUri} target="_blank" rel="noreferrer noopener" />}
                 >
                   {d.openGitHub}
@@ -182,7 +182,7 @@ function DeviceDialog({ phase, onAgain, onClose }: { phase: Phase; onAgain: () =
             </p>
             {phase.why !== 'off' && (
               <div>
-                <Button type="button" variant="outline" className="pointer-coarse:min-h-11" onClick={onAgain}>
+                <Button type="button" variant="outline" onClick={onAgain}>
                   {d.again}
                 </Button>
               </div>
@@ -190,7 +190,7 @@ function DeviceDialog({ phase, onAgain, onClose }: { phase: Phase; onAgain: () =
           </div>
         )}
         <div className="flex justify-end">
-          <Button type="button" variant="outline" className="pointer-coarse:min-h-11" onClick={onClose}>
+          <Button type="button" variant="outline" onClick={onClose}>
             {phase.at === 'waiting' ? d.cancel : d.close}
           </Button>
         </div>

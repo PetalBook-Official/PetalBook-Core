@@ -427,7 +427,7 @@ function FeedbackForm({ onDone }: { onDone: () => void }) {
           href={link}
           target="_blank"
           rel="noopener noreferrer"
-          className="min-h-6 justify-self-start text-sm text-brand underline underline-offset-4 pointer-coarse:flex pointer-coarse:min-h-11 pointer-coarse:items-center"
+          className="min-h-6 justify-self-start text-sm text-brand underline underline-offset-4 touch-hit-y"
         >
           {tfb.publicLink}
         </a>

@@ -10,6 +10,7 @@ import { SidebarProvider } from '@/components/ui/sidebar'
 import PageEditor from '@/pages/PageEditor'
 import { listShell, sender, type Send } from '@/testing/listKit'
 import { byLabel, click, installDomShims, mount, press, settle, type FxMounted } from '@/testing/harness'
+import { expectCompactHit } from '@/testing/touch'
 
 // The pinned section of a folder: what comes first, how it is put in order (buttons, keys, dragging), what happens
 // when somebody else changed the pins meanwhile, who sees the controls, and how it is laid out on a phone and a tablet.
@@ -352,8 +353,7 @@ describe('on a phone and a tablet', () => {
       expect(row.className).toMatch(/\bmin-w-0\b/)
       expect(row.querySelector(':scope > ul, :scope > div:not([role])')!.className).toMatch(/\bmin-w-0\b/)
       for (const b of row.querySelectorAll('[data-pin-action]')) {
-        expect(b.className).toMatch(/max-md:size-11/)
-        expect(b.className).toMatch(/pointer-coarse:size-11/)
+        expectCompactHit(b)
       }
     }
     expect(section()!.className).not.toMatch(/overflow-x/)

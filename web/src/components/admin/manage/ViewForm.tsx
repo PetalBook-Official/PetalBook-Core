@@ -9,7 +9,7 @@ import { Button } from '@/components/ui/button'
 import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
 import { tg } from '@/i18n/manage'
-import { manageError, tapTarget } from './shared'
+import { manageError } from './shared'
 import { useInScope } from '@/lib/scopedClient'
 
 // The reason for an audited, read-only view of a space an administrator is not a member of. The view is recorded on
@@ -70,11 +70,11 @@ export function ViewForm({
       <FormMessage>{error}</FormMessage>
       <div className="flex justify-end gap-2">
         {onCancel && (
-          <Button className={tapTarget} type="button" variant="outline" onClick={onCancel}>
+          <Button type="button" variant="outline" onClick={onCancel}>
             {tg.cancel}
           </Button>
         )}
-        <Button className={tapTarget} type="submit" disabled={!ok || busy}>
+        <Button type="submit" disabled={!ok || busy}>
           {busy ? <Spinner /> : <Eye aria-hidden="true" />}
           {busy ? tg.view.starting : tg.view.start}
         </Button>

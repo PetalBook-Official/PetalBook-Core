@@ -1,0 +1,94 @@
+import { describe, expect, it } from 'vitest'
+import { BIG_PATTERN } from '@/testing/touch'
+
+// The owner's rule: a control that is small for a mouse stays small to look at on a touch screen, and has a tap area of
+// 44 px by the invisible box of `touch-hit` / `touch-hit-y` (index.css). Drawing a control 44 px big instead
+// (`pointer-coarse:min-h-11`, `max-md:h-12`, `size-[44px]` and the like, under any variant) is only for what is 44 px anyway: a menu row, a list row, a label row of a checkbox. A file that has such a class must be listed here, with how many
+// and why; a new one in any other file (or one more in a listed file) fails, and the answer is the utility.
+
+// Every source file of the app as text (not the tests, which talk about the classes).
+const sources = import.meta.glob(['/src/**/*.{ts,tsx}', '!/src/**/*.test.{ts,tsx}'], {
+  query: '?raw',
+  import: 'default',
+  eager: true,
+}) as Record<string, string>
+const BIG = new RegExp(BIG_PATTERN, 'g')
+
+const ALLOWED: Record<string, { max: number; why: string }> = {
+  'components/editor/BubbleToolbar.tsx': { max: 1, why: 'the address field of the link bubble' },
+  'components/layout/TenantSwitcher.tsx': { max: 2, why: 'the search field of a menu' },
+  'components/layout/SpaceSwitcher.tsx': {
+    max: 6,
+    why: 'rows of the switcher (a row has its phone and its touch class), and its menu item',
+  },
+  'components/ui/dropdown-menu.tsx': { max: 4, why: 'rows of a menu' },
+  'components/ui/context-menu.tsx': { max: 1, why: 'rows of a menu' },
+  'components/ui/action-menu.tsx': { max: 2, why: 'rows of the action list and its search field' },
+  'components/editor/slash/SlashMenu.tsx': { max: 1, why: 'rows of the slash menu' },
+  'components/admin/AdminLayout.tsx': {
+    max: 5,
+    why: 'the rail of the administration: full rows, and icon rows that are 44 px wide when it is folded (nothing around them gives room for a box)',
+  },
+  'components/admin/ScopeSelector.tsx': {
+    max: 4,
+    why: 'a selector as wide as the rail, its option rows and its search field',
+  },
+  'components/admin/SettingsPanel.tsx': {
+    max: 3,
+    why: 'label rows of checkboxes and radios: the whole row is the target',
+  },
+  'components/admin/manage/StorageVisuals.tsx': { max: 4, why: 'rows of a list' },
+  'components/calendar/CalendarView.tsx': { max: 1, why: 'a row (a page of the day) in a list' },
+  'components/settings/LocalRemote.tsx': { max: 1, why: 'label rows of radios' },
+  'components/feedback/FeedbackDialog.tsx': { max: 3, why: 'label rows of checkboxes' },
+  'components/files/SetFieldDialog.tsx': { max: 1, why: 'a label row of a checkbox' },
+  'components/layout/AppSidebar.tsx': { max: 4, why: 'rows of the sidebar' },
+  'components/layout/NewLocalSpaceDialog.tsx': { max: 1, why: 'a label row of a checkbox' },
+  'components/layout/RemoveSpaceDialog.tsx': { max: 1, why: 'a label row of a checkbox' },
+  'components/spaces/AllSpacesPage.tsx': { max: 2, why: 'a row link of a list (the whole row is the target)' },
+  'components/layout/topBarStyles.ts': {
+    max: 1,
+    why: 'a segment of the top bar group: 44 px wide by layout (the group is a row of segments), the box grows only above and below',
+  },
+  'lib/touch.ts': { max: 1, why: 'the helper itself: a segment 44 px wide' },
+}
+
+describe('touch targets: a compact control uses touch-hit, not a 44 px look', () => {
+  const found = new Map<string, number>()
+  for (const [file, text] of Object.entries(sources)) {
+    const n = (text.match(BIG) ?? []).length
+    if (n > 0) found.set(file.replace('/src/', ''), n)
+  }
+
+  it('has a 44 px look only in the files that are allowed to, as many times as they are', () => {
+    const over = [...found]
+      .filter(([f, n]) => n > (ALLOWED[f]?.max ?? 0))
+      .map(([f, n]) => `${f}: ${n} (allowed ${ALLOWED[f]?.max ?? 0})`)
+    expect(
+      over,
+      'use touch-hit / touch-hit-y (index.css) for a compact control, or list the file with its reason',
+    ).toEqual([])
+  })
+
+  it('lists no file that has no such class any more (the list stays honest)', () => {
+    const stale = Object.keys(ALLOWED).filter((f) => !found.has(f))
+    expect(stale).toEqual([])
+  })
+
+  it('gives every allowed file a reason', () => {
+    for (const [f, a] of Object.entries(ALLOWED)) expect(a.why.length, f).toBeGreaterThan(10)
+  })
+})
+
+describe('touchField is for raw fields, never for a Button', () => {
+  it('is not applied in a file that also draws a Button with it', () => {
+    const bad: string[] = []
+    for (const [file, text] of Object.entries(sources)) {
+      if (file.endsWith('/lib/touch.ts')) continue
+      // A <Button ...> (or buttonVariants) whose props mention touchField.
+      for (const m of text.matchAll(/<Button\b[^>]*?>/gs)) if (m[0].includes('touchField')) bad.push(file)
+      if (/buttonVariants\([^)]*touchField/s.test(text)) bad.push(file + ' (buttonVariants)')
+    }
+    expect(bad).toEqual([])
+  })
+})

@@ -161,8 +161,7 @@ describe('favourites in the sidebar and on the home page', () => {
       // 24 px wide and high for the mouse; 44 wide by layout and 44 high by a box around it on a coarse pointer.
       expect(a.className).toContain('size-6')
       expect(a.className).toContain('pointer-coarse:w-11')
-      expect(a.className).toContain('pointer-coarse:before:-inset-y-2.5')
-      expect(a.className).toContain('max-md:w-11')
+      expect(a.className).toContain('touch-hit-y')
     }
   })
 

@@ -87,7 +87,7 @@ export function SpaceSwitcher() {
             }
             disabled={switching}
             data-slot="switcher"
-            className="relative flex min-w-0 flex-1 items-center gap-1 rounded-md px-1.5 py-1 text-left text-sm font-semibold outline-none after:absolute after:-inset-y-1.5 after:inset-x-0 hover:bg-sidebar-accent focus-visible:ring-2 focus-visible:ring-ring/50 disabled:opacity-60 md:after:hidden pointer-coarse:after:block"
+            className="relative flex min-w-0 flex-1 items-center gap-1 rounded-md px-1.5 py-1 text-left text-sm font-semibold outline-none hover:bg-sidebar-accent focus-visible:ring-2 focus-visible:ring-ring/50 disabled:opacity-60 touch-hit-y"
           >
             <SpaceMark icon={current?.icon} />
             <span className="flex min-w-0 flex-col leading-tight">

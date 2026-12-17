@@ -10,7 +10,7 @@ import { tmv } from '@/i18n/tenantMoves'
 import { click, installDomShims, mount, openTenantPage, settle, type, type FxMounted } from '@/testing/harness'
 import { addTenant, asTenantAdmin, tenancyOn } from '@/testing/adminScene'
 import { AdminGate } from './AdminGate'
-import { tapTarget } from './manage/shared'
+import { expectCompactHit } from '@/testing/touch'
 
 // "Merge into…" on an organisation's page in the site console: the dry run, the list of what will not carry over, the
 // extra confirmation, and the job that follows.
@@ -206,8 +206,8 @@ describe('Merge into…', () => {
   it('has touch-sized controls and scrolls inside itself', async () => {
     await open()
     await openDialog()
-    expect(targetSelect().className).toContain('pointer-coarse:min-h-11')
-    expect(proceed().className).toContain(tapTarget)
+    expect(targetSelect().className).toContain('pointer-coarse:h-9')
+    expectCompactHit(proceed())
     expect(dlg().className).toContain('overflow-y-auto')
   })
 

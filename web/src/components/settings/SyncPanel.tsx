@@ -745,7 +745,7 @@ export function PublicKey({
           type="button"
           variant="outline"
           size="sm"
-          className="pointer-coarse:min-h-11"
+
           onClick={() => void copy()}
         >
           {copied ? <Check /> : <Copy />}

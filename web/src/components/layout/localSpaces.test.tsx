@@ -11,6 +11,7 @@ import { isEngineManaged, isLocalMulti } from '@/lib/localSpaces'
 import { t } from '@/i18n'
 import { apiErrorText } from '@/i18n/apiErrors'
 import { click, installDomShims, settle, type } from '@/testing/harness'
+import { expectCompactHit } from '@/testing/touch'
 
 // The engine of several local spaces (`serve --data`) in the real app shell, against the fixture server that plays
 // it: switching, making, adopting, renaming and removing spaces, and the page that asks for a first one.
@@ -406,7 +407,7 @@ describe.each([375, 768])('at %i px', (width) => {
     const footer = box.querySelector('[data-slot="dialog-footer"]')!
     expect(footer.className).toContain('flex-col-reverse')
     expect(footer.className).toContain('sm:flex-row')
-    for (const b of footer.querySelectorAll('button')) expect(b.className).toContain('pointer-coarse:min-h-11')
+    for (const b of footer.querySelectorAll('button')) expectCompactHit(b)
     expect(checkbox(t.spaces.useFolder)!.closest('label')!.className).toContain('pointer-coarse:min-h-11')
   })
 
@@ -421,8 +422,7 @@ describe.each([375, 768])('at %i px', (width) => {
     expect(p.className).toContain('break-all')
     expect(p.getAttribute('title')).toBe(LONG)
     expect(dialog()!.className).toContain('max-w-[calc(100%-2rem)]')
-    for (const b of dialog()!.querySelectorAll('[data-slot="dialog-footer"] button'))
-      expect(b.className).toContain('pointer-coarse:min-h-11')
+    for (const b of dialog()!.querySelectorAll('[data-slot="dialog-footer"] button')) expectCompactHit(b)
   })
 
   it('shows the page that asks for a first space', async () => {
@@ -431,6 +431,6 @@ describe.each([375, 768])('at %i px', (width) => {
     await settle(() => text().includes(t.spaces.emptyTitle), 'the page')
     const page = document.querySelector('h1')!.parentElement!
     expect(page.className).toContain('max-w-md')
-    expect(page.querySelector('button')!.className).toContain('pointer-coarse:min-h-11')
+    expectCompactHit(page.querySelector('button'))
   })
 })

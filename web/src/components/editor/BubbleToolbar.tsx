@@ -4,6 +4,8 @@ import { useEditorState } from '@tiptap/react'
 import { BubbleMenu } from '@tiptap/react/menus'
 import { Bold, Code, ExternalLink, Italic, Link2, Link2Off, Strikethrough, Trash2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
+import { touchDense } from '@/lib/touch'
+import { cn } from 'cn'
 import { normalizeUrl } from '@/lib/url'
 import { t } from '@/i18n'
 import { resolveAddressIn } from './pageFiles'
@@ -33,7 +35,7 @@ function Tool({
       aria-pressed={active}
       onMouseDown={(e) => e.preventDefault()}
       onClick={onClick}
-      className={active ? 'bg-muted text-foreground' : 'text-muted-foreground'}
+      className={cn(touchDense, active ? 'bg-muted text-foreground' : 'text-muted-foreground')}
     >
       {children}
     </Button>

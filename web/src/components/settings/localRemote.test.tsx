@@ -10,6 +10,7 @@ import { apiErrorText } from '@/i18n/apiErrors'
 import { tgd } from '@/i18n/guide'
 import { tsg } from '@/i18n/setup'
 import { click, installDomShims, settle, type } from '@/testing/harness'
+import { expectCompactHit } from '@/testing/touch'
 
 // Settings, Sync, of the engine that keeps several local spaces: connect a space to a repository of the person's own,
 // sync it by hand, see what a sync with conflicts kept, and disconnect. The fixture server plays the engine; its
@@ -233,7 +234,7 @@ describe('connected', () => {
     expect(links[1].textContent).toContain('Tang poems (conflict copy).md')
     for (const a of links) {
       expect(a.className).toContain('break-all')
-      expect(a.className).toContain('pointer-coarse:min-h-11')
+      expectCompactHit(a)
     }
   })
 
@@ -282,8 +283,7 @@ describe.each([375, 768])('at %i px', (width) => {
     expect(panel()!.querySelector('form')!.className).toContain('min-w-0')
     await type(field(t.localSync.url), 'git@example.com:' + 'a-very-long-owner-name/'.repeat(8) + 'notes.git')
     await settle(() => button(t.localSync.makeKey) !== undefined, 'the key button')
-    for (const b of panel()!.querySelectorAll('button'))
-      expect(b.className, b.textContent!).toContain('pointer-coarse:min-h-11')
+    for (const b of panel()!.querySelectorAll('button')) expectCompactHit(b, b.textContent!)
     for (const l of panel()!.querySelectorAll('fieldset label'))
       expect(l.className).toContain('pointer-coarse:min-h-11')
     await click(button(t.localSync.makeKey))
@@ -292,8 +292,7 @@ describe.each([375, 768])('at %i px', (width) => {
     expect(panel()!.querySelector('textarea')!.className).toContain('break-all')
     const group = panel()!.querySelector('[role="group"]')!
     expect(group.className).toContain('grid')
-    for (const b of panel()!.querySelectorAll('button'))
-      expect(b.className, b.textContent!).toContain('pointer-coarse:min-h-11')
+    for (const b of panel()!.querySelectorAll('button')) expectCompactHit(b, b.textContent!)
   })
 
   it('shows the address, the host key and the conflict links so that they break, not overflow', async () => {
@@ -309,8 +308,7 @@ describe.each([375, 768])('at %i px', (width) => {
     expect(dd.className).toContain('break-all')
     expect(panel()!.querySelector('dl')!.className).toContain('minmax(0,1fr)')
     expect(panel()!.querySelector('[data-slot="conflicts"]')!.className).toContain('min-w-0')
-    for (const b of panel()!.querySelectorAll('button'))
-      expect(b.className, b.textContent!).toContain('pointer-coarse:min-h-11')
+    for (const b of panel()!.querySelectorAll('button')) expectCompactHit(b, b.textContent!)
   })
 })
 

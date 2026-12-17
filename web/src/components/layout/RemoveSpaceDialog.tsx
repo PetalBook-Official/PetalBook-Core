@@ -122,10 +122,10 @@ function RemoveForm({
           </p>
         )}
         <DialogFooter>
-          <Button type="button" variant="outline" className="pointer-coarse:min-h-11" onClick={onClose}>
+          <Button type="button" variant="outline" onClick={onClose}>
             {t.spaces.cancel}
           </Button>
-          <Button type="submit" variant="destructive" className="pointer-coarse:min-h-11" disabled={busy || !armed}>
+          <Button type="submit" variant="destructive" disabled={busy || !armed}>
             {t.spaces.remove}
           </Button>
         </DialogFooter>

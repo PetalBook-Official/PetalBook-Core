@@ -181,7 +181,7 @@ export function RowAction({
     <Button
       type={render ? undefined : 'button'}
       variant="ghost"
-      className={narrow ? 'size-10 px-0' : 'h-10 px-3'}
+      className={narrow ? 'size-10 pointer-coarse:size-9 px-0' : 'h-10 pointer-coarse:h-9 px-3'}
       title={narrow ? label : undefined}
       aria-label={narrow ? name : ariaLabel}
       render={render && cloneElement(render, { 'aria-label': name, title: narrow ? label : undefined })}
@@ -195,9 +195,10 @@ export function RowAction({
   )
 }
 
-// The "⋯" button that opens a row's menu of the less common actions: a 40px target.
+// The "⋯" button that opens a row's menu of the less common actions: 40px for a mouse, 32px on a touch screen (with a
+// 44px tap area around it).
 export const rowMenuTrigger =
-  'inline-flex size-10 items-center justify-center rounded-md text-muted-foreground outline-none transition-colors hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50 data-popup-open:bg-muted'
+  'inline-flex size-10 pointer-coarse:size-9 touch-hit items-center justify-center rounded-md text-muted-foreground outline-none transition-colors hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50 data-popup-open:bg-muted'
 
 const ROW_HEIGHT: Record<Density, string> = { compact: 'h-10', comfortable: 'h-14' }
 const SELECT_W = 40
@@ -695,7 +696,7 @@ export function DataTable<T>(props: DataTableProps<T>) {
               <tr>
                 {selection && (
                   <th scope="col" className="px-0 py-0">
-                    <label className="flex size-10 cursor-pointer pointer-coarse:size-11 items-center justify-center">
+                    <label className="flex size-10 cursor-pointer touch-hit items-center justify-center">
                       <input
                         type="checkbox"
                         aria-label={tc.table.selectAll}
@@ -827,7 +828,7 @@ export function DataTable<T>(props: DataTableProps<T>) {
                     >
                       {selection && (
                         <td className="px-0">
-                          <label className="flex size-10 cursor-pointer pointer-coarse:size-11 items-center justify-center">
+                          <label className="flex size-10 cursor-pointer touch-hit items-center justify-center">
                             <input
                               type="checkbox"
                               aria-label={tc.table.selectRow(rowLabel(row))}
@@ -900,7 +901,7 @@ export function DataTable<T>(props: DataTableProps<T>) {
               <Button
                 type="button"
                 variant="outline"
-                className="size-10 shrink-0 px-0"
+                className="size-10 pointer-coarse:size-9 shrink-0 px-0"
                 aria-label={sort.order === 'asc' ? tc.table.sortAscending : tc.table.sortDescending}
                 onClick={() => onSort({ key: sort.key, order: sort.order === 'asc' ? 'desc' : 'asc' })}
               >
@@ -1047,11 +1048,23 @@ export function DataTable<T>(props: DataTableProps<T>) {
             <span className="text-sm text-muted-foreground" aria-live="polite">
               {tc.table.page(paging.page)}
             </span>
-            <Button type="button" variant="outline" className="h-10" disabled={!paging.hasPrev} onClick={paging.onPrev}>
+            <Button
+              type="button"
+              variant="outline"
+              className="h-10 pointer-coarse:h-9"
+              disabled={!paging.hasPrev}
+              onClick={paging.onPrev}
+            >
               <ChevronLeft className="size-4" aria-hidden="true" />
               {tc.table.previous}
             </Button>
-            <Button type="button" variant="outline" className="h-10" disabled={!paging.hasNext} onClick={paging.onNext}>
+            <Button
+              type="button"
+              variant="outline"
+              className="h-10 pointer-coarse:h-9"
+              disabled={!paging.hasNext}
+              onClick={paging.onNext}
+            >
               {tc.table.next}
               <ChevronRight className="size-4" aria-hidden="true" />
             </Button>
@@ -1111,7 +1124,7 @@ function TableSettings<T>({
       <PopoverTrigger
         aria-label={tc.table.settings}
         data-slot="table-settings"
-        className="inline-flex size-10 items-center justify-center rounded-md text-muted-foreground outline-none transition-colors hover:bg-muted hover:text-foreground focus-visible:bg-muted focus-visible:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50 data-popup-open:bg-muted"
+        className="inline-flex size-10 pointer-coarse:size-9 touch-hit items-center justify-center rounded-md text-muted-foreground outline-none transition-colors hover:bg-muted hover:text-foreground focus-visible:bg-muted focus-visible:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50 data-popup-open:bg-muted"
       >
         <ListFilter className="size-4" strokeWidth={1.75} aria-hidden="true" />
       </PopoverTrigger>

@@ -27,7 +27,7 @@ import { Label } from '@/components/ui/label'
 import { formatBytes } from '@/lib/bytes'
 import { tg } from '@/i18n/manage'
 import { tm } from '@/i18n/moves'
-import { manageError, UserPicker, tapTarget, fitScreen } from './shared'
+import { manageError, UserPicker, fitScreen } from './shared'
 
 const isSpacePreview = (l: unknown): l is SpaceDeletionPreview =>
   !!l && typeof l === 'object' && 'heldBytes' in l && 'recycleDays' in l
@@ -318,13 +318,7 @@ export function BulkDialog({
                 data-slot="stale"
               >
                 <p>{tg.bulk.stale}</p>
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  className={`w-fit ${tapTarget}`}
-                  onClick={() => look(heir?.id)}
-                >
+                <Button type="button" variant="outline" size="sm" className="w-fit" onClick={() => look(heir?.id)}>
                   {tg.bulk.lookAgain}
                 </Button>
               </div>
@@ -344,29 +338,22 @@ export function BulkDialog({
         ) : null}
         <FormMessage>{error}</FormMessage>
         {error && !plan && (
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            className={`w-fit ${tapTarget}`}
-            onClick={() => look(heir?.id)}
-          >
+          <Button type="button" variant="outline" size="sm" className="w-fit" onClick={() => look(heir?.id)}>
             <RefreshCw aria-hidden="true" />
             {tg.retry}
           </Button>
         )}
         <DialogFooter>
           {running ? (
-            <Button className={tapTarget} type="button" onClick={onClose} disabled={!finished}>
+            <Button type="button" onClick={onClose} disabled={!finished}>
               {tg.bulk.close}
             </Button>
           ) : (
             <>
-              <Button className={tapTarget} type="button" variant="outline" onClick={onClose}>
+              <Button type="button" variant="outline" onClick={onClose}>
                 {tg.cancel}
               </Button>
               <Button
-                className={tapTarget}
                 type="button"
                 variant={action.startsWith('delete') || action === 'purge' ? 'destructive' : 'default'}
                 disabled={!plan || !matches || blocked || start.isPending || stale}

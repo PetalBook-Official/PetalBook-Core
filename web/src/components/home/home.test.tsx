@@ -11,6 +11,7 @@ import { sender, type Send } from '@/testing/listKit'
 import { noteWrote, wroteKey } from '@/lib/homePrefs'
 import { tzOffset } from '@/lib/templates'
 import HomePage from './HomePage'
+import { expectCompactHit } from '@/testing/touch'
 
 beforeAll(installDomShims)
 beforeEach(() => localStorage.clear())
@@ -176,10 +177,9 @@ describe('the text of the day', () => {
     })
     await ready()
     await settle(() => another() !== null, 'the button')
-    // h-6 (24 px) with a transparent box of 8 px more on every side where the screen is small or the pointer coarse.
+    // h-6 (24 px) with a transparent box around it that makes the tap area 44 px where the pointer is coarse.
     expect(another()!.className).toContain('h-6')
-    expect(another()!.className).toContain('max-md:before:-inset-2.5')
-    expect(another()!.className).toContain('pointer-coarse:before:-inset-2.5')
+    expectCompactHit(another())
   })
 
   it('"another" asks for the next one with skip, and shows it only when it came', async () => {

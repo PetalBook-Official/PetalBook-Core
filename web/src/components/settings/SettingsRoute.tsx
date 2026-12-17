@@ -283,7 +283,7 @@ export default function SettingsRoute() {
                 variant="ghost"
                 size="icon"
                 data-slot="settings-close"
-                className="absolute top-[calc(0.25rem+env(safe-area-inset-top))] right-[calc(0.5rem+env(safe-area-inset-right))] z-10 size-11 md:top-3 md:right-3 md:size-8"
+                className="absolute top-[calc(0.25rem+env(safe-area-inset-top))] right-[calc(0.5rem+env(safe-area-inset-right))] z-10 md:top-3 md:right-3"
               />
             }
           >

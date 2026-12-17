@@ -24,7 +24,8 @@ import {
 } from '@/testing/harness'
 import { addPerson, addSpace, asTenantAdmin } from '@/testing/adminScene'
 import { AdminGate } from './AdminGate'
-import { fitScreen, tapTarget } from './manage/shared'
+import { fitScreen } from './manage/shared'
+import { expectCompactHit } from '@/testing/touch'
 
 // Storage management in the administration: the summary, the lists of people and spaces, what counts toward quotas,
 // deleting a space or a person with a preview, bulk actions with a second confirmation and a job, and the differences
@@ -597,8 +598,7 @@ describe('on a phone', () => {
     const footer = box.querySelector('[data-slot="dialog-footer"]')!
     const buttons = [...footer.querySelectorAll<HTMLElement>('button, a')]
     expect(buttons.length).toBeGreaterThan(0)
-    for (const b of buttons)
-      for (const c of tapTarget.split(' ')) expect(b.classList, `${slot} ${b.textContent}`).toContain(c)
+    for (const b of buttons) expectCompactHit(b, `${slot} ${b.textContent}`)
   }
 
   it('fits the deletion of a space and the bulk dialog to the screen, with big enough buttons', async () => {
@@ -617,7 +617,6 @@ describe('on a phone', () => {
     await bulk(['甲', '乙'], tg.bulk.actions.disable_spaces)
     await settle(() => document.querySelectorAll('[data-slot="plan-line"]').length === 2, 'the plan')
     fits('bulk-dialog')
-    for (const b of document.querySelectorAll<HTMLElement>('[data-slot="bulk-bar"] button'))
-      for (const c of tapTarget.split(' ')) expect(b.classList).toContain(c)
+    for (const b of document.querySelectorAll<HTMLElement>('[data-slot="bulk-bar"] button')) expectCompactHit(b)
   })
 })

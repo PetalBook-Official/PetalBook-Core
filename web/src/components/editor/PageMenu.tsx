@@ -318,7 +318,7 @@ export function PageMenu({
                       close()
                       onHistory()
                     }}
-                    className="-mx-1 inline-flex min-h-6 max-w-full items-center rounded px-1 underline-offset-4 outline-none hover:text-foreground hover:underline focus-visible:ring-3 focus-visible:ring-ring/50 max-md:min-h-11 pointer-coarse:min-h-11"
+                    className="-mx-1 inline-flex min-h-6 max-w-full items-center rounded px-1 underline-offset-4 outline-none hover:text-foreground hover:underline focus-visible:ring-3 focus-visible:ring-ring/50 touch-hit-y"
                   >
                     {editor ? (
                       <>
@@ -342,7 +342,7 @@ export function PageMenu({
                     href={publicUrl}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="-mx-1 inline-flex min-h-6 max-w-full items-center gap-1 rounded px-1 underline-offset-4 outline-none hover:text-foreground hover:underline focus-visible:ring-3 focus-visible:ring-ring/50 max-md:min-h-11 pointer-coarse:min-h-11"
+                    className="-mx-1 inline-flex min-h-6 max-w-full items-center gap-1 rounded px-1 underline-offset-4 outline-none hover:text-foreground hover:underline focus-visible:ring-3 focus-visible:ring-ring/50 touch-hit-y"
                   >
                     <Globe aria-hidden="true" className="size-3 shrink-0" />
                     <span className="min-w-0 truncate">{publicUrl}</span>

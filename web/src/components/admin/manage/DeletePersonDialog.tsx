@@ -22,7 +22,7 @@ import { formatBytes } from '@/lib/bytes'
 import { absoluteTime } from '@/lib/time'
 import { useAdminPaths } from '../TenantScope'
 import { tg } from '@/i18n/manage'
-import { manageError, UserPicker, useIsSite, tapTarget, fitScreen } from './shared'
+import { manageError, UserPicker, useIsSite, fitScreen } from './shared'
 
 // Deleting one person: what happens to each of their spaces, who inherits, what stops working; then their username
 // typed, and where they went. The person goes to the recycle bin, never away.
@@ -77,14 +77,13 @@ export function DeletePersonDialog({ id, username, onClose }: { id: string; user
             </DialogHeader>
             <DialogFooter>
               <Button
-                className={tapTarget}
                 type="button"
                 variant="outline"
                 render={<Link to={adminPath('users', 'deleted')} onClick={onClose} />}
               >
                 {tg.del.space.goBin}
               </Button>
-              <Button className={tapTarget} type="button" onClick={onClose}>
+              <Button type="button" onClick={onClose}>
                 {tg.bulk.close}
               </Button>
             </DialogFooter>
@@ -232,15 +231,10 @@ export function DeletePersonDialog({ id, username, onClose }: { id: string; user
             </div>
             <FormMessage>{error}</FormMessage>
             <DialogFooter>
-              <Button className={tapTarget} type="button" variant="outline" onClick={onClose}>
+              <Button type="button" variant="outline" onClick={onClose}>
                 {tg.cancel}
               </Button>
-              <Button
-                className={tapTarget}
-                type="submit"
-                variant="destructive"
-                disabled={!ok || del.isPending || plan.isPending}
-              >
+              <Button type="submit" variant="destructive" disabled={!ok || del.isPending || plan.isPending}>
                 {del.isPending && <Spinner />}
                 {tg.del.user.confirm}
               </Button>

@@ -92,7 +92,7 @@ export function RowStar({ row }: { row: TableRow }) {
 function TableOpenBeside({ id, label }: { id: string; label: string }) {
   const narrow = useRowActionsNarrow()
   if (narrow) return null
-  return <OpenBesideButton id={id} label={label} hit={false} className="size-10 pointer-coarse:size-11" />
+  return <OpenBesideButton id={id} label={label} hit={false} className="size-10" />
 }
 
 // The title cell: the icon, the title in bold, and under it the first line of the text, muted. Dragging it moves the

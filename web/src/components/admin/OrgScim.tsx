@@ -238,7 +238,7 @@ function MakeForm({
         />
         <Button
           type="submit"
-          className="h-10 pointer-coarse:min-h-11 sm:h-9"
+
           disabled={full || change.isPending || name.trim() === ''}
         >
           <Plus aria-hidden="true" />
@@ -268,7 +268,7 @@ function FreshToken({ created, onDone }: { created: CreatedScimToken; onDone: ()
       <p className="text-xs text-muted-foreground">{ts.fresh.help}</p>
       <RecordField label={ts.fresh.label} text={created.token} />
       <div>
-        <Button type="button" variant="ghost" className="h-10 pointer-coarse:min-h-11 sm:h-9" onClick={onDone}>
+        <Button type="button" variant="ghost" onClick={onDone}>
           {ts.fresh.done}
         </Button>
       </div>
@@ -311,7 +311,7 @@ function TokenCard({ tenant, t, onRevoked }: { tenant: string; t: ScimToken; onR
           type="button"
           variant="outline"
           size="sm"
-          className="h-10 pointer-coarse:min-h-11 sm:h-8"
+
           disabled={change.isPending}
           aria-label={ts.tokens.revokeLabel(t.name)}
           onClick={() => setRevoking(true)}

@@ -57,7 +57,7 @@ export function RowCheck({
         e.stopPropagation()
         onPick({ shift: e.shiftKey })
       }}
-      className={`flex size-7 shrink-0 items-center justify-center rounded outline-none focus-visible:ring-2 focus-visible:ring-ring/50 pointer-coarse:size-11 ${className}`}
+      className={`flex size-7 shrink-0 items-center justify-center rounded outline-none focus-visible:ring-2 focus-visible:ring-ring/50 touch-hit ${className}`}
     >
       <span
         className={`flex size-5 items-center justify-center rounded border ${checked || mixed ? 'border-primary bg-primary text-primary-foreground' : 'border-input bg-background'}`}

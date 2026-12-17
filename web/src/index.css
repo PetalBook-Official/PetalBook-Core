@@ -188,11 +188,56 @@
         @apply font-sans;
     }
 }
+/* The tap area of a small control on a touch screen. A control keeps its compact look (the size it has for a mouse, at most
+   a step more); a transparent box around it (its ::after) makes the area to hit at least 44 px in each direction, and
+   it grows only as much as the control is short of 44 (a control that is already 44 or wider gets none). Only a coarse
+   pointer is affected: a mouse sees nothing. `touch-hit-y` grows only above and below, for controls side by side in a
+   row (a chip, a segment, a tab) where growing sideways would cover the next one. Rules of use:
+   - the element must be free to have an ::after of its own (one that needs its own ::after, or ::before for something
+     else, takes another way: see the controls that already do);
+   - an ancestor that clips (overflow hidden) clips the box too, so a control at the edge of a scroller needs room around
+     it, or is the whole row;
+   - neighbours keep at least 8 px between their looks (the box grows 6 px at most from a 32 px control), so a box never
+     reaches the look of the next control;
+   - an element that is absolute, fixed or sticky keeps its position (it is already the containing block). */
+@utility touch-hit {
+    @media (pointer: coarse) {
+        &:where(:not(.absolute, .fixed, .sticky)) {
+            position: relative;
+        }
+        :where(&)::after {
+            content: "";
+            position: absolute;
+            top: min(0px, calc((100% - 2.75rem) / 2));
+            bottom: min(0px, calc((100% - 2.75rem) / 2));
+            left: min(0px, calc((100% - 2.75rem) / 2));
+            right: min(0px, calc((100% - 2.75rem) / 2));
+        }
+    }
+}
+@utility touch-hit-y {
+    @media (pointer: coarse) {
+        &:where(:not(.absolute, .fixed, .sticky)) {
+            position: relative;
+        }
+        &::after {
+            content: "";
+            position: absolute;
+            top: min(0px, calc((100% - 2.75rem) / 2));
+            bottom: min(0px, calc((100% - 2.75rem) / 2));
+            left: 0;
+            right: 0;
+        }
+    }
+}
 @layer base {
-    /* A safety net for controls that are not built on the shared primitives: on a touch screen every button, tab, menu
-       row and select is at least 44 px tall (the owner's rule), and an icon-only one 44 px wide. It is !important so that
-       an older fixed size (h-8, min-h-10) cannot undercut it. A control that grows its tap area another way (a
-       pointer-coarse before/after box) or must stay small opts out with data-touch-free. A mouse is not affected. */
+    /* A safety net for controls that are not built on the shared primitives, on a touch screen (a mouse is not affected):
+       - a row (a button, tab, link, menu row or option that is not icon-only) is at least 44 px tall, and a field (a select,
+         textarea or text input) 36 px, both !important so that an older fixed size (h-8, min-h-10) cannot undercut it;
+       - an icon-only button or link (one svg and an aria-label: text beside the icon makes it a row) keeps the size it was
+         given and gets the invisible box of touch-hit around it.
+       A control that is compact on purpose carries touch-hit or touch-hit-y itself; one that grows its tap area another
+       way (its own pointer-coarse before/after box) or must stay small opts out with data-touch-free. */
     @media (pointer: coarse) {
         :is(
             button,
@@ -202,19 +247,32 @@
             [role="menuitemcheckbox"],
             [role="menuitemradio"],
             [role="option"],
-            a[href],
+            a[href]
+        ):not(
+            [data-touch-free],
+            [class*="touch-hit"],
+            [class*="pointer-coarse:before"],
+            [class*="pointer-coarse:after"],
+            :is(button, [role="button"], a[href])[aria-label]:has(> svg:only-child)
+        ) {
+            min-height: 2.75rem !important;
+        }
+        /* A field is 36 px, like the default button, chip and select beside it. An input or a select is a replaced element
+           and cannot carry an ::after, so its tap area is the field itself. */
+        :is(
             select,
             textarea,
             input:not([type="checkbox"], [type="radio"], [type="range"], [type="hidden"], [type="file"], [type="color"])
-        ):not([data-touch-free], [class*="pointer-coarse:before"], [class*="pointer-coarse:after"]) {
-            min-height: 2.75rem !important;
+        ):not([data-touch-free]) {
+            min-height: 2.25rem !important;
         }
-        :is(button, [role="button"], a[href]):has(> svg:only-child):not(
+        :is(button, [role="button"], a[href])[aria-label]:has(> svg:only-child):not(
                 [data-touch-free],
-                [class*="pointer-coarse:before"],
-                [class*="pointer-coarse:after"]
+                [class*="touch-hit"],
+                [class*="after:"],
+                [class*="pointer-coarse:before"]
             ) {
-            min-width: 2.75rem !important;
+            @apply touch-hit;
         }
         label:has(> input[type="checkbox"]):not(ul[data-type="taskList"] > li > label),
         label:has(> input[type="radio"]) {

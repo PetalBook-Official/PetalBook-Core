@@ -54,9 +54,8 @@ const candidateOf = (p: Problem): Candidate => {
   }
 }
 
-const rowClass = 'flex min-h-11 min-w-0 items-start gap-3 px-3 py-2 text-sm hover:bg-muted/40 pointer-coarse:min-h-12'
+const rowClass = 'flex min-h-11 min-w-0 items-start gap-3 px-3 py-2 text-sm hover:bg-muted/40'
 const boxClass = 'mt-0.5 size-5 shrink-0 accent-[var(--color-primary)] sm:size-4'
-const footerButton = 'max-sm:min-h-11 pointer-coarse:min-h-11'
 
 type Phase = 'pick' | 'preview' | 'result'
 
@@ -162,7 +161,7 @@ function CleanupSession({ onOpenChange }: { onOpenChange: (open: boolean) => voi
                     <Button
                       variant="ghost"
                       size="sm"
-                      className="max-sm:min-h-11 pointer-coarse:min-h-11"
+
                       onClick={() =>
                         setChosen(picked.length === items.length ? new Set() : new Set(items.map((i) => i.path)))
                       }
@@ -251,10 +250,10 @@ function CleanupSession({ onOpenChange }: { onOpenChange: (open: boolean) => voi
           <DialogFooter>
             {phase === 'pick' && (
               <>
-                <Button variant="outline" className={footerButton} onClick={() => onOpenChange(false)}>
+                <Button variant="outline" onClick={() => onOpenChange(false)}>
                   {ct.attachments.dialog.close}
                 </Button>
-                <Button className={footerButton} disabled={picked.length === 0 || busy} onClick={runPreview}>
+                <Button disabled={picked.length === 0 || busy} onClick={runPreview}>
                   {busy && <Spinner />}
                   {busy ? ct.attachments.dialog.previewing : ct.attachments.dialog.preview}
                 </Button>
@@ -262,12 +261,11 @@ function CleanupSession({ onOpenChange }: { onOpenChange: (open: boolean) => voi
             )}
             {wasPreview && (
               <>
-                <Button variant="outline" className={footerButton} disabled={busy} onClick={() => setPhase('pick')}>
+                <Button variant="outline" disabled={busy} onClick={() => setPhase('pick')}>
                   {ct.attachments.dialog.back}
                 </Button>
                 <Button
                   variant="destructive"
-                  className={footerButton}
                   disabled={preview.removed.length === 0 || busy}
                   onClick={() => setAsking(true)}
                 >
@@ -276,11 +274,7 @@ function CleanupSession({ onOpenChange }: { onOpenChange: (open: boolean) => voi
                 </Button>
               </>
             )}
-            {phase === 'result' && (
-              <Button className={footerButton} onClick={() => onOpenChange(false)}>
-                {ct.attachments.dialog.done}
-              </Button>
-            )}
+            {phase === 'result' && <Button onClick={() => onOpenChange(false)}>{ct.attachments.dialog.done}</Button>}
           </DialogFooter>
         </DialogContent>
       </Dialog>
@@ -293,10 +287,9 @@ function CleanupSession({ onOpenChange }: { onOpenChange: (open: boolean) => voi
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
-            <AlertDialogCancel className={footerButton}>{ct.attachments.confirm.cancel}</AlertDialogCancel>
+            <AlertDialogCancel>{ct.attachments.confirm.cancel}</AlertDialogCancel>
             <AlertDialogAction
               variant="destructive"
-              className={footerButton}
               onClick={() => {
                 setAsking(false)
                 runRemove()
@@ -421,10 +414,10 @@ function RemovedSession({ onOpenChange }: { onOpenChange: (open: boolean) => voi
           </p>
         )}
         <DialogFooter>
-          <Button variant="outline" className={footerButton} onClick={() => onOpenChange(false)}>
+          <Button variant="outline" onClick={() => onOpenChange(false)}>
             {ct.attachments.dialog.close}
           </Button>
-          <Button className={footerButton} disabled={picked.length === 0 || restore.isPending} onClick={run}>
+          <Button disabled={picked.length === 0 || restore.isPending} onClick={run}>
             {restore.isPending && <Spinner />}
             {restore.isPending
               ? ct.attachments.removed.restoring

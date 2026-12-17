@@ -32,13 +32,7 @@ function CopyButton({ text, label, onFailed }: { text: string; label: string; on
   }
   return (
     <>
-      <Button
-        type="button"
-        variant="outline"
-        className="shrink-0 max-md:min-h-11 max-md:min-w-11"
-        aria-label={label}
-        onClick={() => void copy()}
-      >
+      <Button type="button" variant="outline" className="shrink-0" aria-label={label} onClick={() => void copy()}>
         <Copy aria-hidden="true" />
         {copied ? tk.copied : tk.copy}
       </Button>

@@ -92,7 +92,7 @@ function Failed({ retry }: { retry: () => void }) {
         type="button"
         variant="ghost"
         size="sm"
-        className="max-md:min-h-11 pointer-coarse:min-h-11"
+
         onClick={retry}
       >
         {tv.retry}

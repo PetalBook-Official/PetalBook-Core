@@ -5,9 +5,6 @@ import { FOLD, hideBefore, hideFrom } from '@/components/layout/topBarFold'
 import { useBarFold } from '@/components/layout/TopBar'
 import { t } from '@/i18n'
 
-// A finger needs 44 pixels.
-const TOUCH = 'pointer-coarse:min-h-11 pointer-coarse:min-w-11'
-
 // Shown while anything is selected: how many, and what can be done to all of
 // them. It takes the place of the listing's own controls in the top bar (as
 // mail and file apps do), so it is always in the same spot, never over the
@@ -46,7 +43,7 @@ export function SelectionBar({
         <Button
           variant="ghost"
           size="sm"
-          className={`${TOUCH} ${hideFrom[FOLD.extras]}`}
+          className={`${hideFrom[FOLD.extras]}`}
           onClick={onSetField}
           disabled={!pagesOnly}
           title={pagesOnly ? t.manage.setField : t.manage.pagesOnly}
@@ -60,7 +57,7 @@ export function SelectionBar({
         <Button
           variant="ghost"
           size="sm"
-          className={`${TOUCH} ${hideFrom[FOLD.extras]}`}
+          className={`${hideFrom[FOLD.extras]}`}
           onClick={onTags}
           disabled={!pagesOnly}
           title={pagesOnly ? t.manage.editTags : t.manage.pagesOnly}
@@ -76,7 +73,7 @@ export function SelectionBar({
             <Button
               variant="ghost"
               size="icon-sm"
-              className={`${TOUCH} ${hideBefore[extra ? FOLD.extras : FOLD.secondary]}`}
+              className={`${hideBefore[extra ? FOLD.extras : FOLD.secondary]}`}
               aria-label={t.editor.more}
               title={t.editor.more}
             />
@@ -87,25 +84,25 @@ export function SelectionBar({
         <DropdownMenuContent align="end" className="min-w-40">
           {/* On the narrowest bar the move and the delete are here too. */}
           {onMove && fold >= FOLD.secondary && (
-            <DropdownMenuItem onClick={onMove} className="pointer-coarse:min-h-11">
+            <DropdownMenuItem onClick={onMove}>
               <FolderInput />
               {t.manage.move}
             </DropdownMenuItem>
           )}
           {onSetField && (
-            <DropdownMenuItem disabled={!pagesOnly} onClick={onSetField} className="pointer-coarse:min-h-11">
+            <DropdownMenuItem disabled={!pagesOnly} onClick={onSetField}>
               <ListChecks />
               {t.manage.setField}
             </DropdownMenuItem>
           )}
           {onTags && (
-            <DropdownMenuItem disabled={!pagesOnly} onClick={onTags} className="pointer-coarse:min-h-11">
+            <DropdownMenuItem disabled={!pagesOnly} onClick={onTags}>
               <Tags />
               {t.manage.editTags}
             </DropdownMenuItem>
           )}
           {fold >= FOLD.secondary && (
-            <DropdownMenuItem variant="destructive" onClick={onDelete} className="pointer-coarse:min-h-11">
+            <DropdownMenuItem variant="destructive" onClick={onDelete}>
               <Trash2 />
               {t.manage.delete}
             </DropdownMenuItem>
@@ -113,7 +110,7 @@ export function SelectionBar({
         </DropdownMenuContent>
       </DropdownMenu>
       {onMove && (
-        <Button variant="ghost" size="sm" onClick={onMove} className={`${TOUCH} ${hideFrom[FOLD.secondary]}`}>
+        <Button variant="ghost" size="sm" onClick={onMove} className={`${hideFrom[FOLD.secondary]}`}>
           <FolderInput />
           <span className={hideFrom[FOLD.words]}>{t.manage.move}</span>
         </Button>
@@ -122,7 +119,7 @@ export function SelectionBar({
         variant="ghost"
         size="sm"
         onClick={onDelete}
-        className={`${TOUCH} text-destructive hover:bg-destructive/10 hover:text-destructive ${hideFrom[FOLD.secondary]}`}
+        className={`text-destructive hover:bg-destructive/10 hover:text-destructive ${hideFrom[FOLD.secondary]}`}
       >
         <Trash2 />
         <span className={hideFrom[FOLD.words]}>{t.manage.delete}</span>
@@ -130,7 +127,6 @@ export function SelectionBar({
       <Button
         variant="ghost"
         size="icon-sm"
-        className={TOUCH}
         onClick={onClear}
         aria-label={t.manage.clearSelection}
         title={t.manage.clearSelection}

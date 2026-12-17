@@ -62,7 +62,6 @@ const ts = tt.settings
 export { settingError }
 
 // A switch is 20px tall; on a phone or tablet its touch area is stretched to 40px without moving anything.
-const HIT = "after:absolute after:inset-x-0 after:-inset-y-3 after:content-[''] lg:after:hidden"
 
 const nameOf = (key: string) => ts.names[key] ?? key
 
@@ -244,7 +243,6 @@ function ValueControl({
         // As tall as the rule's segmented control beside it, so that the two sit on the line of the name.
         <div className="flex items-center @min-[46rem]:min-h-(--ctl)">
           <Switch
-            className={HIT}
             checked={value === true}
             // The control moves to the other value: greyed out when that one is looser than the minimum.
             disabled={disabled || looser?.(value !== true) === true}
@@ -969,7 +967,6 @@ function TenantRow({ tenant, s, isSite }: { tenant: string; s: TenantSetting; is
           <div data-slot="site-lock" className="grid gap-0.5 pt-1">
             <label className="flex min-h-6 w-fit max-w-full items-center gap-2 text-sm pointer-coarse:min-h-11">
               <Switch
-                className={HIT}
                 checked={siteLock}
                 disabled={busy || (follow && !siteLock)}
                 aria-label={`${name}: ${ts.siteLock}`}
@@ -993,7 +990,6 @@ function TenantRow({ tenant, s, isSite }: { tenant: string; s: TenantSetting; is
                   {/* As tall as the first line of the row, so that its centre is the name's. */}
                   <label className="flex min-h-6 w-fit max-w-full items-center gap-2 text-xs text-muted-foreground pointer-coarse:min-h-11 @min-[46rem]:min-h-(--ctl) @min-[46rem]:pointer-coarse:min-h-(--ctl)">
                     <Switch
-                      className={HIT}
                       checked={follow}
                       disabled={busy}
                       aria-label={`${name}: ${ts.follow}`}

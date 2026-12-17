@@ -166,7 +166,7 @@ function AddForm({
         />
         <Button
           type="submit"
-          className="h-10 pointer-coarse:min-h-11 sm:h-9"
+
           disabled={full || change.isPending || host.trim() === ''}
         >
           <Plus aria-hidden="true" />
@@ -329,7 +329,7 @@ function HostCard({
             rel="noreferrer"
             aria-label={th.open(h.display)}
             title={th.open(h.display)}
-            className="inline-flex size-8 items-center justify-center rounded-md text-muted-foreground hover:bg-muted pointer-coarse:min-h-11 pointer-coarse:min-w-11"
+            className="inline-flex size-8 items-center justify-center rounded-md text-muted-foreground hover:bg-muted touch-hit"
           >
             <ExternalLink className="size-4" aria-hidden="true" />
           </a>
@@ -346,7 +346,7 @@ function HostCard({
         <Button
           type="button"
           size="sm"
-          className="h-10 pointer-coarse:min-h-11 sm:h-8"
+
           disabled={busy || wait > 0 || (!held && h.codeExpired)}
           onClick={check}
           data-slot="check-now"
@@ -359,7 +359,7 @@ function HostCard({
           type="button"
           variant="outline"
           size="sm"
-          className="h-10 pointer-coarse:min-h-11 @xl:ml-auto sm:h-8"
+          className="@xl:ml-auto"
           disabled={busy}
           aria-label={th.remove.label(h.display)}
           onClick={() => (held ? setRemoving(true) : remove())}

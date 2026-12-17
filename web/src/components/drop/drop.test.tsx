@@ -21,6 +21,7 @@ import { FakeXhr } from '@/testing/fakeXhr'
 import { tdr } from '@/i18n/drop'
 import DropPage from './DropPage'
 import { DropShortcut } from './DropShortcut'
+import { expectTapArea } from '@/testing/touch'
 
 // The drop area's page (docs/api.md, "Drop area"): what it shows, what a paste, a drop and the buttons of an item send, the
 // live stream, and where it is not offered.
@@ -179,7 +180,7 @@ describe('what the page shows', () => {
   it('has touch targets of 44 px on every button of an item and no fixed width that could push a phone sideways', async () => {
     await boot()
     for (const b of row('01FDROP002').querySelectorAll<HTMLElement>('button, a[download]')) {
-      expect(b.className, b.getAttribute('aria-label') ?? '').toMatch(/size-11|h-11|min-h-11/)
+      expectTapArea(b, b.getAttribute('aria-label') ?? '')
     }
     const page = document.querySelector<HTMLElement>('[data-slot="drop-page"]')!
     expect(page.innerHTML).not.toMatch(/\bw-\[\d{3,}px\]|\bmin-w-\[\d{3,}px\]/)
