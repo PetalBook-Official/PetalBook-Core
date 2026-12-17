@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest'
+import { BIG_PATTERN } from '@/testing/touch'
 
 // The owner's rule: a control that is small for a mouse stays small to look at on a touch screen, and has a tap area of
 // 44 px by the invisible box of `touch-hit` / `touch-hit-y` (index.css). Drawing a control 44 px big instead
-// (`pointer-coarse:min-h-11`, `h-11`, `size-11`, `min-w-11`, `w-11`) is only for what is 44 px anyway: a field that is typed
-// in, a menu row, a list row, a label row of a checkbox. A file that has such a class must be listed here, with how many
+// (`pointer-coarse:min-h-11`, `max-md:h-12`, `size-[44px]` and the like, under any variant) is only for what is 44 px anyway: a menu row, a list row, a label row of a checkbox. A file that has such a class must be listed here, with how many
 // and why; a new one in any other file (or one more in a listed file) fails, and the answer is the utility.
 
 // Every source file of the app as text (not the tests, which talk about the classes).
@@ -12,15 +12,15 @@ const sources = import.meta.glob(['/src/**/*.{ts,tsx}', '!/src/**/*.test.{ts,tsx
   import: 'default',
   eager: true,
 }) as Record<string, string>
-const BIG = /pointer-coarse:(min-h|h|size|min-w|w)-11\b/g
+const BIG = new RegExp(BIG_PATTERN, 'g')
 
 const ALLOWED: Record<string, { max: number; why: string }> = {
-  'components/ui/input.tsx': { max: 1, why: 'a text field: typing is easier at 44 px, and iOS needs 16 px text there' },
-  'components/ui/textarea.tsx': { max: 1, why: 'a text field' },
-  'components/ui/native-select.tsx': { max: 1, why: 'a select is a field' },
   'components/editor/BubbleToolbar.tsx': { max: 1, why: 'the address field of the link bubble' },
-  'components/layout/TenantSwitcher.tsx': { max: 1, why: 'the search field of a menu' },
-  'components/layout/SpaceSwitcher.tsx': { max: 3, why: 'rows of the switcher, its search field, and its menu item' },
+  'components/layout/TenantSwitcher.tsx': { max: 2, why: 'the search field of a menu' },
+  'components/layout/SpaceSwitcher.tsx': {
+    max: 6,
+    why: 'rows of the switcher (a row has its phone and its touch class), and its menu item',
+  },
   'components/ui/dropdown-menu.tsx': { max: 4, why: 'rows of a menu' },
   'components/ui/context-menu.tsx': { max: 1, why: 'rows of a menu' },
   'components/ui/action-menu.tsx': { max: 2, why: 'rows of the action list and its search field' },
@@ -37,21 +37,20 @@ const ALLOWED: Record<string, { max: number; why: string }> = {
     max: 3,
     why: 'label rows of checkboxes and radios: the whole row is the target',
   },
-  'components/admin/manage/StorageVisuals.tsx': { max: 2, why: 'rows of a list' },
+  'components/admin/manage/StorageVisuals.tsx': { max: 4, why: 'rows of a list' },
   'components/calendar/CalendarView.tsx': { max: 1, why: 'a row (a page of the day) in a list' },
   'components/settings/LocalRemote.tsx': { max: 1, why: 'label rows of radios' },
   'components/feedback/FeedbackDialog.tsx': { max: 3, why: 'label rows of checkboxes' },
   'components/files/SetFieldDialog.tsx': { max: 1, why: 'a label row of a checkbox' },
-  'components/layout/AppSidebar.tsx': { max: 2, why: 'rows of the sidebar' },
+  'components/layout/AppSidebar.tsx': { max: 4, why: 'rows of the sidebar' },
   'components/layout/NewLocalSpaceDialog.tsx': { max: 1, why: 'a label row of a checkbox' },
   'components/layout/RemoveSpaceDialog.tsx': { max: 1, why: 'a label row of a checkbox' },
-  'components/spaces/AllSpacesPage.tsx': { max: 1, why: 'a row link of a list (the whole row is the target)' },
+  'components/spaces/AllSpacesPage.tsx': { max: 2, why: 'a row link of a list (the whole row is the target)' },
   'components/layout/topBarStyles.ts': {
     max: 1,
     why: 'a segment of the top bar group: 44 px wide by layout (the group is a row of segments), the box grows only above and below',
   },
-  'lib/touch.ts': { max: 2, why: 'the helpers themselves: a segment 44 px wide, and a field' },
-  'testing/touch.ts': { max: 1, why: 'the pattern of this rule in the test helper' },
+  'lib/touch.ts': { max: 1, why: 'the helper itself: a segment 44 px wide' },
 }
 
 describe('touch targets: a compact control uses touch-hit, not a 44 px look', () => {
@@ -78,5 +77,18 @@ describe('touch targets: a compact control uses touch-hit, not a 44 px look', ()
 
   it('gives every allowed file a reason', () => {
     for (const [f, a] of Object.entries(ALLOWED)) expect(a.why.length, f).toBeGreaterThan(10)
+  })
+})
+
+describe('touchField is for raw fields, never for a Button', () => {
+  it('is not applied in a file that also draws a Button with it', () => {
+    const bad: string[] = []
+    for (const [file, text] of Object.entries(sources)) {
+      if (file.endsWith('/lib/touch.ts')) continue
+      // A <Button ...> (or buttonVariants) whose props mention touchField.
+      for (const m of text.matchAll(/<Button\b[^>]*?>/gs)) if (m[0].includes('touchField')) bad.push(file)
+      if (/buttonVariants\([^)]*touchField/s.test(text)) bad.push(file + ' (buttonVariants)')
+    }
+    expect(bad).toEqual([])
   })
 })

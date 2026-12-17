@@ -19,6 +19,6 @@ export const touchDense = 'pointer-coarse:size-9 touch-hit-y'
 export const touchHeight = 'h-9'
 export const touchMinHeight = 'min-h-9'
 
-// A field (a raw input) that is 36 px for a mouse and 44 px tall on a touch screen: typing is easier there, and the text
-// is 16 px (no zoom on iOS).
-export const touchField = 'h-9 pointer-coarse:min-h-11'
+// A raw input: 36 px for a mouse and for a touch screen alike, the height of a default button and of a chip beside it.
+// Never for a Button (it has its own sizes). The text stays 16 px on a touch screen by the field's own text-base.
+export const touchField = 'h-9'

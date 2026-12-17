@@ -90,10 +90,10 @@ async function scene(options: { readOnly?: boolean } = {}) {
   await settle(() => rows().length === 4, 'the tags')
 }
 
-// A phone, a tablet and a touch screen: a field is 44 px tall by its own size (the Input's pointer-coarse:min-h-11), a
+// A phone, a tablet and a touch screen: a field is 36 px tall by its own size (the Input's pointer-coarse:h-9, 16 px text), a
 // button or a link keeps its compact look and has the tap box of touch-hit.
 function touchField(el: Element | null | undefined) {
-  expect(el?.getAttribute('class') ?? '').toContain('pointer-coarse:min-h-11')
+  expect(el?.getAttribute('class') ?? '').toMatch(/(^|\s)(pointer-coarse:)?h-9(\s|$)/)
 }
 
 const list = () => document.querySelector<HTMLElement>(`ul[aria-label="${t.tags.title}"]`)

@@ -260,7 +260,7 @@ describe('Move to another organisation', () => {
   it('has touch-sized buttons and a select, and scrolls inside itself', async () => {
     await open()
     await openDialog()
-    expect(targetSelect().className).toContain('pointer-coarse:min-h-11')
+    expect(targetSelect().className).toContain('pointer-coarse:h-9')
     expectCompactHit(confirm())
     expect(dlg().className).toContain('overflow-y-auto')
     expect(text()).toContain(tmv.space.title('手册'))

@@ -232,8 +232,8 @@
 }
 @layer base {
     /* A safety net for controls that are not built on the shared primitives, on a touch screen (a mouse is not affected):
-       - a row or a field (a button, tab, link, menu row, option, select or text field that is not icon-only) is at least
-         44 px tall, and !important so that an older fixed size (h-8, min-h-10) cannot undercut it;
+       - a row (a button, tab, link, menu row or option that is not icon-only) is at least 44 px tall, and a field (a select,
+         textarea or text input) 36 px, both !important so that an older fixed size (h-8, min-h-10) cannot undercut it;
        - an icon-only button or link (one svg and an aria-label: text beside the icon makes it a row) keeps the size it was
          given and gets the invisible box of touch-hit around it.
        A control that is compact on purpose carries touch-hit or touch-hit-y itself; one that grows its tap area another
@@ -247,10 +247,7 @@
             [role="menuitemcheckbox"],
             [role="menuitemradio"],
             [role="option"],
-            a[href],
-            select,
-            textarea,
-            input:not([type="checkbox"], [type="radio"], [type="range"], [type="hidden"], [type="file"], [type="color"])
+            a[href]
         ):not(
             [data-touch-free],
             [class*="touch-hit"],
@@ -259,6 +256,15 @@
             :is(button, [role="button"], a[href])[aria-label]:has(> svg:only-child)
         ) {
             min-height: 2.75rem !important;
+        }
+        /* A field is 36 px, like the default button, chip and select beside it. An input or a select is a replaced element
+           and cannot carry an ::after, so its tap area is the field itself. */
+        :is(
+            select,
+            textarea,
+            input:not([type="checkbox"], [type="radio"], [type="range"], [type="hidden"], [type="file"], [type="color"])
+        ):not([data-touch-free]) {
+            min-height: 2.25rem !important;
         }
         :is(button, [role="button"], a[href])[aria-label]:has(> svg:only-child):not(
                 [data-touch-free],

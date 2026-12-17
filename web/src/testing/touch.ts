@@ -2,10 +2,14 @@ import { expect } from 'vitest'
 
 // What the shared controls promise on a touch screen (jsdom has no layout, so a test reads the classes that do it).
 // A compact control keeps the look it has for a mouse and carries the touch-hit utility (index.css), an invisible box that
-// makes its tap area 44 px; a row or a field is 44 px tall itself (pointer-coarse:min-h-11 and its relatives).
+// makes its tap area 44 px; a row is 44 px tall itself, a field is 36 px (like a default button beside it).
 
 const HIT = /(^|\s)touch-hit(-y)?(\s|$)/
-const BIG = /(^|\s)(pointer-coarse|max-\w+):(min-h|min-w|h|w|size)-11(\s|$)/
+// A control drawn 44 px (or 48) big under a touch variant: any variant prefix (pointer-coarse, max-md, max-lg ...), any of
+// the spellings of the size. The guard test scans the sources with the same pattern.
+export const BIG_PATTERN =
+  '(?:[\\w-]+:)*(?:pointer-coarse|max-\\w+):-?(?:min-h|min-w|h|w|size)-(?:11|12|\\[44px\\]|\\[2\\.75rem\\])(?![\\w.-])'
+const BIG = new RegExp(`(^|\\s)${BIG_PATTERN}`)
 
 const cls = (el: Element | null | undefined) => el?.getAttribute('class') ?? ''
 

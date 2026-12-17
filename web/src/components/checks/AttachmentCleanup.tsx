@@ -54,7 +54,7 @@ const candidateOf = (p: Problem): Candidate => {
   }
 }
 
-const rowClass = 'flex min-h-11 min-w-0 items-start gap-3 px-3 py-2 text-sm hover:bg-muted/40 pointer-coarse:min-h-12'
+const rowClass = 'flex min-h-11 min-w-0 items-start gap-3 px-3 py-2 text-sm hover:bg-muted/40'
 const boxClass = 'mt-0.5 size-5 shrink-0 accent-[var(--color-primary)] sm:size-4'
 
 type Phase = 'pick' | 'preview' | 'result'

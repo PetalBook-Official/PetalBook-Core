@@ -5,6 +5,7 @@ import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
 import { NativeSelect } from '@/components/ui/native-select'
 import { Switch } from '@/components/ui/switch'
+import { FilterChip } from '@/components/ui/filter-chip'
 import {
   DropdownMenu,
   DropdownMenuCheckboxItem,
@@ -65,13 +66,14 @@ describe('touch targets of the shared controls', () => {
       expect(b.className, s).not.toMatch(/(min-h|min-w|h|w|size)-11/)
     }
     // The default and the large size are one step taller to touch, the others are as for a mouse.
-    expect(m.container.querySelector('[data-size="default"]')!.className).toContain('pointer-coarse:h-9')
-    expect(m.container.querySelector('[data-size="lg"]')!.className).toContain('pointer-coarse:h-10')
-    for (const s of ['xs', 'sm', ...iconSizes])
-      expect(m.container.querySelector(`[data-size="${s}"]`)!.className).not.toContain('pointer-coarse:h-')
+    // Every inline control that sits beside a field is 36 px on a touch screen: default, sm and the icon buttons.
+    for (const s of ['default', 'sm', 'icon', 'icon-sm'])
+      expect(m.container.querySelector(`[data-size="${s}"]`)!.className, s).toMatch(/pointer-coarse:(h|size)-9/)
+    for (const s of ['xs', 'lg', 'icon-xs', 'icon-lg'])
+      expect(m.container.querySelector(`[data-size="${s}"]`)!.className, s).not.toContain('pointer-coarse:h-')
   })
 
-  it('fields and the native select are 44 px tall on a touch screen', async () => {
+  it('fields and the native select are 36 px on a touch screen, with 16 px text', async () => {
     m = await mount(
       <div>
         <Input aria-label="i" />
@@ -82,8 +84,26 @@ describe('touch targets of the shared controls', () => {
       </div>,
     )
     for (const sel of ['input', 'textarea', 'select']) {
-      expect(m.container.querySelector(sel)!.className).toContain('pointer-coarse:min-h-11')
+      const c = m.container.querySelector(sel)!.className
+      expect(c, sel).not.toMatch(/pointer-coarse:min-h-11/)
+      expect(c, sel).toContain('pointer-coarse:text-base')
+      if (sel !== 'textarea') expect(c, sel).toContain('pointer-coarse:h-9')
     }
+  })
+
+  it('a set filter chip is 36 px on touch, and its clear x grows only up and down, never into the chip trigger', async () => {
+    m = await mount(
+      <FilterChip label="Role" value="a" options={[{ value: 'a', label: 'A' }]} onChange={() => {}} allLabel="All" />,
+    )
+    const trigger =
+      m.container.querySelector('[data-slot="filter-chip"] > button, [data-slot="filter-chip"] [aria-haspopup]') ??
+      m.container.querySelector('button:not([aria-label])')
+    const x = m.container.querySelector('button[aria-label]')
+    expect(trigger?.className).toContain('pointer-coarse:h-9')
+    expect(trigger?.className).toContain('touch-hit-y')
+    // touch-hit-y (not touch-hit): the box has no sideways reach, so a tap at the chip's own edge is the chip's.
+    expect(x?.className).toMatch(/(^|\s)touch-hit-y(\s|$)/)
+    expect(x?.className).not.toMatch(/(^|\s)touch-hit(\s|$)/)
   })
 
   it('the switch keeps its look and gets an invisible 44 px tap box on a touch screen', async () => {

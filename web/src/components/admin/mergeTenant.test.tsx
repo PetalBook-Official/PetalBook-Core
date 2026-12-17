@@ -206,7 +206,7 @@ describe('Merge into…', () => {
   it('has touch-sized controls and scrolls inside itself', async () => {
     await open()
     await openDialog()
-    expect(targetSelect().className).toContain('pointer-coarse:min-h-11')
+    expect(targetSelect().className).toContain('pointer-coarse:h-9')
     expectCompactHit(proceed())
     expect(dlg().className).toContain('overflow-y-auto')
   })
