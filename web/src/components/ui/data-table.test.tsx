@@ -537,16 +537,47 @@ describe('resizing a column', () => {
     expect(all()).toEqual([444, 140, 160, 100])
     expect(document.querySelector('table')!.style.width).toBe('1040px')
     await pointer('pointerup', window, 340)
-    // Let go, the flexible column (the name) takes the 40px back from the room.
-    expect(all()).toEqual([404, 140, 160, 100])
+    // Nothing moves on release: the others are held where they were (in memory only).
+    expect(all()).toEqual([444, 140, 160, 100])
+    expect(document.querySelector('table')!.style.width).toBe('1040px')
     // Only the column that was sized is kept: not the squeezed or the flexible ones.
     expect(saved().widths).toEqual({ role: 140 })
     // The same the other way, on a column further on (it is at its least width: nothing moves).
     await pointer('pointerdown', edge(3), 800)
     await pointer('pointermove', window, 760)
     await pointer('pointerup', window, 760)
-    expect(all()).toEqual([404, 140, 160, 100])
+    expect(all()).toEqual([444, 140, 160, 100])
     expect(saved().widths).toEqual({ role: 140 })
+  })
+
+  it('starts a second drag from the held widths, and a table drawn again or reset has none held', async () => {
+    wide()
+    m = await mount(<Probe />, { fixtures: true })
+    await pointer('pointerdown', edge(1), 300)
+    await pointer('pointermove', window, 340)
+    await pointer('pointerup', window, 340)
+    await pointer('pointerdown', edge(2), 600)
+    await pointer('pointermove', window, 620)
+    expect(all()).toEqual([444, 140, 180, 100])
+    await pointer('pointerup', window, 620)
+    expect(all()).toEqual([444, 140, 180, 100])
+    expect(saved().widths).toEqual({ role: 140, mail: 180 })
+    // A reload (a new table) has what was saved only: the flexible column takes the room.
+    await m.unmount()
+    m = await mount(<Probe />, { fixtures: true })
+    expect(all()).toEqual([1000 - 196 - 140 - 180 - 100, 140, 180, 100])
+    // The settings' reset of the widths drops what is held, too.
+    await pointer('pointerdown', edge(1), 300)
+    await pointer('pointermove', window, 330)
+    await pointer('pointerup', window, 330)
+    expect(all()[0]).toBe(1000 - 196 - 140 - 180 - 100)
+    await open()
+    await click(
+      [...document.querySelectorAll('[data-slot="popover-content"] button')].find(
+        (b) => b.textContent === tc.table.resetWidths,
+      ),
+    )
+    expect(all()).toEqual([444, 100, 160, 100])
   })
 
   it('leaves the flexible column to take the remainder again when the box grows, after a drag', async () => {
@@ -695,7 +726,8 @@ describe('resizing a column', () => {
     await press(edge(1), 'ArrowRight', { shiftKey: true })
     expect(widthOf(1)).toBe(180)
     await press(edge(1), 'ArrowLeft')
-    expect(all()).toEqual([380, 164, 160, 100])
+    // The edge stays where the key put it: the others are held, and the table is wider by the 16 + 64 - 16.
+    expect(all()).toEqual([444, 164, 160, 100])
     expect(edge(1).getAttribute('aria-valuenow')).toBe('164')
     // At the least width nothing is saved and nothing moves.
     await press(edge(2), 'ArrowLeft')

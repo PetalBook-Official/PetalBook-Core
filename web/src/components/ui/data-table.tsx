@@ -358,6 +358,10 @@ export function DataTable<T>(props: DataTableProps<T>) {
   // The widths while an edge is dragged: those of the columns as they were when the pointer took hold, and the
   // dragged one's following the pointer. Saved when the pointer is let go.
   const [draft, setDraft] = useState<Record<string, number> | null>(null)
+  // What an edge that was let go leaves where it was: the widths of the other columns as they were during the drag
+  // (the flexible one among them when it lies before the edge), so nothing moves on release. In memory only, never
+  // saved; it is good for the box width it was made at, and is dropped on reset and when the table is drawn again.
+  const [hold, setHold] = useState<{ at: number; widths: Record<string, number> } | null>(null)
   // The least widths as they are in this box: those, or in a narrow box where they do not fit, the narrow ones.
   const least = leastWidths(
     shown.map((c) => ({ id: c.id, min: ownMin(c), narrowMin: c.narrowMin ?? Math.min(ownMin(c), 140) })),
@@ -432,7 +436,7 @@ export function DataTable<T>(props: DataTableProps<T>) {
       min: minOf(c),
       autoMax: c.maxAutoWidth ?? AUTO_MAX,
       flex: c.id === flexId,
-      saved: draft?.[c.id] ?? savedPx[c.id],
+      saved: draft?.[c.id] ?? (hold?.at === boxW ? hold.widths[c.id] : undefined) ?? savedPx[c.id],
     })),
     boxRoom,
   )
@@ -456,6 +460,11 @@ export function DataTable<T>(props: DataTableProps<T>) {
   // What is saved when the edge of column `i` is dragged, stepped or fitted: the widths set before, and this column's.
   // The others, and the flexible column unless it is this one, stay as the content and the room make them.
   const widthsWith = (i: number, w: number) => ({ ...savedPx, [shown[i].id]: clampedAt(i, w) })
+  // Saves the width of column `i` and holds the others where they are.
+  const commit = (i: number, w: number) => {
+    update({ widths: widthsWith(i, w) })
+    setHold({ at: boxW, widths: { ...held(i), [shown[i].id]: clampedAt(i, w) } })
+  }
   const startResize = (i: number, e: ReactPointerEvent) => {
     dragEnd.current?.()
     const prev = lastPress.current
@@ -497,7 +506,7 @@ export function DataTable<T>(props: DataTableProps<T>) {
       stop()
       const w = wanted(ev.clientX)
       // A press with no movement (the first half of a double click) changes nothing.
-      if (w !== from) update({ widths: widthsWith(i, w) })
+      if (w !== from) commit(i, w)
       setDraft(null)
     }
     window.addEventListener('pointermove', onMove)
@@ -513,7 +522,7 @@ export function DataTable<T>(props: DataTableProps<T>) {
     const c = shown[i]
     const want = measureFit().fit[c.id]
     if (!want) return
-    update({ widths: widthsWith(i, Math.max(want, minOf(c))) })
+    commit(i, Math.max(want, minOf(c)))
   }
   // An arrow on a focused edge moves it by 16px, with Shift by 64px.
   const nudge = (i: number, e: KeyboardEvent) => {
@@ -525,8 +534,8 @@ export function DataTable<T>(props: DataTableProps<T>) {
     const step = e.key === 'ArrowLeft' ? -1 : e.key === 'ArrowRight' ? 1 : 0
     if (!step || e.altKey) return
     e.preventDefault()
-    const next = widthsWith(i, px[shown[i].id] + step * (e.shiftKey ? 64 : 16))
-    if (next[shown[i].id] !== px[shown[i].id]) update({ widths: next })
+    const w = clampedAt(i, px[shown[i].id] + step * (e.shiftKey ? 64 : 16))
+    if (w !== px[shown[i].id]) commit(i, w)
   }
 
   // Moving a column: by dragging its header, or Alt and an arrow on it. The order is all the columns', hidden ones too.
@@ -686,9 +695,18 @@ export function DataTable<T>(props: DataTableProps<T>) {
       onOrder={(order) => update({ order })}
       onDensity={(density) => update({ density })}
       onPageSize={(n) => update({ pageSize: n })}
-      onReset={reset}
-      onResetColumns={() => update({ order: [], hidden: [], shown: [], widths: {}, custom: false })}
-      onResetWidths={() => update({ widths: {}, custom: prefs.custom })}
+      onReset={() => {
+        setHold(null)
+        reset()
+      }}
+      onResetColumns={() => {
+        setHold(null)
+        update({ order: [], hidden: [], shown: [], widths: {}, custom: false })
+      }}
+      onResetWidths={() => {
+        setHold(null)
+        update({ widths: {}, custom: prefs.custom })
+      }}
     />
   )
   const sortable = columns.filter((c) => c.sortKey)
