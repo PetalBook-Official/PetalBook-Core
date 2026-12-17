@@ -91,6 +91,7 @@ export function PersonAudit({ u }: { u: User }) {
         header: tc.person.audit.detail,
         min: 200,
         priority: 3,
+        flex: true,
         cell: (r) => <span className="font-mono text-xs text-muted-foreground">{detailText(r.detail)}</span>,
       },
     ],

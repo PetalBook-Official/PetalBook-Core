@@ -78,7 +78,7 @@ export function InvitesPanel() {
       priority: 2,
       cell: (i) => <time dateTime={i.expires}>{absoluteTime(i.expires)}</time>,
     },
-    { id: 'by', header: tl.cols.by, min: 130, priority: 3, cell: (i) => <CreatedBy id={i.createdBy} /> },
+    { id: 'by', header: tl.cols.by, min: 130, priority: 3, flex: true, cell: (i) => <CreatedBy id={i.createdBy} /> },
   ]
 
   return (

@@ -18,6 +18,7 @@ afterEach(async () => {
   await m?.unmount()
   m = undefined
   vi.restoreAllMocks()
+  vi.unstubAllGlobals()
 })
 
 interface Row {
@@ -41,6 +42,7 @@ const COLUMNS: Column<Row>[] = [
 function Probe(props: {
   rows?: Row[]
   columns?: Column<Row>[]
+  bare?: boolean
   onSort?: (s: DataTableSort) => void
   onPage?: (d: 'next' | 'prev') => void
   hasNext?: boolean
@@ -76,7 +78,8 @@ function Probe(props: {
         }}
         selection={props.onSelect ? { selected: props.selected ?? new Set(), onChange: props.onSelect } : undefined}
         bulk={<div data-slot="bulk">bulk</div>}
-        actions={(r) => <button type="button">act {r.name}</button>}
+        actions={props.bare ? undefined : (r) => <button type="button">act {r.name}</button>}
+        toolbar={props.bare ? <div /> : undefined}
       />
     </>
   )
@@ -192,8 +195,8 @@ describe('the table', () => {
     await press(handle, 'ArrowRight')
     await press(handle, 'ArrowRight')
     const widths = saved().widths as Record<string, number>
-    expect(Object.keys(widths).sort()).toEqual(['mail', 'name', 'role', 'seen'])
-    for (const v of Object.values(widths)) expect(v).toBeGreaterThanOrEqual(100)
+    // Only the column that was sized is kept.
+    expect(Object.keys(widths)).toEqual(['name'])
     expect(widths.name).toBe(120 + 32)
     // The columns have their widths in pixels.
     expect(document.querySelector('col:nth-child(1)')!.getAttribute('style')).toContain('px')
@@ -530,15 +533,102 @@ describe('resizing a column', () => {
     expect(all()).toEqual([444, 100, 160, 100])
     await pointer('pointerdown', edge(1), 300)
     await pointer('pointermove', window, 340)
+    // The others keep their widths while the edge is held, so it follows the pointer: the table grows by 40px.
     expect(all()).toEqual([444, 140, 160, 100])
+    expect(document.querySelector('table')!.style.width).toBe('1040px')
     await pointer('pointerup', window, 340)
-    expect(all()).toEqual([444, 140, 160, 100])
-    expect(saved().widths).toEqual({ name: 444, role: 140, mail: 160, seen: 100 })
-    // The same the other way, on a column further on.
+    // Let go, the flexible column (the name) takes the 40px back from the room.
+    expect(all()).toEqual([404, 140, 160, 100])
+    // Only the column that was sized is kept: not the squeezed or the flexible ones.
+    expect(saved().widths).toEqual({ role: 140 })
+    // The same the other way, on a column further on (it is at its least width: nothing moves).
     await pointer('pointerdown', edge(3), 800)
     await pointer('pointermove', window, 760)
     await pointer('pointerup', window, 760)
-    expect(all()).toEqual([444, 140, 160, 100])
+    expect(all()).toEqual([404, 140, 160, 100])
+    expect(saved().widths).toEqual({ role: 140 })
+  })
+
+  it('leaves the flexible column to take the remainder again when the box grows, after a drag', async () => {
+    const width = wide()
+    const watchers: (() => void)[] = []
+    vi.stubGlobal(
+      'ResizeObserver',
+      class {
+        constructor(cb: () => void) {
+          watchers.push(cb)
+        }
+        observe() {}
+        unobserve() {}
+        disconnect() {}
+      },
+    )
+    m = await mount(<Probe />, { fixtures: true })
+    await pointer('pointerdown', edge(1), 300)
+    await pointer('pointermove', window, 340)
+    await pointer('pointerup', window, 340)
+    width.mockReturnValue(2000)
+    await act(async () => {
+      watchers.forEach((w) => w())
+    })
+    // 2000 less the 196: the name has what the sized role (140) and the others at their natural widths leave.
+    expect(all()).toEqual([1804 - 140 - 160 - 100, 140, 160, 100])
+  })
+
+  it('does not widen a table with no actions column past its columns: an edge stays under the pointer', async () => {
+    wide()
+    m = await mount(<Probe bare />, { fixtures: true })
+    expect(all()).toEqual([1000 - 360, 100, 160, 100])
+    // The flexible column is narrowed by hand: the table is narrower than its box, and no column takes the slack.
+    await pointer('pointerdown', edge(0), 600)
+    await pointer('pointermove', window, 500)
+    await pointer('pointerup', window, 500)
+    expect(all()).toEqual([540, 100, 160, 100])
+    expect(document.querySelector('table')!.style.width).toBe('900px')
+    // The edge after it is dragged: that column changes, the others do not, and the table ends where the edge is.
+    await pointer('pointerdown', edge(1), 640)
+    await pointer('pointermove', window, 680)
+    expect(document.querySelector('table')!.style.width).toBe('940px')
+    await pointer('pointerup', window, 680)
+    expect(all()).toEqual([540, 140, 160, 100])
+    expect(document.querySelector('table')!.style.width).toBe('940px')
+  })
+
+  it('keeps every other column as it is while an edge is held, on a table with no actions column too', async () => {
+    wide()
+    m = await mount(<Probe bare />, { fixtures: true })
+    await pointer('pointerdown', edge(1), 300)
+    await pointer('pointermove', window, 340)
+    // The table is as wide as its columns: the edge is under the pointer, and nothing else grew.
+    expect(all()).toEqual([640, 140, 160, 100])
+    expect(document.querySelector('table')!.style.width).toBe('1040px')
+    await pointer('pointerup', window, 340)
+  })
+
+  it('lets go of a drag when the window loses focus or is hidden: nothing is saved, the cursor comes back', async () => {
+    wide()
+    m = await mount(<Probe />, { fixtures: true })
+    await pointer('pointerdown', edge(1), 300)
+    await pointer('pointermove', window, 340)
+    expect(document.documentElement.style.cursor).toBe('col-resize')
+    await act(async () => {
+      window.dispatchEvent(new Event('blur'))
+    })
+    expect(document.documentElement.style.cursor).toBe('')
+    expect(document.documentElement.style.userSelect).toBe('')
+    expect(all()).toEqual([444, 100, 160, 100])
+    await pointer('pointerup', window, 400)
+    expect(saved()).toBeNull()
+    // Hidden tab: the same (a press elsewhere, not the second half of a double click).
+    await pointer('pointerdown', edge(2), 700)
+    await pointer('pointermove', window, 740)
+    vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden')
+    await act(async () => {
+      document.dispatchEvent(new Event('visibilitychange'))
+    })
+    expect(document.documentElement.style.cursor).toBe('')
+    await pointer('pointerup', window, 400)
+    expect(saved()).toBeNull()
   })
 
   it('has the flexible column give the room when it lies after the edge, and take it back', async () => {
@@ -550,7 +640,7 @@ describe('resizing a column', () => {
     expect(all()).toEqual([120, 140, 444, 100])
     await pointer('pointerup', window, 340)
     // The flexible column was not fixed: it keeps taking the slack.
-    expect(saved().widths).toEqual({ name: 120, role: 140, seen: 100 })
+    expect(saved().widths).toEqual({ role: 140 })
     await pointer('pointerdown', edge(1), 340)
     await pointer('pointermove', window, 300)
     await pointer('pointerup', window, 300)
@@ -605,7 +695,7 @@ describe('resizing a column', () => {
     await press(edge(1), 'ArrowRight', { shiftKey: true })
     expect(widthOf(1)).toBe(180)
     await press(edge(1), 'ArrowLeft')
-    expect(all()).toEqual([444, 164, 160, 100])
+    expect(all()).toEqual([380, 164, 160, 100])
     expect(edge(1).getAttribute('aria-valuenow')).toBe('164')
     // At the least width nothing is saved and nothing moves.
     await press(edge(2), 'ArrowLeft')
@@ -666,7 +756,10 @@ describe('resizing a column', () => {
     m = await mount(<Probe />, { fixtures: true })
     const grip = edge(0)
     expect(grip.className).toContain('touch-none')
-    expect(grip.className).toContain('touch-hit')
+    // On a touch screen the hit area reaches into its own column, and hardly into the next one (a sort button's label).
+    expect(grip.className).toContain('pointer-coarse:w-8')
+    expect(grip.className).toContain('pointer-coarse:-right-0.5')
+    expect(grip.className).not.toContain('touch-hit')
     expect(grip.className).toContain('w-4')
     expect(grip.className).toContain('cursor-col-resize')
     const bar = grip.firstElementChild as HTMLElement
@@ -830,7 +923,7 @@ describe('fitting the columns to their content', () => {
     await act(async () => {
       edges()[1].dispatchEvent(new MouseEvent('dblclick', { bubbles: true }))
     })
-    expect(saved().widths).toEqual({ name: 300, role: 224, mail: 160, seen: 150 })
+    expect(saved().widths).toEqual({ name: 300, role: 224, mail: 150, seen: 150 })
     expect(widths()[1]).toBe(224)
     await press(edges()[2], 'Enter')
     expect(saved().widths.mail).toBe(624)

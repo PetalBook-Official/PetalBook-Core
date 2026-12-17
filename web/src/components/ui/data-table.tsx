@@ -437,30 +437,25 @@ export function DataTable<T>(props: DataTableProps<T>) {
     boxRoom,
   )
   const px = layout.widths
-  // What a table narrower than its box leaves over goes to the last column (the row actions), so the table fills its box.
-  const slack = boxW > 0 ? Math.max(0, boxRoom - layout.total) : 0
-  // The widths to save when the edge of column `i` is dragged or stepped: every column as it is now, so the others keep
-  // their widths. The flexible column is left to take up the slack only when it lies after the edge (the edge then
-  // follows the pointer, the room coming from the columns between); a flexible column before it keeps its width.
-  const frozen = (i: number) => {
-    const out = { ...savedPx }
-    shown.forEach((c, j) => {
-      if (c.id === flexId && j > i) delete out[c.id]
-      else out[c.id] = px[c.id]
-    })
-    return out
-  }
+  // What a table narrower than its box leaves over (the flexible column was sized by hand) goes to the row actions'
+  // column when there is one, so the table fills its box; without it the table is as wide as its columns.
+  const slack = hasLast && boxW > 0 ? Math.max(0, boxRoom - layout.total) : 0
+  // While the edge of column `i` is dragged every other column keeps the width it has, so the edge follows the pointer
+  // (what would be squeezed more does not change under it). The flexible column is left to take up the difference only
+  // when it lies after the edge. Nothing of this is saved: let go, the columns are as the content and the room make them.
+  const held = (i: number) =>
+    Object.fromEntries(shown.filter((c, j) => j !== i && !(c.id === flexId && j > i)).map((c) => [c.id, px[c.id]]))
   // What ends a drag in progress (it takes the listeners off the window), so a table that goes away mid-drag leaves none.
   const dragEnd = useRef<(() => void) | null>(null)
   useEffect(() => () => dragEnd.current?.(), [])
   // Two presses on an edge close together are a double click, counted here because a press whose default was
   // prevented does not always go on to make the browser's own `dblclick`.
   const lastPress = useRef({ at: 0, x: 0, i: -1 })
-  // Sets one column to `w` (within its least and most width) and keeps every other column as it is.
-  const widthsWith = (i: number, w: number) => ({
-    ...frozen(i),
-    [shown[i].id]: clampWidth(w, minOf(shown[i]), layout.max[shown[i].id]),
-  })
+  // `w` for column `i`, within its least and most width.
+  const clampedAt = (i: number, w: number) => clampWidth(w, minOf(shown[i]), layout.max[shown[i].id])
+  // What is saved when the edge of column `i` is dragged, stepped or fitted: the widths set before, and this column's.
+  // The others, and the flexible column unless it is this one, stay as the content and the room make them.
+  const widthsWith = (i: number, w: number) => ({ ...savedPx, [shown[i].id]: clampedAt(i, w) })
   const startResize = (i: number, e: ReactPointerEvent) => {
     dragEnd.current?.()
     const prev = lastPress.current
@@ -474,16 +469,19 @@ export function DataTable<T>(props: DataTableProps<T>) {
     const pid = e.pointerId
     const col = shown[i]
     const from = px[col.id]
-    const at = (x: number) => widthsWith(i, from + x - clientX)
+    const wanted = (x: number) => clampedAt(i, from + x - clientX)
+    const others = held(i)
     // The whole page shows the resize cursor while the edge is held, and no text is picked up on the way.
     const release = holdResizeCursor()
     const onMove = (ev: PointerEvent) => {
-      if (ev.pointerId === pid || !pid) setDraft(at(ev.clientX))
+      if (ev.pointerId === pid || !pid) setDraft({ ...others, [col.id]: wanted(ev.clientX) })
     }
     const stop = () => {
       window.removeEventListener('pointermove', onMove)
       window.removeEventListener('pointerup', done)
       window.removeEventListener('pointercancel', cancel)
+      window.removeEventListener('blur', cancel)
+      document.removeEventListener('visibilitychange', hidden)
       release()
       dragEnd.current = null
     }
@@ -491,16 +489,22 @@ export function DataTable<T>(props: DataTableProps<T>) {
       stop()
       setDraft(null)
     }
+    // The window loses focus, or the tab is hidden, mid-drag: the pointer's release will not be seen. Nothing is saved.
+    const hidden = () => {
+      if (document.visibilityState === 'hidden') cancel()
+    }
     const done = (ev: PointerEvent) => {
       stop()
-      const next = at(ev.clientX)
+      const w = wanted(ev.clientX)
       // A press with no movement (the first half of a double click) changes nothing.
-      if (next[col.id] !== from) update({ widths: next })
+      if (w !== from) update({ widths: widthsWith(i, w) })
       setDraft(null)
     }
     window.addEventListener('pointermove', onMove)
     window.addEventListener('pointerup', done)
     window.addEventListener('pointercancel', cancel)
+    window.addEventListener('blur', cancel)
+    document.addEventListener('visibilitychange', hidden)
     dragEnd.current = stop
   }
   // A double click on an edge (or Enter on it) fits the column to its left to its widest cell, header included, as far
@@ -792,7 +796,7 @@ export function DataTable<T>(props: DataTableProps<T>) {
                       }}
                       onDoubleClick={() => fitEdge(i)}
                       onKeyDown={(e) => nudge(i, e)}
-                      className={`group/grip absolute top-0 z-20 flex h-full cursor-col-resize touch-hit touch-none items-center justify-center outline-none ${i === shown.length - 1 && !hasLast ? 'right-0 w-3' : '-right-2 w-4'}`}
+                      className={`group/grip absolute top-0 z-20 flex h-full cursor-col-resize touch-none items-center justify-center outline-none pointer-coarse:-right-0.5 pointer-coarse:w-8 pointer-coarse:justify-end ${i === shown.length - 1 && !hasLast ? 'right-0 w-3' : '-right-2 w-4'}`}
                     >
                       <span className="h-5 w-0.5 rounded-full bg-muted-foreground/30 opacity-0 transition-opacity duration-150 group-focus-within/head:opacity-100 group-hover/head:opacity-100 group-hover/grip:bg-primary group-focus-visible/grip:bg-primary" />
                     </span>

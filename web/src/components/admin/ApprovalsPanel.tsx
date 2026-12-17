@@ -101,7 +101,7 @@ export function ApprovalsPanel() {
       ),
     },
     { id: 'requester', header: tl.cols.requester, min: 120, priority: 1, cell: (a) => a.requester.name },
-    { id: 'subject', header: tl.cols.subject, min: 120, priority: 1, cell: (a) => a.subject.name },
+    { id: 'subject', header: tl.cols.subject, min: 120, priority: 1, flex: true, cell: (a) => a.subject.name },
     { id: 'org', header: tl.cols.org, min: 120, priority: 3, cell: (a) => a.tenant.name },
     {
       id: 'asked',
