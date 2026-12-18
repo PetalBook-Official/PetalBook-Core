@@ -15,7 +15,8 @@ export interface FitGroup {
 export interface FitOptions {
   // What a divider and the gaps around it take between two groups.
   between: number
-  // The "More" button, which is added to the row as soon as a group is in the menu.
+  // What the "More" button takes (with the gap before it), which is added to the row as soon as a group is in the
+  // menu. It stands at the end of the row, with no divider.
   more: number
 }
 
@@ -32,7 +33,7 @@ export function fitGroups(groups: FitGroup[], available: number, { between, more
   // Something has to leave, so the "More" button is in the row, after the last group.
   const keep = [...groups]
   const gone = new Set<string>()
-  const fits = () => rowWidth(keep, between) + more + between <= available
+  const fits = () => rowWidth(keep, between) + more <= available
   while (!fits()) {
     // The last group that is not pinned.
     let i = keep.length - 1

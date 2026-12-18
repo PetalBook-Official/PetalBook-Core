@@ -181,11 +181,14 @@ export const GROUPS = ['history', 'block', 'text', 'lists', 'insert', 'extras', 
 export type GroupId = (typeof GROUPS)[number]
 const PINNED: ReadonlySet<GroupId> = new Set<GroupId>(['block', 'plus'])
 
-// A divider and the gaps (2 px) on both sides of it, in pixels, and the row's own padding.
-const BETWEEN = 14
+// What a divider and the gaps (2 px) on both sides of it take, when it cannot be measured, and the row's own padding.
+const BETWEEN = 13
 const PADDING = 8
+// The gap between two things in the row.
+const GAP = 2
 
-type Widths = Record<GroupId, number>
+// The groups as drawn, and what lies between two of them (a divider with its gaps), read from the page.
+type Widths = Record<GroupId, number> & { between: number }
 
 // Formatting. Shown above the page body and kept in view while scrolling. The row holds what its own width allows
 // (not the window's: beside the source in split view it is half as wide), a whole group at a time; what is left goes
@@ -198,6 +201,15 @@ export function EditorToolbar({ editor }: { editor: Editor }) {
   useRovingToolbar(barRef)
   const files = useFilePickers(editor)
   const [linkOpen, setLinkOpen] = useState(false)
+  // `widths`: null while they are being measured (a hidden pass, before paint), 'none' where there is no layout to
+  // measure (a hidden toolbar, a test environment): the whole row is drawn then.
+  const [widths, setWidths] = useState<Widths | 'none' | null>(null)
+  // The groups that are in the row, as ids joined; null while there is nothing to go by (the row is whole).
+  const [fitKey, setFitKey] = useState<string | null>(null)
+  const [menuOpen, setMenuOpen] = useState(false)
+  // Whether the insert group can be seen, in the row or in the open menu: only then is it asked what can be inserted
+  // where the cursor is (building a table to ask is not free, and the cursor moves on every key).
+  const insertSeen = fitKey === null || fitKey.split(',').includes('insert') || menuOpen
   const s = useEditorState({
     editor,
     selector: ({ editor: e }) => {
@@ -226,10 +238,11 @@ export function EditorToolbar({ editor }: { editor: Editor }) {
         table: e.isActive('table'),
         // A block cannot be made in a table cell (a cell is one line of text in Markdown).
         canBlock: e.isEditable && !inCell,
-        canTable: e.isEditable && !inCell && e.can().insertTable({ rows: 2, cols: 3, withHeaderRow: true }),
-        canQuote: e.isEditable && !inCell && e.can().toggleBlockquote(),
-        canCodeBlock: e.isEditable && !inCell && e.can().toggleCodeBlock(),
-        canRule: e.isEditable && !inCell && e.can().setHorizontalRule(),
+        canTable:
+          insertSeen && e.isEditable && !inCell && e.can().insertTable({ rows: 2, cols: 3, withHeaderRow: true }),
+        canQuote: insertSeen && e.isEditable && !inCell && e.can().toggleBlockquote(),
+        canCodeBlock: insertSeen && e.isEditable && !inCell && e.can().toggleCodeBlock(),
+        canRule: insertSeen && e.isEditable && !inCell && e.can().setHorizontalRule(),
         canMathBlock: e.isEditable && !inCell,
         canInline: e.isEditable && inText,
         canFootnote: e.isEditable && canInsertFootnote(e.state),
@@ -369,7 +382,9 @@ export function EditorToolbar({ editor }: { editor: Editor }) {
         !s.canFootnote,
         () => void insertFootnote(editor),
       ),
-      item('clear', t.toolbar.clearFormat, <Eraser />, !s.canMark, () => run().unsetAllMarks().run()),
+      item('clear', t.toolbar.clearFormat, <Eraser />, !s.canMark, () =>
+        run().unsetBold().unsetItalic().unsetStrike().unsetCode().run(),
+      ),
     ],
     plus: [
       item('plus', t.toolbar.insert, <Plus />, !s.canInsert, () => void openSlashMenu(editor), {
@@ -379,11 +394,6 @@ export function EditorToolbar({ editor }: { editor: Editor }) {
   }
 
   // --- how much of it fits ---
-  // `widths`: null while they are being measured (a hidden pass, before paint), 'none' where there is no layout to
-  // measure (a hidden toolbar, a test environment): the whole row is drawn then.
-  const [widths, setWidths] = useState<Widths | 'none' | null>(null)
-  // The groups that are in the row, as ids joined; null while there is nothing to go by (the row is whole).
-  const [fitKey, setFitKey] = useState<string | null>(null)
   const latest = useRef({ widths, table: s.table, row: 0 })
   useLayoutEffect(() => {
     latest.current.widths = widths
@@ -398,7 +408,7 @@ export function EditorToolbar({ editor }: { editor: Editor }) {
       width: id === 'plus' && table ? w.plus * 2 + 2 : w[id],
       pinned: PINNED.has(id),
     }))
-    const next = fitGroups(list, row, { between: BETWEEN, more: w.plus }).visible.join(',')
+    const next = fitGroups(list, row, { between: w.between, more: w.plus + GAP }).visible.join(',')
     // The same groups: React keeps the state and does not render again.
     setFitKey(next)
   }
@@ -410,6 +420,9 @@ export function EditorToolbar({ editor }: { editor: Editor }) {
     const bar = barRef.current
     const found = {} as Widths
     let total = 0
+    const sep = measure?.querySelector<HTMLElement>('[data-sep]')
+    const gap = parseFloat(measure ? getComputedStyle(measure).columnGap : '') || GAP
+    found.between = sep && sep.offsetWidth > 0 ? sep.offsetWidth + 2 * gap : BETWEEN
     for (const id of GROUPS) {
       const el = measure?.querySelector<HTMLElement>(`[data-group="${id}"]`)
       found[id] = el ? el.offsetWidth : 0
@@ -514,6 +527,9 @@ export function EditorToolbar({ editor }: { editor: Editor }) {
           className="pointer-events-none invisible fixed top-0 left-0 flex items-center gap-0.5"
         >
           {GROUPS.map((id) => group(id, true))}
+          <div data-sep className="flex">
+            <Sep />
+          </div>
         </div>
       )}
       <div
@@ -524,13 +540,17 @@ export function EditorToolbar({ editor }: { editor: Editor }) {
         onKeyDown={onToolbarKeyDown}
         className={`${editorBar} flex items-center gap-0.5 overflow-hidden px-1`}
       >
-        {widths !== null &&
-          shown.map((id, i) => (
-            <div key={id} className="contents">
-              {i > 0 && <Sep />}
-              {group(id, false)}
-            </div>
-          ))}
+        {/* What does not fit even after every group has left (a row under about 180 px) is clipped here, never the
+            More button after it. */}
+        <div className="flex min-w-0 flex-1 items-center gap-0.5 overflow-hidden">
+          {widths !== null &&
+            shown.map((id, i) => (
+              <div key={id} className="contents">
+                {i > 0 && <Sep />}
+                {group(id, false)}
+              </div>
+            ))}
+        </div>
         <PopoverContent
           contain={false}
           align={linkOut ? 'end' : 'start'}
@@ -539,8 +559,8 @@ export function EditorToolbar({ editor }: { editor: Editor }) {
           <UrlInput key={s.href} editor={editor} initial={s.href} autoFocus onDone={() => setLinkOpen(false)} />
         </PopoverContent>
         {hidden.length > 0 && (
-          <span className="relative ml-auto shrink-0">
-            <DropdownMenu>
+          <span className="relative shrink-0">
+            <DropdownMenu open={menuOpen} onOpenChange={setMenuOpen}>
               <DropdownMenuTrigger
                 title={t.toolbar.more}
                 aria-label={t.toolbar.more}
@@ -593,16 +613,11 @@ function MoreLine({ item }: { item: ToolItem }) {
   )
   // The link opens a box of its own, which is not a switch.
   return item.active === undefined || item.id === 'link' ? (
-    <DropdownMenuItem disabled={item.disabled} onClick={item.run}>
+    <DropdownMenuItem disabled={item.disabled} onClick={item.run} className="pr-8">
       {body}
     </DropdownMenuItem>
   ) : (
-    <DropdownMenuCheckboxItem
-      checked={item.active}
-      disabled={item.disabled}
-      onCheckedChange={item.run}
-      className={item.shortcut ? 'pr-9' : undefined}
-    >
+    <DropdownMenuCheckboxItem checked={item.active} disabled={item.disabled} onCheckedChange={item.run}>
       {body}
     </DropdownMenuCheckboxItem>
   )

@@ -288,3 +288,100 @@ describe('what the new buttons do', () => {
     expect(byLabel('行内公式').hasAttribute('disabled')).toBe(false)
   })
 })
+
+describe('review fixes', () => {
+  it('clear formatting removes the styles and keeps the links', async () => {
+    const { editor } = await toolbar('[链接](https://example.com) **粗** *斜* `码` ~~删~~\n', 1000)
+    editor.commands.selectAll()
+    await settle()
+    await click(byLabel('清除格式'))
+    expect(markdownOf(editor)).toBe('[链接](https://example.com) 粗 斜 码 删\n')
+  })
+
+  it('moves the focus to the More button when the focused button leaves the row', async () => {
+    await toolbar('正文\n', 1000)
+    const bold = byLabel('粗体')
+    bold.focus()
+    expect(document.activeElement).toBe(bold)
+    await resize(300)
+    expect(q('[role="toolbar"] [aria-label="粗体"]')).toBeNull()
+    expect(document.activeElement).toBe(byLabel('更多'))
+  })
+
+  it('leaves the focus alone when it was not in the toolbar', async () => {
+    await toolbar('正文\n', 1000)
+    const outside = document.createElement('button')
+    document.body.appendChild(outside)
+    outside.focus()
+    await resize(300)
+    expect(document.activeElement).toBe(outside)
+    outside.remove()
+  })
+
+  it('makes room for the table menu next to the + (the + takes two buttons inside a table)', async () => {
+    // history, text style, marks and the + (409) and the More button (34) just fit.
+    const outside = await toolbar('正文\n', 443)
+    cursorIn(outside.editor, '正')
+    await settle()
+    expect(groups()).toEqual(['history', 'block', 'text', 'plus'])
+    await outside.view.unmount()
+    const { editor } = await toolbar('| 甲 | 乙 |\n| - | - |\n| 1 | 2 |\n', 443)
+    cursorIn(editor, '1')
+    await settle()
+    expect(byLabel('表格')).toBeTruthy()
+    expect(groups()).toEqual(['history', 'block', 'plus'])
+  })
+
+  it('keeps the More button out of the clipped part when even the pinned groups do not fit', async () => {
+    await toolbar('正文\n', 120)
+    const more = byLabel('更多')
+    const clip = byLabel('插入').closest('.overflow-hidden')!
+    expect(clip.contains(more)).toBe(false)
+  })
+
+  it('does not ask whether a block can be inserted while the insert group is out of sight', async () => {
+    const { editor } = await toolbar('正文\n', 300)
+    let asked = 0
+    const real = editor.can.bind(editor)
+    editor.can = ((...a: []) =>
+      new Proxy(real(...a), {
+        get(t, k, r) {
+          if (k === 'insertTable' || k === 'toggleBlockquote') asked++
+          return Reflect.get(t, k, r)
+        },
+      })) as typeof editor.can
+    cursorIn(editor, '正')
+    await settle()
+    editor.commands.insertContentAt(1, '字')
+    await settle()
+    expect(asked).toBe(0)
+    // Opening the menu shows them, and then they are asked.
+    await click(byLabel('更多'))
+    expect(asked).toBeGreaterThan(0)
+    expect(item('插入表格').hasAttribute('data-disabled')).toBe(false)
+  })
+
+  it('asks about them while the insert group is in the row', async () => {
+    const { editor } = await toolbar('正文\n', 1000)
+    let asked = 0
+    const real = editor.can.bind(editor)
+    editor.can = ((...a: []) =>
+      new Proxy(real(...a), {
+        get(t, k, r) {
+          if (k === 'insertTable') asked++
+          return Reflect.get(t, k, r)
+        },
+      })) as typeof editor.can
+    editor.commands.insertContentAt(1, '字')
+    await settle()
+    expect(asked).toBeGreaterThan(0)
+  })
+
+  it('lines up the shortcuts of switches and plain lines in the menu', async () => {
+    await toolbar('正文\n', 300)
+    await click(byLabel('更多'))
+    const pad = (el: HTMLElement) => el.className.split(/\s+/).filter((c) => /^pr-/.test(c))
+    expect(pad(item('粗体'))).toEqual(pad(item('插入表格')))
+    expect(pad(item('粗体'))).toEqual(['pr-8'])
+  })
+})

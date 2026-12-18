@@ -11,9 +11,10 @@ const GROUPS: FitGroup[] = [
   { id: 'extras', width: 168 },
   { id: 'plus', width: 32, pinned: true },
 ]
-const OPTS = { between: 14, more: 32 }
-// 874 of groups and six gaps of 14.
-const WHOLE = 874 + 6 * 14
+// A divider with its gaps is 13 px; the More button is 32 px and a 2 px gap before it.
+const OPTS = { between: 13, more: 34 }
+// 874 of groups and six gaps of 13.
+const WHOLE = 874 + 6 * 13
 
 const ids = (width: number, groups = GROUPS) => fitGroups(groups, width, OPTS)
 
@@ -30,9 +31,9 @@ describe('which groups fit the toolbar', () => {
     const fit = ids(WHOLE - 1)
     expect(fit.hidden).toEqual(['extras'])
     expect(fit.visible).toEqual(['history', 'block', 'text', 'lists', 'insert', 'plus'])
-    // Without extras the row is 776 wide, and with the button (32 and a gap) 822: it fits from 822.
-    expect(ids(822).hidden).toEqual(['extras'])
-    expect(ids(821).hidden).toEqual(['insert', 'extras'])
+    // Without extras the row is 771 wide, and with the button (34) 805: it fits from 805.
+    expect(ids(805).hidden).toEqual(['extras'])
+    expect(ids(804).hidden).toEqual(['insert', 'extras'])
   })
 
   it('collapses a whole group at a time: never a lone half group', () => {
@@ -52,22 +53,22 @@ describe('which groups fit the toolbar', () => {
   it('never drops the pinned groups, even where nothing fits', () => {
     expect(ids(0).visible).toEqual(['block', 'plus'])
     expect(ids(0).hidden).toEqual(['history', 'text', 'lists', 'insert', 'extras'])
-    // 104 + 14 + 32 = 150 of pinned groups, 46 for the More button; undo and redo need 80 more.
-    expect(ids(275).visible).toEqual(['block', 'plus'])
-    expect(ids(276).visible).toEqual(['history', 'block', 'plus'])
+    // 104 + 13 + 32 = 149 of pinned groups, 34 for the More button; undo and redo need 79 more.
+    expect(ids(261).visible).toEqual(['block', 'plus'])
+    expect(ids(262).visible).toEqual(['history', 'block', 'plus'])
   })
 
   it('brings groups back in priority order as the row grows', () => {
-    const order = [0, 150, 196, 276, 458, 640, 822, WHOLE].map((w) => ids(w).visible.length)
+    const order = [0, 150, 183, 262, 443, 624, 805, WHOLE].map((w) => ids(w).visible.length)
     expect(order).toEqual([...order].sort((a, b) => a - b))
-    expect(ids(276).visible).toEqual(['history', 'block', 'plus'])
-    expect(ids(458).visible).toEqual(['history', 'block', 'text', 'plus'])
-    expect(ids(640).visible).toEqual(['history', 'block', 'text', 'lists', 'plus'])
+    expect(ids(262).visible).toEqual(['history', 'block', 'plus'])
+    expect(ids(443).visible).toEqual(['history', 'block', 'text', 'plus'])
+    expect(ids(624).visible).toEqual(['history', 'block', 'text', 'lists', 'plus'])
   })
 
   it('takes a wider pinned group into account (the table menu next to the +)', () => {
     const inTable = GROUPS.map((g) => (g.id === 'plus' ? { ...g, width: 66 } : g))
-    expect(ids(276).visible).toEqual(['history', 'block', 'plus'])
-    expect(ids(276, inTable).visible).toEqual(['block', 'plus'])
+    expect(ids(262).visible).toEqual(['history', 'block', 'plus'])
+    expect(ids(262, inTable).visible).toEqual(['block', 'plus'])
   })
 })
