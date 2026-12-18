@@ -404,8 +404,8 @@ none of this exists: every route below answers as in `--space` mode (`404`),
   or the data directory; `409 exists` for a folder that is a space already
   (compared as files, so a link or another spelling is the same folder).
 - **`PATCH /api/spaces/{space}`** `{"name"?, "inbox"?}`, at least one (`400
-  invalid` otherwise). The name is written to the space's `space.yml`, which
-  stays the truth. `200` with the space; `404 not_found` for an unknown space.
+  invalid` otherwise). The name and the inbox are written to the space's
+  `space.yml`, which stays the truth (see "A space's inbox"). `200` with the space; `404 not_found` for an unknown space.
 - **`DELETE /api/spaces/{space}`** takes the space out of the engine: it is
   closed (pending writes are committed), its drafts, favorites and folder
   moves are forgotten, its index is deleted, and its folder is **kept**. `204`.
@@ -18107,6 +18107,31 @@ Every image people give is handled the same way:
   `{"initials": "TW", "colour": 7}`.
 - Stored on the server (`DATA/avatars/users/{id}.{png|webp}`); the state
   database keeps `users.avatar_version`.
+
+### A space's inbox
+
+The folder quick notes go to is kept in the space's own repository, so it
+travels with an export, a restore, a clone to another server, a pull and the
+space opened on another device, and a rebuild of the state from the files does
+not lose it. It is `inbox` in `.petalbook/space.yml`, a folder path:
+
+```yaml
+inbox: Quick/Notes
+```
+
+- The default, `Inbox`, is not written: a `space.yml` with no `inbox` is the
+  default, and setting the inbox to `Inbox` takes the key away.
+- The API (`PATCH /api/spaces/{space}`, the space's settings) writes it in one
+  commit and keeps the same rules as before: a relative folder path, never
+  empty, with no `.` or `..` segment, no segment that starts with a dot (so
+  nothing inside `.petalbook`), and nothing that file systems do not allow;
+  `400 invalid` otherwise, and nothing changes.
+- The file wins over the copy the state database keeps (`spaces.inbox`). The
+  copy is brought up to date when the space is opened and after a pull, as the
+  icon's is. A value in a `space.yml` written by hand that is not such a path
+  (or is not text) is read as the default and never stops the space from
+  opening. A space made from existing files takes the inbox they say, unless
+  one is asked for.
 
 ### A space's icon
 

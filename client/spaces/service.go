@@ -176,7 +176,8 @@ func (s *Service) create(ctx context.Context, name, inbox string, fill func(ctx 
 			return Entry{}, err
 		}
 	}
-	if inbox == "" {
+	explicit := inbox != ""
+	if !explicit {
 		inbox = s.opt.Inbox
 	}
 	if inbox, err = cleanInbox(inbox); err != nil {
@@ -205,7 +206,9 @@ func (s *Service) create(ctx context.Context, name, inbox string, fill func(ctx 
 			return Entry{}, err
 		}
 	}
-	e, err = s.makeAndRegister(ctx, e)
+	// What a space that came with its files (a copy of a repository) says is its
+	// inbox; the engine's word is for a space that has none of its own.
+	e, err = s.makeAndRegister(ctx, e, explicit, fill != nil)
 	if err != nil {
 		undo()
 		return Entry{}, err
@@ -222,13 +225,28 @@ func optionalName(name string) (string, error) {
 }
 
 // makeAndRegister opens the folder of e once, so that it is a space, closes it,
-// and enters it in the registry with the name the space has.
-func (s *Service) makeAndRegister(ctx context.Context, e Entry) (Entry, error) {
+// and enters it in the registry with the name the space has. The inbox is the
+// space's own (space.yml) unless one was asked for (explicit); a space that
+// has none is given e.Inbox, written to its space.yml (a default writes
+// nothing), except a space that came with its files (existing), which is
+// left as it is and has the default.
+func (s *Service) makeAndRegister(ctx context.Context, e Entry, explicit, existing bool) (Entry, error) {
 	sp, err := s.opt.Make(ctx, e)
 	if err != nil {
 		return Entry{}, err
 	}
 	e.Name = sp.Name()
+	switch own, has := sp.Inbox(); {
+	case has && !explicit:
+		e.Inbox = own
+	case !has && !explicit && existing:
+		e.Inbox = space.DefaultInbox
+	default:
+		if err := sp.SetInbox(space.Author{}, e.Inbox); err != nil {
+			sp.Close()
+			return Entry{}, err
+		}
+	}
 	if err := sp.Close(); err != nil {
 		return Entry{}, err
 	}
@@ -245,7 +263,8 @@ func (s *Service) Adopt(ctx context.Context, path, name, inbox string) (Entry, e
 			return Entry{}, err
 		}
 	}
-	if inbox == "" {
+	explicit := inbox != ""
+	if !explicit {
 		inbox = s.opt.Inbox
 	}
 	inbox, err := cleanInbox(inbox)
@@ -260,7 +279,7 @@ func (s *Service) Adopt(ctx context.Context, path, name, inbox string) (Entry, e
 	}
 	e := Entry{ID: s.newID(), Path: resolved, Name: name, Inbox: inbox, Created: s.now()}
 	id := e.ID
-	e, err = s.makeAndRegister(ctx, e)
+	e, err = s.makeAndRegister(ctx, e, explicit, false)
 	if err != nil {
 		os.RemoveAll(s.opt.Layout.StateDir(id))
 		return Entry{}, err
@@ -360,8 +379,8 @@ func within(child, parent string) bool {
 }
 
 // Update changes the name and the inbox of a space, each when not nil. The
-// name is written to the space's space.yml, which stays the truth; the
-// registry caches it. It returns the entry as it is after.
+// name and the inbox are written to the space's space.yml, which stays the
+// truth; the registry caches them. It returns the entry as it is after.
 func (s *Service) Update(ctx context.Context, id string, name, inbox *string) (Entry, error) {
 	var newName, newInbox string
 	var err error
@@ -379,22 +398,28 @@ func (s *Service) Update(ctx context.Context, id string, name, inbox *string) (E
 	if !ok {
 		return Entry{}, ErrNotFound
 	}
-	if name != nil && newName != e.Name {
+	if inbox == nil {
+		newInbox = e.Inbox
+	}
+	if name == nil {
+		newName = e.Name
+	}
+	if newName != e.Name || newInbox != e.Inbox {
 		sp, release, err := s.mgr.Acquire(ctx, id)
 		if err != nil {
 			return Entry{}, err
 		}
-		err = sp.SetName(space.Author{}, newName)
-		newName = sp.Name()
+		if newName != e.Name {
+			err = sp.SetName(space.Author{}, newName)
+			newName = sp.Name()
+		}
+		if err == nil && newInbox != e.Inbox {
+			err = sp.SetInbox(space.Author{}, newInbox)
+		}
 		release()
 		if err != nil {
 			return Entry{}, err
 		}
-	} else {
-		newName = e.Name
-	}
-	if inbox == nil {
-		newInbox = e.Inbox
 	}
 	if newName != e.Name || newInbox != e.Inbox {
 		if err := s.reg.UpdateNameInbox(ctx, id, newName, newInbox); err != nil {

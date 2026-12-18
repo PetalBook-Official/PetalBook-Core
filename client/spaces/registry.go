@@ -18,6 +18,7 @@ import (
 	"time"
 
 	"petalbook.app/core/client/userstate"
+	"petalbook.app/core/engine/space"
 )
 
 // Errors of the registry. Callers compare with errors.Is.
@@ -266,6 +267,23 @@ func (r *Registry) UpdateNameInbox(ctx context.Context, id, name, inbox string) 
 	return r.update(ctx, id, `UPDATE spaces SET name = ?, inbox = ? WHERE id = ?`, []any{name, inbox, id}, func(e *Entry) {
 		e.Name, e.Inbox = name, inbox
 	})
+}
+
+// RefreshInbox brings the cached inbox of a space in line with its space.yml,
+// which is the truth: it comes in with a pull, a restore or a copy of the
+// repository. A file that does not say has the default. Nothing is written
+// when it is the same; a failure is the caller's to log (the cache is only a
+// cache).
+func (r *Registry) RefreshInbox(ctx context.Context, id string, sp *space.Space) error {
+	want, ok := sp.Inbox()
+	if !ok {
+		want = space.DefaultInbox
+	}
+	e, found := r.Get(id)
+	if !found || e.Inbox == want || e.Name == "" {
+		return nil
+	}
+	return r.UpdateNameInbox(ctx, id, e.Name, want)
 }
 
 // SetSync records the last known sync state of a space.
