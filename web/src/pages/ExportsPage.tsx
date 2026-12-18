@@ -53,12 +53,7 @@ export default function ExportsPage() {
             data-slot="exports-limits"
             aria-label={tmx.limitsLabel}
           >
-            {tmx.limits(
-              items.filter((e) => e.state === 'ready').length,
-              limits.kept,
-              formatBytes(limits.usedBytes),
-              formatBytes(limits.bytes),
-            )}
+            {tmx.limits(limits.usedKept, limits.kept, formatBytes(limits.usedBytes), formatBytes(limits.bytes))}
           </p>
         )}
         {list.isPending && accounts && <ListSkeleton toolbar={false} />}

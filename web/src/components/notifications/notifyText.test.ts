@@ -217,6 +217,11 @@ describe('the notices of an export made in the background', () => {
     expect(d.to).toBe('/exports')
   })
 
+  it("lead the administration's export to the console, not to My exports", () => {
+    for (const kind of ['export_ready', 'export_failed'])
+      expect(describeNotification(note(kind, { name: 'A, B', admin: true, count: 2 })).to).toBe('/admin/spaces/deleted')
+  })
+
   it('are told apart from a notice of a kind this client does not know', () => {
     for (const kind of ['export_ready', 'export_failed'])
       expect(describeNotification(note(kind, { name: 'Notes' })).title).not.toBe(tn.items.unknown)

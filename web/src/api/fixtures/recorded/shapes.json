@@ -3417,7 +3417,8 @@
    "active": "number",
    "bytes": "number",
    "kept": "number",
-   "usedBytes": "number"
+   "usedBytes": "number",
+   "usedKept": "number"
   }
  },
  "GET /api/exports/{} 200": {

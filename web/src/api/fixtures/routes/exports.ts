@@ -116,6 +116,7 @@ export const exportRoutes: Route[] = [
       items: [...mine(c)].sort((x, y) => (x.created < y.created ? 1 : x.created > y.created ? -1 : 0)).map(viewOf),
       limits: {
         ...MY_EXPORT_LIMITS,
+        usedKept: mine(c).filter((e) => e.state === 'ready').length,
         usedBytes: mine(c)
           .filter((e) => e.state === 'ready')
           .reduce((n, e) => n + e.bytes, 0),

@@ -4514,6 +4514,8 @@ export interface MyExportLimits {
   kept: number
   bytes: number
   usedBytes: number
+  // How many ready exports the person keeps, those the administration made for them included.
+  usedKept: number
 }
 export interface MyExportList {
   items: MyExport[]
