@@ -81,7 +81,7 @@ export function RowStar({ row }: { row: TableRow }) {
       aria-pressed={on}
       disabled={busy}
       onClick={toggle}
-      className={`flex size-10 items-center justify-center rounded-md outline-none transition-opacity duration-150 hover:bg-muted focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-ring/50 group-focus-within/row:opacity-100 group-hover/row:opacity-100 ${on ? 'opacity-100' : 'opacity-0 pointer-coarse:opacity-40'}`}
+      className={`flex size-8 pointer-coarse:size-9 touch-hit items-center justify-center rounded-md outline-none transition-opacity duration-150 hover:bg-muted focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-ring/50 group-focus-within/row:opacity-100 group-hover/row:opacity-100 ${on ? 'opacity-100' : 'opacity-0 pointer-coarse:opacity-40'}`}
     >
       <Star className={`size-4 ${on ? 'fill-amber-400 text-amber-500' : 'text-muted-foreground'}`} />
     </button>
@@ -92,7 +92,7 @@ export function RowStar({ row }: { row: TableRow }) {
 function TableOpenBeside({ id, label }: { id: string; label: string }) {
   const narrow = useRowActionsNarrow()
   if (narrow) return null
-  return <OpenBesideButton id={id} label={label} hit={false} className="size-10" />
+  return <OpenBesideButton id={id} label={label} hit={false} className="size-8 pointer-coarse:size-9 touch-hit" />
 }
 
 // The title cell: the icon, the title in bold, and under it the first line of the text, muted. Dragging it moves the
@@ -190,7 +190,6 @@ export function FolderTable(props: FolderTableProps) {
       header: c.title,
       required: true,
       min: 220,
-      weight: 4,
       sortKey: 'title',
       cell: (r) => <TitleCell row={r} state={props.stateOf(r)} />,
     },
@@ -198,7 +197,6 @@ export function FolderTable(props: FolderTableProps) {
       id: 'updated',
       header: c.updated,
       min: 110,
-      weight: 1,
       priority: 2,
       sortKey: 'updated',
       cell: (r) => dateCell(r.kind === 'page' ? r.page.updated : r.folder.updated),
@@ -207,7 +205,6 @@ export function FolderTable(props: FolderTableProps) {
       id: 'tags',
       header: c.tags,
       min: 140,
-      weight: 2,
       priority: 3,
       cell: (r) => (r.kind === 'page' ? <TagsCell tags={r.page.tags} /> : null),
     },
@@ -215,7 +212,6 @@ export function FolderTable(props: FolderTableProps) {
       id: 'source',
       header: c.source,
       min: 130,
-      weight: 2,
       priority: 4,
       sortKey: 'prop:source',
       cell: (r) => (r.kind === 'page' ? <Chips values={r.page.source} /> : null),
@@ -224,7 +220,6 @@ export function FolderTable(props: FolderTableProps) {
       id: 'created',
       header: c.created,
       min: 110,
-      weight: 1,
       priority: 5,
       sortKey: 'created',
       cell: (r) => (r.kind === 'page' ? dateCell(r.page.created) : null),
@@ -233,7 +228,6 @@ export function FolderTable(props: FolderTableProps) {
       id: 'subtitle',
       header: c.subtitle,
       min: 140,
-      weight: 2,
       priority: 6,
       cell: (r) => (r.kind === 'page' ? <span className="text-muted-foreground">{r.page.subtitle}</span> : null),
     },
@@ -241,7 +235,6 @@ export function FolderTable(props: FolderTableProps) {
       id: `prop:${f.key}`,
       header: f.title || f.key,
       min: 120,
-      weight: 1,
       priority: 7 + i,
       sortKey: `prop:${f.key}`,
       cell: (r) => (r.kind === 'page' ? <PropValue page={r.page} k={f.key} /> : null),
@@ -268,7 +261,10 @@ export function FolderTable(props: FolderTableProps) {
         <>
           <RowStar row={r} />
           {r.kind === 'page' && <TableOpenBeside id={r.page.id} label={r.page.label} />}
-          <MoreButton label={r.kind === 'page' ? r.page.label : r.folder.name} className="size-10" />
+          <MoreButton
+            label={r.kind === 'page' ? r.page.label : r.folder.name}
+            className="size-8 pointer-coarse:size-9"
+          />
         </>
       )}
       defaultHidden={props.defaultHidden}
@@ -279,7 +275,7 @@ export function FolderTable(props: FolderTableProps) {
               type="button"
               disabled={props.loadingMore}
               onClick={props.onLoadMore}
-              className="h-10 rounded-lg border px-4 text-sm hover:bg-muted disabled:opacity-60"
+              className="h-8 rounded-lg border px-4 text-sm hover:bg-muted disabled:opacity-60 pointer-coarse:h-9 touch-hit"
             >
               {t.ftable.loadMore}
             </button>
@@ -323,7 +319,7 @@ export function PhoneRows({
             type="button"
             disabled={loadingMore}
             onClick={onLoadMore}
-            className="h-10 rounded-lg border px-4 text-sm hover:bg-muted disabled:opacity-60"
+            className="h-8 rounded-lg border px-4 text-sm hover:bg-muted disabled:opacity-60 pointer-coarse:h-9 touch-hit"
           >
             {t.ftable.loadMore}
           </button>

@@ -80,13 +80,7 @@ export function SpaceRoleSelect({
     </option>
   )
   return (
-    <NativeSelect
-      className="h-10"
-      aria-label={label}
-      value={value}
-      disabled={disabled}
-      onChange={(e) => onChange(e.target.value)}
-    >
+    <NativeSelect aria-label={label} value={value} disabled={disabled} onChange={(e) => onChange(e.target.value)}>
       {!listed && <option value={value}>{spaceRoleName(value, permissions, names, roleName)}</option>}
       {custom ? (
         <>

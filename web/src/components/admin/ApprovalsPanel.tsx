@@ -88,7 +88,6 @@ export function ApprovalsPanel() {
       header: tl.cols.kind,
       required: true,
       min: 220,
-      weight: 4,
       cell: (a) => (
         <div className="min-w-0 py-1">
           <div className="truncate font-medium">{ta.kinds[a.kind] ?? a.kind}</div>
@@ -101,18 +100,17 @@ export function ApprovalsPanel() {
         </div>
       ),
     },
-    { id: 'requester', header: tl.cols.requester, min: 120, weight: 1.5, priority: 1, cell: (a) => a.requester.name },
-    { id: 'subject', header: tl.cols.subject, min: 120, weight: 1.5, priority: 1, cell: (a) => a.subject.name },
-    { id: 'org', header: tl.cols.org, min: 120, weight: 1.5, priority: 3, cell: (a) => a.tenant.name },
+    { id: 'requester', header: tl.cols.requester, min: 120, priority: 1, cell: (a) => a.requester.name },
+    { id: 'subject', header: tl.cols.subject, min: 120, priority: 1, flex: true, cell: (a) => a.subject.name },
+    { id: 'org', header: tl.cols.org, min: 120, priority: 3, cell: (a) => a.tenant.name },
     {
       id: 'asked',
       header: tl.cols.asked,
       min: 110,
-      weight: 1.2,
       priority: 4,
       cell: (a) => <time dateTime={a.created}>{relativeTime(a.created)}</time>,
     },
-    { id: 'expires', header: tl.cols.expires, min: 160, weight: 1.8, priority: 2, cell: lapses },
+    { id: 'expires', header: tl.cols.expires, min: 160, priority: 2, cell: lapses },
   ]
   return (
     <div className="min-w-0 space-y-4" data-slot="approvals">

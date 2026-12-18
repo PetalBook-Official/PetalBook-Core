@@ -4,7 +4,7 @@
 // sync section connects it, shows how the connection is doing and disconnects it.
 
 import { useEffect, useRef, useState, type FormEvent } from 'react'
-import { Link } from 'react-router'
+import { Link, useLocation } from 'react-router'
 import {
   AlertTriangle,
   ArrowRightLeft,
@@ -233,7 +233,7 @@ function MoveOffer({ space }: { space: string }) {
               </p>
             )}
             <div>
-              <Button type="button" className="min-h-11" disabled={move.isPending || running} onClick={go}>
+              <Button type="button" disabled={move.isPending || running} onClick={go}>
                 {move.isPending ? <Spinner /> : <ArrowRightLeft aria-hidden="true" />}
                 {tm.offer.moveTo(places[to] ?? to)}
               </Button>
@@ -532,6 +532,8 @@ function credentialText(remote: Remote): string {
 // An error state that has a code of its own says what to do about it: the GitHub ones are fixed by
 // connecting again, by installing the App again, or by an administrator.
 function ErrorNotice({ remote }: { remote: Remote }) {
+  // Settings is open over a page: the place to return to travels along to the next section.
+  const { state } = useLocation()
   const session = useSession()
   const github = useProvider('github', remote.credential.type === 'connection')
   const [busy, setBusy] = useState(false)
@@ -581,7 +583,7 @@ function ErrorNotice({ remote }: { remote: Remote }) {
           </Button>
         )}
         {code === 'access_lost' && mine && (
-          <Button size="sm" render={<Link to={settingsPath('connections')} />}>
+          <Button size="sm" render={<Link to={settingsPath('connections')} state={state} replace />}>
             <RefreshCw aria-hidden="true" />
             {tg.sync.accountLinks}
           </Button>

@@ -144,7 +144,6 @@ export function TenantRulesBlock({ tenant }: { tenant: Tenant }) {
       id: 'key',
       header: tx.columns.key,
       required: true,
-      weight: 4,
       min: 180,
       cell: (s) => (
         <div className="min-w-0">
@@ -156,7 +155,6 @@ export function TenantRulesBlock({ tenant }: { tenant: Tenant }) {
     {
       id: 'value',
       header: tx.columns.value,
-      weight: 1.5,
       min: 110,
       priority: 2,
       cell: (s) => (
@@ -171,7 +169,6 @@ export function TenantRulesBlock({ tenant }: { tenant: Tenant }) {
     {
       id: 'source',
       header: tx.columns.source,
-      weight: 1,
       min: 120,
       priority: 3,
       cell: (s) => {
@@ -182,7 +179,6 @@ export function TenantRulesBlock({ tenant }: { tenant: Tenant }) {
     {
       id: 'window',
       header: tx.columns.window,
-      weight: 2,
       min: 150,
       priority: 4,
       cell: (s) => <WindowLines s={s} m={made(s)} next={s.tenant?.next} />,

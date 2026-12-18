@@ -81,7 +81,6 @@ function RestoringScreen({
             <p className="text-sm text-destructive">{failed}</p>
             <Button
               variant="outline"
-              className="min-h-11"
               onClick={() => {
                 setFailed('')
                 setAttempt((n) => n + 1)

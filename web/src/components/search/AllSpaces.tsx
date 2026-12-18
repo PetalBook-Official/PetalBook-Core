@@ -7,7 +7,6 @@ import { api } from '@/api/client'
 import type { SearchGroup } from '@/api/types'
 import { SpaceMark } from '@/components/spaces/SpaceMark'
 import { Button } from '@/components/ui/button'
-import { touchHeight } from '@/lib/touch'
 import { spaceUrls } from '@/lib/urls'
 import { t } from '@/i18n'
 
@@ -106,7 +105,7 @@ export function MoreInSpace({ group, q, onNavigate }: { group: SearchGroup; q: s
       <Button
         variant="ghost"
         size="sm"
-        className={`${touchHeight} max-w-full text-muted-foreground`}
+        className="max-w-full text-muted-foreground"
         render={<Link to={spaceUrls(group.space.id).search(q)} onClick={onNavigate} />}
         nativeButton={false}
         aria-label={t.search.all.moreInSpace(group.space.name)}
@@ -131,12 +130,7 @@ export function AllSpacesFooter({ state }: { state: AllSpacesSearch }) {
     >
       <p>{t.search.all.progress(searched, total)}</p>
       {hasMore && (
-        <Button
-          variant="outline"
-          className={touchHeight}
-          disabled={fetching}
-          onClick={() => void query.fetchNextPage()}
-        >
+        <Button variant="outline" disabled={fetching} onClick={() => void query.fetchNextPage()}>
           {fetching && <Loader2 className="animate-spin" />}
           {fetching ? t.search.all.searchingMore : t.search.all.searchMore}
         </Button>

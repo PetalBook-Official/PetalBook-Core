@@ -136,21 +136,11 @@ export function LinesDrawer({
                 }}
               />
             </label>
-            <Button
-              variant="outline"
-              className="h-10 sm:h-8"
-              onClick={() => void load('preview')}
-              disabled={busy || text.trim() === ''}
-            >
+            <Button variant="outline" onClick={() => void load('preview')} disabled={busy || text.trim() === ''}>
               <Eye aria-hidden="true" />
               {d.linesPreview}
             </Button>
-            <Button
-              variant="outline"
-              className="h-10 sm:h-8"
-              onClick={() => void load('saved')}
-              disabled={busy || count === 0}
-            >
+            <Button variant="outline" onClick={() => void load('saved')} disabled={busy || count === 0}>
               <Pencil aria-hidden="true" />
               {d.linesEditSaved}
             </Button>
@@ -188,7 +178,6 @@ export function LinesDrawer({
                         type="button"
                         variant="ghost"
                         size="sm"
-                        className="size-10 sm:size-8"
                         aria-label={d.linesRowRemove(i + 1)}
                         onClick={() => setRows((all) => (all ? all.filter((_, at) => at !== i) : all))}
                       >
@@ -212,22 +201,18 @@ export function LinesDrawer({
         <div className="grid min-w-0 gap-2 border-t p-4" data-slot="lines-footer">
           <FormMessage>{error}</FormMessage>
           <div className="flex flex-wrap items-center gap-2">
-            <Button
-              className="h-10 sm:h-8"
-              onClick={send}
-              disabled={save.isPending || (rows ? rows.length === 0 : text.trim() === '')}
-            >
+            <Button onClick={send} disabled={save.isPending || (rows ? rows.length === 0 : text.trim() === '')}>
               {save.isPending ? <Spinner /> : <Save aria-hidden="true" />}
               {d.linesSave}
             </Button>
-            <Button type="button" variant="outline" className="h-10 sm:h-8" onClick={close}>
+            <Button type="button" variant="outline" onClick={close}>
               {d.cancel}
             </Button>
             {confirming ? (
               <Button
                 type="button"
                 variant="destructive"
-                className="ml-auto h-10 sm:h-8"
+                className="ml-auto"
                 disabled={del.isPending}
                 onClick={() =>
                   del.mutate(tab, {
@@ -245,7 +230,7 @@ export function LinesDrawer({
               <Button
                 type="button"
                 variant="ghost"
-                className="ml-auto h-10 text-destructive sm:h-8"
+                className="ml-auto text-destructive"
                 disabled={del.isPending || count === 0}
                 onClick={() => setConfirming(true)}
               >

@@ -16,7 +16,7 @@ export function HelpPopover({ children, label = tc.help.label }: { children: Rea
       <PopoverTrigger
         aria-label={label}
         data-slot="help-popover"
-        className="inline-flex size-10 pointer-coarse:size-9 touch-hit items-center justify-center rounded-md text-muted-foreground outline-none transition-colors hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50 data-popup-open:bg-muted"
+        className="inline-flex size-8 pointer-coarse:size-9 touch-hit items-center justify-center rounded-md text-muted-foreground outline-none transition-colors hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50 data-popup-open:bg-muted"
       >
         <CircleHelp className="size-4" strokeWidth={1.75} aria-hidden="true" />
       </PopoverTrigger>
@@ -63,7 +63,7 @@ export function ListToolbar({
             onChange={(e) => search.onChange(e.target.value)}
             placeholder={search.placeholder}
             aria-label={search.label}
-            className="h-10 pl-8"
+            className="pl-8"
             autoComplete="off"
           />
         </div>
@@ -72,12 +72,7 @@ export function ListToolbar({
         <div data-slot="filter-chips" className="flex min-w-0 flex-wrap items-center gap-2">
           {children}
           {active && onClear && (
-            <Button
-              type="button"
-              variant="ghost"
-              className="h-10 pointer-coarse:h-9 text-muted-foreground sm:h-8"
-              onClick={onClear}
-            >
+            <Button type="button" variant="ghost" className="text-muted-foreground" onClick={onClear}>
               <X aria-hidden="true" />
               {tc.chips.clearAll}
             </Button>

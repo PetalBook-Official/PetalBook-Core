@@ -43,6 +43,7 @@ import type { ListParams, PageSummary, PropFilter, SortKey, ViewScope } from '@/
 import { Button } from '@/components/ui/button'
 import { NativeSelect } from '@/components/ui/native-select'
 import { Skeleton } from '@/components/ui/skeleton'
+import { PageEntriesSkeleton } from '@/components/skeletons'
 import { ErrorState, Spinner } from '@/components/common'
 import { QuickCaptureFab, useQuickCapture } from '@/components/layout/QuickCapture'
 import { topBarButton, topBarGroup, topBarGroupItem } from '@/components/layout/topBarStyles'
@@ -968,11 +969,7 @@ function Listing({ source, above }: { source: ListSource; above?: ReactNode }) {
                 />
               </Suspense>
             ) : query.isPending ? (
-              <div className="space-y-2 px-3" aria-busy="true">
-                {[0, 1, 2, 3, 4, 5].map((i) => (
-                  <Skeleton key={i} className="h-14 w-full" />
-                ))}
-              </div>
+              <PageEntriesSkeleton />
             ) : query.isError ? (
               <ErrorState
                 message={t.fmt.labelled(t.list.loadFailed, query.error.message)}

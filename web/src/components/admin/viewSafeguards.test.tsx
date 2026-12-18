@@ -6,7 +6,7 @@ import { SidebarProvider } from '@/components/ui/sidebar'
 import { tt } from '@/i18n/tenants'
 import { click, installDomShims, mount, settle, type, type FxMounted } from '@/testing/harness'
 import { openGroup, openHelp, savePage } from '@/testing/settingsPage'
-import { setSite } from '@/testing/adminScene'
+import { addTenant, setSite } from '@/testing/adminScene'
 import { AdminGate } from './AdminGate'
 
 // The three settings of 5.14 part 4 on the Settings page, at the site's layer and at a tenant's: when an administrator's
@@ -41,11 +41,20 @@ const putOf = (key: string, tenant?: string) =>
   )
 
 // The views of people are in the "people" group, the audit's retention in "records".
+// The organisation whose layer the page shows under the site's: the default organisation has none (it follows the
+// site's), so one is picked.
+const ORG = '01TNOURSXX'
 async function open(scene?: (d: FixtureData) => void, group = 'people', key = 'admin.viewAs.notify') {
   m = await mount(routes, {
     signIn: true,
-    fixtures: { mode: 'accounts', data: (d) => void scene?.(d) },
-    entries: () => [`/admin/settings/${group}`],
+    fixtures: {
+      mode: 'accounts',
+      data: (d) => {
+        addTenant(d, 'ours', 'Ours')
+        scene?.(d)
+      },
+    },
+    entries: () => [`/admin/settings/${group}?tenant=${ORG}`],
   })
   await settle(() => rows(key).length === 2, 'both layers')
 }
@@ -108,7 +117,7 @@ describe('the settings of administrators’ views of people', () => {
     await open((d) => {
       setSite(d, 'admin.viewAs.notify', 'after')
       setSite(d, 'audit.retentionDays', 90)
-      d.admin.tenantRules['0000000000'] = {
+      d.admin.tenantRules[ORG] = {
         'admin.viewAs.notify': { value: 'before', lower: null, inEffect: true, siteLocked: false },
         'audit.retentionDays': { value: 365, lower: null, inEffect: true, siteLocked: false },
       }

@@ -11,6 +11,7 @@ export function HomeCard({
   title,
   help,
   action,
+  flush,
   children,
 }: {
   id: string
@@ -18,6 +19,9 @@ export function HomeCard({
   title: string
   help?: ReactNode
   action?: ReactNode
+  // The body has no padding of its own, for a card whose first block is a list that runs edge to edge: its parts bring
+  // their own, so no empty band stands between the header and the list.
+  flush?: boolean
   children: ReactNode
 }) {
   return (
@@ -29,7 +33,7 @@ export function HomeCard({
         {help && <HelpPopover>{help}</HelpPopover>}
         {action && <div className="ml-auto flex min-w-0 items-center">{action}</div>}
       </header>
-      <div className="@container/body grid min-w-0 gap-4 p-4">{children}</div>
+      <div className={`@container/body grid min-w-0 ${flush ? '' : 'gap-4 p-4'}`}>{children}</div>
     </Panel>
   )
 }

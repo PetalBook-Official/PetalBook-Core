@@ -8,6 +8,7 @@ import {
   useInfiniteQuery,
   useMutation,
   useQuery,
+  useQueries,
   keepPreviousData,
   useQueryClient,
   type QueryClient,
@@ -1110,6 +1111,34 @@ export function useTenantSearch(q: string, enabled: boolean, client?: QueryClien
       staleTime: 15_000,
       placeholderData: keepPreviousData,
       queryFn: ({ signal }) => adminApi.tenants({ q, limit: TENANT_SEARCH_LIMIT }, signal),
+    },
+    client,
+  )
+}
+// How many organisations the console's switcher offers before anything is typed.
+export const SWITCHER_FILL_LIMIT = 8
+// The first organisations by name (the default one first, as the server lists them), for the console's switcher of a
+// site administrator: one request, with no text.
+export function useFirstTenants(enabled: boolean, client?: QueryClient) {
+  return useQuery(
+    {
+      queryKey: [...keys.tenants, 'first', SWITCHER_FILL_LIMIT],
+      enabled,
+      staleTime: 60_000,
+      queryFn: ({ signal }) => adminApi.tenants({ limit: SWITCHER_FILL_LIMIT }, signal),
+    },
+    client,
+  )
+}
+// Several tenants by id (the switcher's remembered ones), each the same read as useTenant.
+export function useTenantsById(ids: readonly string[], client?: QueryClient) {
+  return useQueries(
+    {
+      queries: ids.map((id) => ({
+        queryKey: [...keys.tenants, 'one', id],
+        queryFn: ({ signal }: { signal: AbortSignal }) => adminApi.tenant(id, signal),
+        staleTime: 15_000,
+      })),
     },
     client,
   )

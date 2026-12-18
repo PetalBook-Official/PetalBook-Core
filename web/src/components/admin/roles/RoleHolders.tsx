@@ -114,7 +114,7 @@ function HolderList({
           {title} <span className="tabular-nums">({total})</span>
         </h5>
         {canManage && (
-          <Button type="button" variant="outline" className="h-10" onClick={onAdd}>
+          <Button type="button" variant="outline" onClick={onAdd}>
             <Plus aria-hidden="true" />
             {tr.holders.add}
           </Button>
@@ -237,10 +237,10 @@ function HolderPicker({
       description={tr.holders.addHelp}
       footer={
         <>
-          <Button type="button" variant="outline" className="h-10" onClick={onClose}>
+          <Button type="button" variant="outline" onClick={onClose}>
             {tr.del.cancel}
           </Button>
-          <Button type="button" className="h-10" disabled={busy || picked.size === 0} onClick={() => void add()}>
+          <Button type="button" disabled={busy || picked.size === 0} onClick={() => void add()}>
             {busy && <Spinner />}
             {busy ? tr.holders.adding : picked.size > 0 ? tr.holders.addSelected(picked.size) : tr.holders.add}
           </Button>

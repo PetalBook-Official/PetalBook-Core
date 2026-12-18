@@ -20,7 +20,7 @@ import {
   openTenantPage,
 } from '@/testing/harness'
 import { pickRule } from '@/testing/settingsPage'
-import { addPlan, ownRule, tenancyOn, DEFAULT_TENANT } from '@/testing/adminScene'
+import { addPlan, addTenant, ownRule, tenancyOn } from '@/testing/adminScene'
 import { AdminGate } from './AdminGate'
 
 // The plans page (list, make, edit a plan's rules, the cap a limit must have), the plan of a tenant with the
@@ -208,21 +208,25 @@ describe('the plans page', () => {
   })
 })
 
+// An organisation of the site's (the default organisation has no plan: it follows the site's).
+const OURS = '01TNOURSXX'
+
 describe('the plan of a tenant', () => {
   it('asks before a change, lists the manual rules it clears, and says what was cleared', async () => {
     await open('/admin/tenants', (d) => {
       addPlan(d, 'team', 'Team')
-      ownRule(d, DEFAULT_TENANT, 'quota.people', {
+      addTenant(d, 'ours', 'Ours')
+      ownRule(d, OURS, 'quota.people', {
         value: 7,
         rules: [{ source: 'manual', value: 7, lower: null, inEffect: true }],
       })
     })
     // Changing the plan clears the manual rules; the server lists what it cleared.
-    m!.fx.reply('PUT', '/api/admin/tenants/0000000000/plan', {
+    m!.fx.reply('PUT', '/api/admin/tenants/01TNOURSXX/plan', {
       plan: { slug: 'team', name: 'Team' },
       cleared: [{ key: 'quota.people', value: 7, lower: null }],
     })
-    await openTenantPage(`${tt.list.open}: Default`, tt.detail.tabs.plan)
+    await openTenantPage(`${tt.list.open}: Ours`, tt.detail.tabs.plan)
     await settle(
       () => document.querySelector('[data-slot="tenant-plan"] option[value="team"]') !== null,
       'the plan block',
@@ -235,10 +239,10 @@ describe('the plan of a tenant', () => {
     // It lists what will go, and nothing is sent until it is confirmed.
     expect(dlg().querySelector('[data-slot="to-clear"] [data-key="quota.people"]')).not.toBeNull()
     expect(dlg().textContent).toContain(tp.tenantPlan.changeHelp)
-    expect(writes('PUT', '/api/admin/tenants/0000000000/plan')).toHaveLength(0)
+    expect(writes('PUT', '/api/admin/tenants/01TNOURSXX/plan')).toHaveLength(0)
     await click(button(tp.tenantPlan.confirm, dlg()))
     await settle(() => document.querySelector('[data-slot="plan-change"]') === null, 'changed')
-    expect(writes('PUT', '/api/admin/tenants/0000000000/plan')[0]).toEqual({ plan: 'team' })
+    expect(writes('PUT', '/api/admin/tenants/01TNOURSXX/plan')[0]).toEqual({ plan: 'team' })
     expect(document.querySelector('[data-slot="tenant-plan"]')!.textContent).toContain(
       tp.tenantPlan.cleared(tt.settings.names['quota.people']),
     )
@@ -249,9 +253,10 @@ describe('a plan that switches off a feature the tenant uses', () => {
   it('shows what stops, asks for the count, and sends the change again with the confirmation', async () => {
     await open('/admin/tenants', (d) => {
       addPlan(d, 'basic', 'Basic', { rules: { 'features.domains': { value: false, lower: { mode: 'lock' } } } })
-      d.admin.domains[DEFAULT_TENANT] = [newDomain('acme.example', '2026-11-20T08:00:00Z', '2026-11-20T08:00:00Z')]
+      addTenant(d, 'ours', 'Ours')
+      d.admin.domains[OURS] = [newDomain('acme.example', '2026-11-20T08:00:00Z', '2026-11-20T08:00:00Z')]
     })
-    await openTenantPage(`${tt.list.open}: Default`, tt.detail.tabs.plan)
+    await openTenantPage(`${tt.list.open}: Ours`, tt.detail.tabs.plan)
     await settle(
       () => document.querySelector('[data-slot="tenant-plan"] option[value="basic"]') !== null,
       'the plan block',
@@ -268,7 +273,7 @@ describe('a plan that switches off a feature the tenant uses', () => {
     await type(box.querySelector<HTMLInputElement>('input')!, '1')
     await click(button(tdom.capability.confirm, box))
     await settle(() => document.querySelector('[data-slot="capability-plan"]') === null, 'the dialog closes')
-    const puts = writes('PUT', '/api/admin/tenants/0000000000/plan')
+    const puts = writes('PUT', '/api/admin/tenants/01TNOURSXX/plan')
     expect(puts.map((b) => b.confirm ?? null)).toEqual([null, expect.stringMatching(/^c_/)])
   })
 })
@@ -277,10 +282,13 @@ describe('the plan change confirmation while the rules load', () => {
   it('cannot be confirmed until the tenant rules are read', async () => {
     await open(
       '/admin/tenants',
-      (d) => void addPlan(d, 'team', 'Team'),
-      (method, url) => (method === 'GET' && url.startsWith('/api/admin/tenants/0000000000/settings') ? 400 : 0),
+      (d) => {
+        addPlan(d, 'team', 'Team')
+        addTenant(d, 'ours', 'Ours')
+      },
+      (method, url) => (method === 'GET' && url.startsWith('/api/admin/tenants/01TNOURSXX/settings') ? 400 : 0),
     )
-    await openTenantPage(`${tt.list.open}: Default`, tt.detail.tabs.plan)
+    await openTenantPage(`${tt.list.open}: Ours`, tt.detail.tabs.plan)
     await settle(
       () => document.querySelector('[data-slot="tenant-plan"] option[value="team"]') !== null,
       'the plan block',
@@ -293,7 +301,7 @@ describe('the plan change confirmation while the rules load', () => {
     expect(button(tp.tenantPlan.confirm, dlg())!.hasAttribute('disabled')).toBe(true)
     await settle(() => dlg().querySelector('[data-slot="rules-loading"]') === null, 'the rules')
     expect(button(tp.tenantPlan.confirm, dlg())!.hasAttribute('disabled')).toBe(false)
-    expect(writes('PUT', '/api/admin/tenants/0000000000/plan')).toHaveLength(0)
+    expect(writes('PUT', '/api/admin/tenants/01TNOURSXX/plan')).toHaveLength(0)
   })
 })
 
