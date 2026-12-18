@@ -75,7 +75,7 @@ describe('my profile', () => {
 
   it('changes the email in the edit dialog: the new address is asked to verify, and the facts have no Change button', async () => {
     await openProfile()
-    expect(button(tp.profile.change, document.querySelector('[data-slot="profile-values"]')!)).toBeNull()
+    expect(document.querySelector('[data-slot="profile-values"] button')).toBeNull()
     await click(button(tp.profile.editProfile))
     await settle(() => document.querySelector('#edit-profile-form') !== null, 'the dialog')
     await type(document.querySelector<HTMLInputElement>('#edit-profile-form input[type="email"]')!, 'me@example.test')

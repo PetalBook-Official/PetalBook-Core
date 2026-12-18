@@ -81,7 +81,6 @@ function FeedbackPanel({ to }: { to: FeedbackTo }) {
       header: tl.cols.message,
       required: true,
       min: 260,
-      weight: 5,
       cell: (f) => (
         <div className="flex min-w-0 items-center gap-2">
           <Badge variant="secondary" data-kind={f.kind}>
@@ -99,12 +98,11 @@ function FeedbackPanel({ to }: { to: FeedbackTo }) {
         </div>
       ),
     },
-    { id: 'from', header: tl.cols.from, min: 140, weight: 1.5, priority: 1, cell: (f) => f.from.name },
+    { id: 'from', header: tl.cols.from, min: 140, priority: 1, cell: (f) => f.from.name },
     {
       id: 'sent',
       header: tl.cols.sent,
       min: 120,
-      weight: 1.2,
       priority: 2,
       cell: (f) => (
         <time dateTime={f.created} title={absoluteTime(f.created)}>
@@ -112,7 +110,7 @@ function FeedbackPanel({ to }: { to: FeedbackTo }) {
         </time>
       ),
     },
-    { id: 'status', header: tl.cols.status, min: 100, weight: 1, priority: 3, cell: dot },
+    { id: 'status', header: tl.cols.status, min: 100, priority: 3, cell: dot },
   ]
   return (
     <div className="min-w-0" data-slot="feedback-panel">

@@ -93,6 +93,8 @@ export const apiErrorsEn: ApiErrorTexts = {
   scim_token_limit: 'An organisation has at most five SCIM tokens. Revoke one first.',
   member_via_group: 'This person is a member through a group. Remove them from the group.',
   default_tenant: 'The default organisation cannot be changed that way.',
+  default_follows_site:
+    'The default organisation has no settings of its own: it follows the site’s. Change the site’s settings instead.',
   template_limit: 'A space has at most 200 templates. Delete one you do not use first.',
   template_too_large: 'The template is too large: 256 KiB at most.',
   template_not_found: 'That template does not exist. It may have just been deleted.',

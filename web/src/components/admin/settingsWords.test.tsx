@@ -6,6 +6,7 @@ import { SidebarProvider } from '@/components/ui/sidebar'
 import { tt } from '@/i18n/tenants'
 import { tenantsEn } from '@/i18n/tenants/en'
 import { tenantsZhCN } from '@/i18n/tenants/zh-CN'
+import { addTenant } from '@/testing/adminScene'
 import { installDomShims, mount, settle, type FxMounted } from '@/testing/harness'
 import { openGroup, pickRule, ruleModes, ruleRadios } from '@/testing/settingsPage'
 import { AdminGate } from './AdminGate'
@@ -40,8 +41,15 @@ const heads = () => [...document.querySelectorAll<HTMLElement>('[data-slot="colu
 async function open(scene?: (d: FixtureData) => unknown) {
   m = await mount(routes, {
     signIn: true,
-    fixtures: { mode: 'accounts', data: (d) => void scene?.(d) },
-    entries: () => ['/admin/settings/people'],
+    fixtures: {
+      mode: 'accounts',
+      data: (d) => {
+        // The default organisation (the administrator's own) has no layer of its own: another one is picked.
+        addTenant(d, 'ours', 'Ours')
+        scene?.(d)
+      },
+    },
+    entries: () => ['/admin/settings/people?tenant=01TNOURSXX'],
   })
   await settle(() => rows('registration.perHour').length === 2, 'both layers')
 }

@@ -14,7 +14,7 @@ import { fileTooLargeText } from '@/lib/fileTooLarge'
 import { failureText } from '@/lib/failure'
 import { click, installDomShims, mount, settle, type, type FxMounted } from '@/testing/harness'
 import { savePage, saveBar } from '@/testing/settingsPage'
-import { asTenantAdmin } from '@/testing/adminScene'
+import { addTenant, asOrgAdmin } from '@/testing/adminScene'
 import { AdminGate } from './AdminGate'
 
 // files.maxBytes: the tenant's setting in the settings page, the refusal 413 file_too_large and what is said of it, and
@@ -139,7 +139,7 @@ describe("the tenant's limit is in the settings page, and the refusal over it re
   it('lets a tenant administrator set it up to the ceiling, and shows the refusal of a value above it', async () => {
     m = await mount(routes, {
       signIn: true,
-      fixtures: { mode: 'accounts', data: asTenantAdmin },
+      fixtures: { mode: 'accounts', data: (d) => asOrgAdmin(d, addTenant(d, 'ours', 'Ours')) },
       // The server refuses a value above the site's ceiling, once.
       entries: (fx) => {
         fx.fail(

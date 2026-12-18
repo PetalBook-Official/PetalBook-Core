@@ -103,7 +103,6 @@ export function JoinRequests({
       header: tl.cols.person,
       required: true,
       min: 180,
-      weight: 3,
       cell: (r) => (
         <div className="min-w-0">
           <div className="truncate font-medium">{r.name}</div>
@@ -111,16 +110,15 @@ export function JoinRequests({
         </div>
       ),
     },
-    { id: 'state', header: tl.cols.state, min: 110, weight: 1.2, priority: 1, cell: state },
+    { id: 'state', header: tl.cols.state, min: 110, priority: 1, cell: state },
     {
       id: 'asked',
       header: tl.cols.asked,
       min: 110,
-      weight: 1.2,
       priority: 2,
       cell: (r) => <time dateTime={r.created}>{relativeTime(r.created)}</time>,
     },
-    { id: 'ends', header: tl.cols.ends, min: 160, weight: 2, priority: 3, cell: ends },
+    { id: 'ends', header: tl.cols.ends, min: 160, priority: 3, cell: ends },
   ]
   const id = `join-requests-${tenant}`
   return (
@@ -186,7 +184,6 @@ export function JoinRequests({
               <Button
                 type="button"
                 variant="outline"
-                className="h-10 sm:h-9"
                 disabled={q.isFetchingNextPage}
                 onClick={() => void q.fetchNextPage()}
               >

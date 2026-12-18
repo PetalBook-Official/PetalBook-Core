@@ -172,10 +172,10 @@ export function TakeOutDialog({
           )}
           <FormMessage>{error}</FormMessage>
           <DialogFooter className="gap-2">
-            <Button className="min-h-10" type="button" variant="outline" onClick={onClose}>
+            <Button type="button" variant="outline" onClick={onClose}>
               {torg.cancel}
             </Button>
-            <Button className="min-h-10" type="submit" variant="destructive" disabled={!ready || act.isPending}>
+            <Button type="submit" variant="destructive" disabled={!ready || act.isPending}>
               {act.isPending && <Spinner />}
               {act.isPending ? torg.working : user ? torg.confirmRemove : torg.confirmLeave}
             </Button>

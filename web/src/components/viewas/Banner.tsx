@@ -86,7 +86,7 @@ export function ViewAsEnded() {
       <Eye className="size-8 text-muted-foreground" strokeWidth={1.5} aria-hidden="true" />
       <h1 className="text-lg font-medium">{t.viewAs.endedTitle}</h1>
       <p className="max-w-sm text-sm text-muted-foreground">{t.viewAs.endedBody}</p>
-      <Button type="button" className="h-10" onClick={back}>
+      <Button type="button" onClick={back}>
         {t.viewAs.back}
       </Button>
     </main>

@@ -58,6 +58,7 @@ import { SidebarToggle } from './SidebarToggle'
 import { isLocalMulti } from '@/lib/localSpaces'
 import { SpaceMark } from '@/components/spaces/SpaceMark'
 import { SpaceSwitcher } from './SpaceSwitcher'
+import { settingsPreload } from '@/lib/preload'
 import { ThemeToggle } from './ThemeToggle'
 import { UserMenu } from './UserMenu'
 import { viewAsId } from '@/lib/viewAs'
@@ -459,7 +460,7 @@ export function ExitViewButton({ user, leave }: { user: string; leave?: (back: s
   return (
     <Button
       variant="ghost"
-      className="h-9 min-w-0 flex-1 justify-start gap-2 px-1.5"
+      className="min-w-0 flex-1 justify-start gap-2 px-1.5"
       onClick={() => void exitViewAs(user, leave)}
     >
       <LogOut className="size-4" aria-hidden="true" />
@@ -593,6 +594,7 @@ export function AppSidebar() {
               aria-label={t.nav.settings}
               title={t.nav.settings}
               onClick={() => openSettings(accounts ? 'profile' : 'preferences')}
+              {...settingsPreload}
             >
               <Settings className="size-4" />
             </Button>

@@ -97,7 +97,7 @@ export function peekClick(e: MouseEvent, peek: EntryPeek | undefined) {
 
 // "Open beside": the button at the end of a page's row or card, next to its "…", for a peek whatever a click does.
 // Seen on hover or focus with a mouse, always on a touch screen, where it is 44 px to hit.
-// `hit` false is for a row that sizes its buttons itself (the files table's 40 px actions).
+// `hit` false is for a row that sizes its buttons itself (the files table's own 32 px actions).
 export function OpenBesideButton({
   id,
   label,

@@ -35,6 +35,7 @@ import { BlockError, BlockPart } from '../settings/Changed'
 import { SettingsDraft, useDraftBlock, useFormValues, useSettingsDraft } from '../settings/draft'
 import { conflictMessage, type UserPatch } from './useUserChange'
 import { useInScope } from '@/lib/scopedClient'
+import { PanelSkeleton } from '@/components/skeletons'
 
 // How a person signs in and what an administrator can do when they cannot: the passkey requirement, the passkeys of
 // someone who lost a device, a reset mail, and (for the site's administrators) the accounts they connected.
@@ -170,7 +171,7 @@ function SecurityCards({
         {passkeys === null ? (
           error ? null : (
             <CardBody>
-              <div aria-busy="true" className="h-10 animate-pulse rounded-md bg-muted" />
+              <PanelSkeleton rows={1} />
             </CardBody>
           )
         ) : passkeys.length === 0 ? (
@@ -195,7 +196,6 @@ function SecurityCards({
                 <Button
                   type="button"
                   variant="outline"
-                  className="h-10"
                   aria-label={tsec.users.deletePasskeyFor(p.name)}
                   onClick={() => setRemoving(p)}
                 >
@@ -216,19 +216,13 @@ function SecurityCards({
         <CardBody>
           <div className="flex flex-wrap items-center gap-2">
             {mailOn && u.email && u.emailVerified && (
-              <Button
-                type="button"
-                variant="outline"
-                className="h-10"
-                disabled={sending}
-                onClick={() => void sendReset()}
-              >
+              <Button type="button" variant="outline" disabled={sending} onClick={() => void sendReset()}>
                 <Mail aria-hidden="true" />
                 {sending ? tm.users.sending : tm.users.sendReset}
               </Button>
             )}
             {(site || adminKindOf(u) !== 'site') && (
-              <Button type="button" variant="outline" className="h-10" onClick={() => setTemporary(true)}>
+              <Button type="button" variant="outline" onClick={() => setTemporary(true)}>
                 <KeyRound aria-hidden="true" />
                 {tp.admin.setTemporary}
               </Button>
@@ -294,7 +288,7 @@ function ConnectedAccounts({ u }: { u: User }) {
     >
       {list.isPending ? (
         <CardBody>
-          <div aria-busy="true" className="h-10 animate-pulse rounded-md bg-muted" />
+          <PanelSkeleton rows={1} quiet />
         </CardBody>
       ) : list.isError ? (
         <CardBody>
@@ -315,7 +309,6 @@ function ConnectedAccounts({ u }: { u: User }) {
               <Button
                 type="button"
                 variant="outline"
-                className="h-10"
                 aria-label={tc.person.security.disconnectFor(label(i))}
                 onClick={() => setRemoving(i)}
               >

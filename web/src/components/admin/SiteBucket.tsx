@@ -29,8 +29,6 @@ import { t } from '@/i18n'
 import { tb } from '@/i18n/bucket'
 import { useAcrossSite } from './TenantScope'
 
-const FINGER = 'min-h-11 min-w-11'
-
 // The refusal in words: what the server says of a failed check comes with its reason.
 const errorText = (e: unknown) => {
   if (e instanceof ApiError) {
@@ -97,14 +95,14 @@ function Current({ bucket }: { bucket: Bucket }) {
         {bucket.checkedAt ? tb.checked(absoluteTime(bucket.checkedAt)) : tb.neverChecked}
       </p>
       <div className="mt-2 flex flex-wrap items-center gap-2">
-        <Button type="button" variant="outline" className={FINGER} disabled={check.isPending} onClick={run}>
+        <Button type="button" variant="outline" disabled={check.isPending} onClick={run}>
           {check.isPending ? <Spinner /> : <RefreshCw aria-hidden="true" />}
           {check.isPending ? tb.checking : tb.check}
         </Button>
         <Button
           type="button"
           variant="ghost"
-          className={`${FINGER} text-destructive`}
+          className="text-destructive"
           disabled={bucket.spaces > 0}
           aria-describedby={bucket.spaces > 0 ? 'bucket-remove-why' : undefined}
           onClick={() => setRemoving(true)}
@@ -266,7 +264,6 @@ function Form({ bucket }: { bucket: Bucket | null }) {
                 <Button
                   type="button"
                   variant="ghost"
-                  className={FINGER}
                   onClick={() => {
                     setReplacing(false)
                     setAccessKey('')
@@ -284,7 +281,7 @@ function Form({ bucket }: { bucket: Bucket | null }) {
               {tb.accessKey} · {tb.secretKey}
             </span>
             <Badge variant="secondary">{tb.keySet}</Badge>
-            <Button type="button" variant="outline" className={FINGER} onClick={() => setReplacing(true)}>
+            <Button type="button" variant="outline" onClick={() => setReplacing(true)}>
               {tb.replaceKeys}
             </Button>
           </div>
@@ -292,7 +289,7 @@ function Form({ bucket }: { bucket: Bucket | null }) {
       </div>
       <FormMessage>{error}</FormMessage>
       <div>
-        <Button type="submit" className={FINGER} disabled={put.isPending || incomplete}>
+        <Button type="submit" disabled={put.isPending || incomplete}>
           {put.isPending && <Spinner />}
           {put.isPending ? tb.saving : bucket ? tb.change : tb.save}
         </Button>

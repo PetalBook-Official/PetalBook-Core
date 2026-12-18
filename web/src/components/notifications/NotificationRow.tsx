@@ -114,7 +114,6 @@ function ViewRequestAnswers({
         <Button
           type="button"
           size="sm"
-          className="h-10 sm:h-8"
           disabled={answer.isPending}
           aria-label={tsg.notice.agreeLabel(by)}
           onClick={() => reply(true)}
@@ -125,7 +124,6 @@ function ViewRequestAnswers({
           type="button"
           variant="outline"
           size="sm"
-          className="h-10 sm:h-8"
           disabled={answer.isPending}
           aria-label={tsg.notice.declineLabel(by)}
           onClick={() => reply(false)}

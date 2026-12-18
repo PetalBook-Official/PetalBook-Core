@@ -14,6 +14,7 @@ import { useTenant } from './TenantProvider'
 import { viewAsId } from '@/lib/viewAs'
 import { useWidthClass } from '@/hooks/use-width-class'
 import { MainWidthProvider } from '@/hooks/use-main-width'
+import { preloadSettingsWhenIdle } from '@/lib/preload'
 import { rememberSidebar, sidebarOpenAt } from '@/lib/sidebarMemory'
 
 // On a phone the sidebar is a drawer; it should close once a destination is picked.
@@ -25,6 +26,9 @@ function CloseMobileOnNavigate() {
 }
 
 export function AppShell() {
+  // The settings dialog is read once the signed-in app is idle, so the first click on it does not wait for it (the
+  // sign-in and public pages never come here).
+  useEffect(() => preloadSettingsWhenIdle(), [])
   // The administration has a sidebar of its own, in place of the app's.
   const inAdmin = useLocation().pathname.startsWith('/admin')
   // An emergency proof opens the administration only: nothing that reads spaces, notifications or copies is started.

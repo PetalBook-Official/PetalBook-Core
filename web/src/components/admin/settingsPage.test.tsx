@@ -65,6 +65,9 @@ async function changedOnServer(change: (d: FixtureData) => void) {
 }
 const puts = () => m!.requests.filter((r) => r.method === 'PUT' && r.url.startsWith('/api/admin/settings/'))
 
+// The organisation whose layer the page shows under the site's: the default organisation, the signed-in
+// administrator's own, has none (it follows the site's), so one is picked.
+const ORG = '01TNOURSXX'
 async function open(
   scene?: (d: FixtureData) => void,
   delay?: (method: string, url: string) => number,
@@ -72,8 +75,14 @@ async function open(
 ) {
   m = await mount(routes, {
     signIn: true,
-    fixtures: { mode: 'accounts', data: (d) => void scene?.(d) },
-    entries: () => [path],
+    fixtures: {
+      mode: 'accounts',
+      data: (d) => {
+        addTenant(d, 'ours', 'Ours')
+        scene?.(d)
+      },
+    },
+    entries: () => [`${path}${path.includes('?') ? '&' : '?'}tenant=${ORG}`],
     delay,
   })
   await settle(() => document.querySelectorAll('[data-slot="setting-layer"]').length >= 2, 'both layers')
@@ -289,7 +298,8 @@ describe('leaving with changes', () => {
         { path: '/elsewhere', element: <div>elsewhere</div> },
       ],
     })
-    await settle(() => row('registration.perHour', 1) !== undefined, 'both layers')
+    // The site's layer alone: the default organisation, the administrator's own, has none (it follows the site's).
+    await settle(() => row('registration.perHour') !== undefined, "the site's layer")
   }
   const leave = () => [...document.querySelectorAll('a')].find((a) => a.textContent === 'leave')!
 
@@ -356,7 +366,7 @@ describe('the groups', () => {
   const withCategory = async (path: string) => {
     await m?.unmount()
     m = await mount(routes, { signIn: true, fixtures: { mode: 'accounts' }, entries: () => [path] })
-    await settle(() => document.querySelectorAll('[data-slot="setting-layer"]').length >= 2, 'both layers')
+    await settle(() => document.querySelectorAll('[data-slot="setting-layer"]').length >= 1, "the site's layer")
   }
 
   it('is a tab for each group, named by the group, with no tab called Settings and one heading', async () => {
