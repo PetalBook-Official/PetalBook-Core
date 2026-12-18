@@ -10,8 +10,10 @@ import {
   ADMIN_MAIN,
   ADMIN_MAX,
   ADMIN_READABLE,
-  EDITOR_COLUMN,
-  EDITOR_TOOLBAR_COLUMN,
+  editorColumn,
+  editorToolbarColumn,
+  HISTORY_COLUMN,
+  sourceColumn,
   HOME_COLUMN,
   IMPORT_COLUMN,
   LIST_COLUMN,
@@ -27,6 +29,7 @@ import {
   CardRowsSkeleton,
   CardsSkeleton,
   EditorSkeleton,
+  HistorySkeleton,
   HomeSkeleton,
   ListSkeleton,
   PanelSkeleton,
@@ -35,11 +38,13 @@ import {
   SectionSkeleton,
   SettingsRowsSkeleton,
   SettingsTableSkeleton,
+  SourceSkeleton,
   StackSkeleton,
   StepsCardSkeleton,
   TableSkeleton,
 } from './skeletons'
 import { columns } from './admin/home/tileColumns'
+import { PAGE_WIDTHS } from '@/lib/pageWidth'
 import { SettingsRow, SettingsRows, SettingsSection } from './settings/SettingsParts'
 import { SETTING_COLS, SETTING_CTL, SETTING_HEAD, SETTING_ROW_SPACE } from './admin/settings/rowLayout'
 
@@ -85,6 +90,8 @@ describe('every shape', () => {
     ['panel', createElement(PanelSkeleton)],
     ['list', createElement(ListSkeleton)],
     ['home', createElement(HomeSkeleton)],
+    ['source', createElement(SourceSkeleton)],
+    ['history', createElement(HistorySkeleton)],
   ]
   for (const [name, el] of shapes)
     it(`${name} is busy and is made of skeleton bars`, () => {
@@ -159,13 +166,81 @@ describe('the loading label', () => {
 describe('the editor page', () => {
   it('has the editor column of the real page', () => {
     const h = draw(createElement(EditorSkeleton))
-    has(slot(h, 'editor'), EDITOR_COLUMN)
+    has(slot(h, 'editor'), editorColumn('standard'))
   })
   it('has the toolbar strip in the real column only when asked', () => {
     const h = draw(createElement(EditorSkeleton, { toolbar: true }))
-    has(h.querySelector('[data-skeleton="editor-toolbar"] > div'), EDITOR_TOOLBAR_COLUMN)
+    has(h.querySelector('[data-skeleton="editor-toolbar"] > div'), editorToolbarColumn('standard'))
     act(() => root!.render(createElement(EditorSkeleton)))
     expect(h.querySelector('[data-skeleton="editor-toolbar"]')).toBeNull()
+  })
+  for (const width of PAGE_WIDTHS)
+    it(`stands in the ${width} column, toolbar and text alike`, () => {
+      const h = draw(createElement(EditorSkeleton, { toolbar: true, width }))
+      has(slot(h, 'editor'), editorColumn(width))
+      has(h.querySelector('[data-skeleton="editor-toolbar"] > div'), editorToolbarColumn(width))
+    })
+  it('the three widths are three different columns', () => {
+    expect(new Set(PAGE_WIDTHS.map(editorColumn)).size).toBe(3)
+    expect(editorColumn('standard')).toContain('max-w-[39rem]')
+    expect(editorColumn('wide')).toContain('max-w-[52rem]')
+    expect(editorColumn('full')).toContain('max-w-none')
+    // On a phone every width is the whole pane.
+    for (const w of ['standard', 'wide'] as const) expect(editorColumn(w)).toContain('max-md:max-w-none')
+  })
+})
+
+// What the source view shows while it loads is lines of text in the editor's column, not the rows of a table or a list
+// (the settings rows it once stood in with had blocks at the right and ran the full width).
+describe('the source view while it loads', () => {
+  it('is a few lines of different lengths, left to right, in the source column', () => {
+    const h = draw(createElement(SourceSkeleton))
+    const top = slot(h, 'source')!
+    has(top, 'mx-auto w-full max-w-(--pb-source-max) px-5 pt-6')
+    has(top, sourceColumn('standard'))
+    const bars = [...top.querySelectorAll('[data-slot="skeleton"]')]
+    expect(bars.length).toBeGreaterThanOrEqual(6)
+    expect(
+      new Set(bars.map((b) => tokens(b.getAttribute('class') ?? '').find((c) => c.startsWith('w-')))).size,
+    ).toBeGreaterThan(3)
+    // Lines of text, not a table or a list: no rows, no block at the end of a line, no divider.
+    expect(top.querySelector('[data-skeleton-row]')).toBeNull()
+    expect(top.querySelector('.divide-y, .rounded-lg.border, .ml-auto, .rounded-full')).toBeNull()
+    // Each bar has the height of the text it stands for.
+    for (const b of bars) expect(tokens(b.getAttribute('class') ?? '')).toContain('h-3.5')
+  })
+  for (const width of PAGE_WIDTHS)
+    it(`follows the ${width} width`, () => {
+      has(slot(draw(createElement(SourceSkeleton, { width })), 'source'), sourceColumn(width))
+    })
+  it('the real editor takes its column from the same place', () => {
+    expect(src('components/editor/EditorSession.tsx')).toContain('sourceColumn(width)')
+    expect(src('components/editor/EditorSession.tsx')).toContain('<SourceSkeleton')
+    expect(src('source/SourceEditor.tsx')).toContain('--pb-source-max')
+  })
+  it('is the shape the page loads in when the person edits the source or both', () => {
+    const only = draw(createElement(EditorSkeleton, { mode: 'source', width: 'wide' }))
+    expect(slot(only, 'source')).not.toBeNull()
+    expect(slot(only, 'editor')).toBeNull()
+    const both = draw(createElement(EditorSkeleton, { mode: 'split', toolbar: true }))
+    expect(slot(both, 'source')).not.toBeNull()
+    expect(slot(both, 'editor')).not.toBeNull()
+    expect(slot(both, 'editor-toolbar')).not.toBeNull()
+    // Announced once, whatever it is made of.
+    expect(both.querySelectorAll('[role="status"]')).toHaveLength(1)
+  })
+})
+
+describe('the history view while it loads', () => {
+  it('is the row of its title and lines of text, not settings rows', () => {
+    const h = draw(createElement(HistorySkeleton))
+    const top = slot(h, 'history')!
+    has(top.querySelector(':scope > div:last-child'), HISTORY_COLUMN)
+    expect(top.querySelector('[data-skeleton-row]')).toBeNull()
+  })
+  it('the real history takes its column from the same place', () => {
+    expect(src('components/history/HistoryMode.tsx')).toContain('HISTORY_COLUMN')
+    expect(src('components/editor/EditorSession.tsx')).not.toMatch(/PanelSkeleton/)
   })
 })
 
@@ -225,7 +300,7 @@ describe('the other shapes', () => {
 describe('a route', () => {
   it('draws the top bar and the shape of its kind', () => {
     const kinds = {
-      editor: [EDITOR_COLUMN],
+      editor: [editorColumn('standard')],
       home: [HOME_COLUMN],
       list: [LIST_COLUMN],
       narrow: [NARROW_COLUMN],
@@ -257,8 +332,8 @@ const src = (path: string) => sources[`/src/${path}`] ?? ''
 
 describe('the real layout and its skeleton share one constant', () => {
   const pairs: [string, string][] = [
-    ['components/editor/EditorSession.tsx', 'EDITOR_COLUMN'],
-    ['components/editor/EditorSession.tsx', 'EDITOR_TOOLBAR_COLUMN'],
+    ['components/editor/EditorSession.tsx', 'editorColumn'],
+    ['components/editor/EditorSession.tsx', 'editorToolbarColumn'],
     ['components/admin/AdminLayout.tsx', 'ADMIN_MAIN'],
     ['components/admin/AdminLayout.tsx', 'ADMIN_MAX'],
     ['components/skeletons.tsx', 'ADMIN_MAX'],
@@ -271,7 +346,7 @@ describe('the real layout and its skeleton share one constant', () => {
     ['pages/TagsPage.tsx', 'LIST_COLUMN'],
     ['pages/AllFoldersPage.tsx', 'LIST_COLUMN'],
     ['components/spaces/AllSpacesPage.tsx', 'LIST_COLUMN'],
-    ['components/skeletons.tsx', 'EDITOR_COLUMN'],
+    ['components/skeletons.tsx', 'editorColumn'],
     ['components/skeletons.tsx', 'ADMIN_MAIN'],
     ['components/skeletons.tsx', 'SETTINGS_BODY'],
     ['components/skeletons.tsx', 'HOME_COLUMN'],
@@ -285,7 +360,7 @@ describe('the real layout and its skeleton share one constant', () => {
     })
 
   it('the real columns no longer spell the widths out', () => {
-    expect(src('components/editor/EditorSession.tsx')).not.toContain('max-w-[720px]')
+    expect(src('components/editor/EditorSession.tsx')).not.toContain('max-w-[39rem]')
     expect(src('components/home/HomePage.tsx')).not.toContain('max-w-3xl')
     expect(src('components/settings/SettingsRoute.tsx')).not.toContain('max-w-2xl')
   })
@@ -298,15 +373,15 @@ describe('no generic page skeleton where a shape is known', () => {
       !p.endsWith('.test.tsx'),
   )
   it('finds the components', () => expect(inScope.length).toBeGreaterThan(50))
-  it('none of them uses the centered 720px PageFallback', () => {
+  it('none of them uses the centered standard-width PageFallback', () => {
     const left = inScope.filter((p) => /\bPageFallback\b/.test(sources[p]))
     expect(left).toEqual([])
   })
-  it('none of them draws its own centered 720px column of bars', () => {
+  it('none of them draws its own centered standard-width column of bars', () => {
     const left = inScope.filter(
       (p) =>
         p !== '/src/components/editor/EditorSession.tsx' &&
-        /max-w-\[720px\][^"'`]*/.test(sources[p]) &&
+        /max-w-\[39rem\][^"'`]*/.test(sources[p]) &&
         /<Skeleton/.test(sources[p]),
     )
     expect(left).toEqual([])

@@ -95,6 +95,9 @@ const typeInto = (text: string) => type(field(), text)
 const key = (k: string) => press(field(), k)
 const closed = () => settle(() => dialog() === null, 'the menu closed')
 
+// The page-width row says the width the page has beside its label (the menu's own text is both).
+const widthRow = t.pageWidth.menu + t.pageWidth.standard
+
 describe('the page menu on a computer', () => {
   beforeEach(() => void restore.push(screen()))
 
@@ -110,8 +113,16 @@ describe('the page menu on a computer', () => {
     expect(f.getAttribute('aria-autocomplete')).toBe('list')
     expect(f.getAttribute('aria-label')).toBe(t.pageMenu.search)
     // The bar has room, so what it shows itself is not in the list (no star, no backlinks, no save).
-    expect(labels()).toEqual([t.history.open, t.pins.pin, t.icons.menu, t.cover.add, t.editor.move, t.editor.delete])
-    expect(list.querySelectorAll('[role="option"]').length).toBe(6)
+    expect(labels()).toEqual([
+      t.history.open,
+      t.pins.pin,
+      t.icons.menu,
+      t.cover.add,
+      widthRow,
+      t.editor.move,
+      t.editor.delete,
+    ])
+    expect(list.querySelectorAll('[role="option"]').length).toBe(7)
     // Nothing is active until the arrows or a query say so.
     expect(f.getAttribute('aria-activedescendant')).toBeNull()
     // The delete is last, alone, in its own color.
@@ -258,7 +269,7 @@ describe('the page menu on a computer', () => {
     await key('Escape')
     expect(dialog()).not.toBeNull()
     expect(field().value).toBe('')
-    expect(options().length).toBe(6)
+    expect(options().length).toBe(7)
     await key('Escape')
     await closed()
     await settle(() => document.activeElement === trigger(), 'the focus back on the button')
@@ -382,6 +393,7 @@ describe('the page menu, when the bar is narrow', () => {
       t.pins.pin,
       t.icons.menu,
       t.cover.add,
+      widthRow,
       t.editor.move,
       t.editor.delete,
     ])
@@ -404,6 +416,7 @@ describe('the page menu, when the bar is narrow', () => {
       t.pins.pin,
       t.icons.menu,
       t.cover.add,
+      widthRow,
       t.editor.move,
       t.editor.delete,
     ])
@@ -621,6 +634,7 @@ describe('the page menu in a peek', () => {
       t.pins.pin,
       t.icons.menu,
       t.cover.add,
+      widthRow,
       t.editor.move,
       t.editor.delete,
     ])

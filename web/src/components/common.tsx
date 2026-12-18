@@ -5,7 +5,7 @@ import { t } from '@/i18n'
 
 export function PageFallback() {
   return (
-    <div className="mx-auto w-full max-w-[720px] space-y-4 px-4 py-10" aria-busy="true">
+    <div className="mx-auto w-full max-w-[39rem] space-y-4 px-4 py-10" aria-busy="true">
       <Skeleton className="h-10 w-2/3" />
       <Skeleton className="h-5 w-1/3" />
       <Skeleton className="mt-8 h-4 w-full" />

@@ -25,6 +25,8 @@ import { PAGE_FRAME, type EditorFrame } from '@/components/editor/editorFrame'
 import { PeekControls } from '@/components/peek/PeekControls'
 import { TopBar } from '@/components/layout/TopBar'
 import { failureText } from '@/lib/failure'
+import { useDefaultWidth, widthOfPage } from '@/lib/pageWidth'
+import { loadMode } from '@/source/useSourceView'
 import { t } from '@/i18n'
 
 // The editor's loader: reads the page, shows its state while it loads or when it cannot be read, and opens one
@@ -54,6 +56,9 @@ export function EditorHost({ space, id, frame = PAGE_FRAME }: { space: string; i
   // The key is the same in a peek: one session per tab, whichever way the page was opened.
   const sessionKey = `${userId}/${space}/${id}/${gained}`
   const { page, error, refetch } = useFreshPage(space, id, sessionKey)
+  // While the page loads, what it will look like as far as is known: the width its header named when it was last read
+  // (else the person's default), and the way the person edits (a peek is rich text alone).
+  const width = widthOfPage(usePage(space, id).data?.meta, useDefaultWidth())
 
   if (page) {
     return <EditorSession key={sessionKey} space={space} userId={userId} initial={page} frame={frame} />
@@ -75,7 +80,7 @@ export function EditorHost({ space, id, frame = PAGE_FRAME }: { space: string; i
   return (
     <>
       <FrameBar frame={frame} id={id} />
-      <EditorSkeleton toolbar={write} />
+      <EditorSkeleton toolbar={write} width={width} mode={frame.kind === 'peek' ? 'rich' : loadMode()} />
     </>
   )
 }

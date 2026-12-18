@@ -81,6 +81,9 @@ const hasButtonText = (text: string) =>
   [...document.querySelectorAll('button')].some((b) => b.textContent?.includes(text))
 const hasLink = (label: string) => document.querySelector(`a[aria-label="${label}"]`) !== null
 
+// The page-width row says the width the page has beside its label (the menu's own text is both).
+const widthRow = t.pageWidth.menu + t.pageWidth.standard
+
 describe('the file list and the sidebar', () => {
   it('an owner and an editor have every entry point', async () => {
     for (const role of ['owner', 'editor'] as const) {
@@ -192,6 +195,7 @@ describe('the page editor', () => {
       t.pins.pin,
       t.icons.menu,
       t.cover.add,
+      widthRow,
       t.editor.move,
       t.editor.delete,
     ])
