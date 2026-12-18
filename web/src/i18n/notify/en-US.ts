@@ -225,6 +225,12 @@ export const notifyEn: NotifyMessages = {
     exportFailed: {
       title: (name: string) => `Your export of “${name}” could not be made`,
     },
+    accountDataReady: {
+      title: 'Your account data is ready',
+    },
+    accountDataFailed: {
+      title: 'Your account data could not be made',
+    },
     feedbackReply: {
       title: (kind: string) => `Your ${kind} was answered`,
       kinds: { problem: 'problem report', idea: 'idea', question: 'question' } as Record<string, string>,

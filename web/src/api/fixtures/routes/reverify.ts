@@ -91,6 +91,8 @@ const HIGH_RISK: [string, RegExp, Ask][] = [
   ['PATCH', new RegExp(`^${T}/members/[^/]+$`), (b) => b?.role === 'admin' && b?.state !== 'suspended'],
   // An export of spaces by the administration takes the data of many spaces out of the server.
   ['POST', /^\/api\/admin\/exports$/, () => true],
+  // A person's own account data takes a copy of what the server holds about them out of it.
+  ['POST', /^\/api\/account\/export$/, () => true],
   ['POST', /^\/api\/admin\/bulk$/, (b, d) => BULK_ASKS.includes(d.admin.confirms[b?.confirm]?.action)],
 ]
 // A setting is high-risk by its key (a rule of signing in or of who may join), at the site and in an organization.

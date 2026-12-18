@@ -44,6 +44,7 @@ const rec = (owner: string, state: MyExport['state']): MyExport & { owner: strin
   owner,
   id: `E-${state}`,
   state,
+  kind: 'space',
   space: { id: 'default', name: 'Notes', open: true },
   folder: '',
   format: 'md',

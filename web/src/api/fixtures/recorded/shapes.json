@@ -3404,6 +3404,7 @@
     "folder": "string",
     "format": "string",
     "id": "string",
+    "kind": "string",
     "space": {
      "id": "string",
      "name": "string",
@@ -3414,6 +3415,7 @@
    }
   ],
   "limits": {
+   "accountNextAllowed": "string",
    "active": "number",
    "bytes": "number",
    "kept": "number",
@@ -3430,6 +3432,7 @@
   "folder": "string",
   "format": "string",
   "id": "string",
+  "kind": "string",
   "space": {
    "id": "string",
    "name": "string",
@@ -6249,6 +6252,29 @@
   "error": "string",
   "message": "string"
  },
+ "POST /api/account/export 202": {
+  "job": {
+   "bytes": "number",
+   "created": "string",
+   "error": "string",
+   "expires": "string",
+   "folder": "string",
+   "format": "string",
+   "id": "string",
+   "kind": "string",
+   "space": {
+    "id": "string",
+    "name": "string",
+    "open": "boolean"
+   },
+   "state": "string",
+   "warnings": []
+  }
+ },
+ "POST /api/account/export 429": {
+  "error": "string",
+  "message": "string"
+ },
  "POST /api/account/github/install 409": {
   "error": "string",
   "message": "string",
@@ -8117,6 +8143,7 @@
    "folder": "string",
    "format": "string",
    "id": "string",
+   "kind": "string",
    "space": {
     "id": "string",
     "name": "string",

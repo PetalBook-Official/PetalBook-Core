@@ -8578,6 +8578,44 @@ function suite(target: Target) {
       expect((await call(admin, 'GET', `/api/exports/${id}`)).status).toBe(404)
     }, 90_000)
 
+    it('makes the account data as a job of kind account, serves its zip, and asks again only after a day', async () => {
+      const made = await call(admin, 'POST', '/api/account/export')
+      expect(made.status, JSON.stringify(made.json)).toBe(202)
+      const id: string = made.json.job.id
+      try {
+        expect(made.json.job).toMatchObject({
+          state: 'queued',
+          kind: 'account',
+          format: 'account',
+          folder: '',
+          space: { id: '', name: '', open: false },
+        })
+        const list = await call(admin, 'GET', '/api/exports')
+        expect(list.json.items.find((e: { id: string }) => e.id === id)).toMatchObject({ kind: 'account' })
+        const ready = await waitFor(id, (st) => st === 'ready' || st === 'failed')
+        expect(ready.state, ready.error).toBe('ready')
+        const file = await admin.fetch(`/api/exports/${id}/download`)
+        expect(file.status).toBe(200)
+        expect(file.headers.get('Content-Type')).toBe('application/zip')
+        expect(file.headers.get('Content-Disposition')).toContain('petalbook-account-data.zip')
+        expect(String.fromCharCode(...new Uint8Array(await file.arrayBuffer()).slice(0, 2))).toBe('PK')
+        // One ready at a time, and once in 24 hours: a second ask is 429 with the wait.
+        const again = await admin.fetch('/api/account/export', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: '{}',
+        })
+        expect(again.status).toBe(429)
+        expect((await again.json()).error).toBe('account_export_limit')
+        expect(Number(again.headers.get('Retry-After'))).toBeGreaterThan(0)
+        // The list says when the day ends.
+        const limits = (await call(admin, 'GET', '/api/exports')).json.limits
+        expect(Date.parse(limits.accountNextAllowed)).toBeGreaterThan(Date.now())
+      } finally {
+        expect((await call(admin, 'DELETE', `/api/exports/${id}`)).status).toBe(204)
+      }
+    }, 90_000)
+
     it('refuses what is asked wrongly: 400 for the format, 404 for a folder that is not there', async () => {
       const at = `/api/spaces/${spaceId}/exports`
       expect((await call(admin, 'POST', at, { folder: '', format: 'html' })).status).toBe(400)

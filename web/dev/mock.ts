@@ -216,7 +216,7 @@ function seedExports(d: FixtureData) {
   const day = 86_400_000
   const at = (ms: number) => new Date(ms).toISOString().replace(/\.\d{3}Z$/, 'Z')
   const space = { id: d.spaces[0]!.info.id, name: d.spaces[0]!.info.name, open: true }
-  const base = { owner: me, space, folder: '', error: '', warnings: [] as string[] }
+  const base = { owner: me, kind: 'space' as const, space, folder: '', error: '', warnings: [] as string[] }
   d.myExports.push(
     {
       ...base,

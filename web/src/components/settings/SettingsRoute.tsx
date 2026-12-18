@@ -1,4 +1,4 @@
-import { lazy, Suspense, useCallback, type ReactNode, useRef } from 'react'
+import { lazy, Suspense, useCallback, useEffect, type ReactNode, useRef } from 'react'
 import { SETTINGS_BODY, SETTINGS_DIALOG_SIZE, SETTINGS_NAV_WIDTH } from '@/components/layout/frames'
 import { scrollFadeClass, useScrollCurrentIntoView, useScrollFade } from '@/components/ui/scroll-fade'
 import { Link, Navigate, useLocation, useMatch, useNavigate } from 'react-router'
@@ -97,6 +97,19 @@ export default function SettingsRoute() {
   const { off: unavailable, pending } = useUnavailable(shown.map((s) => s.id))
   const listed = shown.filter((s) => !unavailable.includes(s.id))
   useOverlayDocumentTitle(`${t.settingsUi.sections[section]} · ${t.settingsUi.title} · ${t.appName}`)
+  // An address with a hash (`#space-export-title`) shows that part of the section once it is drawn.
+  const { hash } = location
+  const drawn = !!session && spacesReady
+  useEffect(() => {
+    if (!hash || !drawn) return
+    let id = hash.slice(1)
+    try {
+      id = decodeURIComponent(id)
+    } catch {
+      // Not an encoded name: used as it is.
+    }
+    document.getElementById(id)?.scrollIntoView({ block: 'start' })
+  }, [hash, drawn, section])
 
   const from = (location.state as SettingsState | null)?.from
   const close = useCallback(() => {
@@ -119,7 +132,13 @@ export default function SettingsRoute() {
         ? 'security'
         : section
   if (session && spacesReady && requested !== landing)
-    return <Navigate to={{ pathname: settingsPath(landing), search: location.search }} state={location.state} replace />
+    return (
+      <Navigate
+        to={{ pathname: settingsPath(landing), search: location.search, hash: location.hash }}
+        state={location.state}
+        replace
+      />
+    )
 
   // The sections that need a space are only offered while there is one, so
   // `sp` is a real space id whenever one of them is showing.

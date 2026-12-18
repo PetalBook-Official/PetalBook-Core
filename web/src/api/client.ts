@@ -1066,6 +1066,11 @@ export const api = {
   myExports: (signal?: AbortSignal) => request<MyExportList>('/exports', { signal }),
   deleteMyExport: (id: string, signal?: AbortSignal) =>
     request<void>(`/exports/${encodeURIComponent(id)}`, { method: 'DELETE', signal }),
+  // Makes the person's account data in the background (accounts mode): 202 with the queued job. It asks to verify again
+  // (403 `reverify_required`, which the client answers by itself), and 429 `account_export_limit` (with Retry-After)
+  // while one is being made or kept, or once in 24 hours.
+  startAccountExport: (signal?: AbortSignal) =>
+    request<{ job: MyExport }>('/account/export', { method: 'POST', body: {}, signal }),
 
   // The drop area (docs/api.md, "Drop area"). A file is sent as its bytes with its name; it is never part of a path.
   drop: (cursor?: string, signal?: AbortSignal) =>

@@ -1669,6 +1669,7 @@ repeats the request after one of the routes below succeeds.
 - a site administrator acting on a person's account (another's, or their own through these routes), once found allowed: setting a temporary password (`POST /api/users/{id}/password`), mailing a reset link (`POST /api/users/{id}/password-reset`), deleting a passkey (`DELETE /api/users/{id}/passkeys/{passkey}`), deleting the account (`DELETE /api/users/{id}`), ending the person's sessions or one of them (`DELETE /api/users/{id}/sessions`, `DELETE /api/users/{id}/sessions/{session}`), removing a linked sign-in (`DELETE /api/users/{id}/links/{link}`), and any `PATCH /api/users/{id}` that changes how the person signs in or where their mail goes: `username`, `role`, `email`, `emailVerified` (and `emailMode: "mark"`), `passkeyRequired`, `disabled` (either way), `siteAdmin`. A patch of only `name`, `quota` or `remoteExempt` does not ask. The administrator of an organization does not act on accounts and is answered `403 account_not_held` as before;
 - what makes a way in for someone else at the site, asked of the session itself (no organization's single sign-on stands in): the sender of mail (`PUT /api/admin/mail`: every code and reset link goes through it), a sign-in provider of the site (`POST /api/admin/providers`, `PUT`, `PATCH` and `DELETE /api/admin/providers/{id}`, `POST /api/admin/providers/{id}/manifest` and `/manifest/retry`: whoever answers for a provider signs in as the people linked to it), the sign-in settings (`PUT /api/admin/security`, and `PUT /api/admin/settings/{key}` for any `signin.*` or `registration.*` key), and making a site administrator (`siteAdmin: true` in `POST /api/invites` or `POST /api/admin/users`);
 - an export of spaces by the administration (`POST /api/admin/exports`): it takes the data of many spaces out of the server, so it asks as taking one's own account data would;
+- a person's own account data (`POST /api/account/export`, see "Download my account data");
 - a bulk action whose single action is one of these (`POST /api/admin/bulk` of `delete_users`, `disable_users`, `enable_users`, `change_capabilities`, `export`): the token is kept for the retry. Each confirmed action is pinned to its single route in the source (`bulkTwins`), so the two ask alike;
 - making a way in for someone, in the organization the request names (where a single sign-on of it within ten minutes counts too, as for its protected acts), once found allowed there: making an account (`POST /api/admin/users`: its link sets the password and proves the address), an invitation that makes an administrator of the organization or of the site (`POST /api/invites` with `role: "admin"` or `siteAdmin: true`; `POST /api/admin/members/batch` when a row, not a dry run, invites someone as `admin`), and making a member an active administrator (`PATCH /api/admin/tenants/{tenant}/members/{id}` to `role: "admin"`, or back to `active` while `admin`). Inviting or setting a member or a viewer does not ask.
 
@@ -5791,13 +5792,18 @@ they are not in and an API token are refused: `403 view_as_read_only`, `403 expo
 The caller's own exports of spaces, newest first (at most 50). Nobody else's is ever listed or found: another person's
 id is `404`, whoever asks, tenant and site administrators included (their exports of whole spaces are the
 administration's, `/api/admin/exports`). A session is needed; an API token is `403 token_scope`. The list answers
-`{"items": [<export>], "limits": {"active": 2, "kept": 5, "bytes": 2147483648, "usedBytes": 0, "usedKept": 0}}` (what a person may have,
-and what they use now: `usedKept` counts the ready exports not past their days, those the administration made for them included), the single one `<export>`:
+`{"items": [<export>], "limits": {"active": 2, "kept": 5, "bytes": 2147483648, "usedBytes": 0, "usedKept": 0, "accountNextAllowed": ""}}` (what a person may have,
+and what they use now: `usedKept` counts the ready exports not past their days, those the administration made for them included;
+`accountNextAllowed` is when they may ask for their account data again because of the day's limit, RFC 3339, `""` when they
+may now), the single one `<export>`:
 
 ```json
-{"id": "01JE…", "state": "ready", "space": {"id": "01JD…", "name": "Notes", "open": true}, "folder": "", "format": "md",
+{"id": "01JE…", "state": "ready", "kind": "space", "space": {"id": "01JD…", "name": "Notes", "open": true}, "folder": "", "format": "md",
  "bytes": 18423, "created": "…", "finished": "…", "expires": "…", "error": "", "warnings": []}
 ```
+
+- `kind` is `space` (an export of a space) or `account` (the person's account data: see "Download my account data"). For
+  `account` the `space` is `{"id": "", "name": "", "open": false}`, `folder` is `""` and `format` is `account`.
 
 - `state` is `queued`, `running`, `ready`, `failed` (`error` says why) or `expired` (past `expires` and not yet removed:
   it cannot be downloaded). `bytes` is the size of the file once ready, and what has been written so far while running.
@@ -5821,6 +5827,62 @@ another person's export; `409 busy` while it is not ready; `404` once it expired
 
 `204`: the file and the row are removed (`export_deleted`). An export that is queued or running is cancelled first; one
 that cannot be stopped in time and finishes all the same is removed as it ends, and nobody is told it is ready.
+
+#### Download my account data
+
+A person can ask for a small zip of what the server holds about their account. It holds **no space content**: each space
+is exported on its own (a space's settings, General, **Export space**), and the zip lists the spaces the person owns with
+the address of that section. Only the accounts server has it: the single-user engine has no account, and its data is the
+person's own folder already, so `POST /api/account/export` is `404` there.
+
+#### `POST /api/account/export`
+
+No fields (send `{}`, as for every request that changes something). A session is needed, and it must be fresh (`403 reverify_required`; see "The actions that ask"). An API token is
+`403 token_scope`, a session made for one organization only is `403 session_scoped`, and a view as a person is `403
+view_as_read_only`. `202` with `{"job": <export>}` (the shape above, `kind: "account"`, `state: "queued"`). The job runs in
+the lane of the person's other exports (see "How jobs are run"), at the same low priority, is listed in
+`GET /api/exports` with them, counts against the same limits (2 queued or running, 5 kept, their bytes), and is kept for
+`exports.days`. It is downloaded as any other export, `GET /api/exports/{id}/download`, by its person alone, with a session;
+the file is named `petalbook-account-data.zip`.
+
+- **Limits.** A person has at most one account data queued, running or ready, and may ask again 24 hours after the last
+  one that was **made** (that reached ready): the day counts from then, and stays when the file is deleted, because the
+  row of the audit log that says it was made (`export_ready` with `kind: "account"`) is what is read. Otherwise `429
+  account_export_limit` with `Retry-After` (seconds): `pending` while one is being made, `daily` within 24 hours of the last
+  one made, and `ready` once the day is over but the file is still kept (delete it to ask again). One that failed (the
+  server's room included) or was canceled while it waited is not counted, and frees the limit at once; exports of
+  spaces never count for the day. `GET /api/exports` says when the day ends (`limits.accountNextAllowed`). The other
+  limits of an export answer as they do there (`409 export_pending`, `409 export_limit`, `507`).
+- **Audit and notices.** The request is audited as `export_created` (`data`) with `{scope: "account", format: "account",
+  export, streamed: false}`, downloads as `export_downloaded`, and the end is an `export_ready` or `export_failed` notice
+  of the usual shape with `format: "account"` and an empty `space` and `name`. No mail is sent.
+- **Organizations the session has not entered.** The zip is made for the session that asked. An organization of the
+  person that this session may not enter now (it asks for its own single sign-on and the session has not been through it, or
+  it is disabled) is **not included**: `organizations` holds only `{"slug": "…", "included": false, "reason":
+  "sign_in_required" | "disabled"}` for it, and nothing of it is anywhere else (no name, groups, spaces, notifications, audit
+  rows or the spaces of the tokens bound to it). The README says so: sign in to that organization and ask again to include it.
+  An organization that was entered has `included: true`.
+- **The zip.** Every file is made from the rows of this one person, read by their id; nothing of another person is in it.
+  No password hash, token value (a token's name, access, spaces and dates only), passkey key or credential, sealed token of
+  a linked account, or session id is ever written. Times are RFC 3339 in UTC.
+
+| File | Holds |
+|---|---|
+| `account.json` | `profile` (id, username, name, primary email and whether it is verified, language, whether there is a picture, passkey required, site administrator, disabled), `emails` (address, primary, verified, added), `preferences` (language), `linkedAccounts` (provider name and kind, the subject id (how the provider names the person) and login there, whether it is used to sign in, dates), `passkeys` (name, synced, created, last used), `apiTokens` (name, access, organization slug, spaces, created, expires, last used, revoked), and `created` |
+| `memberships.json` | `personalHome` (the role and the groups there), `organizations` (slug, `included`, name, role, state, how they joined, when, and the groups of the person in each; only slug, `included: false` and `reason` for one that was not entered), and `spaces` (id, name, organization slug, personal, the role, whether it comes through a group, `owner`, and for the spaces the person owns `exportLink`: the app address of the space's export section, `/settings/general?space={id}#space-export-title`, to put after the address the person uses for PetalBook; the app opens the settings of that space on its export section) |
+| `notifications.json` | `notifications`: id, time, kind, `ref`, `payload`, read and when, newest first (at most 5,000; `truncated` says more were left) |
+| `sign-ins.json` | `events`: the person's own rows of the audit log of the last 90 days in the `security` and `signins` categories, those they made and those about their account: time, `event` (the audit kind), category, `method`, `outcome` (`ok`, `failed` or `blocked`), `by` (`you`; `no one signed in` for a row with no actor, such as a request about the account made by whoever typed its name; `someone else (an administrator)`; or `another account`), `ip` and `userAgent` only on the rows the person made themself (never for the others, so a stranger's address is not given), and the few fields of the row's detail that say how and why; at most 20,000 (`truncated`). The rows of an organization that was not entered are left out. `openSessions`: the sessions open now (started, last used, method, client, user agent; no id; not the held ones nor those past their lifetimes that the sweep has not deleted yet). The server stores no approximate location, so none is given |
+| `README.txt` | What each file is, in English and Chinese, what the subject id is, that space contents are exported per space (with how to use `exportLink`), and that an organization left out is included by signing in to it and asking again |
+
+An example, redacted:
+
+```json
+{"profile": {"id": "01J…", "username": "ada", "name": "Ada", "email": "ada@example.org", "emailVerified": true, "language": "en-US"},
+ "emails": [{"email": "ada@example.org", "primary": true, "verified": true, "added": "2026-01-02T03:04:05Z"}],
+ "linkedAccounts": [{"provider": "GitHub", "providerKind": "github", "subject": "1234", "login": "ada", "usedToSignIn": true, "linked": "…", "lastUsed": "…"}],
+ "passkeys": [{"name": "Laptop", "synced": false, "created": "…", "lastUsed": "…"}],
+ "apiTokens": [{"name": "script", "access": "read", "organization": "", "spaces": ["01J…"], "created": "…", "expires": "…", "lastUsed": "", "revoked": false}]}
+```
 
 #### How jobs are run
 
@@ -5848,8 +5910,9 @@ that cannot be stopped in time and finishes all the same is removed as it ends, 
 - **Notifications**: `export_ready` (`ref` the export; `{"export", "space", "name", "format", "bytes", "expires"}`) when it
   is ready and `export_failed` (`{"export", "space", "name", "error"}`) when it failed, to the person who asked,
   administrators included (for the administration's export `format` is `archive`, `name` lists the spaces, `count` is how
-  many and `admin` is `true`), with rows of the same names in the audit log (`data`). The web links a person's to
-  **My exports** and the administration's to the console's Exports.
+  many and `admin` is `true`; for a person's account data `format` is `account` and `space` and `name` are empty), with
+  rows of the same names in the audit log (`data`). The web links a person's to **My exports** and the administration's to
+  the console's Exports.
 - **The administration** exports several spaces in one job with `POST /api/admin/exports` (see "Exports" under
   Administration): a zip with a folder for each space, always the full archive. It needs a fresh session (`403
   reverify_required`; see "The actions that ask"), writes `export_created` (`data`) naming the spaces and their names, and
@@ -5862,7 +5925,12 @@ The page menu's **Export…** dialog offers Markdown, HTML and Print or save as 
 folder…** (a zip of Markdown, or an HTML site), and the space's settings, General, has **Export space**. They call the
 plan first and show its errors in the dialog: not allowed, or busy (try again in a moment). A plan that says `job` offers
 **Prepare in the background** instead of a download (`POST …/exports`), and the account menu has **My exports**
-(`/exports`) for the files made, with their state, size and expiry, **Download** and **Delete**.
+(`/exports`) for the files made, with their state, size and expiry, **Download** and **Delete**. Settings, Profile, has
+**Download my account data** (accounts mode only): it says what is included, its button asks to verify again as the other
+actions that ask do, and it shows the state of the last one with a link to My exports. The button is held while one is
+waiting, running or ready, and while the day's limit holds, and then says for how long (`limits.accountNextAllowed`); a
+failed one can be asked for again at once. Settings opens on the space named by `?space={id}` (the space is remembered as the
+last one used, as opening one of its pages does), and on the section named by the hash (`/settings/general?space={id}#space-export-title`).
 
 ## Page types
 
@@ -7879,7 +7947,7 @@ kinds (a registry in the server's code, `store.NotifyKinds`):
 | `publishing_failed` | pushing a space's public pages to a GitHub Pages target kept failing for a day (see "Public pages"; written by that target, built after the part served here); to each owner of the space; `ref` is the space | `{"space", "target", "error"}` |
 | `pages_left_on_github` | the files a deleted space had pushed to GitHub Pages could not be removed for a week; to the site's administrators, never to the person whose account was deleted; `ref` is the space | `{"repository", "branch", "error"}` |
 | `attachments_auto_removed` | the daily automatic cleanup of a space removed at least one file (see "Attachments no page refers to"); to each owner of the space; `ref` is the space | `{"space", "count", "bytes"}` |
-| `export_ready` | an export made in the background is ready to download (see "Large exports as jobs"); to the person who asked; `ref` is the export; written with the `export_ready` audit row | `{"export", "space", "name", "format", "bytes", "expires"}` (`space` the id, `name` as it is called; the administration's export adds `"admin": true` and `"count"`, and `name` lists its spaces) |
+| `export_ready` | an export made in the background is ready to download (see "Large exports as jobs"); to the person who asked; `ref` is the export; written with the `export_ready` audit row | `{"export", "space", "name", "format", "bytes", "expires"}` (`space` the id, `name` as it is called; the administration's export adds `"admin": true` and `"count"`, and `name` lists its spaces; a person's account data has `format: "account"` and an empty `space` and `name`) |
 | `export_failed` | an export made in the background could not be made; to the person who asked; `ref` is the export; written with the `export_failed` audit row | `{"export", "space", "name", "error"}` |
 | `quota_near`, `quota_over` | a person's or a tenant's usage row first came to 80 % of a byte, page or space limit, or first went over one (see "Read-only over a quota"); scope `person` to the person, scope `tenant` to each of the tenant's enabled administrators; not again until the row falls below and crosses again; `ref` is the tenant | `{"quota", "scope", "limit", "used", "tenant"}` (`tenant` its name) |
 
