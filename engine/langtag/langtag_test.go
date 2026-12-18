@@ -76,10 +76,10 @@ func TestMatch(t *testing.T) {
 		t.Error("nothing to match")
 	}
 	// Old values among the configured ones are read as their tags.
-	if got, ok := Match("zh-CN", []string{"zh", "en"}); !ok || got != "zh-CN" {
+	if got, ok := Match("zh-CN", []string{"zh", "en"}); !ok || got != "zh" {
 		t.Errorf("%q %v", got, ok)
 	}
-	if got, ok := Match("en-GB", []string{"zh-Hans", "en"}); !ok || got != "en-US" {
+	if got, ok := Match("en-GB", []string{"zh-Hans", "en"}); !ok || got != "en" {
 		t.Errorf("%q %v", got, ok)
 	}
 }
@@ -115,5 +115,30 @@ func TestKnown(t *testing.T) {
 	}
 	if !slices.ContainsFunc(k, func(l Language) bool { return l.Tag == "en-US" && l.Name == "English" }) {
 		t.Error("English is missing")
+	}
+}
+
+// Match gives back the entry of have as it was written, so a caller can index what it stores with it.
+func TestMatchReturnsTheEntryAsWritten(t *testing.T) {
+	have := []string{"zh-Hans", "zh-Hant", "en", "pt-BR", "ja"}
+	for in, want := range map[string]string{
+		"zh-CN": "zh-Hans", "zh-SG": "zh-Hans", "zh-TW": "zh-Hant", "zh-HK": "zh-Hant", "zh-MO": "zh-Hant",
+		"en-US": "en", "en-GB": "en", "ja-JP": "ja", "pt": "pt-BR", "zh-Hans": "zh-Hans",
+	} {
+		if got, ok := Match(in, have); !ok || got != want {
+			t.Errorf("Match(%q) = %q, %v; want %q", in, got, ok, want)
+		}
+	}
+	if got, ok := Match("zh-HK", []string{"zh", "en"}); !ok || got != "zh" {
+		t.Errorf("%q %v", got, ok)
+	}
+}
+
+func TestCmnIsChinese(t *testing.T) {
+	if got, ok := Canonical("zh-cmn-Hans-CN"); !ok || got != "zh-CN" {
+		t.Errorf("%q %v", got, ok)
+	}
+	if got, ok := Match("zh-cmn-Hans-CN", []string{"zh-Hans"}); !ok || got != "zh-Hans" {
+		t.Errorf("%q %v", got, ok)
 	}
 }

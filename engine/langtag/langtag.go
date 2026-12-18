@@ -64,7 +64,12 @@ func Canonical(s string) (string, bool) {
 	if tag == language.Und || !hasBase(tag) {
 		return "", false
 	}
-	parts := strings.Split(tag.String(), "-")
+	out := tag.String()
+	if out == "cmn" || strings.HasPrefix(out, "cmn-") {
+		// Mandarin is Chinese (zh-cmn-Hans-CN is zh-CN).
+		out = "zh" + out[3:]
+	}
+	parts := strings.Split(out, "-")
 	lang := parts[0]
 	switch {
 	case len(parts) == 1:
@@ -83,7 +88,7 @@ func Canonical(s string) (string, bool) {
 			}
 		}
 	}
-	return tag.String(), true
+	return out, true
 }
 
 // Read is a tag as written: the canonical tag when it is one (`zh` or
@@ -130,9 +135,11 @@ func rank(have []string) []string {
 // zh-SG finds zh-CN, en-GB finds en-US, zh-MO finds zh-TW); else the same
 // language in any region or script (zh-TW finds zh-CN when there is no
 // Traditional one). The first of equals is the registry's first (see rank),
-// else the first given. ok is false for another language, and the caller's
-// answer is then "all languages". Loose tags on either side are read as their
-// full tags (`zh-Hant` is `zh-TW`).
+// else the first given. It returns the entry of have as it was written, so a
+// caller can index what it stores with it (`zh-Hans` stays `zh-Hans`); the
+// full tags are compared only. ok is false for another language, and the
+// caller's answer is then "all languages". Loose tags on either side are read
+// as their full tags (`zh-Hant` is `zh-TW`).
 func Match(reader string, have []string) (string, bool) {
 	if len(have) == 0 {
 		return "", false
@@ -143,14 +150,19 @@ func Match(reader string, have []string) (string, bool) {
 	}
 	rt := language.Make(r)
 	base, _ := rt.Base()
+	written := map[string]string{} // full tag -> the first entry of have that reads as it
 	var same []string
 	for _, h := range have {
 		c, ok := Canonical(h)
 		if !ok {
 			continue
 		}
+		if _, dup := written[c]; dup {
+			continue
+		}
+		written[c] = h
 		if c == r {
-			return c, true
+			return h, true
 		}
 		if b, _ := language.Make(c).Base(); b == base {
 			same = append(same, c)
@@ -160,11 +172,11 @@ func Match(reader string, have []string) (string, bool) {
 	script := scriptOf(rt)
 	for _, c := range same {
 		if scriptOf(language.Make(c)) == script {
-			return c, true
+			return written[c], true
 		}
 	}
 	if len(same) > 0 {
-		return same[0], true
+		return written[same[0]], true
 	}
 	return "", false
 }

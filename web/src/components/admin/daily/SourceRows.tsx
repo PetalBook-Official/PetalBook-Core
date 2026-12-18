@@ -246,7 +246,7 @@ function SourcePanel({
       {items.length === 0 && <p className="text-xs text-muted-foreground">{d.sourceNone}</p>}
       {onlyOthers && (
         <p className="text-xs text-muted-foreground" data-slot="source-other-language">
-          {note(items.map((it) => (it.kind === 'api' ? nameOf(it.id) : '')).join(', '))}
+          {note(items.map((it) => (it.kind === 'api' ? nameOf(it.id) : '')).join(', '), items.length)}
         </p>
       )}
       {items.length > 0 && (

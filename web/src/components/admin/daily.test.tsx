@@ -584,12 +584,12 @@ describe("the administrators' daily text page", () => {
       })
       await editRow('en-US')
       expect(panel()!.querySelector('[data-slot="source-other-language"]')!.textContent).toBe(
-        d.sourceOtherLanguage('一言'),
+        d.sourceOtherLanguage('一言', 1),
       )
       await closePanel()
       await editRow('')
       expect(panel()!.querySelector('[data-slot="source-other-language"]')!.textContent).toBe(
-        d.sourceOtherLanguages('一言'),
+        d.sourceOtherLanguages('一言', 1),
       )
       await closePanel()
       await editRow('zh-CN')

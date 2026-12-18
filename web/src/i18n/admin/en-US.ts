@@ -135,10 +135,10 @@ export const adminEn: AdminMessages = {
     defaultApiIncomplete: 'Choose a source for at least one language.',
     defaultApiOff: 'switched off',
     defaultApiAdd: 'Add a source…',
-    sourceOtherLanguage: (names: string) =>
-      `${names} has no text in this language; readers of it will see the text in the source's own language.`,
-    sourceOtherLanguages: (names: string) =>
-      `${names} has text in only some languages; readers of the others will see it in the source's own language.`,
+    sourceOtherLanguage: (names: string, count: number) =>
+      `${names} ${count === 1 ? 'has' : 'have'} no text in this language; readers of it will see the text in the source's own language.`,
+    sourceOtherLanguages: (names: string, count: number) =>
+      `${names} ${count === 1 ? 'has' : 'have'} text in only some languages; readers of the others will see it in the source's own language.`,
     sourceChip: (name: string, detail: string) => `${name} · ${detail}`,
     sourceUnset: 'Not set separately; uses the sources of "All other languages"',
     sourceEdit: 'Edit',
