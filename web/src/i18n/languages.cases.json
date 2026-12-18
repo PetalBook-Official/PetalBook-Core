@@ -65,7 +65,27 @@
     ["zh-min-nan", ""],
     ["i-klingon", ""],
     ["en-US-oxendict", "en-US"],
-    ["zh-TW-u-nu-hanidec", "zh-TW"]
+    ["zh-TW-u-nu-hanidec", "zh-TW"],
+    ["\u0085en", ""],
+    ["\ufeffen", ""],
+    ["en-U\u017f", ""],
+    ["zh-\u017fG", ""],
+    [" en\t", "en-US"],
+    ["\u00a0en", ""],
+    ["en\u2028", ""],
+    ["en\n", ""],
+    ["en\u000b", ""],
+    ["\u212a", ""],
+    ["zh-Han\u017f", ""],
+    [
+      "                                                                                                                                                                                                                                                                                                            en",
+      ""
+    ],
+    [
+      "en-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      ""
+    ],
+    ["\ufb01", ""]
   ],
   "acceptLanguage": [
     ["", ""],
@@ -110,7 +130,19 @@
     ["zh;level=1;q=0.2, en;q=0.1", "zh-CN"],
     [",, ,zh_TW ,", "zh-TW"],
     ["zh-Hant;q=0.9, zh-Hans;q=0.8", "zh-TW"],
-    ["xx-bogus-;q=1, ja;q=0.9, en;q=0.1", "en-US"]
+    ["xx-bogus-;q=1, ja;q=0.9, en;q=0.1", "en-US"],
+    ["\u0085en", ""],
+    ["\ufeffen", ""],
+    ["zh-\u017fG", ""],
+    ["en-U\u017f;q=0.9, zh;q=0.1", "zh-CN"],
+    ["en;q=0.5, zh-\u017fG;q=0.9", "en-US"],
+    [" en\t;\tq=0.5 ", "en-US"],
+    ["\u00a0zh, en", "en-US"],
+    ["zh;q=0.9\u0085, en;q=0.5", "en-US"],
+    ["zh;\u212a=1, en;q=0.1", "en-US"],
+    ["zh;q=\uff10.9, en;q=0.1", "en-US"],
+    ["zh;q=0.9\n, en;q=0.1", "en-US"],
+    ["\t zh-TW\t,en", "zh-TW"]
   ],
   "contentOf": [
     ["en-US", "en-US"],
