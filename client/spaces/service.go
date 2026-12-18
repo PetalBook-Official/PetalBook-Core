@@ -226,8 +226,8 @@ func optionalName(name string) (string, error) {
 
 // makeAndRegister opens the folder of e once, so that it is a space, closes it,
 // and enters it in the registry with the name the space has. The inbox is the
-// space's own (space.yml) unless one was asked for (explicit); a space that
-// has none is given e.Inbox, written to its space.yml (a default writes
+// space's own (space.yml), also when one was asked for; a space whose file
+// does not say is given e.Inbox, written to its space.yml (a default writes
 // nothing), except a space that came with its files (existing), which is
 // left as it is and has the default.
 func (s *Service) makeAndRegister(ctx context.Context, e Entry, explicit, existing bool) (Entry, error) {
@@ -237,9 +237,9 @@ func (s *Service) makeAndRegister(ctx context.Context, e Entry, explicit, existi
 	}
 	e.Name = sp.Name()
 	switch own, has := sp.Inbox(); {
-	case has && !explicit:
-		e.Inbox = own
-	case !has && !explicit && existing:
+	case has:
+		e.Inbox = own // the file wins over what was asked for
+	case !explicit && existing:
 		e.Inbox = space.DefaultInbox
 	default:
 		if err := sp.SetInbox(space.Author{}, e.Inbox); err != nil {

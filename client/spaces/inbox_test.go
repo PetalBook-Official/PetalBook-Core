@@ -118,33 +118,34 @@ func TestInboxOfANewSpaceThatIsNotTheDefaultIsWritten(t *testing.T) {
 	}
 }
 
-func TestInboxOfTheFileWinsOnAdoptUnlessOneIsAskedFor(t *testing.T) {
+func TestInboxOfTheFileWinsOnAdoptEvenWhenOneIsAskedFor(t *testing.T) {
 	t.Parallel()
+	for _, asked := range []string{"", "Asked"} {
+		r := newSvcRig(t, "")
+		dir := t.TempDir()
+		if err := os.MkdirAll(filepath.Join(dir, ".petalbook"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(dir, ".petalbook", "space.yml"), []byte("inbox: FromFile\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		e, err := r.svc.Adopt(context.Background(), dir, "", asked)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if e.Inbox != "FromFile" {
+			t.Fatalf("asked %q: the file does not win: %q", asked, e.Inbox)
+		}
+	}
+	// With no key in the file, the one asked for is used, and written.
 	r := newSvcRig(t, "")
 	dir := t.TempDir()
-	if err := os.MkdirAll(filepath.Join(dir, ".petalbook"), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(filepath.Join(dir, ".petalbook", "space.yml"), []byte("inbox: FromFile\n"), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	e, err := r.svc.Adopt(context.Background(), dir, "", "")
+	e, err := r.svc.Adopt(context.Background(), dir, "", "Asked")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if e.Inbox != "FromFile" {
-		t.Fatalf("the file does not win: %q", e.Inbox)
-	}
-	r2 := newSvcRig(t, "")
-	dir2 := t.TempDir()
-	os.MkdirAll(filepath.Join(dir2, ".petalbook"), 0o755)
-	os.WriteFile(filepath.Join(dir2, ".petalbook", "space.yml"), []byte("inbox: FromFile\n"), 0o644)
-	e, err = r2.svc.Adopt(context.Background(), dir2, "", "Asked")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if e.Inbox != "Asked" {
-		t.Fatalf("the inbox asked for is not used: %q", e.Inbox)
+	if e.Inbox != "Asked" || !strings.Contains(spaceYML(t, dir), "inbox: Asked") {
+		t.Fatalf("inbox %q\n%s", e.Inbox, spaceYML(t, dir))
 	}
 }
 
@@ -164,7 +165,8 @@ func TestInboxBadInFileIsTheDefaultAndOpeningWorks(t *testing.T) {
 }
 
 // A change of inbox: in the file (a pull, an edit) is in the registry when the
-// space is opened.
+// space is opened. (A file that lost the key is a pull's business, tested below:
+// opening writes the cached inbox back.)
 func TestInboxChangedInTheFileIsSeenWhenTheSpaceOpens(t *testing.T) {
 	t.Parallel()
 	r := newSvcRig(t, "")
@@ -183,17 +185,6 @@ func TestInboxChangedInTheFileIsSeenWhenTheSpaceOpens(t *testing.T) {
 	}
 	release()
 	if got, _ := r.mgr.Get(e.ID); got.Inbox != "Pulled" {
-		t.Fatalf("inbox = %q", got.Inbox)
-	}
-	// And the key taken away is the default.
-	r.closeIdle(t)
-	os.WriteFile(filepath.Join(r.svc.Root(e), ".petalbook", "space.yml"), []byte("name: Notes\n"), 0o644)
-	_, release, err = r.mgr.Acquire(ctx, e.ID)
-	if err != nil {
-		t.Fatal(err)
-	}
-	release()
-	if got, _ := r.mgr.Get(e.ID); got.Inbox != "Inbox" {
 		t.Fatalf("inbox = %q", got.Inbox)
 	}
 }
@@ -219,6 +210,98 @@ func TestInboxOfAFixedSpaceIsTheFilesElseTheFlags(t *testing.T) {
 		t.Fatal(err)
 	}
 	if got, _ := p.Get("default"); got.Inbox != "Own" {
+		t.Fatalf("inbox = %q", got.Inbox)
+	}
+}
+
+// A space that was made before the inbox was kept in its file has it only in the
+// registry: opening it writes it to space.yml instead of resetting it.
+func TestInboxOfAnOlderSpaceIsWrittenToItsFileOnOpen(t *testing.T) {
+	t.Parallel()
+	r := newSvcRig(t, "")
+	ctx := context.Background()
+	e, err := r.svc.Create(ctx, "Notes", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	r.closeIdle(t)
+	if err := os.WriteFile(filepath.Join(r.svc.Root(e), ".petalbook", "space.yml"), []byte("name: Notes\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := r.reg.UpdateNameInbox(ctx, e.ID, "Notes", "收件箱"); err != nil {
+		t.Fatal(err)
+	}
+	sp, release, err := r.mgr.Acquire(ctx, e.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	sp.Flush()
+	release()
+	if got, _ := r.mgr.Get(e.ID); got.Inbox != "收件箱" {
+		t.Fatalf("inbox = %q", got.Inbox)
+	}
+	if y := spaceYML(t, r.svc.Root(e)); !strings.Contains(y, "inbox: 收件箱") {
+		t.Fatalf("space.yml:\n%s", y)
+	}
+}
+
+// Where the file cannot be written, the cached inbox stays and the space opens.
+func TestInboxOfAnOlderSpaceStaysWhenTheFileCannotBeWritten(t *testing.T) {
+	t.Parallel()
+	r := newSvcRig(t, "")
+	ctx := context.Background()
+	e, err := r.svc.Create(ctx, "Notes", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	r.closeIdle(t)
+	dir := filepath.Join(r.svc.Root(e), ".petalbook")
+	if err := os.WriteFile(filepath.Join(dir, "space.yml"), []byte("name: Notes\n"), 0o444); err != nil {
+		t.Fatal(err)
+	}
+	if err := r.reg.UpdateNameInbox(ctx, e.ID, "Notes", "收件箱"); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(dir, 0o555); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { os.Chmod(dir, 0o755) })
+	if f, err := os.OpenFile(filepath.Join(dir, "probe"), os.O_CREATE|os.O_WRONLY, 0o644); err == nil {
+		f.Close()
+		os.Remove(filepath.Join(dir, "probe"))
+		t.Skip("the directory is writable anyway (running as root?)")
+	}
+	_, release, err := r.mgr.Acquire(ctx, e.ID)
+	if err != nil {
+		t.Fatalf("the open failed: %v", err)
+	}
+	release()
+	if got, _ := r.mgr.Get(e.ID); got.Inbox != "收件箱" {
+		t.Fatalf("inbox = %q", got.Inbox)
+	}
+}
+
+// After a sync that brings a file with no key, the file wins: the inbox is the default.
+func TestInboxRemovedByASyncIsTheDefault(t *testing.T) {
+	t.Parallel()
+	r := newSvcRig(t, "")
+	ctx := context.Background()
+	e, err := r.svc.Create(ctx, "Notes", "Quick")
+	if err != nil {
+		t.Fatal(err)
+	}
+	sp, release, err := r.mgr.Acquire(ctx, e.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer release()
+	if err := os.WriteFile(filepath.Join(r.svc.Root(e), ".petalbook", "space.yml"), []byte("name: Notes\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := r.reg.RefreshInbox(ctx, e.ID, sp); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := r.mgr.Get(e.ID); got.Inbox != "Inbox" {
 		t.Fatalf("inbox = %q", got.Inbox)
 	}
 }

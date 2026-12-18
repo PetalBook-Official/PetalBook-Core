@@ -18130,8 +18130,15 @@ inbox: Quick/Notes
   copy is brought up to date when the space is opened and after a pull, as the
   icon's is. A value in a `space.yml` written by hand that is not such a path
   (or is not text) is read as the default and never stops the space from
-  opening. A space made from existing files takes the inbox they say, unless
-  one is asked for.
+  opening. A space made from existing files takes the inbox they say, also when
+  one is asked for; the one asked for (else the default) is used, and written,
+  only when they say none.
+- A space made before the inbox was kept in `space.yml` has it only in the state
+  database. When such a space is opened and its file has no `inbox`, the cached
+  inbox is written to the file (one commit; the default writes nothing), so
+  nothing is reset. Where the file cannot be written the cached inbox stays and
+  the space opens all the same. A pull that brings a file without the key is a
+  change: the inbox is then the default.
 
 ### A space's icon
 

@@ -275,12 +275,31 @@ func (r *Registry) UpdateNameInbox(ctx context.Context, id, name, inbox string) 
 // when it is the same; a failure is the caller's to log (the cache is only a
 // cache).
 func (r *Registry) RefreshInbox(ctx context.Context, id string, sp *space.Space) error {
+	return r.refreshInbox(ctx, id, sp, false)
+}
+
+// AdoptInbox is RefreshInbox for a space that was just opened. A space made
+// before the inbox was kept in space.yml has it only here, so a file that does
+// not say is made to say it: the cached inbox is written to the file (the
+// default writes nothing). Where the file cannot be written the cache stays
+// and the error is returned for the caller to log; opening never fails on it.
+func (r *Registry) AdoptInbox(ctx context.Context, id string, sp *space.Space) error {
+	return r.refreshInbox(ctx, id, sp, true)
+}
+
+func (r *Registry) refreshInbox(ctx context.Context, id string, sp *space.Space, adopt bool) error {
+	e, found := r.Get(id)
+	if !found || e.Name == "" {
+		return nil
+	}
 	want, ok := sp.Inbox()
+	if !ok && adopt && e.Inbox != space.DefaultInbox {
+		return sp.SetInbox(space.Author{}, e.Inbox)
+	}
 	if !ok {
 		want = space.DefaultInbox
 	}
-	e, found := r.Get(id)
-	if !found || e.Inbox == want || e.Name == "" {
+	if e.Inbox == want {
 		return nil
 	}
 	return r.UpdateNameInbox(ctx, id, e.Name, want)
