@@ -9,6 +9,7 @@ import { ts } from '@/i18n/storage'
 import { to } from '@/i18n/onboard'
 import { requestOnboarding } from '@/lib/onboarding'
 import { useRepoGuide } from '@/components/onboarding/useRepoGuide'
+import { settingsPreload } from '@/lib/preload'
 
 // A line above the pages of a space that the storage policy asks to follow a
 // remote repository and that does not yet (docs/api.md, "Server storage"): it
@@ -86,6 +87,7 @@ export function StorageNoticeBanner() {
         {manage && (
           <Link
             to={settingsPath('sync')}
+            {...settingsPreload}
             state={{ from: location.pathname + location.search + location.hash } satisfies SettingsState}
             className="font-medium underline underline-offset-2"
           >
