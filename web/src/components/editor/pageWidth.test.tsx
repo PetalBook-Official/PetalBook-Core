@@ -114,12 +114,13 @@ async function chooseFromMenu(label: string) {
 
 describe('the column follows the width', () => {
   for (const w of PAGE_WIDTHS)
-    it(`a page that names ${w}: the title, the tools and the text stand in that column`, async () => {
+    it(`a page that names ${w}: the title and the text stand in that column, the tools span the pane`, async () => {
       await openPage({ meta: { page_width: w } })
       expect(isColumn(column(), w)).toBe(true)
-      expect(isColumn(toolbar(), w)).toBe(true)
-      // The strip of tools has the column of the text, with its own padding.
+      // The strip of tools is the width of the pane at every choice (the page's width is the text's), so the
+      // toolbar has room for its groups.
       expect(tokens(toolbar())).toEqual(words(editorToolbarColumn(w)))
+      expect(tokens(toolbar()).some((c) => c.startsWith('max-w'))).toBe(false)
       expect(tokens(column())).toEqual(expect.arrayContaining(words(editorColumn(w))))
     })
 
@@ -136,7 +137,7 @@ describe('the column follows the width', () => {
     expect(isColumn(column(), 'standard')).toBe(true)
     await act(async () => void setDefaultWidth('wide'))
     expect(isColumn(column(), 'wide')).toBe(true)
-    expect(isColumn(toolbar(), 'wide')).toBe(true)
+    expect(tokens(toolbar()).some((c) => c.startsWith('max-w'))).toBe(false)
     await act(async () => void setDefaultWidth('full'))
     expect(isColumn(column(), 'full')).toBe(true)
   })
