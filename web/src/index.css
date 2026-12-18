@@ -383,7 +383,7 @@
 
 /* ---- the writing surface ----
    Comfortable Chinese reading: a 17px base with 1.85 line height, and the
-   column held to about 720px by the page, not by this block. */
+   column held to the page width (39rem for standard), not by this block. */
 .pb-prose {
     font-size: 1.0625rem;
     line-height: 1.85;

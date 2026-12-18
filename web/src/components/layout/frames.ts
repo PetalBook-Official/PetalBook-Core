@@ -5,11 +5,11 @@
 import type { PageWidth } from '@/lib/pageWidth'
 
 // The editor's column: the title, the properties and the text. (The title row's `group/title` is the page's own.) Its
-// width is the page's (docs/api.md, "Page width"): standard 720 px, wide 960 px, full the whole pane less its padding.
+// width is the page's (docs/api.md, "Page width"): standard 39rem, wide 52rem, full the whole pane less its padding.
 // On a phone, under 768 px, every width is the same: the whole pane with the normal padding.
 const PAGE_MAX: Record<PageWidth, string> = {
-  standard: 'max-w-[720px] max-md:max-w-none',
-  wide: 'max-w-[960px] max-md:max-w-none',
+  standard: 'max-w-[39rem] max-md:max-w-none',
+  wide: 'max-w-[52rem] max-md:max-w-none',
   full: 'max-w-none',
 }
 export const editorColumn = (width: PageWidth) => `mx-auto w-full ${PAGE_MAX[width]} flex-1 px-5 pt-10 pb-24`
@@ -23,7 +23,7 @@ export const editorToolbarColumn = (_width: PageWidth) => 'w-full px-3'
 export const sourceColumn = (width: PageWidth) =>
   ({ standard: '[--pb-source-max:50rem]', wide: '[--pb-source-max:60rem]', full: '[--pb-source-max:none]' })[width]
 // The history view's column (components/history): a version of the page, read, in the standard width.
-export const HISTORY_COLUMN = 'mx-auto w-full max-w-[720px] px-4 @min-[46rem]:px-5'
+export const HISTORY_COLUMN = 'mx-auto w-full max-w-[39rem] px-4 @min-[46rem]:px-5'
 
 // The console's page beside its sidebar: one column for every page of it (a section's, a person's, an organization's, in
 // the site's scope or an organization's), so the title, the tabs and the frame's edges stand in the same place from page to

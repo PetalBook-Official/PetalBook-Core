@@ -45,17 +45,26 @@ export function SplitDivider({
     [gridRef],
   )
 
-  const commit = useCallback(
-    (r: number) => {
-      apply(r)
-      setSplitRatio(r)
-      onCommit(r)
-    },
-    [apply, onCommit],
-  )
+  // A divider that goes away mid-drag (the window got too narrow for two panes) leaves nothing marked.
+  useEffect(() => {
+    const el = gridRef.current
+    return () => {
+      drag.current = null
+      if (el) delete el.dataset.resizing
+    }
+  }, [gridRef])
 
   const bounds = splitBounds(width)
   const shown = clampSplit(ratio, width)
+
+  // Only a change is kept: a click without a move, or a key at the limit, leaves what was stored (maybe chosen on a
+  // wider window) alone.
+  const commit = (r: number) => {
+    if (Math.abs(r - shown) < 1e-6) return
+    apply(r)
+    setSplitRatio(r)
+    onCommit(r)
+  }
 
   const onPointerDown = (e: PointerEvent<HTMLDivElement>) => {
     if (e.button !== 0 && e.pointerType === 'mouse') return
@@ -113,6 +122,7 @@ export function SplitDivider({
       onPointerMove={onPointerMove}
       onPointerUp={end}
       onPointerCancel={end}
+      onLostPointerCapture={end}
       onKeyDown={onKeyDown}
       onDoubleClick={() => commit(SPLIT_DEFAULT)}
       style={{ left: 'var(--split-at)', touchAction: 'none' }}

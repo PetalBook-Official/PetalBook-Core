@@ -14,7 +14,15 @@ import { SplitDivider } from './SplitDivider'
 
 const WIDTH = 1000
 
-function Host({ initial = getSplitRatio(), width = WIDTH }: { initial?: number; width?: number }) {
+function Host({
+  initial = getSplitRatio(),
+  width = WIDTH,
+  show = true,
+}: {
+  initial?: number
+  width?: number
+  show?: boolean
+}) {
   const grid = useRef<HTMLDivElement>(null)
   const [ratio, setRatio] = useState(initial)
   return (
@@ -36,7 +44,7 @@ function Host({ initial = getSplitRatio(), width = WIDTH }: { initial?: number; 
       }}
       style={{ '--split': ratio } as React.CSSProperties}
     >
-      <SplitDivider gridRef={grid} ratio={ratio} onCommit={setRatio} />
+      {show && <SplitDivider gridRef={grid} ratio={ratio} onCommit={setRatio} />}
     </div>
   )
 }
@@ -178,6 +186,74 @@ describe('dragging', () => {
     expect(divider().getAttribute('aria-valuemax')).toBe('50')
     await key('End')
     expect(valueNow()).toBe(50)
+  })
+})
+
+describe('a drag that does not end with a release', () => {
+  it('ends on a cancelled pointer, storing where it was', async () => {
+    await mount()
+    await pointer('pointerdown', 500)
+    await pointer('pointermove', 400)
+    await pointer('pointercancel', 400)
+    expect(grid().hasAttribute('data-resizing')).toBe(false)
+    expect(localStorage.getItem(SPLIT_RATIO_KEY)).toBe('0.4')
+    await pointer('pointermove', 300)
+    expect(grid().style.getPropertyValue('--split')).toBe('0.4')
+  })
+
+  it('ends when the pointer capture is lost, and a later move does not move the divider', async () => {
+    await mount()
+    await pointer('pointerdown', 500)
+    await pointer('pointermove', 400)
+    await pointer('lostpointercapture', 400)
+    expect(grid().hasAttribute('data-resizing')).toBe(false)
+    expect(localStorage.getItem(SPLIT_RATIO_KEY)).toBe('0.4')
+    await pointer('pointermove', 300)
+    expect(grid().style.getPropertyValue('--split')).toBe('0.4')
+    expect(valueNow()).toBe(40)
+  })
+
+  it('leaves no resizing mark when the divider goes away during a drag', async () => {
+    await mount()
+    const g = grid()
+    await pointer('pointerdown', 500)
+    expect(g.hasAttribute('data-resizing')).toBe(true)
+    await act(async () => root.render(<Host show={false} />))
+    expect(g.hasAttribute('data-resizing')).toBe(false)
+  })
+})
+
+describe('what is stored', () => {
+  it('is only a change: a click without a move, or a key at the limit, writes nothing', async () => {
+    await mount({ initial: 0.1 })
+    const set = vi.spyOn(Storage.prototype, 'setItem')
+    const remove = vi.spyOn(Storage.prototype, 'removeItem')
+    await pointer('pointerdown', 280)
+    await pointer('pointerup', 280)
+    await key('Home')
+    await key('ArrowLeft')
+    expect(valueNow()).toBe(28)
+    expect(set).not.toHaveBeenCalled()
+    expect(remove).not.toHaveBeenCalled()
+  })
+
+  it('does not write for Enter or a double click when it is already 50/50', async () => {
+    await mount()
+    const remove = vi.spyOn(Storage.prototype, 'removeItem')
+    await key('Enter')
+    await act(async () => void divider().dispatchEvent(new MouseEvent('dblclick', { bubbles: true })))
+    expect(remove).not.toHaveBeenCalled()
+  })
+
+  it('can be read back from the limit of a very wide container', async () => {
+    await mount({ width: 3000 })
+    await key('Home')
+    const stored = Number(localStorage.getItem(SPLIT_RATIO_KEY))
+    expect(stored).toBeLessThan(0.1)
+    expect(getSplitRatio()).toBe(stored)
+    await key('End')
+    expect(getSplitRatio()).toBe(Number(localStorage.getItem(SPLIT_RATIO_KEY)))
+    expect(getSplitRatio()).toBeGreaterThan(0.9)
   })
 })
 
