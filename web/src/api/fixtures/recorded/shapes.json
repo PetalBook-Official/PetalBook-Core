@@ -994,6 +994,7 @@
      "files?": "number",
      "folder?": "string",
      "format?": "string",
+     "outcome?": "string",
      "from?": {
       "$or": [
        "null|string",
@@ -1195,6 +1196,7 @@
        ]
       ]
      },
+     "sent?": "number",
      "streamed?": "boolean",
      "subject?": {
       "id": "string",
