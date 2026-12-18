@@ -131,6 +131,8 @@ export interface AdminData {
   scopeSiteHeld: string[]
   // A tenant's own value and rule per setting key: tenant id, then key.
   tenantRules: Record<string, Record<string, NonNullable<TenantSetting['tenant']>>>
+  // The space made from the server's built-in welcome pages (POST /api/admin/welcome/builtin), once there is one.
+  builtinWelcome?: string
   plans: Plan[]
   // Each organization's custom roles (3.7 custom roles), by tenant id.
   roles: Record<string, RoleRec[]>

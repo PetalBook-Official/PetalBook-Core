@@ -4447,6 +4447,18 @@ export interface WelcomeTemplate {
   // The organization the space belongs to, in the site's console only; null for a space of the site's own scope, and
   // always null in an organization's console (which never shows another organization).
   tenant: { id: string; name: string } | null
+  // The template's language folders (docs/api.md, "Welcome pages"), each with its pages; [] when it is copied whole.
+  languages?: { tag: string; pages: number }[]
+  // The pages of a per-language template that no one is given.
+  outside?: number
+  // Whether the space is the one the server made from its built-in welcome pages.
+  builtin?: boolean
+}
+// POST /api/admin/welcome/builtin: 201 when the space was made, 200 when the one made before is used again.
+export interface WelcomeBuiltin {
+  space: { id: string; name: string }
+  created: boolean
+  welcome: WelcomeStatus
 }
 export interface WelcomeStatus {
   own: string

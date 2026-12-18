@@ -229,10 +229,20 @@ page's `<html lang>` is the content's tag.
   `POST /api/account/emails/primary`, `POST /api/users/{id}/password-reset`,
   `POST /api/session/reverify/email/begin`; `PATCH /api/account`.
 - Returned: `user.lang`; `defaultLanguage` of `GET /api/session` (the default
-  language in effect for the caller, the site's when signed out); the setting
+  language in effect for the caller: on an organization's own host the
+  organization's, else the site's, when signed out); the setting
   `language.default`; `languages` of the welcome status.
-- Stored: `users.lang`, `join_requests.lang`, the `lang` of a `welcome.copy`
-  job's params, the browser's `pb.lang` and `pb.lang.default`.
+- Stored: `users.lang`, `join_requests.lang`, `registrations.lang` (the
+  language the person registered in, as a registry tag or `''`; confirming a
+  registration uses it first, then the confirm request's language), the `lang`
+  of a `welcome.copy` job's params, the browser's `pb.lang` and
+  `pb.lang.default`.
+- Default space names: a personal space's name and inbox are given in the
+  account's language when the account is made. That language is the account's
+  `lang`, then the request's language (not when an administrator, SCIM or a
+  join approval makes the account), then the default in effect. `POST
+  /api/spaces` with no inbox takes the request language's word for a plain new
+  space, and `Inbox` for one that follows a remote or is synced.
 - Names: the welcome template's language folders (`en-US/`, `zh-CN/`); the web
   app's dictionary files (`web/src/i18n/<area>/en-US.ts`, `zh-CN.ts`).
 
@@ -247,12 +257,12 @@ the server piece**:
 - the `to` value `organisation` of a feedback (`POST /api/admin/feedback`,
   `GET /api/admin/feedback?to=` and the `feedback_received` notification),
 - the `organisation` key of the body of `POST /api/register`,
-- the `colour` field of an avatar without a picture
+- the `color` field of an avatar without a picture
   (`{"initials": "TW", "colour": 7}`),
 - the state `cancelled` of a join request and of a job, and the `cancelled`
   step of a SAML key rotation,
 - the audit kind `join_cancelled`,
-- the exported Go method `space.PublishConfig.Normalised`, which the server
+- the exported Go method `space.PublishConfig.Normalized`, which the server
   calls,
 - the texts of `web/src/api/generated/registries.json` and the shapes of
   `web/src/api/fixtures/recorded/shapes.json`, which are generated from or
@@ -631,7 +641,9 @@ Never an error; no session needed. `Cache-Control: no-store`.
 
 - `defaultLanguage`: the default language in effect for the caller (the
   setting `language.default` of the account's organization, else the site's;
-  the site's when signed out; `en-US` in single-user mode). See "Languages".
+  when signed out, the organization's whose own host the request is made on,
+  else the site's, so an organization's sign-in page speaks its language;
+  `en-US` in single-user mode). See "Languages".
 
 - `mode`: `single` or `accounts`.
 - `user`: the signed-in user, or `null`. In single-user mode it is always the
@@ -8193,8 +8205,21 @@ one of the request that starts its first session, before the job is queued).
   points to nothing in the copy, as a link to a page outside the template does.
 - A template **with no language folder** is copied whole, as before, into the
   welcome folder named in the person's content language (fallback as above).
-- The caps (above) are the whole template's, measured when it is named; the
-  copy also checks the person's limits against what it copies (the folder).
+- **Caps per language folder.** In a template with language folders the caps
+  (200 pages, 50 MiB) apply to **each language folder**, because a person is
+  given only one. Pages outside the language folders are ignored and not
+  counted. The template as a whole holds at most 200 × (the number of registry
+  tags + 1) pages; past that it is refused without being listed. If any language
+  folder is over its cap the template is `too_large`, both when an
+  administrator names it (`409 welcome_too_large`) and in the status. The copy
+  also checks the person's limits against what it copies (the folder).
+- **Status counts.** For a template with language folders, the status's
+  `pages` is the total and `bytes` the sum over the language folders;
+  `languages[]` gives each folder's `pages`, and `outside` the pages outside the
+  folders.
+- **Idempotence.** If a committed copy of any language folder (or, for a
+  template without language folders, of the whole template) is already in the
+  person's space, the job's reason is `already_copied`.
 
 - The copy has the template's **pages**, their **folder structure** and the
   **attachments they use**. Page ids and the links between pages are kept (a
@@ -8404,7 +8429,7 @@ settings.
 | Code | Status | When |
 |---|---|---|
 | `welcome_space_unknown` | 400 | naming a space that does not exist, a personal space, a space the writer cannot read through their own access to it, a space of an organization for the site's own value or lock, a space of another organization for an organization's layer, or (for an organization's own administrator) any space but their organization's |
-| `welcome_too_large` | 409 | naming a space with more than 200 pages or more than 50 MiB of attachments |
+| `welcome_too_large` | 409 | naming a space with more than 200 pages or more than 50 MiB of attachments (for a template with language folders: any language folder over either cap, or the whole over the ceiling; see "Per language") |
 | `setting_locked` | 409 | the layer above locks the template |
 
 ### The web

@@ -97,6 +97,7 @@ import type {
   AdminDailyBody,
   TenantDaily,
   AdminSpaceList,
+  WelcomeBuiltin,
   WelcomeStatus,
   AuditFilters,
   AuditKinds,
@@ -495,6 +496,8 @@ export const adminApi = {
     const qs = q.toString()
     return request<JoinRequestList>(`/admin/tenants/${enc(tenant)}/join-requests${qs ? `?${qs}` : ''}`, { signal })
   },
+  // Makes the space of the built-in welcome pages, or uses the one made before, and sets it as the site's template.
+  useBuiltinWelcome: () => request<WelcomeBuiltin>('/admin/welcome/builtin', { method: 'POST' }),
   // The welcome template in effect for the site (no tenant) or for one organization.
   welcome: (tenant: string | undefined, signal?: AbortSignal) =>
     request<WelcomeStatus>(tenant ? `/admin/tenants/${enc(tenant)}/welcome` : '/admin/welcome', { signal }),
@@ -1473,6 +1476,20 @@ export function useFeedbackList(to: FeedbackTo, state: FeedbackState) {
 }
 // The welcome template of the site (no tenant) or of one organization. It is under the settings' keys: a change of
 // the setting reads it again.
+export function useBuiltinWelcome() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: () => adminApi.useBuiltinWelcome(),
+    // The template is a setting; the new space is the caller's and the site's.
+    onSuccess: () =>
+      Promise.all([
+        qc.invalidateQueries({ queryKey: ['admin'] }),
+        qc.invalidateQueries({ queryKey: keys.spaces }),
+        qc.invalidateQueries({ queryKey: ['settings'] }),
+      ]),
+  })
+}
+
 export function useWelcome(tenant: string | undefined, enabled = true) {
   return useQuery({
     queryKey: ['admin', 'settings', 'welcome', tenant ?? ''],
