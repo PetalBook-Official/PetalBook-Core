@@ -36,6 +36,7 @@ import { SyncIndicator } from './SyncIndicator'
 import { OrgSection } from './TenantSwitcher'
 import { useTenant } from './TenantProvider'
 import { viewAsId } from '@/lib/viewAs'
+import { settingsPreload } from '@/lib/preload'
 
 // Accounts mode, and the engine of several local spaces: the space in use, the others to switch to, and making,
 // renaming or (local only) removing one. The space is in the address, so switching is navigating.
@@ -193,7 +194,12 @@ export function SpaceSwitcher() {
                     </DropdownMenuItem>
                   )}
                   {/* Everyone sees the settings (the members, at least); what they may change there depends on the permissions. */}
-                  <DropdownMenuItem className={row} disabled={!current} onClick={() => id && openSettings('general')}>
+                  <DropdownMenuItem
+                    className={row}
+                    disabled={!current}
+                    onClick={() => id && openSettings('general')}
+                    {...settingsPreload}
+                  >
                     {t.spaces.settings}
                     <ProblemDot className="ml-auto" />
                   </DropdownMenuItem>

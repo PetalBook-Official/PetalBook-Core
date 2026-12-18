@@ -17,6 +17,7 @@ import { t } from '@/i18n'
 import { ts } from '@/i18n/signin'
 import { tu } from '@/i18n/usage'
 import { torg } from '@/i18n/orgs'
+import { Skeleton } from '@/components/ui/skeleton'
 
 // The invite token comes from the address (`/invite#<token>`) or is pasted. It
 // is checked with the server before the person is asked for anything.
@@ -217,7 +218,7 @@ function InviteForm() {
   if (check.state === 'checking') {
     return (
       <AuthLayout title={t.invite.title} intro={t.invite.checking}>
-        <div aria-busy="true" role="status" className="h-24 animate-pulse rounded-lg bg-muted" />
+        <Skeleton aria-busy="true" role="status" className="h-24 w-full rounded-lg" />
       </AuthLayout>
     )
   }

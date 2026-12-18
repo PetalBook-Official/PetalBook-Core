@@ -12,7 +12,7 @@ import { ListSkeleton } from '@/components/skeletons'
 import { TopBar } from '@/components/layout/TopBar'
 import { Button } from '@/components/ui/button'
 import { FOLDER_PAGE_SIZE, folderEntries, searchFolders, type FolderEntry } from '@/lib/folderList'
-import { touchField, touchHeight } from '@/lib/touch'
+import { touchField } from '@/lib/touch'
 import { useDocumentTitle } from '@/lib/useDocumentTitle'
 import { t } from '@/i18n'
 
@@ -54,7 +54,7 @@ export default function AllFoldersPage() {
         </ul>
         {rows.length > shown && (
           <div className="flex justify-center">
-            <Button variant="outline" className={touchHeight} onClick={() => setShown((n) => n + FOLDER_PAGE_SIZE)}>
+            <Button variant="outline" onClick={() => setShown((n) => n + FOLDER_PAGE_SIZE)}>
               {t.allFolders.showMore(Math.min(FOLDER_PAGE_SIZE, rows.length - shown))}
             </Button>
           </div>

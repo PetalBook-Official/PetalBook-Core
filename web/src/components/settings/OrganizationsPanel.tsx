@@ -46,7 +46,7 @@ export function OrganizationsPanel() {
               <SettingsRow key={o.id} title={o.name} help={t.roles[o.role]}>
                 <div className="flex flex-wrap items-center gap-2">
                   {o.state === 'suspended' && <Badge variant="outline">{torg.suspended}</Badge>}
-                  <Button type="button" variant="outline" className="min-h-10" onClick={() => setLeaving(o)}>
+                  <Button type="button" variant="outline" onClick={() => setLeaving(o)}>
                     {torg.leave}
                   </Button>
                 </div>
@@ -96,7 +96,6 @@ function JoinRow({ org }: { org: JoinableOrg }) {
           <Button
             type="button"
             variant="outline"
-            className="min-h-10"
             disabled={withdraw.isPending}
             onClick={() => {
               setError('')
@@ -109,7 +108,6 @@ function JoinRow({ org }: { org: JoinableOrg }) {
         ) : (
           <Button
             type="button"
-            className="min-h-10"
             disabled={ask.isPending}
             onClick={() => {
               setError('')
@@ -193,7 +191,7 @@ function CreateOrganization() {
         />
         <FormMessage>{error}</FormMessage>
         <div>
-          <Button type="submit" className="min-h-10" disabled={create.isPending || !name.trim() || slug.length < 2}>
+          <Button type="submit" disabled={create.isPending || !name.trim() || slug.length < 2}>
             {create.isPending && <Spinner />}
             {torg.create}
           </Button>

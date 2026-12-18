@@ -100,13 +100,12 @@ export function EmergencyDialog({
         )}
         <FormMessage>{error}</FormMessage>
         <DialogFooter>
-          <Button type="button" variant="outline" className="h-11 sm:h-10" disabled={busy} onClick={onClose}>
+          <Button type="button" variant="outline" disabled={busy} onClick={onClose}>
             {tc.members.cancel}
           </Button>
           <Button
             type="button"
             variant={on ? 'default' : 'destructive'}
-            className="h-11 sm:h-10"
             disabled={!asked || busy || blockers.length > 0}
             onClick={() => void confirm()}
           >

@@ -28,6 +28,7 @@
   "conflict",
   "connection_expired",
   "connection_missing",
+  "default_follows_site",
   "default_tenant",
   "device_flow_expired",
   "device_flow_pending",

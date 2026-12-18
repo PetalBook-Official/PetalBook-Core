@@ -259,7 +259,29 @@ function termsNotice(c: Ctx, layer: string, before: unknown, after: unknown) {
     c.data.sent.mail.push({ to: c.data.auth.users.find((u) => u.id === id)?.email ?? id, kind: 'terms_notice' })
 }
 
+// The default organisation has no settings layer of its own (docs/api.md, "Settings by layer"): it follows the site, and
+// every write of its layer (its values, the site's rules and locks for it, its plan) is refused.
+function followsSite(tenant: string) {
+  if (tenant === DEFAULT_TENANT)
+    throw new Refusal(
+      409,
+      'default_follows_site',
+      "The default organisation has no settings of its own: it follows the site's. Change the site's settings instead.",
+    )
+}
+
 function tenantSetting(c: Ctx, tenant: string, def: SiteSetting): TenantSetting {
+  if (tenant === DEFAULT_TENANT)
+    return {
+      key: def.key,
+      kind: def.kind,
+      layers: def.layers,
+      ...(def.choices ? { choices: def.choices } : {}),
+      ...(def.strictness ? { strictness: def.strictness } : {}),
+      site: { value: def.site.value, lower: def.site.lower },
+      tenant: null,
+      effective: def.site.value,
+    }
   const own = A(c).tenantRules[tenant]?.[def.key] ?? null
   const above = aboveOf(def, own)
   // A tenant's value under a minimum counts only while it is not looser than it (kept, not in effect, otherwise).
@@ -866,6 +888,8 @@ export const adminRoutes: Route[] = [
     'GET',
     '/api/admin/tenants/:tenant/members',
     (c) => {
+      // The default organisation has no memberships (its people are accounts): as the server, no such tenant here.
+      if (c.params.tenant === DEFAULT_TENANT) throw new Refusal(404, 'not_found', 'No such tenant.')
       const q = c.query
       const rows = membersOf(c, c.params.tenant)
         .map((m) => memberView(c, m))
@@ -962,6 +986,11 @@ export const adminRoutes: Route[] = [
       const u = userOf(c, c.params.id)
       const { quota, emailMode: _mode, ...rest } = c.body
       void _mode
+      // The address stays unique on the whole server: another account's, verified or not, is refused (docs/api.md).
+      if (typeof rest.email === 'string' && rest.email !== '' && rest.email !== u.email) {
+        const holder = c.data.auth.users.find((o) => o.id !== u.id && o.email === rest.email)
+        if (holder) throw new Refusal(409, 'email_taken', 'That address belongs to another account.')
+      }
       Object.assign(u, rest)
       if (quota) person(c, u.id).quota = { spaces: null, bytes: null, pages: null, ...person(c, u.id).quota, ...quota }
       return { user: userView(c, u, 'change') }
@@ -1296,8 +1325,8 @@ export const adminRoutes: Route[] = [
     }),
   ],
   ['GET', '/api/admin/permissions', () => ({ permissions: [] })],
-  // Where the signed-in person may act: the site for a site administrator, else their own tenant, and every tenant
-  // they hold a role in besides (scopeTenants), by name.
+  // Where the signed-in person may act: the site and the default organisation for a site administrator, else their own
+  // tenant, and every tenant they hold a role in besides (scopeTenants), the default organisation first, then by name.
   [
     'GET',
     '/api/admin/scopes',
@@ -1308,15 +1337,28 @@ export const adminRoutes: Route[] = [
       const own = mine.includes('tenant.settings.read')
       // The keys a tenant's own role gives: every tenant key (the fixture has no narrower role).
       const tenantKeys = registries.permissions.filter((p) => p.scope === 'tenant').map((p) => p.name as PermissionKey)
-      const ids = new Set([...(!site && own ? [me.tenant?.id ?? DEFAULT_TENANT] : []), ...A(c).scopeTenants])
+      const ids = new Set([
+        ...(site ? [DEFAULT_TENANT] : []),
+        ...(!site && own ? [me.tenant?.id ?? DEFAULT_TENANT] : []),
+        ...A(c).scopeTenants,
+      ])
       const tenants = A(c)
         .tenants.filter((t) => ids.has(t.id))
-        .sort((a, b) => a.name.toLowerCase().localeCompare(b.name.toLowerCase()) || a.id.localeCompare(b.id))
+        .sort(
+          (a, b) =>
+            Number(b.id === DEFAULT_TENANT) - Number(a.id === DEFAULT_TENANT) ||
+            a.name.toLowerCase().localeCompare(b.name.toLowerCase()) ||
+            a.id.localeCompare(b.id),
+        )
         .map((t) => ({
           kind: 'tenant' as const,
           id: t.id,
           name: t.name,
-          capacity: A(c).scopeSiteHeld.includes(t.id) ? ('site_admin' as const) : ('tenant_admin' as const),
+          // A site administrator holds the default organisation by the site's keys (no role of its own there).
+          capacity:
+            A(c).scopeSiteHeld.includes(t.id) || (site && t.id === DEFAULT_TENANT && !A(c).scopeTenants.includes(t.id))
+              ? ('site_admin' as const)
+              : ('tenant_admin' as const),
           permissions: A(c).scopeKeys[t.id] ?? tenantKeys,
         }))
       const scopes = [
@@ -1714,6 +1756,13 @@ export const adminRoutes: Route[] = [
       const rows = A(c)
         .tenants.filter((t) => has(`${t.name} ${t.slug}`, c.query.get('q')))
         .filter((t) => !c.query.get('origin') || t.origin === c.query.get('origin'))
+        // The server's order: the default organisation first, then by name.
+        .sort(
+          (a, b) =>
+            Number(b.id === DEFAULT_TENANT) - Number(a.id === DEFAULT_TENANT) ||
+            a.name.toLowerCase().localeCompare(b.name.toLowerCase()) ||
+            a.id.localeCompare(b.id),
+        )
         .map((t) => tenantView(c, t))
       return { ...page(c, rows), count: A(c).tenants.length }
     },
@@ -1813,6 +1862,7 @@ export const adminRoutes: Route[] = [
     '/api/admin/tenants/:id/plan',
     (c) => {
       const t = find(A(c).tenants, (x) => x.id === c.params.id, 'the tenant')
+      followsSite(t.id)
       const plan = c.body.plan ? find(A(c).plans, (p) => p.slug === c.body.plan, 'the plan') : null
       planRefusal(c, plan?.rules as Record<string, unknown> | undefined, [t.id])
       t.plan = plan ? { slug: plan.slug, name: plan.name } : null
@@ -1832,6 +1882,7 @@ export const adminRoutes: Route[] = [
     'PUT',
     '/api/admin/tenants/:id/settings/:key',
     (c) => {
+      followsSite(c.params.id)
       capabilityRefusal(c, c.params.id)
       const def = siteOf(c, c.params.key)
       noticeRefusal(c)

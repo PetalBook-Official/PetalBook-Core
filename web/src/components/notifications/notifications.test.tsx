@@ -236,7 +236,8 @@ describe('the full page', () => {
     expect(document.querySelector('a[aria-label="' + tn.back + '"]')!.getAttribute('href')).toBe('/')
     const group = document.querySelector<HTMLElement>('[role="group"]')!
     expect(group.className).toContain('overflow-x-auto')
-    for (const f of document.querySelectorAll<HTMLElement>('[data-filter]')) expect(f.className).toContain('h-10')
+    for (const f of document.querySelectorAll<HTMLElement>('[data-filter]'))
+      expect(f.className).toContain('pointer-coarse:h-9')
   })
 
   it('"mark all as read" on the page marks them', async () => {

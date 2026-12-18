@@ -6,7 +6,7 @@ import { SidebarProvider } from '@/components/ui/sidebar'
 import { tt } from '@/i18n/tenants'
 import { click, installDomShims, mount, settle, type, type FxMounted } from '@/testing/harness'
 import { openGroup, pickRule, ruleModes, saveBar, savePage } from '@/testing/settingsPage'
-import { setSite } from '@/testing/adminScene'
+import { addTenant, setSite } from '@/testing/adminScene'
 import { AdminGate } from './AdminGate'
 
 // The lower mode tighten and the notes of rules, on the Settings page against the fixture server: the site offers
@@ -34,11 +34,20 @@ const rows = (key: string) => [
   ...document.querySelectorAll<HTMLElement>(`[data-slot="setting-row"][data-key="${key}"]`),
 ]
 
+// The organisation whose layer the page shows under the site's: the default organisation has none (it follows the
+// site's), so one is picked.
+const ORG = '01TNOURSXX'
 async function open(scene?: (d: FixtureData) => unknown) {
   m = await mount(routes, {
     signIn: true,
-    fixtures: { mode: 'accounts', data: (d) => void scene?.(d) },
-    entries: () => ['/admin/settings/people'],
+    fixtures: {
+      mode: 'accounts',
+      data: (d) => {
+        addTenant(d, 'ours', 'Ours')
+        scene?.(d)
+      },
+    },
+    entries: () => [`/admin/settings/people?tenant=${ORG}`],
   })
   await settle(() => rows('registration.perHour').length === 2, 'both layers')
 }
@@ -98,7 +107,7 @@ describe('a minimum from the site', () => {
   it('says a tenant value the site now overrides is overridden, not just kept', async () => {
     await open((d) => {
       setSite(d, 'registration.perHour', 20, { mode: 'tighten' })
-      d.admin.tenantRules['0000000000'] = {
+      d.admin.tenantRules[ORG] = {
         'registration.perHour': { value: 30, lower: null, inEffect: true, siteLocked: false },
       }
     })
@@ -111,7 +120,7 @@ describe('a minimum from the site', () => {
     await open((d) => {
       // The site's own layer holds nobody for it; a rule for this tenant that allows everything holds nobody either.
       setSite(d, 'registration.mode', 'closed', { mode: 'lock' })
-      d.admin.tenantRules['0000000000'] = {
+      d.admin.tenantRules[ORG] = {
         'registration.perHour': {
           value: null,
           lower: null,

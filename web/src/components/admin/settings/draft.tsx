@@ -11,6 +11,7 @@ import {
 } from 'react'
 import { UNSAFE_DataRouterContext, useBlocker } from 'react-router'
 import { toast } from 'sonner'
+import { isSettingsHop } from '@/components/settings/useSettings'
 import { ApiError } from '@/api/client'
 import { UnsendableValueError, usePutSetting } from '@/api/admin'
 import { needsCapabilityConfirm, useCapabilityConfirm } from '../CapabilityConfirm'
@@ -151,6 +152,8 @@ function BlockNavigation({ left }: { left: { current: number } }) {
   // together): a change of any other query (the category to bring into view) stays on this page.
   const blocker = useBlocker(({ currentLocation, nextLocation }) => {
     if (left.current === 0) return false
+    // Personal settings open over this page and close back to it: nothing is left.
+    if (isSettingsHop(currentLocation, nextLocation)) return false
     const group = (l: { search: string }) => new URLSearchParams(l.search).get('group')
     return currentLocation.pathname !== nextLocation.pathname || group(currentLocation) !== group(nextLocation)
   })

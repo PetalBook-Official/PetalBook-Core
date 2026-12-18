@@ -297,6 +297,7 @@ export const consoleEn: ConsoleMessages = {
     pageSize: 'Rows per page',
     reset: 'Reset to default',
     resetColumns: 'Reset columns',
+    resetWidths: 'Reset column widths',
     moved: (c, n, total) => `"${c}" moved to position ${n} of ${total}`,
     previous: 'Previous',
     next: 'Next',

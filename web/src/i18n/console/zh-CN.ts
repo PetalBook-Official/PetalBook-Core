@@ -290,6 +290,7 @@ export const consoleZhCN = {
     pageSize: '每页条数',
     reset: '恢复默认',
     resetColumns: '恢复列的默认设置',
+    resetWidths: '重置列宽',
     moved: (c: string, n: number, total: number) => `「${c}」已移到第 ${n} 列，共 ${total} 列`,
     previous: '上一页',
     next: '下一页',

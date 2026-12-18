@@ -50,11 +50,11 @@ describe('the shape of the address', () => {
     expect(shapeOfPath('/admin/tenants/01TNACMEXX/overview')).toEqual(DETAIL_SHAPE)
     expect(shapeOfPath('/admin/user/01USER/sessions')).toEqual(DETAIL_SHAPE)
   })
-  it('a section of forms is narrow, a page of one page has no tabs', () => {
-    expect(shapeOfPath('/admin/settings')).toMatchObject({ tabs: true, content: 'form', wide: true })
+  it('a section of forms is narrow, the settings are a table, a page of one page has no tabs', () => {
+    expect(shapeOfPath('/admin/settings')).toMatchObject({ tabs: true, content: 'settings', wide: true })
     expect(shapeOfPath('/admin/mail')).toEqual({
       tabs: false,
-      content: 'form',
+      content: 'steps',
       wide: false,
       actions: false,
       detail: false,
@@ -88,6 +88,10 @@ describe('the shape the real navigation has', () => {
         if (site) expect(real.tabs).toBe(SECTION_SHAPE[s.key].tabs)
       })
   }
+  it('the daily text’s sources are a table where its settings are a form', () => {
+    expect(shapeOfPath('/admin/daily/settings')).toMatchObject({ content: 'form' })
+    expect(shapeOfPath('/admin/daily/sources')).toMatchObject({ content: 'table' })
+  })
   it('every section has a shape', () => {
     for (const k of ADMIN_SECTIONS) expect(SECTION_SHAPE[k]).toBeDefined()
   })

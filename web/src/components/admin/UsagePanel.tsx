@@ -7,7 +7,7 @@ import { useSession } from '@/api/hooks'
 import { UsageExport } from './UsageExport'
 import type { PersonUsage, Tenant, TenantQuotaKey } from '@/api/types'
 import { ErrorState } from '@/components/common'
-import { PanelSkeleton } from '@/components/skeletons'
+import { PanelSkeleton, SectionSkeleton } from '@/components/skeletons'
 import { SettingsSection } from '@/components/settings/SettingsParts'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -49,7 +49,7 @@ export function UsagePanel() {
           onSelect={(id) => setTenant(id === tenant ? '' : id)}
         />
       )}
-      {site && tenants.isPending && <PanelSkeleton />}
+      {site && tenants.isPending && <SectionSkeleton list rows={2} />}
       <PeopleUsage
         tenant={many ? tenant : ''}
         tenants={many ? tenants.data! : []}
