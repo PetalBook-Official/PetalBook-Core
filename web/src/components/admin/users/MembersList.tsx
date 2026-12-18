@@ -134,7 +134,6 @@ export function MembersList({ tenant }: { tenant: string }) {
         header: tm.cols.member,
         required: true,
         min: 150,
-        weight: 3,
         cell: (m) => (
           <div className="flex min-w-0 items-center gap-3">
             <Avatar id={m.userId} name={m.name} username={m.username} avatar={m.you ? me?.avatar : undefined} />
@@ -163,7 +162,6 @@ export function MembersList({ tenant }: { tenant: string }) {
         id: 'role',
         header: tm.cols.role,
         min: 130,
-        weight: 1.2,
         priority: 1,
         cell: (m) =>
           canManage ? (
@@ -191,7 +189,6 @@ export function MembersList({ tenant }: { tenant: string }) {
         id: 'state',
         header: tm.cols.state,
         min: 100,
-        weight: 1,
         priority: 1,
         cell: (m) => (
           <span className="flex flex-wrap items-center gap-1.5">
@@ -209,13 +206,12 @@ export function MembersList({ tenant }: { tenant: string }) {
           </span>
         ),
       },
-      { id: 'email', header: tm.cols.email, min: 150, weight: 2, priority: 3, cell: (m) => m.email },
-      { id: 'via', header: tm.cols.via, min: 120, weight: 1.2, priority: 4, cell: (m) => viaLabel(m.via) },
+      { id: 'email', header: tm.cols.email, min: 150, priority: 3, cell: (m) => m.email },
+      { id: 'via', header: tm.cols.via, min: 120, priority: 4, cell: (m) => viaLabel(m.via) },
       {
         id: 'joined',
         header: tm.cols.joined,
         min: 120,
-        weight: 1.2,
         priority: 5,
         cell: (m) => (
           <time dateTime={m.joined} title={absoluteTime(m.joined)}>
@@ -310,7 +306,7 @@ export function MembersList({ tenant }: { tenant: string }) {
     <div className="min-w-0 space-y-4">
       {canInvite && (
         <AdminPageActions>
-          <Button className="h-10" render={<Link to={adminPath('users', 'invites')} />} nativeButton={false}>
+          <Button render={<Link to={adminPath('users', 'invites')} />} nativeButton={false}>
             <UserPlus aria-hidden="true" />
             {tc.users.invite}
           </Button>

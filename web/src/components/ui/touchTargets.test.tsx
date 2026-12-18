@@ -99,7 +99,7 @@ describe('touch targets of the shared controls', () => {
       m.container.querySelector('[data-slot="filter-chip"] > button, [data-slot="filter-chip"] [aria-haspopup]') ??
       m.container.querySelector('button:not([aria-label])')
     const x = m.container.querySelector('button[aria-label]')
-    expect(trigger?.className).toContain('pointer-coarse:h-9')
+    expect(trigger?.className).toContain('pointer-coarse:h-[34px]')
     expect(trigger?.className).toContain('touch-hit-y')
     // touch-hit-y (not touch-hit): the box has no sideways reach, so a tap at the chip's own edge is the chip's.
     expect(x?.className).toMatch(/(^|\s)touch-hit-y(\s|$)/)

@@ -16,7 +16,6 @@ import { TopBar } from '@/components/layout/TopBar'
 import type { PeekFrame } from '@/components/editor/editorFrame'
 import { MainWidthScope, useColumnWidth, useMainBelow, useMainWidth } from '@/hooks/use-main-width'
 import { useModalScope } from '@/hooks/use-modal-scope'
-import { touchHeight } from '@/lib/touch'
 import { t } from '@/i18n'
 import { Button } from '@/components/ui/button'
 import { PeekControls } from './PeekControls'
@@ -226,11 +225,11 @@ function PeekPanel({ id, docked }: { id: string; docked: boolean }) {
                   </p>
                   <div className="flex gap-2">
                     {failure.kind === 'chunk' && (
-                      <Button variant="outline" onClick={failure.retry} className={touchHeight}>
+                      <Button variant="outline" onClick={failure.retry}>
                         {t.list.retry}
                       </Button>
                     )}
-                    <Button variant="outline" onClick={ctx.close} className={touchHeight}>
+                    <Button variant="outline" onClick={ctx.close}>
                       {t.common.close}
                     </Button>
                   </div>

@@ -127,7 +127,6 @@ export function PersonPage({ id, tab }: { id: string; tab?: string }) {
               <Button
                 type="button"
                 variant="outline"
-                className="h-10"
                 disabled={u.disabled}
                 onClick={() => setViewingAs(true)}
                 aria-label={t.fmt.labelled(tc.person.viewAs, u.name)}
@@ -140,7 +139,6 @@ export function PersonPage({ id, tab }: { id: string; tab?: string }) {
               <Button
                 type="button"
                 variant="outline"
-                className="h-10"
                 disabled={busy === u.id}
                 onClick={() => void toggle()}
                 aria-label={t.fmt.labelled(u.disabled ? t.users.enable : t.users.disable, u.name)}
@@ -152,7 +150,7 @@ export function PersonPage({ id, tab }: { id: string; tab?: string }) {
             <DropdownMenu>
               <DropdownMenuTrigger
                 aria-label={t.fmt.labelled(tc.person.more, u.name)}
-                className="inline-flex size-10 items-center justify-center rounded-lg border text-muted-foreground outline-none transition-colors hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50 data-popup-open:bg-muted"
+                className="inline-flex size-8 items-center justify-center rounded-lg border pointer-coarse:size-10 text-muted-foreground outline-none transition-colors hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50 data-popup-open:bg-muted"
               >
                 <Ellipsis className="size-4" aria-hidden="true" />
               </DropdownMenuTrigger>

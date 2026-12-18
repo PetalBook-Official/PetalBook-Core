@@ -1,3 +1,4 @@
+import { HOME_TENANT } from '@/lib/currentTenant'
 import { useState, type FormEvent } from 'react'
 import { Link } from 'react-router'
 import { CircleCheck, Copy, Eye, GitMerge, Package, Plus, Save, Trash2, UserCog } from 'lucide-react'
@@ -17,7 +18,7 @@ import { K } from '@/api/settingsFold'
 import type { CreatedTenant, Tenant } from '@/api/types'
 import { Field, FormMessage } from '@/components/auth/Field'
 import { ErrorState } from '@/components/common'
-import { SectionSkeleton } from '@/components/skeletons'
+import { SectionSkeleton, StackSkeleton } from '@/components/skeletons'
 import { AdminPageActions } from './AdminPageHeader'
 import { OrgLogo } from '@/components/people/Avatar'
 import { SettingsSection } from '@/components/settings/SettingsParts'
@@ -84,7 +85,14 @@ export function tenantError(e: unknown): string {
 // is off the action to make a tenant is there but disabled, and a line says why.
 export function TenantsPanel() {
   const tenancy = useTenancy()
-  if (tenancy.isPending) return <SectionSkeleton />
+  // The switch's section, then the organisations' (a heading over the table with its toolbar).
+  if (tenancy.isPending)
+    return (
+      <StackSkeleton>
+        <SectionSkeleton rows={1} help />
+        <SectionSkeleton table description={false} />
+      </StackSkeleton>
+    )
   if (tenancy.isError) return <ErrorState message={tt.tenancy.loadFailed} onRetry={() => void tenancy.refetch()} />
   const { enabled, tenants } = tenancy.data
   return (
@@ -163,7 +171,7 @@ function TenantList({ enabled }: { enabled: boolean }) {
   const [made, setMade] = useState<CreatedTenant | null>(null)
   const [onlySelf, setOnlySelf] = useState(false)
   const [text, setText] = useState('')
-  if (list.isPending) return <SectionSkeleton />
+  if (list.isPending) return <SectionSkeleton table description={false} />
   if (list.isError) return <ErrorState message={tl.loadFailed} onRetry={() => void list.refetch()} />
   // Organisations people made themselves can be told apart: a filter appears once there is one.
   // The server filters (?origin=self); a failed or pending filter query shows nothing made rather than a guess.
@@ -206,7 +214,6 @@ function TenantList({ enabled }: { enabled: boolean }) {
       header: tl.name,
       required: true,
       min: 220,
-      weight: 4,
       cell: (tn) => (
         <div className="flex min-w-0 items-center gap-3">
           <OrgLogo logo={tn.logo} name={tn.name} size={32} letter />
@@ -223,12 +230,11 @@ function TenantList({ enabled }: { enabled: boolean }) {
         </div>
       ),
     },
-    { id: 'status', header: tl.status, min: 110, weight: 1.2, priority: 1, cell: state },
+    { id: 'status', header: tl.status, min: 110, priority: 1, cell: state },
     {
       id: 'tags',
       header: tc.lists.tenants.tags,
       min: 150,
-      weight: 2,
       priority: 2,
       cell: (tn) => <span className="flex flex-wrap items-center gap-1.5">{tags(tn)}</span>,
     },
@@ -243,7 +249,6 @@ function TenantList({ enabled }: { enabled: boolean }) {
       <AdminPageActions>
         <Button
           type="button"
-          className="h-10"
           disabled={!enabled}
           aria-describedby={enabled ? undefined : 'tenants-create-off'}
           onClick={() => setCreating(true)}
@@ -553,7 +558,8 @@ export function TenantUsageBlock({ tenant }: { tenant: Tenant }) {
         )}
       </div>
       <UsageExport tenant={tenant.id} />
-      <TenantRulesBlock tenant={tenant} />
+      {/* The default organisation has no rules of its own: it follows the site's. */}
+      {tenant.id !== HOME_TENANT && <TenantRulesBlock tenant={tenant} />}
     </>
   )
 }
@@ -635,7 +641,6 @@ export function TenantPlanBlock({ tenant }: { tenant: Tenant }) {
           type="button"
           size="sm"
           variant="outline"
-          className="h-10 lg:h-8"
           disabled={picked === current || put.isPending}
           onClick={() => setAsking(true)}
         >

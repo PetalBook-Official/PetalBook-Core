@@ -16,8 +16,9 @@ import {
 import type { SettingKind, SettingLower, SiteSetting, Strictness, TenantSetting } from '@/api/types'
 import { FormMessage } from '@/components/auth/Field'
 import { ErrorState } from '@/components/common'
-import { SectionSkeleton } from '@/components/skeletons'
+import { SettingsTableSkeleton } from '@/components/skeletons'
 import { SettingsSection } from '@/components/settings/SettingsParts'
+import { SETTING_COLS, SETTING_CTL, SETTING_HEAD, SETTING_ROW_SPACE } from './settings/rowLayout'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -31,7 +32,9 @@ import { Switch } from '@/components/ui/switch'
 import { Textarea } from '@/components/ui/textarea'
 import { tt } from '@/i18n/tenants'
 import { TenantLogo } from './TenantLogo'
+import { HOME_TENANT } from '@/lib/currentTenant'
 import { TenantPicker } from './TenantPicker'
+import { DefaultSettings } from './DefaultSettings'
 import { SecretsSection } from './SecretsSection'
 import { needsCapabilityConfirm, useCapabilityConfirm } from './CapabilityConfirm'
 import { isLooser } from '@/api/strictness'
@@ -502,20 +505,16 @@ export function RuleEditor({
 // columns of fixed widths that line up from row to row (the section says what each column is once, in its header). A row
 // narrower than its room stacks the three, each with its label. A changed row has a bar at its left edge and says so in
 // words. Everything starts at the top of the row.
-const COLS = '@min-[46rem]:grid-cols-[minmax(0,1fr)_minmax(12rem,0.6fr)_21rem]'
+const COLS = SETTING_COLS
 // --ctl is the height of one line of controls: the rule's segmented control (36px; 44px under 1024px; 48px on touch). Its
 // classes follow those of the Segmented control.
-const ROW = `relative grid scroll-mt-32 items-start [--ctl:2.25rem] max-lg:[--ctl:2.75rem] pointer-coarse:[--ctl:3rem] gap-x-6 gap-y-3 px-4 py-3 outline-none transition-colors before:absolute before:inset-y-0 before:left-0 before:w-1 before:bg-transparent hover:bg-muted/30 focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:ring-inset data-[changed]:bg-muted/30 data-[changed]:before:bg-primary ${COLS} lg:scroll-mt-24`
+const ROW = `relative grid scroll-mt-32 items-start ${SETTING_CTL} ${SETTING_ROW_SPACE} outline-none transition-colors before:absolute before:inset-y-0 before:left-0 before:w-1 before:bg-transparent hover:bg-muted/30 focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:ring-inset data-[changed]:bg-muted/30 data-[changed]:before:bg-primary ${COLS} lg:scroll-mt-24`
 
 // The head of a section's rows: what each column is, said once. Only where the columns are side by side; stacked, each
 // control has its label (the Cell's) instead, as it has where a row stands alone (no header).
 function ColumnHeader({ rule = true, tenant = false }: { rule?: boolean; tenant?: boolean }) {
   return (
-    <div
-      data-slot="column-header"
-      aria-hidden="true"
-      className={`hidden gap-x-6 border-b bg-muted/40 px-4 py-1.5 text-xs font-medium text-muted-foreground ${COLS} @min-[46rem]:grid`}
-    >
+    <div data-slot="column-header" aria-hidden="true" className={`${SETTING_HEAD} ${COLS} @min-[46rem]:grid`}>
       <span>{ts.colSetting}</span>
       <span>{tenant ? ts.tenantValue : ts.defaultValue}</span>
       {rule && <span>{tenant ? ts.tenantCanChange : ts.canChange}</span>}
@@ -608,7 +607,6 @@ function RowTitle({
               type="button"
               variant="ghost"
               size="icon-sm"
-              className="size-8 pointer-coarse:size-10"
               aria-label={ts.undo(name)}
               data-slot="undo-row"
               disabled={undoDisabled}
@@ -628,13 +626,7 @@ function RowTitle({
 function OwnSave({ busy, dirty, onSave }: { busy: boolean; dirty: boolean; onSave: () => void }) {
   return (
     <div className="flex justify-end @min-[46rem]:col-span-2 @min-[46rem]:col-start-2">
-      <Button
-        type="button"
-        size="sm"
-        className="h-10 w-full sm:w-auto lg:h-8"
-        disabled={busy || !dirty}
-        onClick={onSave}
-      >
+      <Button type="button" size="sm" className="w-full sm:w-auto" disabled={busy || !dirty} onClick={onSave}>
         <Save aria-hidden="true" />
         {busy ? ts.saving : ts.save}
       </Button>
@@ -1140,7 +1132,7 @@ const inGroup = (key: string, group: SettingGroupId | undefined) => group === un
 
 function SiteLayer({ group }: { group?: SettingGroupId }) {
   const q = useSiteSettings()
-  if (q.isPending) return <SectionSkeleton />
+  if (q.isPending) return <SettingsTableSkeleton groups={[7, 3]} />
   if (q.isError) return <ErrorState message={ts.loadFailed} onRetry={() => void q.refetch()} />
   const items = q.data.settings.filter((s) => !OWN_PAGE.has(s.key) && inGroup(s.key, group))
   if (items.length === 0) return null
@@ -1169,7 +1161,7 @@ export function TenantLayer({
   group?: SettingGroupId
 }) {
   const q = useTenantSettings(tenant)
-  if (q.isPending) return <SectionSkeleton />
+  if (q.isPending) return <SettingsTableSkeleton groups={[7, 3]} />
   if (q.isError) return <ErrorState message={ts.loadFailed} onRetry={() => void q.refetch()} />
   const items = q.data.settings.filter(
     (s) => s.layers.includes('tenant') && !OWN_PAGE.has(s.key) && inGroup(s.key, group),
@@ -1247,7 +1239,11 @@ export function SettingsPanel({ group }: { group: SettingGroupId }) {
       {isSite && <SiteLayer group={group} />}
       {isSite && group === 'records' && <SecretsSection />}
       {pickable && <TenantPicker value={tenantId} name={tenantName} onPick={onPick} />}
-      {tenantId && <TenantLayer tenant={tenantId} name={tenantName ?? ''} isSite={isSite} group={group} />}
+      {/* The default organisation has no layer of its own (it follows the site's): the site's page shows the site's
+          layer alone for a site administrator whose own it is, and the note when it is asked for by name. */}
+      {tenantId === HOME_TENANT
+        ? picked === HOME_TENANT && <DefaultSettings link={false} />
+        : tenantId && <TenantLayer tenant={tenantId} name={tenantName ?? ''} isSite={isSite} group={group} />}
       {tenantId && group === 'people' && <TenantLogo tenant={tenantId} name={tenantName ?? ''} />}
       {tenantId && group === 'records' && <SecretsSection tenant={tenantId} name={tenantName ?? ''} />}
     </SettingsDraft>

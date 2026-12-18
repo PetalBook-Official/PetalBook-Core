@@ -957,11 +957,19 @@
       {
        "inEffect": "boolean",
        "key": "string",
-       "lower": "null",
+       "lower": {
+        "$or": [
+         "null",
+         {
+          "max?": "number",
+          "mode": "string"
+         }
+        ]
+       },
        "setBy": "string",
        "source": "string",
        "until?": "string",
-       "value": "number"
+       "value": "boolean|number"
       }
      ],
      "count?": "number",
@@ -3031,30 +3039,35 @@
     },
     "strictness?": "string",
     "tenant": {
-     "inEffect": "boolean",
-     "lower": "null",
-     "next?": "string",
-     "rules?": [
+     "$or": [
+      "null",
       {
-       "from?": "string",
        "inEffect": "boolean",
-       "lower": {
-        "$or": [
-         "null",
-         {
-          "max?": "number",
-          "mode": "string"
-         }
-        ]
-       },
-       "setBy": "string",
-       "source": "string",
-       "until?": "string",
+       "lower": "null",
+       "next?": "string",
+       "rules?": [
+        {
+         "from?": "string",
+         "inEffect": "boolean",
+         "lower": {
+          "$or": [
+           "null",
+           {
+            "max?": "number",
+            "mode": "string"
+           }
+          ]
+         },
+         "setBy": "string",
+         "source": "string",
+         "until?": "string",
+         "value": "boolean|null|number|string"
+        }
+       ],
+       "siteLocked": "boolean",
        "value": "boolean|null|number|string"
       }
-     ],
-     "siteLocked": "boolean",
-     "value": "boolean|null|number|string"
+     ]
     }
    }
   ]
@@ -9018,11 +9031,19 @@
    {
     "inEffect": "boolean",
     "key": "string",
-    "lower": "null",
+    "lower": {
+     "$or": [
+      "null",
+      {
+       "max?": "number",
+       "mode": "string"
+      }
+     ]
+    },
     "setBy": "string",
     "source": "string",
     "until?": "string",
-    "value": "number"
+    "value": "boolean|number"
    }
   ],
   "plan": {
@@ -9047,6 +9068,10 @@
   "error": "string",
   "message": "string",
   "permission": "string"
+ },
+ "PUT /api/admin/tenants/{}/plan 409": {
+  "error": "string",
+  "message": "string"
  },
  "PUT /api/admin/tenants/{}/secrets/{} 200": {
   "secrets": [

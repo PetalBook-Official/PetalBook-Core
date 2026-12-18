@@ -15,6 +15,7 @@ import { absoluteTime } from '@/lib/time'
 import { lang, t } from '@/i18n'
 import { tm } from '@/i18n/mail'
 import { ts } from '@/i18n/signin'
+import { Skeleton } from '@/components/ui/skeleton'
 
 // The pages of registration, email verification and password reset (docs/api.md, "Registration", "Email
 // verification", "Password reset"). Their links carry the token in the address fragment, read once and taken out of
@@ -455,7 +456,7 @@ export function RegisterConfirmPage() {
   if (state.kind === 'working')
     return (
       <AuthLayout title={tm.confirm.title} intro={tm.confirm.working}>
-        <div aria-busy="true" role="status" className="h-16 animate-pulse rounded-lg bg-muted" />
+        <Skeleton aria-busy="true" role="status" className="h-16 w-full rounded-lg" />
       </AuthLayout>
     )
   if (state.kind === 'org')
@@ -518,7 +519,7 @@ export function RegisterWaitingPage() {
   if (status.isPending)
     return (
       <AuthLayout title={tm.waiting.title} intro={tm.waiting.loading}>
-        <div aria-busy="true" role="status" className="h-16 animate-pulse rounded-lg bg-muted" />
+        <Skeleton aria-busy="true" role="status" className="h-16 w-full rounded-lg" />
       </AuthLayout>
     )
   if (status.isError)
@@ -771,7 +772,7 @@ export function ResetPasswordPage() {
   if (check.kind === 'checking')
     return (
       <AuthLayout title={tm.reset.title} intro={tm.reset.checking}>
-        <div aria-busy="true" role="status" className="h-16 animate-pulse rounded-lg bg-muted" />
+        <Skeleton aria-busy="true" role="status" className="h-16 w-full rounded-lg" />
       </AuthLayout>
     )
   if (check.kind === 'invalid' || check.kind === 'error') {

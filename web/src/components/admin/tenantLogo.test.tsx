@@ -9,7 +9,7 @@ import { SidebarProvider } from '@/components/ui/sidebar'
 import { apiErrorText } from '@/i18n/apiErrors'
 import { tp } from '@/i18n/people'
 import { click, installDomShims, mount, settle, type FxMounted } from '@/testing/harness'
-import { addTenant, asTenantAdmin, tenancyOn } from '@/testing/adminScene'
+import { addTenant, asOrgAdmin, tenancyOn } from '@/testing/adminScene'
 import { AdminGate } from './AdminGate'
 
 // An organisation's logo: upload and remove on its page (site) and in the console of its administrators, with the
@@ -69,7 +69,7 @@ const error = () => section()?.querySelector('[role="alert"]')?.textContent ?? '
 describe("an organisation's logo", () => {
   it("is set from the tenant's page for the site: preview as a rounded square, upload, then it shows in the header", async () => {
     await open((id) => `/admin/tenants/${id}/settings?group=people`)
-    expect(section()!.textContent).toContain(w.none)
+    await settle(() => section()!.textContent!.includes(w.none), 'the logo said to be none')
     expect(button(w.remove)).toBeUndefined()
     await choose(file())
     const preview = section()!.querySelector('[data-slot="image-preview"] img')!
@@ -120,7 +120,11 @@ describe("an organisation's logo", () => {
     // A tenant administrator: the organisation is theirs, the request is not in another's scope.
     await open(
       () => '/admin/settings/people',
-      (d) => asTenantAdmin(d),
+      (d, id) =>
+        asOrgAdmin(
+          d,
+          d.admin.tenants.find((t) => t.id === id)!,
+        ),
     )
     await choose(file())
     await click(button(w.useThis))

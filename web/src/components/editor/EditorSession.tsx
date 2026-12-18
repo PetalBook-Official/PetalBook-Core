@@ -2,6 +2,7 @@ import { usePresence } from '@/hooks/usePresence'
 import { EDITOR_COLUMN, EDITOR_TOOLBAR_COLUMN } from '@/components/layout/frames'
 import { lazy, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { useBlocker, useLocation, useNavigate } from 'react-router'
+import { isSettingsHop } from '@/components/settings/useSettings'
 import { useQueryClient } from '@tanstack/react-query'
 import { EditorContent, useEditor } from '@tiptap/react'
 import { Code, Columns2, History, ImagePlus, Link2, Lock, Save, Type } from 'lucide-react'
@@ -615,6 +616,8 @@ export function EditorSession({
   // The last attempt to leave found such text and could not store it.
   const lostOnLeave = useRef(false)
   const blocker = useBlocker(({ currentLocation, nextLocation }) => {
+    // Settings opens over this page and closes back to it: the page is not left.
+    if (isSettingsHop(currentLocation, nextLocation)) return false
     // In a peek the listing around it changes its own address (sort, view, filters) and keeps the peek: that is not
     // leaving this page.
     if (

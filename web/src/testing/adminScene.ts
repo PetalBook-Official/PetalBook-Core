@@ -164,6 +164,22 @@ export function asTenantAdmin(d: FixtureData) {
   me.permissions = (me.permissions ?? []).filter((k) => !k.startsWith('site.'))
 }
 
+// The signed-in person administers one real organisation, which is their own (not the default one, which has no
+// settings of its own): an active membership with the administrator's role, and none of the site's permissions.
+export function asOrgAdmin(d: FixtureData, tenant: Tenant) {
+  asTenantAdmin(d)
+  const me = d.auth.users[0]
+  me.tenant = { id: tenant.id, slug: tenant.slug, name: tenant.name }
+  ;(d.admin.members[tenant.id] ??= []).push({
+    userId: me.id,
+    role: 'admin',
+    via: '',
+    state: 'active',
+    emergency: false,
+    joined: tenant.created,
+  })
+}
+
 // What a person holds, as the server measured it (the usage page lists people by it).
 export function measured(d: FixtureData, u: UserRec, usage: NonNullable<PersonRec['usage']>) {
   ;(d.admin.people[u.id] ??= { sessions: [], links: [], passkeys: [] }).usage = {

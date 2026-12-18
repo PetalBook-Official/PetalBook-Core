@@ -13,8 +13,9 @@ import { useDocumentTitle } from '@/lib/useDocumentTitle'
 import { t } from '@/i18n'
 import { tc } from '@/i18n/console'
 import { AdminLayout } from './AdminLayout'
+import { DefaultSettings } from './DefaultSettings'
 import { AdminPage } from './AdminPage'
-import { emergencyNav, HOME_KEYS, navFor, type NavSection } from './adminNav'
+import { emergencyNav, HOME_KEYS, navFor, type NavSection, type NavTab } from './adminNav'
 import { useConsoleFeature } from './useConsoleFeature'
 import { useRolesAccess } from './roles/useRolesAccess'
 import { useConsoleScopes } from './ScopeSelector'
@@ -91,6 +92,8 @@ function Console({ scope, segments, siteUser }: { scope: string | null; segments
   const ownTenantName = ownTenant?.name
   // An organisation's console: a tenant's (its own administrator's, or a site administrator's in its scope), not the
   // default tenant's, which is no organisation.
+  // The default organisation's console: a site administrator's in its scope, or its own administrator's.
+  const inDefault = !site && (scope ?? ownTenant?.id) === DEFAULT_TENANT_ID
   const org =
     !site &&
     (scope !== null ? scope !== DEFAULT_TENANT_ID : ownTenant !== undefined && ownTenant.id !== DEFAULT_TENANT_ID)
@@ -120,7 +123,15 @@ function Console({ scope, segments, siteUser }: { scope: string | null; segments
       )
       .map((s) => ({
         ...s,
-        tabs: s.tabs
+        // The default organisation has no settings of its own (its people follow the site's): in its console, in its
+        // scope or its own administrator's, the section is one page that says so (and leads a site administrator to
+        // the site's).
+        tabs: (inDefault && s.key === 'settings'
+          ? siteUser
+            ? DEFAULT_SETTINGS_TABS
+            : DEFAULT_SETTINGS_TABS_OWN
+          : s.tabs
+        )
           .filter(
             (x) =>
               (x.needs === undefined || can(me, x.needs)) &&
@@ -233,6 +244,13 @@ function Console({ scope, segments, siteUser }: { scope: string | null; segments
     </AdminLayout>
   )
 }
+
+const DEFAULT_SETTINGS_TABS: NavTab[] = [
+  { key: GROUP_IDS[0], label: tc.sections.settings, render: () => <DefaultSettings link /> },
+]
+const DEFAULT_SETTINGS_TABS_OWN: NavTab[] = [
+  { key: GROUP_IDS[0], label: tc.sections.settings, render: () => <DefaultSettings link={false} /> },
+]
 
 // The organization requires single sign-on and has no ready emergency account: said on every page of its console, as
 // nobody could get in to manage it if the identity provider failed.

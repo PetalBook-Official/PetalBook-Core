@@ -1,7 +1,7 @@
 import { lazy, Suspense, useCallback, type ReactNode, useRef } from 'react'
 import { SETTINGS_BODY, SETTINGS_DIALOG_SIZE, SETTINGS_NAV_WIDTH } from '@/components/layout/frames'
 import { scrollFadeClass, useScrollCurrentIntoView, useScrollFade } from '@/components/ui/scroll-fade'
-import { Link, Navigate, useLocation, useNavigate, useParams } from 'react-router'
+import { Link, Navigate, useLocation, useMatch, useNavigate } from 'react-router'
 import { Dialog as DialogPrimitive } from '@base-ui/react/dialog'
 import { ArrowLeft, X } from 'lucide-react'
 import { useAccount, useActiveSpace, useSession } from '@/api/hooks'
@@ -12,7 +12,7 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { trapTab } from '@/components/ui/focusTrap'
 import { useExitGhost } from '@/components/ui/exitGhost'
 import { DialogOverlay, DialogPortal, DialogTitle } from '@/components/ui/dialog'
-import { useDocumentTitle } from '@/lib/useDocumentTitle'
+import { useOverlayDocumentTitle } from '@/lib/useDocumentTitle'
 import { t } from '@/i18n'
 import { GeneralPanel } from './GeneralPanel'
 import { ConnectionsPanel } from './ConnectionsPanel'
@@ -65,7 +65,7 @@ export default function SettingsRoute() {
   const ghost = useExitGhost()
   useScrollFade(fadeRef)
   useScrollCurrentIntoView(fadeRef)
-  const { section: requested } = useParams()
+  const requested = useMatch('/settings/:section')?.params.section
   const location = useLocation()
   const navigate = useNavigate()
   const session = useSession().data
@@ -96,7 +96,7 @@ export default function SettingsRoute() {
   // What is still being asked is a placeholder row, neither listed nor left out: nothing shows and then goes.
   const { off: unavailable, pending } = useUnavailable(shown.map((s) => s.id))
   const listed = shown.filter((s) => !unavailable.includes(s.id))
-  useDocumentTitle(`${t.settingsUi.sections[section]} · ${t.settingsUi.title} · ${t.appName}`)
+  useOverlayDocumentTitle(`${t.settingsUi.sections[section]} · ${t.settingsUi.title} · ${t.appName}`)
 
   const from = (location.state as SettingsState | null)?.from
   const close = useCallback(() => {

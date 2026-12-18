@@ -171,11 +171,14 @@ describe('the tour on a first sign-in', () => {
     expect(readOnboarding(userId())?.state).toBe('skipped')
   })
 
-  it('is full-screen on a phone and has controls of at least 40 px', async () => {
+  it('is full-screen on a phone, and its buttons are the Button size with no height of their own', async () => {
     await openApp()
     await settle(() => tour() !== null, 'the tour')
     expect(tour()!.className).toContain('max-sm:h-svh')
-    for (const b of [to.tour.skip, to.tour.next]) expect(buttonNamed(b)!.className).toContain('h-10')
+    for (const b of [to.tour.skip, to.tour.next])
+      expect(buttonNamed(b)!.className).not.toMatch(
+        /(^|\s)(?!pointer-coarse:)(?:[\w@-]+:)*(h|min-h|size)-(9|10|11)(\s|$)/,
+      )
   })
 
   it('is not started over the administration, where a person goes on purpose', async () => {

@@ -15,7 +15,8 @@ const DEFAULT_TENANT_ID = '0000000000'
 export function useRolesAccess() {
   const scope = useScope()
   const site = useAcrossSite()
-  const me = useSession().data?.user
+  const session = useSession()
+  const me = session.data?.user
   const own = ownTenantOf(me)?.id ?? ''
   const tenant = scope ?? (site ? '' : own)
   const feature = useConsoleFeature('features.customRoles')
@@ -23,8 +24,8 @@ export function useRolesAccess() {
   const canRead = can(me, 'tenant.users.read') || can(me, 'tenant.roles.manage')
   return {
     tenant,
-    // Whether the answer is not known yet (the features of the organisation are being read).
-    pending: org && canRead && feature === undefined,
+    // Whether the answer is not known yet (the person, or the features of the organisation, are being read).
+    pending: (session.isPending && !site) || (org && canRead && feature === undefined),
     // Known to be on (not asked yet counts as off: nothing is shown before it is known).
     available: org && feature === true && canRead,
     canManage: org && feature === true && can(me, 'tenant.roles.manage'),

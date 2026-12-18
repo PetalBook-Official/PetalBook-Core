@@ -1406,6 +1406,7 @@ export type ErrorCode =
   | 'target_unreachable'
   | 'plan_limit'
   | 'default_tenant'
+  | 'default_follows_site'
   | 'setting_locked'
   | 'setting_restricted'
   | 'setting_above_max'

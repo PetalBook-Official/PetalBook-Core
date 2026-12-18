@@ -155,7 +155,7 @@ function ClaimForm({ tenant }: { tenant: string }) {
           className="min-w-0 text-base @xl:max-w-sm sm:text-sm"
           aria-invalid={error ? true : undefined}
         />
-        <Button type="submit" className="h-10 sm:h-9" disabled={change.isPending || domain.trim() === ''}>
+        <Button type="submit" disabled={change.isPending || domain.trim() === ''}>
           <Plus aria-hidden="true" />
           {change.isPending ? td.add.adding : td.add.submit}
         </Button>
@@ -215,7 +215,7 @@ function CopyButton({ text, what }: { text: string; what: string }) {
       type="button"
       variant="ghost"
       size="icon"
-      className="size-10 shrink-0 lg:size-8"
+      className="shrink-0"
       aria-label={td.records.copy(what)}
       title={td.records.copy(what)}
       onClick={() => void copy()}
@@ -502,7 +502,6 @@ function DomainCard({
         <Button
           type="button"
           size="sm"
-          className="h-10 sm:h-8"
           disabled={busy || wait > 0 || (!held && d.codeExpired)}
           onClick={check}
           data-slot="check-now"
@@ -512,7 +511,7 @@ function DomainCard({
           {busy ? td.check.checking : wait > 0 ? td.check.again(wait) : td.check.now}
         </Button>
         {!held && (
-          <Button type="button" variant="outline" size="sm" className="h-10 sm:h-8" disabled={busy} onClick={renew}>
+          <Button type="button" variant="outline" size="sm" disabled={busy} onClick={renew}>
             {busy ? td.code.renewing : td.code.renew}
           </Button>
         )}
@@ -520,7 +519,7 @@ function DomainCard({
           type="button"
           variant="outline"
           size="sm"
-          className="h-10 @xl:ml-auto sm:h-8"
+          className="@xl:ml-auto"
           disabled={busy}
           aria-label={td.remove.label(d.display)}
           onClick={() => setRemoving(true)}
@@ -585,13 +584,12 @@ function JoinOffBody({ tenant, d, onClose }: { tenant: string; d: TenantDomain; 
       )}
       <FormMessage>{confirm.error ? explain(confirm.error) : ''}</FormMessage>
       <DialogFooter>
-        <Button type="button" variant="outline" className="h-10 sm:h-9" onClick={() => onClose('')}>
+        <Button type="button" variant="outline" onClick={() => onClose('')}>
           {td.joinOff.cancel}
         </Button>
         <Button
           type="button"
           variant="destructive"
-          className="h-10 sm:h-9"
           disabled={!confirm.data}
           onClick={() => confirm.data && onClose(confirm.data.confirm)}
         >

@@ -1,3 +1,4 @@
+import { CardRowsSkeleton, PanelSkeleton } from '@/components/skeletons'
 import { createContext, useContext, useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import {
   ArrowLeft,
@@ -225,7 +226,7 @@ function ProvidersBody({
           </Button>
         </div>
         {providers.isPending ? (
-          <div aria-busy="true" className="h-16 animate-pulse rounded-lg bg-muted" />
+          <CardRowsSkeleton />
         ) : providers.isError ? (
           <ErrorState
             message={t.fmt.labelled(tp.loadFailed, providers.error.message)}
@@ -1677,7 +1678,7 @@ function SamlRotation({ provider }: { provider: AuthProvider }) {
           <Button
             type="button"
             variant="outline"
-            className="min-h-11 sm:min-h-0"
+            className="sm:min-h-0"
             disabled={busy}
             onClick={() => void act(() => api.rotate(provider.id), tr.started)}
           >
@@ -1688,7 +1689,7 @@ function SamlRotation({ provider }: { provider: AuthProvider }) {
           <Button
             type="button"
             variant="outline"
-            className="min-h-11 sm:min-h-0"
+            className="sm:min-h-0"
             disabled={busy}
             onClick={() => void act(() => api.finishRotation(provider.id, false), tr.finished)}
           >
@@ -1699,7 +1700,7 @@ function SamlRotation({ provider }: { provider: AuthProvider }) {
           <Button
             type="button"
             variant="outline"
-            className="min-h-11 sm:min-h-0"
+            className="sm:min-h-0"
             disabled={busy}
             onClick={() => void act(() => api.finishRotation(provider.id, true), tr.finished)}
           >
@@ -1710,7 +1711,7 @@ function SamlRotation({ provider }: { provider: AuthProvider }) {
           <Button
             type="button"
             variant="outline"
-            className="min-h-11 sm:min-h-0"
+            className="sm:min-h-0"
             disabled={busy}
             onClick={() => void act(() => api.cancelRotation(provider.id), tr.cancelled)}
           >
@@ -1908,7 +1909,7 @@ function TemplateTile({
 function TemplatePicker({ onPick, onCustom }: { onPick: (t: ProviderTemplate) => void; onCustom: () => void }) {
   const q = useProviderTemplates()
   const [more, setMore] = useState(false)
-  if (q.isPending) return <div aria-busy="true" className="h-32 animate-pulse rounded-lg bg-muted" />
+  if (q.isPending) return <PanelSkeleton rows={2} />
   if (q.isError)
     return <ErrorState message={t.fmt.labelled(tp.loadFailed, q.error.message)} onRetry={() => void q.refetch()} />
   const list = q.data.templates

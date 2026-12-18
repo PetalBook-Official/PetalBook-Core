@@ -4,6 +4,7 @@ import type { SyncState } from '@/api/types'
 import { settingsPath } from '@/components/settings/sections'
 import type { SettingsState } from '@/components/settings/useSettings'
 import { t } from '@/i18n'
+import { settingsPreload } from '@/lib/preload'
 
 // Where a space stands with its remote, next to the space's name: nothing for a
 // space that is only on the server, a quiet cloud while all is well, and a
@@ -17,6 +18,7 @@ export function SyncIndicator({ sync }: { space?: string; sync: SyncState }) {
   return (
     <Link
       to={settingsPath('sync')}
+      {...settingsPreload}
       state={{ from: location.pathname + location.search + location.hash } satisfies SettingsState}
       title={t.fmt.sentences(label, t.sync.open)}
       aria-label={t.fmt.sentences(t.fmt.labelled(t.sync.label, label), t.sync.open)}

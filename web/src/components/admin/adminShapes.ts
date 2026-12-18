@@ -8,8 +8,8 @@ import { isAdminSection, type AdminSection } from '@/lib/urls'
 // table below to the navigation.
 export interface AdminShape {
   tabs: boolean
-  // The overview's figures, a list or table with its filters, or a form.
-  content: 'cards' | 'table' | 'form'
+  // The overview's figures, a list or table with its filters, a form of rows of settings, the settings in groups, or a card of steps.
+  content: 'cards' | 'table' | 'form' | 'settings' | 'steps'
   wide: boolean
   // The first page has a primary action at the end of the header (a button to add what the page lists).
   actions: boolean
@@ -27,11 +27,11 @@ export const SECTION_SHAPE: Record<AdminSection, AdminShape> = {
   groups: { tabs: false, content: 'table', wide: true, actions: true, detail: false },
   roles: { tabs: false, content: 'table', wide: false, actions: false, detail: false },
   spaces: { tabs: true, content: 'table', wide: true, actions: false, detail: false },
-  storage: { tabs: true, content: 'table', wide: true, actions: false, detail: false },
+  storage: { tabs: true, content: 'form', wide: true, actions: false, detail: false },
   security: { tabs: true, content: 'form', wide: false, actions: false, detail: false },
-  mail: { tabs: false, content: 'form', wide: false, actions: false, detail: false },
+  mail: { tabs: false, content: 'steps', wide: false, actions: false, detail: false },
   daily: { tabs: true, content: 'form', wide: true, actions: false, detail: false },
-  settings: { tabs: true, content: 'form', wide: true, actions: false, detail: false },
+  settings: { tabs: true, content: 'settings', wide: true, actions: false, detail: false },
   tenants: { tabs: true, content: 'table', wide: true, actions: true, detail: false },
   audit: { tabs: false, content: 'table', wide: true, actions: true, detail: false },
   feedback: { tabs: false, content: 'table', wide: true, actions: false, detail: false },
@@ -40,6 +40,10 @@ export const SECTION_SHAPE: Record<AdminSection, AdminShape> = {
 
 // The page of one person or one tenant: its own header and tabs, then what it shows, in the readable width.
 export const DETAIL_SHAPE: AdminShape = { tabs: true, content: 'cards', wide: false, actions: true, detail: true }
+
+// A page of a section that is not what its section's other pages are (the daily text's sources are a table, its settings
+// a form), by `section/page` in the address.
+const PAGE_CONTENT: Record<string, AdminShape['content']> = { 'daily/sources': 'table' }
 
 // A section as the console draws it: the strip shows when it has more than one page, and the frame is as wide as its
 // widest page needs.
@@ -61,6 +65,8 @@ export function shapeOfPath(pathname: string): AdminShape {
     (first === 'tenants' && second !== undefined && !['tenants', 'plans', 'domains'].includes(second))
       ? DETAIL_SHAPE
       : SECTION_SHAPE[isAdminSection(first) ? first : 'home']
+  const content = first !== undefined && second !== undefined ? PAGE_CONTENT[`${first}/${second}`] : undefined
+  if (content !== undefined) return { ...shape, content }
   // Whether the bar of a scope is there is not in the address (the list of scopes says it): the shape has none, and the
   // console adds it only once it is known.
   return shape
