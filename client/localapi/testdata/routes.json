@@ -33,6 +33,8 @@
 {"Method":"GET","Pattern":"/api/spaces/{space}/pages/{id}/history","Space":true,"Token":true,"Viewable":true,"Upload":false,"Absent":false},
 {"Method":"GET","Pattern":"/api/spaces/{space}/pages/{id}/versions/{commit}","Space":true,"Token":true,"Viewable":true,"Upload":false,"Absent":false},
 {"Method":"GET","Pattern":"/api/spaces/{space}/files/{path...}","Space":true,"Token":true,"Viewable":true,"Upload":false,"Absent":false},
+{"Method":"GET","Pattern":"/api/spaces/{space}/export/plan","Space":true,"Token":true,"Viewable":false,"Upload":false,"Absent":false},
+{"Method":"GET","Pattern":"/api/spaces/{space}/export","Space":true,"Token":true,"Viewable":false,"Upload":false,"Absent":false},
 {"Method":"PUT","Pattern":"/api/spaces/{space}/views","Space":true,"Token":true,"Viewable":false,"Upload":false,"Absent":false},
 {"Method":"POST","Pattern":"/api/spaces/{space}/pages","Space":true,"Token":true,"Viewable":false,"Upload":false,"Absent":false},
 {"Method":"POST","Pattern":"/api/spaces/{space}/pages/{id}/move","Space":true,"Token":true,"Viewable":false,"Upload":false,"Absent":false},

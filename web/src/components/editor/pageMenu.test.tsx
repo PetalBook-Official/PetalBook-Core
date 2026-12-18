@@ -425,15 +425,14 @@ describe('the page menu, when the bar is narrow', () => {
     ])
   })
 
-  it('opens the export dialog from "Export…": print is there to choose, Markdown and HTML wait', async () => {
+  it('opens the export dialog from "Export…": Markdown, HTML and print are there to choose', async () => {
     await openEditorPage('正文')
     await open()
     await click(options().find((o) => o.textContent === t.exporting.menu)!)
     await settle(() => q('[data-slot="export-dialog"]') !== null, 'the export dialog')
     const choice = (label: string) => q<HTMLButtonElement>(`[data-slot="export-dialog"] [data-choice="${label}"]`)!
-    expect(choice(t.exporting.markdown).disabled).toBe(true)
-    expect(choice(t.exporting.html).disabled).toBe(true)
-    expect(choice(t.exporting.markdown).textContent).toContain(t.exporting.soon)
+    expect(choice(t.exporting.markdown).disabled).toBe(false)
+    expect(choice(t.exporting.html).disabled).toBe(false)
     expect(choice(t.exporting.print).disabled).toBe(false)
     // Print goes to the print view of this page, in the same tab.
     await click(choice(t.exporting.print))

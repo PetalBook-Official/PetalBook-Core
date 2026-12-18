@@ -70,6 +70,9 @@ type Handlers struct {
 	prefs prefsHub
 	// importing lets one import run at a time (see ImportMarkdown).
 	importing chan struct{}
+	// exportGuard is how a download is kept from being held by a slow reader
+	// (export.go).
+	exportGuard exportGuard
 }
 
 // New returns the handlers.
@@ -89,7 +92,7 @@ func New(opt Options) *Handlers {
 	if opt.Version == "" {
 		opt.Version = "dev"
 	}
-	h := &Handlers{opt: opt, host: opt.Host, drafts: opt.Drafts, state: opt.State, log: opt.Logger, importing: make(chan struct{}, 1)}
+	h := &Handlers{opt: opt, host: opt.Host, drafts: opt.Drafts, state: opt.State, log: opt.Logger, importing: make(chan struct{}, 1), exportGuard: defaultExportGuard}
 	if h.log == nil {
 		h.log = slog.New(slog.NewTextHandler(io.Discard, nil))
 	}

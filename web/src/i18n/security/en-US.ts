@@ -450,6 +450,7 @@ export const securityEn: SecurityMessages = {
       page_read: 'Page read',
       file_read: 'File read',
       file_downloaded: 'File downloaded',
+      page_downloaded: 'Page downloaded',
       api_call: 'API call',
       login_failed: 'Sign-in refused',
       rate_limited: 'Over a limit',

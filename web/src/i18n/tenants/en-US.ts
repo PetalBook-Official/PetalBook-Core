@@ -334,6 +334,11 @@ export const tenantsEn: TenantsMessages = {
         after: 'Tell them once it starts',
         before: 'Ask them first',
       },
+      'exports.members': {
+        readers: 'Everyone who can read the space',
+        managers: 'Only those who manage the space',
+        off: 'Nobody',
+      },
       'language.default': { 'en-US': 'English', 'zh-CN': '简体中文' },
       'registration.mode': {
         open: 'Open registration',
@@ -556,6 +561,7 @@ export const tenantsEn: TenantsMessages = {
       'language.default': 'Default language',
       'publishing.site': 'Spaces may publish pages as a site',
       'publishing.githubPages': 'Spaces may publish through GitHub Pages',
+      'exports.members': 'Who may download pages, folders and spaces as files',
       'exports.days': 'Days an export is kept before it is removed',
       'exports.maxBytes': 'Total room all stored exports may take on the server',
       'users.reuseUsernames': 'A username may be used again once its account is purged (or never)',
@@ -606,6 +612,8 @@ export const tenantsEn: TenantsMessages = {
         'None: the person is not told. After: they get a notice once an administrator’s view starts. Before: they are asked first and the view starts when they agree, or 24 hours after they were asked if they do not answer; declining ends it. An organization can only tighten what the site sets.',
       'admin.viewAs.approval':
         'On: every view of a person, and every administrator’s export of a person’s data, waits until a second administrator of the same organization approves it. Nobody approves their own request; it lapses after 24 hours. Decided under Users, Approvals.',
+      'exports.members':
+        'Everyone: anyone who can read a space may download its pages, folders and the whole space as Markdown, HTML or a static site. Managers: only those who manage the space. Nobody: no downloads (printing stays). An organization can only tighten what the site sets.',
       'audit.retentionDays':
         'The audit rows of views, exports and their approvals are kept at least this many days, whatever the general retention below says. 0 leaves them to the general rules. An organization can only make it longer; the site’s value applies to every organization’s rows.',
       'attachments.autoCleanup':
