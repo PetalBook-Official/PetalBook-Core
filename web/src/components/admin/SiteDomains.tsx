@@ -84,7 +84,6 @@ export function SiteDomains() {
       header: tl.cols.domain,
       required: true,
       min: 220,
-      weight: 4,
       cell: (d) => (
         <div className="min-w-0">
           <div className="truncate font-medium">{d.display}</div>
@@ -98,7 +97,6 @@ export function SiteDomains() {
       id: 'status',
       header: tl.cols.status,
       min: 160,
-      weight: 2,
       priority: 1,
       cell: (d) => (
         <span className="flex flex-wrap items-center gap-1.5">
@@ -111,7 +109,6 @@ export function SiteDomains() {
       id: 'tenant',
       header: tl.cols.tenant,
       min: 140,
-      weight: 2,
       priority: 2,
       cell: (d) => d.tenant?.name ?? d.tenant?.id ?? '',
     },

@@ -86,7 +86,6 @@ export function PeopleSection() {
         header: tg.people.name,
         required: true,
         min: 180,
-        weight: 3,
         cell: (p) => (
           <div className="flex min-w-0 items-center gap-3">
             <Avatar id={p.user.id} name={p.user.name} username={p.user.username} />
@@ -101,7 +100,6 @@ export function PeopleSection() {
         id: 'spaces',
         header: tg.people.spaces,
         min: 80,
-        weight: 1,
         priority: 3,
         sortKey: 'spaces',
         align: 'right',
@@ -111,7 +109,6 @@ export function PeopleSection() {
         id: 'usage',
         header: tg.people.usage,
         min: 110,
-        weight: 1.3,
         priority: 2,
         sortKey: 'bytes',
         align: 'right',
@@ -121,7 +118,6 @@ export function PeopleSection() {
         id: 'held',
         header: tg.people.held,
         min: 120,
-        weight: 1.3,
         priority: 2,
         sortKey: 'held',
         align: 'right',
@@ -131,7 +127,6 @@ export function PeopleSection() {
         id: 'lastActive',
         header: tg.people.lastActive,
         min: 140,
-        weight: 1.5,
         priority: 4,
         sortKey: 'lastActive',
         cell: (p) =>
@@ -145,7 +140,6 @@ export function PeopleSection() {
         id: 'created',
         header: tc.users.cols.created,
         min: 140,
-        weight: 1.5,
         priority: 6,
         sortKey: 'created',
         cell: (p) => <time dateTime={p.created}>{absoluteTime(p.created)}</time>,
@@ -154,7 +148,6 @@ export function PeopleSection() {
         id: 'status',
         header: tg.people.status,
         min: 110,
-        weight: 1.2,
         priority: 5,
         cell: statusDots,
       },

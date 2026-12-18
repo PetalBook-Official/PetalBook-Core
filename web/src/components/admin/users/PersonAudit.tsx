@@ -76,23 +76,22 @@ export function PersonAudit({ u }: { u: User }) {
   }
   const columns = useMemo<Column<AuditItem>[]>(
     () => [
-      { id: 'kind', header: tc.person.audit.kind, required: true, min: 170, weight: 2.5, cell: kindCell },
+      { id: 'kind', header: tc.person.audit.kind, required: true, min: 170, cell: kindCell },
       {
         id: 'at',
         header: tc.person.audit.time,
         min: 150,
-        weight: 2,
         priority: 2,
         cell: (r) => <time dateTime={r.at}>{absoluteTime(r.at)}</time>,
       },
-      { id: 'actor', header: tc.person.audit.actor, min: 120, weight: 1.5, priority: 4, cell: actorText },
-      { id: 'ip', header: tc.person.audit.ip, min: 120, weight: 1.5, priority: 5, cell: (r) => r.ip },
+      { id: 'actor', header: tc.person.audit.actor, min: 120, priority: 4, cell: actorText },
+      { id: 'ip', header: tc.person.audit.ip, min: 120, priority: 5, cell: (r) => r.ip },
       {
         id: 'detail',
         header: tc.person.audit.detail,
         min: 200,
-        weight: 4,
         priority: 3,
+        flex: true,
         cell: (r) => <span className="font-mono text-xs text-muted-foreground">{detailText(r.detail)}</span>,
       },
     ],
