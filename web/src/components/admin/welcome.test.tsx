@@ -313,10 +313,14 @@ describe('the language folders of the template', () => {
     })
     await settle(() => folders().length === 2, 'the folders')
     expect(folders().map((f) => [f.dataset.tag, f.textContent])).toEqual([
-      ['en-US', tw.languages.folder('English', 2)],
-      ['zh-CN', tw.languages.folder('简体中文', 1)],
+      ['en-US', tw.languages.folder('English', 2, 200)],
+      ['zh-CN', tw.languages.folder('简体中文', 1, 200)],
     ])
     expect(document.querySelector('[data-slot="welcome-outside"]')!.textContent).toBe(tw.languages.outside(1))
+    // The caps are told per folder: no total, and the footer says so.
+    expect(document.querySelector('[data-slot="welcome-size"]')).toBeNull()
+    expect(status().textContent).toContain(tw.status.capsNoteFolders)
+    expect(status().textContent).not.toContain(tw.status.capsNote)
   })
 
   it('says which folder a language without one is given', async () => {
@@ -347,6 +351,8 @@ describe('the language folders of the template', () => {
   it('a template with no language folder shows none of this, and a folder over the cap makes it too large', async () => {
     await open('site', (d) => setSite(d, 'welcome.space', siteSpace))
     expect(document.querySelector('[data-slot="welcome-languages"]')).toBeNull()
+    expect(document.querySelector('[data-slot="welcome-size"]')).not.toBeNull()
+    expect(status().textContent).toContain(tw.status.capsNote)
     await open('site', (d) => {
       const s = addSpace(d, 'Too big')
       for (let i = 0; i < 201; i++) inFolder(s, 'en-US', `P${i}`)

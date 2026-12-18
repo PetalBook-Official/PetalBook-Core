@@ -39,6 +39,7 @@ export const welcomeEn: WelcomeMessages = {
     pages: (n: number, max: number) => `${n} of ${max} pages`,
     size: (used: string, max: string) => `${used} of ${max} of attachments`,
     capsNote: 'A template holds at most 200 pages and 50 MB of attachments.',
+    capsNoteFolders: 'Each language folder holds at most 200 pages and 50 MB of attachments.',
   },
   lock: {
     label: 'Lock: every organisation must use this template',
@@ -49,15 +50,15 @@ export const welcomeEn: WelcomeMessages = {
   languages: {
     heading: 'Languages',
     folders: 'Language folders (a person is given the contents of one):',
-    folder: (language: string, pages: number) => `${language}: ${pages} ${pages === 1 ? 'page' : 'pages'}`,
+    folder: (language: string, pages: number, max: number) => `${language}: ${pages} of ${max} pages`,
     fallback: (language: string, folder: string) => `${language}: given the ${folder} folder`,
     nothing: (language: string) => `${language}: no folder fits, so people get nothing`,
     outside: (n: number) => `${n} ${n === 1 ? 'page is' : 'pages are'} outside the language folders and ignored.`,
     whole: 'No language folders: the template is copied whole, in the person’s language.',
-    perFolder: 'The caps apply to each language folder, not to the template.',
     tooLargeFolder: 'A language folder is over a cap, so nobody is given a copy.',
   },
   builtin: {
+    lead: 'Or start from the welcome pages that come with the server, in English and Chinese.',
     button: 'Use the built-in welcome pages',
     title: 'Use the built-in welcome pages?',
     body: 'This makes a space with English and Chinese welcome pages, one folder per language, and sets it as the site’s template. You can edit its pages like any space’s.',

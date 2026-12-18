@@ -174,6 +174,7 @@ function Form({ tenant, status }: { tenant: string | undefined; status: WelcomeS
               </p>
             )}
           </Changed>
+          {!tenant && <Builtin status={status} />}
           {!tenant && (
             <Changed on={form.changed.includes('lock')}>
               <label className="flex min-h-11 cursor-pointer items-start gap-3 py-1" htmlFor={ids.lock}>
@@ -198,7 +199,6 @@ function Form({ tenant, status }: { tenant: string | undefined; status: WelcomeS
         </div>
       </BlockPart>
       <Template status={status} tenant={tenant} />
-      {!tenant && <Builtin status={status} />}
     </SettingsSection>
   )
 }
@@ -206,6 +206,8 @@ function Form({ tenant, status }: { tenant: string | undefined; status: WelcomeS
 function Template({ status, tenant }: { status: WelcomeStatus; tenant: string | undefined }) {
   const t = status.template
   const source = status.effective.source
+  // The caps hold for each language folder of a per-language template, which is told per folder, not as a total.
+  const perLanguage = (t?.languages?.length ?? 0) > 0
   return (
     <div className="mt-4 grid gap-2 rounded-lg border p-4 text-sm" data-slot="welcome-status">
       <h4 className="font-medium">{tw.status.heading}</h4>
@@ -222,8 +224,8 @@ function Template({ status, tenant }: { status: WelcomeStatus; tenant: string | 
               — {t.state === 'ok' ? tw.status.ok : tw.status[t.state]}
             </span>
           </p>
-          {t.languages && t.languages.length > 0 && <Languages template={t} />}
-          {measured(t.state) && (
+          {t.languages && t.languages.length > 0 && <Languages template={t} cap={status.caps.pages} />}
+          {measured(t.state) && !perLanguage && (
             <p className="text-muted-foreground" data-slot="welcome-size">
               {tw.status.pages(t.pages, status.caps.pages)} ·{' '}
               {tw.status.size(formatBytes(t.bytes), formatBytes(status.caps.bytes))}
@@ -247,7 +249,7 @@ function Template({ status, tenant }: { status: WelcomeStatus; tenant: string | 
           )}
         </>
       )}
-      <p className="text-xs text-muted-foreground">{tw.status.capsNote}</p>
+      <p className="text-xs text-muted-foreground">{perLanguage ? tw.status.capsNoteFolders : tw.status.capsNote}</p>
     </div>
   )
 }
@@ -255,7 +257,7 @@ function Template({ status, tenant }: { status: WelcomeStatus; tenant: string | 
 // A per-language template: its language folders with their pages, the folder each other offered language is given
 // (the content fallback of docs/api.md, "Languages"), the languages for which no folder fits, and the pages that are
 // ignored. A template without language folders is copied whole.
-function Languages({ template }: { template: WelcomeTemplate }) {
+function Languages({ template, cap }: { template: WelcomeTemplate; cap: number }) {
   const folders = template.languages ?? []
   const has = new Set(folders.map((l) => l.tag))
   const others = offered().filter((l) => !has.has(l.tag))
@@ -266,7 +268,7 @@ function Languages({ template }: { template: WelcomeTemplate }) {
       <ul className="grid gap-0.5 text-muted-foreground">
         {folders.map((l) => (
           <li key={l.tag} data-slot="welcome-folder" data-tag={l.tag}>
-            {tw.languages.folder(languageName(l.tag), l.pages)}
+            {tw.languages.folder(languageName(l.tag), l.pages, cap)}
           </li>
         ))}
         {others.map((l) => {
@@ -285,7 +287,6 @@ function Languages({ template }: { template: WelcomeTemplate }) {
           {tw.languages.outside(template.outside ?? 0)}
         </p>
       )}
-      <p className="text-xs text-muted-foreground">{tw.languages.perFolder}</p>
       {template.state === 'too_large' && (
         <p className="text-xs text-destructive" data-slot="welcome-folder-large">
           {tw.languages.tooLargeFolder}
@@ -319,8 +320,9 @@ function Builtin({ status }: { status: WelcomeStatus }) {
     })
   }
   return (
-    <div className="mt-4" data-slot="welcome-builtin">
-      <Button variant="outline" onClick={() => setAsking(true)}>
+    <div className="grid gap-2" data-slot="welcome-builtin">
+      <p className="text-sm text-muted-foreground">{tw.builtin.lead}</p>
+      <Button variant="outline" className="w-full sm:w-fit" onClick={() => setAsking(true)}>
         {tw.builtin.button}
       </Button>
       {asking && (

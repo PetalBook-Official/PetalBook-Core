@@ -33,6 +33,7 @@ export const welcomeZhCN = {
     pages: (n: number, max: number) => `${n} / ${max} 页`,
     size: (used: string, max: string) => `${used} / ${max} 附件`,
     capsNote: '模板最多 200 页、50 MB 附件。',
+    capsNoteFolders: '每个语言文件夹最多 200 页、50 MB 附件。',
   },
   lock: {
     label: '锁定：所有组织都必须使用这个模板',
@@ -43,15 +44,15 @@ export const welcomeZhCN = {
   languages: {
     heading: '语言',
     folders: '语言文件夹（每个人只得到其中一个的内容）：',
-    folder: (language: string, pages: number) => `${language}：${pages} 页`,
+    folder: (language: string, pages: number, max: number) => `${language}：${pages} / ${max} 页`,
     fallback: (language: string, folder: string) => `${language}：得到 ${folder} 文件夹`,
     nothing: (language: string) => `${language}：没有合适的文件夹，所以不会给任何内容`,
     outside: (n: number) => `有 ${n} 页在语言文件夹之外，会被忽略。`,
     whole: '没有语言文件夹：整个模板按个人的语言原样复制。',
-    perFolder: '上限按每个语言文件夹计算，而不是按整个模板。',
     tooLargeFolder: '有语言文件夹超出了上限，所以不会给任何人副本。',
   },
   builtin: {
+    lead: '也可以直接用服务器自带的中英文欢迎页。',
     button: '使用自带的欢迎页',
     title: '使用自带的欢迎页？',
     body: '这会新建一个空间，里面有中英文两套欢迎页（每种语言一个文件夹），并把它设为全站的模板。之后可以像编辑普通空间一样修改它的页面。',
