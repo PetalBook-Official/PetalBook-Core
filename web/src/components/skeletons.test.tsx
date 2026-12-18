@@ -298,11 +298,11 @@ describe('no generic page skeleton where a shape is known', () => {
       !p.endsWith('.test.tsx'),
   )
   it('finds the components', () => expect(inScope.length).toBeGreaterThan(50))
-  it('none of them uses the centerd 720px PageFallback', () => {
+  it('none of them uses the centered 720px PageFallback', () => {
     const left = inScope.filter((p) => /\bPageFallback\b/.test(sources[p]))
     expect(left).toEqual([])
   })
-  it('none of them draws its own centerd 720px column of bars', () => {
+  it('none of them draws its own centered 720px column of bars', () => {
     const left = inScope.filter(
       (p) =>
         p !== '/src/components/editor/EditorSession.tsx' &&

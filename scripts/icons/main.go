@@ -113,7 +113,7 @@ func render(v variant, petals [3][]pt) *image.NRGBA {
 	const ss = 8 // 8 x 8 samples per pixel
 	n := v.size
 	// Map icon pixels to favicon units. With no reach the whole icon is the
-	// 32 x 32 favicon; otherwise the mark is scaled and centerd so it fits
+	// 32 x 32 favicon; otherwise the mark is scaled and centered so it fits
 	// inside the circle a launcher's mask always leaves visible.
 	scale := viewBox / float64(n) // favicon units per pixel
 	offX, offY := 0.0, 0.0

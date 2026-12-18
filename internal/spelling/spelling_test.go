@@ -19,9 +19,10 @@ import (
 // also looks for: the -ise words by their stem and ending, and the other
 // spellings by word.
 var british = regexp.MustCompile(`(?i)` +
-	`(?:organ|recogn|normal|summar|author|apolog|minim|priorit|custom|optim|final|initial|serial|synchron|local|visual|sanit|util|real|emphas)is(?:e|ed|es|ing|ation|ations|er|ers|able)\b|` +
+	`(?:organ|recogn|normal|summar|author|apolog|minim|priorit|custom|optim|final|initial|serial|synchron|local|visual|sanit|util|real|emphas|capital|token|memo)is(?:e|ed|es|ing|ation|ations|er|ers|able)\b|` +
 	`colour|favour|honour|neighbour|behaviour|cancelled|cancelling|labelled|labelling|modelled|travell|` +
 	`licence|judgement|artefact|defence|catalogue|\bgrey|whilst|amongst|programme|\benrol\b|\bfulfil\b|` +
+	`\banalys(?:e|ed|es|ing|er|ers)\b|dialled|signalled|learnt|enrolment|fulfilment|\bmetres?\b|` +
 	`(?-i:\b[Cc]entre|[a-z]Centre)`)
 
 // allowed lists the strings that may keep a British form, each with the reason.
@@ -108,12 +109,12 @@ func TestUserFacingGoStringsAreUSEnglish(t *testing.T) {
 }
 
 func TestGuardSeesBritishForms(t *testing.T) {
-	for _, s := range []string{"organisation", "Organisations", "The colour", "Favourites", "was cancelled", "centred", "recognised", "labelled", "licence"} {
+	for _, s := range []string{"organisation", "Organisations", "The colour", "Favourites", "was cancelled", "centred", "recognised", "labelled", "licence", "analysed", "capitalise", "tokenised", "memoised", "dialled", "signalled", "learnt", "enrolment", "fulfilment", "two metres", "optimised", "customised", "prioritised", "minimised", "apologised", "finalised", "utilised", "initialised", "serialised"} {
 		if !british.MatchString(s) {
 			t.Errorf("%q is not seen", s)
 		}
 	}
-	for _, s := range []string{"organization", "color", "favorites", "canceled", "cancellation", "centered", "recognized", "labeled", "license", "organism", "optimistic", "promise", "otherwise", "noise"} {
+	for _, s := range []string{"organization", "color", "favorites", "canceled", "cancellation", "centered", "recognized", "labeled", "license", "organism", "optimistic", "analysis", "metered", "analyze", "promise", "otherwise", "noise"} {
 		if british.MatchString(s) {
 			t.Errorf("%q is wrongly seen", s)
 		}

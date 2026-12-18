@@ -33,6 +33,11 @@ const allowed: { path: RegExp; text: RegExp; why: string }[] = [
     why: "the name of a field in Microsoft Entra ID's provisioning form, which the administrator has to find there",
   },
   {
+    path: /\.icon$/,
+    text: /colour(?= color)/g,
+    why: 'search words match either spelling: a person may type the British one',
+  },
+  {
     path: /^security\./,
     text: /Entra 租户|签发令牌的租户|Entra tenant|the tenant that issued it/g,
     why: 'a Microsoft Entra tenant (a Microsoft directory), not a PetalBook organization',
@@ -51,11 +56,12 @@ const enWord = /tenan(t|cy)/i
 // The British forms, in one place: the -ise words by their stem and ending (so that "organism" or "optimistic" pass), the
 // other spellings by word. The Go guard (internal/spelling) keeps the same list for the strings of Core's Go code.
 const IZ =
-  'organ|recogn|normal|summar|author|apolog|minim|priorit|custom|optim|final|initial|serial|synchron|local|visual|sanit|util|real|emphas'
+  'organ|recogn|normal|summar|author|apolog|minim|priorit|custom|optim|final|initial|serial|synchron|local|visual|sanit|util|real|emphas|capital|token|memo'
 const british = new RegExp(
   `(?:${IZ})is(?:e|ed|es|ing|ation|ations|er|ers|able)\\b|` +
     'colour|favour|honour|neighbour|behaviour|cancelled|cancelling|labelled|labelling|modelled|travell|' +
-    'licence|judgement|artefact|defence|catalogue|\\bgrey|whilst|amongst|programme|\\benrol\\b|\\bfulfil\\b',
+    'licence|judgement|artefact|defence|catalogue|\\bgrey|whilst|amongst|programme|\\benrol\\b|\\bfulfil\\b|' +
+    '\\banalys(?:e|ed|es|ing|er|ers)\\b|dialled|signalled|learnt|enrolment|fulfilment|\\bmetres?\\b',
   'i',
 )
 // "centre" apart: it is looked for with its case, so that "emptyRecentReadOnly" is not one.
@@ -121,6 +127,16 @@ describe('the word for an organization', () => {
     expect(seen.some((t) => t === 'x.a.b: 某个租户')).toBe(true)
     expect(seen.filter((t) => t.startsWith('x.c') && /tenant/i.test(t))).toEqual([])
     expect(seen.filter(enBad)).toEqual(['x.d: Organisations'])
+  })
+  it('sees every British form it is meant to, and none of the US ones', () => {
+    for (const w of 'organisation colour favourite authorise cancelled cancelling centre centred recognised normalised labelled licence behaviour summarised analyse analysed capitalise tokenised memoised dialled signalled learnt enrolment fulfilment two-metres optimised customised prioritised minimised apologised finalised utilised initialised serialised'.split(
+      ' ',
+    ))
+      expect(isBritish(w), w).toBe(true)
+    for (const w of 'organization color favorite authorize canceled cancellation canceling center centered recognized normalized labeled license behavior summarized analyze analysis capitalize tokenized dialed signaled learned enrollment fulfillment meter metered optimized organism optimistic promise otherwise emptyRecentReadOnly'.split(
+      ' ',
+    ))
+      expect(isBritish(w), w).toBe(false)
   })
   it('is 组织 in every Chinese message, never 租户', () => {
     expect(offenders('zh-CN')).toEqual([])
@@ -221,6 +237,12 @@ describe('the source of the web app has no British spelling', () => {
   ]
   const allowed: { file: RegExp; line?: RegExp; text: RegExp; why: string }[] = [
     {
+      file: /^src\/i18n\/en-US\.ts$/,
+      line: /emoji colour color/,
+      text: /colour(?= color)/g,
+      why: 'search words match either spelling, as iconTags.json does',
+    },
+    {
       file: /./,
       text: /labelledby/gi,
       why: 'aria-labelledby is the name of a web-platform attribute',
@@ -241,7 +263,7 @@ describe('the source of the web app has no British spelling', () => {
       why: "a job's and a join request's state is the server's value `cancelled` until the server piece renames it",
     },
     {
-      file: /^src\/(components\/admin\/JoinRequests\.tsx|i18n\/(domains|manage)\/(en-US|zh-CN)\.ts)$/,
+      file: /^src\/(components\/admin\/JoinRequests\.tsx|i18n\/(domains|manage|siteStorage)\/(en-US|zh-CN)\.ts)$/,
       text: /\bcancelled(?=: )/g,
       why: "a table that is read by the state of a join request or a job (its tone, its label) has the server's `cancelled` as a key",
     },

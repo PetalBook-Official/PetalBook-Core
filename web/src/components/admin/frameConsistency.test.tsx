@@ -166,7 +166,7 @@ describe('the header component', () => {
     expect(shapes.size).toBe(1)
   })
   it('gives the buttons in the slot of the actions their own size on a desktop, and 40 px on a touch screen only', async () => {
-    // A page's own button may be the small or the default size; on a desktop it stays that size, centerd in the row.
+    // A page's own button may be the small or the default size; on a desktop it stays that size, centered in the row.
     for (const leading of [undefined, <span key="a">A</span>]) {
       const d = await draw({ title: 'T', leading, actions: <Button size="sm">One</Button> })
       const slot = tokens(d.host.querySelector('[data-slot="admin-page-actions"]'))

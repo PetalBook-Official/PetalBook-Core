@@ -18,7 +18,7 @@ import { useAdminPaths, useScope } from './TenantScope'
 import { ScopeSelector, useCurrentScope } from './ScopeSelector'
 
 // A row of the rail: 32 px with a mouse, 44 px on a touch screen and in the phone's drawer. Collapsed, a row is a
-// square centerd in the rail, so the icon is on the rail's center line and the highlight is a square round it; open,
+// square centered in the rail, so the icon is on the rail's center line and the highlight is a square round it; open,
 // it is a full-width row.
 const RAIL_ITEM =
   'flex h-11 items-center rounded-md text-sm outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring/50 md:h-8 pointer-coarse:min-h-11'

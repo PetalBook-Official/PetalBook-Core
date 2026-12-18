@@ -474,7 +474,7 @@ export const en: Messages = {
       favorite: 'favorite star bookmark sidebar',
       saveVersion: 'commit snapshot write checkpoint',
       pin: 'top sticky fix',
-      icon: 'emoji color color symbol picture',
+      icon: 'emoji colour color symbol picture',
       cover: 'cover banner header image picture photo',
       move: 'folder relocate transfer',
       delete: 'remove trash bin discard',

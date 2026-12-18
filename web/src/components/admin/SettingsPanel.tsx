@@ -342,7 +342,7 @@ function ValueControl({
   }
 }
 
-// The value of one layer, a single-line control centerd in the first line of its row (the height of the rule's buttons
+// The value of one layer, a single-line control centered in the first line of its row (the height of the rule's buttons
 // beside it), so that its center is the name's.
 function ValueEditor(props: ComponentProps<typeof ValueControl>) {
   const control = <ValueControl {...props} />
@@ -577,7 +577,7 @@ function RowTitle({
   const long = help !== undefined && isLongHelp(help)
   return (
     <>
-      {/* The first line of the row is as tall as the controls beside it (--ctl, set by the row) and everything in it is centerd
+      {/* The first line of the row is as tall as the controls beside it (--ctl, set by the row) and everything in it is centered
           on that line: the name (its padding makes one line of it exactly that tall, however many lines it wraps to), its
           "?" and its marks. So the name shares a center with a switch, a field or the rule's buttons. A help under it
           starts below that line; a rule with its note grows below the controls' first line, not around the name. */}
