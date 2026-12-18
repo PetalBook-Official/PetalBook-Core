@@ -309,6 +309,7 @@ export function emptySpace(info: Partial<SpaceInfo> & Pick<SpaceInfo, 'id' | 'na
     info: {
       role: 'owner',
       permissions: ['read', 'write', 'members', 'manage'],
+      canExport: true,
       personal: false,
       sync: 'local',
       inbox: 'Inbox',

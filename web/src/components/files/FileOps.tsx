@@ -43,6 +43,8 @@ const SetTypeDialog = lazy(() => import('./SetTypeDialog'))
 // So are the choice of a template for a new page and a folder's default template (with the words of templates).
 const NewPageDialog = lazy(() => import('./NewPageDialog'))
 const SetTemplateDialog = lazy(() => import('./SetTemplateDialog'))
+// Taking a folder out as a zip (with the words of exports, loaded with it).
+const ExportFolderDialog = lazy(() => import('./ExportFolderDialog'))
 // The icon and color of a folder or a page; the picker itself is a chunk of its own, loaded when it opens.
 const StyleDialog = lazy(() => import('./StyleDialog'))
 // Changing a field, or the tags, of several pages at once (with the words of that, loaded with them).
@@ -54,6 +56,7 @@ type Dialog =
   | { kind: 'rename'; path: string }
   | { kind: 'setType'; path: string }
   | { kind: 'setTemplate'; path: string }
+  | { kind: 'exportFolder'; path: string }
   | { kind: 'style'; item: FileItem }
   | { kind: 'newPage'; folder: string; meta?: PageMeta; templates: PageTemplate[]; initial: string }
   | { kind: 'move'; items: FileItem[]; onDone?: () => void }
@@ -78,6 +81,8 @@ export interface FileOps {
   setType: (path: string) => void
   // Opens the choice of a folder's default template (needs `manage`).
   setTemplate: (path: string) => void
+  // Opens the export of a folder and everything in it (needs `read`, and the organization's leave to export).
+  exportFolder: (path: string) => void
   // Opens the icon and color of a folder or a page (needs `write`).
   setStyle: (item: FileItem) => void
   // Opens the folder picker.
@@ -276,6 +281,7 @@ export function FileOpsProvider({ children }: { children: ReactNode }) {
     rename: (path) => setDialog({ kind: 'rename', path }),
     setType: (path) => setDialog({ kind: 'setType', path }),
     setTemplate: (path) => setDialog({ kind: 'setTemplate', path }),
+    exportFolder: (path) => setDialog({ kind: 'exportFolder', path }),
     setStyle: (item) => setDialog({ kind: 'style', item }),
     chooseMove: (items, onDone) => setDialog({ kind: 'move', items, onDone }),
     chooseSetField: (items, type, onDone) => setDialog({ kind: 'setField', pages: pageRefs(items), type, onDone }),
@@ -309,6 +315,11 @@ export function FileOpsProvider({ children }: { children: ReactNode }) {
       {dialog?.kind === 'setTemplate' && (
         <Suspense fallback={null}>
           <SetTemplateDialog path={dialog.path} spaceName={spaceName} onClose={close} />
+        </Suspense>
+      )}
+      {dialog?.kind === 'exportFolder' && (
+        <Suspense fallback={null}>
+          <ExportFolderDialog path={dialog.path} onClose={close} />
         </Suspense>
       )}
       {dialog?.kind === 'style' && (

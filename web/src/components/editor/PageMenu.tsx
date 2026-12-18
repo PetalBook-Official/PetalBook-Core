@@ -394,7 +394,11 @@ export function PageMenu({
         }
       />
       {exportOpen && (
-        <ExportDialog onPrint={() => void navigate(urls.print(page))} onClose={() => setExportOpen(false)} />
+        <ExportDialog
+          page={page}
+          onPrint={() => void navigate(urls.print(page))}
+          onClose={() => setExportOpen(false)}
+        />
       )}
       {widthOpen && (
         <PageWidthDialog

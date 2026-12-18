@@ -11,9 +11,13 @@ type Space struct {
 	// Permissions is what the caller may do in the space; clients show and hide
 	// controls by these, never by the role's name.
 	Permissions []string `json:"permissions"`
-	Personal    bool     `json:"personal"`
-	Sync        string   `json:"sync"`
-	Inbox       string   `json:"inbox"`
+	// CanExport: the caller may download an export of the space (the layered
+	// setting exports.members, see "Exports and downloads"). The web hides the
+	// download choices when it is false; print stays.
+	CanExport bool   `json:"canExport"`
+	Personal  bool   `json:"personal"`
+	Sync      string `json:"sync"`
+	Inbox     string `json:"inbox"`
 	// Icon is the space's icon: an emoji, the name of an icon, or an image's
 	// address; null when it has none (see "A space's icon").
 	Icon *SpaceIcon `json:"icon"`

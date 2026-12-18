@@ -1329,11 +1329,11 @@ and keeps it. The categories:
 |---|---|---|
 | `security` | sign-in failures (`login_failed`, `rate_limited`, `lockout`, `passkey_clone`), passkeys, identities, addresses, passwords, `sessions_ended`, sign-in providers, mail, `secret_changed`, email domains (`domain_*`) | core: always written |
 | `admin` | settings and rules, plans, tenants, people, invites, groups, tokens and grants, bulk jobs | core |
-| `data` | deleting, restoring and purging spaces, `space_taken_over`, `space_transferred`, `space_refetched`, space and page views, exports, `audit_downloaded` | core |
+| `data` | deleting, restoring and purging spaces, `space_taken_over`, `space_transferred`, `space_refetched`, space and page views, exports (`export_created`), `audit_downloaded` | core |
 | `system` | `dropped`, `audit_purged` | core |
 | `signins` | `login`, a session was started | `audit.signins`, on by default |
 | `reads` | a member opening a page or file | `audit.reads`, off |
-| `downloads` | attachments and file downloads | `audit.downloads`, off |
+| `downloads` | attachments and file downloads, `page_downloaded` | `audit.downloads`, off |
 | `api` | token and MCP calls | `audit.api`, off |
 
 A core category has no switch: nothing turns it off. An optional one is a
@@ -5649,6 +5649,104 @@ commit (or nothing), the same `ids` rules:
   as the page's properties panel) or "Tags"; the result says how many changed.
   Needs `write`. The commit message names the field and the count.
 
+
+## Exports and downloads
+
+A page, a folder or a whole space is downloaded as a file: a page as Markdown or HTML, a folder or a space as a zip of
+Markdown files or as a static HTML site. The files are those the space has saved, so a reader gets what they see;
+**drafts are never in an export**. The engine (`client/localapi`, `engine/export`) makes the files, so the single-user
+engine and the server answer the same; the server adds the policy, the limits and the audit. Printing a page, or saving
+it as a PDF, is the client's own print view and has no endpoint (see "Printing and PDF").
+
+An export streams: it is written to the response as the files are read, nothing is held in memory but one page, and
+nothing is written to the server's disk. Images and other files that are compressed already are stored in the zip as
+they are; only text is compressed. Larger exports are made in the background (later; see below).
+
+#### `GET /api/spaces/{space}/export/plan`
+
+Needs `read`. Query: `format` (`md`, `html` or `site`) and what is exported: `page=<id>`, or `folder=<path>` (a folder and
+everything below it; `folder=` with no value is the whole space). Not both. Answers what the export would be, before
+anything is sent:
+
+```json
+{"mode": "stream", "files": 3, "bytes": 18423, "type": "application/zip"}
+```
+
+- `mode` is `stream` (the `GET …/export` below sends it) or `job` (it is over the limits; see below). `files` counts the
+  pages and the attachments they use, `bytes` is their size in the space. `type` is the media type of the download:
+  `text/markdown`, `text/html` or `application/zip`.
+- The same errors as the export itself. `429 rate_limited` is the plan's too while the caller's place among the exports
+  being sent is taken (asking for a plan does not take one).
+
+#### `GET /api/spaces/{space}/export`
+
+Needs `read`. The same query. The answer is the file, with `Content-Disposition: attachment; filename="…";
+filename*=UTF-8''…` (`filename` is the name with everything outside ASCII replaced by `_`; `filename*` has it whole, for
+titles in any script), `Cache-Control: private, no-store` and `X-Content-Type-Options: nosniff`. The length is not
+known beforehand. The client makes the download with a plain link to this address (an `<a href download>`), never by
+fetching the body into memory, so that the browser streams it to disk; it calls the plan first, to show an error in place.
+
+| Export | Result |
+|---|---|
+| a page, `md`, no attachment | `text/markdown; charset=utf-8`: the page file **byte for byte**, as stored |
+| a page, `md`, with attachments | a zip: `<title>/<title>.md` and `<title>/assets/…`, the links relative |
+| a page, `html` | `text/html; charset=utf-8`: one standalone file, the theme in it, the images as `data:` addresses, at most 2 MiB for each image and 16 MiB for all; a link to another page is its text |
+| a page, `html`, past those caps, with an attachment that is not an image, or with math | a zip: `<title>/<title>.html`, `assets/…`, and the KaTeX files in `_static/` when there is math |
+| a folder or the space, `md` | a zip with the tree from the exported folder down (`<name>/…`), the attachments under `assets/` |
+| a folder or the space, `site` | a zip of a static site, built as the public pages are (`engine/publish`): `index.html`, `{slug}/index.html` for each page, `assets/`, relative links |
+
+- **Links are rewritten in the exported copy only**: the files of the space are never changed. In `md` the paths of
+  attachments (`/assets/…` and relative paths alike) and of pages inside the export become relative paths of the zip;
+  a link to a page outside it is left as the page has it. In `site` and `html` a link to a page outside the export is
+  its text, and an image or file that cannot be exported is its text or its alt text.
+- **Names are safe on every system**: no `..`, no absolute path, no `\`, no character Windows refuses (`<>:"/\|?*`) or
+  control character, no trailing dot or space, no reserved device name (`CON`, `PRN`, `AUX`, `NUL`, `COM1`–`COM9`,
+  `LPT1`–`LPT9`, with or without an extension), at most 120 bytes for one name. Two names that become the same, or
+  differ only by case, get ` (2)`, ` (3)`.
+- **Limits** (the server's; the engine has none and always streams): at most 2,000 files, at most 64 MiB, and every
+  attachment must be a file of the space itself (one only in the attachment repository would have to be fetched, which a
+  download does not do). Over them the plan says `job` and the export answers `413 export_too_large`.
+- **At most one export being sent for a person, and two on the server**: another answers `429 rate_limited` with
+  `Retry-After` (seconds). A person who is making an export is never put behind other requests: exports are the
+  server's lowest priority.
+- **Errors**: `400 invalid` (format missing, or not one this export has: a page is `md` or `html`, a folder or space `md`
+  or `site`; both or neither of `page` and `folder`), `403 export_forbidden` (the policy below), `403 forbidden` in a view
+  as a person, `404` (no such page or folder, or a folder without pages; and a space the caller is not in), `409
+  unavailable` (the space's files are not on the server now), `413 export_too_large`, `429 rate_limited`. An API token
+  with `read` may use both routes (the same limits apply); a view as a person may not (`403 view_as_read_only`).
+- A failure after the first byte cuts the connection: the browser reports a failed download, and no audit row is made.
+
+#### Policy: `exports.members`
+
+A layered setting (S, T, Sp; see "The layered keys"): who may download an export of a space. A choice, `readers` <
+`managers` < `off`, rule `tighten` (a lower layer may only choose a later value), default `readers`.
+
+| Value | Who may export |
+|---|---|
+| `readers` | everyone who can read the space |
+| `managers` | those who can manage the space |
+| `off` | nobody; `GET …/export` answers `403 export_forbidden` |
+
+The space object (`GET /api/spaces`, `GET /api/meta`) has `canExport`, true while the caller may export from it; it is
+the result of this setting and of the caller's role, never a permission a role is given. The web hides the download
+choices when it is false (print stays). The setting cannot stop a reader from printing, copying
+or saving what they can see in a browser; it controls what the server hands out as a file.
+
+#### Audit
+
+- A page downloaded: `page_downloaded`, category `downloads` (`audit.downloads`, off by default), with the page id and
+  the format.
+- A folder or space: `export_created`, category `data` (always written), with `{scope, folder, format, files, bytes,
+  streamed: true}`.
+
+Rows are written when the stream has ended whole.
+
+#### The web
+
+The page menu's **Export…** dialog offers Markdown, HTML and Print or save as PDF. A folder's context menu has **Export
+folder…** (a zip of Markdown, or an HTML site), and the space's settings, General, has **Export space**. They call the
+plan first and show its errors in the dialog: too large (large exports come later, in the background), not allowed, or
+busy (try again in a moment).
 
 ## Page types
 
@@ -14343,6 +14441,7 @@ tenant is set, see "Rules for a tenant"; "S!" is the server's alone):
 | `registration.approval`, `legal.version`, `admin.viewAs.notify`, `admin.viewAs.approval` | boolean, text, choice, boolean | S, T (see "Organization follow-ups") |
 | `audit.retentionDays` | limit 0 to 3,650 (default 0), a tenant may only lengthen | S, T (see "Administrators' views of people") |
 | `publishing.site`, `publishing.githubPages` | boolean, default off | S, T, Sp (see "Public pages") |
+| `exports.members` | choice `readers` < `managers` < `off`, default `readers`; `tighten` | S, T, Sp (see "Exports and downloads") |
 | `attachments.autoCleanup`, `attachments.autoCleanupDays` | boolean (default off), limit 7 to 365 (default 30) | S, T, Sp (see "Attachments no page refers to") |
 | `daily.languages`, `recycle.days`, `exports.maxBytes`, `users.*` | list, limits, choices | S! (`exports.days`: S + rule) |
 | `signin.*`, `sessions.*`, `captcha.*` | sign-in policy | S! (the sign-in page comes before any tenant is known) |

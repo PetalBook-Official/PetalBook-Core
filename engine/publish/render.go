@@ -299,6 +299,11 @@ func resolveFile(dir, dest string) (string, bool) {
 	return rel, true
 }
 
+// ResolveFile is the path from the root of the space of a relative destination
+// written in a page of folder dir; ok is false for a path that leaves the
+// space, names a hidden file or folder, or is a page.
+func ResolveFile(dir, dest string) (string, bool) { return resolveFile(dir, dest) }
+
 // ServableAsset says whether the file at rel may be a public attachment at all:
 // a file of the space that is not hidden and not a page.
 func ServableAsset(rel string) bool {
