@@ -7,7 +7,8 @@
 import type { WelcomeStatus, WelcomeTemplate } from '../../types.ts'
 import { LANGUAGE_TAGS } from '../../../i18n/languages.ts'
 import { HOME_ID, tenantOfSpace } from '../places.ts'
-import { Refusal, type Ctx, type Route } from '../kit.ts'
+import { Refusal, newId, reply, type Ctx, type Route } from '../kit.ts'
+import { emptySpace } from '../data/model.ts'
 import { current } from './auth.ts'
 
 export const WELCOME_KEY = 'welcome.space'
@@ -64,10 +65,11 @@ export function welcomeCheck(c: Ctx, tenant: string, id: unknown) {
 function templateOf(c: Ctx, id: string, console: string): WelcomeTemplate | null {
   if (id === '') return null
   const s = spaceOf(c, id)
-  if (!s || isPersonal(s)) return { id, name: '', state: 'missing', pages: 0, bytes: 0, tenant: null }
+  if (!s || isPersonal(s)) return { id, name: '', state: 'missing', pages: 0, bytes: 0, tenant: null, builtin: false }
   const t = tenantOfSpace(s)
   const allowed = t === HOME_ID || (console !== '' && t === console)
-  if (!allowed && console !== '') return { id: '', name: '', state: 'not_allowed', pages: 0, bytes: 0, tenant: null }
+  if (!allowed && console !== '')
+    return { id: '', name: '', state: 'not_allowed', pages: 0, bytes: 0, tenant: null, builtin: false }
   const org = console !== '' || t === HOME_ID ? undefined : c.data.admin.tenants.find((x) => x.id === t)
   const f = folders(s.pages)
   const m = measure(f.languages.length > 0 ? f.languages.reduce((n, l) => n + l.pages, 0) + f.outside : s.pages.length)
@@ -83,6 +85,7 @@ function templateOf(c: Ctx, id: string, console: string): WelcomeTemplate | null
           : 'ok',
     ...m,
     languages: f.languages,
+    builtin: id === c.data.admin.builtinWelcome,
     outside: f.languages.length > 0 ? f.outside : 0,
     tenant: org ? { id: org.id, name: org.name } : null,
   }
@@ -109,7 +112,45 @@ function status(
   }
 }
 
+// The built-in welcome pages: one folder per language with content, the pages written in it.
+const BUILTIN: Record<string, string[]> = {
+  'en-US': ['Start here', 'Write a page', 'Find things'],
+  'zh-CN': ['从这里开始', '写一页', '查找内容'],
+}
+
 export const welcomeRoutes: Route[] = [
+  [
+    'POST',
+    '/api/admin/welcome/builtin',
+    (c) => {
+      let s = c.data.admin.builtinWelcome ? spaceOf(c, c.data.admin.builtinWelcome) : undefined
+      const created = !s
+      if (!s) {
+        const info = { id: newId(c.data, '01SP'), name: 'Welcome pages' }
+        s = emptySpace(info)
+        for (const [folder, titles] of Object.entries(BUILTIN))
+          titles.forEach((title, i) =>
+            s!.pages.push({
+              id: `${info.id}P${folder}${i}`,
+              folder,
+              file: `${title}.md`,
+              meta: { id: `${info.id}P${folder}${i}`, title, created: '2026-12-17' },
+              body: 'x\n',
+              updated: c.now(),
+            }),
+          )
+        c.data.spaces.push(s)
+        c.data.admin.builtinWelcome = info.id
+      }
+      const entry = site(c)
+      if (entry) entry.site.value = s.info.id
+      return reply(created ? 201 : 200, {
+        space: { id: s.info.id, name: s.info.name },
+        created,
+        welcome: status(c, '', s.info.id, false, s.info.id, 'site', entry?.site.lower.mode === 'lock'),
+      })
+    },
+  ],
   [
     'GET',
     '/api/admin/welcome',

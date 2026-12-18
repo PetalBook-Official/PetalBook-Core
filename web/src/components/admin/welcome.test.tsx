@@ -284,3 +284,134 @@ describe('the Welcome pages of an organisation’s console', () => {
     expect(document.querySelector('[data-slot="welcome-locked"]')).not.toBeNull()
   })
 })
+
+// A per-language template (docs/api.md, "Per language"): the folders with their pages, the folder each other offered
+// language is given, what is ignored, and the built-in pages.
+const inFolder = (space: ReturnType<typeof addSpace>, folder: string, title: string) => {
+  const id = addPage(space, title)
+  space.pages.find((p) => p.id === id)!.folder = folder
+}
+const folders = () => [...document.querySelectorAll<HTMLElement>('[data-slot="welcome-folder"]')]
+const fallbacks = () => [...document.querySelectorAll<HTMLElement>('[data-slot="welcome-fallback"]')]
+const builtinButton = () =>
+  [...document.querySelectorAll('button')].find((b) => b.textContent === tw.builtin.button) as HTMLElement | undefined
+const builtinWrites = () =>
+  m!.requests.filter((r) => r.method === 'POST' && r.url.endsWith('/api/admin/welcome/builtin'))
+const dialog = () => document.querySelector<HTMLElement>('[role="alertdialog"]')
+const dialogButton = (label: string) =>
+  [...dialog()!.querySelectorAll('button')].find((b) => b.textContent === label) as HTMLElement
+
+describe('the language folders of the template', () => {
+  it('lists the folders with their pages, the fallback of each other language, and what is ignored', async () => {
+    await open('site', (d) => {
+      const s = addSpace(d, 'By language')
+      inFolder(s, 'en-US', 'One')
+      inFolder(s, 'en-US', 'Two')
+      inFolder(s, 'zh-CN', '一')
+      addPage(s, 'At the top')
+      setSite(d, 'welcome.space', s.info.id)
+    })
+    await settle(() => folders().length === 2, 'the folders')
+    expect(folders().map((f) => [f.dataset.tag, f.textContent])).toEqual([
+      ['en-US', tw.languages.folder('English', 2)],
+      ['zh-CN', tw.languages.folder('简体中文', 1)],
+    ])
+    expect(document.querySelector('[data-slot="welcome-outside"]')!.textContent).toBe(tw.languages.outside(1))
+  })
+
+  it('says which folder a language without one is given', async () => {
+    await open('site', (d) => {
+      const s = addSpace(d, 'Only English')
+      inFolder(s, 'en-US', 'One')
+      setSite(d, 'welcome.space', s.info.id)
+    })
+    await settle(() => folders().length === 1, 'the folder')
+    const zh = fallbacks().find((f) => f.dataset.tag === 'zh-CN')!
+    expect(zh.dataset.folder).toBe('en-US')
+    expect(zh.textContent).toBe(tw.languages.fallback('简体中文', 'English'))
+  })
+
+  it('says which language is given nothing when no folder fits', async () => {
+    await open('site', (d) => {
+      const s = addSpace(d, 'Only Chinese')
+      inFolder(s, 'zh-CN', '一')
+      setSite(d, 'welcome.space', s.info.id)
+    })
+    await settle(() => folders().length === 1, 'the folder')
+    // en-US has no folder and nothing after it in its chain has one either.
+    const en = fallbacks().find((f) => f.dataset.tag === 'en-US')!
+    expect(en.dataset.folder).toBe('')
+    expect(en.textContent).toBe(tw.languages.nothing('English'))
+  })
+
+  it('a template with no language folder shows none of this, and a folder over the cap makes it too large', async () => {
+    await open('site', (d) => setSite(d, 'welcome.space', siteSpace))
+    expect(document.querySelector('[data-slot="welcome-languages"]')).toBeNull()
+    await open('site', (d) => {
+      const s = addSpace(d, 'Too big')
+      for (let i = 0; i < 201; i++) inFolder(s, 'en-US', `P${i}`)
+      setSite(d, 'welcome.space', s.info.id)
+    })
+    await settle(() => folders().length === 1, 'the folder')
+    expect(document.querySelector('[data-slot="welcome-state"]')!.getAttribute('data-state')).toBe('too_large')
+    expect(document.querySelector('[data-slot="welcome-folder-large"]')).not.toBeNull()
+  })
+})
+
+describe('the built-in welcome pages', () => {
+  it('asks first, then makes the space and says so, and the status shows the folders', async () => {
+    await open('site')
+    await click(builtinButton())
+    expect(dialog()!.textContent).toContain(tw.builtin.body)
+    expect(dialog()!.textContent).not.toContain(tw.builtin.replaces)
+    expect(builtinWrites()).toHaveLength(0)
+    await click(dialogButton(tw.builtin.confirm))
+    await settle(() => builtinWrites().length === 1 && dialog() === null, 'the call')
+    await settle(() => folders().length === 2, 'the status')
+    expect(document.body.textContent).toContain(tw.builtin.made('Welcome pages'))
+  })
+
+  it('says that a template set now is replaced', async () => {
+    await open('site', (d) => setSite(d, 'welcome.space', siteSpace))
+    await click(builtinButton())
+    expect(dialog()!.textContent).toContain(tw.builtin.replaces)
+  })
+
+  it('cancelling calls nothing', async () => {
+    await open('site')
+    await click(builtinButton())
+    await click(dialogButton(tw.builtin.cancel))
+    await settle(() => dialog() === null, 'the dialog closes')
+    expect(builtinWrites()).toHaveLength(0)
+  })
+
+  it('the second time says the existing space is used again, with its edits', async () => {
+    await open('site')
+    for (const word of [tw.builtin.made('Welcome pages'), tw.builtin.reused('Welcome pages')]) {
+      await click(builtinButton())
+      await click(dialogButton(tw.builtin.confirm))
+      await settle(() => dialog() === null, 'the dialog closes')
+      await settle(() => document.body.textContent!.includes(word), word)
+    }
+    expect(builtinWrites()).toHaveLength(2)
+  })
+
+  it('shows a refusal in the dialog and keeps it open', async () => {
+    await open('site')
+    m!.fx.fail('POST', '/api/admin/welcome/builtin', 409, { code: 'quota_exceeded' }, { times: 1 })
+    await click(builtinButton())
+    await click(dialogButton(tw.builtin.confirm))
+    await settle(() => dialog()!.textContent!.includes(apiErrorText('quota_exceeded', {})!), 'the error')
+    expect(dialog()).not.toBeNull()
+  })
+
+  it('is not offered in an organisation’s console, nor to a person without the key', async () => {
+    await open('org')
+    expect(builtinButton()).toBeUndefined()
+    await open('site', (d) => {
+      const me = d.auth.users[0]
+      me.permissions = (me.permissions ?? []).filter((k) => k !== 'site.settings.manage')
+    })
+    expect(builtinButton()).toBeUndefined()
+  })
+})

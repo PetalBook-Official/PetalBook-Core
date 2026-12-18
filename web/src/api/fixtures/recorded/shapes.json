@@ -3293,6 +3293,7 @@
    "$or": [
     "null",
     {
+     "builtin": "boolean",
      "bytes": "number",
      "id": "string",
      "languages": [],
@@ -6911,6 +6912,78 @@
  "POST /api/admin/users/{}/view-as 400": {
   "error": "string",
   "message": "string"
+ },
+ "POST /api/admin/welcome/builtin 200": {
+  "created": "boolean",
+  "space": {
+   "id": "string",
+   "name": "string"
+  },
+  "welcome": {
+   "caps": {
+    "bytes": "number",
+    "pages": "number"
+   },
+   "effective": {
+    "source": "string",
+    "space": "string"
+   },
+   "follows": "boolean",
+   "locked": "boolean",
+   "own": "string",
+   "template": {
+    "builtin": "boolean",
+    "bytes": "number",
+    "id": "string",
+    "languages": [
+     {
+      "pages": "number",
+      "tag": "string"
+     }
+    ],
+    "name": "string",
+    "outside": "number",
+    "pages": "number",
+    "state": "string",
+    "tenant": "null"
+   }
+  }
+ },
+ "POST /api/admin/welcome/builtin 201": {
+  "created": "boolean",
+  "space": {
+   "id": "string",
+   "name": "string"
+  },
+  "welcome": {
+   "caps": {
+    "bytes": "number",
+    "pages": "number"
+   },
+   "effective": {
+    "source": "string",
+    "space": "string"
+   },
+   "follows": "boolean",
+   "locked": "boolean",
+   "own": "string",
+   "template": {
+    "builtin": "boolean",
+    "bytes": "number",
+    "id": "string",
+    "languages": [
+     {
+      "pages": "number",
+      "tag": "string"
+     }
+    ],
+    "name": "string",
+    "outside": "number",
+    "pages": "number",
+    "state": "string",
+    "tenant": "null"
+   }
+  }
  },
  "POST /api/auth/discover 200": {
   "sso": "null"

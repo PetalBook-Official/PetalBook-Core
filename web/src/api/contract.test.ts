@@ -1255,6 +1255,17 @@ function suite(target: Target) {
             await put('')
           }
         })
+
+        it('the built-in welcome pages are made once, and set as the template', async () => {
+          const first = await call(admin, 'POST', '/api/admin/welcome/builtin')
+          expect(first.status).toBe(201)
+          expect(first.json).toMatchObject({ created: true, space: { id: expect.any(String) } })
+          expect(first.json.welcome.template).toMatchObject({ id: first.json.space.id, builtin: true })
+          const again = await call(admin, 'POST', '/api/admin/welcome/builtin')
+          expect(again.status).toBe(200)
+          expect(again.json).toMatchObject({ created: false, space: { id: first.json.space.id } })
+          await call(admin, 'PUT', '/api/admin/settings/welcome.space', { value: '' })
+        })
       })
 
       describe('spaces', () => {

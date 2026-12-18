@@ -4451,6 +4451,14 @@ export interface WelcomeTemplate {
   languages?: { tag: string; pages: number }[]
   // The pages of a per-language template that no one is given.
   outside?: number
+  // Whether the space is the one the server made from its built-in welcome pages.
+  builtin?: boolean
+}
+// POST /api/admin/welcome/builtin: 201 when the space was made, 200 when the one made before is used again.
+export interface WelcomeBuiltin {
+  space: { id: string; name: string }
+  created: boolean
+  welcome: WelcomeStatus
 }
 export interface WelcomeStatus {
   own: string
