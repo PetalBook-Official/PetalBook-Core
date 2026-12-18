@@ -7,6 +7,8 @@ import type { MyExport } from '@/api/types'
 import { Toaster } from '@/components/ui/sonner'
 import { formatBytes } from '@/lib/bytes'
 import { tmx } from '@/i18n/myExports'
+import { myExportsEn } from '@/i18n/myExports/en-US'
+import { myExportsZhCN } from '@/i18n/myExports/zh-CN'
 import { tr } from '@/i18n/reverify'
 import { byText, click, installDomShims, mount, settle, type, type FxMounted } from '@/testing/harness'
 import { expectTapArea } from '@/testing/touch'
@@ -193,5 +195,53 @@ describe('asking for it', () => {
     )
     await settle(() => dialog() === null && !ask().disabled, 'the dialog to close and the button to be free')
     expect(status()).toBeNull()
+  })
+})
+
+describe("the day's limit", () => {
+  const wait = () => document.querySelector<HTMLElement>('[data-slot="account-data-wait"]')
+  const madeAgo = (ms: number) => (d: FixtureData) =>
+    void d.accountMade.push({ owner: d.auth.users[0]!.id, at: iso(Date.now() - ms) })
+
+  it('holds the button and says how long is left, in hours and minutes', async () => {
+    await open([], madeAgo(6 * 60_000))
+    await settle(() => wait() !== null, 'the time left')
+    expect(ask().disabled).toBe(true)
+    expect([a.again(1434), a.again(1435)]).toContain(wait()!.textContent)
+  })
+
+  it('writes the time left in both languages', () => {
+    expect(myExportsEn.account.again(1434)).toBe('You can ask again in 23 h 54 min.')
+    expect(myExportsEn.account.again(60)).toBe('You can ask again in 1 h.')
+    expect(myExportsEn.account.again(1)).toBe('You can ask again in 1 min.')
+    expect(myExportsZhCN.account.again(1434)).toBe('可以在 23 小时 54 分钟后再次申请。')
+    expect(myExportsZhCN.account.again(5)).toBe('可以在 5 分钟后再次申请。')
+  })
+
+  it('comes back when the day is over', async () => {
+    await open([], madeAgo(DAY + 60_000))
+    await settle(() => status() === null && !ask().disabled, 'the button')
+    expect(wait()).toBeNull()
+  })
+
+  it('holds the button after a refusal for the limit, which the page did not know yet', async () => {
+    await open()
+    expect(ask().disabled).toBe(false)
+    // The person asked from another window since the page was read.
+    madeAgo(60_000)(m!.fx.data)
+    await click(ask())
+    await settle(() => wait() !== null, 'the time left')
+    expect(posts()).toHaveLength(1)
+    expect(ask().disabled).toBe(true)
+  })
+
+  it('does not hold a failed one: it can be asked for again at once', async () => {
+    await open([made('failed', { error: 'No room' })])
+    await settle(() => status() !== null, 'the state')
+    expect(wait()).toBeNull()
+    expect(ask().disabled).toBe(false)
+    await click(ask())
+    await settle(() => status()?.dataset.state === 'queued', 'the new request')
+    expect(posts()).toHaveLength(1)
   })
 })

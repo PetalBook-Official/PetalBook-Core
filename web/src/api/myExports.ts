@@ -37,7 +37,8 @@ export function useStartAccountExport() {
   const qc = useQueryClient()
   return useMutation({
     mutationFn: () => api.startAccountExport(),
-    onSuccess: () => qc.invalidateQueries({ queryKey: MY_EXPORTS_KEY }),
+    // Read again whatever the answer: a refusal for the day's limit comes with a state the page did not know yet.
+    onSettled: () => qc.invalidateQueries({ queryKey: MY_EXPORTS_KEY }),
   })
 }
 

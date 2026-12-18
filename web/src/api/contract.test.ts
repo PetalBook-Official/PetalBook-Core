@@ -8608,6 +8608,9 @@ function suite(target: Target) {
         expect(again.status).toBe(429)
         expect((await again.json()).error).toBe('account_export_limit')
         expect(Number(again.headers.get('Retry-After'))).toBeGreaterThan(0)
+        // The list says when the day ends.
+        const limits = (await call(admin, 'GET', '/api/exports')).json.limits
+        expect(Date.parse(limits.accountNextAllowed)).toBeGreaterThan(Date.now())
       } finally {
         expect((await call(admin, 'DELETE', `/api/exports/${id}`)).status).toBe(204)
       }

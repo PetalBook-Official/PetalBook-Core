@@ -60,10 +60,8 @@ export const apiErrorsEn: ApiErrorTexts = {
   export_pending:
     'You already have 2 exports being prepared. Wait for one to finish, or cancel one in My exports, then try again.',
   export_limit: 'You are keeping as many exports as you may. Delete one in My exports to make room, then try again.',
-  account_export_limit: (p) =>
-    p.wait
-      ? `Your account data is already being made, is ready, or was asked for lately. You can ask again in ${p.wait}.`
-      : 'Your account data is already being made, is ready, or was asked for lately. You can ask once in 24 hours.',
+  account_export_limit:
+    'Your account data is already being made, is ready, or was asked for lately. You can ask once in 24 hours; the page says how long is left.',
   insufficient_storage: 'The server has no room for another export right now. Try again later.',
   exports_full: 'The exports already take all the room they may. Delete some, or wait for them to expire.',
 

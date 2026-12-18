@@ -4520,6 +4520,8 @@ export interface MyExportLimits {
   usedBytes: number
   // How many ready exports the person keeps, those the administration made for them included.
   usedKept: number
+  // When the person may ask for their account data again because of the day's limit (RFC 3339), "" when they may now.
+  accountNextAllowed: string
 }
 export interface MyExportList {
   items: MyExport[]

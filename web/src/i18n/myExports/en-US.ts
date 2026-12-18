@@ -70,6 +70,13 @@ export const myExportsEn: MyExportsMessages = {
     download: 'Download',
     open: 'Open My exports',
     loadFailed: 'The state of your last request could not be loaded',
+    askFailed: 'Your account data could not be requested',
+    // How long until the day's limit ends, from the minutes left (at least one).
+    again: (minutes: number) => {
+      const h = Math.floor(minutes / 60)
+      const m = minutes % 60
+      return `You can ask again in ${[h > 0 ? `${h} h` : '', m > 0 ? `${m} min` : ''].filter(Boolean).join(' ')}.`
+    },
   },
   job: {
     button: 'Prepare in the background',

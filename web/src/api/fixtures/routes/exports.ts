@@ -45,6 +45,21 @@ const viewOf = (e: MyExport & { owner: string }): MyExport => {
   void _owner
   return rest
 }
+// When the person last had their account data made: a ready one, or the mark a deleted one leaves.
+const madeAt = (c: Ctx): number | null => {
+  const id = me(c).id
+  const times = [
+    ...c.data.myExports
+      .filter((e) => e.owner === id && e.kind === 'account' && e.state === 'ready')
+      .map((e) => e.created),
+    ...c.data.accountMade.filter((m) => m.owner === id).map((m) => m.at),
+  ].map((t) => Date.parse(t))
+  return times.length ? Math.max(...times) : null
+}
+const nextAllowed = (c: Ctx): number | null => {
+  const at = madeAt(c)
+  return at !== null && at + DAY > c.now() ? at + DAY : null
+}
 const one = (c: Ctx) => find(mine(c), (e) => e.id === c.params.id, 'the export')
 
 export const exportRoutes: Route[] = [
@@ -116,11 +131,13 @@ export const exportRoutes: Route[] = [
     (c) => {
       const u = me(c)
       const own = mine(c).filter((e) => e.kind === 'account')
-      // One queued, running or ready at a time, and not again within 24 hours of the last (the fixture's clock is real).
+      // One queued, running or ready at a time, and not again within 24 hours of the last one that was made; one that
+      // failed is not counted, and frees the limit at once.
       const held = own.find((e) => e.state === 'queued' || e.state === 'running' || e.state === 'ready')
-      if (held)
+      const next = nextAllowed(c)
+      if (held || next !== null)
         throw new Refusal(429, 'account_export_limit', 'You have your account data already.', {
-          retryAfter: DAY / 1000,
+          retryAfter: next !== null ? Math.ceil((next - c.now()) / 1000) : DAY / 1000,
         })
       const now = c.now()
       const job: MyExport & { owner: string } = {
@@ -152,6 +169,7 @@ export const exportRoutes: Route[] = [
         usedBytes: mine(c)
           .filter((e) => e.state === 'ready')
           .reduce((n, e) => n + e.bytes, 0),
+        accountNextAllowed: nextAllowed(c) === null ? '' : rfc3339(nextAllowed(c)!),
       },
     }),
   ],
@@ -176,7 +194,10 @@ export const exportRoutes: Route[] = [
     'DELETE',
     '/api/exports/:id',
     (c) => {
-      remove(c.data.myExports, one(c) as never)
+      const e = one(c)
+      // The day's limit stays when the file is deleted.
+      if (e.kind === 'account' && e.state === 'ready') c.data.accountMade.push({ owner: e.owner, at: e.created })
+      remove(c.data.myExports, e as never)
     },
   ],
 ]

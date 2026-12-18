@@ -3415,6 +3415,7 @@
    }
   ],
   "limits": {
+   "accountNextAllowed": "string",
    "active": "number",
    "bytes": "number",
    "kept": "number",

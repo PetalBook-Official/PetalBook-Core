@@ -9,7 +9,7 @@ import {
   type RouteObject,
 } from 'react-router'
 import { useActiveSpace } from '@/api/hooks'
-import { isSettingsPath, type SettingsState } from '@/components/settings/useSettings'
+import { isSettingsPath, useSettingsSpace, type SettingsState } from '@/components/settings/useSettings'
 
 type Held = React.ContextType<typeof LocationContext>
 
@@ -42,6 +42,8 @@ export function AppPages({ routes, dialog }: { routes: RouteObject[]; dialog: Re
   const live = held && !open && held.location.key === real.key ? held : fresh
   if (!open && held !== live) setHeld(live)
 
+  // `/settings/…?space=<id>` opens that space's settings (before the space is read below).
+  useSettingsSpace(real)
   const { id: space } = useActiveSpace()
   const from = open ? placeOf((real.state as SettingsState | null)?.from) : null
   const target = open ? (from ?? (space ? `/s/${encodeURIComponent(space)}` : null)) : null

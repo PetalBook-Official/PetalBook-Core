@@ -71,6 +71,12 @@ export const myExportsZhCN = {
     download: '下载',
     open: '打开“我的导出”',
     loadFailed: '没能加载你上一次申请的状态',
+    askFailed: '没能申请你的账号数据',
+    again: (minutes: number) => {
+      const h = Math.floor(minutes / 60)
+      const m = minutes % 60
+      return `可以在 ${[h > 0 ? `${h} 小时` : '', m > 0 ? `${m} 分钟` : ''].filter(Boolean).join(' ')}后再次申请。`
+    },
   },
   job: {
     button: '在后台准备',

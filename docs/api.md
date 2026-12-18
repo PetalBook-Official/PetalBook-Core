@@ -5792,8 +5792,10 @@ they are not in and an API token are refused: `403 view_as_read_only`, `403 expo
 The caller's own exports of spaces, newest first (at most 50). Nobody else's is ever listed or found: another person's
 id is `404`, whoever asks, tenant and site administrators included (their exports of whole spaces are the
 administration's, `/api/admin/exports`). A session is needed; an API token is `403 token_scope`. The list answers
-`{"items": [<export>], "limits": {"active": 2, "kept": 5, "bytes": 2147483648, "usedBytes": 0, "usedKept": 0}}` (what a person may have,
-and what they use now: `usedKept` counts the ready exports not past their days, those the administration made for them included), the single one `<export>`:
+`{"items": [<export>], "limits": {"active": 2, "kept": 5, "bytes": 2147483648, "usedBytes": 0, "usedKept": 0, "accountNextAllowed": ""}}` (what a person may have,
+and what they use now: `usedKept` counts the ready exports not past their days, those the administration made for them included;
+`accountNextAllowed` is when they may ask for their account data again because of the day's limit, RFC 3339, `""` when they
+may now), the single one `<export>`:
 
 ```json
 {"id": "01JE…", "state": "ready", "kind": "space", "space": {"id": "01JD…", "name": "Notes", "open": true}, "folder": "", "format": "md",
@@ -5843,25 +5845,34 @@ the lane of the person's other exports (see "How jobs are run"), at the same low
 `exports.days`. It is downloaded as any other export, `GET /api/exports/{id}/download`, by its person alone, with a session;
 the file is named `petalbook-account-data.zip`.
 
-- **Limits.** A person has at most one account data queued, running or ready, and asks for it at most once in 24 hours,
-  counted from the request, whether or not the earlier one was deleted. Otherwise `429 account_export_limit` with
-  `Retry-After` (seconds): `pending` while one is being made, `daily` within 24 hours, and `ready` once the day is over but
-  the file is still kept (delete it to ask again). A failed or canceled one is not counted. The other limits of an export
-  answer as they do there (`409 export_pending`, `409 export_limit`, `507`).
+- **Limits.** A person has at most one account data queued, running or ready, and may ask again 24 hours after the last
+  one that was **made** (that reached ready): the day counts from then, and stays when the file is deleted, because the
+  row of the audit log that says it was made (`export_ready` with `kind: "account"`) is what is read. Otherwise `429
+  account_export_limit` with `Retry-After` (seconds): `pending` while one is being made, `daily` within 24 hours of the last
+  one made, and `ready` once the day is over but the file is still kept (delete it to ask again). One that failed (the
+  server's room included) or was canceled while it waited is not counted, and frees the limit at once; exports of
+  spaces never count for the day. `GET /api/exports` says when the day ends (`limits.accountNextAllowed`). The other
+  limits of an export answer as they do there (`409 export_pending`, `409 export_limit`, `507`).
 - **Audit and notices.** The request is audited as `export_created` (`data`) with `{scope: "account", format: "account",
   export, streamed: false}`, downloads as `export_downloaded`, and the end is an `export_ready` or `export_failed` notice
   of the usual shape with `format: "account"` and an empty `space` and `name`. No mail is sent.
+- **Organizations the session has not entered.** The zip is made for the session that asked. An organization of the
+  person that this session may not enter now (it asks for its own single sign-on and the session has not been through it, or
+  it is disabled) is **not included**: `organizations` holds only `{"slug": "…", "included": false, "reason":
+  "sign_in_required" | "disabled"}` for it, and nothing of it is anywhere else (no name, groups, spaces, notifications, audit
+  rows or the spaces of the tokens bound to it). The README says so: sign in to that organization and ask again to include it.
+  An organization that was entered has `included: true`.
 - **The zip.** Every file is made from the rows of this one person, read by their id; nothing of another person is in it.
   No password hash, token value (a token's name, access, spaces and dates only), passkey key or credential, sealed token of
   a linked account, or session id is ever written. Times are RFC 3339 in UTC.
 
 | File | Holds |
 |---|---|
-| `account.json` | `profile` (id, username, name, primary email and whether it is verified, language, whether there is a picture, passkey required, site administrator, disabled), `emails` (address, primary, verified, added), `preferences` (language), `linkedAccounts` (provider name and kind, the subject and login there, whether it is used to sign in, dates), `passkeys` (name, synced, created, last used), `apiTokens` (name, access, organization slug, spaces, created, expires, last used, revoked), and `created` |
-| `memberships.json` | `personalHome` (the role and the groups there), `organizations` (slug, name, role, state, how they joined, when, and the groups of the person in each), and `spaces` (id, name, organization slug, personal, the role, whether it comes through a group, `owner`, and for the spaces the person owns `exportLink`: the app address of the space's export section, `/s/{id}/settings/general#space-export-title`) |
+| `account.json` | `profile` (id, username, name, primary email and whether it is verified, language, whether there is a picture, passkey required, site administrator, disabled), `emails` (address, primary, verified, added), `preferences` (language), `linkedAccounts` (provider name and kind, the subject id (how the provider names the person) and login there, whether it is used to sign in, dates), `passkeys` (name, synced, created, last used), `apiTokens` (name, access, organization slug, spaces, created, expires, last used, revoked), and `created` |
+| `memberships.json` | `personalHome` (the role and the groups there), `organizations` (slug, `included`, name, role, state, how they joined, when, and the groups of the person in each; only slug, `included: false` and `reason` for one that was not entered), and `spaces` (id, name, organization slug, personal, the role, whether it comes through a group, `owner`, and for the spaces the person owns `exportLink`: the app address of the space's export section, `/settings/general?space={id}#space-export-title`, to put after the address the person uses for PetalBook; the app opens the settings of that space on its export section) |
 | `notifications.json` | `notifications`: id, time, kind, `ref`, `payload`, read and when, newest first (at most 5,000; `truncated` says more were left) |
-| `sign-ins.json` | `events`: the person's own rows of the audit log of the last 90 days in the `security` and `signins` categories, those they made and those about their account: time, `event` (the audit kind), category, `method`, `outcome` (`ok`, `failed` or `blocked`), `by` (`you`, or someone else, an administrator), `ip` as stored (never the address of someone else who acted on the account), `userAgent` where a row has one, and the few fields of the row's detail that say how and why; at most 20,000 (`truncated`). `openSessions`: the sessions open now (started, last used, method, client, user agent; no id). The server stores no approximate location, so none is given |
-| `README.txt` | What each file is, in English and Chinese, and that space contents are exported per space |
+| `sign-ins.json` | `events`: the person's own rows of the audit log of the last 90 days in the `security` and `signins` categories, those they made and those about their account: time, `event` (the audit kind), category, `method`, `outcome` (`ok`, `failed` or `blocked`), `by` (`you`; `no one signed in` for a row with no actor, such as a request about the account made by whoever typed its name; `someone else (an administrator)`; or `another account`), `ip` and `userAgent` only on the rows the person made themself (never for the others, so a stranger's address is not given), and the few fields of the row's detail that say how and why; at most 20,000 (`truncated`). The rows of an organization that was not entered are left out. `openSessions`: the sessions open now (started, last used, method, client, user agent; no id; not the held ones nor those past their lifetimes that the sweep has not deleted yet). The server stores no approximate location, so none is given |
+| `README.txt` | What each file is, in English and Chinese, what the subject id is, that space contents are exported per space (with how to use `exportLink`), and that an organization left out is included by signing in to it and asking again |
 
 An example, redacted:
 
@@ -5916,7 +5927,10 @@ plan first and show its errors in the dialog: not allowed, or busy (try again in
 **Prepare in the background** instead of a download (`POST …/exports`), and the account menu has **My exports**
 (`/exports`) for the files made, with their state, size and expiry, **Download** and **Delete**. Settings, Profile, has
 **Download my account data** (accounts mode only): it says what is included, its button asks to verify again as the other
-actions that ask do, and it shows the state of the last one with a link to My exports.
+actions that ask do, and it shows the state of the last one with a link to My exports. The button is held while one is
+waiting, running or ready, and while the day's limit holds, and then says for how long (`limits.accountNextAllowed`); a
+failed one can be asked for again at once. Settings opens on the space named by `?space={id}` (the space is remembered as the
+last one used, as opening one of its pages does), and on the section named by the hash (`/settings/general?space={id}#space-export-title`).
 
 ## Page types
 

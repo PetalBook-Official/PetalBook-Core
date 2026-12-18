@@ -257,6 +257,9 @@ export interface FixtureData {
   drop: DropStore
   // The exports people made in the background, newest last (routes/exports.ts); `owner` is the person's id.
   myExports: (MyExport & { owner: string })[]
+  // When each person's account data was made last (their id and the time, RFC 3339), which deleting the file does not
+  // erase: the day's limit counts from it (routes/exports.ts).
+  accountMade: { owner: string; at: string }[]
   // Counters for ids and versions, so a run is repeatable.
   counter: number
   // What a route appended: mail a person would be sent, and the like.
@@ -451,6 +454,7 @@ export function createData(options: FixtureOptions = {}): FixtureData {
     area: createArea(),
     drop: createDrop(),
     myExports: [],
+    accountMade: [],
     counter: 0,
     sent: { mail: [] },
   }

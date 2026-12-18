@@ -1,4 +1,4 @@
-import { useMemo } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router'
 import { Download, FileArchive } from 'lucide-react'
 import { toast } from 'sonner'
@@ -32,10 +32,20 @@ export function AccountDataSection() {
   const last = useMemo(() => list.data?.items.find((e) => e.kind === 'account'), [list.data])
   // One at a time, and one that is ready is kept until it is deleted: asking again only after one failed or expired.
   const waiting = last !== undefined && (exportActive(last) || last.state === 'ready')
+  // The day's limit: the server says when it ends. The time left is shown in hours and minutes, and read again each
+  // half minute while it holds, so the button comes back by itself.
+  const nextAt = Date.parse(list.data?.limits.accountNextAllowed ?? '')
+  const [now, setNow] = useState(() => Date.now())
+  const held = Number.isFinite(nextAt) && nextAt > now
+  useEffect(() => {
+    if (!Number.isFinite(nextAt)) return
+    const id = window.setInterval(() => setNow(Date.now()), 30_000)
+    return () => window.clearInterval(id)
+  }, [nextAt])
   const ask = () =>
     start.mutate(undefined, {
       onSuccess: () => toast.success(a.started, { duration: 4000 }),
-      onError: (err) => toast.error(err instanceof Error && err.message ? err.message : a.loadFailed),
+      onError: (err) => toast.error(err instanceof Error && err.message ? err.message : a.askFailed),
     })
   const statusText = (e: MyExport): string => {
     switch (e.state) {
@@ -65,7 +75,7 @@ export function AccountDataSection() {
         <p className="text-muted-foreground">{a.notIncluded}</p>
         <p className="text-xs text-muted-foreground">{a.limits}</p>
         <div className="flex flex-wrap items-center gap-2">
-          <Button type="button" disabled={waiting || start.isPending} onClick={ask} data-account-data-ask>
+          <Button type="button" disabled={waiting || held || start.isPending} onClick={ask} data-account-data-ask>
             <FileArchive aria-hidden="true" />
             {start.isPending ? a.starting : a.button}
           </Button>
@@ -79,6 +89,11 @@ export function AccountDataSection() {
             {a.open}
           </Button>
         </div>
+        {held && !waiting && (
+          <p className="text-xs text-muted-foreground" data-slot="account-data-wait">
+            {a.again(Math.max(1, Math.ceil((nextAt - now) / 60_000)))}
+          </p>
+        )}
         {list.isError && !list.data && <p className="text-xs text-destructive">{a.loadFailed}</p>}
         {last && (
           <p
