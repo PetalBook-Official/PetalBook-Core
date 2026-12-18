@@ -77,6 +77,14 @@ const GRANDFATHERED = new Set([
   'zh-guoyu', 'zh-hakka', 'zh-min', 'zh-min-nan', 'zh-xiang',
 ]) // prettier-ignore
 
+// The rules for text here are ASCII only, in the web app and in Go alike (engine/locale): a value with a character
+// above 0x7f names no language, only space and tab are trimmed (RFC 9110's optional whitespace), and case is folded for
+// ASCII letters alone (so "ſ" and the Kelvin sign are not "s" and "k").
+const isASCII = (s: string) => ![...s].some((c) => c.charCodeAt(0) > 0x7f)
+const trimOWS = (s: string) => s.replace(/^[ \t]+|[ \t]+$/g, '')
+const lowerASCII = (s: string) => s.replace(/[A-Z]/g, (c) => String.fromCharCode(c.charCodeAt(0) + 32))
+const upperASCII = (s: string) => s.replace(/[a-z]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 32))
+
 const alpha = (s: string) => /^[A-Za-z]+$/.test(s)
 const digits = (s: string) => /^[0-9]+$/.test(s)
 
@@ -85,26 +93,26 @@ const digits = (s: string) => /^[0-9]+$/.test(s)
 // any other. Null for what is not well formed, for a grandfathered tag, and for one with an extended language subtag
 // (zh-cmn), which names a language of its own. The same function as parseTag in engine/locale.
 function parseTag(s: string): Parts | null {
-  if (GRANDFATHERED.has(s.toLowerCase())) return null
+  if (GRANDFATHERED.has(lowerASCII(s))) return null
   const subs = s.split('-')
   if (subs.some((x) => x.length > 8 || !/^[A-Za-z0-9]+$/.test(x))) return null
   let i = 0
   if (subs[0].length < 2 || !alpha(subs[0])) return null
-  const p: Parts = { lang: subs[0].toLowerCase(), script: '', region: '' }
+  const p: Parts = { lang: lowerASCII(subs[0]), script: '', region: '' }
   i++
   if (i < subs.length && subs[i].length === 3 && alpha(subs[i])) return null // an extended language subtag
   if (i < subs.length && subs[i].length === 4 && alpha(subs[i])) {
-    p.script = subs[i][0].toUpperCase() + subs[i].slice(1).toLowerCase()
+    p.script = upperASCII(subs[i][0]) + lowerASCII(subs[i].slice(1))
     i++
   }
   if (i < subs.length && ((subs[i].length === 2 && alpha(subs[i])) || (subs[i].length === 3 && digits(subs[i])))) {
-    p.region = subs[i].toUpperCase()
+    p.region = upperASCII(subs[i])
     i++
   }
   // Variants.
   while (i < subs.length && (subs[i].length >= 5 || (subs[i].length === 4 && digits(subs[i][0])))) i++
   // Extensions: a singleton other than x, and at least one subtag of its own.
-  while (i < subs.length && subs[i].length === 1 && subs[i].toLowerCase() !== 'x') {
+  while (i < subs.length && subs[i].length === 1 && lowerASCII(subs[i]) !== 'x') {
     i++
     let n = 0
     while (i < subs.length && subs[i].length >= 2) {
@@ -113,7 +121,7 @@ function parseTag(s: string): Parts | null {
     }
     if (n === 0) return null
   }
-  if (i < subs.length && (subs[i].toLowerCase() !== 'x' || i + 1 === subs.length)) return null
+  if (i < subs.length && (lowerASCII(subs[i]) !== 'x' || i + 1 === subs.length)) return null
   if (p.script === '') {
     // Chinese is Traditional in Taiwan, Hong Kong and Macao and Simplified anywhere else, as CLDR has it.
     if (p.lang === 'zh') p.script = ['TW', 'HK', 'MO'].includes(p.region) ? 'Hant' : 'Hans'
@@ -124,7 +132,10 @@ function parseTag(s: string): Parts | null {
 
 const parts = LANGUAGE_TAGS.map((tag) => ({ tag, ...parseTag(tag)! }))
 
+// The longest tag that is read, and the longest value that is looked at at all: a longer one is no language before it
+// is trimmed or cut.
 const MAX_TAG_LENGTH = 35
+const MAX_INPUT_LENGTH = 256
 
 // Reads what a browser, a header or an old stored value says as a registry tag, or '' when it names no language of
 // the registry. It trims the value, reads _ as -, drops a POSIX encoding or modifier (zh_CN.UTF-8) and ignores case.
@@ -132,13 +143,15 @@ const MAX_TAG_LENGTH = 35
 // region first, else the first of that script in the registry (en is en-US, zh-Hant is zh-TW).
 export function resolveLanguage(input: unknown): Language | '' {
   if (typeof input !== 'string') return ''
-  let s = input.trim()
+  if (input.length > MAX_INPUT_LENGTH) return ''
+  let s = trimOWS(input)
+  if (!isASCII(s)) return ''
   const dot = s.search(/[.@]/)
   if (dot >= 0) s = s.slice(0, dot)
   s = s.replaceAll('_', '-')
   if (s === '' || s.length > MAX_TAG_LENGTH) return ''
-  const lower = s.toLowerCase()
-  const exact = LANGUAGE_TAGS.find((t) => t.toLowerCase() === lower)
+  const lower = lowerASCII(s)
+  const exact = LANGUAGE_TAGS.find((t) => lowerASCII(t) === lower)
   if (exact) return exact
   const p = parseTag(s)
   if (!p) return ''
@@ -179,19 +192,16 @@ export function resolveAcceptLanguage(header: string): Language | '' {
   }
   const items: { tag: string; q: number }[] = []
   for (const part of header.split(',').slice(0, MAX_HEADER_ENTRIES)) {
+    if (!isASCII(part)) continue // a value with a non-ASCII character is no language, whichever part of the item it is in
     const [head = '', ...params] = part.split(';')
-    const tag = head.trim()
+    const tag = trimOWS(head)
     if (tag === '') continue
     let q: number | null = 1
-    for (const p of params) {
-      const eq = p.trim().indexOf('=')
-      if (eq < 0 || p.trim().slice(0, eq).trim().toLowerCase() !== 'q') continue
-      q = qvalue(
-        p
-          .trim()
-          .slice(eq + 1)
-          .trim(),
-      )
+    for (const raw of params) {
+      const p = trimOWS(raw)
+      const eq = p.indexOf('=')
+      if (eq < 0 || lowerASCII(trimOWS(p.slice(0, eq))) !== 'q') continue
+      q = qvalue(trimOWS(p.slice(eq + 1)))
       if (q === null) break
     }
     if (q !== null && q > 0) items.push({ tag, q })

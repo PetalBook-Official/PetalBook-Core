@@ -71,10 +71,11 @@ function browserLanguages(): readonly string[] {
 // Whether this browser has a choice saved.
 const hasChoice = () => resolveLanguage(readStorage(LANG_KEY)) !== ''
 
-// The person's own language, a registry tag: dates, numbers and lists are formatted with it (`en-GB` writes
-// 17 December 2026), and it is what the server is told. `content` is the tag whose texts the page reads.
 // The default language in effect: the one the server last reported, else en-US.
 export const defaultLanguage: Lang = resolveLanguage(readStorage(DEFAULT_LANG_KEY)) || DEFAULT_LANGUAGE
+
+// The person's own language, a registry tag: dates, numbers and lists are formatted with it (`en-GB` writes
+// 17 December 2026), and it is what the server is told. `content` is the tag whose texts the page reads.
 export const lang: Lang = decideLanguage(readStorage(LANG_KEY), browserLanguages(), readStorage(DEFAULT_LANG_KEY))
 export const content: Content = contentOf(lang)
 

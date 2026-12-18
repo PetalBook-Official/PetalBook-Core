@@ -24,8 +24,48 @@ const (
 // of every fallback.
 const Default = EnUS
 
-// maxTagLen is the longest value Resolve reads.
-const maxTagLen = 35
+// maxTagLen is the longest tag Resolve reads, and maxInputLen the longest value
+// it looks at at all: anything longer is no language, before it is trimmed or
+// cut, so a hostile value costs one length check.
+const (
+	maxTagLen   = 35
+	maxInputLen = 256
+)
+
+// The rules for text here are ASCII only, in Go and in the web app alike: a
+// value with a byte above 0x7f names no language, only space and tab are
+// trimmed (RFC 9110's optional whitespace), and case is folded for ASCII letters
+// alone (so "ſ" and the Kelvin sign are not "s" and "k").
+func isASCII(s string) bool {
+	for i := 0; i < len(s); i++ {
+		if s[i] >= 0x80 {
+			return false
+		}
+	}
+	return true
+}
+
+func trimOWS(s string) string { return strings.Trim(s, " \t") }
+
+func lowerASCII(s string) string {
+	b := []byte(s)
+	for i, c := range b {
+		if c >= 'A' && c <= 'Z' {
+			b[i] = c + 'a' - 'A'
+		}
+	}
+	return string(b)
+}
+
+func upperASCII(s string) string {
+	b := []byte(s)
+	for i, c := range b {
+		if c >= 'a' && c <= 'z' {
+			b[i] = c - ('a' - 'A')
+		}
+	}
+	return string(b)
+}
 
 // Language is one entry of the registry.
 type Language struct {
@@ -169,7 +209,13 @@ func WordsFor(tag, def string) Words {
 // same language and script is taken, the one of the same region first, else
 // the first of that script in the registry (en is en-US, zh-Hant is zh-TW).
 func Resolve(s string) string {
-	s = strings.TrimSpace(s)
+	if len(s) > maxInputLen {
+		return ""
+	}
+	s = trimOWS(s)
+	if !isASCII(s) {
+		return ""
+	}
 	if i := strings.IndexAny(s, ".@"); i >= 0 {
 		s = s[:i]
 	}
@@ -178,7 +224,7 @@ func Resolve(s string) string {
 		return ""
 	}
 	for _, l := range registry {
-		if strings.EqualFold(l.Tag, s) {
+		if lowerASCII(l.Tag) == lowerASCII(s) {
 			return l.Tag
 		}
 	}
@@ -258,7 +304,7 @@ func isAlnum(s string) bool {
 // which names a language of its own.
 func parseTag(s string) (tagParts, bool) {
 	var p tagParts
-	if grandfathered[strings.ToLower(s)] {
+	if grandfathered[lowerASCII(s)] {
 		return p, false
 	}
 	subs := strings.Split(s, "-")
@@ -271,23 +317,23 @@ func parseTag(s string) (tagParts, bool) {
 	if l := len(subs[0]); l < 2 || !isAlpha(subs[0]) {
 		return p, false
 	}
-	p.lang = strings.ToLower(subs[0])
+	p.lang = lowerASCII(subs[0])
 	i++
 	if i < len(subs) && len(subs[i]) == 3 && isAlpha(subs[i]) {
 		return p, false // an extended language subtag
 	}
 	if i < len(subs) && len(subs[i]) == 4 && isAlpha(subs[i]) {
-		p.script = strings.ToUpper(subs[i][:1]) + strings.ToLower(subs[i][1:])
+		p.script = upperASCII(subs[i][:1]) + lowerASCII(subs[i][1:])
 		i++
 	}
 	if i < len(subs) && ((len(subs[i]) == 2 && isAlpha(subs[i])) || (len(subs[i]) == 3 && isDigits(subs[i]))) {
-		p.region = strings.ToUpper(subs[i])
+		p.region = upperASCII(subs[i])
 		i++
 	}
 	for i < len(subs) && ((len(subs[i]) >= 5) || (len(subs[i]) == 4 && subs[i][0] >= '0' && subs[i][0] <= '9')) {
 		i++ // a variant
 	}
-	for i < len(subs) && len(subs[i]) == 1 && !strings.EqualFold(subs[i], "x") {
+	for i < len(subs) && len(subs[i]) == 1 && lowerASCII(subs[i]) != "x" {
 		i++
 		n := 0
 		for i < len(subs) && len(subs[i]) >= 2 {
@@ -299,7 +345,7 @@ func parseTag(s string) (tagParts, bool) {
 		}
 	}
 	if i < len(subs) {
-		if !strings.EqualFold(subs[i], "x") || i+1 == len(subs) {
+		if lowerASCII(subs[i]) != "x" || i+1 == len(subs) {
 			return p, false
 		}
 	}
@@ -369,18 +415,21 @@ func ResolveAcceptLanguage(header string) string {
 		parts = parts[:maxHeaderEntries]
 	}
 	for _, part := range parts {
+		if !isASCII(part) {
+			continue // a value with a non-ASCII byte is no language, whichever part of the item it is in
+		}
 		fields := strings.Split(part, ";")
-		tag := strings.TrimSpace(fields[0])
+		tag := trimOWS(fields[0])
 		if tag == "" {
 			continue
 		}
 		q, ok := 1.0, true
 		for _, p := range fields[1:] {
-			k, v, found := strings.Cut(strings.TrimSpace(p), "=")
-			if !found || !strings.EqualFold(strings.TrimSpace(k), "q") {
+			k, v, found := strings.Cut(trimOWS(p), "=")
+			if !found || lowerASCII(trimOWS(k)) != "q" {
 				continue
 			}
-			f, valid := qvalue(strings.TrimSpace(v))
+			f, valid := qvalue(trimOWS(v))
 			if !valid {
 				ok = false
 				break
