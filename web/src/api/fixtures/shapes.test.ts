@@ -64,16 +64,10 @@ function pruned(shape: Shape, v: unknown): [Shape, unknown] {
   return [shape, v]
 }
 
-// What the fixtures say that the server does not say yet: the languages of docs/api.md, "Languages" (the account's
-// `lang`, the session's `defaultLanguage`, the labels of a daily option keyed by registry tag). They are not
-// recorded until the server sends them; this goes when they are.
+// What the fixtures say that the server does not say yet: the labels of a daily option keyed by registry tag
+// (docs/api.md, "Languages"), where the server still has `zh` and `en`. They are not recorded until the server sends
+// them; this goes when they are.
 const AHEAD: RegExp[] = [
-  // The session: the person's `lang` and the default language in effect.
-  /^GET \/api\/session 200: \$\.(defaultLanguage|user\.lang): a new key$/,
-  // The account, and every answer that carries the person as `user`.
-  /^(GET|PATCH) \/api\/account 200: \$\.user\.lang: a new key$/,
-  /^POST \/api\/(login|account\/emails\/primary|invites\/accept) (200|201): \$\.user\.lang: a new key$/,
-  // The labels of a built-in interface's options, keyed by registry tag in place of `zh` and `en`.
   /^(GET|PUT|DELETE|POST) \/api\/admin(\/tenants\/\{\})?\/daily[\w/{}-]* 200: \$\.providers\[\d+\]\.options\[\d+\]\.values\[\d+\]\.label\.(en|zh): missing$/,
   /^(GET|PUT|DELETE|POST) \/api\/admin(\/tenants\/\{\})?\/daily[\w/{}-]* 200: \$\.providers\[\d+\]\.options\[\d+\]\.values\[\d+\]\.label\.(en-US|zh-CN): a new key$/,
 ]
@@ -647,7 +641,7 @@ describe('the fixtures against the recorded shapes', () => {
   })
 
   it('lets through only the language keys of the routes that carry them', () => {
-    expect(isAhead('GET /api/session 200: $.user.lang: a new key')).toBe(true)
+    expect(isAhead('GET /api/session 200: $.user.lang: a new key')).toBe(false)
     expect(isAhead('GET /api/admin/daily 200: $.providers[3].options[0].values[2].label.zh: missing')).toBe(true)
     // Any other language key, on any other route or place, is a drift.
     expect(isAhead('GET /api/spaces 200: $.spaces[0].lang: a new key')).toBe(false)

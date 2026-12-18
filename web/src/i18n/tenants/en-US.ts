@@ -334,6 +334,7 @@ export const tenantsEn: TenantsMessages = {
         after: 'Tell them once it starts',
         before: 'Ask them first',
       },
+      'language.default': { 'en-US': 'English', 'zh-CN': '简体中文' },
       'registration.mode': {
         open: 'Open registration',
         invite: 'Invitation only',
@@ -378,6 +379,7 @@ export const tenantsEn: TenantsMessages = {
       legal: 'Legal',
       admin: 'Administrators’ views of people',
       daily: 'Daily text',
+      language: 'Language',
       mail: 'Mail',
       recycle: 'Recycle bin',
       audit: 'Audit log',
@@ -551,6 +553,7 @@ export const tenantsEn: TenantsMessages = {
       'storage.advanced.prefetch.enabled': 'Fetch archived and evicted spaces back when people sign in',
       'storage.advanced.prefetch.activeDays': 'Only for people active in the last days',
       'daily.languages': 'Languages of the daily text settings',
+      'language.default': 'Default language',
       'publishing.site': 'Spaces may publish pages as a site',
       'publishing.githubPages': 'Spaces may publish through GitHub Pages',
       'exports.days': 'Days an export is kept before it is removed',
@@ -588,6 +591,8 @@ export const tenantsEn: TenantsMessages = {
         'Empty, "any", or the id of a connection such as "github". The sort of remote every space must follow.',
       'storage.hosts': 'One host per line; * allows any. Read only when the server was started with --remote-host.',
       'daily.languages': 'Canonical language tags, such as zh-Hans and en.',
+      'language.default':
+        "The language of an account made with none, and the last resort when a text is looked up by language. A person's own language always wins. An organisation may set its own default unless the site locks this one.",
       'registration.mode':
         '"Invitation only" by default: people register through an invitation link. "Open registration" lets anyone register; "Registration closed" also stops invitation links and joining by email domain. The site\'s value applies to people who belong to no organisation; each organisation sets its own, which the site does not bound. Registering with a password requires mail to be configured.',
       'registration.perHour': 'The most registrations one organisation accepts in an hour.',

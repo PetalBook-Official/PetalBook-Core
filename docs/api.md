@@ -229,7 +229,8 @@ page's `<html lang>` is the content's tag.
   `POST /api/account/emails/primary`, `POST /api/users/{id}/password-reset`,
   `POST /api/session/reverify/email/begin`; `PATCH /api/account`.
 - Returned: `user.lang`; `defaultLanguage` of `GET /api/session` (the default
-  language in effect for the caller, the site's when signed out); the setting
+  language in effect for the caller: on an organization's own host the
+  organization's, else the site's, when signed out); the setting
   `language.default`; `languages` of the welcome status.
 - Stored: `users.lang`, `join_requests.lang`, the `lang` of a `welcome.copy`
   job's params, the browser's `pb.lang` and `pb.lang.default`.
@@ -609,7 +610,9 @@ Never an error; no session needed. `Cache-Control: no-store`.
 
 - `defaultLanguage`: the default language in effect for the caller (the
   setting `language.default` of the account's organization, else the site's;
-  the site's when signed out; `en-US` in single-user mode). See "Languages".
+  when signed out, the organization's whose own host the request is made on,
+  else the site's, so an organization's sign-in page speaks its language;
+  `en-US` in single-user mode). See "Languages".
 
 - `mode`: `single` or `accounts`.
 - `user`: the signed-in user, or `null`. In single-user mode it is always the

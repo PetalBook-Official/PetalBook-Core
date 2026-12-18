@@ -821,6 +821,7 @@
    "email": "string",
    "emailVerified": "boolean",
    "id": "string",
+   "lang": "string",
    "name": "string",
    "passkeyRequired": "boolean",
    "role": "string",
@@ -3657,6 +3658,7 @@
   "message": "string"
  },
  "GET /api/session 200": {
+  "defaultLanguage": "string",
   "hold": "null|string",
   "methods?": {
    "password": "boolean"
@@ -3685,6 +3687,7 @@
      "email": "string",
      "emailVerified?": "boolean",
      "id": "string",
+     "lang?": "string",
      "name": "string",
      "passkeyRequired?": "boolean",
      "permissions": [
@@ -5357,6 +5360,7 @@
     "email": "string",
     "emailVerified": "boolean",
     "id": "string",
+    "lang": "string",
     "lastActive?": "string",
     "name": "string",
     "passkeyRequired": "boolean",
@@ -5414,6 +5418,7 @@
    "emailVerified": "boolean",
    "emails": [],
    "id": "string",
+   "lang": "string",
    "name": "string",
    "passkeyRequired": "boolean",
    "passkeys": "number",
@@ -5504,6 +5509,7 @@
    "email": "string",
    "emailVerified": "boolean",
    "id": "string",
+   "lang": "string",
    "name": "string",
    "passkeyRequired": "boolean",
    "role": "string",
@@ -6045,6 +6051,7 @@
    "email": "string",
    "emailVerified": "boolean",
    "id": "string",
+   "lang": "string",
    "name": "string",
    "passkeyRequired": "boolean",
    "quota": {
@@ -6107,6 +6114,7 @@
    "email": "string",
    "emailVerified": "boolean",
    "id": "string",
+   "lang": "string",
    "name": "string",
    "passkeyRequired": "boolean",
    "role": "string",
@@ -6439,6 +6447,7 @@
     "email": "string",
     "emailVerified": "boolean",
     "id": "string",
+    "lang": "string",
     "name": "string",
     "passkeyRequired": "boolean",
     "role": "string",
@@ -6867,6 +6876,7 @@
    "email": "string",
    "emailVerified": "boolean",
    "id": "string",
+   "lang": "string",
    "name": "string",
    "passkeyRequired": "boolean",
    "role": "string",
@@ -7008,6 +7018,7 @@
    "email": "string",
    "emailVerified": "boolean",
    "id": "string",
+   "lang": "string",
    "name": "string",
    "passkeyRequired": "boolean",
    "permissions": [
@@ -7085,6 +7096,7 @@
    "email": "string",
    "emailVerified": "boolean",
    "id": "string",
+   "lang": "string",
    "name": "string",
    "passkeyRequired": "boolean",
    "permissions": [
