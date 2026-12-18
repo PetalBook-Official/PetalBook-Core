@@ -3,7 +3,7 @@ import { tc } from '@/i18n/console'
 import { formatBytes } from '@/lib/bytes'
 import { meterName, plain } from './Capacity'
 import { HomeCard } from './HomeCard'
-import { TrendChart } from './TrendChart'
+import { TrendChart, TrendRow } from './TrendChart'
 
 const td = tc.dashboard.capacity
 
@@ -15,7 +15,7 @@ export function Growth({ data }: { data: Dashboard }) {
   if (!c?.series) return null
   return (
     <HomeCard id="home-growth" slot="home-growth" title={td.growth}>
-      <div className="grid min-w-0 grid-cols-1 gap-x-6 gap-y-5 @min-[36rem]/body:grid-cols-3" data-slot="chart-row">
+      <TrendRow columns={3}>
         <TrendChart
           slot="bytes"
           title={td.growthOf(meterName('bytes'))}
@@ -37,7 +37,7 @@ export function Growth({ data }: { data: Dashboard }) {
           values={c.series.people}
           format={plain}
         />
-      </div>
+      </TrendRow>
     </HomeCard>
   )
 }
