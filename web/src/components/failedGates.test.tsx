@@ -102,9 +102,12 @@ describe('the administration, when the features cannot be read', () => {
       fixtures: { mode: 'accounts', data: (d) => void (d.features['features.auditDownload'] = false) },
     })
     await settle(() => document.querySelector('[data-chip="kind"]') !== null, 'the audit log')
-    expect(document.querySelector(`a[aria-label="${tsec.audit.download}"]`)).toBeNull()
+    // The CSV is an item of the toolbar's "..." menu: not there while the features are unknown, there once they are.
+    await click(document.querySelector(`button[aria-label="${tsec.audit.moreActions}"]`))
+    await settle(() => document.querySelector('[role="menu"] [role="menuitem"]') !== null, 'the menu')
+    expect(document.querySelector('[data-slot="audit-download"]')).toBeNull()
     release()
-    await settle(() => document.querySelector(`a[aria-label="${tsec.audit.download}"]`) !== null, 'the download')
+    await settle(() => document.querySelector('[data-slot="audit-download"]') !== null, 'the download')
   })
 
   it('the audited view is offered in the list of spaces when the features cannot be read, not while unknown', async () => {

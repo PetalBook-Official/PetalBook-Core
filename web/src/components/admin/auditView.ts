@@ -92,12 +92,18 @@ export function nameIndex(rows: readonly AuditItem[], me?: { id: string; name: s
 
 export const shortId = (id: string): string => id.slice(0, 8)
 
-// Who did it. Only an actor id makes an actor: `username` on a row is the person acted on (or what someone typed on a
-// refused sign-in), so it is never read as the actor. A name is known when the same person is the target of another row
-// the page holds (or is the signed-in person); otherwise the actor is their short id, with the whole id as the tooltip. A
-// row with no actor says so, except the server's own doings (the system category) and the command line.
+// The kinds the server writes for a person's own sign-in: it records the account (`user`) and the name (`username`, as
+// typed for a refused one) and no actor, since the person is the one acting. They are read as the actor and have no
+// other object.
+export const isSigninKind = (kind: string): boolean => kind === 'login' || kind === 'login_failed'
+
+// Who did it. Only an actor id makes an actor, except on a sign-in row (above), whose person is the actor: for a sign-in
+// the account's name, for a refused one the name that was typed (which may be nobody's). On any other row `username` is the
+// person acted on, so it is never read as the actor. A name is known when the same person is the target of another row the
+// page holds (or is the signed-in person); otherwise the actor is their short id, with the whole id as the tooltip. A row
+// with no actor says so, except the server's own doings (the system category) and the command line.
 export interface ActorView {
-  kind: 'name' | 'id' | 'cli' | 'system' | 'none'
+  kind: 'name' | 'id' | 'typed' | 'cli' | 'system' | 'none'
   text: string
   title?: string
 }
@@ -106,6 +112,13 @@ export function actorOf(r: AuditItem, names: ReadonlyMap<string, string>): Actor
     const name = names.get(r.actor)
     return name ? { kind: 'name', text: name, title: r.actor } : { kind: 'id', text: shortId(r.actor), title: r.actor }
   }
+  if (isSigninKind(r.kind)) {
+    if (r.user) {
+      const name = r.username || names.get(r.user)
+      return name ? { kind: 'name', text: name, title: r.user } : { kind: 'id', text: shortId(r.user), title: r.user }
+    }
+    if (r.username) return { kind: 'typed', text: r.username, title: ta.typedName }
+  }
   if (r.detail?.by === 'cli') return { kind: 'cli', text: ta.cli }
   if (r.category === 'system') return { kind: 'system', text: ta.system }
   return { kind: 'none', text: '—', title: ta.noActor }
@@ -113,12 +126,22 @@ export function actorOf(r: AuditItem, names: ReadonlyMap<string, string>): Actor
 
 const NAME_KEYS = ['name', 'title', 'username', 'domain', 'slug'] as const
 
-// What it was done to: the person, else a name the row's detail carries; none otherwise.
-export function targetOf(r: AuditItem): string {
+// The organisation a row is about, as an id: only where the row is about it and says nothing else (a site administrator
+// entering its scope, `tenant_console_opened`, whose detail holds the id and no name). '' for any other row.
+export function orgOf(r: AuditItem): string {
+  const id = r.kind === 'tenant_console_opened' ? r.detail?.tenant : undefined
+  return typeof id === 'string' ? id : ''
+}
+
+// What it was done to: the person, else a name the row's detail carries, else the organisation (by the names the page
+// holds, or its short id); none otherwise. A sign-in has no object: its person is the actor.
+export function targetOf(r: AuditItem, orgs?: ReadonlyMap<string, string>): string {
+  if (isSigninKind(r.kind)) return ''
   if (r.username) return r.username
   for (const k of NAME_KEYS) {
     const v = r.detail?.[k]
     if (typeof v === 'string' && v !== '') return v
   }
-  return ''
+  const org = orgOf(r)
+  return org ? (orgs?.get(org) ?? shortId(org)) : ''
 }

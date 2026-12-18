@@ -23,8 +23,9 @@ const FRAME =
   'inline-flex max-w-full min-w-0 items-center rounded-lg border text-sm transition-colors has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-ring/50'
 const UNSET = 'border-dashed border-border text-muted-foreground hover:bg-muted hover:text-foreground'
 const SET = 'border-solid border-border bg-secondary text-foreground'
+// The frame has a 1px border, so the body is 2px short of the chip's height: 30px inside a 32px chip, 34 inside 36.
 const BODY =
-  'inline-flex h-8 min-w-0 flex-1 touch-hit-y items-center pointer-coarse:h-9 gap-1.5 rounded-lg px-2.5 outline-none'
+  'inline-flex h-[30px] min-w-0 flex-1 touch-hit-y items-center pointer-coarse:h-[34px] gap-1.5 rounded-lg px-2.5 outline-none'
 
 function ChipFace({ label, value, set }: { label: string; value: string; set: boolean }) {
   return (

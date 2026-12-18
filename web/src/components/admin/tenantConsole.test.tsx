@@ -5,6 +5,7 @@ import { Route, Routes } from 'react-router'
 import type { FixtureData } from '@/api/fixtures/data/model'
 import { SidebarProvider } from '@/components/ui/sidebar'
 import { tc } from '@/i18n/console'
+import { tsec } from '@/i18n/security'
 import { tt } from '@/i18n/tenants'
 import { click, installDomShims, locationText, mount, settle, type FxMounted } from '@/testing/harness'
 import { addPerson, addTenant, ownRule, tenancyOn } from '@/testing/adminScene'
@@ -125,15 +126,21 @@ describe("the console in a tenant's scope", () => {
   })
 
   it("downloads the audit of the scope it shows: the tenant's tab names the scope in the address, the site's not", async () => {
+    // The CSV is in the "..." menu of the audit toolbar.
+    const href = async () => {
+      await settle(
+        () => document.querySelector(`button[aria-label="${tsec.audit.moreActions}"]`) !== null,
+        'the audit menu',
+      )
+      await click(document.querySelector(`button[aria-label="${tsec.audit.moreActions}"]`))
+      await settle(() => document.querySelector('[data-slot="audit-download"]') !== null, 'the download')
+      return document.querySelector<HTMLAnchorElement>('[data-slot="audit-download"]')!.getAttribute('href')!
+    }
     await open((id) => `/admin/tenants/${id}/audit`)
-    await settle(() => document.querySelector('[data-slot="audit-download"]') !== null, 'the download')
-    const scopedHref = document.querySelector<HTMLAnchorElement>('[data-slot="audit-download"]')!.getAttribute('href')!
-    expect(new URL(scopedHref, 'http://x').searchParams.get('scope')).toBe(`tenant:${tenant}`)
+    expect(new URL(await href(), 'http://x').searchParams.get('scope')).toBe(`tenant:${tenant}`)
 
     await open(() => '/admin/audit')
-    await settle(() => document.querySelector('[data-slot="audit-download"]') !== null, 'the download')
-    const siteHref = document.querySelector<HTMLAnchorElement>('[data-slot="audit-download"]')!.getAttribute('href')!
-    expect(new URL(siteHref, 'http://x').searchParams.has('scope')).toBe(false)
+    expect(new URL(await href(), 'http://x').searchParams.has('scope')).toBe(false)
   })
 
   it('shows a banner that names the tenant and leads out to its page, and only what a tenant administrator sees', async () => {

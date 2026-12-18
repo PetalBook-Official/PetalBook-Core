@@ -1,15 +1,41 @@
 import { useState, type ReactNode } from 'react'
+import { Link } from 'react-router'
 import { Check, Copy } from 'lucide-react'
 import type { AuditItem } from '@/api/types'
 import { Button } from '@/components/ui/button'
 import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from '@/components/ui/sheet'
+import { adminTenantPath } from '@/lib/urls'
 import { zonedTime } from '@/lib/time'
 import { tsec } from '@/i18n/security'
 import { StatusBadge } from './StatusBadge'
-import { actorOf, type ActorView, auditTone, categoryLabel, kindLabel, shortId, targetOf } from './auditView'
+import {
+  actorOf,
+  type ActorView,
+  auditTone,
+  categoryLabel,
+  isSigninKind,
+  kindLabel,
+  orgOf,
+  shortId,
+  targetOf,
+} from './auditView'
 
 const ta = tsec.audit
 const td = ta.drawer
+const NO_ORGS: ReadonlyMap<string, string> = new Map()
+
+// An organisation by its name, as a link to its page; a row it is in does not open as well.
+export function OrgLink({ id, name }: { id: string; name: string }) {
+  return (
+    <Link
+      to={adminTenantPath(id)}
+      onClick={(e) => e.stopPropagation()}
+      className="rounded-sm underline-offset-4 outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring/50"
+    >
+      {name}
+    </Link>
+  )
+}
 
 // An identifier shortened (the whole one is its tooltip), with a button that copies the whole.
 function ShortId({ label, value }: { label: string; value: string }) {
@@ -78,11 +104,16 @@ function Field({ label, children }: { label: string; children: ReactNode }) {
 export function AuditDrawer({
   row,
   names,
+  orgs = NO_ORGS,
+  link = false,
   onClose,
   onOnly,
 }: {
   row: AuditItem | null
   names: ReadonlyMap<string, string>
+  // The organisations' names by id, and whether one is linked to its page.
+  orgs?: ReadonlyMap<string, string>
+  link?: boolean
   onClose: () => void
   onOnly: (f: { actor: string } | { user: string }) => void
 }) {
@@ -91,7 +122,8 @@ export function AuditDrawer({
   if (row && row !== shown) setShown(row)
   const r = row ?? shown
   const tone = r ? auditTone(r) : 'neutral'
-  const target = r ? targetOf(r) : ''
+  const target = r ? targetOf(r, orgs) : ''
+  const org = r && link ? orgOf(r) : ''
   const actor: ActorView = r ? actorOf(r, names) : { kind: 'none', text: '' }
   const hasDetail = r !== null && Object.keys(r.detail ?? {}).length > 0
   return (
@@ -128,7 +160,15 @@ export function AuditDrawer({
                     )}
                   </Field>
                   <Field label={ta.columns.target}>
-                    {target ? target : r.user ? <ShortId label={td.targetId} value={r.user} /> : ta.noPerson}
+                    {org && target ? (
+                      <OrgLink id={org} name={target} />
+                    ) : target ? (
+                      target
+                    ) : r.user && !isSigninKind(r.kind) ? (
+                      <ShortId label={td.targetId} value={r.user} />
+                    ) : (
+                      ta.noPerson
+                    )}
                   </Field>
                   <Field label={ta.columns.category}>{categoryLabel(r.category)}</Field>
                   {r.capacity && <Field label={ta.capacity}>{ta.capacities[r.capacity] ?? r.capacity}</Field>}

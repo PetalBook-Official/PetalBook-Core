@@ -1,23 +1,28 @@
-import { TableSkeleton } from '@/components/skeletons'
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { useSearchParams } from 'react-router'
 import { useQueryClient } from '@tanstack/react-query'
-import { Download, Ellipsis, RefreshCw, Trash2 } from 'lucide-react'
+import { CircleHelp, Download, Ellipsis, RefreshCw, Trash2 } from 'lucide-react'
 import { adminApi, auditQuery, useAuditKinds, useAuditLog, useTenants } from '@/api/admin'
 import { useSession } from '@/api/hooks'
 import type { AuditCapacity, AuditCategory, AuditFilters, AuditItem } from '@/api/types'
 import { ErrorState } from '@/components/common'
 import { Button, buttonVariants } from '@/components/ui/button'
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
-import { FilterChip, TextFilterChip, type ChipOption } from '@/components/ui/filter-chip'
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu'
+import { FilterChip, TextFilterChip, ToggleChip, type ChipOption } from '@/components/ui/filter-chip'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { ListToolbar } from '@/components/ui/list-toolbar'
-import { rowMenuTrigger } from '@/components/ui/data-table'
-import { scrollFadeClass, useScrollFade } from '@/components/ui/scroll-fade'
-import { AdminPageActions } from './AdminPageHeader'
+import { Skeleton } from '@/components/ui/skeleton'
 import { useAcrossSite } from './TenantScope'
-import { AuditDrawer } from './AuditDrawer'
+import { useConsoleScopes } from './ScopeSelector'
+import { AuditDrawer, OrgLink } from './AuditDrawer'
+import { AuditHelpDialog } from './AuditHelp'
 import { AuditPurgeDialog } from './AuditPurge'
 import {
   actorOf,
@@ -26,6 +31,7 @@ import {
   groupByDay,
   kindLabel,
   nameIndex,
+  orgOf,
   rangeFrom,
   rangeOf,
   rangeOfParam,
@@ -37,6 +43,7 @@ import {
 import { useFeature } from '@/lib/features'
 import { scopeOfClient } from '@/lib/scopedClient'
 import { absoluteTime, clockTime } from '@/lib/time'
+import { cn } from 'cn'
 import { t } from '@/i18n'
 import { tsec } from '@/i18n/security'
 
@@ -93,9 +100,10 @@ const NO_FILTERS: Partial<AuditFilters> = {
   sensitive: false,
 }
 
-// The audit log, newest first, as a table under a heading for each day: category chips, filters (action, target, actor,
-// time, and the organisation for a site administrator) kept in the address, a CSV download of what they show, and a drawer
-// with everything a row holds. Purging is in the "..." menu of the page header.
+// The audit log, newest first, as a table under a heading for each day, under one toolbar row: the filters as chips
+// (category, sensitive actions, action, target, actor, and the organisation for a site administrator), kept in the address,
+// and at the right the time range, refresh and a "..." menu (the CSV of what the filters show, the help with what is not
+// recorded, and purging for the site). A drawer holds everything a row does.
 export function AuditSection() {
   const [params, setParams] = useSearchParams()
   const filters = useMemo(() => auditFiltersOf(params), [params])
@@ -141,8 +149,19 @@ export function AuditSection() {
   const days = useMemo(() => groupByDay(rows), [rows])
   const [open, setOpen] = useState<AuditItem | null>(null)
   const [purging, setPurging] = useState(false)
+  const [helping, setHelping] = useState(false)
   const [customOpen, setCustomOpen] = useState(false)
-  const tenants = useTenants(site).data ?? []
+  const tenantList = useTenants(site).data
+  const tenants = useMemo(() => tenantList ?? [], [tenantList])
+  // The organisations the page can name: the site's list, and the scopes the person may enter (an organisation's
+  // administrator sees its own).
+  const scopes = useConsoleScopes().data
+  const orgs = useMemo(() => {
+    const out = new Map<string, string>()
+    for (const sc of scopes ?? []) if (sc.id && sc.name) out.set(sc.id, sc.name)
+    for (const x of tenants) out.set(x.id, x.name)
+    return out
+  }, [scopes, tenants])
 
   // The kinds of the chosen categories (all of them when none is), in the registry's order.
   const kindOptions = useMemo<ChipOption[]>(() => {
@@ -153,28 +172,27 @@ export function AuditSection() {
       out.push({ value: filters.kind, label: kindLabel(filters.kind) })
     return out
   }, [kinds.data, filters.category, filters.kind])
+  // The category is one chip. A link may name several (`category=security,data`): they are one choice of the chip, which
+  // says them all, and a pick of its menu replaces them.
+  const categoryValue = filters.category.join(',')
+  const categoryOptions = useMemo<ChipOption[]>(() => {
+    const out: ChipOption[] = CATEGORIES.map((c) => ({ value: c, label: categoryLabel(c) }))
+    if (filters.category.length > 1)
+      out.unshift({ value: categoryValue, label: filters.category.map(categoryLabel).join(', ') })
+    return out
+  }, [filters.category, categoryValue])
 
   return (
     <div className="min-w-0 space-y-4" data-slot="audit-log">
-      {site && (
-        <AdminPageActions>
-          <DropdownMenu>
-            <DropdownMenuTrigger aria-label={ta.moreActions} className={`${rowMenuTrigger} border`}>
-              <Ellipsis className="size-4" aria-hidden="true" />
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="end" className="min-w-44">
-              <DropdownMenuItem className="min-h-10" data-slot="audit-purge-open" onClick={() => setPurging(true)}>
-                <Trash2 />
-                {ta.purge.open}
-              </DropdownMenuItem>
-            </DropdownMenuContent>
-          </DropdownMenu>
-        </AdminPageActions>
-      )}
       {purging && <AuditPurgeDialog onClose={() => setPurging(false)} />}
-      <Chips filters={filters} set={set} infos={kinds.data?.categories} />
+      {helping && (
+        <AuditHelpDialog
+          categories={kinds.data?.categories}
+          downloadOn={downloadOn}
+          onClose={() => setHelping(false)}
+        />
+      )}
       <ListToolbar
-        help={<p>{ta.help}</p>}
         active={anyFilter}
         onClear={() => set(NO_FILTERS)}
         trailing={
@@ -183,7 +201,7 @@ export function AuditSection() {
             <Button
               type="button"
               variant="ghost"
-              className="px-0"
+              size="icon"
               aria-label={ta.refresh}
               title={ta.refresh}
               onClick={() => {
@@ -193,22 +211,62 @@ export function AuditSection() {
             >
               <RefreshCw aria-hidden="true" className={log.isFetching && !log.isPending ? 'animate-spin' : ''} />
             </Button>
-            {downloadOn && (
-              <a
-                href={adminApi.auditDownloadUrl(filters, scope)}
-                download
-                title={ta.downloadHelp}
-                aria-label={ta.download}
-                className={buttonVariants({ variant: 'ghost', className: 'px-2.5' })}
-                data-slot="audit-download"
+            <DropdownMenu>
+              <DropdownMenuTrigger
+                aria-label={ta.moreActions}
+                title={ta.moreActions}
+                className={cn(buttonVariants({ variant: 'ghost', size: 'icon' }))}
               >
-                <Download aria-hidden="true" />
-                <span className="hidden sm:inline">{ta.download}</span>
-              </a>
-            )}
+                <Ellipsis aria-hidden="true" />
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end" className="min-w-52">
+                {downloadOn && (
+                  <DropdownMenuItem
+                    className="min-h-10"
+                    data-slot="audit-download"
+                    title={ta.downloadHelp}
+                    render={<a href={adminApi.auditDownloadUrl(filters, scope)} download />}
+                  >
+                    <Download />
+                    {ta.download}
+                  </DropdownMenuItem>
+                )}
+                <DropdownMenuItem className="min-h-10" data-slot="audit-help-open" onClick={() => setHelping(true)}>
+                  <CircleHelp />
+                  {ta.helpLabel}
+                </DropdownMenuItem>
+                {site && (
+                  <>
+                    <DropdownMenuSeparator />
+                    <DropdownMenuItem
+                      className="min-h-10"
+                      data-slot="audit-purge-open"
+                      onClick={() => setPurging(true)}
+                    >
+                      <Trash2 />
+                      {ta.purge.open}
+                    </DropdownMenuItem>
+                  </>
+                )}
+              </DropdownMenuContent>
+            </DropdownMenu>
           </>
         }
       >
+        <FilterChip
+          name="category"
+          label={ta.category}
+          allLabel={ta.allCategories}
+          value={categoryValue}
+          options={categoryOptions}
+          onChange={(v) => set({ category: v ? (v.split(',') as AuditCategory[]) : [] })}
+        />
+        <ToggleChip
+          name="sensitive"
+          label={ta.sensitive}
+          on={filters.sensitive === true}
+          onChange={(on) => set({ sensitive: on })}
+        />
         <FilterChip
           name="kind"
           label={ta.action}
@@ -246,34 +304,32 @@ export function AuditSection() {
       </ListToolbar>
       {(customOpen || rangeOf(filters, rangeParam) === 'custom') && <Custom filters={filters} set={set} />}
       {log.isPending ? (
-        <TableSkeleton toolbar={false} rows={6} columns={5} sortable={false} />
+        <AuditSkeleton />
       ) : log.isError ? (
         <ErrorState message={t.fmt.labelled(ta.loadFailed, log.error.message)} onRetry={() => void log.refetch()} />
       ) : rows.length === 0 ? (
-        <p className="text-sm text-muted-foreground">
-          {count + filters.category.length > 0 ? ta.emptyFiltered : ta.empty}
-        </p>
+        <p className="text-sm text-muted-foreground">{anyFilter ? ta.emptyFiltered : ta.empty}</p>
       ) : (
         <div className="overflow-hidden rounded-lg border">
           <table data-slot="audit-rows" className="w-full table-auto border-collapse text-left text-sm">
-            <thead className="border-b bg-muted/40 text-xs text-muted-foreground">
-              <tr>
-                <th scope="col" className="w-16 px-3 py-2 font-medium">
+            <thead className="border-b bg-muted/40 text-xs font-medium text-muted-foreground">
+              <tr className="h-9 pointer-coarse:h-10">
+                <th scope="col" className="w-16 px-3 font-medium">
                   {ta.columns.time}
                 </th>
-                <th scope="col" className="hidden px-3 py-2 font-medium sm:table-cell">
+                <th scope="col" className="hidden px-3 font-medium sm:table-cell">
                   {ta.columns.actor}
                 </th>
-                <th scope="col" className="px-3 py-2 font-medium">
+                <th scope="col" className="px-3 font-medium">
                   {ta.columns.action}
                 </th>
-                <th scope="col" className="hidden px-3 py-2 font-medium md:table-cell">
+                <th scope="col" className="hidden px-3 font-medium md:table-cell">
                   {ta.columns.target}
                 </th>
-                <th scope="col" className="hidden px-3 py-2 font-medium lg:table-cell">
+                <th scope="col" className="hidden px-3 font-medium lg:table-cell">
                   {ta.columns.category}
                 </th>
-                <th scope="col" className="hidden px-3 py-2 font-medium xl:table-cell">
+                <th scope="col" className="hidden px-3 font-medium xl:table-cell">
                   {ta.columns.ip}
                 </th>
               </tr>
@@ -290,7 +346,7 @@ export function AuditSection() {
                   </th>
                 </tr>
                 {d.rows.map((r) => (
-                  <Row key={r.id} r={r} names={names} onOpen={() => setOpen(r)} />
+                  <Row key={r.id} r={r} names={names} orgs={orgs} link={site} onOpen={() => setOpen(r)} />
                 ))}
               </tbody>
             ))}
@@ -309,14 +365,11 @@ export function AuditSection() {
           </Button>
         </div>
       )}
-      {downloadOn && (
-        <p className="text-xs text-muted-foreground" data-slot="audit-download-note">
-          {ta.downloadNote}
-        </p>
-      )}
       <AuditDrawer
         row={open}
         names={names}
+        orgs={orgs}
+        link={site}
         onClose={() => setOpen(null)}
         onOnly={(f) => {
           set(f)
@@ -350,9 +403,14 @@ function Range({
     else set({ from: rangeFrom(r), to: '' }, r)
   }
   const btn = (pressed: boolean) =>
-    `h-8 pointer-coarse:h-9 px-3 text-sm outline-none transition-colors first:rounded-l-lg last:rounded-r-lg focus-visible:z-10 focus-visible:ring-2 focus-visible:ring-ring/50 touch-hit-y ${pressed ? 'bg-secondary font-medium text-foreground' : 'text-muted-foreground hover:bg-muted hover:text-foreground'}`
+    `h-full px-2.5 text-sm outline-none transition-colors first:rounded-l-[7px] last:rounded-r-[7px] focus-visible:z-10 focus-visible:ring-2 focus-visible:ring-ring/50 touch-hit-y ${pressed ? 'bg-secondary font-medium text-foreground' : 'text-muted-foreground hover:bg-muted hover:text-foreground'}`
   return (
-    <div role="group" aria-label={ta.range} data-slot="audit-range" className="inline-flex divide-x rounded-lg border">
+    <div
+      role="group"
+      aria-label={ta.range}
+      data-slot="audit-range"
+      className="inline-flex h-8 pointer-coarse:h-9 divide-x rounded-lg border"
+    >
       {(['h24', 'd7', 'd30'] as const).map((r) => (
         <button
           key={r}
@@ -395,7 +453,7 @@ function Custom({ filters, set }: { filters: AuditFilters; set: (p: Partial<Audi
         <Input
           id="audit-from"
           type="date"
-          className="h-10 w-44"
+          className="h-8 w-44"
           value={filters.from.slice(0, 10)}
           max={filters.to.slice(0, 10) || undefined}
           onChange={(e) => set({ from: e.target.value })}
@@ -406,83 +464,36 @@ function Custom({ filters, set }: { filters: AuditFilters; set: (p: Partial<Audi
         <Input
           id="audit-to"
           type="date"
-          className="h-10 w-44"
+          className="h-8 w-44"
           value={filters.to.slice(0, 10)}
           min={filters.from.slice(0, 10) || undefined}
           onChange={(e) => set({ to: e.target.value })}
         />
       </div>
-      <p className="pb-2.5 text-xs text-muted-foreground" data-slot="audit-custom-hint">
+      <p className="pb-1.5 text-xs text-muted-foreground" data-slot="audit-custom-hint">
         {ta.customHint}
       </p>
     </div>
   )
 }
 
-// The categories as a strip of toggles, scrolling sideways without a bar where it does not fit (its edges fade). An
-// optional category that is off says so: nothing is being written to it.
-function Chips({
-  filters,
-  set,
-  infos,
-}: {
-  filters: AuditFilters
-  set: (p: Partial<AuditFilters>) => void
-  infos: { id: AuditCategory; on: boolean; setting: string | null }[] | undefined
-}) {
-  const strip = useRef<HTMLDivElement>(null)
-  useScrollFade(strip)
-  const toggle = (c: AuditCategory) =>
-    set({ category: filters.category.includes(c) ? filters.category.filter((x) => x !== c) : [...filters.category, c] })
-  const sensitive = filters.sensitive === true
+// A table of the shape the rows will have while they load: the header, and rows of the height a row has.
+function AuditSkeleton() {
   return (
-    <div className="min-w-0" role="group" aria-label={ta.categoriesLabel} data-slot="audit-categories">
-      <div ref={strip} className={`${scrollFadeClass} -mx-1 flex gap-2 px-1 py-1`}>
-        <Button
-          type="button"
-          size="sm"
-          variant={filters.category.length === 0 ? 'default' : 'outline'}
-          aria-pressed={filters.category.length === 0}
-          className="shrink-0"
-          data-category=""
-          onClick={() => set({ category: [] })}
-        >
-          {ta.allCategories}
-        </Button>
-        {CATEGORIES.map((c) => {
-          const info = infos?.find((i) => i.id === c)
-          const off = info !== undefined && !info.on
-          const pressed = filters.category.includes(c)
-          return (
-            <Button
-              key={c}
-              type="button"
-              size="sm"
-              variant={pressed ? 'default' : 'outline'}
-              aria-pressed={pressed}
-              title={off && info.setting ? ta.categoryOffHint(info.setting) : undefined}
-              className="shrink-0"
-              data-category={c}
-              data-off={off ? '' : undefined}
-              onClick={() => toggle(c)}
-            >
-              {ta.categories[c]}
-              {off && <span className="text-xs font-normal opacity-70">{ta.categoryOff}</span>}
-            </Button>
-          )
-        })}
-        {/* The sensitive actions, across the categories: what the home's "View all" opens. */}
-        <Button
-          type="button"
-          size="sm"
-          variant={sensitive ? 'default' : 'outline'}
-          aria-pressed={sensitive}
-          className="shrink-0"
-          data-filter="sensitive"
-          onClick={() => set({ sensitive: !sensitive })}
-        >
-          {ta.sensitive}
-        </Button>
+    <div data-slot="audit-skeleton" aria-busy="true" className="overflow-hidden rounded-lg border">
+      <span role="status" className="sr-only">
+        {ta.loading}
+      </span>
+      <div className="h-9 border-b bg-muted/40 pointer-coarse:h-10" />
+      <div className="divide-y">
+        {Array.from({ length: 8 }, (_, i) => (
+          <div key={i} className="flex h-11 items-center gap-4 px-3 sm:h-10">
+            <Skeleton className="h-3.5 w-12 shrink-0" />
+            <Skeleton className="hidden h-3.5 w-24 shrink-0 sm:block" />
+            <Skeleton className="h-3.5 w-40 max-w-full min-w-0 flex-1 sm:flex-none" />
+            <Skeleton className="hidden h-3.5 w-28 shrink-0 md:block" />
+          </div>
+        ))}
       </div>
     </div>
   )
@@ -491,10 +502,24 @@ function Chips({
 // One row. The whole row opens the drawer (a click anywhere), and the action's name is a button, so the keyboard can too.
 // Under 640px the actor and the target move under the action's name; the category and the address wait for room (they
 // are in the drawer).
-function Row({ r, names, onOpen }: { r: AuditItem; names: ReadonlyMap<string, string>; onOpen: () => void }) {
+function Row({
+  r,
+  names,
+  orgs,
+  link,
+  onOpen,
+}: {
+  r: AuditItem
+  names: ReadonlyMap<string, string>
+  orgs: ReadonlyMap<string, string>
+  // Whether an organisation is linked to its page (the site's console has one).
+  link: boolean
+  onOpen: () => void
+}) {
   const tone = auditTone(r)
   const actor = actorOf(r, names)
-  const target = targetOf(r)
+  const target = targetOf(r, orgs)
+  const org = link ? orgOf(r) : ''
   const label = kindLabel(r.kind)
   const mono = actor.kind === 'id' ? 'font-mono text-xs' : ''
   return (
@@ -546,7 +571,11 @@ function Row({ r, names, onOpen }: { r: AuditItem; names: ReadonlyMap<string, st
       </th>
       <td className="hidden max-w-48 px-3 py-2.5 align-top md:table-cell">
         <span className="block truncate" title={target}>
-          {target || <span className="text-muted-foreground">{'—'}</span>}
+          {org && target ? (
+            <OrgLink id={org} name={target} />
+          ) : (
+            target || <span className="text-muted-foreground">{'—'}</span>
+          )}
         </span>
       </td>
       <td className="hidden px-3 py-2.5 align-top whitespace-nowrap text-muted-foreground lg:table-cell">
