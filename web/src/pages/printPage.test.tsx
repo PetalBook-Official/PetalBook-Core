@@ -48,7 +48,17 @@ afterEach(async () => {
   vi.resetModules()
 })
 
-async function openPrint() {
+interface Open {
+  // Start on the page in the editor, and go to the print view from there (the cache then holds the page).
+  from?: 'editor'
+  // Changes the space before the app starts.
+  scene?: (space: ReturnType<typeof sharedSpace>) => void
+  // The print address of a page that does not exist.
+  missing?: boolean
+  // The read of the page fails with this status (true: 500).
+  failRead?: boolean | number
+}
+async function openPrint(options: Open = {}) {
   let id = ''
   let space = ''
   const fx = createFixtureServer({
@@ -58,6 +68,7 @@ async function openPrint() {
       const s = sharedSpace(d, 'viewer')
       space = s.info.id
       id = addPage(s, '打印的页面', BODY, { tags: ['甲', 'beta'], subtitle: '副标题' })
+      options.scene?.(s)
     },
   })
   globalThis.fetch = fixtureFetch(fx)
@@ -67,14 +78,45 @@ async function openPrint() {
     body: JSON.stringify({ identifier: MOCK_ADMIN.username, password: MOCK_ADMIN.password }),
   })
   expect(login.status).toBe(200)
-  window.history.pushState({}, '', `/s/${space}/p/${id}/print`)
+  if (options.failRead) {
+    const real = globalThis.fetch
+    const status = options.failRead === true ? 500 : options.failRead
+    globalThis.fetch = ((input: RequestInfo | URL, init?: RequestInit) => {
+      const url = typeof input === 'string' ? input : input instanceof URL ? input.pathname : input.url
+      if (url.includes(`/pages/${id}`) && (init?.method ?? 'GET') === 'GET')
+        return Promise.resolve(
+          new Response(JSON.stringify({ error: 'x', message: 'no' }), {
+            status,
+            headers: { 'Content-Type': 'application/json' },
+          }),
+        )
+      return real(input, init)
+    }) as typeof fetch
+  }
+  const target = `/s/${space}/p/${options.missing ? 'nope' : id}/print`
+  window.history.pushState({}, '', options.from === 'editor' ? `/s/${space}/p/${id}` : target)
   const { default: App } = await import('@/App')
   host = document.createElement('div')
   document.body.appendChild(host)
   root = createRoot(host)
   await act(async () => root!.render(<App />))
-  await settle(() => document.querySelector('[data-slot="print-view"] .pb-prose table') !== null, 'the print view')
-  return { space, id }
+  if (options.from === 'editor') {
+    await settle(
+      () => document.querySelector('.pb-prose')?.textContent?.includes('English text') ?? false,
+      'the editor',
+    )
+    return { space, id, fx, target }
+  }
+  if (!options.missing && !options.failRead)
+    await settle(() => document.querySelector('[data-slot="print-view"] .pb-prose table') !== null, 'the print view')
+  return { space, id, fx, target }
+}
+// Goes to an address inside the app, as a link does.
+async function goTo(address: string) {
+  await act(async () => {
+    window.history.pushState({ idx: 1 }, '', address)
+    window.dispatchEvent(new PopStateEvent('popstate', { state: { idx: 1 } }))
+  })
 }
 const q = (sel: string) => document.querySelector<HTMLElement>(sel)
 
@@ -90,13 +132,7 @@ describe('the print view', () => {
     expect(sheet.querySelector('.pb-prose')!.textContent).toContain('English text')
     expect(sheet.querySelector('.pb-prose')!.getAttribute('contenteditable')).toBe('false')
     // No sidebar, no top bar, no toolbar, no editing of the title.
-    for (const sel of [
-      '[data-slot="sidebar-wrapper"]',
-      '[data-slot="sidebar"]',
-      'header[data-fold]',
-      '[role="toolbar"]',
-      'textarea',
-    ])
+    for (const sel of ['[data-slot="sidebar"]', 'header[data-fold]', '[role="toolbar"]', 'textarea'])
       expect(q(sel), sel).toBeNull()
     // The bar is there for the screen.
     expect(q('[data-slot="print-bar"]')!.textContent).toContain(t.exporting.printAction)
@@ -119,7 +155,7 @@ describe('the print view', () => {
     expect(print).toHaveBeenCalledTimes(2)
   })
 
-  it('goes back to the page, in place', async () => {
+  it('goes back one step when the app has history, else to the page in place', async () => {
     gate.ready = () => new Promise(() => {})
     vi.spyOn(window, 'print').mockImplementation(() => {})
     const { space, id } = await openPrint()
@@ -127,12 +163,29 @@ describe('the print view', () => {
     await settle(() => window.location.pathname === `/s/${space}/p/${id}`, 'the page')
   })
 
+  it('goes back one step when it was opened from the page', async () => {
+    gate.ready = () => new Promise(() => {})
+    vi.spyOn(window, 'print').mockImplementation(() => {})
+    const { space, id, target } = await openPrint({ from: 'editor' })
+    await goTo(target)
+    await settle(() => q('[data-slot="print-bar"]') !== null, 'the print view')
+    const back = vi.spyOn(window.history, 'go')
+    await click(q('[data-slot="print-bar"] button'))
+    expect(back).toHaveBeenCalledWith(-1)
+    expect(space).toBeTruthy()
+    expect(id).toBeTruthy()
+  })
+
   it('in an installed web app on iOS says to open it in Safari, and does not print by itself', async () => {
     ;(navigator as { standalone?: boolean }).standalone = true
     gate.ready = () => Promise.resolve()
     const print = vi.spyOn(window, 'print').mockImplementation(() => {})
     await openPrint()
-    expect(q('[data-slot="print-unavailable"]')!.textContent).toBe(t.exporting.unavailable)
+    expect(q('[data-slot="print-unavailable"]')!.textContent).toContain(t.exporting.unavailable)
+    const write = vi.fn(() => Promise.resolve())
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText: write }, configurable: true })
+    await click(q('[data-slot="print-copy-link"]'))
+    expect(write).toHaveBeenCalledWith(window.location.href)
     await act(async () => void (await new Promise((r) => setTimeout(r, 50))))
     expect(print).not.toHaveBeenCalled()
   })
@@ -147,6 +200,91 @@ describe('the print view', () => {
     await act(async () => root!.unmount())
     root = undefined
     expect(document.documentElement.classList.contains('dark')).toBe(true)
+  })
+})
+
+describe('the print view reads the page afresh', () => {
+  it('prints what the page says now, not the copy the editor left in the cache', async () => {
+    gate.ready = () => new Promise(() => {})
+    vi.spyOn(window, 'print').mockImplementation(() => {})
+    const { space, id, fx, target } = await openPrint({ from: 'editor' })
+    const here = `/s/${space}/p/${id}`
+    // Print, back to the editor (the page stays in the cache) ...
+    await goTo(target)
+    await settle(() => document.querySelector('[data-slot="print-view"] .pb-prose table') !== null, 'the print view')
+    await goTo(here)
+    await settle(
+      () => document.querySelector('[data-slot="print-view"]') === null && !!document.querySelector('.pb-prose'),
+      'the editor',
+    )
+    // ... text that reached the server meanwhile (typed, saved) ...
+    const page = fx.data.spaces.find((x) => x.info.id === space)!.pages.find((p) => p.meta.id === id)!
+    page.body += '\n\n新增的一段 NEWTEXT\n'
+    // ... and print again: the new text is there.
+    await goTo(target)
+    await settle(() => document.querySelector('[data-slot="print-view"] .pb-prose table') !== null, 'the print view')
+    await settle(
+      () => document.querySelector('[data-slot="print-sheet"]')?.textContent?.includes('NEWTEXT') ?? false,
+      'the new text',
+    )
+  })
+
+  it('says so when a stale draft is left out and the saved version is printed', async () => {
+    gate.ready = () => new Promise(() => {})
+    vi.spyOn(window, 'print').mockImplementation(() => {})
+    await openPrint({
+      scene: (s) => {
+        const p = s.pages[0]!
+        // A draft on another base than the file now has: stale.
+        s.drafts[p.meta.id as string] = {
+          version: 'v1',
+          baseRev: 'an-older-rev',
+          meta: p.meta,
+          body: '旧草稿 OLDDRAFT',
+          updated: Date.now(),
+          first: Date.now(),
+        }
+      },
+    })
+    expect(q('[data-slot="print-sheet"]')!.textContent).not.toContain('OLDDRAFT')
+    expect(q('[data-slot="print-saved"]')!.textContent).toBe(t.exporting.savedVersion)
+  })
+})
+
+describe('when the page cannot be shown', () => {
+  it('a page that is not there is the not-found page, with a way out', async () => {
+    await openPrint({ missing: true })
+    await settle(
+      () => document.body.textContent!.includes(t.editor.notFound) || document.body.textContent!.includes(t.notFound),
+      'not found',
+    )
+    expect(document.querySelector('[data-slot="print-view"]')).toBeNull()
+    expect(document.querySelector('a[href^="/s/"]')).not.toBeNull()
+  })
+
+  it('a failed read offers Retry and a way back to the page', async () => {
+    const { space, id } = await openPrint({ failRead: true })
+    await settle(() => q('[data-slot="print-error"]') !== null, 'the error')
+    const box = q('[data-slot="print-error"]')!
+    expect(box.querySelector('a')!.getAttribute('href')).toBe(`/s/${space}/p/${id}`)
+    expect(box.textContent).toContain(t.list.retry)
+  })
+
+  it('a refusal has no Retry, and goes back to the space', async () => {
+    const { space } = await openPrint({ failRead: 403 })
+    await settle(() => q('[data-slot="print-error"]') !== null, 'the error')
+    const box = q('[data-slot="print-error"]')!
+    expect(box.querySelector('a')!.getAttribute('href')).toBe(`/s/${space}/`)
+    expect(box.textContent).not.toContain(t.list.retry)
+  })
+})
+
+describe('the print route is behind the space gate', () => {
+  it('a space that was switched off shows its notice and not the page', async () => {
+    gate.ready = () => new Promise(() => {})
+    await openPrint({ scene: (s) => void (s.info.disabled = true), missing: true })
+    await settle(() => document.body.textContent!.includes(t.spaces.disabledTitle), 'the notice')
+    expect(document.querySelector('[data-slot="print-view"]')).toBeNull()
   })
 })
 
@@ -169,9 +307,17 @@ describe('what printing waits for', () => {
     expect(Date.now() - started).toBeLessThan(1000)
   })
 
+  it('does not wait for a diagram that has no text', () => {
+    const box = document.createElement('div')
+    box.innerHTML = `<div class="pb-diagram"><p class="pb-diagram-note">${t.code.diagramEmpty}</p></div>`
+    expect(pendingDrawing(box)).toBe(false)
+    box.innerHTML = `<div class="pb-diagram"><p class="pb-diagram-note">${t.code.diagramRendering}</p></div>`
+    expect(pendingDrawing(box)).toBe(true)
+  })
+
   it('sees a formula that is still loading and a diagram that is still drawing', () => {
     const box = document.createElement('div')
-    box.innerHTML = '<div class="pb-diagram"><p class="pb-diagram-note">Rendering</p></div>'
+    box.innerHTML = `<div class="pb-diagram"><p class="pb-diagram-note">${t.code.diagramRendering}</p></div>`
     expect(pendingDrawing(box)).toBe(true)
     box.innerHTML = '<div class="pb-diagram"><img src="data:,"></div>'
     expect(pendingDrawing(box)).toBe(false)
@@ -189,8 +335,41 @@ describe('light colors for paper', () => {
     window.dispatchEvent(new Event('afterprint'))
     expect(document.documentElement.classList.contains('dark')).toBe(true)
     off()
-    document.documentElement.classList.remove('dark')
-    expect(forceLight()).toBeTypeOf('function')
+  })
+
+  it('sets the color scheme to light too (the theme writes it inline on <html>) and puts back what was there', () => {
+    const root = document.documentElement
+    root.classList.add('dark')
+    root.style.colorScheme = 'dark'
+    const back = forceLight()
+    expect(root.style.colorScheme).toBe('light')
+    expect(root.classList.contains('dark')).toBe(false)
+    back()
+    expect(root.style.colorScheme).toBe('dark')
+    expect(root.classList.contains('dark')).toBe(true)
+    root.classList.remove('dark')
+    root.style.colorScheme = 'light'
+    const again = forceLight()
+    again()
+    // A page that was light stays light: nothing adds the dark class.
+    expect(root.classList.contains('dark')).toBe(false)
+    expect(root.style.colorScheme).toBe('light')
+    root.style.colorScheme = ''
+  })
+
+  it('does the same for a Ctrl/Cmd+P print, whatever the order of the events', () => {
+    const root = document.documentElement
+    const off = installPrintLight()
+    root.classList.add('dark')
+    root.style.colorScheme = 'dark'
+    window.dispatchEvent(new Event('beforeprint'))
+    expect(root.style.colorScheme).toBe('light')
+    window.dispatchEvent(new Event('afterprint'))
+    expect(root.style.colorScheme).toBe('dark')
+    expect(root.classList.contains('dark')).toBe(true)
+    off()
+    root.classList.remove('dark')
+    root.style.colorScheme = ''
   })
 })
 
@@ -218,9 +397,15 @@ describe('the print stylesheet', () => {
     expect(block).toMatch(/display: none !important/)
   })
 
+  it('gives a table the width of its text: no cap on a cell, so a long-text column keeps its room', () => {
+    expect(block).not.toMatch(/max-width: 14em/)
+    expect(block).toMatch(/\.pb-prose td\s*{[^}]*max-width: none;[^}]*min-width: 0;[^}]*overflow-wrap: anywhere;/)
+    expect(block).toMatch(/\.pb-prose table\s*{[^}]*table-layout: auto;[^}]*width: 100%;/)
+  })
+
   it('sets the margin, the light colors, the cover and the breaks', () => {
     expect(block).toMatch(/@page\s*{\s*margin: 18mm;/)
-    expect(block).toContain('color-scheme: light')
+    expect(block).toContain('color-scheme: light !important')
     expect(block).toMatch(/max-height: 5cm/)
     expect(block).toMatch(/break-inside: avoid/)
     expect(block).toMatch(/break-after: avoid/)

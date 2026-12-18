@@ -1,13 +1,15 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { useNavigate, useParams } from 'react-router'
+import { Link, useNavigate, useParams } from 'react-router'
 import { EditorContent, useEditor } from '@tiptap/react'
 import { Printer } from 'lucide-react'
-import { usePage, useTypes } from '@/api/hooks'
+import { ApiError } from '@/api/client'
+import { pageReadAfter, pageReadMark, usePage, useTypes } from '@/api/hooks'
 import type { Page } from '@/api/types'
-import { ErrorState, PageFallback } from '@/components/common'
+import { PageFallback } from '@/components/common'
 import { coverOf } from '@/components/editor/cover'
 import { CodeBlockWithView } from '@/components/editor/code/codeBlock'
 import { MathBlockWithView, MathInlineWithView } from '@/components/editor/math/mathExtensions'
+import { NotFoundPage } from '@/pages/NotFoundPage'
 import { PageIcon } from '@/components/icons/PageIcon'
 import { Button } from '@/components/ui/button'
 import { fieldsOf } from '@/editor/saveController'
@@ -36,21 +38,58 @@ const COLUMN: Record<PageWidth, string> = {
 export default function PrintPage() {
   const { space = '', id = '' } = useParams()
   const query = usePage(space, id)
-  // What the person sees when they open the page: their own draft when they have one, else the file.
-  const read = query.data
-  const page = read?.draft && !read.draft.stale ? { ...read, meta: read.draft.meta, body: read.draft.body } : read
-  if (page) return <Sheet key={page.id} space={space} page={page} />
-  if (query.isError)
-    return (
-      <ErrorState
-        message={t.fmt.labeled(t.exporting.loadFailed, query.error.message)}
-        onRetry={() => void query.refetch()}
-      />
-    )
+  // The page as the cache holds it may have been read before this view opened (the editor left it there, and the person
+  // typed on since): only a read that began after the view opened counts, as in the editor (EditorHost, useFreshPage).
+  const [mark] = useState(pageReadMark)
+  const data = query.data
+  const fresh = data && pageReadAfter(data, mark) ? data : null
+  const stale = !!data && !fresh
+  const { refetch } = query
+  useEffect(() => {
+    if (stale) void refetch()
+  }, [stale, refetch])
+  if (fresh) {
+    // What the person sees when they open the page: their own draft when they have one, else the file.
+    const draft = fresh.draft && !fresh.draft.stale ? fresh.draft : null
+    const page = draft ? { ...fresh, meta: draft.meta, body: draft.body } : fresh
+    return <Sheet key={fresh.id} space={space} page={page} savedOnly={!!fresh.draft?.stale} />
+  }
+  if (query.isError && !query.isFetching) {
+    // A page that is not there is the not-found page, with its way out.
+    if (query.error instanceof ApiError && query.error.status === 404)
+      return <NotFoundPage message={t.editor.notFound} />
+    return <Failed space={space} id={id} error={query.error} onRetry={() => void refetch()} />
+  }
   return <PageFallback />
 }
 
-function Sheet({ space, page }: { space: string; page: Page }) {
+// A page that cannot be read: why, a way back to the page (or the space, when the page is not to be had), and Retry only
+// for what can pass (a request that did not get through, a server that failed).
+function Failed({ space, id, error, onRetry }: { space: string; id: string; error: Error; onRetry: () => void }) {
+  const refused = error instanceof ApiError && error.status >= 400 && error.status < 500
+  const urls = spaceUrls(space)
+  return (
+    <div data-slot="print-error" className="mx-auto flex max-w-md flex-col items-center gap-3 px-4 py-24 text-center">
+      <p className="text-sm text-muted-foreground">{t.fmt.labeled(t.exporting.loadFailed, error.message)}</p>
+      <div className="flex gap-2">
+        <Link
+          to={refused ? urls.home() : urls.page(id)}
+          replace
+          className="inline-flex h-8 items-center rounded-md border px-3 text-sm outline-none hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50 touch-hit"
+        >
+          {t.exporting.back}
+        </Link>
+        {!refused && (
+          <Button type="button" variant="outline" size="sm" onClick={onRetry}>
+            {t.list.retry}
+          </Button>
+        )}
+      </div>
+    </div>
+  )
+}
+
+function Sheet({ space, page, savedOnly }: { space: string; page: Page; savedOnly: boolean }) {
   const navigate = useNavigate()
   const sheet = useRef<HTMLDivElement>(null)
   const [ready, setReady] = useState(false)
@@ -109,7 +148,18 @@ function Sheet({ space, page }: { space: string; page: Page }) {
       })
   }, [editor, printable])
 
-  const back = () => void navigate(spaceUrls(space).page(page.id), { replace: true })
+  // One step back when the app has history (the page the person came from, as it was left); else to the page.
+  const back = () => {
+    const step = (window.history.state as { idx?: number } | null)?.idx ?? 0
+    if (step > 0) void navigate(-1)
+    else void navigate(spaceUrls(space).page(page.id), { replace: true })
+  }
+  const [copied, setCopied] = useState<'' | 'done' | 'failed'>('')
+  const copyLink = () =>
+    void navigator.clipboard.writeText(window.location.href).then(
+      () => setCopied('done'),
+      () => setCopied('failed'),
+    )
   const cover = coverOf(page.meta)
 
   return (
@@ -133,10 +183,24 @@ function Sheet({ space, page }: { space: string; page: Page }) {
               {t.exporting.preparing}
             </span>
           )}
+          {savedOnly && (
+            <span data-slot="print-saved" className="text-xs text-muted-foreground">
+              {t.exporting.savedVersion}
+            </span>
+          )}
           {!printable && (
-            <p data-slot="print-unavailable" className="basis-full text-xs text-muted-foreground">
-              {t.exporting.unavailable}
-            </p>
+            <div className="flex basis-full flex-wrap items-center gap-2">
+              <p data-slot="print-unavailable" className="text-xs text-muted-foreground">
+                {t.exporting.unavailable}
+              </p>
+              <Button type="button" variant="outline" size="sm" data-slot="print-copy-link" onClick={copyLink}>
+                {copied === 'done'
+                  ? t.exporting.copied
+                  : copied === 'failed'
+                    ? t.exporting.copyFailed
+                    : t.exporting.copyLink}
+              </Button>
+            </div>
           )}
         </div>
       </div>

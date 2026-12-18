@@ -2016,7 +2016,7 @@ html[data-floating-bar] [data-sonner-toaster] {
     html.dark,
     html[data-palette],
     html[data-palette].dark {
-        color-scheme: light;
+        color-scheme: light !important;
         --background: #fff;
         --foreground: #111;
         --card: #fff;
@@ -2171,16 +2171,16 @@ html[data-floating-bar] [data-sonner-toaster] {
         overflow: visible;
     }
     .pb-prose table {
-        width: 100%;
         table-layout: auto;
+        width: 100%;
     }
-    /* The columns share the width by their text. A cell is at most 14em wide before its text wraps, so one long
-       sentence or name does not take the whole table, and a word is broken only where it is longer than that. */
+    /* The columns share the width by their text: no cap on a cell, so a column of long text gets the room it needs.
+       A word longer than its column is broken where it stands. */
     .pb-prose th,
     .pb-prose td {
+        max-width: none;
         min-width: 0;
-        max-width: 14em;
-        overflow-wrap: break-word;
+        overflow-wrap: anywhere;
     }
     .pb-prose th {
         print-color-adjust: exact;

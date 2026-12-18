@@ -1,3 +1,5 @@
+import { t } from '@/i18n'
+
 // What printing waits for, and the light colors it needs.
 //
 // A page is printed when everything on it is drawn: the fonts, the pictures, the formulas and the diagrams. The
@@ -14,7 +16,10 @@ export function pendingDrawing(root: ParentNode): boolean {
   if (root.querySelector('.pb-math-fallback[data-state="loading"]')) return true
   for (const diagram of root.querySelectorAll('.pb-diagram')) {
     // A picture, or the reason there is none, ends the wait; the note alone is "rendering".
-    if (!diagram.querySelector('img, .pb-diagram-error') && diagram.querySelector('.pb-diagram-note')?.textContent) {
+    if (
+      !diagram.querySelector('img, .pb-diagram-error') &&
+      diagram.querySelector('.pb-diagram-note')?.textContent === t.code.diagramRendering
+    ) {
       return true
     }
   }
@@ -72,9 +77,16 @@ export function canPrint(): boolean {
 // Returns the function that puts it back.
 export function forceLight(): () => void {
   const root = document.documentElement
-  if (!root.classList.contains('dark')) return () => {}
+  const wasDark = root.classList.contains('dark')
+  // The theme also writes `color-scheme` inline on <html>, which a stylesheet beats only with !important: the sheet's
+  // margins would print black from the dark theme.
+  const scheme = root.style.colorScheme
   root.classList.remove('dark')
-  return () => root.classList.add('dark')
+  root.style.colorScheme = 'light'
+  return () => {
+    if (wasDark) root.classList.add('dark')
+    root.style.colorScheme = scheme
+  }
 }
 
 // For a page that is not the print view: light for the time of the print (Ctrl/⌘+P), from the browser's own events.

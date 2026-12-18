@@ -23,6 +23,7 @@ import { AdminGate } from '@/components/admin/AdminGate'
 import { SpaceGate } from '@/components/layout/SpaceGate'
 import type { SessionInfo } from '@/api/types'
 import { AppShell } from '@/components/layout/AppShell'
+import { BareShell } from '@/components/layout/BareShell'
 import { AppPages } from '@/components/layout/AppPages'
 import { ErrorState, PageFallback } from '@/components/common'
 import { FolderList, RecentList, SearchList, TagList } from '@/pages/Lists'
@@ -298,8 +299,19 @@ const router = createOrgRouter([
       // An address of an organization that the router was given whole (the sign-in page sends the person back to one):
       // the organization is taken off it, and the app goes on at the path inside.
       { path: 'o/*', element: <StripOrgAddress /> },
-      // The print view of a page: opened in the same tab, with none of the app's chrome around it.
-      { path: 's/:space/p/:id/print', element: later(<PrintPage />) },
+      // The print view of a page: opened in the same tab, with none of the app's chrome around it (no sidebar, no top bar),
+      // behind the same gate as the page (another organization's space, a space switched off or being restored, an
+      // administrator's view).
+      {
+        element: <BareShell />,
+        children: [
+          // (A layout without a path of its own: with one, `/s/{space}` alone would be this route, and blank.)
+          {
+            element: <SpaceGate />,
+            children: [{ path: 's/:space/p/:id/print', element: later(<PrintPage />) }],
+          },
+        ],
+      },
       {
         element: <AppShell />,
         children: [
