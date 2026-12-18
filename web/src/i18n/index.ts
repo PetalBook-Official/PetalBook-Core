@@ -3,7 +3,7 @@
 // choice and reloads the page, so nothing has to re-render in place and `t`
 // can be a plain import everywhere.
 
-import { en } from './en.ts'
+import { en } from './en-US.ts'
 import type { Messages } from './types.ts'
 import { zhCN } from './zh-CN.ts'
 

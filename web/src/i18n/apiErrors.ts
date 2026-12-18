@@ -2,7 +2,7 @@
 // errorCodes.json, which a Go test keeps equal to the codes in the server's source; apiErrors.test.ts fails when a
 // code on it has no text in either language.
 
-import { apiErrorsEn } from './apiErrors/en.ts'
+import { apiErrorsEn } from './apiErrors/en-US.ts'
 import { apiErrorsZhCN } from './apiErrors/zh-CN.ts'
 import type { ApiErrorTexts, ErrorParams } from './apiErrorsTypes.ts'
 import { lang } from './index.ts'

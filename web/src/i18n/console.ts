@@ -1,7 +1,7 @@
 // The administration console's words (the sidebar, the tables, a person's page), in the language of the page. Imported
 // only by the administration, which is loaded on demand.
 
-import { consoleEn } from './console/en.ts'
+import { consoleEn } from './console/en-US.ts'
 import { consoleZhCN } from './console/zh-CN.ts'
 import type { ConsoleMessages } from './consoleTypes.ts'
 import { lang } from './index.ts'

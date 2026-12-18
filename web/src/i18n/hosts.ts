@@ -2,7 +2,7 @@
 // which loads on demand.
 
 import { lang } from './index.ts'
-import { hostsEn } from './hosts/en.ts'
+import { hostsEn } from './hosts/en-US.ts'
 import { hostsZhCN } from './hosts/zh-CN.ts'
 import type { HostsMessages } from './hostsTypes.ts'
 

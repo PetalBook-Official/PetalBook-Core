@@ -2,7 +2,7 @@
 // loads on demand.
 
 import { lang } from './index.ts'
-import { bucketEn } from './bucket/en.ts'
+import { bucketEn } from './bucket/en-US.ts'
 import { bucketZhCN } from './bucket/zh-CN.ts'
 import type { BucketMessages } from './bucketTypes.ts'
 

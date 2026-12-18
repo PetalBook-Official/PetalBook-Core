@@ -2,7 +2,7 @@
 // of the page. Imported only by the administration, which loads on demand.
 
 import { lang } from './index.ts'
-import { securityEn } from './security/en.ts'
+import { securityEn } from './security/en-US.ts'
 import { securityZhCN } from './security/zh-CN.ts'
 import type { SecurityMessages } from './securityTypes.ts'
 

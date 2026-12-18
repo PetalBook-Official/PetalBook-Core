@@ -1,7 +1,7 @@
 // The words of changing a field or the tags of several pages at once, in the language of the page. Imported only by
 // the dialogs, which load on demand: the main bundle does not carry them.
 
-import { bulkEn } from './bulk/en.ts'
+import { bulkEn } from './bulk/en-US.ts'
 import { bulkZhCN } from './bulk/zh-CN.ts'
 import type { BulkMessages } from './bulkTypes.ts'
 import { lang } from './index.ts'

@@ -3,7 +3,7 @@
 // remote, and the refusals that need a sentence of their own. Picked in the
 // language of the page.
 
-import { storageEn } from './storage/en.ts'
+import { storageEn } from './storage/en-US.ts'
 import { storageZhCN } from './storage/zh-CN.ts'
 import type { StorageMessages } from './storageTypes.ts'
 import { lang } from './index.ts'

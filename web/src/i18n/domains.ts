@@ -2,7 +2,7 @@
 // which loads on demand.
 
 import { lang } from './index.ts'
-import { domainsEn } from './domains/en.ts'
+import { domainsEn } from './domains/en-US.ts'
 import { domainsZhCN } from './domains/zh-CN.ts'
 import type { DomainsMessages } from './domainsTypes.ts'
 

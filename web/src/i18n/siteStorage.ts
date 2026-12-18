@@ -2,7 +2,7 @@
 // which loads on demand.
 
 import { lang } from './index.ts'
-import { siteStorageEn } from './siteStorage/en.ts'
+import { siteStorageEn } from './siteStorage/en-US.ts'
 import { siteStorageZhCN } from './siteStorage/zh-CN.ts'
 import type { SiteStorageMessages } from './siteStorageTypes.ts'
 

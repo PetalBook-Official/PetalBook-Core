@@ -2,7 +2,7 @@
 // connection, a space's GitHub credential and the administrators' App. One module
 // for all four, picked in the language of the page.
 
-import { githubEn } from './github/en.ts'
+import { githubEn } from './github/en-US.ts'
 import { githubZhCN } from './github/zh-CN.ts'
 import type { GitHubMessages } from './githubTypes.ts'
 import { lang } from './index.ts'

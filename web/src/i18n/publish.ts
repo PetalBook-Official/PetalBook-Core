@@ -1,7 +1,7 @@
 // The words of public pages (docs/api.md, "Public pages"), in the language of the page: the page menu's switch, the
 // marker in lists, the space's publishing panel and an administrator's takedown.
 
-import { publishEn } from './publish/en.ts'
+import { publishEn } from './publish/en-US.ts'
 import { publishZhCN } from './publish/zh-CN.ts'
 import type { PublishMessages } from './publishTypes.ts'
 import { lang } from './index.ts'

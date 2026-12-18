@@ -2,7 +2,7 @@
 // people"): the approvals list, the view-as dialog's waiting states, the person's consent, in the language of the page.
 
 import { lang } from './index.ts'
-import { safeguardsEn } from './safeguards/en.ts'
+import { safeguardsEn } from './safeguards/en-US.ts'
 import { safeguardsZhCN } from './safeguards/zh-CN.ts'
 import type { SafeguardsMessages } from './safeguardsTypes.ts'
 

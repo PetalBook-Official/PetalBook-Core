@@ -1,7 +1,7 @@
 // What each setup guide says, step by step (components/guide/Guide.tsx is the stepper they all use): the connections
 // of an account and of a space, and the administrators' own.
 
-import { setupEn } from './setup/en.ts'
+import { setupEn } from './setup/en-US.ts'
 import { setupZhCN } from './setup/zh-CN.ts'
 import type { SetupMessages } from './setupTypes.ts'
 import { lang } from './index.ts'

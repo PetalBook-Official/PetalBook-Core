@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import registries from '@/api/generated/registries.json'
-import { securityEn } from '@/i18n/security/en'
+import { securityEn } from '@/i18n/security/en-US'
 import { securityZhCN } from '@/i18n/security/zh-CN'
 import { humaniseKind } from './auditView'
 

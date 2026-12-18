@@ -2,7 +2,7 @@
 // which loads on demand.
 
 import { lang } from './index.ts'
-import { scimEn } from './scim/en.ts'
+import { scimEn } from './scim/en-US.ts'
 import { scimZhCN } from './scim/zh-CN.ts'
 import type { ScimMessages } from './scimTypes.ts'
 

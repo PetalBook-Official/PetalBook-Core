@@ -2,7 +2,7 @@
 // organisations"), in the language of the page.
 
 import { lang } from './index.ts'
-import { tenantMovesEn } from './tenantMoves/en.ts'
+import { tenantMovesEn } from './tenantMoves/en-US.ts'
 import { tenantMovesZhCN } from './tenantMoves/zh-CN.ts'
 import type { TenantMovesMessages } from './tenantMovesTypes.ts'
 

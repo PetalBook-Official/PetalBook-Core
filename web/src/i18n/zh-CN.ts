@@ -1,4 +1,4 @@
-// The Chinese dictionary, and the shape every language must have: en.ts is
+// The Chinese dictionary, and the shape every language must have: en-US.ts is
 // typed against it, so a missing or extra key does not compile.
 
 export const zhCN = {

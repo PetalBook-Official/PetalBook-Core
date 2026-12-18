@@ -2,7 +2,7 @@
 // which loads on demand.
 
 import { lang } from './index.ts'
-import { storageTargetEn } from './storageTarget/en.ts'
+import { storageTargetEn } from './storageTarget/en-US.ts'
 import { storageTargetZhCN } from './storageTarget/zh-CN.ts'
 import type { StorageTargetMessages } from './storageTargetTypes.ts'
 

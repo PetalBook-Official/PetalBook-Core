@@ -1,30 +1,30 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { decideLanguage, languages, LANG_KEY } from './index'
-import { en } from './en'
+import { en } from './en-US'
 import { zhCN } from './zh-CN'
-import { adminEn } from './admin/en'
+import { adminEn } from './admin/en-US'
 import { adminZhCN } from './admin/zh-CN'
-import { consoleEn } from './console/en'
+import { consoleEn } from './console/en-US'
 import { consoleZhCN } from './console/zh-CN'
-import { propsEn } from './props/en'
+import { propsEn } from './props/en-US'
 import { propsZhCN } from './props/zh-CN'
-import { boardsEn } from './boards/en'
-import { bulkEn } from './bulk/en'
+import { boardsEn } from './boards/en-US'
+import { bulkEn } from './bulk/en-US'
 import { bulkZhCN } from './bulk/zh-CN'
 import { boardsZhCN } from './boards/zh-CN'
-import { calendarEn } from './calendar/en'
+import { calendarEn } from './calendar/en-US'
 import { calendarZhCN } from './calendar/zh-CN'
-import { githubEn } from './github/en'
+import { githubEn } from './github/en-US'
 import { githubZhCN } from './github/zh-CN'
-import { forgeEn } from './forge/en'
+import { forgeEn } from './forge/en-US'
 import { forgeZhCN } from './forge/zh-CN'
-import { homeEn } from './home/en'
+import { homeEn } from './home/en-US'
 import { homeZhCN } from './home/zh-CN'
-import { tokensEn } from './tokens/en'
+import { tokensEn } from './tokens/en-US'
 import { tokensZhCN } from './tokens/zh-CN'
-import { storageEn } from './storage/en'
+import { storageEn } from './storage/en-US'
 import { storageZhCN } from './storage/zh-CN'
-import { oauthEn } from './oauth/en'
+import { oauthEn } from './oauth/en-US'
 import { oauthZhCN } from './oauth/zh-CN'
 
 describe('decideLanguage', () => {
@@ -101,7 +101,7 @@ describe('the language in effect at load', () => {
   })
 })
 
-// The compiler already refuses a missing or extra key in en.ts; this walks the
+// The compiler already refuses a missing or extra key in en-US.ts; this walks the
 // values too, because a function in one language and text in the other is the
 // kind of difference a type cast could hide.
 describe('dictionaries', () => {

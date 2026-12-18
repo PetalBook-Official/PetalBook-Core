@@ -2,7 +2,7 @@
 // which loads on demand.
 
 import { lang } from './index.ts'
-import { welcomeEn } from './welcome/en.ts'
+import { welcomeEn } from './welcome/en-US.ts'
 import { welcomeZhCN } from './welcome/zh-CN.ts'
 import type { WelcomeMessages } from './welcomeTypes.ts'
 

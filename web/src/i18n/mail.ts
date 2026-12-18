@@ -1,6 +1,6 @@
 // The words of mail, registration, email verification and password reset, in the language of the page.
 
-import { mailEn } from './mail/en.ts'
+import { mailEn } from './mail/en-US.ts'
 import { mailZhCN } from './mail/zh-CN.ts'
 import type { MailMessages } from './mailTypes.ts'
 import { lang } from './index.ts'

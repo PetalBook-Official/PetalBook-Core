@@ -1,7 +1,7 @@
 // The words of the calendar and the timeline of a view, in the language of the page. Imported only by those, which
 // load on demand: the main bundle does not carry them.
 
-import { calendarEn } from './calendar/en.ts'
+import { calendarEn } from './calendar/en-US.ts'
 import { calendarZhCN } from './calendar/zh-CN.ts'
 import type { CalendarMessages } from './calendarTypes.ts'
 import { lang } from './index.ts'

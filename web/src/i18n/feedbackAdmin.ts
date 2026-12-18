@@ -2,7 +2,7 @@
 // which loads on demand.
 
 import { lang } from './index.ts'
-import { feedbackAdminEn } from './feedbackAdmin/en.ts'
+import { feedbackAdminEn } from './feedbackAdmin/en-US.ts'
 import { feedbackAdminZhCN } from './feedbackAdmin/zh-CN.ts'
 import type { FeedbackAdminMessages } from './feedbackAdminTypes.ts'
 
