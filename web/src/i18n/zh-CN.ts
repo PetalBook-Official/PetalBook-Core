@@ -461,7 +461,7 @@ export const zhCN = {
     ready: (files: number, size: string) => `${files} 个文件，约 ${size}`,
     download: '下载',
     downloadHint: '如果没有开始下载，请再点一次“下载”。',
-    tooLarge: (files: number) => `内容太多（${files} 个文件），无法直接下载。大型导出稍后会支持在后台完成。`,
+    tooLarge: (files: number) => `内容太多（${files} 个文件），无法直接下载。`,
     forbidden: '你所在的组织不允许从这个空间下载导出文件。',
     busy: '另一个导出正在进行，请稍等片刻再试。',
     empty: '这里没有可导出的页面。',

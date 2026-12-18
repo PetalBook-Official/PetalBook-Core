@@ -238,7 +238,9 @@ export function BulkDialog({
       <DialogContent className={`${fitScreen} sm:max-w-lg`} data-slot="bulk-dialog">
         <DialogHeader>
           <DialogTitle>
-            {tg.bulk.title(label, plan?.count ?? (request.spaces ?? request.users ?? request.items ?? []).length)}
+            {action === 'export'
+              ? tg.bulk.exportTitle(plan?.count ?? (request.spaces ?? request.users ?? request.items ?? []).length)
+              : tg.bulk.title(label, plan?.count ?? (request.spaces ?? request.users ?? request.items ?? []).length)}
           </DialogTitle>
           <DialogDescription>
             {action === 'delete_spaces' || action === 'delete_users' ? tg.bulk.deleteNote(days) : tg.bulk.plan}

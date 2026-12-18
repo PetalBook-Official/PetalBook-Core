@@ -49,7 +49,10 @@ export const apiErrorsZhCN: ApiErrorTexts = {
   image_invalid: '这张图片读不出来，可能已经损坏。请换一张。',
   space_full: '这个空间已满，放不下更多了。',
   export_forbidden: '你所在的组织不允许从这个空间下载导出文件。',
-  export_too_large: '内容太多，无法直接下载。大型导出稍后会支持在后台完成。',
+  export_too_large: '内容太多，无法直接下载。请改为在后台准备。',
+  export_pending: '你已有 2 个导出正在准备。请等其中一个完成，或在“我的导出”里取消一个，再试一次。',
+  export_limit: '你保留的导出已达上限。请先在“我的导出”里删除一个，再试一次。',
+  insufficient_storage: '服务器暂时没有空间再放一个导出，请稍后再试。',
   exports_full: '导出文件占满了可用的空间，请先删除一些，或等它们过期。',
 
   // Spaces, members and groups.

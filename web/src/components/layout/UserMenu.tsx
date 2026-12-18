@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { useNavigate } from 'react-router'
 import { useQueryClient } from '@tanstack/react-query'
-import { LogOut, MessageSquareText, Settings, ShieldCheck } from 'lucide-react'
+import { FileArchive, LogOut, MessageSquareText, Settings, ShieldCheck } from 'lucide-react'
 import { toast } from 'sonner'
 import { api } from '@/api/client'
 import { applySession, useSession } from '@/api/hooks'
@@ -22,6 +22,7 @@ import { adminPath } from '@/lib/urls'
 import { useOrgConsole } from '@/components/admin/useOrgConsole'
 import { t } from '@/i18n'
 import { tfb } from '@/i18n/feedback'
+import { tmx } from '@/i18n/myExports'
 import { settingsPreload } from '@/lib/preload'
 
 // Accounts mode only: the person's name, and settings, users (administrators)
@@ -76,6 +77,10 @@ export function UserMenu() {
           >
             <Settings />
             {t.userMenu.settings}
+          </DropdownMenuItem>
+          <DropdownMenuItem onClick={() => navigate('/exports')}>
+            <FileArchive />
+            {tmx.menu}
           </DropdownMenuItem>
           {consoleOpen && (
             <DropdownMenuItem onClick={() => navigate(orgConsole ?? adminPath())}>

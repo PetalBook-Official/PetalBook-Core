@@ -3390,6 +3390,54 @@
   "error": "string",
   "message": "string"
  },
+ "GET /api/exports 200": {
+  "items": [
+   {
+    "bytes": "number",
+    "created": "string",
+    "error": "string",
+    "expires": "string",
+    "finished?": "string",
+    "folder": "string",
+    "format": "string",
+    "id": "string",
+    "space": {
+     "id": "string",
+     "name": "string",
+     "open": "boolean"
+    },
+    "state": "string",
+    "warnings": []
+   }
+  ],
+  "limits": {
+   "active": "number",
+   "bytes": "number",
+   "kept": "number",
+   "usedBytes": "number"
+  }
+ },
+ "GET /api/exports/{} 200": {
+  "bytes": "number",
+  "created": "string",
+  "error": "string",
+  "expires": "string",
+  "finished?": "string",
+  "folder": "string",
+  "format": "string",
+  "id": "string",
+  "space": {
+   "id": "string",
+   "name": "string",
+   "open": "boolean"
+  },
+  "state": "string",
+  "warnings": []
+ },
+ "GET /api/exports/{} 404": {
+  "error": "string",
+  "message": "string"
+ },
  "GET /api/groups 200": {
   "groups": [
    {
@@ -8040,6 +8088,32 @@
     ]
    }
   },
+  "error": "string",
+  "message": "string"
+ },
+ "POST /api/spaces/{}/exports 202": {
+  "job": {
+   "bytes": "number",
+   "created": "string",
+   "error": "string",
+   "expires": "string",
+   "folder": "string",
+   "format": "string",
+   "id": "string",
+   "space": {
+    "id": "string",
+    "name": "string",
+    "open": "boolean"
+   },
+   "state": "string",
+   "warnings": []
+  }
+ },
+ "POST /api/spaces/{}/exports 400": {
+  "error": "string",
+  "message": "string"
+ },
+ "POST /api/spaces/{}/exports 404": {
   "error": "string",
   "message": "string"
  },

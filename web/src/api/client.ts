@@ -16,6 +16,8 @@ import type {
   ExportFormat,
   ExportPlan,
   ExportScope,
+  MyExport,
+  MyExportList,
   SpaceIcon,
   StorageMode,
   StorageMoveAnswer,
@@ -770,6 +772,9 @@ export function exportUrl(space: string, scope: ExportScope, format: ExportForma
   return `${API_BASE}/spaces/${enc(space)}/export${exportQuery(scope, format)}`
 }
 
+// The file of an export made in the background: a plain link with `download`, never fetched into memory.
+export const myExportUrl = (id: string): string => `${API_BASE}/exports/${enc(id)}/download`
+
 const exportQuery = (scope: ExportScope, format: ExportFormat): string =>
   `?${'page' in scope ? `page=${enc(scope.page)}` : `folder=${enc(scope.folder)}`}&format=${format}`
 
@@ -894,6 +899,10 @@ export function spaceApi(space: string) {
       request<AutoCleanup>(base('/attachments/auto-cleanup'), { method: 'PUT', body: input }),
     // What an export would be, before it is downloaded (see exportUrl): 403 `export_forbidden`, 404, 429 `rate_limited`
     // while the caller's other export is still being sent.
+    // Makes the export in the background (`format` md or site; a folder of "" is the whole space): 202 with the queued
+    // job; 409 `export_pending` / `export_limit`, 507 `insufficient_storage`, 403 `export_forbidden`.
+    startExportJob: (input: { folder: string; format: 'md' | 'site' }, signal?: AbortSignal) =>
+      request<{ job: MyExport }>(base('/exports'), { method: 'POST', body: input, signal }),
     exportPlan: (scope: ExportScope, format: ExportFormat, signal?: AbortSignal) =>
       request<ExportPlan>(base(`/export/plan${exportQuery(scope, format)}`), { signal }),
     // Public pages (docs/api.md, "Public pages"). Making a page public needs `manage` (publish.page) and is its own call:
@@ -1051,6 +1060,12 @@ export const api = {
     request<{ id: string }>('/feedback', { method: 'POST', body: input, signal }),
   uploadFeedbackScreenshot: (file: Blob, signal?: AbortSignal) =>
     request<FeedbackUpload>('/feedback/uploads', { method: 'POST', blob: file, signal }),
+
+  // The person's exports made in the background (docs/api.md, "Large exports as jobs"): the list with what they may have,
+  // and the call that takes one back (a queued or running one is canceled). The file is a plain link, myExportUrl.
+  myExports: (signal?: AbortSignal) => request<MyExportList>('/exports', { signal }),
+  deleteMyExport: (id: string, signal?: AbortSignal) =>
+    request<void>(`/exports/${encodeURIComponent(id)}`, { method: 'DELETE', signal }),
 
   // The drop area (docs/api.md, "Drop area"). A file is sent as its bytes with its name; it is never part of a path.
   drop: (cursor?: string, signal?: AbortSignal) =>

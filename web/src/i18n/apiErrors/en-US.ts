@@ -56,7 +56,11 @@ export const apiErrorsEn: ApiErrorTexts = {
   image_invalid: 'This image cannot be read; it may be damaged. Please choose another.',
   space_full: 'This space is full and cannot hold more.',
   export_forbidden: 'Your organization does not allow you to download exports from this space.',
-  export_too_large: 'This is too large to download directly. Large exports come later, in the background.',
+  export_too_large: 'This is too large to download directly. Prepare it in the background instead.',
+  export_pending:
+    'You already have 2 exports being prepared. Wait for one to finish, or cancel one in My exports, then try again.',
+  export_limit: 'You are keeping as many exports as you may. Delete one in My exports to make room, then try again.',
+  insufficient_storage: 'The server has no room for another export right now. Try again later.',
   exports_full: 'The exports already take all the room they may. Delete some, or wait for them to expire.',
 
   // Spaces, members and groups.
