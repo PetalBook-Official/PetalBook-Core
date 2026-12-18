@@ -9,13 +9,14 @@ import { PersonCard, CardBody } from './PersonCard'
 import { formatBytes } from '@/lib/bytes'
 import { absoluteTime } from '@/lib/time'
 import { tc } from '@/i18n/console'
+import { CardRowsSkeleton } from '@/components/skeletons'
 
 // What the person holds on the server, from the same stored measurements as the storage management (never a live walk
 // of their files), and the spaces counted for them.
 export function PersonUsage({ u }: { u: User }) {
   const person = usePerson(u.id)
   const site = useIsSite()
-  if (person.isPending) return <div aria-busy="true" className="h-24 animate-pulse rounded-lg bg-muted" />
+  if (person.isPending) return <CardRowsSkeleton rows={2} />
   if (person.isError) return <ErrorState message={tc.person.usage.loadFailed} onRetry={() => void person.refetch()} />
   const p = person.data
   const numbers: [string, string][] = [

@@ -12,6 +12,8 @@ import { SettingsSection } from '@/components/settings/SettingsParts'
 import { Button } from '@/components/ui/button'
 import { tp } from '@/i18n/people'
 import { useInScope } from '@/lib/scopedClient'
+import { Skeleton } from '@/components/ui/skeleton'
+import { t } from '@/i18n'
 
 const say = (e: unknown, fallback: string) => (e instanceof ApiError || e instanceof Error ? e.message : fallback)
 
@@ -21,7 +23,9 @@ const say = (e: unknown, fallback: string) => (e instanceof ApiError || e instan
 export function TenantLogo({ tenant, name }: { tenant: string; name: string }) {
   const qc = useQueryClient()
   const inScope = useInScope()
-  const current = useTenant(tenant).data?.logo ?? null
+  const known = useTenant(tenant)
+  // What the logo is is not known until the organisation is: "none yet" is not said before that.
+  const current = known.data?.logo ?? null
   const [busy, setBusy] = useState(false)
   const [problem, setProblem] = useState('')
   const w = tp.logo
@@ -49,14 +53,21 @@ export function TenantLogo({ tenant, name }: { tenant: string; name: string }) {
     <SettingsSection title={w.title} id={`logo-heading-${tenant}`} description={w.help}>
       <div className="flex items-center gap-4" data-slot="tenant-logo">
         <OrgLogo logo={current} name={name} size={64} beside={false} letter />
-        <p className="min-w-0 text-sm text-muted-foreground">{current ? w.has : w.none}</p>
+        {known.isPending ? (
+          <span role="status" aria-busy="true" className="min-w-0">
+            <span className="sr-only">{t.common.loading}</span>
+            <Skeleton className="h-4 w-32" />
+          </span>
+        ) : (
+          <p className="min-w-0 text-sm text-muted-foreground">{current ? w.has : w.none}</p>
+        )}
       </div>
       <ImagePicker
         words={w}
         round={false}
         has={current !== null}
         send={upload}
-        disabled={busy}
+        disabled={busy || known.isPending}
         extra={
           current && (
             <Button type="button" variant="outline" disabled={busy} onClick={() => void remove()}>

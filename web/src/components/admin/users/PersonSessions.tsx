@@ -23,6 +23,7 @@ import { Button } from '@/components/ui/button'
 import { absoluteTime } from '@/lib/time'
 import { t } from '@/i18n'
 import { tc } from '@/i18n/console'
+import { PanelSkeleton } from '@/components/skeletons'
 
 // The browser and system a user agent names, in a few words: "Firefox · Linux". Anything it cannot read is shown as it
 // is (cut), because the administrator may know better than the parser.
@@ -103,7 +104,7 @@ export function PersonSessions({ u }: { u: User }) {
     >
       {list.isPending ? (
         <CardBody>
-          <div aria-busy="true" className="h-16 animate-pulse rounded-lg bg-muted" />
+          <PanelSkeleton rows={1} />
         </CardBody>
       ) : list.isError ? (
         <CardBody>

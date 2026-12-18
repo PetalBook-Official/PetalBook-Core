@@ -4,7 +4,7 @@ import { useSearchParams } from 'react-router'
 import { useRoleList } from '@/api/roles'
 import type { BuiltInOrgRole, BuiltInSpaceRole, CustomRole, RoleLevel, RoleList } from '@/api/types'
 import { ErrorState } from '@/components/common'
-import { SectionSkeleton } from '@/components/skeletons'
+import { RolesSkeleton } from '@/components/skeletons'
 import { RowMenu } from '@/components/people/RowMenu'
 import { SettingsNote } from '@/components/settings/SettingsParts'
 import { Button } from '@/components/ui/button'
@@ -24,15 +24,17 @@ import { useRolesAccess } from './useRolesAccess'
 type Tab = 'org' | 'space'
 
 export function RolesPanel() {
-  const { tenant, available, canManage } = useRolesAccess()
+  const { tenant, available, pending, canManage } = useRolesAccess()
   const list = useRoleList(tenant, available)
   const [params] = useSearchParams()
   const [opened, setOpened] = useState<{ target: EditorTarget; tab: EditorTab } | null>(null)
   const [deleting, setDeleting] = useState<CustomRole | null>(null)
   const [builtIn, setBuiltIn] = useState<{ role: BuiltInOrgRole | BuiltInSpaceRole; level: RoleLevel } | null>(null)
 
+  // Whether roles are on is still being asked: the page is not "off" until the answer says so.
+  if (pending) return <RolesSkeleton />
   if (!available) return <SettingsNote>{tr.offHelp}</SettingsNote>
-  if (list.isPending) return <SectionSkeleton />
+  if (list.isPending) return <RolesSkeleton />
   if (list.isError)
     return (
       <ErrorState message={t.fmt.labelled(tr.loadFailed, list.error.message)} onRetry={() => void list.refetch()} />

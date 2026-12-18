@@ -18,7 +18,7 @@ import { K } from '@/api/settingsFold'
 import type { CreatedTenant, Tenant } from '@/api/types'
 import { Field, FormMessage } from '@/components/auth/Field'
 import { ErrorState } from '@/components/common'
-import { SectionSkeleton } from '@/components/skeletons'
+import { SectionSkeleton, StackSkeleton } from '@/components/skeletons'
 import { AdminPageActions } from './AdminPageHeader'
 import { OrgLogo } from '@/components/people/Avatar'
 import { SettingsSection } from '@/components/settings/SettingsParts'
@@ -85,7 +85,14 @@ export function tenantError(e: unknown): string {
 // is off the action to make a tenant is there but disabled, and a line says why.
 export function TenantsPanel() {
   const tenancy = useTenancy()
-  if (tenancy.isPending) return <SectionSkeleton />
+  // The switch's section, then the organisations' (a heading over the table with its toolbar).
+  if (tenancy.isPending)
+    return (
+      <StackSkeleton>
+        <SectionSkeleton rows={1} help />
+        <SectionSkeleton table description={false} />
+      </StackSkeleton>
+    )
   if (tenancy.isError) return <ErrorState message={tt.tenancy.loadFailed} onRetry={() => void tenancy.refetch()} />
   const { enabled, tenants } = tenancy.data
   return (
@@ -164,7 +171,7 @@ function TenantList({ enabled }: { enabled: boolean }) {
   const [made, setMade] = useState<CreatedTenant | null>(null)
   const [onlySelf, setOnlySelf] = useState(false)
   const [text, setText] = useState('')
-  if (list.isPending) return <SectionSkeleton />
+  if (list.isPending) return <SectionSkeleton table description={false} />
   if (list.isError) return <ErrorState message={tl.loadFailed} onRetry={() => void list.refetch()} />
   // Organisations people made themselves can be told apart: a filter appears once there is one.
   // The server filters (?origin=self); a failed or pending filter query shows nothing made rather than a guess.

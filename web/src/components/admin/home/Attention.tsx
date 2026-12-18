@@ -228,11 +228,12 @@ export function Attention({ data }: { data: Dashboard }) {
   const sorted = bySeverity(items)
   const n = (s: Severity) => sorted.filter((it) => SEVERITY[it.kind] === s).length
   // A filter whose grade has since emptied (the data was refreshed) shows everything.
+  const chips = SEVERITIES.filter((s) => n(s) > 0).length > 1
   const shown = filter === 'all' || n(filter) === 0 ? sorted : sorted.filter((it) => SEVERITY[it.kind] === filter)
   return (
-    <HomeCard id="home-attention" slot="home-attention" title={td.title} help={td.help}>
+    <HomeCard id="home-attention" slot="home-attention" title={td.title} help={td.help} flush>
       {items.length === 0 ? (
-        <div data-slot="attention-quiet" className="flex min-w-0 flex-col gap-1.5">
+        <div data-slot="attention-quiet" className="flex min-w-0 flex-col gap-1.5 p-4">
           <p className="flex items-center gap-2 text-sm font-medium">
             <CircleCheck className="size-4 shrink-0 text-success" aria-hidden="true" />
             {checked.length === 0 ? td.checkedNothing : td.nothing}
@@ -245,24 +246,27 @@ export function Attention({ data }: { data: Dashboard }) {
         </div>
       ) : (
         <>
-          {SEVERITIES.filter((s) => n(s) > 0).length > 1 && (
-            <div
-              role="group"
-              aria-label={td.filterLabel}
-              className="flex min-w-0 flex-wrap gap-2"
-              data-slot="attention-filter"
-            >
-              <Chip on={shown === sorted} filter="all" onClick={() => setFilter('all')}>
-                {`${td.filterAll} ${sorted.length}`}
-              </Chip>
-              {SEVERITIES.filter((s) => n(s) > 0).map((s) => (
-                <Chip key={s} on={shown !== sorted && filter === s} filter={s} onClick={() => setFilter(s)}>
-                  {`${td.severity[s]} ${n(s)}`}
+          {chips && (
+            <div className="min-w-0 p-4" data-slot="attention-chips">
+              <div
+                role="group"
+                aria-label={td.filterLabel}
+                className="flex min-w-0 flex-wrap gap-2"
+                data-slot="attention-filter"
+              >
+                <Chip on={shown === sorted} filter="all" onClick={() => setFilter('all')}>
+                  {`${td.filterAll} ${sorted.length}`}
                 </Chip>
-              ))}
+                {SEVERITIES.filter((s) => n(s) > 0).map((s) => (
+                  <Chip key={s} on={shown !== sorted && filter === s} filter={s} onClick={() => setFilter(s)}>
+                    {`${td.severity[s]} ${n(s)}`}
+                  </Chip>
+                ))}
+              </div>
             </div>
           )}
-          <ul className="-mx-4 -mb-4 grid min-w-0 divide-y border-t" data-slot="attention-list">
+          {/* The list runs edge to edge: under the chips it has a rule over it, and without them it is the card's first block. */}
+          <ul className={`grid min-w-0 divide-y ${chips ? 'border-t' : ''}`} data-slot="attention-list">
             {shown.map((it) => (
               // The list is linked only for whom may open it.
               <Row
