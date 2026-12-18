@@ -1,4 +1,4 @@
-import type { forgeEn } from './forge/en.ts'
+import type { forgeEn } from './forge/en-US.ts'
 
 // The same shape in every language; what a message takes (a count, a name) is fixed by the English one.
 type Widen<T> = T extends (...a: infer A) => string

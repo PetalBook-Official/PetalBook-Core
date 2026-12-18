@@ -9,7 +9,7 @@ import { QuickCaptureProvider } from '@/components/layout/QuickCapture'
 import { SidebarProvider } from '@/components/ui/sidebar'
 import PageEditor from '@/pages/PageEditor'
 import { t } from '@/i18n'
-import { en } from '@/i18n/en'
+import { en } from '@/i18n/en-US'
 import { zhCN } from '@/i18n/zh-CN'
 import {
   byLabel,

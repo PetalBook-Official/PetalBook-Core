@@ -1,20 +1,35 @@
 import { useId, useState } from 'react'
 import { Link } from 'react-router'
 import { ExternalLink } from 'lucide-react'
-import { useAdminSpaces, usePutSetting, useWelcome } from '@/api/admin'
+import { toast } from 'sonner'
+import { useAdminSpaces, useBuiltinWelcome, usePutSetting, useWelcome } from '@/api/admin'
 import { ApiError } from '@/api/client'
 import { useSession } from '@/api/hooks'
-import type { WelcomeState, WelcomeStatus } from '@/api/types'
-import { ErrorState } from '@/components/common'
+import type { WelcomeState, WelcomeStatus, WelcomeTemplate } from '@/api/types'
+import { ErrorState, Spinner } from '@/components/common'
+import { FormMessage } from '@/components/auth/Field'
 import { PanelSkeleton } from '@/components/skeletons'
 import { SettingsSection } from '@/components/settings/SettingsParts'
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from '@/components/ui/alert-dialog'
+import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { NativeSelect } from '@/components/ui/native-select'
 import { Switch } from '@/components/ui/switch'
 import { apiErrorText } from '@/i18n/apiErrors'
 import { tw } from '@/i18n/welcome'
-import { ownTenantOf } from '@/lib/access'
+import { defaultLanguage } from '@/i18n'
+import { fallback, languageName, offered } from '@/i18n/languages'
+import { can, ownTenantOf } from '@/lib/access'
 import { formatBytes } from '@/lib/bytes'
 import { HOME_TENANT } from '@/lib/currentTenant'
 import { spaceUrls } from '@/lib/urls'
@@ -159,6 +174,7 @@ function Form({ tenant, status }: { tenant: string | undefined; status: WelcomeS
               </p>
             )}
           </Changed>
+          {!tenant && <Builtin status={status} />}
           {!tenant && (
             <Changed on={form.changed.includes('lock')}>
               <label className="flex min-h-11 cursor-pointer items-start gap-3 py-1" htmlFor={ids.lock}>
@@ -190,6 +206,8 @@ function Form({ tenant, status }: { tenant: string | undefined; status: WelcomeS
 function Template({ status, tenant }: { status: WelcomeStatus; tenant: string | undefined }) {
   const t = status.template
   const source = status.effective.source
+  // The caps hold for each language folder of a per-language template, which is told per folder, not as a total.
+  const perLanguage = (t?.languages?.length ?? 0) > 0
   return (
     <div className="mt-4 grid gap-2 rounded-lg border p-4 text-sm" data-slot="welcome-status">
       <h4 className="font-medium">{tw.status.heading}</h4>
@@ -206,7 +224,8 @@ function Template({ status, tenant }: { status: WelcomeStatus; tenant: string | 
               — {t.state === 'ok' ? tw.status.ok : tw.status[t.state]}
             </span>
           </p>
-          {measured(t.state) && (
+          {t.languages && t.languages.length > 0 && <Languages template={t} cap={status.caps.pages} />}
+          {measured(t.state) && !perLanguage && (
             <p className="text-muted-foreground" data-slot="welcome-size">
               {tw.status.pages(t.pages, status.caps.pages)} ·{' '}
               {tw.status.size(formatBytes(t.bytes), formatBytes(status.caps.bytes))}
@@ -230,7 +249,108 @@ function Template({ status, tenant }: { status: WelcomeStatus; tenant: string | 
           )}
         </>
       )}
-      <p className="text-xs text-muted-foreground">{tw.status.capsNote}</p>
+      <p className="text-xs text-muted-foreground">{perLanguage ? tw.status.capsNoteFolders : tw.status.capsNote}</p>
+    </div>
+  )
+}
+
+// A per-language template: its language folders with their pages, the folder each other offered language is given
+// (the content fallback of docs/api.md, "Languages"), the languages for which no folder fits, and the pages that are
+// ignored. A template without language folders is copied whole.
+function Languages({ template, cap }: { template: WelcomeTemplate; cap: number }) {
+  const folders = template.languages ?? []
+  const has = new Set(folders.map((l) => l.tag))
+  const others = offered().filter((l) => !has.has(l.tag))
+  return (
+    <div className="grid gap-1.5" data-slot="welcome-languages">
+      <p className="font-medium">{tw.languages.heading}</p>
+      <p className="text-xs text-muted-foreground">{tw.languages.folders}</p>
+      <ul className="grid gap-0.5 text-muted-foreground">
+        {folders.map((l) => (
+          <li key={l.tag} data-slot="welcome-folder" data-tag={l.tag}>
+            {tw.languages.folder(languageName(l.tag), l.pages, cap)}
+          </li>
+        ))}
+        {others.map((l) => {
+          const folder = fallback(l.tag, defaultLanguage).find((t) => has.has(t))
+          return (
+            <li key={l.tag} data-slot="welcome-fallback" data-tag={l.tag} data-folder={folder ?? ''}>
+              {folder
+                ? tw.languages.fallback(languageName(l.tag), languageName(folder))
+                : tw.languages.nothing(languageName(l.tag))}
+            </li>
+          )
+        })}
+      </ul>
+      {(template.outside ?? 0) > 0 && (
+        <p className="text-xs text-muted-foreground" data-slot="welcome-outside">
+          {tw.languages.outside(template.outside ?? 0)}
+        </p>
+      )}
+      {template.state === 'too_large' && (
+        <p className="text-xs text-destructive" data-slot="welcome-folder-large">
+          {tw.languages.tooLargeFolder}
+        </p>
+      )}
+    </div>
+  )
+}
+
+// The site's console: a space of the server's built-in welcome pages, made once and set as the template. It asks first,
+// and says what is made and that a template set now is replaced.
+function Builtin({ status }: { status: WelcomeStatus }) {
+  const me = useSession().data?.user
+  const [asking, setAsking] = useState(false)
+  const [error, setError] = useState('')
+  const go = useBuiltinWelcome()
+  if (!can(me, 'site.settings.manage')) return null
+  const close = () => {
+    setAsking(false)
+    setError('')
+  }
+  const run = () => {
+    setError('')
+    go.mutate(undefined, {
+      onSuccess: (r) => {
+        close()
+        toast.success(r.created ? tw.builtin.made(r.space.name) : tw.builtin.reused(r.space.name))
+      },
+      onError: (e) =>
+        setError((e instanceof ApiError ? apiErrorText(e.code, {}, e.message) : undefined) ?? tw.builtin.failed),
+    })
+  }
+  return (
+    <div className="grid gap-2" data-slot="welcome-builtin">
+      <p className="text-sm text-muted-foreground">{tw.builtin.lead}</p>
+      <Button variant="outline" className="w-full sm:w-fit" onClick={() => setAsking(true)}>
+        {tw.builtin.button}
+      </Button>
+      {asking && (
+        <AlertDialog open onOpenChange={(o) => !o && close()}>
+          <AlertDialogContent>
+            <AlertDialogHeader>
+              <AlertDialogTitle>{tw.builtin.title}</AlertDialogTitle>
+              <AlertDialogDescription>
+                {tw.builtin.body} {status.effective.space !== '' && tw.builtin.replaces}
+              </AlertDialogDescription>
+            </AlertDialogHeader>
+            <FormMessage>{error}</FormMessage>
+            <AlertDialogFooter>
+              <AlertDialogCancel>{tw.builtin.cancel}</AlertDialogCancel>
+              <AlertDialogAction
+                disabled={go.isPending}
+                onClick={(e) => {
+                  e.preventDefault()
+                  run()
+                }}
+              >
+                {go.isPending && <Spinner />}
+                {tw.builtin.confirm}
+              </AlertDialogAction>
+            </AlertDialogFooter>
+          </AlertDialogContent>
+        </AlertDialog>
+      )}
     </div>
   )
 }

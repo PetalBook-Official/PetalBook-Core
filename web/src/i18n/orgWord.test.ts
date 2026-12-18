@@ -1,18 +1,21 @@
 import { describe, expect, it } from 'vitest'
-import { apiErrorsEn as apiEn } from './apiErrors/en'
+import { apiErrorsEn as apiEn } from './apiErrors/en-US'
 import { apiErrorsZhCN as apiZh } from './apiErrors/zh-CN'
-import { siteStorageEn as siteEn } from './siteStorage/en'
+import { siteStorageEn as siteEn } from './siteStorage/en-US'
 import { siteStorageZhCN as siteZh } from './siteStorage/zh-CN'
-import type { tenantsEn } from './tenants/en'
+import type { tenantsEn } from './tenants/en-US'
 import type { tenantsZhCN } from './tenants/zh-CN'
 
 // The console calls what the code and the API name a "tenant" an organisation (组织): one word on every page. This walks
 // every message in both languages (a message that is a function is called with sample values, each branch it can) and
 // fails on 租户 in Chinese, or on "tenant" or the American "organization" in English. Keys and code are not looked at, only what a person reads.
 
-const modules = import.meta.glob<Record<string, unknown>>(['./*/en.ts', './*/zh-CN.ts', './en.ts', './zh-CN.ts'], {
-  eager: true,
-})
+const modules = import.meta.glob<Record<string, unknown>>(
+  ['./*/en-US.ts', './*/zh-CN.ts', './en-US.ts', './zh-CN.ts'],
+  {
+    eager: true,
+  },
+)
 const raw = import.meta.glob<string>(['./featureNames.ts', './*.json'], {
   query: '?raw',
   import: 'default',
@@ -67,7 +70,7 @@ function* texts(v: unknown, path: string): Generator<[string, string, string | u
   }
 }
 
-function offenders(lang: 'en' | 'zh-CN') {
+function offenders(lang: 'en-US' | 'zh-CN') {
   const out: string[] = []
   for (const [file, mod] of Object.entries(modules)) {
     if (!file.endsWith(`/${lang}.ts`)) continue
@@ -76,11 +79,11 @@ function offenders(lang: 'en' | 'zh-CN') {
       for (const [path, text, arg] of texts(v, area)) {
         // A value passed in (a name, or the word a message branches on) is not the message's own word.
         const own = arg ? text.split(arg).join('') : text
-        if (!(lang === 'en' ? enWord : zhWord).test(own)) continue
+        if (!(lang === 'en-US' ? enWord : zhWord).test(own)) continue
         const ok = allowed.findIndex((a) => a.path.test(path) && own.replace(a.text, '') !== own)
         const rest = ok >= 0 ? own.replace(allowed[ok].text, '') : own
         if (ok >= 0) used.add(ok)
-        if (!(lang === 'en' ? enWord : zhWord).test(rest)) continue
+        if (!(lang === 'en-US' ? enWord : zhWord).test(rest)) continue
         out.push(`${path}: ${own}`)
       }
     }
@@ -105,7 +108,7 @@ describe('the word for an organisation', () => {
     expect(offenders('zh-CN')).toEqual([])
   })
   it('is "organisation" in every English message, never "tenant" nor the American spelling', () => {
-    expect(offenders('en')).toEqual([])
+    expect(offenders('en-US')).toEqual([])
   })
   it('is the same in the feature names and the error and notice lists', () => {
     for (const [file, src] of Object.entries(raw)) {
@@ -118,7 +121,7 @@ describe('the word for an organisation', () => {
     }
   })
   it('allows only places that still need it', () => {
-    offenders('en')
+    offenders('en-US')
     offenders('zh-CN')
     expect(allowed.filter((_, i) => !used.has(i)).map((a) => a.why)).toEqual([])
   })
@@ -127,7 +130,7 @@ describe('the word for an organisation', () => {
 // What some of these messages say has to be true of the server (docs/api.md), and say it in the console's own words.
 describe('what the organisation messages say', () => {
   const zh = (modules['./tenants/zh-CN.ts'] as { tenantsZhCN: typeof tenantsZhCN }).tenantsZhCN
-  const en = (modules['./tenants/en.ts'] as { tenantsEn: typeof tenantsEn }).tenantsEn
+  const en = (modules['./tenants/en-US.ts'] as { tenantsEn: typeof tenantsEn }).tenantsEn
 
   it('deleting names every condition (the recycle bin too) and the way to keep the content, with no version', () => {
     // docs/api.md, "The recycle bin": an organisation is not deleted while an item of the bin is held for it; "Moving

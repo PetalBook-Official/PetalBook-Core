@@ -12,8 +12,6 @@ import (
 	"sort"
 	"strconv"
 	"strings"
-
-	"golang.org/x/text/language"
 )
 
 // The tags with content.
@@ -26,8 +24,48 @@ const (
 // of every fallback.
 const Default = EnUS
 
-// maxTagLen is the longest value Resolve reads.
-const maxTagLen = 35
+// maxTagLen is the longest tag Resolve reads, and maxInputLen the longest value
+// it looks at at all: anything longer is no language, before it is trimmed or
+// cut, so a hostile value costs one length check.
+const (
+	maxTagLen   = 35
+	maxInputLen = 256
+)
+
+// The rules for text here are ASCII only, in Go and in the web app alike: a
+// value with a byte above 0x7f names no language, only space and tab are
+// trimmed (RFC 9110's optional whitespace), and case is folded for ASCII letters
+// alone (so "ſ" and the Kelvin sign are not "s" and "k").
+func isASCII(s string) bool {
+	for i := 0; i < len(s); i++ {
+		if s[i] >= 0x80 {
+			return false
+		}
+	}
+	return true
+}
+
+func trimOWS(s string) string { return strings.Trim(s, " \t") }
+
+func lowerASCII(s string) string {
+	b := []byte(s)
+	for i, c := range b {
+		if c >= 'A' && c <= 'Z' {
+			b[i] = c + 'a' - 'A'
+		}
+	}
+	return string(b)
+}
+
+func upperASCII(s string) string {
+	b := []byte(s)
+	for i, c := range b {
+		if c >= 'a' && c <= 'z' {
+			b[i] = c - ('a' - 'A')
+		}
+	}
+	return string(b)
+}
 
 // Language is one entry of the registry.
 type Language struct {
@@ -75,7 +113,8 @@ var words = map[string]Words{
 
 // entry is a registry tag with the parts Resolve compares.
 type entry struct {
-	tag, lang, script, region string
+	tag string
+	tagParts
 }
 
 var (
@@ -86,10 +125,11 @@ var (
 func init() {
 	for _, l := range registry {
 		byTag[l.Tag] = l
-		t := language.MustParse(l.Tag)
-		b, _ := t.Base()
-		r, _ := t.Region()
-		entries = append(entries, entry{tag: l.Tag, lang: b.String(), script: scriptOf(t, b.String(), r.String()), region: r.String()})
+		p, ok := parseTag(l.Tag)
+		if !ok {
+			panic("locale: registry tag " + l.Tag + " is not well formed")
+		}
+		entries = append(entries, entry{tag: l.Tag, tagParts: p})
 	}
 }
 
@@ -169,7 +209,13 @@ func WordsFor(tag, def string) Words {
 // same language and script is taken, the one of the same region first, else
 // the first of that script in the registry (en is en-US, zh-Hant is zh-TW).
 func Resolve(s string) string {
-	s = strings.TrimSpace(s)
+	if len(s) > maxInputLen {
+		return ""
+	}
+	s = trimOWS(s)
+	if !isASCII(s) {
+		return ""
+	}
 	if i := strings.IndexAny(s, ".@"); i >= 0 {
 		s = s[:i]
 	}
@@ -178,26 +224,20 @@ func Resolve(s string) string {
 		return ""
 	}
 	for _, l := range registry {
-		if strings.EqualFold(l.Tag, s) {
+		if lowerASCII(l.Tag) == lowerASCII(s) {
 			return l.Tag
 		}
 	}
-	t, err := language.Parse(s)
-	if err != nil {
+	p, ok := parseTag(s)
+	if !ok {
 		return ""
 	}
-	b, bc := t.Base()
-	if bc != language.Exact {
-		return "" // und, or a tag with no language of its own
-	}
-	rg, _ := t.Region()
-	script := scriptOf(t, b.String(), rg.String())
 	first := ""
 	for _, e := range entries {
-		if e.lang != b.String() || e.script != script {
+		if e.lang != p.lang || e.script != p.script {
 			continue
 		}
-		if e.region == rg.String() {
+		if e.region == p.region {
 			return e.tag
 		}
 		if first == "" {
@@ -207,24 +247,121 @@ func Resolve(s string) string {
 	return first
 }
 
-// scriptOf is the script of a tag: the one written, else the language's
-// likely one. Chinese is Traditional in Taiwan, Hong Kong and Macao and
-// Simplified anywhere else (as CLDR has it; the Go tables take other regions
-// for Traditional), so zh-MY is zh-Hans and the web app, whose Intl does the
-// same, reads it alike.
-func scriptOf(t language.Tag, lang, region string) string {
-	sc, c := t.Script()
-	if c == language.Exact {
-		return sc.String()
-	}
-	if lang == "zh" {
-		switch region {
-		case "TW", "HK", "MO":
-			return "Hant"
+// tagParts are the parts of a well-formed BCP 47 tag that Resolve compares: the
+// language in lower case, the script (as written, else the language's usual
+// one) in title case, and the region in upper case ("" when not written).
+type tagParts struct {
+	lang, script, region string
+}
+
+// defaultScript is the script a language is written in when a tag names none;
+// Chinese is below. Add the language of a new registry entry here.
+var defaultScript = map[string]string{"en": "Latn"}
+
+// grandfathered are the tags of RFC 5646's grandfathered list, which are not
+// read as any language (the irregular ones are not well formed, the regular
+// ones are well formed but name another language than they spell).
+var grandfathered = map[string]bool{
+	"art-lojban": true, "cel-gaulish": true, "en-gb-oed": true, "i-ami": true, "i-bnn": true,
+	"i-default": true, "i-enochian": true, "i-hak": true, "i-klingon": true, "i-lux": true,
+	"i-mingo": true, "i-navajo": true, "i-pwn": true, "i-tao": true, "i-tay": true, "i-tsu": true,
+	"no-bok": true, "no-nyn": true, "sgn-be-fr": true, "sgn-be-nl": true, "sgn-ch-de": true,
+	"zh-guoyu": true, "zh-hakka": true, "zh-min": true, "zh-min-nan": true, "zh-xiang": true,
+}
+
+func isAlpha(s string) bool {
+	for _, r := range s {
+		if (r < 'a' || r > 'z') && (r < 'A' || r > 'Z') {
+			return false
 		}
-		return "Hans"
 	}
-	return sc.String()
+	return s != ""
+}
+
+func isDigits(s string) bool {
+	for _, r := range s {
+		if r < '0' || r > '9' {
+			return false
+		}
+	}
+	return s != ""
+}
+
+func isAlnum(s string) bool {
+	for _, r := range s {
+		if (r < 'a' || r > 'z') && (r < 'A' || r > 'Z') && (r < '0' || r > '9') {
+			return false
+		}
+	}
+	return s != ""
+}
+
+// parseTag reads a tag by the grammar of RFC 5646 (language, script, region,
+// variants, extensions such as -u- and -t-, private use), without looking any
+// subtag up in a table, so a well-formed tag the tables do not know (en-123)
+// is read like any other. It is false for what is not well formed, for a
+// grandfathered tag, and for one with an extended language subtag (zh-cmn),
+// which names a language of its own.
+func parseTag(s string) (tagParts, bool) {
+	var p tagParts
+	if grandfathered[lowerASCII(s)] {
+		return p, false
+	}
+	subs := strings.Split(s, "-")
+	for _, x := range subs {
+		if len(x) > 8 || !isAlnum(x) {
+			return p, false
+		}
+	}
+	i := 0
+	if l := len(subs[0]); l < 2 || !isAlpha(subs[0]) {
+		return p, false
+	}
+	p.lang = lowerASCII(subs[0])
+	i++
+	if i < len(subs) && len(subs[i]) == 3 && isAlpha(subs[i]) {
+		return p, false // an extended language subtag
+	}
+	if i < len(subs) && len(subs[i]) == 4 && isAlpha(subs[i]) {
+		p.script = upperASCII(subs[i][:1]) + lowerASCII(subs[i][1:])
+		i++
+	}
+	if i < len(subs) && ((len(subs[i]) == 2 && isAlpha(subs[i])) || (len(subs[i]) == 3 && isDigits(subs[i]))) {
+		p.region = upperASCII(subs[i])
+		i++
+	}
+	for i < len(subs) && ((len(subs[i]) >= 5) || (len(subs[i]) == 4 && subs[i][0] >= '0' && subs[i][0] <= '9')) {
+		i++ // a variant
+	}
+	for i < len(subs) && len(subs[i]) == 1 && lowerASCII(subs[i]) != "x" {
+		i++
+		n := 0
+		for i < len(subs) && len(subs[i]) >= 2 {
+			i++
+			n++
+		}
+		if n == 0 {
+			return p, false
+		}
+	}
+	if i < len(subs) {
+		if lowerASCII(subs[i]) != "x" || i+1 == len(subs) {
+			return p, false
+		}
+	}
+	if p.script == "" {
+		// Chinese is Traditional in Taiwan, Hong Kong and Macao and Simplified
+		// anywhere else, as CLDR has it (so zh-MY is Hans).
+		switch {
+		case p.lang == "zh" && (p.region == "TW" || p.region == "HK" || p.region == "MO"):
+			p.script = "Hant"
+		case p.lang == "zh":
+			p.script = "Hans"
+		default:
+			p.script = defaultScript[p.lang]
+		}
+	}
+	return p, true
 }
 
 // The cost caps of an Accept-Language header: its first 4 KiB and its first 32
@@ -278,18 +415,21 @@ func ResolveAcceptLanguage(header string) string {
 		parts = parts[:maxHeaderEntries]
 	}
 	for _, part := range parts {
+		if !isASCII(part) {
+			continue // a value with a non-ASCII byte is no language, whichever part of the item it is in
+		}
 		fields := strings.Split(part, ";")
-		tag := strings.TrimSpace(fields[0])
+		tag := trimOWS(fields[0])
 		if tag == "" {
 			continue
 		}
 		q, ok := 1.0, true
 		for _, p := range fields[1:] {
-			k, v, found := strings.Cut(strings.TrimSpace(p), "=")
-			if !found || !strings.EqualFold(strings.TrimSpace(k), "q") {
+			k, v, found := strings.Cut(trimOWS(p), "=")
+			if !found || lowerASCII(trimOWS(k)) != "q" {
 				continue
 			}
-			f, valid := qvalue(strings.TrimSpace(v))
+			f, valid := qvalue(trimOWS(v))
 			if !valid {
 				ok = false
 				break

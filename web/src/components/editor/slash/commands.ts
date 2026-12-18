@@ -7,7 +7,7 @@
 import type { ChainedCommands, Editor } from '@tiptap/core'
 import type { Node as PMNode } from '@tiptap/pm/model'
 import { Selection, type Transaction } from '@tiptap/pm/state'
-import { en } from '@/i18n/en'
+import { en } from '@/i18n/en-US'
 import { zhCN } from '@/i18n/zh-CN'
 import { t } from '@/i18n'
 import { closeGroup } from '../closeGroup'

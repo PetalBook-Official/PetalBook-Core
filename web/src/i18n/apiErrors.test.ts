@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import codes from './errorCodes.json'
-import { apiErrorsEn } from './apiErrors/en'
+import { apiErrorsEn } from './apiErrors/en-US'
 import { apiErrorsZhCN } from './apiErrors/zh-CN'
 import type { ErrorParams } from './apiErrorsTypes'
 import { apiErrorText, DETAIL_CODES } from './apiErrors'

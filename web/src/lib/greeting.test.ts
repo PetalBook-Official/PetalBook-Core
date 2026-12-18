@@ -24,7 +24,7 @@ import {
   visitKey,
   wroteKey,
 } from './homePrefs'
-import { homeEn } from '@/i18n/home/en'
+import { homeEn } from '@/i18n/home/en-US'
 import { homeZhCN } from '@/i18n/home/zh-CN'
 
 const zh = homeZhCN.greet

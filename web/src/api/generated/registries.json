@@ -1427,6 +1427,7 @@
     "storage.advanced.prefetch.enabled",
     "storage.advanced.prefetch.activeDays",
     "daily.languages",
+    "language.default",
     "mail.useSite",
     "daily.useSiteApis",
     "connections.useSiteApps",

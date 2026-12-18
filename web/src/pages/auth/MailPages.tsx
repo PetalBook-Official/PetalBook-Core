@@ -21,9 +21,6 @@ import { Skeleton } from '@/components/ui/skeleton'
 // verification", "Password reset"). Their links carry the token in the address fragment, read once and taken out of
 // the address bar (see fragmentToken).
 
-// The language a message is asked for: the page's own.
-export const mailLang = () => (lang === 'en' ? 'en' : 'zh-Hans')
-
 // A person who is not on an accounts server has none of these pages.
 function useAccountsOnly() {
   const session = useSession()
@@ -159,7 +156,7 @@ function RegisterForm({ tenant, info, wantsOrg }: { tenant?: string; info: Regis
         password: pass,
         ...(needsTerms ? { acceptTerms: accept } : {}),
         ...(answer ? { captcha: answer } : {}),
-        lang: mailLang(),
+        lang: lang,
       })
       setSent(email.trim())
     } catch (err) {
@@ -393,7 +390,7 @@ export function RegisterConfirmPage() {
   useEffect(() => {
     if (gate !== null || !token || started.current) return
     started.current = true
-    api.registerConfirm(token, mailLang()).then(
+    api.registerConfirm(token).then(
       (answer) => {
         // A request to join waits for the organisation's administrators: the waiting page, with the same token.
         if (answer.request) {
@@ -667,7 +664,7 @@ export function ForgotPage() {
         ...(tenant ? { tenant } : {}),
         login: login.trim(),
         ...(answer ? { captcha: answer } : {}),
-        lang: mailLang(),
+        lang: lang,
       })
       setSent(true)
     } catch (err) {

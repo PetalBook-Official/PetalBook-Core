@@ -23,11 +23,10 @@ import { Button } from '@/components/ui/button'
 import { NativeSelect } from '@/components/ui/native-select'
 import { Switch } from '@/components/ui/switch'
 import { absoluteTime } from '@/lib/time'
-import { t } from '@/i18n'
+import { lang, t } from '@/i18n'
 import { tm } from '@/i18n/mail'
 import { tsg } from '@/i18n/setup'
 import { Guide, GuideSwitch, type GuideStepDef } from '@/components/guide/Guide'
-import { mailLang } from '@/pages/auth/MailPages'
 import { useScope } from './TenantScope'
 import { RowActionsMenu } from './RowActionsMenu'
 import { BlockError, BlockPart, Changed } from './settings/Changed'
@@ -412,7 +411,7 @@ function TestMessage({ tenant }: { tenant: string }) {
     setBusy(true)
     setResult(null)
     try {
-      const r = await adminApi.testTenantMail(tenant, address.trim(), mailLang())
+      const r = await adminApi.testTenantMail(tenant, address.trim(), lang)
       setResult(r.ok ? { tone: 'info', text: to.testOk } : { tone: 'error', text: to.testFailed(r.message ?? '') })
     } catch (err) {
       setResult({ tone: 'error', text: errorText(err) })

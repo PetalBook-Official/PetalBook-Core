@@ -40,7 +40,7 @@ import { countCharacters, countWords } from '@/lib/wordCount'
 import { t, type Messages } from '@/i18n'
 import { tp } from '@/i18n/publish'
 import { enPublish, zhPublish } from '@/i18n/publishBoth'
-import { en } from '@/i18n/en'
+import { en } from '@/i18n/en-US'
 import { zhCN } from '@/i18n/zh-CN'
 import type { PeekFrame } from './editorFrame'
 

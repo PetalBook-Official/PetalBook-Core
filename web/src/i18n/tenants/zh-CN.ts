@@ -1,4 +1,5 @@
 // 租户和分层设置的文字（里程碑 3.3）：管理后台的「租户」「设置」两页，和用户行上的管理员种类。
+import { tagFor } from '../current.ts'
 
 // What a refused delete says is still in an organisation (docs/api.md: 409 tenant_not_empty with the counts and `recycle`).
 export interface TenantContents {
@@ -211,7 +212,7 @@ export const tenantsZhCN = {
         c.recycle ? `回收站中的 ${c.recycle} 项内容` : '',
       ].filter(Boolean)
       return parts.length
-        ? `该组织仍有 ${new Intl.ListFormat('zh-CN', { style: 'long', type: 'conjunction' }).format(parts)}，因此无法删除。`
+        ? `该组织仍有 ${new Intl.ListFormat(tagFor('zh-CN'), { style: 'long', type: 'conjunction' }).format(parts)}，因此无法删除。`
         : '该组织尚未清空，因此无法删除。请检查其中的用户、空间、组、邀请和回收站内容。'
     },
     deleted: (name: string) => `已删除「${name}」`,
@@ -318,6 +319,7 @@ export const tenantsZhCN = {
         after: '开始查看后通知本人',
         before: '先征求本人同意',
       },
+      'language.default': { 'en-US': 'English', 'zh-CN': '简体中文' },
       'registration.mode': {
         open: '开放注册',
         invite: '仅限邀请注册',
@@ -358,6 +360,7 @@ export const tenantsZhCN = {
       legal: '法律',
       admin: '管理员查看他人',
       daily: '每日文案',
+      language: '语言',
       mail: '邮件',
       recycle: '回收站',
       audit: '审计日志',
@@ -528,6 +531,7 @@ export const tenantsZhCN = {
       'storage.advanced.prefetch.enabled': '人们登录时提前取回已归档和已清掉的空间',
       'storage.advanced.prefetch.activeDays': '只为最近多少天内活跃的人取回',
       'daily.languages': '每日文案设置页的语言',
+      'language.default': '默认语言',
       'publishing.site': '空间可以把页面发布成站点',
       'publishing.githubPages': '空间可以通过 GitHub Pages 发布',
       'exports.days': '导出文件保留的天数',
@@ -562,6 +566,8 @@ export const tenantsZhCN = {
       'storage.remotes.require': '留空、"any"，或某个连接的 id（如 "github"）。每个空间都要跟随的那一类远端。',
       'storage.hosts': '一行一个主机；* 表示任何主机。服务器用 --remote-host 启动时这里只读。',
       'daily.languages': '规范的语言标签，如 zh-Hans 和 en。',
+      'language.default':
+        '没有指定语言的账号所用的语言，也是按语言查找文案时最后的退路。个人自己选的语言始终优先。除非全站锁定，组织可以设置自己的默认语言。',
       'registration.mode':
         '默认为「仅限邀请注册」：只能通过邀请链接注册。「开放注册」允许任何人注册；「关闭注册」同时停用邀请链接和按邮箱域名加入。全站的值适用于不属于任何组织的人员，各组织的值由组织自行设置，不受全站限制。使用密码注册需要已配置发信。',
       'registration.perHour': '每个组织每小时最多接受的注册数。',

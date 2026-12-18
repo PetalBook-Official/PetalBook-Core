@@ -22,12 +22,11 @@ import { Button } from '@/components/ui/button'
 import { Switch } from '@/components/ui/switch'
 import { adminKindOf } from '@/lib/access'
 import { absoluteTime } from '@/lib/time'
-import { t } from '@/i18n'
+import { lang, t } from '@/i18n'
 import { tc } from '@/i18n/console'
 import { tm } from '@/i18n/mail'
 import { tp } from '@/i18n/people'
 import { tsec } from '@/i18n/security'
-import { mailLang } from '@/pages/auth/MailPages'
 import { TemporaryPasswordDialog } from './PersonEditDialogs'
 import { useRequiredRoles } from './PersonProfile'
 import { PersonCard, CardBody, CardRows } from './PersonCard'
@@ -105,7 +104,7 @@ function SecurityCards({
     setSending(true)
     setResetMsg('')
     try {
-      await inScope(() => adminApi.sendPasswordReset(u.id, mailLang()))
+      await inScope(() => adminApi.sendPasswordReset(u.id, lang))
       setResetMsg(tm.users.sent(u.username))
     } catch (e) {
       setResetMsg(e instanceof ApiError ? (tm.users.errors[e.code] ?? e.message) : t.auth.failed)

@@ -111,7 +111,7 @@ describe('registration', () => {
     expect(JSON.parse(m!.requests.find((r) => r.url === '/api/register' && r.method === 'POST')!.body!)).toMatchObject({
       username: 'tang',
       email: 'tang@example.test',
-      lang: expect.stringMatching(/^(en|zh-Hans)$/),
+      lang: expect.stringMatching(/^(en-US|zh-CN)$/),
     })
     expect(sentTo('register')).toHaveLength(1)
   })

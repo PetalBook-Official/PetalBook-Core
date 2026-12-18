@@ -3,7 +3,7 @@
 // server's; a key this list does not have is shown as it is.
 
 import type { FeatureKey } from '@/api/types.ts'
-import { lang } from './index.ts'
+import { pick } from './current.ts'
 
 const zhCN: Record<FeatureKey, string> = {
   'features.tokens': '访问令牌',
@@ -51,7 +51,7 @@ const en: Record<FeatureKey, string> = {
   'features.orgCreation': 'organisations people create themselves',
 }
 
-const names: Record<string, string> = lang === 'en' ? en : zhCN
+const names: Record<string, string> = pick({ 'en-US': en, 'zh-CN': zhCN })
 
 // The words for a feature key, or the key itself when there are none; undefined for no key.
 export function featureName(key: string | undefined): string | undefined {

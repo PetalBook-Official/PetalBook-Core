@@ -9,8 +9,20 @@ import { actingTenant, currentTenantOf, HOME_ID, membershipsOf, tenantOfId } fro
 import { DEMO_ADMIN, DEMO_MEMBER, DEMO_VIEWER, type UserRec } from '../data/people.ts'
 import { add, newId, Refusal, reply, rfc3339, type Ctx, type Route } from '../kit.ts'
 import { siteUsable } from '../data/siteStorage.ts'
+import { resolveAcceptLanguage } from '../../../i18n/languages.ts'
 
-export const view = ({ password: _p, passkeys: _k, ...user }: UserRec): SessionUser => (void _p, void _k, user)
+// `lang` is the account's language, '' while it is not known (docs/api.md, "The account's language").
+export const view = ({ password: _p, passkeys: _k, ...user }: UserRec): SessionUser => (
+  void _p,
+  void _k,
+  { ...user, lang: user.lang ?? '' }
+)
+
+// An account with no language is given the one of the request that starts its first session.
+function giveLanguage(u: UserRec, headers: Headers | null) {
+  if (u.lang) return
+  u.lang = resolveAcceptLanguage(headers?.get('accept-language') ?? '')
+}
 // The person as a session and a sign-in say them: with the memberships and the organization a request acts in.
 const sessionView = (d: FixtureData, u: UserRec, header?: string | null): SessionUser =>
   d.auth.scoped
@@ -30,8 +42,9 @@ const sessionView = (d: FixtureData, u: UserRec, header?: string | null): Sessio
 export const current = (a: AuthData) => a.users.find((u) => u.id === a.signedIn)
 
 // What every sign-in answers: the person with their permissions, and the hold on the session.
-function signIn(d: FixtureData, u: UserRec): SignInAnswer {
+function signIn(d: FixtureData, u: UserRec, headers: Headers | null): SignInAnswer {
   const a = d.auth
+  giveLanguage(u, headers)
   a.signedIn = u.id
   a.scoped = undefined
   a.ended = undefined
@@ -61,8 +74,10 @@ export const authRoutes: Route[] = [
     (c): SessionInfo => {
       const a = c.data.auth
       const user = current(a)
+      if (user) giveLanguage(user, c.headers)
       return {
         mode: a.mode,
+        defaultLanguage: 'en-US',
         ...(a.local ? { local: a.local } : {}),
         user: user ? sessionView(c.data, user, c.headers?.get('x-petalbook-tenant')) : null,
         setup: a.setup,
@@ -83,7 +98,7 @@ export const authRoutes: Route[] = [
       // An address (it has an @) finds the account by its email, a name by its username.
       const u = a.users.find((x) => (id.includes('@') ? x.email.toLowerCase() === id : x.username === id))
       if (!u) throw new Refusal(401, 'unauthenticated', 'wrong username or password')
-      return signIn(c.data, u)
+      return signIn(c.data, u, c.headers)
     },
   ],
   [
@@ -101,7 +116,7 @@ export const authRoutes: Route[] = [
       const a = c.data.auth
       const u = add(a.users, accountFrom(c, 'admin'))
       a.setup = false
-      return signIn(c.data, u)
+      return signIn(c.data, u, c.headers)
     },
   ],
   [
@@ -128,7 +143,7 @@ export const authRoutes: Route[] = [
       const a = c.data.auth
       const u = add(a.users, accountFrom(c, c.data.auth.invite?.role ?? 'member'))
       settleAvatars(c.data) // the new account's default avatar, in this very answer
-      return reply(201, signIn(c.data, u))
+      return reply(201, signIn(c.data, u, c.headers))
     },
   ],
   [
@@ -251,7 +266,7 @@ export const authRoutes: Route[] = [
     (c) => {
       const a = c.data.auth
       const u = a.users.find((x) => x.passkeys) ?? a.users[0]
-      return { ...signIn(c.data, u), return: c.query.get('return') ?? '/' }
+      return { ...signIn(c.data, u, c.headers), return: c.query.get('return') ?? '/' }
     },
   ],
   // registration, password reset, email links
@@ -304,7 +319,7 @@ export const authRoutes: Route[] = [
           throw new Refusal(404, 'not_found', 'That link is not valid.')
         return reply(202, { request: waiting })
       }
-      return signIn(c.data, add(a.users, accountFrom(c, 'member')))
+      return signIn(c.data, add(a.users, accountFrom(c, 'member')), c.headers)
     },
   ],
   [

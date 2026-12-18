@@ -2,7 +2,7 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import { createElement, type ReactElement } from 'react'
 import { t } from '@/i18n'
-import { en } from '@/i18n/en'
+import { en } from '@/i18n/en-US'
 import { zhCN } from '@/i18n/zh-CN'
 import { createRoot } from 'react-dom/client'
 import { act } from 'react'

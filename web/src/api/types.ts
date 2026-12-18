@@ -1614,6 +1614,8 @@ export interface User {
   avatar?: Avatar
   email: string
   emailVerified: boolean
+  // The account's language, a registry tag, or '' when it is not known yet (docs/api.md, "The account's language").
+  lang?: string
   role: Role
   disabled: boolean
   // Whether this person must sign in with a passkey.
@@ -1704,6 +1706,9 @@ export interface SessionInfo {
   endedReason?: EndedReason
   // `passkey`: the signed-in person must register a passkey before anything else.
   hold?: 'passkey' | 'password' | null
+  // The default language in effect for the caller (a registry tag): the site's when signed out. Kept in the browser
+  // (pb.lang.default) for the next load, when it has no choice and its own languages are none of ours.
+  defaultLanguage?: string
   // Absent in single-user mode.
   methods?: { password: boolean }
   // The API token the request was made with; the app's own requests have none.
@@ -2765,7 +2770,8 @@ export interface DailyOption {
   // multi: any number of the values; path: one of them (the default when none is chosen).
   kind: 'multi' | 'path'
   default?: string
-  values: { value: string; label: { zh: string; en: string } }[]
+  // `label` is keyed by registry tag ({"zh-CN": "动画", "en-US": "Anime"}).
+  values: { value: string; label: Record<string, string> }[]
 }
 // The values chosen, by interface id and option key; absent is all.
 export type DailyOptionChoice = Record<string, Record<string, string[]>>
@@ -4441,6 +4447,18 @@ export interface WelcomeTemplate {
   // The organisation the space belongs to, in the site's console only; null for a space of the site's own scope, and
   // always null in an organisation's console (which never shows another organisation).
   tenant: { id: string; name: string } | null
+  // The template's language folders (docs/api.md, "Welcome pages"), each with its pages; [] when it is copied whole.
+  languages?: { tag: string; pages: number }[]
+  // The pages of a per-language template that no one is given.
+  outside?: number
+  // Whether the space is the one the server made from its built-in welcome pages.
+  builtin?: boolean
+}
+// POST /api/admin/welcome/builtin: 201 when the space was made, 200 when the one made before is used again.
+export interface WelcomeBuiltin {
+  space: { id: string; name: string }
+  created: boolean
+  welcome: WelcomeStatus
 }
 export interface WelcomeStatus {
   own: string

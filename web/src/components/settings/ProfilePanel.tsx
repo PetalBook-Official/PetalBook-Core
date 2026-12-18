@@ -10,11 +10,11 @@ import { SettingsSection } from './SettingsParts'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { EditProfileDialog, PendingEmail } from '@/components/people/ProfileDialogs'
-import { lang, languages, t } from '@/i18n'
+import { lang, t } from '@/i18n'
+import { languageName } from '@/i18n/languages'
 import { tg } from '@/i18n/groups'
 import { tp } from '@/i18n/people'
 import { tm } from '@/i18n/mail'
-import { mailLang } from '@/pages/auth/MailPages'
 import { useFeature } from '@/lib/features'
 import { EmailsSection } from './EmailsSection'
 import { PictureActions } from './PictureSection'
@@ -82,7 +82,7 @@ function MyGroups({ account }: { account: AccountInfo }) {
 function Profile({ account, multiple }: { account: AccountInfo; multiple: boolean }) {
   const [editing, setEditing] = useState(false)
   const user = account.user
-  const language = languages.find((l) => l.code === lang)?.name ?? lang
+  const language = languageName(lang)
   return (
     <SettingsSection title={t.settings.profile} id="profile-heading">
       <PictureActions user={user}>
@@ -132,7 +132,7 @@ function EmailVerification({ user }: { user: AccountInfo['user'] }) {
     setBusy(true)
     setMessage(null)
     try {
-      await api.requestEmailVerify(mailLang())
+      await api.requestEmailVerify(lang)
       setMessage({ tone: 'info', text: tm.account.sent(user.email) })
     } catch (err) {
       const code = err instanceof ApiError ? err.code : ''

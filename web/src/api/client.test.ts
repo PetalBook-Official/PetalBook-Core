@@ -12,6 +12,8 @@ import {
   onForbidden,
   onSignedOut,
   onSpaceAccess,
+  rememberUser,
+  saveAccountLanguage,
   spaceApi,
 } from './client'
 import { adminApi } from './admin'
@@ -52,6 +54,38 @@ afterEach(() => {
   globalThis.fetch = realFetch
 })
 
+describe('the language of the account', () => {
+  const signIn = () => accountApi.login({ identifier: MOCK_ADMIN.username, password: MOCK_ADMIN.password })
+
+  beforeEach(() => {
+    fx = createFixtureServer({ now: () => NOW, mode: 'accounts' })
+    globalThis.fetch = noting(fx)
+    calls = []
+    rememberUser(null)
+    markSignedIn()
+  })
+  afterEach(() => rememberUser(null))
+
+  it('is given the language of the request that starts the first session, and is told by a person who switches', async () => {
+    const { user } = await signIn()
+    expect(user.lang).toBe('zh-CN')
+    expect((await accountApi.session()).defaultLanguage).toBe('en-US')
+    expect((await accountApi.updateAccount({ lang: 'en_GB' })).user.lang).toBe('en-GB')
+    expect((await accountApi.account()).user.lang).toBe('en-GB')
+    await expect(accountApi.updateAccount({ lang: 'fr' })).rejects.toMatchObject({ status: 400, code: 'invalid' })
+  })
+
+  it('is saved when someone is signed in and not otherwise', async () => {
+    await saveAccountLanguage('en-US')
+    expect(calls.filter((c) => c.method === 'PATCH')).toHaveLength(0)
+    await signIn()
+    await accountApi.session()
+    await saveAccountLanguage('en-US')
+    const patches = calls.filter((c) => c.method === 'PATCH' && c.url === '/api/account')
+    expect(patches.map((c) => c.body)).toEqual(['{"lang":"en-US"}'])
+  })
+})
+
 describe('listing query', () => {
   it('builds the query string', () => {
     expect(listParamsToQuery({})).toBe('')
@@ -88,6 +122,12 @@ describe('transport', () => {
     const [{ id }] = (await api.listPages({ limit: 1 })).items
     await api.deletePage(id)
     expect((calls.at(-1)!.init?.headers as Record<string, string>)['Content-Type']).toBe('application/json')
+  })
+
+  it('sends the language of the page on every request, as a registry tag', async () => {
+    await api.tags()
+    await api.createFolder('x/y')
+    for (const c of calls) expect((c.init?.headers as Record<string, string>)['Accept-Language']).toBe('zh-CN')
   })
 
   it('asks for keepalive only when the body is small enough for the browser to allow', async () => {

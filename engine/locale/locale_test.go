@@ -84,122 +84,75 @@ func TestRegistryShape(t *testing.T) {
 	}
 }
 
+// The cases of Resolve, ResolveAcceptLanguage, ContentOf and Fallback are one
+// file, which the web app's own implementation (web/src/i18n/languages.ts) runs
+// too, so the two read a language the same way.
+const casesFile = "../../web/src/i18n/languages.cases.json"
+
+type cases struct {
+	Resolve        [][2]string `json:"resolve"`
+	AcceptLanguage [][2]string `json:"acceptLanguage"`
+	ContentOf      [][2]string `json:"contentOf"`
+	Fallback       []struct {
+		Tag     string   `json:"tag"`
+		Default string   `json:"default"`
+		Want    []string `json:"want"`
+	} `json:"fallback"`
+}
+
+func loadCases(t *testing.T) cases {
+	t.Helper()
+	data, err := os.ReadFile(casesFile)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var c cases
+	if err := json.Unmarshal(data, &c); err != nil {
+		t.Fatal(err)
+	}
+	return c
+}
+
 func TestResolve(t *testing.T) {
 	t.Parallel()
-	for in, want := range map[string]string{
-		// A registry tag, in any form.
-		"en-US": "en-US", "EN-us": "en-US", "en_US": "en-US", "en_US.UTF-8": "en-US", " zh-cn ": "zh-CN",
-		"zh_CN.UTF-8": "zh-CN", "zh_CN.utf8@pinyin": "zh-CN", "zh_TW.UTF-8": "zh-TW", "ZH_hk": "zh-HK",
-		"en-GB": "en-GB", "en_GB": "en-GB", "zh-SG": "zh-SG",
-		// The same language and script.
-		"en": "en-US", "en-AU": "en-US", "en-Latn": "en-US", "en-Latn-US": "en-US", "EN": "en-US", "en-CA": "en-US",
-		"zh": "zh-CN", "zh-Hans": "zh-CN", "zh-Hans-CN": "zh-CN", "zh-MY": "zh-CN", "zh_Hans": "zh-CN",
-		"zh-Hans-SG": "zh-SG", "zh-Hans-HK": "zh-CN",
-		"zh-Hant": "zh-TW", "zh-MO": "zh-TW", "zh-Hant-HK": "zh-HK", "zh-Hant-TW": "zh-TW", "zh-Hant-CN": "zh-TW",
-		"zh_Hant_HK.UTF-8": "zh-HK",
-		// No language.
-		"": "", " ": "", "fr": "", "fr-FR": "", "ja-JP": "", "english": "", "und": "", "C": "", "POSIX": "",
-		"*": "", "e": "", "en US": "", "en--US": "", "zh-": "", ".UTF-8": "", "12": "",
-		"en-US-x-" + strings.Repeat("a", 40): "",
-	} {
-		if got := locale.Resolve(in); got != want {
-			t.Errorf("Resolve(%q) = %q, want %q", in, got, want)
+	c := loadCases(t)
+	if len(c.Resolve) < 40 {
+		t.Fatalf("only %d cases", len(c.Resolve))
+	}
+	for _, k := range c.Resolve {
+		if got := locale.Resolve(k[0]); got != k[1] {
+			t.Errorf("Resolve(%q) = %q, want %q", k[0], got, k[1])
 		}
 	}
 }
 
 func TestResolveAcceptLanguage(t *testing.T) {
 	t.Parallel()
-	for _, c := range []struct{ in, want string }{
-		{"", ""},
-		{"en-US", "en-US"},
-		{"zh-CN,zh;q=0.9,en;q=0.8", "zh-CN"},
-		{"fr-FR,fr;q=0.9,en;q=0.8", "en-US"},
-		{"fr, de;q=0.9", ""},
-		{"*", ""},
-		{"en;q=0.5, zh-CN;q=0.9", "zh-CN"},
-		{"en;q=0.5, zh-CN", "zh-CN"},
-		// The first listed among equal weights.
-		{"zh, en", "zh-CN"},
-		{"en, zh", "en-US"},
-		{"zh-TW;q=0.8, en-GB;q=0.8", "zh-TW"},
-		{"en-GB;q=0.8, zh-TW;q=0.8", "en-GB"},
-		// q=0 never wins, whatever the spelling.
-		{"zh;q=0, en;q=0.1", "en-US"},
-		{"zh;q=0.0, en;q=0.001", "en-US"},
-		{"zh;q=0", ""},
-		{"zh;q=0,en;q=0", ""},
-		{"zh;Q=0, en", "en-US"},
-		{"zh; q = 0, en", "en-US"},
-		// A weight that is no number leaves the entry out.
-		{"zh;q=abc, en;q=0.1", "en-US"},
-		{"zh;q=, en;q=0.1", "en-US"},
-		{"zh;q=NaN, en;q=0.1", "en-US"},
-		{"zh;q=-1, en;q=0.1", "en-US"},
-		// Only the weights of RFC 9110 count: 0, 0.xxx (three digits at most),
-		// 1 and 1.000. Any other weight drops the entry.
-		{"zh;q=1.5, en;q=0.1", "en-US"},
-		{"zh;q=1.001, en;q=0.1", "en-US"},
-		{"zh;q=0.1234, en;q=0.1", "en-US"},
-		{"zh;q=1e-1, en;q=0.1", "en-US"},
-		{"zh;q=+0.5, en;q=0.1", "en-US"},
-		{"zh;q=.5, en;q=0.1", "en-US"},
-		{"zh;q=0x1, en;q=0.1", "en-US"},
-		{"zh;q=Inf, en;q=0.1", "en-US"},
-		{"zh;q=2, en;q=0.1", "en-US"},
-		{"zh;q=1, en", "zh-CN"},
-		{"zh;q=1.0, en", "zh-CN"},
-		{"zh;q=1.000, en", "zh-CN"},
-		{"zh;q=1., en", "zh-CN"},
-		{"zh;q=0.001, en;q=0.002", "en-US"},
-		{"zh;q=0.5, en;q=0.500", "zh-CN"},
-		{"zh;q=0., en;q=0.1", "en-US"},
-		{"zh;q=0.000, en;q=0.1", "en-US"},
-		// Other parameters are ignored; stray separators too.
-		{"zh;level=1;q=0.2, en;q=0.1", "zh-CN"},
-		{",, ,zh_TW ,", "zh-TW"},
-		{"zh-Hant;q=0.9, zh-Hans;q=0.8", "zh-TW"},
-		// A tag that is no language is skipped, the next one wins.
-		{"xx-bogus-;q=1, ja;q=0.9, en;q=0.1", "en-US"},
-	} {
-		if got := locale.ResolveAcceptLanguage(c.in); got != c.want {
-			t.Errorf("ResolveAcceptLanguage(%q) = %q, want %q", c.in, got, c.want)
+	c := loadCases(t)
+	if len(c.AcceptLanguage) < 40 {
+		t.Fatalf("only %d cases", len(c.AcceptLanguage))
+	}
+	for _, k := range c.AcceptLanguage {
+		if got := locale.ResolveAcceptLanguage(k[0]); got != k[1] {
+			t.Errorf("ResolveAcceptLanguage(%q) = %q, want %q", k[0], got, k[1])
 		}
 	}
 }
 
 func TestContentOf(t *testing.T) {
 	t.Parallel()
-	for in, want := range map[string]string{
-		"en-US": "en-US", "zh-CN": "zh-CN", "en-GB": "en-US",
-		"zh-SG": "zh-CN", "zh-TW": "zh-CN", "zh-HK": "zh-CN",
-		"": "", "fr-FR": "", "en": "", "EN-us": "",
-	} {
-		if got := locale.ContentOf(in); got != want {
-			t.Errorf("ContentOf(%q) = %q, want %q", in, got, want)
+	for _, k := range loadCases(t).ContentOf {
+		if got := locale.ContentOf(k[0]); got != k[1] {
+			t.Errorf("ContentOf(%q) = %q, want %q", k[0], got, k[1])
 		}
 	}
 }
 
 func TestFallback(t *testing.T) {
 	t.Parallel()
-	for _, c := range []struct {
-		tag, def string
-		want     []string
-	}{
-		{"en-US", "en-US", []string{"en-US"}},
-		{"zh-CN", "en-US", []string{"zh-CN", "en-US"}},
-		{"zh-TW", "en-US", []string{"zh-TW", "zh-CN", "en-US"}},
-		{"en-GB", "zh-CN", []string{"en-GB", "en-US", "zh-CN"}},
-		{"zh-HK", "en-GB", []string{"zh-HK", "zh-CN", "en-GB", "en-US"}},
-		{"", "zh-TW", []string{"zh-TW", "zh-CN", "en-US"}},
-		{"zh-CN", "zh-TW", []string{"zh-CN", "zh-TW", "en-US"}},
-		{"fr-FR", "zh-SG", []string{"zh-SG", "zh-CN", "en-US"}},
-		{"", "", []string{"en-US"}},
-		{"xx", "yy", []string{"en-US"}},
-	} {
-		if got := locale.Fallback(c.tag, c.def); !reflect.DeepEqual(got, c.want) {
-			t.Errorf("Fallback(%q, %q) = %v, want %v", c.tag, c.def, got, c.want)
+	for _, k := range loadCases(t).Fallback {
+		if got := locale.Fallback(k.Tag, k.Default); !reflect.DeepEqual(got, k.Want) {
+			t.Errorf("Fallback(%q, %q) = %v, want %v", k.Tag, k.Default, got, k.Want)
 		}
 	}
 }
