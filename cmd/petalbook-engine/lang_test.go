@@ -3,6 +3,8 @@ package main
 import (
 	"bytes"
 	"context"
+	"io"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"strings"
@@ -19,10 +21,15 @@ func TestEnvLang(t *testing.T) {
 	}{
 		{"none", nil, ""},
 		{"LANG", map[string]string{"LANG": "zh_CN.UTF-8"}, "zh-CN"},
-		{"LC_ALL first", map[string]string{"LC_ALL": "en_US.UTF-8", "LANG": "zh_CN.UTF-8"}, "en-US"},
-		{"LC_ALL is no language, LANG is read", map[string]string{"LC_ALL": "C", "LANG": "zh_TW.UTF-8"}, "zh-TW"},
+		{"LC_MESSAGES", map[string]string{"LC_MESSAGES": "zh_TW.UTF-8"}, "zh-TW"},
+		{"LC_ALL first", map[string]string{"LC_ALL": "en_US.UTF-8", "LC_MESSAGES": "zh_CN", "LANG": "zh_CN.UTF-8"}, "en-US"},
+		{"LC_MESSAGES before LANG", map[string]string{"LC_MESSAGES": "en_GB", "LANG": "zh_CN.UTF-8"}, "en-GB"},
+		{"an empty variable is skipped", map[string]string{"LC_ALL": "", "LC_MESSAGES": "", "LANG": "zh_CN.UTF-8"}, "zh-CN"},
+		// The first that is set decides, even when it names no language.
+		{"LC_ALL=C does not fall through", map[string]string{"LC_ALL": "C", "LANG": "zh_TW.UTF-8"}, ""},
+		{"LC_MESSAGES=POSIX does not fall through", map[string]string{"LC_MESSAGES": "POSIX", "LANG": "zh_CN.UTF-8"}, ""},
+		{"LC_ALL unreadable does not fall through", map[string]string{"LC_ALL": "fr_FR.UTF-8", "LC_MESSAGES": "zh_CN", "LANG": "zh_CN"}, ""},
 		{"C", map[string]string{"LANG": "C"}, ""},
-		{"POSIX", map[string]string{"LC_ALL": "POSIX"}, ""},
 		{"another language", map[string]string{"LANG": "fr_FR.UTF-8"}, ""},
 		{"loose", map[string]string{"LANG": "zh_Hant_HK.UTF-8@x"}, "zh-HK"},
 	} {
@@ -165,33 +172,42 @@ func TestFixedSpaceNameByLang(t *testing.T) {
 	}
 }
 
-// In --space mode the language names the inbox only for a new space; an
-// existing space keeps Inbox unless --inbox says otherwise.
-func TestFixedInboxByLang(t *testing.T) {
+// In --space mode the inbox is --inbox, else Inbox, whatever the language:
+// the language names a new space, but the first start writes space.yml, so an
+// inbox that followed it would change on the second start.
+func TestFixedInboxDoesNotFollowLang(t *testing.T) {
 	dir := filepath.Join(t.TempDir(), "notes")
 	inbox := func(lang, given string) string {
 		c := serveConfig{space: dir, lang: lang, inbox: given}
-		return c.fixedInbox(c.freshSpace())
+		return c.fixedInbox()
 	}
-	if got := inbox("zh-CN", ""); got != "收件箱" {
-		t.Fatalf("new space: %q", got)
+	for _, c := range []struct{ lang, given, want string }{
+		{"zh-CN", "", "Inbox"}, {"", "", "Inbox"}, {"en-US", "", "Inbox"},
+		{"zh-CN", "Quick", "Quick"}, {"", "Quick", "Quick"},
+	} {
+		if got := inbox(c.lang, c.given); got != c.want {
+			t.Errorf("lang %q inbox %q: %q, want %q", c.lang, c.given, got, c.want)
+		}
 	}
-	if got := inbox("zh-CN", "Quick"); got != "Quick" {
-		t.Fatalf("--inbox on a new space: %q", got)
-	}
-	if got := inbox("", ""); got != "Inbox" {
-		t.Fatalf("no language: %q", got)
-	}
-	if err := os.MkdirAll(filepath.Join(dir, ".petalbook"), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(filepath.Join(dir, ".petalbook", "space.yml"), []byte("name: Old\n"), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	if got := inbox("zh-CN", ""); got != "Inbox" {
-		t.Fatalf("existing space: %q", got)
-	}
-	if got := inbox("zh-CN", "Quick"); got != "Quick" {
-		t.Fatalf("--inbox on an existing space: %q", got)
+}
+
+// Two real starts of a new space with zh-CN: the first names it by the
+// language, the second finds its space.yml; the inbox is Inbox both times.
+func TestFixedSpaceInboxIsStableAcrossStarts(t *testing.T) {
+	needGit(t)
+	dir := filepath.Join(t.TempDir(), "notes")
+	for i, wantName := range []string{"我的笔记", "我的笔记"} {
+		c := serveConfig{space: dir, lang: "zh-CN", committer: "Test <t@example.com>",
+			commitIdle: time.Hour, commitMax: time.Hour}
+		b, err := c.openFixed(context.Background(), slog.New(slog.NewTextHandler(io.Discard, nil)), false)
+		if err != nil {
+			t.Fatalf("start %d: %v", i+1, err)
+		}
+		if b.opts.Inbox != "Inbox" || b.opts.Space.Name() != wantName {
+			t.Errorf("start %d: inbox %q, name %q", i+1, b.opts.Inbox, b.opts.Space.Name())
+		}
+		if err := b.shutdown(context.Background()); err != nil {
+			t.Fatal(err)
+		}
 	}
 }

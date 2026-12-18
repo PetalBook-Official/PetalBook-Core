@@ -136,6 +136,25 @@ func TestResolveAcceptLanguage(t *testing.T) {
 		{"zh;q=, en;q=0.1", "en-US"},
 		{"zh;q=NaN, en;q=0.1", "en-US"},
 		{"zh;q=-1, en;q=0.1", "en-US"},
+		// Only the weights of RFC 9110 count: 0, 0.xxx (three digits at most),
+		// 1 and 1.000. Any other weight drops the entry.
+		{"zh;q=1.5, en;q=0.1", "en-US"},
+		{"zh;q=1.001, en;q=0.1", "en-US"},
+		{"zh;q=0.1234, en;q=0.1", "en-US"},
+		{"zh;q=1e-1, en;q=0.1", "en-US"},
+		{"zh;q=+0.5, en;q=0.1", "en-US"},
+		{"zh;q=.5, en;q=0.1", "en-US"},
+		{"zh;q=0x1, en;q=0.1", "en-US"},
+		{"zh;q=Inf, en;q=0.1", "en-US"},
+		{"zh;q=2, en;q=0.1", "en-US"},
+		{"zh;q=1, en", "zh-CN"},
+		{"zh;q=1.0, en", "zh-CN"},
+		{"zh;q=1.000, en", "zh-CN"},
+		{"zh;q=1., en", "zh-CN"},
+		{"zh;q=0.001, en;q=0.002", "en-US"},
+		{"zh;q=0.5, en;q=0.500", "zh-CN"},
+		{"zh;q=0., en;q=0.1", "en-US"},
+		{"zh;q=0.000, en;q=0.1", "en-US"},
 		// Other parameters are ignored; stray separators too.
 		{"zh;level=1;q=0.2, en;q=0.1", "zh-CN"},
 		{",, ,zh_TW ,", "zh-TW"},
@@ -199,5 +218,36 @@ func TestWordsFor(t *testing.T) {
 		if got := locale.WordsFor(c.tag, c.def); got != c.want {
 			t.Errorf("WordsFor(%q, %q) = %+v, want %+v", c.tag, c.def, got, c.want)
 		}
+	}
+}
+
+// The cost of a header is capped: its first 4 KiB and its first 32 entries
+// are read, whatever follows is not.
+func TestResolveAcceptLanguageIsCapped(t *testing.T) {
+	t.Parallel()
+	// 32 entries that are no language, then one that is.
+	junk := strings.TrimSuffix(strings.Repeat("xx;q=0.5,", 32), ",")
+	if got := locale.ResolveAcceptLanguage(junk + ",zh-CN"); got != "" {
+		t.Errorf("the 33rd entry was read: %q", got)
+	}
+	if got := locale.ResolveAcceptLanguage(strings.TrimSuffix(strings.Repeat("xx;q=0.5,", 31), ",") + ",zh-CN"); got != "zh-CN" {
+		t.Errorf("the 32nd entry was not read: %q", got)
+	}
+	// Empty items count as entries.
+	if got := locale.ResolveAcceptLanguage(strings.Repeat(",", 32) + "zh-CN"); got != "" {
+		t.Errorf("empty items did not count: %q", got)
+	}
+	// A language past the first 4 KiB is not read.
+	pad := "xx;" + strings.Repeat("a=b;", 1100) // well over 4 KiB, one entry
+	if got := locale.ResolveAcceptLanguage(pad + ",zh-CN"); got != "" {
+		t.Errorf("read past 4 KiB: %q", got)
+	}
+	if got := locale.ResolveAcceptLanguage("zh-CN," + pad); got != "zh-CN" {
+		t.Errorf("an entry before the cap was lost: %q", got)
+	}
+	// An entry cut by the cap is not read as what is left of it.
+	cut := strings.Repeat(" ", 4090) + "zh-CN;q=0.9"
+	if got := locale.ResolveAcceptLanguage(cut + ",en"); got != "" {
+		t.Errorf("a cut entry was read: %q", got)
 	}
 }

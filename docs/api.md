@@ -170,10 +170,13 @@ value says into a registry tag, the same way:
    (`Hans`) with any other or none, as CLDR and `Intl.Locale` have it.
 4. Anything else (`fr`, `ja-JP`, `english`, `und`) is no language.
 
-An **`Accept-Language` header** is read by its `q` values: entries with `q=0`
-or a weight that is no number are left out, the rest are taken by `q`, highest
-first (the first listed among equal ones), and the first that reads as a
-language wins. None: no language.
+An **`Accept-Language` header** is read by its `q` values, at most its first
+4 KiB (an entry that cut falls in is left out) and its first 32 comma-separated
+items. Only a weight written as RFC 9110 does (`0`, `0.xxx` with up to three
+digits, `1`, `1.000`) counts; any other, such as `q>1` (`1.5`), `.5`, `1e-1` or
+a word, is invalid and leaves its entry out, as does `q=0`. The rest are taken
+by `q`, highest first (the first listed among equal ones), and the first that
+reads as a language wins. None: no language.
 
 These are the only places loose forms are read: a request's `lang` field and
 `Accept-Language`, and the values stored before this model (below). Every
@@ -329,14 +332,14 @@ system drops the lock when a process dies, so a crash never leaves it stuck.
 | `--sync-every` | `5m` | With `--data`: how often an open space that is connected to a repository of its own syncs with it (a little earlier or later for each space). `0` turns the timer off; a space still syncs when it is opened, by hand and when it closes. |
 | `--listen` | `127.0.0.1:8080` | The address to listen on; loopback only. |
 | `--name` | `My notes` | The display name, used when the space is created; otherwise `space.yml` decides unless this is given. Left out, a new space is named in the language of `--lang`. |
-| `--lang` | from the environment | The language of the names the engine gives (the first space, its inbox): read as in "Languages" from `LC_ALL`, `LC_MESSAGES` or `LANG` (`zh_CN.UTF-8` is `zh-CN`), else `en-US`. |
+| `--lang` | from the environment | The language of the names the engine gives: the new space's name and, with `--data`, the first space's inbox. Read as in "Languages". Left out, the first of `LC_ALL`, `LC_MESSAGES` and `LANG` that is set and not empty decides (`zh_CN.UTF-8` is `zh-CN`); if its value is `C`, `POSIX` or no language of the registry, there is none and it is `en-US`, and the next variable is not looked at. With `--space` the inbox does not follow `--lang`. |
 | `--state-dir` | `<space>/.git/petalbook-state` | Where the index and `local.db` are kept. |
 | `--committer` | `PetalBook <petalbook@localhost>` | The Git author and committer of the commits, `Name <email>`. |
 | `--commit-idle` | `5s` | A change is committed this long after the last file write. |
 | `--commit-max` | `10m` | A change is committed at most this long after the first one that is not. |
 | `--draft-idle` | `2m` | A draft is written to its page's file after this long without changes. |
 | `--draft-max` | `10m` | A draft is written at most this long after it was first stored; not shorter than `--draft-idle`. |
-| `--inbox` | `Inbox` | The folder quick notes go to; with `--data`, the inbox of a space made without one. |
+| `--inbox` | `Inbox` (with `--data`: the word of `--lang` for the spaces it makes) | The folder quick notes go to; with `--data`, the inbox of a space made without one. With `--space` it is `--inbox` or else `Inbox`, never the word of `--lang`: the first start writes `space.yml`, so an inbox that followed the language would change on the second start. |
 | `--allow-origin` | none | An origin besides the engine's own that may call the API (repeatable, or comma-separated), for a development server on another port that proxies to it. |
 | `--git` | none (PATH) | The absolute path of the git program to run instead of the one `PATH` finds. It must be an executable file that answers `git version`; anything else stops the start. The flag wins over `PETALBOOK_GIT`, which wins over `PATH`. Every command still passes the allow-list of `engine/gitstore/safegit.go`. |
 
@@ -2076,7 +2079,7 @@ decide by `permissions`, never by the name.
 "Remote repository"). `inbox` is the folder that quick notes go to: a folder
 path, never empty. It is only a name: the folder is made when the first page
 is created in it, and changing the setting moves nothing. In single-user mode
-it is set with `--inbox` (default `Inbox`, or the word of `--lang`).
+it is set with `--inbox` (default `Inbox`; the language does not change it).
 
 **The personal space's name and inbox** are given when the account is made, in
 the account's language (else the default language in effect for its

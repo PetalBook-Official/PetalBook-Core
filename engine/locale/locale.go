@@ -227,17 +227,57 @@ func scriptOf(t language.Tag, lang, region string) string {
 	return sc.String()
 }
 
-// ResolveAcceptLanguage reads an Accept-Language header: entries with q=0, or
-// with a weight that is no number, are left out; the rest are taken by q,
-// highest first and the first listed among equal ones; the first that Resolve
-// reads as a language wins. "" when none does.
+// The cost caps of an Accept-Language header: its first 4 KiB and its first 32
+// comma-separated items are read.
+const (
+	maxHeaderLen     = 4096
+	maxHeaderEntries = 32
+)
+
+// qvalue reads a weight as RFC 9110 writes it: 0, 0.xxx (up to three digits),
+// 1 or 1.000 (up to three zeros). Anything else is not a weight.
+func qvalue(s string) (float64, bool) {
+	whole, frac, _ := strings.Cut(s, ".")
+	if (whole != "0" && whole != "1") || len(frac) > 3 {
+		return 0, false
+	}
+	for _, r := range frac {
+		if r < '0' || r > '9' || (whole == "1" && r != '0') {
+			return 0, false
+		}
+	}
+	f, err := strconv.ParseFloat(s, 64)
+	return f, err == nil
+}
+
+// ResolveAcceptLanguage reads an Accept-Language header: at most its first 4
+// KiB (an entry the cap cuts is left out) and its first 32 items. An entry
+// whose weight is not an RFC qvalue (0, 0.xxx with up to three digits, 1,
+// 1.000; so not 1.5) or is 0 is left out; the rest are taken by q, highest
+// first and the first listed among equal ones; the first that Resolve reads
+// as a language wins. "" when none does.
 func ResolveAcceptLanguage(header string) string {
+	if len(header) > maxHeaderLen {
+		h := header[:maxHeaderLen]
+		if header[maxHeaderLen] != ',' {
+			i := strings.LastIndexByte(h, ',')
+			if i < 0 {
+				return ""
+			}
+			h = h[:i]
+		}
+		header = h
+	}
 	type item struct {
 		tag string
 		q   float64
 	}
 	var items []item
-	for _, part := range strings.Split(header, ",") {
+	parts := strings.SplitN(header, ",", maxHeaderEntries+1)
+	if len(parts) > maxHeaderEntries {
+		parts = parts[:maxHeaderEntries]
+	}
+	for _, part := range parts {
 		fields := strings.Split(part, ";")
 		tag := strings.TrimSpace(fields[0])
 		if tag == "" {
@@ -249,8 +289,8 @@ func ResolveAcceptLanguage(header string) string {
 			if !found || !strings.EqualFold(strings.TrimSpace(k), "q") {
 				continue
 			}
-			f, err := strconv.ParseFloat(strings.TrimSpace(v), 64)
-			if err != nil || f != f || f > 1e9 {
+			f, valid := qvalue(strings.TrimSpace(v))
+			if !valid {
 				ok = false
 				break
 			}

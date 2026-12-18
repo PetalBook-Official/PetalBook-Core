@@ -61,10 +61,11 @@ type serveConfig struct {
 	draftIdle, draftMax   time.Duration
 	// draftTick is how often due drafts are looked for (tests shorten it).
 	draftTick time.Duration
-	// inbox is the folder quick notes go to; "" is the one of lang.
+	// inbox is the folder quick notes go to; "" is Inbox, or with --data the
+	// inbox of lang for the spaces it makes.
 	inbox string
-	// lang is the language of the first space's name and inbox (--lang, else
-	// LC_ALL or LANG); "" is en-US. Any form locale.Resolve reads.
+	// lang is the language of the first space's name, and with --data of
+	// its inbox (--lang, else LC_ALL, LC_MESSAGES or LANG); "" is en-US. Any form locale.Resolve reads.
 	lang         string
 	nameSet      bool
 	allowOrigins []string
@@ -132,8 +133,8 @@ space and written to the page's file once it is left alone (--draft-idle,
 	f.DurationVar(&c.commitMax, "commit-max", space.DefaultCommitMax, "commit at most this long after the first uncommitted write")
 	f.DurationVar(&c.draftIdle, "draft-idle", drafts.DefaultIdle, "write a draft to its file after this long without changes")
 	f.DurationVar(&c.draftMax, "draft-max", drafts.DefaultMax, "write a draft to its file at most this long after it was first stored")
-	f.StringVar(&c.inbox, "inbox", "", "the folder quick notes go to (with --data: of the spaces made without one; default: \"Inbox\", \"收件箱\" in Chinese, by --lang)")
-	f.StringVar(&c.lang, "lang", "", "language of the first space's name and its inbox, en-US or zh-CN (default: from LC_ALL, then LANG, else en-US)")
+	f.StringVar(&c.inbox, "inbox", "", "the folder quick notes go to (with --data: of the spaces made without one, by --lang; with --space always Inbox unless given)")
+	f.StringVar(&c.lang, "lang", "", "language of the first space's name and its inbox, en-US or zh-CN (default: from LC_ALL, LC_MESSAGES or LANG, else en-US)")
 	f.StringVar(&c.git, "git", "", "absolute path of the git program to use instead of the one PATH finds")
 	f.BoolVar(&c.appLaunch, "app-launch", false, "run as the child of a desktop shell (see docs/api.md)")
 	_ = f.MarkHidden("app-launch")
@@ -367,7 +368,7 @@ func (c serveConfig) openFixed(ctx context.Context, log *slog.Logger, locked boo
 		return nil, err
 	}
 	return &backend{
-		opts:   localapi.LocalOptions{Space: sp, State: state, Inbox: c.fixedInbox(fresh), Created: created},
+		opts:   localapi.LocalOptions{Space: sp, State: state, Inbox: c.fixedInbox(), Created: created},
 		fields: []any{"space", sp.Root(), "name", sp.Name()},
 		shutdown: func(context.Context) error {
 			var first error
@@ -557,27 +558,25 @@ func (c serveConfig) openName(fresh bool) string {
 	return ""
 }
 
-// fixedInbox is the inbox of a space opened from --space: --inbox when given;
-// else, for a new space, the inbox of the language; else the default one, so
-// that a language in the environment never moves quick notes of an existing
-// space to another folder.
-func (c serveConfig) fixedInbox(fresh bool) string {
-	switch {
-	case c.inbox != "":
+// fixedInbox is the inbox of a space opened from --space: --inbox when given,
+// else Inbox, whatever the language. The language names a new space, but the
+// first start writes space.yml, so an inbox that followed it would be another
+// folder on the second start.
+func (c serveConfig) fixedInbox() string {
+	if c.inbox != "" {
 		return c.inbox
-	case fresh:
-		return c.words().Inbox
 	}
 	return locale.WordsFor("", "").Inbox
 }
 
-// envLang is the language the environment names: LC_ALL, else LANG, the
-// first that reads as a language PetalBook has ("C" and "POSIX" do not).
-// "" when neither does.
+// envLang is the language the environment names, by POSIX: the first of
+// LC_ALL, LC_MESSAGES and LANG that is set and not empty decides. "C", "POSIX"
+// or a value that is no language PetalBook has give "", and the next variable
+// is not looked at.
 func envLang(getenv func(string) string) string {
-	for _, k := range []string{"LC_ALL", "LANG"} {
-		if t := locale.Resolve(getenv(k)); t != "" {
-			return t
+	for _, k := range []string{"LC_ALL", "LC_MESSAGES", "LANG"} {
+		if v := getenv(k); v != "" {
+			return locale.Resolve(v)
 		}
 	}
 	return ""
