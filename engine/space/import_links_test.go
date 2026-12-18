@@ -1,8 +1,11 @@
 package space
 
 import (
+	"errors"
+	"fmt"
 	"strings"
 	"testing"
+	"time"
 
 	"petalbook.app/core/engine/index"
 )
@@ -161,5 +164,148 @@ func TestImportCommittedFollowsTheNewPathOfARenamedPage(t *testing.T) {
 	}
 	if bad := brokenLinks(t, s); len(bad) != 0 {
 		t.Fatalf("broken: %v", bad)
+	}
+}
+
+// The files of a page whose old id was only where it came from are not at
+// that id here: an absolute address stays as written.
+func TestImportLeavesAbsoluteAssetAddressesOfAnOldIDAlone(t *testing.T) {
+	t.Parallel()
+	s := open(t)
+	body := "![i](/assets/" + oldB + "/x.png)\n\nTo [Beta](Beta.md \"" + oldB + "\").\n"
+	items := []ImportPage{
+		{WasID: oldA, Meta: meta("title", "Alpha", "cover", "/assets/"+oldB+"/x.png"), Body: body},
+		{WasID: oldB, Meta: meta("title", "Beta"), Body: "x\n"},
+	}
+	if _, _, err := s.Import(svc, "", items); err != nil {
+		t.Fatal(err)
+	}
+	a, b := importedBody(t, s, "Alpha"), importedBody(t, s, "Beta")
+	want := "![i](/assets/" + oldB + "/x.png)\n\nTo [Beta](Beta.md \"" + b.ID + "\").\n"
+	if a.Body != want || a.Meta.String("cover") != "/assets/"+oldB+"/x.png" {
+		t.Fatalf("%q %q", a.Body, a.Meta.String("cover"))
+	}
+}
+
+// An old id that more than one imported file had names no page: links to it
+// stay as written.
+func TestImportDoesNotFollowAnOldIDThatTwoFilesHad(t *testing.T) {
+	t.Parallel()
+	s := open(t)
+	link := "[a](A1.md \"" + oldA + "\")\n"
+	items := []ImportPage{
+		{WasID: oldA, Meta: meta("title", "A1"), Body: "one\n"},
+		{WasID: oldA, Meta: meta("title", "A2"), Body: "two\n"},
+		{WasID: oldB, Meta: meta("title", "Linker"), Body: link},
+	}
+	if _, _, err := s.Import(svc, "", items); err != nil {
+		t.Fatal(err)
+	}
+	if got := importedBody(t, s, "Linker"); got.Body != link {
+		t.Fatalf("%q", got.Body)
+	}
+}
+
+// What was in the space before is not touched by an import that gives pages
+// new ids.
+func TestImportLeavesExistingPagesByteIdentical(t *testing.T) {
+	t.Parallel()
+	s := open(t)
+	old := mustCreate(t, s, "", meta("title", "Old"), "See [Alpha](Alpha.md \""+oldA+"\") and ![i](/assets/"+oldA+"/x.png).\n")
+	before, _, err := s.readFile(old.Path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	items := []ImportPage{
+		{WasID: oldA, Meta: meta("title", "Alpha"), Body: "To [B](B.md \"" + oldB + "\")\n"},
+		{WasID: oldB, Meta: meta("title", "B"), Body: "x\n"},
+	}
+	if _, _, err := s.Import(svc, "", items); err != nil {
+		t.Fatal(err)
+	}
+	after, _, err := s.readFile(old.Path)
+	if err != nil || string(after) != string(before) {
+		t.Fatalf("changed: %q -> %q (%v)", before, after, err)
+	}
+}
+
+func wasIDItems() []ImportPage {
+	return []ImportPage{
+		{WasID: oldA, Meta: meta("title", "Alpha"), Body: "To [Beta](Sub/Beta.md \"" + oldB + "\")\n"},
+		{WasID: oldB, Folder: "Sub", Meta: meta("title", "Beta"), Body: "Up [Alpha](../Alpha.md \"" + oldA + "\")\n"},
+		{WasID: oldC, Meta: meta("title", "C"), Body: "c\n"},
+	}
+}
+
+// An import with followed ids that fails part way leaves nothing behind, and a
+// second try makes all of it.
+func TestImportWithOldIDsThatFailsLeavesNothing(t *testing.T) {
+	t.Parallel()
+	for _, at := range []struct {
+		step string
+		n    int
+	}{{"import page made", 2}, {"import page made", 3}, {"import committing", 1}} {
+		t.Run(fmt.Sprintf("%s %d", at.step, at.n), func(t *testing.T) {
+			t.Parallel()
+			needGit(t)
+			root := t.TempDir()
+			s := openTwoAuthors(t, root)
+			s.Flush()
+			before := len(commitLog(t, root))
+			seen := 0
+			s.step = func(name string) error {
+				if name == at.step {
+					if seen++; seen == at.n {
+						return errors.New("injected")
+					}
+				}
+				return nil
+			}
+			if _, _, err := s.ImportCommitted(svc, "In", wasIDItems(), "Add pages"); err == nil {
+				t.Fatal("the failure was not reported")
+			}
+			s.step = nil
+			if n, _ := s.PageCount(); n != 0 {
+				t.Fatalf("%d pages left behind", n)
+			}
+			s.Flush()
+			if got := commitLog(t, root); len(got) != before {
+				t.Fatalf("a commit was made: %q", got[0])
+			}
+			if got, _ := gitTry(root, "status", "--porcelain"); got != "" {
+				t.Fatalf("files left behind: %q", got)
+			}
+			if n, _, err := s.ImportCommitted(svc, "In", wasIDItems(), "Add pages"); err != nil || n != 3 {
+				t.Fatalf("the second try: %d %v", n, err)
+			}
+			if bad := brokenLinks(t, s); len(bad) != 0 {
+				t.Fatalf("broken: %v", bad)
+			}
+		})
+	}
+}
+
+// renameAssetDirs works in one pass over a body: the cost does not grow with
+// the number of renamed pages for every page (4000 pages, each with a file).
+func TestRenameAssetDirsIsOnePassOverTheBody(t *testing.T) {
+	t.Parallel()
+	const n = 20000
+	renamed := make(map[string]string, n)
+	ids := make([]string, n)
+	for i := range ids {
+		ids[i] = fmt.Sprintf("%010d", i)
+		renamed[ids[i]] = fmt.Sprintf("N%09d", i)
+	}
+	start := time.Now()
+	for i, id := range ids {
+		got := renameAssetDirs("![i](/assets/"+id+"/x.png) and assets/"+id+"/y.png", renamed)
+		if want := "![i](/assets/" + renamed[id] + "/x.png) and assets/" + renamed[id] + "/y.png"; got != want {
+			t.Fatalf("%d: %q", i, got)
+		}
+	}
+	d := time.Since(start)
+	t.Logf("%d bodies, %d renamed ids: %v", n, n, d)
+	if d > 3*time.Second {
+		t.Fatalf("too slow: %v", d)
 	}
 }

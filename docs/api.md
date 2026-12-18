@@ -6970,8 +6970,10 @@ For each file:
   that page as its title (`[B](B.md "6HFGWVYBWF")`, with or without an anchor)
   is rewritten to the page's new id and to its new path, so links between
   imported pages keep working when the file name changes (numbered, or placed
-  under `folder`). A link whose id is that of no imported page, a link
+  under `folder`). A link whose id is that of no imported page (or of more
+  than one: ids that two files of the zip both had are not followed), a link
   without an id, and a link to a file outside the import stay as written.
+  Addresses of files (`/assets/<old id>/…`) are not rewritten.
 
 Files that are neither pages nor referred to by one are not imported; hidden
 files and folders (a name starting with a dot, `__MACOSX`) are ignored.

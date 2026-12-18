@@ -36,7 +36,8 @@ type ImportPage struct {
 	// WasID is the id the page had where it came from, when it does not keep
 	// it (ID is empty): the page gets a new id, and the links of the other
 	// pages of the import that name WasID are changed to the new id and to the
-	// page's new path. When two items had the same id, the first is followed.
+	// page's new path. Its files are not at that id here, so addresses of
+	// files are left as written. An id that two items had names no page.
 	WasID string
 	// Folder is relative to the folder of the import.
 	Folder string
@@ -120,9 +121,21 @@ func (s *Space) importPages(by Author, folder string, items []ImportPage, messag
 			}
 			m = made{}
 		}()
-		ids, renamed, err := s.importIDsLocked(items)
+		ids, renamed, followed, err := s.importIDsLocked(items)
 		if err != nil {
 			return m, err
+		}
+		// What names a page whose id changed: its links are rewritten for both
+		// kinds (renamed ones also have their files stored under the new id).
+		linked := renamed
+		if len(followed) > 0 {
+			linked = make(map[string]string, len(renamed)+len(followed))
+			for k, v := range renamed {
+				linked[k] = v
+			}
+			for k, v := range followed {
+				linked[k] = v
+			}
 		}
 		for k, it := range items {
 			in := CreateInput{Folder: path.Join(folder, it.Folder), id: ids[k]}
@@ -151,10 +164,10 @@ func (s *Space) importPages(by Author, folder string, items []ImportPage, messag
 				}
 			}
 			body := it.Body
-			if len(renamed) > 0 {
+			if len(linked) > 0 {
 				// A page of the import whose id was taken has a new one: the
 				// addresses of its files and the links to it follow.
-				body = renameIDs(body, path.Join(in.Folder, "page.md"), renamed)
+				body = renameIDs(body, path.Join(in.Folder, "page.md"), linked, renamed)
 			}
 			assets := it.Assets
 			in.bodyFor = func(id string) string {
@@ -187,12 +200,12 @@ func (s *Space) importPages(by Author, folder string, items []ImportPage, messag
 				return m, err
 			}
 		}
-		if len(renamed) > 0 {
+		if len(linked) > 0 {
 			// The links now name the new ids; their paths are still those of
 			// the files they came from, which the names (made unique, the
 			// folder of the import) may have changed.
-			newIDs := make([]string, 0, len(renamed))
-			for _, id := range renamed {
+			newIDs := make([]string, 0, len(linked))
+			for _, id := range linked {
 				newIDs = append(newIDs, id)
 			}
 			if _, err := s.repairStale(tx, newIDs); err != nil {
@@ -221,11 +234,14 @@ func (s *Space) importPages(by Author, folder string, items []ImportPage, messag
 // importIDsLocked gives each item the id its page will have: the one it names
 // when that is a valid id no page of the space has and no item before it
 // keeps, else a new one. renamed maps an id an item named to the new one it
-// gets instead.
-func (s *Space) importIDsLocked(items []ImportPage) (ids []string, renamed map[string]string, err error) {
+// gets instead (its files go with it); followed does the same for the ids that
+// items had where they came from (WasID) and that no item may keep: only the
+// links follow. An id that two items had is in neither.
+func (s *Space) importIDsLocked(items []ImportPage) (ids []string, renamed, followed map[string]string, err error) {
 	now := s.now().UTC()
 	ids = make([]string, len(items))
 	taken := map[string]bool{}
+	dup := map[string]bool{}
 	for k, it := range items {
 		if it.ID != "" && page.ValidID(it.ID) && !taken[it.ID] && !s.idx.HasID(it.ID) {
 			ids[k] = it.ID
@@ -240,40 +256,49 @@ func (s *Space) importIDsLocked(items []ImportPage) (ids []string, renamed map[s
 			if id := page.NewID(now); !taken[id] && !s.idx.HasID(id) {
 				ids[k] = id
 			} else if i >= maxNameTries {
-				return nil, nil, errors.New("could not find an unused page id")
+				return nil, nil, nil, errors.New("could not find an unused page id")
 			}
 		}
 		taken[ids[k]] = true
-		old := it.ID
-		if old == "" || !page.ValidID(old) {
-			old = it.WasID
-		}
-		if old != "" && page.ValidID(old) {
+		if it.ID != "" && page.ValidID(it.ID) {
 			if renamed == nil {
 				renamed = map[string]string{}
 			}
-			if _, ok := renamed[old]; !ok {
-				renamed[old] = ids[k]
+			if _, ok := renamed[it.ID]; !ok {
+				renamed[it.ID] = ids[k]
 			}
+		} else if it.WasID != "" && page.ValidID(it.WasID) {
+			if followed == nil {
+				followed = map[string]string{}
+			}
+			if _, ok := followed[it.WasID]; ok {
+				dup[it.WasID] = true
+			}
+			followed[it.WasID] = ids[k]
 		}
+	}
+	for old := range dup {
+		delete(followed, old)
 	}
 	// An id that one item kept and another (a duplicate) did not still names
 	// the page that kept it.
-	for old := range renamed {
-		if taken[old] {
-			delete(renamed, old)
+	for _, m := range []map[string]string{renamed, followed} {
+		for old := range m {
+			if taken[old] {
+				delete(m, old)
+			}
 		}
 	}
-	return ids, renamed, nil
+	return ids, renamed, followed, nil
 }
 
 // renameIDs rewrites, in the body of a page at rel, what names a page whose id
-// changed: the links whose title is its id, and the addresses of its files
-// (assets/<id>/...).
-func renameIDs(body, rel string, renamed map[string]string) string {
+// changed: the links whose title is an id of linked, and the addresses of
+// files (assets/<id>/...) of the ids of renamed. One pass over the body.
+func renameIDs(body, rel string, linked, renamed map[string]string) string {
 	var edits []links.Edit
 	for _, l := range links.Extract(rel, []byte(body)) {
-		if to, ok := renamed[l.ID]; ok && l.TitleStart >= 0 && l.TitleEnd <= len(body) {
+		if to, ok := linked[l.ID]; ok && l.TitleStart >= 0 && l.TitleEnd <= len(body) {
 			title := body[l.TitleStart:l.TitleEnd]
 			edits = append(edits, links.Edit{Start: l.TitleStart, End: l.TitleEnd, Text: strings.Replace(title, l.ID, to, 1)})
 		}
@@ -281,15 +306,39 @@ func renameIDs(body, rel string, renamed map[string]string) string {
 	return renameAssetDirs(string(links.Apply([]byte(body), edits)), renamed)
 }
 
-// renameAssetDirs points addresses of files of a renamed page at its new id.
+// renameAssetDirs points addresses of files of a renamed page at its new id:
+// assets/<id>/ for each id in renamed. One pass over s, whatever the size of
+// renamed.
 func renameAssetDirs(s string, renamed map[string]string) string {
-	if !strings.Contains(s, AssetsDir+"/") {
+	const marker = AssetsDir + "/"
+	if len(renamed) == 0 || !strings.Contains(s, marker) {
 		return s
 	}
-	for from, to := range renamed {
-		s = strings.ReplaceAll(s, AssetsDir+"/"+from+"/", AssetsDir+"/"+to+"/")
+	var b strings.Builder
+	at := 0
+	for from := 0; ; {
+		i := strings.Index(s[from:], marker)
+		if i < 0 {
+			break
+		}
+		start := from + i + len(marker)
+		end := strings.IndexByte(s[start:], '/')
+		if end < 0 {
+			break
+		}
+		end += start
+		if to, ok := renamed[s[start:end]]; ok {
+			b.WriteString(s[at:start])
+			b.WriteString(to)
+			at = end
+		}
+		from = start
 	}
-	return s
+	if at == 0 {
+		return s
+	}
+	b.WriteString(s[at:])
+	return b.String()
 }
 
 // unmakeImportLocked takes back, in a local space, what an import that failed
