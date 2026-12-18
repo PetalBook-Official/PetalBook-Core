@@ -24,7 +24,7 @@ type Credential interface {
 }
 
 // CredentialError is what a Token's Get returns when the credential cannot be
-// had, not because Git refused it: a GitHub authorisation has expired, the App
+// had, not because Git refused it: a GitHub authorization has expired, the App
 // is gone. Code says which (a stable name the API shows); Offline says the
 // credential could not be had because a service it depends on was unreachable,
 // which is not the credential's fault. Msg is fit to show.

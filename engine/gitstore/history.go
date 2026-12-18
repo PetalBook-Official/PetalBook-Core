@@ -692,7 +692,7 @@ const maxPredecessorCandidates = 500
 
 // Predecessor looks, in the commit that added a file (or, for an Orphan
 // version, modified it), for the file it was before: one that the same commit
-// deleted (or modified: files that swapped places) and that accept recognises (by the
+// deleted (or modified: files that swapped places) and that accept recognizes (by the
 // start of its content as it was in the parent). Git's own rename detection
 // gives up when most of the content changed in the same commit, which is what
 // happens when a title is changed together with the text; an identity kept
@@ -766,7 +766,7 @@ const (
 )
 
 // EarlierName looks, in the commits just before one, for a file that was
-// deleted and that accept recognises: the page was deleted at one path and
+// deleted and that accept recognizes: the page was deleted at one path and
 // added at another by a later commit, so that no commit shows a rename. It
 // reads at most maxDeleteScan commits (one `git log`) and the heads of at most
 // maxDeleteCandidates deleted files (one request). It returns the commit that

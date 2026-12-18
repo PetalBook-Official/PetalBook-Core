@@ -43,7 +43,7 @@ func TestValidColor(t *testing.T) {
 		}
 	}
 	if len(Colors) != 8 {
-		t.Errorf("%d colours, want eight", len(Colors))
+		t.Errorf("%d colors, want eight", len(Colors))
 	}
 }
 

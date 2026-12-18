@@ -607,7 +607,7 @@ func (m Meta) Type() string { return strings.TrimSpace(m.String("type")) }
 // is not one (a header written by hand) is no icon.
 func (m Meta) Icon() string { return icons.Of(strings.TrimSpace(m.String("icon"))) }
 
-// Color returns the colour of the page (one of icons.Colors), or "".
+// Color returns the color of the page (one of icons.Colors), or "".
 func (m Meta) Color() string { return icons.ColorOf(strings.TrimSpace(m.String("color"))) }
 
 // MaxCoverBytes is the longest cover address a write takes, and the longest

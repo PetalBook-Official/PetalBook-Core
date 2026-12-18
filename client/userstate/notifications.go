@@ -7,7 +7,7 @@ import (
 	"time"
 )
 
-// The notification centre (the server's docs/design/decisions-2026-11-24.md, 3.10). One row is one thing that
+// The notification center (the server's docs/design/decisions-2026-11-24.md, 3.10). One row is one thing that
 // happened to one person; it says what (Kind), about what (Ref) and the facts
 // (Payload, JSON). The sentence is the web app's, written in the person's
 // language, so no prose is stored.
@@ -56,43 +56,43 @@ const (
 	// owner decides whether the person is told (api.notifyViewedPerson).
 	NotifyViewedAs = "viewed_as"
 	// NotifyLinkReauth: a linked account's tokens could not be renewed (the
-	// grant was revoked or ended) and the person must authorise it again
+	// grant was revoked or ended) and the person must authorize it again
 	// (payload {"provider", "name", "login"}; ref is the provider). Written once
 	// per link that stops working.
 	NotifyLinkReauth = "link_reauth"
-	// NotifyDomainLapsed: an email domain the person's organisation had
+	// NotifyDomainLapsed: an email domain the person's organization had
 	// verified lapsed, its DNS record missing for seven days (payload
 	// {"domain", "missingSince"}; ref is the domain's key). Sent to the
 	// tenant's administrators.
 	NotifyDomainLapsed = "domain_lapsed"
-	// NotifyJoinRequested: someone asked to join the person's organisation by
+	// NotifyJoinRequested: someone asked to join the person's organization by
 	// the domain of their address (3.6 d5; payload {"username", "name",
 	// "domain"}; ref is the request). Sent to the tenant's administrators.
 	NotifyJoinRequested = "join_requested"
-	// NotifyJoinApproved: the person's request to join an organisation was
+	// NotifyJoinApproved: the person's request to join an organization was
 	// approved, which made their account (payload {"tenant", "by"}).
 	NotifyJoinApproved = "join_approved"
-	// NotifyEmergencySignin: an emergency account of the person's organisation
+	// NotifyEmergencySignin: an emergency account of the person's organization
 	// was used to enter it while its single sign-on is required (payload
 	// {"username", "name", "until"}; ref is the person who entered). Sent to
-	// the organisation's other enabled administrators.
+	// the organization's other enabled administrators.
 	NotifyEmergencySignin = "emergency_signin"
 	// NotifyEmergencyUnready: the only ready emergency account of the person's
-	// organisation, which requires single sign-on, can no longer be used (its
+	// organization, which requires single sign-on, can no longer be used (its
 	// last passkey deleted, or the account disabled; payload {"username",
-	// "name"}; ref is that person). Sent to the organisation's other enabled
+	// "name"}; ref is that person). Sent to the organization's other enabled
 	// administrators.
 	NotifyEmergencyUnready = "emergency_unready"
-	// NotifyEmergencyAction: someone in the person's organisation by emergency
+	// NotifyEmergencyAction: someone in the person's organization by emergency
 	// access did what ends its one-hour limit in practice (payload {"username",
 	// "name", "action": "sso_only_off" | "provider_disabled" |
-	// "provider_deleted" | "sign_in_off"}; ref is that person). Sent to the organisation's other
+	// "provider_deleted" | "sign_in_off"}; ref is that person). Sent to the organization's other
 	// enabled administrators.
 	NotifyEmergencyAction = "emergency_action"
 	// NotifyQuotaNear: a usage row of the person (scope "person") or of the
-	// organisation the person administers (scope "tenant") first came to 80 % of
+	// organization the person administers (scope "tenant") first came to 80 % of
 	// a limit of spaces, bytes or pages (payload {"quota", "scope", "limit",
-	// "used", "tenant": the organisation's name}; ref is the organisation's id).
+	// "used", "tenant": the organization's name}; ref is the organization's id).
 	NotifyQuotaNear = "quota_near"
 	// NotifyQuotaOver: the row first went over a limit; a space that counts
 	// toward a byte or page limit that is over is read only (same payload).
@@ -116,18 +116,18 @@ const (
 	// whose account was deleted.
 	NotifyPagesLeftOnGitHub = "pages_left_on_github"
 	// NotifySpaceMovedTenant: a space the person owned or was a member of moved to
-	// another organisation, or to or from the personal home (payload {"space": its
-	// name, "from", "to": the organisations' names, "removed": the person lost
+	// another organization, or to or from the personal home (payload {"space": its
+	// name, "from", "to": the organizations' names, "removed": the person lost
 	// their place in it}; ref is the space). Sent to the space's owners and to the
 	// people who lost their place.
 	NotifySpaceMovedTenant = "space_moved_tenant"
-	// NotifyTenantMerged: the organisation the person was in was merged into another
-	// (payload {"from", "to": the organisations' names}; ref is the target's id). Sent
+	// NotifyTenantMerged: the organization the person was in was merged into another
+	// (payload {"from", "to": the organizations' names}; ref is the target's id). Sent
 	// to each person moved into the target, and to the target's administrators.
 	NotifyTenantMerged = "tenant_merged"
-	// NotifyFeedbackReceived: feedback arrived for the organisation or the site
+	// NotifyFeedbackReceived: feedback arrived for the organization or the site
 	// (payload {"to": "organisation" | "site", "count": how many came in the
-	// hour}; ref is the organisation's id or "site"). Sent to its enabled
+	// hour}; ref is the organization's id or "site"). Sent to its enabled
 	// administrators, at most one an hour each.
 	NotifyFeedbackReceived = "feedback_received"
 	// NotifyFeedbackReply: an administrator closed the person's feedback with a

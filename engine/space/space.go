@@ -45,7 +45,7 @@ type Options struct {
 	Name string
 	// Identity, when set, is written to space.yml with the name when that file
 	// is created (keys "id" and "tenant"): a repository that carries it can be
-	// recognised again whatever happens to the server's data.
+	// recognized again whatever happens to the server's data.
 	Identity *Identity
 	// StateDir holds the index, the journal and the notices. Default:
 	// DefaultStateDir(Root), in the Git directory.
@@ -116,7 +116,7 @@ type Space struct {
 	// no files, so only what the index answers is available.
 	evicted bool
 
-	mu     sync.Mutex // serialises every change to files and the index
+	mu     sync.Mutex // serializes every change to files and the index
 	closed bool       // set by Close, under mu: later changes are refused before they write
 	// rem is set while the space follows a remote repository. It is switched
 	// under mu.
@@ -262,7 +262,7 @@ func Open(opt Options) (*Space, error) {
 		if err := g.init(); err != nil {
 			return nil, err
 		}
-		log.Info("initialised a Git repository", "dir", root)
+		log.Info("initialized a Git repository", "dir", root)
 	} else if err != nil {
 		return nil, err
 	}
@@ -607,7 +607,7 @@ func (s *Space) Close() error {
 		remoteCount = int64(r.sincePack)
 	}
 	// The changes waiting for their push are settled (their push is
-	// cancelled above) and the pusher ends before the space does.
+	// canceled above) and the pusher ends before the space does.
 	for r := s.rem.Load(); r != nil; r = s.rem.Load() {
 		if s.drainLocked(r) {
 			s.stopPusherLocked(r)

@@ -19,7 +19,7 @@ func thumbOf(t *testing.T, m image.Image) []byte {
 	return out
 }
 
-func TestThumbnailIs64SquareAndKeepsTheColours(t *testing.T) {
+func TestThumbnailIs64SquareAndKeepsTheColors(t *testing.T) {
 	t.Parallel()
 	out := thumbOf(t, fill(300, 200, red, blue))
 	m, err := png.Decode(bytes.NewReader(out))

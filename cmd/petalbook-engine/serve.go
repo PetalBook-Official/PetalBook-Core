@@ -153,7 +153,7 @@ type backend struct {
 	shutdown func(ctx context.Context) error
 }
 
-// runServe runs until ctx is cancelled, then shuts down in one order whatever
+// runServe runs until ctx is canceled, then shuts down in one order whatever
 // it serves: stop accepting requests and wait for those in flight; stop the
 // handlers' background work (the drafts' sweeper among it); close the spaces,
 // which commits what is pending; close the engine's state; release the data
@@ -291,7 +291,7 @@ func runServe(ctx context.Context, c serveConfig) error {
 		}
 		handler = g
 	}
-	// Requests still running when the shutdown's grace ends are cancelled,
+	// Requests still running when the shutdown's grace ends are canceled,
 	// and the git commands they run (a clone, a push) with them.
 	reqCtx, cancelRequests := context.WithCancel(context.Background())
 	defer cancelRequests()

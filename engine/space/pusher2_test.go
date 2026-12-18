@@ -10,7 +10,7 @@ import (
 
 // A request that stops waiting does not take its change with it: the change
 // is still pushed, and later requests are still answered.
-func TestACancelledRequestsChangeIsStillPushed(t *testing.T) {
+func TestACanceledRequestsChangeIsStillPushed(t *testing.T) {
 	t.Parallel()
 	f := newRemoteSpace(t)
 	p := mustCreate(t, f.s, "", meta("title", "P"), "v1\n")
@@ -35,17 +35,17 @@ func TestACancelledRequestsChangeIsStillPushed(t *testing.T) {
 	select {
 	case err := <-done:
 		if !errors.Is(err, context.Canceled) {
-			t.Fatalf("the cancelled request: %v", err)
+			t.Fatalf("the canceled request: %v", err)
 		}
 	case <-time.After(5 * time.Second):
-		t.Fatal("the cancelled request kept waiting")
+		t.Fatal("the canceled request kept waiting")
 	}
 	release()
 	if _, err := f.s.Save(Author{}, other.ID, other.Rev, meta("title", "Q"), "q2\n"); err != nil {
 		t.Fatalf("a later request: %v", err)
 	}
 	if got := git(t, f.remote, "show", "main:"+p.Path); !containsLine(got, "v2") {
-		t.Errorf("the cancelled request's change is not on the remote:\n%s", got)
+		t.Errorf("the canceled request's change is not on the remote:\n%s", got)
 	}
 	if got := git(t, f.remote, "show", "main:"+other.Path); !containsLine(got, "q2") {
 		t.Errorf("the later change is not on the remote:\n%s", got)

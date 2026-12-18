@@ -263,7 +263,7 @@ func TestCSPAllowsTheConfiguredCaptchaOnly(t *testing.T) {
 	}
 }
 
-// With several providers in force (the site's and organisations' own) the page lets every one load, and no other.
+// With several providers in force (the site's and organizations' own) the page lets every one load, and no other.
 func TestCSPAllowsEveryProviderInForce(t *testing.T) {
 	h := New(app(), WithCaptcha(func(*http.Request) []string { return []string{"hcaptcha", "turnstile", "image", "evil"} }))
 	csp := do(h, "GET", "/").Header().Get("Content-Security-Policy")

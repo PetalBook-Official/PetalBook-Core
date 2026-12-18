@@ -18,7 +18,7 @@ func filterRemote(t testing.TB) string {
 	return r
 }
 
-// fileURL is what origin is set to: the file transport honours filters, a bare path does too but this is what the server uses.
+// fileURL is what origin is set to: the file transport honors filters, a bare path does too but this is what the server uses.
 func fileURL(p string) string { return "file://" + p }
 
 // longBody makes a page long enough that an edit of one line leaves it similar.
@@ -206,7 +206,7 @@ func TestHistoryOfAPartialCloneFetchesVersionsInOneRequest(t *testing.T) {
 
 // followByID walks a file's history as the space walks a page's: along one
 // path, and where that path began with an addition, on from the file the same
-// commit deleted that accept recognises.
+// commit deleted that accept recognizes.
 func followByID(t *testing.T, r *Repo, path string, accept func(string, []byte) bool) []Version {
 	t.Helper()
 	ctx := context.Background()

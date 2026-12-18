@@ -58,7 +58,7 @@ type Entry struct {
 	// internal/headings): the rows of anchors.
 	anchors []string
 
-	// Text fed to the full-text index, already tokenised.
+	// Text fed to the full-text index, already tokenized.
 	ftsTitle, ftsSubtitle, ftsSource, ftsBody string
 }
 

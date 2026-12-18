@@ -13,7 +13,7 @@ import (
 // server dies, git and everything it started end with it.
 const killedWithParent, killsChildrenWithParent = true, true
 
-// runChild runs git, with tie in a job object of its own. A cancelled context
+// runChild runs git, with tie in a job object of its own. A canceled context
 // ends the job, so git and what it started (ssh, a remote helper) end
 // together, and so does the server's death. A child git starts in the moment
 // between its start and its joining the job is not in it; git starts none

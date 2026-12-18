@@ -231,16 +231,16 @@ func TestAFileWhoseAliasesStandForMuchIsReadAsItIsWritten(t *testing.T) {
 			t.Errorf("views of the tag: %v, %d views", err, len(l.Views))
 		}
 		if c := s.TagColors(); c["t"] != "red" {
-			t.Errorf("colours: %v", c)
+			t.Errorf("colors: %v", c)
 		}
 	})
-	bounded(t, "writing a colour into it", func() {
+	bounded(t, "writing a color into it", func() {
 		if err := s.SetTagColor(Author{}, "t", "blue"); err != nil {
 			t.Error(err)
 		}
 	})
 	if c := s.TagColors(); c["t"] != "blue" {
-		t.Errorf("colours: %v", c)
+		t.Errorf("colors: %v", c)
 	}
 }
 
@@ -344,7 +344,7 @@ tags:
   two: {color: *c, views: *v}
 `)
 	if got := s.TagColors(); !reflect.DeepEqual(got, map[string]string{"one": "red", "two": "red", "three": "green"}) {
-		t.Errorf("colours %v", got)
+		t.Errorf("colors %v", got)
 	}
 	if got := viewNames(t, s, tagScope("two")); got != "tv" {
 		t.Errorf("the views of a tag written as an alias: %q", got)
@@ -592,7 +592,7 @@ func TestDeletingATypeUnbindsThroughAliasesAndKeepsTheRest(t *testing.T) {
 	}
 }
 
-func TestTagColourWritesLeaveWhatAnchorsMeanToOthers(t *testing.T) {
+func TestTagColorWritesLeaveWhatAnchorsMeanToOthers(t *testing.T) {
 	t.Parallel()
 	s := open(t)
 	src := `tags:
@@ -606,7 +606,7 @@ func TestTagColourWritesLeaveWhatAnchorsMeanToOthers(t *testing.T) {
 	check := func(what string, want map[string]string) {
 		t.Helper()
 		if got := s.TagColors(); !reflect.DeepEqual(got, want) {
-			t.Errorf("%s: colours %v, want %v\n%s", what, got, want, tagsYML(s.Root()))
+			t.Errorf("%s: colors %v, want %v\n%s", what, got, want, tagsYML(s.Root()))
 		}
 		for _, tag := range []string{"one", "two"} {
 			if got := viewNames(t, s, tagScope(tag)); got != "tv" {
@@ -618,20 +618,20 @@ func TestTagColourWritesLeaveWhatAnchorsMeanToOthers(t *testing.T) {
 	if err := s.SetTagColor(Author{}, "one", "blue"); err != nil {
 		t.Fatal(err)
 	}
-	check("recolouring the anchor", map[string]string{"one": "blue", "two": "red", "three": "green", "four": "green"})
+	check("recoloring the anchor", map[string]string{"one": "blue", "two": "red", "three": "green", "four": "green"})
 	setTagsYML(t, s.Root(), src)
 	if err := s.SetTagColor(Author{}, "one", ""); err != nil {
 		t.Fatal(err)
 	}
-	check("taking the anchor's colour away", map[string]string{"two": "red", "three": "green", "four": "green"})
+	check("taking the anchor's color away", map[string]string{"two": "red", "three": "green", "four": "green"})
 	if err := s.SetTagColor(Author{}, "four", "pink"); err != nil {
 		t.Fatal(err)
 	}
-	check("recolouring an alias", map[string]string{"two": "red", "three": "green", "four": "pink"})
+	check("recoloring an alias", map[string]string{"two": "red", "three": "green", "four": "pink"})
 	if err := s.SetTagColor(Author{}, "three", ""); err != nil {
 		t.Fatal(err)
 	}
-	check("uncolouring an anchor", map[string]string{"two": "red", "four": "pink"})
+	check("uncoloring an anchor", map[string]string{"two": "red", "four": "pink"})
 	// The views of a tag whose list is another tag's anchor.
 	setTagsYML(t, s.Root(), src)
 	l, _ := s.Views(tagScope("one"))
@@ -642,7 +642,7 @@ func TestTagColourWritesLeaveWhatAnchorsMeanToOthers(t *testing.T) {
 		t.Errorf("after emptying the views of one: %q\n%s", got, tagsYML(s.Root()))
 	}
 	if got := s.TagColors(); got["one"] != "red" || got["two"] != "red" {
-		t.Errorf("colours %v", got)
+		t.Errorf("colors %v", got)
 	}
 }
 

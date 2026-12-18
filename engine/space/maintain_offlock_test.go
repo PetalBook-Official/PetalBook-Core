@@ -9,7 +9,7 @@ import (
 )
 
 // holdRepack makes the remote's repack wait until release is closed or its
-// command is cancelled; inside is closed when it has started.
+// command is canceled; inside is closed when it has started.
 func holdRepack(n *netRunner) (inside, release chan struct{}) {
 	inside, release = make(chan struct{}), make(chan struct{})
 	var once sync.Once
@@ -156,7 +156,7 @@ func TestCloseCancelsARunningMaintenanceAndWaitsForIt(t *testing.T) {
 			t.Fatal(err)
 		}
 	case <-time.After(20 * time.Second):
-		t.Fatal("Close did not return after cancelling the maintenance")
+		t.Fatal("Close did not return after canceling the maintenance")
 	}
 	sawCancel.Wait()
 	ended.Lock()

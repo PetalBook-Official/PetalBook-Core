@@ -59,7 +59,7 @@ type PublishConfig struct {
 	Theme       string   `json:"theme"`
 }
 
-// Normalised is the config with the defaults a section left out filled in.
+// Normalised is the config with the defaults a section left out filled in. (Exported and used by the server: renamed in the server piece.)
 func (c PublishConfig) Normalised() PublishConfig {
 	if c.Theme == "" {
 		c.Theme = PublishThemeDefault

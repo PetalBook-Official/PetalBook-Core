@@ -589,7 +589,7 @@ func TestThirtyNewTagsAndOneTypoAreKept(t *testing.T) {
 	b.WriteString("  broken: {color: [red\n")
 	setTagsYML(t, root, b.String())
 	if c := s.TagColors(); !reflect.DeepEqual(c, want) {
-		t.Fatalf("the colours are %v", c)
+		t.Fatalf("the colors are %v", c)
 	}
 	if n := noticeOf(s, tagsFile, true); n == nil || !reflect.DeepEqual(n.Lost, []string{"broken"}) {
 		t.Fatalf("the notice: %+v", s.SettingsNotices())

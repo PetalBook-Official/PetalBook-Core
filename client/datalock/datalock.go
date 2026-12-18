@@ -31,7 +31,7 @@ const pollEvery = 200 * time.Millisecond
 // missing (dir must exist). When another process holds it, Acquire tries again
 // until wait has passed (0 does not wait), saying once in log, if given, that
 // it is waiting; then it fails with an error that wraps ErrLocked and names the
-// directory and, when the holder wrote it, its process id. Cancelling ctx stops
+// directory and, when the holder wrote it, its process id. Canceling ctx stops
 // the wait. The returned function releases the lock; it is safe to call more
 // than once.
 func Acquire(ctx context.Context, dir string, wait time.Duration, log *slog.Logger) (release func() error, err error) {

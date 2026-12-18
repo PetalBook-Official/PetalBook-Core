@@ -65,7 +65,7 @@ func TestFolderStyleIsRemovedWithTheFolderAndChecked(t *testing.T) {
 		t.Fatalf("%+v", s.Styles())
 	}
 	if _, err := s.SetFolderStyle(Author{}, "A", "star", "mauve"); err == nil {
-		t.Fatal("a colour that is not one of the eight")
+		t.Fatal("a color that is not one of the eight")
 	}
 	if _, err := s.SetFolderStyle(Author{}, "Nope", "star", ""); err == nil {
 		t.Fatal("no such folder")
@@ -210,7 +210,7 @@ func TestATypeGivesItsPagesADefaultIcon(t *testing.T) {
 	if err != nil || ti.Icon != "book-open" || ti.Color != "teal" {
 		t.Fatalf("%+v %v", ti, err)
 	}
-	// A save that says nothing about the icon keeps it; "" takes it away; a bad colour is refused.
+	// A save that says nothing about the icon keeps it; "" takes it away; a bad color is refused.
 	ti, err = s.PutType(Author{}, "poem", ti.Rev, TypeInput{Title: "Poem 2"})
 	if err != nil || ti.Icon != "book-open" {
 		t.Fatalf("%+v %v", ti, err)
@@ -221,6 +221,6 @@ func TestATypeGivesItsPagesADefaultIcon(t *testing.T) {
 	}
 	mauve := "mauve"
 	if _, err = s.PutType(Author{}, "poem", ti.Rev, TypeInput{Color: &mauve}); err == nil {
-		t.Fatal("a colour that is none of the eight")
+		t.Fatal("a color that is none of the eight")
 	}
 }

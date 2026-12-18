@@ -10,7 +10,7 @@ import (
 	"petalbook.app/core/engine/page"
 )
 
-// --- what an icon and a colour may be ------------------------------------------
+// --- what an icon and a color may be ------------------------------------------
 
 func TestAFolderIconMustBeALucideNameOrOneEmoji(t *testing.T) {
 	t.Parallel()
@@ -27,7 +27,7 @@ func TestAFolderIconMustBeALucideNameOrOneEmoji(t *testing.T) {
 		}
 	}
 	if _, err := s.SetFolderStyle(Author{}, "A", "star", "constructor"); err == nil {
-		t.Error("a colour that is not one of the eight")
+		t.Error("a color that is not one of the eight")
 	}
 }
 
@@ -43,7 +43,7 @@ func TestAPageIconIsCheckedWhenSavedAndIgnoredWhenReadFromAHandEditedFile(t *tes
 	if _, err := s.Save(Author{}, p.ID, p.Rev, meta("title", "B", "icon", "__proto__"), "x\n"); err == nil {
 		t.Error("saved with the icon __proto__")
 	}
-	// A file written by hand: the listing has no icon and no colour, and a save
+	// A file written by hand: the listing has no icon and no color, and a save
 	// that leaves them as they are is not refused.
 	raw := readDisk(t, s, p.Path)
 	raw = strings.Replace(raw, "icon: flower", "icon: constructor", 1)

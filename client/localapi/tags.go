@@ -7,7 +7,7 @@ import (
 	"petalbook.app/core/engine/space"
 )
 
-// deleteTag takes a tag from every page that has it, and its colour and saved
+// deleteTag takes a tag from every page that has it, and its color and saved
 // views with it.
 func (h *Handlers) DeleteTag(c *Call) {
 	v := c.R.URL.Query()

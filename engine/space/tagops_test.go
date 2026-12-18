@@ -103,7 +103,7 @@ func TestRenameATagEverywhereInOneTransaction(t *testing.T) {
 	if tpl, err := s.Template("周报"); err != nil || tpl.Meta.Tags()[0] != "改名" || tpl.Meta.Tags()[1] != "模板" {
 		t.Fatalf("template %+v %v", tpl, err)
 	}
-	// The tags file: the entry moved with its colour, comments and keys; the
+	// The tags file: the entry moved with its color, comments and keys; the
 	// views followed under the new name.
 	yml := tagsYML(s.Root())
 	if !strings.Contains(yml, "# the palette of this space") || !strings.Contains(yml, "# the old one") || !strings.Contains(yml, "note: kept by hand") ||
@@ -117,7 +117,7 @@ func TestRenameATagEverywhereInOneTransaction(t *testing.T) {
 		t.Fatalf("the old name still has views %+v", v)
 	}
 	if c := s.TagColors(); c["改名"] != "red" || c["旧"] != "" || c["新"] != "blue" {
-		t.Fatalf("colours %v", c)
+		t.Fatalf("colors %v", c)
 	}
 	if err := s.Flush(); err != nil {
 		t.Fatal(err)
@@ -138,7 +138,7 @@ func TestMergeATagIntoAnExistingOne(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	// The target's colour wins; its views come first.
+	// The target's color wins; its views come first.
 	if !res.Merged || res.Color != "blue" || res.Views != 2 || res.Pages != 4 {
 		t.Fatalf("%+v", res)
 	}
@@ -177,8 +177,8 @@ func parseTags(t *testing.T, s *Space, p *Page) []string {
 	return cur.Meta.Tags()
 }
 
-// The source's colour is kept only where the target has none.
-func TestMergeKeepsTheSourceColourWhereTheTargetHasNone(t *testing.T) {
+// The source's color is kept only where the target has none.
+func TestMergeKeepsTheSourceColorWhereTheTargetHasNone(t *testing.T) {
 	t.Parallel()
 	s := open(t)
 	mustCreate(t, s, "", taggedMeta("x", "甲"), "x\n")
@@ -283,7 +283,7 @@ func TestDeleteTheLastEntryRemovesTheTagsFile(t *testing.T) {
 }
 
 // A tag that only the tags file knows (no page has it) can be renamed and removed.
-func TestAColourOnlyTagCanBeRenamed(t *testing.T) {
+func TestAColorOnlyTagCanBeRenamed(t *testing.T) {
 	t.Parallel()
 	s := open(t)
 	if err := s.SetTagColor(Author{}, "孤", "teal"); err != nil {

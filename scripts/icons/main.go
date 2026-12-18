@@ -24,7 +24,7 @@ const (
 	viewBox   = 32.0
 	cornerR   = 8.0 // rx of the background square
 	markCX    = 16.0
-	markCY    = 15.0 // vertical centre of the petals (y 6 to 24)
+	markCY    = 15.0 // vertical center of the petals (y 6 to 24)
 	markReach = 9.0  // farthest point of the mark from (markCX, markCY)
 )
 
@@ -32,7 +32,7 @@ type rgb struct{ r, g, b float64 }
 
 var (
 	brand  = rgb{0xbe, 0x18, 0x5d} // #be185d
-	petalA = rgb{0xfd, 0xf2, 0xf8} // #fdf2f8, the centre petal
+	petalA = rgb{0xfd, 0xf2, 0xf8} // #fdf2f8, the center petal
 	petalB = rgb{0xfb, 0xcf, 0xe8} // #fbcfe8, the two side petals
 )
 
@@ -44,7 +44,7 @@ type cubic [4]pt
 // The three paths of favicon.svg with their relative and smooth commands
 // resolved to absolute cubic segments.
 var (
-	centrePetal = []cubic{
+	centerPetal = []cubic{
 		{{16, 6}, {19.5, 9}, {21, 12}, {21, 15}},
 		{{21, 15}, {21, 18}, {19, 20}, {16, 20}},
 		{{16, 20}, {13, 20}, {11, 18}, {11, 15}},
@@ -104,7 +104,7 @@ type variant struct {
 	size int
 	// radius of the background's corners in viewBox units: 0 is full-bleed.
 	radius float64
-	// reach is how far the mark may extend from the centre, as a fraction of
+	// reach is how far the mark may extend from the center, as a fraction of
 	// the icon's size; 0 keeps the favicon's own proportions.
 	reach float64
 }
@@ -113,7 +113,7 @@ func render(v variant, petals [3][]pt) *image.NRGBA {
 	const ss = 8 // 8 x 8 samples per pixel
 	n := v.size
 	// Map icon pixels to favicon units. With no reach the whole icon is the
-	// 32 x 32 favicon; otherwise the mark is scaled and centred so it fits
+	// 32 x 32 favicon; otherwise the mark is scaled and centerd so it fits
 	// inside the circle a launcher's mask always leaves visible.
 	scale := viewBox / float64(n) // favicon units per pixel
 	offX, offY := 0.0, 0.0
@@ -164,7 +164,7 @@ func render(v variant, petals [3][]pt) *image.NRGBA {
 func main() {
 	out := flag.String("out", "web/public", "directory to write the icons to")
 	flag.Parse()
-	petals := [3][]pt{flatten(centrePetal), flatten(leftPetal), flatten(rightPetal)}
+	petals := [3][]pt{flatten(centerPetal), flatten(leftPetal), flatten(rightPetal)}
 	for _, v := range []variant{
 		{"icon-192.png", 192, cornerR, 0},
 		{"icon-512.png", 512, cornerR, 0},

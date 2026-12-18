@@ -27,7 +27,7 @@ type Backend struct {
 	Seed func(t *testing.T, r Rows)
 }
 
-// Rows are the people, spaces and organisations (tenants besides the personal
+// Rows are the people, spaces and organizations (tenants besides the personal
 // home, which is always there) that a part of the suite needs rows for.
 type Rows struct{ Users, Spaces, Tenants []string }
 
@@ -58,10 +58,10 @@ func Run(t *testing.T, open func(t *testing.T) Backend) {
 		{"drafts are deleted", draftsDeleted},
 		{"the heads of a person's drafts", draftHeads},
 		{"the heads of drafts are read in few queries", draftHeadsQueries},
-		{"favourites keep their order", favoritesOrder},
-		{"favourites are limited", favoritesLimit},
-		{"favourites follow a folder", favoritesFolder},
-		{"favourites follow a tag", favoritesTag},
+		{"favorites keep their order", favoritesOrder},
+		{"favorites are limited", favoritesLimit},
+		{"favorites follow a folder", favoritesFolder},
+		{"favorites follow a tag", favoritesTag},
 		{"folder moves are noted and forgotten", folderMoves},
 		{"notifications are listed newest first", notificationsList},
 		{"notifications are read and counted", notificationsRead},
@@ -383,7 +383,7 @@ func draftsDeleted(t *testing.T, b Backend) {
 	}
 }
 
-// --- favourites ----------------------------------------------------------------
+// --- favorites ----------------------------------------------------------------
 
 func favs(t *testing.T, b Backend, user, space string) []string {
 	t.Helper()
@@ -420,7 +420,7 @@ func favoritesOrder(t *testing.T, b Backend) {
 	if got := fmt.Sprint(favs(t, b, "A", "S1")); got != "[page:p1 folder:Notes page:p2]" {
 		t.Fatalf("in the order they were added: %s", got)
 	}
-	// What the list names comes first, in its order; the rest keep theirs after; names that are not favourites are ignored.
+	// What the list names comes first, in its order; the rest keep theirs after; names that are not favorites are ignored.
 	must(t, userstate.OrderFavorites(ctx, b.Q, "A", "S1", []userstate.Favorite{
 		{Kind: userstate.FavPage, Target: "p2"}, {Kind: userstate.FavPage, Target: "nothing"}, {Kind: userstate.FavPage, Target: "p2"}}))
 	if got := fmt.Sprint(favs(t, b, "A", "S1")); got != "[page:p2 page:p1 folder:Notes]" {
@@ -460,7 +460,7 @@ func favoritesLimit(t *testing.T, b Backend) {
 	}
 	// One that is there is no new one; another person has a limit of their own.
 	if addFav(t, b, "A", "S1", userstate.FavPage, "p000") {
-		t.Fatal("added a favourite that was there")
+		t.Fatal("added a favorite that was there")
 	}
 	if !addFav(t, b, "B", "S1", userstate.FavPage, "p000") {
 		t.Fatal("not added for another person")
@@ -481,7 +481,7 @@ func favoritesFolder(t *testing.T, b Backend) {
 		return userstate.MoveFolderFavorites(ctx, q, "S1", "Notes", "Archive/Notes")
 	}))
 	// The folder and those below it, and their views, follow it; a name that only starts the same does not; the person's
-	// own favourite already at the new place is kept and the old one dropped; another space is not touched.
+	// own favorite already at the new place is kept and the old one dropped; another space is not touched.
 	if got := fmt.Sprint(favs(t, b, "A", "S1")); got != "[folder:Archive/Notes folder:Archive/Notes/Sub folder:Notes2 view:folder:Archive/Notes/Sub#v1 view:tag:Notes#v1 page:Notes]" {
 		t.Fatalf("A: %s", got)
 	}
@@ -696,7 +696,7 @@ func notificationsTenant(t *testing.T, b Backend) {
 	l, err := userstate.ListNotifications(ctx, b.Q, "A", org, userstate.NotifyFilter{})
 	must(t, err)
 	if ids(l) != "[n2 n1]" {
-		t.Fatalf("the person's own and the organisation's: %s", ids(l))
+		t.Fatalf("the person's own and the organization's: %s", ids(l))
 	}
 	if n, err := userstate.UnreadCapped(ctx, b.Q, "A", org, 99); err != nil || n != 2 {
 		t.Fatalf("count: %d %v", n, err)
@@ -705,7 +705,7 @@ func notificationsTenant(t *testing.T, b Backend) {
 		t.Fatalf("marked: %d %v", n, err)
 	}
 	if n, err := userstate.UnreadCapped(ctx, b.Q, "A", "ORG0000002", 99); err != nil || n != 1 {
-		t.Fatalf("the other organisation's is left: %d %v", n, err)
+		t.Fatalf("the other organization's is left: %d %v", n, err)
 	}
 }
 

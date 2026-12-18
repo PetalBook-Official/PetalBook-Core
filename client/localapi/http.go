@@ -94,7 +94,7 @@ type ErrorBody struct {
 	Permission string `json:"permission,omitempty"`
 	// Feature is the tenant feature that is off (feature_off).
 	Feature string `json:"feature,omitempty"`
-	// Tenant, Start and Verify: the organisation a session has not proved itself to (tenant_sso_required,
+	// Tenant, Start and Verify: the organization a session has not proved itself to (tenant_sso_required,
 	// passkey_required, session_expired_for_tenant, tenant_disabled), where its single sign-on starts, and
 	// what it asks for (the server's verify block).
 	Tenant string `json:"tenant,omitempty"`
@@ -112,7 +112,7 @@ type ErrorBody struct {
 	SignIn  any      `json:"signin,omitempty"`
 	// Plan is what a change would stop, by tenant (confirm_required).
 	Plan []any `json:"plan,omitempty"`
-	// Organization is the organisation that manages an email domain (domain_managed).
+	// Organization is the organization that manages an email domain (domain_managed).
 	Organization any `json:"organization,omitempty"`
 	// SSO is where an sso_required answer sends the person: the answer of
 	// POST /api/auth/discover for the address (absent when it routes nowhere).

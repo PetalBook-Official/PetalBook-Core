@@ -7,20 +7,20 @@ import (
 	"petalbook.app/core/engine/page"
 )
 
-// What a person's favourites need of a space (the favourites themselves are in
+// What a person's favorites need of a space (the favorites themselves are in
 // the state database, see store/favorites.go): whether a target is there, and
 // what to call it. They are asked for the whole list at once: one query on the
 // index for the pages, one for the folders, and the settings (read from the
 // cache of their file) for the views; no page file is read.
 
-// FavRef names what a favourite points at: kind page (target is the page id),
+// FavRef names what a favorite points at: kind page (target is the page id),
 // folder (the path), or view (`folder:<path>#<view id>` or `tag:<tag>#<view id>`).
 type FavRef struct{ Kind, Target string }
 
-// FavLabel is what is known of a favourite's target now.
+// FavLabel is what is known of a favorite's target now.
 type FavLabel struct {
 	// Name is what to show: a page's label, a folder's last name, a view's name.
-	// For a target that is gone it is what can be told from the favourite alone
+	// For a target that is gone it is what can be told from the favorite alone
 	// (the folder's name), "" for a page or a view.
 	Name string
 	// Missing says the page, folder or view is not there any more.
@@ -46,7 +46,7 @@ func (s *Space) CanonicalFolder(rel string) (canon string, ok bool, err error) {
 	return canon, existed, nil
 }
 
-// CheckFavorite validates a favourite a request gives and says it as it is
+// CheckFavorite validates a favorite a request gives and says it as it is
 // stored: a folder spelled as on disk. A page, folder or view that is not there
 // is ErrNotFound / ErrNoFolder; a target that cannot be one is invalid.
 func (s *Space) CheckFavorite(ref FavRef) (FavRef, error) {
@@ -63,7 +63,7 @@ func (s *Space) CheckFavorite(ref FavRef) (FavRef, error) {
 		return ref, nil
 	case "folder":
 		if ref.Target == "" {
-			return ref, invalidf("The root folder cannot be a favourite.")
+			return ref, invalidf("The root folder cannot be a favorite.")
 		}
 		canon, ok, err := s.CanonicalFolder(ref.Target)
 		if err != nil {
@@ -128,7 +128,7 @@ func (s *Space) viewNamed(kind, scope, id string) (string, bool) {
 	return "", false
 }
 
-// FavoriteLabels says for each favourite what it points at now. The pages and
+// FavoriteLabels says for each favorite what it points at now. The pages and
 // the folders are looked up in the index all at once.
 func (s *Space) FavoriteLabels(refs []FavRef) ([]FavLabel, error) {
 	var ids, folders []string

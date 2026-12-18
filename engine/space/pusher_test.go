@@ -326,8 +326,8 @@ func TestTheFirstChangeIsAnsweredWhileWritersKeepComing(t *testing.T) {
 
 // killAtUpdateRef runs git like the netRunner it wraps, except for the first
 // move of HEAD once armed: Close is started there, and if the command is then
-// run under a cancelled context, it ends the way a kill at the worst moment
-// ends it (the runner kills git when the context is cancelled): HEAD has
+// run under a canceled context, it ends the way a kill at the worst moment
+// ends it (the runner kills git when the context is canceled): HEAD has
 // moved, and HEAD.lock, which git removes only after that, is left behind.
 type killAtUpdateRef struct {
 	*netRunner
@@ -344,7 +344,7 @@ func (k *killAtUpdateRef) Run(ctx context.Context, c gitstore.Cmd) (string, stri
 		return k.netRunner.Run(ctx, c)
 	}
 	go k.close()
-	for k.ctxOf().Err() == nil { // Close has begun: the space's context is cancelled
+	for k.ctxOf().Err() == nil { // Close has begun: the space's context is canceled
 		time.Sleep(time.Millisecond)
 	}
 	if ctx.Err() == nil {

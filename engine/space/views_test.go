@@ -248,7 +248,7 @@ func TestSavingViewsKeepsCommentsAndKeysItDoesNotKnow(t *testing.T) {
 	mustCreate(t, s, "F", meta("title", "x"), "x\n")
 	setSpaceYML(t, root, `# the settings of my space
 name: My notes
-colour: green        # a key of mine
+hue: green        # a key of mine
 folders:
   # the writing folder
   F:
@@ -286,7 +286,7 @@ folders:
 		t.Fatalf("%+v", got.Views)
 	}
 	y := spaceYML(root)
-	for _, want := range []string{"# the settings of my space", "colour: green # a key of mine", "# the writing folder", "type: wenan # bound",
+	for _, want := range []string{"# the settings of my space", "hue: green # a key of mine", "# the writing folder", "type: wenan # bound",
 		"note: mine", "# the default", "name: 按状态（新） # board", "owner: bob", "meta: {a: [1, 2], b: x}", "- not a view", "x: 3",
 		"filter: [{key: series, op: in, values: [冬季]}]", "sort: title"} {
 		if !strings.Contains(y, want) {
@@ -389,7 +389,7 @@ func TestViewIDsAreUniqueInTheWholeSpace(t *testing.T) {
 	}
 }
 
-func TestViewsOfATagLiveBesideItsColour(t *testing.T) {
+func TestViewsOfATagLiveBesideItsColor(t *testing.T) {
 	t.Parallel()
 	s := open(t)
 	root := s.Root()
@@ -407,7 +407,7 @@ func TestViewsOfATagLiveBesideItsColour(t *testing.T) {
 	if c := s.TagColors(); c["栀子"] != "rose" || c["其他"] != "blue" {
 		t.Errorf("%v", c)
 	}
-	// Changing the colour keeps the views, and removing it too.
+	// Changing the color keeps the views, and removing it too.
 	if err := s.SetTagColor(Author{}, "栀子", "teal"); err != nil {
 		t.Fatal(err)
 	}
@@ -417,7 +417,7 @@ func TestViewsOfATagLiveBesideItsColour(t *testing.T) {
 	if got, _ := s.Views(tagScope("栀子")); !reflect.DeepEqual(got, l) || strings.Contains(tagsYML(root), "rose") {
 		t.Errorf("%+v\n%s", got, tagsYML(root))
 	}
-	// A tag with views and no colour: the colour is made beside them.
+	// A tag with views and no color: the color is made beside them.
 	if err := s.SetTagColor(Author{}, "栀子", "red"); err != nil {
 		t.Fatal(err)
 	}
@@ -428,7 +428,7 @@ func TestViewsOfATagLiveBesideItsColour(t *testing.T) {
 	if got, _ := s.Views(tagScope("其他")); len(got.Views) != 0 {
 		t.Errorf("%+v", got)
 	}
-	// Removing the views leaves the colour, and with neither the entry goes, the
+	// Removing the views leaves the color, and with neither the entry goes, the
 	// file goes when nothing is left to say.
 	mustPutViews(t, s, tagScope("栀子"))
 	if y := tagsYML(root); strings.Contains(y, "views") || !strings.Contains(y, "color: red") {

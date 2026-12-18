@@ -279,7 +279,7 @@ func placeAfterKnown(m page.Meta, f page.Field) page.Meta {
 	return append(out, m[at:]...)
 }
 
-// checkStyle refuses an icon or a colour in a header that is none (see
+// checkStyle refuses an icon or a color in a header that is none (see
 // CheckIcon and CheckIconColor). A value the page already has (written by
 // hand, and read as no icon) is left as it is, so that saving such a page is
 // not refused for what the person did not touch.
