@@ -36,8 +36,6 @@ import { Guide, GuideSwitch, type GuideStepDef } from '@/components/guide/Guide'
 import { useAcrossSite } from './TenantScope'
 import { SiteStorageRebuild } from './SiteStorageRebuild'
 
-const FINGER = 'min-h-11 min-w-11'
-
 const reasonOf = (e: ApiError): string => {
   const reason = (e.body as { reason?: unknown } | undefined)?.reason
   return typeof reason === 'string' && reason !== '' ? reason : e.code
@@ -147,16 +145,11 @@ function Current({ target }: { target: Target }) {
         {target.checkedAt ? tst.checked(absoluteTime(target.checkedAt)) : tst.neverChecked}
       </p>
       <div className="mt-2 flex flex-wrap items-center gap-2">
-        <Button type="button" variant="outline" className={FINGER} disabled={check.isPending} onClick={run}>
+        <Button type="button" variant="outline" disabled={check.isPending} onClick={run}>
           {check.isPending ? <Spinner /> : <RefreshCw aria-hidden="true" />}
           {check.isPending ? tst.checking : tst.check}
         </Button>
-        <Button
-          type="button"
-          variant="ghost"
-          className={`${FINGER} text-destructive`}
-          onClick={() => setRemoving(true)}
-        >
+        <Button type="button" variant="ghost" className="text-destructive" onClick={() => setRemoving(true)}>
           <Trash2 aria-hidden="true" />
           {tst.remove}
         </Button>
@@ -274,11 +267,7 @@ function Choose({ target }: { target: Target | null }) {
       {idField}
       <FormMessage>{error}</FormMessage>
       <div>
-        <Button
-          type="submit"
-          className={FINGER}
-          disabled={put.isPending || parsed <= 0 || (same && target?.state === 'ok')}
-        >
+        <Button type="submit" disabled={put.isPending || parsed <= 0 || (same && target?.state === 'ok')}>
           {put.isPending && <Spinner />}
           {put.isPending ? tss.saving : target && !same ? tss.change : tss.save}
         </Button>

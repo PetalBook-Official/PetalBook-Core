@@ -145,7 +145,7 @@ function People({ group }: { group: MyGroup }) {
           {ta.peopleTitle} <span className="font-normal text-muted-foreground tabular-nums">({group.people})</span>
         </h4>
         {local && (
-          <Button type="button" className="min-h-11" onClick={() => setAdding(true)}>
+          <Button type="button" onClick={() => setAdding(true)}>
             <Plus aria-hidden="true" />
             {tp.add}
           </Button>
@@ -206,7 +206,7 @@ function People({ group }: { group: MyGroup }) {
                   </div>
                   <div className="truncate text-xs text-muted-foreground">{p.username}</div>
                 </div>
-                <RowMenu label={t.fmt.labelled(tp.list.more, p.name)} actions={actions} large />
+                <RowMenu label={t.fmt.labelled(tp.list.more, p.name)} actions={actions} />
               </li>
             )
           })}
@@ -217,7 +217,6 @@ function People({ group }: { group: MyGroup }) {
           <Button
             type="button"
             variant="outline"
-            className="min-h-11"
             disabled={people.isFetchingNextPage}
             onClick={() => void people.fetchNextPage()}
           >
@@ -273,7 +272,6 @@ function Spaces({ group }: { group: MyGroup }) {
           <Button
             type="button"
             variant="outline"
-            className="min-h-11"
             disabled={spaces.isFetchingNextPage}
             onClick={() => void spaces.fetchNextPage()}
           >

@@ -31,7 +31,7 @@ const open = async (path: string) => {
     main,
     tabs: document.querySelector('[data-skeleton="tabs"]'),
     cards: document.querySelector('[data-skeleton="cards"]'),
-    list: document.querySelector('[data-skeleton="list"]'),
+    list: document.querySelector('[data-skeleton="table"]'),
     back: document.querySelector('[data-skeleton="back"]'),
     actions: document.querySelector('[data-skeleton="actions"]'),
   }

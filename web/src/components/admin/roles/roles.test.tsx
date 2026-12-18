@@ -181,14 +181,14 @@ describe('the Roles page: the lists', () => {
     expect(keyBox('tenant.audit.read')!.disabled).toBe(true)
   })
 
-  it('lays out as narrow rows with the long name cut, touch-sized buttons and one column of keys on a phone', async () => {
+  it('lays out as narrow rows with the long name cut, buttons of their own size and one column of keys on a phone', async () => {
     await open('roles', (d) => addRole(d, ids.tenant, { name: 'A very long role name '.repeat(8) }))
     await settle(() => row(ids.auditors) !== null, 'the roles')
     const r = row(ids.auditors)!
     expect(r.className).toContain('flex-wrap')
     expect(r.querySelector('.truncate')).not.toBeNull()
     for (const b of document.querySelectorAll<HTMLElement>('[data-slot="roles-tenant-create"], [data-role] button'))
-      expect(b.className).toMatch(/\bh-10\b|\bsize-10\b/)
+      expect(b.className).not.toMatch(/(^|\s)(?!pointer-coarse:)(?:[\w@-]+:)*(h|min-h|size)-(9|10|11)(\s|$)/)
     await click(button(tr.create))
     await settle(() => dialogs().length > 0, 'the editor')
     // One column below the dialog's own width, two beyond it: the container decides, not the viewport.

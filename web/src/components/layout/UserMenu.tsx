@@ -22,6 +22,7 @@ import { adminPath } from '@/lib/urls'
 import { useOrgConsole } from '@/components/admin/useOrgConsole'
 import { t } from '@/i18n'
 import { tfb } from '@/i18n/feedback'
+import { settingsPreload } from '@/lib/preload'
 
 // Accounts mode only: the person's name, and settings, users (administrators)
 // and sign out behind it. The language and theme live in Settings, Preferences.
@@ -69,7 +70,10 @@ export function UserMenu() {
           <span className="truncate">{user.name}</span>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="start" side="top" className="min-w-48">
-          <DropdownMenuItem onClick={() => openSettings(session?.mode === 'accounts' ? 'profile' : 'preferences')}>
+          <DropdownMenuItem
+            onClick={() => openSettings(session?.mode === 'accounts' ? 'profile' : 'preferences')}
+            {...settingsPreload}
+          >
             <Settings />
             {t.userMenu.settings}
           </DropdownMenuItem>

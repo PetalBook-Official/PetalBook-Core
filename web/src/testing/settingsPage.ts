@@ -48,7 +48,7 @@ export async function closeHelp() {
 // Opens the tab of a group of the settings (the page is one tab for each) and waits until it is drawn: `ready` says when.
 export async function openGroup(group: string, ready: () => boolean) {
   const tab = [...document.querySelectorAll<HTMLAnchorElement>('nav[aria-label] a[href]')].find(
-    (a) => a.getAttribute('href') === `/admin/settings/${group}`,
+    (a) => a.getAttribute('href')?.split('?')[0] === `/admin/settings/${group}`,
   )
   await click(tab)
   await settle(ready, `the ${group} tab`)

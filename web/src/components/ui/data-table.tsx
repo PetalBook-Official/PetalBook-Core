@@ -32,27 +32,25 @@ import { NativeSelect } from '@/components/ui/native-select'
 import { Skeleton } from '@/components/ui/skeleton'
 import { tc } from '@/i18n/console'
 import {
-  autoWidths,
-  leastWidths,
-  clampShares,
+  clampWidth,
   dropColumn,
-  fitColumn,
   dropGap,
-  pixelWidths,
-  resetPair,
-  resizePair,
-  roomOf,
+  layoutWidths,
+  leastWidths,
+  migrateWidths,
   stepColumn,
 } from '@/lib/columnLayout'
-import { orderIds, PAGE_SIZES, shares, useTablePrefs, type Density } from '@/lib/tablePrefs'
+import { orderIds, PAGE_SIZES, useTablePrefs, type Density } from '@/lib/tablePrefs'
 
 // A table of rows the server pages by cursor, for lists that grow to hundreds and thousands. What it does, so a list
 // does not have to:
-//  - the columns an administrator shows, hides and orders (by dragging a header, or Alt and an arrow on it), their widths (kept as shares of the table, never pixels,
-//    each at least its own least width), the density and the page size, all kept in this browser only;
+//  - the columns an administrator shows, hides and orders (by dragging a header, or Alt and an arrow on it), their widths
+//    (pixels, each between its least width and 640), the density and the page size, all kept in this browser only;
 //  - until a width is set, each column is as wide as its content on the page shown (one measure of the visible cells
-//    after the rows or the columns change), up to a cap, the room left over shared by weight; a double click on a
-//    column's edge, or Enter on it, fits that column again;
+//    after the rows or the columns change), up to a cap, the flexible column (`flex`) taking the room that is left;
+//  - dragging a column's right edge changes that column only (Arrow keys on it by 16px, Shift 64px): the flexible
+//    column gives or takes the difference while it lies after the edge, and past its least width the table scrolls in
+//    its own box; a double click on the edge, or Enter on it, fits the column to its widest cell;
 //  - columns of lower importance leave first when the table is narrow (`priority`), and what still does not fit
 //    scrolls inside the table's own box, never the page;
 //  - sorting by a header the server can sort by, a tick for each row, a row's common actions at its right end;
@@ -68,8 +66,6 @@ export interface Column<T> {
   // The least width in a narrow box (under 640px) whose columns do not fit at their least widths (default 140, or
   // `min` if that is less): the column gives way to it before the table scrolls.
   narrowMin?: number
-  // The share of the room left over once every column has its content's width, against the others (default 1).
-  weight?: number
   // The most width the column takes to fit its content, in pixels (default 320): a longer text is cut there, ends in
   // an ellipsis and shows in full as a tooltip. A column of badges or dates never reaches it.
   maxAutoWidth?: number
@@ -80,6 +76,12 @@ export interface Column<T> {
   align?: 'left' | 'right'
   // A column that cannot be hidden.
   required?: boolean
+  // The table's flexible column: it takes the room the others leave, and gives it back as they widen (default: the
+  // first column shown). Name or title columns are the flexible ones.
+  flex?: boolean
+  // The column's least width is also what its cells need to show in full (a label with a badge beside it), as far as
+  // `maxAutoWidth`. A column's least width is never less than its header needs.
+  fitMin?: boolean
 }
 
 export interface DataTableSort {
@@ -151,6 +153,19 @@ function titleIfClipped(e: ReactPointerEvent<HTMLElement>) {
   else el.removeAttribute('title')
 }
 
+// The whole page shows the resize cursor, and picks up no text, while an edge is held; the function it returns puts
+// both back.
+function holdResizeCursor() {
+  const root = document.documentElement
+  const kept = [root.style.cursor, root.style.userSelect]
+  root.style.cursor = 'col-resize'
+  root.style.userSelect = 'none'
+  return () => {
+    root.style.cursor = kept[0]
+    root.style.userSelect = kept[1]
+  }
+}
+
 const NarrowContext = createContext(false)
 /** Whether the row actions are drawn in the narrow box (two icons fit there, no more). */
 export const useRowActionsNarrow = () => useContext(NarrowContext)
@@ -181,7 +196,8 @@ export function RowAction({
     <Button
       type={render ? undefined : 'button'}
       variant="ghost"
-      className={narrow ? 'size-10 pointer-coarse:size-9 px-0' : 'h-10 pointer-coarse:h-9 px-3'}
+      size={narrow ? 'icon' : 'default'}
+      className={narrow ? undefined : 'px-3'}
       title={narrow ? label : undefined}
       aria-label={narrow ? name : ariaLabel}
       render={render && cloneElement(render, { 'aria-label': name, title: narrow ? label : undefined })}
@@ -195,10 +211,10 @@ export function RowAction({
   )
 }
 
-// The "⋯" button that opens a row's menu of the less common actions: 40px for a mouse, 32px on a touch screen (with a
+// The "⋯" button that opens a row's menu of the less common actions: 32px for a mouse, 36px on a touch screen (with a
 // 44px tap area around it).
 export const rowMenuTrigger =
-  'inline-flex size-10 pointer-coarse:size-9 touch-hit items-center justify-center rounded-md text-muted-foreground outline-none transition-colors hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50 data-popup-open:bg-muted'
+  'inline-flex size-8 pointer-coarse:size-9 touch-hit items-center justify-center rounded-md text-muted-foreground outline-none transition-colors hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50 data-popup-open:bg-muted'
 
 const ROW_HEIGHT: Record<Density, string> = { compact: 'h-10', comfortable: 'h-14' }
 const SELECT_W = 40
@@ -250,7 +266,7 @@ export function DataTable<T>(props: DataTableProps<T>) {
   const { selection, bulk, actions, rowAttrs, rowClass, footer, defaultHidden, toolbar, card } = props
   const phone = usePhone()
   const cards = Boolean(card) && phone
-  const { prefs, update, reset } = prefsApi
+  const { id: prefsId, prefs, update, reset } = prefsApi
 
   // The box the table scrolls in: its width decides which columns fit.
   const box = useRef<HTMLDivElement>(null)
@@ -308,12 +324,25 @@ export function DataTable<T>(props: DataTableProps<T>) {
   const fixed = (selection ? SELECT_W : 0) + lastW
   const declaredMin = (c: Column<T>) => c.min ?? 96
 
+  // What the shown columns need, in pixels, measured from the page: `fit` for a header and its cells together, `head`
+  // for the header alone.
+  const [measured, setMeasured] = useState<{ fit: Record<string, number>; head: Record<string, number> }>({
+    fit: {},
+    head: {},
+  })
+  // A column's least width: the one it declares, what its header needs, and for a column marked `fitMin` its cells too.
+  const ownMin = (c: Column<T>) =>
+    Math.max(
+      declaredMin(c),
+      Math.min(measured.head[c.id] ?? 0, AUTO_MAX),
+      c.fitMin ? Math.min(measured.fit[c.id] ?? 0, c.maxAutoWidth ?? AUTO_MAX) : 0,
+    )
   // What still fits: the least important column goes first (the last of those, when equal) until the rest fit. A
   // width of 0 is a box that was never measured (a test, a hidden tab): nothing is taken away.
   const shown = (() => {
     const list = [...chosen]
     if (boxW <= 0) return list
-    const total = () => list.reduce((n, c) => n + declaredMin(c), fixed)
+    const total = () => list.reduce((n, c) => n + ownMin(c), fixed)
     while (total() > boxW) {
       let worst = -1
       list.forEach((c, i) => {
@@ -327,15 +356,21 @@ export function DataTable<T>(props: DataTableProps<T>) {
   })()
   const squeezed = cards ? 0 : chosen.length - shown.length
 
-  // The widths, as shares: the saved ones while resizing are a draft, saved when the pointer is let go.
+  // The widths while an edge is dragged: those of the columns as they were when the pointer took hold, and the
+  // dragged one's following the pointer. Saved when the pointer is let go.
   const [draft, setDraft] = useState<Record<string, number> | null>(null)
-  // The least widths as they are in this box: the declared ones, or in a narrow box where those do not fit, the narrow ones.
+  // What an edge that was let go leaves where it was: the widths of the other columns as they were during the drag
+  // (the flexible one among them when it lies before the edge), so nothing moves on release. In memory only, never
+  // saved; it is good for the box width, the table's preferences and the shown columns it was made with, and is dropped when
+  // any of them changes, on reset and when the table is drawn again.
+  const [hold, setHold] = useState<{ key: string; widths: Record<string, number> } | null>(null)
+  // The least widths as they are in this box: those, or in a narrow box where they do not fit, the narrow ones.
   const least = leastWidths(
-    shown.map((c) => ({ id: c.id, min: declaredMin(c), narrowMin: c.narrowMin ?? Math.min(declaredMin(c), 140) })),
+    shown.map((c) => ({ id: c.id, min: ownMin(c), narrowMin: c.narrowMin ?? Math.min(ownMin(c), 140) })),
     Math.max(0, boxW - fixed),
     narrow,
   )
-  const minOf = (c: Column<T>) => least[c.id] ?? declaredMin(c)
+  const minOf = (c: Column<T>) => least[c.id] ?? ownMin(c)
   const tableMin = shown.reduce((n, c) => n + minOf(c), fixed)
   const table = useRef<HTMLTableElement>(null)
 
@@ -348,160 +383,165 @@ export function DataTable<T>(props: DataTableProps<T>) {
       e.style.width = 'max-content'
       e.style.maxWidth = 'none'
     }
-    const out: Record<string, number> = {}
+    const fit: Record<string, number> = {}
+    const head: Record<string, number> = {}
     for (const e of els) {
       const id = e.closest<HTMLElement>('[data-column]')?.dataset.column
       if (!id) continue
       const w = Math.ceil(e.getBoundingClientRect().width) + (e.tagName === 'BUTTON' ? SORT_PAD : CELL_PAD)
-      out[id] = Math.max(out[id] ?? 0, w)
+      fit[id] = Math.max(fit[id] ?? 0, w)
+      if (e.closest('thead')) head[id] = w
     }
     els.forEach((e, i) => {
       e.style.width = kept[i][0]
       e.style.maxWidth = kept[i][1]
     })
-    return out
+    return { fit, head }
   }
   // Measured once after the rows, the shown columns or the density change; never in a box that has no width.
-  const [natural, setNatural] = useState<Record<string, number>>({})
   const measurable = boxW > 0
-  const keepNatural = (next: Record<string, number>) =>
-    setNatural((prev) => {
-      const ids = Object.keys(next)
-      return ids.length === Object.keys(prev).length && ids.every((k) => prev[k] === next[k]) ? prev : next
+  const keepMeasured = (next: { fit: Record<string, number>; head: Record<string, number> }) =>
+    setMeasured((prev) => {
+      const same = (a: Record<string, number>, b: Record<string, number>) => {
+        const ids = Object.keys(b)
+        return ids.length === Object.keys(a).length && ids.every((k) => a[k] === b[k])
+      }
+      // What was measured of a column that is not shown now (taken away for want of room) is kept, so that it is not
+      // brought back on its declared least width and taken away again.
+      const fit = { ...prev.fit, ...next.fit }
+      const head = { ...prev.head, ...next.head }
+      return same(prev.fit, fit) && same(prev.head, head) ? prev : { fit, head }
     })
   // What the rows are, not which array holds them: a list that builds a new array each render does not measure again.
   const shownKey = shown.map((c) => c.id).join()
   const rowsKey = rows.map(rowId).join('\u0001')
-  const hasSaved = Object.keys(prefs.widths).length > 0
+  const headKey = shown.map((c) => c.header).join('\u0001')
   useLayoutEffect(() => {
-    if (!measurable || hasSaved) return
+    if (!measurable) return
     // Layout is read from the DOM after it is committed, before it is painted: the one place this can be known.
     // eslint-disable-next-line react-hooks/set-state-in-effect
-    keepNatural(measureFit())
-  }, [measurable, hasSaved, rowsKey, shownKey, prefs.density, loading, error])
-  // The columns' widths are whole pixels of the room they share. (A `calc()` with a percentage is not a width a
-  // `<col>` understands: the browser took it for auto, every column came out the same and no drag changed anything.)
-  // A box never measured (a test, a hidden tab) keeps plain percentages.
-  // Nobody has set a width (and none is being dragged): each column starts as wide as its content.
-  const auto =
-    boxW > 0 && !draft && !hasSaved && shown.length > 0
-      ? autoWidths(
-          shown.map((c) => ({
-            id: c.id,
-            content: natural[c.id] ?? 0,
-            min: minOf(c),
-            max: c.maxAutoWidth ?? AUTO_MAX,
-            weight: c.weight ?? 1,
-          })),
-          Math.max(0, boxW - fixed),
-        )
-      : null
-  const room = auto ? auto.total : roomOf(boxW > 0 ? Math.max(boxW, tableMin) : 0, fixed)
-  const shownMins = Object.fromEntries(shown.map((c) => [c.id, minOf(c)]))
-  const have = auto
-    ? Object.fromEntries(shown.map((c) => [c.id, auto.widths[c.id] / (room || 1)]))
-    : clampShares(
-        shares(
-          shown.map((c) => ({ id: c.id, weight: c.weight ?? 1 })),
-          draft ?? prefs.widths,
-        ),
-        shownMins,
-        room,
-      )
-  const px = auto
-    ? auto.widths
-    : boxW > 0
-      ? pixelWidths(
-          shown.map((c) => c.id),
-          have,
-          room,
-        )
-      : null
-  // The room as it is now, and the least widths against it: a table never measured (a test, a hidden tab) has no
-  // room to speak of, so a width there moves by shares of a nominal 100 and has no least.
-  const geometry = (left: Column<T>, right: Column<T>) => {
-    const r = roomOf(table.current?.clientWidth || boxW, fixed)
-    return r > 0 ? { r, lo: minOf(left), hi: minOf(right) } : { r: 100, lo: 0, hi: 0 }
-  }
-
+    keepMeasured(measureFit())
+  }, [measurable, rowsKey, shownKey, headKey, prefs.density, loading, error])
+  // The room the columns share, the flexible one, and the widths: those the person set (saved ones in shares are turned
+  // into pixels of this room), the others as their content needs, the flexible column taking what is left.
+  const boxRoom = Math.max(0, boxW - fixed)
+  const flexAt = Math.max(
+    0,
+    shown.findIndex((c) => c.flex),
+  )
+  const flexId = shown[flexAt]?.id
+  const savedPx = migrateWidths(prefs.widths, boxRoom)
+  const holdKey = `${prefsId}|${boxW}|${shownKey}`
+  // A hold made with something else is dropped (not just ignored: the old widths must not come back with the old box).
+  if (hold && hold.key !== holdKey) setHold(null)
+  const holdWidths = hold?.key === holdKey ? hold.widths : {}
+  const layout = layoutWidths(
+    shown.map((c) => ({
+      id: c.id,
+      content: measured.fit[c.id] ?? 0,
+      min: minOf(c),
+      autoMax: c.maxAutoWidth ?? AUTO_MAX,
+      flex: c.id === flexId,
+      saved: draft?.[c.id] ?? holdWidths[c.id] ?? savedPx[c.id],
+    })),
+    boxRoom,
+  )
+  const px = layout.widths
+  // What a table narrower than its box leaves over (the flexible column was sized by hand) goes to the row actions'
+  // column when there is one, so the table fills its box; without it the table is as wide as its columns.
+  const slack = hasLast && boxW > 0 ? Math.max(0, boxRoom - layout.total) : 0
+  // While the edge of column `i` is dragged every other column keeps the width it has, so the edge follows the pointer
+  // (what would be squeezed more does not change under it). The flexible column is left to take up the difference only
+  // when it lies after the edge. Nothing of this is saved: let go, the columns are as the content and the room make them.
+  const held = (i: number) =>
+    Object.fromEntries(shown.filter((c, j) => j !== i && !(c.id === flexId && j > i)).map((c) => [c.id, px[c.id]]))
   // What ends a drag in progress (it takes the listeners off the window), so a table that goes away mid-drag leaves none.
   const dragEnd = useRef<(() => void) | null>(null)
   useEffect(() => () => dragEnd.current?.(), [])
   // Two presses on an edge close together are a double click, counted here because a press whose default was
   // prevented does not always go on to make the browser's own `dblclick`.
   const lastPress = useRef({ at: 0, x: 0, i: -1 })
+  // `w` for column `i`, within its least and most width.
+  const clampedAt = (i: number, w: number) => clampWidth(w, minOf(shown[i]), layout.max[shown[i].id])
+  // What is saved when the edge of column `i` is dragged, stepped or fitted: the widths set before, and this column's.
+  // The others, and the flexible column unless it is this one, stay as the content and the room make them.
+  const widthsWith = (i: number, w: number) => ({ ...savedPx, [shown[i].id]: clampedAt(i, w) })
+  // Saves the width of column `i` and holds the others where they are.
+  const commit = (i: number, w: number) => {
+    update({ widths: widthsWith(i, w) })
+    setHold({ key: holdKey, widths: { ...held(i), [shown[i].id]: clampedAt(i, w) } })
+  }
   const startResize = (i: number, e: ReactPointerEvent) => {
     dragEnd.current?.()
     const prev = lastPress.current
     lastPress.current = { at: e.timeStamp, x: e.clientX, i }
     if (prev.i === i && e.timeStamp - prev.at < 400 && Math.abs(e.clientX - prev.x) < 6) {
       lastPress.current = { at: 0, x: 0, i: -1 }
-      resetEdge(i)
+      fitEdge(i)
       return
     }
     const clientX = e.clientX
     const pid = e.pointerId
-    const left = shown[i]
-    const right = shown[i + 1]
-    if (!right) return
-    const start = { ...have }
-    const at = (x: number) => {
-      const g = geometry(left, right)
-      return resizePair(start, left.id, right.id, x - clientX, g.r, g.lo, g.hi)
-    }
+    const col = shown[i]
+    const from = px[col.id]
+    const wanted = (x: number) => clampedAt(i, from + x - clientX)
+    const others = held(i)
+    // The whole page shows the resize cursor while the edge is held, and no text is picked up on the way.
+    const release = holdResizeCursor()
     const onMove = (ev: PointerEvent) => {
-      if (ev.pointerId === pid || !pid) setDraft(at(ev.clientX))
+      if (ev.pointerId === pid || !pid) setDraft({ ...others, [col.id]: wanted(ev.clientX) })
     }
     const stop = () => {
       window.removeEventListener('pointermove', onMove)
       window.removeEventListener('pointerup', done)
       window.removeEventListener('pointercancel', cancel)
+      window.removeEventListener('blur', cancel)
+      document.removeEventListener('visibilitychange', hidden)
+      release()
       dragEnd.current = null
     }
     const cancel = () => {
       stop()
       setDraft(null)
     }
+    // The window loses focus, or the tab is hidden, mid-drag: the pointer's release will not be seen. Nothing is saved.
+    const hidden = () => {
+      if (document.visibilityState === 'hidden') cancel()
+    }
     const done = (ev: PointerEvent) => {
       stop()
-      const next = at(ev.clientX)
+      const w = wanted(ev.clientX)
       // A press with no movement (the first half of a double click) changes nothing.
-      if (next[left.id] !== start[left.id]) update({ widths: next })
+      if (w !== from) commit(i, w)
       setDraft(null)
     }
     window.addEventListener('pointermove', onMove)
     window.addEventListener('pointerup', done)
     window.addEventListener('pointercancel', cancel)
+    window.addEventListener('blur', cancel)
+    document.addEventListener('visibilitychange', hidden)
     dragEnd.current = stop
   }
-  // A double click on an edge fits the column to its left to its content; in a table that was never measured (a test,
-  // a hidden tab) there is no content width, and it puts the two columns beside it back to their usual proportion.
-  const resetEdge = (i: number) => {
-    const left = shown[i]
-    const right = shown[i + 1]
-    if (!right) return
-    if (boxW > 0) fitEdge(i)
-    else update({ widths: resetPair(have, left.id, right.id, left.weight ?? 1, right.weight ?? 1) })
-  }
+  // A double click on an edge (or Enter on it) fits the column to its left to its widest cell, header included, as far
+  // as its most width. A table that was never measured (a test, a hidden tab) has no content width: nothing changes.
   const fitEdge = (i: number) => {
     const c = shown[i]
-    const want = measureFit()[c.id] ?? 0
-    const target = Math.min(Math.max(want, minOf(c)), Math.max(c.maxAutoWidth ?? AUTO_MAX, minOf(c)))
-    update({ widths: fitColumn(have, c.id, target, room, shownMins) })
+    const want = measureFit().fit[c.id]
+    if (!want) return
+    commit(i, Math.max(want, minOf(c)))
   }
+  // An arrow on a focused edge moves it by 16px, with Shift by 64px.
   const nudge = (i: number, e: KeyboardEvent) => {
     if (e.key === 'Enter' && !e.altKey) {
       e.preventDefault()
-      resetEdge(i)
+      fitEdge(i)
       return
     }
     const step = e.key === 'ArrowLeft' ? -1 : e.key === 'ArrowRight' ? 1 : 0
-    const left = shown[i]
-    const right = shown[i + 1]
-    if (!step || !right || e.altKey) return
+    if (!step || e.altKey) return
     e.preventDefault()
-    const g = geometry(left, right)
-    update({ widths: resizePair(have, left.id, right.id, step * 0.01 * g.r, g.r, g.lo, g.hi) })
+    const w = clampedAt(i, px[shown[i].id] + step * (e.shiftKey ? 64 : 16))
+    if (w !== px[shown[i].id]) commit(i, w)
   }
 
   // Moving a column: by dragging its header, or Alt and an arrow on it. The order is all the columns', hidden ones too.
@@ -652,17 +692,28 @@ export function DataTable<T>(props: DataTableProps<T>) {
       order={ordered.map((c) => c.id)}
       density={prefs.density}
       pageSize={prefs.pageSize}
-      onToggle={(id, on) =>
+      onToggle={(id, on) => {
+        setHold(null)
         update({
           hidden: on ? hiddenIds.filter((h) => h !== id) : [...hiddenIds, id],
           shown: on ? [...prefs.shown.filter((h) => h !== id), id] : prefs.shown.filter((h) => h !== id),
         })
-      }
+      }}
       onOrder={(order) => update({ order })}
       onDensity={(density) => update({ density })}
       onPageSize={(n) => update({ pageSize: n })}
-      onReset={reset}
-      onResetColumns={() => update({ order: [], hidden: [], shown: [], widths: {}, custom: false })}
+      onReset={() => {
+        setHold(null)
+        reset()
+      }}
+      onResetColumns={() => {
+        setHold(null)
+        update({ order: [], hidden: [], shown: [], widths: {}, custom: false })
+      }}
+      onResetWidths={() => {
+        setHold(null)
+        update({ widths: {}, custom: prefs.custom })
+      }}
     />
   )
   const sortable = columns.filter((c) => c.sortKey)
@@ -682,21 +733,28 @@ export function DataTable<T>(props: DataTableProps<T>) {
           <table
             ref={table}
             className="w-full table-fixed border-collapse text-left text-sm"
-            style={{ minWidth: auto && auto.total > boxW - fixed ? fixed + auto.total : tableMin }}
+            style={{ width: fixed + layout.total + slack, minWidth: tableMin }}
             data-density={prefs.density}
           >
             <colgroup>
               {selection && <col style={{ width: SELECT_W }} />}
               {shown.map((c) => (
-                <col key={c.id} style={{ width: px ? px[c.id] : `${have[c.id] * 100}%` }} />
+                <col key={c.id} style={{ width: px[c.id] }} />
               ))}
-              {hasLast && <col style={{ width: lastW }} />}
+              {hasLast && <col style={{ width: lastW + slack }} />}
             </colgroup>
-            <thead className="border-b bg-muted/40 text-xs text-muted-foreground">
-              <tr>
+            <thead className="group/head border-b bg-muted/40 text-xs text-muted-foreground">
+              <tr className="h-9 pointer-coarse:h-10">
                 {selection && (
                   <th scope="col" className="px-0 py-0">
-                    <label className="flex size-10 cursor-pointer touch-hit items-center justify-center">
+                    {/* Not a label: on a touch screen a label with a tick is made 44px tall, and the header row would be. The
+                        box around the tick is the tap area (touch-hit), and a press on it ticks. */}
+                    <div
+                      className="flex size-9 cursor-pointer touch-hit items-center justify-center pointer-coarse:size-10"
+                      onClick={(e) => {
+                        if (e.target === e.currentTarget && rows.length > 0) toggleAll()
+                      }}
+                    >
                       <input
                         type="checkbox"
                         aria-label={tc.table.selectAll}
@@ -705,7 +763,7 @@ export function DataTable<T>(props: DataTableProps<T>) {
                         onChange={toggleAll}
                         className="size-4 accent-[var(--color-primary)]"
                       />
-                    </label>
+                    </div>
                   </th>
                 )}
                 {shown.map((c, i) => (
@@ -718,7 +776,7 @@ export function DataTable<T>(props: DataTableProps<T>) {
                     aria-keyshortcuts={shown.length > 1 ? 'Alt+ArrowLeft Alt+ArrowRight' : undefined}
                     onPointerDown={(e) => startMove(c, e)}
                     onKeyDown={(e) => moveByKey(c, e)}
-                    className={`group/th relative px-3 py-2 font-medium select-none focus-visible:bg-muted/60 focus-visible:outline-none ${drag?.id === c.id ? 'opacity-40' : ''} ${c.align === 'right' ? 'text-right' : ''}`}
+                    className={`group/th relative px-3 py-0 font-medium select-none focus-visible:bg-muted/60 focus-visible:outline-none ${drag?.id === c.id ? 'opacity-40' : ''} ${c.align === 'right' ? 'text-right' : ''}`}
                   >
                     {dropAt === i && (
                       <span
@@ -738,7 +796,7 @@ export function DataTable<T>(props: DataTableProps<T>) {
                         onClick={() => clickSort(c)}
                         aria-label={tc.table.sortBy(c.header)}
                         data-fit
-                        className="-mx-2 inline-flex h-10 max-w-full items-center gap-1 rounded-md px-2 outline-none transition-colors hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50"
+                        className="-mx-2 inline-flex h-9 pointer-coarse:h-8 pointer-coarse:touch-hit-y max-w-full items-center gap-1 rounded-md px-2 outline-none transition-colors hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50"
                       >
                         <span className="truncate">{c.header}</span>
                         {sortOf(c) === 'ascending' ? (
@@ -754,31 +812,32 @@ export function DataTable<T>(props: DataTableProps<T>) {
                         {c.header}
                       </span>
                     )}
-                    {i < shown.length - 1 && (
-                      <span
-                        role="separator"
-                        aria-orientation="vertical"
-                        aria-label={tc.table.resize(c.header)}
-                        tabIndex={0}
-                        onPointerDown={(e) => {
-                          // Not a drag of the header, and not a text selection.
-                          e.preventDefault()
-                          e.stopPropagation()
-                          startResize(i, e)
-                        }}
-                        onDoubleClick={() => resetEdge(i)}
-                        onKeyDown={(e) => nudge(i, e)}
-                        className="group/grip absolute top-0 -right-2 z-10 flex h-full w-4 cursor-col-resize touch-none items-center justify-center outline-none pointer-coarse:-right-3 pointer-coarse:w-6"
-                      >
-                        <span className="h-5 w-0.5 rounded-full bg-muted-foreground/40 opacity-0 transition-opacity duration-150 group-focus-within/th:opacity-100 group-hover/th:opacity-100 group-hover/grip:bg-primary group-focus-visible/grip:bg-primary" />
-                      </span>
-                    )}
+                    <span
+                      role="separator"
+                      aria-orientation="vertical"
+                      aria-label={tc.table.resize(c.header)}
+                      aria-valuenow={px[c.id]}
+                      aria-valuemin={minOf(c)}
+                      aria-valuemax={layout.max[c.id]}
+                      tabIndex={0}
+                      onPointerDown={(e) => {
+                        // Not a drag of the header, and not a text selection.
+                        e.preventDefault()
+                        e.stopPropagation()
+                        startResize(i, e)
+                      }}
+                      onDoubleClick={() => fitEdge(i)}
+                      onKeyDown={(e) => nudge(i, e)}
+                      className={`group/grip absolute top-0 z-20 flex h-full cursor-col-resize touch-none items-center justify-center outline-none pointer-coarse:-right-0.5 pointer-coarse:w-8 pointer-coarse:justify-end ${i === shown.length - 1 && !hasLast ? 'right-0 w-3' : '-right-2 w-4'}`}
+                    >
+                      <span className="h-5 w-0.5 rounded-full bg-muted-foreground/30 opacity-0 transition-opacity duration-150 group-focus-within/head:opacity-100 group-hover/head:opacity-100 group-hover/grip:bg-primary group-focus-visible/grip:bg-primary" />
+                    </span>
                   </th>
                 ))}
                 {hasLast && (
                   <th
                     scope="col"
-                    className={`sticky right-0 z-10 bg-background bg-[linear-gradient(color-mix(in_oklab,var(--color-muted)_40%,transparent),color-mix(in_oklab,var(--color-muted)_40%,transparent))] px-1 py-1 text-right ${STICKY_SHADE}`}
+                    className={`sticky right-0 z-10 bg-background bg-[linear-gradient(color-mix(in_oklab,var(--color-muted)_40%,transparent),color-mix(in_oklab,var(--color-muted)_40%,transparent))] px-1 py-0 text-right ${STICKY_SHADE}`}
                   >
                     <span className="sr-only">{tc.table.actions}</span>
                     {!toolbar && settingsMenu}
@@ -800,7 +859,7 @@ export function DataTable<T>(props: DataTableProps<T>) {
                   <td colSpan={colCount} className="px-3 py-10 text-center text-sm text-muted-foreground">
                     <p>{error}</p>
                     {onRetry && (
-                      <Button type="button" variant="outline" className="mt-3 h-10" onClick={onRetry}>
+                      <Button type="button" variant="outline" className="mt-3" onClick={onRetry}>
                         {tc.table.retry}
                       </Button>
                     )}
@@ -846,7 +905,7 @@ export function DataTable<T>(props: DataTableProps<T>) {
                             key={c.id}
                             scope="row"
                             data-column={c.id}
-                            className={`min-w-0 px-3 font-normal ${c.align === 'right' ? 'text-right' : ''}`}
+                            className={`min-w-0 px-3 py-2.5 font-normal ${c.align === 'right' ? 'text-right' : ''}`}
                           >
                             <div data-fit className="min-w-0 truncate" onPointerEnter={titleIfClipped}>
                               {c.cell(row)}
@@ -856,7 +915,7 @@ export function DataTable<T>(props: DataTableProps<T>) {
                           <td
                             key={c.id}
                             data-column={c.id}
-                            className={`min-w-0 px-3 ${c.align === 'right' ? 'text-right tabular-nums' : ''}`}
+                            className={`min-w-0 px-3 py-2.5 ${c.align === 'right' ? 'text-right tabular-nums' : ''}`}
                           >
                             <div data-fit className="min-w-0 truncate" onPointerEnter={titleIfClipped}>
                               {c.cell(row)}
@@ -886,11 +945,7 @@ export function DataTable<T>(props: DataTableProps<T>) {
             <div className="flex items-center gap-2" data-slot="card-sort">
               <label className="flex min-w-0 flex-1 items-center gap-2 text-sm text-muted-foreground">
                 <span className="shrink-0">{tc.table.sort}</span>
-                <NativeSelect
-                  className="h-10"
-                  value={sort.key}
-                  onChange={(e) => onSort({ key: e.target.value, order: sort.order })}
-                >
+                <NativeSelect value={sort.key} onChange={(e) => onSort({ key: e.target.value, order: sort.order })}>
                   {sortable.map((c) => (
                     <option key={c.id} value={c.sortKey}>
                       {c.header}
@@ -901,7 +956,8 @@ export function DataTable<T>(props: DataTableProps<T>) {
               <Button
                 type="button"
                 variant="outline"
-                className="size-10 pointer-coarse:size-9 shrink-0 px-0"
+                size="icon"
+                className="shrink-0 px-0"
                 aria-label={sort.order === 'asc' ? tc.table.sortAscending : tc.table.sortDescending}
                 onClick={() => onSort({ key: sort.key, order: sort.order === 'asc' ? 'desc' : 'asc' })}
               >
@@ -937,7 +993,7 @@ export function DataTable<T>(props: DataTableProps<T>) {
               <li className="px-3 py-10 text-center text-sm text-muted-foreground">
                 <p>{error}</p>
                 {onRetry && (
-                  <Button type="button" variant="outline" className="mt-3 h-10" onClick={onRetry}>
+                  <Button type="button" variant="outline" className="mt-3" onClick={onRetry}>
                     {tc.table.retry}
                   </Button>
                 )}
@@ -1032,7 +1088,6 @@ export function DataTable<T>(props: DataTableProps<T>) {
             {tc.table.pageSize}
             <span className="w-20">
               <NativeSelect
-                className="h-10"
                 value={String(prefs.pageSize)}
                 onChange={(e) => update({ pageSize: Number(e.target.value) })}
               >
@@ -1048,23 +1103,11 @@ export function DataTable<T>(props: DataTableProps<T>) {
             <span className="text-sm text-muted-foreground" aria-live="polite">
               {tc.table.page(paging.page)}
             </span>
-            <Button
-              type="button"
-              variant="outline"
-              className="h-10 pointer-coarse:h-9"
-              disabled={!paging.hasPrev}
-              onClick={paging.onPrev}
-            >
+            <Button type="button" variant="outline" disabled={!paging.hasPrev} onClick={paging.onPrev}>
               <ChevronLeft className="size-4" aria-hidden="true" />
               {tc.table.previous}
             </Button>
-            <Button
-              type="button"
-              variant="outline"
-              className="h-10 pointer-coarse:h-9"
-              disabled={!paging.hasNext}
-              onClick={paging.onNext}
-            >
+            <Button type="button" variant="outline" disabled={!paging.hasNext} onClick={paging.onNext}>
               {tc.table.next}
               <ChevronRight className="size-4" aria-hidden="true" />
             </Button>
@@ -1091,6 +1134,7 @@ function TableSettings<T>({
   onPageSize,
   onReset,
   onResetColumns,
+  onResetWidths,
 }: {
   all: Column<T>[]
   hidden: string[]
@@ -1103,6 +1147,7 @@ function TableSettings<T>({
   onPageSize: (n: number) => void
   onReset: () => void
   onResetColumns: () => void
+  onResetWidths: () => void
 }) {
   const move = (i: number, by: -1 | 1) => {
     const next = [...order]
@@ -1124,7 +1169,7 @@ function TableSettings<T>({
       <PopoverTrigger
         aria-label={tc.table.settings}
         data-slot="table-settings"
-        className="inline-flex size-10 pointer-coarse:size-9 touch-hit items-center justify-center rounded-md text-muted-foreground outline-none transition-colors hover:bg-muted hover:text-foreground focus-visible:bg-muted focus-visible:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50 data-popup-open:bg-muted"
+        className="inline-flex size-8 pointer-coarse:size-9 touch-hit items-center justify-center rounded-md text-muted-foreground outline-none transition-colors hover:bg-muted hover:text-foreground focus-visible:bg-muted focus-visible:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50 data-popup-open:bg-muted"
       >
         <ListFilter className="size-4" strokeWidth={1.75} aria-hidden="true" />
       </PopoverTrigger>
@@ -1150,7 +1195,7 @@ function TableSettings<T>({
                   aria-label={tc.table.moveUp(c.header)}
                   disabled={i === 0}
                   onClick={() => move(i, -1)}
-                  className="inline-flex size-10 items-center justify-center rounded-md text-muted-foreground outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring/50 disabled:opacity-30"
+                  className="inline-flex size-8 pointer-coarse:size-9 touch-hit items-center justify-center rounded-md text-muted-foreground outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring/50 disabled:opacity-30"
                 >
                   <ChevronUp className="size-4" aria-hidden="true" />
                 </button>
@@ -1159,15 +1204,18 @@ function TableSettings<T>({
                   aria-label={tc.table.moveDown(c.header)}
                   disabled={i === all.length - 1}
                   onClick={() => move(i, 1)}
-                  className="inline-flex size-10 items-center justify-center rounded-md text-muted-foreground outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring/50 disabled:opacity-30"
+                  className="inline-flex size-8 pointer-coarse:size-9 touch-hit items-center justify-center rounded-md text-muted-foreground outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring/50 disabled:opacity-30"
                 >
                   <ChevronDown className="size-4" aria-hidden="true" />
                 </button>
               </li>
             ))}
           </ul>
-          <Button type="button" variant="outline" className="mt-1 h-10" onClick={onResetColumns}>
+          <Button type="button" variant="outline" className="mt-1" onClick={onResetColumns}>
             {tc.table.resetColumns}
+          </Button>
+          <Button type="button" variant="outline" onClick={onResetWidths}>
+            {tc.table.resetWidths}
           </Button>
         </div>
         <fieldset className="grid gap-1">
@@ -1179,7 +1227,7 @@ function TableSettings<T>({
                 type="button"
                 aria-pressed={density === d}
                 onClick={() => onDensity(d)}
-                className={`h-10 flex-1 rounded-md border text-sm outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring/50 ${density === d ? 'border-primary bg-primary/10 font-medium' : 'hover:bg-muted'}`}
+                className={`h-8 pointer-coarse:h-9 flex-1 rounded-md border text-sm outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring/50 ${density === d ? 'border-primary bg-primary/10 font-medium' : 'hover:bg-muted'}`}
               >
                 {tc.table[d]}
               </button>
@@ -1188,7 +1236,7 @@ function TableSettings<T>({
         </fieldset>
         <label className="grid gap-1 text-sm font-medium">
           {tc.table.pageSize}
-          <NativeSelect className="h-10" value={String(pageSize)} onChange={(e) => onPageSize(Number(e.target.value))}>
+          <NativeSelect value={String(pageSize)} onChange={(e) => onPageSize(Number(e.target.value))}>
             {PAGE_SIZES.map((n) => (
               <option key={n} value={n}>
                 {n}
@@ -1196,7 +1244,7 @@ function TableSettings<T>({
             ))}
           </NativeSelect>
         </label>
-        <Button type="button" variant="outline" className="h-10" onClick={onReset}>
+        <Button type="button" variant="outline" onClick={onReset}>
           {tc.table.reset}
         </Button>
       </PopoverContent>

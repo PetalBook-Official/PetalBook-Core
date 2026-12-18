@@ -6,7 +6,7 @@ import { SidebarProvider } from '@/components/ui/sidebar'
 import { tt } from '@/i18n/tenants'
 import { click, installDomShims, mount, settle, type, type FxMounted } from '@/testing/harness'
 import { openGroup, openHelp, savePage } from '@/testing/settingsPage'
-import { setSite } from '@/testing/adminScene'
+import { addPerson, addTenant, setSite } from '@/testing/adminScene'
 import { AdminGate } from './AdminGate'
 
 // The terms version and the approval of new members on the Settings page, at the site's layer and at a tenant's:
@@ -42,15 +42,24 @@ const putOf = (key: string, tenant?: string) =>
       r.url === (tenant ? `/api/admin/tenants/${tenant}/settings/${key}` : `/api/admin/settings/${key}`),
   )
 
+// The organisation whose layer the page shows under the site's: the default organisation has none (it follows the
+// site's), so one is picked.
+const ORG = '01TNOURSXX'
 async function open(scene?: (d: FixtureData) => void) {
   m = await mount(routes, {
     signIn: true,
-    fixtures: { mode: 'accounts', data: (d) => void scene?.(d) },
-    entries: () => ['/admin/settings/records'],
+    fixtures: {
+      mode: 'accounts',
+      data: (d) => {
+        addTenant(d, 'ours', 'Ours')
+        scene?.(d)
+      },
+    },
+    entries: () => [`/admin/settings/records?tenant=${ORG}`],
   })
   await settle(() => rows('legal.version').length === 2, 'both layers')
 }
-// The people of the default tenant: the administrator alone has agreed to 2026-12, so far.
+// The administrator alone has agreed to 2026-12, so far.
 const agreedOnce = (d: FixtureData) => {
   setSite(d, 'legal.version', '2026-12')
   d.auth.termsAgreed[d.auth.users[0].id] = { site: '2026-12' }
@@ -121,23 +130,34 @@ describe("the terms version at a tenant's layer", () => {
   it("counts the tenant's own people, in the tenant's scope, and sends notify with its value", async () => {
     await open((d) => {
       agreedOnce(d)
-      d.admin.tenantRules['0000000000'] = {
+      // The organisation's own people are its members: one person, who has not agreed to its version.
+      d.admin.members[ORG] = [
+        {
+          userId: addPerson(d, 'member').id,
+          role: 'member',
+          via: '',
+          state: 'active',
+          emergency: false,
+          joined: '2026-11-20T08:00:00Z',
+        },
+      ]
+      d.admin.tenantRules[ORG] = {
         'legal.version': { value: 'v1', lower: null, inEffect: true, siteLocked: false },
       }
     })
     const [, tenant] = rows('legal.version')
     await settle(() => tenant.querySelector('[data-slot="terms-counts"]') !== null, 'the counts')
     expect(tenant.querySelector('[data-slot="terms-counts"]')!.textContent).toBe(
-      tt.settings.termsCounts('v1', 0, m!.fx.data.auth.users.length),
+      tt.settings.termsCounts('v1', 0, m!.fx.data.admin.members[ORG].length),
     )
-    expect(m!.requests.some((r) => r.url === '/api/admin/terms' && r.scope === 'tenant:0000000000')).toBe(true)
+    expect(m!.requests.some((r) => r.url === '/api/admin/terms' && r.scope === `tenant:${ORG}`)).toBe(true)
     const field = tenant.querySelector<HTMLInputElement>(`input[aria-label="${names['legal.version']}"]`)!
     await type(field, 'v2')
     await settle(() => notifyBox(tenant) !== null, 'the checkbox')
     await click(notifyBox(tenant))
     await savePage()
-    await settle(() => putOf('legal.version', '0000000000').length === 1, 'the write')
-    expect(JSON.parse(putOf('legal.version', '0000000000')[0].body!)).toEqual({ value: 'v2', notify: true })
+    await settle(() => putOf('legal.version', ORG).length === 1, 'the write')
+    expect(JSON.parse(putOf('legal.version', ORG)[0].body!)).toEqual({ value: 'v2', notify: true })
   })
 
   it('offers no notice while the tenant follows the layer above', async () => {

@@ -50,7 +50,7 @@ const SCOPES: readonly LockoutScope[] = ['ip_account', 'ip', 'account']
 // log are pages of their own. The settings are one form that saves with the page's bar: only what changed is sent.
 export function AdminSecurityPanel() {
   const settings = useSecuritySettings()
-  if (settings.isPending) return <SectionSkeleton />
+  if (settings.isPending) return <SectionSkeleton sections={4} />
   if (settings.isError)
     return (
       <ErrorState

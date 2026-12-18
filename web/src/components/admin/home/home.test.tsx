@@ -211,6 +211,30 @@ describe("the site's home", () => {
     })
     expect(cards()).toHaveLength(2)
     expect(q('[data-slot="attention-filter"]')).toBeNull()
+    // The list is the first thing under the card's header: no band of padding (nor a second rule) stands over it.
+    const body = q('[data-slot="home-attention"] > div:last-child')!
+    expect(body.firstElementChild).toBe(q('[data-slot="attention-list"]'))
+    expect(body.className).not.toMatch(/(^|\s)p-4(\s|$)/)
+    expect(q('[data-slot="attention-list"]')!.className).not.toContain('border-t')
+  })
+
+  it('puts the chips, then a rule, then the list, when there are several severities', async () => {
+    await open('/admin')
+    const body = q('[data-slot="home-attention"] > div:last-child')!
+    expect(body.firstElementChild).toBe(q('[data-slot="attention-chips"]'))
+    expect(q('[data-slot="attention-list"]')!.className).toContain('border-t')
+  })
+
+  it('has no empty block at the top of any card', async () => {
+    await open('/admin')
+    for (const c of all('[data-slot^="home-"]').filter(
+      (e) => e.tagName === 'SECTION' || e.hasAttribute('aria-labelledby'),
+    )) {
+      const body = c.lastElementChild!
+      const first = body.firstElementChild!
+      expect(first, c.getAttribute('data-slot')!).not.toBeNull()
+      expect(first.textContent!.trim() !== '' || first.querySelector('svg, canvas, [role="img"]') !== null).toBe(true)
+    }
   })
 
   it('keeps what a row controls in the page, hidden while it is closed, and the summary line only while it is closed', async () => {
@@ -517,6 +541,21 @@ describe('with nothing wrong', () => {
   })
 })
 
+describe('a series that is just beginning', () => {
+  it('shows the value and a note, not a drawing, when only one day has a value', async () => {
+    await open('/admin', (d) => {
+      homeClean(d)
+      const one = d.admin.home.series.edits.map((_, i, a) => (i === a.length - 1 ? 7 : null))
+      d.admin.home.series.edits = one
+      d.admin.home.series.activePeople = one
+    })
+    const c = q('[data-chart="edits"]')!
+    expect(c.querySelector('svg')).toBeNull()
+    expect(c.querySelector('[data-slot="chart-latest"]')!.textContent).toBe('7')
+    expect(c.querySelector('[data-slot="chart-note"]')!.textContent).toBe(tc.dashboard.chart.notEnough)
+  })
+})
+
 describe('quiet days', () => {
   it('says 0 active yesterday, and draws the zeros, when the counting has begun and nobody was active', async () => {
     await open('/admin', (d) => {
@@ -528,8 +567,12 @@ describe('quiet days', () => {
     expect(q('[data-tile="yesterday"] dd')!.textContent).toBe('0')
     expect(q('[data-tile="edits7"] dd')!.textContent).toBe('0')
     expect(q('[data-slot="activity-empty"]')).toBeNull()
-    const figures = q('[data-chart="activePeople"] [data-slot="chart-figures"]')!.textContent
-    expect(figures).toBe(`${tc.dashboard.chart.min}0${tc.dashboard.chart.max}0${tc.dashboard.chart.last}0`)
+    // Zeros are values: the latest is 0 and the series is flat, a thin line; there are days before the counting too.
+    expect(q('[data-chart="activePeople"] [data-slot="chart-latest"]')!.textContent).toBe('0')
+    expect(q('[data-chart="activePeople"] [data-slot="chart-range"]')!.textContent).toBe(
+      `${tc.dashboard.chart.min}0${tc.dashboard.chart.max}0`,
+    )
+    expect(q('[data-chart="activePeople"] [data-slot="chart-svg"] g path[opacity]')).toBeNull()
   })
 })
 

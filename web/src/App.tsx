@@ -1,6 +1,6 @@
 import { lazy, Suspense, useEffect, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { RouteSkeleton, type RouteKind } from '@/components/skeletons'
-import { Navigate, Outlet, RouterProvider, useLocation } from 'react-router'
+import { Navigate, Outlet, RouterProvider, useLocation, type RouteObject } from 'react-router'
 import { MutationCache, QueryCache, QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { ThemeProvider } from '@/providers/theme'
 import { Toaster } from '@/components/ui/sonner'
@@ -23,6 +23,7 @@ import { AdminGate } from '@/components/admin/AdminGate'
 import { SpaceGate } from '@/components/layout/SpaceGate'
 import type { SessionInfo } from '@/api/types'
 import { AppShell } from '@/components/layout/AppShell'
+import { AppPages } from '@/components/layout/AppPages'
 import { ErrorState, PageFallback } from '@/components/common'
 import { FolderList, RecentList, SearchList, TagList } from '@/pages/Lists'
 import { FirstSpace } from '@/components/layout/FirstSpace'
@@ -32,6 +33,7 @@ import { RememberAccount } from '@/components/auth/RememberAccount'
 import { ReverifyHost } from '@/components/auth/ReverifyDialog'
 import { signedOutUrl } from '@/lib/auth'
 import { browserAddress, createOrgRouter } from '@/lib/orgAddress'
+import { loadSettings, settingsReady } from '@/lib/preload'
 import { refreshFeaturesOnRefusal } from '@/lib/features'
 import { activeTenantClient } from '@/lib/tenantClient'
 import { StripOrgAddress, TenantProvider } from '@/components/layout/TenantProvider'
@@ -71,7 +73,19 @@ const HeldPage = lazy(() => import('@/pages/auth/HeldPage'))
 const TermsPage = lazy(() => import('@/pages/auth/TermsPage'))
 const PasswordChangePage = lazy(() => import('@/pages/auth/PasswordChangePage'))
 const ConsentPage = lazy(() => import('@/pages/auth/ConsentPage'))
-const SettingsRoute = lazy(() => import('@/components/settings/SettingsRoute'))
+// Read ahead of the click (lib/preload); the lazy read is the same one.
+const LazySettings = lazy(loadSettings)
+// The settings dialog: drawn at once when it was read ahead, else once it has arrived (the page stays behind it either way).
+function SettingsRoute() {
+  const [Ready] = useState(settingsReady)
+  return Ready ? (
+    <Ready />
+  ) : (
+    <Suspense fallback={null}>
+      <LazySettings />
+    </Suspense>
+  )
+}
 const ImportPage = lazy(() => import('@/pages/ImportPage'))
 const CheckPage = lazy(() => import('@/pages/CheckPage'))
 const TagsPage = lazy(() => import('@/pages/TagsPage'))
@@ -222,6 +236,38 @@ function ToTheServer() {
   return <PageFallback />
 }
 
+// The pages of the app, drawn by AppPages from the address the person was last at: while the settings dialog is open
+// they stay where they were behind it (see components/layout/AppPages).
+const pages: RouteObject[] = [
+  { index: true, element: <ToLastSpace /> },
+  // The full page of the notification centre; on a phone it is where the bell goes.
+  { path: 'notifications', element: later(<NotificationsPage />, 'narrow') },
+  // The person's drop area (中转站): theirs alone, in no space.
+  { path: 'drop', element: later(<DropPage />, 'narrow') },
+  // Every space of the person, to find one and to pin it.
+  { path: 'spaces', element: later(<AllSpacesPage />, 'list') },
+  { path: 'admin/*', element: <AdminGate /> },
+  {
+    path: 's/:space',
+    element: <SpaceGate />,
+    children: [
+      { index: true, element: later(<HomePage />, 'home') },
+      { path: 'recent', element: <RecentList /> },
+      { path: 'f/*', element: <FolderList /> },
+      { path: 't/*', element: <TagList /> },
+      { path: 'tags', element: later(<TagsPage />, 'list') },
+      // Every folder of the space, searchable: the sidebar lists only the first few.
+      { path: 'folders', element: later(<AllFoldersPage />, 'list') },
+      { path: 'search', element: <SearchList /> },
+      { path: 'import', element: later(<ImportPage />, 'import') },
+      { path: 'check', element: later(<CheckPage />, 'list') },
+      { path: 'p/:id', element: later(<PageEditor />, 'editor') },
+      { path: '*', element: <NotFoundPage /> },
+    ],
+  },
+  { path: '*', element: <NotFoundPage /> },
+]
+
 // useBlocker (leave-with-unsaved-text guard) needs a data router. Its addresses carry the organization the tab is in
 // (`/o/{slug}/…`, lib/orgAddress): the routes below are the app's own, the same in every organization.
 const router = createOrgRouter([
@@ -248,35 +294,12 @@ const router = createOrgRouter([
       {
         element: <AppShell />,
         children: [
-          { index: true, element: <ToLastSpace /> },
-          // The settings dialog. `/settings` with no section picks the first one.
-          { path: 'settings/:section?', element: later(<SettingsRoute />, 'settings') },
-          // The full page of the notification centre; on a phone it is where the bell goes.
-          { path: 'notifications', element: later(<NotificationsPage />, 'narrow') },
-          // The person's drop area (中转站): theirs alone, in no space.
-          { path: 'drop', element: later(<DropPage />, 'narrow') },
-          // Every space of the person, to find one and to pin it.
-          { path: 'spaces', element: later(<AllSpacesPage />, 'list') },
-          { path: 'admin/*', element: <AdminGate /> },
+          // Every address of the app: the pages, and over them the settings dialog (`/settings` with no section picks
+          // the first one) when the address is its own. A route of its own would take the page away behind it.
           {
-            path: 's/:space',
-            element: <SpaceGate />,
-            children: [
-              { index: true, element: later(<HomePage />, 'home') },
-              { path: 'recent', element: <RecentList /> },
-              { path: 'f/*', element: <FolderList /> },
-              { path: 't/*', element: <TagList /> },
-              { path: 'tags', element: later(<TagsPage />, 'list') },
-              // Every folder of the space, searchable: the sidebar lists only the first few.
-              { path: 'folders', element: later(<AllFoldersPage />, 'list') },
-              { path: 'search', element: <SearchList /> },
-              { path: 'import', element: later(<ImportPage />, 'import') },
-              { path: 'check', element: later(<CheckPage />, 'list') },
-              { path: 'p/:id', element: later(<PageEditor />, 'editor') },
-              { path: '*', element: <NotFoundPage /> },
-            ],
+            path: '*',
+            element: <AppPages routes={pages} dialog={<SettingsRoute />} />,
           },
-          { path: '*', element: <NotFoundPage /> },
         ],
       },
     ],

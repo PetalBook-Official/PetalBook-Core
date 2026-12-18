@@ -156,10 +156,10 @@ export function CreateAccountDialog({ across, onClose }: { across: boolean; onCl
             )}
             <FormMessage>{error}</FormMessage>
             <DialogFooter>
-              <Button type="button" variant="outline" className="h-10 sm:h-9" onClick={onClose}>
+              <Button type="button" variant="outline" onClick={onClose}>
                 {d.cancel}
               </Button>
-              <Button type="submit" className="h-10 sm:h-9" disabled={busy || username.trim() === ''}>
+              <Button type="submit" disabled={busy || username.trim() === ''}>
                 {busy ? <Spinner /> : <UserPlus aria-hidden="true" />}
                 {busy ? d.creating : d.submit}
               </Button>
@@ -232,7 +232,7 @@ function Made({ made, onClose }: { made: CreatedAccount; onClose: () => void }) 
         </p>
       )}
       <DialogFooter>
-        <Button type="button" className="h-10 sm:h-9" onClick={onClose}>
+        <Button type="button" onClick={onClose}>
           {d.done}
         </Button>
       </DialogFooter>

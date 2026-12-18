@@ -16,6 +16,7 @@ import { canonicalTag } from '@/lib/langTags'
 import { th } from '@/i18n/home'
 import { shortDate } from '@/lib/time'
 import { titleWithSubtitle } from '@/lib/listView'
+import { settingsPreload } from '@/lib/preload'
 
 // The interface language as the server wants it: a canonical language tag (zh-CN, en), what the server matches to the
 // languages that are set up (zh-CN finds zh-Hans, en-GB finds en).
@@ -92,6 +93,7 @@ export function DailyBlock({ now }: { now: Date }) {
           <button
             type="button"
             onClick={() => openSettings('home')}
+            {...settingsPreload}
             className="text-brand underline underline-offset-4"
           >
             {th.daily.noMatchSettings}

@@ -297,7 +297,7 @@ describe('limits on a user, and the usage of a tenant', () => {
     await settle(() => text().includes(tu.own.forbidden), 'the refusal')
   })
 
-  it("a tenant's details show what it uses and its totals, which a site administrator sets", async () => {
+  it("the default organisation's details show what it uses, and the note in place of its plan and totals", async () => {
     await open('tenants', (d) => {
       tenancyOn(d)
       sized(d, 'amy', 100)
@@ -308,6 +308,28 @@ describe('limits on a user, and the usage of a tenant', () => {
     const block = document.querySelector<HTMLElement>('[data-slot="tenant-usage-block"]')!
     expect(block.querySelector('[data-slot="tenant-numbers"] [data-quota="people"]')!.textContent).toContain('2')
     expect(block.querySelector('[data-slot="tenant-numbers"] [data-quota="spaces"]')!.textContent).toContain('2')
+    // The default organisation has no totals of its own (it follows the site's): the note in place of its plan and
+    // rules.
+    expect(document.querySelector('[data-slot="tenant-rules"]')).toBeNull()
+    expect(document.querySelector('[data-slot="tenant-plan"]')).toBeNull()
+    expect(document.querySelectorAll('[data-slot="default-settings"]')).toHaveLength(1)
+    // Now the server counts it over for people: the block says so.
+    m!.fx.data.admin.tenants[0].usage.over = ['people']
+    await m!.qc.invalidateQueries()
+    await settle(
+      () =>
+        document
+          .querySelector('[data-slot="tenant-usage-block"]')!
+          .textContent!.includes(tu.tenant.over(tu.quotas.people)),
+      'over',
+    )
+  })
+  it("an organisation's totals are rules a site administrator sets, each with where it comes from", async () => {
+    await open('tenants', (d) => {
+      tenancyOn(d)
+      addTenant(d, 'ours', 'Ours')
+    })
+    await openTenantPage(`${tt.list.open}: Ours`, tt.detail.tabs.plan)
     // The totals are rules for the tenant (quota.* settings), under the usage: each with where it comes from, changed
     // one at a time.
     await settle(
@@ -321,7 +343,7 @@ describe('limits on a user, and the usage of a tenant', () => {
     await type(dlg().querySelector<HTMLInputElement>('#rule-value')!, '1')
     await click(button(tt.rules.save, dlg()))
     await settle(() => document.querySelector('[role="dialog"]') === null, 'saved')
-    const url = '/api/admin/tenants/0000000000/settings/quota.people'
+    const url = '/api/admin/tenants/01TNOURSXX/settings/quota.people'
     const put = m!.requests.find((r) => r.method === 'PUT' && r.url === url)!
     expect(JSON.parse(put.body!)).toEqual({ siteRule: { value: 1 } })
     await settle(
@@ -334,19 +356,9 @@ describe('limits on a user, and the usage of a tenant', () => {
     await type(dlg().querySelector<HTMLInputElement>('#rule-value')!, '2')
     await click(button(tt.rules.save, dlg()))
     await settle(() => document.querySelector('[role="dialog"]') === null, 'saved the disk')
-    const bytesUrl = '/api/admin/tenants/0000000000/settings/quota.bytes'
+    const bytesUrl = '/api/admin/tenants/01TNOURSXX/settings/quota.bytes'
     const puts = m!.requests.filter((r) => r.method === 'PUT' && r.url === bytesUrl)
     expect(JSON.parse(puts[0].body!)).toEqual({ siteRule: { value: 2 * 1024 ** 3 } })
-    // Now the server counts it over for people: the block says so.
-    m!.fx.data.admin.tenants[0].usage.over = ['people']
-    await m!.qc.invalidateQueries()
-    await settle(
-      () =>
-        document
-          .querySelector('[data-slot="tenant-usage-block"]')!
-          .textContent!.includes(tu.tenant.over(tu.quotas.people)),
-      'over',
-    )
   })
 })
 
@@ -356,7 +368,8 @@ describe('the quotas on the Settings page', () => {
   ]
 
   it('has the three limits on the site layer and the tenant layer, named in words', async () => {
-    await open('settings/limits')
+    // An organisation is picked: the default organisation (the administrator's own) has no layer of its own.
+    await open('settings/limits?tenant=01TNOURSXX', (d) => void addTenant(d, 'ours', 'Ours'))
     await settle(() => rows('quota.spacesPerPerson').length === 2, 'the quota rows')
     for (const key of ['quota.spacesPerPerson', 'quota.bytesPerPerson', 'quota.pagesPerPerson']) {
       expect(rows(key)).toHaveLength(2)
@@ -370,11 +383,15 @@ describe('the quotas on the Settings page', () => {
   })
 
   it('--max-spaces makes the site value of the number of spaces read only, and says so', async () => {
-    await open('settings/limits', undefined, (d) => {
-      const s = setting(d, 'quota.spacesPerPerson')
-      s.site.value = 7
-      s.site.fromFlag = true
-    })
+    await open(
+      'settings/limits?tenant=01TNOURSXX',
+      (d) => void addTenant(d, 'ours', 'Ours'),
+      (d) => {
+        const s = setting(d, 'quota.spacesPerPerson')
+        s.site.value = 7
+        s.site.fromFlag = true
+      },
+    )
     await settle(() => rows('quota.spacesPerPerson').length === 2, 'the quota rows')
     const site = rows('quota.spacesPerPerson')[0]
     expect(site.querySelector<HTMLInputElement>('input[type="number"]')!.value).toBe('7')

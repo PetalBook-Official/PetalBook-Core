@@ -3,6 +3,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { Route, Routes } from 'react-router'
 import { SidebarProvider } from '@/components/ui/sidebar'
 import { tt } from '@/i18n/tenants'
+import { addTenant } from '@/testing/adminScene'
 import { click, installDomShims, mount, settle, type, type FxMounted } from '@/testing/harness'
 import { AdminGate } from './AdminGate'
 
@@ -40,7 +41,7 @@ const writes = () =>
   m!.requests.filter((r) => r.method !== 'GET' && r.url.includes('/secrets')).map((r) => `${r.method} ${r.url}`)
 
 // The GitHub App is set up in this scene; `scene` makes the rest.
-const open = (scene: (fx: FxMounted['fx']) => void = () => undefined) =>
+const open = (scene: (fx: FxMounted['fx']) => void = () => undefined, path = '/admin/settings/records') =>
   mount(routes, {
     signIn: true,
     fixtures: {
@@ -48,11 +49,13 @@ const open = (scene: (fx: FxMounted['fx']) => void = () => undefined) =>
       data: (d) => {
         for (const name of ['github.appKey', 'github.clientSecret', 'github.webhookSecret'])
           d.admin.secrets.site[name] = { name, set: true }
+        // An organisation's (the default organisation has no settings of its own, so no sender of its own either).
+        addTenant(d, 'ours', 'Ours')
       },
     },
     entries: (fx) => {
       scene(fx)
-      return ['/admin/settings/records']
+      return [path]
     },
   })
 
@@ -106,9 +109,11 @@ describe('the secrets of the site', () => {
   })
 })
 
+const ORG_RECORDS = '/admin/settings/records?tenant=01TNOURSXX'
+
 describe('the secrets of a tenant', () => {
   it('holds the mail password and the captcha secret, and not while the site has not allowed the tenant its own sender', async () => {
-    m = await open()
+    m = await open(undefined, ORG_RECORDS)
     await settle(() => rowOf('mail.password', 'tenant') !== null, 'the tenant secrets')
     const row = rowOf('mail.password', 'tenant')!
     expect(row.textContent).toContain(ts.notSet)
@@ -124,8 +129,8 @@ describe('the secrets of a tenant', () => {
 
   it('is replaced and cleared once the site allows the tenant its own sender', async () => {
     m = await open((fx) => {
-      fx.call('PUT', '/api/admin/tenants/0000000000/settings/mail.ownSender', { siteRule: { value: true } })
-    })
+      fx.call('PUT', '/api/admin/tenants/01TNOURSXX/settings/mail.ownSender', { siteRule: { value: true } })
+    }, ORG_RECORDS)
     await settle(() => rowOf('mail.password', 'tenant') !== null, 'the tenant secrets')
     const row = () => rowOf('mail.password', 'tenant')!
     await settle(() => button(row(), ts.replaceFor(ts.names['mail.password']))?.disabled === false, 'allowed')
@@ -135,7 +140,7 @@ describe('the secrets of a tenant', () => {
     await type(dlg()!.querySelector<HTMLInputElement>('input')!, 'tenant-pass')
     await click(button(dlg(), ts.save))
     await settle(() => row().textContent!.includes(ts.set), 'set')
-    expect(writes()).toEqual(['PUT /api/admin/tenants/0000000000/secrets/mail.password'])
+    expect(writes()).toEqual(['PUT /api/admin/tenants/01TNOURSXX/secrets/mail.password'])
     expect(document.body.innerHTML).not.toContain('tenant-pass')
   })
 })

@@ -25,3 +25,19 @@ export function useOpenSettings() {
     [navigate, location],
   )
 }
+
+// Whether an address is the settings dialog's: `/settings` or `/settings/<section>`, nothing deeper (that is not-found).
+export const isSettingsPath = (pathname: string) => /^\/settings(\/[^/]+)?\/?$/.test(pathname)
+
+// A move that only puts the settings dialog over the page, or takes it away again: the page stays mounted (see
+// layout/AppPages), so it is not being left, and what guards leaving it has nothing to ask.
+export function isSettingsHop(
+  current: { pathname: string; search: string; hash: string; state: unknown },
+  next: { pathname: string; search: string; hash: string; state: unknown },
+): boolean {
+  const here = current.pathname + current.search + current.hash
+  const there = next.pathname + next.search + next.hash
+  if (isSettingsPath(next.pathname))
+    return isSettingsPath(current.pathname) || (next.state as SettingsState | null)?.from === here
+  return isSettingsPath(current.pathname) && (current.state as SettingsState | null)?.from === there
+}

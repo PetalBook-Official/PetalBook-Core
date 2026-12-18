@@ -16,7 +16,7 @@ export function RepoGuideDialog({ onClose }: { onClose: () => void }) {
           <DialogDescription className="sr-only">{to.repo.title}</DialogDescription>
           <RepoSteps onNavigate={onClose} />
           <div className="flex justify-end">
-            <Button variant="outline" className="h-10 sm:h-8" onClick={onClose}>
+            <Button variant="outline" onClick={onClose}>
               {to.repo.close}
             </Button>
           </div>

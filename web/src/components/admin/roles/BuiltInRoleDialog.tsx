@@ -22,7 +22,7 @@ export function BuiltInRoleDialog({
       onOpenChange={(o) => !o && onClose()}
       title={t.roles[role.name]}
       footer={
-        <Button type="button" variant="outline" className="h-10" onClick={onClose}>
+        <Button type="button" variant="outline" onClick={onClose}>
           {tr.editor.close}
         </Button>
       }

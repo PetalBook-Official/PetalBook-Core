@@ -130,6 +130,9 @@ describe('the storage pictures', () => {
     await open()
     await settle(() => visual('trend')?.querySelector('[data-slot="trend-chart"]') != null, 'the trend')
     expect(visual('trend')!.textContent).toContain(tg.visuals.trend.title)
+    // It spans its panel, with the latest value above the drawing.
+    expect(visual('trend')!.querySelector('[data-slot="trend-chart"]')!.className).toContain('w-full')
+    expect(visual('trend')!.querySelector('[data-slot="chart-latest"]')).not.toBeNull()
   })
 
   it('gives every picture, the thirty-day chart included, the same frame', async () => {
