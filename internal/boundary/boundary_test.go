@@ -41,7 +41,7 @@ var enginePackages = []string{
 	// Public pages: Markdown to HTML and the built-in theme, shared by the server and static publishing.
 	"engine/publish",
 	// Leaf helpers the engine uses; they carry no server concept either.
-	"engine/langtag", "engine/sentence", "internal/icons", "internal/yamlfile", "internal/sqlitefile",
+	"engine/langtag", "engine/locale", "engine/sentence", "internal/icons", "internal/yamlfile", "internal/sqlitefile",
 	"internal/osfile",
 	// Images people give (avatars, a space's icon), re-encoded: the standard
 	// library and golang.org/x/image only.

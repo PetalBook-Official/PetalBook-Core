@@ -9,6 +9,7 @@ import (
 	"time"
 	"unicode"
 
+	"petalbook.app/core/engine/locale"
 	"petalbook.app/core/engine/page"
 )
 
@@ -93,7 +94,8 @@ type Built struct {
 
 // Lang is the language of a space's pages. A space has no language of its own
 // yet: it is Chinese when its public title, or else the first page's, is
-// written in Han characters, and English otherwise.
+// written in Han characters, and English otherwise. It is a tag of the
+// registry (engine/locale).
 func Lang(title, firstPageTitle string) string {
 	check := title
 	if check == "" {
@@ -101,10 +103,10 @@ func Lang(title, firstPageTitle string) string {
 	}
 	for _, r := range check {
 		if unicode.Is(unicode.Han, r) {
-			return "zh-CN"
+			return locale.ZhCN
 		}
 	}
-	return "en"
+	return locale.EnUS
 }
 
 // assetPath is where an attachment is in the site, relative to its root.

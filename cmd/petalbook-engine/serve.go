@@ -25,6 +25,7 @@ import (
 	"petalbook.app/core/client/spaces"
 	"petalbook.app/core/client/webui"
 	"petalbook.app/core/engine/gitstore"
+	"petalbook.app/core/engine/locale"
 	"petalbook.app/core/engine/space"
 	"petalbook.app/core/internal/webdist"
 )
@@ -60,8 +61,11 @@ type serveConfig struct {
 	draftIdle, draftMax   time.Duration
 	// draftTick is how often due drafts are looked for (tests shorten it).
 	draftTick time.Duration
-	// inbox is the folder quick notes go to.
-	inbox        string
+	// inbox is the folder quick notes go to; "" is the one of lang.
+	inbox string
+	// lang is the language of the first space's name and inbox (--lang, else
+	// LC_ALL or LANG); "" is en-US. Any form locale.Resolve reads.
+	lang         string
 	nameSet      bool
 	allowOrigins []string
 	logger       *slog.Logger
@@ -89,7 +93,7 @@ signs in, and nothing beyond this machine can reach it.
 With --data the engine keeps its spaces in DIR (spaces it makes in DIR/spaces,
 its state in DIR/state, the list of spaces and what is the person's own in
 DIR/local.db), opens a space when a request needs it and closes it after
---space-idle, and makes a first space, "My notes", on the first start. Only
+--space-idle, and makes a first space, "My notes" ("我的笔记" with --lang zh-CN), on the first start. Only
 one engine may use a data directory, or a space, at a time: a second one waits
 up to --lock-wait for the first to stop, then exits.
 
@@ -101,6 +105,9 @@ space and written to the page's file once it is left alone (--draft-idle,
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			c.nameSet = cmd.Flags().Changed("name")
+			if !cmd.Flags().Changed("lang") {
+				c.lang = envLang(os.Getenv)
+			}
 			c.logger = slog.New(slog.NewTextHandler(cmd.ErrOrStderr(), nil))
 			c.stdin, c.stdout = cmd.InOrStdin(), cmd.OutOrStdout()
 			ctx, stop := signal.NotifyContext(cmd.Context(), os.Interrupt, syscall.SIGTERM)
@@ -125,7 +132,8 @@ space and written to the page's file once it is left alone (--draft-idle,
 	f.DurationVar(&c.commitMax, "commit-max", space.DefaultCommitMax, "commit at most this long after the first uncommitted write")
 	f.DurationVar(&c.draftIdle, "draft-idle", drafts.DefaultIdle, "write a draft to its file after this long without changes")
 	f.DurationVar(&c.draftMax, "draft-max", drafts.DefaultMax, "write a draft to its file at most this long after it was first stored")
-	f.StringVar(&c.inbox, "inbox", localapi.DefaultInbox, "the folder quick notes go to (with --data: of the spaces made without one)")
+	f.StringVar(&c.inbox, "inbox", "", "the folder quick notes go to (with --data: of the spaces made without one; default: \"Inbox\", \"收件箱\" in Chinese, by --lang)")
+	f.StringVar(&c.lang, "lang", "", "language of the first space's name and its inbox, en-US or zh-CN (default: from LC_ALL, then LANG, else en-US)")
 	f.StringVar(&c.git, "git", "", "absolute path of the git program to use instead of the one PATH finds")
 	f.BoolVar(&c.appLaunch, "app-launch", false, "run as the child of a desktop shell (see docs/api.md)")
 	_ = f.MarkHidden("app-launch")
@@ -198,6 +206,9 @@ func runServe(ctx context.Context, c serveConfig) error {
 	origins, err := cmdenv.ParseOrigins(c.allowOrigins)
 	if err != nil {
 		return err
+	}
+	if c.lang != "" && locale.Resolve(c.lang) == "" {
+		return fmt.Errorf("--lang: %q is not a language PetalBook has; use en-US or zh-CN", c.lang)
 	}
 	if c.inbox != "" {
 		if err := space.ValidInbox(c.inbox); err != nil {
@@ -333,7 +344,7 @@ func runServe(ctx context.Context, c serveConfig) error {
 // openFixed opens the one space of --space, and the state file beside its
 // index. locked says the engine holds the space's lock (datalock.SpaceDir).
 func (c serveConfig) openFixed(ctx context.Context, log *slog.Logger, locked bool) (*backend, error) {
-	sp, err := space.Open(space.Options{Root: c.space, Name: c.nameIfSet(), StateDir: c.stateDir, Committer: c.committer,
+	sp, err := space.Open(space.Options{Root: c.space, Name: c.openName(), StateDir: c.stateDir, Committer: c.committer,
 		CommitIdle: c.commitIdle, CommitMax: c.commitMax, Logger: log,
 		// No other engine uses the folder, so the locks Git left in a crash
 		// are stale, unless the person's own git is at work there.
@@ -355,7 +366,7 @@ func (c serveConfig) openFixed(ctx context.Context, log *slog.Logger, locked boo
 		return nil, err
 	}
 	return &backend{
-		opts:   localapi.LocalOptions{Space: sp, State: state, Inbox: c.inbox, Created: created},
+		opts:   localapi.LocalOptions{Space: sp, State: state, Inbox: c.inboxName(), Created: created},
 		fields: []any{"space", sp.Root(), "name", sp.Name()},
 		shutdown: func(context.Context) error {
 			var first error
@@ -434,7 +445,7 @@ func (c serveConfig) openData(ctx context.Context, log *slog.Logger) (*backend, 
 	mgr = spaces.New(spaces.Options{Registry: reg, Open: open(false), MaxOpen: c.maxOpen, Idle: c.spaceIdle, Tick: c.spaceTick, Logger: log,
 		// A space is synced one last time, briefly, before it is closed.
 		Close: func(sp *space.Space) error { return remote.CloseSpace(sp) }})
-	svc := spaces.NewService(spaces.ServiceOptions{Layout: lay, Registry: reg, Manager: mgr, Make: open(true), Inbox: c.inbox, Logger: log})
+	svc := spaces.NewService(spaces.ServiceOptions{Layout: lay, Registry: reg, Manager: mgr, Make: open(true), Inbox: c.inboxName(), Logger: log})
 	syncEvery := c.syncEvery
 	if syncEvery == 0 {
 		syncEvery = -1 // the timer is off; the other syncs stay
@@ -468,7 +479,7 @@ func (c serveConfig) openData(ctx context.Context, log *slog.Logger) (*backend, 
 	}
 	if !seeded {
 		if reg.Len() == 0 {
-			if _, err := svc.Create(ctx, space.DefaultName, c.inbox); err != nil {
+			if _, err := svc.Create(ctx, c.words().PersonalSpace, c.inboxName()); err != nil {
 				return nil, fmt.Errorf("making the first space: %w", err)
 			}
 		}
@@ -511,11 +522,42 @@ func (c serveConfig) openData(ctx context.Context, log *slog.Logger) (*backend, 
 	}, nil
 }
 
-// nameIfSet returns the name only when it was given, so a name already in
-// space.yml is not overridden by the flag's default.
-func (c serveConfig) nameIfSet() string {
+// words are the server's words in the language of --lang.
+func (c serveConfig) words() locale.Words {
+	return locale.WordsFor(locale.Resolve(c.lang), locale.Default)
+}
+
+// inboxName is the folder quick notes go to: --inbox, else the inbox of the
+// language.
+func (c serveConfig) inboxName() string {
+	if c.inbox != "" {
+		return c.inbox
+	}
+	return c.words().Inbox
+}
+
+// openName is the name a space opened from --space is given: --name when it
+// was given; else, for a folder that has no space.yml yet, the name of a
+// personal space in the language; else "", which leaves the name space.yml
+// has.
+func (c serveConfig) openName() string {
 	if c.nameSet {
 		return c.name
+	}
+	if _, err := os.Stat(filepath.Join(c.space, ".petalbook", "space.yml")); err == nil {
+		return ""
+	}
+	return c.words().PersonalSpace
+}
+
+// envLang is the language the environment names: LC_ALL, else LANG, the
+// first that reads as a language PetalBook has ("C" and "POSIX" do not).
+// "" when neither does.
+func envLang(getenv func(string) string) string {
+	for _, k := range []string{"LC_ALL", "LANG"} {
+		if t := locale.Resolve(getenv(k)); t != "" {
+			return t
+		}
 	}
 	return ""
 }

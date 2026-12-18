@@ -136,3 +136,15 @@ func TestAGeneratedPageIsKnownByItsNameWithoutBeingHeld(t *testing.T) {
 		t.Error("a page rendered again is not what its name says")
 	}
 }
+
+func TestLangIsARegistryTag(t *testing.T) {
+	t.Parallel()
+	for _, c := range []struct{ title, first, want string }{
+		{"Notes", "", "en-US"}, {"", "Hello", "en-US"}, {"", "", "en-US"},
+		{"笔记", "Hello", "zh-CN"}, {"", "你好", "zh-CN"}, {"Notes", "你好", "en-US"},
+	} {
+		if got := Lang(c.title, c.first); got != c.want {
+			t.Errorf("Lang(%q, %q) = %q, want %q", c.title, c.first, got, c.want)
+		}
+	}
+}

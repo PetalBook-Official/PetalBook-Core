@@ -8,6 +8,8 @@ import (
 	"sort"
 	"strings"
 	"time"
+
+	"petalbook.app/core/engine/locale"
 )
 
 // The one built-in theme ("default"): light or dark by the reader's system,
@@ -74,8 +76,8 @@ func StaticFiles() []string {
 
 // Site is what every page of a space has in common.
 type Site struct {
-	// Title is the space's public title, Lang its language (a BCP 47 tag; "en"
-	// when empty).
+	// Title is the space's public title, Lang its language (a tag of the
+	// registry; en-US when empty).
 	Title, Lang string
 	// Index false asks search engines not to index the pages.
 	Index bool
@@ -210,7 +212,7 @@ func render(d pageData) []byte {
 func (s Site) common() pageData {
 	lang := s.Lang
 	if lang == "" {
-		lang = "en"
+		lang = locale.EnUS
 	}
 	return pageData{Lang: lang, SiteTitle: s.Title, CSS: template.CSS(pageCSS), Static: s.Static, Home: s.Home, Index: s.Index}
 }
