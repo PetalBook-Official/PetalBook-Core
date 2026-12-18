@@ -2125,7 +2125,7 @@ renames either in the space's settings (`PATCH /api/spaces/{space}`). `disabled`
 administrator has switched the space off (see "Administration"): it stays in
 its members' lists, with the permissions they would have, but every request
 that opens it answers `403 space_disabled`. `icon` is the space's icon (3.9, see
-"A space's icon"): `{"emoji": "🌸"}`, `{"icon": "book"}`, `{"url":
+"A space's icon"): `{"emoji": "🌸"}`, `{"icon": "book"}`, `{"icon": "book", "color": "red"}`, `{"url":
 "/api/avatars/spaces/01JD3K8Q7Z?v=3f9c1a0b2d4e"}` or `null`; it is always there.
 
 From milestone 3.1 a space also has `storage` (see "Server storage"):
@@ -18112,19 +18112,41 @@ Every image people give is handled the same way:
 
 - Set by the space's managers (`manage`): `PUT /api/spaces/{space}/icon` with
   `{"emoji": "🌸"}`, `{"icon": "book"}` (a name from the app's icon set:
-  `internal/icons/lucide.txt`), or the image as the body (`Content-Type` of the
+  `internal/icons/lucide.txt`; optionally with `"color"`, below), or the image as the body (`Content-Type` of the
   image; JSON is told from an image by it, and any other type is `415 invalid`);
   `DELETE` removes it (`204`). Each is a commit to the space by the caller,
   and setting one kind takes the others away in the same commit. `200` with
   `{"icon": {…}}`, the Space's `icon` as it is now. An emoji is one emoji
   (one grapheme cluster, at most 64 bytes, as for a folder's or a page's
   icon), an icon name is one the app ships; otherwise `400 invalid`. Exactly one
-  of `emoji` and `icon`, or `400 invalid`. The image is handled as in "Images"
+  of `emoji` and `icon`, or `400 invalid`.
+- **The color of an icon.** An icon that is a name (not an emoji, not an image)
+  may have a `color`: one of the eight names of "Icons, colors and the presets
+  of the sources" (`red`, `orange`, `amber`, `green`, `teal`, `blue`, `purple`,
+  `pink`). Left out, `""` or `null` is no color: the icon is drawn in the color
+  of the text. Any other value, or a color given with an `emoji`, is `400
+  invalid` and nothing changes. Only the name of the color is stored; the web
+  app gives each name a shade for the light theme and another for the dark one
+  (`--icon-*` in `index.css`, each at least 3:1 against the surfaces of every
+  palette), so changing the theme changes nothing that is stored. Each `PUT`
+  sets the icon and its color together: one that leaves the color out takes the
+  color away. Choosing another kind (an emoji, an image) or `DELETE` takes it
+  away in the same commit. The image is handled as in "Images"
   (`413 image_too_large` with `limit` and `reason` `bytes` or `pixels`, `415
   image_type`, `422 image_invalid`); nothing changes when it is refused.
 - **Stored in the space's own repository**, so it travels with export, sync and
   moves: an image is `.petalbook/icon.png` or `.petalbook/icon.webp`; an emoji or
-  icon name is `icon` in `space.yml`. What the API writes is a PNG (there is no
+  icon name is `icon` in `space.yml`, and the color of a name is `icon_color`
+  next to it:
+
+  ```yaml
+  icon: heart
+  icon_color: red
+  ```
+
+  A `space.yml` written by hand never breaks the page: an `icon_color` that is
+  none of the eight (or is not text), one beside an emoji, and one with no
+  `icon` are read as no color. What the API writes is a PNG (there is no
   WebP encoder in the build); a `.webp` is what someone pushed. When a repository
   has more than one, `icon` in `space.yml` wins, then the PNG, then the WebP.
 - A 64 px copy (at most 16 KB) is kept on the space's row of the state database
@@ -18136,6 +18158,7 @@ Every image people give is handled the same way:
   and reported on the checks page (`kind: "icon_invalid"`). Whether it fails is
   decided again when the file changes, not when it is asked for.
 - The Space object gains `icon`: `{"emoji": "🌸"}`, `{"icon": "book"}`,
+  `{"icon": "book", "color": "red"}` (`color` only when there is one),
   `{"url": "/api/avatars/spaces/{id}?v=…"}` or `null`. `v` is a short hash of the
   re-encoded image, so it changes with the image.
 - `GET /api/avatars/spaces/{id}?v={version}` serves the image (a PNG, 256 × 256,
@@ -18150,6 +18173,7 @@ Every image people give is handled the same way:
   `space.IconAt(root)` reads a space's icon from its files without opening it;
   `images.Thumbnail` makes the 64 px copy of a normalized image (a PNG of at most
   16 KB, with a palette when a picture of noise would not fit);
+  `SetIconName` takes the color (`""` for none); `space.Icon.Color` is it;
   `localapi.SpaceIconOf` builds the Space's `icon`; a `Host` that also
   implements `localapi.IconObserver` is told after each change (the kind for the
   audit, and the small copy) by the shared `PutSpaceIcon` and `DeleteSpaceIcon`

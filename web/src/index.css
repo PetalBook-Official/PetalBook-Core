@@ -1717,7 +1717,7 @@ html[data-palette="rose-pine"].dark {
    keeps 3:1 against the page in both; an icon is drawn with currentColor, so it follows these and the theme. */
 :root {
     --icon-red: #dc2626;
-    --icon-orange: #ea580c;
+    --icon-orange: #c2410c;
     --icon-amber: #b45309;
     --icon-green: #15803d;
     --icon-teal: #0f766e;

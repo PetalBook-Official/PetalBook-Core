@@ -113,6 +113,7 @@ type configCache struct {
 	presetsSet bool
 	publish    *PublishConfig // the publishing section, when the file has one
 	icon       string         // the space's icon (an emoji or a Lucide name), when the file says one
+	iconColor  string         // the color of the icon, when the file says one
 	blocked    string         // what is in the way of the file, when something is
 }
 
@@ -149,6 +150,7 @@ func (s *Space) config() configCache {
 		c.templates = templatesOf(doc)
 		c.styles = stylesOf(doc)
 		c.icon = iconOf(doc)
+		c.iconColor = iconColorOf(doc)
 		c.publish = publishOf(doc)
 		c.pins, c.pinned = pinsOf(doc)
 		c.presets, c.presetsSet = sourcesOf(doc)
