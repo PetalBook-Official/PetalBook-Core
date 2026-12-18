@@ -63,7 +63,7 @@ export const siteStorageEn: SiteStorageMessages = {
       done: 'Rebuilt',
       interrupted: 'The server stopped and the rebuild did not finish; spaces already made stay.',
       failed: 'The rebuild stopped with an error',
-      canceled: 'The rebuild was canceled',
+      cancelled: 'The rebuild was canceled',
     },
     progress: (done: number, total: number) => `${done} of ${total} repositories handled`,
     progressLabel: 'Progress of the rebuild',

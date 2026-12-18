@@ -272,6 +272,23 @@ describe("the site's storage organization part", () => {
       expect(text()).toContain(tss.rebuild.madeTitle(2))
     })
 
+    it('says in words that a rebuild was stopped for good: the state the server sends', async () => {
+      await open((d) => withTarget(d))
+      await click(button(tss.rebuild.button))
+      await settle(() => rebuildDialog()?.querySelector('[data-slot="plan-line"]') != null, 'the plan')
+      await type(rebuildDialog()!.querySelector('input')!, '1')
+      await click(button(tss.rebuild.start))
+      await settle(() => jobAt() !== undefined, 'the job')
+      // The job ends in the server's state 'cancelled', not by running its time.
+      const [id] = Object.keys(m!.fx.data.admin.siteStorage.rebuilds)
+      m!.fx.data.admin.jobs.find((j) => j.id === id)!.state = 'cancelled'
+      delete m!.fx.data.admin.siteStorage.rebuilds[id]
+      await settle(() => slot('rebuild-job')?.getAttribute('data-state') === 'cancelled', 'the stopped job')
+      const said = (tss.rebuild.states as Record<string, string>)['cancelled']
+      expect(said).toBeTruthy()
+      expect(slot('rebuild-job')!.querySelector('[role="status"]')!.textContent).toBe(said)
+    })
+
     it('says so when there was nothing to make again', async () => {
       await open((d) => {
         withTarget(d)

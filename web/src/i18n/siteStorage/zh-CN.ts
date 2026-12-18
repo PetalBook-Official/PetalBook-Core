@@ -57,7 +57,7 @@ export const siteStorageZhCN = {
       done: '重建完成',
       interrupted: '服务器停止了，重建没做完；已经建出的空间留着。',
       failed: '重建出错停了',
-      canceled: '重建已取消',
+      cancelled: '重建已取消',
     } as Record<string, string>,
     progress: (done: number, total: number) => `已处理 ${done} / ${total} 个仓库`,
     progressLabel: '重建进度',
