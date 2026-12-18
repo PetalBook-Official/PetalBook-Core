@@ -15,7 +15,6 @@ export const en: Messages = {
     quoted: (text, rest) => `“${text}” ${rest}`,
     sentences: (a, b) => `${a}. ${b}`,
     titled: (title, subtitle) => (subtitle ? `${title} – ${subtitle}` : title),
-    weekStartsOnMonday: false,
   },
   common: { loading: 'Loading…', close: 'Close', required: 'Required', optionalMark: '(optional)' },
   nav: {

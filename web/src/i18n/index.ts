@@ -13,6 +13,7 @@ export {
   adoptAccountLanguage,
   content,
   decideLanguage,
+  defaultLanguage,
   lang,
   languages,
   pick,

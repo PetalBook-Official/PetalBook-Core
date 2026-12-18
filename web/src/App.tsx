@@ -38,7 +38,8 @@ import { refreshFeaturesOnRefusal } from '@/lib/features'
 import { activeTenantClient } from '@/lib/tenantClient'
 import { StripOrgAddress, TenantProvider } from '@/components/layout/TenantProvider'
 import { installSyncedPrefs } from '@/lib/syncedPrefs'
-import { adoptAccountLanguage, t } from '@/i18n'
+import { t } from '@/i18n'
+import { useAdoptAccountLanguage } from '@/lib/useAccountLanguage'
 import { ViewAsBanner, ViewAsEnded } from '@/components/viewas/Banner'
 import { ViewRequestPrompt } from '@/components/viewas/ViewRequestPrompt'
 import { ScopedBanner } from '@/components/organizations/ScopedBanner'
@@ -160,12 +161,9 @@ function AuthGate() {
   // place of the app until they agree.
   const termsNeeded = useSyncExternalStore(onTermsNeeded, getTermsNeeded)
   useLocation()
-  // A person who signs in in a browser with no saved language takes the one their account has (saved, one reload).
   // A tab that views the app as a person is not that person's browser.
-  const accountLang = session.data?.viewAs ? undefined : session.data?.user?.lang
-  useEffect(() => {
-    adoptAccountLanguage(accountLang)
-  }, [accountLang])
+  const own = session.data?.viewAs ? undefined : session.data?.user
+  useAdoptAccountLanguage(session.data !== undefined, own?.id ?? null, own?.lang)
   if (session.isPending) return <PageFallback />
   // A tab that views the app as a person shows the person's app under the view's banner, or that the view is over.
   if (viewAsId() !== null) {

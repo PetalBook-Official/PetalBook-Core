@@ -59,25 +59,70 @@ export function fallback(tag: string, def: string): Language[] {
   return out
 }
 
-interface Part {
-  tag: Language
+interface Parts {
   lang: string
   script: string
   region: string
 }
 
-// Chinese is Traditional in Taiwan, Hong Kong and Macao and Simplified anywhere else (as CLDR has it); another
-// language has the script it is written, else its likely one.
-function scriptOf(loc: Intl.Locale): string {
-  if (loc.script) return loc.script
-  if (loc.language === 'zh') return ['TW', 'HK', 'MO'].includes(loc.region ?? '') ? 'Hant' : 'Hans'
-  return loc.maximize().script ?? ''
+// The script a language is written in when a tag names none; Chinese is below. Add the language of a new registry
+// entry here.
+const DEFAULT_SCRIPT: Record<string, string> = { en: 'Latn' }
+
+// The grandfathered tags of RFC 5646, which are not read as any language (the irregular ones are not well formed, the
+// regular ones name another language than they spell).
+const GRANDFATHERED = new Set([
+  'art-lojban', 'cel-gaulish', 'en-gb-oed', 'i-ami', 'i-bnn', 'i-default', 'i-enochian', 'i-hak', 'i-klingon', 'i-lux',
+  'i-mingo', 'i-navajo', 'i-pwn', 'i-tao', 'i-tay', 'i-tsu', 'no-bok', 'no-nyn', 'sgn-be-fr', 'sgn-be-nl', 'sgn-ch-de',
+  'zh-guoyu', 'zh-hakka', 'zh-min', 'zh-min-nan', 'zh-xiang',
+]) // prettier-ignore
+
+const alpha = (s: string) => /^[A-Za-z]+$/.test(s)
+const digits = (s: string) => /^[0-9]+$/.test(s)
+
+// Reads a tag by the grammar of RFC 5646 (language, script, region, variants, extensions such as -u- and -t-, private
+// use), without looking any subtag up in a table, so a well-formed tag the tables do not know (en-123) is read like
+// any other. Null for what is not well formed, for a grandfathered tag, and for one with an extended language subtag
+// (zh-cmn), which names a language of its own. The same function as parseTag in engine/locale.
+function parseTag(s: string): Parts | null {
+  if (GRANDFATHERED.has(s.toLowerCase())) return null
+  const subs = s.split('-')
+  if (subs.some((x) => x.length > 8 || !/^[A-Za-z0-9]+$/.test(x))) return null
+  let i = 0
+  if (subs[0].length < 2 || !alpha(subs[0])) return null
+  const p: Parts = { lang: subs[0].toLowerCase(), script: '', region: '' }
+  i++
+  if (i < subs.length && subs[i].length === 3 && alpha(subs[i])) return null // an extended language subtag
+  if (i < subs.length && subs[i].length === 4 && alpha(subs[i])) {
+    p.script = subs[i][0].toUpperCase() + subs[i].slice(1).toLowerCase()
+    i++
+  }
+  if (i < subs.length && ((subs[i].length === 2 && alpha(subs[i])) || (subs[i].length === 3 && digits(subs[i])))) {
+    p.region = subs[i].toUpperCase()
+    i++
+  }
+  // Variants.
+  while (i < subs.length && (subs[i].length >= 5 || (subs[i].length === 4 && digits(subs[i][0])))) i++
+  // Extensions: a singleton other than x, and at least one subtag of its own.
+  while (i < subs.length && subs[i].length === 1 && subs[i].toLowerCase() !== 'x') {
+    i++
+    let n = 0
+    while (i < subs.length && subs[i].length >= 2) {
+      i++
+      n++
+    }
+    if (n === 0) return null
+  }
+  if (i < subs.length && (subs[i].toLowerCase() !== 'x' || i + 1 === subs.length)) return null
+  if (p.script === '') {
+    // Chinese is Traditional in Taiwan, Hong Kong and Macao and Simplified anywhere else, as CLDR has it.
+    if (p.lang === 'zh') p.script = ['TW', 'HK', 'MO'].includes(p.region) ? 'Hant' : 'Hans'
+    else p.script = DEFAULT_SCRIPT[p.lang] ?? ''
+  }
+  return p
 }
 
-const parts: Part[] = LANGUAGE_TAGS.map((tag) => {
-  const loc = new Intl.Locale(tag)
-  return { tag, lang: loc.language, script: scriptOf(loc), region: loc.maximize().region ?? '' }
-})
+const parts = LANGUAGE_TAGS.map((tag) => ({ tag, ...parseTag(tag)! }))
 
 const MAX_TAG_LENGTH = 35
 
@@ -95,19 +140,13 @@ export function resolveLanguage(input: unknown): Language | '' {
   const lower = s.toLowerCase()
   const exact = LANGUAGE_TAGS.find((t) => t.toLowerCase() === lower)
   if (exact) return exact
-  let loc: Intl.Locale
-  try {
-    loc = new Intl.Locale(s)
-  } catch {
-    return ''
-  }
-  const script = scriptOf(loc)
-  const region = loc.maximize().region ?? ''
+  const p = parseTag(s)
+  if (!p) return ''
   let first: Language | '' = ''
-  for (const p of parts) {
-    if (p.lang !== loc.language || p.script !== script) continue
-    if (p.region === region) return p.tag
-    if (first === '') first = p.tag
+  for (const e of parts) {
+    if (e.lang !== p.lang || e.script !== p.script) continue
+    if (e.region === p.region) return e.tag
+    if (first === '') first = e.tag
   }
   return first
 }

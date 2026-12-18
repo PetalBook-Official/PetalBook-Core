@@ -16,8 +16,6 @@ export const zhCN = {
     sentences: (a: string, b: string) => `${a}。${b}`,
     // A title with its subtitle as a line: the book-title marks are how a Chinese title is written.
     titled: (title: string, subtitle?: string) => (subtitle ? `《${title}》｜${subtitle}` : `《${title}》`),
-    // Weeks in calendars and timelines start on Monday (else on Sunday).
-    weekStartsOnMonday: true,
   },
   common: { loading: '正在加载…', close: '关闭', required: '必填', optionalMark: '（可选）' },
   nav: {

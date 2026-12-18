@@ -12,8 +12,6 @@ import (
 	"sort"
 	"strconv"
 	"strings"
-
-	"golang.org/x/text/language"
 )
 
 // The tags with content.
@@ -75,7 +73,8 @@ var words = map[string]Words{
 
 // entry is a registry tag with the parts Resolve compares.
 type entry struct {
-	tag, lang, script, region string
+	tag string
+	tagParts
 }
 
 var (
@@ -86,10 +85,11 @@ var (
 func init() {
 	for _, l := range registry {
 		byTag[l.Tag] = l
-		t := language.MustParse(l.Tag)
-		b, _ := t.Base()
-		r, _ := t.Region()
-		entries = append(entries, entry{tag: l.Tag, lang: b.String(), script: scriptOf(t, b.String(), r.String()), region: r.String()})
+		p, ok := parseTag(l.Tag)
+		if !ok {
+			panic("locale: registry tag " + l.Tag + " is not well formed")
+		}
+		entries = append(entries, entry{tag: l.Tag, tagParts: p})
 	}
 }
 
@@ -182,22 +182,16 @@ func Resolve(s string) string {
 			return l.Tag
 		}
 	}
-	t, err := language.Parse(s)
-	if err != nil {
+	p, ok := parseTag(s)
+	if !ok {
 		return ""
 	}
-	b, bc := t.Base()
-	if bc != language.Exact {
-		return "" // und, or a tag with no language of its own
-	}
-	rg, _ := t.Region()
-	script := scriptOf(t, b.String(), rg.String())
 	first := ""
 	for _, e := range entries {
-		if e.lang != b.String() || e.script != script {
+		if e.lang != p.lang || e.script != p.script {
 			continue
 		}
-		if e.region == rg.String() {
+		if e.region == p.region {
 			return e.tag
 		}
 		if first == "" {
@@ -207,24 +201,121 @@ func Resolve(s string) string {
 	return first
 }
 
-// scriptOf is the script of a tag: the one written, else the language's
-// likely one. Chinese is Traditional in Taiwan, Hong Kong and Macao and
-// Simplified anywhere else (as CLDR has it; the Go tables take other regions
-// for Traditional), so zh-MY is zh-Hans and the web app, whose Intl does the
-// same, reads it alike.
-func scriptOf(t language.Tag, lang, region string) string {
-	sc, c := t.Script()
-	if c == language.Exact {
-		return sc.String()
-	}
-	if lang == "zh" {
-		switch region {
-		case "TW", "HK", "MO":
-			return "Hant"
+// tagParts are the parts of a well-formed BCP 47 tag that Resolve compares: the
+// language in lower case, the script (as written, else the language's usual
+// one) in title case, and the region in upper case ("" when not written).
+type tagParts struct {
+	lang, script, region string
+}
+
+// defaultScript is the script a language is written in when a tag names none;
+// Chinese is below. Add the language of a new registry entry here.
+var defaultScript = map[string]string{"en": "Latn"}
+
+// grandfathered are the tags of RFC 5646's grandfathered list, which are not
+// read as any language (the irregular ones are not well formed, the regular
+// ones are well formed but name another language than they spell).
+var grandfathered = map[string]bool{
+	"art-lojban": true, "cel-gaulish": true, "en-gb-oed": true, "i-ami": true, "i-bnn": true,
+	"i-default": true, "i-enochian": true, "i-hak": true, "i-klingon": true, "i-lux": true,
+	"i-mingo": true, "i-navajo": true, "i-pwn": true, "i-tao": true, "i-tay": true, "i-tsu": true,
+	"no-bok": true, "no-nyn": true, "sgn-be-fr": true, "sgn-be-nl": true, "sgn-ch-de": true,
+	"zh-guoyu": true, "zh-hakka": true, "zh-min": true, "zh-min-nan": true, "zh-xiang": true,
+}
+
+func isAlpha(s string) bool {
+	for _, r := range s {
+		if (r < 'a' || r > 'z') && (r < 'A' || r > 'Z') {
+			return false
 		}
-		return "Hans"
 	}
-	return sc.String()
+	return s != ""
+}
+
+func isDigits(s string) bool {
+	for _, r := range s {
+		if r < '0' || r > '9' {
+			return false
+		}
+	}
+	return s != ""
+}
+
+func isAlnum(s string) bool {
+	for _, r := range s {
+		if (r < 'a' || r > 'z') && (r < 'A' || r > 'Z') && (r < '0' || r > '9') {
+			return false
+		}
+	}
+	return s != ""
+}
+
+// parseTag reads a tag by the grammar of RFC 5646 (language, script, region,
+// variants, extensions such as -u- and -t-, private use), without looking any
+// subtag up in a table, so a well-formed tag the tables do not know (en-123)
+// is read like any other. It is false for what is not well formed, for a
+// grandfathered tag, and for one with an extended language subtag (zh-cmn),
+// which names a language of its own.
+func parseTag(s string) (tagParts, bool) {
+	var p tagParts
+	if grandfathered[strings.ToLower(s)] {
+		return p, false
+	}
+	subs := strings.Split(s, "-")
+	for _, x := range subs {
+		if len(x) > 8 || !isAlnum(x) {
+			return p, false
+		}
+	}
+	i := 0
+	if l := len(subs[0]); l < 2 || !isAlpha(subs[0]) {
+		return p, false
+	}
+	p.lang = strings.ToLower(subs[0])
+	i++
+	if i < len(subs) && len(subs[i]) == 3 && isAlpha(subs[i]) {
+		return p, false // an extended language subtag
+	}
+	if i < len(subs) && len(subs[i]) == 4 && isAlpha(subs[i]) {
+		p.script = strings.ToUpper(subs[i][:1]) + strings.ToLower(subs[i][1:])
+		i++
+	}
+	if i < len(subs) && ((len(subs[i]) == 2 && isAlpha(subs[i])) || (len(subs[i]) == 3 && isDigits(subs[i]))) {
+		p.region = strings.ToUpper(subs[i])
+		i++
+	}
+	for i < len(subs) && ((len(subs[i]) >= 5) || (len(subs[i]) == 4 && subs[i][0] >= '0' && subs[i][0] <= '9')) {
+		i++ // a variant
+	}
+	for i < len(subs) && len(subs[i]) == 1 && !strings.EqualFold(subs[i], "x") {
+		i++
+		n := 0
+		for i < len(subs) && len(subs[i]) >= 2 {
+			i++
+			n++
+		}
+		if n == 0 {
+			return p, false
+		}
+	}
+	if i < len(subs) {
+		if !strings.EqualFold(subs[i], "x") || i+1 == len(subs) {
+			return p, false
+		}
+	}
+	if p.script == "" {
+		// Chinese is Traditional in Taiwan, Hong Kong and Macao and Simplified
+		// anywhere else, as CLDR has it (so zh-MY is Hans).
+		switch {
+		case p.lang == "zh" && (p.region == "TW" || p.region == "HK" || p.region == "MO"):
+			p.script = "Hant"
+		case p.lang == "zh":
+			p.script = "Hans"
+		default:
+			p.script = defaultScript[p.lang]
+		}
+	}
+	return p, true
 }
 
 // The cost caps of an Accept-Language header: its first 4 KiB and its first 32

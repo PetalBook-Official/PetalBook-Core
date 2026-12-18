@@ -26,7 +26,8 @@ import {
   type Day,
 } from '@/lib/dateViews'
 import { usePageStyle } from '@/lib/icons/useStyles'
-import { lang, t } from '@/i18n'
+import { lang } from '@/i18n'
+import { weekStartsOnMonday } from '@/lib/weekStart'
 import { tcal } from '@/i18n/calendar'
 import { Bar, NavButton, Notes, PageChip, type StyleOf } from './DateViewKit'
 
@@ -53,7 +54,7 @@ interface Props {
 }
 
 export default function CalendarView({ scope, field, filters, compact, onCreate }: Props) {
-  const monday = t.fmt.weekStartsOnMonday
+  const monday = weekStartsOnMonday(lang)
   const today = todayDay()
   const [anchor, setAnchor] = useState<Day>(today)
   const [openDay, setOpenDay] = useState<Day | null>(null)
