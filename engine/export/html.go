@@ -55,18 +55,27 @@ func (x *exporter) prepareHTML(_ context.Context, e entry) (*Export, error) {
 	}
 	// The first pass finds what the page refers to.
 	u := &used{size: map[string]int64{}}
+	// An image is written where it is shown, as many times as it is shown, so what a
+	// standalone file holds is the size of each times how often it appears.
+	shown := map[string]int64{}
 	first, body := x.pageHTML(p, e, func(rel string) (string, bool) {
 		u.note(x, rel)
+		shown[rel]++
 		return "x", u.size[rel] >= 0
 	}, "")
 	inline := !body.HasMath && !u.remote
-	var total int64
+	var total, inlined int64
 	for _, rel := range u.assets {
 		size := u.size[rel]
 		if _, ok := inlineTypes[strings.ToLower(path.Ext(rel))]; !ok || size > MaxInlineImage {
 			inline = false
 		}
 		total += size
+		inlined += size * max(shown[rel], 1)
+		if inlined > MaxInline {
+			// Decided before anything is built: the zip holds each file once.
+			inline = false
+		}
 	}
 	if total > MaxInline {
 		inline = false
@@ -74,7 +83,7 @@ func (x *exporter) prepareHTML(_ context.Context, e entry) (*Export, error) {
 	name := SafeSegment(e.title)
 	if inline {
 		// Base64 is a third larger than the file.
-		est := int64(len(first)) + total/3*4 + 4
+		est := int64(len(first)) + inlined/3*4 + 4
 		ex := &Export{
 			Plan:     Plan{Mode: ModeStream, Files: 1, Bytes: est, Type: typeHTML},
 			Filename: name + ".html",
@@ -168,9 +177,9 @@ func (x *exporter) zipHTML(ctx context.Context, w io.Writer, p *space.Page, e en
 // writeSite is the entries as a static site: the files publish.BuildSite makes
 // for public pages, for every page here, in a zip. Every link between its files
 // names the file, so that it opens from a folder on a disk. The pages are not
-// held: BuildSite reads each when it renders it, twice (once to find the
-// attachments and the math, once to write it).
-func (x *exporter) writeSite(ctx context.Context, w io.Writer, es []entry, top string) error {
+// held: BuildSite reads each when it renders it, once, as it is written (what
+// the pages use was found for the plan).
+func (x *exporter) writeSite(ctx context.Context, w io.Writer, es []entry, top string, u *used) error {
 	var pages []publish.SitePage
 	var asks []string
 	for _, e := range es {
@@ -204,6 +213,8 @@ func (x *exporter) writeSite(ctx context.Context, w io.Writer, es []entry, top s
 	}
 	built := publish.BuildSite(publish.SiteSpec{
 		Title: x.req.Name, Index: true, ShowFolders: true, Offline: true, Pages: pages,
+		// What the pages use was found for the plan: they are rendered once, as they are written.
+		Known: &publish.KnownSite{Assets: u.assets, Math: u.math},
 		AssetSize: func(rel string) (int64, bool) {
 			size, local, ok := x.assetInfo(rel)
 			// An attachment that is not a file of the space is never fetched for a download,

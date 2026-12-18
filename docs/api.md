@@ -5756,9 +5756,10 @@ or saving what they can see in a browser; it controls what the server hands out 
 - A folder or space: `export_created`, category `data` (always written), with `{scope, folder, format, files, bytes,
   sent, outcome, streamed: true}`.
 
-A row is written for every download that began to be sent, whatever its end: `outcome` is `complete`, `cut` (the reader
-went away or was too slow) or `failed` (the server could not finish), and `sent` is what went out. A request refused
-before the first byte (forbidden, too large, busy, not found) writes none.
+A row is written for every download that began, that is, that was given its place and its plan and started to stream,
+whatever its end: `outcome` is `complete`, `cut` (the reader went away or was too slow) or `failed` (the server could
+not finish), and `sent` is what went out, which is `0` when it ended before the first byte. A request refused before
+that (forbidden, too large, busy, not found, a plan that cannot be made) writes none.
 
 #### The web
 

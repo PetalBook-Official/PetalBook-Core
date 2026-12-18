@@ -4,10 +4,15 @@ import (
 	"bytes"
 	"path"
 	"strings"
+	"sync/atomic"
 
 	"petalbook.app/core/engine/page"
 	"petalbook.app/core/engine/publish"
 )
+
+// measured counts the pages the renderer was run on for an export's plan (a
+// test reads it to see that a plan is made once).
+var measured atomic.Int64
 
 const bomBytes = "\xef\xbb\xbf"
 
@@ -55,8 +60,18 @@ func bodyOffset(raw []byte, body string) int {
 	return pos
 }
 
-// refsOf reads what the page file raw (the page at rel) refers to.
-func (x *exporter) refsOf(rel string, raw []byte) *pageRefs {
+// rendered is what the renderer finds in a page: the attachments it shows and
+// whether it has math. Rendering is the costly part of reading a page, so it is
+// done once for an export (and kept with a cached plan).
+type rendered struct {
+	assets []string
+	math   bool
+}
+
+// refsOf reads what the page file raw (the page at rel) refers to. The renderer's
+// part is taken from what was found before (x.rend), or found now; when store is
+// set it is kept for the stream.
+func (x *exporter) refsOf(rel string, raw []byte, store bool) *pageRefs {
 	doc := page.Parse(raw)
 	r := &pageRefs{off: bodyOffset(raw, doc.Body)}
 	seen := map[string]bool{}
@@ -76,13 +91,21 @@ func (x *exporter) refsOf(rel string, raw []byte) *pageRefs {
 	}
 	r.cover = publish.CoverRel(doc.Meta())
 	add(r.cover)
-	dir := path.Dir(rel)
-	if dir == "." {
-		dir = ""
+	rd, ok := x.rend[rel]
+	if !ok {
+		measured.Add(1)
+		dir := path.Dir(rel)
+		if dir == "." {
+			dir = ""
+		}
+		out := publish.Body(doc.Body, publish.Options{Dir: dir, AssetURL: func(string) (string, bool) { return "x", true }})
+		rd = &rendered{assets: out.Assets, math: out.HasMath}
+		if store {
+			x.rend[rel] = rd
+		}
 	}
-	rd := publish.Body(doc.Body, publish.Options{Dir: dir, AssetURL: func(string) (string, bool) { return "x", true }})
-	r.math = rd.HasMath
-	for _, a := range rd.Assets {
+	r.math = rd.math
+	for _, a := range rd.assets {
 		add(a)
 	}
 	return r

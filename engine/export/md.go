@@ -84,7 +84,7 @@ func (x *exporter) preparePage(ctx context.Context, asHTML bool) (*Export, error
 		return nil, err
 	}
 	u := &used{size: map[string]int64{}, pages: int64(len(raw))}
-	for _, rel := range x.refsOf(e.path, raw).assets {
+	for _, rel := range x.refsOf(e.path, raw, true).assets {
 		u.note(x, rel)
 	}
 	name := SafeSegment(e.title)
@@ -181,7 +181,7 @@ var coverLine = regexp.MustCompile(`(?m)^(cover:[ \t]*)(["']?)([^"'\r\n]*?)(["']
 // file that needs no change is returned as it is. assets are the attachments it
 // uses that can be exported.
 func (x *exporter) rewrite(e entry, raw []byte, lay *layout) (out []byte, assets []string) {
-	refs := x.refsOf(e.path, raw)
+	refs := x.refsOf(e.path, raw, false)
 	from := lay.page(e)
 	var edits []links.Edit
 	seen := map[string]bool{}
@@ -226,16 +226,11 @@ func (x *exporter) rewrite(e entry, raw []byte, lay *layout) (out []byte, assets
 	if bytes.HasPrefix(raw, []byte(bomBytes)) {
 		hs = len(bomBytes)
 	}
-	if hs < refs.off {
+	if hs < refs.off && refs.cover != "" {
 		if m := coverLine.FindSubmatchIndex(raw[hs:refs.off]); m != nil {
-			val := string(raw[hs+m[6] : hs+m[7]])
-			if t, ok := resolve(e.path, val); ok && t.asset != "" {
-				if v, ok := use(t.asset); ok {
-					rel := links.Rel(from, v)
-					if rel != t.plain && destText(rel) == rel {
-						edits = append(edits, links.Edit{Start: hs + m[6], End: hs + m[7], Text: rel + t.suffix})
-					}
-				}
+			// The cover is a path from the root of the space, and so it is from the root of the zip.
+			if v, ok := use(refs.cover); ok && v != refs.cover {
+				edits = append(edits, links.Edit{Start: hs + m[4], End: hs + m[9], Text: coverText(v)})
 			}
 		}
 	}
@@ -245,3 +240,9 @@ func (x *exporter) rewrite(e entry, raw []byte, lay *layout) (out []byte, assets
 	}
 	return links.Apply(raw, edits), assets
 }
+
+// coverText is a path as the value of the header's cover: a plain path (the
+// cover is not an address, so nothing in it is percent-encoded), in double quotes
+// because a name may hold what YAML would read otherwise. Names in a zip hold
+// neither a double quote nor a backslash.
+func coverText(p string) string { return `"` + p + `"` }

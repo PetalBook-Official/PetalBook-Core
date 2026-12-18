@@ -13,13 +13,18 @@ package export
 
 import (
 	"context"
+	"crypto/sha1" //nolint:gosec // a cache key
+	"encoding/hex"
 	"errors"
+	"fmt"
 	"io"
 	"os"
 	"path"
 	"path/filepath"
 	"sort"
+	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"petalbook.app/core/engine/index"
@@ -163,6 +168,9 @@ type exporter struct {
 	sp  *space.Space
 	req Request
 	lim Limits
+	// rend is what the renderer found in each page (by path): made once for an
+	// export, kept with its plan, never written while a stream runs.
+	rend map[string]*rendered
 }
 
 // Prepare decides what the request makes. It reads the pages it exports (to
@@ -174,7 +182,7 @@ func Prepare(ctx context.Context, sp *space.Space, req Request, lim Limits) (*Ex
 	if strings.TrimSpace(req.Name) == "" {
 		req.Name = "export"
 	}
-	x := &exporter{sp: sp, req: req, lim: lim}
+	x := &exporter{sp: sp, req: req, lim: lim, rend: map[string]*rendered{}}
 	if req.Page != "" {
 		switch req.Format {
 		case Markdown:
@@ -288,6 +296,16 @@ func (x *exporter) statSize(rel string) int64 {
 	return fi.Size()
 }
 
+// statStamp is the size and the modification time of a page file, for knowing
+// whether it changed, without reading it.
+func (x *exporter) statStamp(rel string) (size, mtime int64) {
+	fi, err := os.Lstat(filepath.Join(x.sp.Root(), filepath.FromSlash(rel)))
+	if err != nil || !fi.Mode().IsRegular() {
+		return -1, 0
+	}
+	return fi.Size(), fi.ModTime().UnixNano()
+}
+
 // readPage reads a page file as the space has it on disk.
 func (x *exporter) readPage(rel string) ([]byte, error) {
 	f, _, err := space.OpenFileIn(x.sp.Root(), rel)
@@ -383,7 +401,7 @@ func (x *exporter) measure(ctx context.Context, es []entry) (u *used, over bool,
 			return nil, false, err
 		}
 		u.pages += int64(len(raw))
-		refs := x.refsOf(e.path, raw)
+		refs := x.refsOf(e.path, raw, true)
 		u.math = u.math || refs.math
 		for _, rel := range refs.assets {
 			u.note(x, rel)
@@ -436,19 +454,32 @@ func (x *exporter) prepareTree(ctx context.Context) (*Export, error) {
 	}
 	// The sizes of the files are known without reading them.
 	var pages int64
+	h := sha1.New() //nolint:gosec // a cache key, not a secret
 	for i := range es {
-		es[i].size = max(x.statSize(es[i].path), 0)
+		size, mtime := x.statStamp(es[i].path)
+		es[i].size = max(size, 0)
 		pages += es[i].size
+		fmt.Fprintf(h, "%s\x00%d\x00%d\n", es[i].path, size, mtime)
 	}
 	ex.Bytes = pages
 	if x.over(total, pages, false) {
 		ex.Mode = ModeJob
 		return ex, nil
 	}
-	u, over, err := x.measure(ctx, es)
-	if err != nil {
-		return nil, err
+	// The measurement reads and renders every page, so the same export asked for again,
+	// with no page changed, takes the one made before.
+	key := strings.Join([]string{x.sp.Root(), string(x.req.Format), folder, strconv.Itoa(x.lim.MaxFiles), strconv.FormatInt(x.lim.MaxBytes, 10), hex.EncodeToString(h.Sum(nil))}, "\x00")
+	m, ok := plans.get(key, time.Now())
+	if !ok {
+		u, over, err := x.measure(ctx, es)
+		if err != nil {
+			return nil, err
+		}
+		m = &measurement{u: u, over: over, rend: x.rend}
+		plans.put(key, m, time.Now())
 	}
+	x.rend = m.rend
+	u := m.u
 	ex.Files, ex.Bytes = len(es)+len(u.assets), u.bytes()
 	if x.req.Format == Site && u.math {
 		n, size := mathFiles()
@@ -456,16 +487,65 @@ func (x *exporter) prepareTree(ctx context.Context) (*Export, error) {
 		ex.Bytes += size
 	}
 	ex.Mode = ModeStream
-	if over || x.over(ex.Files, ex.Bytes, u.remote) {
+	if m.over || x.over(ex.Files, ex.Bytes, u.remote) {
 		ex.Mode = ModeJob
 		return ex, nil
 	}
 	if x.req.Format == Site {
-		ex.run = func(ctx context.Context, w io.Writer) error { return x.writeSite(ctx, w, es, x.topName(folder)) }
+		ex.run = func(ctx context.Context, w io.Writer) error { return x.writeSite(ctx, w, es, x.topName(folder), u) }
 	} else {
 		ex.run = func(ctx context.Context, w io.Writer) error {
 			return x.writeTree(ctx, w, es, folder, x.topName(folder))
 		}
 	}
 	return ex, nil
+}
+
+// measurement is what reading the pages of an export found.
+type measurement struct {
+	u    *used
+	over bool
+	rend map[string]*rendered
+}
+
+// planCache keeps the last measurements, so that asking again costs a stat of
+// the pages and nothing else; an entry is dropped after planTTL (the attachments
+// are not part of the key) or when the cache is full.
+type planCache struct {
+	mu    sync.Mutex
+	max   int
+	items map[string]planItem
+	order []string
+}
+
+type planItem struct {
+	m  *measurement
+	at time.Time
+}
+
+const planTTL = 2 * time.Minute
+
+var plans = &planCache{max: 64, items: map[string]planItem{}}
+
+func (c *planCache) get(key string, now time.Time) (*measurement, bool) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	it, ok := c.items[key]
+	if !ok || now.Sub(it.at) > planTTL {
+		return nil, false
+	}
+	return it.m, true
+}
+
+func (c *planCache) put(key string, m *measurement, now time.Time) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if _, ok := c.items[key]; !ok {
+		c.order = append(c.order, key)
+		for len(c.order) > c.max {
+			delete(c.items, c.order[0])
+			c.order = c.order[1:]
+		}
+	}
+	c.items[key] = planItem{m, now}
 }

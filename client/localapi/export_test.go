@@ -8,6 +8,8 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"os"
+	"path/filepath"
 	"strings"
 	"sync"
 	"testing"
@@ -344,5 +346,34 @@ func TestEveryOutcomeOfADownloadIsReported(t *testing.T) {
 	}
 	if h.releasedN() != 2 {
 		t.Errorf("released %d", h.releasedN())
+	}
+}
+
+// A download that began and failed before its first byte went out is still reported, with nothing sent.
+func TestADownloadThatFailsBeforeAByteIsReported(t *testing.T) {
+	t.Parallel()
+	if os.Geteuid() == 0 {
+		t.Skip("a file mode does not stop root")
+	}
+	h := &exportHost{}
+	l := localWith(t, h)
+	sp := l.opt.Space
+	p, err := sp.Create(space.Author{}, space.CreateInput{Meta: page.Meta{{Key: "title", Value: "Locked"}}, Body: "hello"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	// The plan is measured (and kept) while the file can be read.
+	if code, _, _ := fetch(t, l, "/api/spaces/default/export/plan?folder=&format=md"); code != 200 {
+		t.Fatalf("plan: %d", code)
+	}
+	file := filepath.Join(sp.Root(), filepath.FromSlash(p.Path))
+	if err := os.Chmod(file, 0); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { os.Chmod(file, 0o644) })
+	code, _, _ := fetch(t, l, "/api/spaces/default/export?folder=&format=md")
+	ev := h.eventsN()
+	if code < 400 || len(ev) != 1 || ev[0].Outcome != ExportFailed || ev[0].Sent != 0 {
+		t.Fatalf("%d %+v", code, ev)
 	}
 }

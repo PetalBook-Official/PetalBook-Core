@@ -10,6 +10,7 @@ import (
 	"path"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"sort"
 	"strings"
 	"testing"
@@ -605,5 +606,103 @@ func TestSitePlanCountsTheMathFiles(t *testing.T) {
 	ex, _ := run(t, sp, Request{Folder: "", Format: Site}, Limits{})
 	if want := 1 + len(publish.StaticFiles()); ex.Files != want {
 		t.Errorf("files = %d, want %d", ex.Files, want)
+	}
+}
+
+// An image shown many times is written where it is shown, so the plan counts it
+// that many times and gives a zip, which holds the file once.
+func TestAnImageShownManyTimesPlansAsAZip(t *testing.T) {
+	sp := openSpace(t)
+	p := newPage(t, sp, "", "Again", "x")
+	rel := asset(t, sp, p, "two.png", append([]byte("\x89PNG"), make([]byte, MaxInlineImage-100)...))
+	withBody(t, sp, p, strings.Repeat("![](/"+rel+")\n", 400))
+	var before, after runtime.MemStats
+	runtime.GC()
+	runtime.ReadMemStats(&before)
+	ex, data := run(t, sp, Request{Page: p.ID, Format: HTML}, Limits{})
+	runtime.ReadMemStats(&after)
+	if ex.Type != "application/zip" || ex.Mode != ModeStream {
+		t.Fatalf("plan = %+v", ex.Plan)
+	}
+	if ex.Bytes > 4<<20 {
+		t.Errorf("the zip is planned as %d bytes", ex.Bytes)
+	}
+	if after.TotalAlloc-before.TotalAlloc > 64<<20 {
+		t.Errorf("%d bytes were allocated for a 2 MiB image", after.TotalAlloc-before.TotalAlloc)
+	}
+	files, _, _ := unzip(t, data)
+	if strings.Contains(files["Again/Again.html"], "data:") {
+		t.Errorf("the zip inlines an image")
+	}
+}
+
+// Measuring reads and renders every page, so asking for the same export again
+// does it once; a changed page is measured again.
+func TestAPlanIsMeasuredOnce(t *testing.T) {
+	sp := openSpace(t)
+	p := newPage(t, sp, "Notes", "One", "x")
+	rel := asset(t, sp, p, "a.png", png)
+	p = withBody(t, sp, p, "![](/"+rel+")")
+	newPage(t, sp, "Notes", "Two", "text")
+	req := Request{Folder: "Notes", Format: Site, Name: "N", Now: fixedNow}
+	before := measured.Load()
+	for i := 0; i < 3; i++ {
+		ex, err := Prepare(context.Background(), sp, req, Limits{})
+		if err != nil || ex.Mode != ModeStream {
+			t.Fatalf("%v %+v", err, ex)
+		}
+		if i == 0 {
+			var buf bytes.Buffer
+			if err := ex.Write(context.Background(), &buf); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	if n := measured.Load() - before; n != 2 {
+		t.Errorf("%d pages were rendered for three plans of two pages; want 2", n)
+	}
+	withBody(t, sp, p, "changed ![](/"+rel+")")
+	before = measured.Load()
+	if _, err := Prepare(context.Background(), sp, req, Limits{}); err != nil {
+		t.Fatal(err)
+	}
+	if n := measured.Load() - before; n == 0 {
+		t.Errorf("a changed page was not measured again")
+	}
+}
+
+// A cover is a path, not an address: it names the file's place in the zip even
+// when the name has a space or a percent sign in it.
+func TestACoverWithAnAwkwardNameIsRewritten(t *testing.T) {
+	sp := openSpace(t)
+	p := newPage(t, sp, "Notes", "Cov", "x")
+	rel := asset(t, sp, p, "my 100%.png", png)
+	full := filepath.Join(sp.Root(), p.Path)
+	raw := string(readFile(t, full))
+	raw = strings.Replace(raw, "title:", "cover: /"+rel+"\ntitle:", 1)
+	if err := os.WriteFile(full, []byte(raw), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	_, data := run(t, sp, Request{Folder: "Notes", Format: Markdown}, Limits{})
+	files, names, _ := unzip(t, data)
+	var md, img string
+	for _, n := range names {
+		if strings.HasSuffix(n, ".md") {
+			md = files[n]
+		}
+		if strings.HasSuffix(n, ".png") {
+			img = n
+		}
+	}
+	line := ""
+	for _, l := range strings.Split(md, "\n") {
+		if strings.HasPrefix(l, "cover:") {
+			line = l
+		}
+	}
+	got := strings.Trim(strings.TrimSpace(strings.TrimPrefix(line, "cover:")), `"'`)
+	got = "Notes/" + strings.TrimPrefix(got, "/")
+	if line == "" || got != img {
+		t.Errorf("cover line %q, file %q", line, img)
 	}
 }

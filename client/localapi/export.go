@@ -208,6 +208,8 @@ func (h *Handlers) GetExport(c *Call) {
 	if gw.n == 0 && gw.werr == nil && c.R.Context().Err() == nil {
 		hdr.Del("Content-Disposition")
 		hdr.Set("Content-Type", "application/json; charset=utf-8")
+		// It started and failed before a byte went out: still a row, with nothing sent.
+		h.exported(c, req, ex, 0, ExportFailed)
 		h.fail(c.W, err)
 		return
 	}
@@ -215,9 +217,7 @@ func (h *Handlers) GetExport(c *Call) {
 	if gw.werr != nil || c.R.Context().Err() != nil {
 		outcome = ExportCut
 	}
-	if gw.n > 0 {
-		h.exported(c, req, ex, gw.n, outcome)
-	}
+	h.exported(c, req, ex, gw.n, outcome)
 	h.log.Warn("export stream ended early", "space", c.Space.ID, "outcome", outcome, "sent", gw.n, "error", err)
 	// The status is out: the connection is cut so that the client sees a failed download, not a short file.
 	panic(http.ErrAbortHandler)
