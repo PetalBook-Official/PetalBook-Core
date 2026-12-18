@@ -5,6 +5,8 @@ import (
 	"strings"
 	"unicode"
 	"unicode/utf8"
+
+	"golang.org/x/text/unicode/norm"
 )
 
 // maxSegment is the longest name of one file or folder in an export, in bytes
@@ -89,13 +91,21 @@ func SafePath(p string) string {
 	return strings.Join(segs, "/")
 }
 
-// validName says whether a name may be written to a zip: relative, forward
-// slashes only, no ".." or empty segment, no drive letter.
-func validName(name string) bool {
-	if name == "" || strings.HasPrefix(name, "/") || strings.Contains(name, "\\") || !utf8.ValidString(name) {
-		return false
+// windowsSafe says whether a name has none of the characters Windows refuses in
+// a file name (and no control character).
+func windowsSafe(name string) bool {
+	for _, r := range name {
+		if r < 0x20 || r == 0x7f || strings.ContainsRune(`<>:"|?*\\`, r) {
+			return false
+		}
 	}
-	if len(name) >= 2 && name[1] == ':' {
+	return true
+}
+
+// validName says whether a name may be written to a zip: relative, forward
+// slashes only, no ".." or empty segment, and nothing Windows refuses.
+func validName(name string) bool {
+	if name == "" || strings.HasPrefix(name, "/") || !windowsSafe(name) || !utf8.ValidString(name) {
 		return false
 	}
 	for _, seg := range strings.Split(strings.TrimSuffix(name, "/"), "/") {
@@ -116,7 +126,8 @@ func newNamer() *namer { return &namer{taken: map[string]bool{}} }
 
 // unique makes p safe and distinct from every path given before.
 func (n *namer) unique(p string) string {
-	p = SafePath(p)
+	// Composed form, so that a name typed on one system and one typed on another are the same.
+	p = norm.NFC.String(SafePath(p))
 	if p == "" {
 		p = "_"
 	}
@@ -143,18 +154,4 @@ func itoa(i int) string {
 		b[n] = byte('0' + i%10)
 	}
 	return string(b[n:])
-}
-
-// asciiName is a file name for the plain filename= of a Content-Disposition
-// header: what is not ASCII, or would break the quoted string, becomes "_".
-func asciiName(s string) string {
-	var b strings.Builder
-	for _, r := range s {
-		if r < 0x20 || r > 0x7e || r == '"' || r == '\\' || r == '%' || r == ';' {
-			b.WriteByte('_')
-			continue
-		}
-		b.WriteRune(r)
-	}
-	return b.String()
 }

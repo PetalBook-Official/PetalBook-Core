@@ -54,6 +54,9 @@ var (
 	ErrTooLarge = errors.New("export: too large to stream")
 	// ErrEmpty: there is nothing in the folder to export.
 	ErrEmpty = errors.New("export: no pages")
+	// ErrOverPlan: the stream grew past what was planned (a file changed since):
+	// it is cut rather than sent.
+	ErrOverPlan = errors.New("export: more bytes than were planned")
 
 	errUnsafeName = errors.New("export: unsafe file name")
 )
@@ -96,7 +99,29 @@ type Export struct {
 	Plan
 	// Filename is the name the download is saved as, UTF-8.
 	Filename string
+	lim      Limits
 	run      func(ctx context.Context, w io.Writer) error
+}
+
+// capMargin is how many bytes more than the limit a stream may carry (the zip's
+// own headers, and what a file grew by since it was measured) before it is cut.
+func capMargin(max int64) int64 { return max/8 + 1<<20 }
+
+// capWriter stops a stream that is past its cap.
+type capWriter struct {
+	w     io.Writer
+	left  int64
+	tripd bool
+}
+
+func (c *capWriter) Write(p []byte) (int, error) {
+	if int64(len(p)) > c.left {
+		c.tripd = true
+		return 0, ErrOverPlan
+	}
+	n, err := c.w.Write(p)
+	c.left -= int64(n)
+	return n, err
 }
 
 // ContentType is the Content-Type header of the download.
@@ -113,6 +138,11 @@ func (e *Export) Write(ctx context.Context, w io.Writer) error {
 	if e.Mode != ModeStream || e.run == nil {
 		return ErrTooLarge
 	}
+	if e.lim.MaxBytes > 0 {
+		// A hard cap, whatever the estimate said: the plan is made of the files as they
+		// were then.
+		w = &capWriter{w: w, left: e.lim.MaxBytes + capMargin(e.lim.MaxBytes)}
+	}
 	return e.run(ctx, w)
 }
 
@@ -126,6 +156,7 @@ const (
 type entry struct {
 	id, path, folder, title string
 	updated                 time.Time
+	size                    int64
 }
 
 type exporter struct {
@@ -192,31 +223,38 @@ func titleOf(title, rel string) string {
 	return strings.TrimSuffix(path.Base(rel), path.Ext(rel))
 }
 
-// entries are the pages of the folder, in the order of their paths, and the
-// folder as the space spells it.
-func (x *exporter) entries(ctx context.Context) ([]entry, string, error) {
+// entries are the pages of the folder, in the order of their paths, the folder
+// as the space spells it, and how many pages there are. Past the limit on files
+// the pages are only counted: the export is a job and nothing reads them.
+func (x *exporter) entries(ctx context.Context) ([]entry, string, int, error) {
 	folder := strings.Trim(x.req.Folder, "/")
 	if folder != "" {
 		canon, ok, err := x.sp.CanonicalFolder(folder)
 		if err != nil {
-			return nil, "", err
+			return nil, "", 0, err
 		}
 		if !ok {
-			return nil, "", space.ErrNotFound
+			return nil, "", 0, space.ErrNotFound
 		}
 		folder = canon
 	}
 	var out []entry
+	total := 0
 	cursor := ""
 	for {
 		if err := ctx.Err(); err != nil {
-			return nil, "", err
+			return nil, "", 0, err
 		}
 		res, err := x.sp.List(index.Query{Folder: &folder, Recursive: true, Limit: 200, Cursor: cursor, Sort: "created"})
 		if err != nil {
-			return nil, "", err
+			return nil, "", 0, err
 		}
 		for _, it := range res.Items {
+			total++
+			if x.lim.MaxFiles > 0 && total > x.lim.MaxFiles {
+				out = nil
+				continue
+			}
 			out = append(out, entry{id: it.ID, path: it.Path, folder: it.Folder, title: titleOf(it.Title, it.Path), updated: it.Updated})
 		}
 		if res.Next == "" {
@@ -225,7 +263,29 @@ func (x *exporter) entries(ctx context.Context) ([]entry, string, error) {
 		cursor = res.Next
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].path < out[j].path })
-	return out, folder, nil
+	return out, folder, total, nil
+}
+
+// maxPageRead is the most of a page file that is read: the limit of the stream,
+// else a size no page has.
+func (x *exporter) maxPageRead() int64 {
+	if x.lim.MaxBytes > 0 {
+		return x.lim.MaxBytes
+	}
+	return 256 << 20
+}
+
+// errPageTooLarge: a page file is larger than an export may hold.
+var errPageTooLarge = errors.New("export: page file too large")
+
+// statSize is the size of a file of the space without reading it; -1 when it
+// is not a regular file.
+func (x *exporter) statSize(rel string) int64 {
+	fi, err := os.Lstat(filepath.Join(x.sp.Root(), filepath.FromSlash(rel)))
+	if err != nil || !fi.Mode().IsRegular() {
+		return -1
+	}
+	return fi.Size()
 }
 
 // readPage reads a page file as the space has it on disk.
@@ -235,7 +295,15 @@ func (x *exporter) readPage(rel string) ([]byte, error) {
 		return nil, err
 	}
 	defer f.Close()
-	return io.ReadAll(io.LimitReader(f, 256<<20))
+	lim := x.maxPageRead()
+	b, err := io.ReadAll(io.LimitReader(f, lim+1))
+	if err != nil {
+		return nil, err
+	}
+	if int64(len(b)) > lim {
+		return nil, errPageTooLarge
+	}
+	return b, nil
 }
 
 // assetInfo says whether the attachment at rel can be exported, how large it
@@ -263,6 +331,8 @@ type used struct {
 	assets []string
 	size   map[string]int64
 	remote bool
+	// math says a page has a formula.
+	math bool
 	// pages is the size of the page files.
 	pages int64
 }
@@ -293,41 +363,36 @@ func (u *used) bytes() int64 {
 	return n
 }
 
-// assetRefs are the attachments a page file refers to (in its text and as its
-// cover), in order, with repeats.
-func assetRefs(rel string, doc *page.Doc) []string {
-	var out []string
-	for _, r := range scan(doc.Body) {
-		if t, ok := resolve(rel, r.dest); ok && t.asset != "" {
-			out = append(out, t.asset)
-		}
-	}
-	if c := publish.CoverRel(doc.Meta()); c != "" {
-		out = append(out, c)
-	}
-	return out
-}
-
-// measure reads the pages and finds what they use.
-func (x *exporter) measure(ctx context.Context, es []entry) (*used, error) {
-	u := &used{size: map[string]int64{}}
+// measure reads the pages one at a time and finds what they use. It stops as
+// soon as the export is over the limits (over): what is left is a job, and a
+// job reads nothing here.
+func (x *exporter) measure(ctx context.Context, es []entry) (u *used, over bool, err error) {
+	u = &used{size: map[string]int64{}}
 	for _, e := range es {
 		if err := ctx.Err(); err != nil {
-			return nil, err
+			return nil, false, err
 		}
 		raw, err := x.readPage(e.path)
 		if err != nil {
 			if errors.Is(err, space.ErrNotFound) {
 				continue
 			}
-			return nil, err
+			if errors.Is(err, errPageTooLarge) {
+				return u, true, nil
+			}
+			return nil, false, err
 		}
 		u.pages += int64(len(raw))
-		for _, rel := range assetRefs(e.path, page.Parse(raw)) {
+		refs := x.refsOf(e.path, raw)
+		u.math = u.math || refs.math
+		for _, rel := range refs.assets {
 			u.note(x, rel)
 		}
+		if x.over(len(es)+len(u.assets), u.bytes(), u.remote) {
+			return u, true, nil
+		}
 	}
-	return u, nil
+	return u, false, nil
 }
 
 // topName is the name of the top folder of a zip and the base of its file name.
@@ -338,32 +403,60 @@ func (x *exporter) topName(folder string) string {
 	return SafeSegment(x.req.Name)
 }
 
+// mathFiles is how many files, and how many bytes, the KaTeX files add.
+func mathFiles() (n int, size int64) {
+	for _, name := range publish.StaticFiles() {
+		if b, _, ok := publish.Static(name); ok {
+			n++
+			size += int64(len(b))
+		}
+	}
+	return n, size
+}
+
 // prepareTree is a folder or a space, as Markdown or as a site.
 func (x *exporter) prepareTree(ctx context.Context) (*Export, error) {
-	es, folder, err := x.entries(ctx)
+	es, folder, total, err := x.entries(ctx)
 	if err != nil {
 		return nil, err
 	}
-	if len(es) == 0 {
+	if total == 0 {
 		return nil, ErrEmpty
 	}
 	suffix := ""
 	if x.req.Format == Site {
 		suffix = "-site"
 	}
-	ex := &Export{Filename: x.topName(folder) + suffix + ".zip"}
+	ex := &Export{Filename: x.topName(folder) + suffix + ".zip", lim: x.lim}
 	ex.Type = typeZip
-	if x.over(len(es), 0, false) {
-		ex.Mode, ex.Files = ModeJob, len(es)
+	ex.Files = total
+	if x.over(total, 0, false) {
+		ex.Mode = ModeJob
 		return ex, nil
 	}
-	u, err := x.measure(ctx, es)
+	// The sizes of the files are known without reading them.
+	var pages int64
+	for i := range es {
+		es[i].size = max(x.statSize(es[i].path), 0)
+		pages += es[i].size
+	}
+	ex.Bytes = pages
+	if x.over(total, pages, false) {
+		ex.Mode = ModeJob
+		return ex, nil
+	}
+	u, over, err := x.measure(ctx, es)
 	if err != nil {
 		return nil, err
 	}
 	ex.Files, ex.Bytes = len(es)+len(u.assets), u.bytes()
+	if x.req.Format == Site && u.math {
+		n, size := mathFiles()
+		ex.Files += n
+		ex.Bytes += size
+	}
 	ex.Mode = ModeStream
-	if x.over(ex.Files, ex.Bytes, u.remote) {
+	if over || x.over(ex.Files, ex.Bytes, u.remote) {
 		ex.Mode = ModeJob
 		return ex, nil
 	}

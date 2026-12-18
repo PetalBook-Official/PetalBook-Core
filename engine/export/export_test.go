@@ -4,15 +4,19 @@ import (
 	"archive/zip"
 	"bytes"
 	"context"
+	"errors"
 	"os"
 	"os/exec"
+	"path"
 	"path/filepath"
+	"regexp"
 	"sort"
 	"strings"
 	"testing"
 	"time"
 
 	"petalbook.app/core/engine/page"
+	"petalbook.app/core/engine/publish"
 	"petalbook.app/core/engine/space"
 )
 
@@ -277,7 +281,7 @@ func TestSiteLinksResolve(t *testing.T) {
 		}
 	}
 	al := files["Docs/alpha/index.html"]
-	if !strings.Contains(al, `href="../beta/"`) || !strings.Contains(al, `src="../assets/`) {
+	if !strings.Contains(al, `href="../beta/index.html"`) || !strings.Contains(al, `src="../assets/`) || !strings.Contains(al, `<a href="../index.html">`) {
 		t.Errorf("links: %s", al)
 	}
 	if strings.Contains(al, "Outside") && strings.Contains(al, "<a href=\"../outside") {
@@ -383,8 +387,14 @@ func TestSafeNames(t *testing.T) {
 	if a, b, c := n.unique("A.md"), n.unique("a.md"), n.unique("A.md"); a != "A.md" || b != "a (2).md" || c != "A (3).md" {
 		t.Errorf("unique: %q %q %q", a, b, c)
 	}
-	if got := asciiName("日本 \"x\".md"); got != "__ _x_.md" {
-		t.Errorf("asciiName = %q", got)
+	// Composed form, and nothing Windows refuses, even inside a name.
+	if a, b := n.unique("cafe\u0301.md"), n.unique("caf\u00e9.md"); a != "caf\u00e9.md" || b != "caf\u00e9 (2).md" {
+		t.Errorf("NFC: %q %q", a, b)
+	}
+	for _, bad := range []string{"a:b", "a*b", "a?b", `a"b`, "a<b", "a>b", "a|b", "a\x01b"} {
+		if validName(bad) {
+			t.Errorf("%q is a valid zip name", bad)
+		}
 	}
 }
 
@@ -410,4 +420,190 @@ func readFile(t *testing.T, p string) []byte {
 		t.Fatal(err)
 	}
 	return b
+}
+
+var hrefRE = regexp.MustCompile(`(?:href|src)="([^"]*)"`)
+
+// Opened from a folder (file://), a link to a directory shows a listing, so every
+// link of the site names a file, and that file is in the zip.
+func TestSiteEveryLinkResolvesToAFileOfTheZip(t *testing.T) {
+	sp := openSpace(t)
+	a := newPage(t, sp, "Docs", "Alpha", "x")
+	b := newPage(t, sp, "Docs/Deep", "Beta", "x")
+	c := newPage(t, sp, "", "Gamma", "math $x^2$ here")
+	rel := asset(t, sp, a, "pic.png", png)
+	withBody(t, sp, a, "[b]("+"Deep/"+filepath.Base(b.Path)+" \""+b.ID+"\") [g](../"+filepath.Base(c.Path)+" \""+c.ID+"\") ![](/"+rel+") [top](#top)")
+	withBody(t, sp, b, "[a](../"+filepath.Base(a.Path)+" \""+a.ID+"\")")
+	_, data := run(t, sp, Request{Folder: "", Format: Site, Name: "All"}, Limits{})
+	files, names, _ := unzip(t, data)
+	checked := 0
+	for _, n := range names {
+		if !strings.HasSuffix(n, ".html") {
+			continue
+		}
+		for _, m := range hrefRE.FindAllStringSubmatch(files[n], -1) {
+			u := m[1]
+			if u == "" || strings.HasPrefix(u, "#") || strings.Contains(u, "://") || strings.HasPrefix(u, "mailto:") || strings.HasPrefix(u, "data:") {
+				continue
+			}
+			if i := strings.IndexAny(u, "#?"); i >= 0 {
+				u = u[:i]
+			}
+			target := path.Join(path.Dir(n), u)
+			if strings.HasSuffix(u, "/") || u == "" || u == "." {
+				t.Errorf("%s: %q is a folder link", n, m[1])
+				continue
+			}
+			if _, ok := files[target]; !ok {
+				t.Errorf("%s: %q does not name a file of the zip (%s)", n, m[1], target)
+			}
+			checked++
+		}
+	}
+	if checked < 8 {
+		t.Errorf("only %d links checked", checked)
+	}
+}
+
+// What the pages are read from for the plan is the stat and the index, not the
+// pages: an export over the limits is answered without opening a file.
+func TestPlanOverTheLimitsReadsNoPage(t *testing.T) {
+	sp := openSpace(t)
+	var paths []string
+	for _, title := range []string{"One", "Two", "Three"} {
+		p := newPage(t, sp, "", title, strings.Repeat("word ", 400))
+		paths = append(paths, filepath.Join(sp.Root(), p.Path))
+	}
+	for _, f := range paths {
+		if err := os.Chmod(f, 0); err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { os.Chmod(f, 0o644) })
+	}
+	if f, err := os.Open(paths[0]); err == nil {
+		f.Close()
+		t.Skip("files are readable whatever their mode here")
+	}
+	for name, lim := range map[string]Limits{"files": {MaxFiles: 2}, "bytes": {MaxBytes: 1000}} {
+		ex, err := Prepare(context.Background(), sp, Request{Format: Markdown, Name: "N"}, lim)
+		if err != nil {
+			t.Fatalf("%s: %v (a page was read)", name, err)
+		}
+		if ex.Mode != ModeJob || ex.Files != 3 {
+			t.Errorf("%s: %+v", name, ex.Plan)
+		}
+	}
+}
+
+// A destination on the line after "](" is a destination, and is counted: the plan
+// cannot be made smaller than the export by how a link is written.
+func TestAMultiLineImageIsCounted(t *testing.T) {
+	sp := openSpace(t)
+	p := newPage(t, sp, "", "Wide", "x")
+	big := bytes.Repeat([]byte{7}, 300<<10)
+	rel := asset(t, sp, p, "big.png", big)
+	withBody(t, sp, p, "![a](\n/"+rel+")\ntext\n")
+	for _, req := range []Request{{Page: p.ID, Format: Markdown}, {Folder: "", Format: Markdown}, {Folder: "", Format: Site}, {Page: p.ID, Format: HTML}} {
+		req.Name = "N"
+		ex, err := Prepare(context.Background(), sp, req, Limits{MaxBytes: 100 << 10})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if ex.Mode != ModeJob {
+			t.Errorf("%+v: %+v is streamed past the limit", req, ex.Plan)
+		}
+		ex, _ = run(t, sp, req, Limits{})
+		if ex.Bytes < int64(len(big)) {
+			t.Errorf("%+v: plan says %d bytes for %d", req, ex.Bytes, len(big))
+		}
+	}
+}
+
+// A file that grew after it was measured cannot make a stream larger than its limit.
+func TestAStreamIsCapped(t *testing.T) {
+	sp := openSpace(t)
+	p := newPage(t, sp, "", "Grows", "x")
+	rel := asset(t, sp, p, "g.png", png)
+	withBody(t, sp, p, "![a](/"+rel+")")
+	lim := Limits{MaxBytes: 100 << 10}
+	ex, err := Prepare(context.Background(), sp, Request{Page: p.ID, Format: Markdown, Name: "N"}, lim)
+	if err != nil || ex.Mode != ModeStream {
+		t.Fatalf("%v %+v", err, ex)
+	}
+	if err := os.WriteFile(filepath.Join(sp.Root(), filepath.FromSlash(rel)), bytes.Repeat([]byte{9}, 3<<20), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	var out bytes.Buffer
+	err = ex.Write(context.Background(), &out)
+	if !errors.Is(err, ErrOverPlan) {
+		t.Fatalf("err = %v", err)
+	}
+	if int64(out.Len()) > lim.MaxBytes+capMargin(lim.MaxBytes) {
+		t.Errorf("%d bytes were sent", out.Len())
+	}
+}
+
+// Only the destinations change; the BOM, the line endings and the rest are kept.
+func TestMarkdownRewriteKeepsEveryOtherByte(t *testing.T) {
+	sp := openSpace(t)
+	p := newPage(t, sp, "Notes", "Crlf", "x")
+	q := newPage(t, sp, "Notes", "Other", "x")
+	rel := asset(t, sp, p, "pic.png", png)
+	full := filepath.Join(sp.Root(), p.Path)
+	raw := string(readFile(t, full))
+	hdr := raw[:strings.Index(raw, "\n---\n")+5]
+	body := "Text\n\n![](/" + rel + ")  \n[o](" + filepath.Base(q.Path) + " \"" + q.ID + "\")\n\ntail"
+	orig := "\xef\xbb\xbf" + strings.ReplaceAll(hdr+body, "\n", "\r\n")
+	if err := os.WriteFile(full, []byte(orig), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	_, data := run(t, sp, Request{Folder: "Notes", Format: Markdown, Name: "N"}, Limits{})
+	files, names, _ := unzip(t, data)
+	var got string
+	for _, n := range names {
+		if strings.HasSuffix(n, "/"+path.Base(p.Path)) {
+			got = files[n]
+		}
+	}
+	if got == "" {
+		t.Fatalf("page not in %v", names)
+	}
+	if !strings.HasPrefix(got, "\xef\xbb\xbf") || strings.Contains(strings.ReplaceAll(got, "\r\n", ""), "\n") {
+		t.Errorf("BOM or CRLF lost: %q", got)
+	}
+	want := strings.Replace(orig, "(/"+rel+")", "(<../assets/"+strings.TrimPrefix(rel, "assets/")+">)", 1)
+	if got == orig {
+		t.Fatalf("the link was not rewritten")
+	}
+	// Whatever the new spelling of the destination, nothing else differs.
+	i := strings.Index(orig, "(/"+rel+")")
+	if !strings.HasPrefix(got, orig[:i]) || !strings.HasSuffix(got, orig[i+len("(/"+rel+")"):]) {
+		t.Errorf("more than the destination changed:\n%q\n%q", got, want)
+	}
+}
+
+func TestOnlyFourImageTypesAreInlined(t *testing.T) {
+	sp := openSpace(t)
+	p := newPage(t, sp, "", "Pics", "x")
+	svg := asset(t, sp, p, "a.svg", []byte("<svg xmlns='http://www.w3.org/2000/svg'/>"))
+	withBody(t, sp, p, "![](/"+svg+")")
+	ex, _ := run(t, sp, Request{Page: p.ID, Format: HTML}, Limits{})
+	if ex.Type != "application/zip" {
+		t.Errorf("svg: %+v", ex.Plan)
+	}
+	q := newPage(t, sp, "", "Pngs", "x")
+	pn := asset(t, sp, q, "a.png", png)
+	withBody(t, sp, q, "![](/"+pn+")")
+	if ex, _ := run(t, sp, Request{Page: q.ID, Format: HTML}, Limits{}); ex.Type != "text/html" {
+		t.Errorf("png: %+v", ex.Plan)
+	}
+}
+
+func TestSitePlanCountsTheMathFiles(t *testing.T) {
+	sp := openSpace(t)
+	newPage(t, sp, "", "Maths", "a $x^2$ b")
+	ex, _ := run(t, sp, Request{Folder: "", Format: Site}, Limits{})
+	if want := 1 + len(publish.StaticFiles()); ex.Files != want {
+		t.Errorf("files = %d, want %d", ex.Files, want)
+	}
 }

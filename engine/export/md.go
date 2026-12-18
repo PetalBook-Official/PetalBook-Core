@@ -1,6 +1,7 @@
 package export
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"io"
@@ -8,7 +9,6 @@ import (
 	"regexp"
 	"strings"
 
-	"petalbook.app/core/engine/page"
 	"petalbook.app/core/engine/space"
 	"petalbook.app/core/internal/links"
 )
@@ -65,30 +65,46 @@ func (x *exporter) preparePage(ctx context.Context, asHTML bool) (*Export, error
 	if err != nil {
 		return nil, err
 	}
+	if size := x.statSize(e.path); size > x.maxPageRead() {
+		// Too large to be read for a request: a job, and nothing is read here.
+		t := typeMD
+		if asHTML {
+			t = typeHTML
+		}
+		return &Export{Plan: Plan{Mode: ModeJob, Files: 1, Bytes: size, Type: t}, Filename: SafeSegment(e.title), lim: x.lim}, nil
+	}
 	if asHTML {
 		return x.prepareHTML(ctx, e)
 	}
 	raw, err := x.readPage(e.path)
 	if err != nil {
+		if errors.Is(err, errPageTooLarge) {
+			return &Export{Plan: Plan{Mode: ModeJob, Files: 1, Type: typeMD}, Filename: SafeSegment(e.title), lim: x.lim}, nil
+		}
 		return nil, err
 	}
 	u := &used{size: map[string]int64{}, pages: int64(len(raw))}
-	for _, rel := range assetRefs(e.path, page.Parse(raw)) {
+	for _, rel := range x.refsOf(e.path, raw).assets {
 		u.note(x, rel)
 	}
 	name := SafeSegment(e.title)
 	if len(u.assets) == 0 {
-		// The file as it is stored, byte for byte.
-		return &Export{
+		ex := &Export{
 			Plan:     Plan{Mode: ModeStream, Files: 1, Bytes: int64(len(raw)), Type: typeMD},
 			Filename: name + ".md",
+			lim:      x.lim,
 			run: func(ctx context.Context, w io.Writer) error {
+				// The file as it is stored, byte for byte.
 				_, err := w.Write(raw)
 				return err
 			},
-		}, nil
+		}
+		if x.over(1, ex.Bytes, false) {
+			ex.Mode = ModeJob
+		}
+		return ex, nil
 	}
-	ex := &Export{Plan: Plan{Mode: ModeStream, Files: 1 + len(u.assets), Bytes: u.bytes(), Type: typeZip}, Filename: name + ".zip"}
+	ex := &Export{Plan: Plan{Mode: ModeStream, Files: 1 + len(u.assets), Bytes: u.bytes(), Type: typeZip}, Filename: name + ".zip", lim: x.lim}
 	if x.over(ex.Files, ex.Bytes, u.remote) {
 		ex.Mode = ModeJob
 		return ex, nil
@@ -120,6 +136,9 @@ func (x *exporter) zipPages(ctx context.Context, w io.Writer, es []entry, lay *l
 		if err != nil {
 			if errors.Is(err, space.ErrNotFound) {
 				continue
+			}
+			if errors.Is(err, errPageTooLarge) {
+				return ErrOverPlan
 			}
 			return err
 		}
@@ -154,13 +173,15 @@ func (x *exporter) zipAsset(ctx context.Context, zo *zipOut, rel, name string) e
 	return zo.stream(name, f, fi.ModTime())
 }
 
-var coverLine = regexp.MustCompile(`(?m)^(cover:[ \t]*)(["']?)([^"'\n]*?)(["']?)[ \t]*$`)
+var coverLine = regexp.MustCompile(`(?m)^(cover:[ \t]*)(["']?)([^"'\r\n]*?)(["']?)[ \t]*\r?$`)
 
 // rewrite makes the exported copy of a page file: the paths of the pages and
-// attachments it links to are those of the zip. A file that needs no change is
-// returned as it is. assets are the attachments it uses that can be exported.
+// attachments it links to are those of the zip. Only the destinations change:
+// every other byte of the file (its line endings and BOM included) is kept. A
+// file that needs no change is returned as it is. assets are the attachments it
+// uses that can be exported.
 func (x *exporter) rewrite(e entry, raw []byte, lay *layout) (out []byte, assets []string) {
-	doc := page.Parse(raw)
+	refs := x.refsOf(e.path, raw)
 	from := lay.page(e)
 	var edits []links.Edit
 	seen := map[string]bool{}
@@ -174,7 +195,7 @@ func (x *exporter) rewrite(e entry, raw []byte, lay *layout) (out []byte, assets
 		}
 		return lay.asset(rel), true
 	}
-	for _, r := range scan(doc.Body) {
+	for _, r := range refs.refs {
 		t, ok := resolve(e.path, r.dest)
 		if !ok {
 			continue
@@ -200,23 +221,27 @@ func (x *exporter) rewrite(e entry, raw []byte, lay *layout) (out []byte, assets
 		}
 		edits = append(edits, links.Edit{Start: r.start, End: r.end, Text: destText(rel) + t.suffix})
 	}
-	full := doc.Bytes()
-	header := string(full[:len(full)-len(doc.Body)])
-	newHeader := header
-	if m := coverLine.FindStringSubmatchIndex(header); m != nil {
-		val := header[m[6]:m[7]]
-		if t, ok := resolve(e.path, val); ok && t.asset != "" {
-			if v, ok := use(t.asset); ok {
-				rel := links.Rel(from, v)
-				if rel != t.plain && destText(rel) == rel {
-					newHeader = header[:m[6]] + rel + t.suffix + header[m[7]:]
+	// The header's cover.
+	hs := 0
+	if bytes.HasPrefix(raw, []byte(bomBytes)) {
+		hs = len(bomBytes)
+	}
+	if hs < refs.off {
+		if m := coverLine.FindSubmatchIndex(raw[hs:refs.off]); m != nil {
+			val := string(raw[hs+m[6] : hs+m[7]])
+			if t, ok := resolve(e.path, val); ok && t.asset != "" {
+				if v, ok := use(t.asset); ok {
+					rel := links.Rel(from, v)
+					if rel != t.plain && destText(rel) == rel {
+						edits = append(edits, links.Edit{Start: hs + m[6], End: hs + m[7], Text: rel + t.suffix})
+					}
 				}
 			}
 		}
 	}
-	if len(edits) == 0 && newHeader == header {
-		return raw, assets
+	// Whatever else the page uses goes along, with its link as it is.
+	for _, rel := range refs.assets {
+		use(rel)
 	}
-	body := links.Apply([]byte(doc.Body), edits)
-	return append([]byte(newHeader), body...), assets
+	return links.Apply(raw, edits), assets
 }

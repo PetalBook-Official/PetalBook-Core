@@ -3,6 +3,7 @@ package localapi
 import (
 	"context"
 	"errors"
+	"io"
 	"net/http"
 	"strconv"
 	"strings"
@@ -12,10 +13,51 @@ import (
 	"petalbook.app/core/engine/space"
 )
 
-// exportTimeout is how long the stream of one export may take: the server's own
-// write deadline is sized for JSON, and the limits keep an export well inside
-// this.
-const exportTimeout = 10 * time.Minute
+// exportGuard keeps a slow or stalled reader from holding an export's place
+// (and the connection) for long. The server's own write deadline is sized for
+// JSON, so an export has its own: each write must finish within Idle, and after
+// Grace the average rate of the download must stay at or above MinRate (bytes a
+// second). A download that is slow but alive is not cut; one that is stalled,
+// or slower than the minimum for good, is.
+type exportGuard struct {
+	Idle    time.Duration
+	Grace   time.Duration
+	MinRate int64
+}
+
+var defaultExportGuard = exportGuard{Idle: 30 * time.Second, Grace: 30 * time.Second, MinRate: 64 << 10}
+
+var errTooSlow = errors.New("export: the reader is too slow")
+
+// guardWriter renews the write deadline before each write and ends a stream
+// that is slower than the guard allows.
+type guardWriter struct {
+	w     io.Writer
+	rc    *http.ResponseController
+	g     exportGuard
+	start time.Time
+	n     int64
+	// werr is the error of the connection (or the guard), kept apart from the
+	// errors the export itself returns.
+	werr error
+}
+
+func (g *guardWriter) Write(p []byte) (int, error) {
+	if g.g.Idle > 0 {
+		_ = g.rc.SetWriteDeadline(time.Now().Add(g.g.Idle))
+	}
+	n, err := g.w.Write(p)
+	g.n += int64(n)
+	if err != nil {
+		g.werr = err
+		return n, err
+	}
+	if el := time.Since(g.start); g.g.MinRate > 0 && el > g.g.Grace && float64(g.n) < float64(g.g.MinRate)*el.Seconds() {
+		g.werr = errTooSlow
+		return n, errTooSlow
+	}
+	return n, nil
+}
 
 // ExportEvent is what the host is told of a finished export, for its audit.
 type ExportEvent struct {
@@ -25,12 +67,22 @@ type ExportEvent struct {
 	Page   string
 	Folder string
 	Format string
-	// Files and Bytes are the plan's; Sent is what went out (it may be less when
-	// the connection was cut).
+	// Outcome is how the download ended: ExportComplete, ExportCut (the reader
+	// went away or was too slow) or ExportFailed (the server could not finish).
+	Outcome string
+	// Files and Bytes are the plan's; Sent is what went out (less than the plan
+	// when the download did not complete).
 	Files int
 	Bytes int64
 	Sent  int64
 }
+
+// The outcomes of an export that began to be sent.
+const (
+	ExportComplete = "complete"
+	ExportCut      = "cut"
+	ExportFailed   = "failed"
+)
 
 // exportRequest reads the query of both export routes.
 func exportRequest(c *Call) (export.Request, bool) {
@@ -53,57 +105,68 @@ func exportRequest(c *Call) (export.Request, bool) {
 	return req, true
 }
 
-// prepareExport checks what the host says of the caller and prepares the
-// export; it answers the error itself and returns nil.
-func (h *Handlers) prepareExport(c *Call) (*export.Export, export.Request, export.Limits) {
+// startExport reads the request and asks the host whether the caller may. It
+// answers the error itself and returns false.
+func (h *Handlers) startExport(c *Call) (export.Request, export.Limits, bool) {
 	req, ok := exportRequest(c)
 	if !ok {
-		return nil, req, export.Limits{}
+		return req, export.Limits{}, false
 	}
 	lim, err := h.host.ExportAllowed(c)
 	if err != nil {
 		h.fail(c.W, err)
-		return nil, req, lim
+		return req, lim, false
 	}
 	if c.Space.IndexOnly {
 		WriteError(c.W, http.StatusConflict, "unavailable", "The space's files are not here right now, so it cannot be exported.")
-		return nil, req, lim
+		return req, lim, false
 	}
+	return req, lim, true
+}
+
+// prepareExport prepares the export; it must be called with a place taken
+// (ExportSlot), since it reads the pages. It answers the error itself and
+// returns nil.
+func (h *Handlers) prepareExport(c *Call, req export.Request, lim export.Limits) *export.Export {
 	ex, err := export.Prepare(c.R.Context(), c.Space.Space, req, lim)
 	switch {
 	case err == nil:
-		return ex, req, lim
+		return ex
 	case errors.Is(err, export.ErrFormat):
 		WriteError(c.W, http.StatusBadRequest, "invalid", "That export is not available in this format: a page is Markdown or HTML, a folder or space Markdown or a site.")
 	case errors.Is(err, export.ErrEmpty):
 		WriteError(c.W, http.StatusNotFound, "not_found", "There are no pages to export there.")
 	case errors.Is(err, space.ErrNotFound):
 		WriteError(c.W, http.StatusNotFound, "not_found", "No such page or folder.")
+	case errors.Is(err, context.Canceled):
 	default:
 		h.fail(c.W, err)
 	}
-	return nil, req, lim
+	return nil
 }
 
 // PlanExport is GET /api/spaces/{space}/export/plan: what an export would be.
+// Finding out reads the pages, so the call has a place of its own among the
+// plans being made (a small number), taken before anything is read.
 func (h *Handlers) PlanExport(c *Call) {
-	ex, _, _ := h.prepareExport(c)
-	if ex == nil {
+	req, lim, ok := h.startExport(c)
+	if !ok {
 		return
 	}
-	if ex.Mode == export.ModeStream {
-		// Whether a download could start now: the place is taken for no longer than this call.
-		release, ok := h.host.ExportSlot(c)
-		if !ok {
-			h.busy(c)
-			return
-		}
-		release()
+	release, ok := h.host.ExportSlot(c, true)
+	if !ok {
+		h.busy(c)
+		return
+	}
+	defer release()
+	ex := h.prepareExport(c, req, lim)
+	if ex == nil {
+		return
 	}
 	WriteJSON(c.W, http.StatusOK, ex.Plan)
 }
 
-// busy answers an export that has no place among the exports being sent.
+// busy answers an export that has no place among the exports being made.
 func (h *Handlers) busy(c *Call) {
 	c.W.Header().Set("Retry-After", "30")
 	WriteError(c.W, http.StatusTooManyRequests, "rate_limited", "Another export is being made. Try again in a moment.")
@@ -111,7 +174,17 @@ func (h *Handlers) busy(c *Call) {
 
 // GetExport is GET /api/spaces/{space}/export: the export, streamed.
 func (h *Handlers) GetExport(c *Call) {
-	ex, req, _ := h.prepareExport(c)
+	req, lim, ok := h.startExport(c)
+	if !ok {
+		return
+	}
+	release, ok := h.host.ExportSlot(c, false)
+	if !ok {
+		h.busy(c)
+		return
+	}
+	defer release()
+	ex := h.prepareExport(c, req, lim)
 	if ex == nil {
 		return
 	}
@@ -120,36 +193,38 @@ func (h *Handlers) GetExport(c *Call) {
 			Message: "This is too large to download directly (" + countText(ex.Files) + "). Large exports come later, in the background."})
 		return
 	}
-	release, ok := h.host.ExportSlot(c)
-	if !ok {
-		h.busy(c)
-		return
-	}
-	defer release()
-	rc := http.NewResponseController(c.W)
-	_ = rc.SetWriteDeadline(time.Now().Add(exportTimeout))
 	hdr := c.W.Header()
 	hdr.Set("Content-Type", ex.ContentType())
 	hdr.Set("Content-Disposition", `attachment; filename="`+asciiFilename(ex.Filename)+`"; filename*=UTF-8''`+filenameStar(ex.Filename))
 	hdr.Set("Cache-Control", "private, no-store")
 	hdr.Set("X-Content-Type-Options", "nosniff")
 	// Nothing is known of the length of a zip made as it is sent.
-	cw := &countWriter{w: c.W}
-	err := ex.Write(c.R.Context(), cw)
-	if err != nil && cw.n == 0 {
+	gw := &guardWriter{w: c.W, rc: http.NewResponseController(c.W), g: h.exportGuard, start: time.Now()}
+	err := ex.Write(c.R.Context(), gw)
+	if err == nil {
+		h.exported(c, req, ex, gw.n, ExportComplete)
+		return
+	}
+	if gw.n == 0 && gw.werr == nil && c.R.Context().Err() == nil {
 		hdr.Del("Content-Disposition")
 		hdr.Set("Content-Type", "application/json; charset=utf-8")
 		h.fail(c.W, err)
 		return
 	}
-	if err != nil {
-		// The status is out: the connection is cut so the client sees a failed download.
-		h.log.Warn("export stream failed", "space", c.Space.ID, "error", err)
-		if !errors.Is(err, context.Canceled) {
-			panic(http.ErrAbortHandler)
-		}
-		return
+	outcome := ExportFailed
+	if gw.werr != nil || c.R.Context().Err() != nil {
+		outcome = ExportCut
 	}
+	if gw.n > 0 {
+		h.exported(c, req, ex, gw.n, outcome)
+	}
+	h.log.Warn("export stream ended early", "space", c.Space.ID, "outcome", outcome, "sent", gw.n, "error", err)
+	// The status is out: the connection is cut so that the client sees a failed download, not a short file.
+	panic(http.ErrAbortHandler)
+}
+
+// exported tells the host how the download ended.
+func (h *Handlers) exported(c *Call, req export.Request, ex *export.Export, sent int64, outcome string) {
 	scope := "space"
 	switch {
 	case req.Page != "":
@@ -157,18 +232,7 @@ func (h *Handlers) GetExport(c *Call) {
 	case req.Folder != "":
 		scope = "folder"
 	}
-	h.host.Exported(c, ExportEvent{Scope: scope, Page: req.Page, Folder: req.Folder, Format: string(req.Format), Files: ex.Files, Bytes: ex.Bytes, Sent: cw.n})
-}
-
-type countWriter struct {
-	w http.ResponseWriter
-	n int64
-}
-
-func (c *countWriter) Write(p []byte) (int, error) {
-	n, err := c.w.Write(p)
-	c.n += int64(n)
-	return n, err
+	h.host.Exported(c, ExportEvent{Scope: scope, Page: req.Page, Folder: req.Folder, Format: string(req.Format), Outcome: outcome, Files: ex.Files, Bytes: ex.Bytes, Sent: sent})
 }
 
 func countText(files int) string {

@@ -573,7 +573,7 @@ func (h localHost) Opened(*Call, Read) {}
 // like.
 func (h localHost) ExportAllowed(*Call) (export.Limits, error) { return export.Limits{}, nil }
 
-func (h localHost) ExportSlot(*Call) (func(), bool) { return func() {}, true }
+func (h localHost) ExportSlot(*Call, bool) (func(), bool) { return func() {}, true }
 
 func (h localHost) Exported(*Call, ExportEvent) {}
 

@@ -22,6 +22,7 @@ type ref struct {
 // destination in place and leave every other byte as it is.
 func scan(body string) []ref {
 	var out []ref
+	pending := false // the last line ended in "](": the destination may start the next one
 	fence := byte(0)
 	fenceLen := 0
 	for pos := 0; pos <= len(body); {
@@ -50,7 +51,16 @@ func scan(body string) []ref {
 			}
 		}
 		if fence == 0 {
-			out = scanLine(line, pos, out)
+			if pending {
+				if r, ok := destAt(line, 0); ok {
+					r.start += pos
+					r.end += pos
+					out = append(out, r)
+				}
+			}
+			out, pending = scanLine(line, pos, out)
+		} else {
+			pending = false
 		}
 		if nl < 0 {
 			break
@@ -86,7 +96,7 @@ func fenceOf(line string) (byte, int) {
 	return c, n
 }
 
-func scanLine(line string, base int, out []ref) []ref {
+func scanLine(line string, base int, out []ref) ([]ref, bool) {
 	// [label]: destination "title"
 	if t := strings.TrimLeft(line, " "); len(line)-len(t) <= 3 && strings.HasPrefix(t, "[") {
 		if i := strings.Index(t, "]:"); i > 0 {
@@ -94,7 +104,7 @@ func scanLine(line string, base int, out []ref) []ref {
 			if r, ok := destAt(line, off); ok {
 				r.start += base
 				r.end += base
-				return append(out, r)
+				return append(out, r), false
 			}
 		}
 	}
@@ -137,11 +147,14 @@ func scanLine(line string, base int, out []ref) []ref {
 					r.end += base
 					out = append(out, r)
 					i = r.end - base - 1
+				} else if strings.TrimSpace(line[i+2:]) == "" {
+					// A destination may begin on the next line.
+					return out, true
 				}
 			}
 		}
 	}
-	return out
+	return out, false
 }
 
 // destAt reads a destination starting at line[i:], after blanks.

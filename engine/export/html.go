@@ -19,10 +19,12 @@ const (
 	MaxInline      = 16 << 20
 )
 
-var imageTypes = map[string]string{
+// inlineTypes are the images that are put in a standalone file as data: addresses:
+// the four every browser shows the same way. Others (SVG, which may carry
+// script, AVIF, BMP, ICO) go beside the page in a zip.
+var inlineTypes = map[string]string{
 	".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".gif": "image/gif",
-	".webp": "image/webp", ".avif": "image/avif", ".svg": "image/svg+xml", ".bmp": "image/bmp",
-	".ico": "image/x-icon",
+	".webp": "image/webp",
 }
 
 // pageHTML renders a page the way the public pages are, standing alone: the
@@ -53,15 +55,15 @@ func (x *exporter) prepareHTML(_ context.Context, e entry) (*Export, error) {
 	}
 	// The first pass finds what the page refers to.
 	u := &used{size: map[string]int64{}}
-	_, body := x.pageHTML(p, e, func(rel string) (string, bool) {
+	first, body := x.pageHTML(p, e, func(rel string) (string, bool) {
 		u.note(x, rel)
 		return "x", u.size[rel] >= 0
 	}, "")
-	inline := !body.HasMath
+	inline := !body.HasMath && !u.remote
 	var total int64
 	for _, rel := range u.assets {
 		size := u.size[rel]
-		if _, isImage := imageTypes[strings.ToLower(path.Ext(rel))]; !isImage || size > MaxInlineImage {
+		if _, ok := inlineTypes[strings.ToLower(path.Ext(rel))]; !ok || size > MaxInlineImage {
 			inline = false
 		}
 		total += size
@@ -70,23 +72,33 @@ func (x *exporter) prepareHTML(_ context.Context, e entry) (*Export, error) {
 		inline = false
 	}
 	name := SafeSegment(e.title)
-	est := int64(len(p.Body)) + total
 	if inline {
-		return &Export{
+		// Base64 is a third larger than the file.
+		est := int64(len(first)) + total/3*4 + 4
+		ex := &Export{
 			Plan:     Plan{Mode: ModeStream, Files: 1, Bytes: est, Type: typeHTML},
 			Filename: name + ".html",
+			lim:      x.lim,
 			run: func(ctx context.Context, w io.Writer) error {
 				html, _ := x.pageHTML(p, e, func(rel string) (string, bool) { return x.dataURI(ctx, rel) }, "")
 				_, err := w.Write(html)
 				return err
 			},
-		}, nil
+		}
+		if x.over(1, est, false) {
+			ex.Mode = ModeJob
+			ex.run = nil
+		}
+		return ex, nil
 	}
 	files := 1 + len(u.assets)
+	est := int64(len(first)) + total
 	if body.HasMath {
-		files += len(publish.StaticFiles())
+		n, size := mathFiles()
+		files += n
+		est += size
 	}
-	ex := &Export{Plan: Plan{Mode: ModeStream, Files: files, Bytes: est, Type: typeZip}, Filename: name + ".zip"}
+	ex := &Export{Plan: Plan{Mode: ModeStream, Files: files, Bytes: est, Type: typeZip}, Filename: name + ".zip", lim: x.lim}
 	if x.over(ex.Files, ex.Bytes, u.remote) {
 		ex.Mode = ModeJob
 		return ex, nil
@@ -97,11 +109,12 @@ func (x *exporter) prepareHTML(_ context.Context, e entry) (*Export, error) {
 
 // dataURI is an attachment as a data: address, for an image that fits.
 func (x *exporter) dataURI(ctx context.Context, rel string) (string, bool) {
-	ct, ok := imageTypes[strings.ToLower(path.Ext(rel))]
+	ct, ok := inlineTypes[strings.ToLower(path.Ext(rel))]
 	if !ok {
 		return "", false
 	}
-	if size, _, ok := x.assetInfo(rel); !ok || size > MaxInlineImage {
+	// Only the space's own files: never one fetched from an attachment repository.
+	if size, local, ok := x.assetInfo(rel); !ok || !local || size > MaxInlineImage {
 		return "", false
 	}
 	f, _, _, err := x.sp.OpenFileTag(ctx, rel)
@@ -153,7 +166,10 @@ func (x *exporter) zipHTML(ctx context.Context, w io.Writer, p *space.Page, e en
 }
 
 // writeSite is the entries as a static site: the files publish.BuildSite makes
-// for public pages, for every page here, in a zip.
+// for public pages, for every page here, in a zip. Every link between its files
+// names the file, so that it opens from a folder on a disk. The pages are not
+// held: BuildSite reads each when it renders it, twice (once to find the
+// attachments and the math, once to write it).
 func (x *exporter) writeSite(ctx context.Context, w io.Writer, es []entry, top string) error {
 	var pages []publish.SitePage
 	var asks []string
@@ -174,16 +190,28 @@ func (x *exporter) writeSite(ctx context.Context, w io.Writer, es []entry, top s
 			ask += "-page"
 		}
 		asks = append(asks, ask)
-		pages = append(pages, publish.SitePage{ID: p.ID, Folder: p.Folder, Meta: p.Meta, Body: p.Body, Updated: upd})
+		id := p.ID
+		pages = append(pages, publish.SitePage{ID: id, Folder: p.Folder, Meta: p.Meta, Updated: upd, Load: func() string {
+			q, err := x.sp.Get(id)
+			if err != nil {
+				return ""
+			}
+			return q.Body
+		}})
 	}
 	for i, s := range publish.AssignSlugs(asks) {
 		pages[i].Slug = s
 	}
 	built := publish.BuildSite(publish.SiteSpec{
-		Title: x.req.Name, Index: true, ShowFolders: true, Pages: pages,
+		Title: x.req.Name, Index: true, ShowFolders: true, Offline: true, Pages: pages,
 		AssetSize: func(rel string) (int64, bool) {
-			size, _, ok := x.assetInfo(rel)
-			return size, ok
+			size, local, ok := x.assetInfo(rel)
+			// An attachment that is not a file of the space is never fetched for a download,
+			// and a name a system refuses cannot be written.
+			if !ok || !local || !validName(rel) || !windowsSafe(rel) {
+				return 0, false
+			}
+			return size, true
 		},
 	})
 	zo := newZip(w, top, x.req.Now)
