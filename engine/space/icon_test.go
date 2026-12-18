@@ -74,9 +74,6 @@ func TestIconEmojiAndNameAreKeptInSpaceYML(t *testing.T) {
 	if err := s.Flush(); err != nil {
 		t.Fatal(err)
 	}
-	if err := s.Flush(); err != nil {
-		t.Fatal(err)
-	}
 	if show := git(t, s.Root(), "show", "HEAD:.petalbook/space.yml"); !strings.Contains(show, "icon: book-open") {
 		t.Fatalf("committed:\n%s", show)
 	}

@@ -6,7 +6,7 @@ import { t } from '@/i18n'
 
 // The colors of an icon as a row of swatches, "Default" (the color of the text) first. One radio group: Tab enters it
 // on the one chosen, the arrow keys move between them (and choose, as radios do), Home and End go to the ends. A swatch
-// is 32 px (36 px on a touch screen) with a 44 px hit area; the one chosen has a ring and a check, so it does not rest
+// is a 32 px button (36 px on a touch screen, 8 px apart, with a 44 px hit area) around a 24 px dot; the one chosen has a ring and a check, so it does not rest
 // on its color alone. The check is drawn in the page's background color, which is the opposite of the swatch in both
 // themes (the swatches are dark in the light theme and light in the dark one).
 export function ColorSwatches({
@@ -59,7 +59,7 @@ export function ColorSwatches({
       role="radiogroup"
       aria-label={t.icons.color}
       onKeyDown={move}
-      className="flex min-w-0 flex-1 flex-wrap items-center"
+      className="flex min-w-0 flex-1 flex-wrap items-center gap-1 pointer-coarse:gap-2"
     >
       {all.map(swatch)}
     </div>
