@@ -182,8 +182,8 @@ describe('the editor page', () => {
     })
   it('the three widths are three different columns', () => {
     expect(new Set(PAGE_WIDTHS.map(editorColumn)).size).toBe(3)
-    expect(editorColumn('standard')).toContain('max-w-[720px]')
-    expect(editorColumn('wide')).toContain('max-w-[960px]')
+    expect(editorColumn('standard')).toContain('max-w-[39rem]')
+    expect(editorColumn('wide')).toContain('max-w-[52rem]')
     expect(editorColumn('full')).toContain('max-w-none')
     // On a phone every width is the whole pane.
     for (const w of ['standard', 'wide'] as const) expect(editorColumn(w)).toContain('max-md:max-w-none')
@@ -360,7 +360,7 @@ describe('the real layout and its skeleton share one constant', () => {
     })
 
   it('the real columns no longer spell the widths out', () => {
-    expect(src('components/editor/EditorSession.tsx')).not.toContain('max-w-[720px]')
+    expect(src('components/editor/EditorSession.tsx')).not.toContain('max-w-[39rem]')
     expect(src('components/home/HomePage.tsx')).not.toContain('max-w-3xl')
     expect(src('components/settings/SettingsRoute.tsx')).not.toContain('max-w-2xl')
   })
@@ -373,15 +373,15 @@ describe('no generic page skeleton where a shape is known', () => {
       !p.endsWith('.test.tsx'),
   )
   it('finds the components', () => expect(inScope.length).toBeGreaterThan(50))
-  it('none of them uses the centered 720px PageFallback', () => {
+  it('none of them uses the centered standard-width PageFallback', () => {
     const left = inScope.filter((p) => /\bPageFallback\b/.test(sources[p]))
     expect(left).toEqual([])
   })
-  it('none of them draws its own centered 720px column of bars', () => {
+  it('none of them draws its own centered standard-width column of bars', () => {
     const left = inScope.filter(
       (p) =>
         p !== '/src/components/editor/EditorSession.tsx' &&
-        /max-w-\[720px\][^"'`]*/.test(sources[p]) &&
+        /max-w-\[39rem\][^"'`]*/.test(sources[p]) &&
         /<Skeleton/.test(sources[p]),
     )
     expect(left).toEqual([])
