@@ -5,6 +5,9 @@ import { sharedSpace } from '@/api/fixtures/data/model'
 import { FileOpsProvider } from '@/components/files/FileOps'
 import { editorColumn, editorToolbarColumn, sourceColumn } from '@/components/layout/frames'
 import { QuickCaptureProvider } from '@/components/layout/QuickCapture'
+import { createRoot } from 'react-dom/client'
+import { diffHeader } from '@/diff'
+import { HeaderChanges } from '@/components/history/HeaderChanges'
 import { PreferencesPanel } from '@/components/settings/PreferencesPanel'
 import { SidebarProvider } from '@/components/ui/sidebar'
 import PageEditor from '@/pages/PageEditor'
@@ -308,5 +311,31 @@ describe('the personal default, in the settings', () => {
     localStorage.setItem(PAGE_WIDTH_PREF, JSON.stringify('full'))
     m = await mount(<PreferencesPanel />, { fixtures: true })
     expect(q<HTMLSelectElement>('#pref-page-width')!.value).toBe('full')
+  })
+})
+
+describe('history', () => {
+  it('names the key and its values in the changes of the header, in both languages', async () => {
+    const host = document.createElement('div')
+    document.body.appendChild(host)
+    const root = createRoot(host)
+    await act(async () =>
+      root.render(
+        <HeaderChanges
+          changes={diffHeader({ title: '甲', page_width: 'wide' }, { title: '甲', page_width: 'full' })}
+        />,
+      ),
+    )
+    expect(host.querySelector('dt')!.textContent).toBe(t.history.pageWidthKey)
+    expect(host.querySelector('dd')!.textContent).toContain(t.pageWidth.wide)
+    expect(host.querySelector('dd')!.textContent).toContain(t.pageWidth.full)
+    expect(host.querySelector('dd')!.textContent).not.toContain('page_width')
+    expect(en.history.pageWidthKey).toBe('Page width')
+    expect(zhCN.history.pageWidthKey).toBe('页面宽度')
+    // Taken away, it reads as the default.
+    await act(async () => root.render(<HeaderChanges changes={diffHeader({ page_width: 'wide' }, {})} />))
+    expect(host.querySelector('dd')!.textContent).toContain(t.pageWidth.wide)
+    await act(async () => root.unmount())
+    host.remove()
   })
 })

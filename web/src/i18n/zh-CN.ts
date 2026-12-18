@@ -1485,6 +1485,7 @@ export const zhCN = {
     tagRemoved: (tag: string) => `去掉标签 ${tag}`,
     otherKey: (key: string) => key,
     coverKey: '封面',
+    pageWidthKey: '页面宽度',
     empty_: '（空）',
     loadingVersion: '正在读取这个版本…',
     versionFailed: '这个版本读取失败',

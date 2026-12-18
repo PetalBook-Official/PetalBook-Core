@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"petalbook.app/core/engine/index"
+	"petalbook.app/core/engine/page"
 )
 
 func isWidthInvalid(err error) bool {
@@ -86,5 +87,66 @@ func TestAHandWrittenPageWidthIsKeptOnSave(t *testing.T) {
 	}
 	if _, err := s.Save(Author{}, q.ID, q.Rev, q.Meta, "y\n"); err != nil {
 		t.Fatalf("a save that leaves it alone is refused: %v", err)
+	}
+}
+
+// A header written by hand with a number under page_width is a property of its page, a number: renaming a type's field of
+// that name keeps it a number, and a save that sends the number back for the value the file has is not refused.
+func TestAHandWrittenNumericPageWidthStaysANumber(t *testing.T) {
+	t.Parallel()
+	needGit(t)
+	s := open(t)
+	writeType(t, s.Root(), "box", `{"title":"Box","properties":{"page_width":{"type":"number"}}}`)
+	p := mustCreate(t, s, "Work", meta("title", "A", "type", "box"), "x\n")
+	raw := strings.Replace(readDisk(t, s, p.Path), "type: box", "type: box\npage_width: 960", 1)
+	if err := os.WriteFile(filepath.Join(s.Root(), p.Path), []byte(raw), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.Reindex(); err != nil {
+		t.Fatal(err)
+	}
+	got, err := s.Get(p.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// What the browser sends back for the unchanged value is the parsed number.
+	req := got.Meta.Clone()
+	req[req.Index("page_width")] = page.Field{Key: "page_width", Value: float64(960)}
+	if _, err := s.Save(Author{}, got.ID, got.Rev, req, "x\n"); err != nil {
+		t.Fatalf("a save that leaves the number alone: %v", err)
+	}
+	var rev string
+	ts, _, _ := s.Types()
+	for _, ti := range ts {
+		if ti.Name == "box" {
+			rev = ti.Rev
+		}
+	}
+	// The value is read as the number it is, never as text; a rename of the old field never turns it into text.
+	if v, _ := page.Parse([]byte(readDisk(t, s, p.Path))).Meta().Get("page_width"); v != int64(960) && v != float64(960) {
+		t.Fatalf("read as %#v", v)
+	}
+	res, err := s.RenameTypeField(Author{}, "box", rev, "page_width", "wide_px")
+	if err != nil {
+		t.Fatalf("%+v %v", res, err)
+	}
+	if disk := readDisk(t, s, p.Path); strings.Contains(disk, `"960"`) || strings.Contains(disk, "'960'") || !strings.Contains(disk, "960\n") {
+		t.Errorf("the number was written as text:\n%s", disk)
+	}
+}
+
+// A template is judged as a page is: a width or a cover that no page could have is refused when it is put, not when
+// somebody makes a page from it.
+func TestATemplateWithABadWidthOrCoverIsRefused(t *testing.T) {
+	t.Parallel()
+	s := open(t)
+	if _, err := s.PutTemplate(Author{}, "a", "", meta("title", "T", "page_width", "huge"), "x\n"); !isWidthInvalid(err) {
+		t.Errorf("width: %v", err)
+	}
+	if _, err := s.PutTemplate(Author{}, "b", "", meta("title", "T", "cover", 3), "x\n"); !isInvalid(err) {
+		t.Errorf("cover: %v", err)
+	}
+	if _, err := s.PutTemplate(Author{}, "c", "", meta("title", "T", "page_width", "wide"), "x\n"); err != nil {
+		t.Errorf("a good width: %v", err)
 	}
 }

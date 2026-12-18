@@ -217,6 +217,13 @@ func (s *Space) PutTemplate(by Author, name, baseRev string, meta page.Meta, bod
 	if err := checkBody(body); err != nil {
 		return nil, err
 	}
+	// A template is judged as a page is, so a page made from it is never refused for its header.
+	if err := checkCover(nil, meta); err != nil {
+		return nil, err
+	}
+	if err := checkPageWidth(nil, meta); err != nil {
+		return nil, err
+	}
 	doc := page.Parse(nil)
 	if err := doc.SetMeta(meta.Clone()); err != nil {
 		return nil, invalidf("%v.", err)

@@ -1524,6 +1524,7 @@ export const en: Messages = {
     tagRemoved: (tag) => `Tag removed: ${tag}`,
     otherKey: (key) => key,
     coverKey: 'Cover',
+    pageWidthKey: 'Page width',
     empty_: '(empty)',
     loadingVersion: 'Loading this version…',
     versionFailed: 'Could not load this version',

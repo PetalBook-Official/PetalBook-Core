@@ -432,7 +432,7 @@ func encodeMapping(root *yaml.Node) (string, error) {
 // textKeys are header fields whose scalar value is always read as text, so a
 // title like `1984` or an id of only digits is not turned into a number. The
 // entries of a tags or source list are text too (see nodeValue).
-var textKeys = map[string]bool{"id": true, "title": true, "subtitle": true, "source": true, "tags": true, "type": true, "created": true, "icon": true, "color": true, "page_width": true}
+var textKeys = map[string]bool{"id": true, "title": true, "subtitle": true, "source": true, "tags": true, "type": true, "created": true, "icon": true, "color": true}
 
 func metaFromNode(root *yaml.Node) Meta {
 	m := Meta{}
