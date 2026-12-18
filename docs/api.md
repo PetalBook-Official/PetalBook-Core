@@ -1668,7 +1668,8 @@ repeats the request after one of the routes below succeeds.
 - an organization's protected acts, in the organization's session of an administrator: designating or releasing an emergency account (`PUT /api/admin/tenants/{tenant}/members/{id}/emergency`), changing a rule of signing in or of who may join (`PUT /api/admin/tenants/{tenant}/settings/{key}` for any `signin.*` or `registration.*` key, `signin.ssoOnly` either way), making, changing or deleting a sign-in provider (`POST /api/admin/tenants/{tenant}/providers`, `PATCH` and `DELETE /api/admin/tenants/{tenant}/providers/{id}`) or a verified domain (`DELETE /api/admin/tenants/{tenant}/domains/{domain}`), and making, changing, deleting or giving an organization's custom role (`POST /api/admin/tenants/{tenant}/roles`, `PATCH` and `DELETE …/roles/{id}`, `PUT` and `DELETE …/roles/{id}/holders/{kind}/{subject}`). The confirmation step (`409 confirm_required`) stays: the session is asked first, and then the plan. For these a single sign-on of that organization made in the session within ten minutes counts too;
 - a site administrator acting on a person's account (another's, or their own through these routes), once found allowed: setting a temporary password (`POST /api/users/{id}/password`), mailing a reset link (`POST /api/users/{id}/password-reset`), deleting a passkey (`DELETE /api/users/{id}/passkeys/{passkey}`), deleting the account (`DELETE /api/users/{id}`), ending the person's sessions or one of them (`DELETE /api/users/{id}/sessions`, `DELETE /api/users/{id}/sessions/{session}`), removing a linked sign-in (`DELETE /api/users/{id}/links/{link}`), and any `PATCH /api/users/{id}` that changes how the person signs in or where their mail goes: `username`, `role`, `email`, `emailVerified` (and `emailMode: "mark"`), `passkeyRequired`, `disabled` (either way), `siteAdmin`. A patch of only `name`, `quota` or `remoteExempt` does not ask. The administrator of an organization does not act on accounts and is answered `403 account_not_held` as before;
 - what makes a way in for someone else at the site, asked of the session itself (no organization's single sign-on stands in): the sender of mail (`PUT /api/admin/mail`: every code and reset link goes through it), a sign-in provider of the site (`POST /api/admin/providers`, `PUT`, `PATCH` and `DELETE /api/admin/providers/{id}`, `POST /api/admin/providers/{id}/manifest` and `/manifest/retry`: whoever answers for a provider signs in as the people linked to it), the sign-in settings (`PUT /api/admin/security`, and `PUT /api/admin/settings/{key}` for any `signin.*` or `registration.*` key), and making a site administrator (`siteAdmin: true` in `POST /api/invites` or `POST /api/admin/users`);
-- a bulk action whose single action is one of these (`POST /api/admin/bulk` of `delete_users`, `disable_users`, `enable_users`, `change_capabilities`): the token is kept for the retry. Each confirmed action is pinned to its single route in the source (`bulkTwins`), so the two ask alike;
+- an export of spaces by the administration (`POST /api/admin/exports`): it takes the data of many spaces out of the server, so it asks as taking one's own account data would;
+- a bulk action whose single action is one of these (`POST /api/admin/bulk` of `delete_users`, `disable_users`, `enable_users`, `change_capabilities`, `export`): the token is kept for the retry. Each confirmed action is pinned to its single route in the source (`bulkTwins`), so the two ask alike;
 - making a way in for someone, in the organization the request names (where a single sign-on of it within ten minutes counts too, as for its protected acts), once found allowed there: making an account (`POST /api/admin/users`: its link sets the password and proves the address), an invitation that makes an administrator of the organization or of the site (`POST /api/invites` with `role: "admin"` or `siteAdmin: true`; `POST /api/admin/members/batch` when a row, not a dry run, invites someone as `admin`), and making a member an active administrator (`PATCH /api/admin/tenants/{tenant}/members/{id}` to `role: "admin"`, or back to `active` while `admin`). Inviting or setting a member or a viewer does not ask.
 
 Leaving an organization is not one: nobody is kept in by it. (The server has
@@ -5660,7 +5661,7 @@ it as a PDF, is the client's own print view and has no endpoint (see "Printing a
 
 An export streams: it is written to the response as the files are read, nothing is held in memory but one page (a site
 is rendered and written one page at a time), and nothing is written to the server's disk. Images and other files that are compressed already are stored in the zip as
-they are; only text is compressed. Larger exports are made in the background (later; see below).
+they are; only text is compressed. Larger exports are made in the background, as a job (see "Large exports as jobs" below).
 
 #### `GET /api/spaces/{space}/export/plan`
 
@@ -5761,12 +5762,107 @@ whatever its end: `outcome` is `complete`, `cut` (the reader went away or was to
 not finish), and `sent` is what went out, which is `0` when it ended before the first byte. A request refused before
 that (forbidden, too large, busy, not found, a plan that cannot be made) writes none.
 
+#### Large exports as jobs
+
+An export over the limits (the plan's `mode` is `job`), or one the person would rather not wait for, is made in the
+background and kept for a few days, to be downloaded from **My exports**. Only the server has jobs: the single-user
+engine answers `404` to every route of this section, because it has no limits and always streams (its own folder is the
+person's already). A job writes the same files as a stream (`engine/export`); it is the server's lowest priority.
+
+#### `POST /api/spaces/{space}/exports`
+
+Needs `read`, under `exports.members`, as the download does (a view as a person, an administrator's view of a space
+they are not in and an API token are refused: `403 view_as_read_only`, `403 export_forbidden`, `403 token_scope`).
+`{"folder": "", "format": "md"}`: `folder` is as in the query of the download (absent or empty for the whole space),
+`format` is `md` or `site`. Nothing is read to answer: the job is queued, and the pages are read when it runs.
+`202` with `{"job": <export>}` (the shape below, `state: "queued"`).
+
+- **Errors**: `400 invalid`, `403 export_forbidden`, `404` (no such folder, or a space the caller is not in), `409
+  unavailable` (the space's files are not on the server and it cannot be restored now), `409 export_pending` (the
+  person has 2 exports queued or running), `409 export_limit` (the person already keeps 5 ready exports, or their ready
+  exports take 2 GiB: delete one first), `507 exports_full` (what exports take is over `exports.maxBytes`, 20 GiB by
+  default) and `507 insufficient_storage` (what they take is over a tenth of the disk's free room, counted with what
+  they already take: try again later) and `429 rate_limited` (50 exports already wait on the server).
+- The job is audited as `export_created` (category `data`) with `{scope, folder, format, space, export, streamed:
+  false}`.
+
+#### `GET /api/exports`, `GET /api/exports/{id}`
+
+The caller's own exports of spaces, newest first (at most 50). Nobody else's is ever listed or found: another person's
+id is `404`, whoever asks, tenant and site administrators included (their exports of whole spaces are the
+administration's, `/api/admin/exports`). A session is needed; an API token is `403 token_scope`. The list answers
+`{"items": [<export>], "limits": {"active": 2, "kept": 5, "bytes": 2147483648, "usedBytes": 0, "usedKept": 0}}` (what a person may have,
+and what they use now: `usedKept` counts the ready exports not past their days, those the administration made for them included), the single one `<export>`:
+
+```json
+{"id": "01JE…", "state": "ready", "space": {"id": "01JD…", "name": "Notes", "open": true}, "folder": "", "format": "md",
+ "bytes": 18423, "created": "…", "finished": "…", "expires": "…", "error": "", "warnings": []}
+```
+
+- `state` is `queued`, `running`, `ready`, `failed` (`error` says why) or `expired` (past `expires` and not yet removed:
+  it cannot be downloaded). `bytes` is the size of the file once ready, and what has been written so far while running.
+  `finished` is absent until the job ended, and `expires` is `""` until then: the days of keeping count from the end of
+  the job, not from the request, so a job that waits long is not swept. `open` says whether the person can still read that space. `warnings` lists
+  what the export could not include (an attachment that could not be fetched).
+
+#### `GET /api/exports/{id}/download`
+
+The file, `application/zip`, with `Content-Disposition: attachment` (both `filename` and `filename*`), `Cache-Control:
+private, no-store`, and `Range` supported. The person who made the export, with a session. It takes no place among the
+streamed exports (it is a file on the disk, not made as it goes), and has the same write deadline and minimum rate as
+a stream (a download that stalls or crawls is cut). The rights are asked again: a person who can no longer read the
+space is `403 forbidden`, and `403 export_forbidden` when `exports.members` no longer allows them to export. The organisation of the space is
+entered as for its other routes: its single sign-on, passkey and changed terms are asked now (`403 tenant_sso_required`,
+`passkey_required`, `terms_required`). `404` for
+another person's export; `409 busy` while it is not ready; `404` once it expired or its file is gone. A row is written
+(`export_downloaded`, `data`) for each download that begins (not for each `Range` request after the first).
+
+#### `DELETE /api/exports/{id}`
+
+`204`: the file and the row are removed (`export_deleted`). An export that is queued or running is cancelled first; one
+that cannot be stopped in time and finishes all the same is removed as it ends, and nobody is told it is ready.
+
+#### How jobs are run
+
+- **Two lanes, one job each.** A person's exports share one lane and the administration's (`POST /api/admin/exports`)
+  another; each lane runs one job at a time, oldest first, so at most two export jobs run at once on the server, and
+  neither lane waits for the other. Both start a job only while no bulk action and no move of storage is running; those
+  never wait for an export.
+- **Low priority.** A job runs on one thread of its own, at the lowest priority the system allows (`nice` 19 on Linux),
+  and rests in proportion to each page and chunk it writes (at most 5 seconds at a time): it spends at most half of one
+  processor, and it rests more while the machine's load is above its cores. It never holds a request, a lock of a space
+  or a database transaction while it runs.
+- **Asked again when it runs.** When a job starts, the person's right is checked again: for a person's export, that they
+  still read the space and `exports.members` still lets them export it; for a tenant administrator's, that each space
+  is still in their organisation. Otherwise the job ends `failed` ("You can no longer export this space.") and writes
+  nothing.
+- **Limits** (the server's defaults), for a person and the same for the exports an administrator asks for: 2 queued or
+  running and 5 ready ones that are not past their days, their ready exports at most 2 GiB; for the server, 50 waiting,
+  and for all exports `exports.maxBytes` and a tenth of the free disk room, whichever is less. A job whose file would pass
+  the room that is left (the server's or the person's) ends `failed` ("The exports already take the room they may. Delete
+  one, or try again later.") and its partial file is removed.
+- **Files** are `DATA/exports/{id}.zip`, written to `{id}.zip.tmp` and renamed when whole. They expire 7 days after the
+  job ended (`exports.days`) and the sweeper (hourly) removes them. After a restart a queued job stays queued, and a
+  person's job that was running is queued again (at most three tries; progress and the partial file are removed); the
+  administration's running job ends `failed`.
+- **Notifications**: `export_ready` (`ref` the export; `{"export", "space", "name", "format", "bytes", "expires"}`) when it
+  is ready and `export_failed` (`{"export", "space", "name", "error"}`) when it failed, to the person who asked,
+  administrators included (for the administration's export `format` is `archive`, `name` lists the spaces, `count` is how
+  many and `admin` is `true`), with rows of the same names in the audit log (`data`). The web links a person's to
+  **My exports** and the administration's to the console's Exports.
+- **The administration** exports several spaces in one job with `POST /api/admin/exports` (see "Exports" under
+  Administration): a zip with a folder for each space, always the full archive. It needs a fresh session (`403
+  reverify_required`; see "The actions that ask"), writes `export_created` (`data`) naming the spaces and their names, and
+  runs in its own lane under the same limits, counted with the exports of the person who asked. Its job (the one `GET /api/admin/jobs` lists) has `expires: null` while it
+  waits or runs.
+
 #### The web
 
 The page menu's **Export…** dialog offers Markdown, HTML and Print or save as PDF. A folder's context menu has **Export
 folder…** (a zip of Markdown, or an HTML site), and the space's settings, General, has **Export space**. They call the
-plan first and show its errors in the dialog: too large (large exports come later, in the background), not allowed, or
-busy (try again in a moment).
+plan first and show its errors in the dialog: not allowed, or busy (try again in a moment). A plan that says `job` offers
+**Prepare in the background** instead of a download (`POST …/exports`), and the account menu has **My exports**
+(`/exports`) for the files made, with their state, size and expiry, **Download** and **Delete**.
 
 ## Page types
 
@@ -7783,6 +7879,8 @@ kinds (a registry in the server's code, `store.NotifyKinds`):
 | `publishing_failed` | pushing a space's public pages to a GitHub Pages target kept failing for a day (see "Public pages"; written by that target, built after the part served here); to each owner of the space; `ref` is the space | `{"space", "target", "error"}` |
 | `pages_left_on_github` | the files a deleted space had pushed to GitHub Pages could not be removed for a week; to the site's administrators, never to the person whose account was deleted; `ref` is the space | `{"repository", "branch", "error"}` |
 | `attachments_auto_removed` | the daily automatic cleanup of a space removed at least one file (see "Attachments no page refers to"); to each owner of the space; `ref` is the space | `{"space", "count", "bytes"}` |
+| `export_ready` | an export made in the background is ready to download (see "Large exports as jobs"); to the person who asked; `ref` is the export; written with the `export_ready` audit row | `{"export", "space", "name", "format", "bytes", "expires"}` (`space` the id, `name` as it is called; the administration's export adds `"admin": true` and `"count"`, and `name` lists its spaces) |
+| `export_failed` | an export made in the background could not be made; to the person who asked; `ref` is the export; written with the `export_failed` audit row | `{"export", "space", "name", "error"}` |
 | `quota_near`, `quota_over` | a person's or a tenant's usage row first came to 80 % of a byte, page or space limit, or first went over one (see "Read-only over a quota"); scope `person` to the person, scope `tenant` to each of the tenant's enabled administrators; not again until the row falls below and crosses again; `ref` is the tenant | `{"quota", "scope", "limit", "used", "tenant"}` (`tenant` its name) |
 
 There is no catch-all kind: each event of an account or a space is a kind of its
@@ -13175,10 +13273,15 @@ recycle items, or a user (their personal space and the spaces of rules 1 and 2).
   space" for personal spaces from 3.7), in the recycle bin or not.
   Every export is audited (`export_created`, `export_downloaded`), and every
   owner of the space gets a notice in their account.
-- Exports are written to `DATA/exports/`, kept 7 days (`exports.days`, site
+- Exports are written to `DATA/exports/`, kept 7 days after they ended (`exports.days`, site
   only) and count against `exports.maxBytes` (site only, 20 GiB by default):
-  `507 exports_full` beyond it. One export at a time per tenant, two on the
-  server; the rest wait.
+  `507 exports_full` beyond it. The administration's exports run one at a time, in a lane of
+  their own in the lowest-priority lanes of the server's jobs (see "Large exports as jobs"), and the same
+  limits for the queued, kept and stored exports of the person who asked apply (`409 export_pending`,
+  `409 export_limit`, `507 insufficient_storage`, `429 rate_limited`); the rest wait. The one
+  who asked is told when it is ready or failed (`export_ready`, `export_failed`). Several spaces
+  make one export, one folder each, and it needs a fresh session
+  (`403 reverify_required`).
 
 **As built.** An export's `state` is `queued` (waiting for its turn), `running`,
 `ready` or `failed` (with `error`); a ready export lists in `warnings` what it
@@ -13252,8 +13355,9 @@ count the items (the spaces of an export), `bytesDone` the bytes written;
   `export` with `tenant.data.export`, `recycle.*` with `tenant.recycle.read`.
   `next` is the cursor of the following page.
 - Slots: a tenant runs at most `jobs.perTenant` (default 1) bulk actions and,
-  apart from them, as many exports and moves of attachments; the server runs at
-  most `jobs.maxRunning` (default 2) of all of them together. A recycle action
+  apart from them, as many moves of attachments; the server runs at
+  most `jobs.maxRunning` (default 2) of all of them together. Exports are not
+  among them: they run in lanes of their own, behind these (see "Large exports as jobs"). A recycle action
   takes none but holds its item (one job at a time per item).
   After a restart a running `export` or `bulk` job reads `failed` or
   `interrupted`; a move or a purge is taken up again, a restore is undone (the
@@ -13457,7 +13561,8 @@ of file, images included.
 |---|---|---|
 | `space_deleted`, `space_restored`, `space_purged` | a space went into, out of, or was purged from the recycle bin | `item`, `space`, `name`, `bytes`, `reason`, `bulk` (job id) |
 | `user_deleted`, `user_restored`, `user_purged` | the same for a person | `item`, `user`, `username`, `transfers`, `recycled` (space ids), `reason`, `bulk` |
-| `export_created`, `export_downloaded`, `export_deleted` | an export | `export`, `spaces` |
+| `export_created`, `export_downloaded`, `export_deleted` | an export | `export`, `spaces` (ids), `names` (as they were called); for an export of one space made in the background, `space`, `folder`, `format`, `streamed: false` |
+| `export_ready`, `export_failed` | an export made in the background ended | `export`, `space`, `bytes` or `error` |
 | `space_viewed` | an administrator started or extended a view | `space`, `reason`, `until` |
 | `page_viewed` | an administrator opened a page or file in a view (once an hour per page) | `space`, `page` or `path`; `viewAs` in a view as a person |
 | `view_as_started` | an administrator started a view as a person (about the person) | `viewAs`, `reason`, `until` |

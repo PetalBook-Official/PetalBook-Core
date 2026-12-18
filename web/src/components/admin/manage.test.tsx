@@ -10,6 +10,8 @@ import { ta } from '@/i18n/admin'
 import { t } from '@/i18n'
 import { tc } from '@/i18n/console'
 import { tg } from '@/i18n/manage'
+import { tr } from '@/i18n/reverify'
+import { reverifyData } from '@/api/fixtures/routes/reverify'
 import {
   asPhone,
   byLabel,
@@ -464,6 +466,48 @@ describe('bulk actions', () => {
     expect(sent('GET', '/api/admin/jobs/').length).toBeGreaterThan(1)
     await click(buttonIn(dlg(), tg.bulk.close))
     await settle(() => rows().length === 3, 'two are gone')
+  })
+
+  it('exports the selected spaces in one job: the plan, the number typed, and the job done', async () => {
+    await open('spaces', three)
+    await settle(() => rows().length === 5, 'spaces')
+    await bulk(['甲', '乙'], tg.bulk.actions.export)
+    await settle(() => document.querySelectorAll('[data-slot="plan-line"]').length === 2, 'the plan')
+    expect(dlg().querySelector('[data-slot="dialog-title"]')!.textContent).toBe(tg.bulk.exportTitle(2))
+    expect(JSON.parse(sent('POST', '/api/admin/confirm')[0].body!)).toMatchObject({ action: 'export' })
+    expect(confirmButton().disabled).toBe(true)
+    await typeCount(2)
+    await click(confirmButton())
+    await settle(
+      () => document.querySelector('[data-slot="job"]')?.getAttribute('data-state') === 'done',
+      'the job is done',
+    )
+    expect(sent('POST', '/api/admin/bulk')).toHaveLength(1)
+    expect(dlg().textContent).toContain(tg.bulk.doneAll(2))
+  })
+
+  it('asks the person to verify again when the session is not fresh, then starts the export by itself', async () => {
+    await open('spaces', (d) => {
+      three(d)
+      d.auth.reverify = reverifyData()
+    })
+    await settle(() => rows().length === 5, 'spaces')
+    await bulk(['甲', '乙'], tg.bulk.actions.export)
+    await settle(() => document.querySelectorAll('[data-slot="plan-line"]').length === 2, 'the plan')
+    await typeCount(2)
+    await click(confirmButton())
+    const verify = () => document.querySelector<HTMLElement>('[data-testid="reverify-dialog"]')
+    await settle(() => verify() !== null, 'the verification')
+    // The first try was refused, and nothing was started.
+    expect(m!.fx.data.admin.jobs).toHaveLength(0)
+    await type(verify()!.querySelector<HTMLInputElement>('input[type="password"]')!, 'right')
+    await click([...verify()!.querySelectorAll('button')].find((b) => b.textContent?.includes(tr.passwordSubmit)))
+    await settle(
+      () => document.querySelector('[data-slot="job"]')?.getAttribute('data-state') === 'done',
+      'the job is done',
+    )
+    expect(sent('POST', '/api/admin/bulk')).toHaveLength(2)
+    expect(m!.fx.data.admin.jobs).toHaveLength(1)
   })
 
   it('lists what did not work and goes on with the rest', async () => {

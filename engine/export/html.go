@@ -183,7 +183,7 @@ func (x *exporter) writeSite(ctx context.Context, w io.Writer, es []entry, top s
 	var pages []publish.SitePage
 	var asks []string
 	for _, e := range es {
-		if err := ctx.Err(); err != nil {
+		if err := x.pace(ctx); err != nil {
 			return err
 		}
 		p, err := x.sp.Get(e.id)
@@ -227,7 +227,7 @@ func (x *exporter) writeSite(ctx context.Context, w io.Writer, es []entry, top s
 	})
 	zo := newZip(w, top, x.req.Now)
 	for _, f := range built.Files {
-		if err := ctx.Err(); err != nil {
+		if err := x.pace(ctx); err != nil {
 			return err
 		}
 		if !validName(f.Path) {

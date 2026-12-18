@@ -1395,6 +1395,9 @@ export type ErrorCode =
   | 'confirm_stale'
   | 'exports_full'
   | 'export_forbidden'
+  | 'export_limit'
+  | 'export_pending'
+  | 'insufficient_storage'
   | 'export_too_large'
   | 'feature_off'
   | 'token_limit'
@@ -4051,6 +4054,8 @@ export const NOTIFY_KINDS = [
   'tenant_merged',
   'feedback_received',
   'feedback_reply',
+  'export_ready',
+  'export_failed',
 ] as const
 export type NotifyKind = (typeof NOTIFY_KINDS)[number]
 
@@ -4485,4 +4490,34 @@ export interface ExportPlan {
   bytes: number
   // The media type of the download: text/markdown, text/html or application/zip.
   type: string
+}
+
+// An export made in the background, kept to download (docs/api.md, "Large exports as jobs"). `error` says why a failed one
+// failed; `finished` is absent until it ended; `open` says whether the person can still read the space.
+export type MyExportState = 'queued' | 'running' | 'ready' | 'failed' | 'expired'
+export interface MyExport {
+  id: string
+  state: MyExportState
+  space: { id: string; name: string; open: boolean }
+  folder: string
+  format: 'md' | 'site'
+  bytes: number
+  created: string
+  finished?: string
+  expires: string
+  error: string
+  warnings: string[]
+}
+// What a person may have, and what they use now.
+export interface MyExportLimits {
+  active: number
+  kept: number
+  bytes: number
+  usedBytes: number
+  // How many ready exports the person keeps, those the administration made for them included.
+  usedKept: number
+}
+export interface MyExportList {
+  items: MyExport[]
+  limits: MyExportLimits
 }

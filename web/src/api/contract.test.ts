@@ -8540,6 +8540,52 @@ function suite(target: Target) {
     })
   })
 
+  // Large exports as jobs (docs/api.md, "Large exports as jobs"): only the accounts server has them.
+  describe.skipIf(!accounts)('exports made in the background', () => {
+    const waitFor = async (id: string, done: (state: string) => boolean) => {
+      for (let i = 0; i < 120; i++) {
+        const r = await call(admin, 'GET', `/api/exports/${id}`)
+        expect(r.status).toBe(200)
+        if (done(r.json.state)) return r.json
+        await new Promise((ok) => setTimeout(ok, 500))
+      }
+      throw new Error(`the export ${id} did not get there`)
+    }
+
+    it('makes a job for the space, lists it, reads it, serves the file once ready, and deletes it', async () => {
+      const made = await call(admin, 'POST', `/api/spaces/${spaceId}/exports`, { folder: '', format: 'md' })
+      expect(made.status, JSON.stringify(made.json)).toBe(202)
+      const id: string = made.json.job.id
+      try {
+        expect(made.json.job).toMatchObject({ state: 'queued', folder: '', format: 'md', space: { id: spaceId } })
+        const list = await call(admin, 'GET', '/api/exports')
+        expect(list.status).toBe(200)
+        expect(list.json.items.map((e: { id: string }) => e.id)).toContain(id)
+        expect(list.json.limits).toMatchObject({ active: 2, kept: 5 })
+        const ready = await waitFor(id, (st) => st === 'ready' || st === 'failed')
+        expect(ready.state, ready.error).toBe('ready')
+        expect(ready.bytes).toBeGreaterThan(0)
+        const file = await admin.fetch(`/api/exports/${id}/download`)
+        expect(file.status).toBe(200)
+        expect(file.headers.get('Content-Type')).toBe('application/zip')
+        expect(file.headers.get('Content-Disposition')).toMatch(
+          /^attachment; filename="[^"]+\.zip"; filename\*=UTF-8''/,
+        )
+        expect(String.fromCharCode(...new Uint8Array(await file.arrayBuffer()).slice(0, 2))).toBe('PK')
+      } finally {
+        expect((await call(admin, 'DELETE', `/api/exports/${id}`)).status).toBe(204)
+      }
+      expect((await call(admin, 'GET', `/api/exports/${id}`)).status).toBe(404)
+    }, 90_000)
+
+    it('refuses what is asked wrongly: 400 for the format, 404 for a folder that is not there', async () => {
+      const at = `/api/spaces/${spaceId}/exports`
+      expect((await call(admin, 'POST', at, { folder: '', format: 'html' })).status).toBe(400)
+      expect((await call(admin, 'POST', at, { folder: `没有这个文件夹${run}`, format: 'md' })).status).toBe(404)
+      expect((await call(admin, 'GET', '/api/exports/01ZZZZZZZZ')).status).toBe(404)
+    })
+  })
+
   describe('import', () => {
     const enc = encodeURIComponent
     const IMPORT = () => `/api/spaces/${spaceId}/import`

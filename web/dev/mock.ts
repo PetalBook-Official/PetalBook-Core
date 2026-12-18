@@ -24,6 +24,7 @@ import { seedSchedule } from '../src/api/fixtures/data/schedule.ts'
 import { addFolders, addGroup, addPerson, addSpaces } from '../src/api/fixtures/data/scenes.ts'
 import { revOf } from '../src/api/fixtures/routes/files.ts'
 import { newHost } from '../src/api/fixtures/routes/hosts.ts'
+import { exportLimits } from '../src/api/fixtures/routes/exports.ts'
 import { reverifyData } from '../src/api/fixtures/routes/reverify.ts'
 import { createFixtureServer } from '../src/api/fixtures/server.ts'
 import type { ApprovalExport, ReverifyMethod } from '../src/api/types.ts'
@@ -90,6 +91,8 @@ function readBody(req: IncomingMessage): Promise<Buffer> {
 //                    lasts five seconds. MOCK_MOVES=unusable: the target is missing, so nothing can be moved
 //   MOCK_DROP=empty  the drop area (中转站) has nothing in it; otherwise it has a few items of every kind. The live stream is
 //                    served too: a change in one tab shows in another
+//   MOCK_EXPORTS=jobs  the person has exports made in the background (My exports: one of each state), and a folder or a space
+//                    export is over the limits, so the dialogs offer "Prepare in the background"; MOCK_EXPORTS=none: the page is empty
 //   MOCK_HOME=clean  the administration's home (/admin, and /admin/t/<id> in an organization) has nothing wrong: no problem to
 //                    act on, nobody near a limit, no sensitive action; without it the home has something wrong in every place
 //   MOCK_TENANT_ADMIN=1  the administrator is a tenant administrator, not a site administrator
@@ -206,12 +209,88 @@ const deepLinks: Record<string, string> = {}
 
 const REMOTE_STATES = ['ok', 'offline', 'rewritten', 'error'] as const
 
+// The person's exports made in the background, one of each state, and a limit low enough that a folder is a job.
+function seedExports(d: FixtureData) {
+  const me = d.auth.users[0]!.id
+  const now = Date.now()
+  const day = 86_400_000
+  const at = (ms: number) => new Date(ms).toISOString().replace(/\.\d{3}Z$/, 'Z')
+  const space = { id: d.spaces[0]!.info.id, name: d.spaces[0]!.info.name, open: true }
+  const base = { owner: me, space, folder: '', error: '', warnings: [] as string[] }
+  d.myExports.push(
+    {
+      ...base,
+      id: '01EJMOCK01',
+      state: 'ready',
+      format: 'md',
+      bytes: 18_423_000,
+      created: at(now - 2 * day),
+      finished: at(now - 2 * day + 90_000),
+      expires: at(now + 5 * day),
+    },
+    {
+      ...base,
+      id: '01EJMOCK02',
+      state: 'ready',
+      format: 'site',
+      folder: '工作/随笔',
+      bytes: 5_600_000,
+      warnings: ['assets/missing.png'],
+      created: at(now - 6 * day),
+      finished: at(now - 6 * day + 60_000),
+      expires: at(now + day / 2),
+    },
+    {
+      ...base,
+      id: '01EJMOCK03',
+      state: 'running',
+      format: 'md',
+      bytes: 2_400_000,
+      created: at(now - 60_000),
+      expires: at(now + 7 * day),
+    },
+    {
+      ...base,
+      id: '01EJMOCK04',
+      state: 'queued',
+      format: 'site',
+      bytes: 0,
+      created: at(now - 30_000),
+      expires: at(now + 7 * day),
+    },
+    {
+      ...base,
+      id: '01EJMOCK05',
+      state: 'failed',
+      format: 'md',
+      bytes: 0,
+      error: 'the exports are over the room they may take',
+      created: at(now - 3 * day),
+      finished: at(now - 3 * day + 20_000),
+      expires: at(now + 4 * day),
+    },
+    {
+      ...base,
+      id: '01EJMOCK06',
+      state: 'expired',
+      format: 'md',
+      bytes: 900_000,
+      space: { id: 'gone', name: 'Old space', open: false },
+      created: at(now - 9 * day),
+      finished: at(now - 9 * day + 20_000),
+      expires: at(now - 2 * day),
+    },
+  )
+  exportLimits.files = 1
+}
+
 // Accounts mode starts with something to look at in the settings: another person who shares a space with the
 // administrator (and the notification of it), a group, GitHub set up on the server, and a space with a problem.
 function seedAccounts(d: FixtureData) {
   seedAdminDemo(d)
   // The drop area has a few items (MOCK_DROP=empty: none).
   if (process.env.MOCK_DROP !== 'empty') seedDrop(d.drop, d.auth.users[0]!.id, Date.now())
+  if (process.env.MOCK_EXPORTS === 'jobs') seedExports(d)
   seedAttachments(d)
   seedSchedule(d)
   if (process.env.MOCK_HOME === 'clean') homeClean(d)

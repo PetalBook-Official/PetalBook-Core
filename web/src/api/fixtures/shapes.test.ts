@@ -124,6 +124,12 @@ function probes(fx: FixtureServer): Call[] {
     ['GET', '/api/spaces/default/export/plan?folder=%E5%B7%A5%E4%BD%9C&format=md'],
     ['GET', '/api/spaces/default/export/plan?folder=&format=site'],
     ['GET', `/api/spaces/default/export/plan?page=${page.id}&format=html`],
+    // The person's exports made in the background: made, listed, read, downloaded once ready, and deleted.
+    ['POST', '/api/spaces/default/exports', { folder: '', format: 'md' }],
+    ['GET', '/api/exports'],
+    ['GET', '/api/exports/01EXPROBE'],
+    ['GET', '/api/exports/01EXPROBE/download'],
+    ['DELETE', '/api/exports/01EXPROBE'],
     ['GET', '/api/spaces/default/publishing/name?name=probe'],
     ['GET', '/api/spaces/default/publishing/name?name=probe-other'],
     ['GET', '/api/spaces/default/publishing/name?name=Bad%20Name'],
@@ -607,6 +613,20 @@ describe('the fixtures against the recorded shapes', () => {
       githubProviderMore(d, 'acme-ghes', {}, true)
       d.area.connections.ownGithub = true
       seedDrop(d.drop, d.auth.users[0].id, Date.now())
+      d.myExports.push({
+        owner: d.auth.users[0].id,
+        id: '01EXPROBE',
+        state: 'ready',
+        space: { id: 'default', name: 'Notes', open: true },
+        folder: '',
+        format: 'md',
+        bytes: 18423,
+        created: '2026-12-01T08:00:00Z',
+        finished: '2026-12-01T08:01:00Z',
+        expires: '2026-12-08T08:00:00Z',
+        error: '',
+        warnings: [],
+      })
     },
   })
   const calls = probes(fx)
