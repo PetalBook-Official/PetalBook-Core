@@ -9,7 +9,7 @@ export const zhCN = {
   // together in one place instead of with a hard-coded full-width colon.
   fmt: {
     colon: '：',
-    labelled: (label: string, detail: string) => `${label}：${detail}`,
+    labeled: (label: string, detail: string) => `${label}：${detail}`,
     note: (text: string, extra: string) => `${text}（${extra}）`,
     list: (items: string[]) => items.join('、'),
     quoted: (text: string, rest: string) => `「${text}」${rest}`,
@@ -85,7 +85,7 @@ export const zhCN = {
     saved: '已保存',
     failed: '没能保存来源预设',
   },
-  // Icons and colours of folders and pages (3.10).
+  // Icons and colors of folders and pages (3.10).
   icons: {
     menu: '图标和颜色',
     title: '图标和颜色',
@@ -121,7 +121,7 @@ export const zhCN = {
     pick: (name: string) => `选择图标 ${name}`,
     pickColor: (name: string) => `颜色：${name}`,
   },
-  // Favourites: a person's own list of pages, folders and views of a space.
+  // Favorites: a person's own list of pages, folders and views of a space.
   fav: {
     title: '收藏',
     section: '收藏的页面、文件夹和视图',
@@ -183,7 +183,7 @@ export const zhCN = {
       down: (name: string) => `把“${name}”下移`,
       moved: (name: string, place: number, total: number) => `“${name}”已移到第 ${place} 位，共 ${total} 个`,
       grabbed: (name: string) => `正在拖动“${name}”`,
-      cancelled: '已取消移动',
+      canceled: '已取消移动',
       list: '按你设定的顺序排列的页面',
       tooMany: (n: number) => `页面超过 ${n} 个，无法手动排序。请置顶重要的页面，或按字段排序。`,
       saveFailed: (why: string) => (why ? `顺序没有保存：${why}` : '顺序没有保存。'),
@@ -458,7 +458,7 @@ export const zhCN = {
       newTab: '新标签页 新窗口',
       history: '版本 修订 历史 记录 恢复',
       backlinks: '反向链接 引用 链接 被引用',
-      favourite: '收藏 星标 书签',
+      favorite: '收藏 星标 书签',
       saveVersion: '保存 提交 快照 存一版',
       pin: '置顶 固定 顶部',
       icon: '图标 颜色 表情 符号',
@@ -1015,7 +1015,7 @@ export const zhCN = {
       failed: '没能保存',
     },
   },
-  // The search dialog (⌘K) and the tag colour menu.
+  // The search dialog (⌘K) and the tag color menu.
   search: {
     title: '搜索页面',
     placeholder: '搜索页面…',
@@ -1117,7 +1117,7 @@ export const zhCN = {
     empty: '这个空间还没有标签。在页面里给它加上标签，就会出现在这里。',
     noMatch: '没有匹配的标签。',
     showMore: (n: number) => `再显示 ${n} 个`,
-    colourSwatch: (tag: string) => `“${tag}”的颜色`,
+    colorSwatch: (tag: string) => `“${tag}”的颜色`,
     more: (tag: string) => `“${tag}”的更多操作`,
     loadFailed: '标签没有加载出来。',
     rename: '重命名…',
@@ -1137,16 +1137,16 @@ export const zhCN = {
     mergeConfirmTitle: (tag: string, into: string) => `把“${tag}”合并到“${into}”`,
     mergeSummary: (tag: string, into: string, pages: number) =>
       `把“${tag}”合并到“${into}”：${pages} 个页面会改动。合并后“${tag}”这个名字不再存在。`,
-    keepsColour: (into: string) => `“${into}”保留自己的颜色。`,
-    takesColour: (into: string) => `“${into}”没有颜色，会用上原来的颜色。`,
+    keepsColor: (into: string) => `“${into}”保留自己的颜色。`,
+    takesColor: (into: string) => `“${into}”没有颜色，会用上原来的颜色。`,
     viewsMove: (n: number) => `${n} 个保存的视图会一起并过去。`,
     mergeConfirm: '合并',
     deleteTitle: (tag: string) => `删除标签“${tag}”`,
     deleteSummary: (tag: string, pages: number) => `把“${tag}”从 ${pages} 个页面上拿掉。`,
-    deleteExtras: (colour: boolean, views: number) =>
-      colour && views > 0
+    deleteExtras: (color: boolean, views: number) =>
+      color && views > 0
         ? `它的颜色和 ${views} 个保存的视图也会一起删除。`
-        : colour
+        : color
           ? '它的颜色也会一起删除。'
           : views > 0
             ? `它的 ${views} 个保存的视图也会一起删除。`

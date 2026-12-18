@@ -83,7 +83,7 @@ export const mailZhCN = {
     denied: (name: string) => `「${name}」没有批准你的申请，没有创建账号。`,
     withdrawn: '你已撤回这份申请，没有创建账号。',
     expired: '这份申请 30 天内没人处理，已经过期。可以重新注册。',
-    cancelled: (name: string) => `「${name}」不再以这种方式接收成员，申请已取消，没有创建账号。`,
+    canceled: (name: string) => `「${name}」不再以这种方式接收成员，申请已取消，没有创建账号。`,
     withdraw: '撤回申请',
     withdrawing: '正在撤回…',
     withdrawTitle: '撤回这份申请？',
@@ -222,7 +222,7 @@ export const mailZhCN = {
       rate_limited: '测试邮件一小时最多发 10 封。',
     } as Record<string, string>,
   },
-  // An organisation's own sender (3.6): its console, and the site's page of a tenant.
+  // An organization's own sender (3.6): its console, and the site's page of a tenant.
   org: {
     tab: '发信',
     title: '组织自己的发信服务器',

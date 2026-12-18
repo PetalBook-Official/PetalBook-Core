@@ -73,13 +73,13 @@ export const onboardZhCN = {
     connect: {
       title: (name: string) => `连接你的 ${name} 账号`,
       what: (name: string) => `点「去连接」，在设置的「连接」里选 ${name}，会跳到 ${name} 的授权页面。`,
-      authorise: (name: string) => `授权 PetalBook 读取你在 ${name} 上的账号信息。这一步不会给它任何仓库的权限。`,
+      authorize: (name: string) => `授权 PetalBook 读取你在 ${name} 上的账号信息。这一步不会给它任何仓库的权限。`,
       action: '去连接',
     },
     repo: {
       title: '选一个仓库，或者让 PetalBook 新建一个',
       what: '点「打开同步设置」，再点「连接仓库」：选一个已有的空仓库，或者让 PetalBook 在你的账号下新建一个。',
-      authorise: '在平台的授权页面上，只给 PetalBook 这一个仓库的读写权限（内容）就够了，不用给所有仓库。',
+      authorize: '在平台的授权页面上，只给 PetalBook 这一个仓库的读写权限（内容）就够了，不用给所有仓库。',
       action: '打开同步设置',
     },
     sync: {

@@ -59,7 +59,7 @@ export const storageEn = {
       help: "Attachments go to a second repository, named <name>-assets, so the space's own stays small. Where they go, as a default or a rule, is set under Settings (storage.assets).",
       ownExemptTitle: 'Spaces on their own storage are exempt',
       ownExemptHelp:
-        "On (the default): a space whose owner stores it on their own storage is exempt from the site's rule for where attachments go, so its owner decides. Off: the site's default or lock applies to those spaces too. The site may allow, restrict or lock this per organisation.",
+        "On (the default): a space whose owner stores it on their own storage is exempt from the site's rule for where attachments go, so its owner decides. Off: the site's default or lock applies to those spaces too. The site may allow, restrict or lock this per organization.",
       ownExemptLabel: 'Exempt spaces on their own storage from the attachments rule',
     },
     errors: {
@@ -108,13 +108,13 @@ export const storageEn = {
     keep: 'Keep from archiving',
     unkeep: 'Allow archiving',
     keepHelp:
-      'A kept space is never archived by the storage pressure controller; its index counts toward the organisation’s storage allocation.',
+      'A kept space is never archived by the storage pressure controller; its index counts toward the organization’s storage allocation.',
     keepDone: 'Kept from archiving.',
     unkeepDone: 'Archiving is allowed.',
     archive: 'Archive now',
     archiveTitle: (name: string) => `Archive “${name}”?`,
     archiveHelp:
-      'Its files and index are removed from the server after checking that its remote has everything; only its record stays. Members, permissions, favourites and drafts are untouched, and nothing is changed on the remote. The next time someone opens it, or when you choose Restore now, it is fetched again; until then it cannot be searched and opening it takes a while.',
+      'Its files and index are removed from the server after checking that its remote has everything; only its record stays. Members, permissions, favorites and drafts are untouched, and nothing is changed on the remote. The next time someone opens it, or when you choose Restore now, it is fetched again; until then it cannot be searched and opening it takes a while.',
     archiveConfirm: 'Archive',
     archivedDone: 'Archived.',
     archivedAt: (when: string) => `Archived ${when}`,

@@ -129,7 +129,7 @@ export const peopleZhCN = {
     passwordNote: '密码在“安全”里改，要先输入当前密码。',
     goSecurity: '去安全设置',
   },
-  // The picture of the person (settings, Profile) and the logo of an organisation (its settings).
+  // The picture of the person (settings, Profile) and the logo of an organization (its settings).
   picture: {
     menu: '头像选项',
     title: '头像',

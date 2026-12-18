@@ -2,16 +2,16 @@ import type { RolesMessages } from '../rolesTypes.ts'
 
 export const rolesEn: RolesMessages = {
   nav: 'Roles',
-  help: "Manage the organisation's built-in and custom roles.",
+  help: "Manage the organization's built-in and custom roles.",
   loadFailed: 'Could not load the roles',
-  offHelp: 'This organisation does not have custom roles turned on.',
+  offHelp: 'This organization does not have custom roles turned on.',
   intro:
-    'Roles determine what a member can do in the organisation. The built-in roles meet the needs of most organisations; to grant only part of the administrative permissions (for example, managing members only), create a custom role.',
+    'Roles determine what a member can do in the organization. The built-in roles meet the needs of most organizations; to grant only part of the administrative permissions (for example, managing members only), create a custom role.',
   tabsLabel: 'Role types',
-  tabs: { org: 'Organisation roles', space: 'Space roles' },
+  tabs: { org: 'Organization roles', space: 'Space roles' },
   tabHelp: {
     tenant:
-      'Organisation roles determine what a member can do across the whole organisation, such as managing members, groups and spaces. A role can be granted to a member or a group; it only adds permissions and never removes them.',
+      'Organization roles determine what a member can do across the whole organization, such as managing members, groups and spaces. A role can be granted to a member or a group; it only adds permissions and never removes them.',
     space:
       'Space roles are chosen when a member or a group is added to a space, alongside Owner, Editor and Viewer. They determine only what the member can do in that space.',
   },
@@ -19,7 +19,7 @@ export const rolesEn: RolesMessages = {
   builtInHelp: 'Built-in roles are defined by the system and cannot be changed.',
   builtInDesc: {
     tenant: {
-      admin: 'Holds all organisation permissions: can manage members, groups, spaces, settings and roles.',
+      admin: 'Holds all organization permissions: can manage members, groups, spaces, settings and roles.',
       member: 'Can access the spaces they belong to and create new spaces; no administrative permissions.',
       viewer: 'Can only view the content of the spaces they belong to; no permission to create or manage.',
     },
@@ -30,7 +30,7 @@ export const rolesEn: RolesMessages = {
     },
   },
   builtInPermissions: 'Permissions included',
-  builtInNothing: 'This role includes no additional organisation permissions.',
+  builtInNothing: 'This role includes no additional organization permissions.',
   customHeading: 'Custom roles',
   noneExample: {
     tenant:
@@ -53,7 +53,7 @@ export const rolesEn: RolesMessages = {
   limit: (n: number) => `At most ${n} custom roles of each type.`,
 
   editor: {
-    createTitle: 'New organisation role',
+    createTitle: 'New organization role',
     createSpaceTitle: 'New space role',
     editTitle: 'Edit role',
     viewTitle: 'Role',
@@ -69,7 +69,7 @@ export const rolesEn: RolesMessages = {
       'Select the permissions this role includes. A role may be created without permissions and completed later.',
     spaceKeysHelp: 'Reading is always included.',
     always: 'Always included',
-    needs: (feature: string) => `Needs ${feature}, which this organisation does not have.`,
+    needs: (feature: string) => `Needs ${feature}, which this organization does not have.`,
     selected: (n: number, total: number) => `${n} of ${total} selected`,
     save: 'Save',
     saving: 'Saving…',
@@ -116,7 +116,7 @@ export const rolesEn: RolesMessages = {
     spaceRoleInUse:
       'Spaces already use this role, so it cannot be granted the management of a space. Create a new role instead.',
     notFound: 'This role no longer exists.',
-    featureOff: 'This organisation does not have custom roles turned on.',
+    featureOff: 'This organization does not have custom roles turned on.',
   },
 
   holders: {
@@ -126,7 +126,7 @@ export const rolesEn: RolesMessages = {
     groups: 'Groups',
     add: 'Add',
     addTitle: (name: string) => `Grant "${name}" to…`,
-    addHelp: "Search the organisation's members or groups and select those to add.",
+    addHelp: "Search the organization's members or groups and select those to add.",
     searchPeople: 'Search members',
     searchGroups: 'Search groups',
     noPeople: 'No member has been granted this role directly.',
@@ -166,8 +166,8 @@ export const rolesEn: RolesMessages = {
   subject: {
     title: 'Roles',
     personHelp: (name: string) =>
-      `The organisation roles granted to ${name} directly. Roles obtained through a group are marked as such and managed in the group.`,
-    groupHelp: 'The organisation roles granted to this group. Every member of the group holds them.',
+      `The organization roles granted to ${name} directly. Roles obtained through a group are marked as such and managed in the group.`,
+    groupHelp: 'The organization roles granted to this group. Every member of the group holds them.',
     none: 'No custom roles.',
     add: 'Add a role',
     addTitle: (name: string) => `Add a role to "${name}"`,
@@ -191,7 +191,7 @@ export const rolesEn: RolesMessages = {
     custom: 'Custom',
     roleOf: (name: string) => `Role of ${name}`,
     builtInGroup: 'Built-in roles',
-    customGroup: "The organisation's space roles",
+    customGroup: "The organization's space roles",
     notAssignable: 'This role includes permissions the current account does not hold in this space',
     outranked:
       'The current account is not permitted to perform this action: it cannot grant permissions it does not hold in this space, or change a member who holds more permissions than it does.',
@@ -238,8 +238,8 @@ export const rolesEn: RolesMessages = {
   },
 
   keyLabel: {
-    'tenant.settings.read': 'View organisation settings',
-    'tenant.settings.write': 'Change organisation settings',
+    'tenant.settings.read': 'View organization settings',
+    'tenant.settings.write': 'Change organization settings',
     'tenant.users.read': 'View members',
     'tenant.users.manage': 'Manage member accounts',
     'tenant.users.delete': 'Delete members',
@@ -258,7 +258,7 @@ export const rolesEn: RolesMessages = {
     'tenant.recycle.read': 'View the recycle bin',
     'tenant.recycle.restore': 'Restore recycle bin items',
     'tenant.bulk.run': 'Run bulk actions',
-    'tenant.usage.read': 'View organisation usage',
+    'tenant.usage.read': 'View organization usage',
     'tenant.feedback.read': 'Handle feedback',
     'tenant.audit.read': 'View the audit log',
     'tenant.tokens.read': 'View API tokens',
@@ -275,8 +275,8 @@ export const rolesEn: RolesMessages = {
   },
 
   keyText: {
-    'tenant.settings.read': 'Read the organisation and its settings',
-    'tenant.settings.write': 'Change the organisation and its settings',
+    'tenant.settings.read': 'Read the organization and its settings',
+    'tenant.settings.write': 'Change the organization and its settings',
     'tenant.users.read': 'List members and read their accounts, memberships, sessions, identities and passkeys',
     'tenant.users.manage':
       "Change members' accounts, end their sessions, remove identities and passkeys, send password resets",
@@ -285,7 +285,7 @@ export const rolesEn: RolesMessages = {
     'tenant.groups.read': 'List groups, their members and their spaces',
     'tenant.groups.manage': 'Create, change and delete groups and their members',
     'tenant.spaces.create': 'Create spaces',
-    'tenant.spaces.read': "List the organisation's spaces",
+    'tenant.spaces.read': "List the organization's spaces",
     'tenant.spaces.manage':
       'Manage a space without being a member of it: its settings and members, but not its owners or its remote; measure, disable and enable the space',
     'tenant.spaces.takeover':
@@ -295,30 +295,30 @@ export const rolesEn: RolesMessages = {
     'tenant.users.viewAs':
       "View the app as a member sees it: read only, for an hour, audited; never personal spaces, drafts or the member's account",
     'tenant.data.export': 'Export spaces and download the exports',
-    'tenant.storage.read': 'Read the storage used by the organisation and its members',
+    'tenant.storage.read': 'Read the storage used by the organization and its members',
     'tenant.recycle.read': 'List the recycle bin',
     'tenant.recycle.restore': 'Restore an item of the recycle bin',
     'tenant.bulk.run': 'Confirm and run bulk actions, and follow their jobs',
-    'tenant.usage.read': 'Read the usage of the organisation',
-    'tenant.feedback.read': 'Read the feedback sent to the organisation, close it and answer it',
+    'tenant.usage.read': 'Read the usage of the organization',
+    'tenant.feedback.read': 'Read the feedback sent to the organization, close it and answer it',
     'tenant.audit.read': 'Read the audit log',
     'tenant.tokens.read': "List members' API tokens and app authorizations",
     'tenant.tokens.revoke': "Revoke members' API tokens and app authorizations",
     'tenant.permissions.read': 'List the permission keys',
     'tenant.github.manage':
-      "Install the site's GitHub App on the organisation's GitHub account, and view, change or disconnect its installations",
+      "Install the site's GitHub App on the organization's GitHub account, and view, change or disconnect its installations",
     'tenant.storage.manage':
-      "See, set, check and remove the organisation's storage target: the GitHub organisation its spaces' repositories are made in",
-    'tenant.daily.manage': "View, enable, write, test and remove the organisation's daily text interfaces",
-    'tenant.captcha.manage': "View, set, test and remove the organisation's captcha provider and its keys",
+      "See, set, check and remove the organization's storage target: the GitHub organization its spaces' repositories are made in",
+    'tenant.daily.manage': "View, enable, write, test and remove the organization's daily text interfaces",
+    'tenant.captcha.manage': "View, set, test and remove the organization's captcha provider and its keys",
     // Only the built-in administrator holds these four; the built-in role's list shows them.
     'tenant.roles.manage':
-      "Make, change, delete and give the organisation's roles and the roles of its spaces; held by the built-in administrator role only",
+      "Make, change, delete and give the organization's roles and the roles of its spaces; held by the built-in administrator role only",
     'tenant.signin.manage':
-      "Add, change, test and remove the organisation's single sign-on providers, and route its verified domains to them; held by the built-in administrator role only",
+      "Add, change, test and remove the organization's single sign-on providers, and route its verified domains to them; held by the built-in administrator role only",
     'tenant.mail.manage':
-      "View, change and remove the organisation's mail server, and send a test message through it; held by the built-in administrator role only",
+      "View, change and remove the organization's mail server, and send a test message through it; held by the built-in administrator role only",
     'tenant.domains.manage':
-      "Claim the organisation's email domains, verify them by DNS, prevent other organisations from using them, and remove them; held by the built-in administrator role only",
+      "Claim the organization's email domains, verify them by DNS, prevent other organizations from using them, and remove them; held by the built-in administrator role only",
   },
 }

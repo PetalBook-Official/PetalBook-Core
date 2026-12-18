@@ -4,7 +4,7 @@ export const peopleEn: PeopleMessages = {
   add: 'Add…',
   addPeople: 'Add people',
   addGroups: 'Add groups',
-  addHelp: 'Pick from the people of your organisation, or import a file.',
+  addHelp: 'Pick from the people of your organization, or import a file.',
   addGroupsHelp: 'Pick the groups to add, then give them a role.',
   tabPick: 'Pick',
   tabCsv: 'Import CSV',
@@ -16,7 +16,7 @@ export const peopleEn: PeopleMessages = {
   searchGroups: 'Search by name',
   searchPeoplePlaceholder: 'At least two characters',
   searchGroupsPlaceholder: 'Part of a group name',
-  tenantOnly: 'Only people of your own organisation are listed.',
+  tenantOnly: 'Only people of your own organization are listed.',
   minChars: 'Type at least two characters to search.',
   typeToSearch: 'Type a name to search.',
   noResult: 'Nobody found.',
@@ -66,7 +66,7 @@ export const peopleEn: PeopleMessages = {
     ok: 'Can be added',
     already_member: 'Already a member',
     not_found: 'Nobody found',
-    other_tenant: 'Not in this organisation',
+    other_tenant: 'Not in this organization',
     disabled: 'Account disabled',
     email_taken: 'Address belongs to another account',
     already_invited: 'Already has an open invitation',
@@ -81,7 +81,7 @@ export const peopleEn: PeopleMessages = {
     ok: 'Added',
     already_member: 'Already a member',
     not_found: 'Nobody found',
-    other_tenant: 'Not in this organisation',
+    other_tenant: 'Not in this organization',
     disabled: 'Account disabled',
     email_taken: 'Address belongs to another account',
     already_invited: 'Already has an open invitation',
@@ -139,7 +139,7 @@ export const peopleEn: PeopleMessages = {
   picture: {
     menu: 'Picture options',
     title: 'Picture',
-    hint: 'Shown in member lists and the account menu; cropped to a square from its centre.',
+    hint: 'Shown in member lists and the account menu; cropped to a square from its center.',
     choose: 'Choose an image',
     change: 'Choose another image',
     accept: 'PNG, JPEG, WebP or GIF, at most 1 MB.',
@@ -158,7 +158,7 @@ export const peopleEn: PeopleMessages = {
   },
   logo: {
     title: 'Logo',
-    help: 'Shown in the organisation switcher and the administration pages. The image is cropped to a square from its centre.',
+    help: 'Shown in the organization switcher and the administration pages. The image is cropped to a square from its center.',
     none: 'No logo yet.',
     has: 'Current logo',
     choose: 'Choose an image',
@@ -202,16 +202,16 @@ export const peopleEn: PeopleMessages = {
     readOnly: 'Only those who manage the space can change its icon.',
   },
   admin: {
-    managed: 'Managed by the organisation sign-in',
+    managed: 'Managed by the organization sign-in',
     managedWarn:
-      'This field comes from the organisation sign-in: it may be overwritten the next time they sign in through it.',
+      'This field comes from the organization sign-in: it may be overwritten the next time they sign in through it.',
     emailMode: 'What to do with this address',
     modeVerify: 'Send a verification email',
     modeVerifyHelp:
       'The new address is sent a link; it counts as verified once it is opened. The old address gets a note.',
     modeMark: 'Mark as verified',
     modeMarkHelp:
-      'It counts as verified without an email. A site administrator’s mark counts; an organisation administrator’s is shown but does not hold the address.',
+      'It counts as verified without an email. A site administrator’s mark counts; an organization administrator’s is shown but does not hold the address.',
     emailNote:
       'A changed address is not trusted until it has been verified: until then the person cannot sign in with it, and no password reset link is sent to it. With a verification email, the person verifies it by opening the link; marking it as verified yourself skips that step. The old address receives a notice without a link.',
     profileSaved: 'The name and username were saved. The address was not changed.',

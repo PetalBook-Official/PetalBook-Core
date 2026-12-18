@@ -7,7 +7,7 @@ export const setupEn: SetupMessages = {
     ready: {
       title: (name: string) => `Sign in to ${name} first`,
       body: (name: string) =>
-        `Sign in to ${name} in this browser, with the account you want to connect. Repositories of an organisation need an owner of the organisation to agree.`,
+        `Sign in to ${name} in this browser, with the account you want to connect. Repositories of an organization need an owner of the organization to agree.`,
       open: (name: string) => `Open ${name}`,
     },
     app: {
@@ -26,22 +26,22 @@ export const setupEn: SetupMessages = {
     },
   },
   org: {
-    title: 'Install the GitHub App on an organisation',
+    title: 'Install the GitHub App on an organization',
     intro:
-      'An organisation’s GitHub account has to agree through its owner. Follow the steps, or use “Advanced” to write the organisation’s name directly.',
+      'An organization’s GitHub account has to agree through its owner. Follow the steps, or use “Advanced” to write the organization’s name directly.',
     owner: {
       title: 'Check that you may install',
-      body: 'Only owners of a GitHub organisation can install an app. If you are not one, GitHub sends the request to an owner, and the organisation shows up here once they agree.',
-      open: 'Open your organisations on GitHub',
+      body: 'Only owners of a GitHub organization can install an app. If you are not one, GitHub sends the request to an owner, and the organization shows up here once they agree.',
+      open: 'Open your organizations on GitHub',
     },
     name: {
-      title: 'Write the organisation’s name',
+      title: 'Write the organization’s name',
       body: 'The name in its GitHub address: for github.com/acme write acme.',
-      needed: 'Fill in the organisation’s name first.',
+      needed: 'Fill in the organization’s name first.',
     },
     go: {
       title: 'Install on GitHub',
-      body: '“Install” opens GitHub: choose the organisation, then the repositories PetalBook may use, and confirm. You come back here when it is done.',
+      body: '“Install” opens GitHub: choose the organization, then the repositories PetalBook may use, and confirm. You come back here when it is done.',
     },
   },
   remote: {
@@ -90,7 +90,7 @@ export const setupEn: SetupMessages = {
       'Try “create it for me” first, which makes the App on GitHub in one go; or register it on GitHub by hand and copy its values back here. If you already have an App, use “Advanced” to fill it in directly.',
     auto: {
       title: 'Create the App for me (the easiest)',
-      body: 'Write the organisation below (empty makes it in your own GitHub account) and press “Create”. GitHub asks you to confirm, then sends you back here with everything saved. After this step you are done; to register it by hand instead, press “Next”.',
+      body: 'Write the organization below (empty makes it in your own GitHub account) and press “Create”. GitHub asks you to confirm, then sends you back here with everything saved. After this step you are done; to register it by hand instead, press “Next”.',
     },
     manual: {
       title: 'By hand: register the App on GitHub',
@@ -193,7 +193,7 @@ export const setupEn: SetupMessages = {
   scim: {
     title: 'Connect your identity provider (SCIM)',
     intro:
-      'Let an identity provider such as Entra ID or Okta make and remove the organisation’s people for you. If you know the values, use “Advanced” to set it up directly.',
+      'Let an identity provider such as Entra ID or Okta make and remove the organization’s people for you. If you know the values, use “Advanced” to set it up directly.',
     enable: {
       title: 'Turn SCIM on',
       body: 'Turn the switch on first. While it is off the provider’s requests are refused.',
@@ -201,7 +201,7 @@ export const setupEn: SetupMessages = {
     },
     token: {
       title: 'Make a token',
-      body: 'A token lets one connection of the provider act for this organisation. Give it a name (for example Entra ID) and press “Make a token”. It is shown once, when it is made: copy it at once.',
+      body: 'A token lets one connection of the provider act for this organization. Give it a name (for example Entra ID) and press “Make a token”. It is shown once, when it is made: copy it at once.',
       needed: 'Make a token first.',
     },
     paste: {
@@ -236,17 +236,17 @@ export const setupEn: SetupMessages = {
     },
   },
   siteStorage: {
-    title: 'Set up the site’s storage (a GitHub organisation)',
+    title: 'Set up the site’s storage (a GitHub organization)',
     intro:
-      'Lets PetalBook keep spaces in a GitHub organisation. Make the organisation on GitHub, install the site’s GitHub App on it, then give the installation id here.',
+      'Lets PetalBook keep spaces in a GitHub organization. Make the organization on GitHub, install the site’s GitHub App on it, then give the installation id here.',
     org: {
-      title: 'Make an organisation on GitHub',
-      body: 'Make an organisation just for the spaces’ repositories; do not use a personal account or one that is in use. If you already have one for this, go to the next step.',
-      open: 'Open GitHub’s new organisation page',
+      title: 'Make an organization on GitHub',
+      body: 'Make an organization just for the spaces’ repositories; do not use a personal account or one that is in use. If you already have one for this, go to the next step.',
+      open: 'Open GitHub’s new organization page',
     },
     install: {
       title: 'Install the site’s GitHub App on it',
-      body: 'Open the site’s GitHub App (the one set up under Connections), press “Install”, choose this organisation and give it all repositories. When it is installed, the number at the end of the address in the browser is the installation id, for example 12345678 in …/installations/12345678. Note it.',
+      body: 'Open the site’s GitHub App (the one set up under Connections), press “Install”, choose this organization and give it all repositories. When it is installed, the number at the end of the address in the browser is the installation id, for example 12345678 in …/installations/12345678. Note it.',
     },
     id: {
       title: 'Give the installation id',

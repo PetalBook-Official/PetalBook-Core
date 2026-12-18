@@ -1,4 +1,4 @@
-// The words of the notification centre. The sentence of a notification is written here, in the person's language, from
+// The words of the notification center. The sentence of a notification is written here, in the person's language, from
 // the facts the server stored (the server keeps no prose).
 export const notifyZhCN = {
   bell: {

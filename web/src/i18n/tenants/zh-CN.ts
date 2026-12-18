@@ -1,7 +1,7 @@
 // 租户和分层设置的文字（里程碑 3.3）：管理后台的「租户」「设置」两页，和用户行上的管理员种类。
 import { tagFor } from '../current.ts'
 
-// What a refused delete says is still in an organisation (docs/api.md: 409 tenant_not_empty with the counts and `recycle`).
+// What a refused delete says is still in an organization (docs/api.md: 409 tenant_not_empty with the counts and `recycle`).
 export interface TenantContents {
   users?: number
   spaces?: number
@@ -707,12 +707,12 @@ export const tenantsZhCN = {
       tenantSub: '组织管理员',
       search: '搜索组织',
       searchHint: '输入名称或标识，搜索其他组织。',
-      // The default organisation, beside the whole site: who is in it.
+      // The default organization, beside the whole site: who is in it.
       defaultSub: '未加入其他组织的用户',
-      // The organisations past the ones the person administers, while they are read.
+      // The organizations past the ones the person administers, while they are read.
       loadingMore: '正在读取组织…',
     },
-    // The settings of the default organisation, in its console and on its page: it has none of its own (the server
+    // The settings of the default organization, in its console and on its page: it has none of its own (the server
     // refuses every write of its layer, default_follows_site).
     defaultSettings: {
       title: '默认组织的设置',

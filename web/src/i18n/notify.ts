@@ -1,4 +1,4 @@
-// The words of the notification centre, in the language of the page.
+// The words of the notification center, in the language of the page.
 
 import { notifyEn } from './notify/en-US.ts'
 import { notifyZhCN } from './notify/zh-CN.ts'

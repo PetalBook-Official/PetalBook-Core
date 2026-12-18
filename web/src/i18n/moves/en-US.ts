@@ -6,22 +6,22 @@ import type { MovesMessages } from '../movesTypes.ts'
 export const movesEn: MovesMessages = {
   title: 'To move',
   intro:
-    "New spaces are already stored as the organisation's rules say now; spaces that exist do not move by themselves. Move them here when you want. A move leaves the old repositories alone, and pages, drafts, links and favourites stay as they are.",
+    "New spaces are already stored as the organization's rules say now; spaces that exist do not move by themselves. Move them here when you want. A move leaves the old repositories alone, and pages, drafts, links and favorites stay as they are.",
   loadFailed: 'Could not load the spaces to move',
   empty: 'Nothing to move: every space is where new ones go.',
   effective: (where: string) => `New spaces are stored ${where}`,
   unusable:
-    "The target isn't usable yet: the organisation's storage target is missing or broken. Set it up under Storage target first; nothing can be moved until then.",
+    "The target isn't usable yet: the organization's storage target is missing or broken. Set it up under Storage target first; nothing can be moved until then.",
   where: {
     server: 'on this server',
     own: 'on a remote of their own',
-    tenant: "at the organisation's own storage",
+    tenant: "at the organization's own storage",
     site: "in the site's storage",
   },
   to: {
     server: 'this server',
     own: 'a remote of your own',
-    tenant: "the organisation's storage",
+    tenant: "the organization's storage",
     site: 'Site storage',
   },
   nowAt: 'Now',
@@ -42,8 +42,8 @@ export const movesEn: MovesMessages = {
   blockers: {
     busy: 'It is being moved, or another job is changing where it is kept.',
     conflict: 'It cannot move there now.',
-    no_storage_target: 'The organisation has no usable storage target.',
-    no_site_storage: 'The site has no usable storage organisation.',
+    no_storage_target: 'The organization has no usable storage target.',
+    no_site_storage: 'The site has no usable storage organization.',
     setting_restricted: 'The administrators do not allow that place.',
     space_full: 'The server has no room for it.',
     quota_exceeded: 'Moving it would go over a quota.',
@@ -56,7 +56,7 @@ export const movesEn: MovesMessages = {
     title: 'Where it is stored',
     text: (to: string) => `This space can move to ${to}`,
     help: (from: string, to: string) =>
-      `It is ${from} now, and the organisation stores new spaces ${to}. A move leaves the old repositories alone, and pages, drafts, links and favourites stay as they are.`,
+      `It is ${from} now, and the organization stores new spaces ${to}. A move leaves the old repositories alone, and pages, drafts, links and favorites stay as they are.`,
     move: 'Move',
     moveTo: (to: string) => `Move to ${to}`,
     ownNext: 'To follow a remote of your own, connect your repository below. Nothing moves until you have.',
@@ -69,17 +69,17 @@ export const movesEn: MovesMessages = {
         ? `The move did not finish: ${why}. The space is where it was.`
         : 'The move did not finish. The space is where it was.',
     interrupted: 'The server stopped and the move did not finish. The space is where it was.',
-    cancelled: 'The move was cancelled. The space is where it was.',
+    canceled: 'The move was canceled. The space is where it was.',
   },
   errors: {
-    no_storage_target: 'The organisation has no usable storage target. Ask its administrators to set one up.',
-    no_site_storage: 'The site has no usable storage organisation. Ask a site administrator to set one up.',
+    no_storage_target: 'The organization has no usable storage target. Ask its administrators to set one up.',
+    no_site_storage: 'The site has no usable storage organization. Ask a site administrator to set one up.',
     setting_restricted: 'The administrators do not allow a space to be stored there.',
     space_full: 'The server has no room for this space. Free some room, or pick another place.',
     quota_exceeded: 'Moving it would go over a quota, so it was not moved.',
     busy: (why: string) => `This space cannot move right now${why ? `: ${why}` : ''}. Try again in a moment.`,
     conflict: (why: string) => `This space cannot move there${why ? `: ${why}` : ''}.`,
-    forbidden: "Only a space's owners and the organisation's administrators can move it.",
+    forbidden: "Only a space's owners and the organization's administrators can move it.",
     not_found: 'No such space.',
   },
 }

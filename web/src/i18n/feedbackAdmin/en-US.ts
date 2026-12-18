@@ -1,4 +1,4 @@
-// The administration's Feedback list (docs/api.md, "Feedback"): what people sent to the organisation or to the site, the
+// The administration's Feedback list (docs/api.md, "Feedback"): what people sent to the organization or to the site, the
 // open and the closed, one item's detail, and closing it with an optional reply.
 
 import type { FeedbackAdminMessages } from '../feedbackAdminTypes.ts'
@@ -6,7 +6,7 @@ import type { FeedbackAdminMessages } from '../feedbackAdminTypes.ts'
 export const feedbackAdminEn: FeedbackAdminMessages = {
   tab: 'Feedback',
   title: 'Feedback',
-  helpOrg: 'What people in this organisation sent to its administrators. It is kept for 365 days.',
+  helpOrg: 'What people in this organization sent to its administrators. It is kept for 365 days.',
   helpSite: 'What people sent to the administrators of this server. It is kept for 365 days.',
   loadFailed: 'Could not load the feedback',
   filter: {

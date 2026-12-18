@@ -1,4 +1,4 @@
-// The words of the site's storage organisation, in the language of the page. Imported only by the administration,
+// The words of the site's storage organization, in the language of the page. Imported only by the administration,
 // which loads on demand.
 
 import { pick } from './current.ts'
