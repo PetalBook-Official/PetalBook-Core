@@ -102,13 +102,13 @@ export const adminEn: AdminMessages = {
     allowApiHelp: 'When off, spaces cannot choose the external interfaces configured below.',
     languagesTitle: 'Languages',
     languagesHelp:
-      'The space settings and this page have a tab for each language here, besides "All languages". Languages are BCP 47 tags (zh-Hans, zh-Hant, en, pt-BR). Nothing is limited to them: a source or interface may name any valid language tag.',
+      'The space settings and this page have a tab for each language here, besides "All languages". Languages are BCP 47 tags (zh-CN, zh-TW, en-US, pt-BR). Nothing is limited to them: a source or interface may name any valid language tag.',
     languageCode: 'Language tag',
     languagePick: 'Pick a language…',
     languageSearch: 'Search languages',
     languageNone: 'No language matches; you can type any valid language tag',
     languageTyped: (tag: string) => `Add ${tag}`,
-    languageBad: 'That is not a valid language tag (such as zh-Hans, en, pt-BR)',
+    languageBad: 'That is not a valid language tag (such as zh-CN, en-US, pt-BR)',
     languageOther: 'Other',
     addLanguage: 'Add language',
     removeLanguage: (l: string) => `Remove ${l}`,
@@ -135,6 +135,10 @@ export const adminEn: AdminMessages = {
     defaultApiIncomplete: 'Choose a source for at least one language.',
     defaultApiOff: 'switched off',
     defaultApiAdd: 'Add a source…',
+    sourceOtherLanguage: (names: string) =>
+      `${names} has no text in this language; readers of it will see the text in the source's own language.`,
+    sourceOtherLanguages: (names: string) =>
+      `${names} has text in only some languages; readers of the others will see it in the source's own language.`,
     sourceChip: (name: string, detail: string) => `${name} · ${detail}`,
     sourceUnset: 'Not set separately; uses the sources of "All other languages"',
     sourceEdit: 'Edit',
@@ -214,7 +218,7 @@ export const adminEn: AdminMessages = {
       'The language it answers in; empty for every language. Search the common languages, or type any valid language tag.',
     fieldLangMap: 'Language mapping',
     fieldLangMapHelp:
-      'Some services want another code: on the left a language tag, on the right the code put in {lang}, such as zh-Hans → zh. A language not listed is used as its tag.',
+      'Some services want another code: on the left a language tag, on the right the code put in {lang}, such as zh-CN → zh. A language not listed is used as its tag.',
     langMapTag: 'Language tag',
     langMapCode: 'Code',
     langMapAdd: 'Add a row',
@@ -263,7 +267,7 @@ export const adminEn: AdminMessages = {
     fieldLinkNoHeaders:
       'Request headers are secret and cannot be used in the link: a placeholder that names a header is refused.',
     headerValueMissing: (name: string) => `The header ${name} has no value yet; give one`,
-    badLanguage: 'That is not a valid language tag (such as zh-Hans, en, pt-BR)',
+    badLanguage: 'That is not a valid language tag (such as zh-CN, en-US, pt-BR)',
     apiNotFound: 'An interface you chose is gone; choose again',
     builtinField: (field: string) => `The ${field} of a built-in interface cannot be changed`,
     // The list of sources: built-in interfaces, our own lines and external interfaces in one table.

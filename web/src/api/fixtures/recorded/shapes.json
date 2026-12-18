@@ -63,8 +63,8 @@
       "values": [
        {
         "label": {
-         "en": "string",
-         "zh": "string"
+         "en-US": "string",
+         "zh-CN": "string"
         },
         "value": "string"
        }
@@ -94,7 +94,7 @@
   "lines": {
    "byLang": {
     "?": "number",
-    "en?": "number"
+    "en-US?": "number"
    },
    "max": "number",
    "total": "number"
@@ -119,8 +119,8 @@
       "values": [
        {
         "label": {
-         "en": "string",
-         "zh": "string"
+         "en-US": "string",
+         "zh-CN": "string"
         },
         "value": "string"
        }
@@ -318,8 +318,8 @@
       "values": [
        {
         "label": {
-         "en": "string",
-         "zh": "string"
+         "en-US": "string",
+         "zh-CN": "string"
         },
         "value": "string"
        }
@@ -1373,8 +1373,8 @@
   "lines": {
    "byLang": {
     "?": "number",
-    "en?": "number",
-    "zh-Hans?": "number"
+    "en-US?": "number",
+    "zh-CN?": "number"
    },
    "max": "number",
    "total": "number"
@@ -1399,8 +1399,8 @@
       "values": [
        {
         "label": {
-         "en": "string",
-         "zh": "string"
+         "en-US": "string",
+         "zh-CN": "string"
         },
         "value": "string"
        }
@@ -2701,8 +2701,8 @@
       "values": [
        {
         "label": {
-         "en": "string",
-         "zh": "string"
+         "en-US": "string",
+         "zh-CN": "string"
         },
         "value": "string"
        }
@@ -3967,13 +3967,13 @@
    "$or": [
     "null",
     {
-     "en?": {
+     "en-US?": {
       "filter": [],
       "folder": "string"
      },
      "filter?": [],
      "folder?": "string",
-     "zh-Hans?": {
+     "zh-CN?": {
       "filter": [],
       "folder": "string"
      }
@@ -4650,13 +4650,13 @@
    "$or": [
     "null",
     {
-     "en?": {
+     "en-US?": {
       "filter": [],
       "folder": "string"
      },
      "filter?": [],
      "folder?": "string",
-     "zh-Hans?": {
+     "zh-CN?": {
       "filter": [],
       "folder": "string"
      }
@@ -8638,8 +8638,8 @@
       "values": [
        {
         "label": {
-         "en": "string",
-         "zh": "string"
+         "en-US": "string",
+         "zh-CN": "string"
         },
         "value": "string"
        }
@@ -8675,8 +8675,8 @@
   "lines": {
    "byLang": {
     "?": "number",
-    "en?": "number",
-    "zh-Hans?": "number"
+    "en-US?": "number",
+    "zh-CN?": "number"
    },
    "max": "number",
    "total": "number"
@@ -8701,8 +8701,8 @@
       "values": [
        {
         "label": {
-         "en": "string",
-         "zh": "string"
+         "en-US": "string",
+         "zh-CN": "string"
         },
         "value": "string"
        }
@@ -8964,8 +8964,8 @@
       "values": [
        {
         "label": {
-         "en": "string",
-         "zh": "string"
+         "en-US": "string",
+         "zh-CN": "string"
         },
         "value": "string"
        }
@@ -9050,8 +9050,8 @@
       "values": [
        {
         "label": {
-         "en": "string",
-         "zh": "string"
+         "en-US": "string",
+         "zh-CN": "string"
         },
         "value": "string"
        }
@@ -9316,7 +9316,7 @@
    "$or": [
     "null",
     {
-     "en?": {
+     "en-US?": {
       "filter": [],
       "folder": "string"
      },
@@ -9336,7 +9336,7 @@
      "folder?": "string",
      "tag?": "string",
      "type?": "string",
-     "zh-Hans?": {
+     "zh-CN?": {
       "filter": [],
       "folder": "string"
      }
@@ -9887,7 +9887,7 @@
    "$or": [
     "null",
     {
-     "en?": {
+     "en-US?": {
       "filter": [],
       "folder": "string"
      },
@@ -9907,7 +9907,7 @@
      "folder?": "string",
      "tag?": "string",
      "type?": "string",
-     "zh-Hans?": {
+     "zh-CN?": {
       "filter": [],
       "folder": "string"
      }

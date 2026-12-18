@@ -117,18 +117,18 @@ type DailyConfig struct {
 const maxDailyLangs = 20
 
 // ValidLang reports whether s can be a language: a well-formed BCP 47 tag
-// (`zh-Hans`, `en`, `pt-BR`, in any case) whose language is in the IANA registry.
+// (`zh-CN`, `en-US`, `pt-BR`, in any case) whose language is in the IANA registry.
 func ValidLang(s string) bool {
 	_, ok := langtag.Canonical(s)
 	return ok
 }
 
 // NormalLang is a language tag in canonical form (`ZH-cn` is `zh-CN`, `zh`
-// is `zh-Hans`); text that is no tag is left in lower case.
+// is `zh-CN`, `en` is `en-US`); text that is no tag is left in lower case.
 func NormalLang(s string) string { return langtag.Read(s) }
 
 // For is the source for a language: that of the language the reader's is
-// matched to the BCP 47 way (`zh-Hans` for `zh-CN`, `en` for `en-GB`); else the
+// matched (the same tag, else the same language and script, else the same language: `zh-TW` for `zh-HK`, `en-US` for `en-GB`); else the
 // one for every language ("all languages", the fallback entry); else, so that
 // a language nobody wrote a source for still gets a text, the first of the
 // sources by the order of their codes.

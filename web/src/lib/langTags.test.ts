@@ -2,13 +2,26 @@ import { describe, expect, it } from 'vitest'
 import { canonicalTag, matchTag } from './langTags'
 
 describe('canonicalTag', () => {
-  it('writes a well-formed tag in canonical form, a bare zh as zh-Hans', () => {
-    expect(canonicalTag('zh')).toBe('zh-Hans')
+  it('reads a loose or old tag as the full one', () => {
+    for (const [loose, full] of [
+      ['zh', 'zh-CN'],
+      ['zh-Hans', 'zh-CN'],
+      ['zh-hant', 'zh-TW'],
+      ['zh-Hant-TW', 'zh-TW'],
+      ['zh-Hant-HK', 'zh-HK'],
+      [' en ', 'en-US'],
+      ['ja', 'ja-JP'],
+      ['pt', 'pt-BR'],
+      ['yue-Hant', 'yue-HK'],
+    ])
+      expect(canonicalTag(loose), loose).toBe(full)
+  })
+  it('writes a full tag in canonical case and keeps any other valid tag as written', () => {
     expect(canonicalTag('ZH-cn')).toBe('zh-CN')
     expect(canonicalTag('pt-br')).toBe('pt-BR')
-    expect(canonicalTag('zh-hant')).toBe('zh-Hant')
-    expect(canonicalTag(' en ')).toBe('en')
     expect(canonicalTag('en-GB')).toBe('en-GB')
+    expect(canonicalTag('sw')).toBe('sw')
+    expect(canonicalTag('sr-Latn')).toBe('sr-Latn')
   })
   it('refuses what is not a tag, or whose language is not a registered one', () => {
     for (const bad of ['', 'cn', 'english', 'zh_CN', 'und', 'x-foo', 'en-', '中文', 'zh Hans', 'a'.repeat(40)])
@@ -17,18 +30,24 @@ describe('canonicalTag', () => {
 })
 
 describe('matchTag', () => {
-  const have = ['zh-Hans', 'zh-Hant', 'en', 'pt-BR']
-  it("matches a reader's language the BCP 47 way", () => {
-    expect(matchTag('zh-CN', have)).toBe('zh-Hans')
-    expect(matchTag('zh-SG', have)).toBe('zh-Hans')
-    expect(matchTag('zh-TW', have)).toBe('zh-Hant')
-    expect(matchTag('zh-HK', have)).toBe('zh-Hant')
-    expect(matchTag('en-GB', have)).toBe('en')
+  const have = ['zh-CN', 'zh-TW', 'en-US', 'pt-BR', 'ja-JP']
+  it("matches a reader's language: the tag, the same script, the same language", () => {
+    expect(matchTag('zh-CN', have)).toBe('zh-CN')
+    expect(matchTag('zh-SG', have)).toBe('zh-CN')
+    expect(matchTag('zh-HK', have)).toBe('zh-TW')
+    expect(matchTag('zh-MO', have)).toBe('zh-TW')
+    expect(matchTag('en-GB', have)).toBe('en-US')
+    expect(matchTag('ja-JP', have)).toBe('ja-JP')
     expect(matchTag('pt', have)).toBe('pt-BR')
+    expect(matchTag('pt-PT', have)).toBe('pt-BR')
+  })
+  it('prefers the exact tag and the registry order among equals', () => {
+    expect(matchTag('zh-HK', ['zh-CN', 'zh-TW', 'zh-HK'])).toBe('zh-HK')
+    expect(matchTag('zh-MO', ['zh-HK', 'zh-TW'])).toBe('zh-TW')
   })
   it('finds another script of the language when there is no better, and none for another language', () => {
-    expect(matchTag('zh-TW', ['zh-Hans', 'en'])).toBe('zh-Hans')
-    expect(matchTag('fr', have)).toBeNull()
+    expect(matchTag('zh-TW', ['zh-CN', 'en-US'])).toBe('zh-CN')
+    expect(matchTag('fr-FR', have)).toBeNull()
     expect(matchTag('', have)).toBeNull()
     expect(matchTag('en', [])).toBeNull()
   })

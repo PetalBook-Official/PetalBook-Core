@@ -124,7 +124,7 @@ const panelSelect = (l: string) => document.getElementById(`daily-default-api-${
 const GOOD = {
   id: 'quotes',
   name: '语录',
-  lang: 'zh-Hans',
+  lang: 'zh-CN',
   url: 'https://example.org/q?l={lang}',
   text: 'hitokoto',
   source: 'from',
@@ -199,12 +199,12 @@ describe("the administrators' daily text page", () => {
           '[data-slot="daily-settings-form"] ul[aria-label="' + d.languagesTitle + '"]:not([role="listbox"]) li',
         ),
       ].map((l) => l.textContent?.trim()),
-    ).toEqual([d.allLanguages, 'zh-Hans', 'en'])
+    ).toEqual([d.allLanguages, 'zh-CN', 'en-US'])
     // The known languages are offered by tag, native name and English name, searchable.
     const picker = () =>
       document.querySelector<HTMLElement>('[data-slot="daily-settings-form"] [data-slot="language-picker"]')!
     expect(picker().querySelector('[data-tag="pt-BR"]')).not.toBeNull()
-    expect(picker().querySelector('[data-tag="en"]')).toBeNull() // already a tab
+    expect(picker().querySelector('[data-tag="en-US"]')).toBeNull() // already a tab
     await type(input('daily-lang'), 'portug')
     expect([...picker().querySelectorAll('[data-tag]')].map((b) => b.getAttribute('data-tag'))).toEqual([
       'pt-BR',
@@ -212,8 +212,8 @@ describe("the administrators' daily text page", () => {
     ])
     await type(input('daily-lang'), '繁體')
     expect([...picker().querySelectorAll('[data-tag]')].map((b) => b.getAttribute('data-tag'))).toEqual([
-      'zh-Hant',
-      'yue-Hant',
+      'zh-TW',
+      'zh-HK',
     ])
     await type(input('daily-lang'), 'pt-br')
     await click(picker().querySelector('[data-tag="pt-BR"]'))
@@ -235,28 +235,31 @@ describe("the administrators' daily text page", () => {
     // What is no tag is not offered.
     await type(input('daily-lang'), 'zz_q')
     expect(picker().querySelector('[data-slot="language-none"]')!.textContent).toBe(d.languageBad)
-    await click(document.querySelector('button[aria-label="' + d.removeLanguage('en') + '"]'))
-    await settle(() => document.querySelector('button[aria-label="' + d.removeLanguage('en') + '"]') === null, 'gone')
+    await click(document.querySelector('button[aria-label="' + d.removeLanguage('en-US') + '"]'))
+    await settle(
+      () => document.querySelector('button[aria-label="' + d.removeLanguage('en-US') + '"]') === null,
+      'gone',
+    )
     expect(calls()).toEqual([])
     await saveSettings()
     expect(calls()).toEqual([
-      { method: 'PUT', url: '/api/admin/daily', body: { languages: ['zh-Hans', 'pt-BR', 'sv-FI'] } },
+      { method: 'PUT', url: '/api/admin/daily', body: { languages: ['zh-CN', 'pt-BR', 'sv-FI'] } },
     ])
     expect(m!.requests.some((r) => r.method === 'PUT' && r.url === '/api/admin/settings/daily.languages')).toBe(true)
   })
 
   it('a language that is taken away and put back is no change; a typed tag that is taken is not offered again', async () => {
     await open()
-    await click(document.querySelector('button[aria-label="' + d.removeLanguage('en') + '"]'))
+    await click(document.querySelector('button[aria-label="' + d.removeLanguage('en-US') + '"]'))
     expect(saveBar()).not.toBeNull()
-    await type(input('daily-lang'), 'en')
-    await click(document.querySelector('[data-slot="language-picker"] [data-tag="en"]'))
+    await type(input('daily-lang'), 'en-US')
+    await click(document.querySelector('[data-slot="language-picker"] [data-tag="en-US"]'))
     // Same languages, in another order, is a change; the same order is not.
-    expect(document.querySelector('button[aria-label="' + d.removeLanguage('en') + '"]')).not.toBeNull()
+    expect(document.querySelector('button[aria-label="' + d.removeLanguage('en-US') + '"]')).not.toBeNull()
     expect(saveBar()).toBeNull()
     // Enter takes the first match, and a tag already there is not added twice.
-    await type(input('daily-lang'), 'zh-Hans')
-    expect(document.querySelector('[data-slot="language-picker"] [data-tag="zh-Hans"]')).toBeNull()
+    await type(input('daily-lang'), 'zh-CN')
+    expect(document.querySelector('[data-slot="language-picker"] [data-tag="zh-CN"]')).toBeNull()
     expect(calls()).toEqual([])
   })
 
@@ -267,50 +270,50 @@ describe("the administrators' daily text page", () => {
     await addLines()
     await settle(() => document.querySelector('[data-slot="lines-drawer"]') !== null, 'the drawer')
     const tabs = [...document.querySelectorAll('[role="tablist"][aria-label="' + d.linesTitle + '"] [data-lang]')]
-    expect(tabs.map((x) => x.getAttribute('data-lang'))).toEqual(['', 'zh-Hans', 'en'])
+    expect(tabs.map((x) => x.getAttribute('data-lang'))).toEqual(['', 'zh-CN', 'en-US'])
     const lines = [...document.querySelectorAll('textarea')].find((t) => t.getAttribute('aria-label') === d.linesText)!
-    await click(document.querySelector('[role="tablist"][aria-label="' + d.linesTitle + '"] [data-lang="en"]'))
+    await click(document.querySelector('[role="tablist"][aria-label="' + d.linesTitle + '"] [data-lang="en-US"]'))
     await type(lines, 'Keep going\tSomeone\nAnother one')
     await click(byText('button', d.linesSave))
     await settle(() => calls().some((c) => c.url === '/api/admin/daily/lines'), 'saved')
     expect(calls().find((c) => c.url === '/api/admin/daily/lines')!.body).toEqual({
-      lang: 'en',
+      lang: 'en-US',
       text: 'Keep going\tSomeone\nAnother one',
       format: 'lines',
     })
     await settle(() => document.body.textContent!.includes(d.linesOfLang(2)), 'two lines')
     // The language is a row of the list now, with its count.
-    await settle(() => document.querySelector('[data-lines="en"]') !== null, 'the row')
-    expect(document.querySelector('[data-lines="en"]')!.textContent).toContain(d.list.linesCount(2))
+    await settle(() => document.querySelector('[data-lines="en-US"]') !== null, 'the row')
+    expect(document.querySelector('[data-lines="en-US"]')!.textContent).toContain(d.list.linesCount(2))
     // Deleting asks again first.
     await click(byText('button', d.linesDelete))
     expect(calls().some((c) => c.method === 'DELETE')).toBe(false)
     await click(byText('button', d.deleteConfirm))
     await settle(
-      () => calls().some((c) => c.method === 'DELETE' && c.url === '/api/admin/daily/lines?lang=en'),
+      () => calls().some((c) => c.method === 'DELETE' && c.url === '/api/admin/daily/lines?lang=en-US'),
       'deleted',
     )
-    await settle(() => document.querySelector('[data-lines="en"]') === null, 'the row gone')
+    await settle(() => document.querySelector('[data-lines="en-US"]') === null, 'the row gone')
   })
 
   it('the lines of a language are edited from their row, and deleted from its menu after the question', async () => {
     await onSources((admin) =>
-      admin('PUT', '/api/admin/daily/lines', { lang: 'zh-Hans', text: 'a\nb\nc', format: 'lines' }),
+      admin('PUT', '/api/admin/daily/lines', { lang: 'zh-CN', text: 'a\nb\nc', format: 'lines' }),
     )
-    await settle(() => document.querySelector('[data-lines="zh-Hans"]') !== null, 'the row')
-    const row = () => document.querySelector<HTMLElement>('[data-lines="zh-Hans"]')!
-    expect(row().textContent).toContain(d.list.linesName('zh-Hans'))
+    await settle(() => document.querySelector('[data-lines="zh-CN"]') !== null, 'the row')
+    const row = () => document.querySelector<HTMLElement>('[data-lines="zh-CN"]')!
+    expect(row().textContent).toContain(d.list.linesName('zh-CN'))
     expect(row().textContent).toContain(d.list.types.lines)
     expect(document.querySelector('[data-slot="lines-total"]')!.textContent).toBe(d.linesTotal(3, 5000))
     // Its pencil opens the drawer on that language.
-    await click(row().querySelector('button[aria-label="' + d.list.editFor(d.list.linesName('zh-Hans')) + '"]'))
+    await click(row().querySelector('button[aria-label="' + d.list.editFor(d.list.linesName('zh-CN')) + '"]'))
     await settle(() => document.querySelector('[data-slot="lines-drawer"]') !== null, 'the drawer')
     expect(document.body.textContent).toContain(d.linesOfLang(3))
     await click(byText('button', d.cancel))
     await settle(() => document.querySelector('[data-slot="lines-drawer"]') === null, 'closed')
     // The menu has the delete, which asks.
     await pickMenu(
-      row().querySelector('[aria-label="' + d.list.menuFor(d.list.linesName('zh-Hans')) + '"]'),
+      row().querySelector('[aria-label="' + d.list.menuFor(d.list.linesName('zh-CN')) + '"]'),
       d.list.deleteLines,
     )
     await settle(() => document.querySelector('[data-slot="daily-delete"]') !== null, 'the question')
@@ -318,10 +321,10 @@ describe("the administrators' daily text page", () => {
     expect(calls().some((c) => c.method === 'DELETE')).toBe(false)
     await click(byText('button', d.delete))
     await settle(
-      () => calls().some((c) => c.method === 'DELETE' && c.url === '/api/admin/daily/lines?lang=zh-Hans'),
+      () => calls().some((c) => c.method === 'DELETE' && c.url === '/api/admin/daily/lines?lang=zh-CN'),
       'deleted',
     )
-    await settle(() => document.querySelector('[data-lines="zh-Hans"]') === null, 'the row gone')
+    await settle(() => document.querySelector('[data-lines="zh-CN"]') === null, 'the row gone')
   })
 
   it('the default can be the lines, or a space, with the warning that everybody sees it', async () => {
@@ -394,15 +397,15 @@ describe("the administrators' daily text page", () => {
   it('the default can be an interface for each language, with one for the rest', async () => {
     await open((admin) => {
       admin('PUT', '/api/admin/daily/apis/quotes', GOOD)
-      admin('PUT', '/api/admin/daily/apis/english', { ...GOOD, id: 'english', name: 'English quotes', lang: 'en' })
+      admin('PUT', '/api/admin/daily/apis/english', { ...GOOD, id: 'english', name: 'English quotes', lang: 'en-US' })
     })
     await sourceKind()
     // Nothing chosen is not sent.
     await pressSave()
     await settle(() => document.body.textContent!.includes(d.defaultApiIncomplete), 'asked for more')
     expect(calls()).toEqual([])
-    await editRow('zh-Hans')
-    await type(panelSelect('zh-Hans'), 'quotes')
+    await editRow('zh-CN')
+    await type(panelSelect('zh-CN'), 'quotes')
     await closePanel()
     await editRow('')
     await type(panelSelect('rest'), 'english')
@@ -410,10 +413,10 @@ describe("the administrators' daily text page", () => {
     await pressSave()
     await settle(() => calls().some((c) => c.body?.default?.kind === 'api'), 'saved')
     expect(calls().find((c) => c.body?.default?.kind === 'api')!.body).toEqual({
-      default: { kind: 'api', apis: { 'zh-Hans': ['quotes'], '': ['english'] } },
+      default: { kind: 'api', apis: { 'zh-CN': ['quotes'], '': ['english'] } },
     })
-    await settle(() => rowOf('zh-Hans') !== null, 'still there')
-    expect(chipsOf('zh-Hans')).toEqual(['语录'])
+    await settle(() => rowOf('zh-CN') !== null, 'still there')
+    expect(chipsOf('zh-CN')).toEqual(['语录'])
   })
 
   it('a language lists several interfaces in order, and a built-in one has its categories', async () => {
@@ -422,9 +425,9 @@ describe("the administrators' daily text page", () => {
       admin('PUT', '/api/admin/daily/providers/hitokoto', { enabled: true })
     })
     await sourceKind()
-    await editRow('zh-Hans')
-    await type(panelSelect('zh-Hans'), 'quotes')
-    await type(panelSelect('zh-Hans'), 'hitokoto')
+    await editRow('zh-CN')
+    await type(panelSelect('zh-CN'), 'quotes')
+    await type(panelSelect('zh-CN'), 'hitokoto')
     expect(panelItems()).toEqual(['quotes', 'hitokoto'])
     // Moved up, it goes first.
     await click(panel()!.querySelector('[data-api-item="hitokoto"] [data-action="up"]'))
@@ -443,13 +446,13 @@ describe("the administrators' daily text page", () => {
     await press(document, 'Escape')
     await settle(() => document.querySelector('[role="menuitemcheckbox"]') === null, 'the menu closed')
     await closePanel()
-    expect(chipsOf('zh-Hans')[0]).toContain('一言')
+    expect(chipsOf('zh-CN')[0]).toContain('一言')
     await pressSave()
     await settle(() => calls().some((c) => c.body?.default?.kind === 'api'), 'saved')
     expect(calls().find((c) => c.body?.default?.kind === 'api')!.body).toEqual({
       default: {
         kind: 'api',
-        apis: { 'zh-Hans': ['hitokoto', 'quotes'] },
+        apis: { 'zh-CN': ['hitokoto', 'quotes'] },
         options: { hitokoto: { categories: ['d', 'i'] } },
       },
     })
@@ -458,8 +461,8 @@ describe("the administrators' daily text page", () => {
   it('the types dropdown takes the choice back to All', async () => {
     await open((admin) => admin('PUT', '/api/admin/daily/providers/hitokoto', { enabled: true }))
     await sourceKind()
-    await editRow('zh-Hans')
-    await type(panelSelect('zh-Hans'), 'hitokoto')
+    await editRow('zh-CN')
+    await type(panelSelect('zh-CN'), 'hitokoto')
     const trigger = () => panel()!.querySelector<HTMLElement>('[data-slot="option-multi"]')!
     await click(trigger())
     const item = (v: string) => document.querySelector<HTMLElement>(`[role="menuitemcheckbox"][data-value="${v}"]`)!
@@ -516,8 +519,8 @@ describe("the administrators' daily text page", () => {
       await closePanel()
       return out
     }
-    expect(await offered('en')).not.toContain('hitokoto')
-    expect(await offered('zh-Hans')).toContain('hitokoto')
+    expect(await offered('en-US')).not.toContain('hitokoto')
+    expect(await offered('zh-CN')).toContain('hitokoto')
     expect(await offered('')).toContain('hitokoto')
   })
 
@@ -547,37 +550,65 @@ describe("the administrators' daily text page", () => {
       admin('PUT', '/api/admin/daily/apis/quotes', GOOD)
       admin('PUT', '/api/admin/daily/providers/hitokoto', { enabled: true })
       admin('PUT', '/api/admin/settings/daily.default', {
-        value: { kind: 'sources', sources: { 'zh-Hans': [{ kind: 'api', id: 'hitokoto' }, { kind: 'list' }] } },
+        value: { kind: 'sources', sources: { 'zh-CN': [{ kind: 'api', id: 'hitokoto' }, { kind: 'list' }] } },
       })
     }
 
     it('shows one row for each language with its sources as chips in order, and all other languages last', async () => {
       await open(seed)
-      expect(rowLangs()).toEqual(['zh-Hans', 'en', ''])
-      expect(chipsOf('zh-Hans')).toEqual([d.sourceChip('一言', d.choice.allTypes), d.sourceLines])
-      expect(rowOf('zh-Hans')!.textContent).toContain('zh-Hans')
+      expect(rowLangs()).toEqual(['zh-CN', 'en-US', ''])
+      expect(chipsOf('zh-CN')).toEqual([d.sourceChip('一言', d.choice.allTypes), d.sourceLines])
+      expect(rowOf('zh-CN')!.textContent).toContain('zh-CN')
       // A language with no list of its own says whose it uses.
-      expect(rowOf('en')!.textContent).toContain(d.sourceUnset)
-      expect(chipsOf('en')).toEqual([])
+      expect(rowOf('en-US')!.textContent).toContain(d.sourceUnset)
+      expect(chipsOf('en-US')).toEqual([])
       expect(rowOf('')!.textContent).toContain(d.defaultApiRest)
       // Nothing is held in a long wall of checkboxes any more.
       expect(document.querySelectorAll('[data-slot="default-apis"] input[type="checkbox"]')).toHaveLength(0)
       expect(panel()).toBeNull()
     })
 
+    it('notes under a language whose list has only sources without that language, and never blocks', async () => {
+      await open((admin) => {
+        seed(admin)
+        admin('PUT', '/api/admin/settings/daily.default', {
+          value: {
+            kind: 'sources',
+            sources: {
+              'zh-CN': [{ kind: 'api', id: 'hitokoto' }],
+              'en-US': [{ kind: 'api', id: 'hitokoto' }],
+              '': [{ kind: 'api', id: 'hitokoto' }],
+            },
+          },
+        })
+      })
+      await editRow('en-US')
+      expect(panel()!.querySelector('[data-slot="source-other-language"]')!.textContent).toBe(
+        d.sourceOtherLanguage('一言'),
+      )
+      await closePanel()
+      await editRow('')
+      expect(panel()!.querySelector('[data-slot="source-other-language"]')!.textContent).toBe(
+        d.sourceOtherLanguages('一言'),
+      )
+      await closePanel()
+      await editRow('zh-CN')
+      expect(panel()!.querySelector('[data-slot="source-other-language"]')).toBeNull()
+    })
+
     it("opens the panel with Edit, and the panel changes the row and the page's unsaved bar", async () => {
       await open(seed)
       expect(saveBar()).toBeNull()
-      await editRow('zh-Hans')
+      await editRow('zh-CN')
       expect(panelItems()).toEqual(['hitokoto', 'list'])
       await click(panel()!.querySelector('[data-source-kind="list"] [data-action="up"]'))
-      expect(chipsOf('zh-Hans')).toEqual([d.sourceLines, d.sourceChip('一言', d.choice.allTypes)])
+      expect(chipsOf('zh-CN')).toEqual([d.sourceLines, d.sourceChip('一言', d.choice.allTypes)])
       await settle(() => saveBar()?.textContent?.includes(tt.settings.unsaved(1)) === true, 'one change')
       // Added, then removed again: back to what the server has, so no change is left.
-      await type(panelSelect('zh-Hans'), 'quotes')
-      expect(chipsOf('zh-Hans')).toHaveLength(3)
+      await type(panelSelect('zh-CN'), 'quotes')
+      expect(chipsOf('zh-CN')).toHaveLength(3)
       await click(panel()!.querySelector('[data-api-item="quotes"] [data-action="remove"]'))
-      expect(chipsOf('zh-Hans')).toHaveLength(2)
+      expect(chipsOf('zh-CN')).toHaveLength(2)
       // Closing the panel keeps the edit pending in the page's bar.
       await closePanel()
       expect(saveBar()?.textContent).toContain(tt.settings.unsaved(1))
@@ -588,14 +619,14 @@ describe("the administrators' daily text page", () => {
         method: 'PUT',
         url: '/api/admin/daily',
         body: {
-          default: { kind: 'sources', sources: { 'zh-Hans': [{ kind: 'list' }, { kind: 'api', id: 'hitokoto' }] } },
+          default: { kind: 'sources', sources: { 'zh-CN': [{ kind: 'list' }, { kind: 'api', id: 'hitokoto' }] } },
         },
       })
     })
 
     it('the types are one multi-select that defaults to All and saves the same payload as before', async () => {
       await open(seed)
-      await editRow('zh-Hans')
+      await editRow('zh-CN')
       const trigger = panel()!.querySelector<HTMLElement>('[data-api-item="hitokoto"] [data-slot="option-multi"]')!
       expect(panel()!.querySelectorAll('input[type="checkbox"]')).toHaveLength(0)
       expect(trigger.textContent).toContain(d.choice.all)
@@ -606,7 +637,7 @@ describe("the administrators' daily text page", () => {
       expect(document.querySelectorAll('[role="menuitemcheckbox"]').length).toBeGreaterThan(5)
       await click(item('d'))
       await click(item('a'))
-      expect(chipsOf('zh-Hans')[0]).not.toContain(d.choice.allTypes)
+      expect(chipsOf('zh-CN')[0]).not.toContain(d.choice.allTypes)
       await pressSave()
       await settle(() => calls().length > 0, 'saved')
       const sent = calls()[0].body as { default: { sources: Record<string, unknown[]> } }
@@ -614,7 +645,7 @@ describe("the administrators' daily text page", () => {
         default: {
           kind: 'sources',
           sources: {
-            'zh-Hans': [{ kind: 'api', id: 'hitokoto', options: { categories: ['a', 'd'] } }, { kind: 'list' }],
+            'zh-CN': [{ kind: 'api', id: 'hitokoto', options: { categories: ['a', 'd'] } }, { kind: 'list' }],
           },
         },
       })
@@ -622,7 +653,7 @@ describe("the administrators' daily text page", () => {
 
     it('ticking every type is the same as All: no categories are sent', async () => {
       await open(seed)
-      await editRow('zh-Hans')
+      await editRow('zh-CN')
       // A change to send along: the lines go first.
       await click(panel()!.querySelector('[data-source-kind="list"] [data-action="up"]'))
       const trigger = panel()!.querySelector<HTMLElement>('[data-api-item="hitokoto"] [data-slot="option-multi"]')!
@@ -641,13 +672,13 @@ describe("the administrators' daily text page", () => {
       await pressSave()
       await settle(() => calls().length > 0, 'saved')
       expect(calls()[0].body).toEqual({
-        default: { kind: 'sources', sources: { 'zh-Hans': [{ kind: 'list' }, { kind: 'api', id: 'hitokoto' }] } },
+        default: { kind: 'sources', sources: { 'zh-CN': [{ kind: 'list' }, { kind: 'api', id: 'hitokoto' }] } },
       })
     })
 
     it('going back to All takes the interface out of the options instead of sending an empty entry', async () => {
       await open(seed)
-      await editRow('zh-Hans')
+      await editRow('zh-CN')
       // A change to send along: the lines go first.
       await click(panel()!.querySelector('[data-source-kind="list"] [data-action="up"]'))
       const trigger = panel()!.querySelector<HTMLElement>('[data-api-item="hitokoto"] [data-slot="option-multi"]')!
@@ -664,14 +695,14 @@ describe("the administrators' daily text page", () => {
       await settle(() => calls().length > 0, 'saved')
       const body = calls()[0].body as { default: { sources: Record<string, unknown[]> } }
       expect(body).toEqual({
-        default: { kind: 'sources', sources: { 'zh-Hans': [{ kind: 'list' }, { kind: 'api', id: 'hitokoto' }] } },
+        default: { kind: 'sources', sources: { 'zh-CN': [{ kind: 'list' }, { kind: 'api', id: 'hitokoto' }] } },
       })
       expect(JSON.stringify(body)).not.toContain('options')
     })
 
     it('the chips are an ordered list', async () => {
       await open(seed)
-      expect(rowOf('zh-Hans')!.querySelector('ol[data-slot="source-chips"]')).not.toBeNull()
+      expect(rowOf('zh-CN')!.querySelector('ol[data-slot="source-chips"]')).not.toBeNull()
     })
 
     it('adds a language of its own through the picker, and removing its list puts it back to unset', async () => {
@@ -681,7 +712,7 @@ describe("the administrators' daily text page", () => {
       await click(document.querySelector('[data-slot="source-add-language"] [data-tag="pt-BR"]'))
       // The new language is a row (before "all other languages") and its panel opens.
       await settle(() => panel() !== null, 'the panel')
-      expect(rowLangs()).toEqual(['zh-Hans', 'en', 'pt-BR', ''])
+      expect(rowLangs()).toEqual(['zh-CN', 'en-US', 'pt-BR', ''])
       await type(panelSelect('pt-BR'), 'quotes')
       expect(chipsOf('pt-BR')).toEqual(['语录'])
       await click(panel()!.querySelector('[data-action="clear-language"]'))
@@ -689,10 +720,10 @@ describe("the administrators' daily text page", () => {
       expect(rowOf('pt-BR')!.textContent).toContain(d.sourceUnset)
       await closePanel()
       // An own list that was set before can be taken away as well.
-      await editRow('zh-Hans')
+      await editRow('zh-CN')
       await click(panel()!.querySelector('[data-action="clear-language"]'))
       await closePanel()
-      expect(rowOf('zh-Hans')!.textContent).toContain(d.sourceUnset)
+      expect(rowOf('zh-CN')!.textContent).toContain(d.sourceUnset)
       await settle(() => saveBar() !== null, 'the bar')
     })
   })
@@ -773,7 +804,7 @@ describe("the administrators' daily text page", () => {
         'iciba',
       ])
       expect(rows[0].textContent).toContain('一言')
-      expect(rows[0].textContent).toContain('zh-Hans, zh-Hant')
+      expect(rows[0].textContent).toContain('zh-CN, zh-TW')
       expect(rows[0].textContent).toContain(d.list.types.builtin)
       expect(rows[0].textContent).toContain(d.enabledOff)
       expect(rows[0].querySelector('a')!.getAttribute('href')).toBe('https://hitokoto.cn')
@@ -1051,21 +1082,19 @@ describe("the administrators' daily text page", () => {
     })
 
     it('the language is picked from the known ones (or typed), and a language mapping turns tags into codes', async () => {
-      await onSources((admin) =>
-        admin('PUT', '/api/admin/daily/apis/quotes', { ...GOOD, langMap: { 'zh-Hans': 'zh' } }),
-      )
+      await onSources((admin) => admin('PUT', '/api/admin/daily/apis/quotes', { ...GOOD, langMap: { 'zh-CN': 'zh' } }))
       await settle(() => api('quotes') !== null, 'the interface')
       await click(api('quotes')!.querySelector('button'))
       await settle(() => input('api-url') !== null, 'form')
       const form = () => document.querySelector<HTMLElement>('[data-slot="api-form"]')!
-      expect(form().querySelector('[data-slot="api-lang-value"]')!.textContent).toBe('zh-Hans')
+      expect(form().querySelector('[data-slot="api-lang-value"]')!.textContent).toBe('zh-CN')
       await type(input('api-lang'), 'japan')
-      await click(form().querySelector('[data-slot="language-picker"] [data-tag="ja"]'))
-      expect(form().querySelector('[data-slot="api-lang-value"]')!.textContent).toBe('ja')
+      await click(form().querySelector('[data-slot="language-picker"] [data-tag="ja-JP"]'))
+      expect(form().querySelector('[data-slot="api-lang-value"]')!.textContent).toBe('ja-JP')
       // The mapping, as rows; one is there already, and a row with nothing in it is left out.
       const rows = () => [...form().querySelectorAll<HTMLElement>('[data-slot="api-langmap-row"]')]
       expect(rows()).toHaveLength(1)
-      expect(rows()[0].querySelectorAll('input')[0].value).toBe('zh-Hans')
+      expect(rows()[0].querySelectorAll('input')[0].value).toBe('zh-CN')
       expect(rows()[0].querySelectorAll('input')[1].value).toBe('zh')
       await click(byText('button', d.langMapAdd))
       await type(rows()[1].querySelectorAll('input')[0], 'ZH-hant')
@@ -1074,8 +1103,8 @@ describe("the administrators' daily text page", () => {
       await click(formSave())
       await settle(() => calls().some((c) => c.url === '/api/admin/daily/apis/quotes'), 'saved')
       expect(calls().find((c) => c.url === '/api/admin/daily/apis/quotes')!.body).toMatchObject({
-        lang: 'ja',
-        langMap: { 'zh-Hans': 'zh', 'zh-Hant': 'zh_tw' },
+        lang: 'ja-JP',
+        langMap: { 'zh-CN': 'zh', 'zh-TW': 'zh_tw' },
       })
       // A language that is not a tag is refused by code, in the page's words.
       m!.fx.reply(
@@ -1116,7 +1145,7 @@ describe("the administrators' daily text page", () => {
       expect(r.textContent).toContain('饮湖上初晴后雨')
       expect(r.textContent).toContain('苏轼')
       const sent = calls().find((c) => c.url === '/api/admin/daily/try')!.body
-      expect(sent).toMatchObject({ lang: 'zh-Hans', api: { id: 'quotes', url: GOOD.url, text: 'hitokoto' } })
+      expect(sent).toMatchObject({ lang: 'zh-CN', api: { id: 'quotes', url: GOOD.url, text: 'hitokoto' } })
       expect(sent.date).toMatch(/^\d{4}-\d{2}-\d{2}$/)
     })
 

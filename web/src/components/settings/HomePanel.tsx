@@ -41,7 +41,7 @@ import { SourceList } from './SourceList'
 // in which case the server's default is used when the space is set to take it. For those who manage the space; it is
 // a chunk of its own, loaded when the section is opened.
 // The languages with a tab when the server gives none (single-user mode): canonical language tags.
-const DEFAULT_LANGUAGES = ['zh-Hans', 'en']
+const DEFAULT_LANGUAGES = ['zh-CN', 'en-US']
 
 export default function HomePanel({ canManage }: { canManage: boolean }) {
   const settings = useDailySettings()

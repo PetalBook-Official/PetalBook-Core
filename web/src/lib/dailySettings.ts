@@ -74,7 +74,7 @@ export function settingsFrom(drafts: Drafts): DailySettings | null {
   return Object.keys(out).length ? (out as DailySettings) : null
 }
 
-// The first part of a language tag: `zh` for `zh-Hans`.
+// The first part of a language tag: `zh` for `zh-CN`.
 export const baseLang = (code: string) => code.toLowerCase().split('-')[0]
 
 // The tabs of the settings page: "all languages", the server's list, then any language that something already
@@ -84,7 +84,7 @@ export function tabsOf(
   settings: DailySettings | null,
   prefs: DailyPrefs | null,
 ): string[] {
-  // Tags are canonical as the server writes them (zh-Hans, pt-BR): they are kept as they are, and compared by case.
+  // Tags are canonical as the server writes them (zh-CN, pt-BR): they are kept as they are, and compared by case.
   const seen = new Set<string>([''])
   const tabs: string[] = ['']
   const add = (code: string) => {
