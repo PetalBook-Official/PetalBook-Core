@@ -8007,6 +8007,9 @@ of the server, `welcomeTemplateFor`, so that changing it changes nothing else.*
   account an administrator made (the command line's `petalbook user add`, `POST
   /api/admin/users`, SCIM) gets it at its first sign-in, if a template applies
   by then. It is the template of that moment that counts.
+- A session that starts held, for a new password or a first passkey, counts as the
+  sign-in when the hold lifts, not when the session starts; the copy is queued then,
+  once, in the language of the request that lifts it.
 - Nothing runs in the sign-in or the sign-up itself: they only add a job (below).
   A person is never waited for.
 
