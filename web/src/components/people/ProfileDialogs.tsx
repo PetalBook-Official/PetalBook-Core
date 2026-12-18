@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
-import { api, ApiError } from '@/api/client'
+import { api, ApiError, saveAccountLanguage } from '@/api/client'
 import { keys, useAuthProviders } from '@/api/hooks'
 import type { AccountInfo, SessionInfo, User } from '@/api/types'
 import { Field, FormMessage } from '@/components/auth/Field'
@@ -8,9 +8,8 @@ import { PictureActions } from '@/components/settings/PictureSection'
 import { Button } from '@/components/ui/button'
 import { Label } from '@/components/ui/label'
 import { NativeSelect } from '@/components/ui/native-select'
-import { isLang, lang, languages, setLanguage } from '@/i18n'
+import { content, lang, languages, setLanguage, type Content } from '@/i18n'
 import { tp } from '@/i18n/people'
-import { mailLang } from '@/pages/auth/MailPages'
 import { ResponsiveDialog } from './ResponsiveDialog'
 
 function useStoreUser() {
@@ -34,7 +33,7 @@ function useEmailResult() {
     let sent = false
     if (mailOn && answer.user.email) {
       try {
-        await api.requestEmailVerify(mailLang())
+        await api.requestEmailVerify(lang)
         sent = true
       } catch {
         sent = false
@@ -70,14 +69,14 @@ function EditProfileInner({
   const [name, setName] = useState(user.name)
   const [username, setUsername] = useState(user.username)
   const [email, setEmail] = useState(user.email)
-  const [language, setLang] = useState(lang)
+  const [language, setLang] = useState<Content>(content)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [result, setResult] = useState('')
 
   // The language is the browser's own choice; changing it reloads the page, so it is last.
   const finish = () => {
-    if (isLang(language) && language !== lang) return setLanguage(language)
+    if (language !== content) return setLanguage(language, () => saveAccountLanguage(language))
     onOpenChange(false)
   }
 
@@ -177,7 +176,7 @@ function EditProfileInner({
             id="edit-profile-language"
             value={language}
             disabled={result !== ''}
-            onChange={(e) => setLang(e.target.value as typeof lang)}
+            onChange={(e) => setLang(e.target.value as Content)}
           >
             {languages.map((l) => (
               <option key={l.code} value={l.code}>

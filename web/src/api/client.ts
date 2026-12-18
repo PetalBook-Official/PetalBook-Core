@@ -1,6 +1,6 @@
 // Typed functions for every endpoint of docs/api.md.
 
-import { t } from '@/i18n'
+import { lang, rememberDefaultLanguage, t } from '@/i18n'
 import { apiErrorText, type ErrorParams } from '@/i18n/apiErrors'
 import { featureName } from '@/i18n/featureNames'
 import { formatBytes } from '@/lib/bytes'
@@ -267,6 +267,12 @@ export const currentUserId = () => knownUser
 export function rememberUser(id: string | null) {
   knownUser = id
 }
+
+// Tells the server the language the person chose, when someone is signed in (docs/api.md, "The account's language").
+// A server that does not know it, or refuses, changes nothing: the browser's choice is the one in effect.
+let accountsServer = true
+export const saveAccountLanguage = (tag: string): Promise<unknown> =>
+  knownUser !== null && accountsServer && !signedOut ? api.updateAccount({ lang: tag }) : Promise.resolve()
 
 // 403 `forbidden` normally means the server will not talk to this page's
 // address (its allowed origins do not include it). The generic message would
@@ -600,6 +606,9 @@ async function send<T>(
   try {
     const headers: Record<string, string> = {
       Accept: 'application/json',
+      // The person's language on every request, so what the server says (an error, a mail, the words it keeps itself)
+      // is the interface's.
+      'Accept-Language': lang,
       // The console in a tenant's scope names it on every administration call (the one place that does), and a tab
       // that views the app as a person names its view on every call (lib/viewAs).
       ...scopeHeaderFor(path, scope),
@@ -1051,6 +1060,8 @@ export const api = {
   // --- session and signing in ---
   session: async (signal?: AbortSignal) => {
     const s = await request<SessionInfo>('/session', { signal })
+    rememberDefaultLanguage(s.defaultLanguage)
+    accountsServer = s.mode === 'accounts'
     if (s.user) {
       markSignedIn()
       rememberUser(s.user.id)
@@ -1155,7 +1166,7 @@ export const api = {
   // Finding a group by part of its name, to add it to a space: names only.
   findGroups: (q: string, signal?: AbortSignal) =>
     request<{ groups: GroupRef[] }>(`/groups?q=${enc(q)}&limit=20`, { signal }),
-  updateAccount: (input: { name?: string; username?: string; email?: string }) =>
+  updateAccount: (input: { name?: string; username?: string; email?: string; lang?: string }) =>
     request<{ user: User; emailPending?: string }>('/account', { method: 'PATCH', body: input }),
   // `current` is left out when the account has no password yet.
   changePassword: (input: { current?: string; new: string }) =>
@@ -1255,12 +1266,8 @@ export const api = {
   registerInfo: (tenant?: string, signal?: AbortSignal) =>
     request<RegisterInfo>(`/register${tenant ? `?tenant=${enc(tenant)}` : ''}`, { signal }),
   register: (input: RegisterInput) => request<{ sent: boolean }>('/register', { method: 'POST', body: input }),
-  registerConfirm: async (token: string, lang?: string) => {
-    const r = await request<RegisterConfirmAnswer>('/register/confirm', {
-      method: 'POST',
-      body: { token },
-      ...(lang ? { headers: { 'Accept-Language': lang } } : {}),
-    })
+  registerConfirm: async (token: string) => {
+    const r = await request<RegisterConfirmAnswer>('/register/confirm', { method: 'POST', body: { token } })
     // A request to join signs nobody in.
     if (!r.request) markSignedIn()
     return r
