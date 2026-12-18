@@ -4,6 +4,7 @@
 
 import { fileTooLargeText } from '@/lib/fileTooLarge'
 import { useEffect, useRef, useState, type DragEvent, type FormEvent } from 'react'
+import { isSettingsHop } from '@/components/settings/useSettings'
 import { useBlocker, useNavigate, useParams, useSearchParams } from 'react-router'
 import { NotFoundPage } from '@/pages/NotFoundPage'
 import { useQueryClient } from '@tanstack/react-query'
@@ -65,7 +66,9 @@ export default function ImportPage() {
     window.addEventListener('beforeunload', onBeforeUnload)
     return () => window.removeEventListener('beforeunload', onBeforeUnload)
   }, [])
-  const blocker = useBlocker(() => busyRef.current)
+  const blocker = useBlocker(
+    ({ currentLocation, nextLocation }) => busyRef.current && !isSettingsHop(currentLocation, nextLocation),
+  )
   useEffect(() => {
     if (blocker.state !== 'blocked') return
     if (window.confirm(t.import.leaveWhileRunning)) blocker.proceed()

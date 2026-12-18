@@ -3,6 +3,7 @@ import { useTenantSearch } from '@/api/admin'
 import { Label } from '@/components/ui/label'
 import { SearchCombobox, type ComboOption } from '@/components/ui/search-combobox'
 import { tt } from '@/i18n/tenants'
+import { HOME_TENANT } from '@/lib/currentTenant'
 import { useDebounced } from '@/lib/useDebounced'
 import { useSettingsDraft } from './settings/draft'
 
@@ -29,7 +30,8 @@ export function TenantPicker({
   const [typed, setTyped] = useState('')
   const q = useDebounced(typed.trim(), PAUSE_MS)
   const found = useTenantSearch(q, open)
-  const rows = found.data?.items ?? []
+  // The default organisation has no layer of its own (it follows the site's): it is not offered.
+  const rows = (found.data?.items ?? []).filter((t) => t.id !== HOME_TENANT)
   // The whole site is the first entry of the list as it starts; a search is of organisations only.
   const options: ComboOption[] = [
     ...(typed.trim() === '' ? [{ id: '', label: ts.siteWide }] : []),

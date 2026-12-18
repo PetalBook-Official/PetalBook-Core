@@ -136,33 +136,53 @@ describe('users and their sign-in', () => {
     expect(calls('DELETE', `/api/users/${carol.id}/passkeys/`)).toHaveLength(1)
   })
 
-  it('edits the email, and says whether it is verified', async () => {
+  // The edit dialog of the person's page, opened.
+  const openEdit = async () => {
+    await settle(() => document.querySelector('[data-slot="person-values"]') !== null, 'the details')
+    await click(
+      [...document.querySelectorAll<HTMLElement>('[data-slot="person-profile"] button')].find(
+        (b) => b.textContent === tp.profile.editProfile,
+      ),
+    )
+    await settle(() => document.querySelector('#edit-person-form') !== null, 'the dialog')
+  }
+  const form = () => document.querySelector<HTMLFormElement>('#edit-person-form')!
+  const emailInput = () => form().querySelector<HTMLInputElement>('input[type="email"]')!
+  const nameInput = () => form().querySelector<HTMLInputElement>('input[autocomplete="off"]')!
+  const saveEdit = () =>
+    click(
+      [...document.querySelectorAll<HTMLElement>('[role="dialog"] button')].find(
+        (b) => b.textContent === tp.profile.save,
+      ),
+    )
+  const patchBodies = (id: string) => calls('PATCH', `/api/users/${id}`).map((r) => JSON.parse(r.body!))
+
+  it('has the address in the edit dialog, with the words on verifying it, and no separate Change button', async () => {
+    await open(person(''), undefined, { email: 'carol@example.test', emailVerified: true })
+    await settle(() => document.querySelector('[data-slot="person-values"]') !== null, 'the details')
+    expect(
+      [...document.querySelectorAll<HTMLElement>('[data-slot="person-values"] button')].map((b) => b.textContent),
+    ).toEqual([])
+    await openEdit()
+    expect(emailInput().value).toBe('carol@example.test')
+    // The words under the field say that a changed address is verified again, and what that touches.
+    expect(form().textContent).toContain(tp.admin.emailNote)
+    // The way of verifying is asked only once the address is changed.
+    expect(form().querySelector('input[type="radio"]')).toBeNull()
+    await type(emailInput(), 'carol@example.org')
+    expect(form().querySelectorAll('input[type="radio"]')).toHaveLength(2)
+  })
+
+  it('sets the address of a person with none, asks it to verify, and says whether it is verified', async () => {
     // A person with no address yet, whose address is not verified.
     const carol = await open(person(''), undefined, { email: '', emailVerified: false })
-    await settle(() => document.querySelector('[data-slot="person-values"]') !== null, 'the details')
-    // The values are read-only; the address has its own button, which opens a dialog.
-    expect(document.querySelector('[data-slot="person-profile"] input[type="email"]')).toBeNull()
-    await click(
-      [...document.querySelectorAll<HTMLElement>('[data-slot="person-values"] button')].find(
-        (b) => b.textContent === tp.profile.change,
-      ),
-    )
-    await settle(() => document.querySelector('#change-person-email-form') !== null, 'the dialog')
-    await type(
-      document.querySelector<HTMLInputElement>('#change-person-email-form input[type="email"]')!,
-      'carol@example.com',
-    )
-    await click(
-      [...document.querySelectorAll<HTMLElement>('[role="dialog"] button')].find(
-        (b) => b.textContent === tp.admin.saveEmail,
-      ),
-    )
+    await openEdit()
+    await type(emailInput(), 'carol@example.com')
+    await saveEdit()
     await settle(() => calls('PATCH', `/api/users/${carol.id}`).length === 1, 'patched')
-    // Verify is the default way: the person is sent a link; the old address is told by the server.
-    expect(JSON.parse(calls('PATCH', `/api/users/${carol.id}`)[0].body!)).toEqual({
-      email: 'carol@example.com',
-      emailMode: 'verify',
-    })
+    // Verify is the default way: the person is sent a link; the old address is told by the server. Nothing else is sent.
+    expect(patchBodies(carol.id)).toEqual([{ email: 'carol@example.com', emailMode: 'verify' }])
+    await settle(() => form().textContent!.includes(tp.admin.edited), 'the result')
     await click(
       [...document.querySelectorAll<HTMLElement>('[role="dialog"] button')].find((b) => b.textContent === tp.done),
     )
@@ -171,7 +191,78 @@ describe('users and their sign-in', () => {
     await click(byLabel(tsec.users.emailVerified))
     await savePage()
     await settle(() => calls('PATCH', `/api/users/${carol.id}`).length === 2, 'verified')
-    expect(JSON.parse(calls('PATCH', `/api/users/${carol.id}`)[1].body!)).toEqual({ emailVerified: true })
+    expect(patchBodies(carol.id)[1]).toEqual({ emailVerified: true })
     await settle(() => text().includes('carol@example.com'), 'shown in the header')
+  })
+
+  it('calls the email only when the address changed: a new name alone sends the name alone', async () => {
+    const carol = await open(person(''), undefined, { email: 'carol@example.test', emailVerified: true })
+    await openEdit()
+    await type(nameInput(), 'Carol Two')
+    await saveEdit()
+    await settle(() => document.querySelector('#edit-person-form') === null, 'saved')
+    expect(patchBodies(carol.id)).toEqual([{ name: 'Carol Two' }])
+  })
+
+  it('sends nothing when nothing changed, and the mark mode when it is chosen', async () => {
+    const carol = await open(person(''), undefined, { email: 'carol@example.test', emailVerified: true })
+    await openEdit()
+    await saveEdit()
+    await settle(() => document.querySelector('#edit-person-form') === null, 'closed')
+    expect(patchBodies(carol.id)).toEqual([])
+    await openEdit()
+    await type(emailInput(), 'carol@example.org')
+    await click(form().querySelectorAll<HTMLInputElement>('input[type="radio"]')[1])
+    await saveEdit()
+    await settle(() => calls('PATCH', `/api/users/${carol.id}`).length === 1, 'patched')
+    expect(patchBodies(carol.id)).toEqual([{ email: 'carol@example.org', emailMode: 'mark' }])
+  })
+
+  it('shows a refused address on its field and keeps the name that was saved with it', async () => {
+    const carol = await open(person(''), undefined, { email: 'carol@example.test', emailVerified: true })
+    await openEdit()
+    await type(nameInput(), 'Carol Two')
+    // The administrator's own address: the server refuses it with email_taken.
+    await type(emailInput(), 'admin@example.test')
+    await saveEdit()
+    await settle(() => emailInput().getAttribute('aria-invalid') === 'true', 'the refusal on the field')
+    const field = emailInput().closest('div')!
+    expect(field.querySelector('p[role="alert"], p.text-destructive')).not.toBeNull()
+    expect(form().textContent).toContain(tp.admin.profileSaved)
+    // The name went through on its own request, and the dialog stays open on the address.
+    expect(patchBodies(carol.id)).toEqual([{ name: 'Carol Two' }, { email: 'admin@example.test', emailMode: 'verify' }])
+    await settle(() => text().includes('Carol Two'), 'the new name is on the page')
+    // Trying the address again does not send the name a second time.
+    await type(emailInput(), 'carol@example.org')
+    await saveEdit()
+    await settle(() => calls('PATCH', `/api/users/${carol.id}`).length === 3, 'sent again')
+    expect(patchBodies(carol.id)[2]).toEqual({ email: 'carol@example.org', emailMode: 'verify' })
+  })
+
+  it('refuses an address another account holds even unverified, on the field', async () => {
+    const carol = await open(
+      person(''),
+      (d) => void addPerson(d, 'erin', { email: 'erin@example.test', emailVerified: false }),
+      { email: 'carol@example.test', emailVerified: true },
+    )
+    await openEdit()
+    await type(emailInput(), 'erin@example.test')
+    await saveEdit()
+    await settle(() => emailInput().getAttribute('aria-invalid') === 'true', 'the refusal on the field')
+    expect(patchBodies(carol.id)).toEqual([{ email: 'erin@example.test', emailMode: 'verify' }])
+  })
+
+  it('shows a refused username on its field and sends no email request', async () => {
+    const carol = await open(person(''), undefined, { email: 'carol@example.test', emailVerified: true })
+    await openEdit()
+    m!.fx.fail('PATCH', '/api/users/:id', 409, { code: 'exists', message: 'that username is taken' }, { times: 1 })
+    await type(form().querySelectorAll<HTMLInputElement>('input[autocomplete="off"]')[1], 'taken')
+    await type(emailInput(), 'carol@example.org')
+    await saveEdit()
+    await settle(() => form().querySelector('input[aria-invalid="true"]') !== null, 'the refusal')
+    expect(form().querySelectorAll('input[aria-invalid="true"]')).toHaveLength(1)
+    expect(emailInput().getAttribute('aria-invalid')).toBeNull()
+    // The address was not tried: the request with the name and username failed.
+    expect(patchBodies(carol.id)).toEqual([{ username: 'taken' }])
   })
 })

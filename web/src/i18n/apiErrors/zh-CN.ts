@@ -83,6 +83,7 @@ export const apiErrorsZhCN: ApiErrorTexts = {
   group_restricted: '组里带有自定义角色，或者有管理空间或空间成员的权限时，只有组织管理员能改里面的人。',
   member_via_group: '这个人是通过组加入的，请在组里移除。',
   default_tenant: '默认组织不能这样改。',
+  default_follows_site: '默认组织没有单独的设置，遵循全站设置。如需更改，请修改全站设置。',
   template_limit: '一个空间最多 200 个模板，请先删掉不用的。',
   template_too_large: '模板太大了，最大 256 KiB。',
   template_not_found: '找不到这个模板，可能刚刚被删掉了。',

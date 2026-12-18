@@ -236,7 +236,6 @@ export function SpacesPanel() {
         header: ta.spaces.name,
         required: true,
         min: 180,
-        weight: 3,
         sortKey: 'name',
         cell: (s) => (
           <div className="flex min-w-0 items-center gap-x-2">
@@ -249,7 +248,6 @@ export function SpacesPanel() {
         id: 'owner',
         header: ta.spaces.owner,
         min: 140,
-        weight: 2,
         priority: 2,
         cell: (s) =>
           s.owner ? (
@@ -265,7 +263,6 @@ export function SpacesPanel() {
         id: 'members',
         header: ta.spaces.members,
         min: 80,
-        weight: 0.8,
         priority: 5,
         align: 'right',
         cell: (s) => s.members,
@@ -274,7 +271,6 @@ export function SpacesPanel() {
         id: 'size',
         header: ta.spaces.size,
         min: 100,
-        weight: 1.2,
         priority: 3,
         sortKey: 'bytes',
         cell: (s) => <SizeCell space={s} />,
@@ -283,7 +279,6 @@ export function SpacesPanel() {
         id: 'where',
         header: tg.spaces.where,
         min: 130,
-        weight: 1.5,
         priority: 6,
         cell: (s) => (
           <LocationBadge location={s.location} counted={s.counted} mode={s.storage.mode} target={s.storage.target} />
@@ -293,7 +288,6 @@ export function SpacesPanel() {
         id: 'sync',
         header: ta.spaces.sync,
         min: 100,
-        weight: 1,
         priority: 7,
         cell: (s) => ta.spaces.syncStates[s.sync],
       },
@@ -301,7 +295,6 @@ export function SpacesPanel() {
         id: 'status',
         header: ta.spaces.status,
         min: 90,
-        weight: 1,
         priority: 2,
         cell: statusDot,
       },
@@ -309,7 +302,6 @@ export function SpacesPanel() {
         id: 'cache',
         header: ts.spaces.cache,
         min: 170,
-        weight: 2,
         priority: 4,
         cell: (s) => (
           <div data-slot="space-cache">
@@ -321,7 +313,6 @@ export function SpacesPanel() {
         id: 'created',
         header: tc.users.cols.created,
         min: 140,
-        weight: 1.5,
         priority: 8,
         sortKey: 'created',
         cell: (s) => <time dateTime={s.created}>{absoluteTime(s.created)}</time>,
@@ -542,7 +533,7 @@ function RowActions({
         />
       )}
       <DropdownMenu>
-        <DropdownMenuTrigger render={<Button variant="ghost" className="size-10" aria-label={sp.moreFor(s.name)} />}>
+        <DropdownMenuTrigger render={<Button variant="ghost" aria-label={sp.moreFor(s.name)} />}>
           <MoreHorizontal />
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end" className="min-w-48">

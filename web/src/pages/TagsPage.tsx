@@ -16,7 +16,7 @@ import { tagPillClass, tagPillStyle } from '@/components/TagChip'
 import { Button } from '@/components/ui/button'
 import { isTagColor, TAG_HUES, parseTagColor } from '@/lib/tagColors'
 import { relativeTime } from '@/lib/time'
-import { touchField, touchHeight } from '@/lib/touch'
+import { touchField } from '@/lib/touch'
 import { useDocumentTitle } from '@/lib/useDocumentTitle'
 import { lang, t } from '@/i18n'
 
@@ -106,7 +106,7 @@ export default function TagsPage() {
         </TagColorMenu>
         {rows.length > shown && (
           <div className="flex justify-center">
-            <Button variant="outline" className={touchHeight} onClick={() => setShown((n) => n + CHUNK)}>
+            <Button variant="outline" onClick={() => setShown((n) => n + CHUNK)}>
               {t.tags.showMore(Math.min(CHUNK, rows.length - shown))}
             </Button>
           </div>
@@ -166,7 +166,7 @@ function TagRow({ info, to }: { info: TagInfo; to: string }) {
           type="button"
           aria-label={t.tags.more(info.tag)}
           onClick={(e) => openMenu(e.currentTarget)}
-          className="flex size-11 shrink-0 touch-hit items-center pointer-coarse:size-9 justify-center rounded-md text-muted-foreground outline-none hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50"
+          className="flex size-8 shrink-0 touch-hit items-center pointer-coarse:size-9 justify-center rounded-md text-muted-foreground outline-none hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50"
         >
           <MoreHorizontal className="size-4" />
         </button>

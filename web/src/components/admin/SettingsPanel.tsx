@@ -32,7 +32,9 @@ import { Switch } from '@/components/ui/switch'
 import { Textarea } from '@/components/ui/textarea'
 import { tt } from '@/i18n/tenants'
 import { TenantLogo } from './TenantLogo'
+import { HOME_TENANT } from '@/lib/currentTenant'
 import { TenantPicker } from './TenantPicker'
+import { DefaultSettings } from './DefaultSettings'
 import { SecretsSection } from './SecretsSection'
 import { needsCapabilityConfirm, useCapabilityConfirm } from './CapabilityConfirm'
 import { isLooser } from '@/api/strictness'
@@ -605,7 +607,6 @@ function RowTitle({
               type="button"
               variant="ghost"
               size="icon-sm"
-              className="size-8 pointer-coarse:size-10"
               aria-label={ts.undo(name)}
               data-slot="undo-row"
               disabled={undoDisabled}
@@ -625,13 +626,7 @@ function RowTitle({
 function OwnSave({ busy, dirty, onSave }: { busy: boolean; dirty: boolean; onSave: () => void }) {
   return (
     <div className="flex justify-end @min-[46rem]:col-span-2 @min-[46rem]:col-start-2">
-      <Button
-        type="button"
-        size="sm"
-        className="h-10 w-full sm:w-auto lg:h-8"
-        disabled={busy || !dirty}
-        onClick={onSave}
-      >
+      <Button type="button" size="sm" className="w-full sm:w-auto" disabled={busy || !dirty} onClick={onSave}>
         <Save aria-hidden="true" />
         {busy ? ts.saving : ts.save}
       </Button>
@@ -1244,7 +1239,11 @@ export function SettingsPanel({ group }: { group: SettingGroupId }) {
       {isSite && <SiteLayer group={group} />}
       {isSite && group === 'records' && <SecretsSection />}
       {pickable && <TenantPicker value={tenantId} name={tenantName} onPick={onPick} />}
-      {tenantId && <TenantLayer tenant={tenantId} name={tenantName ?? ''} isSite={isSite} group={group} />}
+      {/* The default organisation has no layer of its own (it follows the site's): the site's page shows the site's
+          layer alone for a site administrator whose own it is, and the note when it is asked for by name. */}
+      {tenantId === HOME_TENANT
+        ? picked === HOME_TENANT && <DefaultSettings link={false} />
+        : tenantId && <TenantLayer tenant={tenantId} name={tenantName ?? ''} isSite={isSite} group={group} />}
       {tenantId && group === 'people' && <TenantLogo tenant={tenantId} name={tenantName ?? ''} />}
       {tenantId && group === 'records' && <SecretsSection tenant={tenantId} name={tenantName ?? ''} />}
     </SettingsDraft>

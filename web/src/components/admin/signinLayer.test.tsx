@@ -6,7 +6,7 @@ import { SidebarProvider } from '@/components/ui/sidebar'
 import { tt } from '@/i18n/tenants'
 import { click, installDomShims, mount, settle, type FxMounted } from '@/testing/harness'
 import { ruleModes, savePage } from '@/testing/settingsPage'
-import { setSite } from '@/testing/adminScene'
+import { addTenant, setSite } from '@/testing/adminScene'
 import { AdminGate } from './AdminGate'
 
 // The sign-in policy an organisation decides inside what the site allows: sessions.*, signin.passkeyRoles,
@@ -34,11 +34,20 @@ const rows = (key: string) => [
 ]
 const follow = (row: HTMLElement) => row.querySelector('[role="switch"][aria-label$="' + tt.settings.follow + '"]')
 
+// The organisation whose layer the page shows under the site's: the default organisation has none (it follows the
+// site's), so one is picked.
+const ORG = '01TNOURSXX'
 async function open(scene?: (d: FixtureData) => unknown) {
   m = await mount(routes, {
     signIn: true,
-    fixtures: { mode: 'accounts', data: (d) => void scene?.(d) },
-    entries: () => ['/admin/settings/login'],
+    fixtures: {
+      mode: 'accounts',
+      data: (d) => {
+        addTenant(d, 'ours', 'Ours')
+        scene?.(d)
+      },
+    },
+    entries: () => [`/admin/settings/login?tenant=${ORG}`],
   })
   await settle(() => rows('sessions.maxDays').length === 2, 'both layers')
 }

@@ -89,13 +89,12 @@ export function DeleteRoleDialog({
         )}
         <FormMessage>{error}</FormMessage>
         <DialogFooter>
-          <Button type="button" variant="outline" className="h-10" onClick={onClose}>
+          <Button type="button" variant="outline" onClick={onClose}>
             {tr.del.cancel}
           </Button>
           <Button
             type="button"
             variant="destructive"
-            className="h-10"
             disabled={del.isPending || (held && replace === '')}
             onClick={() => void run()}
           >

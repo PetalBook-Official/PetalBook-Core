@@ -92,8 +92,12 @@ async function scene(options: { readOnly?: boolean } = {}) {
 
 // A phone, a tablet and a touch screen: a field is 36 px tall by its own size (the Input's pointer-coarse:h-9, 16 px text), a
 // button or a link keeps its compact look and has the tap box of touch-hit.
+// With a mouse it is a default button's height (32 px), so the sort switch beside it is one row with it.
 function touchField(el: Element | null | undefined) {
-  expect(el?.getAttribute('class') ?? '').toMatch(/(^|\s)(pointer-coarse:)?h-9(\s|$)/)
+  const cls = el?.getAttribute('class') ?? ''
+  expect(cls).toMatch(/(^|\s)pointer-coarse:h-9(\s|$)/)
+  expect(cls).toMatch(/(^|\s)h-8(\s|$)/)
+  expect(cls).not.toMatch(/(^|\s)h-(9|10|11)(\s|$)/)
 }
 
 const list = () => document.querySelector<HTMLElement>(`ul[aria-label="${t.tags.title}"]`)

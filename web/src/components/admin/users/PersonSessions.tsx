@@ -95,7 +95,7 @@ export function PersonSessions({ u }: { u: User }) {
       description={tc.person.sessions.help}
       action={
         sessions.length > 0 && (
-          <Button type="button" variant="destructive" className="h-10" onClick={() => setEnding('all')}>
+          <Button type="button" variant="destructive" size="sm" onClick={() => setEnding('all')}>
             <LogOut aria-hidden="true" />
             {tc.person.sessions.endAll}
           </Button>
@@ -141,7 +141,6 @@ export function PersonSessions({ u }: { u: User }) {
               <Button
                 type="button"
                 variant="outline"
-                className="h-10"
                 aria-label={tc.person.sessions.endFor(nameOf(s))}
                 onClick={() => setEnding(s)}
               >

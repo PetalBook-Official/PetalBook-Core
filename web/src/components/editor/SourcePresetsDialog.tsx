@@ -60,7 +60,6 @@ export function SourcePresetsDialog({
           <Button
             type="button"
             variant="ghost"
-            className="h-10"
             disabled={!chosen || save.isPending}
             onClick={() => void submit(null)}
             title={DEFAULT_SOURCES.join(' · ')}
@@ -68,12 +67,11 @@ export function SourcePresetsDialog({
             {t.sources.useDefaults}
           </Button>
           <div className="flex gap-2">
-            <Button type="button" variant="outline" className="h-10" onClick={onClose}>
+            <Button type="button" variant="outline" onClick={onClose}>
               {t.icons.cancel}
             </Button>
             <Button
               type="button"
-              className="h-10"
               disabled={save.isPending}
               onClick={() =>
                 void submit(

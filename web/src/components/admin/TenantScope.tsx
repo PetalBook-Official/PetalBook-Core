@@ -109,13 +109,7 @@ export function ManageAsButton({
   variant?: 'default' | 'outline'
 }) {
   return (
-    <Button
-      render={<Link to={adminPath('users', 'all', tenant)} />}
-      nativeButton={false}
-      size={size}
-      variant={variant}
-      className={size === 'sm' ? 'h-10 lg:h-8' : undefined}
-    >
+    <Button render={<Link to={adminPath('users', 'all', tenant)} />} nativeButton={false} size={size} variant={variant}>
       <UserCog aria-hidden="true" />
       {tt.scope.manageAs}
     </Button>
@@ -155,7 +149,7 @@ export function ScopeBanner({ tenantId, name }: { tenantId: string; name: string
         nativeButton={false}
         variant="outline"
         size="sm"
-        className="h-9 shrink-0 bg-background"
+        className="shrink-0 bg-background"
         aria-label={tt.scope.exit}
       >
         <LogOut aria-hidden="true" />
