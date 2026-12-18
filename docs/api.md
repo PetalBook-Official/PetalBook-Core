@@ -5853,7 +5853,8 @@ that cannot be stopped in time and finishes all the same is removed as it ends, 
 - **The administration** exports several spaces in one job with `POST /api/admin/exports` (see "Exports" under
   Administration): a zip with a folder for each space, always the full archive. It needs a fresh session (`403
   reverify_required`; see "The actions that ask"), writes `export_created` (`data`) naming the spaces and their names, and
-  runs in its own lane under the same limits, counted with the exports of the person who asked.
+  runs in its own lane under the same limits, counted with the exports of the person who asked. Its job (the one `GET /api/admin/jobs` lists) has `expires: null` while it
+  waits or runs.
 
 #### The web
 

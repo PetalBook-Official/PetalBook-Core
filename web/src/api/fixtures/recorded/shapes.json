@@ -3568,8 +3568,16 @@
     "id": "string",
     "kind": "string",
     "payload": {
+     "admin?": "boolean",
      "by?": "string",
+     "bytes?": "number",
+     "count?": "number",
+     "error?": "string",
+     "expires?": "string",
+     "export?": "string",
+     "format?": "string",
      "limit?": "number",
+     "name?": "string",
      "quota?": "string",
      "reason?": "string",
      "role?": "string",
@@ -6414,7 +6422,12 @@
    "created": "string",
    "done": "number",
    "error": "string",
-   "expires": "string",
+   "expires": {
+    "$or": [
+     "null",
+     "string"
+    ]
+   },
    "failed": [],
    "id": "string",
    "kind": "string",
