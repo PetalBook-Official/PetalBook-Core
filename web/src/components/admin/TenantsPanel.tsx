@@ -85,7 +85,7 @@ export function tenantError(e: unknown): string {
 // is off the action to make a tenant is there but disabled, and a line says why.
 export function TenantsPanel() {
   const tenancy = useTenancy()
-  // The switch's section, then the organisations' (a heading over the table with its toolbar).
+  // The switch's section, then the organizations' (a heading over the table with its toolbar).
   if (tenancy.isPending)
     return (
       <StackSkeleton>
@@ -173,7 +173,7 @@ function TenantList({ enabled }: { enabled: boolean }) {
   const [text, setText] = useState('')
   if (list.isPending) return <SectionSkeleton table description={false} />
   if (list.isError) return <ErrorState message={tl.loadFailed} onRetry={() => void list.refetch()} />
-  // Organisations people made themselves can be told apart: a filter appears once there is one.
+  // Organizations people made themselves can be told apart: a filter appears once there is one.
   // The server filters (?origin=self); a failed or pending filter query shows nothing made rather than a guess.
   const selfMade = selfList.data?.length ?? 0
   const needle = text.trim().toLowerCase()
@@ -558,7 +558,7 @@ export function TenantUsageBlock({ tenant }: { tenant: Tenant }) {
         )}
       </div>
       <UsageExport tenant={tenant.id} />
-      {/* The default organisation has no rules of its own: it follows the site's. */}
+      {/* The default organization has no rules of its own: it follows the site's. */}
       {tenant.id !== HOME_TENANT && <TenantRulesBlock tenant={tenant} />}
     </>
   )

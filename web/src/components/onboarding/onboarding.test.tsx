@@ -205,7 +205,7 @@ describe('connecting one’s own repository', () => {
   }
   const steps = () => [...document.querySelectorAll<HTMLElement>('[data-slot="repo-steps"] li')]
 
-  it('is a step of the tour when the site suggests it, with why, what to click, what to authorise and where to get help', async () => {
+  it('is a step of the tour when the site suggests it, with why, what to click, what to authorize and where to get help', async () => {
     await openApp(ask(30))
     await settle(() => tour() !== null, 'the tour')
     for (let i = 0; i < 5; i++) await click(buttonNamed(to.tour.next))
@@ -217,7 +217,7 @@ describe('connecting one’s own repository', () => {
     expect(steps().map((s) => s.dataset.step)).toEqual(['connect', 'repo', 'sync'])
     expect(steps().map((s) => s.dataset.state)).toEqual(['now', 'todo', 'todo'])
     expect(body).toContain(to.repo.connect.action)
-    expect(body).toContain(to.repo.repo.authorise)
+    expect(body).toContain(to.repo.repo.authorize)
     expect(body).toContain(to.repo.helpTitle)
     expect(body).toContain(to.repo.left(2))
     expect(document.querySelector('[data-slot="repo-steps"]')!.getAttribute('data-forced')).toBe('false')

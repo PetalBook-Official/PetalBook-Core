@@ -143,7 +143,7 @@ export function SignInMethods({ account, onPassword }: { account: AccountInfo; o
           {
             id: 'remove',
             label: t.settings.remove,
-            aria: t.fmt.labelled(t.settings.remove, m.label || name),
+            aria: t.fmt.labeled(t.settings.remove, m.label || name),
             icon: <Trash2 aria-hidden="true" />,
             onClick: () => {
               setError('')
@@ -175,14 +175,14 @@ export function SignInMethods({ account, onPassword }: { account: AccountInfo; o
             {
               id: 'rename',
               label: ts.passkeys.rename,
-              aria: t.fmt.labelled(ts.passkeys.rename, name),
+              aria: t.fmt.labeled(ts.passkeys.rename, name),
               icon: <Pencil aria-hidden="true" />,
               onClick: () => passkeyActions.rename(passkey),
             },
             {
               id: 'delete',
               label: ts.passkeys.remove,
-              aria: t.fmt.labelled(ts.passkeys.remove, name),
+              aria: t.fmt.labeled(ts.passkeys.remove, name),
               icon: <Trash2 aria-hidden="true" />,
               onClick: () => passkeyActions.remove(passkey),
               disabled: !m.removable,

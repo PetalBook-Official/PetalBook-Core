@@ -10,9 +10,9 @@ import { tg } from '@/i18n/github'
 import { AddGitHubProvider, GitHubCard } from './ConnectionsSection'
 import { useAdminPaths } from './TenantScope'
 
-// The organisation's own GitHub installations, in its console (Storage, GitHub): any of its administrators installs the
-// site's App on the organisation's GitHub organisation, sees it and disconnects it. GitHub sends the browser back
-// here, in the same scope. Where the site allows it (features.ownGithub), the organisation also has its own GitHub
+// The organization's own GitHub installations, in its console (Storage, GitHub): any of its administrators installs the
+// site's App on the organization's GitHub organization, sees it and disconnects it. GitHub sends the browser back
+// here, in the same scope. Where the site allows it (features.ownGithub), the organization also has its own GitHub
 // providers, an App on its own GitHub Enterprise Server, which only it uses.
 export function OrgGitHub() {
   const { path } = useAdminPaths()
@@ -31,13 +31,13 @@ function OrgGitHubProviders() {
   if (list.isError)
     return (
       <ErrorState
-        message={t.fmt.labelled(tg.providers.org.loadFailed, list.error.message)}
+        message={t.fmt.labeled(tg.providers.org.loadFailed, list.error.message)}
         onRetry={() => void list.refetch()}
       />
     )
   const own = list.data.providers.filter((p) => p.scope === 'organization')
   const site = list.data.providers.filter((p) => p.scope === 'site')
-  // Nothing to show of it while the organisation has none and may not add one.
+  // Nothing to show of it while the organization has none and may not add one.
   if (own.length === 0 && !list.data.own) return null
   const o = tg.providers.org
   return (

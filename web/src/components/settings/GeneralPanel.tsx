@@ -70,7 +70,7 @@ function NameSection({ space, readOnly, why }: { space: SpaceInfo; readOnly: boo
       setError(
         err instanceof ApiError && err.code === 'invalid'
           ? err.message
-          : t.fmt.labelled(t.spaces.failed, err instanceof Error ? err.message : ''),
+          : t.fmt.labeled(t.spaces.failed, err instanceof Error ? err.message : ''),
       )
     }
   }

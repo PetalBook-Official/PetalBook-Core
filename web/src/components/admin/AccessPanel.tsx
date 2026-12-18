@@ -72,9 +72,7 @@ function TokenSwitch() {
   const q = useSiteSettings()
   if (q.isPending) return <SectionSkeleton />
   if (q.isError)
-    return (
-      <ErrorState message={t.fmt.labelled(tk.admin.loadFailed, q.error.message)} onRetry={() => void q.refetch()} />
-    )
+    return <ErrorState message={t.fmt.labeled(tk.admin.loadFailed, q.error.message)} onRetry={() => void q.refetch()} />
   return (
     <SettingsSection title={tk.admin.title}>
       <FeatureRow
@@ -115,7 +113,7 @@ function AllTokens() {
         <PanelSkeleton />
       ) : list.isError ? (
         <ErrorState
-          message={t.fmt.labelled(tk.admin.listFailed, list.error.message)}
+          message={t.fmt.labeled(tk.admin.listFailed, list.error.message)}
           onRetry={() => void list.refetch()}
         />
       ) : items.length === 0 ? (
@@ -233,7 +231,7 @@ function AllGrants() {
         <PanelSkeleton />
       ) : list.isError ? (
         <ErrorState
-          message={t.fmt.labelled(oa.admin.listFailed, list.error.message)}
+          message={t.fmt.labeled(oa.admin.listFailed, list.error.message)}
           onRetry={() => void list.refetch()}
         />
       ) : items.length === 0 ? (

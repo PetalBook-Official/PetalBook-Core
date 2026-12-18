@@ -42,7 +42,7 @@ export default function SetTypeDialog({
       toast.success(value === '' ? tp.setType.removed : tp.setType.done(titleOf(value)))
       onClose()
     } catch (e) {
-      toast.error(t.fmt.labelled(tp.setType.failed, errorMessage(e, '')))
+      toast.error(t.fmt.labeled(tp.setType.failed, errorMessage(e, '')))
     }
   }
 

@@ -1,5 +1,5 @@
-// Colour palettes. The default is the CSS in index.css as it always was; the
-// others are public colour schemes, each in a light and a dark form, applied by
+// Color palettes. The default is the CSS in index.css as it always was; the
+// others are public color schemes, each in a light and a dark form, applied by
 // `data-palette` on <html> (see providers/theme.tsx). Only CSS variables change,
 // so no component knows which palette is on.
 //
@@ -7,9 +7,9 @@
 // index.css (palettes.test.ts fails when the file and the table disagree), and
 // the same table feeds the swatches in Settings and the contrast test.
 //
-// Where a scheme's own published colours cannot give body text 4.5:1 (Solarized
-// and the muted text of a few others), the nearest published colour that can is
-// used, or a published colour is mixed toward the scheme's own text colour. Those
+// Where a scheme's own published colors cannot give body text 4.5:1 (Solarized
+// and the muted text of a few others), the nearest published color that can is
+// used, or a published color is mixed toward the scheme's own text color. Those
 // are marked `derived` below and in the report.
 
 import { contrast, mix } from './contrast'
@@ -33,7 +33,7 @@ export interface Tones {
   border: string
   fg: string
   mutedFg: string
-  // The petal colour, and the theme colour of the controls: primary buttons, switches and checkboxes
+  // The petal color, and the theme color of the controls: primary buttons, switches and checkboxes
   // when on, progress bars, links, selected rows, the focus ring. `--primary` and `--ring` are this.
   brand: string
   onBrand: string
@@ -41,7 +41,7 @@ export interface Tones {
   success: string
   onSuccess: string
   warning: string
-  // The status colours that are not the petal: an orange-red for danger (never the brand) and a blue for information.
+  // The status colors that are not the petal: an orange-red for danger (never the brand) and a blue for information.
   danger: string
   info: string
   charts: [string, string, string, string, string]
@@ -53,7 +53,7 @@ export interface Palette {
   name: string
   light?: Tones
   dark?: Tones
-  // Only the default has to say how it looks (its colours are written in oklch
+  // Only the default has to say how it looks (its colors are written in oklch
   // in index.css); the others show their own tones.
   swatch?: { light: [string, string, string]; dark: [string, string, string] }
 }
@@ -116,7 +116,7 @@ export const palettes: Palette[] = [
   },
   {
     // https://www.nordtheme.com/docs/colors-and-palettes. Nord has no light
-    // scheme of its own; the light form is built from its Snow Storm colours.
+    // scheme of its own; the light form is built from its Snow Storm colors.
     id: 'nord',
     name: 'Nord',
     light: {
@@ -202,7 +202,7 @@ export const palettes: Palette[] = [
     },
   },
   {
-    // https://github.com/morhetz/gruvbox (the contrast and faded colours)
+    // https://github.com/morhetz/gruvbox (the contrast and faded colors)
     id: 'gruvbox',
     name: 'Gruvbox',
     light: {
@@ -291,10 +291,10 @@ export const palettes: Palette[] = [
 
 export const paletteById = (id: PaletteId): Palette => palettes.find((p) => p.id === id) ?? palettes[0]
 
-// How much of its background a status colour tints to make its soft background (index.css: --danger-soft and the others).
+// How much of its background a status color tints to make its soft background (index.css: --danger-soft and the others).
 export const STATUS_SOFT_PERCENT = 14
-// The text of a status on its soft background: the status colour, mixed toward the palette's text colour only as far as
-// the text needs to reach 4.6:1 on the soft background (so a pale amber becomes a dark amber, not a grey).
+// The text of a status on its soft background: the status color, mixed toward the palette's text color only as far as
+// the text needs to reach 4.6:1 on the soft background (so a pale amber becomes a dark amber, not a gray).
 export function statusInk(status: string, t: Tones): string {
   const soft = mix(status, STATUS_SOFT_PERCENT, t.bg)
   for (let share = 100; share > 0; share -= 5) {
@@ -352,8 +352,8 @@ export function varsOf(t: Tones): Record<string, string> {
 }
 
 export const PALETTE_CSS_BEGIN =
-  '/* ---- colour palettes: generated from src/lib/palettes.ts (palettes.test.ts checks it) ---- */'
-export const PALETTE_CSS_END = '/* ---- end of colour palettes ---- */'
+  '/* ---- color palettes: generated from src/lib/palettes.ts (palettes.test.ts checks it) ---- */'
+export const PALETTE_CSS_END = '/* ---- end of color palettes ---- */'
 
 // The block for index.css. `html[data-palette]` beats `:root`, and with `.dark`
 // it beats the `.dark` block, whatever the order in the file.

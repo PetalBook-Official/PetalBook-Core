@@ -111,7 +111,7 @@ describe('where it is offered', () => {
     expect(menuItems()).toEqual([t.userMenu.settings, t.userMenu.admin, tfb.menu, t.userMenu.signOut])
   })
 
-  it('is not there while the organisation has the feature off', async () => {
+  it('is not there while the organization has the feature off', async () => {
     await boot((d) => setSite(d, 'features.feedback', false))
     await settle(() => m!.requests.some((r) => r.url === '/api/settings'), 'the features')
     await openMenu()
@@ -210,15 +210,15 @@ describe('the dialog', () => {
     await openDialog()
     expect(radios('to').map((r) => r.value)).toEqual(['site'])
     expect(form()!.textContent).toContain(tfb.to.site)
-    expect(form()!.textContent).not.toContain(tfb.to.organisation(''))
+    expect(form()!.textContent).not.toContain(tfb.to.organization(''))
   })
 
-  it('offers the organisation first, by name, where the person acts in one', async () => {
+  it('offers the organization first, by name, where the person acts in one', async () => {
     await boot(undefined, { org: true })
     await openDialog()
     expect(radios('to').map((r) => r.value)).toEqual(['organisation', 'site'])
     expect(radios('to')[0]!.checked).toBe(true)
-    expect(form()!.textContent).toContain(tfb.to.organisation('Acme'))
+    expect(form()!.textContent).toContain(tfb.to.organization('Acme'))
     await typeText('Hello Acme')
     await click(sendButton())
     await settle(() => feedbackPosts().length === 1, 'the feedback')
@@ -226,7 +226,7 @@ describe('the dialog', () => {
     expect(m!.fx.data.admin.feedback.items[0]).toMatchObject({ to: 'organisation', tenant: expect.any(String) })
   })
 
-  it('can send to the site’s administrators from an organisation', async () => {
+  it('can send to the site’s administrators from an organization', async () => {
     await boot(undefined, { org: true })
     await openDialog()
     await click(radios('to')[1])

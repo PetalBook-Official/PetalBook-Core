@@ -11,7 +11,7 @@ import { tt } from '@/i18n/tenants'
 import { pressSave, saveBar } from '@/testing/settingsPage'
 import { AdminGate } from './AdminGate'
 
-// The administration's Welcome pages (docs/api.md, "Welcome pages"): in the site's console and in an organisation's, the
+// The administration's Welcome pages (docs/api.md, "Welcome pages"): in the site's console and in an organization's, the
 // space that is the template, measured against the caps, locked or not, with a link to look at it.
 
 beforeAll(installDomShims)
@@ -195,8 +195,8 @@ describe('the settings by layer', () => {
   })
 })
 
-describe('the Welcome pages of an organisation’s console', () => {
-  it('follows the site’s template until the organisation names its own', async () => {
+describe('the Welcome pages of an organization’s console', () => {
+  it('follows the site’s template until the organization names its own', async () => {
     await open('org', (d) => setSite(d, 'welcome.space', siteSpace))
     expect(status().textContent).toContain('Site welcome')
     expect(status().textContent).toContain(tw.status.site)
@@ -219,7 +219,7 @@ describe('the Welcome pages of an organisation’s console', () => {
     expect(JSON.parse(writes()[0]!.body!)).toEqual({ value: '' })
   })
 
-  it('shows none, not following the site, for an organisation that chose none (after a reload too)', async () => {
+  it('shows none, not following the site, for an organization that chose none (after a reload too)', async () => {
     await open('org', (d) => {
       setSite(d, 'welcome.space', siteSpace)
       ownRule(d, tenant, 'welcome.space', { value: '' })
@@ -227,7 +227,7 @@ describe('the Welcome pages of an organisation’s console', () => {
     expect(pick().value).toBe('')
     expect(status().textContent).toContain(tw.status.noneOwn)
     expect(status().textContent).not.toContain('Site welcome')
-    // Following the site again stores nothing of the organisation's own.
+    // Following the site again stores nothing of the organization's own.
     await type(pick(), '__follow__')
     await pressSave()
     await settle(() => writes().length === 1, 'the write')
@@ -236,7 +236,7 @@ describe('the Welcome pages of an organisation’s console', () => {
     expect(pick().value).toBe('__follow__')
   })
 
-  it('never shows another organisation’s space, id or name', async () => {
+  it('never shows another organization’s space, id or name', async () => {
     let other = ''
     await open('org', (d) => {
       const t = addTenant(d, 'globex', 'Globex')
@@ -253,7 +253,7 @@ describe('the Welcome pages of an organisation’s console', () => {
     expect(document.querySelector('[data-slot="welcome-size"]')).toBeNull()
   })
 
-  it('shows the server’s refusal of a space that is not the organisation’s (the same for one that is not there)', async () => {
+  it('shows the server’s refusal of a space that is not the organization’s (the same for one that is not there)', async () => {
     await open('org', undefined, 'tenantAdmin')
     await type(pick(), siteSpace)
     await pressSave()
@@ -272,7 +272,7 @@ describe('the Welcome pages of an organisation’s console', () => {
     expect(status().textContent).toContain('Site welcome')
   })
 
-  it('is read only while the site locks the template for this organisation', async () => {
+  it('is read only while the site locks the template for this organization', async () => {
     await open('org', (d) =>
       ownRule(d, tenant, 'welcome.space', {
         value: siteSpace,

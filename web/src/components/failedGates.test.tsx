@@ -77,7 +77,7 @@ describe('the administration, when the features cannot be read', () => {
     expect(document.querySelector('[data-chip="kind"]')).not.toBeNull()
   })
 
-  it('the audit log of another organisation opens when its settings are refused (403)', async () => {
+  it('the audit log of another organization opens when its settings are refused (403)', async () => {
     let tenant = ''
     const release = await openFailing(
       routes,

@@ -3,7 +3,7 @@ import type { SpaceIcon } from '@/api/types'
 import { PageIcon } from '@/components/icons/PageIcon'
 import { cn } from 'cn'
 
-// A space's icon (docs/api.md, "A space's icon"): an emoji, a Lucide icon in the text colour, or the image the space
+// A space's icon (docs/api.md, "A space's icon"): an emoji, a Lucide icon in the text color, or the image the space
 // has, drawn in a rounded square so it reads as a small picture, not a person's round avatar. A space with none draws
 // nothing (the name stands alone, as it always has); so does an image that cannot be loaded. `className` gives the size
 // (`size-5`), as for a folder's icon.

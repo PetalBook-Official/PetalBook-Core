@@ -189,7 +189,7 @@ describe('autosave stores a draft, never the file', () => {
     expect(t.c.page.rev).toBe('rev1')
   })
 
-  it('does not read (serialise) the editor on every change', async () => {
+  it('does not read (serialize) the editor on every change', async () => {
     const t = setup()
     for (let i = 0; i < 50; i++) t.edit({ body: `正文 ${i}` })
     expect(t.read).not.toHaveBeenCalled()
@@ -459,7 +459,7 @@ describe('unchanged content is never sent', () => {
     expect(t.api.commit).not.toHaveBeenCalled()
   })
 
-  it('a body edited and restored to the normalised form of the original sends nothing', async () => {
+  it('a body edited and restored to the normalized form of the original sends nothing', async () => {
     const t = setup({ normalizeBody: (s) => s.replace(/^\* /gm, '- ') })
     t.edit({ body: '- 一\n- 二\n' })
     await vi.advanceTimersByTimeAsync(1500)
@@ -1274,7 +1274,7 @@ describe('failures at each step, and recovery', () => {
     expect(t.api.putDraft).toHaveBeenCalledTimes(2)
   })
 
-  it('an editor that cannot be serialised ends in the error state instead of throwing', async () => {
+  it('an editor that cannot be serialized ends in the error state instead of throwing', async () => {
     const t = setup()
     t.read.mockImplementation(() => {
       throw new Error('no Markdown form for block node "x"')

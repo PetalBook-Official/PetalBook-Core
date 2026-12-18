@@ -135,9 +135,9 @@ describe('the list of people', () => {
     await open('/admin/users', (d) => void addPerson(d, 'amy'))
     await settle(() => rows().length === 2, 'two people')
     const row = rows().find((r) => r.textContent!.includes('amy'))!
-    const view = row.querySelector<HTMLAnchorElement>(`a[aria-label="${t.fmt.labelled(tc.table.view, '名 amy')}"]`)!
+    const view = row.querySelector<HTMLAnchorElement>(`a[aria-label="${t.fmt.labeled(tc.table.view, '名 amy')}"]`)!
     expect(view.getAttribute('href')).toMatch(/^\/admin\/user\/[^/]+$/)
-    await click(byLabel(t.fmt.labelled(tc.table.more, '名 amy')))
+    await click(byLabel(t.fmt.labeled(tc.table.more, '名 amy')))
     await settle(() => document.querySelectorAll('[role="menuitem"]').length > 0, 'the menu')
     await click([...document.querySelectorAll('[role="menuitem"]')].find((i) => i.textContent === tc.users.disable))
     await settle(() => m!.requests.some((r) => r.method === 'PATCH' && r.url.startsWith('/api/users/')), 'patched')
@@ -150,7 +150,7 @@ describe('the list of people', () => {
       'disabled',
     )
     // Nobody deletes themself from here.
-    await click(byLabel(t.fmt.labelled(tc.table.more, '管理员')))
+    await click(byLabel(t.fmt.labeled(tc.table.more, '管理员')))
     await settle(() => document.querySelectorAll('[role="menuitem"]').length > 0, 'the menu')
     expect([...document.querySelectorAll('[role="menuitem"]')].map((i) => i.textContent)).not.toContain(tc.users.delete)
   })
@@ -210,7 +210,7 @@ describe('the list of people', () => {
       // The address (the username where there is none) tells apart two people of one name.
       expect(card.textContent).toContain('amy@')
       // The less common actions are under "⋯", a 40px button.
-      expect(card.querySelector(`button[aria-label="${t.fmt.labelled(tc.table.more, '名 amy')}"]`)).not.toBeNull()
+      expect(card.querySelector(`button[aria-label="${t.fmt.labeled(tc.table.more, '名 amy')}"]`)).not.toBeNull()
     } finally {
       window.matchMedia = real
     }
@@ -274,15 +274,15 @@ describe("a person's page", () => {
   it('disables and enables from the header, and says why a change is refused', async () => {
     await open('/admin', (d) => `/admin/user/${addPerson(d, 'amy').id}`)
     await settle(() => document.querySelector('[data-slot="person-page"]') !== null, 'the page')
-    await click(byLabel(t.fmt.labelled(t.users.disable, '名 amy')))
+    await click(byLabel(t.fmt.labeled(t.users.disable, '名 amy')))
     await settle(() => text().includes(t.users.disabled), 'disabled')
-    await click(byLabel(t.fmt.labelled(t.users.enable, '名 amy')))
+    await click(byLabel(t.fmt.labeled(t.users.enable, '名 amy')))
     await settle(() => !text().includes(t.users.disabled), 'enabled again')
     // An administrator cannot disable themself: there is no button for it on their own page.
     await m!.unmount()
     await open('/admin', (d) => `/admin/user/${d.auth.users[0].id}`)
     await settle(() => document.querySelector('[data-slot="person-page"]') !== null, 'own page')
-    expect(byLabel(t.fmt.labelled(t.users.disable, '管理员'))).toBeNull()
+    expect(byLabel(t.fmt.labeled(t.users.disable, '管理员'))).toBeNull()
   })
 
   it('lists the spaces they belong to and the groups they are in, and what they hold', async () => {

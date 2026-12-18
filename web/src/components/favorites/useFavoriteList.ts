@@ -6,7 +6,7 @@ import { moved } from '@/lib/favorites'
 import { useOrderedList } from '@/lib/useOrderedList'
 import { t } from '@/i18n'
 
-// What the favourites of the space (the sidebar's group and the home page's block) share: the list, moving one
+// What the favorites of the space (the sidebar's group and the home page's block) share: the list, moving one
 // (by dragging or by the keyboard) and clearing one that is gone.
 export function useFavoriteList(enabled = true) {
   const list = useFavorites(enabled)

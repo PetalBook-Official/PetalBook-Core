@@ -6,7 +6,7 @@ export type Permission = 'read' | 'write' | 'members' | 'manage'
 // The caller's role in a space. Empty for an administrator who is not a member.
 export type SpaceRole = 'owner' | 'editor' | 'viewer'
 // What a member or a group of a space holds, as the server stores and names it: a built-in role's name (SpaceRole), or the
-// id of a space role of the space's organisation ("" where the permissions are held by no role exactly). The permissions
+// id of a space role of the space's organization ("" where the permissions are held by no role exactly). The permissions
 // say what it gives, whatever the name; the name of a custom one is read from the role list (GET /api/spaces/{space}/roles).
 export type RoleRef = string
 
@@ -19,7 +19,7 @@ export interface SpaceInfo {
   name: string
   // null (or absent, from a server that does not say) when the space has none: the app draws nothing.
   icon?: SpaceIcon | null
-  // For showing ("Owner", "Viewer"); never for deciding what is allowed. The id of a space role of the organisation
+  // For showing ("Owner", "Viewer"); never for deciding what is allowed. The id of a space role of the organization
   // when a custom role holds exactly the permissions.
   role: RoleRef
   // The name of that space role; absent for a built-in role.
@@ -142,7 +142,7 @@ export interface PageSummary {
   created?: string
   updated: string
   excerpt?: string
-  // The page's own icon (a Lucide name or an emoji) and colour, from its header.
+  // The page's own icon (a Lucide name or an emoji) and color, from its header.
   icon?: string
   color?: string
   // The page's cover image as a path from the root of the space ("/assets/…"), to fetch with `fileUrl`. Absent when
@@ -393,7 +393,7 @@ export interface PageType {
   // The Git blob id of the type's file: a change or a delete is made from it (`baseRev`).
   rev: string
   fields: TypeField[]
-  // The default icon and colour of the pages of the type (`x-icon`, `x-color` of its file).
+  // The default icon and color of the pages of the type (`x-icon`, `x-color` of its file).
   icon?: string
   color?: string
   // Set when the file cannot be used; the fields are then empty.
@@ -692,14 +692,14 @@ export interface TreeResponse {
   // `updated`: the newest page in the folder or below it; absent when there is none.
   folders: { path: string; pages: number; updated?: string }[]
 }
-// The ten names the server accepts for a tag's colour; how each looks is the
+// The ten names the server accepts for a tag's color; how each looks is the
 // client's business (src/lib/tagColors.ts).
 export type TagColorName = 'gray' | 'red' | 'orange' | 'amber' | 'green' | 'teal' | 'blue' | 'purple' | 'pink' | 'rose'
 // A name, or a custom `#rrggbb` (the server stores it in lower case).
 export type TagColor = TagColorName | `#${string}`
-// The eight colours of an icon (the server keeps only the name).
+// The eight colors of an icon (the server keeps only the name).
 export type IconColor = 'red' | 'orange' | 'amber' | 'green' | 'teal' | 'blue' | 'purple' | 'pink'
-// The icon and colour of a folder, kept in space.yml.
+// The icon and color of a folder, kept in space.yml.
 export interface FolderStyle {
   folder: string
   icon?: string
@@ -796,12 +796,12 @@ export type RemoteCredential =
   | { type: 'token'; username: string }
   // A provider's connection (docs/api.md, "Connections"): no secret is stored for the space or returned.
   | { type: 'connection'; provider: string; via: 'app'; installationId: number; account: string; repoId: number }
-  // The repository was made at the organisation's storage target: it belongs to the organisation's own installation,
+  // The repository was made at the organization's storage target: it belongs to the organization's own installation,
   // and the space stays at it.
   | {
       type: 'connection'
       provider: string
-      // `site`: the site's storage organisation; `tenant`: the organisation's own storage target.
+      // `site`: the site's storage organization; `tenant`: the organization's own storage target.
       via: 'tenant' | 'site'
       target: string
       installationId: number
@@ -1117,7 +1117,7 @@ export interface AdminGitHubWho {
   id: string
   label: string
   baseUrl: string
-  // `site`, or `organization` for an organisation's own provider, whose tenant is ownerTenant.
+  // `site`, or `organization` for an organization's own provider, whose tenant is ownerTenant.
   scope: 'site' | 'organization'
   ownerTenant?: string
 }
@@ -1149,7 +1149,7 @@ export interface AdminGitHubSet {
   installUrl: string
   privateKey: { set: boolean; fingerprint: string }
   clientSecret: { set: boolean }
-  // The secret GitHub signs the App's webhook deliveries with: without it an organisation cannot connect its
+  // The secret GitHub signs the App's webhook deliveries with: without it an organization cannot connect its
   // installation. webhookUrl is where GitHub sends them ("" without the server's public address).
   webhookSecret: { set: boolean }
   webhookUrl: string
@@ -1184,7 +1184,7 @@ export interface GitHubManifestStart {
 }
 
 // An installation of the site's GitHub App on a GitHub account, connected to its one owner on this server: a person
-// (their own account) or an organisation (docs/api.md, "The GitHub provider", "Installations"). Each one's spaces sync
+// (their own account) or an organization (docs/api.md, "The GitHub provider", "Installations"). Each one's spaces sync
 // only through what is their own.
 export interface GitHubInstallation {
   // The GitHub provider the installation is of.
@@ -1193,14 +1193,14 @@ export interface GitHubInstallation {
   account: string
   accountType: 'User' | 'Organization'
   owner: { kind: 'person' | 'organization'; id: string }
-  // The user who connected it (for an organisation, one of its administrators; the installation is the tenant's).
+  // The user who connected it (for an organization, one of its administrators; the installation is the tenant's).
   claimedBy: string
   connected: string
   spaces: number
   // The installation's settings on GitHub: its repositories are chosen there, and it is uninstalled there.
   manageUrl: string
 }
-// An organisation's claim of an installation that waits for GitHub's signed event to say who installed it (error
+// An organization's claim of an installation that waits for GitHub's signed event to say who installed it (error
 // ""), or that failed when it came (not_installer, installation_taken), until it expires (10 minutes).
 export interface GitHubPendingClaim {
   provider: string
@@ -1221,11 +1221,11 @@ export interface GitHubInstallationSpaces {
   items: { id: string; name: string }[]
   total: number
 }
-// Whose installations a list is: the person's own, or the organisation's of the console.
+// Whose installations a list is: the person's own, or the organization's of the console.
 export type GitHubInstallationsOf = 'mine' | 'org'
 
-// An organisation's storage target (docs/api.md, "The tenant's storage target"): the GitHub organisation `owner`,
-// reached through the organisation's own installation of the site's App. `reason` says why a broken target is
+// An organization's storage target (docs/api.md, "The tenant's storage target"): the GitHub organization `owner`,
+// reached through the organization's own installation of the site's App. `reason` says why a broken target is
 // (suspended, not_installed, host_not_allowed, missing_permission:<name>); `warnings` come with a change or a check.
 export type StorageTargetState = 'checking' | 'ok' | 'broken'
 export interface StorageTarget {
@@ -1259,7 +1259,7 @@ export interface StorageTargetInput {
   installation: number
   prefix: string
 }
-// The site's storage organisation (docs/api.md, "The site's storage organisation"): the same target without a prefix or
+// The site's storage organization (docs/api.md, "The site's storage organization"): the same target without a prefix or
 // leftovers, and the old ones that spaces (the recycle bin's among them) are still on.
 export type SiteStorageTarget = Omit<StorageTarget, 'prefix' | 'leftovers'>
 export interface SiteStorageTargets {
@@ -1297,7 +1297,7 @@ export interface SiteBucketInput {
 }
 // Where a move of a space's attachments goes.
 export type AssetsPlace = 'repository' | 'bucket'
-// What the job of kind `storage.rebuild` made again from the organisation's repositories: `wanted` is the tenant the
+// What the job of kind `storage.rebuild` made again from the organization's repositories: `wanted` is the tenant the
 // repository names when the space went to another (it is gone, or the administrator is not in it), `known` how many repositories belonged to spaces
 // the server already had.
 export interface SiteRebuildResult {
@@ -1319,7 +1319,7 @@ export interface CreateGitHubProviderInput extends PutAdminGitHubInput {
   baseUrl: string
 }
 
-// What an organisation's list of GitHub providers says of one of the site's (read only), or of its own (as an administrator sees it).
+// What an organization's list of GitHub providers says of one of the site's (read only), or of its own (as an administrator sees it).
 export interface OrgGitHubSiteProvider {
   id: string
   label: string
@@ -1331,7 +1331,7 @@ export interface OrgGitHubSiteProvider {
 }
 export interface OrgGitHubProviders {
   providers: (OrgGitHubSiteProvider | (AdminGitHub & { host: string }))[]
-  // Whether the organisation may add its own now (features.ownGithub).
+  // Whether the organization may add its own now (features.ownGithub).
   own: boolean
 }
 
@@ -1553,7 +1553,7 @@ export type ErrorCode =
   | 'domain_code_expired'
   | 'domain_verified'
   | 'domain_managed'
-  // An organisation's own addresses (5.14).
+  // An organization's own addresses (5.14).
   | 'host_taken'
   | 'host_exists'
   | 'host_limit'
@@ -1604,7 +1604,7 @@ export type ErrorCode =
 export type Role = 'admin' | 'member' | 'viewer'
 
 // A person's picture (docs/api.md, "A person's avatar"): an uploaded one, or the default made of initials and one of
-// twelve colours chosen by the id.
+// twelve colors chosen by the id.
 export type Avatar = { url: string } | { initials: string; colour: number }
 export interface User {
   id: string
@@ -1684,7 +1684,7 @@ export interface PermissionInfo {
 // app put into the session itself (after signing in) until the session is read again.
 export interface SessionUser extends User {
   permissions?: PermissionKey[]
-  // The account's role caps it to reading the spaces of its organisation (a viewer); absent otherwise.
+  // The account's role caps it to reading the spaces of its organization (a viewer); absent otherwise.
   readOnly?: boolean
   // The one organization a session made by its single sign-on by the domain rule is for: the session lists it alone,
   // shows no address, and is refused (session_scoped) everything of the account beyond it. Absent otherwise.
@@ -1718,8 +1718,8 @@ export interface SessionInfo {
   // Only an engine that serves several spaces from a data folder (`serve --data`) says it: the person manages
   // their own spaces here (docs/api.md, "Several spaces (--data)").
   local?: { multiSpace: boolean }
-  // Present only when the page is served on an organisation's own host (docs/api.md, "An organisation's own address"):
-  // the organisation, and `app`, the host name[:port] of the app itself, where the personal home and the organisations
+  // Present only when the page is served on an organization's own host (docs/api.md, "An organization's own address"):
+  // the organization, and `app`, the host name[:port] of the app itself, where the personal home and the organizations
   // without a host of their own are.
   host?: SessionHost
 }
@@ -1731,7 +1731,7 @@ export interface SessionHost {
 }
 
 // A view as a person (docs/api.md, "Viewing as a person"): who is looking, until when, and how many of the person's
-// spaces it leaves out (personal ones, and those outside the administrator's organisation).
+// spaces it leaves out (personal ones, and those outside the administrator's organization).
 export interface ViewAsInfo {
   id: string
   viewer: { name: string }
@@ -1814,7 +1814,7 @@ export interface ApiToken {
   lastUsed: string | null
   revoked: string | null
   state: TokenState
-  // The organisation it is bound to asks for its single sign-on and it was made without it: it is refused
+  // The organization it is bound to asks for its single sign-on and it was made without it: it is refused
   // until a new one is made after verifying through it.
   needsRemake: boolean
 }
@@ -1841,7 +1841,7 @@ export interface Grant {
   created: string
   // The last refresh; the creation until the first.
   lastUsed: string | null
-  // As for a token: refused until the person authorises again after verifying through the organisation's single sign-on.
+  // As for a token: refused until the person authorizes again after verifying through the organization's single sign-on.
   needsRemake: boolean
 }
 export interface AdminGrant extends Grant {
@@ -1860,7 +1860,7 @@ export interface ConsentInfo {
   scopes: TokenAccess[]
   // Each space with the tenant it is in: a grant bound to a tenant reaches only that tenant's spaces.
   spaces: { id: string; name: string; permissions: Permission[]; personal: boolean; tenant: string }[]
-  // The places the grant may be bound to (the personal home and the organisations the person is in); `enabled` is
+  // The places the grant may be bound to (the personal home and the organizations the person is in); `enabled` is
   // whether MCP is on there. `tenant` is the one chosen to start with.
   tenants: { id: string; slug: string; name: string; home: boolean; enabled: boolean }[]
   tenant: string
@@ -1890,7 +1890,7 @@ export interface Link {
   created: string
   // The account's name on the platform (the person's own list says it; an administrator's does not).
   login?: string
-  // Repositories are connected through this link, or were and the person must authorise again (state 'expired').
+  // Repositories are connected through this link, or were and the person must authorize again (state 'expired').
   repos?: boolean
   state?: 'ok' | 'expired'
   refreshExpires?: string
@@ -1958,7 +1958,7 @@ export interface AuthProviders {
   // 3.3: whether the page links to registration and to password reset.
   register?: boolean
   forgot?: boolean
-  // A person may register an organisation of their own (features.orgCreation).
+  // A person may register an organization of their own (features.orgCreation).
   orgCreation?: boolean
   // 3.6 d4: a verified domain routes sign-in to a single sign-on, so the page asks for the address (or username)
   // first, and offers the "Sign in with SSO" entry (/login/sso).
@@ -1967,7 +1967,7 @@ export interface AuthProviders {
 }
 
 // What the callbacks of a new sign-in provider are built on, as the server will build them: `site` is the public address
-// (the SAML entity ID and metadata are on it) and `host` the address of the organisation the list is of (the site's
+// (the SAML entity ID and metadata are on it) and `host` the address of the organization the list is of (the site's
 // own for the site's list). Either is "" while the server has no public address.
 export interface ProviderAddresses {
   site: string
@@ -1986,7 +1986,7 @@ export interface OfferedSSO {
 }
 
 // Where an address signs in (POST /api/auth/discover): the provider its domain is routed to, and whether the
-// domain's organisation requires it.
+// domain's organization requires it.
 export interface DiscoveredSSO {
   slug: string
   kind: ProviderKind
@@ -2027,15 +2027,15 @@ export interface MailTestResult {
   ok: boolean
   message?: string
 }
-// An organisation's own sender (3.6): the shape of the site's, without the queue and without `none`. `sender` is whose
-// mailer the organisation's messages go by now: its own, the site's, or none (they are not sent).
+// An organization's own sender (3.6): the shape of the site's, without the queue and without `none`. `sender` is whose
+// mailer the organization's messages go by now: its own, the site's, or none (they are not sent).
 export type TenantMailSecurity = Exclude<MailSecurity, 'none'>
 export interface TenantMail extends Omit<MailSettings, 'queue' | 'security'> {
   security: TenantMailSecurity
   sender: 'tenant' | 'site' | ''
 }
 export type TenantMailPatch = Omit<MailPatch, 'security'> & { security?: TenantMailSecurity }
-// An organisation's own captcha provider (3.6). `ready`: its forms use it now (enabled, complete, the feature on).
+// An organization's own captcha provider (3.6). `ready`: its forms use it now (enabled, complete, the feature on).
 // The secret is write-only: only `hasSecret` is shown.
 export interface TenantCaptcha {
   enabled: boolean
@@ -2051,16 +2051,16 @@ export interface TenantCaptchaPatch {
   secret?: string
 }
 // Who may make an account (registration.mode): `open` any way, `invite` only a holder of an invitation (an
-// organisation's own email-domain join keeps working), `closed` nobody, invitations included.
+// organization's own email-domain join keeps working), `closed` nobody, invitations included.
 export type RegistrationMode = 'open' | 'invite' | 'closed'
 // What registration offers: a place in the tenant (`open`: its mode is open and mail is on) and, when the site allows
-// it, an organisation of the person's own (`orgCreation.open`). `mode` is the tenant's registration mode, for the words
+// it, an organization of the person's own (`orgCreation.open`). `mode` is the tenant's registration mode, for the words
 // to a person who cannot sign up here (use the link of an invitation, or ask an administrator).
 export interface RegisterInfo {
   open: boolean
   mode: RegistrationMode
   orgCreation: { open: boolean }
-  // Some verified domain joins people to its organisation at sign-up (3.6 d5): the form is offered while open is false.
+  // Some verified domain joins people to its organization at sign-up (3.6 d5): the form is offered while open is false.
   domainJoin: boolean
   tenant?: { slug: string; name: string }
   domains?: string[]
@@ -2068,7 +2068,7 @@ export interface RegisterInfo {
   privacyUrl?: string
   password?: { minLength: number }
 }
-// The organisation a registration makes, and the registration answer that made one (renamed: the slug was taken in
+// The organization a registration makes, and the registration answer that made one (renamed: the slug was taken in
 // the meantime and a number was added).
 export interface RegisterOrg {
   name: string
@@ -2077,7 +2077,7 @@ export interface RegisterOrg {
 export interface RegisteredOrg extends RegisterOrg {
   renamed: boolean
 }
-// What following a registration link made: an account (signed in; `tenant` the organisation it made, `joined` the one
+// What following a registration link made: an account (signed in; `tenant` the organization it made, `joined` the one
 // it joined by its address's domain), or a request to join that waits for approval (nobody is signed in).
 export type RegisterConfirmAnswer =
   (SignInAnswer & { tenant?: RegisteredOrg; joined?: RegisterOrg; request?: undefined }) | { request: JoinStatus }
@@ -2156,7 +2156,7 @@ export interface CreatedInvite {
   email?: string
 }
 // An account an administrator made (POST /api/admin/users). The link is in this response only: `signIn` is `link` when
-// the person sets a password with it, `sso` when their organisation requires its single sign-on (no link then).
+// the person sets a password with it, `sso` when their organization requires its single sign-on (no link then).
 export interface CreatedAccount {
   user: User
   signIn: 'link' | 'sso'
@@ -2175,7 +2175,7 @@ export interface InviteCheck {
   tenant?: TenantRef | null
 }
 
-// --- joining and leaving organizations as an account that exists (3.7, docs/api.md "Joining, leaving, and creating organisations") ---
+// --- joining and leaving organizations as an account that exists (3.7, docs/api.md "Joining, leaving, and creating organizations") ---
 
 // What taking a person out of an organization would do (GET /api/account/tenants/{tenant}/leave, and
 // GET /api/admin/tenants/{tenant}/members/{id}/removal): their spaces of it that are recycled, handed on or left,
@@ -2269,7 +2269,7 @@ export interface Member {
   userId: string
   username: string
   name: string
-  // What is stored: a built-in role's name or the id of a space role of the organisation.
+  // What is stored: a built-in role's name or the id of a space role of the organization.
   role: RoleRef
   // The name of that space role; absent for a built-in role.
   roleName?: string
@@ -2314,7 +2314,7 @@ export interface GroupList {
   items: Group[]
   next: string
 }
-// A group as its own administrator sees it (GET /api/groups/{group}): `appoint` is whether the organisation lets
+// A group as its own administrator sees it (GET /api/groups/{group}): `appoint` is whether the organization lets
 // administrators appoint administrators (groups.adminsAppoint).
 export interface MyGroup extends Group {
   appoint: boolean
@@ -2361,16 +2361,16 @@ export interface MembersResponse {
   groups: GroupMember[]
 }
 
-// --- custom roles (docs/api.md, "Custom roles of an organisation" and "Space roles") ----------------------------------
+// --- custom roles (docs/api.md, "Custom roles of an organization" and "Space roles") ----------------------------------
 
-// The level of a role: the organisation's own keys (`tenant.*`), or the permissions of its spaces.
+// The level of a role: the organization's own keys (`tenant.*`), or the permissions of its spaces.
 export type RoleLevel = 'tenant' | 'space'
 export interface CustomRole {
   id: string
   scope: RoleLevel
   name: string
   description: string
-  // Permission keys: `tenant.*` of an organisation role, the `space.*` ones of a space role.
+  // Permission keys: `tenant.*` of an organization role, the `space.*` ones of a space role.
   keys: string[]
   // A space role says its permissions beside its keys.
   permissions?: Permission[]
@@ -2402,7 +2402,7 @@ export interface RoleList {
   spaceBuiltIn: BuiltInSpaceRole[]
   limits: RoleLimits
 }
-// An organisation role a person or a group holds (GET …/roles?heldBy=): `direct` says the subject holds it themselves,
+// An organization role a person or a group holds (GET …/roles?heldBy=): `direct` says the subject holds it themselves,
 // `viaGroups` the groups of a person that give it too.
 export interface HeldRole {
   id: string
@@ -2439,7 +2439,7 @@ export interface RoleInput {
   keys?: string[]
 }
 // What may be chosen as a role in a space (GET /api/spaces/{space}/roles): the built-in roles first, then the
-// organisation's space roles; `assignable` says the caller holds every permission of it.
+// organization's space roles; `assignable` says the caller holds every permission of it.
 export interface SpaceRoleChoice {
   id: string
   name: string
@@ -2470,7 +2470,7 @@ export interface GroupsMapping {
   claim: string
   missing: 'keep' | 'clear'
   map: { value: string; groupId: string }[]
-  // What to show beside a value (a GitHub organisation's login, a team's name): never matched with anything.
+  // What to show beside a value (a GitHub organization's login, a team's name): never matched with anything.
   labels?: Record<string, string>
   // Only people whose claim names one of these sign in, at every sign-in (3.6 d3); [] lets everyone through.
   allow: string[]
@@ -2515,10 +2515,10 @@ export interface AdminViewState {
   since: string
   until: string
 }
-// `server`: only on this server; `own`: the person's own remote; `tenant`: the organisation's own storage target;
-// `site`: the site's storage organisation. The first and the last count toward quotas, the other two do not.
+// `server`: only on this server; `own`: the person's own remote; `tenant`: the organization's own storage target;
+// `site`: the site's storage organization. The first and the last count toward quotas, the other two do not.
 export type SpaceLocation = 'server' | 'own' | 'tenant' | 'site'
-// The modes a space can be stored in that the moves know: `site` is the site's storage organisation.
+// The modes a space can be stored in that the moves know: `site` is the site's storage organization.
 export type StorageMode = 'server' | 'own' | 'tenant' | 'site'
 export interface AdminSpaceStorage {
   cache: CacheState
@@ -2563,8 +2563,8 @@ export interface AdminStorage {
   affected: AdminStorageBody['affected']
 }
 // What GET /api/admin/tenants/{tenant}/storage/moves answers (docs/api.md, "When the mode changes"): the spaces whose mode
-// or target is not the effective one, with where they are and where the organisation would put them. While the
-// effective mode cannot be used (`usable` false: the organisation's default is its target and it has none that works)
+// or target is not the effective one, with where they are and where the organization would put them. While the
+// effective mode cannot be used (`usable` false: the organization's default is its target and it has none that works)
 // nothing is offered.
 export interface StorageMoveItem {
   space: { id: string; name: string }
@@ -2732,7 +2732,7 @@ export interface BuildInfo {
   modified: boolean
 }
 
-// --- home: the daily text and favourites (docs/api.md, "Home") ---------------------
+// --- home: the daily text and favorites (docs/api.md, "Home") ---------------------
 
 // Where a space takes its daily text from: a folder (and those below it), a tag or a type, with filters.
 export interface DailySource {
@@ -2901,8 +2901,8 @@ export interface AdminDaily extends AdminDailyBody {
   // Whether spaces may use a source of their own and pick an external interface.
   allow: DailyAllow
 }
-// What GET /api/admin/tenants/{tenant}/daily answers (3.6): an organisation's own interfaces, which the
-// organisation's people get ("own"), or the site's ("site", while daily.useSiteApis is on), or none.
+// What GET /api/admin/tenants/{tenant}/daily answers (3.6): an organization's own interfaces, which the
+// organization's people get ("own"), or the site's ("site", while daily.useSiteApis is on), or none.
 export interface TenantDaily {
   knownLanguages: KnownLanguage[]
   languages: string[]
@@ -2912,7 +2912,7 @@ export interface TenantDaily {
   useSiteApis: boolean
   maxApis: number
 }
-// What the interface and provider lists of the daily text need, at the site or for one organisation.
+// What the interface and provider lists of the daily text need, at the site or for one organization.
 export type DailyScopeData = Pick<AdminDaily, 'apis' | 'providers' | 'languages' | 'knownLanguages'>
 export interface DailyTryResult {
   ok: boolean
@@ -3058,7 +3058,7 @@ export interface GithubSettings {
   // The client is the GitHub App's: it is set with the App, not here.
   app?: boolean
 }
-// Social sign-in a site offers on every sign-in page, or an organisation's single sign-on: chosen when a provider is
+// Social sign-in a site offers on every sign-in page, or an organization's single sign-on: chosen when a provider is
 // made, never changed.
 export type ProviderClass = 'social' | 'sso'
 // The presets of social sign-in that ship with the server (GET /api/admin/provider-templates).
@@ -3241,7 +3241,7 @@ export interface TenantRef {
   id: string
   slug: string
   name: string
-  // The organisation's logo (docs/api.md, "An organisation's logo"); null when it has none.
+  // The organization's logo (docs/api.md, "An organization's logo"); null when it has none.
   logo?: { url: string } | null
 }
 export type TenantQuotaKey = 'people' | 'spaces' | 'bytes' | 'pages'
@@ -3340,7 +3340,7 @@ export interface PlanWrite {
   // A key with null leaves the plan.
   rules?: Record<string, PlanRule | null>
 }
-// The organisations a change of the site's rules left with single sign-on only and no ready emergency account (a plan's
+// The organizations a change of the site's rules left with single sign-on only and no ready emergency account (a plan's
 // rules, a plan given to a tenant): at most 20 of them by slug, and how many in all. The change is not refused.
 export interface SSOOnlyUncovered {
   tenants: { id: string; slug: string; name: string }[]
@@ -3424,7 +3424,7 @@ export interface SiteSetting {
   choices?: string[]
   site: { value: unknown; lower: SettingLower; fromFlag?: boolean }
   strictness?: Strictness
-  // The site's own value governs its own people only and holds no organisation: the site's layer takes no rule, only
+  // The site's own value governs its own people only and holds no organization: the site's layer takes no rule, only
   // a rule for one tenant holds it.
   ownPeopleOnly?: boolean
   // The server's own, with no tenant layer: the reason, in words.
@@ -3552,7 +3552,7 @@ export interface FeedbackItem {
   replied: boolean
 }
 export interface FeedbackDiagnostics {
-  // The build's version, stamped on feedback to the site only: an organisation's administrators are not told it.
+  // The build's version, stamped on feedback to the site only: an organization's administrators are not told it.
   version?: string
   userAgent: string
   screen?: string
@@ -3586,7 +3586,7 @@ export interface MySetting {
   // storage.assets only: what a person may ask for when they make a space, and whether a lock leaves no choice.
   allowed?: string[]
   locked?: boolean
-  // storage.mode only: the allowed modes that cannot be used now ("tenant" while the organisation has no storage target).
+  // storage.mode only: the allowed modes that cannot be used now ("tenant" while the organization has no storage target).
   missing?: string[]
 }
 
@@ -3645,7 +3645,7 @@ export interface RecycleItem {
   id: string
   kind: RecycleKind
   tenant: string
-  // The name of what was deleted, for an item that is neither a space nor a person: an organisation that was merged
+  // The name of what was deleted, for an item that is neither a space nor a person: an organization that was merged
   // into another (kind `tenant`, with `space` and `user` null).
   name?: string
   space: { id: string; name: string; personal: boolean } | null
@@ -3754,13 +3754,13 @@ export interface ConfirmRequest {
   transfers?: Record<string, string>
   key?: string
   tenant?: string
-  // domain_join_off: the domain whose waiting requests to join are cancelled (with tenant).
+  // domain_join_off: the domain whose waiting requests to join are canceled (with tenant).
   domain?: string
   // set_emergency: what the person named in `users` would be (with tenant).
   emergency?: boolean
 }
 // The line of set_emergency's plan: the person, whether they are an emergency account now and what they would be, and
-// what the account and the organisation have.
+// what the account and the organization have.
 export interface EmergencyPlanLine {
   tenant: string
   user: string
@@ -3784,7 +3784,7 @@ export interface CapabilityPlanLine {
   // features.domains: the requests to join by a domain that wait (3.6 d5).
   requests?: number
   providers?: number
-  // features.ownCaptcha: the organisation's own provider in force.
+  // features.ownCaptcha: the organization's own provider in force.
   captcha?: string
   enabled?: number
 }
@@ -3911,12 +3911,12 @@ export interface UserTenant {
   name: string
   role: Role
   state: 'active' | 'suspended'
-  // The organisation's logo (docs/api.md, "An organisation's logo"); absent when it has none.
+  // The organization's logo (docs/api.md, "An organization's logo"); absent when it has none.
   logo?: { url: string } | null
   // What the organization asks of this session before it is entered (docs/api.md, "Security rules per
-  // organisation"); absent when the session may act there.
+  // organization"); absent when the session may act there.
   verify?: TenantVerify
-  // The host name[:port] the organisation is served at; absent when it has none of its own.
+  // The host name[:port] the organization is served at; absent when it has none of its own.
   host?: string
 }
 // The code a request into the organization answers with until the session has proved itself, the ways to do that in
@@ -3927,17 +3927,17 @@ export type TenantGateCode =
   | 'passkey_required'
   | 'session_expired_for_tenant'
   | 'tenant_disabled'
-  // The session holds the organisation's emergency proof: its administration is open, the rest is not.
+  // The session holds the organization's emergency proof: its administration is open, the rest is not.
   | 'emergency_scope'
 export interface TenantVerify {
   code: TenantGateCode
   methods: ('sso' | 'passkey')[]
   start?: string
   provider?: string
-  // The person is an emergency account of the organisation and may ask for emergency entry (a session signed in with
+  // The person is an emergency account of the organization and may ask for emergency entry (a session signed in with
   // their password).
   emergency?: boolean
-  // The person is an emergency account of the organisation, but this session was not signed in with their password
+  // The person is an emergency account of the organization, but this session was not signed in with their password
   // (a passkey, a social or another single sign-on): emergency entry needs a sign-in with it. Never with emergency.
   emergencyPassword?: boolean
   // With emergency_scope: when the emergency proof ends (it does not slide).
@@ -4002,7 +4002,7 @@ export interface ProviderTestResult {
   username: string
   // The paths of a plain OAuth 2.0 provider that found nothing in the userinfo answer ([] for any other kind).
   unresolved: string[]
-  // The groups the provider sent where it names them (GitHub: organisations and teams, by id, with their names).
+  // The groups the provider sent where it names them (GitHub: organizations and teams, by id, with their names).
   groups?: { value: string; label: string }[]
   at: string
 }
@@ -4011,7 +4011,7 @@ export interface PersonMemberships {
   groups: { id: string; name: string; source: string }[]
 }
 
-// --- the notification centre and the person's preferences (docs/api.md, "Notifications", "Preferences") ---
+// --- the notification center and the person's preferences (docs/api.md, "Notifications", "Preferences") ---
 
 // The registry of kinds (store.NotifyKinds; i18n/notify.test.ts keeps this list equal to the server's, and every kind
 // with its texts). `problems` is derived (read from the index, not a row); `mention` and `todo` are reserved: nothing
@@ -4092,7 +4092,7 @@ export interface SecretMeta {
 // An email domain a tenant claimed (3.6 d2, docs/api.md "Email domains and the SSO entry"). `domain` is the key (IDNA,
 // punycode, lower case), `display` the same as people read it. `code` and `records` come only with the answer that
 // made the code: it is kept as a hash, so it is shown that once. `missing` is verified, but the daily recheck has not
-// found the record since `missingSince`; `lapsed` the recheck cancelled it.
+// found the record since `missingSince`; `lapsed` the recheck canceled it.
 export type DomainState = 'unverified' | 'verified' | 'missing' | 'lapsed'
 export type DomainCheckResult = 'found' | 'missing' | 'wrong_value' | 'dns_error'
 export interface DomainCheck {
@@ -4123,7 +4123,7 @@ export interface TenantDomain {
   lastCheck: DomainCheck | null
   nextCheckAllowedAt: string | null
   restrictOrgs: boolean
-  // The provider sign-in is routed to (3.6 d3), and how people of the domain join the organisation at sign-up (d5).
+  // The provider sign-in is routed to (3.6 d3), and how people of the domain join the organization at sign-up (d5).
   provider: string | null
   join: DomainJoinMode
   recordName: string
@@ -4138,7 +4138,7 @@ export interface TenantDomainList {
   siteHost: string
 }
 
-// An organisation's own addresses (docs/api.md, "An organisation's own address"). A host is `unverified` until its TXT
+// An organization's own addresses (docs/api.md, "An organization's own address"). A host is `unverified` until its TXT
 // record is found, `verified`, or `missing` when the daily recheck has not found the record since `missingSince`.
 export type HostState = 'unverified' | 'verified' | 'missing'
 export interface HostCheck {
@@ -4166,7 +4166,7 @@ export interface TenantHost {
   code: string | null
   records: { txt: { name: string; value: string } } | null
   created: string
-  // Where the organisation is served at it, when it is verified.
+  // Where the organization is served at it, when it is verified.
   url: string | null
 }
 // An organization's SCIM provisioning (docs/api.md, "Identity additions", "SCIM 2.0"): the tokens of its identity
@@ -4191,7 +4191,7 @@ export interface CreatedScimToken extends ScimToken {
 }
 export interface TenantHostList {
   hosts: TenantHost[]
-  // The address the site gives every organisation (`acme.notes.example.com`), null when it gives none.
+  // The address the site gives every organization (`acme.notes.example.com`), null when it gives none.
   slugHost: string | null
   // The site's own wildcard base, and the host a CNAME points at (null when the server does not say).
   base: string | null
@@ -4199,11 +4199,11 @@ export interface TenantHostList {
   max: number
 }
 
-// Joining an organisation by email domain at sign-up (3.6 d5, docs/api.md "Joining an organisation"): per verified
-// domain, off, auto (the confirmed address makes an account in the organisation) or request (an administrator approves).
+// Joining an organization by email domain at sign-up (3.6 d5, docs/api.md "Joining an organization"): per verified
+// domain, off, auto (the confirmed address makes an account in the organization) or request (an administrator approves).
 export type DomainJoinMode = 'off' | 'auto' | 'request'
 export type JoinRequestState = 'pending' | 'approved' | 'denied' | 'withdrawn' | 'expired' | 'cancelled'
-// A request as the organisation's administrators list it. `user` is the account an approval made.
+// A request as the organization's administrators list it. `user` is the account an approval made.
 export interface JoinRequest {
   id: string
   username: string
@@ -4337,8 +4337,8 @@ export interface Dashboard {
   server?: DashboardServer
 }
 
-// Moving spaces and organisations (docs/api.md, "Moving spaces and organisations").
-// What a dry run of a space's move to another organisation (or to the personal homes, `personal`) says.
+// Moving spaces and organizations (docs/api.md, "Moving spaces and organizations").
+// What a dry run of a space's move to another organization (or to the personal homes, `personal`) says.
 export interface MoveSide {
   id: string
   name: string
@@ -4362,11 +4362,11 @@ export interface SpaceMovePlan {
   publishing: { off: boolean; site: boolean; githubPages: boolean }
 }
 export interface SpaceMoveRequest {
-  // An organisation's id, or `personal`.
+  // An organization's id, or `personal`.
   tenant: string
   owner?: string
 }
-// What a dry run of merging an organisation into another says.
+// What a dry run of merging an organization into another says.
 export interface TenantMergePlan {
   dryRun: true
   source: { id: string; name: string }
@@ -4435,7 +4435,7 @@ export interface DropEvent {
 }
 
 // The welcome pages (docs/api.md, "Welcome pages"): the template in effect for the console's scope, measured against
-// the caps. `own` is this layer's value ("" for none); `follows` says the layer holds no value of its own (an organisation
+// the caps. `own` is this layer's value ("" for none); `follows` says the layer holds no value of its own (an organization
 // that follows the site's template; always false in the site's console); `effective` is what a new person of the scope gets.
 export type WelcomeState = 'ok' | 'missing' | 'too_large' | 'disabled' | 'not_allowed' | 'evicted' | 'archived'
 export interface WelcomeTemplate {
@@ -4444,8 +4444,8 @@ export interface WelcomeTemplate {
   state: WelcomeState
   pages: number
   bytes: number
-  // The organisation the space belongs to, in the site's console only; null for a space of the site's own scope, and
-  // always null in an organisation's console (which never shows another organisation).
+  // The organization the space belongs to, in the site's console only; null for a space of the site's own scope, and
+  // always null in an organization's console (which never shows another organization).
   tenant: { id: string; name: string } | null
 }
 export interface WelcomeStatus {

@@ -7,7 +7,7 @@
 // Verdicts, most to least desirable:
 //   exact    out1 === source                    (no diff at all)
 //   stable   out1 !== source, out2 === out1, same rendered HTML
-//            (one-time normalisation, nothing lost)
+//            (one-time normalization, nothing lost)
 //   lossy    rendered HTML of out1 differs from the source's
 //   unstable out2 !== out1 (every save changes the file again)
 //

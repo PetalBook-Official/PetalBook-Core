@@ -40,7 +40,7 @@ const USE_SITE = 'mail.useSite'
 
 const errorText = (e: unknown) => (e instanceof ApiError ? (to.errors[e.code] ?? e.message) : t.auth.failed)
 
-// An organisation's own mail server (3.6, docs/api.md "Mail: GET/PUT /api/admin/tenants/{tenant}/mail"), in its
+// An organization's own mail server (3.6, docs/api.md "Mail: GET/PUT /api/admin/tenants/{tenant}/mail"), in its
 // console: the tenant whose scope the console is in, or the administrator's own.
 export function OrgMail() {
   const scope = useScope()
@@ -52,7 +52,7 @@ export function OrgMail() {
   )
 }
 
-// One component for the organisation's console and the site's page of a tenant: whether the organisation has the
+// One component for the organization's console and the site's page of a tenant: whether the organization has the
 // feature, its server, a test message, and the switch that lends it the site's mail while it has none.
 export function TenantMail({ tenant }: { tenant: string }) {
   const settings = useTenantSettings(tenant)
@@ -88,9 +88,7 @@ function OwnServer({ tenant }: { tenant: string }) {
   const mail = useTenantMail(tenant)
   if (mail.isPending) return <SectionSkeleton />
   if (mail.isError)
-    return (
-      <ErrorState message={t.fmt.labelled(to.loadFailed, mail.error.message)} onRetry={() => void mail.refetch()} />
-    )
+    return <ErrorState message={t.fmt.labeled(to.loadFailed, mail.error.message)} onRetry={() => void mail.refetch()} />
   return <OwnServerGuided tenant={tenant} data={mail.data} />
 }
 

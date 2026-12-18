@@ -85,7 +85,7 @@ function hast(nodes: HNode[]): ReactNode[] {
   })
 }
 
-// The syntax colours of a block, once the highlighter (a chunk of its own) has loaded.
+// The syntax colors of a block, once the highlighter (a chunk of its own) has loaded.
 function useHighlighted(code: string, language: unknown): Root | null {
   const word = highlightWord(language)
   const wanted = word !== null && code.length <= MAX_HIGHLIGHTED_CHARS
@@ -114,7 +114,7 @@ function CodeBlock({ node }: { node: Node }) {
   const diagram = isDiagramLanguage(language)
   const dark = useDarkTheme()
   const picture = useDiagram(diagram ? code : '', dark)
-  const colours = useHighlighted(diagram ? '' : code, language)
+  const colors = useHighlighted(diagram ? '' : code, language)
   // A diagram that did not draw shows its code, so the error has something to point at.
   const showCode = !diagram || (picture.error !== null && picture.url === null) || code.trim() === ''
   return (
@@ -126,7 +126,7 @@ function CodeBlock({ node }: { node: Node }) {
       </div>
       {showCode && (
         <pre spellCheck={false}>
-          <code style={{ whiteSpace: 'pre' }}>{colours ? hast(colours.children) : code}</code>
+          <code style={{ whiteSpace: 'pre' }}>{colors ? hast(colors.children) : code}</code>
         </pre>
       )}
       {diagram && (

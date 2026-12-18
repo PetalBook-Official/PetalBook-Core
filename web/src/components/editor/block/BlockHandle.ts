@@ -4,7 +4,7 @@
 //
 // A drag starts at the grip (a native drag, from the layer) and is held here as a position in the document, which
 // is mapped through every change: if the document is replaced or an upload lands while the block is being
-// dragged, the position either still holds the same block (and the drop goes ahead) or the drop is cancelled.
+// dragged, the position either still holds the same block (and the drop goes ahead) or the drop is canceled.
 
 import { Extension, type Editor } from '@tiptap/core'
 import { Plugin, PluginKey, type EditorState, type Transaction } from '@tiptap/pm/state'

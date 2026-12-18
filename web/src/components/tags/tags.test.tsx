@@ -231,7 +231,7 @@ describe('renaming', () => {
       () => dialog()?.textContent?.includes(t.tags.mergeSummary('yellow', 'apple', 3)) === true,
       'the merge question',
     )
-    expect(dialog()!.textContent).toContain(t.tags.keepsColour('apple'))
+    expect(dialog()!.textContent).toContain(t.tags.keepsColor('apple'))
     expect(posts()).toHaveLength(1)
     await click(button(t.tags.mergeConfirm))
     await settle(() => posts().length === 2, 'the merge request')
@@ -294,8 +294,8 @@ describe('merging', () => {
       () => dialog()?.textContent?.includes(t.tags.mergeSummary('yellow', 'banana', 3)) === true,
       'confirmation',
     )
-    // banana has no colour, so it takes yellow's, and the saved view moves.
-    expect(dialog()!.textContent).toContain(t.tags.takesColour('banana'))
+    // banana has no color, so it takes yellow's, and the saved view moves.
+    expect(dialog()!.textContent).toContain(t.tags.takesColor('banana'))
     expect(dialog()!.textContent).toContain(t.tags.viewsMove(1))
     await click(button(t.tags.mergeConfirm))
     await settle(() => posts().length === 1, 'the request')

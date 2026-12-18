@@ -7,7 +7,7 @@ import { cn } from 'cn'
 type InitialsAvatar = { initials: string; colour: number }
 export type AvatarSize = 20 | 24 | 32 | 40 | 64 | 96
 
-// A person's picture, or the default: their initials on one of twelve colours (index.css, --avatar-N-bg/-fg; they
+// A person's picture, or the default: their initials on one of twelve colors (index.css, --avatar-N-bg/-fg; they
 // keep their contrast in both themes). `avatar` is what the server sent; a list that carries none gets the default
 // made here by the server's own rules (lib/avatar). With a name beside it the picture is decoration (`alt=""`), alone
 // it says whose it is. A picture that cannot load falls back to the initials.
@@ -47,17 +47,17 @@ export function Avatar({
         className={cn('shrink-0 rounded-full bg-muted object-cover', className)}
       />
     )
-  const { initials, colour } = 'initials' in shown ? shown : (avatarOf({ id, name, username }) as InitialsAvatar)
+  const { initials, colour: color } = 'initials' in shown ? shown : (avatarOf({ id, name, username }) as InitialsAvatar)
   const n = Array.from(initials).length
   // One letter fits the circle at half its size; two letters, or two Han characters side by side (0.8 of the width,
   // well inside the circle's chord at that height), at 0.4.
   const fontSize = Math.max(9, Math.round(size * (n === 1 ? 0.5 : 0.4)))
-  const c = (Number.isInteger(colour) ? Math.abs(colour) % 12 : 0) + 1
+  const c = (Number.isInteger(color) ? Math.abs(color) % 12 : 0) + 1
   return (
     <span
       {...(beside ? { 'aria-hidden': true } : { role: 'img', 'aria-label': name })}
       data-slot="avatar"
-      data-colour={c - 1}
+      data-color={c - 1}
       style={{ ...box, fontSize, background: `var(--avatar-${c}-bg)`, color: `var(--avatar-${c}-fg)` }}
       className={cn(
         'flex shrink-0 items-center justify-center rounded-full leading-none font-medium select-none',
@@ -69,8 +69,8 @@ export function Avatar({
   )
 }
 
-// An organisation's logo: a rounded square, the picture they gave, else (with `letter`) the first letter of the name
-// or the organisation icon. Decoration when the name is beside it.
+// An organization's logo: a rounded square, the picture they gave, else (with `letter`) the first letter of the name
+// or the organization icon. Decoration when the name is beside it.
 export function OrgLogo({
   logo,
   name,

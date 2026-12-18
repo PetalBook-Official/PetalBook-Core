@@ -80,7 +80,7 @@ describe('the groups of a space: an owner', () => {
     expect(groupRows()[0].textContent).toContain(tgs.people(1))
     expect(groupRows()[0].textContent).toContain(tg.sourceNames.local)
     expect(
-      dialog().querySelector<HTMLSelectElement>(`select[aria-label="${t.fmt.labelled('Engineering', tgs.role)}"]`)!
+      dialog().querySelector<HTMLSelectElement>(`select[aria-label="${t.fmt.labeled('Engineering', tgs.role)}"]`)!
         .value,
     ).toBe('editor')
     // It is marked as in already when the dialog is opened again.
@@ -99,11 +99,11 @@ describe('the groups of a space: an owner', () => {
     })
     await settle(() => groupRows().length === 1, 'the group')
     const select = dialog().querySelector<HTMLSelectElement>(
-      `select[aria-label="${t.fmt.labelled('Engineering', tgs.role)}"]`,
+      `select[aria-label="${t.fmt.labeled('Engineering', tgs.role)}"]`,
     )!
     await type(select, 'owner')
     await settle(() => sent().some((r) => r.startsWith('PATCH') && r.includes('/groups/')), 'the change is sent')
-    await click(button(t.fmt.labelled(tp.list.more, 'Engineering')))
+    await click(button(t.fmt.labeled(tp.list.more, 'Engineering')))
     await settle(() => document.querySelector('[role="menuitem"]') !== null, 'the menu')
     await click([...document.querySelectorAll('[role="menuitem"]')].find((e) => e.textContent?.trim() === tgs.remove))
     await settle(() => document.querySelector('[role="alertdialog"]') !== null, 'the question')
@@ -167,7 +167,7 @@ describe('the groups of a space: without the members permission', () => {
     expect(groupRows()[0].textContent).toContain(tg.sourceNames.synced)
     expect(groupRows()[0].querySelector('select')).toBeNull()
     expect(dialog().querySelector('#space-group-search')).toBeNull()
-    expect(button(t.fmt.labelled(tgs.remove, 'Engineering'))).toBeNull()
+    expect(button(t.fmt.labeled(tgs.remove, 'Engineering'))).toBeNull()
   })
 
   it('a personal space has no groups', async () => {

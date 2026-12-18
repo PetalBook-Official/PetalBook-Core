@@ -6,7 +6,7 @@ import { absoluteTime } from '@/lib/time'
 import { to } from '@/i18n/onboard'
 import { useRepoGuide, type RepoStepId } from './useRepoGuide'
 
-// The steps of connecting one's own repository, one after another: why, what to click, what to authorise, and where to
+// The steps of connecting one's own repository, one after another: why, what to click, what to authorize, and where to
 // get help. The step to take now has its button; the ones before it are ticked, the ones after wait. Used by the
 // guide's dialog and by the tour's repository step.
 export function RepoSteps({ onNavigate }: { onNavigate?: () => void }) {
@@ -27,19 +27,19 @@ export function RepoSteps({ onNavigate }: { onNavigate?: () => void }) {
   }
   const text: Record<
     RepoStepId,
-    { title: string; what: string; authorise?: string; action?: string; section?: 'connections' | 'sync' }
+    { title: string; what: string; authorize?: string; action?: string; section?: 'connections' | 'sync' }
   > = {
     connect: {
       title: r.connect.title(name),
       what: r.connect.what(name),
-      authorise: r.connect.authorise(name),
+      authorize: r.connect.authorize(name),
       action: r.connect.action,
       section: 'connections',
     },
     repo: {
       title: r.repo.title,
       what: r.repo.what,
-      authorise: r.repo.authorise,
+      authorize: r.repo.authorize,
       action: r.repo.action,
       section: 'sync',
     },
@@ -82,7 +82,7 @@ export function RepoSteps({ onNavigate }: { onNavigate?: () => void }) {
                       </span>
                     </p>
                     <p className="text-muted-foreground">{t.what}</p>
-                    {t.authorise && <p className="text-muted-foreground">{t.authorise}</p>}
+                    {t.authorize && <p className="text-muted-foreground">{t.authorize}</p>}
                     {now && t.action && t.section && (
                       <Button size="sm" className="mt-1" onClick={() => go(t.section!)}>
                         {t.action}

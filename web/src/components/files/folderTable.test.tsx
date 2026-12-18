@@ -157,7 +157,7 @@ describe('the folder as a table', () => {
     expect(document.querySelector('[data-slot="filter-chip"]')).toBeNull()
   })
 
-  it('has a star at the end of a row that fades in over 150 ms, always on a touch screen, and keeps a favourite lit', async () => {
+  it('has a star at the end of a row that fades in over 150 ms, always on a touch screen, and keeps a favorite lit', async () => {
     await open()
     const star = document.querySelector<HTMLElement>('tr[data-row^="p:"] [data-slot="row-star"]')!
     expect(star.className).toMatch(/opacity-0/)
@@ -168,7 +168,7 @@ describe('the folder as a table', () => {
     await click(star)
     await settle(
       () => document.querySelector('tr[data-row^="p:"] [data-slot="row-star"][aria-pressed="true"]') !== null,
-      'favourited',
+      'favorited',
     )
     expect(document.querySelector('[data-slot="row-star"][aria-pressed="true"]')!.className).not.toMatch(
       /\bopacity-0\b/,
@@ -387,7 +387,7 @@ describe('on a phone', () => {
     }
   })
 
-  it('shows a star before the menu button on the row of a favourite, and only there', async () => {
+  it('shows a star before the menu button on the row of a favorite, and only there', async () => {
     const restore = phone()
     try {
       m = await mount(shell, {
@@ -398,15 +398,15 @@ describe('on a phone', () => {
         },
       })
       await settle(() => document.querySelector('[data-slot="phone-rows"]') !== null, 'the rows')
-      expect(document.querySelector('[data-slot="favourite-mark"]')).toBeNull()
+      expect(document.querySelector('[data-slot="favorite-mark"]')).toBeNull()
       const bravo = [...document.querySelectorAll('[data-slot="phone-rows"] > li')].find((r) =>
         r.textContent?.includes('Bravo'),
       )!
       const id = bravo.getAttribute('data-file-key')!.slice(2)
       m.fx.on()('POST', '/favorites', { kind: 'page', target: id })
       await m.qc.invalidateQueries()
-      await settle(() => document.querySelectorAll('[data-slot="favourite-mark"]').length === 1, 'the star')
-      const mark = document.querySelector('[data-slot="favourite-mark"]')!
+      await settle(() => document.querySelectorAll('[data-slot="favorite-mark"]').length === 1, 'the star')
+      const mark = document.querySelector('[data-slot="favorite-mark"]')!
       expect(bravo.contains(mark)).toBe(true)
       expect(mark.nextElementSibling!.getAttribute('aria-label')).toContain(t.manage.more)
       expect(mark.getAttribute('aria-label')).toBe(t.fav.add)
@@ -476,7 +476,7 @@ describe('on a phone', () => {
     }
   })
 
-  it('asks for no favourites in a view as someone, whose favourites they are not', async () => {
+  it('asks for no favorites in a view as someone, whose favorites they are not', async () => {
     const restore = phone()
     sessionStorage.setItem('petalbook.viewAs', 'va_row')
     startViewAs()
@@ -485,7 +485,7 @@ describe('on a phone', () => {
       await settle(() => document.querySelectorAll('[data-slot="phone-rows"] > li').length === 4, 'the rows')
       await new Promise((r) => setTimeout(r, 100))
       expect(m.requests.some((r) => r.url.includes('/favorites'))).toBe(false)
-      expect(document.querySelector('[data-slot="favourite-mark"]')).toBeNull()
+      expect(document.querySelector('[data-slot="favorite-mark"]')).toBeNull()
     } finally {
       forgetViewAs()
       sessionStorage.clear()
@@ -510,10 +510,10 @@ describe('on a phone', () => {
       expect(chip.className).toMatch(/\btruncate\b/)
       expect(chip.className).toMatch(/\bmax-w-full\b/)
       expect(chip.getAttribute('title')).toBe('电影')
-      // A row has one button of its own, the "…" menu at 44px: no star on a page that is not a favourite.
+      // A row has one button of its own, the "…" menu at 44px: no star on a page that is not a favorite.
       expect(bravo.querySelectorAll('button')).toHaveLength(1)
       expect(bravo.querySelector('button')!.className).toMatch(/\bsize-11\b/)
-      expect(bravo.querySelector('[data-slot="row-star"], [data-slot="favourite-mark"]')).toBeNull()
+      expect(bravo.querySelector('[data-slot="row-star"], [data-slot="favorite-mark"]')).toBeNull()
       // The rows are separated by hairlines, not drawn as cards.
       expect(document.querySelector('[data-slot="phone-rows"]')!.className).toMatch(/divide-y/)
       expect(bravo.className).not.toMatch(/rounded|border/)

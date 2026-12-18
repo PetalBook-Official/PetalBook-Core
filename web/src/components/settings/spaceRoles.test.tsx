@@ -11,7 +11,7 @@ import { click, installDomShims, mount, settle, type, type FxMounted } from '@/t
 import { addRole } from '@/testing/adminScene'
 import SettingsRoute from './SettingsRoute'
 
-// The role of a member and of a group of a space: the built-in roles, then the organisation's space roles; a role the
+// The role of a member and of a group of a space: the built-in roles, then the organization's space roles; a role the
 // caller may not give is listed and disabled; a member whose role is a custom one shows its name; a refusal for giving
 // more than one holds says so.
 
@@ -33,7 +33,7 @@ const routes = (
 const dialog = () => document.querySelector<HTMLElement>('[data-slot="settings-dialog"]')!
 const ids = { space: '', moderator: '', manager: '', tang: '', team: '' }
 
-// The signed-in person owns 'Team' of an organisation that has two space roles: 'Moderator' (read, edit, members) and
+// The signed-in person owns 'Team' of an organization that has two space roles: 'Moderator' (read, edit, members) and
 // 'Site keeper' (all four). `perms` is what they hold in the space; `delay` holds requests back.
 async function openAsOwner(
   perms?: ('read' | 'write' | 'members' | 'manage')[],
@@ -79,14 +79,14 @@ async function openAsOwner(
   )
 }
 const select = (label: string) => dialog().querySelector<HTMLSelectElement>(`select[aria-label="${label}"]`)!
-const tangRole = () => select(t.fmt.labelled('名 tang', t.members.role))
+const tangRole = () => select(t.fmt.labeled('名 tang', t.members.role))
 const selected = (s: HTMLSelectElement) => s.selectedOptions[0]?.textContent
 const options = (s: HTMLSelectElement) => [...s.options].map((o) => o.textContent)
 const sent = () =>
   m!.requests.filter((r) => r.method !== 'GET' && r.url !== '/api/login').map((r) => `${r.method} ${r.url}`)
 
 describe("a space's role picker", () => {
-  it("lists the built-in roles, then the organisation's, and names a member's custom role", async () => {
+  it("lists the built-in roles, then the organization's, and names a member's custom role", async () => {
     await openAsOwner()
     // The member's own role is listed by its name before the roles are read (see below), so only the other custom
     // role says they are.
@@ -96,7 +96,7 @@ describe("a space's role picker", () => {
     expect(groups).toEqual([tr.space.builtInGroup, tr.space.customGroup])
     // The member's role is the custom one, by its name; so is the group's.
     expect(selected(tangRole())).toBe('Moderator')
-    expect(selected(select(t.fmt.labelled('Engineering', tg.space.role)))).toBe('Site keeper')
+    expect(selected(select(t.fmt.labeled('Engineering', tg.space.role)))).toBe('Site keeper')
     expect(m!.requests.some((r) => r.url === `/api/spaces/${ids.space}/roles`)).toBe(true)
   })
 

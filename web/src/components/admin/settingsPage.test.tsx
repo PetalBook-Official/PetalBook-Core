@@ -65,7 +65,7 @@ async function changedOnServer(change: (d: FixtureData) => void) {
 }
 const puts = () => m!.requests.filter((r) => r.method === 'PUT' && r.url.startsWith('/api/admin/settings/'))
 
-// The organisation whose layer the page shows under the site's: the default organisation, the signed-in
+// The organization whose layer the page shows under the site's: the default organization, the signed-in
 // administrator's own, has none (it follows the site's), so one is picked.
 const ORG = '01TNOURSXX'
 async function open(
@@ -97,7 +97,7 @@ describe('a page that saves as one', () => {
     expect(saveBar()!.textContent).toContain(ts.unsaved(1))
     const changed = row('registration.approval')
     expect(changed.hasAttribute('data-changed')).toBe(true)
-    // Said in words, not by colour alone.
+    // Said in words, not by color alone.
     expect(changed.querySelector('[data-slot="changed-mark"]')!.textContent).toBe(ts.changed)
     // A row has no Save button of its own on this page.
     expect([...changed.querySelectorAll('button')].some((b) => b.textContent?.trim() === ts.save)).toBe(false)
@@ -298,7 +298,7 @@ describe('leaving with changes', () => {
         { path: '/elsewhere', element: <div>elsewhere</div> },
       ],
     })
-    // The site's layer alone: the default organisation, the administrator's own, has none (it follows the site's).
+    // The site's layer alone: the default organization, the administrator's own, has none (it follows the site's).
     await settle(() => row('registration.perHour') !== undefined, "the site's layer")
   }
   const leave = () => [...document.querySelectorAll('a')].find((a) => a.textContent === 'leave')!
@@ -433,7 +433,7 @@ describe('the groups', () => {
     expect(sections(0)).toContain('features')
   })
 
-  it('keeps the organisation that is picked when the tab changes', async () => {
+  it('keeps the organization that is picked when the tab changes', async () => {
     await open((d) => {
       tenancyOn(d)
       addTenant(d, 'acme', 'Acme')
@@ -588,7 +588,7 @@ describe('the row of a tenant', () => {
   const follow = (key: string) =>
     row(key, 1).querySelector<HTMLElement>(`[role="switch"][aria-label="${names[key]}: ${ts.follow}"]`)!
 
-  it('shows an inherited value as it is, greyed out and not to be edited, with the words that it follows', async () => {
+  it('shows an inherited value as it is, grayed out and not to be edited, with the words that it follows', async () => {
     await open()
     const r = row('registration.perHour', 1)
     const input = r.querySelector<HTMLInputElement>(`input[aria-label="${names['registration.perHour']}"]`)!

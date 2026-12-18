@@ -2,29 +2,29 @@ import { MutationCache, QueryCache, QueryClient, type QueryFunctionContext } fro
 import { bindTenant, runInTenant } from './currentTenant'
 import { refreshFeaturesOnRefusal } from './features'
 
-// One QueryClient for each organisation the person acts in (docs/api.md, "The current organisation"): what the app has
-// read in one organisation is never shown in another, whatever the tab does in between, because the cache it is in
-// belongs to the organisation, as the console's belongs to its scope (lib/scopedClient). Switching organisations swaps
+// One QueryClient for each organization the person acts in (docs/api.md, "The current organization"): what the app has
+// read in one organization is never shown in another, whatever the tab does in between, because the cache it is in
+// belongs to the organization, as the console's belongs to its scope (lib/scopedClient). Switching organizations swaps
 // the client under the app; going back finds what the first visit read (and reads it again, as any returning page).
 //
 // The session is the exception: it is the person's, one for the tab, kept by the site's own client (`main`). Reading it
-// goes there (mainClientOf), and so do the writes and refreshes a component makes through the organisation's client
+// goes there (mainClientOf), and so do the writes and refreshes a component makes through the organization's client
 // (signing out, a new passkey, a changed name), so nothing about who is signed in lives in two places.
 
 const mainOf = new WeakMap<QueryClient, QueryClient>()
 
-// The client that holds the session for qc: the site's client when qc is an organisation's, else qc itself.
+// The client that holds the session for qc: the site's client when qc is an organization's, else qc itself.
 export const mainClientOf = (qc: QueryClient): QueryClient => mainOf.get(qc) ?? qc
 
 const isSession = (key: readonly unknown[] | undefined) => key?.[0] === 'session'
 
-// The organisation a client reads in (undefined: not an organisation's client).
+// The organization a client reads in (undefined: not an organization's client).
 const tenantOf = new WeakMap<QueryClient, string>()
 export const tenantOfClient = (qc: QueryClient): string | undefined => tenantOf.get(qc)
 
 type AnyFn = (...args: never[]) => unknown
 
-// The query and mutation functions of an organisation's client run for the organisation (lib/currentTenant): every
+// The query and mutation functions of an organization's client run for the organization (lib/currentTenant): every
 // request they make, before their first await and after it with the query's abort signal, carries it, whatever the tab
 // moved to meanwhile (a refetch, a retry, a write that ends after a switch). The same wrapper for the same function, so
 // that options compare equal, and never one wrapper in another.
@@ -41,7 +41,7 @@ function forTenant(client: QueryClient, tenant: string) {
     }
     return w
   }
-  // The query's signal is read lazily (a query whose function never reads it is not cancelled when no one watches it
+  // The query's signal is read lazily (a query whose function never reads it is not canceled when no one watches it
   // any more), so it is bound when the function reads it.
   const context = <C extends object>(ctx: C): C => {
     const { signal, ...rest } = Object.getOwnPropertyDescriptors(ctx) as Record<string, PropertyDescriptor>
@@ -137,7 +137,7 @@ export function tenantClient(main: QueryClient, who: string | null, tenant: stri
   return client
 }
 
-// The person signed out (or another signed in): every organisation's cache is dropped.
+// The person signed out (or another signed in): every organization's cache is dropped.
 export function forgetTenantClients(): void {
   made.clear()
   owner = null

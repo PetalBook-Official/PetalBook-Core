@@ -1,11 +1,11 @@
-// In-app feedback (docs/api.md, "Feedback"): what people sent to an organisation's administrators or to the site's, and
+// In-app feedback (docs/api.md, "Feedback"): what people sent to an organization's administrators or to the site's, and
 // the screenshots uploaded and not taken yet. The demo has a few of each, so the administration's list and detail have
 // something to show, among them text that looks like HTML, which every page must show as plain text.
 
 import type { FeedbackDetail } from '../../types.ts'
 import { HOME_ID } from '../places.ts'
 
-// A feedback as the server keeps it: the detail, and what the list and the access rules read (the organisation it was
+// A feedback as the server keeps it: the detail, and what the list and the access rules read (the organization it was
 // sent to, null for the site's; the sender's id).
 export interface FeedbackRec extends FeedbackDetail {
   tenant: string | null
@@ -139,7 +139,7 @@ export function seedSiteFeedback(items: FeedbackRec[]) {
   )
 }
 
-// Demo feedback for one organisation's administrators.
+// Demo feedback for one organization's administrators.
 export function seedOrgFeedback(items: FeedbackRec[], tenant: string) {
   if (tenant === HOME_ID) return
   const people = [

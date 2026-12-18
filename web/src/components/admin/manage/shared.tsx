@@ -40,7 +40,7 @@ export function LocationBadge({
 }: {
   location: SpaceLocation
   counted: boolean
-  // The mode the space is stored in and, for the organisation's, the storage target it is at.
+  // The mode the space is stored in and, for the organization's, the storage target it is at.
   mode?: string
   target?: string
 }) {
@@ -81,7 +81,7 @@ export function UserPicker({
   value: User | null
   onChange: (u: User | null) => void
   exclude?: string[]
-  // Look among the people of this organisation only.
+  // Look among the people of this organization only.
   tenant?: string
 }) {
   const [term, setTerm] = useState('')

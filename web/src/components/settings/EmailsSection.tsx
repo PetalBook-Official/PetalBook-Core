@@ -71,7 +71,7 @@ const errorText = (err: unknown) => {
   return err.message
 }
 
-// The person's addresses while their organisation allows more than one (accounts.multipleEmails): the list with what
+// The person's addresses while their organization allows more than one (accounts.multipleEmails): the list with what
 // each one is, asking for a link again, making a verified one primary, removing one that is not, and adding one.
 export function EmailsSection({ account }: { account: AccountInfo }) {
   const qc = useQueryClient()
@@ -176,7 +176,7 @@ export function EmailsSection({ account }: { account: AccountInfo }) {
                       variant="outline"
                       size="sm"
                       disabled={busy !== ''}
-                      aria-label={t.fmt.labelled(tm.emails.verify, e.email)}
+                      aria-label={t.fmt.labeled(tm.emails.verify, e.email)}
                       onClick={() => void verify(e)}
                     >
                       <MailCheck aria-hidden="true" />
@@ -189,7 +189,7 @@ export function EmailsSection({ account }: { account: AccountInfo }) {
                       variant="outline"
                       size="sm"
                       disabled={busy !== ''}
-                      aria-label={t.fmt.labelled(tm.emails.makePrimary, e.email)}
+                      aria-label={t.fmt.labeled(tm.emails.makePrimary, e.email)}
                       onClick={() => void makePrimary(e)}
                     >
                       <Star aria-hidden="true" />
@@ -202,7 +202,7 @@ export function EmailsSection({ account }: { account: AccountInfo }) {
                       variant="outline"
                       size="sm"
                       disabled={busy !== ''}
-                      aria-label={t.fmt.labelled(tm.emails.remove, e.email)}
+                      aria-label={t.fmt.labeled(tm.emails.remove, e.email)}
                       onClick={() => setRemoving(e)}
                     >
                       <Trash2 aria-hidden="true" />

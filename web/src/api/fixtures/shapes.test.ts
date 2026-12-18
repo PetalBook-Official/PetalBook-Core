@@ -198,7 +198,7 @@ function probes(fx: FixtureServer): Call[] {
     // The page made above is the only one with the tag `a`.
     ['POST', '/api/spaces/default/tags/rename', { from: 'a', to: 'b', pages: 1 }],
     ['DELETE', '/api/spaces/default/tags?tag=b&pages=1'],
-    // types, templates, favourites, views
+    // types, templates, favorites, views
     ['GET', '/api/spaces/default/types'],
     [
       'PUT',
@@ -231,7 +231,7 @@ function probes(fx: FixtureServer): Call[] {
     ['POST', '/api/spaces/default/reindex'],
     // signing in
     ['POST', '/api/login', { identifier: 'admin', password: 'x' }],
-    // Carrying the session to the host an organisation is served at.
+    // Carrying the session to the host an organization is served at.
     [
       'POST',
       '/api/session/handoff',
@@ -256,7 +256,7 @@ function probes(fx: FixtureServer): Call[] {
     ['POST', '/api/session/verify/passkey/begin', {}],
     ['POST', '/api/session/verify/passkey/finish?ceremony=c', { id: 'cred' }],
     ['POST', '/api/login', { identifier: 'admin', password: 'x' }],
-    // An organisation that asks for single sign-on and offers the emergency entry; the entry opens its administration.
+    // An organization that asks for single sign-on and offers the emergency entry; the entry opens its administration.
     [
       'POST',
       '/api/session/emergency/begin',
@@ -332,7 +332,7 @@ function probes(fx: FixtureServer): Call[] {
     ['POST', '/api/admin/providers/github/check', {}],
     ['POST', '/api/admin/providers/github/manifest', { organization: 'acme' }],
     ['POST', '/api/admin/providers/github/manifest/retry', {}],
-    // the GitHub installations of their owners: the person's own and the organisation's
+    // the GitHub installations of their owners: the person's own and the organization's
     ['GET', '/api/account/github/installations'],
     ['POST', '/api/account/github/install', { return: '/' }],
     ['GET', '/api/account/github/installations/5101/spaces'],
@@ -520,7 +520,7 @@ const UNRECORDED: Record<string, string> = {
   'GET /api/account/github/installations/{}/repos 200': 'needs a platform',
   'DELETE /api/account/github/installations/{} 200': 'needs a platform',
   'GET /api/admin/github/installations 200':
-    'needs an organisation, which the contract suite administers only through the site',
+    'needs an organization, which the contract suite administers only through the site',
   'POST /api/admin/github/install 200': 'needs a platform',
   'GET /api/admin/github/installations/{}/spaces 200': 'needs a platform',
   'GET /api/admin/github/installations/{}/repos 200': 'needs a platform',
@@ -605,7 +605,7 @@ describe('the fixtures against the recorded shapes', () => {
       withAuthorizationServer(d)
       approveApp(d, 'App')
       addNotification(d, 'invite', 'default', { space: 'S', role: 'editor', by: 'B' })
-      // Further GitHub providers: the site's, and an organisation's own while the site allows it.
+      // Further GitHub providers: the site's, and an organization's own while the site allows it.
       githubProviderMore(d, 'corp')
       githubProviderMore(d, 'acme-ghes', {}, true)
       d.area.connections.ownGithub = true

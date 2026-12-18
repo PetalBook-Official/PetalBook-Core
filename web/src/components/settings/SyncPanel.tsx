@@ -138,7 +138,7 @@ export function InboxSection({ space, readOnly = false, why }: { space: SpaceInf
       setError(
         err instanceof ApiError && err.code === 'invalid'
           ? err.message
-          : t.fmt.labelled(t.inboxSetting.failed, err instanceof Error ? err.message : ''),
+          : t.fmt.labeled(t.inboxSetting.failed, err instanceof Error ? err.message : ''),
       )
     }
   }
@@ -169,7 +169,7 @@ export function InboxSection({ space, readOnly = false, why }: { space: SpaceInf
   )
 }
 
-// Where the space is stored, from what its remote says: no remote, the server; a repository made at the organisation's
+// Where the space is stored, from what its remote says: no remote, the server; a repository made at the organization's
 // storage target, that target; any other remote, one of its own.
 function modeOf(remote: Remote | null): StorageMode {
   if (!remote) return 'server'
@@ -178,7 +178,7 @@ function modeOf(remote: Remote | null): StorageMode {
   return c.via === 'tenant' || c.via === 'site' ? c.via : 'own'
 }
 
-// An owner's offer to move the space to where the organisation now stores new ones (docs/api.md, "When the mode
+// An owner's offer to move the space to where the organization now stores new ones (docs/api.md, "When the mode
 // changes"): shown while the space is somewhere else and that place can be used. `own` has nothing to move: the owner
 // connects their repository below. A move runs as a job; saving pauses briefly at its end.
 function MoveOffer({ space }: { space: string }) {
@@ -290,7 +290,7 @@ function MoveProgress({ job }: { job: Job }) {
       )}
       {job.state === 'cancelled' && (
         <p className="text-sm text-destructive" role="alert">
-          {tm.offer.cancelled}
+          {tm.offer.canceled}
         </p>
       )}
     </div>
@@ -305,7 +305,7 @@ function RemoteSection({ space }: { space: string }) {
         <PanelSkeleton />
       ) : remote.isError ? (
         <ErrorState
-          message={t.fmt.labelled(t.remote.loadFailed, remote.error.message)}
+          message={t.fmt.labeled(t.remote.loadFailed, remote.error.message)}
           onRetry={() => void remote.refetch()}
         />
       ) : remote.data === null ? (
@@ -360,9 +360,9 @@ function Following({ space, remote }: { space: string; remote: Remote }) {
     try {
       const r = await sync.mutateAsync()
       if (r.state === 'ok') toast.success(t.remote.synced)
-      else toast.warning(t.fmt.labelled(t.remote.syncFailed, r.error || t.remote.state[r.state]))
+      else toast.warning(t.fmt.labeled(t.remote.syncFailed, r.error || t.remote.state[r.state]))
     } catch (e) {
-      toast.error(t.fmt.labelled(t.remote.syncFailed, e instanceof Error ? e.message : ''))
+      toast.error(t.fmt.labeled(t.remote.syncFailed, e instanceof Error ? e.message : ''))
     }
   }
   const doDisconnect = async () => {
@@ -372,7 +372,7 @@ function Following({ space, remote }: { space: string; remote: Remote }) {
       toast.success(t.remote.disconnected)
     } catch (e) {
       setConfirmDisconnect(false)
-      toast.error(t.fmt.labelled(t.remote.disconnectFailed, e instanceof Error ? e.message : ''))
+      toast.error(t.fmt.labeled(t.remote.disconnectFailed, e instanceof Error ? e.message : ''))
     }
   }
 
@@ -382,10 +382,7 @@ function Following({ space, remote }: { space: string; remote: Remote }) {
         <StateBadge state={remote.state} />
         <span className="text-sm text-muted-foreground" role="status">
           {remote.lastSync
-            ? t.fmt.labelled(
-                t.remote.lastSync,
-                t.fmt.note(relativeTime(remote.lastSync), absoluteTime(remote.lastSync)),
-              )
+            ? t.fmt.labeled(t.remote.lastSync, t.fmt.note(relativeTime(remote.lastSync), absoluteTime(remote.lastSync)))
             : t.remote.never}
         </span>
       </div>
@@ -493,7 +490,7 @@ function UpdatesLine({ updates }: { updates: RemoteUpdates }) {
       <>
         <p>{t.remote.updatesPush(updates.via)}</p>
         <p className="mt-0.5 text-xs text-muted-foreground">
-          {t.fmt.labelled(
+          {t.fmt.labeled(
             t.remote.lastDelivery,
             updates.lastDelivery
               ? t.fmt.note(relativeTime(updates.lastDelivery), absoluteTime(updates.lastDelivery))
@@ -548,7 +545,7 @@ function ErrorNotice({ remote }: { remote: Remote }) {
       window.location.assign(url)
     } catch (e) {
       setBusy(false)
-      toast.error(t.fmt.labelled(tg.sync.reconnectFailed, e instanceof Error ? e.message : ''))
+      toast.error(t.fmt.labeled(tg.sync.reconnectFailed, e instanceof Error ? e.message : ''))
     }
   }
   const code = remote.errorCode
@@ -652,7 +649,7 @@ function Rewritten({ space, remote }: { space: string; remote: Remote }) {
       if (e instanceof ApiError && e.code === 'conflict') {
         toast.warning(t.remote.acceptStale)
         void sync.mutateAsync().catch(() => undefined)
-      } else toast.error(t.fmt.labelled(t.remote.acceptFailed, e instanceof Error ? e.message : ''))
+      } else toast.error(t.fmt.labeled(t.remote.acceptFailed, e instanceof Error ? e.message : ''))
     }
   }
 
@@ -822,7 +819,7 @@ function Problem({ error }: { error: unknown }) {
         <p className="break-words">{e.message}</p>
       </div>
     )
-  return <FormMessage>{t.fmt.labelled(t.remote.failed, error instanceof Error ? error.message : '')}</FormMessage>
+  return <FormMessage>{t.fmt.labeled(t.remote.failed, error instanceof Error ? error.message : '')}</FormMessage>
 }
 
 function ConnectForm({ space, existing, onDone }: { space: string; existing: Remote | null; onDone?: () => void }) {
@@ -871,7 +868,7 @@ function ConnectForm({ space, existing, onDone }: { space: string; existing: Rem
       setKey(await spaceApi(space).remoteKey(rotate))
       setFieldError((f) => ({ ...f, key: undefined }))
     } catch (e) {
-      setKeyError(t.fmt.labelled(t.remote.keyFailed, e instanceof Error ? e.message : ''))
+      setKeyError(t.fmt.labeled(t.remote.keyFailed, e instanceof Error ? e.message : ''))
     }
     setKeyBusy(false)
     setRotateOpen(false)
@@ -1276,7 +1273,7 @@ function RepoPicker({ onPick }: { onPick: (fullName: string) => void }) {
                 <PanelSkeleton />
               ) : repos.isError ? (
                 <p role="alert" className="text-sm text-destructive break-words">
-                  {t.fmt.labelled(tg.sync.reposFailed, repos.error.message)}
+                  {t.fmt.labeled(tg.sync.reposFailed, repos.error.message)}
                 </p>
               ) : items.length === 0 ? (
                 <p className="text-sm text-muted-foreground">{tg.sync.noRepos}</p>

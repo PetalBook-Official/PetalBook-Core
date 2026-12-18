@@ -171,7 +171,7 @@ async function tryDaily(
   }
 }
 
-// A GitHub provider's address: the site's under /admin/providers, an organisation's own under /admin/github/providers.
+// A GitHub provider's address: the site's under /admin/providers, an organization's own under /admin/github/providers.
 const ghPath = (id: string, org: boolean) => `${org ? '/admin/github/providers' : '/admin/providers'}/${enc(id)}`
 
 export const adminApi = {
@@ -316,8 +316,8 @@ export const adminApi = {
       signal,
     })
   },
-  // Moving a space to another organisation (or to the personal homes: `personal`): a dry run says what would happen (200),
-  // a real request is a job of kind `tenant.move` (202). docs/api.md, "Moving spaces and organisations".
+  // Moving a space to another organization (or to the personal homes: `personal`): a dry run says what would happen (200),
+  // a real request is a job of kind `tenant.move` (202). docs/api.md, "Moving spaces and organizations".
   moveSpacePlan: (id: string, body: SpaceMoveRequest, signal?: AbortSignal) =>
     request<SpaceMovePlan>(`/admin/spaces/${enc(id)}/move-tenant`, {
       method: 'POST',
@@ -326,7 +326,7 @@ export const adminApi = {
     }),
   moveSpace: (id: string, body: SpaceMoveRequest) =>
     request<{ job: Job }>(`/admin/spaces/${enc(id)}/move-tenant`, { method: 'POST', body }),
-  // Merging an organisation into another (site administrators): the dry run, then the job of kind `tenant.merge`.
+  // Merging an organization into another (site administrators): the dry run, then the job of kind `tenant.merge`.
   mergePlan: (id: string, target: string, signal?: AbortSignal) =>
     request<TenantMergePlan>(`/admin/tenants/${enc(id)}/merge-into`, {
       method: 'POST',
@@ -391,7 +391,7 @@ export const adminApi = {
   putMail: (input: MailPatch) => request<MailSettings>('/admin/mail', { method: 'PUT', body: input }),
   testMail: (to: string, lang?: string) =>
     request<MailTestResult>('/admin/mail/test', { method: 'POST', body: { to, ...(lang ? { lang } : {}) } }),
-  // An organisation's own sender (3.6).
+  // An organization's own sender (3.6).
   tenantMail: (tenant: string, signal?: AbortSignal) =>
     request<TenantMail>(`/admin/tenants/${enc(tenant)}/mail`, { signal }),
   putTenantMail: (tenant: string, input: TenantMailPatch) =>
@@ -402,7 +402,7 @@ export const adminApi = {
       method: 'POST',
       body: { to, ...(lang ? { lang } : {}) },
     }),
-  // An organisation's own captcha provider (3.6).
+  // An organization's own captcha provider (3.6).
   tenantCaptcha: (tenant: string, signal?: AbortSignal) =>
     request<TenantCaptcha>(`/admin/tenants/${enc(tenant)}/captcha`, { signal }),
   putTenantCaptcha: (tenant: string, input: TenantCaptchaPatch) =>
@@ -417,7 +417,7 @@ export const adminApi = {
     request<{ sent: boolean }>(`/users/${enc(id)}/password-reset`, { method: 'POST', body: lang ? { lang } : {} }),
 
   // --- tenants (3.3) ---
-  // The organisation's logo (docs/api.md, "An organisation's logo"): the image as the body; removing it goes back to none.
+  // The organization's logo (docs/api.md, "An organization's logo"): the image as the body; removing it goes back to none.
   setTenantLogo: (tenant: string, file: Blob) =>
     request<{ logo: { url: string } | null }>(`/admin/tenants/${enc(tenant)}/logo`, {
       method: 'PUT',
@@ -478,7 +478,7 @@ export const adminApi = {
     request<void>(`/admin/tenants/${enc(tenant)}/domains/${enc(domain)}${confirm ? `?confirm=${enc(confirm)}` : ''}`, {
       method: 'DELETE',
     }),
-  // The organisation's own addresses (docs/api.md, "An organisation's own address"): the organisation the console acts in.
+  // The organization's own addresses (docs/api.md, "An organization's own address"): the organization the console acts in.
   tenantHosts: (signal?: AbortSignal) => request<TenantHostList>('/admin/tenant/hosts', { signal }),
   addHost: (host: string) => request<TenantHost>('/admin/tenant/hosts', { method: 'POST', body: { host } }),
   checkHost: (host: string) => request<TenantHost>(`/admin/tenant/hosts/${enc(host)}/check`, { method: 'POST' }),
@@ -495,10 +495,10 @@ export const adminApi = {
     const qs = q.toString()
     return request<JoinRequestList>(`/admin/tenants/${enc(tenant)}/join-requests${qs ? `?${qs}` : ''}`, { signal })
   },
-  // The welcome template in effect for the site (no tenant) or for one organisation.
+  // The welcome template in effect for the site (no tenant) or for one organization.
   welcome: (tenant: string | undefined, signal?: AbortSignal) =>
     request<WelcomeStatus>(tenant ? `/admin/tenants/${enc(tenant)}/welcome` : '/admin/welcome', { signal }),
-  // The feedback sent to the organisation the console acts in (`organisation`) or to the site (`site`), newest first.
+  // The feedback sent to the organization the console acts in (`organisation`) or to the site (`site`), newest first.
   feedbackList: (
     params: { to: FeedbackTo; state?: FeedbackState; cursor?: string },
     signal?: AbortSignal,
@@ -560,7 +560,7 @@ export const adminApi = {
     input: { value?: unknown; lower?: SettingLower | null; confirm?: string; notify?: boolean },
   ) => request<SiteSetting>(`/admin/settings/${enc(key)}`, { method: 'PUT', body: input }),
   // How many of the layer the request acts in have agreed to its terms version (docs/api.md, "Agreeing again to
-  // changed terms"): the site's layer for the console across the site, the organisation's in an organisation's.
+  // changed terms"): the site's layer for the console across the site, the organization's in an organization's.
   termsCounts: (signal?: AbortSignal) => request<TermsCounts>('/admin/terms', { signal }),
   tenantSettings: (tenant: string, signal?: AbortSignal) =>
     request<{ settings: TenantSetting[] }>(`/admin/tenants/${enc(tenant)}/settings`, { signal }),
@@ -755,7 +755,7 @@ export const adminApi = {
   // A refused trial is a 400 that carries what the trial showed in `result`; it reads as a trial with errors.
   tryDailyApi: (api: Omit<DailyApi, 'note'>, lang: string, date: string) =>
     tryDaily('/admin/daily/try', api, lang, date),
-  // --- an organisation's own daily text interfaces (3.6) ---
+  // --- an organization's own daily text interfaces (3.6) ---
   tenantDaily: (tenant: string, signal?: AbortSignal) =>
     request<TenantDaily>(`/admin/tenants/${enc(tenant)}/daily`, { signal }),
   putTenantDailyApi: (tenant: string, api: Omit<DailyApi, 'note'>) =>
@@ -803,7 +803,7 @@ export const adminApi = {
     request<AdminForge>(`/admin/providers/${enc(id)}/check`, { method: 'POST', body: {} }),
   deleteAdminForge: (id: string) => request<void>(`/admin/providers/${enc(id)}`, { method: 'DELETE' }),
   // --- the GitHub App of the whole server ---
-  // A GitHub provider's App: the site's, under /admin/providers/{id}, or an organisation's own, under
+  // A GitHub provider's App: the site's, under /admin/providers/{id}, or an organization's own, under
   // /admin/github/providers/{id} (in the console's scope). The first provider is `github`.
   adminGitHub: (id: string, org: boolean, signal?: AbortSignal) => request<AdminGitHub>(ghPath(id, org), { signal }),
   putAdminGitHub: (id: string, org: boolean, input: PutAdminGitHubInput) =>
@@ -815,7 +815,7 @@ export const adminApi = {
       method: 'POST',
       body: org ? input : { type: 'github', ...input },
     }),
-  // The organisation's list: the site's providers, read only, and its own.
+  // The organization's list: the site's providers, read only, and its own.
   orgGitHubProviders: (signal?: AbortSignal) => request<OrgGitHubProviders>('/admin/github/providers', { signal }),
   // Reads the App and its installations from GitHub again.
   checkAdminGitHub: (id: string, org: boolean) =>
@@ -894,7 +894,7 @@ export function useUserRow(id: string, enabled = true) {
 // filtering and the limit (disabled accounts never count), so the whole list of
 // accounts is never loaded for it.
 export const USER_SEARCH_LIMIT = 20
-// `tenant` looks among the people of one organisation only.
+// `tenant` looks among the people of one organization only.
 export function useUserSearch(q: string, enabled = true, tenant = '') {
   return useQuery({
     queryKey: keys.userSearch(q, tenant),
@@ -990,7 +990,7 @@ export function usePutMail() {
   })
 }
 
-// A tenant's own sender (3.6). The answers of a change are kept in the cache: what the organisation's messages go by
+// A tenant's own sender (3.6). The answers of a change are kept in the cache: what the organization's messages go by
 // shows in the settings and the people's invitations too, so those are read again.
 export function useTenantMail(tenant: string, enabled = true) {
   return useQuery({
@@ -1021,7 +1021,7 @@ export function useDeleteTenantMail(tenant: string) {
   })
 }
 
-// An organisation's own captcha provider (3.6). A change is kept in the cache; the secrets list is read again.
+// An organization's own captcha provider (3.6). A change is kept in the cache; the secrets list is read again.
 export function useTenantCaptcha(tenant: string, enabled = true) {
   return useQuery({
     queryKey: keys.tenantCaptcha(tenant),
@@ -1115,9 +1115,9 @@ export function useTenantSearch(q: string, enabled: boolean, client?: QueryClien
     client,
   )
 }
-// How many organisations the console's switcher offers before anything is typed.
+// How many organizations the console's switcher offers before anything is typed.
 export const SWITCHER_FILL_LIMIT = 8
-// The first organisations by name (the default one first, as the server lists them), for the console's switcher of a
+// The first organizations by name (the default one first, as the server lists them), for the console's switcher of a
 // site administrator: one request, with no text.
 export function useFirstTenants(enabled: boolean, client?: QueryClient) {
   return useQuery(
@@ -1307,9 +1307,9 @@ export function usePutSetting() {
 }
 
 // Who has agreed to the layer's current terms version. `site`: the site's own layer, asked as the personal home (the
-// site console acts there whichever organisation the tab is in). A tenant's: in the console's scope for a site
-// administrator looking at one organisation from across the site (`tenant`), else the one the request acts in (a
-// tenant's scope, or the organisation of its own administrator).
+// site console acts there whichever organization the tab is in). A tenant's: in the console's scope for a site
+// administrator looking at one organization from across the site (`tenant`), else the one the request acts in (a
+// tenant's scope, or the organization of its own administrator).
 export type TermsLayerAsk = { site: true } | { site?: false; tenant?: string }
 export function useTermsCounts(ask: TermsLayerAsk, enabled = true) {
   const tenant = ask.site ? '' : (ask.tenant ?? '')
@@ -1394,7 +1394,7 @@ export function useDomainChange(tenant: string) {
   })
 }
 
-// The organisation's own addresses (docs/api.md, "An organisation's own address"), for the organisation the console acts
+// The organization's own addresses (docs/api.md, "An organization's own address"), for the organization the console acts
 // in: its own host names, and what the site gives it.
 export function useTenantHosts(tenant: string) {
   return useQuery({
@@ -1434,12 +1434,12 @@ export function useHostChange(tenant: string) {
           old ? { ...old, hosts: old.hosts.filter((x) => x.host !== a.host) } : old,
         )
     },
-    // A refused check may still have changed the host (another organisation took it, the code ran out): read again.
+    // A refused check may still have changed the host (another organization took it, the code ran out): read again.
     onError: () => void qc.invalidateQueries({ queryKey: keys.tenantHosts(tenant) }),
   })
 }
 
-// The organisation's SCIM provisioning (docs/api.md, "SCIM 2.0"), for the organisation the console acts in: whether it
+// The organization's SCIM provisioning (docs/api.md, "SCIM 2.0"), for the organization the console acts in: whether it
 // is on, the address to give the identity provider and its tokens. The secret of a token is only in the answer that
 // makes it, which the page that asked keeps for as long as it shows it.
 export function useScim(tenant: string) {
@@ -1471,7 +1471,7 @@ export function useFeedbackList(to: FeedbackTo, state: FeedbackState) {
     staleTime: 10_000,
   })
 }
-// The welcome template of the site (no tenant) or of one organisation. It is under the settings' keys: a change of
+// The welcome template of the site (no tenant) or of one organization. It is under the settings' keys: a change of
 // the setting reads it again.
 export function useWelcome(tenant: string | undefined, enabled = true) {
   return useQuery({
@@ -1608,7 +1608,7 @@ const isCredentials = (s: SecurityStep): s is { credentials: CaptchaCredentials 
 
 // The steps, one after the other: the first one the server refuses stops the rest, and its error is the answer. What
 // was written before it stays written. Whatever happens, the pages read again.
-// Every step is made for the organisation (and the console's scope) the write was made for (keepMadeFor).
+// Every step is made for the organization (and the console's scope) the write was made for (keepMadeFor).
 export async function writeSettingSteps(steps: SecurityStep[]): Promise<void> {
   const madeFor = keepMadeFor()
   for (const step of steps) {
@@ -1884,7 +1884,7 @@ function useDailyWrite<V>(write: (v: V) => Promise<AdminDailyBody | TenantDaily>
     },
   })
 }
-// The interface hooks work on the site's, or on one organisation's own when given its id (3.6).
+// The interface hooks work on the site's, or on one organization's own when given its id (3.6).
 export const useSaveDailyApi = (tenant?: string) =>
   useDailyWrite(
     (api: Omit<DailyApi, 'note'>) => (tenant ? adminApi.putTenantDailyApi(tenant, api) : adminApi.putDailyApi(api)),
@@ -1920,7 +1920,7 @@ export function useTryDailyApi(tenant?: string) {
   })
 }
 
-// An organisation's own interfaces, and whose its people get (3.6).
+// An organization's own interfaces, and whose its people get (3.6).
 export function useTenantDaily(tenant: string, enabled = true): UseQueryResult<TenantDaily> {
   return useQuery({
     queryKey: keys.tenantDaily(tenant),
@@ -2149,7 +2149,7 @@ function useGitHubChanged() {
 }
 
 // Which GitHub provider a hook is for: its id (`github`, the first, unless it says) and whether it is the
-// organisation's own (the console's scope) rather than the site's.
+// organization's own (the console's scope) rather than the site's.
 export interface GitHubOf {
   id?: string
   org?: boolean
@@ -2202,7 +2202,7 @@ export function useCreateGitHubProvider(org = false) {
   })
 }
 
-// An organisation's GitHub providers: the site's (read only) and its own.
+// An organization's GitHub providers: the site's (read only) and its own.
 export function useOrgGitHubProviders(enabled = true) {
   return useQuery({
     queryKey: keys.orgGitHubProviders,

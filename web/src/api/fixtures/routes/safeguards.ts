@@ -26,7 +26,7 @@ function person(c: Ctx, id: string) {
   return find(c.data.auth.users, (u) => u.id === id || u.username === id, 'the person')
 }
 
-// The approval a request needs, if its organisations ask for one. Not held (returns): none was asked for, or the one
+// The approval a request needs, if its organizations ask for one. Not held (returns): none was asked for, or the one
 // given is used up by this request. Held: a 409 naming the approval, made if there is not one waiting.
 function holdForApproval(
   c: Ctx,

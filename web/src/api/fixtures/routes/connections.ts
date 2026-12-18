@@ -9,7 +9,7 @@ import { find, paged, reply, Refusal, remove, rfc3339, type Ctx, type Route } fr
 
 const conn = (c: Ctx) => c.data.area.connections
 const providerOf = (c: Ctx) => find(conn(c).providers, (p) => p.id === c.params.provider, 'the provider')
-// The installations of one kind of owner (the fixtures have one person and one organisation); another owner's is
+// The installations of one kind of owner (the fixtures have one person and one organization); another owner's is
 // not found.
 const owned = (c: Ctx, kind: GitHubInstallation['owner']['kind']) =>
   conn(c).installations.filter((i) => i.owner.kind === kind)
@@ -207,7 +207,7 @@ export const connectionRoutes: Route[] = [
       return { spaces: n }
     },
   ],
-  // --- the organisation's own GitHub installations ---
+  // --- the organization's own GitHub installations ---
   [
     'POST',
     '/api/admin/github/install',
@@ -253,7 +253,7 @@ export const connectionRoutes: Route[] = [
     '/api/admin/providers/:id/manifest/retry',
     (c) => find(conn(c).ghMore, (g) => g.id === c.params.id, 'the provider'),
   ],
-  // --- the organisation's own GitHub providers ---
+  // --- the organization's own GitHub providers ---
   [
     'GET',
     '/api/admin/github/providers',

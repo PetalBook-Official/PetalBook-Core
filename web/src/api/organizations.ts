@@ -1,5 +1,5 @@
 // Joining and leaving organizations as an account that exists (docs/api.md, "Joining, leaving, and creating
-// organisations"): accepting an invitation signed in, asking to join by a verified address, leaving, being taken out,
+// organizations"): accepting an invitation signed in, asking to join by a verified address, leaving, being taken out,
 // and making one's own. Every one of them changes the person's memberships, never the account.
 
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'

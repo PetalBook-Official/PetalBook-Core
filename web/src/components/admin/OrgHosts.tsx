@@ -37,7 +37,7 @@ const td = tdom
 // The client already put the refusal in the page's words (apiErrors).
 const explain = (e: unknown): string => (e instanceof ApiError ? e.message || th.failed : th.failed)
 
-// The organisation's own addresses, in its console (Settings, Hosts): the tenant whose scope the console is in, or the
+// The organization's own addresses, in its console (Settings, Hosts): the tenant whose scope the console is in, or the
 // administrator's own.
 export function OrgHosts() {
   const scope = useScope()
@@ -49,7 +49,7 @@ export function OrgHosts() {
   )
 }
 
-// The address the site gives the organisation (read only), then its own domains: each with its state, what to set in
+// The address the site gives the organization (read only), then its own domains: each with its state, what to set in
 // DNS, "Check now" and removal; and the form that adds one. The TXT code is shown only by the answer that adds the
 // host (the server keeps a hash), so the records are kept here, in the page, for as long as it is open.
 export function HostsSection({ tenant }: { tenant: string }) {

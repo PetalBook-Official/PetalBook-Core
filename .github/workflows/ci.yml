@@ -12,7 +12,7 @@ on:
     branches: [main]
 
 # A new push to a pull request makes the run in flight stale, so that run is
-# cancelled. A push to main is never cancelled: it gets a group of its own (the
+# canceled. A push to main is never canceled: it gets a group of its own (the
 # run id), so every commit on main keeps its own verdict even when two merges
 # arrive seconds apart.
 concurrency:
@@ -350,7 +350,7 @@ jobs:
   # The one check branch protection requires. Requiring this job alone means a
   # skipped job (a pull request that touches no Go) and a renamed or added job
   # never leave a required check missing or stuck. It fails when any job it
-  # waits for failed or was cancelled. On a push to main nothing may be
+  # waits for failed or was canceled. On a push to main nothing may be
   # skipped either: a skipped job there would be a check that silently did not run.
   ci:
     name: ci

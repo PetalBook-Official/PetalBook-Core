@@ -17,7 +17,7 @@ import { NAV } from './adminNav'
 import { GROUP_IDS } from './settings/categories'
 
 // What every page of the console shares: one header of a fixed shape (so the tabs stand at the same height), one column
-// (so the title, the tabs and the edges line up), the switcher in the whole site as in an organisation, and the bar that
+// (so the title, the tabs and the edges line up), the switcher in the whole site as in an organization, and the bar that
 // says the console acts beyond the person's own rights only where it does.
 
 beforeAll(installDomShims)
@@ -39,7 +39,7 @@ const routes = (
 )
 
 const ids: Record<string, string> = {}
-// Holds back the switcher's first organisations (the request with no text) until the test ends.
+// Holds back the switcher's first organizations (the request with no text) until the test ends.
 const holdFill = (_method: string, url: string) => (url === '/api/admin/tenants?limit=8' ? Infinity : 0)
 
 async function open(
@@ -166,7 +166,7 @@ describe('the header component', () => {
     expect(shapes.size).toBe(1)
   })
   it('gives the buttons in the slot of the actions their own size on a desktop, and 40 px on a touch screen only', async () => {
-    // A page's own button may be the small or the default size; on a desktop it stays that size, centred in the row.
+    // A page's own button may be the small or the default size; on a desktop it stays that size, centerd in the row.
     for (const leading of [undefined, <span key="a">A</span>]) {
       const d = await draw({ title: 'T', leading, actions: <Button size="sm">One</Button> })
       const slot = tokens(d.host.querySelector('[data-slot="admin-page-actions"]'))
@@ -194,7 +194,7 @@ describe('the header component', () => {
 })
 
 describe('the column of an administration page', () => {
-  it('is one container for every section, a person, an organisation and a scope, with the readable width inside it', async () => {
+  it('is one container for every section, a person, an organization and a scope, with the readable width inside it', async () => {
     const seen = new Set<string>()
     const narrow: Record<string, boolean> = {}
     const paths = (id: Record<string, string>) => [
@@ -238,7 +238,7 @@ describe('the column of an administration page', () => {
     expect(own(/<main[\s>]/)).toEqual(['AdminLayout.tsx'])
     expect(own(/data-slot="admin-page-header"/)).toEqual(['AdminPageHeader.tsx'])
     expect(own(/max-w-\[1600px\]/)).toEqual([])
-    // Every page with a header (a section's, a person's, an organisation's) gets it from AdminPage.
+    // Every page with a header (a section's, a person's, an organization's) gets it from AdminPage.
     expect(own(/<AdminPageHeader[\s>]/)).toEqual(['AdminPage.tsx'])
     expect(own(/<AdminPage[\s>]/).sort()).toEqual(['AdminRoute.tsx', 'TenantPage.tsx', 'users/PersonPage.tsx'])
   })
@@ -251,15 +251,15 @@ describe("the console's switcher in the whole site", () => {
     expect(trigger()!.getAttribute('aria-label')).toBe(tt.scope.selector.current(tt.scope.selector.site))
     expect(q('aside')!.contains(trigger())).toBe(true)
     await click(trigger())
-    // The whole site, the default organisation, and the first organisations, before anything is typed.
+    // The whole site, the default organization, and the first organizations, before anything is typed.
     await settle(() => options().length === 4 && field() !== null, 'the panel')
     expect(names()).toEqual([tt.scope.selector.site, 'Default', 'Acme', 'Beta Labs'])
     expect(options()[0].getAttribute('aria-selected')).toBe('true')
     expect(field()!.getAttribute('aria-label')).toBe(tt.scope.selector.search)
   })
 
-  it('searches the organisations on the server, as it is typed, and enters the one chosen', async () => {
-    // The first organisations are held back, so what is found is the search's.
+  it('searches the organizations on the server, as it is typed, and enters the one chosen', async () => {
+    // The first organizations are held back, so what is found is the search's.
     await open(() => '/admin', undefined, holdFill)
     await settle(() => trigger() !== null, 'the switcher')
     await click(trigger())
@@ -296,7 +296,7 @@ describe("the console's switcher in the whole site", () => {
     await settle(() => locationText() === `/admin/t/${ids.acme}`, 'in Acme')
   })
 
-  it('has the same switcher inside an organisation, to search again or to go back to the whole site', async () => {
+  it('has the same switcher inside an organization, to search again or to go back to the whole site', async () => {
     await open((id) => `/admin/t/${id.acme}/users/all`, undefined, holdFill)
     await settle(() => trigger()?.getAttribute('aria-label') === tt.scope.selector.current('Acme'), 'Acme chosen')
     await click(trigger())
@@ -332,7 +332,7 @@ describe('the search of the switcher', () => {
     await open(
       () => '/admin',
       undefined,
-      // The answers are slow, so the new text is typed while the old rows are still on show; the first organisations
+      // The answers are slow, so the new text is typed while the old rows are still on show; the first organizations
       // are held back, so what is found is the search's.
       (method, url) => (/^\/api\/admin\/tenants\?/.test(url) && url.includes('q=') ? 200 : holdFill(method, url)),
     )
@@ -379,7 +379,7 @@ describe('the bar that says the console acts beyond the person own rights', () =
     await settle(() => banner() !== null, 'the bar')
   })
 
-  it('has none where the list says tenant_admin: they administer the organisation by its own roles, and the switcher says where', async () => {
+  it('has none where the list says tenant_admin: they administer the organization by its own roles, and the switcher says where', async () => {
     await open(
       (id) => `/admin/t/${id.acme}/users/all`,
       (d) => void d.admin.scopeTenants.push(ids.acme),
@@ -402,7 +402,7 @@ describe('the bar that says the console acts beyond the person own rights', () =
   }
   const slowScopes = (_method: string, url: string) => (url.startsWith('/api/admin/scopes') ? 150 : 0)
 
-  it('is never drawn and taken away for a site administrator who administers the organisation: not by the page, not by its loading shape', async () => {
+  it('is never drawn and taken away for a site administrator who administers the organization: not by the page, not by its loading shape', async () => {
     const w = watchBar()
     try {
       await open(

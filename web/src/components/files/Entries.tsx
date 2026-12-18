@@ -216,7 +216,7 @@ export function PageRow({
       >
         <div className="min-w-0 flex-1">
           <div className="flex items-baseline gap-2">
-            {/* An untitled page shows its first line, in a lighter colour. */}
+            {/* An untitled page shows its first line, in a lighter color. */}
             <span className={`truncate text-[0.95rem] ${page.untitled ? 'text-muted-foreground' : 'font-medium'}`}>
               {name}
             </span>

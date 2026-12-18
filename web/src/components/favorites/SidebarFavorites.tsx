@@ -28,9 +28,9 @@ function loadOpen(): boolean {
   }
 }
 
-// The sidebar's "Favourites": the same list as the home page's block, in the person's own order. Drag a row, or use
+// The sidebar's "Favorites": the same list as the home page's block, in the person's own order. Drag a row, or use
 // Alt+Up and Alt+Down (or the buttons that appear on it) to move it; one that is gone says so and has a clear button.
-// Nothing is drawn until there is a favourite, and the group folds away.
+// Nothing is drawn until there is a favorite, and the group folds away.
 export function SidebarFavorites() {
   const allowed = useCanFavorite()
   const [open, setOpen] = useState(loadOpen)

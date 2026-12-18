@@ -203,7 +203,7 @@ describe('the Groups page', () => {
     await click(button(tp.done, adder()))
     await settle(() => isMember('名 wu'), 'wu is in')
     // Taken out, from the row's menu.
-    await click(button(t.fmt.labelled(tp.list.more, '名 tang'), dlg()))
+    await click(button(t.fmt.labeled(tp.list.more, '名 tang'), dlg()))
     await settle(() => document.querySelector('[role="menuitem"]') !== null, 'the menu')
     await click(
       [...document.querySelectorAll('[role="menuitem"]')].find((e) => e.textContent?.trim() === ta.removePerson),
@@ -221,7 +221,7 @@ describe('the Groups page', () => {
     const menuItem = (label: string) =>
       [...document.querySelectorAll('[role="menuitem"]')].find((e) => e.textContent?.trim() === label)
     const openMenu = async () => {
-      await click(button(t.fmt.labelled(tp.list.more, '名 tang'), dlg()))
+      await click(button(t.fmt.labeled(tp.list.more, '名 tang'), dlg()))
       await settle(() => document.querySelector('[role="menuitem"]') !== null, 'the menu')
     }
     const row = () => [...dlg().querySelectorAll('section[aria-labelledby="group-people-heading"] ul li')][0]
@@ -282,7 +282,7 @@ describe('the Groups page', () => {
   })
 })
 
-const t_open = (name: string) => t.fmt.labelled(ta.open, name)
+const t_open = (name: string) => t.fmt.labeled(ta.open, name)
 
 describe('the groups mapping of a sign-in provider', () => {
   const openProviders = async () => {

@@ -16,8 +16,8 @@ import { DeleteRoleDialog } from './DeleteRoleDialog'
 import { RoleEditor, type EditorTab, type EditorTarget } from './RoleEditor'
 import { useRolesAccess } from './useRolesAccess'
 
-// The organisation's roles, in plain words: one sentence on what roles are for, then two tabs for the two levels (the
-// organisation's own roles, and the roles chosen for a member or a group of a space; the tab is in the address, as
+// The organization's roles, in plain words: one sentence on what roles are for, then two tabs for the two levels (the
+// organization's own roles, and the roles chosen for a member or a group of a space; the tab is in the address, as
 // `?tab=space`). Each tab lists the built-in roles first, each with what it is for and opening to its permissions by
 // area, then the custom ones with how many hold them. Opening a custom one shows it, its holders and, for an
 // administrator, the editor.
@@ -36,9 +36,7 @@ export function RolesPanel() {
   if (!available) return <SettingsNote>{tr.offHelp}</SettingsNote>
   if (list.isPending) return <RolesSkeleton />
   if (list.isError)
-    return (
-      <ErrorState message={t.fmt.labelled(tr.loadFailed, list.error.message)} onRetry={() => void list.refetch()} />
-    )
+    return <ErrorState message={t.fmt.labeled(tr.loadFailed, list.error.message)} onRetry={() => void list.refetch()} />
   const data = list.data
   const tab: Tab = params.get('tab') === 'space' ? 'space' : 'org'
   const level: RoleLevel = tab === 'space' ? 'space' : 'tenant'
@@ -163,17 +161,17 @@ function Level({
                   type="button"
                   variant="outline"
                   className="shrink-0"
-                  aria-label={t.fmt.labelled(canManage ? tr.edit : tr.open, r.name)}
+                  aria-label={t.fmt.labeled(canManage ? tr.edit : tr.open, r.name)}
                   onClick={() => onOpen(r)}
                 >
                   {canManage ? tr.edit : tr.open}
                 </Button>
                 {canManage && (
                   <RowMenu
-                    label={t.fmt.labelled(tr.more, r.name)}
+                    label={t.fmt.labeled(tr.more, r.name)}
                     actions={[
                       { label: tr.edit, icon: <Pencil />, onSelect: () => onOpen(r) },
-                      // The holders of an organisation role; a space role's are the members and groups of spaces.
+                      // The holders of an organization role; a space role's are the members and groups of spaces.
                       ...(org
                         ? [{ label: tr.holders.title, icon: <Users />, onSelect: () => onOpen(r, 'holders' as const) }]
                         : []),

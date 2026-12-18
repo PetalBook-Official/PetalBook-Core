@@ -17,7 +17,7 @@ export function StatusPanel() {
   if (status.isError)
     return (
       <ErrorState
-        message={t.fmt.labelled(ta.status.loadFailed, status.error.message)}
+        message={t.fmt.labeled(ta.status.loadFailed, status.error.message)}
         onRetry={() => void status.refetch()}
       />
     )

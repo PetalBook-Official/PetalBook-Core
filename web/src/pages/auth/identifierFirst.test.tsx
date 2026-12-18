@@ -12,7 +12,7 @@ import SsoEntryPage from './SsoEntryPage'
 import { RegisterPage } from './MailPages'
 
 // Identifier-first sign-in and the SSO entry (3.6 d4): the address (or username) first; a domain the server routes to
-// an organisation's single sign-on goes there, with the address as the hint; anything else goes on to the password.
+// an organization's single sign-on goes there, with the address as the hint; anything else goes on to the password.
 
 beforeAll(installDomShims)
 beforeEach(() => localStorage.clear())
@@ -89,7 +89,7 @@ describe('identifier-first sign-in', () => {
     await settle(() => locationText() === '/', 'signed in')
   })
 
-  it('an address whose organisation requires its SSO gets "Continue with" and the hint, and a password way for administrators', async () => {
+  it('an address whose organization requires its SSO gets "Continue with" and the hint, and a password way for administrators', async () => {
     await open('/login?return=%2Fs%2Fabc')
     await identify('tang@acme.example')
     await settle(() => linkWith(ts.ended.continueWith('Acme')) !== undefined, 'the SSO step')
@@ -103,7 +103,7 @@ describe('identifier-first sign-in', () => {
     await settle(() => passwordInput() !== null, 'the password step')
   })
 
-  it('an address whose organisation offers SSO without requiring it gets the button above the password', async () => {
+  it('an address whose organization offers SSO without requiring it gets the button above the password', async () => {
     await open('/login')
     await identify('ann@beta.example')
     await settle(() => passwordInput() !== null, 'the password step')

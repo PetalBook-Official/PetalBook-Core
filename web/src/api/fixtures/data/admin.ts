@@ -54,7 +54,7 @@ import { createFeedback, type FeedbackStore } from './feedback.ts'
 
 export const DEFAULT_TENANT = '0000000000'
 
-// An organisation's custom role (routes/roles.ts): who holds an organisation role is kept here; who holds a space role
+// An organization's custom role (routes/roles.ts): who holds an organization role is kept here; who holds a space role
 // is in the spaces' own members and groups (data/area.ts), which name it by this id.
 export interface RoleRec {
   id: string
@@ -152,7 +152,7 @@ export interface AdminData {
   feedback: FeedbackStore
   // The hosts whose TXT record "Check now" finds.
   publishedHosts: string[]
-  // The site's wildcard base (`{slug}.{base}` serves every organisation) and the host a CNAME points at; '' for none.
+  // The site's wildcard base (`{slug}.{base}` serves every organization) and the host a CNAME points at; '' for none.
   hostBase: string
   serverHost: string
   mail: MailSettings
@@ -162,7 +162,7 @@ export interface AdminData {
   tenantCaptcha: Record<string, TenantCaptcha>
   // Each tenant's storage target (3.6) and the earlier ones, by tenant id; one with no record has none.
   storageTarget: Record<string, StorageTargets>
-  // The site's storage organisation, its earlier ones, and the rebuilds that run (data/siteStorage.ts).
+  // The site's storage organization, its earlier ones, and the rebuilds that run (data/siteStorage.ts).
   siteStorage: SiteStorageState
   // The site's bucket for attachments (data/bucket.ts).
   siteBucket: SiteBucketState
@@ -186,12 +186,12 @@ export interface AdminData {
   invites: (Invite & { tenant: string })[]
   // What a space has for the console beyond what a person's list of spaces says (its owner, its size, its storage).
   spaceExtra: Record<string, Partial<AdminSpace>>
-  // Where new spaces go (the effective storage mode of the organisations; the server when a scene sets none), the mode
+  // Where new spaces go (the effective storage mode of the organizations; the server when a scene sets none), the mode
   // a space was set to by a scene or a move, and the moves that run, by space (data/moves.ts).
   storageEffective?: { mode: StorageMode; target: string; usable: boolean }
   spaceModes: Record<string, { mode: StorageMode; target: string }>
   storageMoves: Record<string, MoveRun>
-  // The moves of spaces to another organisation and the merges of organisations that run (data/tenantMoves.ts).
+  // The moves of spaces to another organization and the merges of organizations that run (data/tenantMoves.ts).
   tenantRuns: TenantRun[]
   // The restores that run, by space (data/archive.ts).
   restores: Record<string, { since: number; eta: number }>

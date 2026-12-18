@@ -10,7 +10,7 @@ import { tm } from '@/i18n/moves'
 import { click, installDomShims, mount, settle, type FxMounted } from '@/testing/harness'
 import SettingsRoute from './SettingsRoute'
 
-// The offer in a space's sync settings to move it to where the organisation now stores new spaces (docs/api.md, "When
+// The offer in a space's sync settings to move it to where the organization now stores new spaces (docs/api.md, "When
 // the mode changes"): the move with its progress, `own` leading to connecting, and the refusals in plain words.
 
 beforeAll(installDomShims)

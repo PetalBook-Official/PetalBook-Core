@@ -17,7 +17,7 @@ export interface ImagePickerWords {
 }
 
 // Choosing an image for a picture or a logo: a button that opens the file chooser, the checks of the file before it
-// goes (type, 1 MB: lib/imageCheck), a preview of what the server's centre crop will make of it (`object-fit: cover`
+// goes (type, 1 MB: lib/imageCheck), a preview of what the server's center crop will make of it (`object-fit: cover`
 // in a circle or a rounded square), and "use it" / "cancel". `send` does the upload and throws its words on a refusal;
 // they are shown as they are. `extra` is more buttons of the same row (GitHub, remove).
 export function ImagePicker({

@@ -1,4 +1,4 @@
-// Syntax colours for code blocks, as inline decorations: the document is not
+// Syntax colors for code blocks, as inline decorations: the document is not
 // touched, so the Markdown of a page does not know about them.
 //
 // The highlighter is loaded on demand (see highlighter.ts). Until it is here
@@ -13,12 +13,12 @@ import { highlightWord } from './languages'
 import { currentHighlighter, loadHighlighter, spansOf, type Highlighter } from './highlighter'
 
 // A block this long is shown plain: highlighting it on every keystroke would
-// make typing in it lag, and nobody reads colours in a pasted log file.
+// make typing in it lag, and nobody reads colors in a pasted log file.
 export const MAX_HIGHLIGHTED_CHARS = 60_000
 
 interface State {
   decorations: DecorationSet
-  // A code block that could be coloured exists, but the highlighter is not loaded yet.
+  // A code block that could be colored exists, but the highlighter is not loaded yet.
   wanted: boolean
 }
 
@@ -104,7 +104,7 @@ export function codeHighlightPlugin(typeName: string) {
           .then(() => {
             if (!destroyed) view.dispatch(view.state.tr.setMeta(key, 'ready'))
           })
-          // The page stays readable without colours.
+          // The page stays readable without colors.
           .catch(() => {
             loading = false
           })

@@ -47,7 +47,7 @@ const owner = (login: string, type: ConnectionOwner['type'], via: ConnectionOwne
   needsInstall: false,
 })
 
-// An installation connected to its owner: an organisation's (the tenant's) unless a person is named.
+// An installation connected to its owner: an organization's (the tenant's) unless a person is named.
 export const installation = (
   id: number,
   account: string,
@@ -104,7 +104,7 @@ export function githubApp(d: Scene) {
 }
 
 // GitHub as the person sees it: no App on the server, an App and no connection, a connection, or one that expired.
-// A person who is connected can make repositories under their own account and under two organisations.
+// A person who is connected can make repositories under their own account and under two organizations.
 export function githubProvider(d: Scene, state: GitHubState): Provider {
   const c = d.area.connections
   const on = state !== 'off'
@@ -145,7 +145,7 @@ export function githubProvider(d: Scene, state: GitHubState): Provider {
   return p
 }
 
-// A further GitHub provider of the site, or an organisation's own, with its App set up: an App on another GitHub.
+// A further GitHub provider of the site, or an organization's own, with its App set up: an App on another GitHub.
 export function githubProviderMore(
   d: Scene,
   id = 'corp',
@@ -291,7 +291,7 @@ export function connectForge(
 }
 
 // The App installed where its owners connected it: the person's own account ("tang-gh", with two spaces on it), and
-// the organisation's GitHub organisations ("kazuhahub" with one space, "petal-team" with none).
+// the organization's GitHub organizations ("kazuhahub" with one space, "petal-team" with none).
 export function githubInstallations(d: Scene) {
   const c = d.area.connections
   c.installations = [
@@ -310,7 +310,7 @@ export function githubInstallations(d: Scene) {
   c.repos['github:5001'] = [repo(880103, 'kazuhahub/handbook')]
 }
 
-// The organisation's claims still in GitHub's hands: one waiting for GitHub's event ("acme-labs"), and one the event
+// The organization's claims still in GitHub's hands: one waiting for GitHub's event ("acme-labs"), and one the event
 // refused because someone else installed the App there ("old-team").
 export function githubPendingClaims(d: Scene) {
   d.area.connections.pendingClaims = [

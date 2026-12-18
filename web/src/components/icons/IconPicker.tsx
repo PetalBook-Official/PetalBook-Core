@@ -19,8 +19,8 @@ import { PageIcon } from './PageIcon'
 // opened, and it is never fetched from anywhere but this server.
 const IconPickerBody = lazy(() => import('./IconPickerBody'))
 
-// "Icon and colour" of a folder or a page: pick a Lucide icon (search by name, tag or Chinese) or type an emoji, and one
-// of eight colours. `onSave` gets "" for no icon and "" for the default colour.
+// "Icon and color" of a folder or a page: pick a Lucide icon (search by name, tag or Chinese) or type an emoji, and one
+// of eight colors. `onSave` gets "" for no icon and "" for the default color.
 export function IconPicker({
   open,
   onOpenChange,
@@ -34,9 +34,9 @@ export function IconPicker({
 }: {
   open: boolean
   onOpenChange: (open: boolean) => void
-  // The dialog's title, "Icon and colour" unless the thing has no colour.
+  // The dialog's title, "Icon and color" unless the thing has no color.
   title?: string
-  // Whether a colour is chosen too (a space's icon has none: it is an emoji, an icon in the text colour, or an image).
+  // Whether a color is chosen too (a space's icon has none: it is an emoji, an icon in the text color, or an image).
   colors?: boolean
   description: string
   icon: string

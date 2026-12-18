@@ -5,7 +5,7 @@
 import { Chain, type Attribution, type StepInfo } from './attribute'
 import type { Node } from './doc'
 
-// The most versions a range may span before the colours are given up (the comparison is shown without them).
+// The most versions a range may span before the colors are given up (the comparison is shown without them).
 export const MAX_RANGE = 30
 // Requests made at once.
 export const CONCURRENCY = 3
@@ -35,10 +35,10 @@ export function idle(signal?: AbortSignal): Promise<void> {
   })
 }
 
-const aborted = () => new DOMException('The comparison was cancelled', 'AbortError')
+const aborted = () => new DOMException('The comparison was canceled', 'AbortError')
 
 // Follows `base` through `steps` (oldest first). Resolves to null when the units did not line up. Rejects with an
-// AbortError when cancelled, and with whatever a load failed with.
+// AbortError when canceled, and with whatever a load failed with.
 export async function attributeRange(
   base: Node,
   steps: RangeStep[],

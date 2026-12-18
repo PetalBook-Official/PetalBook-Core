@@ -7,7 +7,7 @@ import { t } from '@/i18n'
 
 const btn = `flex size-6 shrink-0 items-center justify-center rounded-md text-muted-foreground outline-none transition-opacity hover:bg-muted hover:text-foreground focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-ring/50 disabled:pointer-events-none disabled:opacity-30 ${touchHitTall}`
 
-// The buttons at the end of a favourite: up, down, and (for one that is gone) clear. Up and down are the keyboard's
+// The buttons at the end of a favorite: up, down, and (for one that is gone) clear. Up and down are the keyboard's
 // way of ordering the list, so they are reachable by tabbing, and only drawn faintly until the row is in use.
 export function FavoriteActions({
   favorite,

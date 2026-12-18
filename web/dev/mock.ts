@@ -1,6 +1,6 @@
 // Dev-only API for UI work, served by Vite on the fixtures (src/api/fixtures). Enabled by `npm run dev:mock`
 // (vite --mode mock); never imported by a production build. Pages render, lists page, and forms save and read back;
-// the server's behaviour (refusals, drafts that commit themselves, quotas) is the real server's, reached with
+// the server's behavior (refusals, drafts that commit themselves, quotas) is the real server's, reached with
 // `npm run dev` against `serve`. Data lives in memory and is reset on restart. MOCK_DELAY_MS adds latency to every call.
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import type { Plugin } from 'vite'
@@ -61,7 +61,7 @@ function readBody(req: IncomingMessage): Promise<Buffer> {
 //   MOCK_GITHUB=connected  the administrator has connected their GitHub account (Settings, Profile offers its picture)
 //   MOCK_OAUTH=1     the server has an authorization server: a consent page to look at, and a connected app
 //   MOCK_EMAILS=1    mail is on, an account may have several addresses, and the administrator has two
-//   MOCK_HOSTS=1|on-host  with MOCK_ORGS: organisations' own addresses (5.14). The site serves organisations under
+//   MOCK_HOSTS=1|on-host  with MOCK_ORGS: organizations' own addresses (5.14). The site serves organizations under
 //                    notes.example.test and its server is app.notes.example.test; Acme has three of its own hosts (one verified,
 //                    one unverified whose record "Check now" finds, one whose record went missing): Settings, Hosts in its
 //                    console. Northwind is served at northwind.example: choosing it in the switcher asks for a handoff and
@@ -90,14 +90,14 @@ function readBody(req: IncomingMessage): Promise<Buffer> {
 //                    lasts five seconds. MOCK_MOVES=unusable: the target is missing, so nothing can be moved
 //   MOCK_DROP=empty  the drop area (中转站) has nothing in it; otherwise it has a few items of every kind. The live stream is
 //                    served too: a change in one tab shows in another
-//   MOCK_HOME=clean  the administration's home (/admin, and /admin/t/<id> in an organisation) has nothing wrong: no problem to
+//   MOCK_HOME=clean  the administration's home (/admin, and /admin/t/<id> in an organization) has nothing wrong: no problem to
 //                    act on, nobody near a limit, no sensitive action; without it the home has something wrong in every place
 //   MOCK_TENANT_ADMIN=1  the administrator is a tenant administrator, not a site administrator
 //   MOCK_NARROW_ROLE=1   with MOCK_MEMBER_ADMIN: the role in Acme only reads
 //   MOCK_MEMBER_ADMIN=1  with MOCK_ORGS: a plain member who administers only Acme (the console opens in its scope)
 //   MOCK_SSO_DOMAINS=1   two email domains routed to single sign-on: the sign-in page asks for the address first
 //   MOCK_REVERIFY=passkey,password,email  the session is not fresh: each high-risk action (the password, a passkey, an
-//                    address, a token, a linked sign-in, approving an app, an organisation's provider or domain) asks to
+//                    address, a token, a linked sign-in, approving an app, an organization's provider or domain) asks to
 //                    verify again with those ways, and asks again after each one. `signin` alone is the way for someone
 //                    whose way in is a provider. In the dialog: the code mailed is 123456, the password "wrong" is wrong
 //                    and "slow" is a cool-down
@@ -105,7 +105,7 @@ function readBody(req: IncomingMessage): Promise<Buffer> {
 //                    of a request is /register/waiting#demo-join
 //   MOCK_TERMS=site|org|agreed  terms that changed (5.14): `site`: the site's terms have a version the administrator has not agreed to
 //                    (the page that asks for it, in place of the app); `org` (with MOCK_ORGS): Acme's terms have one (the page in
-//                    Acme's context, the personal home and the other organisations go on); `agreed`: both have a version and the
+//                    Acme's context, the personal home and the other organizations go on); `agreed`: both have a version and the
 //                    administrator agreed, so the settings show how many have (the notice to everyone is a checkbox beside the
 //                    version). The links are example.test pages. Agreeing in the page works; the sign-out too
 //   MOCK_APPROVAL=1  registration.approval is on for the site and, with MOCK_ORGS, for Acme (whose domains feature is off): the
@@ -180,7 +180,7 @@ function seedLocal(d: FixtureData) {
   giveSpaceIcon(d, '01FSRESEAR', { emoji: '🔬' })
 }
 
-// MOCK_SSO_DOMAINS=1: two verified domains routed to an organisation's single sign-on, so the sign-in page asks for
+// MOCK_SSO_DOMAINS=1: two verified domains routed to an organization's single sign-on, so the sign-in page asks for
 // the address first: acme.example requires it, beta.example only offers it.
 const SSO_DOMAINS: NonNullable<FixtureOptions['ssoDomains']> = {
   'acme.example': {
@@ -225,7 +225,7 @@ function seedAccounts(d: FixtureData) {
     d.admin.pressureBand = band
   }
   const olive = addPerson(d, 'olive')
-  // Some people have a picture, the others the default one (initials on a colour).
+  // Some people have a picture, the others the default one (initials on a color).
   givePicture(d, olive.id)
   // Spaces with an icon of each kind (the rest have none).
   if (d.spaces[0]) giveSpaceIcon(d, d.spaces[0].info.id, { icon: 'book-open' })
@@ -253,10 +253,10 @@ function seedAccounts(d: FixtureData) {
   addProblems(d, d.spaces[0].info, { no_id: 1 })
   addGroup(d, 'Engineering', [d.auth.users[0].id, olive.id]).adminIds.push(d.auth.users[0].id)
   githubProvider(d, process.env.MOCK_GITHUB === 'connected' ? 'connected' : 'app')
-  // The App installed on the administrator's own account, and on two GitHub organisations of an organisation.
+  // The App installed on the administrator's own account, and on two GitHub organizations of an organization.
   githubInstallations(d)
   githubPendingClaims(d)
-  // A second provider of the site (a GitHub Enterprise Server) and an organisation's own, which the site allows.
+  // A second provider of the site (a GitHub Enterprise Server) and an organization's own, which the site allows.
   githubProviderMore(d, 'corp')
   githubProviderMore(d, 'acme-ghes', { label: 'Acme GHES', name: 'Acme Notes', slug: 'acme-notes' }, true)
   d.area.connections.ownGithub = true
@@ -403,7 +403,7 @@ function seedAccounts(d: FixtureData) {
     for (const [slug, name] of orgs) {
       const id = `01TN${slug.toUpperCase().padEnd(6, 'X').slice(0, 6)}`
       d.admin.tenants.push({ ...d.admin.tenants[0], id, slug, name, default: false, origin: 'admin' })
-      // Acme has a logo; the others show the organisation's icon.
+      // Acme has a logo; the others show the organization's icon.
       if (slug === 'acme') giveLogo(d, id)
       // Acme's administrators have feedback from its people to read (Administration, Feedback).
       if (slug === 'acme') seedOrgFeedback(d.admin.feedback.items, id)

@@ -57,7 +57,7 @@ function RemoteSection({ space }: { space: string }) {
         <PanelSkeleton />
       ) : remote.isError ? (
         <ErrorState
-          message={t.fmt.labelled(t.remote.loadFailed, remote.error.message)}
+          message={t.fmt.labeled(t.remote.loadFailed, remote.error.message)}
           onRetry={() => void remote.refetch()}
         />
       ) : remote.data === null ? (
@@ -86,7 +86,7 @@ function Following({ space, remote }: { space: string; remote: Remote }) {
       if (r.result && r.result.state !== 'equal') toast.success(t.localSync.synced)
       else toast.success(t.localSync.syncedNothing)
     } catch (e) {
-      toast.error(t.fmt.labelled(t.localSync.syncFailed, e instanceof Error ? e.message : ''))
+      toast.error(t.fmt.labeled(t.localSync.syncFailed, e instanceof Error ? e.message : ''))
     }
   }
   const doDisconnect = async () => {
@@ -96,7 +96,7 @@ function Following({ space, remote }: { space: string; remote: Remote }) {
       toast.success(t.localSync.disconnected)
     } catch (e) {
       setConfirmDisconnect(false)
-      toast.error(t.fmt.labelled(t.localSync.disconnectFailed, e instanceof Error ? e.message : ''))
+      toast.error(t.fmt.labeled(t.localSync.disconnectFailed, e instanceof Error ? e.message : ''))
     }
   }
   const c = remote.credential
@@ -107,7 +107,7 @@ function Following({ space, remote }: { space: string; remote: Remote }) {
         <StateBadge state={remote.state} />
         <span className="text-sm text-muted-foreground" role="status">
           {remote.lastSync
-            ? t.fmt.labelled(
+            ? t.fmt.labeled(
                 t.localSync.lastSync,
                 t.fmt.note(relativeTime(remote.lastSync), absoluteTime(remote.lastSync)),
               )
@@ -322,7 +322,7 @@ function ConnectForm({ space, existing, onDone }: { space: string; existing: Rem
       setKey(await spaceApi(space).remoteKey(rotate))
       setFieldError((f) => ({ ...f, key: undefined }))
     } catch (e) {
-      setKeyError(t.fmt.labelled(t.localSync.keyFailed, e instanceof Error ? e.message : ''))
+      setKeyError(t.fmt.labeled(t.localSync.keyFailed, e instanceof Error ? e.message : ''))
     }
     setKeyBusy(false)
     setRotateOpen(false)

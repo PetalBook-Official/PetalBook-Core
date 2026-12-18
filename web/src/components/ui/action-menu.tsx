@@ -22,7 +22,7 @@ export interface ActionItem {
   // What the search finds it by besides the label, in any language.
   keywords?: string
   icon?: React.ReactNode
-  // The one that cannot be undone: drawn in the destructive colour.
+  // The one that cannot be undone: drawn in the destructive color.
   destructive?: boolean
   disabled?: boolean
   onSelect: () => void

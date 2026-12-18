@@ -90,7 +90,7 @@ describe('palettes', () => {
       ).toBeGreaterThanOrEqual(AA)
     })
 
-    // The default is the app's colours as they were and is not altered here (its
+    // The default is the app's colors as they were and is not altered here (its
     // muted text on the muted surface is 4.3:1); the schemes are held to more.
     it.skipIf(palette === 'default')(`${name}: the same text holds on the other surfaces it is drawn on`, () => {
       for (const surface of ['card', 'popover', 'muted', 'secondary', 'sidebar']) {
@@ -109,10 +109,10 @@ describe('palettes', () => {
       expect(contrast(vars['muted-foreground'], vars.accent), 'muted-foreground on accent').toBeGreaterThanOrEqual(3)
     })
 
-    it(`${name}: the controls take the petal colour and stay readable and visible in it`, () => {
-      expect(vars.primary, 'primary is the petal colour').toBe(vars.brand)
+    it(`${name}: the controls take the petal color and stay readable and visible in it`, () => {
+      expect(vars.primary, 'primary is the petal color').toBe(vars.brand)
       expect(vars['primary-foreground'], 'primary-foreground is onBrand').toBe(vars['sidebar-primary-foreground'])
-      expect(vars.ring, 'the focus ring is the petal colour').toBe(vars.brand)
+      expect(vars.ring, 'the focus ring is the petal color').toBe(vars.brand)
       // Text on a primary button, at rest and under the hover and pressed mixes of button.tsx.
       expect(contrast(vars['primary-foreground'], vars.primary), 'button text').toBeGreaterThanOrEqual(AA)
       for (const pct of [12, 20]) {
@@ -129,7 +129,7 @@ describe('palettes', () => {
       }
     })
 
-    it(`${name}: the petal colour, the error colour and the success pair are readable`, () => {
+    it(`${name}: the petal color, the error color and the success pair are readable`, () => {
       // Used as text and icons on the page background.
       expect(contrast(vars.brand, vars.background), 'brand on background').toBeGreaterThanOrEqual(3)
       expect(contrast(vars.destructive, vars.background), 'destructive on background').toBeGreaterThanOrEqual(3)
@@ -149,10 +149,10 @@ describe('palettes', () => {
   }
 
   for (const { palette, mode, vars } of cases) {
-    it(`${palette} ${mode}: the status colours read on their soft backgrounds, and danger is not the petal`, () => {
+    it(`${palette} ${mode}: the status colors read on their soft backgrounds, and danger is not the petal`, () => {
       for (const status of ['danger', 'warning', 'success', 'info'] as const) {
-        // The soft background is mixed in index.css from the status colour and the background; the default mixes its
-        // text 60% toward the status colour, a palette writes its own.
+        // The soft background is mixed in index.css from the status color and the background; the default mixes its
+        // text 60% toward the status color, a palette writes its own.
         const soft = mix(vars[status], STATUS_SOFT_PERCENT, vars.background)
         const text = vars[`${status}-text`] ?? mix(vars[status], 60, vars.foreground)
         expect(contrast(text, soft), `${status} text on its soft background`).toBeGreaterThanOrEqual(AA)
@@ -160,8 +160,8 @@ describe('palettes', () => {
       // The icon and the dot of a status, on the page.
       for (const status of ['danger', 'info'] as const)
         expect(contrast(vars[status], vars.background), `${status} on background`).toBeGreaterThanOrEqual(3)
-      expect(vars.danger, 'danger is not the petal colour').not.toBe(vars.brand)
-      expect(vars.danger, 'danger is not the error colour').not.toBe(vars.destructive)
+      expect(vars.danger, 'danger is not the petal color').not.toBe(vars.brand)
+      expect(vars.danger, 'danger is not the error color').not.toBe(vars.destructive)
     })
   }
 
@@ -174,7 +174,7 @@ describe('palettes', () => {
     }
   })
 
-  it('sets every variable the default sets, so no palette leaves a stray default colour behind', () => {
+  it('sets every variable the default sets, so no palette leaves a stray default color behind', () => {
     const wanted = Object.keys(block(':root'))
     for (const c of cases.filter((x) => x.palette !== 'default')) {
       for (const key of wanted) expect(c.vars[key], `${c.palette} ${c.mode} --${key}`).toBeDefined()
@@ -194,11 +194,11 @@ describe('palettes', () => {
   })
 })
 
-describe('tag colour chips', () => {
+describe('tag color chips', () => {
   // The chip tints its background with a fixed hue and keeps the foreground
   // for the text; check that on every surface a chip can sit on.
   for (const { palette, mode, vars } of cases) {
-    it(`${palette} ${mode}: the text of every colour is readable on its chip`, () => {
+    it(`${palette} ${mode}: the text of every color is readable on its chip`, () => {
       for (const surface of ['background', 'card', 'sidebar', 'accent']) {
         for (const [color, hue] of Object.entries(TAG_HUES)) {
           const chip = mix(hue, TAG_BG_PERCENT, vars[surface])

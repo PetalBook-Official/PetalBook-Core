@@ -19,7 +19,7 @@ import { cn } from 'cn'
 import type { Place } from './TenantProvider'
 
 // The verification an organization asks of a session before it is entered (docs/api.md, "Security rules per
-// organisation"): its single sign-on, or a passkey, taken in the session the person already has. Their personal
+// organization"): its single sign-on, or a passkey, taken in the session the person already has. Their personal
 // home and their other organizations go on as they were, and the step says so. It is shown two ways: as a dialog
 // when the person chooses a locked organization in the switcher (VerifyDialog), and in place of the pages when the
 // organization they are in asks (VerifyGate).
@@ -65,7 +65,7 @@ function useSteps(place: Place, ret: string, verified: () => void | Promise<void
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [noPasskey, setNoPasskey] = useState(false)
-  // On an organisation's own host a passkey is used on the app's host.
+  // On an organization's own host a passkey is used on the app's host.
   const tenantHost = useTenantHost()
   const v = place.verify
   const said = (e: unknown) => (e instanceof ApiError ? e.message : t.tenantVerify.failed)
@@ -105,7 +105,7 @@ function useSteps(place: Place, ret: string, verified: () => void | Promise<void
           } catch (e) {
             if (e instanceof ApiError && e.code === 'no_passkey') setNoPasskey(true)
             else if (e instanceof ApiError) setError(e.message)
-            else if (passkeyFailure(e) !== 'cancelled') setError(t.tenantVerify.failed)
+            else if (passkeyFailure(e) !== 'canceled') setError(t.tenantVerify.failed)
           } finally {
             setBusy(false)
           }
@@ -132,7 +132,7 @@ function useSteps(place: Place, ret: string, verified: () => void | Promise<void
             await verified()
           } catch (e) {
             if (e instanceof ApiError) setError(e.message)
-            else if (passkeyFailure(e) !== 'cancelled') setError(t.tenantVerify.failed)
+            else if (passkeyFailure(e) !== 'canceled') setError(t.tenantVerify.failed)
           } finally {
             setBusy(false)
           }

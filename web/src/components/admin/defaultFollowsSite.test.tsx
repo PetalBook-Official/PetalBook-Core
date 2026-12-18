@@ -9,7 +9,7 @@ import { addTenant, asTenantAdmin, tenancyOn } from '@/testing/adminScene'
 import { click, installDomShims, mount, settle, type FxMounted } from '@/testing/harness'
 import { AdminGate } from './AdminGate'
 
-// The default organisation has no settings layer of its own: it follows the site's (docs/api.md, "Settings by layer").
+// The default organization has no settings layer of its own: it follows the site's (docs/api.md, "Settings by layer").
 // No page offers to write its layer, each place it could be is a note instead, and the mock server refuses the writes
 // as the server does (409 default_follows_site).
 
@@ -54,7 +54,7 @@ const writesOfLayer = () =>
       r.method !== 'GET' && r.url.startsWith(`/api/admin/tenants/${HOME_TENANT}/`) && /\/(settings|plan)/.test(r.url),
   )
 
-describe('the default organisation follows the site', () => {
+describe('the default organization follows the site', () => {
   it("is refused by the mock server as by the server: its layer's values, rules, locks and plan", async () => {
     await open('/admin/settings/people')
     for (const [url, body] of [
@@ -74,14 +74,14 @@ describe('the default organisation follows the site', () => {
     }[]
     expect(got.length).toBeGreaterThan(0)
     for (const s of got) expect([s.tenant, s.effective]).toEqual([null, s.site.value])
-    // An organisation's are written as before.
+    // An organization's are written as before.
     expect(m!.fx.call('PUT', '/api/admin/tenants/01TNACMEXX/settings/quota.spaces', { value: 3 }).status).toBe(200)
   })
 
-  it("is not a layer of the site's settings page: the site administrator's own organisation shows the site's alone", async () => {
+  it("is not a layer of the site's settings page: the site administrator's own organization shows the site's alone", async () => {
     await open('/admin/settings/people')
     await settle(() => layers().length >= 1, "the site's layer")
-    // The site's layer settles first; the organisation's would follow it.
+    // The site's layer settles first; the organization's would follow it.
     await settle(() => m!.requests.some((r) => r.url.startsWith('/api/admin/settings')), 'read')
     expect(layers()).toHaveLength(1)
     expect(m!.requests.some((r) => r.url.startsWith(`/api/admin/tenants/${HOME_TENANT}/settings`))).toBe(false)
@@ -103,7 +103,7 @@ describe('the default organisation follows the site', () => {
     expect(note()!.querySelector('a')).toBeNull()
   })
 
-  it("is a note on the site's page of the organisation, in place of its settings, plan and rules", async () => {
+  it("is a note on the site's page of the organization, in place of its settings, plan and rules", async () => {
     await open(`/admin/tenants/${HOME_TENANT}/settings`)
     await settle(() => note() !== null, 'the note')
     expect(note()!.textContent).toContain(tt.scope.defaultSettings.body)

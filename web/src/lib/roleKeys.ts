@@ -1,6 +1,6 @@
 // The keys a custom role may hold, from the server's registry (api/generated/registries.json) and their words
 // (i18n/roles): grouped by area for the role editor's checklist. A key that only the built-in administrator holds is not
-// offered; a key behind a feature the organisation lacks is offered disabled, with the feature's name.
+// offered; a key behind a feature the organization lacks is offered disabled, with the feature's name.
 
 import registries from '../api/generated/registries.json' with { type: 'json' }
 import type { Permission } from '@/api/types'
@@ -66,12 +66,12 @@ export interface KeyGroup {
 const TEXTS = tr.keyText as Record<string, string>
 const LABELS = tr.keyLabel as Record<string, string>
 
-// The organisation keys a custom role may hold, grouped by area in the registry's order.
+// The organization keys a custom role may hold, grouped by area in the registry's order.
 export function grantableGroups(): KeyGroup[] {
   return groupedKeys((p) => !p.builtInOnly)
 }
 
-// The organisation keys that `include` admits, grouped by area in the registry's order.
+// The organization keys that `include` admits, grouped by area in the registry's order.
 function groupedKeys(include: (p: (typeof registries.permissions)[number]) => boolean): KeyGroup[] {
   const by = new Map<KeyArea, KeyInfo[]>()
   for (const p of registries.permissions) {
@@ -89,16 +89,16 @@ function groupedKeys(include: (p: (typeof registries.permissions)[number]) => bo
   return AREAS.filter((a) => by.has(a)).map((area) => ({ area, label: tr.editor.areas[area], keys: by.get(area)! }))
 }
 
-// The given organisation keys (a built-in role's), grouped by area.
+// The given organization keys (a built-in role's), grouped by area.
 export function groupKeys(names: readonly string[]): KeyGroup[] {
   const set = new Set(names)
   return groupedKeys((p) => set.has(p.name))
 }
 
-// The grantable organisation keys' names.
+// The grantable organization keys' names.
 export const grantableKeys = (): string[] => grantableGroups().flatMap((g) => g.keys.map((k) => k.name))
 
-// The words for any organisation key (a built-in role's list shows keys a custom role may not hold).
+// The words for any organization key (a built-in role's list shows keys a custom role may not hold).
 export function keyText(name: string): string {
   return TEXTS[name] ?? registries.permissions.find((p) => p.name === name)?.description ?? name
 }

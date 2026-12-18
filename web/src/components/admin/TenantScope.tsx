@@ -117,9 +117,9 @@ export function ManageAsButton({
 }
 
 // Whether the console in a tenant's scope says so (ScopeBanner): only where the person acts beyond their own rights there.
-// The list of scopes gives the capacity: `tenant_admin` when the organisation's own roles give them all they hold in it (no
+// The list of scopes gives the capacity: `tenant_admin` when the organization's own roles give them all they hold in it (no
 // bar: it is their console), `site_admin` when some of it is held across the site only (the bar). A scope that is not in
-// the list is a site administrator's entry from the organisations' list or the search (the bar); for anyone else it is
+// the list is a site administrator's entry from the organizations' list or the search (the bar); for anyone else it is
 // not a place they act in. Until the list is known the answer is the likelier one, which the loading shape draws and the
 // console waits for before it shows the page, so the bar is never shown and taken away.
 export function bannerExpected(

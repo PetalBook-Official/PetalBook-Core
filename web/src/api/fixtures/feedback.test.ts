@@ -55,7 +55,7 @@ const read = (fx: FixtureServer, path: string, scope?: string) =>
     undefined,
     new Headers(scope ? { 'petalbook-scope': `tenant:${scope}` } : {}),
   )
-const ok = { to: 'site', kind: 'idea', text: 'More colours, please.' }
+const ok = { to: 'site', kind: 'idea', text: 'More colors, please.' }
 
 describe('sending feedback', () => {
   it('keeps it and answers 201 with its id', () => {
@@ -91,7 +91,7 @@ describe('sending feedback', () => {
     expect(send(server(), { ...ok, text: 'あ'.repeat(5000) }).status).toBe(201)
   })
 
-  it('refuses the organisation in the personal home and files it under the organisation anywhere else', () => {
+  it('refuses the organization in the personal home and files it under the organization anywhere else', () => {
     const fx = server()
     expect(send(fx, { ...ok, to: 'organisation' }).status).toBe(400)
     const r = send(fx, { ...ok, to: 'organisation' }, acme)
@@ -233,13 +233,13 @@ describe('reading what was sent', () => {
     expect(second.body.next).toBeNull()
   })
 
-  it('reads an organisation’s in its own scope only', () => {
+  it('reads an organization’s in its own scope only', () => {
     const fx = server(world)
     const mine = read(fx, '?to=organisation', acme)
     expect(mine.status).toBe(200)
     expect((mine.body.items as { id: string }[]).every((i) => i.id.startsWith(acme))).toBe(true)
     expect(mine.body.items.length).toBeGreaterThan(0)
-    // The site’s console does not read organisations' feedback, and an organisation’s console not the site’s.
+    // The site’s console does not read organizations' feedback, and an organization’s console not the site’s.
     expect(read(fx, '?to=organisation').status).toBe(400)
     expect(read(fx, '?to=site', acme).status).toBe(403)
     expect(read(fx, '').status).toBe(400)

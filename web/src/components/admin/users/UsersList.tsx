@@ -46,8 +46,8 @@ const SORTS: readonly UserSort[] = ['created', 'name', 'lastActive']
 const isSort = (v: string): v is UserSort => (SORTS as readonly string[]).includes(v)
 
 // The console's people. In an organization's scope (3.7) they are its members, whose memberships its administrators
-// manage; across the site they are the accounts, which only the site's administrators act on. The default organisation
-// (the server's own) has no memberships: its people are the accounts of no other organisation, listed in its scope and
+// manage; across the site they are the accounts, which only the site's administrators act on. The default organization
+// (the server's own) has no memberships: its people are the accounts of no other organization, listed in its scope and
 // acted on from the whole site's console, where each one's page is.
 export function UsersList() {
   const scope = useScope()
@@ -61,15 +61,15 @@ const siteUserPath = (id: string, tab?: string) => userPathIn(id, tab, null)
 function AccountsList({ inDefault }: { inDefault: boolean }) {
   const paths = useAdminPaths()
   const adminPath = paths.path
-  // A person's page is their account's, the whole site's: from the default organisation's scope it is there.
+  // A person's page is their account's, the whole site's: from the default organization's scope it is there.
   const adminUserPath = inDefault ? siteUserPath : paths.userPath
   const me = useSession().data?.user
-  // The site's page of a person is a site administrator's: anyone else in the default organisation's scope sees the
+  // The site's page of a person is a site administrator's: anyone else in the default organization's scope sees the
   // rows with no link.
   const siteAdministrator = useIsSiteAdministrator()
   const linked = !inDefault || siteAdministrator
   // What the person holds in the scope the console is in (a tenant's, inside it): who may only read is not offered the
-  // writes. An account is acted on from the whole site only, so the default organisation's scope offers none.
+  // writes. An account is acted on from the whole site only, so the default organization's scope offers none.
   const canManage = !inDefault && can(me, 'tenant.users.manage')
   const canInvite = can(me, 'tenant.invites.manage')
   const navigate = useNavigate()
@@ -228,7 +228,7 @@ function AccountsList({ inDefault }: { inDefault: boolean }) {
   // The row's less common actions, under "⋯": the same menu in a table row and on a phone's card.
   const userMenu = (u: User) => (
     <DropdownMenu>
-      <DropdownMenuTrigger aria-label={t.fmt.labelled(tc.table.more, u.name)} className={rowMenuTrigger}>
+      <DropdownMenuTrigger aria-label={t.fmt.labeled(tc.table.more, u.name)} className={rowMenuTrigger}>
         <Ellipsis className="size-4" aria-hidden="true" />
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="min-w-44">
@@ -360,7 +360,7 @@ function AccountsList({ inDefault }: { inDefault: boolean }) {
         rowAttrs={(u) => ({ 'data-user': u.id })}
         loading={list.isPending}
         fetching={list.isFetching && !list.isPending}
-        error={list.isError ? t.fmt.labelled(t.users.loadFailed, list.error.message) : undefined}
+        error={list.isError ? t.fmt.labeled(t.users.loadFailed, list.error.message) : undefined}
         onRetry={() => void list.refetch()}
         empty={q || role || state || active ? tc.users.noMatch : tc.users.empty}
         paging={{
@@ -390,7 +390,7 @@ function AccountsList({ inDefault }: { inDefault: boolean }) {
                 iconOnly
                 icon={<Eye aria-hidden="true" />}
                 label={tc.table.view}
-                ariaLabel={t.fmt.labelled(tc.table.view, u.name)}
+                ariaLabel={t.fmt.labeled(tc.table.view, u.name)}
                 render={<Link to={adminUserPath(u.id)} />}
               />
             )}

@@ -24,7 +24,7 @@ const BUILT_IN_PERMISSIONS: Record<SpaceRole, Permission[]> = {
   editor: ['read', 'write'],
   viewer: ['read'],
 }
-// What a role gives: a built-in one's set, or the permissions of a space role of any organisation (an id that matches
+// What a role gives: a built-in one's set, or the permissions of a space role of any organization (an id that matches
 // no role gives nothing, as on the server).
 function permissionsOf(d: FixtureData, role: RoleRef): Permission[] {
   if (role in BUILT_IN_PERMISSIONS) return BUILT_IN_PERMISSIONS[role as SpaceRole]

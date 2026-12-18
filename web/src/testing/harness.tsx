@@ -98,7 +98,7 @@ export async function mount(ui: ReactNode, options: MountOptions): Promise<Mount
   const real = globalThis.fetch
   const mocked = fixtureFetch(fx)
   // Every request is noted when it is made; some can be held back, so one can
-  // be seen to be cancelled while it is on its way.
+  // be seen to be canceled while it is on its way.
   globalThis.fetch = async (input, init) => {
     const url = typeof input === 'string' ? input : input instanceof URL ? input.pathname + input.search : input.url
     const method = init?.method ?? 'GET'
@@ -111,7 +111,7 @@ export async function mount(ui: ReactNode, options: MountOptions): Promise<Mount
       viewAs: new Headers(init?.headers).get('petalbook-view-as'),
     })
     const ms = options.delay?.(method, url) ?? 0
-    // `Infinity` holds the request until it is cancelled, so no clock decides whether it is still on its way.
+    // `Infinity` holds the request until it is canceled, so no clock decides whether it is still on its way.
     if (typeof ms !== 'number' || ms > 0)
       await new Promise<void>((resolve, reject) => {
         const timer =

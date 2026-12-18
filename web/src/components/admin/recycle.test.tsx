@@ -227,8 +227,8 @@ describe('the recycle bin', () => {
   })
 })
 
-describe('an organisation merged into another, in the bin', () => {
-  it('shows its name and an Organisation label, offers no restore, and lets a site administrator purge it', async () => {
+describe('an organization merged into another, in the bin', () => {
+  it('shows its name and an Organization label, offers no restore, and lets a site administrator purge it', async () => {
     await openAll('/admin/spaces/deleted', (d) => {
       addRecycled(d, 'tenant', 'Acme')
       addRecycled(d, 'space', '一个空间')

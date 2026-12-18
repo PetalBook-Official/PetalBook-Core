@@ -408,14 +408,14 @@ describe("the site's home", () => {
     expect(held.querySelector('[data-slot="meter-state"] svg')).not.toBeNull()
     expect(held.querySelector('[data-slot="meter-state"] [data-tone="warning"]')).not.toBeNull()
     expect(held.querySelector('[role="meter"] > div')!.className).toContain('bg-warning')
-    // A marker that stays in forced-colours mode, where colours are replaced but a border keeps its width.
+    // A marker that stays in forced-colors mode, where colors are replaced but a border keeps its width.
     expect(held.className).toContain('border-l-4')
     expect(held.className).toContain('forced-colors:border-l-[CanvasText]')
   })
 })
 
 describe('a scope and the keys', () => {
-  it("has an organisation's own problems only, with no server and no site-only kinds, inside its scope", async () => {
+  it("has an organization's own problems only, with no server and no site-only kinds, inside its scope", async () => {
     await open((id) => `/admin/t/${id}`)
     expect(blocks()).toEqual([
       'home-numbers',
@@ -459,7 +459,7 @@ describe('a scope and the keys', () => {
     )
     // Sent with the scope header, like the rest of the console.
     expect(m!.requests.find((r) => r.url.startsWith('/api/admin/dashboard'))!.scope).toBe(`tenant:${acme}`)
-    // The site's own sensitive row (a provider) is not an organisation's to see.
+    // The site's own sensitive row (a provider) is not an organization's to see.
     expect(all('[data-slot="home-sensitive"] li').map((x) => x.getAttribute('data-kind'))).toEqual(['member_changed'])
   })
 
@@ -476,7 +476,7 @@ describe('a scope and the keys', () => {
     expect(q('[data-slot="home-numbers"]')).toBeNull()
   })
 
-  it('has no sensitive block without the audit key, or while the audit is off for the organisation', async () => {
+  it('has no sensitive block without the audit key, or while the audit is off for the organization', async () => {
     await open('/admin', (d) => {
       homeWithProblems(d)
       asTenantAdmin(d)
@@ -605,7 +605,7 @@ describe('a row and the page it opens', () => {
   })
 
   it("shows samples as plain text, not links, where the list is not the caller's to open", async () => {
-    // An organisation's mail check is done with the audit key too, but its list is the mail page's: a role that holds
+    // An organization's mail check is done with the audit key too, but its list is the mail page's: a role that holds
     // only the audit key sees the row and its sample, and no link to a page it may not open.
     await open('/admin', (d) => {
       homeWithProblems(d)
@@ -646,7 +646,7 @@ describe('the severity of each kind', () => {
     )
     expect(of('warning')).toEqual(['certificateExpiring', 'domainTrouble', 'jobsFailed', 'tokenExpiring'].sort())
     expect(of('info')).toEqual(['contentSetAside', 'joinRequests', 'pastDeadline'].sort())
-    // Every grade has its colour, an icon and its word.
+    // Every grade has its color, an icon and its word.
     for (const s of SEVERITIES) {
       expect(SEVERITY_UI[s].icon).toBeDefined()
       expect(tc.dashboard.attention.severity[s]).not.toBe('')
@@ -708,7 +708,7 @@ describe('the key numbers', () => {
     expect(columns(3)).toContain('[&>:last-child:nth-child(odd)]:col-span-2')
   })
 
-  it('show storage against its limit with a bar that is the warning colour near it and the critical one over it', () => {
+  it('show storage against its limit with a bar that is the warning color near it and the critical one over it', () => {
     const d = base()
     d.capacity = {
       limits: [
@@ -727,7 +727,7 @@ describe('the key numbers', () => {
     expect(by.spaces.meter).toBeUndefined()
   })
 
-  it('draw the state in words and a colour on the page, and are the activity of the last week', async () => {
+  it('draw the state in words and a color on the page, and are the activity of the last week', async () => {
     await open(
       (id) => `/admin/t/${id}`,
       (d) => {

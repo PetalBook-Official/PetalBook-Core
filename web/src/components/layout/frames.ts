@@ -7,8 +7,8 @@ export const EDITOR_COLUMN = 'mx-auto w-full max-w-[720px] flex-1 px-5 pt-10 pb-
 // The strip of tools above the text, in the same column as the text.
 export const EDITOR_TOOLBAR_COLUMN = 'mx-auto max-w-[720px] px-3'
 
-// The console's page beside its sidebar: one column for every page of it (a section's, a person's, an organisation's, in
-// the site's scope or an organisation's), so the title, the tabs and the frame's edges stand in the same place from page to
+// The console's page beside its sidebar: one column for every page of it (a section's, a person's, an organization's, in
+// the site's scope or an organization's), so the title, the tabs and the frame's edges stand in the same place from page to
 // page. A page of a form keeps a readable width inside it (AdminPage, `narrow`), at the column's left edge.
 export const ADMIN_MAIN = 'mx-auto w-full min-w-0 flex-1 px-4 py-5 md:px-8 md:py-7'
 export const ADMIN_MAX = 'max-w-[1600px]'

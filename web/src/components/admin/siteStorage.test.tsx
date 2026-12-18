@@ -24,7 +24,7 @@ import { addTenant, tenancyOn } from '@/testing/adminScene'
 import { click, installDomShims, mount, settle, type, type FxMounted } from '@/testing/harness'
 import { AdminGate } from './AdminGate'
 
-// The site's storage organisation, in the site console under "存储与同步": the target with its state, the earlier ones,
+// The site's storage organization, in the site console under "存储与同步": the target with its state, the earlier ones,
 // the checks, removing it, setting it (and what the server refuses), the note on GitHub's terms, and the rebuild of spaces
 // from its repositories. And mode `site` wherever storage modes are chosen or shown.
 
@@ -73,8 +73,8 @@ const withTarget = (d: FixtureServer['data'], extra: Parameters<typeof siteTarge
   d.admin.siteStorage.target = siteTarget('petalbook-store', 5001, extra)
 }
 
-describe("the site's storage organisation part", () => {
-  it('is a tab of the site console, and not of an organisation’s', async () => {
+describe("the site's storage organization part", () => {
+  it('is a tab of the site console, and not of an organization’s', async () => {
     m = await mount(routes, {
       signIn: true,
       fixtures: { mode: 'accounts', data: (d) => void tenancyOn(d) },
@@ -95,11 +95,11 @@ describe("the site's storage organisation part", () => {
       },
       entries: () => [`/admin/t/${tenant}/storage/manage`],
     })
-    await settle(() => text().includes(tc.tabs.storage.manage), 'the organisation console')
+    await settle(() => text().includes(tc.tabs.storage.manage), 'the organization console')
     expect(text()).not.toContain(tc.tabs.storage.siteTarget)
   })
 
-  it('guides the first target: make the organisation, install the App on it, then give the installation id', async () => {
+  it('guides the first target: make the organization, install the App on it, then give the installation id', async () => {
     await open(undefined, 'site', true)
     const step = () => document.querySelector('li[aria-current="step"]')!
     expect(step().textContent).toContain(tsg.siteStorage.org.title)
@@ -129,7 +129,7 @@ describe("the site's storage organisation part", () => {
     expect(button(tss.save)!.disabled).toBe(true)
   })
 
-  it('shows the target: organisation, state, spaces, when it was checked; and the earlier ones', async () => {
+  it('shows the target: organization, state, spaces, when it was checked; and the earlier ones', async () => {
     await open((d) => {
       withTarget(d, { spaces: 12 })
       d.admin.siteStorage.old = [siteTarget('earlier-org', 4001, { id: 'old-1', inUse: false, spaces: 2 })]

@@ -1,4 +1,4 @@
-// An organisation's storage target (docs/api.md, "The tenant's storage target"): the GitHub organisation where its
+// An organization's storage target (docs/api.md, "The tenant's storage target"): the GitHub organization where its
 // spaces' repositories are made, through its own installation of the site's App. One target is in use; the ones it
 // had before stay, read only, while spaces are on them.
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
@@ -11,7 +11,7 @@ export const storageTargetApi = {
   get: (tenant: string, signal?: AbortSignal) => request<StorageTargets>(path(tenant), { signal }),
   put: (tenant: string, input: StorageTargetInput) =>
     request<StorageTargets>(path(tenant), { method: 'PUT', body: input }),
-  // Checks the target in use again (once a minute for the organisation).
+  // Checks the target in use again (once a minute for the organization).
   check: (tenant: string) => request<StorageTargets>(`${path(tenant)}/check`, { method: 'POST' }),
   remove: (tenant: string) => request<void>(path(tenant), { method: 'DELETE' }),
 }

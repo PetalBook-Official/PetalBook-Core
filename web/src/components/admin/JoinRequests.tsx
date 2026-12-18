@@ -29,7 +29,7 @@ import type { StatusTone } from './StatusBadge'
 
 // A tenant's requests to join by email domain (3.6 d5): people who signed up with an address on one of its verified
 // domains whose join is "request". An administrator approves (the account is made) or denies each; the decided ones
-// show on asking. One component for the organisation's console and the site's page of a tenant.
+// show on asking. One component for the organization's console and the site's page of a tenant.
 
 const tr = tdom.requests
 

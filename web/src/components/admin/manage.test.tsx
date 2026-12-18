@@ -328,7 +328,7 @@ describe('the list of spaces as a list', () => {
     await open('spaces', (d) => void addSpace(d, '团队', { owner: addPerson(d, 'tang') }))
     await settle(() => rows().length >= 1, 'spaces')
     const row = rowOf('团队')
-    const open_ = row.querySelector(`a[aria-label="${t.fmt.labelled(ta.spaces.open, '团队')}"]`)!
+    const open_ = row.querySelector(`a[aria-label="${t.fmt.labeled(ta.spaces.open, '团队')}"]`)!
     expect(open_.textContent?.trim()).toBe('')
     await openMenu('团队')
     expect(menuItem(tg.spaces.delete)).toBeDefined()
@@ -390,7 +390,7 @@ describe('the list of people as a list', () => {
 describe('deleting a person', () => {
   const openPerson = async () => {
     await settle(() => personRows().length >= 4, 'people')
-    await click(byLabel(t.fmt.labelled(tc.table.more, '名 leaver')))
+    await click(byLabel(t.fmt.labeled(tc.table.more, '名 leaver')))
     await settle(() => document.querySelectorAll('[role="menuitem"]').length > 0, 'the actions')
     await click(menuItem(tg.people.deletePerson))
     await settle(() => document.querySelector('[data-slot="user-plan"]') !== null, 'the plan')

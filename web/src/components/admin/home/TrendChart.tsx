@@ -43,7 +43,7 @@ const PAD = 5
 type Pt = { x: number; y: number }
 
 // Where each day sits across the period: by its date, not by its place in the list, so a day that is missing from the
-// list leaves a gap instead of squeezing its neighbours together. The first listed day is the left edge and the last
+// list leaves a gap instead of squeezing its neighbors together. The first listed day is the left edge and the last
 // the right edge, whatever there is to draw in between. A list that holds no dates falls back to even steps.
 export function placeDays(days: string[]): number[] {
   const t = days.map((d) => Date.parse(`${d}T00:00:00Z`))
@@ -97,7 +97,7 @@ export function TrendRow({ columns, children }: { columns: 2 | 3; children: Reac
 
 // One series over the period, as a tile: the title and the switch on one row; the latest value large, with the change
 // over the period and the lowest and highest as small text beside it; and under that a drawing across the full width of
-// the card, 64 px tall, in the info blue (the brand's colour is for actions), as inline SVG with no chart library. The
+// the card, 64 px tall, in the info blue (the brand's color is for actions), as inline SVG with no chart library. The
 // drawing is placed by date over the whole period, with a dotted baseline so that days before the first record read as
 // "nothing yet" and not as a short chart. With fewer than two days of values there is no trend to draw: the value is
 // shown with a note instead. The drawing has a text summary for a reader that cannot see it, and the switch turns it

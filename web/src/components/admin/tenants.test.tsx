@@ -155,7 +155,7 @@ describe('the Tenants page', () => {
     await settle(() => document.querySelectorAll('[data-slot="tenant-list"] [data-tenant]').length === 2, 'gone')
   })
 
-  it('says what still keeps an organisation from being deleted, naming only what there is (the recycle bin too)', async () => {
+  it('says what still keeps an organization from being deleted, naming only what there is (the recycle bin too)', async () => {
     // docs/api.md: 409 tenant_not_empty carries the counts, and `recycle` for the items the bin holds for it.
     const refuse = (counts: Record<string, number>) =>
       open(
@@ -202,14 +202,14 @@ describe('the Tenants page', () => {
     }
     expect(tenantsEn.list.notEmpty({ recycle: 1 })).toMatch(/1 item in the recycle bin/)
     expect(tenantsEn.list.notEmpty({ users: 1, spaces: 2, recycle: 3 })).toBe(
-      'The organisation still has 1 user, 2 spaces, and 3 items in the recycle bin, so it cannot be deleted.',
+      'The organization still has 1 user, 2 spaces, and 3 items in the recycle bin, so it cannot be deleted.',
     )
     expect(tenantsZhCN.list.notEmpty({ users: 1, spaces: 2, recycle: 3 })).toBe(
       '该组织仍有 1 个用户、2 个空间和回收站中的 3 项内容，因此无法删除。',
     )
   })
 
-  it('with the switch off, says nothing until the list is known, then why no organisation can be made, with only the default one or with others that stay', async () => {
+  it('with the switch off, says nothing until the list is known, then why no organization can be made, with only the default one or with others that stay', async () => {
     // The list is held until the test lets it go: no clock decides whether the line is looked for before or after it.
     let release!: () => void
     const gate = new Promise<void>((r) => (release = r))
@@ -222,26 +222,26 @@ describe('the Tenants page', () => {
     expect(text()).not.toContain(tt.list.off)
     expect(button(tt.list.create)).toBeNull()
     release()
-    // With only the default organisation the line is the disabled action's reason.
+    // With only the default organization the line is the disabled action's reason.
     await settle(() => document.querySelectorAll('[data-slot="tenant-list"] [data-tenant]').length === 1, 'the list')
     expect(switchOf(tt.tenancy.switchLabel).getAttribute('aria-checked')).toBe('false')
     expect(document.querySelector('[data-slot="tenant-create-off"]')!.textContent).toBe(tt.list.off)
     expect(button(tt.list.create)!.disabled).toBe(true)
     await m!.unmount()
-    // Organisations made while it was on stay when it is off: the list is there, and the line over it does not say they are gone.
+    // Organizations made while it was on stay when it is off: the list is there, and the line over it does not say they are gone.
     await open('tenants', (d) => void addTenant(d, 'acme', 'Acme'))
     await settle(() => document.querySelectorAll('[data-slot="tenant-list"] [data-tenant]').length === 2, 'the list')
     expect(switchOf(tt.tenancy.switchLabel).getAttribute('aria-checked')).toBe('false')
     expect(document.querySelector('[data-slot="tenant-create-off"]')!.textContent).toBe(tt.list.off)
-    // In both languages it speaks formally of new organisations being stopped and the existing ones unaffected.
-    expect(tenantsEn.list.off).toMatch(/no new organisations.*not affected/i)
+    // In both languages it speaks formally of new organizations being stopped and the existing ones unaffected.
+    expect(tenantsEn.list.off).toMatch(/no new organizations.*not affected/i)
     expect(tenantsEn.list.off).not.toMatch(/tenant|only the default/i)
     expect(tenantsZhCN.list.off).toContain('不能再新建组织')
     expect(tenantsZhCN.list.off).toContain('不受影响')
     expect(tenantsZhCN.list.off).not.toContain('租户')
   })
 
-  it('tells the organisations people made themselves from the others, and the filter shows only those', async () => {
+  it('tells the organizations people made themselves from the others, and the filter shows only those', async () => {
     await open('tenants', (d) => {
       tenancyOn(d)
       addTenant(d, 'acme', 'Acme')
@@ -329,7 +329,7 @@ describe('the Tenants page', () => {
 })
 
 describe('the Settings page', () => {
-  // The page with an organisation picked under the site's layer: the default organisation (the administrator's own)
+  // The page with an organization picked under the site's layer: the default organization (the administrator's own)
   // has no layer of its own.
   const openOurs = (section: string, scene?: (d: FixtureData) => unknown) =>
     open(`${section}?tenant=01TNOURSXX`, (d) => {

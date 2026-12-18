@@ -8,10 +8,10 @@ const ActionsSlot = createContext<HTMLElement | null | undefined>(undefined)
 
 // The one header of every administration page, with tabs or without: a row of the title (the page's h1) with the page's
 // primary action at its end, and under it one line saying what the page is for. The shape is fixed, so the tabs under it
-// stand at the same height on every page: the row is 40 px whether or not there is an action (the button, 32 px, is centred in
+// stand at the same height on every page: the row is 40 px whether or not there is an action (the button, 32 px, is centerd in
 // the row and never makes it taller), and the line is always there (empty when the page has none), cut short with the
 // whole text in its title; on a phone it wraps to two lines and the room for both is always reserved.
-// A page of a person or an organisation has its picture before the title (64 px, as tall as the row and the line on a
+// A page of a person or an organization has its picture before the title (64 px, as tall as the row and the line on a
 // desktop); there the actions may wrap under the title on a phone. The tab strip and the page itself are the
 // children, under the header.
 export function AdminPageHeader({
@@ -33,11 +33,11 @@ export function AdminPageHeader({
 }) {
   const [slot, setSlot] = useState<HTMLElement | null>(null)
   const detail = leading !== undefined
-  // A button in the slot is its own size on a desktop (32 px, centred in the 40 px title row) and 40 px on a touch screen,
+  // A button in the slot is its own size on a desktop (32 px, centerd in the 40 px title row) and 40 px on a touch screen,
   // whichever page put it there; the height is the coarse pointer's alone, never a page's own class.
-  // On a page of a person or an organisation the actions sit beside the picture and the title on a desktop, and on a
+  // On a page of a person or an organization the actions sit beside the picture and the title on a desktop, and on a
   // phone take a row of their own under them, the whole width, where they wrap: beside a 64 px picture a long action
-  // ("Manage as organisation administrator") would run past a 375 px screen.
+  // ("Manage as organization administrator") would run past a 375 px screen.
   const actionSlot = (
     <div
       ref={setSlot}

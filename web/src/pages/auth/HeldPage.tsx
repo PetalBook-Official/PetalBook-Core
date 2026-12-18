@@ -43,7 +43,7 @@ export default function HeldPage() {
         <PageFallback />
       ) : account.isError ? (
         <ErrorState
-          message={t.fmt.labelled(ts.passkeys.loadFailed, account.error.message)}
+          message={t.fmt.labeled(ts.passkeys.loadFailed, account.error.message)}
           onRetry={() => void account.refetch()}
         />
       ) : (

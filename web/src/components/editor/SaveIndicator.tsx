@@ -10,7 +10,7 @@ const quiet = 'inline-flex items-center gap-1 text-xs text-muted-foreground'
 // Where the person's text is: typed and only in this browser (unsaved), on the
 // server as a draft, written to the page as a version, or not getting through
 // (offline or error, with a retry), or in conflict. Each state has its own
-// icon and words, so it does not depend on colour.
+// icon and words, so it does not depend on color.
 // `draftSafe`: the server holds everything that was typed (nothing is only in this browser).
 export function SaveIndicator({
   snapshot,

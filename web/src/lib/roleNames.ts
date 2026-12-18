@@ -1,5 +1,5 @@
 // How a role held in a space is named. The server stores a built-in role's name or the id of a space role of the
-// organisation; the name of a custom one is read from the role list (which only whoever manages members may read), and
+// organization; the name of a custom one is read from the role list (which only whoever manages members may read), and
 // without it the words say what the role gives.
 
 import type { Permission, RoleRef } from '@/api/types'

@@ -25,7 +25,7 @@ function mine(c: Ctx): GroupRec {
   return g
 }
 
-// groups.adminsAppoint: the site's value (the organization's own rules are not modelled here).
+// groups.adminsAppoint: the site's value (the organization's own rules are not modeled here).
 const appoints = (c: Ctx): boolean =>
   c.data.admin.settings.find((s) => s.key === 'groups.adminsAppoint')?.site.value === true
 
@@ -76,7 +76,7 @@ export const groupAdminRoutes: Route[] = [
       const self = me(c).id === c.params.user
       if (!g.members.includes(c.params.user)) throw new Refusal(404, 'not_found', 'That user is not in this group.')
       if ((self && c.body.admin === true) || (!self && !appoints(c)))
-        throw new Refusal(403, 'forbidden', "Only the organisation's administrators appoint a group's administrators.")
+        throw new Refusal(403, 'forbidden', "Only the organization's administrators appoint a group's administrators.")
       const u = userOf(c, c.params.user)
       g.adminIds = g.adminIds.filter((id) => id !== u.id)
       if (c.body.admin === true) g.adminIds.push(u.id)
@@ -96,7 +96,7 @@ export const groupAdminRoutes: Route[] = [
         )
       if (!g.members.includes(c.params.user)) throw new Refusal(404, 'not_found', 'That user is not in this group.')
       if (c.params.user !== me(c).id && g.adminIds.includes(c.params.user) && !appoints(c))
-        throw new Refusal(403, 'forbidden', "Only the organisation's administrators change a group's administrators.")
+        throw new Refusal(403, 'forbidden', "Only the organization's administrators change a group's administrators.")
       g.members = g.members.filter((id) => id !== c.params.user)
       g.adminIds = g.adminIds.filter((id) => id !== c.params.user)
       return reply(204)

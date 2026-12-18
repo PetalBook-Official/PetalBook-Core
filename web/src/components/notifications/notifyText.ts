@@ -81,21 +81,21 @@ export function describeNotification(n: NotificationItem): Described {
         body: p2.linkReauth.body(str(p.login)),
         to: settingsPath('connections'),
       }
-    // An email domain the person's organisation had verified lapsed: its record was missing for 7 days.
+    // An email domain the person's organization had verified lapsed: its record was missing for 7 days.
     case 'domain_lapsed':
       return {
         title: p2.domainLapsed.title(str(p.domain, n.ref)),
         body: p2.domainLapsed.body(str(p.missingSince) ? absoluteTime(str(p.missingSince)) : ''),
         to: adminPath('settings', 'signin'),
       }
-    // One of the organisation's emergency accounts entered it by its password and a passkey (3.7): to its other administrators.
+    // One of the organization's emergency accounts entered it by its password and a passkey (3.7): to its other administrators.
     case 'emergency_signin':
       return {
         title: p2.emergencySignin.title(str(p.name, str(p.username))),
         body: p2.emergencySignin.body(str(p.until) ? absoluteTime(str(p.until)) : ''),
         to: adminPath('audit'),
       }
-    // The organisation's only ready emergency account can no longer be used (3.7): to its other administrators.
+    // The organization's only ready emergency account can no longer be used (3.7): to its other administrators.
     case 'emergency_unready':
       return {
         title: p2.emergencyUnready.title(str(p.name, str(p.username))),
@@ -109,7 +109,7 @@ export function describeNotification(n: NotificationItem): Described {
         body: p2.emergencyAction.body(p2.emergencyAction.what[str(p.action)] ?? str(p.action)),
         to: adminPath('settings', 'signin'),
       }
-    // Someone with an address on a verified domain asked to join the organisation (3.6 d5): to its administrators.
+    // Someone with an address on a verified domain asked to join the organization (3.6 d5): to its administrators.
     case 'join_requested':
       return {
         title: p2.joinRequested.title(str(p.name, str(p.username))),
@@ -199,7 +199,7 @@ export function describeNotification(n: NotificationItem): Described {
         body: tp.notify.leftOnGithub.body(str(p.error)),
         to: '',
       }
-    // A space moved to another organisation (or to the personal homes); whoever lost their place can no longer open it.
+    // A space moved to another organization (or to the personal homes); whoever lost their place can no longer open it.
     case 'space_moved_tenant': {
       const removed = p.removed === true
       return {
@@ -208,11 +208,11 @@ export function describeNotification(n: NotificationItem): Described {
         to: removed || !n.ref ? '' : spaceUrls(n.ref).home(),
       }
     }
-    // The organisation the person was in was merged into another.
+    // The organization the person was in was merged into another.
     case 'tenant_merged':
       return { title: p2.tenantMerged.title(str(p.from), str(p.to)), body: '', to: '' }
     // New feedback for the administrators who read it: `count` is how many came in the hour the notification stands for;
-    // `ref` is the organisation's id, or `site`.
+    // `ref` is the organization's id, or `site`.
     case 'feedback_received': {
       const site = str(p.to) === 'site'
       return {

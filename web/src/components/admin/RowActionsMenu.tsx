@@ -17,7 +17,7 @@ export interface MenuAction {
   onSelect?: () => void
   // Goes to a page (a link) instead of doing something.
   href?: string
-  // A one-way or destructive action: drawn in the danger colour.
+  // A one-way or destructive action: drawn in the danger color.
   danger?: boolean
   disabled?: boolean
   // A rule is drawn above it.

@@ -157,14 +157,14 @@ export function addSpace(
   return s
 }
 
-// The signed-in person is an administrator of their organisation only: none of the site's permissions.
+// The signed-in person is an administrator of their organization only: none of the site's permissions.
 export function asTenantAdmin(d: FixtureData) {
   const me = d.auth.users[0]
   me.siteAdmin = false
   me.permissions = (me.permissions ?? []).filter((k) => !k.startsWith('site.'))
 }
 
-// The signed-in person administers one real organisation, which is their own (not the default one, which has no
+// The signed-in person administers one real organization, which is their own (not the default one, which has no
 // settings of its own): an active membership with the administrator's role, and none of the site's permissions.
 export function asOrgAdmin(d: FixtureData, tenant: Tenant) {
   asTenantAdmin(d)
@@ -255,7 +255,7 @@ export function addRecycled(
     tenant: DEFAULT_TENANT,
     space: kind === 'space' ? { id: `gone-${name}`, name, personal: false } : null,
     user: kind === 'user' ? { id: `gone-${name}`, username: name } : null,
-    // An organisation merged into another has a name of its own and cannot be restored.
+    // An organization merged into another has a name of its own and cannot be restored.
     ...(kind === 'tenant' ? { name } : {}),
     with: [],
     bytes: 0,

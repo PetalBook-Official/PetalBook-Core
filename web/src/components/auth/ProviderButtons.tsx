@@ -9,8 +9,8 @@ import { ProviderIcon, presetOf } from './ProviderIcon'
 // 44px high: a touch target on a phone or tablet, and the least the brands' guidelines ask for.
 export const WIDE = 'w-full min-w-0 justify-center gap-2.5 px-3 h-11'
 
-// Google, Microsoft and Apple ask for their button in set colours, light and dark: Google's white (dark grey in the
-// dark) with its grey border, Microsoft's white (dark grey) with the grey text, Apple's black (white in the dark).
+// Google, Microsoft and Apple ask for their button in set colors, light and dark: Google's white (dark gray in the
+// dark) with its gray border, Microsoft's white (dark gray) with the gray text, Apple's black (white in the dark).
 const BRAND_BUTTON = {
   google:
     'border-[#747775] bg-white text-[#1f1f1f] hover:bg-[#f2f2f2] hover:text-[#1f1f1f] dark:border-[#8e918f] dark:bg-[#131314] dark:text-[#e3e3e3] dark:hover:bg-[#1f1f20] dark:hover:text-[#e3e3e3]',
@@ -25,7 +25,7 @@ const brandOf = (icon: string): Branded | '' => {
   return p === 'google' || p === 'microsoft' || p === 'apple' ? p : ''
 }
 
-// The classes of a provider's button: the app's own style, and the brand's colours for Google, Microsoft and Apple.
+// The classes of a provider's button: the app's own style, and the brand's colors for Google, Microsoft and Apple.
 export function providerButtonClass(icon: string, variant: 'outline' | 'default' = 'outline'): string {
   const b = brandOf(icon)
   return cn(buttonVariants({ variant }), WIDE, b !== '' && BRAND_BUTTON[b])
@@ -59,7 +59,7 @@ export function ProviderLinks({
           onClick={() => onPick?.(p)}
           className={providerButtonClass(p.icon)}
         >
-          <ProviderIcon icon={p.icon} colour />
+          <ProviderIcon icon={p.icon} color />
           <span className="min-w-0 truncate">{signInText(p)}</span>
         </a>
       ))}
@@ -90,7 +90,7 @@ export function ProviderActions({
           disabled={disabled}
           onClick={() => onPick(p)}
         >
-          <ProviderIcon icon={p.icon} colour />
+          <ProviderIcon icon={p.icon} color />
           <span className="min-w-0 truncate">{label(p.name)}</span>
         </Button>
       ))}

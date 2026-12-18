@@ -46,7 +46,7 @@ export function PersonPage({ id, tab }: { id: string; tab?: string }) {
   // The log is the console's tenant's only while the site gives it (features.tenantAudit); the whole site's console
   // always has it.
   const auditOff = useConsoleFeature('features.tenantAudit') !== true && !site
-  // The organisation's custom roles, a tab of a person while roles are on and the person may read them.
+  // The organization's custom roles, a tab of a person while roles are on and the person may read them.
   const roles = useRolesAccess()
   const row = useUserRow(id)
   const { change, apply, busy, error, messageRef } = useUserChange()
@@ -129,7 +129,7 @@ export function PersonPage({ id, tab }: { id: string; tab?: string }) {
                 variant="outline"
                 disabled={u.disabled}
                 onClick={() => setViewingAs(true)}
-                aria-label={t.fmt.labelled(tc.person.viewAs, u.name)}
+                aria-label={t.fmt.labeled(tc.person.viewAs, u.name)}
               >
                 <Eye aria-hidden="true" />
                 {tc.person.viewAs}
@@ -141,7 +141,7 @@ export function PersonPage({ id, tab }: { id: string; tab?: string }) {
                 variant="outline"
                 disabled={busy === u.id}
                 onClick={() => void toggle()}
-                aria-label={t.fmt.labelled(u.disabled ? t.users.enable : t.users.disable, u.name)}
+                aria-label={t.fmt.labeled(u.disabled ? t.users.enable : t.users.disable, u.name)}
               >
                 {u.disabled ? <CircleCheck aria-hidden="true" /> : <Ban aria-hidden="true" />}
                 {u.disabled ? t.users.enable : t.users.disable}
@@ -149,7 +149,7 @@ export function PersonPage({ id, tab }: { id: string; tab?: string }) {
             )}
             <DropdownMenu>
               <DropdownMenuTrigger
-                aria-label={t.fmt.labelled(tc.person.more, u.name)}
+                aria-label={t.fmt.labeled(tc.person.more, u.name)}
                 className="inline-flex size-8 items-center justify-center rounded-lg border pointer-coarse:size-10 text-muted-foreground outline-none transition-colors hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50 data-popup-open:bg-muted"
               >
                 <Ellipsis className="size-4" aria-hidden="true" />

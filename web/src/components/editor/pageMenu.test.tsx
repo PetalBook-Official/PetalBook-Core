@@ -114,7 +114,7 @@ describe('the page menu on a computer', () => {
     expect(list.querySelectorAll('[role="option"]').length).toBe(6)
     // Nothing is active until the arrows or a query say so.
     expect(f.getAttribute('aria-activedescendant')).toBeNull()
-    // The delete is last, alone, in its own colour.
+    // The delete is last, alone, in its own color.
     expect(options().at(-1)!.className).toContain('text-destructive')
     expect(options().at(-1)!.parentElement!.className).toContain('border-t')
   })

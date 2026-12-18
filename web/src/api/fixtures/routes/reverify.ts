@@ -55,12 +55,12 @@ const HIGH_RISK: [string, RegExp, Ask][] = [
   ['POST', /^\/api\/account\/links\/[^/]+\/start$/, (b) => b?.purpose === 'signin' || b?.purpose === undefined],
   ['DELETE', /^\/api\/account\/links\/[^/]+$/, always],
   ['POST', /^\/api\/oauth\/consent$/, (b) => b?.approve === true],
-  // An organisation's emergency accounts, its providers and its verified domains.
+  // An organization's emergency accounts, its providers and its verified domains.
   ['PUT', new RegExp(`^${T}/members/[^/]+/emergency$`), always],
   ['DELETE', new RegExp(`^${T}/(providers|domains)/[^/]+$`), always],
   ['POST', new RegExp(`^${T}/providers$`), always],
   ['PATCH', new RegExp(`^${T}/providers/[^/]+$`), always],
-  // Making, changing, deleting and giving an organisation's custom role.
+  // Making, changing, deleting and giving an organization's custom role.
   ['POST', new RegExp(`^${T}/roles$`), always],
   ['PATCH', new RegExp(`^${T}/roles/[^/]+$`), always],
   ['DELETE', new RegExp(`^${T}/roles/[^/]+$`), always],
@@ -91,7 +91,7 @@ const HIGH_RISK: [string, RegExp, Ask][] = [
   ['PATCH', new RegExp(`^${T}/members/[^/]+$`), (b) => b?.role === 'admin' && b?.state !== 'suspended'],
   ['POST', /^\/api\/admin\/bulk$/, (b, d) => BULK_ASKS.includes(d.admin.confirms[b?.confirm]?.action)],
 ]
-// A setting is high-risk by its key (a rule of signing in or of who may join), at the site and in an organisation.
+// A setting is high-risk by its key (a rule of signing in or of who may join), at the site and in an organization.
 const SETTING = new RegExp(`^(?:/api/admin|${T})/settings/([^/]+)$`)
 
 export const isHighRisk = (method: string, path: string, body: unknown, d?: FixtureData): boolean => {

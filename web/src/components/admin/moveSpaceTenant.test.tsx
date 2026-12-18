@@ -15,7 +15,7 @@ import { addPerson, addSpace, addTenant, tenancyOn } from '@/testing/adminScene'
 import { AdminGate } from './AdminGate'
 import { expectCompactHit } from '@/testing/touch'
 
-// "Move to another organisation" on a space of the administration: the dry run that runs by itself whenever the target
+// "Move to another organization" on a space of the administration: the dry run that runs by itself whenever the target
 // or the owner changes, what it says, when the confirmation is held back, and the job that follows.
 
 beforeAll(() => {
@@ -118,11 +118,11 @@ async function choose(tenant: string) {
   await type(targetSelect(), tenant)
 }
 
-describe('Move to another organisation', () => {
-  it('offers the other organisations and the personal spaces, never the space’s own organisation', async () => {
+describe('Move to another organization', () => {
+  it('offers the other organizations and the personal spaces, never the space’s own organization', async () => {
     await open()
     await openDialog()
-    await settle(() => targetSelect().options.length > 2, 'the organisations')
+    await settle(() => targetSelect().options.length > 2, 'the organizations')
     const values = [...targetSelect().options].map((o) => o.value)
     expect(values).toContain(globex)
     expect(values).toContain('personal')

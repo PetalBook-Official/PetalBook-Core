@@ -15,7 +15,7 @@ import { t } from '@/i18n'
 import { tr } from '@/i18n/roles'
 import { roleError, useRolesAccess } from './useRolesAccess'
 
-// The organisation roles a person or a group holds directly, with a way to give one more and to take one back (only for
+// The organization roles a person or a group holds directly, with a way to give one more and to take one back (only for
 // whoever holds `tenant.roles.manage`: the others read them).
 export function SubjectRoles({
   tenant,
@@ -98,7 +98,7 @@ export function SubjectRoles({
               </div>
               {canManage && r.direct && (
                 <RowMenu
-                  label={t.fmt.labelled(tr.subject.remove, r.name)}
+                  label={t.fmt.labeled(tr.subject.remove, r.name)}
                   actions={[
                     {
                       label: tr.subject.remove,
@@ -146,8 +146,8 @@ export function SubjectRoles({
   )
 }
 
-// A member's roles, from the row of the members list (an organisation's console has no page of a person: the account is
-// theirs, and the organisation manages the membership).
+// A member's roles, from the row of the members list (an organization's console has no page of a person: the account is
+// theirs, and the organization manages the membership).
 export function PersonRolesDialog({ member, onClose }: { member: OrgMember; onClose: () => void }) {
   const { tenant, canManage } = useRolesAccess()
   return (

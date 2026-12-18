@@ -104,7 +104,7 @@ export function FileContextMenu({
     )
   }
 
-  // Nearly everything in the menu changes pages: without `write` there is nothing, except the person's own favourites
+  // Nearly everything in the menu changes pages: without `write` there is nothing, except the person's own favorites
   // and, while the space is read only over a quota, the delete.
   if (!ops || (!erase && !canFavorite)) return <div className={className}>{children}</div>
   const items = target?.items ?? null
@@ -211,7 +211,7 @@ export function FileContextMenu({
   )
 }
 
-// "Favourite" or, for one that is, "Remove from favourites": for a single page or folder.
+// "Favorite" or, for one that is, "Remove from favorites": for a single page or folder.
 function FavoriteItem({ item }: { item: FileItem }) {
   const { on, toggle } = useToggleFavorite(
     item.kind === 'page' ? { kind: 'page', target: item.id } : { kind: 'folder', target: item.path },
@@ -236,9 +236,7 @@ function PinItem({ page }: { page: Extract<FileItem, { kind: 'page' }> }) {
         // mutate would be dropped.
         void (on ? unpin : pin)
           .mutateAsync({ folder: page.folder, id: page.id })
-          .catch((e: unknown) =>
-            toast.error(t.fmt.labelled(on ? t.pins.unpinFailed : t.pins.pinFailed, failureText(e))),
-          )
+          .catch((e: unknown) => toast.error(t.fmt.labeled(on ? t.pins.unpinFailed : t.pins.pinFailed, failureText(e))))
       }}
     >
       {on ? <PinOff /> : <Pin />}

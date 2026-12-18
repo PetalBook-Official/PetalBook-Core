@@ -1,5 +1,5 @@
 // Joining and leaving organizations as an account that exists (docs/api.md, "Joining, leaving, and creating
-// organisations"): what the person may join, asking to, accepting an invitation, making an organization of their own,
+// organizations"): what the person may join, asking to, accepting an invitation, making an organization of their own,
 // and leaving or being taken out with its plan. The fixture's organizations are the console's (data/admin.ts), where
 // each one's memberships are kept.
 

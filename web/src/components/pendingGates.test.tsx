@@ -71,7 +71,7 @@ describe('the administration', () => {
     return h
   }
 
-  it('does not list the audit log while the organisation’s features are asked, and never when it is off', async () => {
+  it('does not list the audit log while the organization’s features are asked, and never when it is off', async () => {
     const h = await open('/admin/groups', (d) => {
       tenantAdmin(d)
       d.features['features.tenantAudit'] = false

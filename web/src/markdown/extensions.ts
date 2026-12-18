@@ -116,7 +116,7 @@ export interface ExtensionOptions {
   // loads. Only drawing is affected; the document keeps the address.
   resolveImageSrc?: ResolveSrc
   // A code block of the same name and attributes, drawn differently (language
-  // picker, colours, diagrams). The Markdown form does not depend on it.
+  // picker, colors, diagrams). The Markdown form does not depend on it.
   codeBlock?: AnyExtension
   // The same for the two math nodes (MathInline, MathBlock): drawn with KaTeX and edited as source.
   mathInline?: AnyExtension

@@ -157,7 +157,7 @@ function ProfileCards({
                 <NativeSelect
                   id={`role-${u.id}`}
                   className="h-10 w-full sm:w-44 lg:h-8"
-                  aria-label={t.fmt.labelled(u.name, t.users.role)}
+                  aria-label={t.fmt.labeled(u.name, t.users.role)}
                   value={v.role}
                   disabled={off}
                   onChange={(e) => form.set({ role: e.target.value as Role })}
@@ -192,7 +192,7 @@ function ProfileCards({
               changed={fields.includes('remoteExempt')}
               checked={v.remoteExempt}
               disabled={off}
-              label={t.fmt.labelled(ts.users.remoteExempt, u.name)}
+              label={t.fmt.labeled(ts.users.remoteExempt, u.name)}
               onChange={(on) => form.set({ remoteExempt: on })}
             />
           )}

@@ -23,7 +23,7 @@ import { JobView } from './BulkDialog'
 import { moveError, QuotaLine } from './moveParts'
 import { fitScreen, manageError } from './shared'
 
-// "Merge into…" (docs/api.md, "Moving spaces and organisations"; site administrators only): the target, the dry run the
+// "Merge into…" (docs/api.md, "Moving spaces and organizations"; site administrators only): the target, the dry run the
 // server makes when it is chosen with what will not carry over, one more confirmation, and then the job.
 export function MergeTenantDialog({ tenant, onClose }: { tenant: Tenant; onClose: () => void }) {
   const tenants = useTenants(true, true)

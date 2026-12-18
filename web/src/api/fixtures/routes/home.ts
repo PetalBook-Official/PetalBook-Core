@@ -1,6 +1,6 @@
 // The administration's home (GET /api/admin/dashboard). Unlike most of the console's fixtures it answers by the keys the
 // caller holds in the scope they ask in, because that is what the page is: a block the caller may not read is absent,
-// an organisation's scope has the organisation's own problems only, and the server's block is the site's alone. The
+// an organization's scope has the organization's own problems only, and the server's block is the site's alone. The
 // records are data/home.ts; the rules mirror internal/api/dashboard.go.
 
 import type {
@@ -34,7 +34,7 @@ export const HOME_ROUTE_KEYS: Key[] = [
   'tenant.recycle.read',
 ]
 
-// A purge of the audit is the site's job: an organisation's home never lists it, so its key checks nothing there.
+// A purge of the audit is the site's job: an organization's home never lists it, so its key checks nothing there.
 const JOB_KEYS: Key[] = ['tenant.bulk.run', 'tenant.data.export', 'tenant.recycle.read', 'site.audit.purge']
 const ORG_JOB_KEYS: Key[] = ['tenant.bulk.run', 'tenant.data.export', 'tenant.recycle.read']
 

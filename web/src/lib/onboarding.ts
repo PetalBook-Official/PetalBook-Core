@@ -39,7 +39,7 @@ export function writeOnboarding(userId: string, state: Onboarding['state'], at =
 
 export type TourStep = 'welcome' | 'page' | 'editor' | 'favorites' | 'search' | 'repo' | 'admin' | 'done'
 
-// The steps of the tour for this person: the repository step only when the site or the organisation asks for one that is
+// The steps of the tour for this person: the repository step only when the site or the organization asks for one that is
 // not connected yet, the administrators' step only for administrators.
 export function tourSteps(o: { admin: boolean; repo: boolean }): TourStep[] {
   return [

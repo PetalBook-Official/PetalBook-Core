@@ -17,7 +17,7 @@ export interface TermsLayer {
 
 const text = (v: unknown) => (typeof v === 'string' ? v : '')
 
-// What a layer asks now: its version and links. The site's are the site layer's values; an organisation's its own
+// What a layer asks now: its version and links. The site's are the site layer's values; an organization's its own
 // (a version it does not set asks nothing).
 export function termsOf(d: FixtureData, layer: string): TermsLayer {
   const site = (key: string) => text(d.admin.settings.find((s) => s.key === key)?.site.value)
@@ -47,7 +47,7 @@ const FREE = /^(GET \/api\/(account|session|meta)|POST \/api\/(account\/terms|lo
 const agreed = (d: FixtureData, user: string, layer: string) => d.auth.termsAgreed[user]?.[layer] ?? ''
 
 // The refusal of a request by a person who has not agreed to the terms of the layer it acts in: the site's first (it
-// blocks every context), then the organisation's the request acts in.
+// blocks every context), then the organization's the request acts in.
 export function termsRefusal(
   d: FixtureData,
   method: string,
@@ -78,7 +78,7 @@ export function termsRefusal(
   return null
 }
 
-// The layer an administration request acts in: a tenant's scope, else the organisation the request names, else the site.
+// The layer an administration request acts in: a tenant's scope, else the organization the request names, else the site.
 function layerOf(c: Ctx): string {
   const scope = /^tenant:(.+)$/.exec(c.headers?.get('petalbook-scope') ?? '')?.[1]
   if (scope) return scope

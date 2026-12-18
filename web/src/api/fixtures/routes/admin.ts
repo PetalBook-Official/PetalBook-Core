@@ -259,14 +259,14 @@ function termsNotice(c: Ctx, layer: string, before: unknown, after: unknown) {
     c.data.sent.mail.push({ to: c.data.auth.users.find((u) => u.id === id)?.email ?? id, kind: 'terms_notice' })
 }
 
-// The default organisation has no settings layer of its own (docs/api.md, "Settings by layer"): it follows the site, and
+// The default organization has no settings layer of its own (docs/api.md, "Settings by layer"): it follows the site, and
 // every write of its layer (its values, the site's rules and locks for it, its plan) is refused.
 function followsSite(tenant: string) {
   if (tenant === DEFAULT_TENANT)
     throw new Refusal(
       409,
       'default_follows_site',
-      "The default organisation has no settings of its own: it follows the site's. Change the site's settings instead.",
+      "The default organization has no settings of its own: it follows the site's. Change the site's settings instead.",
     )
 }
 
@@ -371,7 +371,7 @@ function tenantMailOf(c: Ctx): TenantMail {
   return { ...base, sender: base.enabled ? 'tenant' : lent && A(c).mail.enabled ? 'site' : '' }
 }
 
-// The site's storage organisation as the server shows it: the one in use (none: null) and the earlier ones.
+// The site's storage organization as the server shows it: the one in use (none: null) and the earlier ones.
 function siteTargetsOf(c: Ctx) {
   const s = A(c).siteStorage
   return { target: s.target, old: [...s.old] }
@@ -439,7 +439,7 @@ function tenantProvider(c: Ctx): AuthProvider {
 // Turned on only once the tenant has a verified domain.
 function needDomain(c: Ctx, on: boolean | undefined) {
   if (on && !(A(c).domains[c.params.id] ?? []).some((d) => d.verifiedAt))
-    throw new Refusal(409, 'domain_required', 'Verify a domain for this organisation first.')
+    throw new Refusal(409, 'domain_required', 'Verify a domain for this organization first.')
 }
 
 // --- email domains ---
@@ -625,7 +625,7 @@ function waitingJoins(c: Ctx, tenant: string, domain?: string): JoinRequest[] {
   return (A(c).joinRequests[tenant] ?? []).filter((j) => j.state === 'pending' && (!domain || j.domain === domain))
 }
 // Turning a domain's join off, or removing it, while requests wait needs domain_join_off's confirmation first; with
-// it, they are cancelled.
+// it, they are canceled.
 function joinOff(c: Ctx, domain: string, confirm: string | undefined) {
   const waiting = waitingJoins(c, c.params.id, domain)
   if (waiting.length === 0) return
@@ -688,7 +688,7 @@ function confirmPlan(c: Ctx): ConfirmResult {
     if (!signedIn(c.data).siteAdmin) throw new Refusal(404, 'not_found', 'Not found.')
     const target = A(c).siteStorage.target
     if (!target || target.state === 'broken')
-      throw new Refusal(409, 'no_site_storage' as never, 'The site has no usable storage organisation.')
+      throw new Refusal(409, 'no_site_storage' as never, 'The site has no usable storage organization.')
     A(c).confirms[token] = { action: 'rebuild_site', spaces: [], users: [], items: [] }
     const line = { action: 'rebuild_site', target: target.id, owner: target.owner, installation: target.installation }
     return {
@@ -888,7 +888,7 @@ export const adminRoutes: Route[] = [
     'GET',
     '/api/admin/tenants/:tenant/members',
     (c) => {
-      // The default organisation has no memberships (its people are accounts): as the server, no such tenant here.
+      // The default organization has no memberships (its people are accounts): as the server, no such tenant here.
       if (c.params.tenant === DEFAULT_TENANT) throw new Refusal(404, 'not_found', 'No such tenant.')
       const q = c.query
       const rows = membersOf(c, c.params.tenant)
@@ -1325,8 +1325,8 @@ export const adminRoutes: Route[] = [
     }),
   ],
   ['GET', '/api/admin/permissions', () => ({ permissions: [] })],
-  // Where the signed-in person may act: the site and the default organisation for a site administrator, else their own
-  // tenant, and every tenant they hold a role in besides (scopeTenants), the default organisation first, then by name.
+  // Where the signed-in person may act: the site and the default organization for a site administrator, else their own
+  // tenant, and every tenant they hold a role in besides (scopeTenants), the default organization first, then by name.
   [
     'GET',
     '/api/admin/scopes',
@@ -1354,7 +1354,7 @@ export const adminRoutes: Route[] = [
           kind: 'tenant' as const,
           id: t.id,
           name: t.name,
-          // A site administrator holds the default organisation by the site's keys (no role of its own there).
+          // A site administrator holds the default organization by the site's keys (no role of its own there).
           capacity:
             A(c).scopeSiteHeld.includes(t.id) || (site && t.id === DEFAULT_TENANT && !A(c).scopeTenants.includes(t.id))
               ? ('site_admin' as const)
@@ -1498,7 +1498,7 @@ export const adminRoutes: Route[] = [
       return { job }
     },
   ],
-  // A space to another organisation, or to the personal homes (docs/api.md, "Moving spaces and organisations"): the dry
+  // A space to another organization, or to the personal homes (docs/api.md, "Moving spaces and organizations"): the dry
   // run says what would happen, a real request is a job that does it when it ends.
   [
     'POST',
@@ -1509,8 +1509,8 @@ export const adminRoutes: Route[] = [
       const body = c.body as { tenant?: string; owner?: string; dryRun?: boolean }
       if (!body.tenant) throw new Refusal(400, 'invalid', 'tenant is required')
       const target = tenantNamed(c.data, body.tenant)
-      if (!target) throw new Refusal(404, 'not_found', 'no such organisation')
-      if (target.id === tenantOf(s)) throw new Refusal(400, 'invalid', 'the space is in that organisation already')
+      if (!target) throw new Refusal(404, 'not_found', 'no such organization')
+      if (target.id === tenantOf(s)) throw new Refusal(400, 'invalid', 'the space is in that organization already')
       if (!me.siteAdmin) {
         const admins = (id: string) => me.tenants?.some((t) => t.id === id && t.role === 'admin') ?? false
         if (!admins(target.id) || !admins(tenantOf(s))) throw new Refusal(403, 'forbidden', 'not allowed')
@@ -1539,19 +1539,19 @@ export const adminRoutes: Route[] = [
       return reply(202, { job })
     },
   ],
-  // An organisation into another (a merger), site administrators only.
+  // An organization into another (a merger), site administrators only.
   [
     'POST',
     '/api/admin/tenants/:id/merge-into',
     (c) => {
       const me = signedIn(c.data)
-      if (!me.siteAdmin) throw new Refusal(403, 'forbidden', 'only a site administrator can merge organisations')
+      if (!me.siteAdmin) throw new Refusal(403, 'forbidden', 'only a site administrator can merge organizations')
       const source = find(A(c).tenants, (t) => t.id === c.params.id, 'the tenant')
       const body = c.body as { target?: string; dryRun?: boolean }
       const target = body.target ? tenantNamed(c.data, body.target) : undefined
-      if (!target) throw new Refusal(404, 'not_found', 'no such organisation')
+      if (!target) throw new Refusal(404, 'not_found', 'no such organization')
       if (source.default || target.default || source.id === target.id)
-        throw new Refusal(400, 'invalid', 'an organisation cannot be merged into itself or from the personal home')
+        throw new Refusal(400, 'invalid', 'an organization cannot be merged into itself or from the personal home')
       const plan = mergePlan(c.data, source, target)
       if (body.dryRun) return plan
       if (!plan.quota.ok) throw new Refusal(507, 'quota_exceeded', 'over the quota of the target', { ...plan.quota })
@@ -1756,7 +1756,7 @@ export const adminRoutes: Route[] = [
       const rows = A(c)
         .tenants.filter((t) => has(`${t.name} ${t.slug}`, c.query.get('q')))
         .filter((t) => !c.query.get('origin') || t.origin === c.query.get('origin'))
-        // The server's order: the default organisation first, then by name.
+        // The server's order: the default organization first, then by name.
         .sort(
           (a, b) =>
             Number(b.id === DEFAULT_TENANT) - Number(a.id === DEFAULT_TENANT) ||
@@ -2353,7 +2353,7 @@ export const adminRoutes: Route[] = [
       const { password, ...rest } = c.body
       const next = { ...tenantMailOf(c), ...rest }
       if (next.security === 'none')
-        throw new Refusal(400, 'mail_insecure', 'Security none is not allowed for an organisation.')
+        throw new Refusal(400, 'mail_insecure', 'Security none is not allowed for an organization.')
       if (/^(localhost|127\.|10\.|192\.168\.|169\.254\.)/.test(next.host))
         throw new Refusal(400, 'mail_host_not_public', 'The mail server must be at a public address.')
       if (next.enabled && !next.from)
@@ -2432,7 +2432,7 @@ export const adminRoutes: Route[] = [
     },
   ],
 
-  // --- a tenant's storage target (3.6): the GitHub organisation its spaces' repositories are made in ---
+  // --- a tenant's storage target (3.6): the GitHub organization its spaces' repositories are made in ---
   ['GET', '/api/admin/tenants/:id/storage/target', (c) => storageTargetsOf(c)],
   [
     'PUT',
@@ -2498,7 +2498,7 @@ export const adminRoutes: Route[] = [
     },
   ],
 
-  // --- the site's storage organisation (3.6): the GitHub organisation that is the storage of every tenant ---
+  // --- the site's storage organization (3.6): the GitHub organization that is the storage of every tenant ---
   ['GET', '/api/admin/storage/site-target', (c) => siteTargetsOf(c)],
   [
     'PUT',
@@ -2810,7 +2810,7 @@ export const adminRoutes: Route[] = [
         name: 'Test Person',
         username: 'tester',
         unresolved: p.kind === 'oauth2' ? ['data.user.avatar'] : [],
-        // A GitHub provider's test sign-in lists the organisations and teams the person is in, by id.
+        // A GitHub provider's test sign-in lists the organizations and teams the person is in, by id.
         ...(p.kind === 'github'
           ? {
               groups: [
@@ -2840,7 +2840,7 @@ export const adminRoutes: Route[] = [
     '/api/admin/tenants/:id/providers',
     (c) => ({
       providers: tenantProvidersOf(c).map((p) => withRoutes(c, p)),
-      // What a new provider's callbacks are on: the organisation's own host (its slug under the base of the hosts).
+      // What a new provider's callbacks are on: the organization's own host (its slug under the base of the hosts).
       addresses: {
         site: 'https://notes.example.test',
         host: `https://${A(c).tenants.find((x) => x.id === c.params.id)?.slug ?? 'org'}.orgs.example.test`,
@@ -2862,11 +2862,11 @@ export const adminRoutes: Route[] = [
     (c) => {
       const b = c.body as ProviderInputLike
       if (b.template !== undefined || (b.kind !== 'oidc' && b.kind !== 'saml'))
-        throw new Refusal(400, 'invalid', "An organisation's single sign-on is OpenID Connect or SAML.")
+        throw new Refusal(400, 'invalid', "An organization's single sign-on is OpenID Connect or SAML.")
       // Its slug starts with its tenant's and a hyphen (acme-okta).
       const t = A(c).tenants.find((x) => x.id === c.params.id)
       if (t && !(b.slug ?? '').startsWith(`${t.slug}-`))
-        throw new Refusal(400, 'invalid', "An organisation's provider slug starts with its own slug and a hyphen.")
+        throw new Refusal(400, 'invalid', "An organization's provider slug starts with its own slug and a hyphen.")
       needDomain(c, b.enabled)
       if (A(c).providers.some((x) => x.slug === b.slug)) throw new Refusal(409, 'exists', 'That slug is taken.')
       const p = makeProvider(

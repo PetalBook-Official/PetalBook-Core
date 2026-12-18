@@ -73,7 +73,7 @@ const LIST_ENTRIES: Record<string, string[]> = { 'signin.passkeyRoles': ['admin'
 // A document with an editor of its own on this page (the others are edited where they belong).
 const DOC_EDITORS = new Set(['captcha.contexts'])
 
-// What a tenant's own layer writes of a value: for the captcha, only the forms an organisation may ask (the invitation
+// What a tenant's own layer writes of a value: for the captcha, only the forms an organization may ask (the invitation
 // and the setup are the site's, and the server refuses them).
 function forTenant(key: string, value: unknown): unknown {
   if (key !== 'captcha.contexts' || !value || typeof value !== 'object') return value
@@ -87,7 +87,7 @@ const OWN_PAGE = new Set(['welcome.space'])
 // The most characters of a rule's note.
 export const NOTE_MAX = 200
 
-// What a lock or a restriction of the layer above says, as a sentence with its icon (never the colour alone). A lock
+// What a lock or a restriction of the layer above says, as a sentence with its icon (never the color alone). A lock
 // names the value it holds when the key has one; a minimum and a restriction say what they ask.
 function AboveRule({
   lower,
@@ -206,7 +206,7 @@ function ValueControl({
   words?: Record<string, string>
   // The entries a list may hold, when it is one of a few.
   entries?: string[]
-  // Under a minimum from the site (tighten): whether a value would be looser than it, so that the control can grey
+  // Under a minimum from the site (tighten): whether a value would be looser than it, so that the control can gray
   // out what the server would refuse; floor and strictness bound a number.
   looser?: (v: unknown) => boolean
   floor?: unknown
@@ -247,7 +247,7 @@ function ValueControl({
         <div className="flex items-center @min-[46rem]:min-h-(--ctl)">
           <Switch
             checked={value === true}
-            // The control moves to the other value: greyed out when that one is looser than the minimum.
+            // The control moves to the other value: grayed out when that one is looser than the minimum.
             disabled={disabled || looser?.(value !== true) === true}
             aria-label={label}
             onCheckedChange={onChange}
@@ -342,8 +342,8 @@ function ValueControl({
   }
 }
 
-// The value of one layer, a single-line control centred in the first line of its row (the height of the rule's buttons
-// beside it), so that its centre is the name's.
+// The value of one layer, a single-line control centerd in the first line of its row (the height of the rule's buttons
+// beside it), so that its center is the name's.
 function ValueEditor(props: ComponentProps<typeof ValueControl>) {
   const control = <ValueControl {...props} />
   return props.kind === 'choice' || props.kind === 'limit' || props.kind === 'text' ? (
@@ -577,9 +577,9 @@ function RowTitle({
   const long = help !== undefined && isLongHelp(help)
   return (
     <>
-      {/* The first line of the row is as tall as the controls beside it (--ctl, set by the row) and everything in it is centred
+      {/* The first line of the row is as tall as the controls beside it (--ctl, set by the row) and everything in it is centerd
           on that line: the name (its padding makes one line of it exactly that tall, however many lines it wraps to), its
-          "?" and its marks. So the name shares a centre with a switch, a field or the rule's buttons. A help under it
+          "?" and its marks. So the name shares a center with a switch, a field or the rule's buttons. A help under it
           starts below that line; a rule with its note grows below the controls' first line, not around the name. */}
       <div className="flex flex-wrap items-start gap-x-2 [--line:1.75rem] @min-[46rem]:[--line:var(--ctl)]">
         <span
@@ -886,7 +886,7 @@ function TenantRow({ tenant, s, isSite }: { tenant: string; s: TenantSetting; is
   // A lock always names a value: following, while forced, forces the value in effect, never null.
   const forcing = canForce && siteLock
   const sent = follow ? (forcing ? s.effective : null) : forTenant(s.key, value)
-  // A new terms version can be told to the organisation's people by email.
+  // A new terms version can be told to the organization's people by email.
   const tellable = s.key === TERMS_VERSION && dirtyValue && !follow && typeof value === 'string' && value !== ''
   const change = {
     tenant,
@@ -979,7 +979,7 @@ function TenantRow({ tenant, s, isSite }: { tenant: string; s: TenantSetting; is
                 lockLine
               ) : (
                 <>
-                  {/* As tall as the first line of the row, so that its centre is the name's. */}
+                  {/* As tall as the first line of the row, so that its center is the name's. */}
                   <label className="flex min-h-6 w-fit max-w-full items-center gap-2 text-xs text-muted-foreground pointer-coarse:min-h-11 @min-[46rem]:min-h-(--ctl) @min-[46rem]:pointer-coarse:min-h-(--ctl)">
                     <Switch
                       checked={follow}
@@ -989,7 +989,7 @@ function TenantRow({ tenant, s, isSite }: { tenant: string; s: TenantSetting; is
                     />
                     <span>{ts.follow}</span>
                   </label>
-                  {/* Following, the value is the layer above's: shown, greyed out and not to be edited. */}
+                  {/* Following, the value is the layer above's: shown, grayed out and not to be edited. */}
                   <div data-slot="value-editor" data-inherited={follow ? '' : undefined}>
                     <ValueEditor
                       kind={s.kind}
@@ -1076,7 +1076,7 @@ function Grouped<T extends { key: string }>({
   rowId: (item: T) => string
   render: (item: T) => ReactNode
   rule?: boolean
-  // The layer of an organisation, whose columns are worded for it.
+  // The layer of an organization, whose columns are worded for it.
   tenant?: boolean
 }) {
   const draft = useSettingsDraft()
@@ -1203,20 +1203,20 @@ export function TenantLayer({
 // layer and, with tenants on, the layer of a tenant they pick (in the address, so it stays when the tab changes); a tenant
 // administrator sees their own tenant's layer, with what the site above has locked or restricted marked on each setting.
 // A group saves as one: a changed row is marked, and one bar at the bottom saves them all. The secrets belong to the
-// "records" group (they are for the mail and the services), the organisation's logo to the "people" one.
+// "records" group (they are for the mail and the services), the organization's logo to the "people" one.
 export function SettingsPanel({ group }: { group: SettingGroupId }) {
   const me = useSession().data?.user
   const isSite = useAcrossSite()
   const tenancy = useTenancy(isSite)
   const [search, setSearch] = useSearchParams()
-  // `?tenant=` with nothing after it is the whole site picked on purpose; no `tenant` at all is the person's own organisation.
+  // `?tenant=` with nothing after it is the whole site picked on purpose; no `tenant` at all is the person's own organization.
   const picked = search.get('tenant')
   // In a tenant's scope the tenant is that one, whoever the person is.
   const scope = useScope()
   const own = scope ? undefined : ownTenantOf(me)
   const scoped = useTenant(scope)
   const tenantId = scope ?? (isSite ? (picked ?? own?.id ?? '') : (own?.id ?? ''))
-  // The name of an organisation that is picked is read on its own: no list of all of them is held.
+  // The name of an organization that is picked is read on its own: no list of all of them is held.
   const named = useTenant(!scope && isSite && tenantId !== '' && tenantId !== own?.id ? tenantId : null)
   // The name of one just picked is known before it is read (the pick had it).
   const [justPicked, setJustPicked] = useState<{ id: string; name: string } | null>(null)
@@ -1226,7 +1226,7 @@ export function SettingsPanel({ group }: { group: SettingGroupId }) {
       : tenantId === own?.id
         ? (own?.name ?? named.data?.name)
         : (named.data?.name ?? (justPicked?.id === tenantId ? justPicked.name : ''))) ?? ''
-  // Picking is offered where there is more than one organisation to pick from.
+  // Picking is offered where there is more than one organization to pick from.
   const pickable = isSite && !!tenancy.data && tenancy.data.tenants > 1
   const onPick = (id: string, name: string) => {
     setJustPicked({ id, name })
@@ -1239,7 +1239,7 @@ export function SettingsPanel({ group }: { group: SettingGroupId }) {
       {isSite && <SiteLayer group={group} />}
       {isSite && group === 'records' && <SecretsSection />}
       {pickable && <TenantPicker value={tenantId} name={tenantName} onPick={onPick} />}
-      {/* The default organisation has no layer of its own (it follows the site's): the site's page shows the site's
+      {/* The default organization has no layer of its own (it follows the site's): the site's page shows the site's
           layer alone for a site administrator whose own it is, and the note when it is asked for by name. */}
       {tenantId === HOME_TENANT
         ? picked === HOME_TENANT && <DefaultSettings link={false} />

@@ -93,8 +93,8 @@ function Sample({
   )
 }
 
-// One kind that has something: a bar in the colour of its severity, the severity as a badge (an icon and its word, never
-// the colour alone), the title, the count, one muted line from the samples, and a link to the list for whom may open it.
+// One kind that has something: a bar in the color of its severity, the severity as a badge (an icon and its word, never
+// the color alone), the title, the count, one muted line from the samples, and a link to the list for whom may open it.
 // The row opens (a disclosure button) to every sample, each a link to where it is.
 function Row({
   it,

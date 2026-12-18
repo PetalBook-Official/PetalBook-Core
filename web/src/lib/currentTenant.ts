@@ -1,7 +1,7 @@
-// The organisation this tab acts in (docs/api.md, "The current organisation"). Every request of the app names it in the
+// The organization this tab acts in (docs/api.md, "The current organization"). Every request of the app names it in the
 // header X-PetalBook-Tenant, and the server checks it against the person's memberships (a tenant that is not theirs is
 // a 404, as for one that does not exist). The personal home is the default tenant. The value is the tab's own: two tabs
-// may act in two organisations at once, and each has its own cache (lib/tenantClient).
+// may act in two organizations at once, and each has its own cache (lib/tenantClient).
 //
 // Unset (null) before the session is known and while nobody is signed in: the first read of the session names none,
 // and the server answers with the person's last choice (PUT /api/session/tenant). The one who decides the value is
@@ -19,15 +19,15 @@ export function currentTenantId(): string | null {
   return current
 }
 
-// Sets the organisation the requests made from now on carry (null: none).
+// Sets the organization the requests made from now on carry (null: none).
 export function adoptCurrentTenantId(id: string | null): void {
   current = id
 }
 
-// A request carries the organisation it was made for, not the one the tab is in when it is sent or answered: what an
-// organisation's query client runs (lib/tenantClient) keeps its organisation however the tab moves meanwhile. As for the console's scope (lib/adminScope): a function run for an
-// organisation (runInTenant) makes its requests before its first await for it, and every request made later with the
-// abort signal it was given (bindTenant). Anything else (a component's own call) is made for the tab's organisation.
+// A request carries the organization it was made for, not the one the tab is in when it is sent or answered: what an
+// organization's query client runs (lib/tenantClient) keeps its organization however the tab moves meanwhile. As for the console's scope (lib/adminScope): a function run for an
+// organization (runInTenant) makes its requests before its first await for it, and every request made later with the
+// abort signal it was given (bindTenant). Anything else (a component's own call) is made for the tab's organization.
 const bySignal = new WeakMap<AbortSignal, string>()
 let running: string | null = null
 
@@ -36,7 +36,7 @@ export function bindTenant(signal: AbortSignal, tenant: string): void {
   bySignal.set(signal, tenant)
 }
 
-// The organisation requests made with signal were bound to, if any.
+// The organization requests made with signal were bound to, if any.
 export const tenantOfSignal = (signal: AbortSignal): string | undefined => bySignal.get(signal)
 
 // Calls fn for tenant: every request it makes at once, and every one made later with `signal`, is made for it.
@@ -51,15 +51,15 @@ export function runInTenant<T>(tenant: string, fn: () => T, signal?: AbortSignal
   }
 }
 
-// The organisation a request is made for, decided when it is made: its signal's, that of the function making it, or
+// The organization a request is made for, decided when it is made: its signal's, that of the function making it, or
 // the tab's (null: none).
 export function tenantOfRequest(signal?: AbortSignal | null): string | null {
   return (signal ? bySignal.get(signal) : undefined) ?? running ?? current
 }
 
-// A function made for an organisation that goes on sending after an await (a write of several steps) calls this at its
+// A function made for an organization that goes on sending after an await (a write of several steps) calls this at its
 // start, before its first await, and runs each later step with what it gives: the step's requests are made for the
-// organisation, and in the console's scope, that the function was made for, wherever the tab moved meanwhile.
+// organization, and in the console's scope, that the function was made for, wherever the tab moved meanwhile.
 export function keepMadeFor(): <T>(step: () => T) => T {
   const tenant = tenantOfRequest()
   const scope = scopeOfRequest()

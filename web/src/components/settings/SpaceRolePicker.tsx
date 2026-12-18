@@ -11,7 +11,7 @@ import { tr } from '@/i18n/roles'
 export const BUILT_IN_ROLES: readonly SpaceRole[] = ['owner', 'editor', 'viewer']
 
 // What may be chosen as a role in a space. Whoever manages its members asks the server (the built-in roles, then the
-// organisation's space roles, each with whether the caller may give it); everyone else, and a personal space, has the
+// organization's space roles, each with whether the caller may give it); everyone else, and a personal space, has the
 // three built-in roles and no names for custom ones.
 export function useSpaceRoleChoices(space: string, manage: boolean) {
   const q = useSpaceRoles(space, manage)
@@ -43,7 +43,7 @@ export function startRole(options: readonly RoleOption[], want: string): string 
   return (options.find((o) => o.value === want && !o.disabled) ?? options.find((o) => !o.disabled))?.value ?? want
 }
 
-// The select of a member's or a group's role. With the organisation's own roles the choices are in two groups; a choice
+// The select of a member's or a group's role. With the organization's own roles the choices are in two groups; a choice
 // the caller may not give is listed, disabled, with the reason; a role held that is not among the choices (one that no
 // longer exists) is shown as it is.
 export function SpaceRoleSelect({

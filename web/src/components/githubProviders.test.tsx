@@ -12,7 +12,7 @@ import { addTenant, tenancyOn } from '@/testing/adminScene'
 import type { FixtureServer } from '@/api/fixtures/server'
 import { click, installDomShims, mount, settle, type, type FxMounted } from '@/testing/harness'
 
-// Several GitHub providers: the site's console lists them and adds one, the organisation's console has its own beside the
+// Several GitHub providers: the site's console lists them and adds one, the organization's console has its own beside the
 // site's, the installations name their provider, and a person connects with a code where no browser can come back.
 
 beforeAll(installDomShims)
@@ -131,7 +131,7 @@ describe('the GitHub providers of the site', () => {
   })
 })
 
-describe("an organisation's own GitHub providers", () => {
+describe("an organization's own GitHub providers", () => {
   let tenant = ''
   async function open(own: boolean, scene: (d: FixtureServer['data']) => void = () => {}) {
     m = await mount(adminRoutes, {
@@ -152,13 +152,13 @@ describe("an organisation's own GitHub providers", () => {
     })
   }
 
-  it('shows nothing of it while the site does not allow it and the organisation has none', async () => {
+  it('shows nothing of it while the site does not allow it and the organization has none', async () => {
     await open(false)
     await settle(() => text().includes(tg.installs.titleOrg), 'the console')
     expect(text()).not.toContain(tg.providers.org.title)
   })
 
-  it('offers to add one while the site allows it, at the organisation’s own address', async () => {
+  it('offers to add one while the site allows it, at the organization’s own address', async () => {
     await open(true)
     await settle(() => text().includes(tg.providers.org.title), 'the section')
     expect(text()).toContain('GitHub (github.com)')
@@ -185,12 +185,12 @@ describe("an organisation's own GitHub providers", () => {
     expect(button(tg.providers.add)).toBeUndefined()
   })
 
-  it('installs at the provider the organisation picks, and names it on what is installed', async () => {
+  it('installs at the provider the organization picks, and names it on what is installed', async () => {
     const assign = vi.fn()
     vi.spyOn(window, 'location', 'get').mockReturnValue({ ...window.location, assign })
     await open(true, (d) => {
       githubProviderMore(d, 'acme-ghes', { label: 'Acme GHES' }, true)
-      // The organisation's own provider is among the providers people may connect (as the server lists it for them).
+      // The organization's own provider is among the providers people may connect (as the server lists it for them).
       d.area.connections.providers.push({
         id: 'acme-ghes',
         type: 'github',

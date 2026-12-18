@@ -1,8 +1,8 @@
-// The ten colours a tag can have (docs/api.md, "Folders and tags"). The server
+// The ten colors a tag can have (docs/api.md, "Folders and tags"). The server
 // stores only the name; how each one looks is decided here, by the `tag-*`
 // classes at the end of index.css. Those derive the look from one fixed hue
 // per name, with opacity, so every palette and both modes get a readable chip
-// without any palette needing a colour per tag.
+// without any palette needing a color per tag.
 
 import type { CSSProperties } from 'react'
 import type { TagColor, TagColorName } from '../api/types.ts'
@@ -42,8 +42,8 @@ export const TAG_BG_PERCENT = 12
 
 const HEX = /^#[0-9a-f]{6}$/i
 
-// What a colour from the server is: a preset name, a custom `#rrggbb`
-// (returned in lower case), or nothing usable, which is drawn as no colour.
+// What a color from the server is: a preset name, a custom `#rrggbb`
+// (returned in lower case), or nothing usable, which is drawn as no color.
 export type ParsedTagColor = { kind: 'preset'; name: TagColorName } | { kind: 'custom'; hex: `#${string}` }
 
 export function parseTagColor(v: unknown): ParsedTagColor | null {
@@ -63,7 +63,7 @@ export function normalizeHex(input: string): `#${string}` | null {
   return HEX.test(hex) ? (hex.toLowerCase() as `#${string}`) : null
 }
 
-// A tag with no colour is drawn plain. A custom colour shares the preset rule
+// A tag with no color is drawn plain. A custom color shares the preset rule
 // in index.css and brings its hue in `--tag-hue` (see tagColorStyle).
 export function tagColorClass(color: TagColor | undefined): string {
   const p = parseTagColor(color)

@@ -1,7 +1,7 @@
 import { SPACE_KEYS, groupKeys } from '@/lib/roleKeys'
 import { tr } from '@/i18n/roles'
 
-// What a built-in role includes, read only: the organisation's permissions by area, each in plain words with a
+// What a built-in role includes, read only: the organization's permissions by area, each in plain words with a
 // sentence on what it allows; a space's permissions as the four a space has.
 export function PermissionAreas({ keys, level }: { keys: readonly string[]; level: 'tenant' | 'space' }) {
   if (level === 'space') {

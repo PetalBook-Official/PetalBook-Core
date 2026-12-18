@@ -130,7 +130,7 @@ export function GroupMembers({ space, groups, manage }: { space: SpaceInfo; grou
                     choices={picker.choices}
                     names={picker.names}
                     custom={picker.custom}
-                    label={t.fmt.labelled(g.name, tgs.role)}
+                    label={t.fmt.labeled(g.name, tgs.role)}
                     disabled={setRole.isPending}
                     onChange={(r) => void change(g, r)}
                   />
@@ -145,7 +145,7 @@ export function GroupMembers({ space, groups, manage }: { space: SpaceInfo; grou
               </div>
               {manage && (
                 <RowMenu
-                  label={t.fmt.labelled(tp.list.more, g.name)}
+                  label={t.fmt.labeled(tp.list.more, g.name)}
                   actions={[{ label: tgs.remove, icon: <Trash2 />, onSelect: () => setAsking(g), destructive: true }]}
                 />
               )}
@@ -248,7 +248,7 @@ export function EffectiveMembers({ space, manage }: { space: string; manage: boo
             <PanelSkeleton />
           ) : list.isError && !list.data ? (
             <ErrorState
-              message={t.fmt.labelled(tgs.effectiveLoadFailed, list.error.message)}
+              message={t.fmt.labeled(tgs.effectiveLoadFailed, list.error.message)}
               onRetry={() => void list.refetch()}
             />
           ) : items.length === 0 ? (
