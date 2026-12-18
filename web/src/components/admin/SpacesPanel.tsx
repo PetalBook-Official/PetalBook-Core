@@ -533,7 +533,7 @@ function RowActions({
         />
       )}
       <DropdownMenu>
-        <DropdownMenuTrigger render={<Button variant="ghost" className="size-10" aria-label={sp.moreFor(s.name)} />}>
+        <DropdownMenuTrigger render={<Button variant="ghost" aria-label={sp.moreFor(s.name)} />}>
           <MoreHorizontal />
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end" className="min-w-48">

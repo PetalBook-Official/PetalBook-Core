@@ -19,7 +19,7 @@ import { BlockError, BlockPart } from '../settings/Changed'
 import { SettingsDraft, useDraftBlock, useFormValues, useSettingsDraft } from '../settings/draft'
 import { PersonCard, CardBody, CardRows } from './PersonCard'
 import { tu } from '@/i18n/usage'
-import { ChangePersonEmailDialog, EditPersonDialog, isManaged } from './PersonEditDialogs'
+import { EditPersonDialog, isManaged } from './PersonEditDialogs'
 import { EmailList } from '@/components/settings/EmailsSection'
 import { tm } from '@/i18n/mail'
 import { conflictMessage, type UserPatch } from './useUserChange'
@@ -60,7 +60,6 @@ function ProfileCards({
   site: boolean
 }) {
   const [editing, setEditing] = useState(false)
-  const [changingEmail, setChangingEmail] = useState(false)
   const store = useSettingsDraft()?.store
   // A site administrator is edited by site administrators only; the server refuses anyone else.
   const canEdit = site || adminKindOf(u) !== 'site'
@@ -103,7 +102,7 @@ function ProfileCards({
         id="person-account"
         action={
           canEdit && (
-            <Button type="button" variant="outline" className="h-10" disabled={busy} onClick={() => setEditing(true)}>
+            <Button type="button" variant="outline" size="sm" disabled={busy} onClick={() => setEditing(true)}>
               <Pencil aria-hidden="true" />
               {tp.profile.editProfile}
             </Button>
@@ -122,11 +121,6 @@ function ProfileCards({
           <dd className="flex min-w-0 flex-wrap items-center gap-2">
             <span className="break-all">{u.email || tp.profile.noEmail}</span>
             {isManaged(u) && u.email && <Badge variant="secondary">{tp.admin.managed}</Badge>}
-            {canEdit && (
-              <Button type="button" variant="outline" size="sm" disabled={busy} onClick={() => setChangingEmail(true)}>
-                {tp.profile.change}
-              </Button>
-            )}
           </dd>
         </dl>
         {u.emails && u.emails.length > 1 && (
@@ -210,7 +204,6 @@ function ProfileCards({
         </PersonCard>
       )}
       <EditPersonDialog u={u} open={editing} onOpenChange={setEditing} />
-      <ChangePersonEmailDialog u={u} open={changingEmail} onOpenChange={setChangingEmail} />
     </div>
   )
 }

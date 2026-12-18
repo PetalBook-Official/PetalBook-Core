@@ -8,7 +8,6 @@ import { Button } from '@/components/ui/button'
 import { formatBytes } from '@/lib/bytes'
 import { failureText } from '@/lib/failure'
 import { browserCodec, prepareImage, type ImageCodec } from '@/lib/imageCompress'
-import { touchHeight } from '@/lib/touch'
 import { getUploadOriginal } from '@/lib/uploadPrefs'
 import { t } from '@/i18n'
 import type { PageImage } from './cover'
@@ -101,11 +100,11 @@ export function CoverDialog({
       footer={
         <>
           {hasCover && (
-            <Button variant="outline" disabled={busy !== null} onClick={() => void save('')} className={touchHeight}>
+            <Button variant="outline" disabled={busy !== null} onClick={() => void save('')}>
               {t.cover.removeCover}
             </Button>
           )}
-          <Button variant="outline" disabled={busy !== null} onClick={() => change(false)} className={touchHeight}>
+          <Button variant="outline" disabled={busy !== null} onClick={() => change(false)}>
             {t.common.close}
           </Button>
         </>

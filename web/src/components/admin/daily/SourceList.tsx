@@ -208,7 +208,7 @@ export function SourceList({ data, tenant }: { data: SourceData; tenant?: string
       <AdminPageActions>
         {withLines ? (
           <DropdownMenu>
-            <DropdownMenuTrigger render={<Button type="button" className="h-10" />}>
+            <DropdownMenuTrigger render={<Button type="button" />}>
               <Plus aria-hidden="true" />
               {d.list.add}
               <ChevronDown aria-hidden="true" />
@@ -223,7 +223,7 @@ export function SourceList({ data, tenant }: { data: SourceData; tenant?: string
             </DropdownMenuContent>
           </DropdownMenu>
         ) : (
-          <Button type="button" className="h-10" onClick={() => setApi({ api: null })}>
+          <Button type="button" onClick={() => setApi({ api: null })}>
             <Plus aria-hidden="true" />
             {d.addApi}
           </Button>

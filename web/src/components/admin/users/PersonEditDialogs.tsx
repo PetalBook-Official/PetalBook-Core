@@ -44,7 +44,11 @@ interface DialogProps {
   onOpenChange: (open: boolean) => void
 }
 
-// An administrator edits a person's name and username. The person is told, and what was there is in the audit log.
+// An administrator edits who a person is: name, username and address. The person is told, and what was there is in the
+// audit log. The name and the username go in one request and the address in another, and only when it changed: the
+// address has its own consequences (it must be verified again, the old one is told), its own refusals (`email_taken`),
+// and its own way of being set (a link to verify, or marked verified). A refusal is said under the field it is about, and
+// what was saved before it stays saved: the dialog does not send it a second time.
 export function EditPersonDialog(props: DialogProps) {
   return props.open ? <EditPersonInner {...props} /> : null
 }
@@ -54,44 +58,90 @@ function EditPersonInner({ u, open, onOpenChange }: DialogProps) {
   const after = useAfterEdit()
   const [name, setName] = useState(u.name)
   const [username, setUsername] = useState(u.username)
+  const [email, setEmail] = useState(u.email)
+  const [mode, setMode] = useState<'verify' | 'mark'>('verify')
+  // What the server holds of the name and username now: after a save they are the saved values, so a second try
+  // after a refused address sends only the address.
+  const [saved, setSaved] = useState({ name: u.name, username: u.username })
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
+  const [usernameError, setUsernameError] = useState('')
+  const [emailError, setEmailError] = useState('')
+  const [kept, setKept] = useState(false)
+  const [result, setResult] = useState('')
   const managed = isManaged(u)
+  const emailChanged = email.trim() !== u.email
 
   const submit = async (e: FormEvent) => {
     e.preventDefault()
-    if (busy) return
-    const body: { name?: string; username?: string } = {}
-    if (name.trim() !== u.name) body.name = name.trim()
-    if (username.trim() !== u.username) body.username = username.trim()
-    if (Object.keys(body).length === 0) return onOpenChange(false)
-    setBusy(true)
+    if (busy || result) return
     setError('')
+    setUsernameError('')
+    setEmailError('')
+    // The server would take "" as removing the address; that is not something this dialog does by accident.
+    if (emailChanged && email.trim() === '' && u.email !== '') return setEmailError(tp.profile.emailRequired)
+    const body: { name?: string; username?: string } = {}
+    if (name.trim() !== saved.name) body.name = name.trim()
+    if (username.trim() !== saved.username) body.username = username.trim()
+    const withEmail = emailChanged && email.trim() !== ''
+    if (Object.keys(body).length === 0 && !withEmail) return onOpenChange(false)
+    setBusy(true)
     try {
-      await inScope(() => adminApi.updateUser(u.id, body))
-      await after()
-      toast.success(tp.admin.edited)
-      onOpenChange(false)
-    } catch (err) {
-      setError(errorOf(err))
+      if (Object.keys(body).length > 0) {
+        try {
+          await inScope(() => adminApi.updateUser(u.id, body))
+        } catch (err) {
+          if (err instanceof ApiError && err.code === 'exists') setUsernameError(err.message)
+          else setError(errorOf(err))
+          return
+        }
+        setKept(true)
+        setSaved({ name: name.trim(), username: username.trim() })
+        await after()
+      }
+      if (!withEmail) {
+        toast.success(tp.admin.edited)
+        return onOpenChange(false)
+      }
+      try {
+        const r = await inScope(() => adminApi.updateUser(u.id, { email: email.trim(), emailMode: mode }))
+        await after()
+        setResult(
+          mode === 'mark' || r.verification === undefined
+            ? tp.admin.edited
+            : r.verification === 'sent'
+              ? tp.admin.emailSent(r.user.email)
+              : tp.admin.emailNotSent,
+        )
+      } catch (err) {
+        setEmailError(errorOf(err))
+      }
+    } finally {
+      setBusy(false)
     }
-    setBusy(false)
   }
 
+  const done = result !== ''
   return (
     <ResponsiveDialog
       open={open}
       onOpenChange={onOpenChange}
       title={tp.profile.editProfile}
       footer={
-        <>
-          <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
-            {tp.cancel}
+        done ? (
+          <Button type="button" onClick={() => onOpenChange(false)}>
+            {tp.done}
           </Button>
-          <Button type="submit" form="edit-person-form" disabled={busy || name.trim() === ''}>
-            {busy ? tp.profile.saving : tp.profile.save}
-          </Button>
-        </>
+        ) : (
+          <>
+            <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
+              {tp.cancel}
+            </Button>
+            <Button type="submit" form="edit-person-form" disabled={busy || name.trim() === ''}>
+              {busy ? tp.profile.saving : tp.profile.save}
+            </Button>
+          </>
+        )
       }
     >
       <form id="edit-person-form" className="grid gap-4 py-1" onSubmit={(e) => void submit(e)} noValidate>
@@ -102,119 +152,57 @@ function EditPersonInner({ u, open, onOpenChange }: DialogProps) {
           autoFocus
           required
           autoComplete="off"
+          disabled={done}
         />
         <Field
           label={tp.profile.username}
           help={tp.profile.usernameHelp}
+          error={usernameError}
           value={username}
           onChange={(e) => setUsername(e.target.value)}
           autoComplete="off"
           autoCapitalize="none"
           spellCheck={false}
+          disabled={done}
         />
-        {managed && <Managed />}
-        <FormMessage>{error}</FormMessage>
-      </form>
-    </ResponsiveDialog>
-  )
-}
-
-// Changing a person's address: verify it (send the link, the default) or mark it verified. The old address is told.
-export function ChangePersonEmailDialog(props: DialogProps) {
-  return props.open ? <ChangePersonEmailInner {...props} /> : null
-}
-
-function ChangePersonEmailInner({ u, open, onOpenChange }: DialogProps) {
-  const inScope = useInScope()
-  const after = useAfterEdit()
-  const [email, setEmail] = useState('')
-  const [mode, setMode] = useState<'verify' | 'mark'>('verify')
-  const [busy, setBusy] = useState(false)
-  const [error, setError] = useState('')
-  const [result, setResult] = useState('')
-
-  const submit = async (e: FormEvent) => {
-    e.preventDefault()
-    if (busy || result) return
-    setBusy(true)
-    setError('')
-    try {
-      const r = await inScope(() => adminApi.updateUser(u.id, { email: email.trim(), emailMode: mode }))
-      await after()
-      setResult(
-        mode === 'mark' || r.verification === undefined
-          ? tp.admin.edited
-          : r.verification === 'sent'
-            ? tp.admin.emailSent(r.user.email)
-            : tp.admin.emailNotSent,
-      )
-    } catch (err) {
-      setError(errorOf(err))
-    }
-    setBusy(false)
-  }
-
-  return (
-    <ResponsiveDialog
-      open={open}
-      onOpenChange={onOpenChange}
-      title={tp.profile.changeEmail}
-      footer={
-        result ? (
-          <Button type="button" onClick={() => onOpenChange(false)}>
-            {tp.done}
-          </Button>
-        ) : (
-          <>
-            <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
-              {tp.cancel}
-            </Button>
-            <Button
-              type="submit"
-              form="change-person-email-form"
-              disabled={busy || email.trim() === '' || email.trim() === u.email}
-            >
-              {busy ? tp.profile.saving : tp.admin.saveEmail}
-            </Button>
-          </>
-        )
-      }
-    >
-      <form id="change-person-email-form" className="grid gap-4 py-1" onSubmit={(e) => void submit(e)} noValidate>
         <Field
-          label={tp.profile.newEmail}
+          label={tp.profile.email}
+          help={tp.admin.emailNote}
+          error={emailError}
           type="email"
           value={email}
           onChange={(e) => setEmail(e.target.value)}
           autoComplete="off"
-          autoFocus
-          disabled={result !== ''}
+          disabled={done}
         />
-        <fieldset className="grid gap-2" disabled={result !== ''}>
-          <legend className="mb-1 text-sm font-medium">{tp.admin.emailMode}</legend>
-          {(
-            [
-              ['verify', tp.admin.modeVerify, tp.admin.modeVerifyHelp],
-              ['mark', tp.admin.modeMark, tp.admin.modeMarkHelp],
-            ] as const
-          ).map(([value, label, help]) => (
-            <label key={value} className="flex min-h-10 items-start gap-3 text-sm">
-              <input
-                type="radio"
-                name="email-mode"
-                className="mt-1 size-4 accent-[var(--brand)]"
-                checked={mode === value}
-                onChange={() => setMode(value)}
-              />
-              <span className="min-w-0">
-                {label}
-                <span className="block text-xs text-muted-foreground">{help}</span>
-              </span>
-            </label>
-          ))}
-        </fieldset>
-        {isManaged(u) && <Managed />}
+        {emailChanged && email.trim() !== '' && (
+          <fieldset className="grid gap-2" disabled={done}>
+            <legend className="mb-1 text-sm font-medium">{tp.admin.emailMode}</legend>
+            {(
+              [
+                ['verify', tp.admin.modeVerify, tp.admin.modeVerifyHelp],
+                ['mark', tp.admin.modeMark, tp.admin.modeMarkHelp],
+              ] as const
+            ).map(([value, label, help]) => (
+              <label key={value} className="flex min-h-10 items-start gap-3 text-sm">
+                <input
+                  type="radio"
+                  name="email-mode"
+                  className="mt-1 size-4 accent-[var(--brand)]"
+                  checked={mode === value}
+                  onChange={() => setMode(value)}
+                />
+                <span className="min-w-0">
+                  {label}
+                  <span className="block text-xs text-muted-foreground">{help}</span>
+                </span>
+              </label>
+            ))}
+          </fieldset>
+        )}
+        {managed && <Managed />}
         <FormMessage>{error}</FormMessage>
+        {kept && emailError !== '' && <FormMessage tone="info">{tp.admin.profileSaved}</FormMessage>}
         <FormMessage tone="info">{result}</FormMessage>
       </form>
     </ResponsiveDialog>

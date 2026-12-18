@@ -109,7 +109,6 @@ export const peopleEn: PeopleMessages = {
   failed: 'That did not work',
   profile: {
     editProfile: 'Edit profile',
-    change: 'Change',
     avatar: 'Avatar',
     avatarNote:
       'A new picture is applied at once, without Save. Until you upload one, the avatar is the initials of your saved name.',
@@ -124,8 +123,6 @@ export const peopleEn: PeopleMessages = {
     save: 'Save',
     saving: 'Saving…',
     saved: 'Saved',
-    newEmail: 'New email address',
-    changeEmail: 'Change email',
     changeEmailHelp: 'A verification email goes to the new address; the old address gets a note with no link in it.',
     emailSent: (email: string) =>
       `A verification email was sent to ${email}. The address counts as verified once its link is opened.`,
@@ -215,7 +212,9 @@ export const peopleEn: PeopleMessages = {
     modeMark: 'Mark as verified',
     modeMarkHelp:
       'It counts as verified without an email. A site administrator’s mark counts; an organisation administrator’s is shown but does not hold the address.',
-    saveEmail: 'Change email',
+    emailNote:
+      'A changed address is not trusted until it has been verified: until then the person cannot sign in with it, and no password reset link is sent to it. With a verification email, the person verifies it by opening the link; marking it as verified yourself skips that step. The old address receives a notice without a link.',
+    profileSaved: 'The name and username were saved. The address was not changed.',
     edited: 'Saved. The person gets a notice.',
     emailSent: (email: string) => `A verification email was sent to ${email}.`,
     emailNotSent:

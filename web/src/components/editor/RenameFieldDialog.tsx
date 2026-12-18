@@ -71,14 +71,10 @@ export function RenameFieldDialog({
             </p>
           )}
           <DialogFooter>
-            <Button type="button" variant="outline" className="h-10" onClick={onClose}>
+            <Button type="button" variant="outline" onClick={onClose}>
               {tp.panel.cancel}
             </Button>
-            <Button
-              type="submit"
-              className="h-10"
-              disabled={rename.isPending || key.trim() === '' || key.trim() === field}
-            >
+            <Button type="submit" disabled={rename.isPending || key.trim() === '' || key.trim() === field}>
               {tp.panel.renameConfirm}
             </Button>
           </DialogFooter>

@@ -184,7 +184,6 @@ export function JoinRequests({
               <Button
                 type="button"
                 variant="outline"
-                className="h-10 sm:h-9"
                 disabled={q.isFetchingNextPage}
                 onClick={() => void q.fetchNextPage()}
               >

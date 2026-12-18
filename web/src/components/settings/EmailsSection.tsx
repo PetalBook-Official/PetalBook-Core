@@ -143,7 +143,7 @@ export function EmailsSection({ account }: { account: AccountInfo }) {
                   <DropdownMenuTrigger
                     aria-label={tm.emails.actionsFor(e.email)}
                     disabled={busy !== ''}
-                    className="inline-flex size-10 shrink-0 items-center justify-center rounded-lg border text-muted-foreground outline-none transition-colors hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50 data-popup-open:bg-muted"
+                    className="inline-flex size-8 pointer-coarse:size-9 touch-hit shrink-0 items-center justify-center rounded-lg border text-muted-foreground outline-none transition-colors hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50 data-popup-open:bg-muted"
                   >
                     <Ellipsis aria-hidden="true" />
                   </DropdownMenuTrigger>
@@ -220,7 +220,7 @@ export function EmailsSection({ account }: { account: AccountInfo }) {
       {emails.some((e) => e.markedByAdmin) && <p className="text-xs text-muted-foreground">{tm.emails.markedHelp}</p>}
       {mailOn && (
         <div>
-          <Button type="button" variant="outline" className="h-10" onClick={() => setAdding(true)}>
+          <Button type="button" variant="outline" onClick={() => setAdding(true)}>
             <Plus aria-hidden="true" />
             {tm.emails.add}
           </Button>

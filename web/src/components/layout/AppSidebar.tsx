@@ -460,7 +460,7 @@ export function ExitViewButton({ user, leave }: { user: string; leave?: (back: s
   return (
     <Button
       variant="ghost"
-      className="h-9 min-w-0 flex-1 justify-start gap-2 px-1.5"
+      className="min-w-0 flex-1 justify-start gap-2 px-1.5"
       onClick={() => void exitViewAs(user, leave)}
     >
       <LogOut className="size-4" aria-hidden="true" />

@@ -233,7 +233,7 @@ function MoveOffer({ space }: { space: string }) {
               </p>
             )}
             <div>
-              <Button type="button" className="min-h-11" disabled={move.isPending || running} onClick={go}>
+              <Button type="button" disabled={move.isPending || running} onClick={go}>
                 {move.isPending ? <Spinner /> : <ArrowRightLeft aria-hidden="true" />}
                 {tm.offer.moveTo(places[to] ?? to)}
               </Button>

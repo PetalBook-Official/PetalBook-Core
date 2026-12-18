@@ -179,10 +179,10 @@ export function ViewAsDialog({
             </div>
             <FormMessage>{error}</FormMessage>
             <DialogFooter>
-              <Button type="button" variant="outline" className="h-10 sm:h-9" onClick={onClose}>
+              <Button type="button" variant="outline" onClick={onClose}>
                 {tc.person.viewAsDialog.cancel}
               </Button>
-              <Button type="submit" className="h-10 sm:h-9" disabled={!ok || busy}>
+              <Button type="submit" disabled={!ok || busy}>
                 {busy && <Spinner />}
                 {busy ? tc.person.viewAsDialog.starting : tc.person.viewAsDialog.start}
               </Button>
@@ -250,7 +250,7 @@ function Waiting({
           </p>
           {note}
           <DialogFooter>
-            <Button type="button" variant="outline" className="h-10 sm:h-9" onClick={onClose}>
+            <Button type="button" variant="outline" onClick={onClose}>
               {v.close}
             </Button>
           </DialogFooter>
@@ -266,7 +266,7 @@ function Waiting({
           </p>
           {note}
           <DialogFooter>
-            <Button type="button" variant="outline" className="h-10 sm:h-9" disabled={cancelling} onClick={onCancel}>
+            <Button type="button" variant="outline" disabled={cancelling} onClick={onCancel}>
               {cancelling && <Spinner />}
               {cancelling ? v.cancelling : v.cancelRequest}
             </Button>
@@ -278,11 +278,10 @@ function Waiting({
         <div className="grid gap-4" data-slot="view-as-ready">
           {head(v.readyTitle, v.readyBody(name))}
           <DialogFooter>
-            <Button type="button" variant="outline" className="h-10 sm:h-9" onClick={onClose}>
+            <Button type="button" variant="outline" onClick={onClose}>
               {v.close}
             </Button>
             <Button
-              className="h-10 sm:h-9"
               render={
                 <a href={viewAsEntry(phase.id, browserAddress())} target="_blank" rel="noopener" onClick={onClose} />
               }
@@ -303,10 +302,10 @@ function Waiting({
         <div className="grid gap-4" data-slot="view-as-ended" data-why={phase.why}>
           {head(text[0], text[1])}
           <DialogFooter>
-            <Button type="button" variant="outline" className="h-10 sm:h-9" onClick={onClose}>
+            <Button type="button" variant="outline" onClick={onClose}>
               {v.close}
             </Button>
-            <Button type="button" className="h-10 sm:h-9" onClick={onAgain}>
+            <Button type="button" onClick={onAgain}>
               {v.again}
             </Button>
           </DialogFooter>

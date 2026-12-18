@@ -126,7 +126,7 @@ export function GroupsPanel() {
   return (
     <div className="min-w-0 space-y-4">
       <AdminPageActions>
-        <Button type="button" className="h-10" onClick={() => setCreating(true)}>
+        <Button type="button" onClick={() => setCreating(true)}>
           <Plus aria-hidden="true" />
           {ta.create}
         </Button>

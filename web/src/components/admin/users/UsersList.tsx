@@ -240,13 +240,13 @@ function AccountsList() {
       {(canInvite || canManage) && (
         <AdminPageActions>
           {canManage && (
-            <Button className="h-10" variant="outline" onClick={() => setCreating(true)}>
+            <Button variant="outline" onClick={() => setCreating(true)}>
               <UserRoundPlus aria-hidden="true" />
               {tc.users.create}
             </Button>
           )}
           {canInvite && (
-            <Button className="h-10" render={<Link to={adminPath('users', 'invites')} />} nativeButton={false}>
+            <Button render={<Link to={adminPath('users', 'invites')} />} nativeButton={false}>
               <UserPlus aria-hidden="true" />
               {tc.users.invite}
             </Button>

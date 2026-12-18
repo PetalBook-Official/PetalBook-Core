@@ -20,15 +20,14 @@ export interface RowAction {
 }
 
 // The ⋯ menu at the end of a row of a list. `label` names the row for assistive technology.
-// `large`: a 44-pixel target, for the lists a person reaches with a thumb.
-export function RowMenu({ label, actions, large = false }: { label: string; actions: RowAction[]; large?: boolean }) {
+export function RowMenu({ label, actions }: { label: string; actions: RowAction[] }) {
   if (actions.length === 0) return null
   return (
     <DropdownMenu>
       <DropdownMenuTrigger
         aria-label={label}
         title={tp.list.more}
-        className={`inline-flex ${large ? 'size-11' : 'size-10'} pointer-coarse:size-9 touch-hit shrink-0 items-center justify-center rounded-md text-muted-foreground outline-none transition-colors hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50 data-popup-open:bg-muted`}
+        className="inline-flex size-8 pointer-coarse:size-9 touch-hit shrink-0 items-center justify-center rounded-md text-muted-foreground outline-none transition-colors hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50 data-popup-open:bg-muted"
       >
         <Ellipsis className="size-4" aria-hidden="true" />
       </DropdownMenuTrigger>

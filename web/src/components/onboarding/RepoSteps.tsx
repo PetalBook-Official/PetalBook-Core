@@ -84,7 +84,7 @@ export function RepoSteps({ onNavigate }: { onNavigate?: () => void }) {
                     <p className="text-muted-foreground">{t.what}</p>
                     {t.authorise && <p className="text-muted-foreground">{t.authorise}</p>}
                     {now && t.action && t.section && (
-                      <Button size="sm" className="mt-1 h-10 sm:h-8" onClick={() => go(t.section!)}>
+                      <Button size="sm" className="mt-1" onClick={() => go(t.section!)}>
                         {t.action}
                       </Button>
                     )}
