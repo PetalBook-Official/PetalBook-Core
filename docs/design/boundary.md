@@ -66,7 +66,7 @@ set's own rule is unchanged: it may not import the client set, and not
   audit of reads and the like. The engine's host has no roles: it is one person
   who owns one space.
 - `client/userstate`: the statements for a person's own state (drafts,
-  favourites, moves of folders, the marks of notifications), written once and
+  favorites, moves of folders, the marks of notifications), written once and
   run by the server's database (SQLite and PostgreSQL) and by the engine's file.
 - `client/localstate`: the engine's file, `local.db`, which holds that state
   and the registry table of the spaces the engine serves.

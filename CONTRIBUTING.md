@@ -158,9 +158,9 @@ SemVer tags: `vX.Y.Z`, and `vX.Y.Z-rc.N` for pre-releases. The project is
 A tag is a version of the Go module, which the checksum database records, so
 a tag is never moved or deleted; a mistake gets a new version.
 
-## Contributor licence agreement
+## Contributor license agreement
 
 Contributions from anyone other than the maintainers need a signed
-contributor licence agreement (CLA) before they can be merged, so that the
+contributor license agreement (CLA) before they can be merged, so that the
 official builds can stay in the app stores. How it is signed is not settled
 yet; until it is, a maintainer will say what is needed in the pull request.

@@ -7,8 +7,8 @@ page.
 
 ```
 welcome/
-  zh-CN/   ten pages, Chinese
-  en/      the same ten pages, English
+  zh-CN/   ten pages, Chinese (zh-CN)
+  en-US/   the same ten pages, English (en-US, US spelling)
 ```
 
 Each file is a page exactly as a space stores it: a `---` header with a fixed

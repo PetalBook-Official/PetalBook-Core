@@ -24,10 +24,10 @@ These pages are your own copy. Change them as you like, or delete them.
 
 1. [Writing basics](Writing%20basics.md "6HFGWVYBWF"): headings, lists, checklists, formulas, code, images
 2. [Links between pages](Links%20between%20pages.md "6HFGWW4X7M"): links and backlinks
-3. [Organising your pages](Organising%20your%20pages.md "6HFGWXCZ0Z"): folders, tags, favourites, search
+3. [Organizing your pages](Organizing%20your%20pages.md "6HFGWXCZ0Z"): folders, tags, favorites, search
 4. [Adding structure](Adding%20structure.md "6HFGWYV18X"): types, views, templates
 5. [Capturing quickly](Capturing%20quickly.md "6HFGWZKZNR"): quick note, inbox, drop area
-6. [Spaces and people](Spaces%20and%20people.md "6HFGX07KBD"): spaces, members, organisations
+6. [Spaces and people](Spaces%20and%20people.md "6HFGX07KBD"): spaces, members, organizations
 7. [History and safety](History%20and%20safety.md "6HFGX1VWY0"): versions, restore, recycle bin
 8. [Your own Git repository](Your%20own%20Git%20repository.md "6HFGX27QZX"): sync to GitHub, GitLab and others
 9. [API and AI assistants](API%20and%20AI%20assistants.md "6HFGX3RG90"): tokens and MCP
