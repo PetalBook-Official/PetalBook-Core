@@ -27,7 +27,6 @@ export function SpaceIconSection({ space, readOnly }: { space: SpaceInfo; readOn
   const current = space.icon ?? null
   const kind = !current ? null : 'url' in current ? 'image' : 'emoji' in current ? 'emoji' : 'icon'
   const busy = icon.set.isPending || icon.upload.isPending || icon.remove.isPending
-  const big = 'h-11 lg:h-8'
 
   const upload = async (file: File) => {
     await icon.upload.mutateAsync(file).catch((e: unknown) => {
@@ -80,18 +79,12 @@ export function SpaceIconSection({ space, readOnly }: { space: SpaceInfo; readOn
             disabled={busy}
             extra={
               <>
-                <Button
-                  type="button"
-                  variant="outline"
-                  className={big}
-                  disabled={busy}
-                  onClick={() => setPicking(true)}
-                >
+                <Button type="button" variant="outline" disabled={busy} onClick={() => setPicking(true)}>
                   <SmilePlus aria-hidden="true" />
                   {kind === 'emoji' || kind === 'icon' ? w.pickChange : w.pick}
                 </Button>
                 {current && (
-                  <Button type="button" variant="outline" className={big} disabled={busy} onClick={() => void remove()}>
+                  <Button type="button" variant="outline" disabled={busy} onClick={() => void remove()}>
                     <Trash2 aria-hidden="true" />
                     {icon.remove.isPending ? w.removing : w.remove}
                   </Button>

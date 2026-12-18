@@ -165,11 +165,15 @@ describe('the header component', () => {
     }
     expect(shapes.size).toBe(1)
   })
-  it('gives every button in the slot of the actions one height, whatever size the page asked for', async () => {
-    // A page's own button may be the small or the default size; side by side in the header they must match the row.
+  it('gives the buttons in the slot of the actions their own size on a desktop, and 40 px on a touch screen only', async () => {
+    // A page's own button may be the small or the default size; on a desktop it stays that size, centred in the row.
     for (const leading of [undefined, <span key="a">A</span>]) {
       const d = await draw({ title: 'T', leading, actions: <Button size="sm">One</Button> })
-      expect(tokens(d.host.querySelector('[data-slot="admin-page-actions"]'))).toContain('*:data-[slot=button]:h-10')
+      const slot = tokens(d.host.querySelector('[data-slot="admin-page-actions"]'))
+      expect(slot).toContain('pointer-coarse:*:data-[slot=button]:h-10')
+      // No height of the slot's own outside the coarse pointer: a desktop gets the Button's 32.
+      expect(slot.filter((c) => /data-\[slot=button\]:h-/.test(c) && !c.startsWith('pointer-coarse:'))).toEqual([])
+      expect(slot).toContain('items-center')
       d.done()
     }
   })

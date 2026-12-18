@@ -131,7 +131,7 @@ function Level({
             {tr.customHeading} <span className="tabular-nums text-muted-foreground">({roles.length})</span>
           </h3>
           {canManage && (
-            <Button type="button" className="h-10" onClick={onCreate} data-slot={`${id}-create`}>
+            <Button type="button" onClick={onCreate} data-slot={`${id}-create`}>
               <Plus aria-hidden="true" />
               {tr.create}
             </Button>
@@ -160,7 +160,7 @@ function Level({
                 <Button
                   type="button"
                   variant="outline"
-                  className="h-10 shrink-0"
+                  className="shrink-0"
                   aria-label={t.fmt.labelled(canManage ? tr.edit : tr.open, r.name)}
                   onClick={() => onOpen(r)}
                 >

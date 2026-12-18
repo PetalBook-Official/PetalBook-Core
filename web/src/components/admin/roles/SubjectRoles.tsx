@@ -122,7 +122,7 @@ export function SubjectRoles({
             <Label htmlFor={selectId}>{tr.subject.add}</Label>
             <div className="flex min-w-0 flex-wrap items-center gap-2">
               <div className="min-w-40 flex-1">
-                <NativeSelect id={selectId} className="h-10" value={choice} onChange={(e) => setChoice(e.target.value)}>
+                <NativeSelect id={selectId} value={choice} onChange={(e) => setChoice(e.target.value)}>
                   <option value="">{tr.subject.pick}</option>
                   {addable.map((r) => (
                     <option key={r.id} value={r.id}>
@@ -131,12 +131,7 @@ export function SubjectRoles({
                   ))}
                 </NativeSelect>
               </div>
-              <Button
-                type="button"
-                className="h-10"
-                disabled={choice === '' || grant.isPending}
-                onClick={() => void give()}
-              >
+              <Button type="button" disabled={choice === '' || grant.isPending} onClick={() => void give()}>
                 {grant.isPending ? <Spinner /> : <Plus aria-hidden="true" />}
                 {grant.isPending ? tr.subject.adding : tr.subject.confirm}
               </Button>
@@ -161,7 +156,7 @@ export function PersonRolesDialog({ member, onClose }: { member: OrgMember; onCl
       onOpenChange={(o) => !o && onClose()}
       title={tr.subject.openFor(member.name)}
       footer={
-        <Button type="button" variant="outline" className="h-10" onClick={onClose}>
+        <Button type="button" variant="outline" onClick={onClose}>
           {tr.subject.close}
         </Button>
       }

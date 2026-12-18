@@ -22,7 +22,6 @@ import { t } from '@/i18n'
 import { tss } from '@/i18n/siteStorage'
 import { fitScreen } from './manage/shared'
 
-const FINGER = 'min-h-11 min-w-11'
 const active = (j: Job) => j.state === 'queued' || j.state === 'running'
 
 const errorText = (e: unknown) =>
@@ -48,7 +47,7 @@ export function SiteStorageRebuild({ target }: { target: SiteStorageTarget }) {
     <SettingsSection title={tss.rebuild.title} description={tss.rebuild.help}>
       <div data-slot="site-rebuild" className="grid min-w-0 gap-3">
         <div>
-          <Button type="button" className={FINGER} disabled={running} onClick={() => setAsking(true)}>
+          <Button type="button" disabled={running} onClick={() => setAsking(true)}>
             {running ? <Spinner /> : <LifeBuoy aria-hidden="true" />}
             {tss.rebuild.button}
           </Button>
@@ -153,7 +152,7 @@ function Ask({
                 data-slot="stale"
               >
                 <p>{tss.rebuild.stale}</p>
-                <Button type="button" variant="outline" className={`w-fit ${FINGER}`} onClick={look}>
+                <Button type="button" variant="outline" className="w-fit" onClick={look}>
                   {tss.rebuild.lookAgain}
                 </Button>
               </div>
@@ -174,21 +173,16 @@ function Ask({
         ) : null}
         <FormMessage>{error}</FormMessage>
         {error && !plan && (
-          <Button type="button" variant="outline" className={`w-fit ${FINGER}`} onClick={look}>
+          <Button type="button" variant="outline" className="w-fit" onClick={look}>
             <RefreshCw aria-hidden="true" />
             {tss.rebuild.retry}
           </Button>
         )}
         <DialogFooter>
-          <Button className={FINGER} type="button" variant="outline" onClick={onClose}>
+          <Button type="button" variant="outline" onClick={onClose}>
             {tss.rebuild.cancel}
           </Button>
-          <Button
-            className={FINGER}
-            type="button"
-            disabled={!plan || !matches || start.isPending || stale}
-            onClick={go}
-          >
+          <Button type="button" disabled={!plan || !matches || start.isPending || stale} onClick={go}>
             {start.isPending && <Spinner />}
             {start.isPending ? tss.rebuild.starting : tss.rebuild.start}
           </Button>

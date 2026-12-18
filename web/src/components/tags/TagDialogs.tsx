@@ -8,7 +8,6 @@ import { ResponsiveDialog } from '@/components/people/ResponsiveDialog'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
-import { touchHeight } from '@/lib/touch'
 import { t } from '@/i18n'
 
 // Renaming, merging and deleting a tag. Each asks for a confirmation that says what will change, with the number of
@@ -29,9 +28,6 @@ function currentOf(e: unknown): { pages?: number; max?: number } {
     max: typeof c?.max === 'number' ? c.max : undefined,
   }
 }
-
-// Buttons and boxes are 44 px tall on a touch screen and under 1024 px wide.
-const touch = touchHeight
 
 type Stage = 'rename' | 'pick' | 'confirm' | 'delete'
 
@@ -131,7 +127,7 @@ export function TagDialog({ tag, action, onClose }: { tag: string; action: TagAc
   }
 
   const cancel = (
-    <Button type="button" variant="outline" className={touch} onClick={onClose}>
+    <Button type="button" variant="outline" onClick={onClose}>
       {t.tags.cancel}
     </Button>
   )
@@ -159,7 +155,7 @@ export function TagDialog({ tag, action, onClose }: { tag: string; action: TagAc
         footer={
           <>
             {cancel}
-            <Button type="submit" form="tag-rename-form" disabled={busy} className={touch}>
+            <Button type="submit" form="tag-rename-form" disabled={busy}>
               {t.tags.renameConfirm}
             </Button>
           </>
@@ -181,7 +177,7 @@ export function TagDialog({ tag, action, onClose }: { tag: string; action: TagAc
               autoComplete="off"
               spellCheck={false}
               value={name}
-              className={touch}
+
               onFocus={(e) => e.currentTarget.select()}
               onChange={(e) => setName(e.target.value)}
               aria-invalid={error ? true : undefined}
@@ -218,7 +214,7 @@ export function TagDialog({ tag, action, onClose }: { tag: string; action: TagAc
         footer={
           <>
             {cancel}
-            <Button type="button" disabled={busy} className={touch} onClick={() => doRename(into, true)}>
+            <Button type="button" disabled={busy} onClick={() => doRename(into, true)}>
               {t.tags.mergeConfirm}
             </Button>
           </>
@@ -245,7 +241,7 @@ export function TagDialog({ tag, action, onClose }: { tag: string; action: TagAc
       footer={
         <>
           {cancel}
-          <Button type="button" variant="destructive" disabled={busy} className={touch} onClick={doDelete}>
+          <Button type="button" variant="destructive" disabled={busy} onClick={doDelete}>
             {t.tags.deleteConfirm}
           </Button>
         </>
@@ -291,7 +287,7 @@ function PickDialog({
       onOpenChange={(o) => !o && onClose()}
       title={t.tags.mergeTitle(tag)}
       footer={
-        <Button type="button" variant="outline" className={touch} onClick={onClose}>
+        <Button type="button" variant="outline" onClick={onClose}>
           {t.tags.cancel}
         </Button>
       }
@@ -309,7 +305,6 @@ function PickDialog({
               onChange={(e) => setSearch(e.target.value)}
               placeholder={t.tags.mergeSearch}
               aria-label={t.tags.mergeSearch}
-              className={touch}
             />
             <ul className="grid gap-1" aria-label={t.tags.mergeTitle(tag)}>
               {shown.slice(0, PICK_LIMIT).map((x) => (

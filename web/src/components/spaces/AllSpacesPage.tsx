@@ -14,7 +14,7 @@ import { TopBar } from '@/components/layout/TopBar'
 import { useTenant } from '@/components/layout/TenantProvider'
 import { Button } from '@/components/ui/button'
 import { PAGE_SIZE, searchSpaces } from '@/lib/spaceList'
-import { touchField, touchHeight } from '@/lib/touch'
+import { touchField } from '@/lib/touch'
 import { useDocumentTitle } from '@/lib/useDocumentTitle'
 import { spaceUrls } from '@/lib/urls'
 import { t } from '@/i18n'
@@ -61,7 +61,7 @@ export default function AllSpacesPage() {
         </ul>
         {rows.length > shown && (
           <div className="flex justify-center">
-            <Button variant="outline" className={touchHeight} onClick={() => setShown((n) => n + PAGE_SIZE)}>
+            <Button variant="outline" onClick={() => setShown((n) => n + PAGE_SIZE)}>
               {t.spaces.showMoreSpaces(Math.min(PAGE_SIZE, rows.length - shown))}
             </Button>
           </div>
@@ -109,14 +109,7 @@ function SpaceRow({ space, onTogglePin }: { space: SpaceInfo; onTogglePin: () =>
           </span>
         )}
       </Link>
-      <Button
-        variant="ghost"
-        size="icon"
-        aria-label={label}
-        title={label}
-        onClick={onTogglePin}
-        className="size-9 shrink-0"
-      >
+      <Button variant="ghost" size="icon" aria-label={label} title={label} onClick={onTogglePin} className="shrink-0">
         {space.pinned ? <Pin className="size-4 fill-current" /> : <Pin className="size-4 text-muted-foreground" />}
       </Button>
     </li>

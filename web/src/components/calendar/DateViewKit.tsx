@@ -85,7 +85,7 @@ export function NavButton({
       title={label}
       aria-pressed={pressed}
       onClick={onClick}
-      className={compact ? 'h-9 min-w-9 px-3 text-sm' : undefined}
+      className={compact ? 'min-w-9 px-3 text-sm' : undefined}
     >
       {children}
     </Button>

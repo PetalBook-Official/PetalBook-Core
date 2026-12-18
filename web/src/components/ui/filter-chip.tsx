@@ -178,9 +178,9 @@ export function TextFilterChip({
               autoComplete="off"
               spellCheck={false}
               autoFocus
-              className="h-10 min-w-0 flex-1 pointer-coarse:h-9"
+              className="min-w-0 flex-1"
             />
-            <Button type="submit" variant="outline" className="h-10 pointer-coarse:h-9">
+            <Button type="submit" variant="outline">
               {tc.chips.applyText}
             </Button>
           </form>

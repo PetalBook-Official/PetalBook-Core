@@ -58,24 +58,13 @@ export function ViewRequestPrompt() {
         <p className="text-xs text-muted-foreground">{tsg.consent.deadline(absoluteTime(next.startsAt))}</p>
         <FormMessage>{error}</FormMessage>
         <DialogFooter>
-          <Button
-            type="button"
-            variant="ghost"
-            className="h-10 sm:h-9"
-            onClick={() => setLater(new Set([...later, next.id]))}
-          >
+          <Button type="button" variant="ghost" onClick={() => setLater(new Set([...later, next.id]))}>
             {tsg.consent.later}
           </Button>
-          <Button
-            type="button"
-            variant="outline"
-            className="h-10 sm:h-9"
-            disabled={answer.isPending}
-            onClick={() => reply(false)}
-          >
+          <Button type="button" variant="outline" disabled={answer.isPending} onClick={() => reply(false)}>
             {tsg.consent.decline}
           </Button>
-          <Button type="button" className="h-10 sm:h-9" disabled={answer.isPending} onClick={() => reply(true)}>
+          <Button type="button" disabled={answer.isPending} onClick={() => reply(true)}>
             {answer.isPending && <Spinner />}
             {tsg.consent.agree}
           </Button>

@@ -91,7 +91,7 @@ export function Tour({
             )}
             {action && (
               <div>
-                <Button variant="outline" className="h-10 sm:h-8" onClick={action.run}>
+                <Button variant="outline" onClick={action.run}>
                   {action.label}
                 </Button>
               </div>
@@ -107,16 +107,16 @@ export function Tour({
           </div>
           <p className="text-xs text-muted-foreground">{to.tour.skipHelp}</p>
           <div className="flex items-center justify-between gap-2">
-            <Button variant="ghost" className="h-10 sm:h-8" onClick={() => onClose(false)}>
+            <Button variant="ghost" onClick={() => onClose(false)}>
               {to.tour.skip}
             </Button>
             <div className="flex gap-2">
               {i > 0 && (
-                <Button variant="outline" className="h-10 sm:h-8" onClick={() => setI(i - 1)}>
+                <Button variant="outline" onClick={() => setI(i - 1)}>
                   {to.tour.back}
                 </Button>
               )}
-              <Button className="h-10 sm:h-8" onClick={() => (last ? onClose(true) : setI(i + 1))}>
+              <Button onClick={() => (last ? onClose(true) : setI(i + 1))}>
                 {last ? to.tour.finish : to.tour.next}
               </Button>
             </div>

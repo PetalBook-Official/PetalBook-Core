@@ -59,13 +59,7 @@ export function TenantLogo({ tenant, name }: { tenant: string; name: string }) {
         disabled={busy}
         extra={
           current && (
-            <Button
-              type="button"
-              variant="outline"
-              className="h-11 lg:h-8"
-              disabled={busy}
-              onClick={() => void remove()}
-            >
+            <Button type="button" variant="outline" disabled={busy} onClick={() => void remove()}>
               <Trash2 aria-hidden="true" />
               {busy ? w.removing : w.remove}
             </Button>

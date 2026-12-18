@@ -20,7 +20,6 @@ import { useScope } from './TenantScope'
 // organisation's new spaces go, each with its move, and all of them at once through the bulk confirmation (3.5). A
 // tenant's administrator reads their own tenant; a site administrator reads the tenant whose scope the console is in.
 const place = (mode: string) => (tm.to as Record<string, string>)[mode] ?? mode
-const FINGER = 'min-h-11 min-w-11'
 
 export function TenantStorageMoves() {
   const scope = useScope()
@@ -52,7 +51,6 @@ export function TenantStorageMoves() {
           <div>
             <Button
               type="button"
-              className={FINGER}
               data-slot="moves-all"
               onClick={() =>
                 setBulk({ ids: movable.map((i) => i.space.id), mode: movable[0].to as 'tenant' | 'server' | 'site' })
@@ -75,7 +73,6 @@ export function TenantStorageMoves() {
             <Button
               type="button"
               variant="outline"
-              className={FINGER}
               disabled={moves.isFetchingNextPage}
               onClick={() => void moves.fetchNextPage()}
             >
@@ -137,7 +134,6 @@ function MoveRow({ item }: { item: StorageMoveItem }) {
         <Button
           type="button"
           variant="outline"
-          className={FINGER}
           disabled={move.isPending}
           aria-label={tm.moveFor(item.space.name)}
           onClick={go}

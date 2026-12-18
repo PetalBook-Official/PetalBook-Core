@@ -49,7 +49,7 @@ export default function IconPickerBody({
       aria-label={isIconName(name) ? t.icons.pick(name) : name}
       title={name}
       onClick={() => pick(name)}
-      className={`flex size-10 items-center justify-center rounded-md outline-none transition-colors hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring/50 ${icon === name ? 'bg-muted ring-1 ring-ring/60' : ''}`}
+      className={`flex size-8 pointer-coarse:size-9 touch-hit items-center justify-center rounded-md outline-none transition-colors hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring/50 ${icon === name ? 'bg-muted ring-1 ring-ring/60' : ''}`}
     >
       <PageIcon icon={name} color={color} className="size-5" />
     </button>
@@ -84,7 +84,7 @@ export default function IconPickerBody({
                 <button
                   type="button"
                   onClick={() => setShown((n) => n + PAGE)}
-                  className="h-10 w-full rounded-lg border text-sm hover:bg-muted"
+                  className="h-8 w-full rounded-lg border text-sm hover:bg-muted pointer-coarse:h-9 touch-hit"
                 >
                   {t.icons.showMore(Math.min(PAGE, found.length - shown))}
                 </button>
@@ -114,7 +114,7 @@ export default function IconPickerBody({
                 <button
                   type="button"
                   onClick={() => setShown((n) => n + PAGE * 3)}
-                  className="mt-2 h-10 w-full rounded-lg border text-sm hover:bg-muted"
+                  className="mt-2 h-8 w-full rounded-lg border text-sm hover:bg-muted pointer-coarse:h-9 touch-hit"
                 >
                   {t.icons.showMore(Math.min(PAGE * 3, ALL_NAMES.length - shown))}
                 </button>

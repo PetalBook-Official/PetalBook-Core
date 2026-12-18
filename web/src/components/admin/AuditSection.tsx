@@ -182,7 +182,7 @@ export function AuditSection() {
             <Button
               type="button"
               variant="ghost"
-              className="size-10 px-0"
+              className="px-0"
               aria-label={ta.refresh}
               title={ta.refresh}
               onClick={() => {
@@ -198,7 +198,7 @@ export function AuditSection() {
                 download
                 title={ta.downloadHelp}
                 aria-label={ta.download}
-                className={buttonVariants({ variant: 'ghost', className: 'h-10 px-2.5' })}
+                className={buttonVariants({ variant: 'ghost', className: 'px-2.5' })}
                 data-slot="audit-download"
               >
                 <Download aria-hidden="true" />
@@ -301,7 +301,6 @@ export function AuditSection() {
           <Button
             type="button"
             variant="outline"
-            className="h-10"
             disabled={log.isFetchingNextPage}
             onClick={() => void log.fetchNextPage()}
           >
@@ -443,7 +442,7 @@ function Chips({
           size="sm"
           variant={filters.category.length === 0 ? 'default' : 'outline'}
           aria-pressed={filters.category.length === 0}
-          className="h-10 shrink-0 lg:h-8"
+          className="shrink-0"
           data-category=""
           onClick={() => set({ category: [] })}
         >
@@ -461,7 +460,7 @@ function Chips({
               variant={pressed ? 'default' : 'outline'}
               aria-pressed={pressed}
               title={off && info.setting ? ta.categoryOffHint(info.setting) : undefined}
-              className="h-10 shrink-0 lg:h-8"
+              className="shrink-0"
               data-category={c}
               data-off={off ? '' : undefined}
               onClick={() => toggle(c)}
@@ -477,7 +476,7 @@ function Chips({
           size="sm"
           variant={sensitive ? 'default' : 'outline'}
           aria-pressed={sensitive}
-          className="h-10 shrink-0 lg:h-8"
+          className="shrink-0"
           data-filter="sensitive"
           onClick={() => set({ sensitive: !sensitive })}
         >

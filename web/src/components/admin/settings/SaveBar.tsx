@@ -34,7 +34,6 @@ export function SaveBar({
         type="button"
         size="sm"
         variant="ghost"
-        className="h-10 sm:h-8"
         disabled={saving}
         onClick={onDiscard}
         data-slot="save-bar-discard"
@@ -42,14 +41,7 @@ export function SaveBar({
         <RotateCcw aria-hidden="true" />
         {ts.discard}
       </Button>
-      <Button
-        type="button"
-        size="sm"
-        className="h-10 sm:h-8"
-        disabled={saving}
-        onClick={onSave}
-        data-slot="save-bar-save"
-      >
+      <Button type="button" size="sm" disabled={saving} onClick={onSave} data-slot="save-bar-save">
         {saving ? <Spinner /> : <Save aria-hidden="true" />}
         {saving ? ts.saving : ts.saveAll(bar.last)}
       </Button>

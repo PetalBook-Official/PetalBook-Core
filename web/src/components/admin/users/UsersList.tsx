@@ -110,7 +110,6 @@ function AccountsList({ inDefault }: { inDefault: boolean }) {
         header: tc.users.cols.user,
         required: true,
         min: 180,
-        weight: 3,
         sortKey: 'name',
         cell: (u) => (
           <div className="flex min-w-0 items-center gap-3">
@@ -138,7 +137,8 @@ function AccountsList({ inDefault }: { inDefault: boolean }) {
         id: 'role',
         header: tc.users.cols.role,
         min: 100,
-        weight: 1.2,
+        // The label and the badge beside it show in full.
+        fitMin: true,
         priority: 2,
         cell: (u) => (
           <span className="flex items-center gap-1.5">
@@ -155,7 +155,6 @@ function AccountsList({ inDefault }: { inDefault: boolean }) {
         id: 'tenant',
         header: tc.users.cols.tenant,
         min: 100,
-        weight: 1.2,
         priority: 6,
         cell: (u) => (u.tenant ? u.tenant.name : ''),
       },
@@ -163,7 +162,6 @@ function AccountsList({ inDefault }: { inDefault: boolean }) {
         id: 'state',
         header: tc.users.cols.state,
         min: 80,
-        weight: 1,
         priority: 2,
         cell: (u) => (
           <StatusDot tone={u.disabled ? 'warning' : 'success'}>
@@ -174,8 +172,7 @@ function AccountsList({ inDefault }: { inDefault: boolean }) {
       {
         id: 'email',
         header: tc.users.cols.email,
-        min: 140,
-        weight: 2,
+        min: 120,
         priority: 4,
         cell: (u) => u.email,
       },
@@ -183,7 +180,6 @@ function AccountsList({ inDefault }: { inDefault: boolean }) {
         id: 'lastActive',
         header: tc.users.cols.lastActive,
         min: 120,
-        weight: 1.2,
         priority: 3,
         sortKey: 'lastActive',
         cell: (u) =>
@@ -199,7 +195,6 @@ function AccountsList({ inDefault }: { inDefault: boolean }) {
         id: 'signIn',
         header: tc.users.cols.signIn,
         min: 120,
-        weight: 1.5,
         priority: 6,
         cell: (u) => (
           <span className="text-xs text-muted-foreground" data-slot="user-counts">
@@ -211,7 +206,6 @@ function AccountsList({ inDefault }: { inDefault: boolean }) {
         id: 'created',
         header: tc.users.cols.created,
         min: 120,
-        weight: 1.2,
         priority: 7,
         sortKey: 'created',
         cell: (u) => (
@@ -264,13 +258,13 @@ function AccountsList({ inDefault }: { inDefault: boolean }) {
       {(canInvite || canManage) && (
         <AdminPageActions>
           {canManage && (
-            <Button className="h-10" variant="outline" onClick={() => setCreating(true)}>
+            <Button variant="outline" onClick={() => setCreating(true)}>
               <UserRoundPlus aria-hidden="true" />
               {tc.users.create}
             </Button>
           )}
           {canInvite && (
-            <Button className="h-10" render={<Link to={adminPath('users', 'invites')} />} nativeButton={false}>
+            <Button render={<Link to={adminPath('users', 'invites')} />} nativeButton={false}>
               <UserPlus aria-hidden="true" />
               {tc.users.invite}
             </Button>

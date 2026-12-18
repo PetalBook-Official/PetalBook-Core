@@ -6,6 +6,7 @@ import type { SettingsNotice } from '@/api/types'
 import { settingsPath } from '@/components/settings/sections'
 import type { SettingsState } from '@/components/settings/useSettings'
 import { t } from '@/i18n'
+import { settingsPreload } from '@/lib/preload'
 
 // A line above the pages of a space, for those who manage it, while a settings file of the space cannot be read or
 // lost entries: the details are in the settings (Types). It can be put away; a notice that says something new shows it
@@ -62,6 +63,7 @@ export function SettingsNoticeBanner() {
         {list.some((n) => n.unreadable) ? t.settingsNotice.unreadable : t.settingsNotice.lost}{' '}
         <Link
           to={settingsPath('types')}
+          {...settingsPreload}
           state={{ from: location.pathname + location.search + location.hash } satisfies SettingsState}
           className="font-medium underline underline-offset-2"
         >

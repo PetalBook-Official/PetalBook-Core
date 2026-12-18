@@ -1,7 +1,9 @@
-import { Link } from 'react-router'
+import { Link, useLocation } from 'react-router'
 import { Lock } from 'lucide-react'
 import { useSpacePermissions } from '@/api/hooks'
 import { settingsPath } from '@/components/settings/sections'
+import type { SettingsState } from '@/components/settings/useSettings'
+import { settingsPreload } from '@/lib/preload'
 import { formatUsed } from '@/lib/usage'
 import { tu } from '@/i18n/usage'
 
@@ -10,6 +12,7 @@ import { tu } from '@/i18n/usage'
 // writes there is refused. The pages open read only below it, and what would be refused is not offered. The ways out
 // are folded away (one line stays on a phone) and the summary is a finger-sized target.
 export function ReadOnlyBar() {
+  const location = useLocation()
   const { quota, manage } = useSpacePermissions()
   if (!quota) return null
   const r = tu.readOnly
@@ -40,6 +43,8 @@ export function ReadOnlyBar() {
                 {r.own}{' '}
                 <Link
                   to={settingsPath('sync')}
+                  state={{ from: location.pathname + location.search + location.hash } satisfies SettingsState}
+                  {...settingsPreload}
                   className="inline-flex items-center font-medium underline underline-offset-2 touch-hit-y"
                 >
                   {r.ownLink}
