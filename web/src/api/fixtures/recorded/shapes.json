@@ -4184,6 +4184,7 @@
    "created": "string",
    "due?": "string",
    "flag?": "boolean",
+   "hue?": "string",
    "id": "string",
    "labels?": [
     "string"
@@ -4944,6 +4945,7 @@
    "created": "string",
    "due?": "string",
    "flag?": "boolean",
+   "hue?": "string",
    "id": "string",
    "labels?": [
     "string"
@@ -7400,6 +7402,7 @@
    "meta": {
     "colour?": "string",
     "created": "string",
+    "hue?": "string",
     "id": "string",
     "size?": "number",
     "slug": "string",
@@ -7527,6 +7530,7 @@
    "due?": "string",
    "extra?": "number",
    "fine?": "string",
+   "hue?": "string",
    "icon?": "string",
    "id": "string",
    "labels?": [
@@ -7963,6 +7967,7 @@
    "meta": {
     "colour?": "string",
     "created": "string",
+    "hue?": "string",
     "id": "string",
     "size?": "number",
     "slug": "string",
@@ -8173,6 +8178,7 @@
    "due?": "string",
    "extra?": "number",
    "fine?": "string",
+   "hue?": "string",
    "icon?": "string",
    "id": "string",
    "labels?": [
