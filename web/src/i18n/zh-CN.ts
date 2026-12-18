@@ -1,6 +1,8 @@
 // The Chinese dictionary, and the shape every language must have: en-US.ts is
 // typed against it, so a missing or extra key does not compile.
 
+import { tagFor } from './current.ts'
+
 export const zhCN = {
   appName: 'PetalBook',
   // Punctuation that differs between the languages, so a sentence is put
@@ -12,6 +14,10 @@ export const zhCN = {
     list: (items: string[]) => items.join('、'),
     quoted: (text: string, rest: string) => `「${text}」${rest}`,
     sentences: (a: string, b: string) => `${a}。${b}`,
+    // A title with its subtitle as a line: the book-title marks are how a Chinese title is written.
+    titled: (title: string, subtitle?: string) => (subtitle ? `《${title}》｜${subtitle}` : `《${title}》`),
+    // Weeks in calendars and timelines start on Monday (else on Sunday).
+    weekStartsOnMonday: true,
   },
   common: { loading: '正在加载…', close: '关闭', required: '必填', optionalMark: '（可选）' },
   nav: {
@@ -441,8 +447,8 @@ export const zhCN = {
     empty: '没有匹配的操作',
     results: (n: number) => `${n} 个操作`,
     size: '篇幅',
-    words: (n: number) => `${n.toLocaleString('zh-CN')} 字`,
-    characters: (n: number) => `${n.toLocaleString('zh-CN')} 字符`,
+    words: (n: number) => `${n.toLocaleString(tagFor('zh-CN'))} 字`,
+    characters: (n: number) => `${n.toLocaleString(tagFor('zh-CN'))} 字符`,
     lastEdit: '最后编辑',
     edited: (when: string) => `编辑于${when}`,
     editedBy: (name: string) => `最后编辑：${name}`,

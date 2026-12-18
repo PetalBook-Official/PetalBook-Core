@@ -3,7 +3,7 @@
 import { orgsEn } from './orgs/en-US.ts'
 import { orgsZhCN } from './orgs/zh-CN.ts'
 import type { OrgsMessages } from './orgsTypes.ts'
-import { lang } from './index.ts'
+import { pick } from './current.ts'
 
 export type { OrgsMessages }
-export const torg: OrgsMessages = lang === 'en' ? orgsEn : orgsZhCN
+export const torg: OrgsMessages = pick({ 'en-US': orgsEn, 'zh-CN': orgsZhCN })

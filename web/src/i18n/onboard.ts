@@ -3,7 +3,7 @@
 import { onboardEn } from './onboard/en-US.ts'
 import { onboardZhCN } from './onboard/zh-CN.ts'
 import type { OnboardMessages } from './onboardTypes.ts'
-import { lang } from './index.ts'
+import { pick } from './current.ts'
 
 export type { OnboardMessages }
-export const to: OnboardMessages = lang === 'en' ? onboardEn : onboardZhCN
+export const to: OnboardMessages = pick({ 'en-US': onboardEn, 'zh-CN': onboardZhCN })

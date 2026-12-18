@@ -4,7 +4,7 @@
 import { setupEn } from './setup/en-US.ts'
 import { setupZhCN } from './setup/zh-CN.ts'
 import type { SetupMessages } from './setupTypes.ts'
-import { lang } from './index.ts'
+import { pick } from './current.ts'
 
 export type { SetupMessages }
-export const tsg: SetupMessages = lang === 'en' ? setupEn : setupZhCN
+export const tsg: SetupMessages = pick({ 'en-US': setupEn, 'zh-CN': setupZhCN })

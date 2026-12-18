@@ -4,7 +4,7 @@
 import { boardsEn } from './boards/en-US.ts'
 import { boardsZhCN } from './boards/zh-CN.ts'
 import type { BoardsMessages } from './boardsTypes.ts'
-import { lang } from './index.ts'
+import { pick } from './current.ts'
 
 export type { BoardsMessages }
-export const tb: BoardsMessages = lang === 'en' ? boardsEn : boardsZhCN
+export const tb: BoardsMessages = pick({ 'en-US': boardsEn, 'zh-CN': boardsZhCN })

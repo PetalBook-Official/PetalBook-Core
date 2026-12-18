@@ -6,7 +6,7 @@
 import { storageEn } from './storage/en-US.ts'
 import { storageZhCN } from './storage/zh-CN.ts'
 import type { StorageMessages } from './storageTypes.ts'
-import { lang } from './index.ts'
+import { pick } from './current.ts'
 
 export type { StorageMessages }
-export const ts: StorageMessages = lang === 'en' ? (storageEn as StorageMessages) : storageZhCN
+export const ts: StorageMessages = pick({ 'en-US': storageEn as StorageMessages, 'zh-CN': storageZhCN })

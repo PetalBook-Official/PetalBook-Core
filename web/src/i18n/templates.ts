@@ -5,7 +5,7 @@
 import { templatesEn } from './templates/en-US.ts'
 import { templatesZhCN } from './templates/zh-CN.ts'
 import type { TemplatesMessages } from './templatesTypes.ts'
-import { lang } from './index.ts'
+import { pick } from './current.ts'
 
 export type { TemplatesMessages }
-export const tt: TemplatesMessages = lang === 'en' ? templatesEn : templatesZhCN
+export const tt: TemplatesMessages = pick({ 'en-US': templatesEn, 'zh-CN': templatesZhCN })

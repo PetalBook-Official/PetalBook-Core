@@ -4,7 +4,7 @@
 import { tokensEn } from './tokens/en-US.ts'
 import { tokensZhCN } from './tokens/zh-CN.ts'
 import type { TokensMessages } from './tokensTypes.ts'
-import { lang } from './index.ts'
+import { pick } from './current.ts'
 
 export type { TokensMessages }
-export const tk: TokensMessages = lang === 'en' ? tokensEn : tokensZhCN
+export const tk: TokensMessages = pick({ 'en-US': tokensEn, 'zh-CN': tokensZhCN })

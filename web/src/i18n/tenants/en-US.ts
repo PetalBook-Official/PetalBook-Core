@@ -1,3 +1,4 @@
+import { tagFor } from '../current.ts'
 import type { TenantsMessages } from '../tenantsTypes.ts'
 import type { TenantContents } from './zh-CN.ts'
 
@@ -219,7 +220,7 @@ export const tenantsEn: TenantsMessages = {
         n(c.recycle, 'item in the recycle bin', 'items in the recycle bin'),
       ].filter(Boolean)
       return parts.length
-        ? `The organisation still has ${new Intl.ListFormat('en-GB', { style: 'long', type: 'conjunction' }).format(parts)}, so it cannot be deleted.`
+        ? `The organisation still has ${new Intl.ListFormat(tagFor('en-US'), { style: 'long', type: 'conjunction' }).format(parts)}, so it cannot be deleted.`
         : 'The organisation is not empty, so it cannot be deleted. Check its users, spaces, groups, invites and recycle bin.'
     },
     deleted: (name: string) => `Deleted "${name}"`,

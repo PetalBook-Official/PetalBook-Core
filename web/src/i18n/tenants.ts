@@ -4,7 +4,7 @@
 import { tenantsEn } from './tenants/en-US.ts'
 import { tenantsZhCN } from './tenants/zh-CN.ts'
 import type { TenantsMessages } from './tenantsTypes.ts'
-import { lang } from './index.ts'
+import { pick } from './current.ts'
 
 export type { TenantsMessages }
-export const tt: TenantsMessages = lang === 'en' ? tenantsEn : tenantsZhCN
+export const tt: TenantsMessages = pick({ 'en-US': tenantsEn, 'zh-CN': tenantsZhCN })

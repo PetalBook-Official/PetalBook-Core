@@ -5,10 +5,10 @@
 import { apiErrorsEn } from './apiErrors/en-US.ts'
 import { apiErrorsZhCN } from './apiErrors/zh-CN.ts'
 import type { ApiErrorTexts, ErrorParams } from './apiErrorsTypes.ts'
-import { lang } from './index.ts'
+import { pick } from './current.ts'
 
 export type { ApiErrorTexts, ErrorParams }
-const texts: ApiErrorTexts = lang === 'en' ? apiErrorsEn : apiErrorsZhCN
+const texts: ApiErrorTexts = pick({ 'en-US': apiErrorsEn, 'zh-CN': apiErrorsZhCN })
 
 // Codes whose server sentence says what exactly is wrong with a request ("limit is a number from 1 to 200"): the
 // client cannot list those. The English page shows the sentence; the Chinese page shows the text of the code and
@@ -25,6 +25,11 @@ export const DETAIL_CODES: ReadonlySet<string> = new Set([
   'quota_exceeded',
 ])
 
+const withDetail = pick<(own: string, detail: string) => string>({
+  'en-US': (_own, detail) => detail,
+  'zh-CN': (own, detail) => `${own}（${detail}）`,
+})
+
 // What to tell a person about an error of this code, or undefined when the client has no text for it (the caller then
 // shows what the server said).
 export function apiErrorText(code: string, params: ErrorParams, serverMessage?: string): string | undefined {
@@ -32,5 +37,5 @@ export function apiErrorText(code: string, params: ErrorParams, serverMessage?: 
   if (text === undefined) return undefined
   const own = typeof text === 'function' ? text(params) : text
   if (!serverMessage || !DETAIL_CODES.has(code)) return own
-  return lang === 'en' ? serverMessage : `${own}（${serverMessage}）`
+  return withDetail(own, serverMessage)
 }

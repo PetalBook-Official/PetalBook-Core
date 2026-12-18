@@ -70,7 +70,7 @@ function* texts(v: unknown, path: string): Generator<[string, string, string | u
   }
 }
 
-function offenders(lang: 'en' | 'zh-CN') {
+function offenders(lang: 'en-US' | 'zh-CN') {
   const out: string[] = []
   for (const [file, mod] of Object.entries(modules)) {
     if (!file.endsWith(`/${lang}.ts`)) continue
@@ -79,11 +79,11 @@ function offenders(lang: 'en' | 'zh-CN') {
       for (const [path, text, arg] of texts(v, area)) {
         // A value passed in (a name, or the word a message branches on) is not the message's own word.
         const own = arg ? text.split(arg).join('') : text
-        if (!(lang === 'en' ? enWord : zhWord).test(own)) continue
+        if (!(lang === 'en-US' ? enWord : zhWord).test(own)) continue
         const ok = allowed.findIndex((a) => a.path.test(path) && own.replace(a.text, '') !== own)
         const rest = ok >= 0 ? own.replace(allowed[ok].text, '') : own
         if (ok >= 0) used.add(ok)
-        if (!(lang === 'en' ? enWord : zhWord).test(rest)) continue
+        if (!(lang === 'en-US' ? enWord : zhWord).test(rest)) continue
         out.push(`${path}: ${own}`)
       }
     }
@@ -108,7 +108,7 @@ describe('the word for an organisation', () => {
     expect(offenders('zh-CN')).toEqual([])
   })
   it('is "organisation" in every English message, never "tenant" nor the American spelling', () => {
-    expect(offenders('en')).toEqual([])
+    expect(offenders('en-US')).toEqual([])
   })
   it('is the same in the feature names and the error and notice lists', () => {
     for (const [file, src] of Object.entries(raw)) {
@@ -121,7 +121,7 @@ describe('the word for an organisation', () => {
     }
   })
   it('allows only places that still need it', () => {
-    offenders('en')
+    offenders('en-US')
     offenders('zh-CN')
     expect(allowed.filter((_, i) => !used.has(i)).map((a) => a.why)).toEqual([])
   })

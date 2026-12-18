@@ -202,7 +202,7 @@ describe('the Tenants page', () => {
     }
     expect(tenantsEn.list.notEmpty({ recycle: 1 })).toMatch(/1 item in the recycle bin/)
     expect(tenantsEn.list.notEmpty({ users: 1, spaces: 2, recycle: 3 })).toBe(
-      'The organisation still has 1 user, 2 spaces and 3 items in the recycle bin, so it cannot be deleted.',
+      'The organisation still has 1 user, 2 spaces, and 3 items in the recycle bin, so it cannot be deleted.',
     )
     expect(tenantsZhCN.list.notEmpty({ users: 1, spaces: 2, recycle: 3 })).toBe(
       '该组织仍有 1 个用户、2 个空间和回收站中的 3 项内容，因此无法删除。',

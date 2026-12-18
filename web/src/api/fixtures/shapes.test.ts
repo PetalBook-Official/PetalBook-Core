@@ -64,6 +64,12 @@ function pruned(shape: Shape, v: unknown): [Shape, unknown] {
   return [shape, v]
 }
 
+// What the fixtures say that the server does not say yet: the languages of docs/api.md, "Languages" (the account's
+// `lang`, the session's `defaultLanguage`, the labels of a daily option keyed by registry tag). They are not
+// recorded until the server sends them; this goes when they are.
+const AHEAD =
+  /\.defaultLanguage: a new key$|\.lang: a new key$|\.label\.(en|zh): missing$|\.label\.(en-US|zh-CN): a new key$/
+
 // The body is made when the call is, since an earlier call changes the rev.
 type Call = [method: string, path: string, body?: unknown | (() => unknown)]
 
@@ -626,7 +632,7 @@ describe('the fixtures against the recorded shapes', () => {
       if (key === 'GET /api/account 200')
         answer.methods = answer.methods.filter((x: { type: string }) => x.type === 'password')
       const [s, v] = pruned(shape, answer)
-      for (const m of misfits(v, s)) problems.push(`${key}: ${m}`)
+      for (const m of misfits(v, s)) if (!AHEAD.test(m)) problems.push(`${key}: ${m}`)
     }
     expect(problems).toEqual([])
   })

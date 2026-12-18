@@ -124,6 +124,10 @@ export const homeEn: HomeMessages = {
     noMatch: 'The chosen source has no page that matches yet.',
     noMatchSettings: 'Open settings',
     cut: '(cut short)',
+    attribution: (author, source) => {
+      const text = [author, source].filter(Boolean).join(', ')
+      return text ? `— ${text}` : ''
+    },
   },
   quick: {
     title: 'Quick note',

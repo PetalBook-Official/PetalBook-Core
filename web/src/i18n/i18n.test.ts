@@ -29,22 +29,39 @@ import { oauthZhCN } from './oauth/zh-CN'
 
 describe('decideLanguage', () => {
   it('uses a saved choice over the browser', () => {
-    expect(decideLanguage('en', ['zh-CN'])).toBe('en')
+    expect(decideLanguage('en-US', ['zh-CN'])).toBe('en-US')
     expect(decideLanguage('zh-CN', ['en-US'])).toBe('zh-CN')
   })
-  it('falls back to the browser when nothing is saved: any Chinese is Chinese, the rest English', () => {
+  it('reads an old or loose saved value as the registry tag', () => {
+    expect(decideLanguage('en', ['zh-CN'])).toBe('en-US')
+    expect(decideLanguage('EN', ['zh-CN'])).toBe('en-US')
+    expect(decideLanguage('zh_CN', ['en-US'])).toBe('zh-CN')
+    expect(decideLanguage('zh-Hant', ['en-US'])).toBe('zh-TW')
+  })
+  it('keeps a region of the registry that has no texts of its own', () => {
+    expect(decideLanguage('en-GB', [])).toBe('en-GB')
+    expect(decideLanguage(null, ['en-GB', 'en'])).toBe('en-GB')
+    expect(decideLanguage(null, ['zh-TW'])).toBe('zh-TW')
+  })
+  it('reads the browser languages as an Accept-Language list when nothing is saved: the first that is ours', () => {
     expect(decideLanguage(null, ['zh-CN'])).toBe('zh-CN')
     expect(decideLanguage(null, ['zh'])).toBe('zh-CN')
-    expect(decideLanguage(null, ['zh-TW', 'en'])).toBe('zh-CN')
-    expect(decideLanguage(null, ['en-US', 'zh-CN'])).toBe('zh-CN')
-    expect(decideLanguage(null, ['en-US', 'fr'])).toBe('en')
-    expect(decideLanguage(undefined, [])).toBe('en')
+    expect(decideLanguage(null, ['zh-TW', 'en'])).toBe('zh-TW')
+    expect(decideLanguage(null, ['en-US', 'zh-CN'])).toBe('en-US')
+    expect(decideLanguage(null, ['fr', 'zh-CN', 'en'])).toBe('zh-CN')
+    expect(decideLanguage(null, ['en-US', 'fr'])).toBe('en-US')
+  })
+  it('then takes the default the server reported, then en-US', () => {
+    expect(decideLanguage(null, ['fr'], 'zh-CN')).toBe('zh-CN')
+    expect(decideLanguage(null, [], 'zh_CN')).toBe('zh-CN')
+    expect(decideLanguage(undefined, [], 'klingon')).toBe('en-US')
+    expect(decideLanguage(undefined, [])).toBe('en-US')
+    expect(decideLanguage(null, ['en-US'], 'zh-CN')).toBe('en-US')
   })
   it('ignores a stored value that is not one of ours', () => {
-    expect(decideLanguage('fr', ['en-US'])).toBe('en')
+    expect(decideLanguage('fr', ['en-US'])).toBe('en-US')
     expect(decideLanguage('fr', ['zh-CN'])).toBe('zh-CN')
-    expect(decideLanguage('', ['de'])).toBe('en')
-    expect(decideLanguage('EN', ['zh-CN'])).toBe('zh-CN')
+    expect(decideLanguage('', ['de'])).toBe('en-US')
   })
 })
 
@@ -55,21 +72,51 @@ describe('the language in effect at load', () => {
   })
   afterEach(() => {
     vi.restoreAllMocks()
+    vi.unstubAllGlobals()
   })
 
   it('is Chinese in tests when nothing is saved', async () => {
     const m = await import('./index')
     expect(m.lang).toBe('zh-CN')
+    expect(m.content).toBe('zh-CN')
     expect(m.t.appName).toBe('PetalBook')
     expect(m.t.nav.recent).toBe('最近')
     expect(document.documentElement.lang).toBe('zh-CN')
   })
   it('follows the saved choice and marks the document', async () => {
+    localStorage.setItem(LANG_KEY, 'en-US')
+    const m = await import('./index')
+    expect(m.lang).toBe('en-US')
+    expect(m.t.nav.recent).toBe('Recent')
+    expect(document.documentElement.lang).toBe('en-US')
+  })
+  it('reads an old saved `en` as en-US', async () => {
     localStorage.setItem(LANG_KEY, 'en')
     const m = await import('./index')
-    expect(m.lang).toBe('en')
+    expect(m.lang).toBe('en-US')
     expect(m.t.nav.recent).toBe('Recent')
-    expect(document.documentElement.lang).toBe('en')
+  })
+  it("keeps the person's own tag for formatting and the content tag for the texts and the page", async () => {
+    localStorage.setItem(LANG_KEY, 'en-GB')
+    const m = await import('./index')
+    expect(m.lang).toBe('en-GB')
+    expect(m.content).toBe('en-US')
+    expect(m.t.nav.recent).toBe('Recent')
+    expect(document.documentElement.lang).toBe('en-US')
+    // The English texts format with the person's tag: British date order and no Oxford comma.
+    expect(m.tagFor('en-US')).toBe('en-GB')
+    expect(m.tagFor('zh-CN')).toBe('zh-CN')
+    const { tenantsEn } = await import('./tenants/en-US')
+    expect(tenantsEn.list.notEmpty({ users: 2, spaces: 1, groups: 3 })).toContain('2 users, 1 space and 3 groups')
+  })
+  it('uses the default the server reported when the browser says nothing of ours', async () => {
+    vi.stubGlobal('navigator', { languages: [], language: '' })
+    const m = await import('./current')
+    expect(m.decideLanguage(null, [], 'zh-CN')).toBe('zh-CN')
+    m.rememberDefaultLanguage('zh_CN')
+    expect(localStorage.getItem('pb.lang.default')).toBe('zh-CN')
+    m.rememberDefaultLanguage('klingon')
+    expect(localStorage.getItem('pb.lang.default')).toBe('zh-CN')
   })
   it('ignores a bad saved value', async () => {
     localStorage.setItem(LANG_KEY, 'klingon')
@@ -81,12 +128,12 @@ describe('the language in effect at load', () => {
     })
     expect((await import('./index')).lang).toBe('zh-CN')
   })
-  it('setLanguage saves the choice and reloads; when it cannot be saved nothing happens', async () => {
+  it('setLanguage saves a registry tag and reloads; when it cannot be saved nothing happens', async () => {
     const reload = vi.fn()
     vi.stubGlobal('location', { ...window.location, reload })
     const m = await import('./index')
-    expect(m.setLanguage('en')).toBe(true)
-    expect(localStorage.getItem(LANG_KEY)).toBe('en')
+    expect(m.setLanguage('en-US')).toBe(true)
+    expect(localStorage.getItem(LANG_KEY)).toBe('en-US')
     expect(reload).toHaveBeenCalledTimes(1)
     vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
       throw new Error('blocked')
@@ -94,10 +141,38 @@ describe('the language in effect at load', () => {
     // A reload would only bring the same language back, and cost what the page held.
     expect(m.setLanguage('zh-CN')).toBe(false)
     expect(reload).toHaveBeenCalledTimes(1)
-    vi.unstubAllGlobals()
+  })
+  it('setLanguage tells the server first, and a refusal changes nothing', async () => {
+    const reload = vi.fn()
+    vi.stubGlobal('location', { ...window.location, reload })
+    const m = await import('./index')
+    const remote = vi.fn(() => Promise.reject(new Error('404')))
+    expect(m.setLanguage('en-US', remote)).toBe(true)
+    expect(remote).toHaveBeenCalledTimes(1)
+    expect(localStorage.getItem(LANG_KEY)).toBe('en-US')
+    await vi.waitFor(() => expect(reload).toHaveBeenCalledTimes(1))
+  })
+  it("takes the account's language once, when the browser has no saved choice", async () => {
+    const reload = vi.fn()
+    vi.stubGlobal('location', { ...window.location, reload })
+    const m = await import('./index')
+    expect(m.adoptAccountLanguage('')).toBe(false)
+    expect(m.adoptAccountLanguage(undefined)).toBe(false)
+    expect(m.adoptAccountLanguage('klingon')).toBe(false)
+    // The page is Chinese: the account's own language is no change.
+    expect(m.adoptAccountLanguage('zh-CN')).toBe(false)
+    expect(reload).not.toHaveBeenCalled()
+    expect(m.adoptAccountLanguage('en')).toBe(true)
+    expect(localStorage.getItem(LANG_KEY)).toBe('en-US')
+    expect(reload).toHaveBeenCalledTimes(1)
+    // Now there is a saved choice: the account's language no longer moves the page.
+    vi.resetModules()
+    const again = await import('./index')
+    expect(again.adoptAccountLanguage('zh-CN')).toBe(false)
+    expect(reload).toHaveBeenCalledTimes(1)
   })
   it('names each language in its own language', () => {
-    expect(languages.map((l) => l.name)).toEqual(['中文', 'English'])
+    expect(languages.map((l) => l.name)).toEqual(['English', '简体中文'])
   })
 })
 

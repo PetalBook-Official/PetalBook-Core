@@ -5,7 +5,7 @@
 import { githubEn } from './github/en-US.ts'
 import { githubZhCN } from './github/zh-CN.ts'
 import type { GitHubMessages } from './githubTypes.ts'
-import { lang } from './index.ts'
+import { pick } from './current.ts'
 
 export type { GitHubMessages }
-export const tg: GitHubMessages = lang === 'en' ? (githubEn as GitHubMessages) : githubZhCN
+export const tg: GitHubMessages = pick({ 'en-US': githubEn as GitHubMessages, 'zh-CN': githubZhCN })

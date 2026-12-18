@@ -4,7 +4,7 @@
 import { consoleEn } from './console/en-US.ts'
 import { consoleZhCN } from './console/zh-CN.ts'
 import type { ConsoleMessages } from './consoleTypes.ts'
-import { lang } from './index.ts'
+import { pick } from './current.ts'
 
 export type { ConsoleMessages }
-export const tc: ConsoleMessages = lang === 'en' ? consoleEn : consoleZhCN
+export const tc: ConsoleMessages = pick({ 'en-US': consoleEn, 'zh-CN': consoleZhCN })

@@ -3,7 +3,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { Route, Routes } from 'react-router'
 import type { FixtureData } from '@/api/fixtures/data/model'
 import { SidebarProvider } from '@/components/ui/sidebar'
-import { lang } from '@/i18n'
+import { content } from '@/i18n'
 import { apiErrorsEn } from '@/i18n/apiErrors/en-US'
 import { apiErrorsZhCN } from '@/i18n/apiErrors/zh-CN'
 import { tgd } from '@/i18n/guide'
@@ -77,7 +77,7 @@ const make = async (name: string) => {
   await click(buttonIn(form(), tscim.make.submit))
 }
 const refusal = (code: string) =>
-  ((lang === 'en' ? apiErrorsEn : apiErrorsZhCN) as Record<string, unknown>)[code] as string
+  ((content === 'en-US' ? apiErrorsEn : apiErrorsZhCN) as Record<string, unknown>)[code] as string
 const alertText = (root: ParentNode | null) => root?.querySelector('[role="alert"]')?.textContent ?? ''
 const token = (id: string, name: string, extra: Record<string, unknown> = {}) => ({
   id,

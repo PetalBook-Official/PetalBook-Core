@@ -4,7 +4,7 @@
 import { rolesEn } from './roles/en-US.ts'
 import { rolesZhCN } from './roles/zh-CN.ts'
 import type { RolesMessages } from './rolesTypes.ts'
-import { lang } from './index.ts'
+import { pick } from './current.ts'
 
 export type { RolesMessages }
-export const tr: RolesMessages = lang === 'en' ? rolesEn : rolesZhCN
+export const tr: RolesMessages = pick({ 'en-US': rolesEn, 'zh-CN': rolesZhCN })

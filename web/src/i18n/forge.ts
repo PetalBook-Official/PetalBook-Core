@@ -4,7 +4,7 @@
 import { forgeEn } from './forge/en-US.ts'
 import { forgeZhCN } from './forge/zh-CN.ts'
 import type { ForgeMessages } from './forgeTypes.ts'
-import { lang } from './index.ts'
+import { pick } from './current.ts'
 
 export type { ForgeMessages }
-export const tf: ForgeMessages = lang === 'en' ? (forgeEn as ForgeMessages) : forgeZhCN
+export const tf: ForgeMessages = pick({ 'en-US': forgeEn as ForgeMessages, 'zh-CN': forgeZhCN })

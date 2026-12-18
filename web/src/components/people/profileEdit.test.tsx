@@ -5,7 +5,7 @@ import { addPerson } from '@/api/fixtures/data/scenes'
 import type { User } from '@/api/types'
 import { EditPersonDialog } from '@/components/admin/users/PersonEditDialogs'
 import SettingsRoute from '@/components/settings/SettingsRoute'
-import { LANG_KEY, lang } from '@/i18n'
+import { LANG_KEY, content } from '@/i18n'
 import { tp } from '@/i18n/people'
 import { click, installDomShims, mount, settle, type, type FxMounted } from '@/testing/harness'
 
@@ -140,7 +140,7 @@ describe('my profile', () => {
     await click(button(tp.profile.editProfile))
     await settle(() => document.querySelector('#edit-profile-form') !== null, 'the dialog')
     const select = document.querySelector<HTMLSelectElement>('#edit-profile-language')!
-    await type(select, lang === 'en' ? 'zh-CN' : 'en')
+    await type(select, content === 'en-US' ? 'zh-CN' : 'en-US')
     await type(document.querySelector<HTMLInputElement>('#edit-profile-form input[type="email"]')!, 'lang@example.test')
     await click(button(tp.profile.save, lastDialog()))
     await settle(() => lastDialog().textContent!.includes(tp.profile.emailNotSent), 'the result')
@@ -148,7 +148,7 @@ describe('my profile', () => {
     // Closed by the X and not by Done.
     await click(lastDialog().querySelector('[data-slot="dialog-close"]'))
     await settle(() => localStorage.getItem(LANG_KEY) !== null, 'the language kept')
-    expect(localStorage.getItem(LANG_KEY)).toBe(lang === 'en' ? 'zh-CN' : 'en')
+    expect(localStorage.getItem(LANG_KEY)).toBe(content === 'en-US' ? 'zh-CN' : 'en-US')
   })
 
   it('dims the Settings dialog under the edit dialog', async () => {

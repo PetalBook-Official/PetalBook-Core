@@ -4,7 +4,7 @@
 import { groupsEn } from './groups/en-US.ts'
 import { groupsZhCN } from './groups/zh-CN.ts'
 import type { GroupsMessages } from './groupsTypes.ts'
-import { lang } from './index.ts'
+import { pick } from './current.ts'
 
 export type { GroupsMessages }
-export const tg: GroupsMessages = lang === 'en' ? groupsEn : groupsZhCN
+export const tg: GroupsMessages = pick({ 'en-US': groupsEn, 'zh-CN': groupsZhCN })

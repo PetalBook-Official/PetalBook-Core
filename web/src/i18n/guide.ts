@@ -4,7 +4,7 @@
 import { guideEn } from './guide/en-US.ts'
 import { guideZhCN } from './guide/zh-CN.ts'
 import type { GuideMessages } from './guideTypes.ts'
-import { lang } from './index.ts'
+import { pick } from './current.ts'
 
 export type { GuideMessages }
-export const tgd: GuideMessages = lang === 'en' ? guideEn : guideZhCN
+export const tgd: GuideMessages = pick({ 'en-US': guideEn, 'zh-CN': guideZhCN })

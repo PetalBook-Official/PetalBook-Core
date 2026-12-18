@@ -1,4 +1,5 @@
 // 租户和分层设置的文字（里程碑 3.3）：管理后台的「租户」「设置」两页，和用户行上的管理员种类。
+import { tagFor } from '../current.ts'
 
 // What a refused delete says is still in an organisation (docs/api.md: 409 tenant_not_empty with the counts and `recycle`).
 export interface TenantContents {
@@ -211,7 +212,7 @@ export const tenantsZhCN = {
         c.recycle ? `回收站中的 ${c.recycle} 项内容` : '',
       ].filter(Boolean)
       return parts.length
-        ? `该组织仍有 ${new Intl.ListFormat('zh-CN', { style: 'long', type: 'conjunction' }).format(parts)}，因此无法删除。`
+        ? `该组织仍有 ${new Intl.ListFormat(tagFor('zh-CN'), { style: 'long', type: 'conjunction' }).format(parts)}，因此无法删除。`
         : '该组织尚未清空，因此无法删除。请检查其中的用户、空间、组、邀请和回收站内容。'
     },
     deleted: (name: string) => `已删除「${name}」`,

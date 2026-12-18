@@ -4,7 +4,7 @@
 import { calendarEn } from './calendar/en-US.ts'
 import { calendarZhCN } from './calendar/zh-CN.ts'
 import type { CalendarMessages } from './calendarTypes.ts'
-import { lang } from './index.ts'
+import { pick } from './current.ts'
 
 export type { CalendarMessages }
-export const tcal: CalendarMessages = lang === 'en' ? calendarEn : calendarZhCN
+export const tcal: CalendarMessages = pick({ 'en-US': calendarEn, 'zh-CN': calendarZhCN })

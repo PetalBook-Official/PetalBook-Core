@@ -1,3 +1,4 @@
+import { tagFor } from '../current.ts'
 import type { SecurityMessages } from '../securityTypes.ts'
 
 export const securityEn: SecurityMessages = {
@@ -690,15 +691,16 @@ export const securityEn: SecurityMessages = {
       countFailed: 'Could not count the rows.',
       none: 'No rows match; nothing would be deleted.',
       will: (n: number, category: string, before: string, more = false) =>
-        `${more ? 'More than ' : ''}${n === 1 ? '1 row' : `${n.toLocaleString('en')} rows`} of ${category}${before ? `, written before ${before},` : ''} will be deleted for good. This cannot be undone. One record of the purge stays in the log.`,
+        `${more ? 'More than ' : ''}${n === 1 ? '1 row' : `${n.toLocaleString(tagFor('en-US'))} rows`} of ${category}${before ? `, written before ${before},` : ''} will be deleted for good. This cannot be undone. One record of the purge stays in the log.`,
       cancel: 'Cancel',
       confirm: (n: number, more = false) =>
-        `${more ? 'Delete more than ' : 'Delete '}${n === 1 ? '1 row' : `${n.toLocaleString('en')} rows`}`,
+        `${more ? 'Delete more than ' : 'Delete '}${n === 1 ? '1 row' : `${n.toLocaleString(tagFor('en-US'))} rows`}`,
       deleting: 'Deleting…',
-      progress: (n: number) => (n === 1 ? '1 row deleted so far…' : `${n.toLocaleString('en')} rows deleted so far…`),
-      done: (n: number) => (n === 1 ? 'Deleted 1 row.' : `Deleted ${n.toLocaleString('en')} rows.`),
+      progress: (n: number) =>
+        n === 1 ? '1 row deleted so far…' : `${n.toLocaleString(tagFor('en-US'))} rows deleted so far…`,
+      done: (n: number) => (n === 1 ? 'Deleted 1 row.' : `Deleted ${n.toLocaleString(tagFor('en-US'))} rows.`),
       stopped: (n: number) =>
-        `The purge stopped after ${n === 1 ? '1 row' : `${n.toLocaleString('en')} rows`}. Start it again to delete the rest.`,
+        `The purge stopped after ${n === 1 ? '1 row' : `${n.toLocaleString(tagFor('en-US'))} rows`}. Start it again to delete the rest.`,
       failed: 'The purge did not work.',
       close: 'Close',
     },
