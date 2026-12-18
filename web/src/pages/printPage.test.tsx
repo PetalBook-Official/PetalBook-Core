@@ -399,7 +399,7 @@ describe('the print stylesheet', () => {
 
   it('gives a table the width of its text: no cap on a cell, so a long-text column keeps its room', () => {
     expect(block).not.toMatch(/max-width: 14em/)
-    expect(block).toMatch(/\.pb-prose td\s*{[^}]*max-width: none;[^}]*min-width: 0;[^}]*overflow-wrap: anywhere;/)
+    expect(block).toMatch(/\.pb-prose td\s*{[^}]*max-width: none;[^}]*min-width: 4em;[^}]*overflow-wrap: anywhere;/)
     expect(block).toMatch(/\.pb-prose table\s*{[^}]*table-layout: auto;[^}]*width: 100%;/)
   })
 

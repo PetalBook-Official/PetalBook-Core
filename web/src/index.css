@@ -2175,11 +2175,12 @@ html[data-floating-bar] [data-sonner-toaster] {
         width: 100%;
     }
     /* The columns share the width by their text: no cap on a cell, so a column of long text gets the room it needs.
-       A word longer than its column is broken where it stands. */
+       A word longer than its column is broken where it stands, but a column is never narrower than 4em, so a short
+       word or a number (Price, 3.50) stays whole. */
     .pb-prose th,
     .pb-prose td {
         max-width: none;
-        min-width: 0;
+        min-width: 4em;
         overflow-wrap: anywhere;
     }
     .pb-prose th {
