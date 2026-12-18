@@ -69,17 +69,16 @@ export function InvitesPanel() {
     />
   )
   const columns: Column<Invite>[] = [
-    { id: 'role', header: tl.cols.role, required: true, min: 120, weight: 2, cell: (i) => t.roles[i.role] },
-    { id: 'status', header: tl.cols.status, min: 120, weight: 1.5, priority: 1, cell: state },
+    { id: 'role', header: tl.cols.role, required: true, min: 120, cell: (i) => t.roles[i.role] },
+    { id: 'status', header: tl.cols.status, min: 120, priority: 1, cell: state },
     {
       id: 'expires',
       header: tl.cols.expires,
       min: 150,
-      weight: 2,
       priority: 2,
       cell: (i) => <time dateTime={i.expires}>{absoluteTime(i.expires)}</time>,
     },
-    { id: 'by', header: tl.cols.by, min: 130, weight: 2, priority: 3, cell: (i) => <CreatedBy id={i.createdBy} /> },
+    { id: 'by', header: tl.cols.by, min: 130, priority: 3, flex: true, cell: (i) => <CreatedBy id={i.createdBy} /> },
   ]
 
   return (

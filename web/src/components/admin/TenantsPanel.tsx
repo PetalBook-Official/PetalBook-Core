@@ -206,7 +206,6 @@ function TenantList({ enabled }: { enabled: boolean }) {
       header: tl.name,
       required: true,
       min: 220,
-      weight: 4,
       cell: (tn) => (
         <div className="flex min-w-0 items-center gap-3">
           <OrgLogo logo={tn.logo} name={tn.name} size={32} letter />
@@ -223,12 +222,11 @@ function TenantList({ enabled }: { enabled: boolean }) {
         </div>
       ),
     },
-    { id: 'status', header: tl.status, min: 110, weight: 1.2, priority: 1, cell: state },
+    { id: 'status', header: tl.status, min: 110, priority: 1, cell: state },
     {
       id: 'tags',
       header: tc.lists.tenants.tags,
       min: 150,
-      weight: 2,
       priority: 2,
       cell: (tn) => <span className="flex flex-wrap items-center gap-1.5">{tags(tn)}</span>,
     },

@@ -156,7 +156,6 @@ export function SourceList({ data, tenant }: { data: SourceData; tenant?: string
       id: 'name',
       header: d.list.cols.name,
       required: true,
-      weight: 4,
       min: 200,
       cell: (s) => (
         <div className="min-w-0">
@@ -179,7 +178,6 @@ export function SourceList({ data, tenant }: { data: SourceData; tenant?: string
     {
       id: 'type',
       header: d.list.cols.type,
-      weight: 1.5,
       min: 120,
       priority: 3,
       cell: (s) => d.list.types[s.kind],
@@ -187,7 +185,6 @@ export function SourceList({ data, tenant }: { data: SourceData; tenant?: string
     {
       id: 'languages',
       header: d.list.cols.languages,
-      weight: 1.5,
       min: 120,
       priority: 2,
       cell: (s) => languagesOf(s),
@@ -195,7 +192,6 @@ export function SourceList({ data, tenant }: { data: SourceData; tenant?: string
     {
       id: 'status',
       header: d.list.cols.status,
-      weight: 2,
       min: 170,
       priority: 1,
       cell: (s) => (

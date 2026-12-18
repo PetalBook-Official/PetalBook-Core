@@ -140,7 +140,6 @@ function Bin({ initialKind = '' }: { initialKind?: '' | 'user' | 'space' }) {
       header: tl.cols.name,
       required: true,
       min: 220,
-      weight: 4,
       cell: (i) => (
         <div className="min-w-0 py-1">
           <div className="truncate font-medium">{nameOf(i)}</div>
@@ -149,9 +148,9 @@ function Bin({ initialKind = '' }: { initialKind?: '' | 'user' | 'space' }) {
         </div>
       ),
     },
-    { id: 'left', header: tl.cols.left, min: 130, weight: 1.5, priority: 1, cell: leftDot },
-    { id: 'size', header: tl.cols.size, min: 90, weight: 1, priority: 3, cell: (i) => formatBytes(i.bytes) },
-    { id: 'deleted', header: tl.cols.deleted, min: 220, weight: 3, priority: 2, cell: deletedLine },
+    { id: 'left', header: tl.cols.left, min: 130, priority: 1, cell: leftDot },
+    { id: 'size', header: tl.cols.size, min: 90, priority: 3, cell: (i) => formatBytes(i.bytes) },
+    { id: 'deleted', header: tl.cols.deleted, min: 220, priority: 2, cell: deletedLine },
   ]
 
   // The common, harmless action is the icon; exporting and purging early are under "⋯".
@@ -591,7 +590,6 @@ function ExportsSection() {
       header: tl.exportCols.spaces,
       required: true,
       min: 220,
-      weight: 4,
       cell: (e) => (
         <div className="min-w-0 py-1">
           <div className="truncate font-medium">{names(e)}</div>
@@ -600,12 +598,11 @@ function ExportsSection() {
         </div>
       ),
     },
-    { id: 'state', header: tl.exportCols.state, min: 150, weight: 1.5, priority: 1, cell: state },
+    { id: 'state', header: tl.exportCols.state, min: 150, priority: 1, cell: state },
     {
       id: 'size',
       header: tl.exportCols.size,
       min: 90,
-      weight: 1,
       priority: 3,
       cell: (e) => (e.state === 'ready' ? formatBytes(e.bytes) : ''),
     },
@@ -613,7 +610,6 @@ function ExportsSection() {
       id: 'expires',
       header: tl.exportCols.expires,
       min: 150,
-      weight: 1.5,
       priority: 2,
       cell: (e) => <span data-slot="export-expires">{tg.exports.expires(daysLeft(e.expires))}</span>,
     },
@@ -621,7 +617,6 @@ function ExportsSection() {
       id: 'by',
       header: tl.exportCols.by,
       min: 200,
-      weight: 2.5,
       priority: 4,
       cell: (e) => tg.exports.madeBy(e.madeBy.username, absoluteTime(e.created)),
     },
