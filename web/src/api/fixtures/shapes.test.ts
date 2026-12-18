@@ -126,6 +126,7 @@ function probes(fx: FixtureServer): Call[] {
     ['GET', `/api/spaces/default/export/plan?page=${page.id}&format=html`],
     // The person's exports made in the background: made, listed, read, downloaded once ready, and deleted.
     ['POST', '/api/spaces/default/exports', { folder: '', format: 'md' }],
+    ['POST', '/api/account/export'],
     ['GET', '/api/exports'],
     ['GET', '/api/exports/01EXPROBE'],
     ['GET', '/api/exports/01EXPROBE/download'],
@@ -617,6 +618,7 @@ describe('the fixtures against the recorded shapes', () => {
         owner: d.auth.users[0].id,
         id: '01EXPROBE',
         state: 'ready',
+        kind: 'space',
         space: { id: 'default', name: 'Notes', open: true },
         folder: '',
         format: 'md',

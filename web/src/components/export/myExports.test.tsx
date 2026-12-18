@@ -33,6 +33,7 @@ const iso = (ms: number) => new Date(ms).toISOString().replace(/\.\d{3}Z$/, 'Z')
 const made = (state: MyExport['state'], over: Partial<MyExport> = {}): MyExport => ({
   id: `E-${state}`,
   state,
+  kind: 'space',
   space: { id: 'default', name: 'Notes', open: true },
   folder: '',
   format: 'md',

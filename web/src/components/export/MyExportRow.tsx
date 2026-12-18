@@ -52,7 +52,10 @@ export function MyExportRow({
 }) {
   const [asking, setAsking] = useState(false)
   const active = exportActive(item)
-  const name = item.space.open ? (
+  const account = item.kind === 'account'
+  const name = account ? (
+    <span className="font-medium [overflow-wrap:anywhere]">{tmx.accountData}</span>
+  ) : item.space.open ? (
     <Link
       to={spaceUrls(item.space.id).home()}
       className="font-medium underline-offset-4 outline-none [overflow-wrap:anywhere] hover:underline focus-visible:ring-2 focus-visible:ring-ring/50"
@@ -76,7 +79,7 @@ export function MyExportRow({
         : ''
   const meta = [
     tmx.format[item.format] ?? item.format,
-    item.folder === '' ? tmx.wholeSpace : tmx.folder(item.folder),
+    account ? '' : item.folder === '' ? tmx.wholeSpace : tmx.folder(item.folder),
     size,
     expiry,
   ].filter(Boolean)
@@ -105,7 +108,7 @@ export function MyExportRow({
             </span>
           ))}
         </p>
-        {!item.space.open && <p className="mt-1 text-xs text-muted-foreground">{tmx.spaceGone}</p>}
+        {!account && !item.space.open && <p className="mt-1 text-xs text-muted-foreground">{tmx.spaceGone}</p>}
         {item.state === 'failed' && item.error !== '' && (
           <p className="mt-1 text-xs text-destructive [overflow-wrap:anywhere]" data-slot="reason">
             {tmx.reason(item.error)}
@@ -124,7 +127,11 @@ export function MyExportRow({
           </details>
         )}
       </div>
-      <div className="flex flex-wrap items-center gap-2 md:shrink-0" role="group" aria-label={item.space.name}>
+      <div
+        className="flex flex-wrap items-center gap-2 md:shrink-0"
+        role="group"
+        aria-label={account ? tmx.accountData : item.space.name}
+      >
         {item.state === 'ready' && (
           <Button render={<a href={myExportUrl(item.id)} download data-export-download />}>
             <Download aria-hidden="true" />

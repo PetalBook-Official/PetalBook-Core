@@ -1396,6 +1396,7 @@ export type ErrorCode =
   | 'exports_full'
   | 'export_forbidden'
   | 'export_limit'
+  | 'account_export_limit'
   | 'export_pending'
   | 'insufficient_storage'
   | 'export_too_large'
@@ -4495,12 +4496,15 @@ export interface ExportPlan {
 // An export made in the background, kept to download (docs/api.md, "Large exports as jobs"). `error` says why a failed one
 // failed; `finished` is absent until it ended; `open` says whether the person can still read the space.
 export type MyExportState = 'queued' | 'running' | 'ready' | 'failed' | 'expired'
+// `kind` is `space` (an export of a space) or `account` (the person's account data, which has no space: `space.id` is
+// empty and `format` is `account`).
 export interface MyExport {
   id: string
   state: MyExportState
+  kind: 'space' | 'account'
   space: { id: string; name: string; open: boolean }
   folder: string
-  format: 'md' | 'site'
+  format: 'md' | 'site' | 'account'
   bytes: number
   created: string
   finished?: string

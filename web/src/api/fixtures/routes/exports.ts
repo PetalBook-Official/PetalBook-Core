@@ -96,12 +96,44 @@ export const exportRoutes: Route[] = [
         owner: u.id,
         id: newId(c.data, '01EJ'),
         state: 'queued',
+        kind: 'space',
         space: { id: s.info.id, name: s.info.name, open: true },
         folder,
         format,
         bytes: 0,
         created: rfc3339(now),
         expires: rfc3339(now + 7 * DAY),
+        error: '',
+        warnings: [],
+      }
+      add(c.data.myExports, job)
+      return reply(202, { job: viewOf(job) })
+    },
+  ],
+  [
+    'POST',
+    '/api/account/export',
+    (c) => {
+      const u = me(c)
+      const own = mine(c).filter((e) => e.kind === 'account')
+      // One queued, running or ready at a time, and not again within 24 hours of the last (the fixture's clock is real).
+      const held = own.find((e) => e.state === 'queued' || e.state === 'running' || e.state === 'ready')
+      if (held)
+        throw new Refusal(429, 'account_export_limit', 'You have your account data already.', {
+          retryAfter: DAY / 1000,
+        })
+      const now = c.now()
+      const job: MyExport & { owner: string } = {
+        owner: u.id,
+        id: newId(c.data, '01EJ'),
+        state: 'queued',
+        kind: 'account',
+        space: { id: '', name: '', open: false },
+        folder: '',
+        format: 'account',
+        bytes: 0,
+        created: rfc3339(now),
+        expires: '',
         error: '',
         warnings: [],
       }

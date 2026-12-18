@@ -210,6 +210,12 @@ export const notifyZhCN = {
     exportFailed: {
       title: (name: string) => `你导出的“${name}”没能完成`,
     },
+    accountDataReady: {
+      title: '你的账号数据已经准备好了',
+    },
+    accountDataFailed: {
+      title: '你的账号数据没能完成',
+    },
     feedbackReply: {
       title: (kind: string) => `你的${kind}有了回复`,
       kinds: { problem: '问题', idea: '想法', question: '疑问' } as Record<string, string>,

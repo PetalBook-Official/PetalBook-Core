@@ -52,6 +52,10 @@ export const apiErrorsZhCN: ApiErrorTexts = {
   export_too_large: '内容太多，无法直接下载。请改为在后台准备。',
   export_pending: '你已有 2 个导出正在准备。请等其中一个完成，或在“我的导出”里取消一个，再试一次。',
   export_limit: '你保留的导出已达上限。请先在“我的导出”里删除一个，再试一次。',
+  account_export_limit: (p) =>
+    p.wait
+      ? `你的账号数据正在准备、已经准备好，或刚申请过。请 ${p.wait}后再申请。`
+      : '你的账号数据正在准备、已经准备好，或刚申请过。每 24 小时只能申请一次。',
   insufficient_storage: '服务器暂时没有空间再放一个导出，请稍后再试。',
   exports_full: '导出文件占满了可用的空间，请先删除一些，或等它们过期。',
 

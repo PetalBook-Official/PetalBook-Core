@@ -234,13 +234,13 @@ export function describeNotification(n: NotificationItem): Described {
     // administration's, to the exports of the console's spaces).
     case 'export_ready':
       return {
-        title: p2.exportReady.title(str(p.name)),
+        title: p.format === 'account' ? p2.accountDataReady.title : p2.exportReady.title(str(p.name)),
         body: p2.exportReady.body(formatBytes(num(p.bytes)), str(p.expires) ? shortDate(new Date(str(p.expires))) : ''),
         to: p.admin === true ? '/admin/spaces/deleted' : '/exports',
       }
     case 'export_failed':
       return {
-        title: p2.exportFailed.title(str(p.name)),
+        title: p.format === 'account' ? p2.accountDataFailed.title : p2.exportFailed.title(str(p.name)),
         body: str(p.error),
         to: p.admin === true ? '/admin/spaces/deleted' : '/exports',
       }

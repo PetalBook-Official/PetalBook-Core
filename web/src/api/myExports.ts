@@ -32,6 +32,15 @@ export function useStartExportJob(space: string) {
   })
 }
 
+// Asks for the person's account data; the list of exports is read again at once, so the state shows.
+export function useStartAccountExport() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: () => api.startAccountExport(),
+    onSuccess: () => qc.invalidateQueries({ queryKey: MY_EXPORTS_KEY }),
+  })
+}
+
 export function useDeleteMyExport() {
   const qc = useQueryClient()
   return useMutation({
