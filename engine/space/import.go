@@ -33,6 +33,11 @@ type ImportPage struct {
 	// (a copy of a page of another space keeps the id its links name); else
 	// the page gets a new one.
 	ID string
+	// WasID is the id the page had where it came from, when it does not keep
+	// it (ID is empty): the page gets a new id, and the links of the other
+	// pages of the import that name WasID are changed to the new id and to the
+	// page's new path. When two items had the same id, the first is followed.
+	WasID string
 	// Folder is relative to the folder of the import.
 	Folder string
 	// Meta is the header the page came with, without an id; a `created` in it
@@ -182,6 +187,18 @@ func (s *Space) importPages(by Author, folder string, items []ImportPage, messag
 				return m, err
 			}
 		}
+		if len(renamed) > 0 {
+			// The links now name the new ids; their paths are still those of
+			// the files they came from, which the names (made unique, the
+			// folder of the import) may have changed.
+			newIDs := make([]string, 0, len(renamed))
+			for _, id := range renamed {
+				newIDs = append(newIDs, id)
+			}
+			if _, err := s.repairStale(tx, newIDs); err != nil {
+				return m, err
+			}
+		}
 		if message == "" || m.pages == 0 {
 			return m, nil
 		}
@@ -227,12 +244,16 @@ func (s *Space) importIDsLocked(items []ImportPage) (ids []string, renamed map[s
 			}
 		}
 		taken[ids[k]] = true
-		if it.ID != "" && page.ValidID(it.ID) {
+		old := it.ID
+		if old == "" || !page.ValidID(old) {
+			old = it.WasID
+		}
+		if old != "" && page.ValidID(old) {
 			if renamed == nil {
 				renamed = map[string]string{}
 			}
-			if _, ok := renamed[it.ID]; !ok {
-				renamed[it.ID] = ids[k]
+			if _, ok := renamed[old]; !ok {
+				renamed[old] = ids[k]
 			}
 		}
 	}

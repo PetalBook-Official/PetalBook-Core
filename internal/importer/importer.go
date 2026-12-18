@@ -49,7 +49,10 @@ type Page struct {
 	// Folder is relative to the folder the import goes into; "" is that folder.
 	Folder string
 	// Meta is the header, without an id.
-	Meta   page.Meta
+	Meta page.Meta
+	// OldID is the id the file's header had, "" when it had none: the page
+	// gets a new one, and links of the import that name the old one follow.
+	OldID  string
 	Body   string
 	Assets []Asset
 	// Source is the path the page came from, for messages.
@@ -358,10 +361,12 @@ func pageOf(base, folder string, data []byte) Page {
 	doc := page.Parse(data)
 	body := doc.Body
 	var meta page.Meta
+	var oldID string
 	if doc.HasHeader() {
 		for _, f := range doc.Meta() {
 			switch f.Key {
 			case "id":
+				oldID = page.Meta{f}.String("id")
 				// Every imported page gets an id of its own.
 			case "created":
 				if d, ok := dateOf(f.Value); ok {
@@ -390,7 +395,7 @@ func pageOf(base, folder string, data []byte) Page {
 			meta = out
 		}
 	}
-	return Page{Folder: folder, Meta: meta, Body: body, Source: base}
+	return Page{Folder: folder, Meta: meta, OldID: oldID, Body: body, Source: base}
 }
 
 // dateOf accepts a creation date the way a page header has it: a day, or a

@@ -84,7 +84,7 @@ func (h *Handlers) ImportMarkdown(c *Call) {
 	}
 	items := make([]space.ImportPage, len(plan.Pages))
 	for i, p := range plan.Pages {
-		it := space.ImportPage{Folder: p.Folder, Meta: p.Meta, Body: p.Body}
+		it := space.ImportPage{Folder: p.Folder, Meta: p.Meta, WasID: p.OldID, Body: p.Body}
 		for _, a := range p.Assets {
 			it.Assets = append(it.Assets, space.ImportAsset{Token: a.Token, Name: a.Name, Data: a.Data})
 		}

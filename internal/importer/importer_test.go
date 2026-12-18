@@ -240,3 +240,28 @@ func TestCodeSpans(t *testing.T) {
 		}
 	}
 }
+
+// The id a page's header had is kept apart from its header: the page gets a
+// new one, and the links of the other pages that name the old one follow.
+func TestZipKeepsTheOldIDOfAPage(t *testing.T) {
+	data := zipOf(t,
+		"a.md", "---\nid: 01JD3K8Q7Z\ntitle: A\n---\nTo [B](b.md \"01JD3K8Q80\").\n",
+		"b.md", "---\ntitle: B\n---\nx\n",
+	)
+	p, err := Zip(data, Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, pg := range p.Pages {
+		switch pg.Source {
+		case "a.md":
+			if pg.OldID != "01JD3K8Q7Z" || pg.Meta.String("id") != "" {
+				t.Fatalf("%+v", pg)
+			}
+		case "b.md":
+			if pg.OldID != "" {
+				t.Fatalf("%+v", pg)
+			}
+		}
+	}
+}
