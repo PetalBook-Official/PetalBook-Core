@@ -22,6 +22,8 @@ import { TenantCaptcha } from './TenantCaptcha'
 import { TenantDaily } from './TenantDaily'
 import { TenantMail } from './TenantMail'
 import { TenantSettings } from './SettingsPanel'
+import { DefaultSettings } from './DefaultSettings'
+import { HOME_TENANT } from '@/lib/currentTenant'
 import { SpacesPanel } from './SpacesPanel'
 import { ManageAsButton, TenantScope, useAdminPaths } from './TenantScope'
 import { TenantEditor, TenantPlanBlock, TenantUsageBlock } from './TenantsPanel'
@@ -67,16 +69,21 @@ export function TenantPage({ id, tab }: { id: string; tab?: string }) {
     overview: () => <Overview o={o} />,
     members: () => <UsersList />,
     spaces: () => <SpacesPanel />,
-    settings: () => (
-      <TenantSettings
-        tenant={tenant.id}
-        name={tenant.name}
-        intro={<p className="text-sm text-muted-foreground">{td.settingsHelp}</p>}
-      />
-    ),
+    // The default organisation has no settings of its own: it follows the site's, a link away.
+    settings: () =>
+      tenant.id === HOME_TENANT ? (
+        <DefaultSettings link />
+      ) : (
+        <TenantSettings
+          tenant={tenant.id}
+          name={tenant.name}
+          intro={<p className="text-sm text-muted-foreground">{td.settingsHelp}</p>}
+        />
+      ),
     plan: () => (
       <div className="grid gap-4 [&>*:first-child]:border-t-0 [&>*:first-child]:pt-0">
-        <TenantPlanBlock tenant={tenant} />
+        {/* The default organisation has no plan and no rules of its own: what it uses, and the note. */}
+        {tenant.id === HOME_TENANT ? <DefaultSettings link /> : <TenantPlanBlock tenant={tenant} />}
         <TenantUsageBlock tenant={tenant} />
       </div>
     ),

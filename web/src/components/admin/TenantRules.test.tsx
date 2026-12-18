@@ -5,7 +5,7 @@ import type { FixtureData } from '@/api/fixtures/data/model'
 import { SidebarProvider } from '@/components/ui/sidebar'
 import { tt } from '@/i18n/tenants'
 import { absoluteTime } from '@/lib/time'
-import { ownRule, tenancyOn, DEFAULT_TENANT } from '@/testing/adminScene'
+import { addTenant, ownRule, tenancyOn } from '@/testing/adminScene'
 import { asPhone, click, installDomShims, mount, settle, type, type FxMounted, openTenantPage } from '@/testing/harness'
 import { AdminGate } from './AdminGate'
 
@@ -31,7 +31,9 @@ const routes = (
   </SidebarProvider>
 )
 const tx = tt.rules
-const PUT = (key: string) => `/api/admin/tenants/0000000000/settings/${key}`
+// An organisation of the site's (the default organisation has no rules of its own: it follows the site's).
+const OURS = '01TNOURSXX'
+const PUT = (key: string) => `/api/admin/tenants/01TNOURSXX/settings/${key}`
 const button = (label: string, root: ParentNode = document) =>
   [...root.querySelectorAll('button')].find(
     (b) => b.textContent?.trim() === label || b.getAttribute('aria-label') === label,
@@ -49,12 +51,13 @@ async function openSheet(scene: (d: FixtureData) => void, direct = false) {
       empty: true,
       data: (d) => {
         tenancyOn(d)
+        addTenant(d, 'ours', 'Ours')
         scene(d)
       },
     },
-    entries: [direct ? '/admin/tenants/0000000000/plan' : '/admin/tenants'],
+    entries: [direct ? '/admin/tenants/01TNOURSXX/plan' : '/admin/tenants'],
   })
-  if (!direct) await openTenantPage(`${tt.list.open}: Default`, tt.detail.tabs.plan)
+  if (!direct) await openTenantPage(`${tt.list.open}: Ours`, tt.detail.tabs.plan)
   await settle(
     () => document.querySelector('[data-slot="tenant-rules"] [data-key="quota.people"]') !== null,
     'the rules',
@@ -67,17 +70,17 @@ const UNTIL = '2099-01-01T00:00:00Z'
 describe('the rules of a tenant', () => {
   it('shows each setting with its source, a window in force, what lies under it, and a rule that waits', async () => {
     await openSheet((d) => {
-      ownRule(d, DEFAULT_TENANT, 'quota.people', {
+      ownRule(d, OURS, 'quota.people', {
         value: 7,
         rules: [{ source: 'manual', value: 7, lower: null, inEffect: true }],
       })
-      ownRule(d, DEFAULT_TENANT, 'quota.spaces', {
+      ownRule(d, OURS, 'quota.spaces', {
         value: 3,
         next: UNTIL,
         rules: [{ source: 'manual', value: 3, lower: null, from: FROM, until: UNTIL, inEffect: true }],
       })
       // Its window has not begun: the site's value applies, and the rule waits.
-      ownRule(d, DEFAULT_TENANT, 'quota.pages', {
+      ownRule(d, OURS, 'quota.pages', {
         next: '2098-01-01T00:00:00Z',
         rules: [
           { source: 'manual', value: 9, lower: null, from: '2098-01-01T00:00:00Z', until: UNTIL, inEffect: false },
@@ -106,7 +109,7 @@ describe('the rules of a tenant', () => {
 
   it('has the edit as one icon-only button per row, and a manual rule as an info tag, never the brand colour', async () => {
     await openSheet((d) => {
-      ownRule(d, DEFAULT_TENANT, 'quota.people', {
+      ownRule(d, OURS, 'quota.people', {
         value: 7,
         rules: [{ source: 'manual', value: 7, lower: null, inEffect: true }],
       })
@@ -121,7 +124,7 @@ describe('the rules of a tenant', () => {
     const back = asPhone()
     try {
       await openSheet((d) => {
-        ownRule(d, DEFAULT_TENANT, 'quota.people', { value: 7 })
+        ownRule(d, OURS, 'quota.people', { value: 7 })
       }, true)
       expect(sheet().querySelector('table')).toBeNull()
       expect(sheet().querySelector('[data-slot="columns-hidden"]')).toBeNull()
@@ -137,8 +140,8 @@ describe('the rules of a tenant', () => {
     const back = asPhone()
     try {
       await openSheet((d) => {
-        ownRule(d, DEFAULT_TENANT, 'quota.people', { value: 7 })
-        ownRule(d, DEFAULT_TENANT, 'registration.domains', { value: ['a.example'] })
+        ownRule(d, OURS, 'quota.people', { value: 7 })
+        ownRule(d, OURS, 'registration.domains', { value: ['a.example'] })
       }, true)
       const card = (k: string) => sheet().querySelector<HTMLElement>(`[data-slot="data-cards"] [data-key="${k}"]`)!
       await settle(() => card('registration.domains') !== null, 'the cards')
@@ -151,7 +154,7 @@ describe('the rules of a tenant', () => {
 
   it('edits one setting in a dialog that starts from the manual rule, and removes it', async () => {
     await openSheet((d) => {
-      ownRule(d, DEFAULT_TENANT, 'quota.people', {
+      ownRule(d, OURS, 'quota.people', {
         value: 7,
         rules: [{ source: 'manual', value: 7, lower: null, inEffect: true }],
       })
@@ -193,7 +196,7 @@ describe('the rules of a tenant', () => {
 
   it('says so when a dated rule replaced the undated one', async () => {
     await openSheet((d) => {
-      ownRule(d, DEFAULT_TENANT, 'quota.spaces', {
+      ownRule(d, OURS, 'quota.spaces', {
         value: 5,
         rules: [{ source: 'manual', value: 5, lower: null, inEffect: true }],
       })
@@ -205,7 +208,7 @@ describe('the rules of a tenant', () => {
     expect(dlg().textContent).toContain(tx.replaceNote)
     // The server says it replaced the undated rule.
     const written = m!.fx
-      .call('GET', '/api/admin/tenants/0000000000/settings')
+      .call('GET', '/api/admin/tenants/01TNOURSXX/settings')
       .body.settings.find((x: { key: string }) => x.key === 'quota.spaces')
     m!.fx.reply(
       'PUT',

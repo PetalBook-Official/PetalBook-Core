@@ -9,7 +9,7 @@ import { SidebarProvider } from '@/components/ui/sidebar'
 import { apiErrorText } from '@/i18n/apiErrors'
 import { tp } from '@/i18n/people'
 import { click, installDomShims, mount, settle, type FxMounted } from '@/testing/harness'
-import { addTenant, asTenantAdmin, tenancyOn } from '@/testing/adminScene'
+import { addTenant, asOrgAdmin, tenancyOn } from '@/testing/adminScene'
 import { AdminGate } from './AdminGate'
 
 // An organisation's logo: upload and remove on its page (site) and in the console of its administrators, with the
@@ -120,7 +120,11 @@ describe("an organisation's logo", () => {
     // A tenant administrator: the organisation is theirs, the request is not in another's scope.
     await open(
       () => '/admin/settings/people',
-      (d) => asTenantAdmin(d),
+      (d, id) =>
+        asOrgAdmin(
+          d,
+          d.admin.tenants.find((t) => t.id === id)!,
+        ),
     )
     await choose(file())
     await click(button(w.useThis))

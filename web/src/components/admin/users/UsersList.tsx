@@ -23,7 +23,9 @@ import { BulkBar } from '@/components/admin/manage/BulkBar'
 import { BulkDialog } from '@/components/admin/manage/BulkDialog'
 import { DeletePersonDialog } from '@/components/admin/manage/DeletePersonDialog'
 import { absoluteTime, relativeTime, shortDate } from '@/lib/time'
-import { useAcrossSite, useAdminPaths, useScope } from '../TenantScope'
+import { useAcrossSite, useAdminPaths, useIsSiteAdministrator, useScope } from '../TenantScope'
+import { HOME_TENANT } from '@/lib/currentTenant'
+import { adminUserPath as userPathIn } from '@/lib/urls'
 import { useCursorPages } from '@/lib/useCursorPages'
 import { useDebounced } from '@/lib/useDebounced'
 import { adminKindOf, can, isAdminAccount } from '@/lib/access'
@@ -44,19 +46,31 @@ const SORTS: readonly UserSort[] = ['created', 'name', 'lastActive']
 const isSort = (v: string): v is UserSort => (SORTS as readonly string[]).includes(v)
 
 // The console's people. In an organization's scope (3.7) they are its members, whose memberships its administrators
-// manage; across the site they are the accounts, which only the site's administrators act on.
+// manage; across the site they are the accounts, which only the site's administrators act on. The default organisation
+// (the server's own) has no memberships: its people are the accounts of no other organisation, listed in its scope and
+// acted on from the whole site's console, where each one's page is.
 export function UsersList() {
   const scope = useScope()
-  return scope ? <MembersList tenant={scope} /> : <AccountsList />
+  return scope && scope !== HOME_TENANT ? <MembersList tenant={scope} /> : <AccountsList inDefault={scope !== null} />
 }
 
 // Everyone the administrator may see, a page at a time: the server searches, filters, sorts and cuts the page, and the
 // table keeps which columns, how wide and how many to a page in this browser.
-function AccountsList() {
-  const { path: adminPath, userPath: adminUserPath } = useAdminPaths()
+const siteUserPath = (id: string, tab?: string) => userPathIn(id, tab, null)
+
+function AccountsList({ inDefault }: { inDefault: boolean }) {
+  const paths = useAdminPaths()
+  const adminPath = paths.path
+  // A person's page is their account's, the whole site's: from the default organisation's scope it is there.
+  const adminUserPath = inDefault ? siteUserPath : paths.userPath
   const me = useSession().data?.user
-  // What the person holds in the scope the console is in (a tenant's, inside it): who may only read is not offered the writes.
-  const canManage = can(me, 'tenant.users.manage')
+  // The site's page of a person is a site administrator's: anyone else in the default organisation's scope sees the
+  // rows with no link.
+  const siteAdministrator = useIsSiteAdministrator()
+  const linked = !inDefault || siteAdministrator
+  // What the person holds in the scope the console is in (a tenant's, inside it): who may only read is not offered the
+  // writes. An account is acted on from the whole site only, so the default organisation's scope offers none.
+  const canManage = !inDefault && can(me, 'tenant.users.manage')
   const canInvite = can(me, 'tenant.invites.manage')
   const navigate = useNavigate()
   const qc = useQueryClient()
@@ -102,12 +116,16 @@ function AccountsList() {
             <Avatar id={u.id} name={u.name} username={u.username} avatar={u.avatar} />
             <div className="min-w-0">
               <div className="flex min-w-0 items-center gap-1.5">
-                <Link
-                  to={adminUserPath(u.id)}
-                  className="-my-2.5 truncate py-2.5 font-medium underline-offset-4 outline-none hover:underline focus-visible:underline"
-                >
-                  {u.name}
-                </Link>
+                {linked ? (
+                  <Link
+                    to={adminUserPath(u.id)}
+                    className="-my-2.5 truncate py-2.5 font-medium underline-offset-4 outline-none hover:underline focus-visible:underline"
+                  >
+                    {u.name}
+                  </Link>
+                ) : (
+                  <span className="truncate font-medium">{u.name}</span>
+                )}
                 {u.id === me?.id && <span className="shrink-0 text-xs text-muted-foreground">{tc.users.you}</span>}
               </div>
               <div className="truncate text-xs text-muted-foreground">{u.username}</div>
@@ -197,7 +215,7 @@ function AccountsList() {
         ),
       },
     ],
-    [me?.id, adminUserPath],
+    [me?.id, adminUserPath, linked],
   )
   // The tenant is the same for everyone in a single-tenant server: a column of one value is left to those who ask.
   const shownColumns = useMemo(() => (site ? columns : columns.filter((c) => c.id !== 'tenant')), [columns, site])
@@ -308,7 +326,7 @@ function AccountsList() {
           </ListToolbar>
         }
         card={{
-          href: (u) => adminUserPath(u.id),
+          ...(linked ? { href: (u: User) => adminUserPath(u.id) } : {}),
           render: (u) => (
             <>
               <div className="flex min-w-0 items-center gap-3">
@@ -367,13 +385,15 @@ function AccountsList() {
         }
         actions={(u) => (
           <>
-            <RowAction
-              iconOnly
-              icon={<Eye aria-hidden="true" />}
-              label={tc.table.view}
-              ariaLabel={t.fmt.labelled(tc.table.view, u.name)}
-              render={<Link to={adminUserPath(u.id)} />}
-            />
+            {linked && (
+              <RowAction
+                iconOnly
+                icon={<Eye aria-hidden="true" />}
+                label={tc.table.view}
+                ariaLabel={t.fmt.labelled(tc.table.view, u.name)}
+                render={<Link to={adminUserPath(u.id)} />}
+              />
+            )}
             {canManage && userMenu(u)}
           </>
         )}

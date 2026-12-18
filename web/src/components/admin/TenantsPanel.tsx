@@ -1,3 +1,4 @@
+import { HOME_TENANT } from '@/lib/currentTenant'
 import { useState, type FormEvent } from 'react'
 import { Link } from 'react-router'
 import { CircleCheck, Copy, Eye, GitMerge, Package, Plus, Save, Trash2, UserCog } from 'lucide-react'
@@ -550,7 +551,8 @@ export function TenantUsageBlock({ tenant }: { tenant: Tenant }) {
         )}
       </div>
       <UsageExport tenant={tenant.id} />
-      <TenantRulesBlock tenant={tenant} />
+      {/* The default organisation has no rules of its own: it follows the site's. */}
+      {tenant.id !== HOME_TENANT && <TenantRulesBlock tenant={tenant} />}
     </>
   )
 }
