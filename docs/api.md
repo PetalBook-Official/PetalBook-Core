@@ -6996,6 +6996,16 @@ The page published to the web (see "Public pages") honours the page's own `page_
 46 rem as standard, 60 rem for `wide` and the whole window for `full`, by a class on the `body`. The reader of a public
 page has no preference of this server.
 
+### Printing and PDF
+
+A page is printed, or saved as a PDF, by the client's own print view, and there is no endpoint for it. The web app opens
+`/s/{space}/p/{id}/print` in the same tab: the page alone (title, icon, a small table of its properties, the cover and the
+text, drawn as a reader sees it), in light colors whatever the theme, which waits for its pictures, fonts, formulas and
+diagrams (for a few seconds at most) and then opens the browser's print dialog, where "Save as PDF" makes the file. It
+reads the page with `GET /api/spaces/{space}/pages/{id}`, as the page view does, so what it shows is what the person is
+allowed to read; its address is the client's, not part of this contract. On paper the page's width (see "Page width")
+is the whole printable width.
+
 ### `POST /api/spaces/{space}/pages/{id}/assets?name={file name}`
 
 Stores a file for the page. The body is the file's bytes, sent with

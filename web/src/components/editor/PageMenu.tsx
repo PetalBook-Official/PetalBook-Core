@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import {
+  Download,
   ExternalLink,
   FolderInput,
   Globe,
@@ -18,6 +19,7 @@ import {
   Star,
   Trash2,
 } from 'lucide-react'
+import { useNavigate } from 'react-router'
 import { toast } from 'sonner'
 import {
   useCan,
@@ -45,6 +47,7 @@ import { en } from '@/i18n/en-US'
 import { zhCN } from '@/i18n/zh-CN'
 import { useDefaultWidth, widthName, type PageWidth } from '@/lib/pageWidth'
 import type { PeekFrame } from './editorFrame'
+import { ExportDialog } from './ExportDialog'
 import { PageWidthDialog } from './PageWidthDialog'
 
 // What the menu tells of the page, read when the menu opens (and not again while it is open): the size of the text,
@@ -134,6 +137,8 @@ export function PageMenu({
   const pinned = !!data?.pinned
   const fallback = useDefaultWidth()
   const [widthOpen, setWidthOpen] = useState(false)
+  const [exportOpen, setExportOpen] = useState(false)
+  const navigate = useNavigate()
 
   const actions: Record<string, ActionItem | false> = {
     openFull: !!peek && {
@@ -255,6 +260,13 @@ export function PageMenu({
       hint: widthName(width ?? fallback),
       onSelect: () => setWidthOpen(true),
     },
+    export: !!data && {
+      id: 'export',
+      label: t.exporting.menu,
+      keywords: `${bothLabels((m) => m.exporting.menu)} ${bothWords('export')}`,
+      icon: <Download />,
+      onSelect: () => setExportOpen(true),
+    },
     move: !readOnly && {
       id: 'move',
       label: t.editor.move,
@@ -288,6 +300,7 @@ export function PageMenu({
         'cover',
         'removeCover',
         'width',
+        'export',
         'move',
       ),
     },
@@ -380,6 +393,9 @@ export function PageMenu({
           )
         }
       />
+      {exportOpen && (
+        <ExportDialog onPrint={() => void navigate(urls.print(page))} onClose={() => setExportOpen(false)} />
+      )}
       {widthOpen && (
         <PageWidthDialog
           own={width}

@@ -34,6 +34,7 @@ import { ReverifyHost } from '@/components/auth/ReverifyDialog'
 import { signedOutUrl } from '@/lib/auth'
 import { browserAddress, createOrgRouter } from '@/lib/orgAddress'
 import { loadSettings, settingsReady } from '@/lib/preload'
+import { installPrintLight } from '@/lib/printReady'
 import { refreshFeaturesOnRefusal } from '@/lib/features'
 import { activeTenantClient } from '@/lib/tenantClient'
 import { StripOrgAddress, TenantProvider } from '@/components/layout/TenantProvider'
@@ -87,6 +88,8 @@ function SettingsRoute() {
     </Suspense>
   )
 }
+// The print view of a page: the page alone, with no app around it (it is a route outside AppShell).
+const PrintPage = lazy(() => import('@/pages/PrintPage'))
 const ImportPage = lazy(() => import('@/pages/ImportPage'))
 const CheckPage = lazy(() => import('@/pages/CheckPage'))
 const TagsPage = lazy(() => import('@/pages/TagsPage'))
@@ -295,6 +298,8 @@ const router = createOrgRouter([
       // An address of an organization that the router was given whole (the sign-in page sends the person back to one):
       // the organization is taken off it, and the app goes on at the path inside.
       { path: 'o/*', element: <StripOrgAddress /> },
+      // The print view of a page: opened in the same tab, with none of the app's chrome around it.
+      { path: 's/:space/p/:id/print', element: later(<PrintPage />) },
       {
         element: <AppShell />,
         children: [
@@ -314,6 +319,8 @@ export default function App() {
   // A view as a person that the server says is over takes the tab's place (lib/viewAs).
   const [viewEnded, setViewEnded] = useState(false)
   useEffect(() => onViewAsEnded(() => setViewEnded(true)), [])
+  // Ctrl/⌘+P on any page prints it in its light colors, whatever the theme.
+  useEffect(() => installPrintLight(), [])
   // A refused origin makes every request fail the same way; one notice that
   // stays until the page is reloaded says why.
   useEffect(() => onForbidden((message) => void toast.error(message, { id: 'forbidden', duration: Infinity })), [])
