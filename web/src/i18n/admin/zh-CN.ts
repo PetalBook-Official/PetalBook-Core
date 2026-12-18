@@ -134,8 +134,14 @@ export const adminZhCN = {
     defaultApiIncomplete: '请至少为一种语言选择一个来源。',
     defaultApiOff: '已停用',
     defaultApiAdd: '添加来源…',
-    sourceOtherLanguage: (names: string) => `${names}没有此语言的内容；此语言的读者将看到来源自身语言的文本。`,
-    sourceOtherLanguages: (names: string) => `${names}只有部分语言的内容；其他语言的读者将看到来源自身语言的文本。`,
+    // The count is for languages that inflect; Chinese does not.
+    // eslint-disable-next-line @typescript-eslint/no-unused-vars
+    sourceOtherLanguage: (names: string, _count: number) =>
+      `${names}没有此语言的内容；此语言的读者将看到来源自身语言的文本。`,
+    // The count is for languages that inflect; Chinese does not.
+    // eslint-disable-next-line @typescript-eslint/no-unused-vars
+    sourceOtherLanguages: (names: string, _count: number) =>
+      `${names}只有部分语言的内容；其他语言的读者将看到来源自身语言的文本。`,
     sourceChip: (name: string, detail: string) => `${name} · ${detail}`,
     sourceUnset: '未单独设置，使用「其他所有语言」的来源',
     sourceEdit: '编辑',
