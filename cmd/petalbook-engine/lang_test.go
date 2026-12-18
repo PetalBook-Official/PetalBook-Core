@@ -143,7 +143,7 @@ func TestFixedSpaceNameByLang(t *testing.T) {
 	name := func(lang string, set bool, given string) string {
 		t.Helper()
 		c := serveConfig{space: dir, lang: lang, name: given, nameSet: set}
-		return c.openName()
+		return c.openName(c.freshSpace())
 	}
 	if got := name("zh-CN", false, ""); got != "我的笔记" {
 		t.Fatalf("new space: %q", got)
@@ -162,5 +162,36 @@ func TestFixedSpaceNameByLang(t *testing.T) {
 	}
 	if got := name("zh-CN", false, ""); got != "" {
 		t.Fatalf("existing space: %q", got)
+	}
+}
+
+// In --space mode the language names the inbox only for a new space; an
+// existing space keeps Inbox unless --inbox says otherwise.
+func TestFixedInboxByLang(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "notes")
+	inbox := func(lang, given string) string {
+		c := serveConfig{space: dir, lang: lang, inbox: given}
+		return c.fixedInbox(c.freshSpace())
+	}
+	if got := inbox("zh-CN", ""); got != "收件箱" {
+		t.Fatalf("new space: %q", got)
+	}
+	if got := inbox("zh-CN", "Quick"); got != "Quick" {
+		t.Fatalf("--inbox on a new space: %q", got)
+	}
+	if got := inbox("", ""); got != "Inbox" {
+		t.Fatalf("no language: %q", got)
+	}
+	if err := os.MkdirAll(filepath.Join(dir, ".petalbook"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, ".petalbook", "space.yml"), []byte("name: Old\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if got := inbox("zh-CN", ""); got != "Inbox" {
+		t.Fatalf("existing space: %q", got)
+	}
+	if got := inbox("zh-CN", "Quick"); got != "Quick" {
+		t.Fatalf("--inbox on an existing space: %q", got)
 	}
 }

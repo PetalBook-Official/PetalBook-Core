@@ -344,7 +344,8 @@ func runServe(ctx context.Context, c serveConfig) error {
 // openFixed opens the one space of --space, and the state file beside its
 // index. locked says the engine holds the space's lock (datalock.SpaceDir).
 func (c serveConfig) openFixed(ctx context.Context, log *slog.Logger, locked bool) (*backend, error) {
-	sp, err := space.Open(space.Options{Root: c.space, Name: c.openName(), StateDir: c.stateDir, Committer: c.committer,
+	fresh := c.freshSpace()
+	sp, err := space.Open(space.Options{Root: c.space, Name: c.openName(fresh), StateDir: c.stateDir, Committer: c.committer,
 		CommitIdle: c.commitIdle, CommitMax: c.commitMax, Logger: log,
 		// No other engine uses the folder, so the locks Git left in a crash
 		// are stale, unless the person's own git is at work there.
@@ -366,7 +367,7 @@ func (c serveConfig) openFixed(ctx context.Context, log *slog.Logger, locked boo
 		return nil, err
 	}
 	return &backend{
-		opts:   localapi.LocalOptions{Space: sp, State: state, Inbox: c.inboxName(), Created: created},
+		opts:   localapi.LocalOptions{Space: sp, State: state, Inbox: c.fixedInbox(fresh), Created: created},
 		fields: []any{"space", sp.Root(), "name", sp.Name()},
 		shutdown: func(context.Context) error {
 			var first error
@@ -536,18 +537,38 @@ func (c serveConfig) inboxName() string {
 	return c.words().Inbox
 }
 
+// freshSpace says whether the folder of --space has no space.yml yet: a space
+// that is about to be made, which the language may name.
+func (c serveConfig) freshSpace() bool {
+	_, err := os.Stat(filepath.Join(c.space, ".petalbook", "space.yml"))
+	return err != nil
+}
+
 // openName is the name a space opened from --space is given: --name when it
-// was given; else, for a folder that has no space.yml yet, the name of a
-// personal space in the language; else "", which leaves the name space.yml
-// has.
-func (c serveConfig) openName() string {
-	if c.nameSet {
+// was given; else, for a new space, the name of a personal space in the
+// language; else "", which leaves the name space.yml has.
+func (c serveConfig) openName(fresh bool) string {
+	switch {
+	case c.nameSet:
 		return c.name
+	case fresh:
+		return c.words().PersonalSpace
 	}
-	if _, err := os.Stat(filepath.Join(c.space, ".petalbook", "space.yml")); err == nil {
-		return ""
+	return ""
+}
+
+// fixedInbox is the inbox of a space opened from --space: --inbox when given;
+// else, for a new space, the inbox of the language; else the default one, so
+// that a language in the environment never moves quick notes of an existing
+// space to another folder.
+func (c serveConfig) fixedInbox(fresh bool) string {
+	switch {
+	case c.inbox != "":
+		return c.inbox
+	case fresh:
+		return c.words().Inbox
 	}
-	return c.words().PersonalSpace
+	return locale.WordsFor("", "").Inbox
 }
 
 // envLang is the language the environment names: LC_ALL, else LANG, the

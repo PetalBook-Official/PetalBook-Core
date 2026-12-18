@@ -165,6 +165,9 @@ value says into a registry tag, the same way:
    table: `en`, `en-AU` and `en-Latn` are `en-US`; `zh`, `zh-Hans`, `zh-Hans-CN`
    and `zh-MY` are `zh-CN`; `zh-Hans-SG` is `zh-SG`; `zh-Hant` and `zh-MO`
    are `zh-TW`, `zh-Hant-HK` is `zh-HK`.
+   A tag with no script has its language's likely one, and for Chinese that is
+   Traditional (`Hant`) with the region `TW`, `HK` or `MO` and Simplified
+   (`Hans`) with any other or none, as CLDR and `Intl.Locale` have it.
 4. Anything else (`fr`, `ja-JP`, `english`, `und`) is no language.
 
 An **`Accept-Language` header** is read by its `q` values: entries with `q=0`
