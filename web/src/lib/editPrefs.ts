@@ -54,8 +54,9 @@ export function getSplitRatio(): number {
     const raw = localStorage.getItem(SPLIT_RATIO_KEY)
     if (raw === null) return SPLIT_DEFAULT
     const v = Number(raw)
-    // Anything outside a sane range is not a stored ratio.
-    return Number.isFinite(v) && v >= 0.1 && v <= 0.9 ? v : SPLIT_DEFAULT
+    // What the divider can store is anything it can stand at, so any share between 0 and 1 is read back; the width
+    // it is shown in (clampSplit) decides what it comes to.
+    return Number.isFinite(v) && v > 0 && v < 1 ? v : SPLIT_DEFAULT
   } catch {
     return SPLIT_DEFAULT
   }
