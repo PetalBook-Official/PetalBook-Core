@@ -1238,6 +1238,25 @@ function suite(target: Target) {
         })
       })
 
+      describe('welcome pages', () => {
+        it('the status of the site and of an organisation counts the template by language folder', async () => {
+          const made = await call(admin, 'POST', '/api/spaces', { name: uniq('welcome') })
+          expect(made.status).toBe(201)
+          const id = made.json.id as string
+          const put = (value: string) => call(admin, 'PUT', '/api/admin/settings/welcome.space', { value })
+          try {
+            expect((await put(id)).status).toBe(200)
+            const r = await call(admin, 'GET', '/api/admin/welcome')
+            expect(r.status).toBe(200)
+            // A template with no language folder is copied whole: no languages, nothing outside.
+            expect(r.json.template).toMatchObject({ id, state: 'ok', languages: [], outside: 0 })
+            expect(r.json.caps).toEqual({ pages: 200, bytes: 52428800 })
+          } finally {
+            await put('')
+          }
+        })
+      })
+
       describe('spaces', () => {
         it('creates a space (201, the caller owns it), renames it, and lists personal first, then by name', async () => {
           const m = await newMember(uniq('sp'))

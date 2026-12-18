@@ -3295,7 +3295,9 @@
     {
      "bytes": "number",
      "id": "string",
+     "languages": [],
      "name": "string",
+     "outside": "number",
      "pages": "number",
      "state": "string",
      "tenant": {

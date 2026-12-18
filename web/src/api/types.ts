@@ -4447,6 +4447,10 @@ export interface WelcomeTemplate {
   // The organisation the space belongs to, in the site's console only; null for a space of the site's own scope, and
   // always null in an organisation's console (which never shows another organisation).
   tenant: { id: string; name: string } | null
+  // The template's language folders (docs/api.md, "Welcome pages"), each with its pages; [] when it is copied whole.
+  languages?: { tag: string; pages: number }[]
+  // The pages of a per-language template that no one is given.
+  outside?: number
 }
 export interface WelcomeStatus {
   own: string
