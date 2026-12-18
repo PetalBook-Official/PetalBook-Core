@@ -61,7 +61,6 @@ export function PlansPanel() {
       id: 'name',
       header: tp.columns.name,
       required: true,
-      weight: 3,
       min: 160,
       cell: (p) => (
         <div className="min-w-0">
@@ -74,7 +73,6 @@ export function PlansPanel() {
     {
       id: 'rules',
       header: tp.columns.rules,
-      weight: 1,
       min: 90,
       priority: 2,
       cell: (p) => <span className="tabular-nums">{tp.rulesCount(Object.keys(p.rules).length)}</span>,
@@ -82,7 +80,6 @@ export function PlansPanel() {
     {
       id: 'tenants',
       header: tp.columns.tenants,
-      weight: 1,
       min: 90,
       priority: 3,
       cell: (p) => <span className="tabular-nums">{tp.tenantsCount(p.tenants)}</span>,
@@ -339,7 +336,6 @@ function PlanDetail({ plan, onBack }: { plan: Plan; onBack: () => void }) {
       id: 'setting',
       header: tp.columnSetting,
       required: true,
-      weight: 3,
       min: 170,
       cell: (r) => (
         <div className="min-w-0">
@@ -351,7 +347,6 @@ function PlanDetail({ plan, onBack }: { plan: Plan; onBack: () => void }) {
     {
       id: 'value',
       header: tp.columnValue,
-      weight: 1.5,
       min: 100,
       priority: 2,
       cell: (r) => (
@@ -363,7 +358,6 @@ function PlanDetail({ plan, onBack }: { plan: Plan; onBack: () => void }) {
     {
       id: 'rule',
       header: tp.columnRule,
-      weight: 2,
       min: 130,
       priority: 3,
       cell: (r) => <span className="text-sm [overflow-wrap:anywhere]">{lowerText(r, r.rule.lower ?? null)}</span>,

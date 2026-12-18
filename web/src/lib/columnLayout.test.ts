@@ -1,18 +1,16 @@
 import { describe, expect, it } from 'vitest'
 import {
-  autoWidths,
-  clampShares,
+  clampWidth,
   dropColumn,
   dropGap,
-  fitColumn,
+  layoutWidths,
   leastWidths,
-  type FitColumn,
+  type LayoutColumn,
+  migrateWidths,
   moveColumn,
-  pixelWidths,
-  resetPair,
-  resizePair,
   roomOf,
   stepColumn,
+  widthMax,
 } from '@/lib/columnLayout'
 
 const ORDER = ['a', 'b', 'c', 'd']
@@ -62,100 +60,93 @@ describe('column widths', () => {
   it('shares out the room, never more than there is', () => {
     expect(roomOf(1000, 236)).toBe(764)
     expect(roomOf(100, 236)).toBe(0)
-    const px = pixelWidths(['a', 'b', 'c'], { a: 0.5, b: 0.25, c: 0.25 }, 333)
-    expect(px.a + px.b + px.c).toBe(333)
   })
-  it('moves an edge: one grows, the other shrinks, the rest stay', () => {
-    const have = { a: 0.4, b: 0.3, c: 0.3 }
-    const next = resizePair(have, 'a', 'b', 100, 1000, 100, 100)
-    expect(next.a).toBeCloseTo(0.5)
-    expect(next.b).toBeCloseTo(0.2)
-    expect(next.c).toBe(0.3)
-    expect(next.a + next.b + next.c).toBeCloseTo(1)
+  it('holds a width between the least and the most (640, or the least when that is more)', () => {
+    expect(widthMax(100)).toBe(640)
+    expect(widthMax(700)).toBe(700)
+    expect(clampWidth(20, 100, 300)).toBe(100)
+    expect(clampWidth(999, 100, 300)).toBe(300)
+    expect(clampWidth(150.4, 100, 300)).toBe(150)
   })
-  it('stops at the least width of either side', () => {
-    const have = { a: 0.4, b: 0.3, c: 0.3 }
-    expect(resizePair(have, 'a', 'b', 900, 1000, 100, 150).b).toBeCloseTo(0.15)
-    expect(resizePair(have, 'a', 'b', -900, 1000, 250, 100).a).toBeCloseTo(0.25)
-  })
-  it('does not push a column that is already below its least width', () => {
-    const have = { a: 0.05, b: 0.95 }
-    expect(resizePair(have, 'a', 'b', -50, 1000, 100, 100)).toEqual(have)
-    expect(resizePair(have, 'a', 'b', 50, 1000, 100, 100).a).toBeCloseTo(0.1)
-    expect(resizePair(have, 'a', 'b', 50, 0, 100, 100)).toEqual(have)
-  })
-  it('puts two neighbours back to their weights, keeping what they share', () => {
-    const next = resetPair({ a: 0.5, b: 0.1, c: 0.4 }, 'a', 'b', 1, 2)
-    expect(next.a).toBeCloseTo(0.2)
-    expect(next.b).toBeCloseTo(0.4)
-    expect(next.c).toBe(0.4)
+  it('turns widths saved as shares into pixels of the room now, and keeps pixels', () => {
+    expect(migrateWidths({ a: 0.25, b: 0.5, c: 180 }, 800)).toEqual({ a: 200, b: 400, c: 180 })
+    expect(migrateWidths({ a: 0.25, c: 180 }, 0)).toEqual({ c: 180 })
   })
 })
 
-describe('clamping shares', () => {
-  it('raises a column below its least width and takes the cost from the others, still adding up to one', () => {
-    const out = clampShares({ a: 0.05, b: 0.45, c: 0.5 }, { a: 100, b: 100, c: 100 }, 1000)
-    expect(out.a).toBeCloseTo(0.1)
-    expect(out.b + out.c).toBeCloseTo(0.9)
-    expect(out.b / out.c).toBeCloseTo(0.9)
-    expect(out.a + out.b + out.c).toBeCloseTo(1)
-  })
-  it('settles when raising one pushes another below its own', () => {
-    const out = clampShares({ a: 0.02, b: 0.18, c: 0.8 }, { a: 100, b: 170, c: 100 }, 1000)
-    expect(out.a).toBeCloseTo(0.1)
-    expect(out.b).toBeCloseTo(0.17)
-    expect(out.c).toBeCloseTo(0.73)
-  })
-  it('leaves shares that already fit, and an unmeasured room, alone', () => {
-    const have = { a: 0.5, b: 0.5 }
-    expect(clampShares(have, { a: 100, b: 100 }, 1000)).toEqual(have)
-    expect(clampShares(have, { a: 100, b: 100 }, 0)).toEqual(have)
-  })
-})
-
-describe('auto fit', () => {
-  const col = (id: string, content: number, over: Partial<FitColumn> = {}): FitColumn => ({
+describe('layout of the columns', () => {
+  const col = (id: string, o: Partial<LayoutColumn> = {}): LayoutColumn => ({
     id,
-    content,
+    content: 0,
     min: 100,
-    max: 320,
-    weight: 1,
-    ...over,
+    autoMax: 320,
+    ...o,
   })
-  it('gives each column its content, within its least width and its cap, and shares what is left by weight', () => {
-    const out = autoWidths([col('a', 150), col('b', 40), col('c', 900, { weight: 3 })], 800)
-    // 150, 100 (the least) and 320 (the cap) leave 230: a quarter to each of the first two (57), the rest to c.
-    expect(out.widths).toEqual({ a: 150 + 46, b: 100 + 46, c: 320 + 138 })
-    expect(out.total).toBe(800)
-    expect(Object.values(out.widths).reduce((n, w) => n + w, 0)).toBe(800)
+  const sum = (w: Record<string, number>) => Object.values(w).reduce((n, v) => n + v, 0)
+
+  it('gives the others their content (within least and cap) and the flexible column the rest of the room', () => {
+    const out = layoutWidths(
+      [col('a', { flex: true, min: 120 }), col('b', { content: 150 }), col('c', { content: 900 })],
+      1000,
+    )
+    expect(out.widths).toEqual({ a: 530, b: 150, c: 320 })
+    expect(out.total).toBe(1000)
   })
-  it('shrinks the columns that are over their least width, the wider the more, when the content does not fit', () => {
-    const out = autoWidths([col('a', 250), col('b', 300), col('c', 100)], 500)
-    expect(out.total).toBe(500)
-    expect(Object.values(out.widths).reduce((n, w) => n + w, 0)).toBe(500)
-    // c is at its least width and stays; the other two give up in proportion to what they have over theirs.
-    expect(out.widths.c).toBe(100)
-    expect(out.widths.a).toBeGreaterThan(100)
-    expect(out.widths.b).toBeGreaterThan(out.widths.a)
-    expect(out.widths.b).toBeLessThan(300)
+  it('changes only the column that was sized: the flexible one takes the difference, the others keep their widths', () => {
+    const base = [col('a', { flex: true, min: 120 }), col('b', { content: 150 }), col('c', { content: 200 })]
+    const before = layoutWidths(base, 1000).widths
+    const after = layoutWidths(
+      base
+        .map((c) => ({ ...c, saved: c.id === 'flex' ? undefined : before[c.id] }))
+        .map((c) => (c.id === 'a' ? { ...c, saved: undefined } : c)),
+      1000,
+    ).widths
+    expect(after).toEqual(before)
+    const wider = layoutWidths([base[0], { ...base[1], saved: 250 }, { ...base[2], saved: before.c }], 1000).widths
+    expect(wider.b).toBe(250)
+    expect(wider.c).toBe(before.c)
+    expect(wider.a).toBe(before.a - 100)
+    expect(sum(wider)).toBe(1000)
   })
-  it('keeps each column whole (its content, up to its cap) when even the least widths do not fit the room', () => {
-    const out = autoWidths([col('a', 250), col('b', 300)], 150)
-    expect(out.widths).toEqual({ a: 250, b: 300 })
-    expect(out.total).toBe(550)
+  it('holds a sized column between its least and its most', () => {
+    const out = layoutWidths(
+      [col('a', { flex: true }), col('b', { content: 150, saved: 5 }), col('c', { content: 150, saved: 5000 })],
+      1000,
+    )
+    expect(out.widths.b).toBe(100)
+    expect(out.widths.c).toBe(out.max.c)
+    expect(out.max.c).toBe(widthMax(100))
   })
-  it('lets a cap below the least width give way, and takes a column not measured as its least width', () => {
-    const out = autoWidths([col('a', 500, { max: 50 }), col('b', 0)], 0)
+  it('lets the table grow past the room, and scroll, once the flexible column is at its least', () => {
+    const out = layoutWidths(
+      [col('a', { flex: true, min: 150 }), col('b', { saved: 500 }), col('c', { saved: 400 })],
+      800,
+    )
+    expect(out.widths).toEqual({ a: 150, b: 500, c: 400 })
+    expect(out.total).toBe(1050)
+  })
+  it('squeezes columns the person did not size before it scrolls, never below their least', () => {
+    const out = layoutWidths(
+      [col('a', { flex: true, min: 200 }), col('b', { content: 300 }), col('c', { content: 300 })],
+      600,
+    )
+    expect(out.widths.a).toBe(200)
+    expect(out.widths.b + out.widths.c).toBe(400)
+    const tight = layoutWidths(
+      [col('a', { flex: true, min: 200 }), col('b', { content: 300 }), col('c', { content: 300 })],
+      400,
+    )
+    expect(tight.widths).toEqual({ a: 200, b: 100, c: 100 })
+    expect(tight.total).toBe(400)
+  })
+  it('keeps a width the person gave the flexible column, and then leaves the room unfilled', () => {
+    const out = layoutWidths([col('a', { flex: true, saved: 250 }), col('b', { content: 150 })], 1000)
+    expect(out.widths).toEqual({ a: 250, b: 150 })
+    expect(out.max.a).toBeGreaterThanOrEqual(1000)
+  })
+  it('takes a table never measured as its least widths', () => {
+    const out = layoutWidths([col('a', { flex: true }), col('b')], 0)
     expect(out.widths).toEqual({ a: 100, b: 100 })
-  })
-  it('sets one column to a width and the others keep their proportions, never below their least', () => {
-    const out = fitColumn({ a: 0.25, b: 0.25, c: 0.5 }, 'a', 400, 1000, { a: 100, b: 100, c: 100 })
-    expect(out.a).toBeCloseTo(0.4)
-    expect(out.c / out.b).toBeCloseTo(2)
-    expect(out.a + out.b + out.c).toBeCloseTo(1)
-    const tight = fitColumn({ a: 0.5, b: 0.25, c: 0.25 }, 'a', 900, 1000, { a: 100, b: 100, c: 100 })
-    expect(tight.a).toBeCloseTo(0.8)
-    expect(tight.b).toBeCloseTo(0.1)
   })
 })
 
@@ -173,19 +164,5 @@ describe('least widths in a narrow box', () => {
   })
   it('keeps the declared least widths when even the narrow ones would not fit: the table scrolls, nothing is cut', () => {
     expect(leastWidths(cols, 200, true)).toEqual({ a: 180, b: 100 })
-  })
-})
-
-describe('widths when the table has to scroll', () => {
-  it('gives each column its content width (at least its least, at most its cap) rather than squeezing to the least', () => {
-    const cols = [
-      { id: 'a', content: 150, min: 100, max: 300, weight: 1 },
-      { id: 'b', content: 400, min: 100, max: 300, weight: 1 },
-      { id: 'c', content: 50, min: 100, max: 300, weight: 1 },
-    ]
-    // The least widths alone (300) do not fit 250: the table scrolls, and each column is whole.
-    const out = autoWidths(cols, 250)
-    expect(out.widths).toEqual({ a: 150, b: 300, c: 100 })
-    expect(out.total).toBe(550)
   })
 })
