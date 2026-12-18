@@ -375,7 +375,7 @@ func (r *RemoteService) note(ctx context.Context, id string, sp *space.Space, re
 		r.log.Debug("a sync was canceled", "space", id, "error", err)
 		return
 	}
-	if err == nil {
+	if err == nil && sp != nil {
 		// A pull may have changed the inbox in space.yml.
 		if rerr := r.reg.RefreshInbox(ctx, id, sp); rerr != nil {
 			r.log.Warn("could not refresh the inbox of a space from its files", "space", id, "error", rerr)

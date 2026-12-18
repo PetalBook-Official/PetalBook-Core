@@ -226,10 +226,12 @@ func optionalName(name string) (string, error) {
 
 // makeAndRegister opens the folder of e once, so that it is a space, closes it,
 // and enters it in the registry with the name the space has. The inbox is the
-// space's own (space.yml), also when one was asked for; a space whose file
-// does not say is given e.Inbox, written to its space.yml (a default writes
-// nothing), except a space that came with its files (existing), which is
-// left as it is and has the default.
+// space's own when its space.yml says (a key wins over what was asked for).
+// With no key the space is new here: e.Inbox is used and written (a space made
+// by the engine writes it unless it is Inbox; one that was asked for is always
+// written), except for a space that came with its files (existing: an adopted
+// folder, a copy of a repository) that nothing asked for, which is Inbox and
+// is left as it is.
 func (s *Service) makeAndRegister(ctx context.Context, e Entry, explicit, existing bool) (Entry, error) {
 	sp, err := s.opt.Make(ctx, e)
 	if err != nil {
@@ -238,10 +240,10 @@ func (s *Service) makeAndRegister(ctx context.Context, e Entry, explicit, existi
 	e.Name = sp.Name()
 	switch own, has := sp.Inbox(); {
 	case has:
-		e.Inbox = own // the file wins over what was asked for
-	case !explicit && existing:
+		e.Inbox = own
+	case existing && !explicit:
 		e.Inbox = space.DefaultInbox
-	default:
+	case explicit || e.Inbox != space.DefaultInbox:
 		if err := sp.SetInbox(space.Author{}, e.Inbox); err != nil {
 			sp.Close()
 			return Entry{}, err
@@ -279,7 +281,7 @@ func (s *Service) Adopt(ctx context.Context, path, name, inbox string) (Entry, e
 	}
 	e := Entry{ID: s.newID(), Path: resolved, Name: name, Inbox: inbox, Created: s.now()}
 	id := e.ID
-	e, err = s.makeAndRegister(ctx, e, explicit, false)
+	e, err = s.makeAndRegister(ctx, e, explicit, true)
 	if err != nil {
 		os.RemoveAll(s.opt.Layout.StateDir(id))
 		return Entry{}, err
@@ -404,7 +406,7 @@ func (s *Service) Update(ctx context.Context, id string, name, inbox *string) (E
 	if name == nil {
 		newName = e.Name
 	}
-	if newName != e.Name || newInbox != e.Inbox {
+	if newName != e.Name || inbox != nil {
 		sp, release, err := s.mgr.Acquire(ctx, id)
 		if err != nil {
 			return Entry{}, err
@@ -413,7 +415,9 @@ func (s *Service) Update(ctx context.Context, id string, name, inbox *string) (E
 			err = sp.SetName(space.Author{}, newName)
 			newName = sp.Name()
 		}
-		if err == nil && newInbox != e.Inbox {
+		if err == nil && inbox != nil {
+			// Written whenever the request carries one, also when it is what the registry has:
+			// the file may never have said.
 			err = sp.SetInbox(space.Author{}, newInbox)
 		}
 		release()
@@ -421,7 +425,8 @@ func (s *Service) Update(ctx context.Context, id string, name, inbox *string) (E
 			return Entry{}, err
 		}
 	}
-	if newName != e.Name || newInbox != e.Inbox {
+	// Opening the space may have refreshed the registry from its file: compare with what it has now.
+	if cur, ok := s.reg.Get(id); ok && (newName != cur.Name || newInbox != cur.Inbox) {
 		if err := s.reg.UpdateNameInbox(ctx, id, newName, newInbox); err != nil {
 			return Entry{}, err
 		}

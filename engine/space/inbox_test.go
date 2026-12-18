@@ -46,7 +46,7 @@ func TestInboxIsKeptInSpaceYML(t *testing.T) {
 	}
 }
 
-func TestInboxDefaultWritesNoKey(t *testing.T) {
+func TestInboxSetBackToTheDefaultIsWritten(t *testing.T) {
 	t.Parallel()
 	s := open(t)
 	if err := s.SetInbox(Author{}, "Quick"); err != nil {
@@ -55,15 +55,25 @@ func TestInboxDefaultWritesNoKey(t *testing.T) {
 	if err := s.SetInbox(Author{}, DefaultInbox); err != nil {
 		t.Fatal(err)
 	}
-	if f, ok := s.Inbox(); ok || f != "" {
+	if f, ok := s.Inbox(); !ok || f != DefaultInbox {
 		t.Fatalf("Inbox = %q, %v", f, ok)
 	}
-	if y := iconYML(t, s); strings.Contains(y, "inbox") {
+	if y := iconYML(t, s); !strings.Contains(y, "inbox: Inbox") {
 		t.Fatalf("space.yml:\n%s", y)
 	}
-	// The default on a space that has no key changes nothing.
+	// The same again changes nothing: no second commit.
+	if err := s.Flush(); err != nil {
+		t.Fatal(err)
+	}
+	before := git(t, s.Root(), "rev-list", "--count", "HEAD")
 	if err := s.SetInbox(Author{}, DefaultInbox); err != nil {
 		t.Fatal(err)
+	}
+	if err := s.Flush(); err != nil {
+		t.Fatal(err)
+	}
+	if after := git(t, s.Root(), "rev-list", "--count", "HEAD"); after != before {
+		t.Fatalf("commits %s -> %s", before, after)
 	}
 }
 
@@ -87,7 +97,7 @@ func TestInboxIsKeptBesideTheIcon(t *testing.T) {
 func TestInboxRefusesWhatIsNotAFolder(t *testing.T) {
 	t.Parallel()
 	s := open(t)
-	for _, bad := range []string{"", "..", "a/../b", "/abs", ".petalbook", ".petalbook/x", "a//b", ".hidden"} {
+	for _, bad := range []string{"", "..", "a/../b", "/abs", ".petalbook", ".petalbook/x", "a//b", ".hidden", " Notes", "Notes ", "\tNotes", "   "} {
 		if err := s.SetInbox(Author{}, bad); err == nil {
 			t.Errorf("SetInbox(%q) was accepted", bad)
 		}

@@ -18119,26 +18119,29 @@ not lose it. It is `inbox` in `.petalbook/space.yml`, a folder path:
 inbox: Quick/Notes
 ```
 
-- The default, `Inbox`, is not written: a `space.yml` with no `inbox` is the
-  default, and setting the inbox to `Inbox` takes the key away.
-- The API (`PATCH /api/spaces/{space}`, the space's settings) writes it in one
-  commit and keeps the same rules as before: a relative folder path, never
+- **A key wins; no key is no opinion.** An `inbox` in the file sets the copy the
+  state database keeps (`spaces.inbox`, in the engine the registry) when the
+  space is opened and after a pull or a sync, as the icon's copy is. A file with
+  no key leaves the copy as it is: nothing is reset to `Inbox` because the key is
+  missing, and nothing is written to the file when a space is opened or pulled.
+  A key someone deletes is therefore not a reset either: the copy keeps its
+  value until someone sets one. A place that has no copy yet (a clone to a new
+  server, a rebuild, adopting a folder) uses the key if there is one, else the
+  inbox that was asked for, else `Inbox`.
+- **Every setting writes the key**, `Inbox` too (`inbox: Inbox`), in one commit
+  by the person: `PATCH /api/spaces/{space}` with an `inbox` writes the file
+  whenever the request has one, also when it equals the copy. A space made with
+  an inbox writes it, unless it is `Inbox`; one that was asked for in an adopt or
+  a connect is written when the file has no key. When the file has one it wins
+  over what the request asked for, in the engine's adopt as in the server's
+  connect.
+- The rules of what the API takes are as before: a relative folder path, never
   empty, with no `.` or `..` segment, no segment that starts with a dot (so
-  nothing inside `.petalbook`), and nothing that file systems do not allow;
-  `400 invalid` otherwise, and nothing changes.
-- The file wins over the copy the state database keeps (`spaces.inbox`). The
-  copy is brought up to date when the space is opened and after a pull, as the
-  icon's is. A value in a `space.yml` written by hand that is not such a path
-  (or is not text) is read as the default and never stops the space from
-  opening. A space made from existing files takes the inbox they say, also when
-  one is asked for; the one asked for (else the default) is used, and written,
-  only when they say none.
-- A space made before the inbox was kept in `space.yml` has it only in the state
-  database. When such a space is opened and its file has no `inbox`, the cached
-  inbox is written to the file (one commit; the default writes nothing), so
-  nothing is reset. Where the file cannot be written the cached inbox stays and
-  the space opens all the same. A pull that brings a file without the key is a
-  change: the inbox is then the default.
+  nothing inside `.petalbook`), no leading or trailing space, and nothing that
+  file systems do not allow; `400 invalid` otherwise, and nothing changes. The
+  same rules read the file: a value in a `space.yml` written by hand that is not
+  such a path (or is not text) counts as no key, and never stops the space from
+  opening.
 
 ### A space's icon
 
