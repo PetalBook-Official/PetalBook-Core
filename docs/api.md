@@ -94,6 +94,169 @@ The web app talks to the server only through this API.
   when saving; the server refuses the save if the file has changed since.
 - Folder paths are relative to the space root, `/`-separated, no leading or
   trailing slash. The root folder is the empty string.
+- A **language** is a full BCP 47 tag of the registry, such as `en-US` or
+  `zh-CN` (see "Languages"). Every language the API returns or the server
+  stores is one; loose forms (`en`, `zh`, `zh-Hans`, `zh_CN`) are only read.
+
+## Languages
+
+Owner, 2026-12-17: every language code of PetalBook is a full BCP 47 tag with
+its region (`en-US`, `zh-CN`), several languages may share the same content,
+and English is written in US spelling (`en-US`). This section is the one model
+the server, the engine and the web app share.
+
+### The registry
+
+The registry is Core's Go package `engine/locale`. It is the only list of the
+languages PetalBook knows; a Go test writes it to
+`web/src/i18n/languages.json`, and a web test fails when the web app's own
+list (`web/src/i18n/languages.ts`) differs from that file.
+
+| Tag | `name` (in itself) | `english` | `contentOf` | Offered in pickers |
+|---|---|---|---|---|
+| `en-US` | English | English | — | yes |
+| `zh-CN` | 简体中文 | Chinese (Simplified) | — | yes |
+| `en-GB` | English (UK) | English (UK) | `en-US` | no |
+| `zh-SG` | 简体中文（新加坡） | Chinese (Singapore) | `zh-CN` | no |
+| `zh-TW` | 繁體中文（台灣） | Chinese (Taiwan) | `zh-CN` | no |
+| `zh-HK` | 繁體中文（香港） | Chinese (Hong Kong) | `zh-CN` | no |
+
+- A tag **with content** (no `contentOf`) has its own texts: the web app's
+  dictionaries, the mail templates, the server's few words (below). Only these
+  are offered in a language picker, each named in its own language so it can
+  be found by someone who cannot read the current one.
+- A tag **with `contentOf`** is a language of its own (it is stored and returned
+  as itself) whose texts are those of the named tag. `contentOf` is one step,
+  never a chain, and always names a tag with content. `zh-TW` and `zh-HK` read
+  the Simplified Chinese texts for now: they are more use to such a reader than
+  English. When Traditional Chinese texts are written, `zh-TW` loses its
+  `contentOf` and `zh-HK` names `zh-TW`; nothing stored changes.
+- **Content fallback.** Where a text is looked for by language (the
+  dictionaries, mail templates, the welcome folders, the default names), the
+  order is: the tag; its `contentOf`; the **default language** in effect
+  (below) and its `contentOf`; `en-US`. The first that has the text wins.
+- **The default language** is the setting `language.default` (S, T): one tag
+  of the registry, `en-US` to begin with. It is an ordinary layered setting
+  ("Settings by layer"): the site's value is everyone's default, an
+  organization may set its own for its people unless the site locks it;
+  `lower` takes `allow` and `lock` (a language has no order, `restrict` and
+  `tighten` are `400 invalid`), and a value that is not a registry tag is `400
+  invalid`. It decides the language of an account made with none, and the
+  fallback above. Single-user mode has no setting: its default is `en-US`.
+
+The server's few words of its own are in the registry, by tag with content:
+the name of a new personal space (`My notes`, `我的笔记`), its inbox (`Inbox`,
+`收件箱`), the welcome folder (`Getting started`, `开始使用`) and the built-in
+welcome space (`Welcome pages`, `欢迎页`). Everything a person reads in the web
+app is in the web app's dictionaries.
+
+### Reading a language
+
+One function on each side (`locale.Resolve` in Go, `resolveLanguage` in
+`web/src/i18n/languages.ts`) turns what a client, a header or an old stored
+value says into a registry tag, the same way:
+
+1. Trim it, turn `_` into `-`, drop a POSIX encoding or modifier
+   (`zh_CN.UTF-8` is `zh-CN`) and parse it as a BCP 47 tag, ignoring case.
+   Not a well-formed tag: no language.
+2. A tag of the registry, in any case (`EN-us`), is that tag.
+3. Otherwise the registry tag of the **same language and script** is taken,
+   the one of the same region first, else that script's first tag in the
+   table: `en`, `en-AU` and `en-Latn` are `en-US`; `zh`, `zh-Hans`, `zh-Hans-CN`
+   and `zh-MY` are `zh-CN`; `zh-Hans-SG` is `zh-SG`; `zh-Hant` and `zh-MO`
+   are `zh-TW`, `zh-Hant-HK` is `zh-HK`.
+4. Anything else (`fr`, `ja-JP`, `english`, `und`) is no language.
+
+An **`Accept-Language` header** is read by its `q` values: entries with `q=0`
+or a weight that is no number are left out, the rest are taken by `q`, highest
+first (the first listed among equal ones), and the first that reads as a
+language wins. None: no language.
+
+These are the only places loose forms are read: a request's `lang` field and
+`Accept-Language`, and the values stored before this model (below). Every
+language the server stores or returns, and every one the web app saves, is a
+registry tag as written in the table.
+
+**The language of a request** is, in order: the body's `lang` where the route
+takes one, read as above; the account's `lang` when the request is signed in
+and the account has one; `Accept-Language`; the default language in effect
+(of the account's organization, else the site's). The web app sends
+`Accept-Language` with the person's language on every request, so the server's
+choice is the interface's.
+
+### The account's language
+
+A User has `lang`: a registry tag, or `""` when it is not known yet. It is
+returned by `GET /api/session`, `GET /api/account` and the sign-in answers, and
+changed with `PATCH /api/account` `{"lang": "zh-CN"}` (read as above; one that
+reads as no language is `400 invalid`; not audited, not mailed). It is set
+when the account is made:
+
+- by the person (registration, an invitation, the email-domain rule, single
+  sign-on, the first-run page): the language of that request;
+- by an administrator (`POST /api/admin/users`, `petalbook user add --lang`,
+  SCIM's `preferredLanguage`): the `lang` given, else `""`.
+
+An account whose `lang` is `""` is given the language of the request that
+starts its first session. Messages sent with no request behind them (quota
+notices, alerts, a batch of invitations) are in the account's `lang`, else the
+default language in effect.
+
+The web app's choice is the browser's (`localStorage` key `pb.lang`, a
+registry tag): a choice saved there, else the browser's languages read as an
+`Accept-Language` list, else the default language the last `GET /api/session`
+reported (`defaultLanguage`, kept as `pb.lang.default`), else `en-US`. When the
+person picks a language, the web app saves it in the browser and, when signed
+in, sends `PATCH /api/account {"lang"}`. When a person signs in in a browser
+with no saved choice and their account's `lang` is another language, the web
+app takes the account's (it saves it and reloads once). The interface's texts
+are those of the language's content (`contentOf`); dates, numbers and lists are
+formatted with the person's own tag (`en-GB` writes 17 December 2026); the
+page's `<html lang>` is the content's tag.
+
+### Where languages appear
+
+- Request fields `lang`: `POST /api/register`, `POST /api/admin/users`,
+  `POST /api/admin/mail/test`, `POST /api/admin/tenants/{tenant}/mail/test`,
+  `POST /api/password/forgot`, `POST /api/account/email/verify`,
+  `POST /api/account/emails`, `POST /api/account/emails/verify`,
+  `POST /api/account/emails/primary`, `POST /api/users/{id}/password-reset`,
+  `POST /api/session/reverify/email/begin`; `PATCH /api/account`.
+- Returned: `user.lang`; `defaultLanguage` of `GET /api/session` (the default
+  language in effect for the caller, the site's when signed out); the setting
+  `language.default`; `languages` of the welcome status.
+- Stored: `users.lang`, `join_requests.lang`, the `lang` of a `welcome.copy`
+  job's params, the browser's `pb.lang` and `pb.lang.default`.
+- Names: the welcome template's language folders (`en-US/`, `zh-CN/`); the web
+  app's dictionary files (`web/src/i18n/<area>/en-US.ts`, `zh-CN.ts`).
+
+**Not languages of the registry.** The daily text works with the languages of
+the world's quote services, not of PetalBook's interface: its sources,
+interfaces, lines and `daily.languages` take any well-formed BCP 47 tag with a
+script where the script is what differs (`zh-Hans`, `zh-Hant`, `en`, `pt-BR`;
+see "Home: the daily text and favourites"), and a reader's registry tag is
+matched to them the BCP 47 way (`zh-CN` finds `zh-Hans`, `en-US` finds `en`).
+Its option labels are keyed by registry tag (`{"zh-CN": "动画", "en-US":
+"Anime"}`). The `language` of a feedback report's diagnostics is the browser's
+own, as it says. A published site's `<html lang>` is guessed from its pages
+(see "Public pages") and is a registry tag.
+
+### Values stored before this model
+
+PetalBook is not launched: nothing is migrated. `schema.sql` is edited in place
+(`users.lang`, `join_requests.lang` defaulting to `''`). Values written before
+(`en`, `zh-Hans` in a join request or a queued job's params, `en` in a
+browser's `pb.lang`) are read through the function above wherever they are
+read, so they keep working until they are written again.
+
+### Adding a language
+
+One entry in `engine/locale` (its tag, names, `contentOf` or none, and the
+server's few words), the regenerated `languages.json`, and the tag in
+`web/src/i18n/languages.ts`. The web app's types then require a dictionary
+file for the tag in every area, and the mail test a template for every kind;
+nothing else names languages. A language added with `contentOf` (a new region
+of a language PetalBook has) needs no texts at all.
 
 ## Modes
 
@@ -162,7 +325,8 @@ system drops the lock when a process dies, so a crash never leaves it stuck.
 | `--space-idle` | `10m` | With `--data`: a space nobody has used for this long is closed (what is pending is committed). Its next request opens it again. |
 | `--sync-every` | `5m` | With `--data`: how often an open space that is connected to a repository of its own syncs with it (a little earlier or later for each space). `0` turns the timer off; a space still syncs when it is opened, by hand and when it closes. |
 | `--listen` | `127.0.0.1:8080` | The address to listen on; loopback only. |
-| `--name` | `My notes` | The display name, used when the space is created; otherwise `space.yml` decides unless this is given. |
+| `--name` | `My notes` | The display name, used when the space is created; otherwise `space.yml` decides unless this is given. Left out, a new space is named in the language of `--lang`. |
+| `--lang` | from the environment | The language of the names the engine gives (the first space, its inbox): read as in "Languages" from `LC_ALL`, `LC_MESSAGES` or `LANG` (`zh_CN.UTF-8` is `zh-CN`), else `en-US`. |
 | `--state-dir` | `<space>/.git/petalbook-state` | Where the index and `local.db` are kept. |
 | `--committer` | `PetalBook <petalbook@localhost>` | The Git author and committer of the commits, `Name <email>`. |
 | `--commit-idle` | `5s` | A change is committed this long after the last file write. |
@@ -396,8 +560,11 @@ at most `--max-upload`. `maxImport` is the same for an import
 ### User
 
 ```json
-{"id": "01JD3K8Q7Z", "username": "kazuha", "name": "Kazuha", "email": "", "emailVerified": false, "role": "admin", "disabled": false, "passkeyRequired": false, "created": "2026-11-21T08:30:00Z"}
+{"id": "01JD3K8Q7Z", "username": "kazuha", "name": "Kazuha", "email": "", "emailVerified": false, "role": "admin", "disabled": false, "passkeyRequired": false, "lang": "zh-CN", "created": "2026-11-21T08:30:00Z"}
 ```
+
+`lang` is the account's language, a registry tag, or `""` while it is not known
+(see "The account's language" under "Languages").
 
 `role` is `admin`, `member` or `viewer` (see "The viewer role"). `username` is 2–32 characters of `a-z`, `0-9`,
 `.`, `_`, `-`, starting with a letter or digit; it is stored in lower case and
@@ -429,9 +596,14 @@ Never an error; no session needed. `Cache-Control: no-store`.
   "user": null,
   "setup": false,
   "hold": null,
-  "methods": {"password": true}
+  "methods": {"password": true},
+  "defaultLanguage": "en-US"
 }
 ```
+
+- `defaultLanguage`: the default language in effect for the caller (the
+  setting `language.default` of the account's organization, else the site's;
+  the site's when signed out; `en-US` in single-user mode). See "Languages".
 
 - `mode`: `single` or `accounts`.
 - `user`: the signed-in user, or `null`. In single-user mode it is always the
@@ -1279,8 +1451,10 @@ that the user has no linked account at.
 
 ### `PATCH /api/account`
 
-`{"name": "…", "username": "…", "email": "…"}`, each optional. `200` with
-`{"user": {…}}`. A changed `email` makes `emailVerified` `false` (ask for the
+`{"name": "…", "username": "…", "email": "…", "lang": "zh-CN"}`, each optional. `200` with
+`{"user": {…}}`. `lang` is the account's language (see "Languages"): read
+loosely, stored as a registry tag, `400 invalid` when it reads as no language;
+it is not audited and sends no message. A changed `email` makes `emailVerified` `false` (ask for the
 link with `POST /api/account/email/verify`); the old address is sent a note. A
 changed `username` is as at sign-up (`409 exists` when taken); the old one signs
 in no more. Each change is audited as `user_changed` with `old`.
@@ -1734,12 +1908,15 @@ in the tenant.
 
 ```json
 {"username": "erin", "name": "Erin", "email": "erin@example.com", "role": "member",
- "tenant": "01JD3M9RTE", "siteAdmin": false, "lang": "en"}
+ "tenant": "01JD3M9RTE", "siteAdmin": false, "lang": "en-US"}
 ```
 
 Only `username` is required. `name` defaults to the username; `role` is `member`
-(the default), `viewer` or `admin`; `lang` (`en` or `zh-Hans`; else `Accept-Language`) is the
-language of the message sent to the person. The rules are sign-up's: the username
+(the default), `viewer` or `admin`; `lang` (a language, see "Languages") is the
+account's language: the message sent to the person is in it, and so are the
+names of their personal space and its inbox. Left out, the account's `lang` is
+`""` (the first sign-in gives it one), and the message and the names are in the
+default language in effect for the account's organization. The rules are sign-up's: the username
 as in `POST /api/invites/accept` (`409 exists` when taken, or retired), the address
 as in "Email as the unique UPN" (`409 email_taken` when any account holds it,
 verified or not).
@@ -1896,7 +2073,15 @@ decide by `permissions`, never by the name.
 "Remote repository"). `inbox` is the folder that quick notes go to: a folder
 path, never empty. It is only a name: the folder is made when the first page
 is created in it, and changing the setting moves nothing. In single-user mode
-it is set with `--inbox` (default `Inbox`). `disabled` is true when an
+it is set with `--inbox` (default `Inbox`, or the word of `--lang`).
+
+**The personal space's name and inbox** are given when the account is made, in
+the account's language (else the default language in effect for its
+organization; see "Languages"): `My notes` and `Inbox` for `en-US`, `我的笔记`
+and `收件箱` for `zh-CN`, the registry's words of the language's content. They
+are stored like any name and inbox (the name in the space's `space.yml` and
+the server's list), so they do not change with the language later; the owner
+renames either in the space's settings (`PATCH /api/spaces/{space}`). `disabled` is true when an
 administrator has switched the space off (see "Administration"): it stays in
 its members' lists, with the permissions they would have, but every request
 that opens it answers `403 space_disabled`. `icon` is the space's icon (3.9, see
@@ -2034,8 +2219,9 @@ organisation the request names, the answer is the space's.
 ### `POST /api/spaces`
 
 Accounts mode. `{"name": "Tang", "inbox": "收件箱"}`: `name` is 1–80
-characters; `inbox` is optional (default `Inbox`) and must be a valid folder
-path. `201` with the space.
+characters; `inbox` is optional (default: the registry's inbox word for the
+language of the request, `Inbox` or `收件箱`, see "Languages") and must be a
+valid folder path. `201` with the space.
 The server makes the Git repository. The caller is its owner. `403 forbidden` when
 the caller already owns as many spaces as the server allows (`--max-spaces`,
 3 by default). From 3.3 this is `403 quota_exceeded` with `quota`, `limit` and
@@ -6081,12 +6267,13 @@ most 10), a language key that is not a code (`zh`, `en`, `zh-CN`) or given twice
 20 languages, or a body without `daily`; `404 not_found` for a folder that is
 not there. A source that is already as asked writes nothing.
 
-#### `GET /api/spaces/{space}/daily?date=2026-11-23&skip=0&lang=zh`
+#### `GET /api/spaces/{space}/daily?date=2026-11-23&skip=0&lang=zh-CN`
 
 Needs `read`. `date` is the day in the browser's time zone (today in UTC when
 left out); `skip` (0 up to 1 000) asks for another text than the day's and
 only affects what the asker is shown; `lang` is the language of the interface
-(`zh`, `en`, `zh-CN`; left out, no language); `tz` is the browser's offset in
+(a registry tag, `zh-CN` or `en-US`, which the web app sends; any well-formed
+tag is matched to the daily text's languages as below; left out, no language); `tz` is the browser's offset in
 minutes east of UTC (`-480` for UTC-8, from -840 to 840).
 
 The answer carries `Cache-Control: private, no-cache` and an `ETag`, and a
@@ -6153,7 +6340,7 @@ interfaces that are set up.
 {"inherit": true, "apis": ["hitokoto"], "options": {"hitokoto": {"categories": ["d", "i"]}},
  "available": [{"id": "hitokoto", "name": "一言", "lang": "zh-Hans", "languages": ["zh-Hans", "zh-Hant"],
                 "options": [{"key": "categories", "param": "c", "kind": "multi",
-                             "values": [{"value": "a", "label": {"zh": "动画", "en": "Anime"}}, "…"]}]},
+                             "values": [{"value": "a", "label": {"zh-CN": "动画", "en-US": "Anime"}}, "…"]}]},
                {"id": "quotes", "name": "Quotes", "lang": "en"}],
  "languages": ["zh-Hans", "en"], "allowed": {"own": true, "api": true}, "default": {"kind": "list"}}
 ```
@@ -6383,7 +6570,7 @@ above that breaks a rule (the message says which), or one of the codes of
 **Built-in interfaces** (`providers`): services the server knows how to ask,
 so an administrator only switches one on — no address, paths or language
 codes to fill in. `GET /api/admin/daily` lists them as
-`{"id": "hitokoto", "name": "一言", "languages": ["zh-Hans", "zh-Hant"], "site": "https://hitokoto.cn", "note": "…", "enabled": false, "refresh": "daily", "minutes": 0, "rps": 20, "maxRps": 20, "skipNew": true, "options": [{"key": "categories", "param": "c", "kind": "multi", "values": [{"value": "a", "label": {"zh": "动画", "en": "Anime"}}, "…"]}]}`
+`{"id": "hitokoto", "name": "一言", "languages": ["zh-Hans", "zh-Hant"], "site": "https://hitokoto.cn", "note": "…", "enabled": false, "refresh": "daily", "minutes": 0, "rps": 20, "maxRps": 20, "skipNew": true, "options": [{"key": "categories", "param": "c", "kind": "multi", "values": [{"value": "a", "label": {"zh-CN": "动画", "en-US": "Anime"}}, "…"]}]}`
 (`options` are what a reader may choose of the service, `[]` for none; `minutes` is set when `refresh` is `"minutes"`; `maxRps` is the service's own limit, the most `rps` may be).
 `PUT /api/admin/daily/providers/{id}` takes `{"enabled": true}` and optionally
 `refresh`, `minutes`, `rps` (not above the service's own limit) and
@@ -6423,7 +6610,8 @@ the site's default (see "Interfaces that are off or gone", below).
 
 **Options of a built-in interface.** A provider may declare options: a `key`, the
 query parameter `param` the values are sent as, a `kind` (`multi`: any number of
-the `values`) and the values with a label in `zh` and `en`. `hitokoto` has
+the `values`) and the values with a label for each registry tag with content
+(`zh-CN`, `en-US`; the web app shows the label of its language's content). `hitokoto` has
 `categories` (`c`): a 动画, b 漫画, c 游戏, d 文学, e 原创, f 来自网络, g 其他,
 h 影视, i 诗词, j 网易云, k 哲学, l 抖机灵. What is chosen is stored with the
 choice (a space's `options`, a default's `options`, which a tenant's default
@@ -7940,15 +8128,36 @@ pages and are not copied.
 ### What is copied, and where
 
 Into the person's **personal space** (the one made with the account, always in
-the default tenant), in one folder at its top, named **Getting started**, or
-**开始使用** when the person's language is Chinese at that time. The
-language is the `Accept-Language` of the sign-in request that started the
-copy, matched to the languages the server has by its order of preference (the
-`q` values: the language the reader prefers most that the server has wins, a
-`q=0` one never does, and among equal ones the first listed; every Chinese tag,
-`zh-CN`, `zh-SG`, `zh-TW` and `zh` among them, is Chinese; every other is English; the app's own language choice lives in the
-browser and is not known to the server). The template's folders are kept under
-that folder, with the pages' names and order; **nothing is put in a new space**.
+the default tenant), in one folder at its top, named in the language of what
+is copied: **Getting started** (`en-US`), **开始使用** (`zh-CN`), the
+registry's welcome-folder word for a language with content (see "Languages").
+**Nothing is put in a new space.**
+
+**Per language (owner, 2026-12-17).** The person's language is the account's
+`lang` (see "The account's language"; an account that had none is given the
+one of the request that starts its first session, before the job is queued).
+
+- A top-level folder of the template whose name is a tag of the registry,
+  exactly as the registry writes it (`en-US`, `zh-CN`; not `en-us` or `en`), is
+  a **language folder**. A template with at least one is a **per-language
+  template**: a person is given **only the contents of one language folder**,
+  and nothing else of the template (pages at its top or in other folders are
+  for its editors, and are counted in the status as `outside`).
+- The folder is chosen by the content fallback of "Languages": the person's
+  tag, its `contentOf`, the default language in effect for the account's
+  organization and its `contentOf`, `en-US`; the first that is a language folder
+  holding at least one page wins. None: **nothing is given** (`reason`
+  `no_language`; the account is marked, as for an empty template).
+- The welcome folder is named in the language of the folder chosen: a person
+  whose tag is `en-GB` given `en-US/` gets **Getting started**.
+- The contents of the chosen folder are kept under the welcome folder with the
+  pages' names, order and subfolders; the language folder itself is not
+  repeated. A link from a page of the chosen folder to a page outside it
+  points to nothing in the copy, as a link to a page outside the template does.
+- A template **with no language folder** is copied whole, as before, into the
+  welcome folder named in the person's content language (fallback as above).
+- The caps (above) are the whole template's, measured when it is named; the
+  copy also checks the person's limits against what it copies (the folder).
 
 - The copy has the template's **pages**, their **folder structure** and the
   **attachments they use**. Page ids and the links between pages are kept (a
@@ -8014,7 +8223,9 @@ of the server, `welcomeTemplateFor`, so that changing it changes nothing else.*
 
 Kind `welcome.copy` (not listed by `GET /api/admin/jobs`: the person's own
 background work, in the class of the server's own: at most 2 run at once on the
-server, none per organisation). `params`: `{"user", "lang"}`; the lock key
+server, none per organisation). `params`: `{"user", "lang"}`, `lang` the
+person's registry tag when the job is queued (a value of an older job, `en` or
+`zh-Hans`, is read as in "Languages"); the lock key
 `welcome:<user>` lets one be queued or running for a person.
 
 1. Read the account: gone, disabled, deleted, or `welcome_given` set: done.
@@ -8022,7 +8233,10 @@ server, none per organisation). `params`: `{"user", "lang"}`; the lock key
 3. Check the template against the layer it came from (above): not allowed:
    set `welcome_given`, done. Measure it (pages, attachments), reading the space
    with the server's rights: missing or over a cap: set `welcome_given`, done.
-4. If the personal space already holds the template's first page id (a copy
+   For a per-language template, choose the language folder (above): none:
+   set `welcome_given`, done. What follows is about the pages copied: the
+   chosen folder's, or the whole template's.
+4. If the personal space already holds the first page id of what is copied (a copy
    committed earlier, whose marking failed): set `welcome_given`, done. Because
    the copy is all or nothing, that page is there only when the whole copy was
    committed.
@@ -8061,9 +8275,18 @@ not see, as `GET …/settings`. Both answer:
  "effective": {"space": "01JD3K8Q7Z", "source": "tenant"},
  "locked": false,
  "template": {"id": "01JD3K8Q7Z", "name": "Welcome", "state": "ok", "pages": 12, "bytes": 3407872,
-              "tenant": null},
+              "tenant": null, "builtin": false,
+              "languages": [{"tag": "en-US", "pages": 6}, {"tag": "zh-CN", "pages": 5}], "outside": 1},
  "caps": {"pages": 200, "bytes": 52428800}}
 ```
+
+- `languages` are the template's language folders (see "What is copied, and
+  where"), in the registry's order, each with the pages it holds; `[]` for a
+  template copied whole. `outside` is the pages of a per-language template that
+  no one is given (0 otherwise). `builtin` is whether the space is the one the
+  server made from its built-in welcome pages (below). The web app shows, for
+  a per-language template, which languages have a folder, and for each tag of
+  the registry that has none, the folder its people are given instead.
 
 - `own` is the value of the caller's own layer (`""` for none). `follows` says
   the layer holds **no value of its own**: an organisation that follows the
@@ -8094,6 +8317,43 @@ not see, as `GET …/settings`. Both answer:
   nothing again. A change not committed yet is counted once it is. An evicted or
   archived space is **never restored** by this route.
 
+#### `POST /api/admin/welcome/builtin`
+
+Owner, 2026-12-17 ("使用自带的欢迎页"). The site's console only; needs
+`site.settings.manage`. Accounts mode only (`404` in single-user mode). No
+body. The server carries a set of **built-in welcome pages** in its binary, one
+folder per registry tag with content (`en-US/`, `zh-CN/`), written and updated
+with the server's releases.
+
+- **What it makes.** A space of the **site's scope** (the default tenant),
+  named by the registry's word for the caller's language (`Welcome pages`,
+  `欢迎页`), holding the built-in pages under their language folders, in **one
+  commit** by the service (`Add the built-in welcome pages`). The caller is
+  its `owner`, so the setting's rule that the writer reads the space holds and
+  the pages can be edited like any space's. It is an ordinary space from then
+  on: renamed, edited, shared or deleted as any.
+- **What it sets.** The site's `welcome.space` is set to it, as `PUT
+  /api/admin/settings/welcome.space` would (the same checks and the audit row
+  `setting_changed`); the space's creation is audited as any space's. The lock
+  (`lower`) is left as it is. The web app asks before replacing a template that
+  is set already.
+- **Idempotent.** The server remembers the space it made. When that space still
+  exists (not deleted, not in the recycle bin), nothing is made again: the
+  call only sets `welcome.space` to it (when it is not already) and answers
+  `"created": false`. When it is gone, a new one is made. Calls are taken one at
+  a time; two at once make one space. Pages the administrators edited are never
+  replaced: a newer server's built-in pages reach a site only through a new
+  space (delete the old one, press again).
+- **Answer.** `201` (made) or `200` (already there) with
+  `{"space": {"id", "name"}, "created": bool, "welcome": {…}}`, `welcome` being
+  `GET /api/admin/welcome`'s body after the change.
+- **Refusals.** `403` without the key; `409 quota_exceeded` when the site's
+  space limits refuse a new space (as `POST /api/spaces`); `503 unavailable`
+  when the space cannot be made now. Nothing is set when the space is not made.
+
+An organization's console has no such button: it follows the site's template
+or names a space of its own.
+
 Changing the template is the setting's route (`PUT …/settings/welcome.space`),
 which the console uses; `GET /api/admin/settings` and `GET
 /api/admin/tenants/{tenant}/settings` list `welcome.space` with the other
@@ -8117,8 +8377,12 @@ an organisation's, "follow the site's", told apart from "none" by `follows`). Be
 the size against the caps ("12 of 200 pages, 3.2 of 50 MiB"), "missing" when the
 space is gone, a notice when the site locks it (and, in the site's console, a
 switch to lock it for everyone), and **Preview what a new person gets**, a link
-that opens the template space. Texts in English and Simplified Chinese; the two
-error codes have texts in both.
+that opens the template space. In the site's console, **Use the built-in
+welcome pages** (使用自带的欢迎页, `POST /api/admin/welcome/builtin`), with a
+confirmation when a template is set already. For a per-language template the
+section lists the language folders with their page counts, and for each other
+language of the registry the folder its people are given. Texts in every
+language with content; the error codes have texts in each.
 
 ### As built
 
@@ -8150,7 +8414,8 @@ decided and tested:
   A sign-in that finds nothing to do costs that read and no more. The language is
   the `Accept-Language` of the request that started the session
   (`auth.WithSignInLanguage`, set on the public routes where sessions start):
-  `zh-Hans` for any Chinese tag, else `en`.
+  read as in "Languages" when the account's `lang` is `""`, and written to it;
+the job is given the account's `lang`.
 - **No template is also "given".** An account that signs in with no template in
   effect is marked at once by the job (no copy, `reason: "no_template"`), so a
   template named later never reaches accounts that already exist. This is the
@@ -8213,7 +8478,7 @@ decided and tested:
   kinds and with no audit row: a failure is logged, and the job's row (result
   `{"given", "reason", "pages", "files"}`, `reason` one of `copied`,
   `no_template`, `missing`, `not_allowed`, `too_large`, `empty`,
-  `already_copied`, `read_only`, `no_room`) is in the database. A restart resumes it from step 1.
+  `no_language`, `already_copied`, `read_only`, `no_room`) is in the database. A restart resumes it from step 1.
 - **Errors and statuses.** `welcome_space_unknown` is `400`, `welcome_too_large`
   `409` (the counts are in the message); both come out of the settings' PUT
   routes. Every refusal of who may name which space is the first.
@@ -8223,9 +8488,10 @@ decided and tested:
   of value: follow the site's (stores nothing), none (stores `""`, which
   overrides the site's), or a space; the status's `follows` tells the first two
   apart when the page is read again.
-- **Language.** `WelcomeLangOf` reads the `q` values of `Accept-Language`: the
-  tag of the highest `q` that matches a language of the server wins (ties: the
-  first listed); `q=0` and malformed weights are left out.
+- **Language.** `Accept-Language` is read by `locale.Resolve` (see "Reading a
+  language"); `WelcomeLangOf` and the Chinese-or-English rule are gone. The
+  welcome folder's name comes from the registry's words of the content
+  language copied.
 
 ## Identity additions
 
@@ -9383,7 +9649,7 @@ attachments by relative path).
   space's public pages (by folder with `showFolders`), and a small "Made with
   PetalBook" line. A space has no language of its own yet: the pages' language is
   `zh-CN` when the space's public title (else the first page's title) is written
-  in Han characters, and `en` otherwise.
+  in Han characters, and `en-US` otherwise.
 - Nothing about readers is recorded beyond the server's request log: no
   counters, no analytics.
 
@@ -10431,7 +10697,7 @@ an external service).
   cursor: the templates are how a client reaches the rest). No subscriptions.
 - **Prompts.** `prompts/list` and `prompts/get` offer two prompts, each a short
   instruction that names the tools to use, in the language the request asks for
-  (`Accept-Language`: Chinese or English, else English): `summarize_page` `{"space", "id"}` (read
+  (the language of the request, see "Languages", by its content): `summarize_page` `{"space", "id"}` (read
   the page and its backlinks, then summarise) and `daily_note` `{"space"}`
   (find today's page in the space's inbox, or say how to make one with
   `page_create`). Prompts call nothing themselves.
@@ -11026,8 +11292,13 @@ they asked for) or an administrator's test.
   hours before are sent, without counting against the day's mail again, and
   older ones are deleted.
 - Messages are plain text plus a simple HTML part, in the language of the
-  request that caused them (`lang` in the body, else `Accept-Language`, else
-  English), from templates in the i18n files.
+  request that caused them (see "The language of a request" under
+  "Languages": `lang` in the body, else the account's `lang`, else
+  `Accept-Language`, else the default language in effect); a message with no
+  request behind it is in the account's `lang`, else the default language. The
+  template is the one of the language's content (`contentOf`), else the
+  fallback of "Languages"; a server test requires a template of every kind for
+  every tag with content.
 
 Refusals: `400 invalid`, `400 mail_needs_public_url`, `400 mail_insecure`
 (`security: "none"` to a host that is not loopback), `400 mail_from_required`.
@@ -11035,7 +11306,7 @@ A change writes `mail_changed` to the audit log (the password as `"changed"`).
 
 #### `POST /api/admin/mail/test`
 
-`{"to": "admin@example.com", "lang": "en"}` (`lang` optional). Sends one message now, waiting up to 15 seconds,
+`{"to": "admin@example.com", "lang": "en-US"}` (`lang` optional). Sends one message now, waiting up to 15 seconds,
 to the address the administrator typed, and answers `200` with
 `{"ok": false, "message": "535 authentication failed"}` (the SMTP server's
 answer, never the password) or `{"ok": true}`, and updates `status`. Works also
@@ -11123,7 +11394,7 @@ reset"), and takes the same `?tenant=`, so the sign-in page shows the links.
 
 ```json
 {"tenant": "default", "username": "tang", "name": "Tang", "email": "tang@example.com",
- "password": "…", "acceptTerms": true, "captcha": {"id": "…", "answer": "…"}, "lang": "zh-Hans"}
+ "password": "…", "acceptTerms": true, "captcha": {"id": "…", "answer": "…"}, "lang": "zh-CN"}
 ```
 
 The server checks, in this order, and stops at the first refusal:
@@ -11303,7 +11574,7 @@ password reset and for 2.8's merge by verified address.
 
 #### `POST /api/account/email/verify`
 
-Signed in. `{"lang": "zh-Hans"}`. Sends a link
+Signed in. `{"lang": "zh-CN"}`. Sends a link
 `<public url>/verify-email#<token>` (valid 24 hours) to the account's current
 `email`. `202 {"sent": true}`. `409 mail_not_configured`; `400 invalid` when
 the account has no email; `400 email_not_ascii` (from 3.6) for one stored with characters outside ASCII while
@@ -11337,7 +11608,7 @@ Every address is unique on the server (the key of "Signing in by email
 address"), and the rule of who holds an address applies to each.
 
 - **Add, then confirm.** `POST /api/account/emails` with
-  `{"email": "…", "lang": "zh-Hans"}` sends the address a verification link
+  `{"email": "…", "lang": "zh-CN"}` sends the address a verification link
   (`/verify-email#<token>`, 24 hours) and the primary a note with no link.
   `202 {"sent": true}`. An address nobody has becomes an unverified address of
   the account at once; it counts (signs in, resets, meets a domain
@@ -11405,7 +11676,7 @@ says `forgot: true` when it is on.
 
 #### `POST /api/password/forgot`
 
-Public. `{"tenant": "default", "login": "tang", "captcha": {…}, "lang": "zh-Hans"}`.
+Public. `{"tenant": "default", "login": "tang", "captcha": {…}, "lang": "zh-CN"}`.
 `login` is a username or an email address. Checks: the address's requests this
 minute (`429 rate_limited`), on (`403 password_reset_off`), the `forgot`
 captcha context (`400 captcha_failed`). Then `202 {"sent": true}`, always the
