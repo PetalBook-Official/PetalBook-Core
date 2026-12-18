@@ -14,6 +14,7 @@ import (
 	"petalbook.app/core/client/drafts"
 	"petalbook.app/core/client/spaces"
 	"petalbook.app/core/client/userstate"
+	"petalbook.app/core/engine/locale"
 	"petalbook.app/core/engine/space"
 )
 
@@ -315,7 +316,7 @@ func newLocal(ctx context.Context, opt LocalOptions, routes []localRoute) (*Loca
 		panic("localapi: the engine needs its state")
 	}
 	if opt.Inbox == "" {
-		opt.Inbox = DefaultInbox
+		opt.Inbox = locale.WordsFor("", "").Inbox
 	}
 	if opt.MaxUpload <= 0 {
 		opt.MaxUpload = DefaultMaxUpload

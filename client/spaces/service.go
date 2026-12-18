@@ -13,6 +13,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"petalbook.app/core/engine/locale"
 	"petalbook.app/core/engine/page"
 	"petalbook.app/core/engine/space"
 )
@@ -102,7 +103,7 @@ func NewService(opt ServiceOptions) *Service {
 		opt.RemoveWait = 30 * time.Second
 	}
 	if opt.Inbox == "" {
-		opt.Inbox = "Inbox"
+		opt.Inbox = locale.WordsFor("", "").Inbox
 	}
 	s := &Service{opt: opt, reg: opt.Registry, mgr: opt.Manager, now: opt.Now, log: opt.Logger}
 	if s.now == nil {

@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"petalbook.app/core/client/userstate"
+	"petalbook.app/core/engine/locale"
 )
 
 var updateKinds = flag.Bool("update-kinds", false, "rewrite web/src/i18n/notifyKinds.json from the registry")
@@ -35,5 +36,14 @@ func TestNotifyKindsListIsCurrent(t *testing.T) {
 	got, err := os.ReadFile(kindsFile)
 	if err != nil || string(got) != string(want) {
 		t.Fatalf("web/src/i18n/notifyKinds.json is not userstate.NotifyKindNames; run: go test ./client/userstate -run TestNotifyKindsListIsCurrent -update-kinds (%v)", err)
+	}
+}
+
+// DefaultInbox is the English inbox name of the language registry, which says
+// the inbox's name in every language.
+func TestDefaultInboxIsTheRegistrysEnglishInbox(t *testing.T) {
+	t.Parallel()
+	if got := locale.WordsFor(locale.EnUS, "").Inbox; got != userstate.DefaultInbox {
+		t.Fatalf("userstate.DefaultInbox = %q, registry has %q", userstate.DefaultInbox, got)
 	}
 }

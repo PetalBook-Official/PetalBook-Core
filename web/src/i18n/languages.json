@@ -1,0 +1,42 @@
+[
+  {
+    "tag": "en-US",
+    "name": "English",
+    "english": "English",
+    "offered": true
+  },
+  {
+    "tag": "zh-CN",
+    "name": "简体中文",
+    "english": "Chinese (Simplified)",
+    "offered": true
+  },
+  {
+    "tag": "en-GB",
+    "name": "English (UK)",
+    "english": "English (UK)",
+    "contentOf": "en-US",
+    "offered": false
+  },
+  {
+    "tag": "zh-SG",
+    "name": "简体中文（新加坡）",
+    "english": "Chinese (Singapore)",
+    "contentOf": "zh-CN",
+    "offered": false
+  },
+  {
+    "tag": "zh-TW",
+    "name": "繁體中文（台灣）",
+    "english": "Chinese (Taiwan)",
+    "contentOf": "zh-CN",
+    "offered": false
+  },
+  {
+    "tag": "zh-HK",
+    "name": "繁體中文（香港）",
+    "english": "Chinese (Hong Kong)",
+    "contentOf": "zh-CN",
+    "offered": false
+  }
+]
