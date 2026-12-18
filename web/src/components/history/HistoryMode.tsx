@@ -41,6 +41,7 @@ import { CURRENT_EDITOR, stepsOf, useEditorAttribution } from './useEditorAttrib
 import { HeaderChanges } from './HeaderChanges'
 import { RawDiff } from './RawDiff'
 import { VersionList, describeVersion } from './VersionList'
+import { HISTORY_COLUMN } from '@/components/layout/frames'
 
 type Mode = 'previous' | 'current' | 'pick'
 const CURRENT = 'current'
@@ -331,7 +332,7 @@ export default function HistoryMode({
       <div className="min-w-0 flex-1">
         {/* Only this row stays in view: on a phone there is no room for more. */}
         <div className="sticky top-(--topbar-h) z-20 border-b bg-background/95 backdrop-blur">
-          <div className="mx-auto flex max-w-[720px] items-center gap-2 px-4 py-2 @min-[46rem]:px-5">
+          <div className={`${HISTORY_COLUMN} flex items-center gap-2 py-2`}>
             <Button variant="outline" size="sm" onClick={onClose}>
               <ArrowLeft />
               {t.history.back}
@@ -377,7 +378,7 @@ export default function HistoryMode({
         </div>
 
         {status === 'ok' && (
-          <div className="mx-auto flex max-w-[720px] flex-wrap items-end gap-x-4 gap-y-2 px-4 pt-3 @min-[46rem]:px-5">
+          <div className={`${HISTORY_COLUMN} flex flex-wrap items-end gap-x-4 gap-y-2 pt-3`}>
             <label className="grid gap-1 text-xs text-muted-foreground">
               {t.history.compareWith}
               <NativeSelect
@@ -447,7 +448,7 @@ export default function HistoryMode({
           </div>
         )}
 
-        <div className="mx-auto w-full max-w-[720px] px-4 pt-5 @min-[46rem]:px-5">
+        <div className={`${HISTORY_COLUMN} pt-5`}>
           <p className="mb-4 text-xs text-muted-foreground">{t.history.banner}</p>
           {status === 'loading' && (
             <p role="status" className="flex items-center gap-2 py-10 text-sm text-muted-foreground">

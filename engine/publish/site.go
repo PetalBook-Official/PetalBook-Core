@@ -173,7 +173,7 @@ func BuildSite(spec SiteSpec) *Built {
 			},
 		}
 		body := Body(p.Body, o)
-		v := View{Title: p.Meta.Title(), Updated: p.Updated, Fields: FieldsOf(p.Meta, spec.Fields), Body: body}
+		v := View{Title: p.Meta.Title(), Updated: p.Updated, Fields: FieldsOf(p.Meta, spec.Fields), Width: p.Meta.PageWidth(), Body: body}
 		if c := CoverRel(p.Meta); c != "" {
 			if u, ok := o.AssetURL(c); ok {
 				v.Cover = u

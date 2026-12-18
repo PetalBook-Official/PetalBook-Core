@@ -4839,7 +4839,7 @@ type; whether a type of that name exists is not looked at.
 `props` and `rev` are there only when the listing was asked for them with
 `props=1` (the table view does): `props` is an object of the header's keys
 that are not built in (everything except `id`, `title`, `subtitle`, `source`,
-`tags`, `created`, `type`, `icon`, `color` and `cover`), in header order, `{}` when there are none, and
+`tags`, `created`, `type`, `icon`, `color`, `cover` and `page_width`), in header order, `{}` when there are none, and
 `rev` is the page's rev, which a change of a property needs. Only values a
 table cell can show are in it: text (cut to 300 characters), numbers, true
 and false, and lists of those (the first 100 elements). A nested object, a
@@ -5251,7 +5251,7 @@ written `2026-11-22` (a real date, exactly `YYYY-MM-DD`) is written to the file
 as a YAML date; text that only looks like one (`2026-13-45`, `2026-1-5`) is
 written as a quoted string, and the file never gets an explicit `!!` tag. The keys are any
 that are not built in (`id`, `title`, `subtitle`, `source`, `tags`,
-`created`, `type`, `icon`, `color`, `cover`: save the page to change those) and
+`created`, `type`, `icon`, `color`, `cover`, `page_width`: save the page to change those) and
 not reserved (`publish`, `slug`, `cover_position`); at most 200 keys at once, none both set and unset. A change that
 would leave the file as it is writes nothing and returns the same `rev`.
 
@@ -6950,6 +6950,47 @@ carries `cover` only when it is an image of the space: not external (a scheme,
 `webp`, `avif`, `svg`, `bmp` or `ico`. An external cover is shown, if at all,
 only by a client that opens the page, as it loads an image of the body: a
 listing never makes the reader's browser fetch from another host.
+
+### Page width
+
+A page names how wide its column is, in its header: `page_width: wide`. It is a field of every page, like `cover`,
+not a property: a type cannot have a field of that name (`400 invalid`), a property change cannot set it (`400
+invalid`, "save the page"), the table view's `props` do not carry it, and the checks never list it as a field the
+page's type does not have (`not_in_type`). It is stored in the file, so it travels with the page, with its Git
+history and with a copy of the space, and everyone who opens the page sees the same width.
+
+| `page_width` | the column |
+|---|---|
+| absent | the reader's own default (below) |
+| `standard` | the standard column, 720 px of text |
+| `wide` | 960 px |
+| `full` | the whole pane, less its padding |
+
+The three words are the only values. A page create or save whose `page_width` is anything else (not text, other
+letters, other case) is `400 invalid` ("meta.page_width must be standard, wide or full."); a new value is written
+trimmed, `""` or `null` takes it away, and a value the file already has (written by hand) is kept as it is on a save
+that leaves it alone. A header with a value that is none of the three reads as no width: `Meta.PageWidth()` of the
+engine gives `""`, and the reader's default applies. The key is named `page_width` and not `width` so that it does not
+take the name from the properties people already give to their own types.
+
+**The reader's default.** Not in the page: the person's own preference `pb.page.width` of `PATCH /api/prefs` (see
+"Preferences"), `"standard"` (when absent), `"wide"` or `"full"`. It is a display preference like the width of the
+side peek: it needs no route and no change of the server, because a preference is any `pb.` key of the file. The width a page is
+shown at is the page's `page_width` when it has one, else the person's default, else `standard`. A client without the
+preference (the person has none, or a value that is none of the three) shows `standard`.
+
+**What a client does with it.** The width is of the column of text and of everything that stands in it: the cover
+banner, the title and its line, the properties, the strip of tools and the blocks follow it. A phone (under 768 px)
+shows every width as `full`: the whole pane with the normal padding. A client sets the width before the first paint, from
+the page it has read and from the preference it keeps in memory, so the column does not move when the page arrives.
+The editor's source view and its split view use the same width: in the split view the two panes share the pane, each
+half of it, and the width bounds what each half holds (the text of the editor side stays in a column of the width, the
+source side takes its half), so a width never makes a pane too narrow to use. A change is a save of the header alone
+(as the icon and the cover are), so it is in the history of the page and can be undone there.
+
+The page published to the web (see "Public pages") honours the page's own `page_width` and nothing else: its column is
+46 rem as standard, 60 rem for `wide` and the whole window for `full`, by a class on the `body`. The reader of a public
+page has no preference of this server.
 
 ### `POST /api/spaces/{space}/pages/{id}/assets?name={file name}`
 
@@ -9925,6 +9966,10 @@ see it, and an export an administrator makes of a personal space leaves it out
 (an export with `history` carries the repository's history, which names the
 file in the commits that wrote it: a site administrator's export of a personal
 space is the one existing way to read it, as for everything in one).
+
+A display preference is a key of this file like any other, and needs nothing of the server beyond what is above.
+`pb.page.width` is one (`"standard"`, `"wide"` or `"full"`: the column of a page that names no width; see "Page
+width").
 
 ### `GET /api/prefs`
 

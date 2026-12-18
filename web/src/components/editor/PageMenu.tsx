@@ -10,6 +10,7 @@ import {
   Link2,
   MoreHorizontal,
   Palette,
+  MoveHorizontal,
   Pin,
   PinOff,
   Maximize2,
@@ -42,7 +43,9 @@ import { tp } from '@/i18n/publish'
 import { enPublish, zhPublish } from '@/i18n/publishBoth'
 import { en } from '@/i18n/en-US'
 import { zhCN } from '@/i18n/zh-CN'
+import { useDefaultWidth, widthName, type PageWidth } from '@/lib/pageWidth'
 import type { PeekFrame } from './editorFrame'
+import { PageWidthDialog } from './PageWidthDialog'
 
 // What the menu tells of the page, read when the menu opens (and not again while it is open): the size of the text,
 // and how long ago the file was written.
@@ -75,6 +78,8 @@ export function PageMenu({
   cover,
   onCover,
   onRemoveCover,
+  width,
+  onWidth,
   onHistory,
   onBacklinks,
   onSave,
@@ -102,6 +107,9 @@ export function PageMenu({
   cover: boolean
   onCover: () => void
   onRemoveCover: () => void
+  // The width the page names in its header, null for none (the person's default then); choosing saves the header.
+  width: PageWidth | null
+  onWidth: (width: PageWidth | null) => void
   onHistory: () => void
   // Absent in a peek, which has no backlinks panel.
   onBacklinks?: () => void
@@ -124,6 +132,8 @@ export function PageMenu({
   const publicUrl = data?.public?.url
   const [facts, setFacts] = useState<Facts | null>(null)
   const pinned = !!data?.pinned
+  const fallback = useDefaultWidth()
+  const [widthOpen, setWidthOpen] = useState(false)
 
   const actions: Record<string, ActionItem | false> = {
     openFull: !!peek && {
@@ -237,6 +247,14 @@ export function PageMenu({
         icon: <ImageMinus />,
         onSelect: onRemoveCover,
       },
+    width: !readOnly && {
+      id: 'width',
+      label: t.pageWidth.menu,
+      keywords: `${bothLabels((m) => m.pageWidth.menu)} ${bothWords('width')}`,
+      icon: <MoveHorizontal />,
+      hint: widthName(width ?? fallback),
+      onSelect: () => setWidthOpen(true),
+    },
     move: !readOnly && {
       id: 'move',
       label: t.editor.move,
@@ -269,6 +287,7 @@ export function PageMenu({
         'icon',
         'cover',
         'removeCover',
+        'width',
         'move',
       ),
     },
@@ -286,79 +305,92 @@ export function PageMenu({
   const edited = facts ? relativeTime(editedAt, facts.now) : ''
 
   return (
-    <ActionMenu
-      label={t.pageMenu.label}
-      searchLabel={t.pageMenu.search}
-      placeholder={t.pageMenu.placeholder}
-      emptyLabel={t.pageMenu.empty}
-      resultsLabel={t.pageMenu.results}
-      groups={groups}
-      onOpen={read}
-      trigger={{ label: t.editor.more, className: topBarButton, children: <MoreHorizontal /> }}
-      footer={(close) =>
-        facts && (
-          <dl className="flex flex-col">
-            <div className="flex min-h-6 items-center">
-              <dt className="sr-only">{t.pageMenu.size}</dt>
-              <dd>
-                {t.pageMenu.words(facts.words)} · {t.pageMenu.characters(facts.characters)}
-              </dd>
-            </div>
-            {edited && (
+    <>
+      <ActionMenu
+        label={t.pageMenu.label}
+        searchLabel={t.pageMenu.search}
+        placeholder={t.pageMenu.placeholder}
+        emptyLabel={t.pageMenu.empty}
+        resultsLabel={t.pageMenu.results}
+        groups={groups}
+        onOpen={read}
+        trigger={{ label: t.editor.more, className: topBarButton, children: <MoreHorizontal /> }}
+        footer={(close) =>
+          facts && (
+            <dl className="flex flex-col">
               <div className="flex min-h-6 items-center">
-                <dt className="sr-only">{t.pageMenu.lastEdit}</dt>
-                {/* flex-1: the line takes the menu's width. Sized to its content instead, the button's negative margin
+                <dt className="sr-only">{t.pageMenu.size}</dt>
+                <dd>
+                  {t.pageMenu.words(facts.words)} · {t.pageMenu.characters(facts.characters)}
+                </dd>
+              </div>
+              {edited && (
+                <div className="flex min-h-6 items-center">
+                  <dt className="sr-only">{t.pageMenu.lastEdit}</dt>
+                  {/* flex-1: the line takes the menu's width. Sized to its content instead, the button's negative margin
                     left it a few pixels short and even a short name was cut. */}
-                <dd className="min-w-0 flex-1">
-                  {/* The name is the index's, read with the page: the menu asks for nothing. The history says what changed. */}
-                  <button
-                    type="button"
-                    title={absoluteTime(editedAt)}
-                    onClick={() => {
-                      close()
-                      onHistory()
-                    }}
-                    className="-mx-1 inline-flex min-h-6 max-w-full items-center rounded px-1 underline-offset-4 outline-none hover:text-foreground hover:underline focus-visible:ring-3 focus-visible:ring-ring/50 touch-hit-y"
-                  >
-                    {editor ? (
-                      <>
-                        {/* A long name is cut with an ellipsis; the time after it stays. */}
-                        <span className="min-w-0 truncate">{t.pageMenu.editedBy(editor.name)}</span>
-                        <span className="shrink-0 whitespace-pre"> · {edited}</span>
-                      </>
-                    ) : (
-                      t.pageMenu.edited(edited)
-                    )}
-                  </button>
-                </dd>
-              </div>
-            )}
-            {canPublish && publicUrl && (
-              <div className="flex min-h-6 items-center">
-                <dt className="sr-only">{tp.menu.address}</dt>
-                <dd className="min-w-0 flex-1">
-                  {/* The address is shown, and opens in its own tab: the menu's own action copies it. */}
-                  <a
-                    href={publicUrl}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="-mx-1 inline-flex min-h-6 max-w-full items-center gap-1 rounded px-1 underline-offset-4 outline-none hover:text-foreground hover:underline focus-visible:ring-3 focus-visible:ring-ring/50 touch-hit-y"
-                  >
-                    <Globe aria-hidden="true" className="size-3 shrink-0" />
-                    <span className="min-w-0 truncate">{publicUrl}</span>
-                  </a>
-                </dd>
-              </div>
-            )}
-            {created && (
-              <div className="flex min-h-6 items-center">
-                <dt className="sr-only">{t.pageMenu.createdLabel}</dt>
-                <dd>{t.pageMenu.created(created)}</dd>
-              </div>
-            )}
-          </dl>
-        )
-      }
-    />
+                  <dd className="min-w-0 flex-1">
+                    {/* The name is the index's, read with the page: the menu asks for nothing. The history says what changed. */}
+                    <button
+                      type="button"
+                      title={absoluteTime(editedAt)}
+                      onClick={() => {
+                        close()
+                        onHistory()
+                      }}
+                      className="-mx-1 inline-flex min-h-6 max-w-full items-center rounded px-1 underline-offset-4 outline-none hover:text-foreground hover:underline focus-visible:ring-3 focus-visible:ring-ring/50 touch-hit-y"
+                    >
+                      {editor ? (
+                        <>
+                          {/* A long name is cut with an ellipsis; the time after it stays. */}
+                          <span className="min-w-0 truncate">{t.pageMenu.editedBy(editor.name)}</span>
+                          <span className="shrink-0 whitespace-pre"> · {edited}</span>
+                        </>
+                      ) : (
+                        t.pageMenu.edited(edited)
+                      )}
+                    </button>
+                  </dd>
+                </div>
+              )}
+              {canPublish && publicUrl && (
+                <div className="flex min-h-6 items-center">
+                  <dt className="sr-only">{tp.menu.address}</dt>
+                  <dd className="min-w-0 flex-1">
+                    {/* The address is shown, and opens in its own tab: the menu's own action copies it. */}
+                    <a
+                      href={publicUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="-mx-1 inline-flex min-h-6 max-w-full items-center gap-1 rounded px-1 underline-offset-4 outline-none hover:text-foreground hover:underline focus-visible:ring-3 focus-visible:ring-ring/50 touch-hit-y"
+                    >
+                      <Globe aria-hidden="true" className="size-3 shrink-0" />
+                      <span className="min-w-0 truncate">{publicUrl}</span>
+                    </a>
+                  </dd>
+                </div>
+              )}
+              {created && (
+                <div className="flex min-h-6 items-center">
+                  <dt className="sr-only">{t.pageMenu.createdLabel}</dt>
+                  <dd>{t.pageMenu.created(created)}</dd>
+                </div>
+              )}
+            </dl>
+          )
+        }
+      />
+      {widthOpen && (
+        <PageWidthDialog
+          own={width}
+          fallback={fallback}
+          onChoose={(w) => {
+            setWidthOpen(false)
+            onWidth(w)
+          }}
+          onClose={() => setWidthOpen(false)}
+        />
+      )}
+    </>
   )
 }

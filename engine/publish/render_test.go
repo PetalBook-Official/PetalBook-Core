@@ -119,6 +119,16 @@ func TestPageTheme(t *testing.T) {
 	}
 }
 
+// A page's own width is a class of the body; the standard column has none.
+func TestPageWidthIsAClassOfTheBody(t *testing.T) {
+	s := Site{Title: "T", Lang: "en-US"}
+	for width, want := range map[string]string{"wide": `<body class="wide">`, "full": `<body class="full">`, "standard": "<body>", "": "<body>", "huge": "<body>"} {
+		if b := string(Page(s, View{Title: "t", Width: width, Body: Body("x", opts())})); !strings.Contains(b, want) {
+			t.Errorf("width %q: no %q", width, want)
+		}
+	}
+}
+
 func TestStatic(t *testing.T) {
 	js, ct, ok := Static("katex.js")
 	if !ok || !strings.HasPrefix(ct, "text/javascript") || !strings.Contains(string(js), "katex.render") {

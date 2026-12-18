@@ -252,8 +252,8 @@ func checkBulkKey(key string, value any) (builtin bool, err error) {
 			return true, invalidf("source must be text, or a list of text.")
 		}
 		return true, nil
-	case "id", "type", "tags", "cover":
-		return false, invalidf("%q cannot be set here: a page's id and type stay, tags have their own op, and a cover is set by saving the page.", key)
+	case "id", "type", "tags", "cover", "page_width":
+		return false, invalidf("%q cannot be set here: a page's id and type stay, tags have their own op, and a cover and a width are set by saving the page.", key)
 	}
 	return false, checkPropKey(key)
 }

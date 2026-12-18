@@ -433,6 +433,24 @@ export const en: Messages = {
     clickPage: 'The page',
     clickPeek: 'A side peek',
   },
+  // The width of a page's column: its own (in the page's menu) and the person's default (in the settings).
+  pageWidth: {
+    menu: 'Page width',
+    title: 'Page width',
+    description:
+      'How wide this page is for everyone who opens it. It is saved in the page. On a phone every width is the same.',
+    choices: 'Page width',
+    useDefault: 'My default',
+    standard: 'Standard',
+    wide: 'Wide',
+    full: 'Full',
+    standardHint: 'A narrow column, easy to read',
+    wideHint: 'A wider column, for tables and code',
+    fullHint: 'The whole width of the window',
+    defaultHint: (name: string) => `Follows your setting: ${name}`,
+    current: (name: string, own: boolean) => (own ? `${name}, set for this page` : `${name}, your default`),
+    saveFailed: 'The page width could not be saved',
+  },
   cover: {
     add: 'Add cover',
     change: 'Change cover',
@@ -476,6 +494,7 @@ export const en: Messages = {
       pin: 'top sticky fix',
       icon: 'emoji colour color symbol picture',
       cover: 'cover banner header image picture photo',
+      width: 'wide narrow full column layout size page width',
       move: 'folder relocate transfer',
       delete: 'remove trash bin discard',
     },
@@ -1000,6 +1019,9 @@ export const en: Messages = {
     uploadOriginalHelp: 'Upload pictures as they are, without compressing them. Remembered in this browser only.',
     editMode: 'Default edit mode',
     editModeHelp: 'How a page opens for editing; changing the mode in the editor is remembered too.',
+    pageWidth: 'Default page width',
+    pageWidthHelp:
+      'How wide the text of a page is, unless the page sets its own. A page can change this in its ⋯ menu.',
     homeTitle: 'Home',
     variety: 'Varied greetings',
     varietyHelp:

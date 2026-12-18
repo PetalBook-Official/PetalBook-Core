@@ -17,6 +17,7 @@ export const BUILTIN_KEYS: ReadonlySet<string> = new Set([
   'icon',
   'color',
   'cover',
+  'page_width',
 ])
 export const RESERVED_KEYS: ReadonlySet<string> = new Set(['publish', 'slug', 'cover_position'])
 export const isPropertyKey = (key: string) => !BUILTIN_KEYS.has(key) && !RESERVED_KEYS.has(key)

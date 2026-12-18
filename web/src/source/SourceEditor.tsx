@@ -84,7 +84,8 @@ const theme = EditorView.theme({
   '.cm-content': {
     padding: '1.5rem 1.25rem 6rem',
     caretColor: 'var(--foreground)',
-    maxWidth: '50rem',
+    // The column is the page's width (--pb-source-max, set by the page: components/layout/frames).
+    maxWidth: 'var(--pb-source-max, 50rem)',
     margin: '0 auto',
   },
   '.cm-cursor, .cm-dropCursor': { borderLeftColor: 'var(--foreground)' },
