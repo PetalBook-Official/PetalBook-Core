@@ -16,11 +16,11 @@ That keeps a copy of your writing in your own hands. Your administrators may als
 1. Get a repository ready, empty if you can. If the space already has pages and the remote has content of its own, the two cannot be joined: make a new space and connect that one.
 2. If the administrators have set up GitHub, GitLab or Gitea, connect your account under Settings → Connected accounts. When you make a new space, choose that platform under "Where it is stored", and PetalBook can make the repository for you.
 3. For any other Git address, go to Settings → Sync and fill in "Repository address" and "Branch". Under "Connect with" choose "SSH deploy key" or "HTTPS token". For SSH, press "Generate deploy key" and add the public key to the repository's deploy keys with write access allowed. For a token, give it read and write access to this one repository.
-4. Press "Connect". PetalBook checks it can reach the repository and then does the first sync. When the state says "Synced", you are done.
+4. Press "Connect". PetalBook checks it can reach the repository and then does the first sync. When the state says "OK", you are done.
 
 ## Sync status
 
-Settings → Sync shows the state: "Synced", "Unreachable", "Paused" or "Problem". While the remote is unreachable, your changes are kept as drafts on the server and written when it is back. If someone rewrites the remote's history, the space pauses, and you can choose "Accept the remote’s history". "Disconnect" returns the space to living only on the server, and touches nothing on the remote.
+Settings → Sync shows the state: "OK", "Unreachable", "Paused" or "Problem". While the remote is unreachable, your changes are kept as drafts on the server and written when it is back. If someone rewrites the remote's history, the space pauses, and you can choose "Accept the remote’s history". "Disconnect" returns the space to living only on the server, and touches nothing on the remote.
 
 ## Try it
 

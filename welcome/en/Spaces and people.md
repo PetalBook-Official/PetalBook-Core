@@ -7,9 +7,9 @@ This page explains briefly how spaces, members and organisations fit together.
 
 ## Spaces
 
-A space is a set of pages, backed by one Git repository. Your account came with a "Personal" space that belongs to you alone and cannot be shared. To write with other people, make a new space.
+A space is a set of pages, backed by one Git repository. Your account came with a personal space called "My notes" that belongs to you alone and cannot be shared. To write with other people, make a new space, if your server allows it.
 
-The switcher at the top of the sidebar ("Switch organisation or space") changes space, and also offers "New space…".
+Click the name of the current space at the top of the sidebar to open the switcher and change space; your personal space is marked "Personal". If your server lets you make spaces, the switcher also has "New space…".
 
 ## Members and roles
 
@@ -19,16 +19,16 @@ A shared space is managed by its owners. In Settings → Members, an owner types
 - Editor: reads and edits pages
 - Viewer: reads only
 
-A space always keeps at least one owner. A group (a set of people) can also be added to a space with a role, like one person. The groups you are in are listed under Settings → Groups.
+A space always keeps at least one owner. A group (a set of people) can also be added to a space with a role, like one person.
 
 ## Organisations
 
-Settings → Organisations lists the organisations you are in, and lets you join or make one. Your account is yours: joining or leaving an organisation changes your place in it, not your account or your own spaces.
+Settings → Organisations lists the organisations you are in. If your server allows it, you can also join or make one there. Your account is yours: joining or leaving an organisation changes your place in it, not your account or your own spaces.
 
 ## Try it
 
-- [ ] Open the switcher at the top of the sidebar and see which spaces you have.
-- [ ] Open Settings → Members and read what it says about your Personal space.
+- [ ] Click the current space name at the top of the sidebar and see which spaces you have.
+- [ ] Open Settings → Members and read what it says about your personal space, "My notes".
 - [ ] Open Settings → Organisations and see which ones you are in.
 
 Next: [History and safety](History%20and%20safety.md "6HFGX1VWY0")

@@ -9,7 +9,7 @@ This page shows you how to write headings, lists, checklists, formulas and code,
 
 Type `/` on an empty line to open a menu. Keep typing to filter it, use the up and down keys to move, Enter to choose and Esc to close. On a phone, tap `+`.
 
-The menu has two groups. "Turn into": Text, Heading 1 to 4, Bulleted list, Numbered list, Task list, Quote, Code block. "Insert": Divider, Image, File, Link to a page, Footnote, Inline formula, Formula block, Today's date.
+The menu has two groups. "Turn into": Text, Heading 1 to 4, Bulleted list, Numbered list, Task list, Quote, Code block. "Insert": Table, Divider, Image, File, Link to a page, Footnote, Inline formula, Formula block, Today's date.
 
 Each block has a "Block menu" handle beside it. Drag it to move the block, or click it to duplicate, move or delete. From the keyboard, Ctrl+Shift+↑ / ↓ (⌘⇧↑ / ↓ on a Mac) moves a block.
 

@@ -22,6 +22,8 @@ Changes made through MCP are marked in the page history. If your organisation ha
 
 ## Try it
 
+If your organisation has turned tokens off and you have none, "API tokens" does not appear in Settings, and these steps do not apply.
+
 - [ ] Open Settings → API tokens and read "Connect an MCP client".
 - [ ] Make a "Read only" token called "Trial", look at what is shown, then "Revoke" it.
 
