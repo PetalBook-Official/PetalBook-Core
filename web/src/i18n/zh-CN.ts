@@ -1656,6 +1656,7 @@ export const zhCN = {
   // The three ways to edit a page (docs/design/editor-and-frontend.md, 7.0).
   modes: {
     withHeader: '同时用 YAML 编辑页面头部（高级）',
+    splitDivider: '调整源码与可视编辑区的宽度',
     label: '编辑模式',
     rich: '所见即所得',
     source: 'Markdown 原文',
