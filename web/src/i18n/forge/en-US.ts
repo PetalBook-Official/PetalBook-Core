@@ -103,7 +103,7 @@ export const forgeEn = {
         host_not_public: 'That host is not on a public address, so this server will not connect to it.',
         host_unreachable: 'The host could not be reached. Nothing was saved.',
         not_this_platform: 'That host does not answer as this kind of host.',
-        unsupported_version: 'That version is too old: it has no authorisation with PKCE.',
+        unsupported_version: 'That version is too old: it has no authorization with PKCE.',
         client_rejected: 'The host does not accept this client id and secret.',
         type_invalid: 'Choose a kind of host.',
       },

@@ -461,7 +461,7 @@ describe('being signed out', () => {
     expect(isSignedOut()).toBe(false)
   })
 
-  it('a passkey refused at verifying for an organisation is an answer to that step, not a lost session', async () => {
+  it('a passkey refused at verifying for an organization is an answer to that step, not a lost session', async () => {
     let told = 0
     const off = onSignedOut(() => told++)
     globalThis.fetch = async () =>

@@ -157,7 +157,7 @@ export function PeopleSection() {
 
   const menu = (p: StoragePerson) => (
     <RowActionsMenu
-      label={t.fmt.labelled(tc.table.more, p.user.name)}
+      label={t.fmt.labeled(tc.table.more, p.user.name)}
       actions={[{ label: tg.people.deletePerson, icon: <Trash2 />, danger: true, onSelect: () => setDeleting(p) }]}
     />
   )

@@ -1,6 +1,6 @@
-// The welcome pages (docs/api.md, "Welcome pages"): the template in effect for the site or for an organisation, measured
+// The welcome pages (docs/api.md, "Welcome pages"): the template in effect for the site or for an organization, measured
 // against the caps, and the checks the server makes of a space named as the template (it exists, is not personal, is of
-// the site's scope or of the organisation whose layer names it, only the organisation's own when its own administrator
+// the site's scope or of the organization whose layer names it, only the organization's own when its own administrator
 // names it, and fits the caps). The value itself is the
 // ordinary setting `welcome.space`, written by the settings' routes.
 
@@ -40,8 +40,8 @@ const tooLarge = (pages: { folder: string }[]) => {
   return pages.length > ceiling() || f.languages.some((l) => l.pages > WELCOME_MAX_PAGES)
 }
 
-// The refusals of naming `id` as the template of a layer: `tenant` is the organisation of the layer ("" for the site's).
-// The site's own value takes a space of the site's scope only; an organisation's layer that and the organisation's own
+// The refusals of naming `id` as the template of a layer: `tenant` is the organization of the layer ("" for the site's).
+// The site's own value takes a space of the site's scope only; an organization's layer that and the organization's own
 // spaces, and only its own when its own administrator writes it. (The server also asks that the writer can read the space
 // through its membership; the fixture's caller is taken to.)
 export function welcomeCheck(c: Ctx, tenant: string, id: unknown) {
@@ -60,8 +60,8 @@ export function welcomeCheck(c: Ctx, tenant: string, id: unknown) {
     )
 }
 
-// The template as a console reads it. `console` is the organisation of an organisation's console ("" for the site's):
-// it never shows another organisation's space, id or name (not_allowed, with nothing else).
+// The template as a console reads it. `console` is the organization of an organization's console ("" for the site's):
+// it never shows another organization's space, id or name (not_allowed, with nothing else).
 function templateOf(c: Ctx, id: string, console: string): WelcomeTemplate | null {
   if (id === '') return null
   const s = spaceOf(c, id)
@@ -168,10 +168,10 @@ export const welcomeRoutes: Route[] = [
       const siteValue = typeof s?.site.value === 'string' ? s.site.value : ''
       const mine = c.data.admin.tenantRules[c.params.id]?.[WELCOME_KEY]
       const siteLocked = s?.site.lower.mode === 'lock'
-      // The site's lock over everyone, or for this organisation, beats the organisation's own value.
+      // The site's lock over everyone, or for this organization, beats the organization's own value.
       const forced = siteLocked || mine?.siteLocked === true
       const ruleValue = mine?.rules?.find((r) => r.inEffect)?.value
-      // The organisation's own layer holds a value ("" is none, which does not follow the site's) or nothing (follows).
+      // The organization's own layer holds a value ("" is none, which does not follow the site's) or nothing (follows).
       const follows = typeof mine?.value !== 'string'
       const own = typeof mine?.value === 'string' ? mine.value : ''
       let space = siteValue

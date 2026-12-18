@@ -11,7 +11,7 @@ export const signinZhCN = {
     passkeyWorking: '请在浏览器的提示里确认…',
     passkeyRequired: '你的账号使用 passkey 登录',
     passkeyRequiredHelp: '密码是对的，但这个账号必须用 passkey 登录。请点下面的按钮。',
-    passkeyCancelled: '没有完成 passkey 验证。可以再试一次。',
+    passkeyCanceled: '没有完成 passkey 验证。可以再试一次。',
     passkeyFailed: 'passkey 登录没有成功。',
     passkeyUnsupported: '这个浏览器或这个地址不能使用 passkey。',
     localRefused: '这个服务器只允许通过单点登录进入，请使用上面的登录方式。',
@@ -27,7 +27,7 @@ export const signinZhCN = {
     ssoRequired: (name: string) => `你的组织要求通过 ${name} 登录。`,
     ssoEntry: '通过单点登录（SSO）登录',
   },
-  // The "Sign in with SSO" page (/login/sso): a work address, then the organisation's identity provider.
+  // The "Sign in with SSO" page (/login/sso): a work address, then the organization's identity provider.
   ssoEntry: {
     title: '单点登录',
     intro: '输入你的工作邮箱，我们会带你去组织的登录页面。',
@@ -131,7 +131,7 @@ export const signinZhCN = {
     added: 'passkey 已添加',
     removed: 'passkey 已删除',
     renamed: '已重命名',
-    cancelled: '没有完成 passkey 的创建。可以再试一次。',
+    canceled: '没有完成 passkey 的创建。可以再试一次。',
     failed: 'passkey 没有添加成功。',
     unsupported: '这个浏览器或这个地址不能使用 passkey。',
     tooMany: '最多只能有 20 个 passkey，请先删除不用的。',

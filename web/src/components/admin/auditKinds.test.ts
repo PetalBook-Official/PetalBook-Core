@@ -12,9 +12,9 @@ describe('the labels of the audit kinds', () => {
     ['zh-CN', securityZhCN.audit.kinds],
   ] as const) {
     it(`${name} has a label for every registered kind and none for a kind that is gone`, () => {
-      const labelled = Object.keys(kinds)
-      expect(registered.filter((k) => !labelled.includes(k))).toEqual([])
-      expect(labelled.filter((k) => !registered.includes(k))).toEqual([])
+      const labeled = Object.keys(kinds)
+      expect(registered.filter((k) => !labeled.includes(k))).toEqual([])
+      expect(labeled.filter((k) => !registered.includes(k))).toEqual([])
       expect(Object.values(kinds).filter((v) => !v.trim())).toEqual([])
     })
   }

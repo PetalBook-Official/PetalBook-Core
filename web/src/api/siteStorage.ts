@@ -1,4 +1,4 @@
-// The site's storage organisation (docs/api.md, "The site's storage organisation"): the GitHub organisation that
+// The site's storage organization (docs/api.md, "The site's storage organization"): the GitHub organization that
 // provides storage to every tenant (mode `site`), through an installation of the site's App that the site claims when it
 // is set. Site administrators only. The target in use and the old ones come in one answer, which a change replaces.
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
@@ -12,7 +12,7 @@ export const siteStorageApi = {
   put: (input: SiteStorageTargetInput) => request<SiteStorageTargets>(path, { method: 'PUT', body: input }),
   check: () => request<SiteStorageTargets>(`${path}/check`, { method: 'POST' }),
   remove: () => request<void>(path, { method: 'DELETE' }),
-  // Makes the spaces again from the organisation's repositories: a job of kind `storage.rebuild`, with the token of
+  // Makes the spaces again from the organization's repositories: a job of kind `storage.rebuild`, with the token of
   // POST /api/admin/confirm (`rebuild_site`).
   rebuild: (confirm: string) => request<{ job: Job }>(`${path}/rebuild`, { method: 'POST', body: { confirm } }),
 }

@@ -153,8 +153,8 @@ export const homeEn: HomeMessages = {
     untitled: 'Untitled',
   },
   favorites: {
-    title: 'Favourites',
-    empty: 'No favourites yet. Click the star at the top right of a page, or right-click a folder.',
+    title: 'Favorites',
+    empty: 'No favorites yet. Click the star at the top right of a page, or right-click a folder.',
   },
   settings: {
     help: 'Where the text of the day at the top of the home page comes from. One page per language; a language with nothing set uses the "All languages" page.',

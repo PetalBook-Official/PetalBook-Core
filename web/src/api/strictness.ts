@@ -1,7 +1,7 @@
 import type { SettingKind, Strictness } from './types.ts'
 
 // Whether `value` is looser than `floor` under the key's strictness: the same rule as the server's, so that a layer
-// under a tighten rule can grey out what it would refuse. false when there is nothing to compare.
+// under a tighten rule can gray out what it would refuse. false when there is nothing to compare.
 export function isLooser(
   strictness: Strictness | undefined,
   kind: SettingKind,

@@ -7,20 +7,20 @@ import (
 	"time"
 )
 
-// Kinds of favourite.
+// Kinds of favorite.
 const (
 	FavPage   = "page"
 	FavFolder = "folder"
 	FavView   = "view"
 )
 
-// MaxFavorites is the most favourites one person has in one space.
+// MaxFavorites is the most favorites one person has in one space.
 const MaxFavorites = 200
 
-// ErrFavoritesFull is the refusal of a favourite beyond MaxFavorites.
-var ErrFavoritesFull = errors.New("too many favourites")
+// ErrFavoritesFull is the refusal of a favorite beyond MaxFavorites.
+var ErrFavoritesFull = errors.New("too many favorites")
 
-// Favorite is one favourite of a person in a space. Target is the page id, the
+// Favorite is one favorite of a person in a space. Target is the page id, the
 // folder path, or `folder:<path>#<view id>` / `tag:<tag>#<view id>`.
 type Favorite struct {
 	Kind    string
@@ -28,7 +28,7 @@ type Favorite struct {
 	Created time.Time
 }
 
-// ListFavorites returns a person's favourites in a space in their order: one
+// ListFavorites returns a person's favorites in a space in their order: one
 // query on the index of the order, at most MaxFavorites rows.
 func ListFavorites(ctx context.Context, q Q, userID, spaceID string) ([]Favorite, error) {
 	rows, err := q.Query(ctx, `SELECT kind, target, created FROM favorites
@@ -50,7 +50,7 @@ func ListFavorites(ctx context.Context, q Q, userID, spaceID string) ([]Favorite
 	return out, rows.Err()
 }
 
-// AddFavorite puts a favourite at the end of the list. One that is already
+// AddFavorite puts a favorite at the end of the list. One that is already
 // there stays where it is (added reports false). Beyond MaxFavorites it is
 // ErrFavoritesFull. Run it in a transaction (Store.Tx) with LockFavorites so
 // that two requests cannot both pass the count.
@@ -77,7 +77,7 @@ func AddFavorite(ctx context.Context, q Q, userID, spaceID string, f Favorite, n
 	return err == nil, err
 }
 
-// RemoveFavorite takes a favourite off the list; it reports whether there was one.
+// RemoveFavorite takes a favorite off the list; it reports whether there was one.
 func RemoveFavorite(ctx context.Context, q Q, userID, spaceID, kind, target string) (bool, error) {
 	res, err := q.Exec(ctx, `DELETE FROM favorites WHERE user_id = ? AND space_id = ? AND kind = ? AND target = ?`,
 		userID, spaceID, kind, target)
@@ -88,9 +88,9 @@ func RemoveFavorite(ctx context.Context, q Q, userID, spaceID, kind, target stri
 	return n > 0, err
 }
 
-// OrderFavorites puts the favourites in the order of items. Those of the list
+// OrderFavorites puts the favorites in the order of items. Those of the list
 // that items does not name keep their relative order after the ones it does;
-// names it has that are not favourites are ignored.
+// names it has that are not favorites are ignored.
 func OrderFavorites(ctx context.Context, q Q, userID, spaceID string, items []Favorite) error {
 	cur, err := ListFavorites(ctx, q, userID, spaceID)
 	if err != nil {
@@ -124,13 +124,13 @@ func OrderFavorites(ctx context.Context, q Q, userID, spaceID string, items []Fa
 	return nil
 }
 
-// MoveFolderFavorites makes the favourites of every person in a space follow a
+// MoveFolderFavorites makes the favorites of every person in a space follow a
 // folder that was moved or renamed from `from` to `to`: those of the folder
 // itself and of the folders below it, and the saved views of those folders
-// (`folder:<path>#<id>`). A favourite already at the new place was made after
+// (`folder:<path>#<id>`). A favorite already at the new place was made after
 // the move (nothing was there before it) and is kept: the person's old one
 // that would land on it is dropped instead. So running it again does nothing
-// more. Cost: the favourites of the space under the folder, found by the
+// more. Cost: the favorites of the space under the folder, found by the
 // index of the space.
 func MoveFolderFavorites(ctx context.Context, q Q, spaceID, from, to string) error {
 	rows, err := q.Query(ctx, `SELECT user_id, kind, target FROM favorites WHERE space_id = ? AND kind IN (?, ?)`, spaceID, FavFolder, FavView)
@@ -177,7 +177,7 @@ func MoveFolderFavorites(ctx context.Context, q Q, spaceID, from, to string) err
 			moves = append(moves, r)
 		}
 	}
-	// The person already has the favourite at the new place.
+	// The person already has the favorite at the new place.
 	for _, r := range gone {
 		if _, err := q.Exec(ctx, `DELETE FROM favorites WHERE user_id = ? AND space_id = ? AND kind = ? AND target = ?`, r.user, spaceID, r.kind, r.target); err != nil {
 			return err
@@ -191,12 +191,12 @@ func MoveFolderFavorites(ctx context.Context, q Q, spaceID, from, to string) err
 	return nil
 }
 
-// MoveTagViewFavorites makes the favourites of every person in a space follow
+// MoveTagViewFavorites makes the favorites of every person in a space follow
 // the saved views of a tag that was renamed or merged from `from` to `to`
 // (`tag:<from>#<id>` becomes `tag:<to>#<id>`). Where the person has the
-// favourite already, their old one is dropped instead, as in
+// favorite already, their old one is dropped instead, as in
 // MoveFolderFavorites, so running it again does nothing more. Cost: the
-// favourites of the space that name the tag.
+// favorites of the space that name the tag.
 func MoveTagViewFavorites(ctx context.Context, q Q, spaceID, from, to string) error {
 	esc := strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`)
 	rows, err := q.Query(ctx, `SELECT user_id, target FROM favorites WHERE space_id = ? AND kind = ? AND target LIKE ? ESCAPE '\'`,
@@ -259,14 +259,14 @@ func SplitViewTarget(prefix, target string) (scope, id string, ok bool) {
 	return "", "", false
 }
 
-// FolderMove is a folder move whose favourites may not follow yet.
+// FolderMove is a folder move whose favorites may not follow yet.
 type FolderMove struct {
 	From, To string
 	// Created is when it was recorded.
 	Created time.Time
 }
 
-// RecordFolderMove notes, before a folder is moved, that the favourites of it
+// RecordFolderMove notes, before a folder is moved, that the favorites of it
 // have to follow (see MoveFolderFavorites); noting it again is no error.
 func RecordFolderMove(ctx context.Context, q Q, spaceID, from, to string, now time.Time) error {
 	_, err := q.Exec(ctx, `INSERT INTO folder_moves(space_id, from_path, to_path, created) VALUES (?, ?, ?, ?)
@@ -274,7 +274,7 @@ func RecordFolderMove(ctx context.Context, q Q, spaceID, from, to string, now ti
 	return err
 }
 
-// PendingFolderMoves are the moves of a space whose favourites may not follow
+// PendingFolderMoves are the moves of a space whose favorites may not follow
 // yet, oldest first.
 func PendingFolderMoves(ctx context.Context, q Q, spaceID string) ([]FolderMove, error) {
 	rows, err := q.Query(ctx, `SELECT from_path, to_path, created FROM folder_moves WHERE space_id = ? ORDER BY created, from_path, to_path`, spaceID)

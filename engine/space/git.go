@@ -165,7 +165,7 @@ func (g *gitRepo) groupByAuthor(pending map[string]Author) []authorGroup {
 
 // gitRepo is the committer's view of the repository: the service identity,
 // the author commits are made for, and the restricted runner of the gitstore
-// package. It only ever adds, commits and (once) initialises: nothing here
+// package. It only ever adds, commits and (once) initializes: nothing here
 // pushes, resets or rewrites history.
 type gitRepo struct {
 	dir         string
@@ -359,7 +359,7 @@ func asMoved(cs []gitstore.Change, moves map[string]string) []gitstore.Change {
 	return kept
 }
 
-// commitMessage summarises a change set in a short English line: "Edit 暮雪",
+// commitMessage summarizes a change set in a short English line: "Edit 暮雪",
 // "Add 3 pages", "Add 2 pages, edit 1 page".
 func commitMessage(cs []gitstore.Change) string {
 	var added, edited, deleted, renamed, moved, others []string

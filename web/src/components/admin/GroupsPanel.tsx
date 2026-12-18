@@ -177,7 +177,7 @@ export function GroupsPanel() {
         rowLabel={(g) => g.name}
         rowAttrs={(g) => ({ 'data-group': g.id })}
         loading={groups.isPending}
-        error={groups.isError && !groups.data ? t.fmt.labelled(ta.loadFailed, groups.error.message) : undefined}
+        error={groups.isError && !groups.data ? t.fmt.labeled(ta.loadFailed, groups.error.message) : undefined}
         onRetry={() => void groups.refetch()}
         empty={q ? ta.noMatch(q) : source ? tc.lists.noMatch : ta.empty}
         actions={(g) => (
@@ -185,7 +185,7 @@ export function GroupsPanel() {
             iconOnly
             icon={<Settings2 aria-hidden="true" />}
             label={ta.open}
-            ariaLabel={t.fmt.labelled(ta.open, g.name)}
+            ariaLabel={t.fmt.labeled(ta.open, g.name)}
             onClick={() => setOpenId(g.id)}
           />
         )}
@@ -499,7 +499,7 @@ function People({ group }: { group: Group }) {
                 )}
               </div>
               <RowMenu
-                label={t.fmt.labelled(tp.list.more, p.name)}
+                label={t.fmt.labeled(tp.list.more, p.name)}
                 actions={[
                   {
                     label: p.admin ? ta.removeAdmin : ta.makeAdmin,

@@ -73,7 +73,7 @@ describe("a space's icon in its settings", () => {
     await open()
     await click(button(w.pick))
     await settle(() => document.querySelector(`input[aria-label="${t.icons.emoji}"]`) !== null, 'the picker')
-    // No colours are offered: a space's icon has none.
+    // No colors are offered: a space's icon has none.
     expect(document.querySelector('[role="radiogroup"]')).toBeNull()
     expect(picker().textContent).toContain(w.pickTitle)
     await type(document.querySelector<HTMLInputElement>(`input[aria-label="${t.icons.emoji}"]`)!, '🌸')

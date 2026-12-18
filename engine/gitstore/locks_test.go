@@ -8,17 +8,17 @@ import (
 	"time"
 )
 
-// A write of the index or a ref is not stopped by cancelling. Without a
+// A write of the index or a ref is not stopped by canceling. Without a
 // deadline of the caller's it ends after writeCap; a caller's deadline, later
 // or earlier (a restore of a large space has a long one), is kept as it is.
-func TestUncancelledWritesAreCapped(t *testing.T) {
+func TestUncanceledWritesAreCapped(t *testing.T) {
 	t.Parallel()
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
-	c, done := notCancelled(ctx)
+	c, done := notCanceled(ctx)
 	defer done()
 	if c.Err() != nil {
-		t.Fatal("cancelling stops the write")
+		t.Fatal("canceling stops the write")
 	}
 	if d, ok := c.Deadline(); !ok || time.Until(d) > writeCap {
 		t.Errorf("no cap: %v %v", d, ok)
@@ -26,10 +26,10 @@ func TestUncancelledWritesAreCapped(t *testing.T) {
 	for _, within := range []time.Duration{time.Second, writeCap + 3*time.Minute} {
 		parent, cancel := context.WithTimeout(context.Background(), within)
 		want, _ := parent.Deadline()
-		cancel() // cancelled, deadline still there
-		c, done := notCancelled(parent)
+		cancel() // canceled, deadline still there
+		c, done := notCanceled(parent)
 		if c.Err() != nil {
-			t.Errorf("%v: cancelling stops the write", within)
+			t.Errorf("%v: canceling stops the write", within)
 		}
 		if d, ok := c.Deadline(); !ok || !d.Equal(want) {
 			t.Errorf("%v: deadline %v, the caller's %v", within, d, want)

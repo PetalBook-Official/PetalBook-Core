@@ -1,6 +1,6 @@
-// The organisations a person entered in the console lately, remembered on this device for each person (by their user
+// The organizations a person entered in the console lately, remembered on this device for each person (by their user
 // id), newest first. Only the ids are kept: the names are read where they are shown, and an id that no longer leads to
-// an organisation is taken out there (forget). A change is told to the components that read it (useRecentScopes).
+// an organization is taken out there (forget). A change is told to the components that read it (useRecentScopes).
 
 import { useMemo, useSyncExternalStore } from 'react'
 
@@ -53,7 +53,7 @@ function store(user: string, ids: string[]) {
   told()
 }
 
-// Puts an organisation first, once.
+// Puts an organization first, once.
 export function rememberScope(user: string | null | undefined, id: string) {
   if (!user || !id) return
   const now = recentScopes(user)
@@ -61,7 +61,7 @@ export function rememberScope(user: string | null | undefined, id: string) {
   store(user, [id, ...now.filter((x) => x !== id)])
 }
 
-// Takes out the ids that no longer lead to an organisation.
+// Takes out the ids that no longer lead to an organization.
 export function forgetScopes(user: string | null | undefined, gone: readonly string[]) {
   if (!user || gone.length === 0) return
   const now = recentScopes(user)

@@ -143,7 +143,7 @@ function CaptureForm({
       toast.success(t.capture.saved, { action: { label: t.capture.open, onClick: () => navigate(urls.page(page.id)) } })
     } catch (e) {
       // The box stays open with the text.
-      setError(t.fmt.labelled(t.capture.failed, e instanceof Error ? e.message : ''))
+      setError(t.fmt.labeled(t.capture.failed, e instanceof Error ? e.message : ''))
     }
   }
 

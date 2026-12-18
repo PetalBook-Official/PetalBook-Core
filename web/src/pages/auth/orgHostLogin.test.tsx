@@ -8,9 +8,9 @@ import { addTenant } from '@/testing/adminScene'
 import { click, installDomShims, mount, settle, type, type FxMounted } from '@/testing/harness'
 import LoginPage from './LoginPage'
 
-// The sign-in pages and an organisation's own address (5.14): on the app's host the page is as it was (an organisation's
-// page is not sent anywhere); on the organisation's host it is the organisation's, and a passkey, which is the app host's,
-// is reached by going there; the app's page takes a `return` to an organisation's host and hands the session over.
+// The sign-in pages and an organization's own address (5.14): on the app's host the page is as it was (an organization's
+// page is not sent anywhere); on the organization's host it is the organization's, and a passkey, which is the app host's,
+// is reached by going there; the app's page takes a `return` to an organization's host and hands the session over.
 
 beforeAll(installDomShims)
 beforeEach(() => localStorage.clear())
@@ -74,7 +74,7 @@ const inAcme = (d: FixtureData) => {
 const back = (url: string) => `/login?return=${encodeURIComponent(url)}`
 
 describe("the app host's sign-in page", () => {
-  it('is not sent anywhere for an organisation that has an address of its own, and shows its form', async () => {
+  it('is not sent anywhere for an organization that has an address of its own, and shows its form', async () => {
     await open('/login?tenant=acme', inAcme, false, APP)
     await settle(() => passwordForm() !== null, 'the form')
     expect(assigned).toEqual([])
@@ -88,7 +88,7 @@ describe("the app host's sign-in page", () => {
     expect(assigned[0]).toMatch(/^https:\/\/acme\.example\/auth\/handoff\?t=./)
   })
 
-  it('never follows a return to a host that is not one of their organisations', async () => {
+  it('never follows a return to a host that is not one of their organizations', async () => {
     await open(back('https://evil.example/s/abc'), inAcme, true, APP)
     await settle(elsewhere, 'the app')
     expect(handoffs()).toEqual([])
@@ -120,8 +120,8 @@ describe("the app host's sign-in page", () => {
   })
 })
 
-describe("the sign-in page on an organisation's own host", () => {
-  it("is the organisation's own: no ?tenant= needed, its name on the page", async () => {
+describe("the sign-in page on an organization's own host", () => {
+  it("is the organization's own: no ?tenant= needed, its name on the page", async () => {
     await open('/login', onAcme)
     await settle(() => passwordForm() !== null, 'the form')
     expect(providerReads()).toEqual(['/api/auth/providers?tenant=acme'])
@@ -129,7 +129,7 @@ describe("the sign-in page on an organisation's own host", () => {
     expect(document.title).toContain('Acme')
   })
 
-  it('has the address name another organisation first, and no name on the page of the app', async () => {
+  it('has the address name another organization first, and no name on the page of the app', async () => {
     await open('/login?tenant=globex', onAcme)
     await settle(() => passwordForm() !== null, 'the form')
     expect(providerReads()).toEqual(['/api/auth/providers?tenant=globex'])

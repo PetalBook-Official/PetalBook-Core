@@ -30,7 +30,7 @@ export const pressureEn = {
     body: (pct: string) =>
       `Storage at ${pct}. New attachments and new spaces are paused, and idle spaces are being reclaimed. Raise the site budget or add disk.`,
     top: 'Largest by size',
-    topTenants: 'Organisations',
+    topTenants: 'Organizations',
     topSpaces: 'Spaces',
   },
   usedTitle: 'What is using it',
@@ -59,9 +59,9 @@ export const pressureEn = {
     save: 'Save the budget',
     useDisk: 'Use 80% of the disk',
     invalid: 'Give a number that is at least 1 GiB.',
-    allocated: 'Allocated to organisations',
+    allocated: 'Allocated to organizations',
     overcommit: (allocated: string, budget: string) =>
-      `Organisations are allocated ${allocated}, more than the budget of ${budget}. Not everyone can use all of their allocation at once.`,
+      `Organizations are allocated ${allocated}, more than the budget of ${budget}. Not everyone can use all of their allocation at once.`,
   },
   recent: { title: 'Recently reclaimed', empty: 'Nothing has been reclaimed yet.' },
   next: { title: 'Next in line', empty: 'Nothing is a candidate now.' },
@@ -95,7 +95,7 @@ export const pressureEn = {
       `Your spaces hold ${used}, more than the allocation of ${of}. Free some space, or ask the site's administrators for more.`,
     waitsOver: "Over the target (5% and 30 seconds). Ask the site's administrators for more storage.",
     nextTitle: 'Likely next',
-    nextHelp: 'The spaces of this organisation the server will probably reclaim from next, if it needs room.',
+    nextHelp: 'The spaces of this organization the server will probably reclaim from next, if it needs room.',
   },
   partialSync: {
     title: 'Partial sync by host',

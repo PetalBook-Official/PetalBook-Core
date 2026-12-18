@@ -9,7 +9,7 @@ const FoldContext = createContext(0)
 export const useBarFold = () => useContext(FoldContext)
 
 // The strip above every page: sidebar toggle on the left (only while the sidebar is hidden), the page's own
-// title and actions beside it, and the bell of the notification centre at the end. The bar never runs over: it
+// title and actions beside it, and the bell of the notification center at the end. The bar never runs over: it
 // measures itself and folds its controls step by step (see topBarFold) until they fit, whatever the width of the page
 // beside the sidebar and whatever the words in it.
 // The `panel` variant heads a side panel (a peek): the same folding, without the sidebar toggle or the bell, and
@@ -36,7 +36,7 @@ export function TopBar({
     const fit = () => {
       const step = pickFold((s) => {
         el.dataset.fold = String(s)
-        // The title area too: a title with a least width (the trail's names) that does not fit runs over its neighbours,
+        // The title area too: a title with a least width (the trail's names) that does not fit runs over its neighbors,
         // not off the bar's edge, so the bar alone would not see it.
         const head = title.current
         return el.scrollWidth <= el.clientWidth && (!head || head.scrollWidth <= head.clientWidth + 1)

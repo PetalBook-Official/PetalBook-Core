@@ -93,10 +93,10 @@ describe('the ceremonies', () => {
     vi.stubGlobal('navigator', { credentials: { create } })
     expect(await createCredential({ challenge: 'AQID', user: { id: 'BAUG' } })).toEqual({ id: 'n' })
   })
-  it('a prompt closed by the person is "cancelled", and a browser without passkeys "unsupported"', () => {
+  it('a prompt closed by the person is "canceled", and a browser without passkeys "unsupported"', () => {
     vi.stubGlobal('navigator', { credentials: {} })
     vi.stubGlobal('PublicKeyCredential', {})
-    expect(passkeyFailure({ name: 'NotAllowedError' })).toBe('cancelled')
+    expect(passkeyFailure({ name: 'NotAllowedError' })).toBe('canceled')
     expect(passkeyFailure(new Error('x'))).toBe('failed')
     vi.stubGlobal('PublicKeyCredential', undefined)
     expect(passkeyFailure(new Error('x'))).toBe('unsupported')

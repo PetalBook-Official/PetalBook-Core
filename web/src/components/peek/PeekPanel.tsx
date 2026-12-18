@@ -221,7 +221,7 @@ function PeekPanel({ id, docked }: { id: string; docked: boolean }) {
                   <p className="text-sm text-muted-foreground">
                     {failure.kind === 'chunk'
                       ? t.peek.loadFailed
-                      : t.fmt.labelled(t.errors.unknown, failure.error.message)}
+                      : t.fmt.labeled(t.errors.unknown, failure.error.message)}
                   </p>
                   <div className="flex gap-2">
                     {failure.kind === 'chunk' && (

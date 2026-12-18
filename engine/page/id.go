@@ -27,7 +27,7 @@ var idPattern = regexp.MustCompile(`^[0-9A-HJKMNP-TV-Z]{10}$`)
 func ValidID(s string) bool { return idPattern.MatchString(s) }
 
 // NewID makes a page id: six characters of creation time (seconds, so ids sort
-// roughly by age and neighbouring files in Git share a prefix) and four random
+// roughly by age and neighboring files in Git share a prefix) and four random
 // ones (20 bits). Callers that need certainty check against existing ids.
 func NewID(now time.Time) string {
 	secs := int64(now.Sub(idEpoch) / time.Second)

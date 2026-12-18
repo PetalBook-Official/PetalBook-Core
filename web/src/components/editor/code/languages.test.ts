@@ -15,7 +15,7 @@ import {
 describe('the language list', () => {
   const lowlight = createLowlight(common)
 
-  it('only promises colours the highlighter has: every id and alias is registered', () => {
+  it('only promises colors the highlighter has: every id and alias is registered', () => {
     for (const lang of LANGUAGES) {
       for (const word of [lang.id, ...(lang.aliases ?? [])])
         expect(lowlight.registered(word), `${lang.id}: ${word}`).toBe(true)
@@ -51,7 +51,7 @@ describe('reading the language attribute', () => {
     expect(resolveLanguage(null)).toBeNull()
   })
 
-  it('hands the highlighter a word only for languages it can colour', () => {
+  it('hands the highlighter a word only for languages it can color', () => {
     expect(highlightWord('js')).toBe('js')
     expect(highlightWord('Python')).toBe('python')
     expect(highlightWord('mermaid')).toBeNull()

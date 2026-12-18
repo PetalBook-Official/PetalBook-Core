@@ -15,7 +15,7 @@ import { t } from '@/i18n'
 import { torg } from '@/i18n/orgs'
 import { SettingsRow, SettingsRows, SettingsSection } from './SettingsParts'
 
-// The organizations of the account (docs/api.md, "Joining, leaving, and creating organisations"): those the person is in,
+// The organizations of the account (docs/api.md, "Joining, leaving, and creating organizations"): those the person is in,
 // with leaving; those their verified addresses let them join; and making one of their own. All of it is about the
 // person's places: the account itself is never changed here.
 export function OrganizationsPanel() {
@@ -26,7 +26,7 @@ export function OrganizationsPanel() {
   if (session.isError || joinable.isError)
     return (
       <ErrorState
-        message={t.fmt.labelled(t.settings.loadFailed, (session.error ?? joinable.error)?.message ?? '')}
+        message={t.fmt.labeled(t.settings.loadFailed, (session.error ?? joinable.error)?.message ?? '')}
         onRetry={() => {
           void session.refetch()
           void joinable.refetch()

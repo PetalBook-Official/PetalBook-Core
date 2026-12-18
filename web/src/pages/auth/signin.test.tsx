@@ -457,7 +457,7 @@ describe('signing in with a passkey', () => {
     await settle(() => buttonWith(ts.login.passkeyButton) !== undefined, 'the button')
     stubBrowser(vi.fn(async () => Promise.reject(Object.assign(new Error('x'), { name: 'NotAllowedError' }))))
     await click(buttonWith(ts.login.passkeyButton))
-    await settle(() => text().includes(ts.login.passkeyCancelled), 'the message')
+    await settle(() => text().includes(ts.login.passkeyCanceled), 'the message')
     expect(locationText()).toBe('/login')
   })
 })

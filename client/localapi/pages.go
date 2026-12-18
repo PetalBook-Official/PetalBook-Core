@@ -423,10 +423,10 @@ func (h *Handlers) CreateFolder(c *Call) {
 	}{path})
 }
 
-// putTag sets or removes the colour of a tag.
+// putTag sets or removes the color of a tag.
 func (h *Handlers) PutTag(c *Call) {
 	tag := c.R.PathValue("tag")
-	// Absent and null both take the colour away; anything else must be text.
+	// Absent and null both take the color away; anything else must be text.
 	var req struct {
 		Color json.RawMessage `json:"color"`
 	}
@@ -436,7 +436,7 @@ func (h *Handlers) PutTag(c *Call) {
 	color := ""
 	if raw := strings.TrimSpace(string(req.Color)); raw != "" && raw != "null" {
 		if err := json.Unmarshal(req.Color, &color); err != nil || color == "" {
-			WriteError(c.W, http.StatusBadRequest, "invalid", "Color must be the name of a colour, a colour written #rrggbb, or null.")
+			WriteError(c.W, http.StatusBadRequest, "invalid", "Color must be the name of a color, a color written #rrggbb, or null.")
 			return
 		}
 		// Answered and stored in one form: lower case.

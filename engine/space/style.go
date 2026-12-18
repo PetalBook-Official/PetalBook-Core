@@ -10,8 +10,8 @@ import (
 	"petalbook.app/core/internal/icons"
 )
 
-// IconColors are the colours an icon may have: eight, each with a light and a
-// dark shade the client has tuned. Empty is the colour of the text.
+// IconColors are the colors an icon may have: eight, each with a light and a
+// dark shade the client has tuned. Empty is the color of the text.
 var IconColors = icons.Colors
 
 // MaxIconBytes is the longest icon: a Lucide name (`book-open`) or an emoji,
@@ -25,7 +25,7 @@ const (
 	MaxSourceBytes   = 200
 )
 
-// FolderStyle is the icon and colour of a folder, kept in space.yml:
+// FolderStyle is the icon and color of a folder, kept in space.yml:
 //
 //	folders:
 //	  Tang:
@@ -50,16 +50,16 @@ func CheckIcon(icon string) error {
 	return invalidf("An icon is the name of a Lucide icon or one emoji of at most %d bytes.", MaxIconBytes)
 }
 
-// CheckIconColor refuses a colour that is not one of IconColors ("" is none).
+// CheckIconColor refuses a color that is not one of IconColors ("" is none).
 func CheckIconColor(color string) error {
 	if color == "" || icons.ValidColor(color) {
 		return nil
 	}
-	return invalidf("The colour must be one of %s.", strings.Join(IconColors, ", "))
+	return invalidf("The color must be one of %s.", strings.Join(IconColors, ", "))
 }
 
-// stylesOf reads the icon and colour of the folders of a settings document, by
-// folder. A value that is not text, an unknown colour and an icon that is not
+// stylesOf reads the icon and color of the folders of a settings document, by
+// folder. A value that is not text, an unknown color and an icon that is not
 // one are left out, as the other settings are read.
 func stylesOf(doc *yaml.Node) map[string]FolderStyle {
 	if doc == nil || len(doc.Content) == 0 {
@@ -88,7 +88,7 @@ func stylesOf(doc *yaml.Node) map[string]FolderStyle {
 	return out
 }
 
-// Styles lists the folders that have an icon or a colour, in folder order.
+// Styles lists the folders that have an icon or a color, in folder order.
 func (s *Space) Styles() []FolderStyle {
 	m := s.config().styles
 	out := make([]FolderStyle, 0, len(m))
@@ -107,7 +107,7 @@ func sortStyles(l []FolderStyle) {
 	}
 }
 
-// setFolderStyle gives a folder an icon and a colour, or takes the ones that
+// setFolderStyle gives a folder an icon and a color, or takes the ones that
 // are "" away. Other keys of the entry (type, views) stay as they are.
 func setFolderStyle(root *yaml.Node, folder, icon, color string) (bool, error) {
 	set := icon != "" || color != ""
@@ -169,7 +169,7 @@ func setStyleKeys(e *yaml.Node, icon, color string) {
 	}
 }
 
-// SetFolderStyle gives a folder an icon and a colour (see FolderStyle), or
+// SetFolderStyle gives a folder an icon and a color (see FolderStyle), or
 // takes them away with "". The folder must be there. It returns the folder's
 // path as it is on disk. It is one change, like binding a folder to a type.
 func (s *Space) SetFolderStyle(by Author, folder, icon, color string) (string, error) {

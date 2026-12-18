@@ -37,7 +37,7 @@ const PROVIDERS: readonly CaptchaProvider[] = ['image', 'turnstile', 'recaptcha'
 
 const errorText = (e: unknown) => (e instanceof ApiError ? (to.errors[e.code] ?? e.message) : t.auth.failed)
 
-// An organisation's own captcha provider (3.6, docs/api.md "Captcha: GET/PUT /api/admin/tenants/{tenant}/captcha"),
+// An organization's own captcha provider (3.6, docs/api.md "Captcha: GET/PUT /api/admin/tenants/{tenant}/captcha"),
 // in its console: the tenant whose scope the console is in, or the administrator's own.
 export function OrgCaptcha() {
   const scope = useScope()
@@ -49,7 +49,7 @@ export function OrgCaptcha() {
   )
 }
 
-// One component for the organisation's console and the site's page of a tenant: whether the organisation has the
+// One component for the organization's console and the site's page of a tenant: whether the organization has the
 // feature, its provider and keys, and a way to try them.
 export function TenantCaptcha({ tenant }: { tenant: string }) {
   const settings = useTenantSettings(tenant)
@@ -77,7 +77,7 @@ function Own({ tenant }: { tenant: string }) {
   if (captcha.isError)
     return (
       <ErrorState
-        message={t.fmt.labelled(to.loadFailed, captcha.error.message)}
+        message={t.fmt.labeled(to.loadFailed, captcha.error.message)}
         onRetry={() => void captcha.refetch()}
       />
     )

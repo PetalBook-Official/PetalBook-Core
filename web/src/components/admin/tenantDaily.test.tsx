@@ -11,7 +11,7 @@ import { tt } from '@/i18n/tenants'
 import { pressSave, saveBar } from '@/testing/settingsPage'
 import { AdminGate } from './AdminGate'
 
-// An organisation's own daily text interfaces (3.6) on the tenant's Daily text tab: whose interfaces its people get,
+// An organization's own daily text interfaces (3.6) on the tenant's Daily text tab: whose interfaces its people get,
 // the built-in ones that are switched on for it alone, an interface of its own with a key that is never shown again,
 // and the page when the site has not allowed it.
 
@@ -59,7 +59,7 @@ const byText = (selector: string, label: string) =>
   [...document.querySelectorAll<HTMLElement>(selector)].find((e) => e.textContent?.trim() === label) ?? null
 const base = () => `/api/admin/tenants/${tenant}/daily`
 
-describe("an organisation's own daily text interfaces", () => {
+describe("an organization's own daily text interfaces", () => {
   it('is not set up here while the site has not allowed it, and says so', async () => {
     await open((d, id) => ownRule(d, id, 'features.ownDaily', { value: false }))
     await settle(() => text().includes(to.notAllowed), 'the notice')
@@ -77,7 +77,7 @@ describe("an organisation's own daily text interfaces", () => {
     await settle(() => source() === 'own', 'its own')
     const put = m!.requests.find((r) => r.method === 'PUT' && r.url === `${base()}/providers/hitokoto`)!
     expect(JSON.parse(put.body!)).toEqual({ enabled: true })
-    // Only this organisation's: the site's list is untouched.
+    // Only this organization's: the site's list is untouched.
     const site = m!.fx.call('GET', '/api/admin/daily').body as { providers: { enabled: boolean }[] }
     expect(site.providers.some((p) => p.enabled)).toBe(false)
   })

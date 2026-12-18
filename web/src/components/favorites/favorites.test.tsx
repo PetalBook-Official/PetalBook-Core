@@ -80,7 +80,7 @@ const favRequests = () =>
     .filter((r) => r.url.includes('/favorites') && r.method !== 'GET')
     .map((r) => `${r.method} ${decodeURIComponent(r.url.replace(/^\/api\/spaces\/[^/]+/, ''))}`)
 
-// A page, a folder and a view, all favourites of the local person.
+// A page, a folder and a view, all favorites of the local person.
 function seed(send: Send) {
   const page = (send('POST', '/pages', { folder: '', meta: { title: '暮雪' }, body: '正文\n' }).body as { id: string })
     .id
@@ -103,7 +103,7 @@ const open = (scene?: (send: Send) => unknown) =>
     fixtures: { mode: 'single' },
   })
 
-describe('favourites in the sidebar and on the home page', () => {
+describe('favorites in the sidebar and on the home page', () => {
   it("both show the same list in the person's order, as links to what they are", async () => {
     m = await open(seed)
     await settle(() => sideRows().length === 3 && homeRows().length === 3, 'both lists')
@@ -126,7 +126,7 @@ describe('favourites in the sidebar and on the home page', () => {
     expect(document.querySelector('a[aria-label="' + t.nav.recent + '"] img[src="/favicon.svg"]')).toBeNull()
   })
 
-  it('the sidebar group folds away and remembers it; with no favourites it is not there', async () => {
+  it('the sidebar group folds away and remembers it; with no favorites it is not there', async () => {
     m = await open(seed)
     await settle(() => sideRows().length === 3, 'the group')
     await click(byLabel(t.fav.collapse))
@@ -215,7 +215,7 @@ describe('favourites in the sidebar and on the home page', () => {
     expect(favRequests()).toEqual([`DELETE /favorites?kind=page&target=${id}`])
   })
 
-  it('removing a favourite on the server (another browser) shows after reading again', async () => {
+  it('removing a favorite on the server (another browser) shows after reading again', async () => {
     m = await open(seed)
     await settle(() => sideRows().length === 3, 'rows')
     sender(m.fx)('DELETE', '/favorites?kind=folder&target=诗')
@@ -224,7 +224,7 @@ describe('favourites in the sidebar and on the home page', () => {
   })
 })
 
-describe('the ways to favourite', () => {
+describe('the ways to favorite', () => {
   it('the star: pressed when it is one, adds and takes off, says so', async () => {
     let page = ''
     const Star = () => (
@@ -253,7 +253,7 @@ describe('the ways to favourite', () => {
     expect(favRequests()[1]).toBe(`DELETE /favorites?kind=page&target=${page}`)
   })
 
-  it('a folder\'s context menu has "Favourite" and then "Remove from favourites"', async () => {
+  it('a folder\'s context menu has "Favorite" and then "Remove from favorites"', async () => {
     m = await mount(
       <SidebarProvider>
         <QuickCaptureProvider>
@@ -306,7 +306,7 @@ describe('the ways to favourite', () => {
 })
 
 describe('the view tabs', () => {
-  it('have a star for the view shown: it favourites that view and takes it off again', async () => {
+  it('have a star for the view shown: it favorites that view and takes it off again', async () => {
     let id = ''
     m = await mount(listShell, {
       entries: (server) => {
@@ -333,7 +333,7 @@ describe('the view tabs', () => {
   })
 })
 
-describe('who can have favourites', () => {
+describe('who can have favorites', () => {
   it('a read-only member has them, and the folder menu offers only that', async () => {
     m = await mount(shell, {
       signIn: true,
@@ -347,7 +347,7 @@ describe('who can have favourites', () => {
         return [`/s/${space}`]
       },
     })
-    await settle(() => sideRows().length === 1, 'the favourite')
+    await settle(() => sideRows().length === 1, 'the favorite')
   })
 
   it('an administrator who is not a member has none and no star or menu entry, and no notice about it', async () => {

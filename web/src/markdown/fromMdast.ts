@@ -8,7 +8,7 @@
 import type { DocJSON, MdNode } from './types'
 import { EMPTY_PARAGRAPH } from './toMdast'
 
-// Link definitions of the document being loaded, by normalised identifier.
+// Link definitions of the document being loaded, by normalized identifier.
 type Definitions = Map<string, MdNode>
 type Mark = NonNullable<DocJSON['marks']>[number]
 

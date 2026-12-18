@@ -41,7 +41,7 @@ const putOf = (key: string, tenant?: string) =>
   )
 
 // The views of people are in the "people" group, the audit's retention in "records".
-// The organisation whose layer the page shows under the site's: the default organisation has none (it follows the
+// The organization whose layer the page shows under the site's: the default organization has none (it follows the
 // site's), so one is picked.
 const ORG = '01TNOURSXX'
 async function open(scene?: (d: FixtureData) => void, group = 'people', key = 'admin.viewAs.notify') {

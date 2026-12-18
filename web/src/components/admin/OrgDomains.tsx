@@ -9,7 +9,7 @@ import { ProvidersSection } from './ProvidersSection'
 import { useScope } from './TenantScope'
 import { ownTenantOf } from '@/lib/access'
 
-// The organisation's sign-in, in its console (Settings, Sign-in): its own single sign-on (3.6 d3) and its email
+// The organization's sign-in, in its console (Settings, Sign-in): its own single sign-on (3.6 d3) and its email
 // domains (d2), for the tenant whose scope the console is in, or the administrator's own.
 export function OrgDomains() {
   const scope = useScope()
@@ -22,7 +22,7 @@ export function OrgDomains() {
 }
 
 // A tenant's sign-in: its providers first, then its domains, whose verified ones may be routed to a provider. One
-// component for the organisation's console and the site's page of a tenant.
+// component for the organization's console and the site's page of a tenant.
 export function TenantSignin({ tenant }: { tenant: string }) {
   const settings = useTenantSettings(tenant)
   const feature = (key: string) => settings.data?.settings.find((s) => s.key === key)?.effective

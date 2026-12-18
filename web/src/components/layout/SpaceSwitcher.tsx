@@ -83,8 +83,8 @@ export function SpaceSwitcher() {
           <DropdownMenuTrigger
             aria-label={
               orgs && here
-                ? t.fmt.labelled(t.spaces.switcherOrg, `${here.name} / ${current?.name ?? ''}`)
-                : t.fmt.labelled(t.spaces.switcher, current?.name ?? '')
+                ? t.fmt.labeled(t.spaces.switcherOrg, `${here.name} / ${current?.name ?? ''}`)
+                : t.fmt.labeled(t.spaces.switcher, current?.name ?? '')
             }
             disabled={switching}
             data-slot="switcher"

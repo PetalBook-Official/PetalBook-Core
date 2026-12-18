@@ -7,9 +7,9 @@ import { useDocumentTitle } from '@/lib/useDocumentTitle'
 import { t } from '@/i18n'
 
 // The frame of the pages that come before the app: sign in, first-run setup,
-// invite. One centred column that works at phone width.
+// invite. One centered column that works at phone width.
 export function AuthLayout({ title, intro, children }: { title: string; intro?: string; children: ReactNode }) {
-  // On an organisation's own host the pages are that organisation's: its name stands beside the app's.
+  // On an organization's own host the pages are that organization's: its name stands beside the app's.
   const org = useSession().data?.host?.name
   useDocumentTitle(`${title} · ${org ? `${org} · ` : ''}${t.appName}`)
   return (

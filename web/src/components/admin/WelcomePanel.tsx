@@ -37,13 +37,13 @@ import { useAcrossSite, useScope } from './TenantScope'
 import { BlockError, BlockPart, Changed } from './settings/Changed'
 import { SettingsDraft, useDraftBlock, useFormValues, useSettingsDraft } from './settings/draft'
 
-// The welcome pages (docs/api.md, "Welcome pages"), in the site's console and in an organisation's: the space whose pages
+// The welcome pages (docs/api.md, "Welcome pages"), in the site's console and in an organization's: the space whose pages
 // a new person is given a copy of, how it measures against the caps, whether the site locks it, and a link to look at it.
 // The value is the setting `welcome.space` of the layer the console is in; the site's console may lock it for everyone. The
 // page saves it with its bar.
 
 const KEY = 'welcome.space'
-// The value of the picker that follows the site's template (an organisation's own layer holds nothing).
+// The value of the picker that follows the site's template (an organization's own layer holds nothing).
 const FOLLOW = '__follow__'
 const PART = 'welcome:space'
 
@@ -81,7 +81,7 @@ function Welcome({ tenant }: { tenant: string | undefined }) {
 function Form({ tenant, status }: { tenant: string | undefined; status: WelcomeStatus }) {
   const ids = { pick: useId(), lock: useId(), search: useId(), hint: useId() }
   const [search, setSearch] = useState('')
-  // What the layer holds: a space id, "" for none, and for an organisation that holds nothing (follows the site) FOLLOW.
+  // What the layer holds: a space id, "" for none, and for an organization that holds nothing (follows the site) FOLLOW.
   // The server says which (`follows`): "" alone cannot tell none from following.
   const start = tenant && status.follows ? FOLLOW : status.own
   const ownLocked = !tenant && status.locked
@@ -90,8 +90,8 @@ function Form({ tenant, status }: { tenant: string | undefined; status: WelcomeS
   const put = usePutSetting()
   const store = useSettingsDraft()?.store
   const spaces = useAdminSpaces(search)
-  // The spaces a layer may name: the site's scope for the site's own value; that and the organisation's own for an
-  // organisation's (the server judges the rest, the caller's access to the space included).
+  // The spaces a layer may name: the site's scope for the site's own value; that and the organization's own for an
+  // organization's (the server judges the rest, the caller's access to the space included).
   const listed = (spaces.data?.pages.flatMap((p) => p.items) ?? []).filter(
     (s) => !s.personal && ((s.tenant ?? HOME_TENANT) === HOME_TENANT || (!!tenant && s.tenant === tenant)),
   )

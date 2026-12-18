@@ -1,4 +1,4 @@
-// Spaces, pages, folders, tags, types, templates and favourites: lists, gets, creates, updates and deletes on the
+// Spaces, pages, folders, tags, types, templates and favorites: lists, gets, creates, updates and deletes on the
 // space's collections. A page's revision is a hash of what it holds, so the same content is the same rev; a write
 // that names another rev than the page has is the one conflict the editor's save controller needs (see drafts.ts).
 
@@ -22,7 +22,7 @@ import { publicOf } from './publish.ts'
 import { memberInfo } from '../data/archive.ts'
 import { siteUsable } from '../data/siteStorage.ts'
 import { pausedByStorage } from './pressure.ts'
-import { actingTenant, HOME_ID, inOrganisations, membershipsOf, tenantOfSpace } from '../places.ts'
+import { actingTenant, HOME_ID, inOrganizations, membershipsOf, tenantOfSpace } from '../places.ts'
 import { matches, sortValue } from './query.ts'
 
 // The files uploaded to a space, by path, so the same bytes again are answered as stored already.
@@ -498,7 +498,7 @@ const templateView = (name: string, meta: PageMeta, body: string): PageTemplate 
   body,
 })
 
-// A favourite as it is now: the name and the path of what it points at, and whether that is still there.
+// A favorite as it is now: the name and the path of what it points at, and whether that is still there.
 function favoriteView(s: SpaceData, f: Favorite): Favorite {
   if (f.kind === 'page') {
     const p = s.pages.find((x) => x.id === f.target)
@@ -542,7 +542,7 @@ export const fileRoutes: Route[] = [
     '/api/spaces',
     (c) => {
       // Of the organization the request acts in, for a person who is in some; the personal home's spaces otherwise.
-      const cut = inOrganisations(c.data, c.data.auth.signedIn)
+      const cut = inOrganizations(c.data, c.data.auth.signedIn)
       const here = actingTenant(c)
       return {
         spaces: c.data.spaces
@@ -576,7 +576,7 @@ export const fileRoutes: Route[] = [
       s.info = newSpace(c, c.body.name)
       // In the organization the request acts in. A person of organizations has only their personal space at home.
       const here = actingTenant(c)
-      if (inOrganisations(c.data, c.data.auth.signedIn)) {
+      if (inOrganizations(c.data, c.data.auth.signedIn)) {
         if (here === HOME_ID)
           throw new Refusal(
             403,
@@ -586,7 +586,7 @@ export const fileRoutes: Route[] = [
         s.tenant = here
       }
       c.data.spaces.push(s)
-      // At the organisation's storage target: the repository is the organisation's, named from the space.
+      // At the organization's storage target: the repository is the organization's, named from the space.
       if (wantsSite || (c.body as { storage?: { mode?: string } }).storage?.mode === 'tenant') {
         const repo = `${
           String(c.body.name)
@@ -1005,7 +1005,7 @@ export const fileRoutes: Route[] = [
     },
   ],
 
-  // Renaming, merging and deleting a tag: the pages, the colour, the saved views and the favourites of them. The
+  // Renaming, merging and deleting a tag: the pages, the color, the saved views and the favorites of them. The
   // count the person was shown is checked, as the server does.
   [
     'POST',
@@ -1126,7 +1126,7 @@ export const fileRoutes: Route[] = [
     },
   ],
 
-  // favourites: kept as what they point at, and named when listed (a page renamed or gone shows as it is now)
+  // favorites: kept as what they point at, and named when listed (a page renamed or gone shows as it is now)
   ['GET', '/api/spaces/:space/favorites', (c) => favoriteList(spaceOf(c))],
   [
     'POST',

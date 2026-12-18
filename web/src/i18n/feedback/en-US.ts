@@ -10,7 +10,7 @@ export const feedbackEn: FeedbackMessages = {
     'Tell us about a problem, an idea or a question. It stays on this server and is read by people who run it.',
   to: {
     label: 'Where it goes',
-    organisation: (name: string) => (name ? `Your organisation (${name})` : 'Your organisation'),
+    organization: (name: string) => (name ? `Your organization (${name})` : 'Your organization'),
     site: 'The server’s administrators',
   },
   kind: {

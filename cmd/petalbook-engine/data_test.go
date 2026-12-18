@@ -22,7 +22,7 @@ import (
 )
 
 // dataEngine is an engine serving a data directory, started in this process
-// with the serve command's own function, and stopped by cancelling its
+// with the serve command's own function, and stopped by canceling its
 // context (what a signal does, and what the shell's closed pipe does: no real
 // signal, which Windows has none of for a child).
 type dataEngine struct {

@@ -12,7 +12,7 @@ import { asPhone, chooseChip, click, installDomShims, mount, settle, type, type 
 import { AdminGate } from './AdminGate'
 
 // The administration's Feedback list (docs/api.md, "Feedback"): in the site's console what was sent to the site, in an
-// organisation's what was sent to the organisation; the open and the closed, one item in full, and closing it with an
+// organization's what was sent to the organization; the open and the closed, one item in full, and closing it with an
 // optional reply. What people wrote is shown as plain text.
 
 beforeAll(installDomShims)
@@ -193,7 +193,7 @@ describe('the Feedback page of the site’s console', () => {
     expect(document.querySelector('nav')!.textContent).not.toContain(tc.sections.feedback)
   })
 
-  it('shows diagnostics without a version when there is none (feedback to an organisation has none)', async () => {
+  it('shows diagnostics without a version when there is none (feedback to an organization has none)', async () => {
     await open('site', (d) => {
       const item = d.admin.feedback.items.find((f) => f.id === '01FBSITE01')!
       item.diagnostics = { userAgent: 'Firefox', screen: '1x1' }
@@ -296,8 +296,8 @@ describe('the Feedback page of the site’s console', () => {
   })
 })
 
-describe('the Feedback page of an organisation’s console', () => {
-  it('reads what was sent to the organisation, in its scope, and nothing of the site’s', async () => {
+describe('the Feedback page of an organization’s console', () => {
+  it('reads what was sent to the organization, in its scope, and nothing of the site’s', async () => {
     await open('org')
     await settle(() => rowIds().length > 0, 'the rows')
     expect(rowIds().every((id) => id!.startsWith(tenant))).toBe(true)

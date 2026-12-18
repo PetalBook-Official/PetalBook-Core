@@ -101,7 +101,7 @@ describe('the file list and the sidebar', () => {
     }
   })
 
-  it('a viewer has no new page, new folder, import, quick note, tag colour, dragging or selecting; the page is still there to open', async () => {
+  it('a viewer has no new page, new folder, import, quick note, tag color, dragging or selecting; the page is still there to open', async () => {
     await openList('viewer')
     expect(byLabel(t.list.newPage)).toBeNull()
     expect(byLabel(t.manage.newFolder)).toBeNull()

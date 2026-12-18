@@ -21,7 +21,7 @@ import { NativeSelect } from '@/components/ui/native-select'
 import { useDebounced } from '@/lib/useDebounced'
 import { torg } from '@/i18n/orgs'
 
-// Taking a person out of an organization (docs/api.md, "Joining, leaving, and creating organisations"): the person
+// Taking a person out of an organization (docs/api.md, "Joining, leaving, and creating organizations"): the person
 // leaving it (user null), or an administrator removing a member. It reads the plan (what is recycled, handed on or
 // left, what ends with it), asks who takes over each space that has no one to, and then does it. The account is never
 // touched.

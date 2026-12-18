@@ -678,7 +678,7 @@ function Listing({ source, above }: { source: ListSource; above?: ReactNode }) {
       const page = await create.mutateAsync({ folder, ...(meta ? { meta } : {}), body: '', tz: tzOffset() })
       navigate(urls.page(page.id))
     } catch (e) {
-      toast.error(t.fmt.labelled(t.list.createFailed, e instanceof Error ? e.message : ''))
+      toast.error(t.fmt.labeled(t.list.createFailed, e instanceof Error ? e.message : ''))
       setCreating(false)
     }
   }
@@ -972,7 +972,7 @@ function Listing({ source, above }: { source: ListSource; above?: ReactNode }) {
               <PageEntriesSkeleton />
             ) : query.isError ? (
               <ErrorState
-                message={t.fmt.labelled(t.list.loadFailed, query.error.message)}
+                message={t.fmt.labeled(t.list.loadFailed, query.error.message)}
                 onRetry={() => void query.refetch()}
               />
             ) : nothing ? (

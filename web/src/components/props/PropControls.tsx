@@ -234,7 +234,7 @@ export function NumberControl({
 }: ControlProps & { className?: string }) {
   const [typed, setTyped] = useState<string | null>(null)
   // Escape leaves the box without handing anything over.
-  const cancelled = useRef(false)
+  const canceled = useRef(false)
   const shown = typed ?? (hasValue(value) ? showValue(value) : '')
   const wrong = typed !== null ? typed.trim() !== '' && !Number.isFinite(Number(typed)) : isWrong(field, value)
   // What is typed, as the value it stands for: a number, undefined for nothing, null for text that is no number.
@@ -269,16 +269,16 @@ export function NumberControl({
           ? (e) => {
               if (e.key === 'Enter') e.currentTarget.blur()
               else if (e.key === 'Escape') {
-                cancelled.current = true
+                canceled.current = true
                 e.currentTarget.blur()
               }
             }
           : undefined
       }
       onBlur={() => {
-        if (commit === 'blur' && !cancelled.current) settle()
+        if (commit === 'blur' && !canceled.current) settle()
         else setTyped(null)
-        cancelled.current = false
+        canceled.current = false
       }}
     />
   )

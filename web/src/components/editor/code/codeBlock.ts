@@ -1,6 +1,6 @@
 // The code block of the page editor and of the history view: the stock node
 // (same name, same attributes, so the Markdown is exactly what it was) drawn
-// with a language picker, a copy button, diagrams and syntax colours.
+// with a language picker, a copy button, diagrams and syntax colors.
 
 import { CodeBlock } from '@tiptap/extension-code-block'
 import { ReactNodeViewRenderer } from '@tiptap/react'

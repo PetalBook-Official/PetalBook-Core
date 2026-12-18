@@ -91,7 +91,7 @@ export function SearchDialogProvider({ children }: { children: ReactNode }) {
     <Ctx.Provider value={value}>
       {children}
       {/* Mounted only while open: its state (text, filters) starts fresh each time and nothing is asked before then. */}
-      {/* The tags' colours once for all its results' chips. */}
+      {/* The tags' colors once for all its results' chips. */}
       {open && (
         <TagColorsScope>
           <SearchDialog onClose={() => setOpen(false)} />
@@ -145,7 +145,7 @@ export function SearchDialog({ onClose }: { onClose: () => void }) {
   const list = useRef<HTMLDivElement>(null)
 
   // The request follows the text a moment after typing stops. A request that is
-  // still on its way when the text changes again is cancelled: the query layer
+  // still on its way when the text changes again is canceled: the query layer
   // aborts the one whose key is no longer wanted.
   const debounced = useDebounced(text, 200)
   const params = useMemo(() => buildSearchParams(debounced, filters, sort, now), [debounced, filters, sort, now])
@@ -291,7 +291,7 @@ export function SearchDialog({ onClose }: { onClose: () => void }) {
               {failed ? (
                 <div className="flex flex-col items-center gap-3 px-4 py-12 text-center">
                   <p className="text-sm text-muted-foreground">
-                    {t.fmt.labelled(t.search.failed, (scope === 'all' ? all.query.error : query.error)?.message ?? '')}
+                    {t.fmt.labeled(t.search.failed, (scope === 'all' ? all.query.error : query.error)?.message ?? '')}
                   </p>
                   <Button
                     variant="outline"

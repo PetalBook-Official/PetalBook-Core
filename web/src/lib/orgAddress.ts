@@ -1,4 +1,4 @@
-// The organization in the browser's address (docs/api.md, "The current organisation"): `/o/{slug}/…` for an
+// The organization in the browser's address (docs/api.md, "The current organization"): `/o/{slug}/…` for an
 // organization's pages, `/` and the other plain paths for the personal home, and `/s/{space}` for a space, which
 // decides its own organization.
 //

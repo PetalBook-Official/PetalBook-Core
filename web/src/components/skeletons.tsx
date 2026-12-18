@@ -187,7 +187,7 @@ export function SectionSkeleton({
   description?: boolean
   // The section's body is a table with its toolbar, not rows of settings.
   table?: boolean
-  // The section's body is a bordered list of two lines to a row (the organisations and their figures).
+  // The section's body is a bordered list of two lines to a row (the organizations and their figures).
   list?: boolean
 }) {
   return (

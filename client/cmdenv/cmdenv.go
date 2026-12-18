@@ -49,7 +49,7 @@ func IsLoopback(addr string) bool {
 }
 
 // ParseOrigins checks --allow-origin values: scheme://host[:port], nothing
-// else. It returns them normalised, without the empty ones.
+// else. It returns them normalized, without the empty ones.
 func ParseOrigins(in []string) ([]string, error) {
 	var out []string
 	for _, o := range in {

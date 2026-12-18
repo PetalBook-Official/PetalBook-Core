@@ -31,8 +31,8 @@ export default function AllSpacesPage() {
   useDocumentTitle(`${t.spaces.allSpaces} · ${t.appName}`)
   const all = useMemo(() => spaces.data?.spaces ?? [], [spaces.data])
   const rows = useMemo(() => searchSpaces(all, search), [all, search])
-  // The spaces are those of the organisation the app acts in; with several organisations it is named, as the
-  // switcher of organisations names it.
+  // The spaces are those of the organization the app acts in; with several organizations it is named, as the
+  // switcher of organizations names it.
   const org = places.length > 1 ? places.find((p) => p.id === current)?.name : undefined
 
   let body

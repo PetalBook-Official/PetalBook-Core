@@ -13,9 +13,9 @@ import { apiErrorsZhCN } from '@/i18n/apiErrors/zh-CN'
 import { click, installDomShims, settle } from '@/testing/harness'
 import { addTenant } from '@/testing/adminScene'
 
-// Choosing an organisation when organisations have addresses of their own (5.14): an organisation served at another
+// Choosing an organization when organizations have addresses of their own (5.14): an organization served at another
 // host is reached by a handoff (the session carried over by a ticket), not by a change of context inside the page; from
-// an organisation's host the personal home and the organisations without a host are reached through the app's host;
+// an organization's host the personal home and the organizations without a host are reached through the app's host;
 // in every other case the switch is what it was (PUT /api/session/tenant).
 
 beforeAll(installDomShims)
@@ -75,7 +75,7 @@ const puts = (fx: FixtureServer) => fx.requests.filter((r) => r.method === 'PUT'
 const handoffs = (fx: FixtureServer) => fx.requests.filter((r) => r.url === '/api/session/handoff')
 
 // The administrator is in Acme, Globex and Plain; each has a space. `hosts`: the host each is served at.
-function organisations(hosts: Record<string, string>, onHost?: { slug: string; name: string }) {
+function organizations(hosts: Record<string, string>, onHost?: { slug: string; name: string }) {
   return (d: FixtureData) => {
     for (const [slug, name, space] of [
       ['acme', 'Acme', 'Acme 手册'],
@@ -100,9 +100,9 @@ function organisations(hosts: Record<string, string>, onHost?: { slug: string; n
   }
 }
 
-describe('choosing an organisation that has an address of its own', () => {
+describe('choosing an organization that has an address of its own', () => {
   it('carries the session over to its host and leaves the page as it is, without changing the context', async () => {
-    const fx = await boot(APP, organisations({ globex: 'globex.example' }))
+    const fx = await boot(APP, organizations({ globex: 'globex.example' }))
     await settle(() => text().includes('Acme 手册'), "Acme's space")
     const globex = fx.data.admin.tenants.find((x) => x.slug === 'globex')!
     await choose('Globex')
@@ -115,8 +115,8 @@ describe('choosing an organisation that has an address of its own', () => {
     expect(switcher()!.textContent).toContain('Acme')
   })
 
-  it('goes on as it did for an organisation that has no host', async () => {
-    const fx = await boot(APP, organisations({ globex: 'globex.example' }))
+  it('goes on as it did for an organization that has no host', async () => {
+    const fx = await boot(APP, organizations({ globex: 'globex.example' }))
     await settle(() => text().includes('Acme 手册'), "Acme's space")
     const plain = fx.data.admin.tenants.find((x) => x.slug === 'plain')!
     await choose('Plain')
@@ -126,8 +126,8 @@ describe('choosing an organisation that has an address of its own', () => {
     expect(JSON.parse(puts(fx)[0].body ?? '{}')).toEqual({ tenant: plain.id })
   })
 
-  it('goes on as it did for an organisation whose host is the one the page is on', async () => {
-    const fx = await boot('globex.example', organisations({ globex: 'globex.example' }))
+  it('goes on as it did for an organization whose host is the one the page is on', async () => {
+    const fx = await boot('globex.example', organizations({ globex: 'globex.example' }))
     await settle(() => text().includes('Acme 手册'), "Acme's space")
     await choose('Globex')
     await settle(() => text().includes('Globex 公告'), "Globex's space")
@@ -137,7 +137,7 @@ describe('choosing an organisation that has an address of its own', () => {
   })
 
   it('says so when the host is not one the server serves, and lets the person try again', async () => {
-    const fx = await boot(APP, organisations({ globex: 'globex.example' }))
+    const fx = await boot(APP, organizations({ globex: 'globex.example' }))
     await settle(() => text().includes('Acme 手册'), "Acme's space")
     fx.fail('POST', '/api/session/handoff', 409, { code: 'host_not_verified' }, { times: 1 })
     await choose('Globex')
@@ -150,9 +150,9 @@ describe('choosing an organisation that has an address of its own', () => {
   })
 })
 
-describe("choosing a place from an organisation's own host", () => {
+describe("choosing a place from an organization's own host", () => {
   const onAcme = (hosts: Record<string, string> = {}) =>
-    organisations({ acme: 'acme.example', ...hosts }, { slug: 'acme', name: 'Acme' })
+    organizations({ acme: 'acme.example', ...hosts }, { slug: 'acme', name: 'Acme' })
   const origin = (h: string) => `${window.location.protocol}//${h}/`
 
   it("goes to the app's origin for the personal home, and calls no handoff", async () => {
@@ -165,7 +165,7 @@ describe("choosing a place from an organisation's own host", () => {
     expect(puts(fx)).toEqual([])
   })
 
-  it("goes to the app's origin for an organisation that has no host", async () => {
+  it("goes to the app's origin for an organization that has no host", async () => {
     const fx = await boot('acme.example', onAcme())
     await settle(() => text().includes('Acme 手册'), "Acme's space")
     await choose('Plain')
@@ -175,7 +175,7 @@ describe("choosing a place from an organisation's own host", () => {
     expect(puts(fx)).toEqual([])
   })
 
-  it("goes to another organisation's own origin, and calls no handoff", async () => {
+  it("goes to another organization's own origin, and calls no handoff", async () => {
     const fx = await boot('acme.example', onAcme({ globex: 'globex.example' }))
     await settle(() => text().includes('Acme 手册'), "Acme's space")
     await choose('Globex')

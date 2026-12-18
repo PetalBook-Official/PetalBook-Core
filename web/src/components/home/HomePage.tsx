@@ -70,8 +70,8 @@ function PageLines({ pages, empty }: { pages: PageSummary[]; empty: string }) {
 }
 
 // The home page of a space: a greeting with the text of the day, a place to jot a note, the pages being worked on,
-// the inbox and the favourites. At most five requests, whatever the size of the space: the text of the day, the
-// recent pages, the first of the inbox, the favourites, and the folder counts (which the sidebar asks for too).
+// the inbox and the favorites. At most five requests, whatever the size of the space: the text of the day, the
+// recent pages, the first of the inbox, the favorites, and the folder counts (which the sidebar asks for too).
 // Someone who may only read has no note box; single-user mode has all of it.
 export default function HomePage() {
   const { id: space, spaces } = useActiveSpace()

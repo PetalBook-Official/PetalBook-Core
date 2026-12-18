@@ -42,7 +42,7 @@ type Options struct {
 	AllowUnsafe bool
 	// Stop, when set, ends with its owner (a space being closed): from then on
 	// a command that talks to the remote has StopGrace at most, even one whose
-	// caller's context is not cancelled by it, so that a hung remote cannot
+	// caller's context is not canceled by it, so that a hung remote cannot
 	// hold a shutdown for the network timeout.
 	Stop context.Context
 	// OnPush, when set, is told the commit (HEAD) after each push that went
@@ -55,7 +55,7 @@ type Options struct {
 const StopGrace = 5 * time.Second
 
 // Repo runs git in one repository. It is safe for concurrent use; callers
-// serialise what must not interleave.
+// serialize what must not interleave.
 type Repo struct {
 	opt Options
 
@@ -118,7 +118,7 @@ func (r *Repo) run(ctx context.Context, c Cmd) (string, error) {
 	c.AllowUnsafe = r.opt.AllowUnsafe
 	if sub, _ := subcommand(c.Args); lockingWrites[sub] {
 		var cancel context.CancelFunc
-		ctx, cancel = notCancelled(ctx)
+		ctx, cancel = notCanceled(ctx)
 		defer cancel()
 	}
 	sub, _ := subcommand(c.Args)
@@ -149,10 +149,10 @@ func lostObjectDir(stderr string) bool {
 	return strings.Contains(stderr, "unable to create temporary file: No such file or directory")
 }
 
-// notCancelled is ctx without its cancellation. It ends at ctx's deadline
+// notCanceled is ctx without its cancellation. It ends at ctx's deadline
 // when it has one (a caller that set one knows how long its write may take: a
 // restore checks out a whole large space), and after writeCap otherwise.
-func notCancelled(ctx context.Context) (context.Context, context.CancelFunc) {
+func notCanceled(ctx context.Context) (context.Context, context.CancelFunc) {
 	d, ok := ctx.Deadline()
 	if !ok {
 		d = time.Now().Add(writeCap)

@@ -9,7 +9,7 @@ export const safeguardsEn: SafeguardsMessages = {
     empty: 'Nothing is waiting for your approval.',
     loadFailed: 'Could not load the requests',
     kinds: { view_as: 'View the app as a person', export: "Export a person's data" },
-    org: (name) => `Organisation: ${name}`,
+    org: (name) => `Organization: ${name}`,
     requester: (name) => `Asked by ${name}`,
     subject: (name) => `About ${name}`,
     reason: (text) => `Reason: ${text}`,
@@ -40,7 +40,7 @@ export const safeguardsEn: SafeguardsMessages = {
     waitingBody: (name, when) =>
       `${name} has been asked. The view starts when they agree, or by itself at ${when} if they do not answer.`,
     cancelRequest: 'Cancel the request',
-    cancelling: 'Cancelling…',
+    canceling: 'Canceling…',
     readyTitle: 'The view is ready',
     readyBody: (name) => `You can now see the app as ${name} does.`,
     deniedTitle: 'Not approved',

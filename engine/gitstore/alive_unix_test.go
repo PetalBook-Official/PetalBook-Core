@@ -26,7 +26,7 @@ func alive(pid int) bool {
 func killPid(pid int) { syscall.Kill(pid, syscall.SIGKILL) }
 
 // setProcessGroup puts a test's helper (sshd) in its own process group, and
-// makes a cancelled context kill the whole group.
+// makes a canceled context kill the whole group.
 func setProcessGroup(cmd *exec.Cmd) {
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 	cmd.Cancel = func() error { return syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL) }

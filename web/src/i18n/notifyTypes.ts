@@ -1,4 +1,4 @@
-// The shape of the words of the notification centre (see notify/): the Chinese ones with their literals widened, so the
+// The shape of the words of the notification center (see notify/): the Chinese ones with their literals widened, so the
 // English file must have exactly the same keys.
 
 import type { notifyZhCN } from './notify/zh-CN.ts'

@@ -3,33 +3,33 @@ import type { TenantsMessages } from '../tenantsTypes.ts'
 import type { TenantContents } from './zh-CN.ts'
 
 export const tenantsEn: TenantsMessages = {
-  adminKinds: { site: 'Site administrator', tenant: 'Organisation administrator' },
-  tenantOf: (name: string) => `Organisation: ${name}`,
+  adminKinds: { site: 'Site administrator', tenant: 'Organization administrator' },
+  tenantOf: (name: string) => `Organization: ${name}`,
   siteAdminSwitch: 'Site administrator',
   siteAdminFor: (name: string) => `${name}: site administrator`,
   tenancy: {
-    title: 'Multiple organisations',
-    short: 'Lets one server hold several organisations, each with its own people and spaces.',
-    help: 'With this on, one server holds several organisations that have nothing to do with each other: each has its own users, spaces, groups and invites, and an organisation administrator sees and manages only their own organisation. The switch is off by default; until it is first switched on, the server has only the default organisation. Switching it off later does not affect existing organisations; it only stops new ones from being created.',
-    switchLabel: 'Allow organisations besides the default one',
-    switchHelp: 'Switching it off does not affect existing organisations; it only stops new ones from being created.',
-    count: (n: number) => (n === 1 ? 'There is 1 organisation' : `There are ${n} organisations`),
-    loadFailed: 'Could not load the organisation settings',
+    title: 'Multiple organizations',
+    short: 'Lets one server hold several organizations, each with its own people and spaces.',
+    help: 'With this on, one server holds several organizations that have nothing to do with each other: each has its own users, spaces, groups and invites, and an organization administrator sees and manages only their own organization. The switch is off by default; until it is first switched on, the server has only the default organization. Switching it off later does not affect existing organizations; it only stops new ones from being created.',
+    switchLabel: 'Allow organizations besides the default one',
+    switchHelp: 'Switching it off does not affect existing organizations; it only stops new ones from being created.',
+    count: (n: number) => (n === 1 ? 'There is 1 organization' : `There are ${n} organizations`),
+    loadFailed: 'Could not load the organization settings',
     saveFailed: 'Could not change the switch',
     isolation:
-      "Organisations are kept apart by query conditions in one process and one database: anyone who can read the server's disk or database can read every organisation.",
+      "Organizations are kept apart by query conditions in one process and one database: anyone who can read the server's disk or database can read every organization.",
   },
   rules: {
-    title: 'Rules for this organisation',
-    help: "What this organisation may have and how much. Every value says where it comes from: a manual rule (set for it by a site administrator, which wins), billing, its plan, its own settings, or the site's value. A rule can be a value, a lock or a restriction, and can count for a period only. Only site administrators change the manual rule.",
-    loadFailed: "Could not load this organisation's rules",
+    title: 'Rules for this organization',
+    help: "What this organization may have and how much. Every value says where it comes from: a manual rule (set for it by a site administrator, which wins), billing, its plan, its own settings, or the site's value. A rule can be a value, a lock or a restriction, and can count for a period only. Only site administrators change the manual rule.",
+    loadFailed: "Could not load this organization's rules",
     empty: 'Nothing to show.',
     columns: { key: 'Setting', value: 'In effect', source: 'Source', window: 'Rule and dates' },
-    sources: { site: 'Site', tenant: "Organisation's own", plan: 'Plan', billing: 'Billing', manual: 'Manual' },
+    sources: { site: 'Site', tenant: "Organization's own", plan: 'Plan', billing: 'Billing', manual: 'Manual' },
     on: 'On',
     off: 'Off',
     none: 'None',
-    locked: 'Locked: the organisation cannot change it',
+    locked: 'Locked: the organization cannot change it',
     restricted: (what: string) => `Restricted to: ${what}`,
     atMost: (n: string) => `At most ${n}`,
     used: (n: string) => `${n} used`,
@@ -45,13 +45,13 @@ export const tenantsEn: TenantsMessages = {
     next: (when: string) => `Changes at ${when}`,
     edit: 'Edit',
     editFor: (key: string) => `Edit ${key}`,
-    valueLabel: 'Value for this organisation',
-    giveValue: 'Give the organisation this value',
-    lowerLabel: 'Can the organisation change it',
+    valueLabel: 'Value for this organization',
+    giveValue: 'Give the organization this value',
+    lowerLabel: 'Can the organization change it',
     lowerHelp:
-      'The value here may be forced, the organisation may be required to set it or a stricter one, or what it may set may be bounded (a maximum, or only the listed options).',
-    noteLabel: 'Note for the organisation',
-    notePlaceholder: 'Why: the organisation sees it beside the setting',
+      'The value here may be forced, the organization may be required to set it or a stricter one, or what it may set may be bounded (a maximum, or only the listed options).',
+    noteLabel: 'Note for the organization',
+    notePlaceholder: 'Why: the organization sees it beside the setting',
     minimum: 'Stricter only: at least as strict as this value',
     fromLabel: 'From',
     untilLabel: 'Until',
@@ -64,28 +64,28 @@ export const tenantsEn: TenantsMessages = {
     invalidValue: 'Enter a valid number: a whole number, or for a size a number and a unit',
     needsOne: 'Give a value, a lock or a restriction',
     untilBeforeFrom: 'Until must be after From',
-    needsCap: 'A limit in a plan needs a maximum or a lock, or it would not cap the organisation',
+    needsCap: 'A limit in a plan needs a maximum or a lock, or it would not cap the organization',
     capHelp:
-      'A limit the organisation also sets must be written in a plan with a maximum ("Up to a maximum") or as "Not allowed".',
+      'A limit the organization also sets must be written in a plan with a maximum ("Up to a maximum") or as "Not allowed".',
     aboveMax: 'The value cannot be above the maximum',
-    removeRuleHelp: 'Without it the organisation falls back to a lower source: the site value.',
+    removeRuleHelp: 'Without it the organization falls back to a lower source: the site value.',
     replaced: (keys: string) =>
       `Saved. The undated manual rule of ${keys} was replaced by this dated one; it does not come back when the dates pass.`,
   },
   plans: {
     title: 'Plans',
-    help: "A plan is a bundle of rules and the lowest source of an organisation's rules: manual and billing rules take precedence over it. Changing an organisation's plan clears all its manual rules.",
+    help: "A plan is a bundle of rules and the lowest source of an organization's rules: manual and billing rules take precedence over it. Changing an organization's plan clears all its manual rules.",
     loadFailed: 'Could not load the plans',
     empty: 'There are no plans yet.',
-    columns: { name: 'Plan', rules: 'Rules', tenants: 'Organisations' },
+    columns: { name: 'Plan', rules: 'Rules', tenants: 'Organizations' },
     rulesCount: (n: number) => (n === 1 ? '1 rule' : `${n} rules`),
-    tenantsCount: (n: number) => (n === 1 ? '1 organisation' : `${n} organisations`),
+    tenantsCount: (n: number) => (n === 1 ? '1 organization' : `${n} organizations`),
     manage: 'Edit',
     manageFor: (name: string) => `Edit plan: ${name}`,
     delete: 'Delete',
     deleteFor: (name: string) => `Delete plan: ${name}`,
     deleteTitle: (name: string) => `Delete the plan "${name}"?`,
-    deleteHelp: 'The plan and its rules will be deleted. A plan that organisations still use cannot be deleted.',
+    deleteHelp: 'The plan and its rules will be deleted. A plan that organizations still use cannot be deleted.',
     deleting: 'Deleting…',
     cancel: 'Cancel',
     create: 'New plan',
@@ -102,23 +102,23 @@ export const tenantsEn: TenantsMessages = {
     saved: 'Saved',
     savedAffected: (n: number) =>
       n === 1
-        ? 'Saved. 1 organisation uses this plan; the change applies at its next read.'
-        : `Saved. ${n} organisations use this plan; the change applies at their next read.`,
-    // A change that turns single sign-on only on leaves organisations with no ready emergency account: not refused, said.
+        ? 'Saved. 1 organization uses this plan; the change applies at its next read.'
+        : `Saved. ${n} organizations use this plan; the change applies at their next read.`,
+    // A change that turns single sign-on only on leaves organizations with no ready emergency account: not refused, said.
     uncovered: (names: string, n: number) =>
       n === 1
         ? `${names} now requires single sign-on and has no ready emergency account: its administrators are warned in their console.`
-        : `${n} organisations now require single sign-on and have no ready emergency account (${names}${n > 20 ? ', …' : ''}): their administrators are warned in their console.`,
+        : `${n} organizations now require single sign-on and have no ready emergency account (${names}${n > 20 ? ', …' : ''}): their administrators are warned in their console.`,
     rulesTitle: 'Rules of this plan',
     rulesHelp:
-      'Each rule is the lowest source for the organisations on this plan. A limit the organisation also sets must have a maximum ("Up to a maximum") or be set to "Not allowed".',
+      'Each rule is the lowest source for the organizations on this plan. A limit the organization also sets must have a maximum ("Up to a maximum") or be set to "Not allowed".',
     noRules: 'This plan has no rules yet.',
     addRule: 'Add rule',
     addRuleTitle: 'Add a rule',
     pickSetting: 'Setting',
     columnSetting: 'Setting',
     columnValue: 'Value',
-    columnRule: 'Can the organisation change it',
+    columnRule: 'Can the organization change it',
     edit: 'Edit',
     editFor: (key: string) => `Edit rule: ${key}`,
     remove: 'Remove',
@@ -126,8 +126,8 @@ export const tenantsEn: TenantsMessages = {
     removeTitle: (name: string) => `Remove the rule for "${name}"?`,
     removeHelp: (n: number) =>
       n > 0
-        ? `${n} organisation(s) use this plan and will no longer receive this rule. Their own rules are not affected.`
-        : 'Organisations on this plan will no longer receive this rule. Their own rules are not affected.',
+        ? `${n} organization(s) use this plan and will no longer receive this rule. Their own rules are not affected.`
+        : 'Organizations on this plan will no longer receive this rule. Their own rules are not affected.',
     ruleSaved: (key: string) => `Saved the rule for ${key}`,
     ruleRemoved: (key: string) => `Removed the rule for ${key}`,
     noValue: 'No value',
@@ -136,22 +136,22 @@ export const tenantsEn: TenantsMessages = {
       invalid: 'The slug, name or description is not valid.',
       plan_limit: 'There are at most 100 plans.',
       setting_rule_needs_max:
-        'Organisations may also set this limit, so a plan must set it to "Up to a maximum" or "Not allowed".',
+        'Organizations may also set this limit, so a plan must set it to "Up to a maximum" or "Not allowed".',
       other: 'That did not work',
     },
-    inUse: (n: number) => `${n} organisation(s) still use this plan; move them to another plan first.`,
+    inUse: (n: number) => `${n} organization(s) still use this plan; move them to another plan first.`,
     tenantPlan: {
       label: 'Plan',
       none: 'No plan',
       change: 'Change plan',
       changeTitle: (name: string) => `Change the plan of "${name}"?`,
       changeHelp:
-        'Changing the plan clears every manual rule of this organisation, dated or not. Billing rules are kept.',
+        'Changing the plan clears every manual rule of this organization, dated or not. Billing rules are kept.',
       willClear: 'These manual rules will be cleared:',
-      nothingToClear: 'This organisation has no manual rules, so nothing will be cleared.',
-      rulesLoading: 'Reading the rules of this organisation…',
+      nothingToClear: 'This organization has no manual rules, so nothing will be cleared.',
+      rulesLoading: 'Reading the rules of this organization…',
       rulesFailed:
-        'Could not read the rules of this organisation, so what the change clears is not known. Close this and try again.',
+        'Could not read the rules of this organization, so what the change clears is not known. Close this and try again.',
       confirm: 'Change plan',
       working: 'Changing…',
       changed: (plan: string) => `Plan changed to "${plan}"`,
@@ -161,10 +161,10 @@ export const tenantsEn: TenantsMessages = {
     },
   },
   list: {
-    title: 'All organisations',
+    title: 'All organizations',
     // Said over the list while the switch is off, as the reason the New action is disabled; not before the list is known.
-    off: 'Creating organisations is switched off: no new organisations can be made. Existing organisations are not affected.',
-    loadFailed: 'Could not load the organisations',
+    off: 'Creating organizations is switched off: no new organizations can be made. Existing organizations are not affected.',
+    loadFailed: 'Could not load the organizations',
     name: 'Name',
     slug: 'Slug',
     status: 'Status',
@@ -179,16 +179,16 @@ export const tenantsEn: TenantsMessages = {
     manage: 'Manage',
     open: 'Open',
     close: 'Close',
-    create: 'New organisation',
-    createTitle: 'Create an organisation',
+    create: 'New organization',
+    createTitle: 'Create an organization',
     createHelp:
-      'The slug is 2 to 32 characters of a-z, 0-9 and -, starting with a letter or digit; public pages identify the organisation by it.',
+      'The slug is 2 to 32 characters of a-z, 0-9 and -, starting with a letter or digit; public pages identify the organization by it.',
     nameLabel: 'Name',
     nameHelp: '1 to 80 characters.',
     slugLabel: 'Slug',
     adminLabel: 'Username of the first administrator',
     adminHelp:
-      'Optional. If given, an administrator invite is created for the organisation; the link is shown once and nothing is mailed.',
+      'Optional. If given, an administrator invite is created for the organization; the link is shown once and nothing is mailed.',
     creating: 'Creating…',
     created: (name: string) => `Made "${name}"`,
     inviteTitle: 'Invite link for the first administrator',
@@ -202,12 +202,12 @@ export const tenantsEn: TenantsMessages = {
     disable: 'Disable',
     enable: 'Enable',
     disableHelp:
-      'While it is disabled, nobody in the organisation can sign in; their sessions end at their next request, their tokens stop working and its spaces cannot be opened. Nothing is deleted; enabling brings everything back.',
+      'While it is disabled, nobody in the organization can sign in; their sessions end at their next request, their tokens stop working and its spaces cannot be opened. Nothing is deleted; enabling brings everything back.',
     delete: 'Delete',
     deleting: 'Deleting…',
     deleteTitle: (name: string) => `Delete "${name}"?`,
     deleteHelp:
-      'Only an empty organisation can be deleted: no users, spaces, groups, invites or items in the recycle bin. To keep its content, first move its spaces to another organisation or merge it into another.',
+      'Only an empty organization can be deleted: no users, spaces, groups, invites or items in the recycle bin. To keep its content, first move its spaces to another organization or merge it into another.',
     // Said when a delete is refused (409 tenant_not_empty): only the parts that are there, the recycle bin too; a general
     // sentence when nothing is counted.
     notEmpty: (c: TenantContents) => {
@@ -220,41 +220,41 @@ export const tenantsEn: TenantsMessages = {
         n(c.recycle, 'item in the recycle bin', 'items in the recycle bin'),
       ].filter(Boolean)
       return parts.length
-        ? `The organisation still has ${new Intl.ListFormat(tagFor('en-US'), { style: 'long', type: 'conjunction' }).format(parts)}, so it cannot be deleted.`
-        : 'The organisation is not empty, so it cannot be deleted. Check its users, spaces, groups, invites and recycle bin.'
+        ? `The organization still has ${new Intl.ListFormat(tagFor('en-US'), { style: 'long', type: 'conjunction' }).format(parts)}, so it cannot be deleted.`
+        : 'The organization is not empty, so it cannot be deleted. Check its users, spaces, groups, invites and recycle bin.'
     },
     deleted: (name: string) => `Deleted "${name}"`,
     loading: 'Loading…',
-    empty: 'There are no organisations.',
+    empty: 'There are no organizations.',
     errors: {
       exists: 'That slug is taken.',
       invalid: 'The name or the slug is not valid.',
-      tenants_off: 'Creating organisations is switched off, so no new organisations can be made.',
-      tenant_limit: 'A server can have at most 1,000 organisations.',
-      default_tenant: 'The default organisation cannot be disabled or deleted.',
-      conflict: 'You cannot disable your own organisation.',
+      tenants_off: 'Creating organizations is switched off, so no new organizations can be made.',
+      tenant_limit: 'A server can have at most 1,000 organizations.',
+      default_tenant: 'The default organization cannot be disabled or deleted.',
+      conflict: 'You cannot disable your own organization.',
       other: 'That did not work',
     },
   },
   settings: {
     title: 'Settings',
-    help: 'Settings take effect by level: site, organisation, space and individual. Each level provides defaults for the level below and determines whether it may change them; a lower level cannot go beyond what a higher level has set. A value that a rule above now forbids is kept, marked as not in effect, and applies again once the rule is lifted.',
+    help: 'Settings take effect by level: site, organization, space and individual. Each level provides defaults for the level below and determines whether it may change them; a lower level cannot go beyond what a higher level has set. A value that a rule above now forbids is kept, marked as not in effect, and applies again once the rule is lifted.',
     loadFailed: 'The settings could not be loaded',
     saveFailed: 'This setting could not be saved',
     siteLayer: 'Site defaults',
     siteHelp:
-      'These values are the defaults for the whole site and apply to every organisation, space and member. The "Can lower levels change it" column determines whether organisations and other lower levels may change each value.',
-    tenantLayer: (name: string) => `Settings of organisation "${name}"`,
+      'These values are the defaults for the whole site and apply to every organization, space and member. The "Can lower levels change it" column determines whether organizations and other lower levels may change each value.',
+    tenantLayer: (name: string) => `Settings of organization "${name}"`,
     tenantHelp: 'A setting left unset follows the site. What the site has locked or restricted cannot be changed here.',
-    tenantPick: 'Organisation',
+    tenantPick: 'Organization',
     invalidSize: 'Enter a valid size: a number and a unit, for example 2 GB.',
-    siteWide: 'Whole site (no organisation)',
+    siteWide: 'Whole site (no organization)',
     pickPlaceholder: 'Type a name or identifier to search',
     pickResults: (n: number) => (n === 1 ? '1 result' : `${n} results`),
-    pickNone: 'No organisation matches',
+    pickNone: 'No organization matches',
     pickMore: 'There are more results. Keep typing to narrow them.',
     pickLoading: 'Searching…',
-    pickFailed: 'Organisations could not be searched',
+    pickFailed: 'Organizations could not be searched',
     sizeUnit: (name: string) => `${name}: unit`,
     follow: 'Use the value of the level above',
     followed: 'Uses the site value',
@@ -263,7 +263,7 @@ export const tenantsEn: TenantsMessages = {
     keptHint: 'A rule above restricts this value. It is kept and applies again once the rule is lifted.',
     defaultValue: 'Default',
     canChange: 'Can lower levels change it',
-    tenantValue: "This organisation's value",
+    tenantValue: "This organization's value",
     tenantCanChange: 'Can spaces and individuals change it',
     modeHelp: {
       allow: 'Lower levels may set any valid value, whether looser or stricter than the value here.',
@@ -281,11 +281,11 @@ export const tenantsEn: TenantsMessages = {
       restrictOff: 'Turn off only',
       lock: 'Not allowed',
     },
-    lockedBy: { site: 'Locked by the site', tenant: 'Locked by the organisation' },
+    lockedBy: { site: 'Locked by the site', tenant: 'Locked by the organization' },
     restrictedBy: (what: string) => `Restricted by the site: ${what}`,
     none: 'No limit',
     ownPeopleOnly:
-      "The site's own value applies only to the site's own members; to constrain a particular organisation, set a rule for that organisation separately.",
+      "The site's own value applies only to the site's own members; to constrain a particular organization, set a rule for that organization separately.",
     tightenedBy: 'The site set this to "Stricter only"',
     tightenHelp: 'Lower levels may use this value or a stricter one.',
     stricterThan: (what: string) => `At least as strict as ${what}`,
@@ -310,7 +310,7 @@ export const tenantsEn: TenantsMessages = {
       'storage.mode': {
         server: 'This server',
         own: 'Their own remote',
-        tenant: "The organisation's own storage",
+        tenant: "The organization's own storage",
         site: 'Site storage',
       },
       'storage.assets': {
@@ -341,25 +341,25 @@ export const tenantsEn: TenantsMessages = {
         closed: 'Registration closed',
       },
     } as Record<string, Record<string, string>>,
-    siteLock: 'Force for this organisation',
+    siteLock: 'Force for this organization',
     siteLockHelp:
-      "Sets this value for the organisation and its administrators cannot change it. It beats the site's default, and the site's lock over every organisation beats it.",
+      "Sets this value for the organization and its administrators cannot change it. It beats the site's default, and the site's lock over every organization beats it.",
     termsNotify: 'Tell everyone by email',
     termsNotifyHelp: 'Sends each person this applies to one short notice, once. It has no link in it.',
     termsCounts: (version: string, accepted: number, pending: number) =>
       `Version ${version}: ${accepted} agreed, ${pending} still to agree.`,
-    siteLockedByYou: 'The site forces this value for this organisation',
+    siteLockedByYou: 'The site forces this value for this organization',
     affected: (n: number) =>
       n === 1
-        ? "1 organisation's own value is no longer in effect because of this"
-        : `${n} organisations' own values are no longer in effect because of this`,
+        ? "1 organization's own value is no longer in effect because of this"
+        : `${n} organizations' own values are no longer in effect because of this`,
     on: 'On',
     off: 'Off',
     save: 'Save',
     saving: 'Saving…',
     saved: 'Saved',
     listHint: 'One domain per line',
-    layers: { site: 'Site', tenant: 'Organisation', space: 'Space', person: 'Personal' },
+    layers: { site: 'Site', tenant: 'Organization', space: 'Space', person: 'Personal' },
     groupsLabel: 'Groups',
     groups: {
       features: 'Features',
@@ -373,8 +373,8 @@ export const tenantsEn: TenantsMessages = {
       files: 'Files',
       attachments: 'Attachments',
       registration: 'Registration',
-      orgCreation: 'Organisations people create',
-      tenants: 'New organisations',
+      orgCreation: 'Organizations people create',
+      tenants: 'New organizations',
       domains: 'Email domains',
       legal: 'Legal',
       admin: 'Administrators’ views of people',
@@ -427,12 +427,12 @@ export const tenantsEn: TenantsMessages = {
       setting_restricted:
         'That value is outside what a higher level allows (looser than "Stricter only" permits, or outside the listed options).',
       setting_rule_needs_max:
-        'The organisation also sets this limit, so a plan or billing rule must give a maximum or a lock.',
+        'The organization also sets this limit, so a plan or billing rule must give a maximum or a lock.',
       setting_until_past: 'The rule ends in the past.',
       setting_above_max: 'The value is above the maximum; raise the maximum first.',
       mail_not_configured: 'Registration verifies addresses by mail, and sending mail is not enabled yet.',
-      needs_mail: 'Organisations people create are confirmed by mail, and sending mail is not enabled yet.',
-      needs_tenancy: 'Organisations created by people need the "Multiple organisations" switch; switch it on first.',
+      needs_mail: 'Organizations people create are confirmed by mail, and sending mail is not enabled yet.',
+      needs_tenancy: 'Organizations created by people need the "Multiple organizations" switch; switch it on first.',
       sso_only_with_registration: 'Registration cannot be open while only single sign-on is allowed.',
       conflict: 'This one is set by a command-line flag.',
       invalid: 'That value is not valid.',
@@ -480,50 +480,50 @@ export const tenantsEn: TenantsMessages = {
       'drop.maxBytes': 'Capacity of one person’s drop area',
       'drop.maxFileBytes': 'Largest file in a drop area',
       'jobs.maxRunning': 'Background jobs running at once on the server',
-      'jobs.perTenant': 'Background jobs running at once for one organisation',
+      'jobs.perTenant': 'Background jobs running at once for one organization',
       'users.emailNonAscii': 'Allow email addresses with characters outside ASCII',
       'accounts.multipleEmails': 'More than one email address per account',
       'storage.assets': 'Where attachments go',
       'storage.assets.ownStorageExempt': 'Spaces on their own storage are exempt',
-      'features.ownSso': "The organisation's own single sign-on providers",
+      'features.ownSso': "The organization's own single sign-on providers",
       'features.domains': 'Email domain claims and joining by domain',
       'features.idpAdmins': 'Administrators chosen by the identity provider',
-      'features.adminView': "Administrators viewing the content of the organisation's spaces",
+      'features.adminView': "Administrators viewing the content of the organization's spaces",
       'features.auditDownload': 'Downloading the audit log',
-      'features.tenantAudit': "The organisation's administrators reading its audit log",
-      'mail.ownSender': "The organisation's own mail sender (SMTP)",
-      'features.ownCaptcha': "The organisation's own captcha keys",
-      'features.ownConnections': "The organisation's own providers",
-      'features.ownDaily': "The organisation's own daily text interfaces and lines",
+      'features.tenantAudit': "The organization's administrators reading its audit log",
+      'mail.ownSender': "The organization's own mail sender (SMTP)",
+      'features.ownCaptcha': "The organization's own captcha keys",
+      'features.ownConnections': "The organization's own providers",
+      'features.ownDaily': "The organization's own daily text interfaces and lines",
       'features.githubConnect': 'Installing the GitHub App on their own GitHub accounts',
-      'features.customRoles': "The organisation's own roles",
+      'features.customRoles': "The organization's own roles",
       'storage.mode': 'Where new spaces may sync',
       'storage.partial.unsupported': 'Remotes that cannot sync partially',
       'mail.useSite': "Borrow the site's mail sender when there is none of its own",
       'daily.useSiteApis': "Use the site's daily text interfaces",
       'connections.useSiteApps': "Connect through the site's provider apps",
-      'outbound.perMinute': 'Outgoing calls a minute for all organisations together',
-      'outbound.tenantPerMinute': "One organisation's share of the outgoing calls a minute",
-      'storage.pinnedBytes': 'Disk the organisation administrators may pin',
-      'quota.people': 'People in the organisation',
-      'quota.spaces': 'Spaces in the organisation',
-      'quota.bytes': 'Disk the organisation may use',
-      'quota.pages': 'Pages in the organisation',
+      'outbound.perMinute': 'Outgoing calls a minute for all organizations together',
+      'outbound.tenantPerMinute': "One organization's share of the outgoing calls a minute",
+      'storage.pinnedBytes': 'Disk the organization administrators may pin',
+      'quota.people': 'People in the organization',
+      'quota.spaces': 'Spaces in the organization',
+      'quota.bytes': 'Disk the organization may use',
+      'quota.pages': 'Pages in the organization',
       'rate.apiPerMinute': 'API token requests a minute',
       'rate.mcpPerMinute': 'MCP requests a minute',
-      'limits.credentialPerMinute': 'Requests a minute from one API token or authorisation',
+      'limits.credentialPerMinute': 'Requests a minute from one API token or authorization',
       'rate.mailPerDay': 'Mail sent a day',
       'rate.outboundPerMinute': 'Outgoing calls a minute',
       'features.tokens': 'API tokens may be made and used',
       'features.mcp': 'MCP and OAuth for MCP clients',
-      'features.scim': "The organisation's identity provider may provision its people (SCIM)",
-      'features.tenancy': 'Organisations besides the default one may exist',
-      'tenants.newAuditDefault': 'New organisations get the audit log',
-      'features.orgCreation': 'People may create organisations of their own',
-      'orgCreation.perPerson': 'Organisations one person may create',
-      'orgCreation.perHour': 'Organisations created in an hour (whole server)',
+      'features.scim': "The organization's identity provider may provision its people (SCIM)",
+      'features.tenancy': 'Organizations besides the default one may exist',
+      'tenants.newAuditDefault': 'New organizations get the audit log',
+      'features.orgCreation': 'People may create organizations of their own',
+      'orgCreation.perPerson': 'Organizations one person may create',
+      'orgCreation.perHour': 'Organizations created in an hour (whole server)',
       'domains.checksPerMinute': 'Email domain checks a minute (whole server)',
-      'orgCreation.plan': 'Plan a new organisation starts with',
+      'orgCreation.plan': 'Plan a new organization starts with',
       'features.passkeys': 'Passkeys may be used to sign in',
       'signin.mode': 'Sign-in page mode',
       'domains.joinRole': 'Role of people who join by email domain',
@@ -562,85 +562,85 @@ export const tenantsEn: TenantsMessages = {
       'features.feedback': 'In-app feedback to the administrators',
       'feedback.publicUrl': 'Link to public ideas and votes (https only; empty for none)',
       'welcome.space': 'Space whose pages every new person gets a copy of',
-      'features.ownGithub': 'The organisation’s own GitHub App',
+      'features.ownGithub': 'The organization’s own GitHub App',
       'storage.target.createsPerHour':
-        'Repositories one organisation’s spaces may create at its storage target per hour (burst of 5)',
+        'Repositories one organization’s spaces may create at its storage target per hour (burst of 5)',
     },
     helps: {
       'features.tokens':
-        'On by default. Off, nobody of the organisation can make or use API tokens; the tokens are kept and work again when it is on. An organisation may switch it off for itself; the site may force it for one organisation.',
+        'On by default. Off, nobody of the organization can make or use API tokens; the tokens are kept and work again when it is on. An organization may switch it off for itself; the site may force it for one organization.',
       'features.mcp':
-        'On by default. Off, /mcp and the authorization server answer 404 for the organisation; connected apps are kept. An organisation may switch it off for itself; the site may force it for one organisation.',
+        'On by default. Off, /mcp and the authorization server answer 404 for the organization; connected apps are kept. An organization may switch it off for itself; the site may force it for one organization.',
       'features.scim':
-        "Off by default. Off, /scim/v2/ answers 403 feature_off to the organisation's tokens; its people and groups are kept. An organisation may switch it on for itself unless the site locks it.",
+        "Off by default. Off, /scim/v2/ answers 403 feature_off to the organization's tokens; its people and groups are kept. An organization may switch it on for itself unless the site locks it.",
       'tenants.newAuditDefault':
-        'Off by default. The value an organisation is made with for "The organisation\'s administrators reading its audit log", which is then locked: the organisation cannot change it. Only organisations made after you set this are affected; for one that exists, change it on its own page. The log is written either way, and site administrators read every organisation\'s.',
+        'Off by default. The value an organization is made with for "The organization\'s administrators reading its audit log", which is then locked: the organization cannot change it. Only organizations made after you set this are affected; for one that exists, change it on its own page. The log is written either way, and site administrators read every organization\'s.',
       'features.orgCreation':
-        'Off by default. On: the registration page offers "Create my organisation": a person gives a name and an address, confirms their email, and becomes the administrator of a new organisation (never a site administrator). Needs the "Multiple organisations" switch and mail. Site administrators only.',
+        'Off by default. On: the registration page offers "Create my organization": a person gives a name and an address, confirms their email, and becomes the administrator of a new organization (never a site administrator). Needs the "Multiple organizations" switch and mail. Site administrators only.',
       'orgCreation.perPerson':
-        'At most this many organisations one account may create; 0 allows none. It counts the organisations an account created, and matters once signed-in people can create more (milestone 3.7): a registration creates at most one. Site administrators only.',
+        'At most this many organizations one account may create; 0 allows none. It counts the organizations an account created, and matters once signed-in people can create more (milestone 3.7): a registration creates at most one. Site administrators only.',
       'domains.checksPerMinute':
-        'How many times a minute people may choose Check now on a claimed email domain, all organisations together. Each domain also waits a minute, and each organisation has 20 an hour.',
+        'How many times a minute people may choose Check now on a claimed email domain, all organizations together. Each domain also waits a minute, and each organization has 20 an hour.',
       'orgCreation.perHour':
-        'Empty (the default) is no cap. Over it, a request is answered as usual and the message says that no organisation was made.',
+        'Empty (the default) is no cap. Over it, a request is answered as usual and the message says that no organization was made.',
       'orgCreation.plan':
-        'The slug of a plan that every organisation people create starts with; empty is no plan. Rules of the plan apply to it at once.',
+        'The slug of a plan that every organization people create starts with; empty is no plan. Rules of the plan apply to it at once.',
       'features.tenancy':
-        'Off by default: the server has only the default organisation. Switching it off leaves the organisations that exist as they are; it only stops new ones. Organisations are kept apart by query conditions in one process and one database.',
+        'Off by default: the server has only the default organization. Switching it off leaves the organizations that exist as they are; it only stops new ones. Organizations are kept apart by query conditions in one process and one database.',
       'storage.remotes.require':
         'Empty, "any", or the id of a connection such as "github". The sort of remote every space must follow.',
       'storage.hosts': 'One host per line; * allows any. Read only when the server was started with --remote-host.',
       'daily.languages': 'Canonical language tags, such as zh-Hans and en.',
       'language.default':
-        "The language of an account made with none, and the last resort when a text is looked up by language. A person's own language always wins. An organisation may set its own default unless the site locks this one.",
+        "The language of an account made with none, and the last resort when a text is looked up by language. A person's own language always wins. An organization may set its own default unless the site locks this one.",
       'registration.mode':
-        '"Invitation only" by default: people register through an invitation link. "Open registration" lets anyone register; "Registration closed" also stops invitation links and joining by email domain. The site\'s value applies to people who belong to no organisation; each organisation sets its own, which the site does not bound. Registering with a password requires mail to be configured.',
-      'registration.perHour': 'The most registrations one organisation accepts in an hour.',
+        '"Invitation only" by default: people register through an invitation link. "Open registration" lets anyone register; "Registration closed" also stops invitation links and joining by email domain. The site\'s value applies to people who belong to no organization; each organization sets its own, which the site does not bound. Registering with a password requires mail to be configured.',
+      'registration.perHour': 'The most registrations one organization accepts in an hour.',
       'groups.adminsAppoint':
-        "On: a group's administrators may make other people of the group administrators and take that back. Off (the default): only the organisation's administrators do. An administrator can always step down.",
+        "On: a group's administrators may make other people of the group administrators and take that back. Off (the default): only the organization's administrators do. An administrator can always step down.",
       'registration.approval':
         'On: everyone who starts joining on their own (registering, single sign-on that would join, an email domain that joins people) waits for an administrator to approve. Invitations are not held. They appear under join requests.',
       'legal.version':
-        "Up to 40 characters, such as 2026-12. When it changes, everyone it applies to must agree again before going on: the site's to everyone, an organisation's to its members. Empty asks nothing.",
+        "Up to 40 characters, such as 2026-12. When it changes, everyone it applies to must agree again before going on: the site's to everyone, an organization's to its members. Empty asks nothing.",
       'admin.viewAs.notify':
-        'None: the person is not told. After: they get a notice once an administrator’s view starts. Before: they are asked first and the view starts when they agree, or 24 hours after they were asked if they do not answer; declining ends it. An organisation can only tighten what the site sets.',
+        'None: the person is not told. After: they get a notice once an administrator’s view starts. Before: they are asked first and the view starts when they agree, or 24 hours after they were asked if they do not answer; declining ends it. An organization can only tighten what the site sets.',
       'admin.viewAs.approval':
-        'On: every view of a person, and every administrator’s export of a person’s data, waits until a second administrator of the same organisation approves it. Nobody approves their own request; it lapses after 24 hours. Decided under Users, Approvals.',
+        'On: every view of a person, and every administrator’s export of a person’s data, waits until a second administrator of the same organization approves it. Nobody approves their own request; it lapses after 24 hours. Decided under Users, Approvals.',
       'audit.retentionDays':
-        'The audit rows of views, exports and their approvals are kept at least this many days, whatever the general retention below says. 0 leaves them to the general rules. An organisation can only make it longer; the site’s value applies to every organisation’s rows.',
+        'The audit rows of views, exports and their approvals are kept at least this many days, whatever the general retention below says. 0 leaves them to the general rules. An organization can only make it longer; the site’s value applies to every organization’s rows.',
       'attachments.autoCleanup':
         'Off by default. On: once a day the server removes the attachments that no page or draft refers to and that are old enough (the days below), in one commit for each space, which can be undone for 30 days. Those who manage a space turn it on in its settings unless it is locked here; the space owners are told when files went. Spaces over a quota, archived, disabled, evicted or with a remote that needs attention are skipped.',
       'attachments.autoCleanupDays':
         'How old an attachment must be before it is removed, counted from when it came into the space: 7 to 365 days. Never fewer than 7, whatever is set.',
       'daily.default':
-        "An organisation may name one of its own spaces or one of the site's external interfaces; pasted lines stay with the site.",
+        "An organization may name one of its own spaces or one of the site's external interfaces; pasted lines stay with the site.",
       'quota.spacesPerPerson':
         "How many spaces one person may own; 0 is no limit, and at the limit they cannot make another. --max-spaces, when given, decides. A person's own limit is set under Users and invites.",
       'quota.bytesPerPerson': "How much disk a person's spaces may take; empty is no limit. Going over only warns.",
       'quota.pagesPerPerson': "How many pages a person's spaces hold in all; empty is no limit. Going over only warns.",
       'files.maxBytes':
-        "The largest a single write may be: every page, attachment and file of an import counts, images too. The site's value is --max-upload and cannot be changed here; an organisation may set any value up to it. Over it, saving is refused and what you wrote stays where it is.",
+        "The largest a single write may be: every page, attachment and file of an import counts, images too. The site's value is --max-upload and cannot be changed here; an organization may set any value up to it. Over it, saving is refused and what you wrote stays where it is.",
       'domains.joinRole':
         "The role given to a person who joins by the domain of their address, at once or when an administrator approves the request. Only roles that are not the administrator's are offered.",
       'signin.mode':
-        "How the sign-in page of this organisation puts its options (when it is opened for it). It changes the page only: the site's single sign-on only rule holds whatever the page shows, and a password-only page never lifts it.",
+        "How the sign-in page of this organization puts its options (when it is opened for it). It changes the page only: the site's single sign-on only rule holds whatever the page shows, and a password-only page never lifts it.",
       'signin.passkeyRoles':
-        "Roles whose people must sign in with a passkey. An organisation may add roles to the site's, never drop one of them.",
+        "Roles whose people must sign in with a passkey. An organization may add roles to the site's, never drop one of them.",
       'sessions.idleDays':
-        "Days without use after which a session of this organisation's people ends. Shorter than the site's unless the site allows more; it applies to sessions that exist already.",
+        "Days without use after which a session of this organization's people ends. Shorter than the site's unless the site allows more; it applies to sessions that exist already.",
       'sessions.maxDays':
-        "Days a session of this organisation's people may last in all, however often it is used. Shorter than the site's unless the site allows more; it applies to sessions that exist already.",
+        "Days a session of this organization's people may last in all, however often it is used. Shorter than the site's unless the site allows more; it applies to sessions that exist already.",
       'captcha.contexts':
-        "Where a captcha is asked of this organisation's people: signing in, password reset and registration, when the form is opened for this organisation (?tenant=). A form opened without one has the site's settings, and a form the site asks stays asked.",
+        "Where a captcha is asked of this organization's people: signing in, password reset and registration, when the form is opened for this organization (?tenant=). A form opened without one has the site's settings, and a form the site asks stays asked.",
       'audit.signins':
-        'On by default. Off: signing in writes no row for this organisation. The core categories (security, administration, data, system) cannot be switched off.',
+        'On by default. Off: signing in writes no row for this organization. The core categories (security, administration, data, system) cannot be switched off.',
       'audit.reads':
         'Off by default. On: a member opening a page or a file writes a row, at most once an hour for the same person and page.',
       'audit.downloads':
         'Off by default. On: downloading an attachment or a file writes a row. Exports are core and always recorded.',
       'audit.api': 'Off by default. On: a call made with an API token or through MCP writes a row.',
       'audit.keepDays':
-        'A row is kept while it is younger than this many days, subject to the mode below. 0 is no age limit. Every category can also have days of its own, below; nothing is kept by a floor. Site administrators only: the audit log is one table for every organisation.',
+        'A row is kept while it is younger than this many days, subject to the mode below. 0 is no age limit. Every category can also have days of its own, below; nothing is kept by a floor. Site administrators only: the audit log is one table for every organization.',
       'audit.keepRows':
         'A row is kept while it is among this many newest rows, subject to the mode below. Site administrators only.',
       'audit.keepMode':
@@ -666,40 +666,40 @@ export const tenantsEn: TenantsMessages = {
       'jobs.maxRunning':
         'How many bulk actions, exports and moves run at the same time on the whole server; the others wait their turn. Lowering it stops nothing that is running. Site administrators only.',
       'jobs.perTenant':
-        'How many of those one organisation may run at the same time (1 by default). A site rule or a plan can raise or cap it for one organisation; organisations cannot change it themselves.',
+        'How many of those one organization may run at the same time (1 by default). A site rule or a plan can raise or cap it for one organization; organizations cannot change it themselves.',
       'drop.maxBytes':
         'How much one person’s drop area may hold in all, texts and links included. It is the person’s own and counts apart from their spaces. Site administrators only.',
       'drop.maxFileBytes': 'The largest single file a person may put in their drop area. Site administrators only.',
       'recycle.days':
         'How many days deleted spaces and people stay in the recycle bin before they are purged. Site administrators only.',
       'accounts.multipleEmails':
-        'Off by default. On: a person may add more email addresses to their account (each counts once its link is followed), make a verified one primary, and remove the others; any verified address signs in. Every address stays unique on the server. Turned off again, the extra addresses are kept but neither shown nor used to sign in. The site may allow, restrict or lock it; an organisation decides inside.',
+        'Off by default. On: a person may add more email addresses to their account (each counts once its link is followed), make a verified one primary, and remove the others; any verified address signs in. Every address stays unique on the server. Turned off again, the extra addresses are kept but neither shown nor used to sign in. The site may allow, restrict or lock it; an organization decides inside.',
       'users.emailNonAscii':
-        'Off by default: an address with characters outside ASCII (a Unicode name before the @, an internationalised domain) is refused. On: it is accepted and compared in one form (the domain as punycode, the name normalised and case folded), so it stays unique. Mail to such an address needs a mail relay that supports SMTPUTF8. Site administrators only.',
+        'Off by default: an address with characters outside ASCII (a Unicode name before the @, an internationalized domain) is refused. On: it is accepted and compared in one form (the domain as punycode, the name normalized and case folded), so it stays unique. Mail to such an address needs a mail relay that supports SMTPUTF8. Site administrators only.',
       'storage.assets':
-        "Whether a new space synced to a platform keeps its attachments in its own repository or in a separate attachments repository (<name>-assets). Separate is the default. Order: the site's lock, the site's lock for one organisation, the site's default, the organisation's default, then the space's owner. A space with no remote keeps attachments in the space. “In the site's bucket” is offered only while the site has a bucket (Storage, Bucket). When an organisation's limits table turns the attachments repository off, only the space is possible.",
+        "Whether a new space synced to a platform keeps its attachments in its own repository or in a separate attachments repository (<name>-assets). Separate is the default. Order: the site's lock, the site's lock for one organization, the site's default, the organization's default, then the space's owner. A space with no remote keeps attachments in the space. “In the site's bucket” is offered only while the site has a bucket (Storage, Bucket). When an organization's limits table turns the attachments repository off, only the space is possible.",
       'storage.assets.ownStorageExempt':
         "On (the default): a space whose owner stores it on their own storage is exempt from the site's rule for where attachments go, so its owner decides. Off: the site's default or lock applies to those spaces too. Storage targets of their own arrive with 3.6; until then the switch is only stored.",
       'storage.partial.unsupported':
         'What happens when a space is connected to a remote that cannot sync partially. Allow (the default): the space is cloned in full. Refuse: connecting it is refused; spaces already connected keep working. Refuse is the stricter. A host not found out yet is let through.',
       'mail.useSite':
-        "On (the default): an organisation with no mail sender of its own sends through the site's, under the organisation's name. Off: it sends nothing until it sets one up. To force it off, the site must lock it off (for all, or by a rule for one organisation); an off that is not locked can be turned back on by the organisation. An organisation with a sender of its own always uses it.",
+        "On (the default): an organization with no mail sender of its own sends through the site's, under the organization's name. Off: it sends nothing until it sets one up. To force it off, the site must lock it off (for all, or by a rule for one organization); an off that is not locked can be turned back on by the organization. An organization with a sender of its own always uses it.",
       'daily.useSiteApis':
-        "On (the default): an organisation with no daily text interface of its own switched on uses the site's, within the site's allowance. Off: it uses none until it switches one on. To force it off, the site must lock it off (for all, or by a rule for one organisation); an off that is not locked can be turned back on by the organisation. An organisation with an interface of its own always uses its own.",
+        "On (the default): an organization with no daily text interface of its own switched on uses the site's, within the site's allowance. Off: it uses none until it switches one on. To force it off, the site must lock it off (for all, or by a rule for one organization); an off that is not locked can be turned back on by the organization. An organization with an interface of its own always uses its own.",
       'connections.useSiteApps':
-        "On (the default): people of the organisation with no provider app of its own connect through the site's. Off: they cannot until it adds one. To force it off, the site must lock it off (for all, or by a rule for one organisation); an off that is not locked can be turned back on by the organisation. Reserved, not in effect yet: an organisation's own GitHub App is planned, not built.",
+        "On (the default): people of the organization with no provider app of its own connect through the site's. Off: they cannot until it adds one. To force it off, the site must lock it off (for all, or by a rule for one organization); an off that is not locked can be turned back on by the organization. Reserved, not in effect yet: an organization's own GitHub App is planned, not built.",
       'outbound.perMinute':
-        "How many outgoing requests a minute the server makes for organisations' own configuration (their mail, captcha, daily text and provider checks), all together. Over it the request is not made. Not in effect yet.",
+        "How many outgoing requests a minute the server makes for organizations' own configuration (their mail, captcha, daily text and provider checks), all together. Over it the request is not made. Not in effect yet.",
       'outbound.tenantPerMinute':
-        'The most of that cap one organisation may use in a minute, unless a rule for the organisation sets its own outgoing calls. Not in effect yet.',
+        'The most of that cap one organization may use in a minute, unless a rule for the organization sets its own outgoing calls. Not in effect yet.',
     },
   },
   secrets: {
     title: 'Secrets',
-    tenantTitle: (name: string) => `Secrets of organisation "${name}"`,
+    tenantTitle: (name: string) => `Secrets of organization "${name}"`,
     help: 'Passwords and keys the server keeps for you. They are write-only: nothing here shows a value, only whether one is set and when it last changed.',
     tenantHelp:
-      'Passwords and keys this organisation keeps. They are write-only: nothing here shows a value, only whether one is set and when it last changed.',
+      'Passwords and keys this organization keeps. They are write-only: nothing here shows a value, only whether one is set and when it last changed.',
     loadFailed: 'Could not load the secrets',
     names: {
       'github.appKey': 'GitHub App private key',
@@ -718,7 +718,7 @@ export const tenantsEn: TenantsMessages = {
     clearFor: (name: string) => `Clear: ${name}`,
     managedBy: 'Changed through the GitHub connection, which checks it.',
     managedByApple: 'Changed with the Apple sign-in provider (Security, Sign-in providers).',
-    featureOff: 'This organisation does not have the feature this secret belongs to, so it cannot be set.',
+    featureOff: 'This organization does not have the feature this secret belongs to, so it cannot be set.',
     replaceTitle: (name: string) => `Replace ${name}`,
     replaceHelp: 'The new value replaces the saved one at once. It is never shown again, here or anywhere else.',
     value: 'New value',
@@ -735,10 +735,10 @@ export const tenantsEn: TenantsMessages = {
 
   // The console in a tenant's scope (3.6 step c): a site administrator acts as the tenant's administrator.
   scope: {
-    manageAs: 'Manage as organisation administrator',
-    bannerLabel: 'Organisation scope',
+    manageAs: 'Manage as organization administrator',
+    bannerLabel: 'Organization scope',
     managing: (name: string) => `Managing ${name} as its administrator`,
-    managingLoading: 'Managing this organisation as its administrator',
+    managingLoading: 'Managing this organization as its administrator',
     exit: 'Exit',
     // The selector in the console's header: where the console acts.
     selector: {
@@ -746,27 +746,27 @@ export const tenantsEn: TenantsMessages = {
       current: (name: string) => `Console scope: ${name}`,
       site: 'Whole site',
       siteSub: 'Site administrator',
-      tenantSub: 'Organisation administrator',
-      search: 'Search organisations',
-      searchHint: 'Type a name or identifier to search other organisations.',
-      // The default organisation, beside the whole site: who is in it.
-      defaultSub: 'People not in another organisation',
-      // The organisations past the ones the person administers, while they are read.
-      loadingMore: 'Loading organisations…',
+      tenantSub: 'Organization administrator',
+      search: 'Search organizations',
+      searchHint: 'Type a name or identifier to search other organizations.',
+      // The default organization, beside the whole site: who is in it.
+      defaultSub: 'People not in another organization',
+      // The organizations past the ones the person administers, while they are read.
+      loadingMore: 'Loading organizations…',
     },
-    // The settings of the default organisation, in its console and on its page: it has none of its own (the server
+    // The settings of the default organization, in its console and on its page: it has none of its own (the server
     // refuses every write of its layer, default_follows_site).
     defaultSettings: {
-      title: 'Settings of the default organisation',
-      body: 'The default organisation holds the people not in another organisation. It has no settings of its own: they follow the values set for the whole site.',
+      title: 'Settings of the default organization',
+      body: 'The default organization holds the people not in another organization. It has no settings of its own: they follow the values set for the whole site.',
       link: 'Open the site’s settings',
     },
   },
   // A tenant's own page: /admin/tenants/<id>/<tab>.
   detail: {
-    back: 'All organisations',
-    tabsLabel: 'Pages of this organisation',
-    loadFailed: 'Could not read this organisation',
+    back: 'All organizations',
+    tabsLabel: 'Pages of this organization',
+    loadFailed: 'Could not read this organization',
     tabs: {
       overview: 'Overview',
       members: 'Members',
@@ -781,9 +781,9 @@ export const tenantsEn: TenantsMessages = {
       danger: 'Danger zone',
     },
     overview: {
-      identity: 'Organisation',
+      identity: 'Organization',
       slug: 'Slug',
-      origin: { default: 'Default organisation', admin: 'Created by an administrator', self: 'Created by a person' },
+      origin: { default: 'Default organization', admin: 'Created by an administrator', self: 'Created by a person' },
       createdBy: 'Created by',
       created: 'Created',
       state: 'State',
@@ -812,7 +812,7 @@ export const tenantsEn: TenantsMessages = {
       byAdmin: 'Site administrator',
       by: (name: string) => `by ${name}`,
     },
-    settingsHelp: 'Each setting at the organisation’s level, with what the site restricts or locks for it.',
+    settingsHelp: 'Each setting at the organization’s level, with what the site restricts or locks for it.',
     danger: {
       title: 'Danger zone',
       help: 'Rename, disable and delete.',

@@ -2,7 +2,7 @@ import ts from 'typescript'
 import { describe, expect, it } from 'vitest'
 
 // On a desktop every button is its own size (default 32, sm 28, icon 32): a page does not make one taller to match its
-// neighbours. A touch screen has its own heights inside the Button itself (36 with a 44 px tap area). So a Button, or a
+// neighbors. A touch screen has its own heights inside the Button itself (36 with a 44 px tap area). So a Button, or a
 // link made to look like one with buttonVariants, does not carry h-9 to h-11, size-9 to size-11 or min-h-9 to min-h-11 in its
 // className, at any breakpoint (only `pointer-coarse:` heights, the touch screen's). A field's height, or a row's, is not a button's: those stay with the field or the row.
 

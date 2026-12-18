@@ -48,7 +48,7 @@ export const ADMIN_UNRECORDED: Record<string, string> = {
     "the contract server's pressure controller is not recorded yet; the answer follows docs/api.md",
   'PUT /api/{}/pressure 200': "the mock's own route, to change the band; the server has none",
   'GET /api/admin/tenants/{}/members 200':
-    'no contract case lists an organisation members page yet (the Go API tests do)',
+    'no contract case lists an organization members page yet (the Go API tests do)',
   'PATCH /api/admin/tenants/{}/members/{} 200': 'no contract case changes a membership yet (the Go API tests do)',
   'PUT /api/admin/tenants/{}/members/{}/emergency 200':
     'no contract case designates an emergency account yet (the Go API tests do)',
@@ -194,7 +194,7 @@ export function adminProbes(fx: FixtureServer): Call[] {
     default: false,
     origin: 'admin',
   })
-  // The organisation Team is merged into.
+  // The organization Team is merged into.
   d.admin.tenants.push({
     ...d.admin.tenants[0],
     id: '01TNTWO002',
@@ -552,7 +552,7 @@ export function adminProbes(fx: FixtureServer): Call[] {
     ['GET', '/api/admin/tenants/0000000000/storage/usage'],
     ['GET', '/api/admin/tenants/0000000000/storage/moves'],
     ['GET', '/api/admin/storage/site-target'],
-    // GitHub providers: an organisation's own beside the site's, and connecting with a code.
+    // GitHub providers: an organization's own beside the site's, and connecting with a code.
     ['GET', '/api/admin/github/providers'],
     ['POST', '/api/admin/github/providers', { id: 'probe', baseUrl: 'https://ghe.probe.example' }],
     ['GET', '/api/admin/github/providers/acme-ghes'],
@@ -615,7 +615,7 @@ export function adminProbes(fx: FixtureServer): Call[] {
     ['POST', '/api/admin/exports', { spaces: ['default'] }],
     ['GET', '/api/admin/exports'],
     ['DELETE', '/api/admin/exports/EXSEED'],
-    // Moving a space to another organisation (5.14): the dry run, then the job.
+    // Moving a space to another organization (5.14): the dry run, then the job.
     ['POST', `${S}/move-tenant`, { tenant: '01TNTWO002', owner: '01FXDAVE01', dryRun: true }],
     ['POST', `${S}/move-tenant`, { tenant: '01TNTWO002', owner: '01FXDAVE01' }],
     ['DELETE', S, { reason: 'tidy' }],
@@ -642,7 +642,7 @@ export function adminProbes(fx: FixtureServer): Call[] {
     ['PATCH', `${T}/domains/probe.example`, { restrictOrgs: true }],
     ['GET', `${T}/domains`],
     ['GET', '/api/admin/domains'],
-    // An organisation's own addresses (5.14): nothing is published, so a check finds nothing.
+    // An organization's own addresses (5.14): nothing is published, so a check finds nothing.
     ['GET', '/api/admin/tenant/hosts'],
     ['POST', '/api/admin/tenant/hosts', { host: 'docs.probe.example' }],
     ['POST', '/api/admin/tenant/hosts/docs.probe.example/check'],
@@ -673,7 +673,7 @@ export function adminProbes(fx: FixtureServer): Call[] {
     ['GET', '/api/admin/feedback/01FBSITE01'],
     ['GET', '/api/admin/feedback/01FBSITE01/screenshot'],
     ['PATCH', '/api/admin/feedback/01FBSITE02', { state: 'closed', reply: 'Thank you.' }],
-    // The welcome pages' template (Welcome pages): the site's own and an organisation's, none set.
+    // The welcome pages' template (Welcome pages): the site's own and an organization's, none set.
     ['GET', '/api/admin/welcome'],
     ['GET', `${T}/welcome`],
     // The built-in welcome pages: made the first time (201) and used again the second (200).

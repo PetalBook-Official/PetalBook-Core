@@ -1,4 +1,4 @@
-// An organisation's own addresses (docs/api.md, "An organisation's own address"): the address the site gives it, its
+// An organization's own addresses (docs/api.md, "An organization's own address"): the address the site gives it, its
 // own domains, the CNAME that points one at the server and the TXT record that proves it.
 
 import type { HostsMessages } from '../hostsTypes.ts'
@@ -6,11 +6,11 @@ import type { HostsMessages } from '../hostsTypes.ts'
 export const hostsEn: HostsMessages = {
   tab: 'Hosts',
   title: 'Hosts',
-  help: 'An organisation can be opened at addresses of its own: the one the site gives it, or your own domains. Point a domain at the server, then publish a DNS record to prove you manage it. Until it is verified, the address does nothing.',
-  loadFailed: "Could not read this organisation's hosts",
+  help: 'An organization can be opened at addresses of its own: the one the site gives it, or your own domains. Point a domain at the server, then publish a DNS record to prove you manage it. Until it is verified, the address does nothing.',
+  loadFailed: "Could not read this organization's hosts",
   slug: {
     badge: 'Given by the site',
-    help: 'The address the site gives every organisation. It cannot be changed here.',
+    help: 'The address the site gives every organization. It cannot be changed here.',
   },
   own: 'Your own domains',
   empty: 'No domain of your own is added yet.',
@@ -20,7 +20,7 @@ export const hostsEn: HostsMessages = {
     submit: 'Add',
     adding: 'Adding…',
     added: (host: string) => `Added ${host}. Set up its DNS as shown below, then choose Check now.`,
-    full: (max: number) => `An organisation can have at most ${max} domains of its own. Remove one to add another.`,
+    full: (max: number) => `An organization can have at most ${max} domains of its own. Remove one to add another.`,
   },
   states: {
     unverified: 'Unverified',
@@ -53,7 +53,7 @@ export const hostsEn: HostsMessages = {
     title: (host: string) => `Remove ${host}?`,
     body: 'The address and its checks are deleted. To use it later, add and verify it again.',
     verifiedBody:
-      'This domain is verified: removing it stops it at once, and people who sign in or open the organisation at this address will not reach it.',
+      'This domain is verified: removing it stops it at once, and people who sign in or open the organization at this address will not reach it.',
     done: (host: string) => `Removed ${host}`,
   },
   failed: 'That did not work',

@@ -91,7 +91,7 @@ type SummaryResp struct {
 	Created  string   `json:"created,omitempty"`
 	Updated  string   `json:"updated"`
 	Excerpt  string   `json:"excerpt"`
-	// Icon and Color are the page's own (a Lucide name or an emoji, one of the eight colours), from its header.
+	// Icon and Color are the page's own (a Lucide name or an emoji, one of the eight colors), from its header.
 	Icon  string `json:"icon,omitempty"`
 	Color string `json:"color,omitempty"`
 	// Cover is the page's cover image as a path from the root of the space

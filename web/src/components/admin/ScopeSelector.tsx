@@ -49,8 +49,8 @@ const PAUSE_MS = 250
 
 // The choices, and which one the console is in; null when there is nothing to choose or show (someone who administers
 // no tenant but one has nothing to choose). In order: the whole site, then the places the server lists (the default
-// organisation, the server's own, first), then the organisations this person entered lately on this device, then for a
-// site administrator the first organisations by name, up to SWITCHER_FILL_LIMIT organisations in all; the rest are
+// organization, the server's own, first), then the organizations this person entered lately on this device, then for a
+// site administrator the first organizations by name, up to SWITCHER_FILL_LIMIT organizations in all; the rest are
 // searched for (`search`). The site administrator's own place, the whole site, is known before anything is read, so the
 // control is there from the first draw. What is past the listed places is shown only once all of it is read
 // (`pending` until then), so no row is shown and then moved or taken away.
@@ -145,9 +145,9 @@ function useChoices(): { choices: Choice[]; current: string; search: boolean; pe
 }
 
 // Where the console acts now, for the trail along the top; null where the selector is not shown (nothing to choose): the
-// trail then starts at the section. A site administrator always has the whole site and the default organisation, so their
+// trail then starts at the section. A site administrator always has the whole site and the default organization, so their
 // trail starts at the place from the first drawing, without waiting for the list; `pending` is a place whose name is not
-// read yet (an organisation entered from the tenant list), which the trail keeps a placeholder for.
+// read yet (an organization entered from the tenant list), which the trail keeps a placeholder for.
 export function useCurrentScope(): { name: string; sub: string; site: boolean; pending?: boolean } | null {
   const state = useChoices()
   const site = useIsSiteAdministrator()
@@ -163,7 +163,7 @@ export function useCurrentScope(): { name: string; sub: string; site: boolean; p
   }
 }
 
-// The scope's mark: a globe for the whole site, the first letter of an organisation's name.
+// The scope's mark: a globe for the whole site, the first letter of an organization's name.
 function Avatar({ name, site, className }: { name: string; site: boolean; className: string }) {
   return (
     <span
@@ -176,7 +176,7 @@ function Avatar({ name, site, className }: { name: string; site: boolean; classN
 }
 
 // The selector, a card under the brand at the top of the sidebar: the current scope (its mark, its name, what the person
-// is there) that opens a panel to choose from when there is more than one place (or organisations to search for), else
+// is there) that opens a panel to choose from when there is more than one place (or organizations to search for), else
 // just the one place. `side` is the sidebar of a tablet and a desktop (`collapsed`: the folded rail shows the mark alone);
 // `drawer` is the same control at the top of the phone's menu.
 export function ScopeSelector({
@@ -274,7 +274,7 @@ export function ScopeSelector({
 }
 
 // What is in the open panel: the places of useChoices (the site first), and for a site administrator a field above them
-// that searches the organisations on the server (the first few whose name or slug holds the text; the places shown that
+// that searches the organizations on the server (the first few whose name or slug holds the text; the places shown that
 // match are kept as they are typed). While the places past the listed ones are read, one line of the same height as a
 // row says so where they will be. It is the combobox pattern of ARIA 1.2: the focus stays in the field (or, with no
 // field, on the list), which names the active option with `aria-activedescendant`. Arrow keys and Home and End move,

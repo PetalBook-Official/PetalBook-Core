@@ -44,7 +44,7 @@
   items, with a line where it will land. Ctrl or Command with Shift and the up or
   down arrow move the block with the cursor, and Ctrl or Command with `/` opens its
   menu (on a touch screen with a keyboard of its own too, beside the block with
-  the cursor). A move swaps with the neighbour in the same list or page and never
+  the cursor). A move swaps with the neighbor in the same list or page and never
   takes an item out of its list; moving the only item of a list takes the list
   with it. Lists are never merged by a move: two lists left side by side stay
   two lists, as they were in the file, each with its own first number. A drag
@@ -205,7 +205,7 @@ here). The UI supports Chinese and English from the first phase.
 ### 8.2 Layout
 
 - **Left column**: space switcher, quick capture, search (⌘K),
-  inbox/recent/favourites, folder tree, tags. Can be collapsed.
+  inbox/recent/favorites, folder tree, tags. Can be collapsed.
 - **Middle**: folder view or the editor.
 - **Right column** (expanded on demand): properties, outline, backlinks, version
   history.
@@ -269,7 +269,7 @@ was on the screen stays where it was when the shell comes and goes. All of it is
 let go the moment the keyboard closes, the editor loses the focus, the page
 becomes read-only or is left. The viewport meta does not ask Chrome on Android to
 resize the page for the keyboard (`interactive-widget=resizes-content`): the
-keyboard is recognised by the visual viewport being smaller than the window,
+keyboard is recognized by the visual viewport being smaller than the window,
 which that would hide, every page would be laid out again on each keyboard, and
 the shell does not need it.
 
@@ -330,15 +330,15 @@ know Markdown can see at a glance what was changed.
 - **In shared spaces, a different color per editor.** When the versions from the
   earlier one (exclusive) up to the later one (inclusive) were made by more than
   one person, the versions in between are read (at most 30, three requests at a
-  time, cancelled when the selection changes; each is parsed once while the panel
+  time, canceled when the selection changes; each is parsed once while the panel
   is open) and compared one after another on the document tree. Each character is
   followed through the steps, so every inserted span is attributed to the editor
   of the version that inserted it and every deleted span to the editor who
   deleted it; a span changed several times keeps its last editor, and one that was
   added and removed again in between does not appear. The A to B comparison itself
   is unchanged: its added and deleted spans only gain a tint of the editor's
-  colour (the green underline and the strike-through stay, and so does a
-  formatting change, which is not attributed). The colours are the twelve of the
+  color (the green underline and the strike-through stay, and so does a
+  formatting change, which is not attributed). The colors are the twelve of the
   default avatars, chosen from the person's id when the space's member list gives
   it (the history carries only the name on the commit, so the name stands in
   otherwise), and two editors of one comparison never share one. A legend lists
@@ -346,7 +346,7 @@ know Markdown can see at a glance what was changed.
   editor's changes and limits the jump between changes to them. Hovering a span,
   tapping it or jumping to it says who and when, and a screen reader hears it.
   Over 30 versions, or when a version cannot be read, the comparison is shown
-  without colours and the panel says so; a range by one person looks as before.
+  without colors and the panel says so; a range by one person looks as before.
   The comparison across versions is worked out one step per idle moment, so typing
   stays smooth.
 

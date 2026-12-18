@@ -1,10 +1,10 @@
-// People's pictures and organisations' logos (docs/api.md, "Avatars and brand icons"): the image as the body, kept as
-// it came (the fixture does no decoding and no cropping: the server's centre crop is its own, and the pages show it
+// People's pictures and organizations' logos (docs/api.md, "Avatars and brand icons"): the image as the body, kept as
+// it came (the fixture does no decoding and no cropping: the server's center crop is its own, and the pages show it
 // with object-fit); `{"from": {"provider": "github"}}` takes a stand-in picture (the mock fetches nothing); removing
 // goes back to the default. Every change gives the picture a new address.
 
 import { Refusal, reply, type Ctx, type Route } from '../kit.ts'
-import { colourOf, dropPicture, initialsOf, picture, setPicture } from '../data/avatars.ts'
+import { colorOf, dropPicture, initialsOf, picture, setPicture } from '../data/avatars.ts'
 import { current } from './auth.ts'
 import { spaceOf } from './files.ts'
 import { isIconName, isTextIcon } from '../../../lib/icons/check.ts'
@@ -104,7 +104,7 @@ export const avatarRoutes: Route[] = [
     (c) => {
       const u = me(c)
       dropPicture(c.data, 'users', u.id)
-      u.avatar = { initials: initialsOf(u.name, u.username), colour: colourOf(u.id) }
+      u.avatar = { initials: initialsOf(u.name, u.username), colour: colorOf(u.id) }
     },
   ],
   [

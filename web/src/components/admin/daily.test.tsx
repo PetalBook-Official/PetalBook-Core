@@ -66,7 +66,7 @@ const pickMenu = async (trigger: Element | null, label: string) => {
   await settle(() => menuItem(label) !== null, `the menu item ${label}`)
   await click(menuItem(label))
 }
-// The page's "Add source" menu (the site's list), or the one button of an organisation's.
+// The page's "Add source" menu (the site's list), or the one button of an organization's.
 const addApi = () => pickMenu(byText('button', d.list.add), d.list.addApi)
 const addLines = () => pickMenu(byText('button', d.list.add), d.list.addLines)
 const rowMenu = (id: string, name: string) =>

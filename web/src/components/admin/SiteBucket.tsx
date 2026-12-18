@@ -35,7 +35,7 @@ const errorText = (e: unknown) => {
     const reason = (e.body as { reason?: unknown } | undefined)?.reason
     const base = tb.errors[e.code] ?? e.message
     return e.code === 'bucket_check_failed' && typeof reason === 'string' && reason !== ''
-      ? t.fmt.labelled(base, reason)
+      ? t.fmt.labeled(base, reason)
       : base
   }
   return e instanceof Error ? e.message : t.auth.failed
@@ -53,7 +53,7 @@ function Part() {
   const q = useSiteBucket()
   if (q.isPending) return <SectionSkeleton />
   if (q.isError)
-    return <ErrorState message={t.fmt.labelled(tb.loadFailed, errorText(q.error))} onRetry={() => void q.refetch()} />
+    return <ErrorState message={t.fmt.labeled(tb.loadFailed, errorText(q.error))} onRetry={() => void q.refetch()} />
   const bucket = q.data.bucket
   return (
     <div className="grid w-full max-w-3xl min-w-0 grid-cols-1 gap-8" data-slot="site-bucket">

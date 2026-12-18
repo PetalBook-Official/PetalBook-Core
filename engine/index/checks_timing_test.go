@@ -42,7 +42,7 @@ func TestCheckPageInALargeSpace(t *testing.T) {
 		body := fmt.Sprintf("正文 %d [x](/assets/a/b.png) 更多的文字 [前](/lib/f%02d/%05d.md \"%010d\")\n", i, (i+49)%50, (i+pages-1)%pages, (i+pages-1)%pages)
 		switch {
 		case i%20 == 1: // 2 500 pages with a field the type does not have
-			extra = "type: poem\nstatus: done\ncolour: red\n"
+			extra = "type: poem\nstatus: done\ncolor: red\n"
 		case i%25 == 2: // 2 000 with a value that does not fit
 			extra = "type: poem\nrating: high\n"
 		case i%50 == 3: // 1 000 with an attachment that is not there

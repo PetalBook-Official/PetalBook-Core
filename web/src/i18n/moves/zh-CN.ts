@@ -65,7 +65,7 @@ export const movesZhCN = {
     done: '迁移完成',
     failed: (why: string) => (why ? `迁移没做完：${why}。空间还在原来的位置。` : '迁移没做完，空间还在原来的位置。'),
     interrupted: '服务器停止了，迁移没做完。空间还在原来的位置。',
-    cancelled: '迁移已取消，空间还在原来的位置。',
+    canceled: '迁移已取消，空间还在原来的位置。',
   },
   errors: {
     no_storage_target: '组织还没有可用的存储目标。请让组织管理员先设置。',

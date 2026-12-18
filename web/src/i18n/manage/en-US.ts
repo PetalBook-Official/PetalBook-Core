@@ -19,7 +19,7 @@ export const manageEn = {
     exports_full: 'The room for exports is full. Delete exports you do not need first.',
     forbidden: 'Only a site administrator can do that.',
     space_disabled: 'This space is disabled and cannot be viewed.',
-    feature_off: 'This organisation does not have viewing space contents turned on.',
+    feature_off: 'This organization does not have viewing space contents turned on.',
     invalid: 'Something you filled in is not right.',
   },
   picker: {
@@ -33,22 +33,22 @@ export const manageEn = {
     names: {
       server: 'Only on this server',
       own: "On the person's own remote",
-      tenant: "In the organisation's own storage",
+      tenant: "In the organization's own storage",
       site: "In the site's storage",
     },
     help: {
       server: 'This space has no remote; its pages are only on this server.',
       own: "This space follows the person's own remote; the bytes live there.",
-      tenant: "This space follows the organisation's own storage; the bytes live there.",
+      tenant: "This space follows the organization's own storage; the bytes live there.",
       site: 'This space lives in the storage the site provides.',
     },
     counted: 'Counts toward quotas',
     notCounted: 'Not counted',
-    countedHelp: 'These bytes are stored with us, so they count toward the person and the organisation quotas.',
+    countedHelp: 'These bytes are stored with us, so they count toward the person and the organization quotas.',
     notCountedHelp:
-      "These bytes are stored in the person's or the organisation's own place, which costs the server nothing, so they do not count toward quotas. The copy the server keeps for it is counted separately, under “Held on the server”.",
+      "These bytes are stored in the person's or the organization's own place, which costs the server nothing, so they do not count toward quotas. The copy the server keeps for it is counted separately, under “Held on the server”.",
     explain:
-      "What counts toward quotas is what is stored with us: spaces only on the server, and spaces in the site's storage. Spaces on a person's or an organisation's own remote are measured and shown, never counted.",
+      "What counts toward quotas is what is stored with us: spaces only on the server, and spaces in the site's storage. Spaces on a person's or an organization's own remote are measured and shown, never counted.",
   },
   summary: {
     title: 'What is stored',
@@ -62,7 +62,7 @@ export const manageEn = {
     held: 'Held on the server',
     heldHelp: "The copies and indexes the server keeps for these spaces, wherever the space's bytes live.",
     usage: 'Counted toward quotas',
-    usageHelp: "Only bytes stored with us; what is on a person's or an organisation's own remote is not counted.",
+    usageHelp: "Only bytes stored with us; what is on a person's or an organization's own remote is not counted.",
     attachments: 'Attachment cache',
     recycle: 'Recycle bin',
     recycleValue: (n: number, size: string) => `${n} items, ${size}`,
@@ -80,7 +80,7 @@ export const manageEn = {
     help: 'Drawn from the stored measurements: nothing here counts files.',
     loadFailed: 'Could not read this.',
     retry: 'Try again',
-    tenant: (name: string) => `Organisation: ${name}`,
+    tenant: (name: string) => `Organization: ${name}`,
     spaces: {
       title: 'Largest spaces',
       help: 'The ten biggest spaces by their last measured size.',
@@ -235,7 +235,7 @@ export const manageEn = {
       done: 'Done',
       interrupted: 'Interrupted: the server restarted, and what was not done was not done',
       failed: 'The job broke and stopped',
-      cancelled: 'Cancelled',
+      cancelled: 'Canceled',
     },
     doneAll: (n: number) => `All ${n} done.`,
     doneSome: (ok: number, bad: number) => `${ok} done, ${bad} did not work.`,
@@ -309,7 +309,7 @@ export const manageEn = {
       revoke: 'What stops working',
       revokeLine: (tokens: number, grants: number, passkeys: number, identities: number, sessions: number) =>
         `${tokens} tokens, ${grants} grants, ${passkeys} passkeys, ${identities} sign-in identities, ${sessions} sessions`,
-      github: 'Their GitHub authorisation is revoked too.',
+      github: 'Their GitHub authorization is revoked too.',
       connections: (names: string) => `Their connections to ${names} are ended too.`,
       groups: (n: number) => `Removed from ${n} groups`,
       needsHeir: 'These spaces have nobody to take them over. Choose an heir',
@@ -334,7 +334,7 @@ export const manageEn = {
     daysHelp: (days: number) => `Kept for ${days} days.`,
     search: 'Search by name',
     kindAll: 'All',
-    kinds: { space: 'Spaces', user: 'People', tenant: 'Organisation' },
+    kinds: { space: 'Spaces', user: 'People', tenant: 'Organization' },
     empty: 'The recycle bin is empty.',
     noMatch: (q: string) => `Nothing has a name containing “${q}”.`,
     loadFailed: 'Could not read the recycle bin',
@@ -345,7 +345,7 @@ export const manageEn = {
     with: (n: number) => `with ${n} spaces`,
     personal: 'Personal',
     tenantNote:
-      'This organisation was merged into another one and cannot be restored; it is purged when its days are over.',
+      'This organization was merged into another one and cannot be restored; it is purged when its days are over.',
     notRestorable: 'Cannot be restored right now',
     restore: 'Restore',
     restoreFor: (name: string) => `Restore ${name}`,
@@ -358,7 +358,7 @@ export const manageEn = {
     purgeStarted: 'The purge has started; the item leaves the list when it is done.',
     restoreTitle: (name: string) => `Restore “${name}”?`,
     restoreHelp:
-      'It goes back under its old id in its old organisation. People and groups that are gone are left out and listed below.',
+      'It goes back under its old id in its old organization. People and groups that are gone are left out and listed below.',
     restoreUserHelp:
       'The person comes back as they were before the deletion (enabled or disabled), with their groups, and the spaces that went with them are restored too.',
     restoreConfirm: 'Restore',
@@ -408,7 +408,7 @@ export const manageEn = {
     start: 'Start the export',
     started: (days: number) => `The export has started. It stays for ${days} days once it is ready.`,
     goList: 'See the exports',
-    personalSkipped: 'Personal spaces cannot be exported by organisation administrators.',
+    personalSkipped: 'Personal spaces cannot be exported by organization administrators.',
   },
   // The progress of a job that is not a bulk action (an export, an action of the recycle bin).
   jobs: {
@@ -419,7 +419,7 @@ export const manageEn = {
     done: 'Done',
     failed: (why: string) => (why ? `Did not finish: ${why}` : 'Did not finish'),
     interrupted: 'The server stopped before it finished.',
-    cancelled: 'Cancelled',
+    canceled: 'Canceled',
   },
   view: {
     title: (name: string) => `View the contents of “${name}”`,
@@ -430,7 +430,7 @@ export const manageEn = {
     starting: 'Starting…',
     gateTitle: 'You are not a member of this space',
     gateHelp: 'Administrators can manage it, but reading what is in it needs a read-only view opened with a reason.',
-    gateOff: 'Viewing the contents of spaces is turned off for this organisation.',
+    gateOff: 'Viewing the contents of spaces is turned off for this organization.',
     banner: 'Admin view, read only, recorded',
     until: (when: string) => `ends ${when}`,
     end: 'End the view',

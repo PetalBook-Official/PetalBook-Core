@@ -25,4 +25,4 @@ If the page a link points to is deleted, the link is marked as broken.
 - [ ] Hold Ctrl (⌘) and click the new link to open "Writing basics".
 - [ ] In "Writing basics", open the "More actions" menu, choose "Show backlinks" and find this page.
 
-Next: [Organising your pages](Organising%20your%20pages.md "6HFGWXCZ0Z")
+Next: [Organizing your pages](Organizing%20your%20pages.md "6HFGWXCZ0Z")

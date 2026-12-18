@@ -9,7 +9,7 @@ export const welcomeEn: WelcomeMessages = {
   helpSite:
     'At its first sign-in, a new account gets a copy of the chosen space in its own personal space, in a "Getting started" folder.',
   helpOrg:
-    'At their first sign-in, new people of this organisation get a copy of the chosen space in their personal space, in a "Getting started" folder.',
+    'At their first sign-in, new people of this organization get a copy of the chosen space in their personal space, in a "Getting started" folder.',
   loadFailed: 'Could not load the welcome pages setting',
   pickLabel: 'Template space',
   search: 'Search spaces',
@@ -24,16 +24,16 @@ export const welcomeEn: WelcomeMessages = {
   status: {
     heading: 'The template now',
     unset: 'No template is set, so new accounts get no welcome pages.',
-    noneOwn: 'This organisation chose none: its new people get no welcome pages, whatever the site’s template.',
-    inherited: 'This organisation sets none of its own and follows the site’s template.',
-    own: 'This organisation’s own template.',
+    noneOwn: 'This organization chose none: its new people get no welcome pages, whatever the site’s template.',
+    inherited: 'This organization sets none of its own and follows the site’s template.',
+    own: 'This organization’s own template.',
     site: 'The site’s template.',
     ok: 'Ready',
     missing: 'Missing: the space was deleted, so nobody is given welcome pages now.',
     too_large: 'Over the limits: the space has grown, so the copy is skipped.',
     disabled: 'The space is switched off, so it cannot be copied for now.',
     not_allowed:
-      'Not allowed here: the space belongs to another organisation, so nobody is given welcome pages until another is picked.',
+      'Not allowed here: the space belongs to another organization, so nobody is given welcome pages until another is picked.',
     evicted: 'The space is not on this server right now; it is measured again once it is opened.',
     archived: 'The space is archived; it is measured again once it is restored.',
     pages: (n: number, max: number) => `${n} of ${max} pages`,
@@ -42,10 +42,10 @@ export const welcomeEn: WelcomeMessages = {
     capsNoteFolders: 'Each language folder holds at most 200 pages and 50 MB of attachments.',
   },
   lock: {
-    label: 'Lock: every organisation must use this template',
-    help: 'Locked, organisations can no longer pick their own.',
-    lockedBySite: 'The site locked the template; this organisation cannot change it.',
-    lockedOwn: 'Locked: every organisation uses this template.',
+    label: 'Lock: every organization must use this template',
+    help: 'Locked, organizations can no longer pick their own.',
+    lockedBySite: 'The site locked the template; this organization cannot change it.',
+    lockedOwn: 'Locked: every organization uses this template.',
   },
   languages: {
     heading: 'Languages',

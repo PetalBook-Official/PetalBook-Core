@@ -3,7 +3,7 @@
 // are the ones src/diff writes (see src/diff/doc.ts).
 //
 // Insertions and deletions are drawn with <ins> and <del>, which browsers and
-// screen readers already know the meaning of; colour is never the only signal
+// screen readers already know the meaning of; color is never the only signal
 // (see index.css: underline, strike-through, border style), and a hidden label
 // in `data-sr` is read out where the change starts.
 
@@ -79,10 +79,10 @@ export function describeBlock(json: unknown): string {
 }
 
 // Who made a change, when a comparison spans several versions by several people (src/diff/attribute.ts): an editor
-// number, the colour of that editor (0 to 11, the default avatars'), the name and the time of the version.
+// number, the color of that editor (0 to 11, the default avatars'), the name and the time of the version.
 export interface WhoAttrs {
   editor: number
-  colour: number
+  color: number
   name: string
   at: string
 }
@@ -93,7 +93,7 @@ export const whenText = (iso: string) => absoluteTime(iso).replace(/:\d{2}$/, ''
 const whoAttrs = (w: WhoAttrs | null) =>
   w
     ? {
-        class: `pb-ed pb-ed-${w.colour}`,
+        class: `pb-ed pb-ed-${w.color}`,
         'data-editor': String(w.editor),
         'data-who': w.name,
         'data-at': w.at,
@@ -109,14 +109,14 @@ const inlineMark = (name: string, tag: 'ins' | 'del' | 'span', cls: string, sr: 
     addAttributes: () => ({
       old: { default: null, rendered: false },
       editor: { default: null, rendered: false },
-      colour: { default: null, rendered: false },
+      color: { default: null, rendered: false },
       who: { default: null, rendered: false },
       at: { default: null, rendered: false },
     }),
     renderHTML: ({ mark }) => {
       const a = mark.attrs
       const by: WhoAttrs | null =
-        a.who != null ? { editor: a.editor, colour: a.colour, name: String(a.who), at: String(a.at) } : null
+        a.who != null ? { editor: a.editor, color: a.color, name: String(a.who), at: String(a.at) } : null
       const attrs: Record<string, string> = {
         class: cls,
         'data-diff': tag === 'ins' ? 'ins' : tag === 'del' ? 'del' : 'fmt',
@@ -124,7 +124,7 @@ const inlineMark = (name: string, tag: 'ins' | 'del' | 'span', cls: string, sr: 
       }
       if (name === 'diffFmt') attrs.title = t.history.formattedWas(describeMarks(a.old))
       if (by) {
-        Object.assign(attrs, whoAttrs(by), { class: `${cls} pb-ed pb-ed-${by.colour}` })
+        Object.assign(attrs, whoAttrs(by), { class: `${cls} pb-ed pb-ed-${by.color}` })
         attrs.title = (tag === 'ins' ? t.history.addedBy : t.history.removedBy)(by.name, whenText(by.at))
       }
       return [tag, attrs, 0]

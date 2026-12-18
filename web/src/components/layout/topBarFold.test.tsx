@@ -107,7 +107,7 @@ describe('TopBar', () => {
   })
 
   it('folds further when the title area runs over, though the bar itself does not', async () => {
-    // The names of a trail have a least width: past it they run over their neighbours inside the bar, which the
+    // The names of a trail have a least width: past it they run over their neighbors inside the bar, which the
     // bar's own width does not show.
     const bar = await mount([500, 500, 500, 500, 500], 600, { need: [300, 300, 300, 100, 100], room: 150 })
     expect(bar.dataset.fold).toBe('3')

@@ -168,7 +168,7 @@ func TestOnlyTheFirstFrameOfAGIF(t *testing.T) {
 
 func TestCropAndScale(t *testing.T) {
 	t.Parallel()
-	// 400 x 200: the centre square is x 100 to 300, red then blue.
+	// 400 x 200: the center square is x 100 to 300, red then blue.
 	img := normalize(t, pngOf(t, fill(400, 200, red, blue)))
 	if img.Width != 256 || img.Height != 256 || img.Type != "image/png" {
 		t.Fatalf("%+v", img)

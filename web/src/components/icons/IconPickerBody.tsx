@@ -11,7 +11,7 @@ import { PageIcon } from './PageIcon'
 
 const PAGE = 120
 
-// The body of the picker: the search, the recent icons, the colours, the categories and, behind a search or the "all"
+// The body of the picker: the search, the recent icons, the colors, the categories and, behind a search or the "all"
 // section, every Lucide icon. It imports the whole set, so it is a chunk of its own (see IconPicker).
 export default function IconPickerBody({
   icon,
@@ -21,7 +21,7 @@ export default function IconPickerBody({
 }: {
   icon: string
   color: IconColor | ''
-  // Whether the colours are offered.
+  // Whether the colors are offered.
   colors?: boolean
   onChange: (next: { icon: string; color: IconColor | '' }) => void
 }) {

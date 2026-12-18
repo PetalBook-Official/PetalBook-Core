@@ -63,7 +63,7 @@ type editorsRun struct {
 	wg      sync.WaitGroup
 }
 
-// wait returns when no read is running. The space's context has been cancelled
+// wait returns when no read is running. The space's context has been canceled
 // before Close calls it, which stops git, and a read is not started after.
 func (r *editorsRun) wait() { r.wg.Wait() }
 

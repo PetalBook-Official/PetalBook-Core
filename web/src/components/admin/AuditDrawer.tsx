@@ -24,7 +24,7 @@ const ta = tsec.audit
 const td = ta.drawer
 const NO_ORGS: ReadonlyMap<string, string> = new Map()
 
-// An organisation by its name, as a link to its page; a row it is in does not open as well.
+// An organization by its name, as a link to its page; a row it is in does not open as well.
 export function OrgLink({ id, name }: { id: string; name: string }) {
   return (
     <Link
@@ -111,7 +111,7 @@ export function AuditDrawer({
 }: {
   row: AuditItem | null
   names: ReadonlyMap<string, string>
-  // The organisations' names by id, and whether one is linked to its page.
+  // The organizations' names by id, and whether one is linked to its page.
   orgs?: ReadonlyMap<string, string>
   link?: boolean
   onClose: () => void

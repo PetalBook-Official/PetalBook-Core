@@ -15,7 +15,7 @@ import { historyItems } from './historyItems'
 import type { SaveState } from '@/editor/saveController'
 import { diffLines, diffVersions, type DiffResult, type VersionContent } from '@/diff'
 import { tintDiff, type Tinted } from '@/diff/attribute'
-import { editorColours } from '@/diff/colours'
+import { editorColors } from '@/diff/colors'
 import { MAX_RANGE } from '@/diff/range'
 import {
   AlertDialog,
@@ -84,7 +84,7 @@ function useContent(space: string, pageId: string, item: HistoryItem | null) {
 }
 
 // The versions after `base` up to `target` (or up to the newest, for the page as it is now), oldest first: the ones
-// whose editors a comparison is coloured by.
+// whose editors a comparison is colored by.
 function rangeOf(
   items: HistoryItem[],
   base: HistoryItem | null,
@@ -97,10 +97,10 @@ function rangeOf(
   return items.slice(to, from).reverse()
 }
 
-interface Coloured {
+interface Colored {
   tinted: Tinted
   // By editor index: what the legend shows.
-  editors: { name: string; colour: number; inserted: number; deleted: number }[]
+  editors: { name: string; color: number; inserted: number; deleted: number }[]
 }
 
 export default function HistoryMode({
@@ -195,32 +195,32 @@ export default function HistoryMode({
     versions: range,
     current: targetIsCurrent ? current : null,
   })
-  // The author of a version is a name; a member of the space with that name (and no other) gives the id the colour
+  // The author of a version is a name; a member of the space with that name (and no other) gives the id the color
   // is made from, the same as their avatar's.
   const members = useMembers(space, several)
-  const coloured = useMemo<Coloured | null>(() => {
+  const colored = useMemo<Colored | null>(() => {
     if (attribution.status !== 'ready' || !result || (several && members.isPending)) return null
     const people = attribution.result.editors.map((key) => {
       const name = key === CURRENT_EDITOR ? t.history.currentContent : key
       const same = key === CURRENT_EDITOR ? [] : (members.data?.members ?? []).filter((m) => m.name === key)
       return { name, id: same.length === 1 ? same[0].userId : undefined }
     })
-    const colours = editorColours(people)
+    const colors = editorColors(people)
     const tinted = tintDiff(
       result.doc,
       attribution.result.attribution,
-      people.map((p, i) => ({ name: p.name, colour: colours[i] })),
+      people.map((p, i) => ({ name: p.name, color: colors[i] })),
     )
     if (!tinted) return null
-    const editors = people.map((p, i) => ({ name: p.name, colour: colours[i], ...tinted.tally[i] }))
+    const editors = people.map((p, i) => ({ name: p.name, color: colors[i], ...tinted.tally[i] }))
     // One person's changes alone look as they always did.
     if (editors.filter((e) => e.inserted + e.deleted > 0).length < 2) return null
     return { tinted, editors }
   }, [attribution, result, several, members.isPending, members.data])
   const [only, setOnly] = useState<{ key: string; editor: number } | null>(null)
   const rangeKey = `${baseItem?.commit ?? ''}>${targetItem?.commit ?? ''}${targetIsCurrent ? '>current' : ''}`
-  const editor = coloured && only && only.key === rangeKey ? only.editor : null
-  const shownDoc = coloured?.tinted.doc ?? result?.doc
+  const editor = colored && only && only.key === rangeKey ? only.editor : null
+  const shownDoc = colored?.tinted.doc ?? result?.doc
 
   // --- jumping between changes ---
   const [stops, setStops] = useState<HTMLElement[][]>([])
@@ -457,7 +457,7 @@ export default function HistoryMode({
           )}
           {status === 'error' && (
             <ErrorState
-              message={t.fmt.labelled(t.history.loadFailed, errorText(history.error))}
+              message={t.fmt.labeled(t.history.loadFailed, errorText(history.error))}
               onRetry={() => {
                 askedFor.current = null
                 void history.refetch()
@@ -481,20 +481,20 @@ export default function HistoryMode({
                 counts={counts}
               />
               {view === 'rendered' && <Legend />}
-              {view === 'rendered' && coloured && (
+              {view === 'rendered' && colored && (
                 <EditorLegend
-                  editors={coloured.editors}
+                  editors={colored.editors}
                   only={editor}
                   onOnly={(i) => setOnly(i === null || i === editor ? null : { key: rangeKey, editor: i })}
                   span={span}
                 />
               )}
-              {view === 'rendered' && several && !coloured && (
+              {view === 'rendered' && several && !colored && (
                 <EditorsNote status={attribution.status} members={members.isPending} />
               )}
               {loadError && (
                 <ErrorState
-                  message={t.fmt.labelled(t.history.versionFailed, loadError.message)}
+                  message={t.fmt.labeled(t.history.versionFailed, loadError.message)}
                   onRetry={() => {
                     base.retry()
                     target.retry()
@@ -603,7 +603,7 @@ function Summary({
       <span className="font-medium">{`${when(item.time)} · ${item.author} · ${kind}`}</span>
       {mode === 'previous' && (
         <span className="text-muted-foreground">
-          {against ? t.fmt.labelled(t.history.modes.previous, against) : t.history.firstVersion}
+          {against ? t.fmt.labeled(t.history.modes.previous, against) : t.history.firstVersion}
         </span>
       )}
       {mode === 'current' && <span className="text-muted-foreground">{t.history.modes.current}</span>}
@@ -625,7 +625,7 @@ function Summary({
   )
 }
 
-// The editors of a comparison across versions, each in the colour its changes are drawn in, with what they added and
+// The editors of a comparison across versions, each in the color its changes are drawn in, with what they added and
 // removed. A button each: it shows only that editor's changes (and the jump between changes visits only those).
 function EditorLegend({
   editors,
@@ -633,7 +633,7 @@ function EditorLegend({
   onOnly,
   span,
 }: {
-  editors: Coloured['editors']
+  editors: Colored['editors']
   only: number | null
   onOnly: (i: number | null) => void
   span: { kind: string; who: string; at: string } | null
@@ -650,7 +650,7 @@ function EditorLegend({
                 aria-pressed={only === i}
                 title={only === i ? h.editorFilterOff(e.name) : h.editorFilterOn(e.name)}
                 onClick={() => onOnly(i)}
-                className={`pb-ed pb-ed-${e.colour} flex max-w-full items-center gap-1.5 rounded-md border px-2 py-1 text-left outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring aria-pressed:bg-secondary aria-pressed:font-medium`}
+                className={`pb-ed pb-ed-${e.color} flex max-w-full items-center gap-1.5 rounded-md border px-2 py-1 text-left outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring aria-pressed:bg-secondary aria-pressed:font-medium`}
               >
                 <span className="pb-ed-swatch" aria-hidden="true" />
                 <span className="min-w-0 truncate">{e.name}</span>
@@ -669,7 +669,7 @@ function EditorLegend({
   )
 }
 
-// Why a comparison across versions by several people is not coloured, or that it is being worked out.
+// Why a comparison across versions by several people is not colored, or that it is being worked out.
 function EditorsNote({ status, members }: { status: string; members: boolean }) {
   const h = t.history
   if (status === 'tooMany')
@@ -694,7 +694,7 @@ function EditorsNote({ status, members }: { status: string; members: boolean }) 
   return null
 }
 
-// What the colours and lines mean, each shown the way it is drawn.
+// What the colors and lines mean, each shown the way it is drawn.
 function Legend() {
   return (
     <ul aria-label={t.history.legend} className="pb-diff-sample mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs">

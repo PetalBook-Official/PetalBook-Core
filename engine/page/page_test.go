@@ -109,7 +109,7 @@ func TestUnknownFieldsAndOrderSurviveEdits(t *testing.T) {
 	if got != want {
 		t.Fatalf("got\n%s\nwant\n%s", got, want)
 	}
-	// Reordering is honoured ("in the order given").
+	// Reordering is honored ("in the order given").
 	m3 := Meta{m[2], m[0], m[1]}
 	d.SetMeta(m3)
 	if keys := keyList(Parse(d.Bytes()).Meta()); strings.Join(keys, ",") != "title,id,series" {

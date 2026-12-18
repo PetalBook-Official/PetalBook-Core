@@ -434,7 +434,7 @@ describe('the new-space dialog', () => {
     expect(checkbox(tg.newSpace.whereSync('GitHub')).checked).toBe(true)
   })
 
-  it('offers the organisation storage when it can be used, and says nothing when it is the default', async () => {
+  it('offers the organization storage when it can be used, and says nothing when it is the default', async () => {
     const created = await openNewSpace('off', undefined, () => {}, {
       effective: 'tenant',
       allowed: ['server', 'tenant'],
@@ -445,7 +445,7 @@ describe('the new-space dialog', () => {
       { ...m!.fx.data.spaces[0].info, id: '01FZTENANT', name: 'Team' },
       { status: 201 },
     )
-    await settle(() => text().includes(tg.newSpace.whereTenant), 'the organisation option')
+    await settle(() => text().includes(tg.newSpace.whereTenant), 'the organization option')
     expect(checkbox(tg.newSpace.whereTenant).checked).toBe(true)
     await type(nameField(), 'Team')
     await click(button(t.spaces.create))
@@ -465,7 +465,7 @@ describe('the new-space dialog', () => {
       { ...m!.fx.data.spaces[0].info, id: '01FZSERVER', name: 'Local' },
       { status: 201 },
     )
-    await settle(() => text().includes(tg.newSpace.whereTenant), 'the organisation option')
+    await settle(() => text().includes(tg.newSpace.whereTenant), 'the organization option')
     await click(checkbox(tg.newSpace.whereServer))
     await type(nameField(), 'Local')
     await click(button(t.spaces.create))
@@ -475,7 +475,7 @@ describe('the new-space dialog', () => {
 
   it('says what is available, not "pick a platform", when no platform is set up', async () => {
     await openNewSpace('off', undefined, () => {}, { effective: 'tenant', allowed: ['own', 'tenant'] })
-    await settle(() => text().includes(tg.newSpace.whereTenant), 'the organisation option')
+    await settle(() => text().includes(tg.newSpace.whereTenant), 'the organization option')
     expect(text()).toContain(tg.newSpace.noPlatform)
     expect(text()).not.toContain(tg.newSpace.addressNeedsServer)
   })
@@ -551,7 +551,7 @@ describe('the GitHub section of the account', () => {
     await click(button(tg.account.connect, panel()!))
     await settle(() => m!.requests.some((r) => r.url === '/api/account/links/github/start'), 'the request')
     const req = m!.requests.find((r) => r.url === '/api/account/links/github/start')!
-    // Connecting goes through the App's installation page, which authorises in the same flow.
+    // Connecting goes through the App's installation page, which authorizes in the same flow.
     expect(JSON.parse(req.body!)).toEqual({ purpose: 'repos', return: '/settings/connections', install: true })
   })
 
@@ -866,7 +866,7 @@ describe('the sync settings of a space', () => {
     expect(panel()!.textContent).not.toMatch(/ghs_|ghu_|token/i)
   })
 
-  it('shows a space made at the organisation’s storage as its repository, with nothing to change or disconnect', async () => {
+  it('shows a space made at the organization’s storage as its repository, with nothing to change or disconnect', async () => {
     await openSync()
     await follow(
       appRemote({

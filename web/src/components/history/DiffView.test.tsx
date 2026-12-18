@@ -30,7 +30,7 @@ describe('DiffView images', () => {
 })
 
 describe('DiffView code blocks', () => {
-  it('draw colours, the language and a diagram like the page does, and mark a code block that is new', async () => {
+  it('draw colors, the language and a diagram like the page does, and mark a code block that is new', async () => {
     const { diffVersions } = await import('@/diff')
     const { loadHighlighter } = await import('@/components/editor/code/highlighter')
     await loadHighlighter()

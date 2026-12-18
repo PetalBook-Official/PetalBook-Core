@@ -1,4 +1,4 @@
-// The organizations a fixture person acts in (docs/api.md, "The current organisation"): their memberships, the one a
+// The organizations a fixture person acts in (docs/api.md, "The current organization"): their memberships, the one a
 // request names (X-PetalBook-Tenant), the one the session last chose, and which spaces and tokens belong to which. A
 // person in no organization has the personal home alone, so everything that does not set up organizations behaves as
 // before: nothing is filtered and the header is only ever the home's.
@@ -9,7 +9,7 @@ import { Refusal, type Ctx } from './kit.ts'
 
 export const HOME_ID = '0000000000'
 
-// The routes an emergency proof reaches (the server's emergencyRoutes): the organisation's own administration.
+// The routes an emergency proof reaches (the server's emergencyRoutes): the organization's own administration.
 const EMERGENCY_REACHES = [
   /^\/api\/admin\/tenants\/[^/]+(\/(overview|settings|secrets|domains|join-requests|members|providers)(\/.*)?)?$/,
   /^\/api\/admin\/(audit(\/.*)?|confirm|members\/batch)$/,
@@ -75,7 +75,7 @@ export const tenantOfId = (d: FixtureData, id: string) => {
 }
 
 // Whether lists are cut by tenant: only for a person who is in an organization.
-export const inOrganisations = (d: FixtureData, userId: string | null) =>
+export const inOrganizations = (d: FixtureData, userId: string | null) =>
   userId !== null && membershipsOf(d, userId).length > 0
 
 // The routes a session uses whatever the organization the request names asks of it: what the app needs to show the

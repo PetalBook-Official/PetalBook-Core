@@ -222,10 +222,10 @@ func TestRemoteCountSurvivesReopening(t *testing.T) {
 	}
 }
 
-// A run that is cancelled while it writes the commit graph leaves git's lock
+// A run that is canceled while it writes the commit graph leaves git's lock
 // file behind (a killed git cannot remove it). The maintainer removes it, once
 // the process is gone, so the next run writes the graph: no wait for a reopen.
-func TestCancelledMaintenanceRemovesTheLockItsGitLeft(t *testing.T) {
+func TestCanceledMaintenanceRemovesTheLockItsGitLeft(t *testing.T) {
 	needGit(t)
 	root := t.TempDir()
 	s := openTwoAuthors(t, root)
@@ -262,7 +262,7 @@ func TestCancelledMaintenanceRemovesTheLockItsGitLeft(t *testing.T) {
 	}
 	s.cm.mt.stop()
 	if _, err := os.Stat(lock); !os.IsNotExist(err) {
-		t.Fatalf("the lock of the cancelled run is still there (%v)", err)
+		t.Fatalf("the lock of the canceled run is still there (%v)", err)
 	}
 	s.cm.sinceMaintain.Store(5)
 	s.cm.maintain()
@@ -275,7 +275,7 @@ func TestCancelledMaintenanceRemovesTheLockItsGitLeft(t *testing.T) {
 }
 
 // A lock that was there before the run began is not the run's: it is left.
-func TestCancelledMaintenanceLeavesALockThatWasThereBefore(t *testing.T) {
+func TestCanceledMaintenanceLeavesALockThatWasThereBefore(t *testing.T) {
 	needGit(t)
 	root := t.TempDir()
 	s := openTwoAuthors(t, root)

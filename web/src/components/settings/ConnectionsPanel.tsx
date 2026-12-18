@@ -126,7 +126,7 @@ export function ConnectionsPanel() {
   if (info.isError)
     return (
       <ErrorState
-        message={t.fmt.labelled(t.settings.loadFailed, info.error.message)}
+        message={t.fmt.labeled(t.settings.loadFailed, info.error.message)}
         onRetry={() => void info.refetch()}
       />
     )
@@ -246,7 +246,7 @@ function Failure({ providers }: { providers: Provider[] }) {
     : labelsFor(providers.find((p) => p.capabilities.installations) ?? providers[0])
   // Own keys only: a code like `constructor` is not a message.
   const message = Object.hasOwn(labels.errors, code) ? labels.errors[code] : labels.errors.unknown
-  return <FormMessage focusRef={ref}>{t.fmt.labelled(labels.failed, message)}</FormMessage>
+  return <FormMessage focusRef={ref}>{t.fmt.labeled(labels.failed, message)}</FormMessage>
 }
 
 // Starts connecting on a platform: the address it sends the browser to, and where to come back to.
@@ -317,8 +317,8 @@ function ConnectGuide({ p, labels }: { p: Provider; labels: Labels }) {
   )
 }
 
-// Connect goes to the App's installation page, which authorises the person in the same flow (so installing on
-// their own account and connecting it are one step); `install` false goes to the authorisation page alone, for a
+// Connect goes to the App's installation page, which authorizes the person in the same flow (so installing on
+// their own account and connecting it are one step); `install` false goes to the authorization page alone, for a
 // person who has the App installed already.
 function Connect({
   provider,
@@ -333,7 +333,7 @@ function Connect({
   admin: boolean
   label: string
   labels: Labels
-  // The platform has an installation page that authorises in the same step.
+  // The platform has an installation page that authorizes in the same step.
   install: boolean
 }) {
   const { busy, error, go } = useStartConnect(provider, labels)
@@ -380,7 +380,7 @@ function Connected({ provider, labels, installs }: { provider: string; labels: L
       toast.success(labels.disconnected)
     } catch (e) {
       setConfirm(false)
-      toast.error(t.fmt.labelled(tg.account.disconnectFailed, e instanceof Error ? e.message : ''))
+      toast.error(t.fmt.labeled(tg.account.disconnectFailed, e instanceof Error ? e.message : ''))
     }
   }
   return (
@@ -529,7 +529,7 @@ function Leftover({ provider, item: l }: { provider: string; item: ConnectionLef
       const space = await create.mutateAsync({ name: l.spaceName, sync: { provider, owner, name, create: false } })
       toast.success(tg.account.leftoverRetried(space.name, l.fullName))
     } catch (e) {
-      setError(t.fmt.labelled(tg.account.leftoverFailed, e instanceof ApiError ? e.message : tg.account.errors.unknown))
+      setError(t.fmt.labeled(tg.account.leftoverFailed, e instanceof ApiError ? e.message : tg.account.errors.unknown))
     }
   }
   const forget = async () => {
@@ -538,7 +538,7 @@ function Leftover({ provider, item: l }: { provider: string; item: ConnectionLef
       await dismiss.mutateAsync({ provider, repoId: l.repoId })
     } catch (e) {
       setError(
-        t.fmt.labelled(tg.account.leftoverDismissFailed, e instanceof ApiError ? e.message : tg.account.errors.unknown),
+        t.fmt.labeled(tg.account.leftoverDismissFailed, e instanceof ApiError ? e.message : tg.account.errors.unknown),
       )
     }
   }

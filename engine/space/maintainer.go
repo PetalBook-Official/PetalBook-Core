@@ -61,9 +61,9 @@ func (m *maintainer) start(run func(ctx context.Context) error, commits int64) b
 	go func() {
 		began := time.Now()
 		err := run(ctx)
-		cancelled := ctx.Err() != nil
+		canceled := ctx.Err() != nil
 		cancel()
-		if cancelled && m.locks != nil {
+		if canceled && m.locks != nil {
 			// The run's git is gone (run returned) and was killed, so it could
 			// not remove its locks; no other run of this space exists. Only
 			// the paths that were not there at the start, only now.
@@ -80,7 +80,7 @@ func (m *maintainer) start(run func(ctx context.Context) error, commits int64) b
 		switch {
 		case err == nil:
 			m.log.Debug("packed the Git objects", "commits", commits, "took", time.Since(began))
-		case cancelled:
+		case canceled:
 			m.log.Debug("stopped packing the Git objects", "error", err)
 		default:
 			m.log.Warn("could not pack the Git objects; will try again later", "error", err)

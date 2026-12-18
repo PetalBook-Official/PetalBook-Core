@@ -170,9 +170,9 @@ export class Chain {
 
 // What a tinted span says about who made it.
 export interface Who {
-  // The index in the list of editors, and the colour (0 to 11) it is drawn in.
+  // The index in the list of editors, and the color (0 to 11) it is drawn in.
   editor: number
-  colour: number
+  color: number
   name: string
   at: string
 }
@@ -196,10 +196,10 @@ interface Ctx {
   block: { kind: 'ins' | 'del'; step: number } | null
 }
 
-// The same comparison with each inserted or deleted span marked with its editor. `editors` and `colours` are indexed
+// The same comparison with each inserted or deleted span marked with its editor. `editors` and `colors` are indexed
 // by editor. Units no step claims are given to the last step: the person who made the version compared with. Null
 // when the units of the comparison do not line up with the attribution.
-export function tintDiff(merged: Node, att: Attribution, editors: { name: string; colour: number }[]): Tinted | null {
+export function tintDiff(merged: Node, att: Attribution, editors: { name: string; color: number }[]): Tinted | null {
   const last = att.steps.length
   if (last === 0) return null
   let oldTotal = 0
@@ -215,7 +215,7 @@ export function tintDiff(merged: Node, att: Attribution, editors: { name: string
   let newAt = 0
   const whoOf = (step: number): Who => {
     const s = att.steps[step - 1]
-    return { editor: s.editor, colour: editors[s.editor].colour, name: editors[s.editor].name, at: s.at }
+    return { editor: s.editor, color: editors[s.editor].color, name: editors[s.editor].name, at: s.at }
   }
   // The step of the unit at `i` of the side the kind reads, or the last one.
   const stepAt = (kind: 'ins' | 'del', i: number) => (kind === 'ins' ? att.inserted[i] : att.deleted[i]) || last
@@ -234,7 +234,7 @@ export function tintDiff(merged: Node, att: Attribution, editors: { name: string
 
   const withWho = (m: Mark | undefined, type: string, who: Who): Mark => ({
     type,
-    attrs: { ...(m?.attrs ?? {}), editor: who.editor, colour: who.colour, who: who.name, at: who.at },
+    attrs: { ...(m?.attrs ?? {}), editor: who.editor, color: who.color, who: who.name, at: who.at },
   })
 
   const walk = (n: Node, ctx: Ctx): Node[] => {

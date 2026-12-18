@@ -12,7 +12,7 @@ const grantable = registries.permissions.filter((p) => p.scope === 'tenant' && !
 const builtInOnly = registries.permissions.filter((p) => p.builtInOnly).map((p) => p.name)
 
 describe('the keys of the role editor', () => {
-  it('offers every organisation key a custom role may hold, once, and none that only the administrator holds', () => {
+  it('offers every organization key a custom role may hold, once, and none that only the administrator holds', () => {
     expect(grantableKeys().sort()).toEqual([...grantable].sort())
     expect(new Set(grantableKeys()).size).toBe(grantableKeys().length)
     for (const k of builtInOnly) expect(grantableKeys()).not.toContain(k)

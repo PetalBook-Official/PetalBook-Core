@@ -5,7 +5,7 @@ package space
 // the request is answered; a puller (owned by the spaces manager) fetches and
 // fast-forwards between changes.
 //
-// Locking. s.mu serialises every change to files and the index, as in local
+// Locking. s.mu serializes every change to files and the index, as in local
 // mode, and a remote change holds it across its network round trips: other
 // changes wait for it, reads never do (they take no lock but the index's own).
 // A fetch, which only adds objects and refs, runs outside s.mu under fetchMu.
@@ -169,7 +169,7 @@ type remote struct {
 	// Group commit (all under s.mu). pending are the changes committed and
 	// not pushed yet, in order; the remote's one pusher (runPusher) takes
 	// them as one group at a time. busy is set while it pushes a group with
-	// the lock let go. work wakes the pusher; idle is signalled when it is
+	// the lock let go. work wakes the pusher; idle is signaled when it is
 	// idle with nothing pending, and when it has ended.
 	pending  []*pendingChange
 	group    []*pendingChange // the group the pusher is answering

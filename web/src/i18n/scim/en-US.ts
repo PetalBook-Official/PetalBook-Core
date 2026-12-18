@@ -6,8 +6,8 @@ import type { ScimMessages } from '../scimTypes.ts'
 export const scimEn: ScimMessages = {
   tab: 'Provisioning',
   title: 'SCIM provisioning',
-  help: "Let your identity provider (Microsoft Entra ID, Okta) make and remove this organisation's people and groups. A person it provisions is a member of the organisation; their account stays their own, and removing them here never deletes it. Turning someone off in the provider suspends their place in the organisation at once.",
-  loadFailed: "Could not read this organisation's provisioning",
+  help: "Let your identity provider (Microsoft Entra ID, Okta) make and remove this organization's people and groups. A person it provisions is a member of the organization; their account stays their own, and removing them here never deletes it. Turning someone off in the provider suspends their place in the organization at once.",
+  loadFailed: "Could not read this organization's provisioning",
   enable: {
     label: 'Allow SCIM provisioning',
     help: 'While this is off, the provider is refused and its tokens do nothing.',
@@ -26,7 +26,7 @@ export const scimEn: ScimMessages = {
   },
   tokens: {
     title: 'Tokens',
-    help: 'A token lets one provider connection act for this organisation only. It is shown once, when it is made, and kept only as a fingerprint: if it is lost, revoke it and make another.',
+    help: 'A token lets one provider connection act for this organization only. It is shown once, when it is made, and kept only as a fingerprint: if it is lost, revoke it and make another.',
     empty: 'No token yet.',
     prefix: 'Starts with',
     by: (name: string) => `made by ${name}`,
@@ -39,7 +39,7 @@ export const scimEn: ScimMessages = {
     revokeBody: 'The provider using it is refused from this moment, and can no longer make or remove people or groups.',
     revoked: (name: string) => `Revoked ${name}.`,
     cancel: 'Cancel',
-    full: (max: number) => `An organisation has at most ${max} tokens. Revoke one to make another.`,
+    full: (max: number) => `An organization has at most ${max} tokens. Revoke one to make another.`,
   },
   make: {
     label: 'Name',

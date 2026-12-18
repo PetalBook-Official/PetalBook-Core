@@ -25,7 +25,7 @@ const indexName = "index.html"
 type Option func(*handler)
 
 // WithCaptcha names the third-party captcha providers in force for a request
-// (the site's, and every organisation's own), so the page's policy lets their
+// (the site's, and every organization's own), so the page's policy lets their
 // widgets load. It is called once per page served and must be cheap (memory
 // only): the policies themselves are built once per set of providers.
 func WithCaptcha(provider func(*http.Request) []string) Option {

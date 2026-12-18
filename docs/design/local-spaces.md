@@ -136,7 +136,7 @@ own repository (`--data`)".
   secret, then renamed over the old one. They sit behind the
   `spaces.CredentialStore` interface, so a keychain of the operating system can
   replace the files without any other code changing. Git is not loosened: it
-  still runs with the sanitised environment of `engine/gitstore`, ignoring the
+  still runs with the sanitized environment of `engine/gitstore`, ignoring the
   person's own Git and ssh configuration; the token goes in through the
   environment, the key through a temporary file that lives for one command.
   Error messages and logs are scrubbed of the token and the key.

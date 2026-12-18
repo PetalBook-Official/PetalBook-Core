@@ -574,7 +574,7 @@ export class SaveController {
   }
 
   // --- input ---
-  // Something changed. Cheap: no serialisation happens here.
+  // Something changed. Cheap: no serialization happens here.
   markDirty() {
     if (this.closed) return
     this.activity++
@@ -1053,7 +1053,7 @@ export class SaveController {
       this.serverDraft = info.draft
       this.lineage = info.draft.baseRev
       // Taken: the draft is now the person's own text, so the server committing it
-      // later is recognised as theirs.
+      // later is recognized as theirs.
       this.setOurs([oursOf(info.draft.baseRev, info.draft)])
       this.stale = false
       this.openBody = info.draft.body
@@ -1323,7 +1323,7 @@ export class SaveController {
   private markStored(seq: number, where: 'file' | 'draft') {
     this.storedSeq = Math.max(this.storedSeq, seq)
     this.forceStore = false
-    // The text is in the file and nothing of ours is outstanding: nothing is left to recognise.
+    // The text is in the file and nothing of ours is outstanding: nothing is left to recognize.
     if (where === 'file' && !this.uncertain) this.setOurs([])
     if (this.editSeq === seq) {
       this.frozen = undefined
@@ -1356,7 +1356,7 @@ export class SaveController {
   }
 
   // Remember a draft we are about to send: if its answer is lost it may still
-  // have landed, and a later observation of it is recognised by its content.
+  // have landed, and a later observation of it is recognized by its content.
   private remember(c: { baseRev: string; meta: PageMeta; body: string }) {
     // Each distinct content once (the same text stored again is one entry), newest last.
     const entry = oursOf(c.baseRev, c)
@@ -1366,7 +1366,7 @@ export class SaveController {
   }
 
   // The local draft learns what is about to be sent, before it goes: a tab closed
-  // while the request is out leaves a record that recognises the draft that may
+  // while the request is out leaves a record that recognizes the draft that may
   // have landed.
   private syncSent() {
     if (this.draftToken === undefined) return
@@ -1523,7 +1523,7 @@ export class SaveController {
     this.remember(sent)
     // The browser's copy is on disk, with what is about to be sent, before the
     // request leaves: if the tab dies while it is out, the next visit has the text
-    // and recognises the draft that may have landed.
+    // and recognizes the draft that may have landed.
     if (!this.detached) this.persistNow()
     this.syncSent()
     this.uncertain = true

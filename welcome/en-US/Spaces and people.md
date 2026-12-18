@@ -3,7 +3,7 @@ id: 6HFGX07KBD
 title: Spaces and people
 created: 2026-12-17
 ---
-This page explains briefly how spaces, members and organisations fit together.
+This page explains briefly how spaces, members and organizations fit together.
 
 ## Spaces
 
@@ -21,14 +21,14 @@ A shared space is managed by its owners. In Settings → Members, an owner types
 
 A space always keeps at least one owner. A group (a set of people) can also be added to a space with a role, like one person.
 
-## Organisations
+## Organizations
 
-Settings → Organisations lists the organisations you are in. If your server allows it, you can also join or make one there. Your account is yours: joining or leaving an organisation changes your place in it, not your account or your own spaces.
+Settings → Organizations lists the organizations you are in. If your server allows it, you can also join or make one there. Your account is yours: joining or leaving an organization changes your place in it, not your account or your own spaces.
 
 ## Try it
 
 - [ ] Click the current space name at the top of the sidebar and see which spaces you have.
 - [ ] Open Settings → Members and read what it says about your personal space, "My notes".
-- [ ] Open Settings → Organisations and see which ones you are in.
+- [ ] Open Settings → Organizations and see which ones you are in.
 
 Next: [History and safety](History%20and%20safety.md "6HFGX1VWY0")

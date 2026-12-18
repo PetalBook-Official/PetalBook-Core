@@ -47,7 +47,7 @@ describe('MOCK_SCOPED', () => {
     expect((user as { siteAdmin?: boolean }).siteAdmin).toBe(false)
   })
 
-  it('is not scoped without the switch, and needs the organisations', () => {
+  it('is not scoped without the switch, and needs the organizations', () => {
     const fx = mock({ MOCK_ORGS: '1' })
     expect((get(fx, '/api/session').body as { user?: { scoped?: string } }).user?.scoped).toBeUndefined()
     delete env.MOCK_ORGS

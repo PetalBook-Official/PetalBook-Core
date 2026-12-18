@@ -27,7 +27,7 @@ If you know Markdown, just type it: `**bold**`, `~~strikethrough~~`, and `# `, `
 
 Formulas are written in TeX. Type `$a^2+b^2=c^2$` and then one more character, and it becomes $a^2+b^2=c^2$. For a formula on its own line, type `$$` and a space on an empty line.
 
-Choose a language for a code block to get colours. A code block in the language "mermaid" is drawn as a diagram:
+Choose a language for a code block to get colors. A code block in the language "mermaid" is drawn as a diagram:
 
 ```mermaid
 flowchart LR

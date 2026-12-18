@@ -1,4 +1,4 @@
-// WCAG 2.x contrast of two opaque sRGB colours written as `#rrggbb`.
+// WCAG 2.x contrast of two opaque sRGB colors written as `#rrggbb`.
 
 const channel = (v: number) => {
   const c = v / 255
@@ -7,7 +7,7 @@ const channel = (v: number) => {
 
 export function parseHex(hex: string): [number, number, number] {
   const m = /^#([0-9a-f]{6})$/i.exec(hex)
-  if (!m) throw new Error(`not a #rrggbb colour: ${hex}`)
+  if (!m) throw new Error(`not a #rrggbb color: ${hex}`)
   const n = parseInt(m[1], 16)
   return [(n >> 16) & 255, (n >> 8) & 255, n & 255]
 }

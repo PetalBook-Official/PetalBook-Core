@@ -1,5 +1,5 @@
 // The arithmetic behind a table's columns, kept apart from the component so it can be tested without a browser:
-// where a dragged column lands, which neighbour a keyboard move swaps with, and how a width changes while a column's
+// where a dragged column lands, which neighbor a keyboard move swaps with, and how a width changes while a column's
 // edge is dragged. Widths are pixels per column; the flexible column takes up the slack.
 
 // Takes `id` out of `order` and puts it before or after `ref`. A column that is not in the list, or is `ref` itself,

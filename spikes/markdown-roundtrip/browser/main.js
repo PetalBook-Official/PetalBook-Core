@@ -43,7 +43,7 @@ const editor = new Editor({
   onSelectionUpdate: paintToolbar,
 })
 
-// Normalise through the schema so defaults are filled in before comparing.
+// Normalize through the schema so defaults are filled in before comparing.
 const scratch = new Editor({ element: document.createElement('div'), extensions })
 function canonical(json) {
   scratch.commands.setContent(json)

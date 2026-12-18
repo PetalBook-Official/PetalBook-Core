@@ -5,13 +5,13 @@
 //           Subtitle (when the page has one)
 //           folder · tag tag +2
 //
-// The whole row opens it. The "⋯" button, and a long press, open the menu that holds every action, favourite among
-// them; the star before the button is only there for a page or folder that is a favourite, so that the state shows
+// The whole row opens it. The "⋯" button, and a long press, open the menu that holds every action, favorite among
+// them; the star before the button is only there for a page or folder that is a favorite, so that the state shows
 // without a second button on every row. While something is selected the icon is a checkbox and a tap on the row
 // selects. Rows are separated by hairlines, 56px at least, and every control is 44px.
 //
 // A list may have hundreds of rows, so a row does as little as it can. What every row needs alike (the permissions,
-// the favourites, the tags' colours, where a row leads) is read once by the list; the menu is the list's one menu
+// the favorites, the tags' colors, where a row leads) is read once by the list; the menu is the list's one menu
 // (FileContextMenu), opened on the row it was asked for. Which chips fit is worked out without reading any row's
 // layout: the chips' widths are their texts' widths (lib/textWidth, measured once per text and font) plus what a chip
 // adds to its text, and the room is the same for every row of the list. Both are read once from one invisible probe
@@ -156,10 +156,10 @@ const MetaLine = memo(function MetaLine({
   )
 })
 
-// A favourite's mark: the state, not a button (the menu toggles it). The list knows which rows are favourites, and only
+// A favorite's mark: the state, not a button (the menu toggles it). The list knows which rows are favorites, and only
 // for someone who can have them: not in a view as someone, nor in a space they are not a member of.
-const FavouriteMark = () => (
-  <span data-slot="favourite-mark" role="img" aria-label={t.fav.add} className={STAR}>
+const FavoriteMark = () => (
+  <span data-slot="favorite-mark" role="img" aria-label={t.fav.add} className={STAR}>
     <Star className="size-4 fill-amber-400 text-amber-500" aria-hidden="true" />
   </span>
 )
@@ -229,7 +229,7 @@ interface RowProps {
   spansFolders: boolean
   selected: boolean
   selecting: boolean
-  favourite: boolean
+  favorite: boolean
   icon?: string
   color?: string
   shown: number
@@ -241,7 +241,7 @@ function NarrowRowView({
   spansFolders,
   selected,
   selecting: anySelected,
-  favourite,
+  favorite,
   icon,
   color,
   shown,
@@ -301,7 +301,7 @@ function NarrowRowView({
           {(m.folder || m.note || m.chips.length > 0) && <MetaLine m={m} shown={shown} cap={cap} colors={colors} />}
         </span>
       </a>
-      {favourite && <FavouriteMark />}
+      {favorite && <FavoriteMark />}
       <RowMenu label={m.title} />
       {selecting && (
         <button
@@ -350,7 +350,7 @@ const NarrowRow = memo(
     a.spansFolders === b.spansFolders &&
     a.selected === b.selected &&
     a.selecting === b.selecting &&
-    a.favourite === b.favourite &&
+    a.favorite === b.favorite &&
     a.icon === b.icon &&
     a.color === b.color &&
     a.shown === b.shown &&
@@ -451,7 +451,7 @@ export function NarrowList({
   const ops = useFileOps()
   const navigate = useNavigate()
   const canFavorite = useCanFavorite()
-  // Asked for only where the person can have favourites (not in a view as someone).
+  // Asked for only where the person can have favorites (not in a view as someone).
   const favorites = useFavorites(canFavorite).data
   const favs = useMemo(
     () => new Set(canFavorite ? (favorites?.items ?? []).map(favoriteKey) : []),
@@ -529,13 +529,13 @@ export function NarrowList({
           <ul className="divide-y divide-border/60" data-slot="phone-rows">
             {rows.map((r) => {
               const state = stateOf(r)
-              const favourite = favs.has(
+              const favorite = favs.has(
                 favoriteKey(
                   r.kind === 'page' ? { kind: 'page', target: r.page.id } : { kind: 'folder', target: r.folder.path },
                 ),
               )
               const style = r.kind === 'page' ? pageStyle(r.page) : folderStyle(r.folder.path)
-              const fit = rowFit(modelOf(r, spansFolders), metrics, colored, favourite, textWidth)
+              const fit = rowFit(modelOf(r, spansFolders), metrics, colored, favorite, textWidth)
               return (
                 <NarrowRow
                   key={rowKey(r)}
@@ -543,7 +543,7 @@ export function NarrowList({
                   spansFolders={spansFolders}
                   selected={state.selected}
                   selecting={state.selecting}
-                  favourite={favourite}
+                  favorite={favorite}
                   icon={style.icon}
                   color={style.color}
                   shown={fit.shown}

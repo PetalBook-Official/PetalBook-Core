@@ -6,7 +6,7 @@ export const reverifyZhCN = {
   or: '或者',
   passkey: '使用 passkey',
   passkeyWorking: '正在等待你的 passkey……',
-  passkeyCancelled: '没有完成 passkey 验证。可以再试一次，或换一种方式。',
+  passkeyCanceled: '没有完成 passkey 验证。可以再试一次，或换一种方式。',
   passkeyFailed: 'passkey 没有验证通过。',
   passkeyUnsupported: '这个浏览器或这个地址不能使用 passkey，请换一种方式。',
   noPasskey: '你还没有可用的 passkey。',
@@ -32,5 +32,5 @@ export const reverifyZhCN = {
   wait: (wait: string) => `尝试次数太多，请 ${wait}后再试。`,
   failed: '没有验证成功，请再试一次。',
   cancel: '取消',
-  cancelled: '没有验证身份，操作没有进行。',
+  canceled: '没有验证身份，操作没有进行。',
 }

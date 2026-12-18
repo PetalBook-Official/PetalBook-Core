@@ -44,7 +44,7 @@ func TestKeysTheServerMakesInSettingsAreQuotedWhereNeeded(t *testing.T) {
 		t.Errorf("views: %+v", l.Views)
 	}
 	if c := s.TagColors(); c["on"] != "blue" {
-		t.Errorf("tag colours: %v", c)
+		t.Errorf("tag colors: %v", c)
 	}
 	if p, _ := s.ReadPrefs(); p["no"] != "=" {
 		t.Errorf("prefs: %v", p)

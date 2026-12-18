@@ -22,7 +22,7 @@ import (
 	"petalbook.app/core/internal/sqlitefile"
 )
 
-// schemaVersion changes whenever the tables, the way text is tokenised or
+// schemaVersion changes whenever the tables, the way text is tokenized or
 // what a row holds (an excerpt, a sort key) change; an index with another
 // version is thrown away and rebuilt.
 const schemaVersion = 20
@@ -125,7 +125,7 @@ INSERT INTO folders(path) VALUES ('');
 `
 
 // Index is safe for concurrent use. Reads run in parallel (SQLite WAL); writes
-// are serialised.
+// are serialized.
 //
 // Writes have a connection of their own (wdb), taken only under wmu, so a
 // write never waits for a connection behind reads; reads use db and aux, which

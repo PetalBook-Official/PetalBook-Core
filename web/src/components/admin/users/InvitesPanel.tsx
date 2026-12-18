@@ -64,7 +64,7 @@ export function InvitesPanel() {
   const rowName = (i: Invite) => `${t.roles[i.role]}, ${absoluteTime(i.expires)}`
   const menu = (i: Invite) => (
     <RowActionsMenu
-      label={t.fmt.labelled(t.users.revoke, rowName(i))}
+      label={t.fmt.labeled(t.users.revoke, rowName(i))}
       actions={[{ label: t.users.revoke, icon: <Ban />, danger: true, onSelect: () => void revoke(i.id) }]}
     />
   )

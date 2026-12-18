@@ -185,8 +185,8 @@ export class ApiError extends Error {
   readonly draft?: PageDraft | null
   // Present on 429: seconds the server asks us to wait.
   readonly retryAfter?: number
-  // The organisation the request that failed was made for (lib/currentTenant), null for none: what a refusal says is
-  // about that organisation only. Set by request().
+  // The organization the request that failed was made for (lib/currentTenant), null for none: what a refusal says is
+  // about that organization only. Set by request().
   madeFor?: string | null
   // The stable reason a daily-text refusal carries next to `error`, with what it is about; absent otherwise.
   readonly reason?: ReasonCode
@@ -342,7 +342,7 @@ const GATE_CODES = ['tenant_sso_required', 'passkey_required', 'session_expired_
 // the version (docs/api.md, "Agreeing again to changed terms"). The app learns of it once, from whichever request hit
 // it, and shows the terms page in place of the screen; agreeing (or the terms changing again) updates it.
 export interface TermsNeeded {
-  // `site`, or the id of the organisation whose terms they are.
+  // `site`, or the id of the organization whose terms they are.
   layer: string
   termsUrl: string
   privacyUrl: string
@@ -389,7 +389,7 @@ export function onHold(fn: HoldListener): () => void {
 }
 
 // Paths where a 401 is an answer to the request itself (wrong password, a
-// passkey not accepted at an organisation's verification), not a lost session.
+// passkey not accepted at an organization's verification), not a lost session.
 const SIGN_IN_PATHS =
   /^\/(login|logout|setup|session|session\/verify\/passkey\/(begin|finish)|meta|captcha|invites\/(check|accept)|auth\/(providers|passkey\/(begin|finish)|oidc\/start|(oidc|saml|github)\/[^/]+\/start))$/
 // Paths where 403 is an answer about the request itself (a wrong setup token,
@@ -402,7 +402,7 @@ const SIGN_IN_PATHS =
 // A member whose role lacks the permission a route needs gets 403 `no_permission`
 // from any space endpoint: its own code, so it is never taken for a refused origin
 // and no path has to be listed for it. What is listed here answers `forbidden` for
-// reasons of its own (the limit on spaces, a host that is not allowed, favourites of a space the
+// reasons of its own (the limit on spaces, a host that is not allowed, favorites of a space the
 // administrator is not a member of).
 const USER_LEVEL_403 =
   /^\/(setup|account(\/.*)?|users(\/.*)?|invites(\/.*)?|admin(\/.*)?)$|^\/spaces(\/[^/]+\/(remote|favorites)(\/.*)?)?$/
@@ -562,7 +562,7 @@ export async function ensureFresh(): Promise<boolean> {
 }
 
 export async function request<T>(path: string, opts: RequestOptions = {}): Promise<T> {
-  // The organisation the request is made for, decided now, before the first await (lib/currentTenant): its header and what its
+  // The organization the request is made for, decided now, before the first await (lib/currentTenant): its header and what its
   // refusal is about.
   const tenant = tenantOfRequest(opts.signal)
   try {
@@ -612,7 +612,7 @@ async function send<T>(
       // The console in a tenant's scope names it on every administration call (the one place that does), and a tab
       // that views the app as a person names its view on every call (lib/viewAs).
       ...scopeHeaderFor(path, scope),
-      // The organisation the request was made for (lib/currentTenant), on every call.
+      // The organization the request was made for (lib/currentTenant), on every call.
       ...tenantHeaderFor(tenant),
       ...viewAsHeaders(),
       ...(payload === undefined
@@ -841,7 +841,7 @@ export function spaceApi(space: string) {
     orderPins: (folder: string, baseRev: string, pins: string[]) =>
       request<FolderPins>(base('/folders/pins'), { method: 'PUT', body: { folder, baseRev, pins } }),
     tags: (signal?: AbortSignal) => request<TagsResponse>(base('/tags'), { signal }),
-    // Sets a tag's colour, or removes it with null. The answer leaves `color` out when removed.
+    // Sets a tag's color, or removes it with null. The answer leaves `color` out when removed.
     setTagColor: (tag: string, color: TagColor | null) =>
       request<{ tag: string; color?: TagColor }>(base(`/tags/${enc(tag)}`), { method: 'PUT', body: { color } }),
 
@@ -906,9 +906,9 @@ export function spaceApi(space: string) {
       request<TemplateDefaults>(base('/templates/defaults'), { method: 'PUT', body: { folder, template } }),
     setQuickNoteTemplate: (quickNote: string) =>
       request<TemplateDefaults>(base('/templates/defaults'), { method: 'PUT', body: { quickNote } }),
-    // The icons and colours of folders, and the presets of the sources (docs/api.md, "Icons, colours...").
+    // The icons and colors of folders, and the presets of the sources (docs/api.md, "Icons, colors...").
     appearance: (signal?: AbortSignal) => request<Appearance>(base('/appearance'), { signal }),
-    // "" for the icon and the colour takes them away. Needs `write`.
+    // "" for the icon and the color takes them away. Needs `write`.
     setFolderStyle: (folder: string, icon: string, color: IconColor | '') =>
       request<FolderStyle>(base('/folders/style'), { method: 'PUT', body: { folder, icon, color } }),
     sources: (signal?: AbortSignal) => request<{ sources: SourceCount[] }>(base('/sources'), { signal }),
@@ -943,7 +943,7 @@ export function spaceApi(space: string) {
     connectRemote: (input: ConnectRemoteInput) => request<Remote>(base('/remote'), { method: 'PUT', body: input }),
     disconnectRemote: () => request<void>(base('/remote'), { method: 'DELETE' }),
     syncRemote: () => request<Remote>(base('/remote/sync'), { method: 'POST' }),
-    // Moves the space to another storage mode (docs/api.md, "When the mode changes"): its owners, its organisation's
+    // Moves the space to another storage mode (docs/api.md, "When the mode changes"): its owners, its organization's
     // administrators. 202 with the job for `tenant` and `server`; for `own`, 200 with where the owner connects.
     moveStorage: (mode: StorageMode) =>
       request<StorageMoveAnswer>(base('/storage/move'), { method: 'POST', body: { mode } }),
@@ -985,7 +985,7 @@ export function spaceApi(space: string) {
       sources?: Record<string, DailySpaceSource[]>
     }) => request<DailyPrefs>(base('/daily/prefs'), { method: 'PUT', body: input }),
 
-    // A person's own favourites of the space.
+    // A person's own favorites of the space.
     favorites: (signal?: AbortSignal) => request<FavoriteList>(base('/favorites'), { signal }),
     addFavorite: (ref: FavoriteRef) => request<FavoriteList>(base('/favorites'), { method: 'POST', body: ref }),
     removeFavorite: (ref: FavoriteRef) =>
@@ -1014,7 +1014,7 @@ export function spaceApi(space: string) {
     removeGroup: (groupId: string) => request<void>(base(`/groups/${enc(groupId)}`), { method: 'DELETE' }),
     addMember: (username: string, role: RoleRef) =>
       request<Member>(base('/members'), { method: 'POST', body: { username, role } }),
-    // What may be chosen as a role here: the built-in roles, then the organisation's space roles (needs `members`).
+    // What may be chosen as a role here: the built-in roles, then the organization's space roles (needs `members`).
     roles: (signal?: AbortSignal) => request<{ roles: SpaceRoleChoice[] }>(base('/roles'), { signal }),
     setMemberRole: (user: string, role: RoleRef) =>
       request<Member>(base(`/members/${enc(user)}`), { method: 'PATCH', body: { role } }),
@@ -1068,16 +1068,16 @@ export const api = {
     }
     return s
   },
-  // The session's current organisation, which a request that names none falls back to (the switcher sets it).
+  // The session's current organization, which a request that names none falls back to (the switcher sets it).
   setSessionTenant: (tenant: string) =>
     request<{ current: string }>('/session/tenant', { method: 'PUT', body: { tenant } }),
-  // The ticket to carry this session over to another host of the app (docs/api.md, "An organisation's own address"):
+  // The ticket to carry this session over to another host of the app (docs/api.md, "An organization's own address"):
   // the address to go to, which makes a session of its own there.
   // `next`: a path inside the app that the target opens once the person has confirmed.
   handoff: (host: string, next?: string) =>
     request<{ url: string }>('/session/handoff', { method: 'POST', body: { host, ...(next ? { next } : {}) } }),
   // Verifying this session for an organization without signing out (docs/api.md, "Security rules per
-  // organisation"). `start` is the single sign-on's own address, as the session gave it: the answer is where the
+  // organization"). `start` is the single sign-on's own address, as the session gave it: the answer is where the
   // browser goes, and it comes back to `ret` with the same session.
   verifyStart: (start: string, tenant: string, ret: string) =>
     request<{ url: string }>(start.replace(/^\/api/, ''), {
@@ -1088,7 +1088,7 @@ export const api = {
     request<PasskeyCeremony>('/session/verify/passkey/begin', { method: 'POST', body: { tenant } }),
   verifyPasskeyFinish: (ceremony: string, credential: unknown) =>
     request<void>(`/session/verify/passkey/finish?ceremony=${enc(ceremony)}`, { method: 'POST', body: credential }),
-  // Emergency entry to an organisation that requires its single sign-on (docs/api.md, "Emergency accounts"): its own
+  // Emergency entry to an organization that requires its single sign-on (docs/api.md, "Emergency accounts"): its own
   // request, which no ordinary verification becomes.
   emergencyBegin: (tenant: string) =>
     request<PasskeyCeremony>('/session/emergency/begin', { method: 'POST', body: { tenant } }),
@@ -1135,7 +1135,7 @@ export const api = {
   providers: (signal?: AbortSignal, tenant?: string) =>
     request<AuthProviders>(`/auth/providers${tenant ? `?tenant=${enc(tenant)}` : ''}`, { signal }),
   // Whether a captcha is needed now, and the challenge when it is. `account` matters for `login` only; `tenant` (a
-  // slug) is the organisation the form is opened for, whose captcha settings apply (absent: the site's).
+  // slug) is the organization the form is opened for, whose captcha settings apply (absent: the site's).
   captcha: (ctx: CaptchaContext, account?: string, tenant?: string, signal?: AbortSignal) =>
     request<CaptchaChallenge>(
       `/captcha?ctx=${enc(ctx)}${account ? `&account=${enc(account)}` : ''}${tenant ? `&tenant=${enc(tenant)}` : ''}`,
@@ -1223,7 +1223,7 @@ export const api = {
     request<MySettings>(`/settings${space ? `?space=${enc(space)}` : ''}`, { signal }),
   tokens: (signal?: AbortSignal) => request<{ tokens: ApiToken[] }>('/account/tokens', { signal }),
   // `expiresInDays` 0 is a token that never expires; left out, 90 days.
-  // `tenant` is the organisation (or the personal home) the token is bound to; left out, the current one.
+  // `tenant` is the organization (or the personal home) the token is bound to; left out, the current one.
   createToken: (input: {
     name: string
     access: TokenAccess
@@ -1233,7 +1233,7 @@ export const api = {
   }) => request<CreatedToken>('/account/tokens', { method: 'POST', body: input }),
   revokeToken: (id: string) => request<void>(`/account/tokens/${enc(id)}`, { method: 'DELETE' }),
 
-  // --- the notification centre and the person's own preferences ---
+  // --- the notification center and the person's own preferences ---
   notifications: (params: NotificationsParams = {}, signal?: AbortSignal) => {
     const q = new URLSearchParams()
     if (params.kind) q.set('kind', params.kind)
@@ -1272,7 +1272,7 @@ export const api = {
     if (!r.request) markSignedIn()
     return r
   },
-  // The waiting page of a sign-up that asked to join an organisation (3.6 d5): the registration link's token shows the
+  // The waiting page of a sign-up that asked to join an organization (3.6 d5): the registration link's token shows the
   // request, and withdraws it.
   joinStatus: (token: string, signal?: AbortSignal) =>
     request<JoinStatus>('/register/request', { method: 'POST', body: { token }, signal }),
@@ -1356,7 +1356,7 @@ export const api = {
   // --- repositories at a provider (accounts mode; docs/api.md, "Linked accounts") ---
   connections: (signal?: AbortSignal) => request<{ providers: Provider[] }>('/account/links', { signal }),
   // The address to send the browser to; the platform sends it back to `return` (a path of this site).
-  // `install` sends them to the App's installation page, which authorises them in the same flow; without it, to the authorisation page alone.
+  // `install` sends them to the App's installation page, which authorizes them in the same flow; without it, to the authorization page alone.
   connectionStart: (provider: string, ret?: string, install?: boolean) =>
     request<{ url: string }>(`/account/links/${enc(provider)}/start`, {
       method: 'POST',

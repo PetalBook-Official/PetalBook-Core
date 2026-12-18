@@ -61,7 +61,7 @@ const dateCell = (iso?: string) =>
   ) : null
 
 // The star at a row's right end: it fades in while the pointer (or the keyboard) is on the row, takes about 150 ms to do
-// so, and on a touch screen, which has no hover, is always there but quiet. A favourite stays lit.
+// so, and on a touch screen, which has no hover, is always there but quiet. A favorite stays lit.
 export function RowStar({ row }: { row: TableRow }) {
   const allowed = useCanFavorite()
   const ref =

@@ -25,7 +25,7 @@ function held() {
 }
 
 const tenantId = { value: '' }
-// The panel itself, in the scope of an organisation (the console's own frame, which also waits, is not in the way).
+// The panel itself, in the scope of an organization (the console's own frame, which also waits, is not in the way).
 async function open(hold: (url: string) => boolean, custom: boolean, off = false) {
   const h = held()
   m = await mount(
@@ -69,7 +69,7 @@ const content = () => document.querySelector<HTMLElement>('[data-slot="admin-pag
 const skeleton = () => content()?.querySelector('[data-skeleton]') ?? null
 
 describe('the Roles page while it is read', () => {
-  it('shows a skeleton, and not the "capability off" message, while the organisation’s features are asked', async () => {
+  it('shows a skeleton, and not the "capability off" message, while the organization’s features are asked', async () => {
     const h = await open((url) => url.startsWith(`/api/admin/tenants/${tenantId.value}/settings`), false)
     const w = watchText()
     await settle(() => content() !== null, 'the page')
@@ -82,7 +82,7 @@ describe('the Roles page while it is read', () => {
     await settle(() => document.querySelector('[data-slot="roles-page"]') !== null, 'the roles')
     w.stop()
     for (const words of EMPTY_WORDS) expect(w.seen.slice(0, whileHeld).some((s) => s.includes(words))).toBe(false)
-    // The "off" note is never painted at all in an organisation that has the feature on; "none yet" may be, once known.
+    // The "off" note is never painted at all in an organization that has the feature on; "none yet" may be, once known.
     expect(w.seen.some((s) => s.includes(tr.offHelp))).toBe(false)
   })
 
@@ -98,7 +98,7 @@ describe('the Roles page while it is read', () => {
     expect(content()!.textContent).toContain('Auditors')
   })
 
-  it('still says that custom roles are off when the organisation has them off, once that is known', async () => {
+  it('still says that custom roles are off when the organization has them off, once that is known', async () => {
     await open(() => false, false, true)
     await settle(() => (content()?.textContent ?? '').includes(tr.offHelp), 'the note')
     expect(skeleton()).toBeNull()

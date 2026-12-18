@@ -79,8 +79,8 @@ export const NOTIFY_ORDER = ['none', 'after', 'before']
 
 const siteValue = (d: FixtureData, key: string): unknown => d.admin.settings.find((s) => s.key === key)?.site.value
 
-// The organisations of the act: those the person is an active member of, then the site's home.
-function organisationsOf(d: FixtureData, person: string): string[] {
+// The organizations of the act: those the person is an active member of, then the site's home.
+function organizationsOf(d: FixtureData, person: string): string[] {
   return d.admin.tenants.filter((t) => t.id !== DEFAULT_TENANT && peopleOf(d, t.id).has(person)).map((t) => t.id)
 }
 const ruleOf = (d: FixtureData, tenant: string, key: string): unknown => {
@@ -88,21 +88,21 @@ const ruleOf = (d: FixtureData, tenant: string, key: string): unknown => {
   return r && r.inEffect && r.value != null ? r.value : undefined
 }
 
-// What notice a view of the person needs: the strictest of the site's and of their organisations'.
+// What notice a view of the person needs: the strictest of the site's and of their organizations'.
 export function notifyOf(d: FixtureData, person: string): string {
   const vals = [
     siteValue(d, 'admin.viewAs.notify'),
-    ...organisationsOf(d, person).map((t) => ruleOf(d, t, 'admin.viewAs.notify')),
+    ...organizationsOf(d, person).map((t) => ruleOf(d, t, 'admin.viewAs.notify')),
   ]
   return vals.reduce<string>(
     (a, v) => (typeof v === 'string' && NOTIFY_ORDER.indexOf(v) > NOTIFY_ORDER.indexOf(a) ? v : a),
     'none',
   )
 }
-// Whether a second administrator must approve, and whose it is (the first organisation that asks, else the home's).
+// Whether a second administrator must approve, and whose it is (the first organization that asks, else the home's).
 export function approvalOf(d: FixtureData, person: string): Named | null {
   const named = (id: string): Named => ({ id, name: d.admin.tenants.find((t) => t.id === id)?.name ?? id })
-  const orgs = organisationsOf(d, person)
+  const orgs = organizationsOf(d, person)
   const mine = orgs.find((t) => ruleOf(d, t, 'admin.viewAs.approval') === true)
   if (mine) return named(mine)
   return siteValue(d, 'admin.viewAs.approval') === true ? named(orgs[0] ?? DEFAULT_TENANT) : null

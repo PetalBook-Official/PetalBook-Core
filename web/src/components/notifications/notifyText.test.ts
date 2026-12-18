@@ -101,14 +101,14 @@ describe('the notice that attachments were cleaned up on their own', () => {
   })
 })
 
-describe('the notice that a space moved to another organisation', () => {
+describe('the notice that a space moved to another organization', () => {
   const moved = (removed: boolean) =>
     describeNotification({
       ...note('space_moved_tenant', { space: 'Handbook', from: 'Acme', to: 'Globex', removed }),
       ref: 'SP1',
     })
 
-  it('names the space and both organisations, and leads into the space while the person can still open it', () => {
+  it('names the space and both organizations, and leads into the space while the person can still open it', () => {
     const d = moved(false)
     expect(d.title).toBe(tn.items.spaceMoved.title('Handbook', 'Acme', 'Globex', false))
     for (const part of ['Handbook', 'Acme', 'Globex']) expect(d.title).toContain(part)
@@ -123,8 +123,8 @@ describe('the notice that a space moved to another organisation', () => {
   })
 })
 
-describe('the notice that an organisation was merged into another', () => {
-  it('names both organisations', () => {
+describe('the notice that an organization was merged into another', () => {
+  it('names both organizations', () => {
     const d = describeNotification({ ...note('tenant_merged', { from: 'Acme', to: 'Globex' }), ref: 'T1' })
     expect(d.title).toBe(tn.items.tenantMerged.title('Acme', 'Globex'))
     expect(d.title).toContain('Acme')
@@ -143,7 +143,7 @@ describe('the notices of in-app feedback', () => {
     expect(many.title).not.toBe(one.title)
   })
 
-  it('leads the readers of an organisation’s feedback to the list in that organisation’s console', () => {
+  it('leads the readers of an organization’s feedback to the list in that organization’s console', () => {
     const d = describeNotification({ ...note('feedback_received', { to: 'organisation', count: 2 }), ref: '01TNACME' })
     expect(d.title).toBe(tn.items.feedbackReceived.title(false, 2))
     expect(d.title).not.toBe(tn.items.feedbackReceived.title(true, 2))

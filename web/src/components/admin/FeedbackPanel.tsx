@@ -32,7 +32,7 @@ import { StatusDot } from './StatusDot'
 import { useScope } from './TenantScope'
 
 // What people sent from the app's "Send feedback" (docs/api.md, "Feedback"), in the console that reads it: the site's
-// console reads what was sent to the site (`to=site`), an organisation's console what was sent to the organisation. A
+// console reads what was sent to the site (`to=site`), an organization's console what was sent to the organization. A
 // list, newest first, the open or the closed; an item opens in a sheet to read it whole, and to close it with an optional
 // reply. Everything the sender wrote is shown as plain text.
 

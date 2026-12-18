@@ -602,7 +602,7 @@ func TestRevMatchesGitAndKeepsCRLFFilesReadable(t *testing.T) {
 	if g.Body != "第一行\n第二行\n" || g.Meta.Title() != "行尾" {
 		t.Fatalf("%+v", g)
 	}
-	// Saving normalises the line ends and gives the new blob id.
+	// Saving normalizes the line ends and gives the new blob id.
 	n, err := s.Save(Author{}, g.ID, g.Rev, g.Meta, g.Body+"三\n")
 	if err != nil {
 		t.Fatal(err)

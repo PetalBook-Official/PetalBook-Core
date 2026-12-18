@@ -328,7 +328,7 @@ func TestClosingWhileTheHistoryIsBeingReadReturnsCleanly(t *testing.T) {
 			t.Fatal(err)
 		}
 	case <-time.After(30 * time.Second):
-		t.Fatal("Close waits for a read that was cancelled")
+		t.Fatal("Close waits for a read that was canceled")
 	}
 	s.fillEditors() // a request after Close starts nothing
 	s.waitEditors()

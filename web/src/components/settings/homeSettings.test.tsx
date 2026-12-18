@@ -267,7 +267,7 @@ describe('the Home section, accounts mode', () => {
     })
   })
 
-  it('an interface that was switched off stays, greyed with the reason, and a save keeps it', async () => {
+  it('an interface that was switched off stays, grayed with the reason, and a save keeps it', async () => {
     await asOwner(({ data }, space) => {
       // Chosen while it was on, and switched off by the administrators afterwards: no longer on offer.
       data.area.daily.prefs[space] = { inherit: true, apis: ['hitokoto'] }

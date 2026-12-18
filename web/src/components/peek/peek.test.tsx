@@ -918,7 +918,7 @@ describe('the width', () => {
     expect(panel()!.style.width).toBe('500px')
   })
 
-  it('a cancelled drag puts the width back as it was, and keeps nothing', async () => {
+  it('a canceled drag puts the width back as it was, and keeps nothing', async () => {
     await openListing({ width: 1280 })
     await openBeside(ids.a)
     const edge = () => panel()!.querySelector<HTMLElement>('[role="separator"]')!
@@ -1095,7 +1095,7 @@ describe('the editor that does not arrive', () => {
     sessionStorage.clear()
     await openListing({ at: () => `/s/default/f/Peek?peek=${ids.a}`, width: 1280 })
     await settle(() => notice() !== null, 'the notice in the panel')
-    expect(notice()!.textContent).toContain(t.fmt.labelled(t.errors.unknown, '编辑器坏了'))
+    expect(notice()!.textContent).toContain(t.fmt.labeled(t.errors.unknown, '编辑器坏了'))
     expect(notice()!.textContent).not.toContain(t.peek.loadFailed)
     expect(buttons()).toEqual([t.common.close])
     expect(reload).not.toHaveBeenCalled()

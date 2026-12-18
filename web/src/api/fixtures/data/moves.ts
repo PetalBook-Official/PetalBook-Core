@@ -1,5 +1,5 @@
 // Moving spaces between storage modes, as the mock plays it (docs/api.md, "When the mode changes"). A space is in a
-// mode (`server`: no remote; `tenant`: a remote made at the organisation's target; `own`: any other remote). A move to
+// mode (`server`: no remote; `tenant`: a remote made at the organization's target; `own`: any other remote). A move to
 // `tenant` or `server` is a job of kind `storage.move` that has MOVE_STEPS steps and lasts MOVE_SECONDS on the mock's
 // clock; it ends with the space in its new mode. A move to `own` moves nothing: the owner connects.
 
@@ -8,7 +8,7 @@ import type { FixtureData } from './model.ts'
 
 export const MOVE_STEPS = 5
 export const MOVE_SECONDS = 5
-// The organisation's storage target the mock moves spaces to.
+// The organization's storage target the mock moves spaces to.
 export const MOCK_TARGET = 'tgt-acme'
 
 export interface MoveRun {

@@ -1,5 +1,5 @@
 // The installations of the site's GitHub App, each connected to its one owner (docs/api.md, "The GitHub provider",
-// "Installations"): a person's own, under /account/github, and an organisation's, under /admin/github (in the console's
+// "Installations"): a person's own, under /account/github, and an organization's, under /admin/github (in the console's
 // scope). The same calls serve both; `of` says whose.
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { enc, request } from './client'
@@ -21,8 +21,8 @@ const providerQuery = (provider: string, more = '') => {
 const base = (of: GitHubInstallationsOf) => (of === 'mine' ? '/account/github' : '/admin/github')
 
 export const githubInstallsApi = {
-  // The address of the App's installation page; GitHub sends the browser back to `ret`. An organisation names the
-  // GitHub organisation (`account`): the server connects only an installation there.
+  // The address of the App's installation page; GitHub sends the browser back to `ret`. An organization names the
+  // GitHub organization (`account`): the server connects only an installation there.
   start: (of: GitHubInstallationsOf, ret: string, account?: string, provider?: string) =>
     request<{ url: string }>(`${base(of)}/install`, {
       method: 'POST',

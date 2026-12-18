@@ -36,7 +36,7 @@ type Opened struct {
 	ID, Name, Inbox, Tenant string
 	// CanManage: the caller holds the manage permission in the space (what a
 	// type change asks). ViaAdmin: the caller reached the space as an
-	// administrator, not as its member (favourites are a member's). IndexOnly:
+	// administrator, not as its member (favorites are a member's). IndexOnly:
 	// the space was opened for its index alone (an evicted space, not restored).
 	CanManage, ViaAdmin, IndexOnly bool
 }
@@ -104,9 +104,9 @@ type Host interface {
 	Daily(c *Call) (Daily, error)
 	// Problems are what is wrong in the spaces the caller writes in, at most as
 	// many as a list may hold, and how many more spaces have problems than are
-	// listed (the notification centre shows them as derived items). They are
+	// listed (the notification center shows them as derived items). They are
 	// those of the tenant the request acts in, so the name of a space of one
-	// organisation is never listed in another.
+	// organization is never listed in another.
 	Problems(c *Call) (list []space.Problems, more int, err error)
 	// Personal opens the caller's own space, where their preferences are
 	// kept, and says who a write there is credited to. release is called when
@@ -135,7 +135,7 @@ type Host interface {
 	Fail(w http.ResponseWriter, err error) bool
 }
 
-// State is where a person's own state is kept (drafts, favourites, folder
+// State is where a person's own state is kept (drafts, favorites, folder
 // moves, the marks of notifications): the server's state database, or the
 // engine's own file.
 type State interface {

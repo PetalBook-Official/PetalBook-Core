@@ -340,7 +340,7 @@ func TestBookkeepingFinishesWhenTheClientGoesAway(t *testing.T) {
 		f := newFixture(t, st, Config{})
 		p := f.page("T", "one\n")
 		f.put(p, p.Rev, "two\n")
-		// The request is cancelled after the file was written and before the
+		// The request is canceled after the file was written and before the
 		// draft row was removed.
 		cctx, cancel := context.WithCancel(ctx)
 		f.svc.afterSave = cancel

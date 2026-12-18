@@ -2,7 +2,7 @@ package index
 
 import "testing"
 
-// An icon or a colour written by hand that is none is read as none: a client
+// An icon or a color written by hand that is none is read as none: a client
 // that looks the icon up by name must never be given "constructor".
 func TestAnIconThatIsNoneIsNotIndexed(t *testing.T) {
 	t.Parallel()
