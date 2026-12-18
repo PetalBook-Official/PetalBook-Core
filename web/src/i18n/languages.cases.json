@@ -1,0 +1,161 @@
+{
+  "resolve": [
+    ["en-US", "en-US"],
+    ["EN-us", "en-US"],
+    ["en_US", "en-US"],
+    ["en_US.UTF-8", "en-US"],
+    [" zh-cn ", "zh-CN"],
+    ["zh_CN.UTF-8", "zh-CN"],
+    ["zh_CN.utf8@pinyin", "zh-CN"],
+    ["zh_TW.UTF-8", "zh-TW"],
+    ["ZH_hk", "zh-HK"],
+    ["en-GB", "en-GB"],
+    ["en_GB", "en-GB"],
+    ["zh-SG", "zh-SG"],
+    ["en", "en-US"],
+    ["en-AU", "en-US"],
+    ["en-Latn", "en-US"],
+    ["en-Latn-US", "en-US"],
+    ["EN", "en-US"],
+    ["en-CA", "en-US"],
+    ["zh", "zh-CN"],
+    ["zh-Hans", "zh-CN"],
+    ["zh-Hans-CN", "zh-CN"],
+    ["zh-MY", "zh-CN"],
+    ["zh_Hans", "zh-CN"],
+    ["zh-Hans-SG", "zh-SG"],
+    ["zh-Hans-HK", "zh-CN"],
+    ["zh-Hant", "zh-TW"],
+    ["zh-MO", "zh-TW"],
+    ["zh-Hant-HK", "zh-HK"],
+    ["zh-Hant-TW", "zh-TW"],
+    ["zh-Hant-CN", "zh-TW"],
+    ["zh_Hant_HK.UTF-8", "zh-HK"],
+    ["", ""],
+    [" ", ""],
+    ["fr", ""],
+    ["fr-FR", ""],
+    ["ja-JP", ""],
+    ["english", ""],
+    ["und", ""],
+    ["C", ""],
+    ["POSIX", ""],
+    ["*", ""],
+    ["e", ""],
+    ["en US", ""],
+    ["en--US", ""],
+    ["zh-", ""],
+    [".UTF-8", ""],
+    ["12", ""],
+    ["en-US-x-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", ""]
+  ],
+  "acceptLanguage": [
+    ["", ""],
+    ["en-US", "en-US"],
+    ["zh-CN,zh;q=0.9,en;q=0.8", "zh-CN"],
+    ["fr-FR,fr;q=0.9,en;q=0.8", "en-US"],
+    ["fr, de;q=0.9", ""],
+    ["*", ""],
+    ["en;q=0.5, zh-CN;q=0.9", "zh-CN"],
+    ["en;q=0.5, zh-CN", "zh-CN"],
+    ["zh, en", "zh-CN"],
+    ["en, zh", "en-US"],
+    ["zh-TW;q=0.8, en-GB;q=0.8", "zh-TW"],
+    ["en-GB;q=0.8, zh-TW;q=0.8", "en-GB"],
+    ["zh;q=0, en;q=0.1", "en-US"],
+    ["zh;q=0.0, en;q=0.001", "en-US"],
+    ["zh;q=0", ""],
+    ["zh;q=0,en;q=0", ""],
+    ["zh;Q=0, en", "en-US"],
+    ["zh; q = 0, en", "en-US"],
+    ["zh;q=abc, en;q=0.1", "en-US"],
+    ["zh;q=, en;q=0.1", "en-US"],
+    ["zh;q=NaN, en;q=0.1", "en-US"],
+    ["zh;q=-1, en;q=0.1", "en-US"],
+    ["zh;q=1.5, en;q=0.1", "en-US"],
+    ["zh;q=1.001, en;q=0.1", "en-US"],
+    ["zh;q=0.1234, en;q=0.1", "en-US"],
+    ["zh;q=1e-1, en;q=0.1", "en-US"],
+    ["zh;q=+0.5, en;q=0.1", "en-US"],
+    ["zh;q=.5, en;q=0.1", "en-US"],
+    ["zh;q=0x1, en;q=0.1", "en-US"],
+    ["zh;q=Inf, en;q=0.1", "en-US"],
+    ["zh;q=2, en;q=0.1", "en-US"],
+    ["zh;q=1, en", "zh-CN"],
+    ["zh;q=1.0, en", "zh-CN"],
+    ["zh;q=1.000, en", "zh-CN"],
+    ["zh;q=1., en", "zh-CN"],
+    ["zh;q=0.001, en;q=0.002", "en-US"],
+    ["zh;q=0.5, en;q=0.500", "zh-CN"],
+    ["zh;q=0., en;q=0.1", "en-US"],
+    ["zh;q=0.000, en;q=0.1", "en-US"],
+    ["zh;level=1;q=0.2, en;q=0.1", "zh-CN"],
+    [",, ,zh_TW ,", "zh-TW"],
+    ["zh-Hant;q=0.9, zh-Hans;q=0.8", "zh-TW"],
+    ["xx-bogus-;q=1, ja;q=0.9, en;q=0.1", "en-US"]
+  ],
+  "contentOf": [
+    ["en-US", "en-US"],
+    ["zh-CN", "zh-CN"],
+    ["en-GB", "en-US"],
+    ["zh-SG", "zh-CN"],
+    ["zh-TW", "zh-CN"],
+    ["zh-HK", "zh-CN"],
+    ["", ""],
+    ["fr-FR", ""],
+    ["en", ""],
+    ["EN-us", ""]
+  ],
+  "fallback": [
+    {
+      "tag": "en-US",
+      "default": "en-US",
+      "want": ["en-US"]
+    },
+    {
+      "tag": "zh-CN",
+      "default": "en-US",
+      "want": ["zh-CN", "en-US"]
+    },
+    {
+      "tag": "zh-TW",
+      "default": "en-US",
+      "want": ["zh-TW", "zh-CN", "en-US"]
+    },
+    {
+      "tag": "en-GB",
+      "default": "zh-CN",
+      "want": ["en-GB", "en-US", "zh-CN"]
+    },
+    {
+      "tag": "zh-HK",
+      "default": "en-GB",
+      "want": ["zh-HK", "zh-CN", "en-GB", "en-US"]
+    },
+    {
+      "tag": "",
+      "default": "zh-TW",
+      "want": ["zh-TW", "zh-CN", "en-US"]
+    },
+    {
+      "tag": "zh-CN",
+      "default": "zh-TW",
+      "want": ["zh-CN", "zh-TW", "en-US"]
+    },
+    {
+      "tag": "fr-FR",
+      "default": "zh-SG",
+      "want": ["zh-SG", "zh-CN", "en-US"]
+    },
+    {
+      "tag": "",
+      "default": "",
+      "want": ["en-US"]
+    },
+    {
+      "tag": "xx",
+      "default": "yy",
+      "want": ["en-US"]
+    }
+  ]
+}
