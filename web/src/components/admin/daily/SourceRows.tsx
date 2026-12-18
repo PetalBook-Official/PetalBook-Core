@@ -229,9 +229,26 @@ function SourcePanel({
     else out[id] = next
     setOptions(out)
   }
+  // A list of only interfaces whose text is not in the readers' language: they get it in the source's own language.
+  // A language's row: no listed interface has that language. The "all other languages" row: every one has only
+  // some languages, so a reader of another one gets that text too.
+  const apiOf = (it: Item) => (it.kind === 'api' ? allApis.find((a) => a.id === it.id) : undefined)
+  const onlyOthers =
+    items.length > 0 &&
+    items.every((it) => {
+      const a = apiOf(it)
+      if (!a?.builtin) return false
+      return l === '' ? true : matchTag(l, a.languages ?? [a.lang]) === null
+    })
+  const note = l === '' ? d.sourceOtherLanguages : d.sourceOtherLanguage
   return (
     <>
       {items.length === 0 && <p className="text-xs text-muted-foreground">{d.sourceNone}</p>}
+      {onlyOthers && (
+        <p className="text-xs text-muted-foreground" data-slot="source-other-language">
+          {note(items.map((it) => (it.kind === 'api' ? nameOf(it.id) : '')).join(', '), items.length)}
+        </p>
+      )}
       {items.length > 0 && (
         <ol className="grid gap-2" data-slot="default-api-list">
           {items.map((it, i) => {

@@ -270,10 +270,12 @@ the server piece**:
 
 **Not languages of the registry.** The daily text works with the languages of
 the world's quote services, not of PetalBook's interface: its sources,
-interfaces, lines and `daily.languages` take any well-formed BCP 47 tag with a
-script where the script is what differs (`zh-Hans`, `zh-Hant`, `en`, `pt-BR`;
-see "Home: the daily text and favorites"), and a reader's registry tag is
-matched to them the BCP 47 way (`zh-CN` finds `zh-Hans`, `en-US` finds `en`).
+interfaces, lines and `daily.languages` name languages with full BCP 47 tags
+with a region, as the registry does (`zh-CN`, `zh-TW`, `en-US`, `ja-JP`,
+`pt-BR`; see "Home: the daily text and favorites"), and any other well-formed
+tag is taken as written. A reader's registry tag is matched to them the same tag
+first, then the same language in the same script, then the same language
+(`zh-HK` finds `zh-TW`, `en-GB` finds `en-US`).
 Its option labels are keyed by registry tag (`{"zh-CN": "动画", "en-US":
 "Anime"}`). The `language` of a feedback report's diagnostics is the browser's
 own, as it says. A published site's `<html lang>` is guessed from its pages
@@ -6279,10 +6281,10 @@ type (the header's, else the folder's, see Page types). **By language:**
 language keys (`daily: {folder: x, zh: {…}}`) is "all languages": the fallback
 for the languages that have none of their own; written alone it is the source
 of every language. For a language the source is that of the language, else
-that of the language without its region (`zh` for `zh-CN`), else "all
-languages", else, so that a language nobody wrote a source for still gets a
+that of the same language in the same script (`zh-TW` for `zh-HK`), else that
+of the same language, else "all languages", else, so that a language nobody wrote a source for still gets a
 text, the first by the order of the codes. Two spellings of one language
-(`zh:` beside `zh-Hans:`) are read as the one under the canonical key, and the
+(`zh:` beside `zh-CN:`) are read as the one under the canonical key, and the
 next save writes that one key only. Moving or renaming a folder carries the `folder` of
 every source with it, in the same commit as its bindings (and, after a crash,
 at the next start). Deleting a folder leaves the source as it is; it then meets
@@ -6378,11 +6380,11 @@ interfaces that are set up.
 
 ```json
 {"inherit": true, "apis": ["hitokoto"], "options": {"hitokoto": {"categories": ["d", "i"]}},
- "available": [{"id": "hitokoto", "name": "一言", "lang": "zh-Hans", "languages": ["zh-Hans", "zh-Hant"],
+ "available": [{"id": "hitokoto", "name": "一言", "lang": "zh-CN", "languages": ["zh-CN", "zh-TW"],
                 "options": [{"key": "categories", "param": "c", "kind": "multi",
                              "values": [{"value": "a", "label": {"zh-CN": "动画", "en-US": "Anime"}}, "…"]}]},
                {"id": "quotes", "name": "Quotes", "lang": "en"}],
- "languages": ["zh-Hans", "en"], "allowed": {"own": true, "api": true}, "default": {"kind": "list"}}
+ "languages": ["zh-CN", "en-US"], "allowed": {"own": true, "api": true}, "default": {"kind": "list"}}
 ```
 
 `inherit` is whether the space shows the server's default when it has nothing
@@ -6448,7 +6450,7 @@ protection of the network is in one place).
 {"knownLanguages": [ /* below */ ],
  "apis": [ /* interfaces, below */ ],
  "providers": [ /* built-in interfaces, below */ ],
- "lines": {"total": 6, "byLang": {"zh-Hans": 3, "en": 2, "": 1}, "max": 5000}}
+ "lines": {"total": 6, "byLang": {"zh-CN": 3, "en-US": 2, "": 1}, "max": 5000}}
 ```
 
 The interfaces, the providers and the lines only. The default, the languages and
@@ -6493,20 +6495,27 @@ write.
   and rate limit), and the `allow.api` lock does not apply to it: it limits
   what spaces may choose, not the administrators' own default.
 - `languages` are the languages the settings pages have a tab for besides
-  "all languages", as BCP 47 language tags in canonical form (`zh-Hans`,
-  `zh-Hant`, `en`, `pt-BR`; each once, at most 30), `["zh-Hans", "en"]` to begin
-  with. Every language tag anywhere in the daily text (this list, per-language
+  "all languages", as BCP 47 language tags with a region (`zh-CN`,
+  `zh-TW`, `en-US`, `pt-BR`; each once, at most 30), `["zh-CN", "en-US"]` to begin
+  with. A loose or old tag is read as the full one and stored as that (`en` is
+  `en-US`, `zh` and `zh-Hans` are `zh-CN`, `zh-Hant` is `zh-TW`, `ja` is
+  `ja-JP`), here and in every other place the daily text takes a language (a
+  `langMap` key, a source's `lang`, a line's language); a valid tag that is
+  not in the list is kept as written. Every language tag anywhere in the daily text (this list, per-language
   sources, interfaces, lines, the `lang` of `GET …/daily`) must be a well-formed
   tag whose language subtag is in the IANA registry: `cn`, `english` or
   `zh_CN` are refused with `400 invalid`, `error: "bad_language"`. The server
-  writes tags in canonical form (`ZH-cn` is stored as `zh-CN`). A reader's
-  language is matched to the configured ones the usual BCP 47 way (`zh-CN` and
-  `zh-SG` find `zh-Hans`, `zh-TW` and `zh-HK` find `zh-Hant`, `en-GB` finds
-  `en`); another script of the same language is tried before "all languages"
-  (`zh-TW` finds `zh-Hans` when there is no `zh-Hant`), then "all languages". `GET /api/admin/daily` also returns
-  `knownLanguages`: `[{"tag": "zh-Hans", "name": "中文（简体）", "english": "Chinese (Simplified)"}, …]`,
-  the common languages a client offers to pick from (any valid tag may still be
-  typed).
+  writes tags in canonical form (`ZH-cn` is stored as `zh-CN`). The tab a
+  reader sees is chosen in this order: the same tag; the same language in the
+  same script (`zh-HK` and `zh-MO` find `zh-TW`, `zh-SG` finds `zh-CN`, `en-GB`
+  finds `en-US`); the same language in any region or script (`zh-TW` finds
+  `zh-CN` when there is no Traditional one); then "all languages". Of
+  several equal ones the first of the registry's order wins (`zh-TW` before
+  `zh-HK`), else the first configured. `GET /api/admin/daily` also returns
+  `knownLanguages`: `[{"tag": "zh-CN", "name": "简体中文", "english": "Chinese (Simplified)"}, …]`,
+  the common languages a client offers to pick from, named as the registry
+  names the tags it has (`en-GB`, `zh-HK` and `zh-SG` are there so a source can
+  name them; any valid tag may still be typed).
 - `allow` is what the spaces may do: `own` is whether a space may have a source
   of its own (`daily` in its `space.yml`), `api` whether it may choose an
   external interface. Both are `true` until set; `PUT` takes either or both
@@ -6610,7 +6619,7 @@ above that breaks a rule (the message says which), or one of the codes of
 **Built-in interfaces** (`providers`): services the server knows how to ask,
 so an administrator only switches one on — no address, paths or language
 codes to fill in. `GET /api/admin/daily` lists them as
-`{"id": "hitokoto", "name": "一言", "languages": ["zh-Hans", "zh-Hant"], "site": "https://hitokoto.cn", "note": "…", "enabled": false, "refresh": "daily", "minutes": 0, "rps": 20, "maxRps": 20, "skipNew": true, "options": [{"key": "categories", "param": "c", "kind": "multi", "values": [{"value": "a", "label": {"zh-CN": "动画", "en-US": "Anime"}}, "…"]}]}`
+`{"id": "hitokoto", "name": "一言", "languages": ["zh-CN", "zh-TW"], "site": "https://hitokoto.cn", "note": "…", "enabled": false, "refresh": "daily", "minutes": 0, "rps": 20, "maxRps": 20, "skipNew": true, "options": [{"key": "categories", "param": "c", "kind": "multi", "values": [{"value": "a", "label": {"zh-CN": "动画", "en-US": "Anime"}}, "…"]}]}`
 (`options` are what a reader may choose of the service, `[]` for none; `minutes` is set when `refresh` is `"minutes"`; `maxRps` is the service's own limit, the most `rps` may be).
 `PUT /api/admin/daily/providers/{id}` takes `{"enabled": true}` and optionally
 `refresh`, `minutes`, `rps` (not above the service's own limit) and
@@ -6619,24 +6628,24 @@ interface appears in `apis` with `"builtin": true` and can be chosen by spaces
 and as the site default like any other; its address, paths, link and language
 mapping cannot be changed (`400 invalid`, `error: "builtin"`). None is enabled
 until an administrator enables it, and no service is contacted before that.
-Today: `hitokoto` (一言, the international line; `zh-Hans`, `zh-Hant`; link
+Today: `hitokoto` (一言, the international line; `zh-CN`, `zh-TW`; link
 back to the sentence as the service asks, kept in the answer but never shown as a
-link by the web app) `zenquotes` (ZenQuotes, quote of the day; `en`; its terms
+link by the web app) `zenquotes` (ZenQuotes, quote of the day; `en-US`; its terms
 require a link back to ZenQuotes, which PetalBook does not show, so it is in no
 default and an administrator enables it at their own judgment; it allows 5
-requests per 30 seconds per address, so `rps` is at most 0.1), `favqs` (FavQs, quote of the day; `en`), `animechan`
+requests per 30 seconds per address, so `rps` is at most 0.1), `favqs` (FavQs, quote of the day; `en-US`), `animechan`
 (Animechan, anime quotes with the anime as `source` and the character as
-`author`; `en`; 100 requests a day per address, so `rps` is at most 1/60 and
+`author`; `en-US`; 100 requests a day per address, so `rps` is at most 1/60 and
 "another" does not ask it again), `dummyjson` (DummyJSON, about 1,400 quotes made
-for developers' tests; `en`; `skipNew`), `jinrishici` (今日诗词, classical
-poetry through the service's older interface; `zh-Hans`, `zh-Hant`; `skipNew`;
-option `category`), `shanbay` (扇贝每日一句; `zh-Hans`, `en`) and `iciba`
-(金山词霸每日一句; `zh-Hans`, `en`). The last two answer in both languages at
+for developers' tests; `en-US`; `skipNew`), `jinrishici` (今日诗词, classical
+poetry through the service's older interface; `zh-CN`, `zh-TW`; `skipNew`;
+option `category`), `shanbay` (扇贝每日一句; `zh-CN`, `en-US`) and `iciba`
+(金山词霸每日一句; `zh-CN`, `en-US`). The last two answer in both languages at
 once: each language is a lane of its own, and a reader gets the one text in
-their language (the translation or note for `zh-Hans`, the English for `en`),
-never both. `shanbay` and `iciba` serve only the languages they have, `zh-Hans`
-and `en`, matched the way languages are everywhere (`zh-Hant` and `zh-TW` are
-matched to `zh-Hans`, `en-GB` to `en`): a reader of another language (`fr`) is
+their language (the translation or note for `zh-CN`, the English for `en-US`),
+never both. `shanbay` and `iciba` serve only the languages they have, `zh-CN`
+and `en-US`, matched the way languages are everywhere (`zh-TW` and `zh-HK` are
+matched to `zh-CN`, `en-GB` to `en-US`): a reader of another language (`fr`) is
 given none of their text, they are skipped, and the next source of the list
 answers (with none the reason is `no_source`). `shanbay` is the interface the service's own mini program uses, not
 a published API, so it may change. `iciba` labels its JSON `text/html`, which is
@@ -6672,15 +6681,21 @@ stored as none). `jinrishici` has `category`: `all`, the first level (`shuqing`,
 publishes that answered with JSON when checked.
 
 **Only the reader's language.** The daily text is in the language of the reader
-and no other: the source for the language they are matched to (BCP 47, so
-`zh-Hant` finds `zh-Hans`), else the one for "all other languages", and when
+and no other: the source for the language they are matched to (matched as above, so
+`zh-HK` finds `zh-TW`), else the one for "all other languages", and when
 there is none the answer has no text and the page shows its greeting alone. Lines
 and pages of another language are not used in its place, and neither is an
 interface a space chose that is made for another language. A built-in interface
 serves the languages it has (`languages` of the provider): `hitokoto` and
 `jinrishici` have Chinese only, `zenquotes`, `favqs`, `animechan` and
 `dummyjson` English only; listing one under a language it does not have is `400
-invalid`, and one listed under `""` is skipped for the readers it has no text for.
+invalid`. Under `""` (and in a space's own list) it may be listed for every
+reader: in a list, the sources that have the reader's language come first and
+take the turns among them, and those that do not follow as a last resort in their
+order, so when no source of the list has the language (一言 alone, an English
+reader) the list is used as it is and the reader gets a text in the source's own
+language rather than an empty card. One that fails or is asked too often falls
+through to the next as before. The settings page notes such a row under it.
 The web app shows the author and source as text, `—— 作者《出处》`, and never as
 a link: `link` is kept in the answer and not drawn.
 
@@ -6699,9 +6714,9 @@ space the list is its `apis` in order, for the reader's language (made for it,
 or else for every language, and none otherwise).
 
 **Language codes in the address**: `{lang}` is filled with the reader's
-language as matched (a canonical BCP 47 tag, e.g. `zh-Hans`). Services that
+language as matched (a canonical BCP 47 tag, e.g. `zh-CN`). Services that
 want another form are given a `langMap` on the interface,
-`{"zh-Hans": "zh", "en": "en"}`, applied before filling in (built-in
+`{"zh-CN": "zh", "en-US": "en"}`, applied before filling in (built-in
 interfaces have theirs set; custom interfaces may set one, keys checked as
 language tags, values 1–35 characters of `[A-Za-z0-9_-]`).
 
