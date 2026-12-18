@@ -374,7 +374,7 @@ describe('the built-in welcome pages', () => {
     await click(dialogButton(tw.builtin.confirm))
     await settle(() => builtinWrites().length === 1 && dialog() === null, 'the call')
     await settle(() => folders().length === 2, 'the status')
-    expect(document.body.textContent).toContain(tw.builtin.made('Welcome pages'))
+    await settle(() => document.body.textContent!.includes(tw.builtin.made('Welcome pages')), 'the toast')
   })
 
   it('says that a template set now is replaced', async () => {
