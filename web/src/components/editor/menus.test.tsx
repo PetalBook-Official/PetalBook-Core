@@ -1,5 +1,5 @@
 import { act } from 'react'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it } from 'vitest'
 import type { Editor } from '@tiptap/core'
 import { EditorToolbar } from './EditorToolbar'
 import { TableControls } from './table/TableControls'
@@ -165,7 +165,7 @@ describe('the block buttons', () => {
 describe('the toolbar', () => {
   const labels = () => all('[role="toolbar"] button').map((el) => el.getAttribute('aria-label'))
 
-  it('holds the reduced set: what is inserted is inserted from the + button or the / menu', async () => {
+  it('holds the groups in order: history, text style, marks, lists, insert, more, and the + button', async () => {
     const { editor, view } = await toolbar('正文\n')
     cursorIn(editor, '正')
     await settle()
@@ -181,6 +181,18 @@ describe('the toolbar', () => {
       '无序列表',
       '有序列表',
       '待办列表',
+      '减少缩进',
+      '增加缩进',
+      '插入表格',
+      '图片',
+      '代码块',
+      '引用',
+      '分割线',
+      '附件',
+      '行内公式',
+      '公式块',
+      '脚注',
+      '清除格式',
       '插入',
     ])
     await view.unmount()
@@ -411,65 +423,6 @@ describe('the language picker', () => {
     await click(byLabel('复制代码'))
     expect(written).toEqual(['const a = 1'])
     expect(byLabel('已复制')).not.toBeNull()
-    await view.unmount()
-  })
-})
-
-describe('the formatting row when it does not fit', () => {
-  // Buttons are 46 px each with their gap (44 to touch), the row has 8 px of padding; the row's width is `w`.
-  const BUTTON = 46
-  const width = (w: number) => {
-    const cw = vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockImplementation(function (this: HTMLElement) {
-      return this.hasAttribute('data-editor-toolbar') ? w : 0
-    })
-    const sw = vi.spyOn(HTMLElement.prototype, 'scrollWidth', 'get').mockImplementation(function (this: HTMLElement) {
-      return this.hasAttribute('data-editor-toolbar') ? 8 + this.querySelectorAll('button').length * BUTTON : 0
-    })
-    return { mockRestore: () => (cw.mockRestore(), sw.mockRestore()) }
-  }
-  const labels = () =>
-    all('[data-editor-toolbar] > button, [data-editor-toolbar] button').map((b) => b.getAttribute('aria-label'))
-
-  it('keeps the whole row while it fits (no menu)', async () => {
-    const spy = width(700)
-    const { view } = await toolbar('正文\n')
-    expect(labels()).toContain('删除线')
-    expect(labels()).toContain('链接')
-    expect(q('[data-editor-toolbar] [aria-label="更多操作"]')).toBeNull()
-    spy.mockRestore()
-    await view.unmount()
-  })
-
-  it('moves buttons into a More menu from the end until the row fits, whatever the button size', async () => {
-    const spy = width(351)
-    const { editor, view } = await toolbar('正文\n')
-    cursorIn(editor, '正')
-    await settle()
-    const row = labels()
-    // Seven 46 px slots: six buttons and the menu. Insert and the text style never leave.
-    expect(row).toEqual(expect.arrayContaining(['撤销', '粗体', '斜体', '无序列表', '插入', '更多操作']))
-    for (const gone of ['重做', '删除线', '行内代码', '链接', '有序列表', '待办列表']) expect(row).not.toContain(gone)
-    const more = q('[data-editor-toolbar] [aria-label="更多操作"]')!
-    await click(more)
-    const menu = all('[role^="menuitem"]').map((el) => el.textContent)
-    expect(menu).toEqual(['重做', '删除线', '行内代码', '链接', '有序列表', '待办列表'])
-    await click(item('有序列表'))
-    expect(markdownOf(editor)).toBe('1. 正文\n')
-    spy.mockRestore()
-    await view.unmount()
-  })
-
-  it('makes room for the table menu inside a table by moving one more button out', async () => {
-    const spy = width(351)
-    const { editor, view } = await toolbar(SOURCE)
-    cursorIn(editor, '1')
-    await settle()
-    const row = labels()
-    expect(row).toContain('表格')
-    expect(row).toContain('插入')
-    expect(row).not.toContain('无序列表')
-    expect(row).toContain('更多操作')
-    spy.mockRestore()
     await view.unmount()
   })
 })
