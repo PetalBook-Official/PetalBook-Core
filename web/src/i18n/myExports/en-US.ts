@@ -60,6 +60,7 @@ export const myExportsEn: MyExportsMessages = {
     // On the page of a disabled account (it cannot verify again, and its spaces are not reachable).
     notIncludedDisabled: 'The contents of your spaces are not included. The zip lists the spaces you own.',
     limitsDisabled: 'You can ask once in 24 hours.',
+    startedDisabled: 'Your account data is being prepared. The file will appear on this page when it is ready.',
     button: 'Prepare my account data',
     starting: 'Asking…',
     started: 'Your account data is being prepared. We will notify you when it is ready.',

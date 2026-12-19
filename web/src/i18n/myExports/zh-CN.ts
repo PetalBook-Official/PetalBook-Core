@@ -60,6 +60,7 @@ export const myExportsZhCN = {
     limits: '每 24 小时可以申请一次。申请前需要再次验证身份。',
     notIncludedDisabled: '空间里的内容不在其中；压缩包会列出你拥有的空间。',
     limitsDisabled: '每 24 小时可以申请一次。',
+    startedDisabled: '你的账号数据正在准备，好了文件会出现在这个页面上。',
     button: '准备我的账号数据',
     starting: '正在申请…',
     started: '你的账号数据正在准备，好了会通知你。',

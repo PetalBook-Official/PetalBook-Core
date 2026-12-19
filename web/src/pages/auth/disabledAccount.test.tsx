@@ -105,6 +105,10 @@ describe('the page of a disabled account', () => {
     await settle(() => document.querySelector('[data-slot="account-data-status"]') !== null, 'the status')
     expect(document.querySelector('[data-slot="account-data-status"]')?.getAttribute('data-state')).toBe('queued')
     expect(ask().disabled).toBe(true)
+    // It promises no notification (the account is disabled and gets none): the file appears on this page.
+    await settle(() => text().includes(tmx.account.startedDisabled), 'the words after asking')
+    expect(tmx.account.startedDisabled).not.toMatch(/notify|通知/)
+    expect(text()).not.toContain(tmx.account.started)
   })
 
   it('has the link to download an account data that is ready, and the day’s limit while there is one', async () => {
