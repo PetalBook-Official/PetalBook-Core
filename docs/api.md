@@ -5911,9 +5911,10 @@ An example, redacted:
   less; the share follows the room the disk has at the moment. The exports an administrator makes from the console (the
   multi-space archive, and the export of spaces or recycled spaces confirmed in the console) do not count against
   the per-person limits, and do not take a place of the person's own. They have a cap of their own for each organisation
-  (the tenant of the job), all its administrators together, with the organisation's values of `exports.activePerPerson`
+  (the tenant of the job), all its tenant administrators together, with the organisation's values of `exports.activePerPerson`
   (`409 export_pending`) and `exports.keptPerPerson` (`409 export_limit`); no bytes cap of the organisation, and the
-  server's limits apply to them as to every export (so that one organisation's administrator cannot fill the queue
+  server's limits apply to them as to every export. A site administrator's archives are held by the server's limits
+  only: they neither count against an organisation's cap nor are refused by it (so that one organisation's administrator cannot fill the queue
   and the disk share for the others). A person's account data is not held by `exports.bytesPerPerson` (the server's
   room and `exports.maxBytes` hold it, and the count of active and kept ones). **Paused for room:** while the data disk's free room is below the storage's emergency reserve
   (`storage.advanced.reserveBytes`, or the larger of 5% of the budget and 2 GiB; as the storage pressure last measured
