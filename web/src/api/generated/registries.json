@@ -1401,6 +1401,7 @@
     "jobs.perTenant",
     "users.emailNonAscii",
     "accounts.multipleEmails",
+    "accounts.disabledData",
     "users.reuseUsernames",
     "quota.spacesPerPerson",
     "quota.bytesPerPerson",

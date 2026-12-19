@@ -57,6 +57,9 @@ export const myExportsEn: MyExportsMessages = {
     notIncluded:
       'The contents of your spaces are not included. Export each space from its settings; the zip lists the spaces you own, with a link to each.',
     limits: 'You can ask once in 24 hours. You will be asked to verify yourself again first.',
+    // On the page of a disabled account (it cannot verify again, and its spaces are not reachable).
+    notIncludedDisabled: 'The contents of your spaces are not included. The zip lists the spaces you own.',
+    limitsDisabled: 'You can ask once in 24 hours.',
     button: 'Prepare my account data',
     starting: 'Asking…',
     started: 'Your account data is being prepared. We will notify you when it is ready.',

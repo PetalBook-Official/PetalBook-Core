@@ -915,6 +915,39 @@ function suite(target: Target) {
           expect(mine.json.user.username).toBe(own)
         })
 
+        it('a disabled account signs in to a restricted session: its account data and signing out, every other route 403 account_disabled; the setting off refuses it as a wrong password', async () => {
+          const p = await newMember(uniq('rs'))
+          const login = { identifier: p.user.username, password: p.password }
+          await as(admin, () => adminApi.updateUser(p.user.id, { disabled: true }))
+          // The setting is the site's: restore it whatever happens.
+          const before = await siteValue(admin, 'accounts.disabledData')
+          try {
+            await putSite(admin, 'accounts.disabledData', true)
+            const b = browser()
+            const wrong = await call(browser(), 'POST', '/api/login', { ...login, password: 'not-the-password' })
+            const r = await call(b, 'POST', '/api/login', login)
+            expect(r.status, JSON.stringify(r.json)).toBe(200)
+            expect(r.json).toMatchObject({ restricted: true, hold: null })
+            expect((await call(b, 'GET', '/api/session')).json).toMatchObject({ restricted: true })
+            const refused = await call(b, 'GET', '/api/spaces')
+            expect([refused.status, refused.json.error]).toEqual([403, 'account_disabled'])
+            const mine = await call(b, 'GET', '/api/account')
+            expect([mine.status, mine.json.error]).toEqual([403, 'account_disabled'])
+            expect((await call(b, 'GET', '/api/exports')).status).toBe(200)
+            expect((await call(b, 'POST', '/api/account/export', {})).status).toBe(202)
+            expect((await call(b, 'POST', '/api/logout', {})).status).toBe(204)
+            // Off: as a wrong password, to the byte, and a session that was open ends at its next request.
+            const open = browser()
+            expect((await call(open, 'POST', '/api/login', login)).status).toBe(200)
+            await putSite(admin, 'accounts.disabledData', false)
+            expect((await call(open, 'GET', '/api/exports')).status).toBe(401)
+            const off = await call(browser(), 'POST', '/api/login', login)
+            expect([off.status, off.json]).toEqual([wrong.status, wrong.json])
+          } finally {
+            await putSite(admin, 'accounts.disabledData', before)
+          }
+        })
+
         it('finds users by part of a username or name, ignoring case, and caps the count; no parameters is everyone', async () => {
           const m = await newMember(uniq('fu'))
           const all = (await as(admin, () => adminApi.users())).users

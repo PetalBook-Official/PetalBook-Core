@@ -655,6 +655,10 @@ Never an error; no session needed. `Cache-Control: no-store`.
   `"password"` when they signed in with a temporary password and must choose a
   new one (`POST /api/account/password`; an administrator set it with
   `POST /api/users/{id}/password`).
+- `restricted`: `true`, and present only then, while the session is the
+  restricted one of an account a site administrator disabled: it reaches its own
+  account data and signing out, and every other route is `403 account_disabled`
+  (see "A disabled account's data").
 - `endedReason`: only when there is no `user` and the request's session cookie
   belonged to a session that ended (the same values as `reason` of a 401, below);
   absent for everyone else, so a cookie that never was a session learns nothing.
@@ -670,7 +674,10 @@ Every JSON sign-in (`POST /api/setup`, `POST /api/login`,
 `POST /api/auth/passkey/finish`) answers `{"user": {…}, "hold": null}` with the
 same `user` (`permissions` included) and `hold` as `GET /api/session` gives the
 new session, so a client needs no second request. The keys are the person's in
-their own tenant. `hold` is `"passkey"`, `"password"` or `null`. Redirect flows
+their own tenant. `hold` is `"passkey"`, `"password"` or `null`. The sign-in of
+an account a site administrator disabled adds `"restricted": true` (only
+`POST /api/login` and `POST /api/auth/passkey/finish` can answer it; see "A
+disabled account's data"); every other answer has no such field. Redirect flows
 (OIDC, SAML, GitHub) answer no JSON: the page that loads reads
 `GET /api/session`.
 
@@ -694,7 +701,8 @@ A password is at least 8 characters and at most 1024 bytes; nothing else is
 required of it.
 
 Every way of signing in ends in the same place: a session for an enabled
-account. They differ in what proves who the person is (a password, a passkey,
+account (or, for a disabled one while the site allows it, the restricted session
+of "A disabled account's data"). They differ in what proves who the person is (a password, a passkey,
 an identity provider) and in what the server checks before it spends any work
 on that proof (the per-address request limit, the captcha, the failure caps;
 see "Rate limit, failure caps and lockout").
@@ -819,8 +827,11 @@ order, and stops at the first refusal:
 6. A wrong password (or no such user, or a user with no password) counts one
    failure against the address, the username and the pair. If the username or
    the pair has now reached the cap: `429 rate_limited`; otherwise
-   `401 unauthenticated`. A disabled user is `401 unauthenticated` too; the
-   message is the same in every case.
+   `401 unauthenticated`. A disabled user is `401 unauthenticated` too, when
+   the site's `accounts.disabledData` is off, or the password is wrong, or the
+   account would be held (below): the message is the same in every case. While
+   the setting is on (the default) a disabled user whose password is right gets
+   the restricted session, after step 7 (see "A disabled account's data").
 7. With the password right: password sign-in refused for this account
    (`ssoOnly`, see "Security settings"): `403 local_login_refused`; a passkey is
    required and the user has one: `403 passkey_required` (the page offers the
@@ -876,7 +887,8 @@ An unknown cookie, a malformed one, one of a session that was signed out with
 `POST /api/logout`, and a record older than 30 days get the plain 401 with no
 `reason`: nothing is told to a cookie that cannot prove it was a session. `GET
 /api/session` carries the same value as `endedReason`. The sign-in answers do
-not change: a disabled account signing in is refused like any wrong password.
+not change: a disabled account signing in is refused like any wrong password, unless the site lets it sign in to
+its account data (`accounts.disabledData`, see "A disabled account's data"); nothing is said before the whole proof is given.
 
 The web app keeps the last person's display name, username or email, avatar URL
 and last sign-in method in this browser's `localStorage` (never a secret), shows
@@ -928,7 +940,10 @@ cookie; `return` is made safe as for single sign-on.
   credential is not registered, the signature or user verification does not
   check out, the authenticator's counter went backwards (a sign that the key was
   copied: refused, recorded in the audit log, and the stored counter is not
-  moved), or the account is disabled. One code and one message for all.
+  moved), or the account is disabled while `accounts.disabledData` is off (or a
+  restricted session would have to be held: below). One code and one message for
+  all. A disabled account with the setting on signs in to the restricted session
+  of "A disabled account's data".
 - `403 local_login_refused`: `ssoOnly` is in effect and the account is not an
   administrator (the site's: an organization's own `ssoOnly` gates entering the
   organization, never the person's own sign-in; see "Security settings").
@@ -1152,7 +1167,7 @@ own.
 | `people_limit` | the tenant the account would land in is at its `quota.people` |
 | `email_in_use` | from 3.6: nobody has this identity, the sign-in vouches for its address, and another account holds that address verified; sign in to that account and link the provider from its settings |
 | `not_allowed` | the account or the tenant may not use this provider (a tenant's provider for another tenant's account, a social provider the tenant does not allow, a site SSO provider not offered to it) or the sign-in is not in `groups.allow` |
-| `disabled` | the account is disabled |
+| `disabled` | the account is disabled and `accounts.disabledData` is off (with it on, the identity provider's answer is the proof of a restricted session: see "A disabled account's data") |
 | `identity_in_use` | `link`: another person has linked this account at this provider |
 | `already_linked` | `link`: the person has an account linked at this provider already (one per provider per person; unlink it first to link another) |
 | `saml_no_email` | SAML: the assertion has no address, neither in the attribute the provider names for it (`mail` by default) nor, with a `NameID` in the `emailAddress` format, as the `NameID`; the administrator maps an email attribute |
@@ -1436,7 +1451,8 @@ The codes of this section, besides those of "Conventions":
 | `reverify_required` | 403 | the action is high-risk and the session is not fresh; `methods` says how to verify again (see "Re-verification for high-risk actions") |
 | `reverify_failed` | 403 | a password, code or passkey given to verify again did not verify |
 | `too_many_passkeys` | 409 | the account has 20 passkeys |
-| `unauthenticated` | 401 | wrong username or password, or a disabled account |
+| `unauthenticated` | 401 | wrong username or password, or a disabled account (while `accounts.disabledData` is off, or when a restricted session would have to be held) |
+| `account_disabled` | 403 | a restricted session (a disabled account's) used a route outside its allow-list (see "A disabled account's data") |
 
 The codes of the security settings and the provider settings are listed with
 them in "Administration".
@@ -5888,6 +5904,58 @@ An example, redacted:
  "passkeys": [{"name": "Laptop", "synced": false, "created": "…", "lastUsed": "…"}],
  "apiTokens": [{"name": "script", "access": "read", "organization": "", "spaces": ["01J…"], "created": "…", "expires": "…", "lastUsed": "", "revoked": false}]}
 ```
+
+#### A disabled account's data
+
+A person whose account a site administrator disabled (`users.disabled`) can still sign in **to download their own account
+data**, as large services allow, unless the site turned that off. The site setting is `accounts.disabledData` (boolean, site
+only, default `true`; Settings, Accounts). Turn it off when an account was disabled because it was compromised.
+
+**Signing in.** The proof is the one every sign-in needs, and nothing is said before it is whole: a password and the steps
+the account has (a passkey where one is required, `local_login_refused` where the rule applies, as for any account), a
+passkey (`POST /api/auth/passkey/finish`), or a single sign-on through a provider the account has linked to sign in (the
+identity provider's answer is the proof). Before that, every answer is exactly the one of a wrong password (`401
+unauthenticated`, `401 passkey_failed`, `sso_error=disabled`), with the same limits, failure caps and lockouts. A disabled
+account that would be **held** (a temporary password to replace, a passkey it must register first) gets no restricted session
+and the same refusal: a restricted session can change nothing, so it cannot do either. An account that is disabled through
+a single sign-on made scoped to an organization by its domain rule is refused as before.
+
+**The session.** `POST /api/login` and `POST /api/auth/passkey/finish` answer `200` with `"restricted": true` (and `hold:
+null`), and `GET /api/session` says `restricted: true` for as long as the session lasts. It is an ordinary cookie session
+with these differences:
+
+- It lasts **one hour** from the sign-in, idle or not, and is never renewed (the cookie's `Max-Age` is 3,600). It is fresh
+  for that hour (it cannot verify again, so the ten minutes of "The actions that ask" are its hour).
+- It proves the person to no organization: not a single sign-on, whichever provider signed it in. The organizations section of
+  the account data therefore follows the rule above (an organization that asks for its own sign-on is left out as
+  `sign_in_required`; the personal home is included).
+- It runs none of what a sign-in sets going (joining organizations by domain, the welcome pages), writes no last-use time of a
+  password, passkey or linked account, does not apply a provider's groups or administrator groups, and asks for no terms.
+- It is audited: the sign-in row (`login`, in `signins`) has `{"method": …, "restricted": true, "disabled": true}`.
+- It is checked at **every request** against the setting: turning `accounts.disabledData` off ends restricted sessions at
+  their next request (`401`, `reason: "disabled"`). Enabling the account again does not upgrade the session: it stays
+  restricted until it ends, and the person signs in again. Disabling an account ends its sessions as always.
+
+**The allow-list.** One list, enforced in the access decision before anything else is looked at (so a route added later is
+refused to it until it is put there; `Routes()` lists it as `RestrictedOK`, and a test tries every route):
+
+| Route | Notes |
+|---|---|
+| `GET /api/session`, `GET /api/meta` | read its own session (with `restricted: true`); the server's description |
+| `POST /api/account/export` | its account data; once in 24 hours with its caps, as for anyone; not held by `exports.bytesPerPerson` |
+| `GET /api/exports`, `GET /api/exports/{id}`, `GET /api/exports/{id}/download`, `DELETE /api/exports/{id}` | only exports **of account data**: an export of a space is not listed, and `404 not_found` for its id |
+| `POST /api/logout` | signing out |
+
+Every other route that looks at the session answers `403 account_disabled` (`This account was disabled by the site's
+administrator…`): reading or changing the account, passwords, passkeys, tokens, spaces, notifications, exports of spaces, an
+OAuth authorization at `/oauth/authorize`, the verifications of "Re-verification for high-risk actions", and carrying the session to
+an organization's host. It creates no token and no grant. The public routes that never look at the session (the sign-in pages' own
+routes) answer a restricted session as they answer anyone.
+
+**The web.** When `GET /api/session` or a sign-in says `restricted`, the app shows one page in place of the app, at every
+address: that the site's administrator disabled the account, **Download my account data** (the same section as Settings,
+Profile, with its states: asking, preparing, ready with its link, and the day's limit, without the link to My exports and the
+words about verifying again), and **Sign out**.
 
 #### How jobs are run
 
@@ -11574,7 +11642,7 @@ administrator may set for one tenant (`forTenant: true` in `GET
 /api/admin/settings`: `storage.assets.ownStorageExempt`, `exports.days`). A
 site-only setting that must be the same for every tenant says why in
 `serverWide` there (`recycle.days`, `exports.maxBytes`, `users.reuseUsernames`,
-`users.emailNonAscii`) and is not in this list.
+`users.emailNonAscii`, `accounts.disabledData`) and is not in this list.
 
 **The default organization (`0000000000`) has no layer of its own: it follows
 the site.** Its people are given the site's values (`GET /api/settings`, and
@@ -13947,6 +14015,7 @@ Owner, 2026-11-23. 3.1's `cache.partial` is removed: there is no switch.
 | `exports.activePerPerson`, `exports.keptPerPerson` | limits, 1 to 100 and 1 to 1,000 | site (a site administrator may set them for one tenant) | 2, 5 | — |
 | `exports.bytesPerPerson` | limit in bytes, 1 MiB to 1 PiB | site (a site administrator may set it for one tenant) | 2 GiB | — |
 | `users.reuseUsernames` | choice `after_purge`, `never` | site (server-wide) | `after_purge` | — |
+| `accounts.disabledData` | boolean | site (server-wide: a disabled account is the server's, not an organization's) | `true` | — |
 | `storage.siteBudget` | bytes or `null` (80% of the disk) | site | `null` | — |
 | `storage.advanced.*` | see "Settings: `storage.siteBudget`, `storage.advanced`" | site; tenant for the evict and archive days and prefetch | balanced | `tighten` for the tenant fields |
 

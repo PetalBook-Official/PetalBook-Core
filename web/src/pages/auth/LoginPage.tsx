@@ -300,7 +300,8 @@ function LoginForm({
       })
       rememberAccount(answer.user, { type: 'password' })
       applySignIn(qc, answer)
-      afterSignIn(answer.user, ret)
+      // An account the site's administrator disabled has one page, at the root: the one the app shows it.
+      afterSignIn(answer.user, answer.restricted ? '/' : ret)
     } catch (err) {
       setBusy(false)
       if (err instanceof ApiError && err.code === 'rate_limited') waitFor(err)
@@ -322,7 +323,7 @@ function LoginForm({
   const passkeyDone = (r: SignInAnswer & { return: string }) => {
     rememberAccount(r.user, { type: 'passkey' })
     applySignIn(qc, r)
-    afterSignIn(r.user, safeReturn(r.return))
+    afterSignIn(r.user, r.restricted ? '/' : safeReturn(r.return))
   }
 
   if (redirecting) {

@@ -24,7 +24,9 @@ const TONE: Record<MyExport['state'], StatusTone> = {
 // Download my account data (docs/api.md, "Download my account data"): what the zip holds, one button that asks for it
 // (the client asks the person to verify themselves again by itself when the server wants it), and where the last
 // request stands, with its link to My exports. Accounts mode only: the profile panel is not shown without accounts.
-export function AccountDataSection() {
+// `restricted` is the page of a disabled account (pages/auth/DisabledAccountPage): its session reaches nothing but this,
+// so there is no My exports to open, no verifying again to promise, and no spaces to export.
+export function AccountDataSection({ restricted = false }: { restricted?: boolean }) {
   const a = tmx.account
   const list = useMyExports(true)
   const start = useStartAccountExport()
@@ -72,8 +74,8 @@ export function AccountDataSection() {
             ))}
           </ul>
         </div>
-        <p className="text-muted-foreground">{a.notIncluded}</p>
-        <p className="text-xs text-muted-foreground">{a.limits}</p>
+        <p className="text-muted-foreground">{restricted ? a.notIncludedDisabled : a.notIncluded}</p>
+        <p className="text-xs text-muted-foreground">{restricted ? a.limitsDisabled : a.limits}</p>
         <div className="flex flex-wrap items-center gap-2">
           <Button type="button" disabled={waiting || held || start.isPending} onClick={ask} data-account-data-ask>
             <FileArchive aria-hidden="true" />
@@ -85,9 +87,11 @@ export function AccountDataSection() {
               {a.download}
             </Button>
           )}
-          <Button variant="outline" render={<Link to="/exports" />}>
-            {a.open}
-          </Button>
+          {!restricted && (
+            <Button variant="outline" render={<Link to="/exports" />}>
+              {a.open}
+            </Button>
+          )}
         </div>
         {held && !waiting && (
           <p className="text-xs text-muted-foreground" data-slot="account-data-wait">

@@ -72,6 +72,7 @@ const RegisterWaitingPage = MailPage('RegisterWaitingPage')
 const VerifyEmailPage = MailPage('VerifyEmailPage')
 const ForgotPage = MailPage('ForgotPage')
 const ResetPasswordPage = MailPage('ResetPasswordPage')
+const DisabledAccountPage = lazy(() => import('@/pages/auth/DisabledAccountPage'))
 const HeldPage = lazy(() => import('@/pages/auth/HeldPage'))
 const TermsPage = lazy(() => import('@/pages/auth/TermsPage'))
 const PasswordChangePage = lazy(() => import('@/pages/auth/PasswordChangePage'))
@@ -199,6 +200,9 @@ function AuthGate() {
   if (s.mode === 'accounts') {
     if (s.setup) return <Navigate to="/setup" replace />
     if (!s.user) return <Navigate to={signedOutUrl(browserAddress())} replace />
+    // An account the site's administrator disabled: its session reaches its account data and signing out, and the
+    // page that offers them is all there is.
+    if (s.restricted) return later(<DisabledAccountPage />)
     // A person who must have a passkey and has none: nothing but the page to set one up.
     if (s.hold === 'passkey') return later(<HeldPage />)
     // A person who signed in with a temporary password: nothing but the page to choose their own.

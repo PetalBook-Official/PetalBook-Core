@@ -462,6 +462,7 @@ export const tenantsZhCN = {
       'jobs.perTenant': '一个组织同时运行的后台任务数',
       'users.emailNonAscii': '允许含非 ASCII 字符的邮箱',
       'accounts.multipleEmails': '一个账号可以有多个邮箱',
+      'accounts.disabledData': '已停用的账号可以下载自己的数据',
       'storage.assets': '附件放在哪里',
       'storage.assets.ownStorageExempt': '放在自己存储上的空间不受此限制',
       'features.ownSso': '组织自己的单点登录提供方',
@@ -657,6 +658,8 @@ export const tenantsZhCN = {
       'recycle.days': '删除的空间和人先在回收站保留多少天，之后才真正清除。只有全站管理员能设。',
       'accounts.multipleEmails':
         '默认关。开启后，一个人可以给账号添加更多邮箱（点开发给它的链接后才生效），把验证过的邮箱设为主邮箱，删除其他邮箱；任何验证过的邮箱都能登录。每个邮箱在整个服务器上仍然唯一。再关掉时，多出的邮箱会保留，但不显示，也不能用来登录。全站可以设定下级能否更改它；组织在此范围内自行决定。',
+      'accounts.disabledData':
+        '默认开启：被站点管理员停用的账号，仍然可以用登录本来需要的验证（密码以及通行密钥这一步，或通行密钥，或单点登录）登录，下载自己的账号数据并退出登录；除此之外什么都不能做，也不能导出空间。如果账号是因为被盗用而停用的，可以关掉它：这样的登录会像以前一样被拒绝，已经打开的受限会话在下一次请求时结束。只有全站管理员能设。',
       'users.emailNonAscii':
         '默认关闭：含非 ASCII 字符的邮箱（@ 前是 Unicode 名字，或国际化域名）会被拒绝。开启后可以使用，并按统一的形式比较（域名转成 punycode，名字规范化并忽略大小写），所以仍然不会重复。给这类邮箱发信需要支持 SMTPUTF8 的邮件中继。只有全站管理员能设。',
       'storage.assets':

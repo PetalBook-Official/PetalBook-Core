@@ -159,6 +159,8 @@ export interface AuthData {
   // Who is signed in (a user id), or nobody.
   signedIn: string | null
   hold: 'passkey' | 'password' | null
+  // The session is the restricted one of a disabled account (the person signed in to a disabled account).
+  restricted?: boolean
   // The organization the session is for alone (a sign-in through its single sign-on by the domain rule).
   scoped?: string
   ended?: EndedReason

@@ -501,6 +501,7 @@ export function applySignIn(qc: QueryClient, answer: SignInAnswer) {
     ...kept,
     user: answer.user,
     hold: answer.hold,
+    restricted: answer.restricted === true,
     setup: false,
   })
 }

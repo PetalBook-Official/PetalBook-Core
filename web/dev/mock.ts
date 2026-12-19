@@ -54,6 +54,8 @@ function readBody(req: IncomingMessage): Promise<Buffer> {
 //   MOCK_MANY_FOLDERS=1  the first space has 40 more folders (the first with 15 subfolders, a few with accents in the name):
 //                    the sidebar lists twelve and "All folders", a page with a search
 //   MOCK_REMOTE=ok|offline|rewritten|error  the first space follows a remote repository in that state
+//   MOCK_DISABLED=1  the administrator's account is disabled: signing in gives the restricted session, and the app its one
+//                    page (Download my account data, Sign out)
 //   MOCK_PUBLISH=1  the first space is published under "handbook" and its first three pages are public: the globe in the lists,
 //                    the page menu's address, the publishing settings with a list, and an administrator's takedown
 //   MOCK_READ_ONLY=bytes|pages|tenant  the first space is read only over a quota (its owner's disk, its owner's pages, or the
@@ -339,6 +341,9 @@ function seedAccounts(d: FixtureData) {
   githubProviderMore(d, 'corp')
   githubProviderMore(d, 'acme-ghes', { label: 'Acme GHES', name: 'Acme Notes', slug: 'acme-notes' }, true)
   d.area.connections.ownGithub = true
+
+  // The administrator's account is disabled: signing in gives the restricted session, and the app its one page.
+  if (process.env.MOCK_DISABLED) d.auth.users[0].disabled = true
 
   if (process.env.MOCK_PUBLISH) {
     const space = d.spaces[0]

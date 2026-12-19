@@ -488,6 +488,7 @@ export const tenantsEn: TenantsMessages = {
       'jobs.perTenant': 'Background jobs running at once for one organization',
       'users.emailNonAscii': 'Allow email addresses with characters outside ASCII',
       'accounts.multipleEmails': 'More than one email address per account',
+      'accounts.disabledData': 'A disabled account can download its own data',
       'storage.assets': 'Where attachments go',
       'storage.assets.ownStorageExempt': 'Spaces on their own storage are exempt',
       'features.ownSso': "The organization's own single sign-on providers",
@@ -697,6 +698,8 @@ export const tenantsEn: TenantsMessages = {
         'How many days deleted spaces and people stay in the recycle bin before they are purged. Site administrators only.',
       'accounts.multipleEmails':
         'Off by default. On: a person may add more email addresses to their account (each counts once its link is followed), make a verified one primary, and remove the others; any verified address signs in. Every address stays unique on the server. Turned off again, the extra addresses are kept but neither shown nor used to sign in. The site may allow, restrict or lock it; an organization decides inside.',
+      'accounts.disabledData':
+        'On by default: a person whose account a site administrator disabled can still sign in, with the proof a sign-in always needs (a password and its passkey step, a passkey, or single sign-on), to download their own account data and to sign out; nothing else, and no space can be exported. Turn it off when an account was disabled because it was compromised: such sign-ins are then refused as before, and restricted sessions that are open end at their next request. Site administrators only.',
       'users.emailNonAscii':
         'Off by default: an address with characters outside ASCII (a Unicode name before the @, an internationalized domain) is refused. On: it is accepted and compared in one form (the domain as punycode, the name normalized and case folded), so it stays unique. Mail to such an address needs a mail relay that supports SMTPUTF8. Site administrators only.',
       'storage.assets':

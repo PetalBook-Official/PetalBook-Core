@@ -1542,6 +1542,7 @@ export type ErrorCode =
   | 'emergency_not_needed'
   | 'emergency_password_required'
   | 'passkey_required'
+  | 'account_disabled'
   | 'passkey_failed'
   | 'reverify_required'
   | 'reverify_failed'
@@ -1704,6 +1705,8 @@ export interface SessionUser extends User {
 export interface SignInAnswer {
   user: SessionUser
   hold: 'passkey' | 'password' | null
+  // Present (true) only for the sign-in of an account a site administrator disabled, which gets a restricted session.
+  restricted?: boolean
 }
 
 export interface SessionInfo {
@@ -1715,6 +1718,9 @@ export interface SessionInfo {
   endedReason?: EndedReason
   // `passkey`: the signed-in person must register a passkey before anything else.
   hold?: 'passkey' | 'password' | null
+  // Present (true) while the session is a restricted one: the account was disabled by the site's administrator, and the
+  // session reaches only its own account data and signing out (every other request answers 403 `account_disabled`).
+  restricted?: boolean
   // The default language in effect for the caller (a registry tag): the site's when signed out. Kept in the browser
   // (pb.lang.default) for the next load, when it has no choice and its own languages are none of ours.
   defaultLanguage?: string

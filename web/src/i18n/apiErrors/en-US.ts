@@ -267,6 +267,8 @@ export const apiErrorsEn: ApiErrorTexts = {
   terms_required: 'Accept the terms first.',
   approval_pending: 'A second administrator has to approve this first.',
   passkey_required: 'This account has to sign in with a passkey first.',
+  account_disabled:
+    'This account was disabled by the site’s administrator. You can only download your account data and sign out.',
   tenant_sso_required: 'This organization asks you to sign in with its single sign-on first.',
   session_expired_for_tenant: 'Your verification for this organization has ended. Verify again to continue.',
   no_passkey: 'You have no passkey yet. Add one in your security settings first.',

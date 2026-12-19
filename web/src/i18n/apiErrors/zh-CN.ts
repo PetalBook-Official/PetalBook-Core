@@ -223,6 +223,7 @@ export const apiErrorsZhCN: ApiErrorTexts = {
   terms_required: '请先同意服务条款。',
   approval_pending: '需要另一位管理员先批准。',
   passkey_required: '这个账号必须先用通行密钥登录。',
+  account_disabled: '这个账号已被站点管理员停用，只能下载账号数据和退出登录。',
   tenant_sso_required: '这个组织要求先用它的单点登录验证。',
   session_expired_for_tenant: '你在这个组织的验证已过期，请重新验证。',
   no_passkey: '你还没有通行密钥，请先在安全设置里添加一个。',
