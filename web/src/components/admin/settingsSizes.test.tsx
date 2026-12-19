@@ -57,6 +57,7 @@ const SIZE_KEYS = [
   'storage.localSpaces.maxBytes',
   'storage.siteBudget',
   'exports.maxBytes',
+  'exports.bytesPerPerson',
 ]
 
 describe('the names of the sizes', () => {

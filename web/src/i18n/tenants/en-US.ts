@@ -564,6 +564,11 @@ export const tenantsEn: TenantsMessages = {
       'exports.members': 'Who may download pages, folders and spaces as files',
       'exports.days': 'Days an export is kept before it is removed',
       'exports.maxBytes': 'Total room all stored exports may take on the server',
+      'exports.queueMax': 'Exports that may wait on the whole server',
+      'exports.diskShare': 'Percent of the disk’s free room that exports may take together',
+      'exports.activePerPerson': 'Exports one person may have waiting or running',
+      'exports.keptPerPerson': 'Ready exports one person may keep',
+      'exports.bytesPerPerson': 'Room one person’s exports may take',
       'users.reuseUsernames': 'A username may be used again once its account is purged (or never)',
       'features.feedback': 'In-app feedback to the administrators',
       'feedback.publicUrl': 'Link to public ideas and votes (https only; empty for none)',
@@ -614,6 +619,16 @@ export const tenantsEn: TenantsMessages = {
         'On: every view of a person, and every administrator’s export of a person’s data, waits until a second administrator of the same organization approves it. Nobody approves their own request; it lapses after 24 hours. Decided under Users, Approvals.',
       'exports.members':
         'Everyone: anyone who can read a space may download its pages, folders and the whole space as Markdown, HTML or a static site. Managers: only those who manage the space. Nobody: no downloads (printing stays). An organization can only tighten what the site sets.',
+      'exports.queueMax':
+        'How many exports may wait for their turn on the whole server (50 by default). Past it, a new export is refused until some have run. Site administrators only.',
+      'exports.diskShare':
+        'The share, 1 to 50 percent (10 by default), of the disk’s free room that exports may take together, counted with what they already take. It follows the room the disk has at the moment. Site administrators only.',
+      'exports.activePerPerson':
+        'How many exports one person may have waiting or running at once (2 by default). An administrator’s export of several spaces from the console is not counted. A site rule can set it for one organization.',
+      'exports.keptPerPerson':
+        'How many ready exports one person may keep at once (5 by default); they free a place when they are deleted or removed after their days. An administrator’s export from the console is not counted. A site rule can set it for one organization.',
+      'exports.bytesPerPerson':
+        'How much room one person’s ready exports, and the ones being written, may take together (2 GB by default). An administrator’s export from the console is not counted. A site rule can set it for one organization.',
       'audit.retentionDays':
         'The audit rows of views, exports and their approvals are kept at least this many days, whatever the general retention below says. 0 leaves them to the general rules. An organization can only make it longer; the site’s value applies to every organization’s rows.',
       'attachments.autoCleanup':

@@ -29,6 +29,7 @@ export const SIZE_KEYS: ReadonlySet<string> = new Set([
   'storage.localSpaces.maxBytes',
   'storage.siteBudget',
   'exports.maxBytes',
+  'exports.bytesPerPerson',
 ])
 export const isSizeKey = (key: string) => SIZE_KEYS.has(key)
 

@@ -5780,10 +5780,13 @@ they are not in and an API token are refused: `403 view_as_read_only`, `403 expo
 
 - **Errors**: `400 invalid`, `403 export_forbidden`, `404` (no such folder, or a space the caller is not in), `409
   unavailable` (the space's files are not on the server and it cannot be restored now), `409 export_pending` (the
-  person has 2 exports queued or running), `409 export_limit` (the person already keeps 5 ready exports, or their ready
-  exports take 2 GiB: delete one first), `507 exports_full` (what exports take is over `exports.maxBytes`, 20 GiB by
-  default) and `507 insufficient_storage` (what they take is over a tenth of the disk's free room, counted with what
-  they already take: try again later) and `429 rate_limited` (50 exports already wait on the server).
+  person has `exports.activePerPerson` exports queued or running, 2 by default), `409 export_limit` (the person already
+  keeps `exports.keptPerPerson` ready exports, 5 by default, or their ready exports take `exports.bytesPerPerson`, 2 GiB
+  by default: delete one first), `507 exports_full` (what exports take is over `exports.maxBytes`, 20 GiB by default)
+  and `507 insufficient_storage` (what they take is over `exports.diskShare` percent, 10 by default, of the disk's free
+  room, counted with what they already take, or the disk's free room is below the storage's emergency reserve and
+  exports are paused: try again later) and `429 rate_limited` (`exports.queueMax` exports, 50 by default, already wait
+  on the server).
 - The job is audited as `export_created` (category `data`) with `{scope, folder, format, space, export, streamed:
   false}`.
 
@@ -5792,8 +5795,8 @@ they are not in and an API token are refused: `403 view_as_read_only`, `403 expo
 The caller's own exports of spaces, newest first (at most 50). Nobody else's is ever listed or found: another person's
 id is `404`, whoever asks, tenant and site administrators included (their exports of whole spaces are the
 administration's, `/api/admin/exports`). A session is needed; an API token is `403 token_scope`. The list answers
-`{"items": [<export>], "limits": {"active": 2, "kept": 5, "bytes": 2147483648, "usedBytes": 0, "usedKept": 0, "accountNextAllowed": ""}}` (what a person may have,
-and what they use now: `usedKept` counts the ready exports not past their days, those the administration made for them included;
+`{"items": [<export>], "limits": {"active": 2, "kept": 5, "bytes": 2147483648, "usedBytes": 0, "usedKept": 0, "accountNextAllowed": ""}}` (what a person may have in the organisation of the session
+(`exports.activePerPerson`, `exports.keptPerPerson`, `exports.bytesPerPerson`), and what they use now: `usedKept` counts the ready exports not past their days, not those the administration made for them;
 `accountNextAllowed` is when they may ask for their account data again because of the day's limit, RFC 3339, `""` when they
 may now), the single one `<export>`:
 
@@ -5898,9 +5901,18 @@ An example, redacted:
   still read the space and `exports.members` still lets them export it; for a tenant administrator's, that each space
   is still in their organisation. Otherwise the job ends `failed` ("You can no longer export this space.") and writes
   nothing.
-- **Limits** (the server's defaults), for a person and the same for the exports an administrator asks for: 2 queued or
-  running and 5 ready ones that are not past their days, their ready exports at most 2 GiB; for the server, 50 waiting,
-  and for all exports `exports.maxBytes` and a tenth of the free disk room, whichever is less. A job whose file would pass
+- **Limits** are site settings, read when an export is asked for (a change applies at once, with no restart; the
+  defaults are given). For a person: `exports.activePerPerson` queued or running (2), `exports.keptPerPerson` ready ones
+  that are not past their days (5), and `exports.bytesPerPerson` for the bytes of those and of the ones being written (2
+  GiB); a site rule can set these three for one organisation, as `exports.days`. For the server: `exports.queueMax` waiting
+  (50), and for all exports `exports.maxBytes` and `exports.diskShare` percent (10) of the free disk room, whichever is
+  less; the share follows the room the disk has at the moment. The exports an administrator makes from the console (the
+  multi-space archive) do not count against the per-person limits, and do not take a place of the person's own; they count
+  against the server's. **Paused for room:** while the data disk's free room is below the storage's emergency reserve
+  (`storage.advanced.reserveBytes`, or the larger of 5% of the budget and 2 GiB; as the storage pressure last measured
+  it, once a minute) a new export is refused with `507 insufficient_storage`, and a job that is queued or running
+  writes nothing: it waits where it is, checking every second, and goes on when the room is back (it is not failed, and
+  keeps its place in the lane). A job whose file would pass
   the room that is left (the server's or the person's) ends `failed` ("The exports already take the room they may. Delete
   one, or try again later.") and its partial file is removed.
 - **Files** are `DATA/exports/{id}.zip`, written to `{id}.zip.tmp` and renamed when whole. They expire 7 days after the
@@ -13344,9 +13356,9 @@ recycle items, or a user (their personal space and the spaces of rules 1 and 2).
 - Exports are written to `DATA/exports/`, kept 7 days after they ended (`exports.days`, site
   only) and count against `exports.maxBytes` (site only, 20 GiB by default):
   `507 exports_full` beyond it. The administration's exports run one at a time, in a lane of
-  their own in the lowest-priority lanes of the server's jobs (see "Large exports as jobs"), and the same
-  limits for the queued, kept and stored exports of the person who asked apply (`409 export_pending`,
-  `409 export_limit`, `507 insufficient_storage`, `429 rate_limited`); the rest wait. The one
+  their own in the lowest-priority lanes of the server's jobs (see "Large exports as jobs"), and the server's limits
+  for the queued and stored exports apply (`507 insufficient_storage`, `429 rate_limited`; the per-person limits
+  `exports.activePerPerson`, `exports.keptPerPerson` and `exports.bytesPerPerson` do not); the rest wait. The one
   who asked is told when it is ready or failed (`export_ready`, `export_failed`). Several spaces
   make one export, one folder each, and it needs a fresh session
   (`403 reverify_required`).
@@ -13921,6 +13933,10 @@ Owner, 2026-11-23. 3.1's `cache.partial` is removed: there is no switch.
 | `recycle.days` | limit, 1 to 365 | site (server-wide) | 30 | — |
 | `exports.days` | limit, 1 to 365 | site (a site administrator may set it for one tenant: an export keeps the days of the tenant that made it) | 7 | — |
 | `exports.maxBytes` | limit | site (server-wide: the room of every export) | 20 GiB | — |
+| `exports.queueMax` | limit, 1 to 10,000 | site (server-wide: exports waiting on the server) | 50 | — |
+| `exports.diskShare` | limit, 1 to 50 (percent) | site (server-wide: the share of the disk's free room all exports may take) | 10 | — |
+| `exports.activePerPerson`, `exports.keptPerPerson` | limits, 1 to 100 and 1 to 1,000 | site (a site administrator may set them for one tenant) | 2, 5 | — |
+| `exports.bytesPerPerson` | limit in bytes, 1 MiB to 1 PiB | site (a site administrator may set it for one tenant) | 2 GiB | — |
 | `users.reuseUsernames` | choice `after_purge`, `never` | site (server-wide) | `after_purge` | — |
 | `storage.siteBudget` | bytes or `null` (80% of the disk) | site | `null` | — |
 | `storage.advanced.*` | see "Settings: `storage.siteBudget`, `storage.advanced`" | site; tenant for the evict and archive days and prefetch | balanced | `tighten` for the tenant fields |
@@ -14636,7 +14652,7 @@ tenant is set, see "Rules for a tenant"; "S!" is the server's alone):
 | `publishing.site`, `publishing.githubPages` | boolean, default off | S, T, Sp (see "Public pages") |
 | `exports.members` | choice `readers` < `managers` < `off`, default `readers`; `tighten` | S, T (see "Exports and downloads") |
 | `attachments.autoCleanup`, `attachments.autoCleanupDays` | boolean (default off), limit 7 to 365 (default 30) | S, T, Sp (see "Attachments no page refers to") |
-| `daily.languages`, `recycle.days`, `exports.maxBytes`, `users.*` | list, limits, choices | S! (`exports.days`: S + rule) |
+| `daily.languages`, `recycle.days`, `exports.maxBytes`, `exports.queueMax`, `exports.diskShare`, `users.*` | list, limits, choices | S! (`exports.days`, `exports.activePerPerson`, `exports.keptPerPerson`, `exports.bytesPerPerson`: S + rule) |
 | `signin.*`, `sessions.*`, `captcha.*` | sign-in policy | S! (the sign-in page comes before any tenant is known) |
 | `domains.checksPerMinute` | limit, 1 to 100,000, default 60: the checks of claimed email domains people may ask for in a minute, on the whole server | S! (the server's own resolver asks DNS for every tenant) |
 

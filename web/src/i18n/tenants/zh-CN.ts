@@ -538,6 +538,11 @@ export const tenantsZhCN = {
       'exports.members': '谁可以把页面、文件夹和空间下载为文件',
       'exports.days': '导出文件保留的天数',
       'exports.maxBytes': '服务器上所有已存导出合计可占用的空间',
+      'exports.queueMax': '全站可同时排队等待的导出数',
+      'exports.diskShare': '导出合计可占用磁盘剩余空间的百分比',
+      'exports.activePerPerson': '每人可同时排队或进行中的导出数',
+      'exports.keptPerPerson': '每人可保留的已完成导出数',
+      'exports.bytesPerPerson': '每人的导出可占用的空间',
       'users.reuseUsernames': '账号被清除后，其用户名才可再次使用（或永不）',
       'features.feedback': '给管理员的站内反馈',
       'feedback.publicUrl': '公开想法与投票的链接（仅 https，留空为没有）',
@@ -585,6 +590,16 @@ export const tenantsZhCN = {
         '开启后，每次以他人身份查看，以及管理员导出某人的数据，都要等同一组织的另一位管理员批准。任何人都不能批准自己的请求，24 小时内无人处理则失效。在“用户”里的“审批”中处理。',
       'exports.members':
         '所有人：能阅读空间的人都可以把页面、文件夹或整个空间下载为 Markdown、HTML 或静态网站。仅管理者：只有管理空间的人可以。任何人都不可以：不能下载（仍可打印）。组织只能比全站设得更严。',
+      'exports.queueMax':
+        '整台服务器上最多可以有多少个导出排队等候（默认 50）。超过后，新的导出会被拒绝，直到前面的做完。只有全站管理员能设。',
+      'exports.diskShare':
+        '导出合计最多可占用磁盘剩余空间的百分比，1 到 50（默认 10），连同已有导出占的空间一起算，按磁盘当时的剩余空间计。只有全站管理员能设。',
+      'exports.activePerPerson':
+        '每个人同时最多可以有多少个导出在排队或进行中（默认 2）。管理员在控制台导出多个空间不计入。全站规则可以为某个组织单独设定。',
+      'exports.keptPerPerson':
+        '每个人最多可以同时保留多少个已完成的导出（默认 5）；删除或到期清理后会腾出名额。管理员在控制台的导出不计入。全站规则可以为某个组织单独设定。',
+      'exports.bytesPerPerson':
+        '每个人已完成的导出和正在生成的导出合计最多可占用的空间（默认 2 GB）。管理员在控制台的导出不计入。全站规则可以为某个组织单独设定。',
       'audit.retentionDays':
         '查看、导出及其审批的审计记录至少保留这么多天，不管下面的通用保留设置怎么写。0 表示按通用规则。组织只能设得更长；全站的值适用于所有组织的记录。',
       'attachments.autoCleanup':
