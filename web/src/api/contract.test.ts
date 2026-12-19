@@ -1116,11 +1116,18 @@ function suite(target: Target) {
           const off = await as(admin, () => adminApi.updateUser(m.user.id, { disabled: true }))
           expect(off.user.disabled).toBe(true)
           expect((await call(m.browser, 'GET', '/api/account')).status).toBe(401)
-          const again = await call(browser(), 'POST', '/api/login', {
-            identifier: m.user.username,
-            password: m.password,
-          })
-          expect([again.status, again.json.error]).toEqual([401, 'unauthenticated'])
+          // With accounts.disabledData on (the default) a disabled account signs in to its data only; this is the refusal.
+          const before = await siteValue(admin, 'accounts.disabledData')
+          await putSite(admin, 'accounts.disabledData', false)
+          try {
+            const again = await call(browser(), 'POST', '/api/login', {
+              identifier: m.user.username,
+              password: m.password,
+            })
+            expect([again.status, again.json.error]).toEqual([401, 'unauthenticated'])
+          } finally {
+            await putSite(admin, 'accounts.disabledData', before)
+          }
           await as(admin, () => adminApi.updateUser(m.user.id, { disabled: false }))
           expect(
             (await call(browser(), 'POST', '/api/login', { identifier: m.user.username, password: m.password })).status,
