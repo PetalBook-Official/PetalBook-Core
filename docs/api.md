@@ -5796,7 +5796,9 @@ The caller's own exports of spaces, newest first (at most 50). Nobody else's is 
 id is `404`, whoever asks, tenant and site administrators included (their exports of whole spaces are the
 administration's, `/api/admin/exports`). A session is needed; an API token is `403 token_scope`. The list answers
 `{"items": [<export>], "limits": {"active": 2, "kept": 5, "bytes": 2147483648, "usedBytes": 0, "usedKept": 0, "accountNextAllowed": ""}}` (what a person may have in the organisation of the session
-(`exports.activePerPerson`, `exports.keptPerPerson`, `exports.bytesPerPerson`), and what they use now: `usedKept` counts the ready exports not past their days, not those the administration made for them;
+(`exports.activePerPerson`, `exports.keptPerPerson`, `exports.bytesPerPerson`; the export of a space is held by the values of the
+organisation the space is in, so they are the ones shown when that is the session's organisation, and a rule for another
+organisation shows when the session is in it), and what they use now: `usedKept` counts the ready exports not past their days, not those the administration made for them;
 `accountNextAllowed` is when they may ask for their account data again because of the day's limit, RFC 3339, `""` when they
 may now), the single one `<export>`:
 
@@ -5907,8 +5909,13 @@ An example, redacted:
   GiB); a site rule can set these three for one organisation, as `exports.days`. For the server: `exports.queueMax` waiting
   (50), and for all exports `exports.maxBytes` and `exports.diskShare` percent (10) of the free disk room, whichever is
   less; the share follows the room the disk has at the moment. The exports an administrator makes from the console (the
-  multi-space archive) do not count against the per-person limits, and do not take a place of the person's own; they count
-  against the server's. **Paused for room:** while the data disk's free room is below the storage's emergency reserve
+  multi-space archive, and the export of spaces or recycled spaces confirmed in the console) do not count against
+  the per-person limits, and do not take a place of the person's own. They have a cap of their own for each organisation
+  (the tenant of the job), all its administrators together, with the organisation's values of `exports.activePerPerson`
+  (`409 export_pending`) and `exports.keptPerPerson` (`409 export_limit`); no bytes cap of the organisation, and the
+  server's limits apply to them as to every export (so that one organisation's administrator cannot fill the queue
+  and the disk share for the others). A person's account data is not held by `exports.bytesPerPerson` (the server's
+  room and `exports.maxBytes` hold it, and the count of active and kept ones). **Paused for room:** while the data disk's free room is below the storage's emergency reserve
   (`storage.advanced.reserveBytes`, or the larger of 5% of the budget and 2 GiB; as the storage pressure last measured
   it, once a minute) a new export is refused with `507 insufficient_storage`, and a job that is queued or running
   writes nothing: it waits where it is, checking every second, and goes on when the room is back (it is not failed, and
@@ -13358,7 +13365,8 @@ recycle items, or a user (their personal space and the spaces of rules 1 and 2).
   `507 exports_full` beyond it. The administration's exports run one at a time, in a lane of
   their own in the lowest-priority lanes of the server's jobs (see "Large exports as jobs"), and the server's limits
   for the queued and stored exports apply (`507 insufficient_storage`, `429 rate_limited`; the per-person limits
-  `exports.activePerPerson`, `exports.keptPerPerson` and `exports.bytesPerPerson` do not); the rest wait. The one
+  `exports.activePerPerson`, `exports.keptPerPerson` and `exports.bytesPerPerson` do not, but the organisation's cap of
+  console archives does, with the same two settings); the rest wait. The one
   who asked is told when it is ready or failed (`export_ready`, `export_failed`). Several spaces
   make one export, one folder each, and it needs a fresh session
   (`403 reverify_required`).
