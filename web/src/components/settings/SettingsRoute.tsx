@@ -87,6 +87,7 @@ export default function SettingsRoute() {
     hasSpace: !!space,
     canRead: can(current, 'read'),
     canWrite: canWrite(current),
+    canExport: current?.canExport,
     canManage: can(current, 'manage'),
     canMembers: can(current, 'members'),
     disabled: current?.disabled === true,

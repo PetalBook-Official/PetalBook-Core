@@ -386,6 +386,8 @@ export const manageZhCN: ManageMessages = {
     madeBy: (who, when) => `${who} 于 ${when} 开始`,
     dialogTitle: '导出',
     dialogHelp: '会在后台做一个 zip，做好后在“导出”页下载。',
+    dialogHelpPersonOrg:
+      '会在后台做一个 zip，包含此组织内由此用户独自拥有的空间，做好后在“导出”页下载。不包含其个人空间。',
     dialogHelpPerson: '会在后台做一个 zip，包含此用户的个人空间和他们拥有的空间，做好后在“导出”页下载。',
     history2: '带上完整历史（git bundle）',
     history2Help: '只有全站管理员能带历史。',

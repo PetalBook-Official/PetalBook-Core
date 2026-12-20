@@ -166,8 +166,8 @@ export function PersonPage({ id, tab }: { id: string; tab?: string }) {
                   <Copy />
                   {tc.users.copyUsername}
                 </DropdownMenuItem>
-                {/* Their personal space and the spaces they own, as a zip (it may wait for a second administrator). For
-                    those who may export. */}
+                {/* Their personal space and the spaces they own, as a zip (it may wait for a second administrator). The page
+                    is the site administrators' (an organization's console has none), so no admin-view check is asked. */}
                 {can(me, 'tenant.data.export') && (
                   <DropdownMenuItem className="min-h-10" onClick={() => setExporting(true)}>
                     <Download />

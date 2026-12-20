@@ -63,6 +63,8 @@ export interface Visibility {
   canRead: boolean
   // Whether the person may change that space's pages (an import writes them).
   canWrite: boolean
+  // Whether the space lets the person export it (`canExport` of the space; absent is allowed).
+  canExport?: boolean
   // Whether the person may manage that space (where its home page takes its text from is for them to say).
   canManage?: boolean
   // Whether the person may manage the people of that space: an administrator who is not a member may, and sees the names without reading the pages.
@@ -103,7 +105,7 @@ export function visibleSections(v: Visibility): SectionDef[] {
         return v.hasSpace && v.canRead && v.canManage === true
       // Importing writes pages; exporting the space only reads them: the section is for whoever may do either.
       case 'import':
-        return v.hasSpace && (v.canRead || v.canWrite)
+        return v.hasSpace && (v.canWrite || (v.canRead && v.canExport !== false))
       case 'members':
         return v.mode === 'accounts' && v.hasSpace && (v.canRead || v.canMembers === true || v.disabled === true)
       case 'sync':

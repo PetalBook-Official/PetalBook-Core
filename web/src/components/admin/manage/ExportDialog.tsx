@@ -61,7 +61,13 @@ export function ExportDialog({
           <DialogTitle>
             {tg.exports.dialogTitle}：{name}
           </DialogTitle>
-          <DialogDescription>{request.user ? tg.exports.dialogHelpPerson : tg.exports.dialogHelp}</DialogDescription>
+          <DialogDescription>
+            {request.user
+              ? site
+                ? tg.exports.dialogHelpPerson
+                : tg.exports.dialogHelpPersonOrg
+              : tg.exports.dialogHelp}
+          </DialogDescription>
         </DialogHeader>
         {made ? (
           <div className="grid gap-3">

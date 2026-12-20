@@ -56,6 +56,42 @@ describe('the settings link of a space', () => {
     }
   })
 
+  it("forwards the address of an older zip, naming a space that is not the person's, to Import & export", async () => {
+    await open('/settings/general?space=NOSUCHSPACE#space-export-title')
+    await settle(
+      () => dialog() !== null && (dialog()?.textContent ?? '').includes(t.exporting.spaceTitle),
+      'the export section',
+    )
+    expect(behind()).not.toBe('NOSUCHSPACE')
+  })
+
+  it('falls back to General when the space has no Import & export for the person', async () => {
+    m = await mount(
+      <Routes>
+        <Route path="*" element={<AppPages routes={routes} dialog={<SettingsRoute />} />} />
+      </Routes>,
+      {
+        entries: ['/settings/general#space-export-title'],
+        signIn: true,
+        fixtures: {
+          mode: 'accounts',
+          data: (d) => {
+            d.spaces[0].info.role = 'viewer'
+            d.spaces[0].info.permissions = ['read']
+            d.spaces[0].info.canExport = false
+          },
+        },
+      },
+    )
+    await settle(() => (dialog()?.textContent ?? '').includes(t.settingsUi.sections.general), 'the dialog')
+    await settle(
+      () =>
+        document.querySelector('[data-slot="settings-dialog"] header h2')?.textContent ===
+        t.settingsUi.sections.general,
+      'General',
+    )
+  })
+
   it("is the first space's settings when the link names no space of the person", async () => {
     await open('/settings/import?space=NOSUCHSPACE')
     await settle(

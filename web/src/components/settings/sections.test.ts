@@ -87,6 +87,12 @@ describe('which sections are shown', () => {
     expect(ids(single)).not.toContain('data')
     expect(ids({ ...member, signedIn: false })).not.toContain('data')
   })
+  it('Import & export is not listed for a reader of a space whose export is switched off', () => {
+    expect(ids({ ...viewer, canExport: false })).not.toContain('import')
+    expect(ids({ ...viewer, canExport: true })).toContain('import')
+    // A writer still has the import.
+    expect(ids({ ...member, canExport: false })).toContain('import')
+  })
   it('a space that cannot be read shows no members', () => {
     expect(ids({ ...member, canRead: false, canWrite: false })).toEqual([
       'profile',

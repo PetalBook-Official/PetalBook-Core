@@ -1,7 +1,8 @@
 import { useMemo } from 'react'
 import { toast } from 'sonner'
 import { useDeleteMyExport, useMyExports } from '@/api/myExports'
-import type { MyExport } from '@/api/types'
+import type { UseQueryResult } from '@tanstack/react-query'
+import type { MyExport, MyExportList } from '@/api/types'
 import { ErrorState } from '@/components/common'
 import { MyExportRow } from '@/components/export/MyExportRow'
 import { SettingsSection } from '@/components/settings/SettingsParts'
@@ -12,8 +13,9 @@ import { tmx } from '@/i18n/myExports'
 // The exports the person asked to be made in the background (docs/api.md, "Large exports as jobs"), with their state,
 // size and expiry, to download or delete. Only the accounts server has them. It is a part of the Data & exports
 // section of the settings.
-export function MyExportsList() {
-  const list = useMyExports(true)
+export function MyExportsList({ shared }: { shared?: UseQueryResult<MyExportList> }) {
+  const own = useMyExports(shared === undefined)
+  const list = shared ?? own
   const del = useDeleteMyExport()
   const items = useMemo(() => list.data?.items ?? [], [list.data])
   const limits = list.data?.limits

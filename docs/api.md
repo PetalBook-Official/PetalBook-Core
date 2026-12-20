@@ -5852,7 +5852,7 @@ that cannot be stopped in time and finishes all the same is removed as it ends, 
 #### Download my account data
 
 A person can ask for a small zip of what the server holds about their account. It holds **no space content**: each space
-is exported on its own (a space's settings, General, **Export space**), and the zip lists the spaces the person owns with
+is exported on its own (a space's settings, Import & export, **Export space**), and the zip lists the spaces the person owns with
 the address of that section. Only the accounts server has it: the single-user engine has no account, and its data is the
 person's own folder already, so `POST /api/account/export` is `404` there.
 

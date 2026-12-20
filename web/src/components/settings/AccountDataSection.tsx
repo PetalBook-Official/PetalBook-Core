@@ -3,7 +3,8 @@ import { Download, FileArchive } from 'lucide-react'
 import { toast } from 'sonner'
 import { myExportUrl } from '@/api/client'
 import { exportActive, useMyExports, useStartAccountExport } from '@/api/myExports'
-import type { MyExport } from '@/api/types'
+import type { MyExport, MyExportList } from '@/api/types'
+import type { UseQueryResult } from '@tanstack/react-query'
 import { StatusDot } from '@/components/admin/StatusDot'
 import type { StatusTone } from '@/components/admin/StatusBadge'
 import { daysUntil } from '@/components/export/MyExportRow'
@@ -25,9 +26,17 @@ const TONE: Record<MyExport['state'], StatusTone> = {
 // request stands. It is a part of the Data & exports section, beside the person's exports. Accounts mode only.
 // `restricted` is the page of a disabled account (pages/auth/DisabledAccountPage): its session reaches nothing but this,
 // so there is no list of exports beside it, no verifying again to promise, and no spaces to export.
-export function AccountDataSection({ restricted = false }: { restricted?: boolean }) {
+export function AccountDataSection({
+  restricted = false,
+  shared,
+}: {
+  restricted?: boolean
+  // The list of exports when the page that holds the section reads it already (one reader, one poll).
+  shared?: UseQueryResult<MyExportList>
+}) {
   const a = tmx.account
-  const list = useMyExports(true)
+  const own = useMyExports(shared === undefined)
+  const list = shared ?? own
   const start = useStartAccountExport()
   // The newest account data is the first of the person's exports that is one: the list is newest first.
   const last = useMemo(() => list.data?.items.find((e) => e.kind === 'account'), [list.data])

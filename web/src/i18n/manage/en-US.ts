@@ -403,6 +403,8 @@ export const manageEn = {
     madeBy: (who: string, when: string) => `Started by ${who}, ${when}`,
     dialogTitle: 'Export',
     dialogHelp: 'A zip is made in the background; download it from the Exports page when it is ready.',
+    dialogHelpPersonOrg:
+      'A zip with the spaces of this organization that they own alone is made in the background; download it from the Exports page when it is ready. Their personal space is not included.',
     dialogHelpPerson:
       'A zip with their personal space and the spaces they own is made in the background; download it from the Exports page when it is ready.',
     history2: 'Include the full history (a git bundle)',
