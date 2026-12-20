@@ -141,6 +141,8 @@ describe('where the last request stands', () => {
     expect(document.querySelector('[data-account-data-download]')).toBeNull()
     expect(status()).toBeNull()
     expect(opener().disabled).toBe(true)
+    // The button is held: the line says why, and where the copy is.
+    expect(document.querySelector('[data-slot="account-data-ready-note"]')!.textContent).toBe(a.readyInList)
   })
 
   it('a failed one says why, and can be asked for again; so can an expired one', async () => {

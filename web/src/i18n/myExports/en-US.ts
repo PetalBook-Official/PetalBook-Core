@@ -43,6 +43,7 @@ export const myExportsEn: MyExportsMessages = {
     title: 'Download my account data',
     copyTitle: 'Copy of my account data',
     copyHelp: 'A zip of what the server holds about your account, prepared in the background.',
+    readyInList: 'Your copy is ready in My exports above. Delete it there to ask for a new one.',
     open: 'Request a copy…',
     dialogTitle: 'Request a copy of my account data',
     confirm: 'Request a copy',

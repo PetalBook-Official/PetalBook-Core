@@ -112,6 +112,11 @@ export function AccountDataSection({
         </p>
       )}
       {list.isError && !list.data && <p className="text-xs text-destructive">{a.loadFailed}</p>}
+      {!restricted && last?.state === 'ready' && (
+        <p className="text-xs text-muted-foreground" data-slot="account-data-ready-note">
+          {a.readyInList}
+        </p>
+      )}
       {/* A ready one is in the list of exports, with its download: the line is for what the list does not say. The
           page of a disabled account has no list. */}
       {last && (restricted || last.state !== 'ready') && (

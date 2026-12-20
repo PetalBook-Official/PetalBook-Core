@@ -46,6 +46,7 @@ export const myExportsZhCN = {
     title: '下载我的账号数据',
     copyTitle: '我的账号数据副本',
     copyHelp: '服务器保存的与你的账号有关的数据，打包成 zip，在后台准备。',
+    readyInList: '你的副本已在上方「我的导出」中。要重新申请，先在那里删除它。',
     open: '申请副本…',
     dialogTitle: '申请我的账号数据副本',
     confirm: '申请副本',
