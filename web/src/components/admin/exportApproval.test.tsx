@@ -67,8 +67,8 @@ describe('the export dialog, for a person’s data', () => {
 
   it('promises the personal space to a site administrator, and the organization’s spaces to an organization’s', async () => {
     await open(false)
-    await settle(() => dialog() !== null, 'the dialog')
-    expect(dialog()!.textContent).toContain(tg.exports.dialogHelpPerson)
+    // The session decides which it is: the words are those of the site once it has been read.
+    await settle(() => dialog()?.textContent?.includes(tg.exports.dialogHelpPerson) === true, 'the site wording')
     await m!.unmount()
     m = await mount(
       <TenantScope tenant={null}>
@@ -80,8 +80,10 @@ describe('the export dialog, for a person’s data', () => {
         entries: ['/'],
       },
     )
-    await settle(() => dialog() !== null, 'the dialog')
-    expect(dialog()!.textContent).toContain(tg.exports.dialogHelpPersonOrg)
+    await settle(
+      () => dialog()?.textContent?.includes(tg.exports.dialogHelpPersonOrg) === true,
+      'the organization wording',
+    )
     expect(dialog()!.textContent).not.toContain(tg.exports.dialogHelpPerson)
   })
 

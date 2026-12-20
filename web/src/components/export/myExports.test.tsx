@@ -175,7 +175,7 @@ describe('what the page shows', () => {
     expect(heading.compareDocumentPosition(copy) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
   })
 
-  it('has the state on the line of the buttons, centred with them', async () => {
+  it('has the state on the line of the buttons, centered with them', async () => {
     await boot([made('ready')])
     const li = row('E-ready')
     expect(li.className).toContain('items-center')
