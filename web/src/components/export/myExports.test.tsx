@@ -175,6 +175,14 @@ describe('what the page shows', () => {
     expect(heading.compareDocumentPosition(copy) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
   })
 
+  it('stacks by the room the row has, not by the screen: a container query on the list', async () => {
+    await boot([made('ready')])
+    const ul = row('E-ready').parentElement!
+    expect(ul.className).toContain('@container')
+    expect(row('E-ready').outerHTML).not.toMatch(/(^|[\s"])md:/)
+    expect(row('E-ready').querySelector('[class*="@lg:basis-0"]')).not.toBeNull()
+  })
+
   it('has the state on the line of the buttons, centered with them', async () => {
     await boot([made('ready')])
     const li = row('E-ready')

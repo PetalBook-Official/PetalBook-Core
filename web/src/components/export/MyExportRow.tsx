@@ -90,7 +90,7 @@ export function MyExportRow({
       data-state={item.state}
       className="flex flex-wrap items-center gap-x-4 gap-y-2 rounded-xl border bg-card p-3 text-card-foreground"
     >
-      <div className="min-w-0 basis-full md:basis-0 md:flex-1">
+      <div className="min-w-0 basis-full @lg:basis-0 @lg:flex-1">
         <div className="min-w-0 text-sm">{name}</div>
         <p
           className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-muted-foreground"
@@ -126,7 +126,7 @@ export function MyExportRow({
         {tmx.state[item.state] ?? item.state}
       </StatusDot>
       <div
-        className="ml-auto flex flex-wrap items-center gap-2 md:shrink-0"
+        className="ml-auto flex flex-wrap items-center gap-2 @lg:shrink-0"
         role="group"
         aria-label={account ? tmx.accountData : item.space.name}
       >

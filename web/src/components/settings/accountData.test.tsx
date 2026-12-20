@@ -5,7 +5,6 @@ import type { FixtureData } from '@/api/fixtures/data/model'
 import { reverifyData } from '@/api/fixtures/routes/reverify'
 import type { MyExport } from '@/api/types'
 import { Toaster } from '@/components/ui/sonner'
-import { formatBytes } from '@/lib/bytes'
 import { tmx } from '@/i18n/myExports'
 import { myExportsEn } from '@/i18n/myExports/en-US'
 import { myExportsZhCN } from '@/i18n/myExports/zh-CN'
@@ -113,10 +112,8 @@ describe('the section', () => {
   })
 
   it('keeps its controls a finger can press', async () => {
-    await open([made('ready')])
-    await settle(() => document.querySelector('[data-account-data-download]') !== null, 'the download link')
-    expect(document.querySelector('a[href="/exports"]')).toBeNull()
-    for (const el of [opener(), document.querySelector('[data-account-data-download]')]) expectTapArea(el)
+    await open()
+    expectTapArea(opener())
   })
 
   it('is not offered on a server of one person', async () => {
@@ -135,15 +132,15 @@ describe('where the last request stands', () => {
     expect(opener().disabled).toBe(true)
   })
 
-  it('a ready one is downloaded with a plain link, with its size and days left', async () => {
+  it('a ready one is in the list, which is the one place to download: no second link, no second line', async () => {
     await open([made('ready')])
-    await settle(() => status() !== null, 'the state')
-    expect(status()!.textContent).toContain(a.ready(formatBytes(4096), 3))
-    const dl = document.querySelector<HTMLAnchorElement>('[data-account-data-download]')!
-    expect(dl.getAttribute('href')).toBe('/api/exports/A-ready/download')
-    expect(dl.hasAttribute('download')).toBe(true)
+    await settle(() => document.querySelector('[data-export="A-ready"]') !== null, 'the list')
+    expect(document.querySelector('[data-export="A-ready"] a[download]')!.getAttribute('href')).toBe(
+      '/api/exports/A-ready/download',
+    )
+    expect(document.querySelector('[data-account-data-download]')).toBeNull()
+    expect(status()).toBeNull()
     expect(opener().disabled).toBe(true)
-    expect(m!.requests.filter((r) => r.url.includes('/download'))).toEqual([])
   })
 
   it('a failed one says why, and can be asked for again; so can an expired one', async () => {

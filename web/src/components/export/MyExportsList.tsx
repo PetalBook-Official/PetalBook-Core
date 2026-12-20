@@ -51,7 +51,7 @@ export function MyExportsList({ shared }: { shared?: UseQueryResult<MyExportList
         {list.isPending && <ListSkeleton toolbar={false} />}
         {list.isError && !list.data && <ErrorState message={tmx.loadFailed} onRetry={() => void list.refetch()} />}
         {items.length > 0 && (
-          <ul className="space-y-2" aria-label={tmx.list}>
+          <ul className="@container space-y-2" aria-label={tmx.list}>
             {items.map((e) => (
               <MyExportRow key={e.id} item={e} busy={del.isPending} onRemove={remove} />
             ))}

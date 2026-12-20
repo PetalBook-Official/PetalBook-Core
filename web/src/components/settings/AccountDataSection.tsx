@@ -112,7 +112,9 @@ export function AccountDataSection({
         </p>
       )}
       {list.isError && !list.data && <p className="text-xs text-destructive">{a.loadFailed}</p>}
-      {last && (
+      {/* A ready one is in the list of exports, with its download: the line is for what the list does not say. The
+          page of a disabled account has no list. */}
+      {last && (restricted || last.state !== 'ready') && (
         <p
           className="flex flex-wrap items-center gap-x-2 gap-y-1 rounded-lg border p-3 text-xs"
           data-slot="account-data-status"
@@ -161,7 +163,6 @@ export function AccountDataSection({
           <p className="text-xs text-muted-foreground">{a.copyHelp}</p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          {download}
           <Button
             type="button"
             variant="outline"
