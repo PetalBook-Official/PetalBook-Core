@@ -72,30 +72,51 @@ async function open(
   if (mode === 'accounts') await settle(() => section() !== null, 'the section')
 }
 const section = () => document.querySelector<HTMLElement>('[data-slot="account-data"]')
+const opener = () => document.querySelector<HTMLButtonElement>('[data-account-data-open]')!
 const ask = () => document.querySelector<HTMLButtonElement>('[data-account-data-ask]')!
+const box = () => document.querySelector<HTMLElement>('[data-slot="account-data-dialog"]')
+// The request is made from the dialog the quiet button opens.
+async function request() {
+  await click(opener())
+  await settle(() => ask() !== null, 'the dialog')
+  await click(ask())
+}
 const status = () => document.querySelector<HTMLElement>('[data-slot="account-data-status"]')
 const posts = () => m!.requests.filter((r) => r.method === 'POST' && r.url === '/api/account/export')
 const dialog = () => document.querySelector<HTMLElement>('[data-testid="reverify-dialog"]')
 
 describe('the section', () => {
-  it('says what is included and what is not, and that the person is asked to verify again', async () => {
+  it('is one quiet row until asked: a title, a sentence and an outline button, no list', async () => {
     await open()
-    const text = section()!.textContent!
+    expect(section()!.textContent).toContain(a.copyTitle)
+    expect(section()!.textContent).toContain(a.copyHelp)
+    expect(opener().textContent).toContain(a.open)
+    expect(opener().className).not.toContain('bg-primary')
+    expect(section()!.textContent).not.toContain(a.includes[0])
+    expect(box()).toBeNull()
+    expect(posts()).toHaveLength(0)
+    expect(status()).toBeNull()
+  })
+
+  it('says in its dialog what is included and what is not, and that the person is asked to verify again', async () => {
+    await open()
+    await click(opener())
+    await settle(() => box() !== null, 'the dialog')
+    const text = box()!.textContent!
+    expect(text).toContain(a.dialogTitle)
     for (const line of a.includes) expect(text).toContain(line)
     expect(text).toContain(a.notIncluded)
     expect(text).toContain(a.limits)
-    expect(document.body.textContent).toContain(a.title)
-    // No request yet: nothing is made until the person asks.
+    // Opening it asks for nothing: only the confirm button does.
     expect(posts()).toHaveLength(0)
-    expect(status()).toBeNull()
-    expect(ask().disabled).toBe(false)
+    expect(ask().textContent).toContain(a.confirm)
   })
 
   it('keeps its controls a finger can press', async () => {
     await open([made('ready')])
     await settle(() => document.querySelector('[data-account-data-download]') !== null, 'the download link')
     expect(document.querySelector('a[href="/exports"]')).toBeNull()
-    for (const el of [ask(), document.querySelector('[data-account-data-download]')]) expectTapArea(el)
+    for (const el of [opener(), document.querySelector('[data-account-data-download]')]) expectTapArea(el)
   })
 
   it('is not offered on a server of one person', async () => {
@@ -111,7 +132,7 @@ describe('where the last request stands', () => {
     await settle(() => status() !== null, 'the state')
     expect(status()!.dataset.state).toBe('queued')
     expect(status()!.textContent).toContain(a.queued)
-    expect(ask().disabled).toBe(true)
+    expect(opener().disabled).toBe(true)
   })
 
   it('a ready one is downloaded with a plain link, with its size and days left', async () => {
@@ -121,7 +142,7 @@ describe('where the last request stands', () => {
     const dl = document.querySelector<HTMLAnchorElement>('[data-account-data-download]')!
     expect(dl.getAttribute('href')).toBe('/api/exports/A-ready/download')
     expect(dl.hasAttribute('download')).toBe(true)
-    expect(ask().disabled).toBe(true)
+    expect(opener().disabled).toBe(true)
     expect(m!.requests.filter((r) => r.url.includes('/download'))).toEqual([])
   })
 
@@ -131,13 +152,13 @@ describe('where the last request stands', () => {
     expect(status()!.textContent).toContain(a.failed)
     expect(status()!.textContent).toContain(tmx.reason('the room is <b>full</b>'))
     expect(status()!.querySelector('b')).toBeNull()
-    expect(ask().disabled).toBe(false)
+    expect(opener().disabled).toBe(false)
     await m!.unmount()
     m = undefined
     await open([made('expired')])
     await settle(() => status() !== null, 'the state')
     expect(status()!.textContent).toContain(a.expired)
-    expect(ask().disabled).toBe(false)
+    expect(opener().disabled).toBe(false)
   })
 
   it('shows only the account data, not an export of a space', async () => {
@@ -151,24 +172,24 @@ describe('where the last request stands', () => {
     ])
     await settle(() => document.querySelector('[data-slot="account-data"]') !== null, 'the section')
     expect(status()).toBeNull()
-    expect(ask().disabled).toBe(false)
+    expect(opener().disabled).toBe(false)
   })
 })
 
 describe('asking for it', () => {
   it('makes the request, says it was made, and shows it waiting', async () => {
     await open()
-    await click(ask())
+    await request()
     await settle(() => status() !== null, 'the state')
     expect(posts()).toHaveLength(1)
     expect(status()!.dataset.state).toBe('queued')
     expect(document.body.textContent).toContain(a.started)
-    expect(ask().disabled).toBe(true)
+    expect(opener().disabled).toBe(true)
   })
 
   it('asks to verify again first when the session is not fresh, and goes on with the request by itself', async () => {
     await open([], (d) => void (d.auth.reverify = reverifyData({ stale: true })))
-    await click(ask())
+    await request()
     await settle(() => dialog() !== null, 'the dialog')
     expect(dialog()!.textContent).toContain(tr.title)
     expect(status()).toBeNull()
@@ -187,12 +208,12 @@ describe('asking for it', () => {
 
   it('stays as it was when the person gives up verifying', async () => {
     await open([], (d) => void (d.auth.reverify = reverifyData({ stale: true })))
-    await click(ask())
+    await request()
     await settle(() => dialog() !== null, 'the dialog')
     await click(
       [...dialog()!.querySelectorAll<HTMLButtonElement>('button')].find((b) => b.textContent?.includes(tr.cancel)),
     )
-    await settle(() => dialog() === null && !ask().disabled, 'the dialog to close and the button to be free')
+    await settle(() => dialog() === null && !opener().disabled, 'the dialog to close and the button to be free')
     expect(status()).toBeNull()
   })
 })
@@ -205,7 +226,7 @@ describe("the day's limit", () => {
   it('holds the button and says how long is left, in hours and minutes', async () => {
     await open([], madeAgo(6 * 60_000))
     await settle(() => wait() !== null, 'the time left')
-    expect(ask().disabled).toBe(true)
+    expect(opener().disabled).toBe(true)
     expect([a.again(1434), a.again(1435)]).toContain(wait()!.textContent)
   })
 
@@ -219,27 +240,27 @@ describe("the day's limit", () => {
 
   it('comes back when the day is over', async () => {
     await open([], madeAgo(DAY + 60_000))
-    await settle(() => status() === null && !ask().disabled, 'the button')
+    await settle(() => status() === null && !opener().disabled, 'the button')
     expect(wait()).toBeNull()
   })
 
   it('holds the button after a refusal for the limit, which the page did not know yet', async () => {
     await open()
-    expect(ask().disabled).toBe(false)
+    expect(opener().disabled).toBe(false)
     // The person asked from another window since the page was read.
     madeAgo(60_000)(m!.fx.data)
-    await click(ask())
+    await request()
     await settle(() => wait() !== null, 'the time left')
     expect(posts()).toHaveLength(1)
-    expect(ask().disabled).toBe(true)
+    expect(opener().disabled).toBe(true)
   })
 
   it('does not hold a failed one: it can be asked for again at once', async () => {
     await open([made('failed', { error: 'No room' })])
     await settle(() => status() !== null, 'the state')
     expect(wait()).toBeNull()
-    expect(ask().disabled).toBe(false)
-    await click(ask())
+    expect(opener().disabled).toBe(false)
+    await request()
     await settle(() => status()?.dataset.state === 'queued', 'the new request')
     expect(posts()).toHaveLength(1)
   })

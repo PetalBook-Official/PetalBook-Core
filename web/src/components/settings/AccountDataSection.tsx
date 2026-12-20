@@ -8,7 +8,16 @@ import type { UseQueryResult } from '@tanstack/react-query'
 import { StatusDot } from '@/components/admin/StatusDot'
 import type { StatusTone } from '@/components/admin/StatusBadge'
 import { daysUntil } from '@/components/export/MyExportRow'
+import { fitScreen } from '@/components/admin/manage/shared'
 import { Button } from '@/components/ui/button'
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog'
 import { formatBytes } from '@/lib/bytes'
 import { tmx } from '@/i18n/myExports'
 import { SettingsSection } from './SettingsParts'
@@ -52,11 +61,15 @@ export function AccountDataSection({
     const id = window.setInterval(() => setNow(Date.now()), 30_000)
     return () => window.clearInterval(id)
   }, [nextAt])
-  const ask = () =>
+  const [asking, setAsking] = useState(false)
+  const ask = () => {
+    // The question is answered: a step-up asking for the password comes alone, over the page.
+    setAsking(false)
     start.mutate(undefined, {
       onSuccess: () => toast.success(restricted ? a.startedDisabled : a.started, { duration: 4000 }),
       onError: (err) => toast.error(err instanceof Error && err.message ? err.message : a.askFailed),
     })
+  }
   const statusText = (e: MyExport): string => {
     switch (e.state) {
       case 'queued':
@@ -71,54 +84,114 @@ export function AccountDataSection({
         return a.failed
     }
   }
-  return (
-    <SettingsSection title={a.title} id="account-data-heading" description={a.help}>
-      <div className="grid gap-3 text-sm" data-slot="account-data">
-        <div>
-          <p className="font-medium">{a.includesTitle}</p>
-          <ul className="mt-1 list-disc space-y-0.5 pl-5 text-muted-foreground">
-            {a.includes.map((line) => (
-              <li key={line}>{line}</li>
-            ))}
-          </ul>
-        </div>
-        <p className="text-muted-foreground">{restricted ? a.notIncludedDisabled : a.notIncluded}</p>
-        <p className="text-xs text-muted-foreground">{restricted ? a.limitsDisabled : a.limits}</p>
-        <div className="flex flex-wrap items-center gap-2">
-          <Button type="button" disabled={waiting || held || start.isPending} onClick={ask} data-account-data-ask>
-            <FileArchive aria-hidden="true" />
-            {start.isPending ? a.starting : a.button}
-          </Button>
-          {last?.state === 'ready' && (
-            <Button variant="outline" render={<a href={myExportUrl(last.id)} download data-account-data-download />}>
-              <Download aria-hidden="true" />
-              {a.download}
-            </Button>
-          )}
-        </div>
-        {held && !waiting && (
-          <p className="text-xs text-muted-foreground" data-slot="account-data-wait">
-            {a.again(Math.max(1, Math.ceil((nextAt - now) / 60_000)))}
-          </p>
-        )}
-        {list.isError && !list.data && <p className="text-xs text-destructive">{a.loadFailed}</p>}
-        {last && (
-          <p
-            className="flex flex-wrap items-center gap-x-2 gap-y-1 rounded-lg border p-3 text-xs"
-            data-slot="account-data-status"
-            data-state={last.state}
-          >
-            <span className="font-medium">{a.status}</span>
-            <StatusDot tone={TONE[last.state]} className="text-xs">
-              {tmx.state[last.state] ?? last.state}
-            </StatusDot>
-            <span className="text-muted-foreground [overflow-wrap:anywhere]">{statusText(last)}</span>
-            {last.state === 'failed' && last.error !== '' && (
-              <span className="text-destructive [overflow-wrap:anywhere]">{tmx.reason(last.error)}</span>
-            )}
-          </p>
-        )}
+  const includes = (
+    <>
+      <div>
+        <p className="font-medium">{a.includesTitle}</p>
+        <ul className="mt-1 list-disc space-y-0.5 pl-5 text-muted-foreground">
+          {a.includes.map((line) => (
+            <li key={line}>{line}</li>
+          ))}
+        </ul>
       </div>
-    </SettingsSection>
+      <p className="text-muted-foreground">{restricted ? a.notIncludedDisabled : a.notIncluded}</p>
+      <p className="text-xs text-muted-foreground">{restricted ? a.limitsDisabled : a.limits}</p>
+    </>
+  )
+  const download = last?.state === 'ready' && (
+    <Button variant="outline" render={<a href={myExportUrl(last.id)} download data-account-data-download />}>
+      <Download aria-hidden="true" />
+      {a.download}
+    </Button>
+  )
+  const notes = (
+    <>
+      {held && !waiting && (
+        <p className="text-xs text-muted-foreground" data-slot="account-data-wait">
+          {a.again(Math.max(1, Math.ceil((nextAt - now) / 60_000)))}
+        </p>
+      )}
+      {list.isError && !list.data && <p className="text-xs text-destructive">{a.loadFailed}</p>}
+      {last && (
+        <p
+          className="flex flex-wrap items-center gap-x-2 gap-y-1 rounded-lg border p-3 text-xs"
+          data-slot="account-data-status"
+          data-state={last.state}
+        >
+          <span className="font-medium">{a.status}</span>
+          <StatusDot tone={TONE[last.state]} className="text-xs">
+            {tmx.state[last.state] ?? last.state}
+          </StatusDot>
+          <span className="text-muted-foreground [overflow-wrap:anywhere]">{statusText(last)}</span>
+          {last.state === 'failed' && last.error !== '' && (
+            <span className="text-destructive [overflow-wrap:anywhere]">{tmx.reason(last.error)}</span>
+          )}
+        </p>
+      )}
+    </>
+  )
+  const busy = waiting || held || start.isPending
+
+  // The page of a disabled account has nothing else on it: the list and the button stand there as they were.
+  if (restricted)
+    return (
+      <SettingsSection title={a.title} id="account-data-heading" description={a.help}>
+        <div className="grid gap-3 text-sm" data-slot="account-data">
+          {includes}
+          <div className="flex flex-wrap items-center gap-2">
+            <Button type="button" disabled={busy} onClick={ask} data-account-data-ask>
+              <FileArchive aria-hidden="true" />
+              {start.isPending ? a.starting : a.button}
+            </Button>
+            {download}
+          </div>
+          {notes}
+        </div>
+      </SettingsSection>
+    )
+
+  // In the settings it is one quiet row: a copy is asked for on purpose, in a dialog that says what it holds.
+  return (
+    <section aria-labelledby="account-data-heading" className="grid gap-3 text-sm" data-slot="account-data">
+      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 rounded-xl border p-3">
+        <div className="min-w-0 flex-1 basis-56">
+          <h3 id="account-data-heading" className="text-sm font-medium">
+            {a.copyTitle}
+          </h3>
+          <p className="text-xs text-muted-foreground">{a.copyHelp}</p>
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          {download}
+          <Button
+            type="button"
+            variant="outline"
+            disabled={busy}
+            onClick={() => setAsking(true)}
+            data-account-data-open
+          >
+            {start.isPending ? a.starting : a.open}
+          </Button>
+        </div>
+      </div>
+      {notes}
+      <Dialog open={asking} onOpenChange={setAsking}>
+        <DialogContent className={`${fitScreen} sm:max-w-md`} data-slot="account-data-dialog">
+          <DialogHeader>
+            <DialogTitle>{a.dialogTitle}</DialogTitle>
+            <DialogDescription>{a.help}</DialogDescription>
+          </DialogHeader>
+          <div className="grid gap-3 text-sm">{includes}</div>
+          <DialogFooter>
+            <Button type="button" variant="outline" onClick={() => setAsking(false)}>
+              {tmx.job.keep}
+            </Button>
+            <Button type="button" disabled={busy} onClick={ask} data-account-data-ask>
+              <FileArchive aria-hidden="true" />
+              {a.confirm}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    </section>
   )
 }

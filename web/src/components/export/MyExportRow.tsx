@@ -88,15 +88,10 @@ export function MyExportRow({
     <li
       data-export={item.id}
       data-state={item.state}
-      className="flex flex-col gap-3 rounded-xl border bg-card p-3 text-card-foreground md:flex-row md:items-start md:justify-between md:gap-4"
+      className="flex flex-wrap items-center gap-x-4 gap-y-2 rounded-xl border bg-card p-3 text-card-foreground"
     >
-      <div className="min-w-0 flex-1">
-        <div className="flex min-w-0 flex-wrap items-center justify-between gap-x-3 gap-y-1">
-          <span className="min-w-0 text-sm">{name}</span>
-          <StatusDot tone={TONE[item.state]} className="text-xs">
-            {tmx.state[item.state] ?? item.state}
-          </StatusDot>
-        </div>
+      <div className="min-w-0 basis-full md:basis-0 md:flex-1">
+        <div className="min-w-0 text-sm">{name}</div>
         <p
           className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-muted-foreground"
           data-slot="meta"
@@ -127,8 +122,11 @@ export function MyExportRow({
           </details>
         )}
       </div>
+      <StatusDot tone={TONE[item.state]} className="shrink-0 text-xs">
+        {tmx.state[item.state] ?? item.state}
+      </StatusDot>
       <div
-        className="flex flex-wrap items-center gap-2 md:shrink-0"
+        className="ml-auto flex flex-wrap items-center gap-2 md:shrink-0"
         role="group"
         aria-label={account ? tmx.accountData : item.space.name}
       >

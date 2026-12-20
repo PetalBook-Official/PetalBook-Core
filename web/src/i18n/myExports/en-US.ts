@@ -5,9 +5,7 @@ export const myExportsEn: MyExportsMessages = {
   description: 'Exports made in the background are kept here for a few days, to download.',
   list: 'Exports',
   loadFailed: 'Your exports could not be loaded',
-  empty: 'No exports yet',
-  emptyHelp:
-    'Large exports are prepared in the background. Choose “Export folder…” in a folder’s menu, or the export in the space’s settings, under Import & export.',
+  empty: 'No exports yet.',
   limits: (kept, maxKept, used, maxBytes) => `${kept} of ${maxKept} kept · ${used} of ${maxBytes} used`,
   limitsLabel: 'Kept exports',
   state: {
@@ -43,6 +41,11 @@ export const myExportsEn: MyExportsMessages = {
   accountData: 'My account data',
   account: {
     title: 'Download my account data',
+    copyTitle: 'Copy of my account data',
+    copyHelp: 'A zip of what the server holds about your account, prepared in the background.',
+    open: 'Request a copy…',
+    dialogTitle: 'Request a copy of my account data',
+    confirm: 'Request a copy',
     help: 'A zip of what the server holds about your account. It is prepared in the background and kept for a few days.',
     includesTitle: 'What is included',
     includes: [
@@ -66,7 +69,7 @@ export const myExportsEn: MyExportsMessages = {
     queued: 'Waiting to be prepared',
     running: 'Being prepared',
     ready: (size: string, days: number) =>
-      `Ready, ${size}. ${days <= 0 ? 'Expires today' : days === 1 ? 'Expires tomorrow' : `Expires in ${days} days`}.`,
+      `${size}. ${days <= 0 ? 'Expires today' : days === 1 ? 'Expires tomorrow' : `Expires in ${days} days`}.`,
     failed: 'It could not be made. You can ask again.',
     expired: 'It expired. You can ask again.',
     download: 'Download',
@@ -81,6 +84,10 @@ export const myExportsEn: MyExportsMessages = {
   },
   job: {
     button: 'Prepare in the background',
+    confirmTitle: (format: string) => `Prepare “${format}” in the background?`,
+    confirmBody:
+      'It is made on the server, not downloaded now. When it is ready it appears under Settings, Data & exports, and you are notified.',
+    keep: 'Cancel',
     starting: 'Starting…',
     intro: (files, size) =>
       `This export is large (${files} files, about ${size}). It cannot be downloaded directly, but it can be prepared in the background and downloaded later.`,

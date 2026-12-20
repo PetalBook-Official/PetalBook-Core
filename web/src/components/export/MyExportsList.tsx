@@ -28,6 +28,14 @@ export function MyExportsList({ shared }: { shared?: UseQueryResult<MyExportList
     })
   }
 
+  // Nothing yet: one quiet line, not a heading over an empty box.
+  if (list.isSuccess && items.length === 0)
+    return (
+      <p className="text-sm text-muted-foreground" data-slot="exports-empty">
+        {tmx.empty}
+      </p>
+    )
+
   return (
     <SettingsSection title={tmx.title} id="my-exports-heading" description={tmx.description}>
       <div className="grid gap-3" data-slot="my-exports">
@@ -48,15 +56,6 @@ export function MyExportsList({ shared }: { shared?: UseQueryResult<MyExportList
               <MyExportRow key={e.id} item={e} busy={del.isPending} onRemove={remove} />
             ))}
           </ul>
-        )}
-        {list.isSuccess && items.length === 0 && (
-          <div
-            className="rounded-xl border px-4 py-10 text-center text-sm text-muted-foreground"
-            data-slot="exports-empty"
-          >
-            <p className="font-medium text-foreground">{tmx.empty}</p>
-            <p className="mt-1">{tmx.emptyHelp}</p>
-          </div>
         )}
       </div>
     </SettingsSection>

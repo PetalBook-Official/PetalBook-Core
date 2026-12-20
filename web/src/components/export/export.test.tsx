@@ -55,6 +55,16 @@ const rec = (owner: string, state: MyExport['state']): MyExport & { owner: strin
   warnings: [],
 })
 const background = () => q<HTMLButtonElement>('[data-export-background]')
+// The button asks first: the job is made by the answer.
+async function startBackground() {
+  await click(background())
+  await settle(() => q('[role="alertdialog"]') !== null, 'the question')
+  await click(
+    [...q('[role="alertdialog"]')!.querySelectorAll<HTMLElement>('button')].find(
+      (b) => b.textContent?.trim() === tmx.job.button,
+    ),
+  )
+}
 
 describe('the export of the space, in its settings', () => {
   const routes = (
@@ -102,6 +112,16 @@ describe('the export of the space, in its settings', () => {
     expect(status()).toContain(String(m!.fx.data.spaces[0].pages.length))
     expect(jobsMade()).toEqual([])
     await click(background())
+    // It asks first, naming the format and where the file will be.
+    await settle(() => q('[role="alertdialog"]') !== null, 'the question')
+    expect(q('[role="alertdialog"]')!.textContent).toContain(tmx.job.confirmTitle(t.exporting.folderMarkdown))
+    expect(q('[role="alertdialog"]')!.textContent).toContain(tmx.job.confirmBody)
+    expect(jobsMade()).toEqual([])
+    await click(
+      [...q('[role="alertdialog"]')!.querySelectorAll<HTMLElement>('button')].find(
+        (b) => b.textContent?.trim() === tmx.job.button,
+      ),
+    )
     await settle(() => q('[data-slot="export-started"]') !== null, 'the status')
     expect(jobsMade()).toHaveLength(1)
     expect(JSON.parse(jobsMade()[0].body!)).toEqual({ folder: '', format: 'md' })
@@ -119,7 +139,7 @@ describe('the export of the space, in its settings', () => {
     exportLimits.files = 1
     await click(choice(t.exporting.folderSite))
     await settle(() => background() !== null, 'the background button')
-    await click(background())
+    await startBackground()
     await settle(() => jobsMade().length === 1, 'the job')
     expect(JSON.parse(jobsMade()[0].body!)).toEqual({ folder: '', format: 'site' })
   })
@@ -132,7 +152,7 @@ describe('the export of the space, in its settings', () => {
       m!.fx.fail('POST', '/api/spaces/default/exports', http, { code }, { times: 1 })
       await click(choice(t.exporting.folderMarkdown))
       await settle(() => background() !== null, 'the background button')
-      await click(background())
+      await startBackground()
       await settle(() => q('[data-slot="export-status"] [role="alert"]') !== null, `the message for ${code}`)
       expect(status()).toContain(text)
       expect(q('[data-slot="export-status"] a[href="/settings/data"]') !== null).toBe(mine)
@@ -153,7 +173,7 @@ describe('the export of the space, in its settings', () => {
     exportLimits.files = 1
     await click(choice(t.exporting.folderMarkdown))
     await settle(() => background() !== null, 'the background button')
-    await click(background())
+    await startBackground()
     await settle(() => status().includes(apiText('export_pending')), 'the message')
     expect(m!.fx.data.myExports).toHaveLength(2)
   })
@@ -165,7 +185,7 @@ describe('the export of the space, in its settings', () => {
     setExportRoom(false)
     await click(choice(t.exporting.folderMarkdown))
     await settle(() => background() !== null, 'the background button')
-    await click(background())
+    await startBackground()
     await settle(() => status().includes(apiText('insufficient_storage')), 'the message')
     expect(jobsMade()).toHaveLength(1)
   })

@@ -160,12 +160,28 @@ describe('what the page shows', () => {
     expect(text).toBe(tmx.limits(2, 5, formatBytes(18423 + 1024), formatBytes(2 * 1024 ** 3)))
   })
 
-  it('says there are none, and where they come from', async () => {
+  it('says there are none in one line, with no heading over an empty list', async () => {
     await boot([])
     const empty = document.querySelector('[data-slot="exports-empty"]')!
-    expect(empty.textContent).toContain(tmx.empty)
-    expect(empty.textContent).toContain(tmx.emptyHelp)
+    expect(empty.textContent).toBe(tmx.empty)
+    expect(document.querySelector('#my-exports-heading')).toBeNull()
     expect(rowEls()).toEqual([])
+  })
+
+  it('puts the list before the request for a copy of the account data, and shows the heading with exports', async () => {
+    await boot([made('ready')])
+    const heading = document.querySelector('#my-exports-heading')!
+    const copy = document.querySelector('[data-slot="account-data"]')!
+    expect(heading.compareDocumentPosition(copy) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  })
+
+  it('has the state on the line of the buttons, centred with them', async () => {
+    await boot([made('ready')])
+    const li = row('E-ready')
+    expect(li.className).toContain('items-center')
+    const dot = li.querySelector('[data-slot="status-dot"]')!
+    expect(dot.parentElement).toBe(li)
+    expect(li.querySelector('[role="group"]')!.parentElement).toBe(li)
   })
 
   it('shows the error, and reads the list again when asked', async () => {

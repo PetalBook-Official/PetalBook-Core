@@ -6,6 +6,16 @@ import { useSpaceApi, useSpaceId } from '@/api/hooks'
 import { useStartExportJob } from '@/api/myExports'
 import type { ExportFormat, ExportPlan, ExportScope } from '@/api/types'
 import { settingsPath } from '@/components/settings/sections'
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from '@/components/ui/alert-dialog'
 import { Button } from '@/components/ui/button'
 import { failureText } from '@/lib/failure'
 import { formatBytes } from '@/lib/bytes'
@@ -68,6 +78,8 @@ export function ExportChoices({
   const space = useSpaceId()
   const api = useSpaceApi()
   const [state, setState] = useState<State>({ kind: 'idle' })
+  // The background export asks once more before it loads the server: which format, and where it will be.
+  const [confirming, setConfirming] = useState(false)
   // The newest choice is the one that counts: an answer that comes after another choice is dropped.
   const latest = useRef<AbortController | null>(null)
   useEffect(() => () => latest.current?.abort(), [])
@@ -149,15 +161,34 @@ export function ExportChoices({
             <p className="basis-full text-muted-foreground">
               {tmx.job.intro(state.plan.files, formatBytes(state.plan.bytes))}
             </p>
-            <Button
-              disabled={state.kind === 'starting'}
-              data-export-background
-              onClick={() => background(state.format, state.plan)}
-            >
+            <Button disabled={state.kind === 'starting'} data-export-background onClick={() => setConfirming(true)}>
               {state.kind === 'starting' && <Loader2 className="animate-spin" aria-hidden="true" />}
               {state.kind === 'starting' ? tmx.job.starting : tmx.job.button}
             </Button>
           </div>
+        )}
+        {(state.kind === 'job' || state.kind === 'starting') && (
+          <AlertDialog open={confirming} onOpenChange={setConfirming}>
+            <AlertDialogContent>
+              <AlertDialogHeader>
+                <AlertDialogTitle>
+                  {tmx.job.confirmTitle(options.find((o) => o.format === state.format)?.label ?? state.format)}
+                </AlertDialogTitle>
+                <AlertDialogDescription>{tmx.job.confirmBody}</AlertDialogDescription>
+              </AlertDialogHeader>
+              <AlertDialogFooter>
+                <AlertDialogCancel>{tmx.job.keep}</AlertDialogCancel>
+                <AlertDialogAction
+                  onClick={() => {
+                    setConfirming(false)
+                    background(state.format, state.plan)
+                  }}
+                >
+                  {tmx.job.button}
+                </AlertDialogAction>
+              </AlertDialogFooter>
+            </AlertDialogContent>
+          </AlertDialog>
         )}
         {state.kind === 'started' && (
           <div

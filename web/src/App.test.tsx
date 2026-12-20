@@ -70,7 +70,7 @@ describe('the address of the exports, which were a page of their own', () => {
   it('/exports opens Data & exports in the settings', async () => {
     await boot('/exports', { mode: 'accounts' })
     await settle(
-      () => where() === '/settings/data' && dialog() !== null && dialog()!.textContent!.includes(tmx.title),
+      () => where() === '/settings/data' && dialog() !== null && dialog()!.textContent!.includes(tmx.account.copyTitle),
       'the exports in the settings',
     )
     expect(dialog()!.querySelector('header h2')!.textContent).toBe(t.settingsUi.sections.data)

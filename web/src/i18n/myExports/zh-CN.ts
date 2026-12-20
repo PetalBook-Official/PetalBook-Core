@@ -5,8 +5,7 @@ export const myExportsZhCN = {
   description: '在后台准备的导出会保留几天，可以在这里下载。',
   list: '导出列表',
   loadFailed: '没能加载你的导出',
-  empty: '还没有导出',
-  emptyHelp: '内容很多的导出会在后台准备。在文件夹的菜单里选“导出文件夹…”，或在空间设置的“导入与导出”里导出整个空间。',
+  empty: '还没有导出。',
   limits: (kept: number, maxKept: number, used: string, maxBytes: string) =>
     `已保留 ${kept} / ${maxKept} 个 · 已用 ${used} / ${maxBytes}`,
   limitsLabel: '保留的导出',
@@ -45,6 +44,11 @@ export const myExportsZhCN = {
   accountData: '我的账号数据',
   account: {
     title: '下载我的账号数据',
+    copyTitle: '我的账号数据副本',
+    copyHelp: '服务器保存的与你的账号有关的数据，打包成 zip，在后台准备。',
+    open: '申请副本…',
+    dialogTitle: '申请我的账号数据副本',
+    confirm: '申请副本',
     help: '服务器保存的与你的账号有关的数据，打包成一个 zip。它在后台准备，并保留几天。',
     includesTitle: '包含的内容',
     includes: [
@@ -66,7 +70,7 @@ export const myExportsZhCN = {
     queued: '排队中',
     running: '正在准备',
     ready: (size: string, days: number) =>
-      `已准备好，${size}。${days <= 0 ? '今天到期' : days === 1 ? '明天到期' : `${days} 天后到期`}。`,
+      `${size}。${days <= 0 ? '今天到期' : days === 1 ? '明天到期' : `${days} 天后到期`}。`,
     failed: '没能完成，可以重新申请。',
     expired: '已过期，可以重新申请。',
     download: '下载',
@@ -80,6 +84,9 @@ export const myExportsZhCN = {
   },
   job: {
     button: '在后台准备',
+    confirmTitle: (format: string) => `在后台准备“${format}”？`,
+    confirmBody: '它会在服务器上制作，不会立刻下载。准备好后会出现在“设置”的“数据与导出”里，并通知你。',
+    keep: '取消',
     starting: '正在开始…',
     intro: (files: number, size: string) =>
       `这个导出比较大（${files} 个文件，约 ${size}），无法直接下载，但可以在后台准备好，之后再下载。`,
