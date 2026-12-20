@@ -1016,6 +1016,7 @@ export const zhCN = {
       tokens: 'API 令牌',
       connections: '已连接的账号',
       usage: '用量',
+      data: '数据与导出',
       organizations: '组织',
       groups: '组',
       general: '常规',
@@ -1026,7 +1027,7 @@ export const zhCN = {
       sync: '同步',
       offline: '离线',
       publishing: '公开发布',
-      import: '导入',
+      import: '导入与导出',
     },
   },
   prefs: {

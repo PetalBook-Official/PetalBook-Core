@@ -1,5 +1,4 @@
 import { useEffect, useMemo, useState } from 'react'
-import { Link } from 'react-router'
 import { Download, FileArchive } from 'lucide-react'
 import { toast } from 'sonner'
 import { myExportUrl } from '@/api/client'
@@ -23,9 +22,9 @@ const TONE: Record<MyExport['state'], StatusTone> = {
 
 // Download my account data (docs/api.md, "Download my account data"): what the zip holds, one button that asks for it
 // (the client asks the person to verify themselves again by itself when the server wants it), and where the last
-// request stands, with its link to My exports. Accounts mode only: the profile panel is not shown without accounts.
+// request stands. It is a part of the Data & exports section, beside the person's exports. Accounts mode only.
 // `restricted` is the page of a disabled account (pages/auth/DisabledAccountPage): its session reaches nothing but this,
-// so there is no My exports to open, no verifying again to promise, and no spaces to export.
+// so there is no list of exports beside it, no verifying again to promise, and no spaces to export.
 export function AccountDataSection({ restricted = false }: { restricted?: boolean }) {
   const a = tmx.account
   const list = useMyExports(true)
@@ -85,11 +84,6 @@ export function AccountDataSection({ restricted = false }: { restricted?: boolea
             <Button variant="outline" render={<a href={myExportUrl(last.id)} download data-account-data-download />}>
               <Download aria-hidden="true" />
               {a.download}
-            </Button>
-          )}
-          {!restricted && (
-            <Button variant="outline" render={<Link to="/exports" />}>
-              {a.open}
             </Button>
           )}
         </div>

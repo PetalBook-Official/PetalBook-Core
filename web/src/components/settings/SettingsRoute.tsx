@@ -16,6 +16,7 @@ import { useOverlayDocumentTitle } from '@/lib/useDocumentTitle'
 import { t } from '@/i18n'
 import { GeneralPanel } from './GeneralPanel'
 import { ConnectionsPanel } from './ConnectionsPanel'
+import { DataPanel } from './DataPanel'
 import { ImportPanel } from './ImportPanel'
 import { PreferencesPanel } from './PreferencesPanel'
 import { OrganizationsPanel } from './OrganizationsPanel'
@@ -108,7 +109,16 @@ export default function SettingsRoute() {
     } catch {
       // Not an encoded name: used as it is.
     }
-    document.getElementById(id)?.scrollIntoView({ block: 'start' })
+    // The dialog is drawn again after an address was forwarded to another section: the part may not be there yet.
+    let tries = 0
+    let timer: number | undefined
+    const show = () => {
+      const el = document.getElementById(id)
+      if (el) el.scrollIntoView({ block: 'start' })
+      else if (tries++ < 10) timer = window.setTimeout(show, 50)
+    }
+    show()
+    return () => window.clearTimeout(timer)
   }, [hash, drawn, section])
 
   const from = (location.state as SettingsState | null)?.from
@@ -125,12 +135,16 @@ export default function SettingsRoute() {
   // shown where the linked sign-ins are. A GitHub connection for repos that
   // failed comes back to `/settings?connection_error=…`, explained on its own section.
   const query = new URLSearchParams(location.search)
+  // The export link of a space in the account data (`/settings/general?space=…#space-export-title`, an address the server
+  // writes into the zip) names the section the space's export moved to.
   const landing =
-    requested === undefined && query.has('connection_error') && shown.some((s) => s.id === 'connections')
-      ? 'connections'
-      : requested === undefined && query.has('sso_error') && shown.some((s) => s.id === 'security')
-        ? 'security'
-        : section
+    requested === 'general' && location.hash === '#space-export-title' && shown.some((s) => s.id === 'import')
+      ? 'import'
+      : requested === undefined && query.has('connection_error') && shown.some((s) => s.id === 'connections')
+        ? 'connections'
+        : requested === undefined && query.has('sso_error') && shown.some((s) => s.id === 'security')
+          ? 'security'
+          : section
   if (session && spacesReady && requested !== landing)
     return (
       <Navigate
@@ -175,6 +189,9 @@ export default function SettingsRoute() {
           </Suspense>
         )
         break
+      case 'data':
+        body = <DataPanel />
+        break
       case 'preferences':
         body = <PreferencesPanel />
         break
@@ -216,7 +233,7 @@ export default function SettingsRoute() {
         )
         break
       case 'import':
-        body = <ImportPanel space={sp} />
+        body = <ImportPanel space={sp} canWrite={visibility.canWrite} />
         break
     }
   }

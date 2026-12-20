@@ -4,9 +4,10 @@ import { Route, Routes } from 'react-router'
 import type { FixtureData } from '@/api/fixtures/data/model'
 import { exportPollMs } from '@/api/myExports'
 import type { MyExport } from '@/api/types'
+import { AppPages } from '@/components/layout/AppPages'
+import SettingsRoute from '@/components/settings/SettingsRoute'
 import { SidebarProvider } from '@/components/ui/sidebar'
 import { Toaster } from '@/components/ui/sonner'
-import ExportsPage from '@/pages/ExportsPage'
 import { formatBytes } from '@/lib/bytes'
 import { apiErrorText } from '@/i18n/apiErrors'
 import { t } from '@/i18n'
@@ -14,7 +15,8 @@ import { tmx } from '@/i18n/myExports'
 import { click, installDomShims, mount, settle, type FxMounted } from '@/testing/harness'
 import { expectTapArea } from '@/testing/touch'
 
-// My exports: the exports made in the background, with their state, size and expiry, to download or delete.
+// My exports, in the settings' Data & exports: the exports made in the background, with their state, size and expiry,
+// to download or delete.
 
 beforeAll(() => {
   installDomShims()
@@ -50,15 +52,17 @@ const page = (
   <SidebarProvider>
     <Toaster />
     <Routes>
-      <Route path="/exports" element={<ExportsPage />} />
-      <Route path="*" element={<div>elsewhere</div>} />
+      <Route
+        path="*"
+        element={<AppPages routes={[{ path: '*', element: <div>elsewhere</div> }]} dialog={<SettingsRoute />} />}
+      />
     </Routes>
   </SidebarProvider>
 )
 
 async function boot(rows: MyExport[], scene?: (d: FixtureData) => void, mode: 'accounts' | 'single' = 'accounts') {
   m = await mount(page, {
-    entries: ['/exports'],
+    entries: ['/settings/data'],
     signIn: mode === 'accounts',
     fixtures: {
       mode,
@@ -102,7 +106,7 @@ describe('what the page shows', () => {
     expect(queued.textContent).toContain(tmx.state.queued)
     expect(queued.textContent).toContain(tmx.format.site)
     expect(queued.textContent).toContain(tmx.folder('工作/随笔'))
-    expect(document.title).toBe(tmx.title)
+    expect(document.querySelector('#my-exports-heading')!.textContent).toBe(tmx.title)
   })
 
   it('links the space while the person can open it, and says so when they cannot', async () => {
@@ -166,7 +170,7 @@ describe('what the page shows', () => {
 
   it('shows the error, and reads the list again when asked', async () => {
     m = await mount(page, {
-      entries: (fx) => (fx.fail('GET', '/api/exports', 500, { code: 'internal' }, { times: 1 }), ['/exports']),
+      entries: (fx) => (fx.fail('GET', '/api/exports', 500, { code: 'internal' }, { times: 1 }), ['/settings/data']),
       signIn: true,
       fixtures: { mode: 'accounts' },
     })
@@ -180,7 +184,8 @@ describe('what the page shows', () => {
 
   it('is not offered on a server of one person', async () => {
     await boot([], undefined, 'single')
-    await settle(() => document.querySelector('[data-slot="exports-page"]') === null, 'the page to give way')
+    await settle(() => document.querySelector('[data-slot="settings-dialog"]') !== null, 'the settings')
+    expect(document.querySelector('[data-slot="my-exports"]')).toBeNull()
     expect(m!.requests.filter((r) => r.url === '/api/exports')).toEqual([])
   })
 

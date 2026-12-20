@@ -5,6 +5,7 @@ import { ApiError, exportUrl } from '@/api/client'
 import { useSpaceApi, useSpaceId } from '@/api/hooks'
 import { useStartExportJob } from '@/api/myExports'
 import type { ExportFormat, ExportPlan, ExportScope } from '@/api/types'
+import { settingsPath } from '@/components/settings/sections'
 import { Button } from '@/components/ui/button'
 import { failureText } from '@/lib/failure'
 import { formatBytes } from '@/lib/bytes'
@@ -133,7 +134,7 @@ export function ExportChoices({
             {state.mine && (
               <>
                 {' '}
-                <Link to="/exports" className="underline underline-offset-4">
+                <Link to={settingsPath('data')} className="underline underline-offset-4">
                   {tmx.job.manage}
                 </Link>
               </>
@@ -164,7 +165,7 @@ export function ExportChoices({
             data-slot="export-started"
           >
             <p className="min-w-0 flex-1 text-muted-foreground">{tmx.job.started}</p>
-            <Link to="/exports" className="text-primary underline underline-offset-4 touch-hit-y">
+            <Link to={settingsPath('data')} className="text-primary underline underline-offset-4 touch-hit-y">
               {tmx.job.open}
             </Link>
           </div>

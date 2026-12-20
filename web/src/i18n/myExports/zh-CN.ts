@@ -2,13 +2,11 @@
 
 export const myExportsZhCN = {
   title: '我的导出',
-  menu: '我的导出',
-  back: '返回',
   description: '在后台准备的导出会保留几天，可以在这里下载。',
   list: '导出列表',
   loadFailed: '没能加载你的导出',
   empty: '还没有导出',
-  emptyHelp: '内容很多的导出会在后台准备。在文件夹的菜单里选“导出文件夹…”，或在空间设置里选“导出空间”。',
+  emptyHelp: '内容很多的导出会在后台准备。在文件夹的菜单里选“导出文件夹…”，或在空间设置的“导入与导出”里导出整个空间。',
   limits: (kept: number, maxKept: number, used: string, maxBytes: string) =>
     `已保留 ${kept} / ${maxKept} 个 · 已用 ${used} / ${maxBytes}`,
   limitsLabel: '保留的导出',
@@ -72,7 +70,6 @@ export const myExportsZhCN = {
     failed: '没能完成，可以重新申请。',
     expired: '已过期，可以重新申请。',
     download: '下载',
-    open: '打开“我的导出”',
     loadFailed: '没能加载你上一次申请的状态',
     askFailed: '没能申请你的账号数据',
     again: (minutes: number) => {

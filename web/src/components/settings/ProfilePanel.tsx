@@ -16,7 +16,6 @@ import { tg } from '@/i18n/groups'
 import { tp } from '@/i18n/people'
 import { tm } from '@/i18n/mail'
 import { useFeature } from '@/lib/features'
-import { AccountDataSection } from './AccountDataSection'
 import { EmailsSection } from './EmailsSection'
 import { PictureActions } from './PictureSection'
 
@@ -48,7 +47,6 @@ function Sections({ account }: { account: AccountInfo }) {
       <Profile account={account} multiple={multiple} />
       {multiple && <EmailsSection account={account} />}
       <MyGroups account={account} />
-      <AccountDataSection />
     </>
   )
 }

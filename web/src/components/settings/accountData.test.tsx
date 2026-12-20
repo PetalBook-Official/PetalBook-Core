@@ -10,12 +10,12 @@ import { tmx } from '@/i18n/myExports'
 import { myExportsEn } from '@/i18n/myExports/en-US'
 import { myExportsZhCN } from '@/i18n/myExports/zh-CN'
 import { tr } from '@/i18n/reverify'
-import { byText, click, installDomShims, mount, settle, type, type FxMounted } from '@/testing/harness'
+import { click, installDomShims, mount, settle, type, type FxMounted } from '@/testing/harness'
 import { expectTapArea } from '@/testing/touch'
 import SettingsRoute from './SettingsRoute'
 
-// Download my account data (Settings, Profile): what it says is included, the button that asks for it (after the
-// person verified again), where the last request stands, and the link to My exports.
+// Download my account data (Settings, Data & exports): what it says is included, the button that asks for it (after the
+// person verified again), where the last request stands.
 
 beforeAll(installDomShims)
 beforeEach(() => localStorage.clear())
@@ -58,7 +58,7 @@ async function open(
       </Routes>
     </>,
     {
-      entries: ['/settings/profile'],
+      entries: ['/settings/data'],
       signIn: mode === 'accounts',
       fixtures: {
         mode,
@@ -91,12 +91,11 @@ describe('the section', () => {
     expect(ask().disabled).toBe(false)
   })
 
-  it('links to My exports, and keeps its controls a finger can press', async () => {
+  it('keeps its controls a finger can press', async () => {
     await open([made('ready')])
     await settle(() => document.querySelector('[data-account-data-download]') !== null, 'the download link')
-    const link = byText('a', a.open) as HTMLAnchorElement
-    expect(link.getAttribute('href')).toBe('/exports')
-    for (const el of [ask(), link, document.querySelector('[data-account-data-download]')]) expectTapArea(el)
+    expect(document.querySelector('a[href="/exports"]')).toBeNull()
+    for (const el of [ask(), document.querySelector('[data-account-data-download]')]) expectTapArea(el)
   })
 
   it('is not offered on a server of one person', async () => {

@@ -34,6 +34,7 @@ import { RememberAccount } from '@/components/auth/RememberAccount'
 import { ReverifyHost } from '@/components/auth/ReverifyDialog'
 import { signedOutUrl } from '@/lib/auth'
 import { browserAddress, createOrgRouter } from '@/lib/orgAddress'
+import { settingsPath } from '@/components/settings/sections'
 import { loadSettings, settingsReady } from '@/lib/preload'
 import { installPrintLight } from '@/lib/printReady'
 import { refreshFeaturesOnRefusal } from '@/lib/features'
@@ -97,7 +98,6 @@ const CheckPage = lazy(() => import('@/pages/CheckPage'))
 const TagsPage = lazy(() => import('@/pages/TagsPage'))
 const AllFoldersPage = lazy(() => import('@/pages/AllFoldersPage'))
 const AllSpacesPage = lazy(() => import('@/components/spaces/AllSpacesPage'))
-const ExportsPage = lazy(() => import('@/pages/ExportsPage'))
 const NotificationsPage = lazy(() => import('@/components/notifications/NotificationsPage'))
 // The drop area: the person's own place for what to take to another device (not in a space).
 const DropPage = lazy(() => import('@/components/drop/DropPage'))
@@ -255,8 +255,8 @@ const pages: RouteObject[] = [
   { index: true, element: <ToLastSpace /> },
   // The full page of the notification center; on a phone it is where the bell goes.
   { path: 'notifications', element: later(<NotificationsPage />, 'narrow') },
-  // The exports made in the background, to download.
-  { path: 'exports', element: later(<ExportsPage />, 'list') },
+  // The exports made in the background were a page of their own: they are in the settings now (Data & exports).
+  { path: 'exports', element: <Navigate to={settingsPath('data')} replace /> },
   // The person's drop area (中转站): theirs alone, in no space.
   { path: 'drop', element: later(<DropPage />, 'narrow') },
   // Every space of the person, to find one and to pin it.

@@ -11,7 +11,6 @@ import { SidebarProvider } from '@/components/ui/sidebar'
 import { t } from '@/i18n'
 import { tsg } from '@/i18n/setup'
 import { tfb } from '@/i18n/feedback'
-import { tmx } from '@/i18n/myExports'
 import { tp } from '@/i18n/people'
 import { ts } from '@/i18n/signin'
 import {
@@ -89,6 +88,7 @@ describe('the settings dialog, accounts mode, administrator', () => {
       t.settingsUi.sections.security,
       t.settingsUi.sections.tokens,
       t.settingsUi.sections.usage,
+      t.settingsUi.sections.data,
       t.settingsUi.sections.organizations,
       t.settingsUi.sections.general,
       t.settingsUi.sections.types,
@@ -169,7 +169,7 @@ describe('the settings dialog, accounts mode, administrator', () => {
     await open('/settings/profile')
     await settle(() => !navLinks().includes(t.settingsUi.sections.connections), 'the entry to go')
     const items = [...dialog()!.querySelectorAll('nav a')]
-    expect(items).toHaveLength(14)
+    expect(items).toHaveLength(15)
     for (const a of items) expect(a.querySelector('[data-slot="section-icon"]'), a.textContent ?? '').not.toBeNull()
   })
 
@@ -400,7 +400,7 @@ describe('where settings are opened from', () => {
     const items = [...document.querySelectorAll('[role="menuitem"], [role="menuitemradio"]')].map((e) =>
       e.textContent?.trim(),
     )
-    expect(items).toEqual([t.userMenu.settings, tmx.menu, t.userMenu.admin, tfb.menu, t.userMenu.signOut])
+    expect(items).toEqual([t.userMenu.settings, t.userMenu.admin, tfb.menu, t.userMenu.signOut])
     await click(byLabelText(t.userMenu.admin))
     await settle(() => locationText() === '/admin', 'administration')
   })

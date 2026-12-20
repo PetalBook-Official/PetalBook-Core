@@ -38,7 +38,7 @@ async function open(path: string) {
 }
 
 describe('the settings link of a space', () => {
-  it('opens that space on its export section', async () => {
+  it('opens that space on its export section (the address in the account data still names General)', async () => {
     const scrolled: string[] = []
     const real = Element.prototype.scrollIntoView
     Element.prototype.scrollIntoView = function (this: Element) {
@@ -57,7 +57,7 @@ describe('the settings link of a space', () => {
   })
 
   it("is the first space's settings when the link names no space of the person", async () => {
-    await open('/settings/general?space=NOSUCHSPACE')
+    await open('/settings/import?space=NOSUCHSPACE')
     await settle(
       () => dialog() !== null && (dialog()?.textContent ?? '').includes(t.exporting.spaceTitle),
       'the dialog',

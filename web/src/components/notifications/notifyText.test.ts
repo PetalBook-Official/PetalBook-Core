@@ -188,7 +188,7 @@ describe('the notice that an administrator viewed the app as the person', () => 
 })
 
 describe('the notices of an export made in the background', () => {
-  it('say the export of which space is ready, how big and until when, and lead to My exports', () => {
+  it('say the export of which space is ready, how big and until when, and lead to Data & exports', () => {
     const d = describeNotification({
       ...note('export_ready', {
         export: 'E1',
@@ -204,22 +204,22 @@ describe('the notices of an export made in the background', () => {
     expect(d.title).toContain('Notes')
     expect(d.body).toContain(formatBytes(18423))
     expect(d.body).toContain('25')
-    expect(d.to).toBe('/exports')
+    expect(d.to).toBe('/settings/data')
   })
 
-  it('say the export could not be made, with the reason as text, and lead to My exports', () => {
+  it('say the export could not be made, with the reason as text, and lead to Data & exports', () => {
     const d = describeNotification({
       ...note('export_failed', { export: 'E1', space: 'S1', name: 'Notes', error: 'the room is <b>full</b>' }),
       ref: 'E1',
     })
     expect(d.title).toBe(tn.items.exportFailed.title('Notes'))
     expect(d.body).toBe('the room is <b>full</b>')
-    expect(d.to).toBe('/exports')
+    expect(d.to).toBe('/settings/data')
   })
 
-  it("lead the administration's export to the console, not to My exports", () => {
+  it("lead the administration's export to the console, not to the person's exports", () => {
     for (const kind of ['export_ready', 'export_failed'])
-      expect(describeNotification(note(kind, { name: 'A, B', admin: true, count: 2 })).to).toBe('/admin/spaces/deleted')
+      expect(describeNotification(note(kind, { name: 'A, B', admin: true, count: 2 })).to).toBe('/admin/exports')
   })
 
   it('are told apart from a notice of a kind this client does not know', () => {

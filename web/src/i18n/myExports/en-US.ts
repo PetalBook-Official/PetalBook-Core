@@ -2,14 +2,12 @@ import type { MyExportsMessages } from '../myExportsTypes.ts'
 
 export const myExportsEn: MyExportsMessages = {
   title: 'My exports',
-  menu: 'My exports',
-  back: 'Back',
   description: 'Exports made in the background are kept here for a few days, to download.',
   list: 'Exports',
   loadFailed: 'Your exports could not be loaded',
   empty: 'No exports yet',
   emptyHelp:
-    'Large exports are prepared in the background. Choose “Export folder…” in a folder’s menu, or “Export space” in the space’s settings.',
+    'Large exports are prepared in the background. Choose “Export folder…” in a folder’s menu, or the export in the space’s settings, under Import & export.',
   limits: (kept, maxKept, used, maxBytes) => `${kept} of ${maxKept} kept · ${used} of ${maxBytes} used`,
   limitsLabel: 'Kept exports',
   state: {
@@ -72,7 +70,6 @@ export const myExportsEn: MyExportsMessages = {
     failed: 'It could not be made. You can ask again.',
     expired: 'It expired. You can ask again.',
     download: 'Download',
-    open: 'Open My exports',
     loadFailed: 'The state of your last request could not be loaded',
     askFailed: 'Your account data could not be requested',
     // How long until the day's limit ends, from the minutes left (at least one).

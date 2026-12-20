@@ -1037,6 +1037,7 @@ export const en: Messages = {
       tokens: 'API tokens',
       connections: 'Connected accounts',
       usage: 'Usage',
+      data: 'Data & exports',
       organizations: 'Organizations',
       groups: 'Groups',
       general: 'General',
@@ -1047,7 +1048,7 @@ export const en: Messages = {
       sync: 'Sync',
       offline: 'Offline',
       publishing: 'Publishing',
-      import: 'Import',
+      import: 'Import & export',
     },
   },
   prefs: {

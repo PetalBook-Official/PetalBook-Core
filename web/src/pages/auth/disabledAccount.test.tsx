@@ -89,7 +89,6 @@ describe('the page of a disabled account', () => {
     expect(text()).toContain(tmx.account.title)
     expect(ask().textContent).toContain(tmx.account.button)
     // It cannot verify again nor open the spaces: no My exports link, and the words that promise a verification are not there.
-    expect(text()).not.toContain(tmx.account.open)
     expect(text()).not.toContain(tmx.account.limits)
     expect(text()).toContain(tmx.account.limitsDisabled)
     expect(document.querySelector('[data-sidebar]')).toBeNull()

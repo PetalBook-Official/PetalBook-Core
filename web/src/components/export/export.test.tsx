@@ -64,13 +64,12 @@ describe('the export of the space, in its settings', () => {
   )
   const open = async (before?: (fx: FixtureServer) => void) => {
     m = await mount(routes, {
-      entries: (fx) => (before?.(fx), ['/settings/general']),
+      entries: (fx) => (before?.(fx), ['/settings/import']),
       signIn: true,
       fixtures: { mode: 'accounts' },
     })
     await settle(
-      () =>
-        document.querySelector('#space-export-title') !== null || document.querySelector('#space-name-title') !== null,
+      () => document.querySelector('#space-export-title') !== null || document.querySelector('#import-title') !== null,
       'the settings',
     )
   }
@@ -108,7 +107,7 @@ describe('the export of the space, in its settings', () => {
     expect(JSON.parse(jobsMade()[0].body!)).toEqual({ folder: '', format: 'md' })
     expect(status()).toContain(tmx.job.started)
     const to = q<HTMLAnchorElement>('[data-slot="export-started"] a')!
-    expect(to.getAttribute('href')).toBe('/exports')
+    expect(to.getAttribute('href')).toBe('/settings/data')
     expect(to.textContent).toBe(tmx.job.open)
     expect(m!.fx.data.myExports).toHaveLength(1)
     expect(m!.fx.data.myExports[0]).toMatchObject({ state: 'queued', format: 'md', folder: '' })
@@ -136,7 +135,7 @@ describe('the export of the space, in its settings', () => {
       await click(background())
       await settle(() => q('[data-slot="export-status"] [role="alert"]') !== null, `the message for ${code}`)
       expect(status()).toContain(text)
-      expect(q('[data-slot="export-status"] a[href="/exports"]') !== null).toBe(mine)
+      expect(q('[data-slot="export-status"] a[href="/settings/data"]') !== null).toBe(mine)
     }
     await tryIt('export_pending', 409, apiText('export_pending'), true)
     await tryIt('export_limit', 409, apiText('export_limit'), true)
@@ -189,9 +188,28 @@ describe('the export of the space, in its settings', () => {
     await open((fx) => {
       fx.data.spaces[0].info.canExport = false
     })
-    await settle(() => q('#space-name-title') !== null, 'the settings')
+    await settle(() => q('#import-title') !== null, 'the settings')
     expect(q('#space-export-title')).toBeNull()
     expect(q('[data-slot="export-choices"]')).toBeNull()
+  })
+
+  it('has the export below the import, in one section', async () => {
+    await open()
+    await settle(() => q('#space-export-title') !== null, 'the export section')
+    const a = q('#import-title')!
+    const b = q('#space-export-title')!
+    expect(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(q('[data-slot="settings-dialog"] header h2')!.textContent).toBe(t.settingsUi.sections.import)
+  })
+
+  it('is for a reader too: they export, and have no import (it writes pages)', async () => {
+    await open((fx) => {
+      fx.data.spaces[0].info.role = 'viewer'
+      fx.data.spaces[0].info.permissions = ['read']
+    })
+    await settle(() => q('#space-export-title') !== null, 'the export section')
+    expect(q('#import-title')).toBeNull()
+    expect(choice(t.exporting.folderMarkdown)).not.toBeNull()
   })
 })
 

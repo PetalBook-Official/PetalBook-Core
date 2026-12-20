@@ -9,6 +9,7 @@ export type SectionId =
   | 'tokens'
   | 'connections'
   | 'usage'
+  | 'data'
   | 'organizations'
   | 'groups'
   | 'general'
@@ -34,6 +35,7 @@ export const SECTIONS: readonly SectionDef[] = [
   { id: 'tokens', group: 'account' },
   { id: 'connections', group: 'account' },
   { id: 'usage', group: 'account' },
+  { id: 'data', group: 'account' },
   { id: 'organizations', group: 'account' },
   { id: 'groups', group: 'account' },
   { id: 'general', group: 'space' },
@@ -84,6 +86,7 @@ export function visibleSections(v: Visibility): SectionDef[] {
       case 'security':
       case 'connections':
       case 'usage':
+      case 'data':
       case 'organizations':
         return v.mode === 'accounts' && v.signedIn
       case 'groups':
@@ -98,8 +101,9 @@ export function visibleSections(v: Visibility): SectionDef[] {
         return v.hasSpace && v.canRead
       case 'home':
         return v.hasSpace && v.canRead && v.canManage === true
+      // Importing writes pages; exporting the space only reads them: the section is for whoever may do either.
       case 'import':
-        return v.hasSpace && v.canWrite
+        return v.hasSpace && (v.canRead || v.canWrite)
       case 'members':
         return v.mode === 'accounts' && v.hasSpace && (v.canRead || v.canMembers === true || v.disabled === true)
       case 'sync':
