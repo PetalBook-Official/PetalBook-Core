@@ -402,8 +402,9 @@ export const manageEn = {
     warnings: 'Could not be included',
     madeBy: (who: string, when: string) => `Started by ${who}, ${when}`,
     dialogTitle: 'Export',
-    dialogHelp:
-      'A zip is made in the background; download it from the exports list on the recycle bin page when it is ready.',
+    dialogHelp: 'A zip is made in the background; download it from the Exports page when it is ready.',
+    dialogHelpPerson:
+      'A zip with their personal space and the spaces they own is made in the background; download it from the Exports page when it is ready.',
     history2: 'Include the full history (a git bundle)',
     history2Help: 'Only site administrators can include the history.',
     start: 'Start the export',

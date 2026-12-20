@@ -43,6 +43,7 @@ export const ADMIN_SECTIONS = [
   'roles',
   'spaces',
   'storage',
+  'exports',
   'security',
   'mail',
   'daily',

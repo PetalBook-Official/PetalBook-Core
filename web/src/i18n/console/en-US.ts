@@ -24,6 +24,7 @@ export const consoleEn: ConsoleMessages = {
     roles: 'Roles',
     spaces: 'Spaces',
     storage: 'Storage & sync',
+    exports: 'Exports',
     security: 'Sign-in & security',
     mail: 'Mail',
     daily: 'Daily text',
@@ -208,6 +209,8 @@ export const consoleEn: ConsoleMessages = {
     'roles/roles': "Manage the organization's built-in and custom roles.",
     'spaces/all': 'Every space, its state and who it belongs to.',
     'spaces/deleted': 'Deleted spaces can be restored until they are purged.',
+    'exports/exports':
+      'The zips made of spaces and of people’s data, to download. Each is kept for a few days, then deleted.',
     'storage/manage': 'Where each space is kept, pinned or exported.',
     'storage/usage': 'How much each organization and each person uses.',
     'storage/rules': 'The rules for the local cache and for reclaiming it.',
@@ -481,6 +484,7 @@ export const consoleEn: ConsoleMessages = {
     notFound: 'There is no such user, or you may not see them.',
     loadFailed: 'Could not load this user',
     viewAs: 'View as this user',
+    export: 'Export this person’s data',
     viewAsDialog: {
       title: (name: string) => `View as ${name}`,
       help: 'A new tab shows the app as this person sees it: their organization’s spaces, read only, for an hour at most. Their personal space, drafts and account are never shown. The view is recorded in the audit log.',

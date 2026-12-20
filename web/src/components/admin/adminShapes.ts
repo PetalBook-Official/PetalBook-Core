@@ -28,6 +28,7 @@ export const SECTION_SHAPE: Record<AdminSection, AdminShape> = {
   roles: { tabs: false, content: 'table', wide: false, actions: false, detail: false },
   spaces: { tabs: true, content: 'table', wide: true, actions: false, detail: false },
   storage: { tabs: true, content: 'form', wide: true, actions: false, detail: false },
+  exports: { tabs: false, content: 'table', wide: true, actions: false, detail: false },
   security: { tabs: true, content: 'form', wide: false, actions: false, detail: false },
   mail: { tabs: false, content: 'steps', wide: false, actions: false, detail: false },
   daily: { tabs: true, content: 'form', wide: true, actions: false, detail: false },

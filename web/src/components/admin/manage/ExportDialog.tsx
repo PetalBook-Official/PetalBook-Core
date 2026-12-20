@@ -61,7 +61,7 @@ export function ExportDialog({
           <DialogTitle>
             {tg.exports.dialogTitle}：{name}
           </DialogTitle>
-          <DialogDescription>{tg.exports.dialogHelp}</DialogDescription>
+          <DialogDescription>{request.user ? tg.exports.dialogHelpPerson : tg.exports.dialogHelp}</DialogDescription>
         </DialogHeader>
         {made ? (
           <div className="grid gap-3">
@@ -105,11 +105,7 @@ export function ExportDialog({
         <DialogFooter>
           {made ? (
             <>
-              <Button
-                type="button"
-                variant="outline"
-                render={<Link to={adminPath('spaces', 'deleted')} onClick={onClose} />}
-              >
+              <Button type="button" variant="outline" render={<Link to={adminPath('exports')} onClick={onClose} />}>
                 {tg.exports.goList}
               </Button>
               <Button type="button" onClick={onClose}>

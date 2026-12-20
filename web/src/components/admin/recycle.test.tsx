@@ -297,6 +297,39 @@ describe('the bin as a list', () => {
 })
 
 describe('exports', () => {
+  it('are their own page in the Content group, and not under the bins', async () => {
+    const one = (d: FixtureData) =>
+      void d.admin.exports.push({
+        id: 'EXONE',
+        tenant: '0000000000',
+        madeBy: { id: d.auth.users[0].id, username: 'admin' },
+        spaces: [{ space: 'x', name: '单独的', spaceId: 'x', open: false }],
+        history: false,
+        state: 'ready',
+        warnings: [],
+        bytes: 1024,
+        created: new Date().toISOString(),
+        expires: new Date(Date.now() + 7 * 86_400_000).toISOString(),
+        total: 1,
+        done: 1,
+        bytesDone: 1024,
+      })
+    await open('/admin/spaces/deleted', (d) => {
+      addRecycled(d, 'space', '回收的')
+      one(d)
+    })
+    await settle(() => items().length === 1, 'the bin')
+    expect(exportsList()).toHaveLength(0)
+    expect(document.querySelector('[data-slot="export-list"]')).toBeNull()
+    await m!.unmount()
+    await open('/admin/exports', one)
+    await settle(() => exportsList().length === 1, 'the list')
+    expect(exportsList()[0].textContent).toContain('单独的')
+    expect([...document.querySelectorAll('nav a')].some((a) => a.textContent?.trim() === tc.sections.exports)).toBe(
+      true,
+    )
+  })
+
   it('starts one from a space, shows it being made, ready to download with its expiry, and deletes it', async () => {
     await open('/admin/spaces', (d) => void addSpace(d, '要导出'))
     await settle(() => document.querySelectorAll('tr[data-space]').length === 2, 'spaces')
@@ -317,7 +350,7 @@ describe('exports', () => {
       history: false,
     })
     await click(dlg().querySelector('a'))
-    await settle(() => locationText() === '/admin/spaces/deleted' && exportsList().length === 1, 'the list')
+    await settle(() => locationText() === '/admin/exports' && exportsList().length === 1, 'the list')
     await settle(() => exportsList()[0].getAttribute('data-state') === 'ready', 'ready')
     const row = exportsList()[0]
     expect(row.textContent).toContain('要导出')
@@ -335,7 +368,7 @@ describe('exports', () => {
   it('shows who made an export and that it holds the history, on a phone card too', async () => {
     const back = asPhone()
     try {
-      await open('/admin/spaces/deleted', (d) => {
+      await open('/admin/exports', (d) => {
         d.admin.exports.push({
           id: 'EXDONE',
           tenant: '0000000000',
@@ -362,7 +395,7 @@ describe('exports', () => {
   })
 
   it('shows the progress of an export that is being made, from its job', async () => {
-    await open('/admin/spaces/deleted', (d) => {
+    await open('/admin/exports', (d) => {
       const me = { id: d.auth.users[0].id, username: 'admin' }
       const at = new Date().toISOString()
       d.admin.exports.push({
@@ -405,7 +438,7 @@ describe('exports', () => {
 
   it('stops asking about a job the server refuses to show', async () => {
     await open(
-      '/admin/spaces/deleted',
+      '/admin/exports',
       (d) => {
         const at = new Date().toISOString()
         d.admin.exports.push({
@@ -434,7 +467,7 @@ describe('exports', () => {
   })
 
   it('says what could not be included, and what failed, and drops an export when it expires', async () => {
-    await open('/admin/spaces/deleted', (d) => {
+    await open('/admin/exports', (d) => {
       d.admin.exports.push({
         id: 'EXWARN',
         tenant: '0000000000',
