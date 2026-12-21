@@ -20,6 +20,7 @@ import {
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { touchDense } from '@/lib/touch'
+import { editorBar } from './SplitDivider'
 import { cn } from 'cn'
 import {
   DropdownMenu,
@@ -391,7 +392,7 @@ export function EditorToolbar({ editor }: { editor: Editor }) {
         role="toolbar"
         data-editor-toolbar
         aria-label={t.toolbar.label}
-        className={`${scrollFadeClass} flex items-center gap-0.5 px-1 py-1`}
+        className={`${scrollFadeClass} ${editorBar} flex items-center gap-0.5 px-1`}
       >
         {row('undo')}
         {row('redo')}

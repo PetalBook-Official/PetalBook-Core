@@ -1711,6 +1711,7 @@ export const en: Messages = {
   },
   modes: {
     withHeader: 'Edit the header as YAML too (advanced)',
+    splitDivider: 'Resize the source and visual panes',
     label: 'Edit mode',
     rich: 'Visual',
     source: 'Markdown source',
