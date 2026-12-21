@@ -672,7 +672,9 @@ export function EditorSession({
     const file = pagePath.slice(pagePath.lastIndexOf('/') + 1).replace(/\.md$/, '')
     publishCurrentPage({ id: pageId, folder: pageFolder, label: heading || file, icon: pageIcon, color: pageColor })
   }, [peek, pageId, pageFolder, pagePath, heading, pageIcon, pageColor])
-  useEffect(() => () => clearCurrentPage(pageId), [pageId])
+  // Only the session of the page itself lets it go: a peek beside a listing is not the page being read.
+  const isPeek = !!peek
+  useEffect(() => (isPeek ? undefined : () => clearCurrentPage(pageId)), [pageId, isPeek])
   // The panel a peek is in is named by the title, as it is typed.
   const onTitle = peek?.onTitle
   useEffect(() => onTitle?.(fields.title), [onTitle, fields.title])

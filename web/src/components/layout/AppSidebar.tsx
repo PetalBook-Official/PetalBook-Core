@@ -170,6 +170,40 @@ function InboxLink({ inbox, activeFolder }: { inbox: string | undefined; activeF
   )
 }
 
+// The keys of the rows on screen (a row says so while it is mounted), for the tab stop.
+function createRowRegistry() {
+  const counts = new Map<string, number>()
+  const listeners = new Set<() => void>()
+  const emit = () => listeners.forEach((l) => l())
+  return {
+    add(key: string) {
+      counts.set(key, (counts.get(key) ?? 0) + 1)
+      emit()
+    },
+    remove(key: string) {
+      const n = (counts.get(key) ?? 1) - 1
+      if (n <= 0) counts.delete(key)
+      else counts.set(key, n)
+      emit()
+    },
+    has: (key: string) => counts.has(key),
+    subscribe(notify: () => void) {
+      listeners.add(notify)
+      return () => void listeners.delete(notify)
+    },
+  }
+}
+type RowRegistry = ReturnType<typeof createRowRegistry>
+
+// A row is on screen as long as it is mounted.
+function useTreeRow(ctx: TreeCtx, key: string) {
+  const { rows } = ctx
+  useEffect(() => {
+    rows.add(key)
+    return () => rows.remove(key)
+  }, [rows, key])
+}
+
 // What every row of the folder tree is given.
 interface TreeCtx {
   // The folder being viewed, and the page being read, which the tree keeps in view and opens.
@@ -185,16 +219,18 @@ interface TreeCtx {
   // The one row of the tree that is a tab stop (the others are reached with the arrow keys), and the way to move it.
   tabKey: string
   focusRow: (key: string) => void
-  level: (depth: number) => number
+  // The rows that are on screen, so that the tab stop is always on one of them.
+  rows: RowRegistry
 }
 
-// A row is 32 px tall; on a touch screen 44 px, with the chevron's 32 px wide box beside the icon (not over it).
+// A row is 32 px tall; on a touch screen 44 px, indented a step more so that the chevron's 44 by 44 px box is beside
+// the icon (not over it).
 const ROW_CLASS = 'pl-(--pad) pointer-coarse:h-11 pointer-coarse:pl-(--padc)'
 // The indents of a row, by its depth: for a mouse, and for a touch screen (where the chevron has more room).
 const rowVars = (depth: number) =>
   ({
     '--pad': `${24 + depth * 12}px`,
-    '--padc': `${34 + depth * 12}px`,
+    '--padc': `${46 + depth * 12}px`,
     '--cl': `${2 + depth * 12}px`,
     '--clc': `${depth * 12}px`,
   }) as CSSProperties
@@ -214,7 +250,7 @@ function useCurrentPage(): { id: string | null; page: CurrentPage | null } {
   )
   const page = useMemo((): CurrentPage | null => {
     if (!id) return null
-    if (live && live.id === id) return live
+    if (live && live.id === id) return { ...live, live: true }
     if (!loaded) return null
     const str = (v: unknown) => (typeof v === 'string' && v !== '' ? v : undefined)
     const label = str(loaded.meta.title) ?? loaded.path.slice(loaded.path.lastIndexOf('/') + 1).replace(/\.md$/, '')
@@ -227,17 +263,20 @@ function useCurrentPage(): { id: string | null; page: CurrentPage | null } {
 function PageRow({
   page,
   depth,
+  level,
   active,
   ctx,
 }: {
   page: Pick<PageSummary, 'id' | 'label' | 'icon' | 'color'>
   depth: number
+  level: number
   active: boolean
   ctx: TreeCtx
 }) {
   const urls = useUrls()
   const row = useRef<HTMLLIElement>(null)
   const key = `p:${page.id}`
+  useTreeRow(ctx, key)
   useEffect(() => {
     if (active) row.current?.scrollIntoView?.({ block: 'nearest' })
   }, [active])
@@ -251,7 +290,7 @@ function PageRow({
           title={page.label}
           className={ROW_CLASS}
           role="treeitem"
-          aria-level={ctx.level(depth)}
+          aria-level={level}
           data-tree-row={key}
           tabIndex={ctx.tabKey === key ? 0 : -1}
           onFocus={() => ctx.focusRow(key)}
@@ -264,49 +303,91 @@ function PageRow({
   )
 }
 
+// The row that says how many entries of a folder are not shown, and goes to the folder's page.
+function MoreRow({
+  path,
+  depth,
+  level,
+  count,
+  ctx,
+}: {
+  path: string
+  depth: number
+  level: number
+  count: number
+  ctx: TreeCtx
+}) {
+  const urls = useUrls()
+  const key = `m:${path}`
+  useTreeRow(ctx, key)
+  return (
+    <li role="none" className="min-w-0">
+      <div className="group/menu-item relative" style={rowVars(depth)}>
+        {/* A plain link: it is not "the current page" when the folder's own page is open. */}
+        <SidebarMenuButton
+          render={<Link to={urls.folder(path)} />}
+          className={`text-xs text-muted-foreground ${ROW_CLASS}`}
+          role="treeitem"
+          aria-level={level}
+          data-tree-row={key}
+          tabIndex={ctx.tabKey === key ? 0 : -1}
+          onFocus={() => ctx.focusRow(key)}
+        >
+          <span className="truncate">{t.nav.moreItems(count)}</span>
+        </SidebarMenuButton>
+      </div>
+    </li>
+  )
+}
+
 // What is inside an open folder: its subfolders, then its pages (read now, and only now), at most
 // SIDEBAR_FOLDER_ENTRIES in all, and a row to the folder's own page for the rest.
 function FolderBranch({
   path,
   depth,
+  level,
   pages,
   subfolders,
   ctx,
 }: {
   path: string
   depth: number
+  // The level of the folder, so that of what is in it is one more.
+  level: number
   pages: number
   subfolders: FolderNode[]
   ctx: TreeCtx
 }) {
-  const urls = useUrls()
   const kids = useMemo(() => boundedNodes(subfolders, ctx.keep, SIDEBAR_FOLDER_ENTRIES), [subfolders, ctx.keep])
   // Subfolders come first: pages only get what they leave of the entries, and nothing is read when that is none.
   const room = Math.max(0, SIDEBAR_FOLDER_ENTRIES - kids.shown.length)
   const wanted = room > 0 && pages > 0
   const preview = useFolderPreview(path, SIDEBAR_FOLDER_ENTRIES + 1, wanted)
-  const shown = wanted ? (preview.data ?? []).slice(0, room) : []
+  const cur = ctx.current
+  // The page being read, in its editor, says what it is called and what its icon is before any listing does.
+  const shown = (wanted ? (preview.data ?? []).slice(0, room) : []).map((p) =>
+    cur?.live && cur.id === p.id ? { ...p, label: cur.label, icon: cur.icon, color: cur.color } : p,
+  )
   const loading = wanted && preview.isPending
   // The page being read is always in view: after the entries, when they leave it out. It is one of the pages that
   // would have been counted as left over, so the rest is one fewer.
-  const cur = ctx.current
   const extra =
     !loading && cur && cur.folder === path && !shown.some((p) => p.id === cur.id) && pages > shown.length ? cur : null
   // Counted from the tree, so it holds while the pages are read; a failed read leaves them all to the folder's page.
   const more = loading ? 0 : subfolders.length - kids.shown.length + Math.max(0, pages - shown.length - (extra ? 1 : 0))
-  const moreKey = `m:${path}`
   return (
     <ul role="group" className="flex min-w-0 flex-col gap-1 pt-1">
       {kids.shown.map((c) => (
-        <FolderRow key={c.path} node={c} depth={depth + 1} ctx={ctx} />
+        <FolderRow key={c.path} node={c} depth={depth + 1} level={level + 1} ctx={ctx} />
       ))}
       {shown.map((p) => (
-        <PageRow key={p.id} page={p} depth={depth + 1} active={ctx.activePage === p.id} ctx={ctx} />
+        <PageRow key={p.id} page={p} depth={depth + 1} level={level + 1} active={ctx.activePage === p.id} ctx={ctx} />
       ))}
       {extra && (
         <PageRow
           page={{ id: extra.id, label: extra.label, icon: extra.icon, color: extra.color }}
           depth={depth + 1}
+          level={level + 1}
           active
           ctx={ctx}
         />
@@ -316,35 +397,19 @@ function FolderBranch({
           <Skeleton className="mx-2 h-6" />
         </li>
       )}
-      {more > 0 && (
-        <li role="none" className="min-w-0">
-          <div className="group/menu-item relative" style={rowVars(depth + 1)}>
-            {/* A plain link: it is not "the current page" when the folder's own page is open. */}
-            <SidebarMenuButton
-              render={<Link to={urls.folder(path)} />}
-              className={`text-xs text-muted-foreground ${ROW_CLASS}`}
-              role="treeitem"
-              aria-level={ctx.level(depth + 1)}
-              data-tree-row={moreKey}
-              tabIndex={ctx.tabKey === moreKey ? 0 : -1}
-              onFocus={() => ctx.focusRow(moreKey)}
-            >
-              <span className="truncate">{t.nav.moreItems(more)}</span>
-            </SidebarMenuButton>
-          </div>
-        </li>
-      )}
+      {more > 0 && <MoreRow path={path} depth={depth + 1} level={level + 1} count={more} ctx={ctx} />}
     </ul>
   )
 }
 
 // A folder of the tree.
-function FolderRow({ node, depth, ctx }: { node: FolderNode; depth: number; ctx: TreeCtx }) {
+function FolderRow({ node, depth, level, ctx }: { node: FolderNode; depth: number; level: number; ctx: TreeCtx }) {
   return (
     <FolderItem
       path={node.path}
       name={node.name}
       depth={depth}
+      level={level}
       pages={node.pages}
       count={node.total}
       subfolders={node.children}
@@ -358,6 +423,7 @@ function FolderItem({
   path,
   name,
   depth,
+  level,
   pages,
   count,
   subfolders,
@@ -366,6 +432,7 @@ function FolderItem({
   path: string
   name: string
   depth: number
+  level: number
   pages: number
   count: number
   subfolders: FolderNode[]
@@ -388,6 +455,7 @@ function FolderItem({
   const row = useRef<HTMLLIElement>(null)
   const active = ctx.activeFolder === path
   const key = `f:${path}`
+  useTreeRow(ctx, key)
   // The folder being viewed is brought into view.
   useEffect(() => {
     if (active) row.current?.scrollIntoView?.({ block: 'nearest' })
@@ -409,7 +477,7 @@ function FolderItem({
             aria-expanded={open}
             onClick={() => ctx.toggle(path)}
             data-touch-free=""
-            className="absolute top-1.5 left-(--cl) z-10 flex size-5 items-center justify-center rounded text-muted-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground pointer-coarse:top-0 pointer-coarse:left-(--clc) pointer-coarse:h-11 pointer-coarse:w-8 pointer-coarse:rounded-none"
+            className="absolute top-1.5 left-(--cl) z-10 flex size-5 items-center justify-center rounded text-muted-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground pointer-coarse:top-0 pointer-coarse:left-(--clc) pointer-coarse:size-11 pointer-coarse:rounded-none"
           >
             <ChevronRight className={`size-3.5 transition-transform ${open ? 'rotate-90' : ''}`} />
           </button>
@@ -432,7 +500,7 @@ function FolderItem({
           title={isRoot ? undefined : name}
           className={`${drop.over ? DROP_CLASS : ''} ${ROW_CLASS}`}
           role="treeitem"
-          aria-level={ctx.level(depth)}
+          aria-level={level}
           aria-expanded={expandable ? open : undefined}
           data-tree-row={key}
           data-tree-path={path}
@@ -451,7 +519,16 @@ function FolderItem({
           {count}
         </SidebarMenuBadge>
       </div>
-      {open && <FolderBranch path={path} depth={depth} pages={pages} subfolders={isRoot ? [] : subfolders} ctx={ctx} />}
+      {open && (
+        <FolderBranch
+          path={path}
+          depth={depth}
+          level={level}
+          pages={pages}
+          subfolders={isRoot ? [] : subfolders}
+          ctx={ctx}
+        />
+      )}
     </li>
   )
 }
@@ -505,7 +582,10 @@ function FolderTree({ activeFolder, inbox }: { activeFolder: string | null; inbo
   const current = useCurrentPage()
   const { data, isPending, isError } = useTree()
   const [explicit, setExplicit] = useState<OpenState>(() => loadOpen(space))
-  const [tabKey, setTabKey] = useState('f:')
+  const [rows] = useState(createRowRegistry)
+  const [tabWanted, setTabKey] = useState('f:')
+  // The tab stop is the row last focused while it is on screen, else the first row (the top level).
+  const tabKey = useSyncExternalStore(rows.subscribe, () => (rows.has(tabWanted) ? tabWanted : 'f:'))
   // Folders closed by hand that the page being read (or the folder being viewed) would open: for as long as that is
   // what is read. Not kept: the next page opens its folders again.
   const [dismissed, setDismissed] = useState<{ at: string; paths: string[] }>({ at: '', paths: [] })
@@ -529,7 +609,7 @@ function FolderTree({ activeFolder, inbox }: { activeFolder: string | null; inbo
   const keep = activeFolder ?? current.page?.folder ?? null
   const at = `${activeFolder ?? ''}|${current.id ?? ''}`
   const isDismissed = (path: string) => dismissed.at === at && dismissed.paths.includes(path)
-  const isOpen = (path: string) => chosen[path] === true || (revealed.has(path) && !isDismissed(path))
+  const isOpen = (path: string) => chosen.includes(path) || (revealed.has(path) && !isDismissed(path))
   const remember = (update: (prev: OpenState) => OpenState) =>
     setExplicit((prev) => {
       const next = update(known ? pruneOpen(prev, known) : prev)
@@ -562,8 +642,7 @@ function FolderTree({ activeFolder, inbox }: { activeFolder: string | null; inbo
     expand,
     tabKey,
     focusRow: setTabKey,
-    // The nesting of a row in the tree: the top level and the top-level folders are the first level.
-    level: (depth) => Math.max(1, depth),
+    rows,
   }
 
   if (isPending)
@@ -587,13 +666,14 @@ function FolderTree({ activeFolder, inbox }: { activeFolder: string | null; inbo
             path=""
             name={t.nav.rootFolder}
             depth={0}
+            level={1}
             pages={rootPages}
             count={rootPages}
             subfolders={[]}
             ctx={ctx}
           />
           {top.shown.map((n) => (
-            <FolderRow key={n.path} node={n} depth={1} ctx={ctx} />
+            <FolderRow key={n.path} node={n} depth={1} level={1} ctx={ctx} />
           ))}
         </SidebarMenu>
       </FileContextMenu>

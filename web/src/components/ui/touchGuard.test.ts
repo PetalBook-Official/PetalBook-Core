@@ -43,8 +43,8 @@ const ALLOWED: Record<string, { max: number; why: string }> = {
   'components/feedback/FeedbackDialog.tsx': { max: 3, why: 'label rows of checkboxes' },
   'components/files/SetFieldDialog.tsx': { max: 1, why: 'a label row of a checkbox' },
   'components/layout/AppSidebar.tsx': {
-    max: 6,
-    why: 'rows of the sidebar, and the chevron of a folder row (as tall as the row, beside its icon: a box around it would cover the icon)',
+    max: 7,
+    why: 'rows of the sidebar, and the chevron of a folder row (44 by 44 beside its icon, which the row is indented for: a box around a smaller one would cover the icon)',
   },
   'components/layout/NewLocalSpaceDialog.tsx': { max: 1, why: 'a label row of a checkbox' },
   'components/layout/RemoveSpaceDialog.tsx': { max: 1, why: 'a label row of a checkbox' },

@@ -236,16 +236,13 @@ describe('a folder of the sidebar with pages', () => {
     const { space } = await boot((d) => {
       addFolders(d, 2, { each: 0 })
       pageIn(d, 'Area 01', 1)
-      localStorage.setItem(
-        `pb.folders.open.${d.spaces[0].info.id}`,
-        JSON.stringify({ 'Gone/Away': true, 'Area 02': true }),
-      )
+      localStorage.setItem(`pb.folders.open.${d.spaces[0].info.id}`, JSON.stringify(['Gone/Away', 'Area 02']))
     })
     await settle(() => folderLink('Area 01') !== undefined, 'the folders')
     await click(chevron('Area 01'))
     await settle(() => pageLinks('Area 01').length === 1, 'the page')
-    const stored = JSON.parse(localStorage.getItem(`pb.folders.open.${space}`) ?? '{}')
-    expect(stored).toEqual({ 'Area 01': true, 'Area 02': true })
+    const stored = JSON.parse(localStorage.getItem(`pb.folders.open.${space}`) ?? '[]')
+    expect(stored).toEqual(['Area 02', 'Area 01'])
     expect(Object.keys(localStorage).filter((k) => k.startsWith('pb.folders.open'))).toEqual([
       `pb.folders.open.${space}`,
     ])
@@ -255,7 +252,7 @@ describe('a folder of the sidebar with pages', () => {
     await boot((d) => {
       addFolders(d, 1, { each: 0 })
       pageIn(d, 'Area 01', 1)
-      localStorage.setItem(`pb.folders.open.${d.spaces[0].info.id}`, JSON.stringify({ 'Area 01': true }))
+      localStorage.setItem(`pb.folders.open.${d.spaces[0].info.id}`, JSON.stringify(['Area 01']))
     })
     await settle(() => pageLinks('Area 01').length === 1, 'the page of the folder left open')
   })
@@ -406,6 +403,26 @@ describe('where the page being read is', () => {
     }
   })
 
+  it('follows a rename of a page that is among the first ten of its folder', async () => {
+    await boot(
+      (d) => {
+        addFolders(d, 1, { each: 0 })
+        for (let n = 1; n <= 3; n++) pageIn(d, 'Area 01', n)
+      },
+      `p/${idOf('Area 01', 2)}`,
+    )
+    await settle(() => currentRow() !== null, 'the page row')
+    expect(pageLinks('Area 01')).toHaveLength(3)
+    const titleField = () =>
+      [...document.querySelectorAll<HTMLTextAreaElement | HTMLInputElement>('textarea, input')].find(
+        (f) => f.placeholder === t.editor.titlePlaceholder,
+      )
+    await settle(() => titleField() !== undefined, 'the editor')
+    await type(titleField()!, 'Renamed in place')
+    await settle(() => currentRow()?.textContent === 'Renamed in place', 'the new title')
+    expect(pageLinks('Area 01')).toHaveLength(3)
+  })
+
   it('opens the folder again for another page after it was closed by hand, and keeps nothing', async () => {
     await boot(
       (d) => {
@@ -421,13 +438,63 @@ describe('where the page being read is', () => {
     expect(expandedOf('Area 01')).toBe('false')
     // Nothing about it is kept for the next visit.
     const kept = Object.keys(localStorage).find((k) => k.startsWith('pb.folders.open'))
-    expect(kept === undefined || localStorage.getItem(kept) === '{}').toBe(true)
+    expect(kept === undefined || localStorage.getItem(kept) === '[]').toBe(true)
     // Another page of the folder (from a link on the page): its folder is opened again.
     await click(folderLink('Area 01'))
     await settle(() => expandedOf('Area 01') === 'true', 'the folder opened by hand')
     await click(pageLinks('Area 01').find((a) => a.getAttribute('href')?.includes(idOf('Area 01', 2))))
     await settle(() => currentRow()?.getAttribute('href')?.includes(idOf('Area 01', 2)) === true, 'the other page')
     expect(expandedOf('Area 01')).toBe('true')
+  })
+})
+
+describe('the rows that are on screen', () => {
+  const rows = () => [...tree()!.querySelectorAll<HTMLElement>('[data-tree-row]')]
+
+  it('keeps a tab stop when the row that had it goes away', async () => {
+    await boot(
+      (d) => {
+        addFolders(d, 2, { each: 0 })
+        pageIn(d, 'Area 01', 1)
+        pageIn(d, 'Area 02', 1)
+      },
+      `p/${idOf('Area 01', 1)}`,
+    )
+    await settle(() => currentRow() !== null, 'the page row')
+    // Area 02 is opened by hand; Area 01 is open only because its page is the one being read.
+    await click(chevron('Area 02'))
+    await settle(() => pageLinks('Area 02').length === 1, 'the other folder')
+    const mine = pageLinks('Area 01')[0]
+    await act(async () => mine.focus())
+    expect(rows().filter((r) => r.tabIndex === 0)).toEqual([mine])
+    // Reading the page of the other folder closes the first, with the row that was the tab stop.
+    await click(pageLinks('Area 02')[0])
+    await settle(() => currentRow()?.getAttribute('href')?.includes(idOf('Area 02', 1)) === true, 'the other page')
+    await settle(() => expandedOf('Area 01') === 'false', 'the first folder closed')
+    expect(mine.isConnected).toBe(false)
+    expect(rows().filter((r) => r.tabIndex === 0)).toHaveLength(1)
+    expect(rows().find((r) => r.tabIndex === 0)).toBe(tree()!.querySelector('a[data-tree-path=""]'))
+  })
+
+  it('says the level of a row by where it is in the tree', async () => {
+    await boot((d) => {
+      addFolders(d, 1, { each: 1 })
+      pageIn(d, '', 1)
+      pageIn(d, 'Area 01/Sub 01', 1)
+    })
+    await settle(() => folderLink('Area 01') !== undefined, 'the folders')
+    const level = (el: Element | null | undefined) => el?.getAttribute('aria-level')
+    expect(level(tree()!.querySelector('a[data-tree-path=""]'))).toBe('1')
+    expect(level(folderLink('Area 01'))).toBe('1')
+    await click(tree()!.querySelector('li button[aria-expanded]'))
+    await settle(() => tree()!.querySelectorAll('[role="group"] a[href*="/p/"]').length === 1, 'the top-level page')
+    expect(level(tree()!.querySelector('[role="group"] a[href*="/p/"]'))).toBe('2')
+    await click(chevron('Area 01'))
+    await settle(() => folderLink('Sub 01') !== undefined, 'the subfolder')
+    expect(level(folderLink('Sub 01'))).toBe('2')
+    await click(chevron('Sub 01'))
+    await settle(() => pageLinks('Sub 01').length === 1, 'its page')
+    expect(level(pageLinks('Sub 01')[0])).toBe('3')
   })
 })
 
@@ -495,15 +562,16 @@ describe('what is read again', () => {
 })
 
 describe('the remembered folders', () => {
-  it('keeps the most recent two hundred, and the last one opened is among them', () => {
-    let state = {}
-    for (let i = 0; i < 205; i++) state = setOpen(state, `f${i}`, true)
-    state = setOpen(state, 'f0', true)
-    const names = Object.keys(state)
-    expect(names).toHaveLength(200)
-    expect(names.at(-1)).toBe('f0')
-    expect(names).not.toContain('f5')
-    expect(names).toContain('f204')
-    expect(Object.keys(setOpen(state, 'f0', false))).not.toContain('f0')
+  it('keeps the most recent two hundred, whatever the names are, and the last one opened is among them', () => {
+    let state: string[] = []
+    // Names like "2024" are integer-like keys, which an object lists first whatever their age.
+    for (let i = 0; i < 205; i++) state = setOpen(state, i % 2 === 0 ? `${2000 + i}` : `f${i}`, true)
+    state = setOpen(state, '2000', true)
+    expect(state).toHaveLength(200)
+    expect(state.at(-1)).toBe('2000')
+    expect(state).not.toContain('f1')
+    expect(state).toContain('f203')
+    expect(state).toContain('2204')
+    expect(setOpen(state, '2000', false)).not.toContain('2000')
   })
 })

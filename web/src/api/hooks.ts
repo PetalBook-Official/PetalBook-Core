@@ -1517,6 +1517,7 @@ function useTypesChanged() {
     Promise.all([
       qc.invalidateQueries({ queryKey: keys.types(space) }),
       qc.invalidateQueries({ queryKey: keys.pages(space) }),
+      qc.invalidateQueries({ queryKey: keys.sidebar(space) }),
       qc.invalidateQueries({ queryKey: ['space', space, 'page'] }),
     ])
 }

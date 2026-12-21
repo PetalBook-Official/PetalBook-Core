@@ -8,6 +8,8 @@ export interface CurrentPage {
   label: string
   icon?: string
   color?: string
+  // From the editor of the page (what is typed), not from the page as it was loaded.
+  live?: boolean
 }
 
 let current: CurrentPage | null = null
