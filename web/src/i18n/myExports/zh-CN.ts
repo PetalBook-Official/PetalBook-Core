@@ -86,7 +86,7 @@ export const myExportsZhCN = {
   job: {
     button: '在后台准备',
     confirmTitle: (format: string) => `在后台准备“${format}”？`,
-    confirmBody: '它会在服务器上制作，不会立刻下载。准备好后会出现在“设置”的“数据与导出”里，并通知你。',
+    confirmBody: '它会在服务器上制作，不会立刻下载。准备好后会出现在“设置”的“我的数据”里，并通知你。',
     keep: '取消',
     starting: '正在开始…',
     intro: (files: number, size: string) =>

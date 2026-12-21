@@ -1016,7 +1016,7 @@ export const zhCN = {
       tokens: 'API 令牌',
       connections: '已连接的账号',
       usage: '用量',
-      data: '数据与导出',
+      data: '我的数据',
       organizations: '组织',
       groups: '组',
       general: '常规',

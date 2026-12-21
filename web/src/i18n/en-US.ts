@@ -1037,7 +1037,7 @@ export const en: Messages = {
       tokens: 'API tokens',
       connections: 'Connected accounts',
       usage: 'Usage',
-      data: 'Data & exports',
+      data: 'My data',
       organizations: 'Organizations',
       groups: 'Groups',
       general: 'General',

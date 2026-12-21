@@ -255,7 +255,7 @@ const pages: RouteObject[] = [
   { index: true, element: <ToLastSpace /> },
   // The full page of the notification center; on a phone it is where the bell goes.
   { path: 'notifications', element: later(<NotificationsPage />, 'narrow') },
-  // The exports made in the background were a page of their own: they are in the settings now (Data & exports).
+  // The exports made in the background were a page of their own: they are in the settings now (My data).
   { path: 'exports', element: <Navigate to={settingsPath('data')} replace /> },
   // The person's drop area (中转站): theirs alone, in no space.
   { path: 'drop', element: later(<DropPage />, 'narrow') },

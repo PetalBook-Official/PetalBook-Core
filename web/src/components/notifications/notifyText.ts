@@ -230,7 +230,7 @@ export function describeNotification(n: NotificationItem): Described {
         to: '',
       }
     }
-    // An export made in the background is ready to download, or could not be made: both lead to the person's Data & exports (the
+    // An export made in the background is ready to download, or could not be made: both lead to the person's My data (the
     // administration's, to the console's Exports).
     case 'export_ready':
       return {

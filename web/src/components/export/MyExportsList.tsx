@@ -11,7 +11,7 @@ import { formatBytes } from '@/lib/bytes'
 import { tmx } from '@/i18n/myExports'
 
 // The exports the person asked to be made in the background (docs/api.md, "Large exports as jobs"), with their state,
-// size and expiry, to download or delete. Only the accounts server has them. It is a part of the Data & exports
+// size and expiry, to download or delete. Only the accounts server has them. It is a part of the My data
 // section of the settings.
 export function MyExportsList({ shared }: { shared?: UseQueryResult<MyExportList> }) {
   const own = useMyExports(shared === undefined)

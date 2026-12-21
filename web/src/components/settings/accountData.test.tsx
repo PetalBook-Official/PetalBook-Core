@@ -13,7 +13,7 @@ import { click, installDomShims, mount, settle, type, type FxMounted } from '@/t
 import { expectTapArea } from '@/testing/touch'
 import SettingsRoute from './SettingsRoute'
 
-// Download my account data (Settings, Data & exports): what it says is included, the button that asks for it (after the
+// Download my account data (Settings, My data): what it says is included, the button that asks for it (after the
 // person verified again), where the last request stands.
 
 beforeAll(installDomShims)

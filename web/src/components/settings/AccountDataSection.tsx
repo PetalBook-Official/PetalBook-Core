@@ -32,7 +32,7 @@ const TONE: Record<MyExport['state'], StatusTone> = {
 
 // Download my account data (docs/api.md, "Download my account data"): what the zip holds, one button that asks for it
 // (the client asks the person to verify themselves again by itself when the server wants it), and where the last
-// request stands. It is a part of the Data & exports section, beside the person's exports. Accounts mode only.
+// request stands. It is a part of the My data section, beside the person's exports. Accounts mode only.
 // `restricted` is the page of a disabled account (pages/auth/DisabledAccountPage): its session reaches nothing but this,
 // so there is no list of exports beside it, no verifying again to promise, and no spaces to export.
 export function AccountDataSection({

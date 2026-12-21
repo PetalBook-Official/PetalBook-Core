@@ -5782,7 +5782,7 @@ that (forbidden, too large, busy, not found, a plan that cannot be made) writes 
 #### Large exports as jobs
 
 An export over the limits (the plan's `mode` is `job`), or one the person would rather not wait for, is made in the
-background and kept for a few days, to be downloaded from **My exports** (Settings, Data & exports). Only the server has jobs: the single-user
+background and kept for a few days, to be downloaded from **My exports** (Settings, My data). Only the server has jobs: the single-user
 engine answers `404` to every route of this section, because it has no limits and always streams (its own folder is the
 person's already). A job writes the same files as a stream (`engine/export`); it is the server's lowest priority.
 
@@ -5954,7 +5954,7 @@ routes) answer a restricted session as they answer anyone.
 
 **The web.** When `GET /api/session` or a sign-in says `restricted`, the app shows one page in place of the app, at every
 address: that the site's administrator disabled the account, **Download my account data** (the same block as Settings,
-Data & exports, with its states: asking, preparing, ready with its link, and the day's limit, without the list of the person's
+My data, with its states: asking, preparing, ready with its link, and the day's limit, without the list of the person's
 exports and the words about verifying again), and **Sign out**.
 
 #### How jobs are run
@@ -5999,7 +5999,7 @@ exports and the words about verifying again), and **Sign out**.
   is ready and `export_failed` (`{"export", "space", "name", "error"}`) when it failed, to the person who asked,
   administrators included (for the administration's export `format` is `archive`, `name` lists the spaces, `count` is how
   many and `admin` is `true`; for a person's account data `format` is `account` and `space` and `name` are empty), with
-  rows of the same names in the audit log (`data`). The web links a person's to **My exports** (Settings, Data & exports) and the administration's to
+  rows of the same names in the audit log (`data`). The web links a person's to **My exports** (Settings, My data) and the administration's to
   the console's Exports.
 - **The administration** exports several spaces in one job with `POST /api/admin/exports` (see "Exports" under
   Administration): a zip with a folder for each space, always the full archive. It needs a fresh session (`403
@@ -6014,7 +6014,7 @@ folder…** (a zip of Markdown, or an HTML site), and the space's settings, Impo
 space; the import part, to whoever may write it). They call the
 plan first and show its errors in the dialog: not allowed, or busy (try again in a moment). A plan that says `job` offers
 **Prepare in the background** instead of a download (`POST …/exports`). The person's exports have no menu entry of their
-own: Settings, **Data & exports** (accounts mode only; `/settings/data`) holds **Download my account data**, which says what is
+own: Settings, **My data** (accounts mode only; `/settings/data`) holds **Download my account data**, which says what is
 included, whose button asks to verify again as the other actions that ask do, and which shows the state of the last one, and
 under it **My exports**: every file made, with its state, size and expiry, **Download** and **Delete**. The old address
 `/exports` opens that section. The button is held while one is

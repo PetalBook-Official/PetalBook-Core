@@ -67,7 +67,7 @@ const where = () => window.location.pathname
 
 describe('the address of the exports, which were a page of their own', () => {
   const dialog = () => document.querySelector<HTMLElement>('[data-slot="settings-dialog"]')
-  it('/exports opens Data & exports in the settings', async () => {
+  it('/exports opens My data in the settings', async () => {
     await boot('/exports', { mode: 'accounts' })
     await settle(
       () => where() === '/settings/data' && dialog() !== null && dialog()!.textContent!.includes(tmx.account.copyTitle),

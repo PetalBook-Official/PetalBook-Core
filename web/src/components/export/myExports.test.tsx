@@ -15,7 +15,7 @@ import { tmx } from '@/i18n/myExports'
 import { click, installDomShims, mount, settle, type FxMounted } from '@/testing/harness'
 import { expectTapArea } from '@/testing/touch'
 
-// My exports, in the settings' Data & exports: the exports made in the background, with their state, size and expiry,
+// My exports, in the settings' My data: the exports made in the background, with their state, size and expiry,
 // to download or delete.
 
 beforeAll(() => {

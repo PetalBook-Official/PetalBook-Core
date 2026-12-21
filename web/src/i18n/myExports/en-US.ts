@@ -87,7 +87,7 @@ export const myExportsEn: MyExportsMessages = {
     button: 'Prepare in the background',
     confirmTitle: (format: string) => `Prepare “${format}” in the background?`,
     confirmBody:
-      'It is made on the server, not downloaded now. When it is ready it appears under Settings, Data & exports, and you are notified.',
+      'It is made on the server, not downloaded now. When it is ready it appears under Settings, My data, and you are notified.',
     keep: 'Cancel',
     starting: 'Starting…',
     intro: (files, size) =>

@@ -82,7 +82,7 @@ describe('which sections are shown', () => {
       'import',
     ])
   })
-  it("the Data & exports section is the signed-in person's: not in single-user mode, not signed out", () => {
+  it("the My data section is the signed-in person's: not in single-user mode, not signed out", () => {
     expect(ids(member)).toContain('data')
     expect(ids(single)).not.toContain('data')
     expect(ids({ ...member, signedIn: false })).not.toContain('data')
