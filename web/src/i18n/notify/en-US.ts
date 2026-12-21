@@ -223,13 +223,13 @@ export const notifyEn: NotifyMessages = {
       body: (size: string, until: string) => (until ? `${size}. Kept until ${until}.` : `${size}.`),
     },
     exportFailed: {
-      title: (name: string) => `Your export of “${name}” could not be made`,
+      title: (name: string) => `Your export of “${name}” could not be generated`,
     },
     accountDataReady: {
       title: 'Your account data is ready',
     },
     accountDataFailed: {
-      title: 'Your account data could not be made',
+      title: 'Your account data could not be generated',
     },
     feedbackReply: {
       title: (kind: string) => `Your ${kind} was answered`,

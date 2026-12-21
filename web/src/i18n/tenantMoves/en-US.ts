@@ -7,7 +7,7 @@ export const tenantMovesEn: TenantMovesMessages = {
     siteOnly: 'Only a site administrator can merge organizations.',
     invalid: 'Some of the values entered are invalid. Check the target and the owner.',
     notFound: 'That space or organization no longer exists; it may already have been handled.',
-    conflict: 'This cannot be done right now. Try again later.',
+    conflict: 'This cannot be done right now. Try again shortly.',
     quota: (what, used, limit) => `Over the target organization's quota: ${what} ${used} used, limit ${limit}.`,
     failed: 'The action did not succeed.',
   },

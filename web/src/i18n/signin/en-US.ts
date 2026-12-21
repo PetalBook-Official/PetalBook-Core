@@ -156,7 +156,7 @@ export const signinEn: SigninMessages = {
   // The page of an account a site administrator disabled: the only thing its session reaches besides signing out.
   disabled: {
     title: 'This account was disabled',
-    help: 'The site’s administrator disabled this account, so it cannot be used. You can still download your account data.',
+    help: 'A site administrator disabled this account, so it cannot be used. You can still download your account data.',
     signedInAs: (name: string) => `Signed in as ${name}`,
     signOut: 'Sign out',
     signingOut: 'Signing out…',

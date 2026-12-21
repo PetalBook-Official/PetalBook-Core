@@ -313,7 +313,7 @@ export const en: Messages = {
     leaveFailed:
       'Could not save to the server. Your text stays in this browser and will be used the next time you open this page on this device.',
     leaveDrafted:
-      'The page file has not been updated, but your draft is on the server, which will write it to the file later.',
+      'The page file has not been updated, but your draft is on the server, which will write it to the file shortly.',
     leaveSignedOut:
       'You have been signed out. Your text stays in this browser and will be used when you sign in again and come back to this page.',
     loadFailed: 'Could not load the page',
@@ -803,7 +803,7 @@ export const en: Messages = {
         'Some files of this space were changed outside PetalBook, and syncing would overwrite them. Commit them in Git first.',
       busy: 'The repository is in the middle of a merge or a rebase started somewhere else. Finish or cancel it first.',
       case: 'The repository has two files whose names differ only in capital letters, and this computer treats them as one. Rename one in the repository first.',
-      moved: 'The repository kept changing while syncing. It will try again later.',
+      moved: 'The repository kept changing while syncing. It will try again shortly.',
       nobranch: 'The repository no longer has the branch this space syncs with.',
     } as Record<string, string>,
     resultTitle: 'Last sync that changed something',
@@ -985,7 +985,7 @@ export const en: Messages = {
     failed: (message: string) => `The view was not saved: ${message}`,
     unknown:
       'The server did not answer in time, so it is not known whether the views were saved. The views here are read again from the server: check that they are what you wanted.',
-    readLate: 'The views were saved, but could not be read again here; they will be read again later.',
+    readLate: 'The views were saved, but could not be read again here; they will be read again shortly.',
     tooMany: (n: number) => `At most ${n} views`,
     readOnly:
       'You can only look: you can switch views and change the sort and filters for yourself, but not save them.',

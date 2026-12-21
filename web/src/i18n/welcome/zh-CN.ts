@@ -38,7 +38,7 @@ export const welcomeZhCN = {
   lock: {
     label: '锁定：所有组织都必须使用这个模板',
     help: '锁定后，各组织不能再选自己的模板。',
-    lockedBySite: '全站管理员锁定了模板，本组织不能更改。',
+    lockedBySite: '站点管理员已锁定模板，本组织不能更改。',
     lockedOwn: '已锁定，所有组织都使用这个模板。',
   },
   languages: {

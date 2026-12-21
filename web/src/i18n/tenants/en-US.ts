@@ -337,7 +337,7 @@ export const tenantsEn: TenantsMessages = {
       'exports.members': {
         readers: 'Everyone who can read the space',
         managers: 'Only those who manage the space',
-        off: 'Nobody',
+        off: 'No one',
       },
       'language.default': { 'en-US': 'English', 'zh-CN': '简体中文' },
       'registration.mode': {
@@ -565,11 +565,11 @@ export const tenantsEn: TenantsMessages = {
       'exports.members': 'Who may download pages, folders and spaces as files',
       'exports.days': 'Days an export is kept before it is removed',
       'exports.maxBytes': 'Total room all stored exports may take on the server',
-      'exports.queueMax': 'Exports that may wait on the whole server',
-      'exports.diskShare': 'Percent of the disk’s free room that exports may take together',
-      'exports.activePerPerson': 'Exports one person may have waiting or running',
+      'exports.queueMax': 'Exports that may be queued on the whole server',
+      'exports.diskShare': 'Percent of the disk’s free space that exports may use together',
+      'exports.activePerPerson': 'Exports one person may have queued or generating',
       'exports.keptPerPerson': 'Ready exports one person may keep',
-      'exports.bytesPerPerson': 'Room one person’s exports may take',
+      'exports.bytesPerPerson': 'Storage that one person’s exports may use',
       'users.reuseUsernames': 'A username may be used again once its account is purged (or never)',
       'features.feedback': 'In-app feedback to the administrators',
       'feedback.publicUrl': 'Link to public ideas and votes (https only; empty for none)',
@@ -619,7 +619,7 @@ export const tenantsEn: TenantsMessages = {
       'admin.viewAs.approval':
         'On: every view of a person, and every administrator’s export of a person’s data, waits until a second administrator of the same organization approves it. Nobody approves their own request; it lapses after 24 hours. Decided under Users, Approvals.',
       'exports.members':
-        'Everyone: anyone who can read a space may download its pages, folders and the whole space as Markdown, HTML or a static site. Managers: only those who manage the space. Nobody: no downloads (printing stays). An organization can only tighten what the site sets.',
+        'Everyone: anyone who can read a space may download its pages, folders and the whole space as Markdown, HTML or a static site. Managers: only those who manage the space. No one: no downloads (printing remains available). An organization can only tighten what the site sets.',
       'exports.queueMax':
         'How many exports may wait for their turn on the whole server (50 by default). Past it, a new export is refused until some have run. Site administrators only.',
       'exports.diskShare':
@@ -631,7 +631,7 @@ export const tenantsEn: TenantsMessages = {
       'exports.bytesPerPerson':
         'How much room one person’s ready exports, and the ones being written, may take together (2 GB by default). An administrator’s export from the console is not counted. A site rule can set it for one organization.',
       'audit.retentionDays':
-        'The audit rows of views, exports and their approvals are kept at least this many days, whatever the general retention below says. 0 leaves them to the general rules. An organization can only create it longer; the site’s value applies to every organization’s rows.',
+        'The audit rows of views, exports and their approvals are kept at least this many days, whatever the general retention below says. 0 leaves them to the general rules. An organization can only make it longer; the site’s value applies to every organization’s rows.',
       'attachments.autoCleanup':
         'Off by default. On: once a day the server removes the attachments that no page or draft refers to and that are old enough (the days below), in one commit for each space, which can be undone for 30 days. Those who manage a space turn it on in its settings unless it is locked here; the space owners are told when files went. Spaces over a quota, archived, disabled, evicted or with a remote that needs attention are skipped.',
       'attachments.autoCleanupDays':
@@ -715,7 +715,7 @@ export const tenantsEn: TenantsMessages = {
       'connections.useSiteApps':
         "On (the default): people of the organization with no provider app of its own connect through the site's. Off: they cannot until it adds one. To force it off, the site must lock it off (for all, or by a rule for one organization); an off that is not locked can be turned back on by the organization. Reserved, not in effect yet: an organization's own GitHub App is planned, not built.",
       'outbound.perMinute':
-        "How many outgoing requests a minute the server sends for organizations' own configuration (their mail, captcha, daily text and provider checks), all together. Over it the request is not created. Not in effect yet.",
+        "How many outgoing requests a minute the server sends for organizations' own configuration (their mail, captcha, daily text and provider checks), all together. Over it the request is not made. Not in effect yet.",
       'outbound.tenantPerMinute':
         'The most of that cap one organization may use in a minute, unless a rule for the organization sets its own outgoing calls. Not in effect yet.',
     },

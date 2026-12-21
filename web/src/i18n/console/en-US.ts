@@ -210,7 +210,7 @@ export const consoleEn: ConsoleMessages = {
     'spaces/all': 'Every space, its state and who it belongs to.',
     'spaces/deleted': 'Deleted spaces can be restored until they are purged.',
     'exports/exports':
-      'The zips made of spaces and of people’s data, to download. Each is kept for a few days, then deleted.',
+      'Zip exports of spaces and of people’s data, available to download. Each export is kept for a limited time, then deleted.',
     'storage/manage': 'Where each space is kept, pinned or exported.',
     'storage/usage': 'How much each organization and each person uses.',
     'storage/rules': 'The rules for the local cache and for reclaiming it.',

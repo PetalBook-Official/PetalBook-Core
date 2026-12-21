@@ -231,11 +231,11 @@ describe("the day's limit", () => {
   })
 
   it('writes the time left in both languages', () => {
-    expect(myExportsEn.account.again(1434)).toBe('You can ask again in 23 h 54 min.')
-    expect(myExportsEn.account.again(60)).toBe('You can ask again in 1 h.')
-    expect(myExportsEn.account.again(1)).toBe('You can ask again in 1 min.')
-    expect(myExportsZhCN.account.again(1434)).toBe('可以在 23 小时 54 分钟后再次申请。')
-    expect(myExportsZhCN.account.again(5)).toBe('可以在 5 分钟后再次申请。')
+    expect(myExportsEn.account.again(1434)).toBe('You can request a copy again in 23 h 54 min.')
+    expect(myExportsEn.account.again(60)).toBe('You can request a copy again in 1 h.')
+    expect(myExportsEn.account.again(1)).toBe('You can request a copy again in 1 min.')
+    expect(myExportsZhCN.account.again(1434)).toBe('可在 23 小时 54 分钟后再次申请。')
+    expect(myExportsZhCN.account.again(5)).toBe('可在 5 分钟后再次申请。')
   })
 
   it('comes back when the day is over', async () => {

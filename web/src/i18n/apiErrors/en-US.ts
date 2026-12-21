@@ -56,13 +56,13 @@ export const apiErrorsEn: ApiErrorTexts = {
   image_invalid: 'This image cannot be read; it may be damaged. Please choose another.',
   space_full: 'This space is full and cannot hold more.',
   export_forbidden: 'Your organization does not allow you to download exports from this space.',
-  export_too_large: 'This is too large to download directly. Prepare it in the background instead.',
+  export_too_large: 'This is too large to download directly. Generate it in the background instead.',
   export_pending:
-    'You already have 2 exports being prepared. Wait for one to finish, or cancel one in My exports, then try again.',
-  export_limit: 'You are keeping as many exports as you may. Delete one in My exports to make room, then try again.',
+    'You already have 2 exports being generated. Wait for one to finish, or cancel one in My exports, then try again.',
+  export_limit: 'You have reached the limit of exports you can keep. Delete one in My exports, then try again.',
   account_export_limit:
-    'Your account data is already being made, is ready, or was asked for lately. You can ask once in 24 hours; the page says how long is left.',
-  insufficient_storage: 'The server has no room for another export right now. Try again later.',
+    'Your account data is already being generated, is ready, or was requested recently. A request can be made once every 24 hours; the page shows the remaining wait.',
+  insufficient_storage: 'The server does not have enough storage for another export right now. Try again later.',
   exports_full: 'The exports already take all the room they may. Delete some, or wait for them to expire.',
 
   // Spaces, members and groups.
@@ -268,7 +268,7 @@ export const apiErrorsEn: ApiErrorTexts = {
   approval_pending: 'A second administrator has to approve this first.',
   passkey_required: 'This account has to sign in with a passkey first.',
   account_disabled:
-    'This account was disabled by the site’s administrator. You can only download your account data and sign out.',
+    'This account was disabled by a site administrator. You can only download your account data and sign out.',
   tenant_sso_required: 'This organization asks you to sign in with its single sign-on first.',
   session_expired_for_tenant: 'Your verification for this organization has ended. Verify again to continue.',
   no_passkey: 'You have no passkey yet. Add one in your security settings first.',

@@ -79,7 +79,7 @@ export const adminEn: AdminMessages = {
       personalSpace: 'A personal space belongs to its person and cannot be transferred or deleted.',
       userNotFound: 'There is no such user.',
       userDisabled: 'That user is disabled and cannot own a space.',
-      busy: 'The space is in use right now. Try again later.',
+      busy: 'The space is in use right now. Try again shortly.',
       notFound: 'There is no such space; it may have been deleted.',
     },
     failed: 'Could not do that',

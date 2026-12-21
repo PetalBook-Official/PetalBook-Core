@@ -77,7 +77,7 @@ export const movesEn: MovesMessages = {
     setting_restricted: 'The administrators do not allow a space to be stored there.',
     space_full: 'The server does not have enough room for this space. Free some space, or choose another location.',
     quota_exceeded: 'Moving it would exceed a quota, so it was not moved.',
-    busy: (why: string) => `This space cannot be moved right now${why ? `: ${why}` : ''}. Try again later.`,
+    busy: (why: string) => `This space cannot be moved right now${why ? `: ${why}` : ''}. Try again shortly.`,
     conflict: (why: string) => `This space cannot be moved there${why ? `: ${why}` : ''}.`,
     forbidden: "Only a space's owners and the organization's administrators can move it.",
     not_found: 'Space not found.',

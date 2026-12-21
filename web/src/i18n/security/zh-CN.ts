@@ -587,7 +587,7 @@ export const securityZhCN = {
       approval_decided: '审批已决定',
       export_created: '创建导出',
       export_deleted: '删除导出',
-      export_ready: '导出已完成',
+      export_ready: '导出已就绪',
       export_failed: '导出失败',
       export_downloaded: '下载导出',
       audit_downloaded: '下载审计日志',

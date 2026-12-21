@@ -203,17 +203,17 @@ export const notifyZhCN = {
       title: (site: boolean, n: number) => (site ? `${n} 条发给服务器管理员的新反馈` : `${n} 条发给你所在组织的新反馈`),
     },
     exportReady: {
-      title: (name: string) => `你导出的“${name}”已经准备好了`,
+      title: (name: string) => `你导出的「${name}」已就绪`,
       body: (size: string, until: string) => (until ? `${size}，保留到 ${until}。` : `${size}。`),
     },
     exportFailed: {
-      title: (name: string) => `你导出的“${name}”没能完成`,
+      title: (name: string) => `你导出的「${name}」生成失败`,
     },
     accountDataReady: {
-      title: '你的账号数据已经准备好了',
+      title: '你的账号数据已就绪',
     },
     accountDataFailed: {
-      title: '你的账号数据没能完成',
+      title: '你的账号数据生成失败',
     },
     feedbackReply: {
       title: (kind: string) => `你的${kind}有了回复`,

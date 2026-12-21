@@ -406,14 +406,14 @@ export const manageEn = {
       attempt: (n: number) => `Attempt ${n}`,
       ahead: (n: number) => (n === 0 ? 'Waiting to start' : `${n} ahead in the queue`),
       pausedDisk: 'Paused: low disk space',
-      pausedLoad: 'Slowed: server busy',
+      pausedLoad: 'Slow: server busy',
     },
     dialogTitle: 'Export',
-    dialogHelp: 'A zip is made in the background; download it from the Exports page when it is ready.',
+    dialogHelp: 'A zip is generated in the background. Download it from the Exports page when it is ready.',
     dialogHelpPersonOrg:
-      'A zip with the spaces of this organization that they own alone is made in the background; download it from the Exports page when it is ready. Their personal space is not included.',
+      'A zip with the spaces in this organization that they own alone is generated in the background. Download it from the Exports page when it is ready. Their personal space is not included.',
     dialogHelpPerson:
-      'A zip with their personal space and the spaces they own is made in the background; download it from the Exports page when it is ready.',
+      'A zip with their personal space and the spaces they own is generated in the background. Download it from the Exports page when it is ready.',
     history2: 'Include the full history (a git bundle)',
     history2Help: 'Only site administrators can include the history.',
     start: 'Start the export',
