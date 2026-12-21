@@ -40,7 +40,7 @@ const rule = (key: string) => key.startsWith('signin.') || key.startsWith('regis
 // What changes how a person signs in, or where their mail goes (a name, a quota or the storage exemption does not).
 const SIGN_IN_FIELDS = ['username', 'role', 'disabled', 'passkeyRequired', 'email', 'emailVerified', 'siteAdmin']
 // The actions of a confirmed bulk request whose single twin asks (`bulkTwins` and `bulkHighRisk`).
-const BULK_ASKS = ['delete_users', 'disable_users', 'enable_users', 'change_capabilities', 'set_emergency']
+const BULK_ASKS = ['delete_users', 'disable_users', 'enable_users', 'change_capabilities', 'set_emergency', 'export']
 const makesAdmin = (b: any) => b?.role === 'admin' || b?.siteAdmin === true
 
 const HIGH_RISK: [string, RegExp, Ask][] = [
@@ -89,6 +89,10 @@ const HIGH_RISK: [string, RegExp, Ask][] = [
     (b) => !b?.dryRun && (b?.rows ?? []).some((r: any) => r?.role === 'admin'),
   ],
   ['PATCH', new RegExp(`^${T}/members/[^/]+$`), (b) => b?.role === 'admin' && b?.state !== 'suspended'],
+  // An export of spaces by the administration takes the data of many spaces out of the server.
+  ['POST', /^\/api\/admin\/exports$/, () => true],
+  // A person's own account data takes a copy of what the server holds about them out of it.
+  ['POST', /^\/api\/account\/export$/, () => true],
   ['POST', /^\/api\/admin\/bulk$/, (b, d) => BULK_ASKS.includes(d.admin.confirms[b?.confirm]?.action)],
 ]
 // A setting is high-risk by its key (a rule of signing in or of who may join), at the site and in an organization.

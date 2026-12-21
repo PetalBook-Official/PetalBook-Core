@@ -170,6 +170,7 @@ const DEFS: SiteSetting[] = [
   { key: 'audit.keepDays.downloads', kind: 'limit', layers: ['site'], site: { value: null, lower: { mode: 'allow' } } },
   { key: 'audit.keepDays.api', kind: 'limit', layers: ['site'], site: { value: null, lower: { mode: 'allow' } } },
   { key: 'users.emailNonAscii', kind: 'boolean', layers: ['site'], site: { value: false, lower: { mode: 'allow' } } },
+  { key: 'accounts.disabledData', kind: 'boolean', layers: ['site'], site: { value: true, lower: { mode: 'allow' } } },
   {
     key: 'accounts.multipleEmails',
     kind: 'boolean',
@@ -540,6 +541,13 @@ const DEFS: SiteSetting[] = [
     layers: ['site'],
     serverWide: "the pages of the daily text's settings are the server's",
     site: { value: ['zh-CN', 'en-US'], lower: { mode: 'allow' } },
+  },
+  {
+    key: 'language.default',
+    kind: 'choice',
+    layers: ['site', 'tenant'],
+    choices: ['en-US', 'zh-CN'],
+    site: { value: 'en-US', lower: { mode: 'allow' } },
   },
   {
     key: 'language.default',

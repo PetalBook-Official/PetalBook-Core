@@ -321,6 +321,9 @@ export function useExports(enabled = true) {
     getNextPageParam: (last) => last.next || undefined,
     enabled,
     staleTime: 5_000,
+    // While one is being made the list is read again, so it turns ready without a reload.
+    refetchInterval: (q) =>
+      !refused(q.state.error) && q.state.data?.pages.some((p) => p.items.some(jobActive)) ? pollMs.value : false,
   })
 }
 export function useCreateExport() {

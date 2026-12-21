@@ -1,7 +1,7 @@
 import type { NotificationItem } from '@/api/types'
 import { settingsPath } from '@/components/settings/sections'
 import { formatBytes } from '@/lib/bytes'
-import { absoluteTime } from '@/lib/time'
+import { absoluteTime, shortDate } from '@/lib/time'
 import { adminPath, spaceUrls } from '@/lib/urls'
 import { tn } from '@/i18n/notify'
 import { tsg } from '@/i18n/safeguards'
@@ -230,6 +230,20 @@ export function describeNotification(n: NotificationItem): Described {
         to: '',
       }
     }
+    // An export made in the background is ready to download, or could not be made: both lead to the person's My data (the
+    // administration's, to the console's Exports).
+    case 'export_ready':
+      return {
+        title: p.format === 'account' ? p2.accountDataReady.title : p2.exportReady.title(str(p.name)),
+        body: p2.exportReady.body(formatBytes(num(p.bytes)), str(p.expires) ? shortDate(new Date(str(p.expires))) : ''),
+        to: p.admin === true ? adminPath('exports') : settingsPath('data'),
+      }
+    case 'export_failed':
+      return {
+        title: p.format === 'account' ? p2.accountDataFailed.title : p2.exportFailed.title(str(p.name)),
+        body: str(p.error),
+        to: p.admin === true ? adminPath('exports') : settingsPath('data'),
+      }
     // Someone else changed the person's name, username or address: the fields, never the values.
     case 'account_changed': {
       const names = p2.accountChanged.fields as Record<string, string>

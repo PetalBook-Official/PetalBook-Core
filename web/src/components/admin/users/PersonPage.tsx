@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Link, Navigate } from 'react-router'
-import { ArrowLeft, Ban, CircleCheck, Copy, Ellipsis, Eye, Trash2 } from 'lucide-react'
+import { ArrowLeft, Ban, CircleCheck, Copy, Download, Ellipsis, Eye, Trash2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { useUserRow } from '@/api/admin'
 import { ApiError } from '@/api/client'
@@ -14,6 +14,7 @@ import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { DeletePersonDialog } from '@/components/admin/manage/DeletePersonDialog'
+import { ExportDialog } from '@/components/admin/manage/ExportDialog'
 import { useDocumentTitle } from '@/lib/useDocumentTitle'
 import { t } from '@/i18n'
 import { tc } from '@/i18n/console'
@@ -52,6 +53,7 @@ export function PersonPage({ id, tab }: { id: string; tab?: string }) {
   const { change, apply, busy, error, messageRef } = useUserChange()
   const [deleting, setDeleting] = useState(false)
   const [viewingAs, setViewingAs] = useState(false)
+  const [exporting, setExporting] = useState(false)
   const u = row.data?.user
   useDocumentTitle(`${u?.name ?? tc.person.back} · ${tc.title} · ${t.appName}`)
 
@@ -154,7 +156,7 @@ export function PersonPage({ id, tab }: { id: string; tab?: string }) {
               >
                 <Ellipsis className="size-4" aria-hidden="true" />
               </DropdownMenuTrigger>
-              <DropdownMenuContent align="end" className="min-w-44">
+              <DropdownMenuContent align="end" className="min-w-56">
                 <DropdownMenuItem
                   className="min-h-10"
                   onClick={() => {
@@ -164,6 +166,14 @@ export function PersonPage({ id, tab }: { id: string; tab?: string }) {
                   <Copy />
                   {tc.users.copyUsername}
                 </DropdownMenuItem>
+                {/* Their personal space and the spaces they own, as a zip (it may wait for a second administrator). The page
+                    is the site administrators' (an organization's console has none), so no admin-view check is asked. */}
+                {can(me, 'tenant.data.export') && (
+                  <DropdownMenuItem className="min-h-10" onClick={() => setExporting(true)}>
+                    <Download />
+                    {tc.person.export}
+                  </DropdownMenuItem>
+                )}
                 {!self && (
                   <DropdownMenuItem className="min-h-10 text-destructive" onClick={() => setDeleting(true)}>
                     <Trash2 />
@@ -185,6 +195,7 @@ export function PersonPage({ id, tab }: { id: string; tab?: string }) {
         {active === 'usage' && <PersonUsage u={u} />}
         {active === 'audit' && <PersonAudit u={u} />}
         {viewingAs && <ViewAsDialog user={u.id} name={u.name} onClose={() => setViewingAs(false)} />}
+        {exporting && <ExportDialog request={{ user: u.id }} name={u.name} onClose={() => setExporting(false)} />}
         {deleting && <DeletePersonDialog id={u.id} username={u.username} onClose={() => setDeleting(false)} />}
       </AdminPage>
     </div>

@@ -1,12 +1,26 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { Link } from 'react-router'
 import { Download, Loader2, type LucideIcon } from 'lucide-react'
 import { ApiError, exportUrl } from '@/api/client'
 import { useSpaceApi, useSpaceId } from '@/api/hooks'
+import { useStartExportJob } from '@/api/myExports'
 import type { ExportFormat, ExportPlan, ExportScope } from '@/api/types'
+import { settingsPath } from '@/components/settings/sections'
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from '@/components/ui/alert-dialog'
 import { Button } from '@/components/ui/button'
 import { failureText } from '@/lib/failure'
 import { formatBytes } from '@/lib/bytes'
 import { t } from '@/i18n'
+import { tmx } from '@/i18n/myExports'
 
 export interface ExportOption {
   format: ExportFormat
@@ -19,7 +33,11 @@ type State =
   | { kind: 'idle' }
   | { kind: 'planning'; format: ExportFormat }
   | { kind: 'ready'; format: ExportFormat; plan: ExportPlan; href: string }
-  | { kind: 'problem'; format: ExportFormat; text: string }
+  | { kind: 'problem'; format: ExportFormat; text: string; mine?: boolean }
+  // Over the limits of a download: it can be made in the background (a folder or the space, as md or site).
+  | { kind: 'job'; format: 'md' | 'site'; plan: ExportPlan }
+  | { kind: 'starting'; format: 'md' | 'site'; plan: ExportPlan }
+  | { kind: 'started'; format: 'md' | 'site' }
 
 // What the person is told of an export that cannot be downloaded: the plan said so, or the call failed.
 function problemText(e: unknown, scope: ExportScope): string {
@@ -29,6 +47,16 @@ function problemText(e: unknown, scope: ExportScope): string {
     if (e.status === 404 && 'folder' in scope) return t.exporting.empty
   }
   return t.fmt.labeled(t.exporting.failed, failureText(e))
+}
+
+// What the person is told when the background export could not be started; `mine` says My exports is where to deal with it
+// (they have as many as they may, or as many being made).
+function jobProblem(e: unknown, scope: ExportScope): { text: string; mine: boolean } {
+  if (e instanceof ApiError) {
+    if (e.code === 'export_pending' || e.code === 'export_limit') return { text: e.message, mine: true }
+    if (e.code === 'insufficient_storage') return { text: e.message, mine: false }
+  }
+  return { text: problemText(e, scope), mine: false }
 }
 
 // The ways to export one thing (a page, a folder or the space), as a list of choices with what comes of the one picked
@@ -50,9 +78,24 @@ export function ExportChoices({
   const space = useSpaceId()
   const api = useSpaceApi()
   const [state, setState] = useState<State>({ kind: 'idle' })
+  // The background export asks once more before it loads the server: which format, and where it will be.
+  const [confirming, setConfirming] = useState(false)
   // The newest choice is the one that counts: an answer that comes after another choice is dropped.
   const latest = useRef<AbortController | null>(null)
   useEffect(() => () => latest.current?.abort(), [])
+
+  const start = useStartExportJob(space)
+  const background = (format: 'md' | 'site', plan: ExportPlan) => {
+    if (!('folder' in scope)) return
+    setState({ kind: 'starting', format, plan })
+    start.mutate(
+      { folder: scope.folder, format },
+      {
+        onSuccess: () => setState({ kind: 'started', format }),
+        onError: (e) => setState({ kind: 'problem', format, ...jobProblem(e, scope) }),
+      },
+    )
+  }
 
   const choose = async (format: ExportFormat) => {
     latest.current?.abort()
@@ -63,7 +106,9 @@ export function ExportChoices({
       const plan = await api.exportPlan(scope, format, ctl.signal)
       if (ctl.signal.aborted) return
       if (plan.mode !== 'stream') {
-        setState({ kind: 'problem', format, text: t.exporting.tooLarge(plan.files) })
+        // A page is never made in the background: only a folder or the space, as Markdown or a site.
+        if ('folder' in scope && format !== 'html') setState({ kind: 'job', format, plan })
+        else setState({ kind: 'problem', format, text: t.exporting.tooLarge(plan.files) })
         return
       }
       setState({ kind: 'ready', format, plan, href: exportUrl(space, scope, format) })
@@ -98,7 +143,63 @@ export function ExportChoices({
             role="alert"
           >
             {state.text}
+            {state.mine && (
+              <>
+                {' '}
+                <Link to={settingsPath('data')} className="underline underline-offset-4">
+                  {tmx.job.manage}
+                </Link>
+              </>
+            )}
           </p>
+        )}
+        {(state.kind === 'job' || state.kind === 'starting') && (
+          <div
+            className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-lg border bg-muted/40 px-3 py-2"
+            data-slot="export-job"
+          >
+            <p className="basis-full text-muted-foreground">
+              {tmx.job.intro(state.plan.files, formatBytes(state.plan.bytes))}
+            </p>
+            <Button disabled={state.kind === 'starting'} data-export-background onClick={() => setConfirming(true)}>
+              {state.kind === 'starting' && <Loader2 className="animate-spin" aria-hidden="true" />}
+              {state.kind === 'starting' ? tmx.job.starting : tmx.job.button}
+            </Button>
+          </div>
+        )}
+        {(state.kind === 'job' || state.kind === 'starting') && (
+          <AlertDialog open={confirming} onOpenChange={setConfirming}>
+            <AlertDialogContent>
+              <AlertDialogHeader>
+                <AlertDialogTitle>
+                  {tmx.job.confirmTitle(options.find((o) => o.format === state.format)?.label ?? state.format)}
+                </AlertDialogTitle>
+                <AlertDialogDescription>{tmx.job.confirmBody}</AlertDialogDescription>
+              </AlertDialogHeader>
+              <AlertDialogFooter>
+                <AlertDialogCancel>{tmx.job.keep}</AlertDialogCancel>
+                <AlertDialogAction
+                  onClick={() => {
+                    setConfirming(false)
+                    background(state.format, state.plan)
+                  }}
+                >
+                  {tmx.job.button}
+                </AlertDialogAction>
+              </AlertDialogFooter>
+            </AlertDialogContent>
+          </AlertDialog>
+        )}
+        {state.kind === 'started' && (
+          <div
+            className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-lg border bg-muted/40 px-3 py-2"
+            data-slot="export-started"
+          >
+            <p className="min-w-0 flex-1 text-muted-foreground">{tmx.job.started}</p>
+            <Link to={settingsPath('data')} className="text-primary underline underline-offset-4 touch-hit-y">
+              {tmx.job.open}
+            </Link>
+          </div>
         )}
         {state.kind === 'ready' && (
           <div className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-lg border bg-muted/40 px-3 py-2">

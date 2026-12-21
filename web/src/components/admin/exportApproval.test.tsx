@@ -3,8 +3,9 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { tg } from '@/i18n/manage'
 import { tsg } from '@/i18n/safeguards'
 import { click, installDomShims, mount, settle, type FxMounted } from '@/testing/harness'
-import { addPerson, setSite } from '@/testing/adminScene'
+import { addPerson, asTenantAdmin, setSite } from '@/testing/adminScene'
 import { ExportDialog } from './manage/ExportDialog'
+import { TenantScope } from './TenantScope'
 
 // An administrator's export of a person's data can wait for a second administrator (5.14 part 4): the dialog says so,
 // leads to the approvals, and sends the same request again on a click.
@@ -24,18 +25,23 @@ const button = (label: string) =>
 const posts = () => m!.requests.filter((r) => r.method === 'POST' && r.url === '/api/admin/exports')
 
 async function open(approval: boolean) {
-  m = await mount(<ExportDialog request={{ user: '01FPAMYXXX' }} name="名 amy" onClose={() => {}} />, {
-    signIn: true,
-    fixtures: {
-      mode: 'accounts',
-      empty: true,
-      data: (d) => {
-        addPerson(d, 'amy')
-        if (approval) setSite(d, 'admin.viewAs.approval', true)
+  m = await mount(
+    <TenantScope tenant={null}>
+      <ExportDialog request={{ user: '01FPAMYXXX' }} name="名 amy" onClose={() => {}} />
+    </TenantScope>,
+    {
+      signIn: true,
+      fixtures: {
+        mode: 'accounts',
+        empty: true,
+        data: (d) => {
+          addPerson(d, 'amy')
+          if (approval) setSite(d, 'admin.viewAs.approval', true)
+        },
       },
+      entries: ['/'],
     },
-    entries: ['/'],
-  })
+  )
 }
 
 describe('the export dialog, for a person’s data', () => {
@@ -57,6 +63,28 @@ describe('the export dialog, for a person’s data', () => {
     await settle(() => dialog()!.textContent!.includes(tg.exports.started(7)), 'the export started')
     expect(dialog()!.querySelector('[data-slot="export-waiting"]')).toBeNull()
     expect(posts().map((r) => r.body)).toEqual([posts()[0].body, posts()[0].body, posts()[0].body])
+  })
+
+  it('promises the personal space to a site administrator, and the organization’s spaces to an organization’s', async () => {
+    await open(false)
+    // The session decides which it is: the words are those of the site once it has been read.
+    await settle(() => dialog()?.textContent?.includes(tg.exports.dialogHelpPerson) === true, 'the site wording')
+    await m!.unmount()
+    m = await mount(
+      <TenantScope tenant={null}>
+        <ExportDialog request={{ user: '01FPAMYXXX' }} name="名 amy" onClose={() => {}} />
+      </TenantScope>,
+      {
+        signIn: true,
+        fixtures: { mode: 'accounts', empty: true, data: (d) => (addPerson(d, 'amy'), asTenantAdmin(d)) },
+        entries: ['/'],
+      },
+    )
+    await settle(
+      () => dialog()?.textContent?.includes(tg.exports.dialogHelpPersonOrg) === true,
+      'the organization wording',
+    )
+    expect(dialog()!.textContent).not.toContain(tg.exports.dialogHelpPerson)
   })
 
   it('starts at once when no approval is asked', async () => {

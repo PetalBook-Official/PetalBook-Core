@@ -14,7 +14,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog'
-import { useAdminPaths } from '../TenantScope'
+import { useAdminPaths, useIsSiteAdministrator } from '../TenantScope'
 import { tg } from '@/i18n/manage'
 import { tsg } from '@/i18n/safeguards'
 import { JobWatch } from './JobProgress'
@@ -31,6 +31,8 @@ export function ExportDialog({
   onClose: () => void
 }) {
   const site = useIsSite()
+  // The progress of an export is the site administrators' to see; anyone else is told its state.
+  const seesProgress = useIsSiteAdministrator()
   const make = useCreateExport()
   const { path: adminPath } = useAdminPaths()
   const [history, setHistory] = useState(false)
@@ -61,14 +63,20 @@ export function ExportDialog({
           <DialogTitle>
             {tg.exports.dialogTitle}：{name}
           </DialogTitle>
-          <DialogDescription>{tg.exports.dialogHelp}</DialogDescription>
+          <DialogDescription>
+            {request.user
+              ? site
+                ? tg.exports.dialogHelpPerson
+                : tg.exports.dialogHelpPersonOrg
+              : tg.exports.dialogHelp}
+          </DialogDescription>
         </DialogHeader>
         {made ? (
           <div className="grid gap-3">
             <p role="status" className="text-sm">
               {tg.exports.started(Math.max(1, made.expires ? daysLeft(made.expires) : 1))}
             </p>
-            <JobWatch id={made.id} />
+            <JobWatch id={made.id} statusOnly={!seesProgress} />
           </div>
         ) : (
           <>
@@ -105,11 +113,7 @@ export function ExportDialog({
         <DialogFooter>
           {made ? (
             <>
-              <Button
-                type="button"
-                variant="outline"
-                render={<Link to={adminPath('spaces', 'deleted')} onClick={onClose} />}
-              >
+              <Button type="button" variant="outline" render={<Link to={adminPath('exports')} onClick={onClose} />}>
                 {tg.exports.goList}
               </Button>
               <Button type="button" onClick={onClose}>

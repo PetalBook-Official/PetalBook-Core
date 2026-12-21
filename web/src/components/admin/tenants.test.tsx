@@ -604,6 +604,7 @@ describe('administrators and tenants in the Users page and the navigation', () =
       tc.sections.tenants,
       tc.sections.spaces,
       tc.sections.storage,
+      tc.sections.exports,
       tc.sections.settings,
       tc.sections.security,
       tc.sections.mail,
@@ -625,6 +626,7 @@ describe('administrators and tenants in the Users page and the navigation', () =
       tc.sections.groups,
       tc.sections.spaces,
       tc.sections.storage,
+      tc.sections.exports,
       tc.sections.settings,
       tc.sections.audit,
     ])

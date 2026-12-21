@@ -1078,13 +1078,18 @@
      "limit?": "number",
      "method?": "string",
      "name?": "string",
+     "names?": [
+      "string"
+     ],
      "newTenant?": "boolean",
      "old?": {
       "disabled?": "boolean",
       "remoteExempt?": "boolean"
      },
      "origin?": "string",
+     "outcome?": "string",
      "ownerGroups?": "null",
+     "page?": "string",
      "password?": "string",
      "path?": "string",
      "people?": "number",
@@ -1184,8 +1189,12 @@
      },
      "scope?": "string",
      "secret?": "string",
+     "sent?": "number",
+     "site?": "boolean",
      "siteKey?": "string",
+     "siteWas?": "boolean",
      "slug?": "string",
+     "slugWas?": "string",
      "source?": "string",
      "space?": "string",
      "spaces?": {
@@ -1295,11 +1304,7 @@
      "window?": {
       "from": "null|string",
       "until": "string"
-     },
-     "page?": "string",
-     "site?": "boolean",
-     "siteWas?": "boolean",
-     "slugWas?": "string"
+     }
     },
     "id": "string",
     "ip": "string",
@@ -3390,6 +3395,63 @@
   "error": "string",
   "message": "string"
  },
+ "GET /api/exports 200": {
+  "items": [
+   {
+    "bytes": "number",
+    "created": "string",
+    "error": "string",
+    "expires": "string",
+    "finished?": "string",
+    "folder": "string",
+    "format": "string",
+    "id": "string",
+    "kind": "string",
+    "space": {
+     "id": "string",
+     "name": "string",
+     "open": "boolean"
+    },
+    "state": "string",
+    "warnings": []
+   }
+  ],
+  "limits": {
+   "accountNextAllowed": "string",
+   "active": "number",
+   "bytes": "number",
+   "kept": "number",
+   "usedBytes": "number",
+   "usedKept": "number"
+  }
+ },
+ "GET /api/exports 401": {
+  "error": "string",
+  "message": "string",
+  "reason": "string"
+ },
+ "GET /api/exports/{} 200": {
+  "bytes": "number",
+  "created": "string",
+  "error": "string",
+  "expires": "string",
+  "finished?": "string",
+  "folder": "string",
+  "format": "string",
+  "id": "string",
+  "kind": "string",
+  "space": {
+   "id": "string",
+   "name": "string",
+   "open": "boolean"
+  },
+  "state": "string",
+  "warnings": []
+ },
+ "GET /api/exports/{} 404": {
+  "error": "string",
+  "message": "string"
+ },
  "GET /api/groups 200": {
   "groups": [
    {
@@ -3516,8 +3578,16 @@
     "id": "string",
     "kind": "string",
     "payload": {
+     "admin?": "boolean",
      "by?": "string",
+     "bytes?": "number",
+     "count?": "number",
+     "error?": "string",
+     "expires?": "string",
+     "export?": "string",
+     "format?": "string",
      "limit?": "number",
+     "name?": "string",
      "quota?": "string",
      "reason?": "string",
      "role?": "string",
@@ -3722,7 +3792,8 @@
    "viewer": {
     "name": "string"
    }
-  }
+  },
+  "restricted?": "boolean"
  },
  "GET /api/session/reverify 200": {
   "addresses": [],
@@ -6187,6 +6258,29 @@
   "error": "string",
   "message": "string"
  },
+ "POST /api/account/export 202": {
+  "job": {
+   "bytes": "number",
+   "created": "string",
+   "error": "string",
+   "expires": "string",
+   "folder": "string",
+   "format": "string",
+   "id": "string",
+   "kind": "string",
+   "space": {
+    "id": "string",
+    "name": "string",
+    "open": "boolean"
+   },
+   "state": "string",
+   "warnings": []
+  }
+ },
+ "POST /api/account/export 429": {
+  "error": "string",
+  "message": "string"
+ },
  "POST /api/account/github/install 409": {
   "error": "string",
   "message": "string",
@@ -6360,7 +6454,12 @@
    "created": "string",
    "done": "number",
    "error": "string",
-   "expires": "string",
+   "expires": {
+    "$or": [
+     "null",
+     "string"
+    ]
+   },
    "failed": [],
    "id": "string",
    "kind": "string",
@@ -7239,7 +7338,8 @@
    },
    "tenants": [],
    "username": "string"
-  }
+  },
+  "restricted?": "boolean"
  },
  "POST /api/login 401": {
   "error": "string",
@@ -8035,6 +8135,33 @@
     ]
    }
   },
+  "error": "string",
+  "message": "string"
+ },
+ "POST /api/spaces/{}/exports 202": {
+  "job": {
+   "bytes": "number",
+   "created": "string",
+   "error": "string",
+   "expires": "string",
+   "folder": "string",
+   "format": "string",
+   "id": "string",
+   "kind": "string",
+   "space": {
+    "id": "string",
+    "name": "string",
+    "open": "boolean"
+   },
+   "state": "string",
+   "warnings": []
+  }
+ },
+ "POST /api/spaces/{}/exports 400": {
+  "error": "string",
+  "message": "string"
+ },
+ "POST /api/spaces/{}/exports 404": {
   "error": "string",
   "message": "string"
  },

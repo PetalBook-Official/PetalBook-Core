@@ -409,7 +409,7 @@ describe('the sidebar in groups', () => {
     expect(nav.querySelector('ul > li:first-child > a')!.textContent).toBe(tc.sections.home)
     expect(groupsOf(nav)).toEqual([
       { label: tc.groups.people, items: [tc.sections.users, tc.sections.groups, tc.sections.tenants] },
-      { label: tc.groups.content, items: [tc.sections.spaces, tc.sections.storage] },
+      { label: tc.groups.content, items: [tc.sections.spaces, tc.sections.storage, tc.sections.exports] },
       {
         label: tc.groups.settings,
         items: [tc.sections.settings, tc.sections.security, tc.sections.mail, tc.sections.daily],

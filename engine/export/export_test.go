@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"io"
 	"os"
 	"os/exec"
 	"path"
@@ -704,5 +705,55 @@ func TestACoverWithAnAwkwardNameIsRewritten(t *testing.T) {
 	got = "Notes/" + strings.TrimPrefix(got, "/")
 	if line == "" || got != img {
 		t.Errorf("cover line %q, file %q", line, img)
+	}
+}
+
+// A request's Pace is called before each page is read, while the export is measured
+// and again while it is written, with no limits (a background job); an error from
+// it stops the export in either.
+func TestPaceIsCalledForEachPageAndStopsTheExport(t *testing.T) {
+	t.Parallel()
+	sp := openSpace(t)
+	for _, n := range []string{"one", "two", "three"} {
+		newPage(t, sp, "", n, n+"\n")
+	}
+	for _, format := range []Format{Markdown, Site} {
+		var calls int
+		req := Request{Format: format, Name: "Notes", Now: fixedNow, Pace: func(ctx context.Context) error { calls++; return ctx.Err() }}
+		ex, err := Prepare(context.Background(), sp, req, Limits{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		measured := calls
+		if measured < 3 {
+			t.Fatalf("%s: measuring paced %d times for 3 pages", format, measured)
+		}
+		var buf bytes.Buffer
+		if err := ex.Write(context.Background(), &buf); err != nil {
+			t.Fatal(err)
+		}
+		if calls-measured < 3 {
+			t.Fatalf("%s: writing paced %d times for 3 pages", format, calls-measured)
+		}
+		// An error ends the plan, and the writing, at once.
+		stop := errors.New("stop")
+		req.Pace = func(context.Context) error { return stop }
+		fresh := openSpace(t) // a plan already measured is kept, and measures nothing again
+		for _, n := range []string{"one", "two", "three"} {
+			newPage(t, fresh, "", n, n+"\n")
+		}
+		if _, err := Prepare(context.Background(), fresh, req, Limits{}); !errors.Is(err, stop) {
+			t.Fatalf("%s: a pacer that stops ends the plan: %v", format, err)
+		}
+		req.Pace = func(ctx context.Context) error { return ctx.Err() }
+		ex, err = Prepare(context.Background(), sp, req, Limits{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		ctx, cancel := context.WithCancel(context.Background())
+		cancel()
+		if err := ex.Write(ctx, io.Discard); !errors.Is(err, context.Canceled) {
+			t.Fatalf("%s: a canceled write: %v", format, err)
+		}
 	}
 }

@@ -160,7 +160,7 @@ describe('my profile', () => {
     expect(settings().hasAttribute('data-nested-dialog-open')).toBe(true)
     expect(settings().className).toContain('data-nested-dialog-open:brightness-')
     expect(settings().className).toContain('group/depth')
-    expect(settings().className).toContain('data-nested-dialog-open:scale-')
+    expect(settings().className).not.toContain('nested-dialog-open:scale-')
   })
 
   it('has one avatar control in the edit dialog, the avatar itself', async () => {

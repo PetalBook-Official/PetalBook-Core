@@ -49,7 +49,12 @@ export const apiErrorsZhCN: ApiErrorTexts = {
   image_invalid: '这张图片读不出来，可能已经损坏。请换一张。',
   space_full: '这个空间已满，放不下更多了。',
   export_forbidden: '你所在的组织不允许从这个空间下载导出文件。',
-  export_too_large: '内容太多，无法直接下载。大型导出稍后会支持在后台完成。',
+  export_too_large: '内容太多，无法直接下载。请改为在后台准备。',
+  export_pending: '你已有 2 个导出正在准备。请等其中一个完成，或在“我的导出”里取消一个，再试一次。',
+  export_limit: '你保留的导出已达上限。请先在“我的导出”里删除一个，再试一次。',
+  account_export_limit:
+    '你的账号数据正在准备、已经准备好，或刚申请过。每 24 小时只能申请一次，页面上会显示还要等多久。',
+  insufficient_storage: '服务器暂时没有空间再放一个导出，请稍后再试。',
   exports_full: '导出文件占满了可用的空间，请先删除一些，或等它们过期。',
 
   // Spaces, members and groups.
@@ -218,6 +223,7 @@ export const apiErrorsZhCN: ApiErrorTexts = {
   terms_required: '请先同意服务条款。',
   approval_pending: '需要另一位管理员先批准。',
   passkey_required: '这个账号必须先用通行密钥登录。',
+  account_disabled: '这个账号已被站点管理员停用，只能下载账号数据和退出登录。',
   tenant_sso_required: '这个组织要求先用它的单点登录验证。',
   session_expired_for_tenant: '你在这个组织的验证已过期，请重新验证。',
   no_passkey: '你还没有通行密钥，请先在安全设置里添加一个。',

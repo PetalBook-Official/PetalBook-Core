@@ -1,5 +1,6 @@
-import { useCallback } from 'react'
+import { useCallback, useMemo } from 'react'
 import { useLocation, useNavigate } from 'react-router'
+import { rememberSpace } from '@/api/hooks'
 import { settingsPath, type SectionId } from './sections'
 
 // Carried in the location state of the settings address: where the person was,
@@ -40,4 +41,15 @@ export function isSettingsHop(
   if (isSettingsPath(next.pathname))
     return isSettingsPath(current.pathname) || (next.state as SettingsState | null)?.from === here
   return isSettingsPath(current.pathname) && (current.state as SettingsState | null)?.from === there
+}
+
+// A link may name the space whose settings it opens: `/settings/general?space=<id>#space-export-title` (the address the
+// account data gives for exporting a space). The space is taken as the one used last, which is what the settings read when
+// the address has none, so the dialog and the page behind it are that space's. A name that is not one of the person's
+// spaces changes nothing they see: the settings fall back to the first space, as for any last space that is gone.
+export function useSettingsSpace(location: { pathname: string; search: string }): void {
+  const id = isSettingsPath(location.pathname) ? new URLSearchParams(location.search).get('space') : null
+  useMemo(() => {
+    if (id) rememberSpace(id)
+  }, [id])
 }

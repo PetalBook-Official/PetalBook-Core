@@ -27,5 +27,7 @@
   "space_moved_tenant",
   "tenant_merged",
   "feedback_received",
-  "feedback_reply"
+  "feedback_reply",
+  "export_ready",
+  "export_failed"
 ]

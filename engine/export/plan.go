@@ -78,6 +78,11 @@ type Request struct {
 	// Now stamps the files that have no time of their own; the zero value is
 	// the time of the call.
 	Now time.Time
+	// Pace, when set, is called before each page is read or rendered, while the
+	// export is measured and while it is written: a background job rests there
+	// so that it never takes the machine. An error (the context's, say) stops
+	// the export.
+	Pace func(ctx context.Context) error
 }
 
 // Limits are what a host allows to be streamed; a zero field is no limit. The
@@ -197,6 +202,14 @@ func Prepare(ctx context.Context, sp *space.Space, req Request, lim Limits) (*Ex
 		return x.prepareTree(ctx)
 	}
 	return nil, ErrFormat
+}
+
+// pace rests, if the request says a rest is due; the error ends the export.
+func (x *exporter) pace(ctx context.Context) error {
+	if x.req.Pace != nil {
+		return x.req.Pace(ctx)
+	}
+	return ctx.Err()
 }
 
 func (x *exporter) over(files int, bytes int64, remote bool) bool {
@@ -387,7 +400,7 @@ func (u *used) bytes() int64 {
 func (x *exporter) measure(ctx context.Context, es []entry) (u *used, over bool, err error) {
 	u = &used{size: map[string]int64{}}
 	for _, e := range es {
-		if err := ctx.Err(); err != nil {
+		if err := x.pace(ctx); err != nil {
 			return nil, false, err
 		}
 		raw, err := x.readPage(e.path)

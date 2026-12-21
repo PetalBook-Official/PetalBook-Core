@@ -3,6 +3,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vite
 import { Route, Routes } from 'react-router'
 import { SidebarProvider } from '@/components/ui/sidebar'
 import { tc } from '@/i18n/console'
+import { tg } from '@/i18n/manage'
 import { tp } from '@/i18n/people'
 import { tsec } from '@/i18n/security'
 import { tt } from '@/i18n/tenants'
@@ -170,6 +171,43 @@ describe("a person's profile", () => {
     await settle(() => saveBar()?.textContent?.includes(tt.settings.unsaved(1)) === true, 'one left')
     expect(document.body.textContent).toContain('Cannot do that.')
     expect(patches()).toHaveLength(2)
+  })
+})
+
+describe('exporting a person’s data, from the page’s menu', () => {
+  const menuItems = () => [...document.querySelectorAll('[role="menuitem"]')].map((e) => e.textContent?.trim())
+  const openMenu = async () => {
+    await click(document.querySelector(`button[aria-label^="${tc.person.more}"]`))
+    await settle(() => menuItems().length > 0, 'the menu')
+  }
+
+  it('is in the ⋯ menu, opens the export dialog for this person, and asks for their data', async () => {
+    let id = ''
+    await open('', (d) => void (id = d.auth.users.find((u) => u.username === 'amy')!.id))
+    await openMenu()
+    expect(menuItems()).toContain(tc.person.export)
+    await click(
+      [...document.querySelectorAll('[role="menuitem"]')].find((e) => e.textContent?.trim() === tc.person.export),
+    )
+    await settle(() => document.querySelector('[data-slot="export-dialog"]') !== null, 'the dialog')
+    expect(document.querySelector('[data-slot="export-dialog"]')!.textContent).toContain(tg.exports.dialogHelpPerson)
+    await click(buttons(document.querySelector('[data-slot="export-dialog"]')!, tg.exports.start)[0])
+    await settle(
+      () => m!.requests.some((r) => r.method === 'POST' && r.url === '/api/admin/exports'),
+      'the export asked for',
+    )
+    const post = m!.requests.find((r) => r.method === 'POST' && r.url === '/api/admin/exports')!
+    expect(JSON.parse(post.body!)).toEqual({ user: id, history: false })
+  })
+
+  it('is offered to those who may export only', async () => {
+    await open('', (d) => {
+      const me = d.auth.users[0]!
+      me.permissions = (me.permissions ?? []).filter((k) => k !== 'tenant.data.export')
+    })
+    await openMenu()
+    expect(menuItems()).not.toContain(tc.person.export)
+    expect(menuItems()).toContain(tc.users.copyUsername)
   })
 })
 
