@@ -113,7 +113,7 @@ function PickerForm({
         </DialogTitle>
         <DialogDescription>{description}</DialogDescription>
       </DialogHeader>
-      <Suspense fallback={<p className="py-10 text-center text-sm text-muted-foreground">{t.icons.loading}</p>}>
+      <Suspense fallback={<PickerLoading />}>
         <IconPickerBody
           icon={draft.icon}
           color={draft.color}
@@ -122,7 +122,7 @@ function PickerForm({
           onChange={setDraft}
         />
       </Suspense>
-      <label className="flex items-center gap-2 text-sm">
+      <label className="flex shrink-0 items-center gap-2 text-sm">
         <span className="shrink-0 text-muted-foreground">{t.icons.emoji}</span>
         <input
           value={isIconName(draft.icon) ? '' : draft.icon}
@@ -130,7 +130,7 @@ function PickerForm({
           onChange={(e) => setDraft({ ...draft, icon: firstGrapheme(e.target.value.trim()) })}
           placeholder={t.icons.emojiPlaceholder}
           aria-label={t.icons.emoji}
-          className="h-10 min-w-0 flex-1 rounded-lg border bg-transparent px-3 outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
+          className="h-11 min-w-0 flex-1 rounded-lg border bg-transparent px-3.5 outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
         />
       </label>
       {error && (
@@ -157,5 +157,24 @@ function PickerForm({
         </div>
       </DialogFooter>
     </>
+  )
+}
+
+// While the icons load: the shape of what is coming (a search box and rows of icons), quietly pulsing, so the dialog
+// does not jump when they arrive. The words are there for a screen reader.
+function PickerLoading() {
+  return (
+    <div className="flex min-h-0 flex-1 flex-col gap-3" data-slot="icon-picker-loading" aria-busy="true">
+      <span className="sr-only" role="status">
+        {t.icons.loading}
+      </span>
+      <div className="h-11 shrink-0 rounded-lg bg-muted motion-safe:animate-pulse" aria-hidden="true" />
+      <div className="h-3 w-16 rounded bg-muted motion-safe:animate-pulse" aria-hidden="true" />
+      <div className="flex flex-wrap gap-0.5" aria-hidden="true">
+        {Array.from({ length: 36 }, (_, i) => (
+          <div key={i} className="size-8 rounded-md bg-muted/70 pointer-coarse:size-9 motion-safe:animate-pulse" />
+        ))}
+      </div>
+    </div>
   )
 }
