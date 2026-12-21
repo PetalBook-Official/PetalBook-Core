@@ -100,7 +100,7 @@ type recorder struct {
 
 func (r *recorder) Run(ctx context.Context, c Cmd) (string, string, error) {
 	r.mu.Lock()
-	r.cmds = append(r.cmds, Cmd{Dir: c.Dir, Args: append([]string{}, c.Args...), Secrets: c.Secrets, Env: append([]string{}, c.Env...)})
+	r.cmds = append(r.cmds, Cmd{Dir: c.Dir, Args: append([]string{}, c.Args...), Stdin: append([]byte(nil), c.Stdin...), Secrets: c.Secrets, Env: append([]string{}, c.Env...)})
 	r.mu.Unlock()
 	return r.next.Run(ctx, c)
 }
