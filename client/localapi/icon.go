@@ -21,6 +21,8 @@ type SpaceIcon struct {
 	Emoji string `json:"emoji,omitempty"`
 	// Icon is the name of a Lucide icon the web app ships.
 	Icon string `json:"icon,omitempty"`
+	// Color is one of the eight colors of an icon, for Icon only; left out for the color of the text.
+	Color string `json:"color,omitempty"`
 	// URL is where the image is served, with the version in it.
 	URL string `json:"url,omitempty"`
 }
@@ -32,7 +34,7 @@ func SpaceIconOf(id string, ic space.Icon) *SpaceIcon {
 	case ic.Emoji != "":
 		return &SpaceIcon{Emoji: ic.Emoji}
 	case ic.Name != "":
-		return &SpaceIcon{Icon: ic.Name}
+		return &SpaceIcon{Icon: ic.Name, Color: ic.Color}
 	case ic.Image:
 		return &SpaceIcon{URL: SpaceIconURL(id, ic.Version)}
 	}
@@ -53,7 +55,7 @@ type IconObserver interface {
 	SpaceIconChanged(c *Call, kind string, icon space.Icon, small []byte)
 }
 
-// PutSpaceIcon is PUT /api/spaces/{space}/icon: {"emoji": …}, {"icon": …} or
+// PutSpaceIcon is PUT /api/spaces/{space}/icon: {"emoji": …}, {"icon": …, "color": …} or
 // an image as the body.
 func (h *Handlers) PutSpaceIcon(c *Call) {
 	if !c.Space.CanManage {
@@ -68,20 +70,28 @@ func (h *Handlers) PutSpaceIcon(c *Call) {
 		var req struct {
 			Emoji *string `json:"emoji"`
 			Icon  *string `json:"icon"`
+			Color *string `json:"color"`
 		}
 		if !h.readJSON(c.W, c.R, &req, false) {
 			return
 		}
 		var err error
 		var kind string
+		color := ""
+		if req.Color != nil {
+			color = *req.Color
+		}
 		switch {
 		case (req.Emoji == nil) == (req.Icon == nil):
 			WriteError(c.W, http.StatusBadRequest, "invalid", "Give an emoji or an icon, one of them.")
 			return
+		case req.Emoji != nil && color != "":
+			WriteError(c.W, http.StatusBadRequest, "invalid", "A color goes with an icon, not with an emoji.")
+			return
 		case req.Emoji != nil:
 			kind, err = "emoji", sp.SetIconEmoji(by, *req.Emoji)
 		default:
-			kind, err = "icon", sp.SetIconName(by, *req.Icon)
+			kind, err = "icon", sp.SetIconName(by, *req.Icon, color)
 		}
 		if err != nil {
 			h.fail(c.W, err)

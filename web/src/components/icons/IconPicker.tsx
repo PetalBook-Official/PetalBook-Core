@@ -31,13 +31,15 @@ export function IconPicker({
   onSave,
   title = t.icons.title,
   colors = true,
+  colorsOnlyForNames = false,
 }: {
   open: boolean
   onOpenChange: (open: boolean) => void
   // The dialog's title, "Icon and color" unless the thing has no color.
   title?: string
-  // Whether a color is chosen too (a space's icon has none: it is an emoji, an icon in the text color, or an image).
+  // Whether a color is chosen too, and whether only for a Lucide icon (a space's icon: an emoji or an image has none).
   colors?: boolean
+  colorsOnlyForNames?: boolean
   description: string
   icon: string
   color: string
@@ -52,6 +54,7 @@ export function IconPicker({
           <PickerForm
             title={title}
             colors={colors}
+            colorsOnlyForNames={colorsOnlyForNames}
             description={description}
             icon={icon}
             color={isIconColor(color) ? color : ''}
@@ -68,6 +71,7 @@ export function IconPicker({
 function PickerForm({
   title,
   colors,
+  colorsOnlyForNames,
   description,
   icon: first,
   color: firstColor,
@@ -77,6 +81,7 @@ function PickerForm({
 }: {
   title: string
   colors: boolean
+  colorsOnlyForNames: boolean
   description: string
   icon: string
   color: IconColor | ''
@@ -109,7 +114,13 @@ function PickerForm({
         <DialogDescription>{description}</DialogDescription>
       </DialogHeader>
       <Suspense fallback={<p className="py-10 text-center text-sm text-muted-foreground">{t.icons.loading}</p>}>
-        <IconPickerBody icon={draft.icon} color={draft.color} colors={colors} onChange={setDraft} />
+        <IconPickerBody
+          icon={draft.icon}
+          color={draft.color}
+          colors={colors}
+          colorsOnlyForNames={colorsOnlyForNames}
+          onChange={setDraft}
+        />
       </Suspense>
       <label className="flex items-center gap-2 text-sm">
         <span className="shrink-0 text-muted-foreground">{t.icons.emoji}</span>

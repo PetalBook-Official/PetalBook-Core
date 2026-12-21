@@ -54,6 +54,33 @@ describe('the mark of a space', () => {
     expect(at('d').children).toHaveLength(0)
   })
 
+  it('draws an icon in its color token, and in the color of the text when there is none or it is not one of the eight', async () => {
+    m = await mount(
+      <>
+        <div data-testid="a">
+          <SpaceMark icon={{ icon: 'book-open', color: 'red' }} />
+        </div>
+        <div data-testid="b">
+          <SpaceMark icon={{ icon: 'book-open' }} />
+        </div>
+        <div data-testid="c">
+          <SpaceMark icon={{ icon: 'book-open', color: 'chartreuse' as never }} />
+        </div>
+        <div data-testid="d">
+          <SpaceMark icon={{ emoji: '🌸', color: 'red' } as never} />
+        </div>
+      </>,
+      { fixtures: true },
+    )
+    const glyph = (id: string) =>
+      document.querySelector<SVGElement>(`[data-testid="${id}"] svg[data-icon="book-open"]`)!
+    expect(glyph('a').style.color).toBe('var(--icon-red)')
+    expect(glyph('b').style.color).toBe('')
+    // A hand-edited file never breaks the page: an unknown name is the default color.
+    expect(glyph('c').style.color).toBe('')
+    expect((document.querySelector('[data-testid="d"] [data-icon]') as HTMLElement).style.color).toBe('')
+  })
+
   it('draws nothing for an image that cannot be loaded, and an icon name the app does not have', async () => {
     m = await mount(
       <>
@@ -126,5 +153,29 @@ describe('the icon in the sidebar', () => {
     const picture = rows.find((r) => r.textContent?.includes('Pictures'))!
     expect(picture.querySelector('img')!.getAttribute('src')).toMatch(/^\/api\/avatars\/spaces\/01SPPICT01\?v=1$/)
     expect(marks(rows.find((r) => r.textContent?.includes('Plain'))!)).toHaveLength(0)
+  })
+
+  it('keeps the color in the trigger of the switcher, in its list and in the sidebar of a single-user space', async () => {
+    m = await mount(shell, {
+      entries: (s) => [`/s/${s.data.spaces[0].info.id}/recent`],
+      signIn: true,
+      fixtures: {
+        mode: 'accounts',
+        data: (d) => {
+          d.spaces.push(emptySpace({ id: '01SPCOLOR1', name: 'Colored' }))
+          giveSpaceIcon(d, d.spaces[0].info.id, { icon: 'book-open', color: 'teal' })
+          giveSpaceIcon(d, '01SPCOLOR1', { icon: 'heart', color: 'pink' })
+        },
+      },
+    })
+    const trigger = () => document.querySelector<HTMLElement>('[data-slot="sidebar"] button[aria-label]')
+    await settle(() => (trigger()?.querySelector('[data-slot="space-icon"]') ?? null) !== null, 'the trigger icon')
+    expect(trigger()!.querySelector<SVGElement>('svg[data-icon="book-open"]')!.style.color).toBe('var(--icon-teal)')
+    await click(trigger())
+    await settle(() => document.querySelector('[role="menu"]') !== null, 'the list')
+    const row = [...document.querySelectorAll('[role="menuitemradio"]')].find((r) =>
+      r.textContent?.includes('Colored'),
+    )!
+    expect(row.querySelector<SVGElement>('svg[data-icon="heart"]')!.style.color).toBe('var(--icon-pink)')
   })
 })

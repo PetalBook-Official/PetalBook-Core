@@ -192,8 +192,10 @@ describe('the picker', () => {
     const radios = [...colors.querySelectorAll<HTMLElement>('[role="radio"]')]
     expect(radios).toHaveLength(ICON_COLORS.length + 1)
     for (const r of radios) {
-      expect(r.className).toContain('pointer-coarse:p-3')
-      expect(r.firstElementChild!.className).toContain('size-5')
+      // 32 px, 36 px on a touch screen, with the 44 px hit area of touch-hit.
+      expect(r.className).toContain('size-8')
+      expect(r.className).toContain('pointer-coarse:size-9')
+      expect(r.className).toContain('touch-hit')
       expect(r.getAttribute('aria-label')).toBeTruthy()
     }
     expect(radios.filter((r) => r.getAttribute('aria-checked') === 'true')).toHaveLength(1)

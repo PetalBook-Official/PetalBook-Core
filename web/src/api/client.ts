@@ -1400,7 +1400,7 @@ export const api = {
 
   // A space's icon (docs/api.md, "A space's icon"): an emoji or an icon's name as JSON, or the image as the body; the
   // answer is the icon the space has now (an image's address changes with it). Removing goes back to the default.
-  setSpaceIcon: (id: string, icon: { emoji: string } | { icon: string }) =>
+  setSpaceIcon: (id: string, icon: { emoji: string } | { icon: string; color?: IconColor }) =>
     request<{ icon: SpaceIcon | null }>(`/spaces/${enc(id)}/icon`, { method: 'PUT', body: icon }),
   setSpaceIconImage: (id: string, file: Blob) =>
     request<{ icon: SpaceIcon | null }>(`/spaces/${enc(id)}/icon`, {
