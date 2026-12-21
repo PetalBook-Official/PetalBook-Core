@@ -1,6 +1,7 @@
 import { cn } from 'cn'
 import { createContext, useContext, useRef, useState, type MouseEvent, type ReactNode, type TouchEvent } from 'react'
 import {
+  Download,
   ExternalLink,
   FilePlus2,
   FolderInput,
@@ -27,7 +28,7 @@ import {
   ContextMenuTrigger,
 } from '@/components/ui/context-menu'
 import { toast } from 'sonner'
-import { useCanFavorite, usePinPage, useSpacePermissions, useUnpinPage } from '@/api/hooks'
+import { useCanExport, useCanFavorite, usePinPage, useSpacePermissions, useUnpinPage } from '@/api/hooks'
 import { useToggleFavorite } from '@/components/favorites/StarButton'
 import { failureText } from '@/lib/failure'
 import type { FileItem } from '@/lib/folders'
@@ -66,6 +67,7 @@ export function FileContextMenu({
   const ops = useFileOps()
   const { write, manage, erase } = useSpacePermissions()
   const canFavorite = useCanFavorite()
+  const canExport = useCanExport()
   // In a listing with a side peek (not in the tree, not on a phone).
   const openBeside = useOpenBeside()
   const trigger = useRef<HTMLDivElement>(null)
@@ -166,6 +168,12 @@ export function FileContextMenu({
                 <ContextMenuItem onClick={() => ops.setTemplate(one.path)}>
                   <LayoutTemplate />
                   {t.manage.setTemplate}
+                </ContextMenuItem>
+              )}
+              {one?.kind === 'folder' && canExport && (
+                <ContextMenuItem onClick={() => ops.exportFolder(one.path)}>
+                  <Download />
+                  {t.exporting.folderMenu}
                 </ContextMenuItem>
               )}
               {write && one && target && onSelect && (

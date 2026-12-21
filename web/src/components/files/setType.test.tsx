@@ -138,6 +138,7 @@ describe('Set type… on a folder', () => {
       t.fav.addFolder,
       t.manage.rename,
       t.icons.menu,
+      t.exporting.folderMenu,
       t.manage.select,
       t.manage.move,
       t.manage.delete,

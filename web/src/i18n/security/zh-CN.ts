@@ -410,6 +410,7 @@ export const securityZhCN = {
       page_read: '阅读页面',
       file_read: '阅读文件',
       file_downloaded: '下载文件',
+      page_downloaded: '下载页面',
       api_call: 'API 调用',
       login_failed: '登录被拒',
       rate_limited: '超过限制',

@@ -40,6 +40,8 @@ var enginePackages = []string{
 	"internal/links", "internal/headings",
 	// Public pages: Markdown to HTML and the built-in theme, shared by the server and static publishing.
 	"engine/publish",
+	// Exports: a page, a folder or a space as files (Markdown, HTML, a static site), streamed as a zip.
+	"engine/export",
 	// Leaf helpers the engine uses; they carry no server concept either.
 	"engine/langtag", "engine/locale", "engine/sentence", "internal/icons", "internal/yamlfile", "internal/sqlitefile",
 	"internal/osfile",

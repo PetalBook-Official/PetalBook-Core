@@ -991,6 +991,10 @@
      "enabled?": "boolean|null",
      "export?": "string",
      "failed?": "number",
+     "files?": "number",
+     "folder?": "string",
+     "format?": "string",
+     "outcome?": "string",
      "from?": {
       "$or": [
        "null|string",
@@ -1192,6 +1196,8 @@
        ]
       ]
      },
+     "sent?": "number",
+     "streamed?": "boolean",
      "subject?": {
       "id": "string",
       "kind": "string"
@@ -3466,6 +3472,7 @@
   "maxUpload": "number",
   "spaces": [
    {
+    "canExport": "boolean",
     "directRole": "string",
     "disabled": "boolean",
     "icon": {
@@ -3778,6 +3785,7 @@
  "GET /api/spaces 200": {
   "spaces": [
    {
+    "canExport": "boolean",
     "directRole": "string",
     "directRoleName?": "string",
     "disabled": "boolean",
@@ -3981,6 +3989,28 @@
    ]
   },
   "inEffect": "boolean"
+ },
+ "GET /api/spaces/default/export 400": {
+  "error": "string",
+  "message": "string"
+ },
+ "GET /api/spaces/default/export 404": {
+  "error": "string",
+  "message": "string"
+ },
+ "GET /api/spaces/default/export/plan 200": {
+  "bytes": "number",
+  "files": "number",
+  "mode": "string",
+  "type": "string"
+ },
+ "GET /api/spaces/default/export/plan 400": {
+  "error": "string",
+  "message": "string"
+ },
+ "GET /api/spaces/default/export/plan 404": {
+  "error": "string",
+  "message": "string"
  },
  "GET /api/spaces/default/favorites 200": {
   "items": [
@@ -4664,6 +4694,28 @@
    ]
   },
   "inEffect": "boolean"
+ },
+ "GET /api/spaces/{}/export 400": {
+  "error": "string",
+  "message": "string"
+ },
+ "GET /api/spaces/{}/export 404": {
+  "error": "string",
+  "message": "string"
+ },
+ "GET /api/spaces/{}/export/plan 200": {
+  "bytes": "number",
+  "files": "number",
+  "mode": "string",
+  "type": "string"
+ },
+ "GET /api/spaces/{}/export/plan 400": {
+  "error": "string",
+  "message": "string"
+ },
+ "GET /api/spaces/{}/export/plan 404": {
+  "error": "string",
+  "message": "string"
  },
  "GET /api/spaces/{}/favorites 200": {
   "items": [
@@ -5868,6 +5920,7 @@
   "message": "string"
  },
  "PATCH /api/spaces/{} 200": {
+  "canExport": "boolean",
   "directRole": "string",
   "disabled": "boolean",
   "icon": {
@@ -7262,6 +7315,7 @@
   "message": "string"
  },
  "POST /api/spaces 201": {
+  "canExport": "boolean",
   "directRole": "string",
   "disabled": "boolean",
   "icon": {

@@ -13,6 +13,9 @@ import { keepMadeFor, tenantHeaderFor, tenantOfRequest } from '@/lib/currentTena
 import { ENDED_REASONS } from './types'
 import type {
   Avatar,
+  ExportFormat,
+  ExportPlan,
+  ExportScope,
   SpaceIcon,
   StorageMode,
   StorageMoveAnswer,
@@ -761,6 +764,15 @@ export function fileUrl(space: string, path: string): string {
   return `${API_BASE}/spaces/${enc(space)}/files/${segments.map(enc).join('/')}`
 }
 
+// Where an export of the space is downloaded from (docs/api.md, "Exports and downloads"): the address of a plain link
+// with `download`, never fetched into memory, so that the browser streams it to disk. `folder` "" is the whole space.
+export function exportUrl(space: string, scope: ExportScope, format: ExportFormat): string {
+  return `${API_BASE}/spaces/${enc(space)}/export${exportQuery(scope, format)}`
+}
+
+const exportQuery = (scope: ExportScope, format: ExportFormat): string =>
+  `?${'page' in scope ? `page=${enc(scope.page)}` : `folder=${enc(scope.folder)}`}&format=${format}`
+
 // Everything under one space. A space id is a path segment of the URL, so each
 // caller says which space it means; there is no "current" space in this module.
 export function spaceApi(space: string) {
@@ -880,6 +892,10 @@ export function spaceApi(space: string) {
     autoCleanup: (signal?: AbortSignal) => request<AutoCleanup>(base('/attachments/auto-cleanup'), { signal }),
     putAutoCleanup: (input: AutoCleanupInput) =>
       request<AutoCleanup>(base('/attachments/auto-cleanup'), { method: 'PUT', body: input }),
+    // What an export would be, before it is downloaded (see exportUrl): 403 `export_forbidden`, 404, 429 `rate_limited`
+    // while the caller's other export is still being sent.
+    exportPlan: (scope: ExportScope, format: ExportFormat, signal?: AbortSignal) =>
+      request<ExportPlan>(base(`/export/plan${exportQuery(scope, format)}`), { signal }),
     // Public pages (docs/api.md, "Public pages"). Making a page public needs `manage` (publish.page) and is its own call:
     // 409 `publishing_off` when the space has no target on, `slug_taken`, `publish_too_large`.
     publishPage: (id: string, input: { publish: boolean; slug?: string }) =>

@@ -8472,6 +8472,77 @@ function suite(target: Target) {
     })
   })
 
+  describe('exports and downloads', () => {
+    const enc = encodeURIComponent
+    const exp = (query: string) => admin.fetch(`/api/spaces/${spaceId}/export${query}`)
+    let one: Page
+    beforeAll(async () => {
+      one = await mk(`${root}/导出`, { title: `导出的页面${run}` }, `正文 export ${run}\n`)
+    })
+
+    it('plans a page as Markdown: streamed, one file, the type of the file', async () => {
+      const plan = await S.exportPlan({ page: one.id }, 'md')
+      expect(plan).toMatchObject({ mode: 'stream', files: 1, type: 'text/markdown' })
+      expect(plan.bytes).toBeGreaterThan(0)
+    })
+
+    it('sends a page as Markdown byte for byte, as an attachment named in both ways', async () => {
+      const r = await exp(`?page=${one.id}&format=md`)
+      expect(r.status).toBe(200)
+      expect(r.headers.get('Content-Type')).toBe('text/markdown; charset=utf-8')
+      const cd = r.headers.get('Content-Disposition') ?? ''
+      expect(cd).toMatch(/^attachment; filename="[\x20-\x7e]+"; filename\*=UTF-8''/)
+      expect(cd).toContain(`filename*=UTF-8''${enc(`导出的页面${run}`)}.md`)
+      const text = await r.text()
+      expect(text).toContain(`id: ${one.id}`)
+      expect(text).toContain(`正文 export ${run}`)
+    })
+
+    it('sends a page as one standalone HTML file', async () => {
+      const r = await exp(`?page=${one.id}&format=html`)
+      expect(r.status).toBe(200)
+      expect(r.headers.get('Content-Type')).toBe('text/html; charset=utf-8')
+      const html = await r.text()
+      expect(html).toContain('<style>')
+      expect(html).toContain(`正文 export ${run}`)
+    })
+
+    it('sends a folder, and the whole space, as a zip of Markdown or a site', async () => {
+      for (const [scope, format] of [
+        [`folder=${enc(`${root}/导出`)}`, 'md'],
+        [`folder=${enc(`${root}/导出`)}`, 'site'],
+        ['folder=', 'md'],
+      ] as const) {
+        const plan = await S.exportPlan({ folder: decodeURIComponent(scope.slice(7)) }, format)
+        expect([scope, format, plan.mode, plan.type]).toEqual([scope, format, 'stream', 'application/zip'])
+        const r = await exp(`?${scope}&format=${format}`)
+        expect([scope, format, r.status]).toEqual([scope, format, 200])
+        expect(r.headers.get('Content-Type')).toBe('application/zip')
+        expect(r.headers.get('Content-Disposition')).toMatch(/^attachment; filename="[^"]+\.zip"; filename\*=UTF-8''/)
+        const bytes = new Uint8Array(await r.arrayBuffer())
+        expect(String.fromCharCode(...bytes.slice(0, 2))).toBe('PK')
+      }
+    })
+
+    it('refuses what is asked wrongly: 400 for the format or the scope, 404 for what is not there', async () => {
+      const bad: Array<[string, number, string]> = [
+        [`?page=${one.id}`, 400, 'invalid'],
+        [`?format=md`, 400, 'invalid'],
+        [`?page=${one.id}&folder=&format=md`, 400, 'invalid'],
+        [`?page=${one.id}&format=site`, 400, 'invalid'],
+        [`?folder=&format=html`, 400, 'invalid'],
+        [`?page=01ZZZZZZZZ&format=md`, 404, 'not_found'],
+        [`?folder=${enc(`没有这个文件夹${run}`)}&format=md`, 404, 'not_found'],
+      ]
+      for (const [q, status, code] of bad) {
+        for (const path of [`/export${q}`, `/export/plan${q}`]) {
+          const r = await admin.fetch(`/api/spaces/${spaceId}${path}`)
+          expect([path, r.status, (await r.json()).error]).toEqual([path, status, code])
+        }
+      }
+    })
+  })
+
   describe('import', () => {
     const enc = encodeURIComponent
     const IMPORT = () => `/api/spaces/${spaceId}/import`
