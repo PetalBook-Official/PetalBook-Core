@@ -318,7 +318,7 @@ function changeFields(c: Ctx, s: SpaceData, ids: string[]) {
   const refused: { id: string; reason: string }[] = []
   if (body.op === 'set') {
     const key = body.key ?? ''
-    if (key === '' || ['id', 'type', 'tags', 'cover'].includes(key))
+    if (key === '' || ['id', 'type', 'tags', 'cover', 'page_width'].includes(key))
       throw new Refusal(400, 'invalid', `${key} cannot be set here.`)
     const builtin = SETTABLE.includes(key)
     const none = body.value === null || body.value === '' || (Array.isArray(body.value) && body.value.length === 0)

@@ -252,6 +252,16 @@ func TestCheckStrayFieldsOfADoc(t *testing.T) {
 	}
 }
 
+// The page's width, like its cover, is a field of every page: a type does not have to name it, so it is never stray.
+func TestCheckPageWidthIsNotStray(t *testing.T) {
+	t.Parallel()
+	rule := &TypeRule{Fields: map[string]FieldRule{"status": {Kind: FieldText}}}
+	doc := page.Parse([]byte(page8("0000000001", "T", "status: a\npage_width: wide\ncover: /a.png\nhue: red\n", "x")))
+	if got := fmt.Sprint(StrayFields(doc, rule)); got != "[hue]" {
+		t.Fatalf("stray: %s", got)
+	}
+}
+
 func TestCheckMissingAssets(t *testing.T) {
 	t.Parallel()
 	x := openIndex(t)

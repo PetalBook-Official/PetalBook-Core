@@ -1,8 +1,13 @@
 import type { HeaderChange, TextPart } from '@/diff'
 import { t } from '@/i18n'
+import { isPageWidth, PAGE_WIDTH_KEY, widthName } from '@/lib/pageWidth'
 
 const shown = (v: unknown): string =>
   v === undefined || v === null || v === '' ? t.history.empty_ : typeof v === 'string' ? v : JSON.stringify(v)
+
+// A width is shown by its name, as the page's menu says it; a value that is none of the three as it is written.
+const shownFor = (key: string, v: unknown): string =>
+  key === PAGE_WIDTH_KEY && isPageWidth(v) ? widthName(v) : shown(v)
 
 function Parts({ parts }: { parts: TextPart[] }) {
   return (
@@ -42,7 +47,9 @@ export function HeaderChanges({ changes }: { changes: HeaderChange[] }) {
                   ? t.history.headerLabels.tags
                   : c.key === 'cover'
                     ? t.history.coverKey
-                    : t.history.otherKey(c.key)}
+                    : c.key === PAGE_WIDTH_KEY
+                      ? t.history.pageWidthKey
+                      : t.history.otherKey(c.key)}
             </dt>
             <dd className="pb-diff-sample min-w-0 break-words">
               {c.kind === 'text' && <Parts parts={c.parts} />}
@@ -67,14 +74,14 @@ export function HeaderChanges({ changes }: { changes: HeaderChange[] }) {
                   {c.change !== 'added' && (
                     <del>
                       <span className="sr-only">{t.history.srRemoved}</span>
-                      {shown(c.from)}
+                      {shownFor(c.key, c.from)}
                     </del>
                   )}
                   {c.change === 'changed' && ' '}
                   {c.change !== 'removed' && (
                     <ins>
                       <span className="sr-only">{t.history.srAdded}</span>
-                      {shown(c.to)}
+                      {shownFor(c.key, c.to)}
                     </ins>
                   )}
                 </>

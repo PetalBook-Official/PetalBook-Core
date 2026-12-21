@@ -1,5 +1,5 @@
 import { usePresence } from '@/hooks/usePresence'
-import { EDITOR_COLUMN, EDITOR_TOOLBAR_COLUMN } from '@/components/layout/frames'
+import { editorColumn, editorToolbarColumn, sourceColumn } from '@/components/layout/frames'
 import { lazy, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { useBlocker, useLocation, useNavigate } from 'react-router'
 import { isSettingsHop } from '@/components/settings/useSettings'
@@ -70,7 +70,7 @@ import {
   DropdownMenuRadioItem,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
-import { PanelSkeleton } from '@/components/skeletons'
+import { HistorySkeleton, SourceSkeleton } from '@/components/skeletons'
 import { setEditableQuietly } from '@/components/editor/editable'
 import { Breadcrumbs } from '@/components/files/Breadcrumbs'
 import { StarButton } from '@/components/favorites/StarButton'
@@ -117,6 +117,8 @@ import { addressToUrl, resolveAddress } from '@/lib/fileAddress'
 import { noteWrote, wroteKey } from '@/lib/homePrefs'
 import { useDocumentTitle } from '@/lib/useDocumentTitle'
 import { onPageSaved } from '@/lib/pageEvents'
+import { pageWidthOf, useDefaultWidth, type PageWidth } from '@/lib/pageWidth'
+import { savePageWidth } from '@/components/editor/width'
 import { getUploadOriginal } from '@/lib/uploadPrefs'
 import { t } from '@/i18n'
 
@@ -1101,6 +1103,18 @@ export function EditorSession({
     if (editor && !editor.isDestroyed && editor.isFocused) editor.commands.scrollIntoView()
   }, [coverAddress, editor])
 
+  // --- the width ---
+  // The page's own, as the header being edited has it (the source view's too), else as the file has it; else the person's
+  // default. Read in the render, so the column is right at the first paint and follows the header as it is typed.
+  const ownWidth = pageWidthOf(fields.others ?? page.meta)
+  const defaultWidth = useDefaultWidth()
+  const width = ownWidth ?? defaultWidth
+  // A save of the header alone (see savePageWidth), so it is a commit of the page, in its history and undone from there.
+  const chooseWidth = (next: PageWidth | null) =>
+    void savePageWidth(client, space, page.id, next).catch((e: unknown) =>
+      toast.error(t.fmt.labeled(t.pageWidth.saveFailed, failureText(e))),
+    )
+
   // "Save version" has something to do when there is text or a draft that is
   // not the file yet, and the request is not already out.
   const canSave =
@@ -1199,6 +1213,8 @@ export function EditorSession({
                   cover={coverAddress !== ''}
                   onCover={openCover}
                   onRemoveCover={removeCover}
+                  width={ownWidth}
+                  onWidth={chooseWidth}
                   onHistory={openHistory}
                   onBacklinks={peek ? undefined : toggleBacklinks}
                   onSave={() => void controller.commit()}
@@ -1228,7 +1244,7 @@ export function EditorSession({
           className={`${peek ? '@container/main flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain' : ''} group-data-[keyboard-shell]/shell:min-h-0 group-data-[keyboard-shell]/shell:flex-1 group-data-[keyboard-shell]/shell:overflow-y-auto group-data-[keyboard-shell]/shell:overscroll-contain ${backlinksOpen && !historyOpen ? 'lg:pr-80' : ''}`}
         >
           {historyOpen && (
-            <Suspense fallback={<PanelSkeleton />}>
+            <Suspense fallback={<HistorySkeleton />}>
               <HistoryMode
                 space={space}
                 pageId={page.id}
@@ -1297,7 +1313,7 @@ export function EditorSession({
             >
               {mode !== 'rich' && (
                 <div
-                  className="flex min-h-0 min-w-0 flex-col"
+                  className={`flex min-h-0 min-w-0 flex-col ${sourceColumn(width)}`}
                   onPointerDownCapture={() => sv.settle('source')}
                   onFocusCapture={() => sv.settle('source')}
                 >
@@ -1313,7 +1329,7 @@ export function EditorSession({
                       {t.modes.withHeader}
                     </label>
                   )}
-                  <Suspense fallback={<PanelSkeleton />}>
+                  <Suspense fallback={<SourceSkeleton width={width} />}>
                     <SourceEditor
                       key={sourceKey}
                       ref={sourceRef}
@@ -1348,7 +1364,7 @@ export function EditorSession({
                   <div
                     className={`sticky z-20 border-b bg-background/90 backdrop-blur ${mode === 'split' || peek ? 'top-0' : 'top-(--topbar-h) group-data-[keyboard-shell]/shell:top-0'} ${keyboardBar ? 'hidden' : ''}`}
                   >
-                    <div className={EDITOR_TOOLBAR_COLUMN}>
+                    <div className={editorToolbarColumn(width)}>
                       <EditorToolbar editor={editor} />
                     </div>
                   </div>
@@ -1363,7 +1379,7 @@ export function EditorSession({
                     onRemove={removeCover}
                   />
                 )}
-                <div className={`group/title ${EDITOR_COLUMN}`}>
+                <div className={`group/title ${editorColumn(width)}`}>
                   <div className="flex flex-wrap items-end gap-1">
                     <PageHeaderIcon
                       id={initial.id}

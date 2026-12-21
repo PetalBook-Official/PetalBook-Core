@@ -624,6 +624,28 @@ func (m Meta) Cover() string {
 	return strings.TrimSpace(s)
 }
 
+// The widths of a page's column (the header key `page_width`).
+const (
+	WidthStandard = "standard"
+	WidthWide     = "wide"
+	WidthFull     = "full"
+)
+
+// ValidPageWidth reports whether s is one of the widths a page's header may name.
+func ValidPageWidth(s string) bool { return s == WidthStandard || s == WidthWide || s == WidthFull }
+
+// PageWidth returns the width the page's header asks for (WidthStandard, WidthWide or WidthFull), or "" when it
+// names none: the reader's own default then applies. A value that is not one of the three (a header written by
+// hand) is no width, the way a cover that is not text is no cover.
+func (m Meta) PageWidth() string {
+	v, _ := m.Get("page_width")
+	s, _ := v.(string)
+	if s = strings.TrimSpace(s); ValidPageWidth(s) {
+		return s
+	}
+	return ""
+}
+
 // Created returns the created date as written (YYYY-MM-DD), or "".
 func (m Meta) Created() string { return strings.TrimSpace(m.String("created")) }
 

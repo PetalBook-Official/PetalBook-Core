@@ -212,7 +212,7 @@ func newMeta(in page.Meta) page.Meta {
 		}
 		switch v := f.Value.(type) {
 		case string:
-			if f.Key == "title" || f.Key == "subtitle" || f.Key == "source" || f.Key == "type" || f.Key == "icon" || f.Key == "color" || f.Key == "cover" {
+			if f.Key == "title" || f.Key == "subtitle" || f.Key == "source" || f.Key == "type" || f.Key == "icon" || f.Key == "color" || f.Key == "cover" || f.Key == "page_width" {
 				f.Value = strings.TrimSpace(v)
 			}
 		case []any:
@@ -242,7 +242,7 @@ func newMeta(in page.Meta) page.Meta {
 // empty list.
 func cleared(f page.Field) bool {
 	switch f.Key {
-	case "title", "subtitle", "source", "type", "icon", "color", "cover":
+	case "title", "subtitle", "source", "type", "icon", "color", "cover", "page_width":
 		if l, ok := f.Value.([]any); ok && f.Key == "source" {
 			return len(l) == 0
 		}
@@ -329,6 +329,24 @@ func checkCover(old, in page.Meta) error {
 	return nil
 }
 
+// checkPageWidth refuses a page_width that is none of standard, wide and full (text, trimmed). Like checkCover, it
+// leaves a value the page already has as it is, whatever it is, so a save is not refused for what the person did not
+// touch.
+func checkPageWidth(old, in page.Meta) error {
+	i := in.Index("page_width")
+	if i < 0 || cleared(in[i]) {
+		return nil
+	}
+	f := in[i]
+	if ov, ok := old.Get("page_width"); ok && page.ValuesEqual(ov, f.Value) {
+		return nil
+	}
+	if v, ok := f.Value.(string); !ok || !page.ValidPageWidth(strings.TrimSpace(v)) {
+		return invalidf("meta.page_width must be standard, wide or full.")
+	}
+	return nil
+}
+
 func checkBody(body string) error {
 	if !utf8.ValidString(body) {
 		return invalidf("Body is not valid UTF-8.")
@@ -356,6 +374,9 @@ func (s *Space) Create(by Author, in CreateInput) (*Page, error) {
 		return nil, err
 	}
 	if err := checkCover(nil, meta); err != nil {
+		return nil, err
+	}
+	if err := checkPageWidth(nil, meta); err != nil {
 		return nil, err
 	}
 	return mutate(s, by, func(tx *txn) (*Page, error) { return s.createLocked(tx, in, meta) })
@@ -461,6 +482,9 @@ func saveMeta(id string, old, req page.Meta) (page.Meta, error) {
 	if err := checkCover(old, req); err != nil {
 		return nil, err
 	}
+	if err := checkPageWidth(old, req); err != nil {
+		return nil, err
+	}
 	in := req.Clone()
 	// Whether a page is public, and under which slug, is never changed by a save
 	// (SetPublic is the one call that does): what the file has stays, whatever
@@ -497,7 +521,7 @@ func saveMeta(id string, old, req page.Meta) (page.Meta, error) {
 		if ov, ok := old.Get(f.Key); ok && page.ValuesEqual(ov, f.Value) {
 			kept = append(kept, f)
 		} else if !cleared(f) {
-			if v, ok := f.Value.(string); ok && f.Key == "cover" {
+			if v, ok := f.Value.(string); ok && (f.Key == "cover" || f.Key == "page_width") {
 				// A new cover is written trimmed, as on create (newMeta).
 				f.Value = strings.TrimSpace(v)
 			}
