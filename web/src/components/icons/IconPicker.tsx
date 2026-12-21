@@ -1,6 +1,7 @@
 import { lazy, Suspense, useState } from 'react'
 import type { IconColor } from '@/api/types'
 import { Button } from '@/components/ui/button'
+import { Skeleton } from '@/components/ui/skeleton'
 import {
   Dialog,
   DialogContent,
@@ -168,11 +169,11 @@ function PickerLoading() {
       <span className="sr-only" role="status">
         {t.icons.loading}
       </span>
-      <div className="h-11 shrink-0 rounded-lg bg-muted motion-safe:animate-pulse" aria-hidden="true" />
-      <div className="h-3 w-16 rounded bg-muted motion-safe:animate-pulse" aria-hidden="true" />
+      <Skeleton className="h-11 shrink-0 rounded-lg" aria-hidden="true" />
+      <Skeleton className="h-3 w-16 rounded" aria-hidden="true" />
       <div className="flex flex-wrap gap-0.5" aria-hidden="true">
         {Array.from({ length: 36 }, (_, i) => (
-          <div key={i} className="size-8 rounded-md bg-muted/70 pointer-coarse:size-9 motion-safe:animate-pulse" />
+          <Skeleton key={i} className="size-8 bg-muted/70 pointer-coarse:size-9" />
         ))}
       </div>
     </div>
