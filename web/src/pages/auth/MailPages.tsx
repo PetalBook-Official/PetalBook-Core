@@ -28,7 +28,7 @@ function useAccountsOnly() {
   if (session.isError)
     return (
       <ErrorState
-        message={t.fmt.labelled(t.auth.loadFailed, session.error.message)}
+        message={t.fmt.labeled(t.auth.loadFailed, session.error.message)}
         onRetry={() => void session.refetch()}
       />
     )
@@ -55,7 +55,7 @@ export function RegisterPage() {
   if (info.isError)
     return (
       <ErrorState
-        message={t.fmt.labelled(tm.register.loadFailed, info.error.message)}
+        message={t.fmt.labeled(tm.register.loadFailed, info.error.message)}
         onRetry={() => void info.refetch()}
       />
     )
@@ -81,7 +81,7 @@ export function RegisterPage() {
   return <RegisterForm tenant={tenant} info={info.data} wantsOrg={params.get('org') === '1'} />
 }
 
-// A slug suggested from an organisation's name: lower case letters and digits, joined by single dashes, at most 32
+// A slug suggested from an organization's name: lower case letters and digits, joined by single dashes, at most 32
 // characters. Empty when the name has nothing to make one of.
 export function slugFromName(name: string): string {
   const s = name
@@ -117,7 +117,7 @@ function RegisterForm({ tenant, info, wantsOrg }: { tenant?: string; info: Regis
   const [error, setError] = useState('')
   const [fields, setFields] = useState<Record<string, string>>({})
   const [sent, setSent] = useState('')
-  // Where an address of an organisation that requires its single sign-on signs in instead (409 sso_required).
+  // Where an address of an organization that requires its single sign-on signs in instead (409 sso_required).
   const [ssoFor, setSsoFor] = useState<{ sso: DiscoveredSSO; email: string } | null>(null)
   const messageRef = useRef<HTMLParagraphElement>(null)
   const domains = info.domains ?? []
@@ -392,7 +392,7 @@ export function RegisterConfirmPage() {
     started.current = true
     api.registerConfirm(token).then(
       (answer) => {
-        // A request to join waits for the organisation's administrators: the waiting page, with the same token.
+        // A request to join waits for the organization's administrators: the waiting page, with the same token.
         if (answer.request) {
           passFragmentToken('register-waiting', token)
           navigate('/register/waiting', { replace: true })
@@ -400,7 +400,7 @@ export function RegisterConfirmPage() {
         }
         const { tenant: org, joined, ...signedIn } = answer
         applySignIn(qc, signedIn)
-        // A person who made an organisation is told so, and what its address is; one who joined one, which.
+        // A person who made an organization is told so, and what its address is; one who joined one, which.
         if (org) setState({ kind: 'org', org })
         else if (joined) setState({ kind: 'joined', org: joined })
         else navigate('/', { replace: true })
@@ -486,7 +486,7 @@ export function RegisterConfirmPage() {
   )
 }
 
-// The waiting page of a sign-up that asked to join an organisation (3.6 d5): what became of the request, and a way to
+// The waiting page of a sign-up that asked to join an organization (3.6 d5): what became of the request, and a way to
 // withdraw it while it waits. The registration link's token is the request's: it stays in this tab only.
 export function RegisterWaitingPage() {
   const gate = useAccountsOnly()
@@ -545,7 +545,7 @@ export function RegisterWaitingPage() {
             ? tm.waiting.withdrawn
             : s.state === 'expired'
               ? tm.waiting.expired
-              : tm.waiting.cancelled(name)
+              : tm.waiting.canceled(name)
   return (
     <AuthLayout title={tm.waiting.title} intro={text}>
       <div className="grid min-w-0 gap-1 text-sm" data-slot="join-status" data-state={s.state}>

@@ -7,8 +7,8 @@ page.
 
 ```
 welcome/
-  zh-CN/   ten pages, Chinese
-  en/      the same ten pages, English
+  zh-CN/   ten pages, Chinese (zh-CN)
+  en-US/   the same ten pages, English (en-US, US spelling)
 ```
 
 Each file is a page exactly as a space stores it: a `---` header with a fixed
@@ -32,7 +32,7 @@ space under Administration, Welcome pages (the setting `welcome.space`).
 Each new account then gets a copy in the "Getting started" folder of its
 personal space, or "开始使用" when its language is Chinese. The setting names one
 space, so the language of the pages given to people is chosen by the space
-chosen: use the `en` files for an English site and the `zh-CN` files for a
+chosen: use the `en-US/` files for an English site and the `zh-CN/` files for a
 Chinese one.
 
 The pages describe the interface as it is: when a label or a shortcut changes,

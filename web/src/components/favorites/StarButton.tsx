@@ -6,7 +6,7 @@ import { ApiError } from '@/api/client'
 import { Button } from '@/components/ui/button'
 import { t } from '@/i18n'
 
-// Adds a page, a folder or a view to the favourites and takes it off again.
+// Adds a page, a folder or a view to the favorites and takes it off again.
 export function useToggleFavorite(ref: FavoriteRef | null) {
   const current = useFavorite(ref)
   const add = useAddFavorite()
@@ -22,7 +22,7 @@ export function useToggleFavorite(ref: FavoriteRef | null) {
   return { on, toggle, busy: add.isPending || remove.isPending }
 }
 
-// The star in the top bar of a page, and by a saved view: pressed when it is a favourite.
+// The star in the top bar of a page, and by a saved view: pressed when it is a favorite.
 // `className` gives it another size or look where it stands (the editor's top bar makes it a 40 px bordered button).
 export function StarButton({
   target,

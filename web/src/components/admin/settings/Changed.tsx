@@ -5,7 +5,7 @@ import { FormMessage } from '@/components/auth/Field'
 import { useBlockMessage } from './draft'
 
 // A field of a form that joins the page's draft (useDraftBlock) is marked while it differs from the server: a bar at its
-// edge and the word "Changed", so the mark is not colour alone. Rows of settings do the same in their own way.
+// edge and the word "Changed", so the mark is not color alone. Rows of settings do the same in their own way.
 export function Changed({ on, children, className = '' }: { on: boolean; children: ReactNode; className?: string }) {
   return (
     <div

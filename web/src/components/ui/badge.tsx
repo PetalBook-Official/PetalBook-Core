@@ -12,7 +12,7 @@ const badgeVariants = cva(
         secondary: 'bg-secondary text-secondary-foreground [a]:hover:bg-secondary/80',
         destructive:
           'bg-destructive/10 text-destructive focus-visible:ring-destructive/20 dark:bg-destructive/20 dark:focus-visible:ring-destructive/40 [a]:hover:bg-destructive/20',
-        // Severity (see admin/StatusBadge): the status colour tinted, its text mixed to read on it.
+        // Severity (see admin/StatusBadge): the status color tinted, its text mixed to read on it.
         danger: 'bg-danger-soft text-danger-text',
         warning: 'bg-warning-soft text-warning-text',
         success: 'bg-success-soft text-success-text',

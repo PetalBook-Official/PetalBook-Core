@@ -207,7 +207,7 @@ describe('the consent page', () => {
 
   describe('with organizations', () => {
     // The person is in Acme and Globex, each with a space; the personal home has their own.
-    const twoOrganisations = (d: FixtureData) => {
+    const twoOrganizations = (d: FixtureData) => {
       for (const [slug, name, space] of [
         ['acme', 'Acme', 'Acme 手册'],
         ['globex', 'Globex', 'Globex 公告'],
@@ -230,7 +230,7 @@ describe('the consent page', () => {
       m = await mount(routes, {
         entries: (server) => [`/oauth/consent?req=${startAuthorization(server)}`],
         signIn: true,
-        fixtures: { mode: 'accounts', data: twoOrganisations },
+        fixtures: { mode: 'accounts', data: twoOrganizations },
       })
     }
     const tenantSelect = () => document.querySelector<HTMLSelectElement>('#consent-tenant')

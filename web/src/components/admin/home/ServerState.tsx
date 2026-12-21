@@ -16,7 +16,7 @@ function uptime(seconds: number): string {
 }
 
 // One fact of the server: its name and its value, and, where the server's state is known (memory against its budget, a
-// queue that has something waiting; neutral otherwise: the server does not call itself healthy), a dot in the status colour with the state said in the words.
+// queue that has something waiting; neutral otherwise: the server does not call itself healthy), a dot in the status color with the state said in the words.
 function Fact({ label, value, slot, tone }: { label: string; value: string; slot: string; tone?: StatusTone }) {
   return (
     <div

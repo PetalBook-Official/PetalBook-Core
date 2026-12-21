@@ -59,7 +59,7 @@ const entries = () => [...document.querySelectorAll<HTMLElement>('[role="menuite
 const entry = (label: string) => entries().find((e) => e.textContent?.includes(label))
 const manage = () => entry(t.tenantSwitcher.manage)
 
-function organisation(d: FixtureData, slug: string, name: string, space: string, role: 'admin' | 'member' = 'admin') {
+function organization(d: FixtureData, slug: string, name: string, space: string, role: 'admin' | 'member' = 'admin') {
   const org = addTenant(d, slug, name)
   d.admin.members[org.id] = [
     {
@@ -75,8 +75,8 @@ function organisation(d: FixtureData, slug: string, name: string, space: string,
   return org
 }
 const two = (d: FixtureData) => {
-  organisation(d, 'acme', 'Acme', 'Acme 手册')
-  organisation(d, 'globex', 'Globex', 'Globex 公告')
+  organization(d, 'acme', 'Acme', 'Acme 手册')
+  organization(d, 'globex', 'Globex', 'Globex 公告')
 }
 
 async function open() {
@@ -159,8 +159,8 @@ describe('the one switcher', () => {
     await boot((d) => {
       asTenantAdmin(d)
       d.auth.users[0].permissions = MEMBER_PERMISSIONS
-      organisation(d, 'acme', 'Acme', 'Acme 手册', 'member')
-      organisation(d, 'globex', 'Globex', 'Globex 公告', 'member')
+      organization(d, 'acme', 'Acme', 'Acme 手册', 'member')
+      organization(d, 'globex', 'Globex', 'Globex 公告', 'member')
     })
     await open()
     expect(manage()).toBeUndefined()
@@ -169,8 +169,8 @@ describe('the one switcher', () => {
   it('leads an organization administrator to that organization, by the rules of the console', async () => {
     await boot((d) => {
       asTenantAdmin(d)
-      const org = organisation(d, 'acme', 'Acme', 'Acme 手册')
-      organisation(d, 'globex', 'Globex', 'Globex 公告')
+      const org = organization(d, 'acme', 'Acme', 'Acme 手册')
+      organization(d, 'globex', 'Globex', 'Globex 公告')
       d.admin.scopeTenants = [org.id]
     })
     await open()
@@ -208,7 +208,7 @@ describe('the account menu', () => {
 
 // Nine organizations and the personal home: ten places, past the search box's limit.
 const many = (d: FixtureData) => {
-  for (let i = 1; i <= 9; i++) organisation(d, `org${i}`, `Organization ${i}`, `Space ${i}`)
+  for (let i = 1; i <= 9; i++) organization(d, `org${i}`, `Organization ${i}`, `Space ${i}`)
 }
 const searchBox = () => document.querySelector<HTMLInputElement>('[data-slot="place-search"]')
 const places = () => [...document.querySelectorAll<HTMLElement>('[data-place]')]
@@ -251,10 +251,10 @@ describe('the menu', () => {
     await boot(two)
     await settle(() => orgLine() !== null, 'the organization line')
     await settle(() => trigger()!.getAttribute('aria-label')!.includes('Acme 手册'), 'the space')
-    expect(trigger()!.getAttribute('aria-label')).toBe(t.fmt.labelled(t.spaces.switcherOrg, 'Acme / Acme 手册'))
+    expect(trigger()!.getAttribute('aria-label')).toBe(t.fmt.labeled(t.spaces.switcherOrg, 'Acme / Acme 手册'))
   })
 
-  it('has the organizations and the spaces each in a group labelled by its heading', async () => {
+  it('has the organizations and the spaces each in a group labeled by its heading', async () => {
     await boot(two)
     await open()
     for (const head of [t.tenantSwitcher.sectionTitle, t.spaces.section]) {

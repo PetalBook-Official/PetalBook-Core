@@ -1,4 +1,4 @@
-// The words of an organisation's email domains, in the language of the page. Imported only by the administration,
+// The words of an organization's email domains, in the language of the page. Imported only by the administration,
 // which loads on demand.
 
 import { pick } from './current.ts'

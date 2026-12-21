@@ -39,7 +39,7 @@ export function StorageBudget() {
   return site ? <Budget /> : null
 }
 
-// What each band looks like: a badge and the colour of the bar. Always with the band's name beside it.
+// What each band looks like: a badge and the color of the bar. Always with the band's name beside it.
 const TONE: Record<PressureBand, { badge: string; fill: string }> = {
   normal: {
     badge: 'bg-emerald-100 text-emerald-900 dark:bg-emerald-950 dark:text-emerald-200',

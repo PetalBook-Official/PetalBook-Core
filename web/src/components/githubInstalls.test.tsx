@@ -20,8 +20,8 @@ import { addTenant, tenancyOn } from '@/testing/adminScene'
 import type { FixtureServer } from '@/api/fixtures/server'
 import { click, installDomShims, mount, settle, type, type FxMounted } from '@/testing/harness'
 
-// The installations of the site's GitHub App that people and organisations connect themselves: the person's own in
-// their settings, the organisation's in its console, "Install on GitHub", what each shows and disconnecting after
+// The installations of the site's GitHub App that people and organizations connect themselves: the person's own in
+// their settings, the organization's in its console, "Install on GitHub", what each shows and disconnecting after
 // saying which spaces lose access.
 
 beforeAll(installDomShims)
@@ -72,7 +72,7 @@ describe("a person's own GitHub installations", () => {
     expect(row(5101)!.textContent).toContain('tang-gh')
     expect(row(5101)!.textContent).toContain(tg.installs.ownerPerson)
     expect(row(5101)!.textContent).toContain(tg.installs.spaces(2))
-    // The organisation's are not theirs to see here.
+    // The organization's are not theirs to see here.
     expect(row(5001)).toBeNull()
     await click(button(tg.installs.install))
     await settle(() => m!.requests.some((r) => r.url === '/api/account/github/install'), 'the start')
@@ -139,7 +139,7 @@ const adminRoutes = (
   </SidebarProvider>
 )
 
-describe("an organisation's GitHub installations, in its console", () => {
+describe("an organization's GitHub installations, in its console", () => {
   let tenant = ''
   async function openOrg(path: (id: string) => string, scene: (d: FixtureServer['data']) => void = () => {}) {
     m = await mount(adminRoutes, {
@@ -159,7 +159,7 @@ describe("an organisation's GitHub installations, in its console", () => {
     })
   }
 
-  it("is a tab of the organisation's console, not of the site's", async () => {
+  it("is a tab of the organization's console, not of the site's", async () => {
     await openOrg(() => '/admin/storage/manage')
     await settle(() => document.querySelector('[role="tablist"], nav') !== null, 'the console')
     expect([...document.querySelectorAll('a')].some((a) => a.textContent?.trim() === tc.tabs.storage.github)).toBe(
@@ -167,7 +167,7 @@ describe("an organisation's GitHub installations, in its console", () => {
     )
   })
 
-  it("is not a tab of the default tenant's console, which is no organisation", async () => {
+  it("is not a tab of the default tenant's console, which is no organization", async () => {
     await openOrg(() => '/admin/t/0000000000/storage/manage')
     await settle(() => text().includes(tc.tabs.storage.manage), 'the console in the default tenant')
     expect([...document.querySelectorAll('a')].some((a) => a.textContent?.trim() === tc.tabs.storage.github)).toBe(
@@ -175,7 +175,7 @@ describe("an organisation's GitHub installations, in its console", () => {
     )
   })
 
-  it('guides the installation on an organisation: who may install, the name, then GitHub', async () => {
+  it('guides the installation on an organization: who may install, the name, then GitHub', async () => {
     const assign = vi.fn()
     vi.spyOn(window, 'location', 'get').mockReturnValue({ ...window.location, assign })
     await openOrg((id) => `/admin/t/${id}/storage/github`)
@@ -197,14 +197,14 @@ describe("an organisation's GitHub installations, in its console", () => {
     })
   })
 
-  it('names the GitHub organisation, installs, lists it as the organisation’s and disconnects it', async () => {
+  it('names the GitHub organization, installs, lists it as the organization’s and disconnects it', async () => {
     const assign = vi.fn()
     vi.spyOn(window, 'location', 'get').mockReturnValue({ ...window.location, assign })
     await openOrg((id) => `/admin/t/${id}/storage/github`)
-    await settle(() => row(5001) !== null, "the organisation's installations")
+    await settle(() => row(5001) !== null, "the organization's installations")
     expect(row(5001)!.textContent).toContain(tg.installs.ownerOrg)
     expect(row(5101)).toBeNull()
-    // The organisation's name is asked first, and checked.
+    // The organization's name is asked first, and checked.
     await click(button(tgd.advanced))
     await click(button(tg.installs.install))
     await settle(() => text().includes(tg.installs.accountInvalid), 'the refusal of an empty name')

@@ -1,4 +1,4 @@
-// A save of a page's header alone (the cover, the icon and its colour, and whatever is set that way later), made in
+// A save of a page's header alone (the cover, the icon and its color, and whatever is set that way later), made in
 // this tab while an editor may be open on the page. The one way such a save is made, so the pickers cannot drift
 // apart in how they treat the person's typing.
 

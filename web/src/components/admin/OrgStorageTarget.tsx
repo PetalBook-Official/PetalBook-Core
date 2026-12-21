@@ -42,7 +42,7 @@ const PREFIX = /^[a-z0-9][a-z0-9-]{0,19}-?$/
 const errorText = (e: unknown) =>
   e instanceof ApiError ? (tst.errors[e.code] ?? e.message) : e instanceof Error ? e.message : t.auth.failed
 
-// An organisation's storage target (docs/api.md, "The tenant's storage target"), in its console under Storage: which
+// An organization's storage target (docs/api.md, "The tenant's storage target"), in its console under Storage: which
 // of its GitHub installations its new spaces' repositories are made through, the prefix of their names, whether it
 // works, and the earlier targets that spaces are still on.
 export function OrgStorageTarget() {
@@ -54,7 +54,7 @@ export function OrgStorageTarget() {
   if (targets.isError)
     return (
       <ErrorState
-        message={t.fmt.labelled(tst.loadFailed, errorText(targets.error))}
+        message={t.fmt.labeled(tst.loadFailed, errorText(targets.error))}
         onRetry={() => void targets.refetch()}
       />
     )
@@ -117,7 +117,7 @@ function reasonText(reason: string): string {
   return tst.reasons[reason] ?? tst.reasons.other
 }
 
-// The target in use: its organisation, state with the reason, the spaces made there, and the checks.
+// The target in use: its organization, state with the reason, the spaces made there, and the checks.
 function Current({ tenant, target }: { tenant: string; target: StorageTarget }) {
   const check = useCheckStorageTarget(tenant)
   const [error, setError] = useState('')
@@ -209,7 +209,7 @@ function Remove({ tenant, spaces, onClose }: { tenant: string; spaces: number; o
   )
 }
 
-// The picker: the organisation's installations on GitHub organisations, and the prefix for the names of repositories
+// The picker: the organization's installations on GitHub organizations, and the prefix for the names of repositories
 // made from now on. Choosing another installation than the one in use makes a new target (the old one stays while
 // spaces are on it).
 function Choose({ tenant, target }: { tenant: string; target: StorageTarget | null }) {

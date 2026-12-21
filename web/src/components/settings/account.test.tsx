@@ -214,7 +214,7 @@ describe('the passkeys of the account', () => {
       language: 'zh-CN',
     })
     await click(buttonWith(ts.passkeys.add))
-    await settle(() => panelText().includes(ts.passkeys.cancelled), 'the message')
+    await settle(() => panelText().includes(ts.passkeys.canceled), 'the message')
     expect(rows()).toHaveLength(0)
   })
 

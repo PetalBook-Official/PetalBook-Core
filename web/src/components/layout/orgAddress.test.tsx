@@ -12,7 +12,7 @@ import { t } from '@/i18n'
 import { click, installDomShims, settle } from '@/testing/harness'
 import { addTenant } from '@/testing/adminScene'
 
-// The organization in the address (docs/api.md, "The current organisation"): `/o/{slug}/…` for an organization, a
+// The organization in the address (docs/api.md, "The current organization"): `/o/{slug}/…` for an organization, a
 // plain path for the personal home, a space's own address deciding its organization. The app is booted on the browser's
 // history (jsdom's), so reloads, back and forward are the real ones.
 

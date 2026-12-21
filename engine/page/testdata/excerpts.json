@@ -1,6 +1,6 @@
 [
   {"name": "done and open", "body": "- [x] 浇花\n- [ ] 回信", "excerpt": "[x] 浇花\n[ ] 回信"},
-  {"name": "upper X is normalised", "body": "* [X] 大写", "excerpt": "[x] 大写"},
+  {"name": "upper X is normalized", "body": "* [X] 大写", "excerpt": "[x] 大写"},
   {"name": "nested", "body": "- [ ] 一\n    - [x] 二\n\t- [ ] 三", "excerpt": "[ ] 一\n[x] 二\n[ ] 三"},
   {"name": "no dash", "body": "[x] 没有横线", "excerpt": "[x] 没有横线"},
   {"name": "ordered", "body": "1. [ ] 编号", "excerpt": "[ ] 编号"},

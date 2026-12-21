@@ -47,7 +47,7 @@ function ModeControl() {
 
 const paletteName = (p: Palette) => (p.id === 'default' ? t.prefs.paletteDefault : p.name)
 
-// Each palette as a small card that shows its own colours in the mode that is
+// Each palette as a small card that shows its own colors in the mode that is
 // showing, so the choice can be made by eye.
 function PaletteControl() {
   const { palette, setPalette, dark } = useTheme()

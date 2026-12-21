@@ -186,7 +186,7 @@ function AuthGate() {
   if (session.isError && !session.data)
     return (
       <ErrorState
-        message={t.fmt.labelled(t.auth.loadFailed, session.error.message)}
+        message={t.fmt.labeled(t.auth.loadFailed, session.error.message)}
         onRetry={() => void session.refetch()}
       />
     )
@@ -198,7 +198,7 @@ function AuthGate() {
     if (s.hold === 'passkey') return later(<HeldPage />)
     // A person who signed in with a temporary password: nothing but the page to choose their own.
     if (s.hold === 'password') return later(<PasswordChangePage />)
-    // The terms of the site, or of an organisation, changed: nothing but the page to agree to them.
+    // The terms of the site, or of an organization, changed: nothing but the page to agree to them.
     if (termsNeeded) return later(<TermsPage needed={termsNeeded} />)
   }
   // A session for one organization only says so above everything (its refusals elsewhere are not errors to show).
@@ -244,7 +244,7 @@ function ToTheServer() {
 // they stay where they were behind it (see components/layout/AppPages).
 const pages: RouteObject[] = [
   { index: true, element: <ToLastSpace /> },
-  // The full page of the notification centre; on a phone it is where the bell goes.
+  // The full page of the notification center; on a phone it is where the bell goes.
   { path: 'notifications', element: later(<NotificationsPage />, 'narrow') },
   // The person's drop area (中转站): theirs alone, in no space.
   { path: 'drop', element: later(<DropPage />, 'narrow') },

@@ -26,7 +26,7 @@ export function AllSpacesSearchView({ q, switcher }: { q: string; switcher: Reac
           <div className="mb-2">{switcher}</div>
           {failed ? (
             <p className="px-2 py-10 text-center text-sm text-muted-foreground">
-              {t.fmt.labelled(t.search.failed, all.query.error.message)}
+              {t.fmt.labeled(t.search.failed, all.query.error.message)}
             </p>
           ) : all.on && all.query.isPending ? (
             <p className="px-2 py-10 text-center text-sm text-muted-foreground">{t.search.loading}</p>

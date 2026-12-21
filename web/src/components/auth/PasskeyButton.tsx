@@ -25,7 +25,7 @@ export function PasskeyButton({
   disabled?: boolean
 }) {
   const [busy, setBusy] = useState(false)
-  // On an organisation's own host a passkey is used on the app's host.
+  // On an organization's own host a passkey is used on the app's host.
   const tenantHost = useTenantHost()
   const go = async () => {
     if (busy) return
@@ -50,8 +50,8 @@ export function PasskeyButton({
       else {
         const why = passkeyFailure(e)
         onError(
-          why === 'cancelled'
-            ? ts.login.passkeyCancelled
+          why === 'canceled'
+            ? ts.login.passkeyCanceled
             : why === 'unsupported'
               ? ts.login.passkeyUnsupported
               : ts.login.passkeyFailed,

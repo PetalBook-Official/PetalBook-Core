@@ -233,10 +233,10 @@ func TestMaintainWritesASplitCommitGraph(t *testing.T) {
 	}
 }
 
-// A Maintain that is cancelled at any moment leaves a repository that passes
+// A Maintain that is canceled at any moment leaves a repository that passes
 // fsck, with every commit still there; once the lock a killed git may leave is
 // gone, the next run goes through.
-func TestMaintainCancelledAtAnyMomentLeavesASoundRepository(t *testing.T) {
+func TestMaintainCanceledAtAnyMomentLeavesASoundRepository(t *testing.T) {
 	needGit(t)
 	ctx := context.Background()
 	dir := t.TempDir()
@@ -257,11 +257,11 @@ func TestMaintainCancelledAtAnyMomentLeavesASoundRepository(t *testing.T) {
 		cancel()
 		sh(t, dir, "fsck", "--strict")
 		if got := sh(t, dir, "rev-list", "--count", "HEAD"); got != fmt.Sprint(commits) {
-			t.Fatalf("after cancelling at %v: %s commits, want %d", d, got, commits)
+			t.Fatalf("after canceling at %v: %s commits, want %d", d, got, commits)
 		}
 		for i := 0; i < 7; i++ {
 			if got := sh(t, dir, "cat-file", "-t", fmt.Sprintf("HEAD:p%d.md", i)); got != "blob" {
-				t.Fatalf("p%d.md unreadable after cancelling at %v", i, d)
+				t.Fatalf("p%d.md unreadable after canceling at %v", i, d)
 			}
 		}
 		if _, err := RemoveStaleLocks(filepath.Join(dir, ".git"), 0, time.Now()); err != nil {
@@ -269,7 +269,7 @@ func TestMaintainCancelledAtAnyMomentLeavesASoundRepository(t *testing.T) {
 		}
 	}
 	if err := r.Maintain(ctx); err != nil {
-		t.Fatalf("the run after the cancelled ones: %v", err)
+		t.Fatalf("the run after the canceled ones: %v", err)
 	}
 	sh(t, dir, "fsck", "--strict")
 }

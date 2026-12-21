@@ -159,7 +159,7 @@ export const keys = {
   templates: (space: string) => ['space', space, 'templates'] as const,
   template: (space: string, name: string) => ['space', space, 'templates', name] as const,
   // The check page: one listing for each kind (or all of them), read a cursor page at a time.
-  // The notification centre: the unread count (the bell), and the list for a kind and a filter.
+  // The notification center: the unread count (the bell), and the list for a kind and a filter.
   unread: ['notifications', 'unread'] as const,
   notifications: (kind: string, unread: boolean) => ['notifications', 'list', kind, unread] as const,
   checks: (space: string, kind: ProblemKind | '') => ['space', space, 'checks', kind] as const,
@@ -190,7 +190,7 @@ export const keys = {
   spaceRoles: (space: string) => ['space', space, 'roles'] as const,
   effectiveMembers: (space: string, q: string) => ['space', space, 'members', 'effective', q] as const,
   groupSearch: (q: string) => ['groups', 'search', q] as const,
-  // The home page: the day's text (by day, "another" and language), where it comes from, and a person's favourites.
+  // The home page: the day's text (by day, "another" and language), where it comes from, and a person's favorites.
   daily: (space: string, date: string, skip: number, lang: string) =>
     ['space', space, 'daily', date, skip, lang] as const,
   dailySettings: (space: string) => ['space', space, 'dailySettings'] as const,
@@ -214,8 +214,8 @@ export const syncOf = (s: SpaceInfo | undefined): SyncState => s?.sync ?? 'local
 // Fetched once and kept: it only changes when this app signs in or out, or a
 // request comes back 401 (see App.tsx), and each of those updates the cache.
 //
-// One for the tab, whatever organisation it acts in: it is read from the site's client even under an organisation's
-// (lib/tenantClient). Its `current` and permissions are those of the organisation the tab acts in (the requests carry it).
+// One for the tab, whatever organization it acts in: it is read from the site's client even under an organization's
+// (lib/tenantClient). Its `current` and permissions are those of the organization the tab acts in (the requests carry it).
 export function useSession() {
   const qc = mainClientOf(useQueryClient())
   return useQuery(
@@ -410,7 +410,7 @@ export function useUrls() {
 }
 
 // What the sign-in pages draw: the enabled providers and what is available (read again each time a page opens).
-// With a tenant (the slug of `?tenant=`) the page is that organisation's: its providers and its mode.
+// With a tenant (the slug of `?tenant=`) the page is that organization's: its providers and its mode.
 export function useAuthProviders(enabled = true, tenant?: string) {
   return useQuery({
     queryKey: tenant ? [...keys.providers, tenant] : keys.providers,
@@ -434,8 +434,8 @@ function startOver(qc: QueryClient) {
   qc.getMutationCache().clear()
 }
 
-// Nobody acts in an organisation now: every organisation's cache is dropped with the person's, and the tab has no
-// current organisation until the next person's session names one.
+// Nobody acts in an organization now: every organization's cache is dropped with the person's, and the tab has no
+// current organization until the next person's session names one.
 function startOverEverywhere(qc: QueryClient) {
   const main = mainClientOf(qc)
   startOver(qc)
@@ -457,8 +457,8 @@ export function applyAvatar(qc: QueryClient, avatar: Avatar) {
   }
 }
 
-// A new logo of an organisation (or none): the session's list of the person's organisations, the switcher's, takes it
-// at once, and the organisation's own pages are read again.
+// A new logo of an organization (or none): the session's list of the person's organizations, the switcher's, takes it
+// at once, and the organization's own pages are read again.
 export function applyLogo(qc: QueryClient, tenant: string, logo: { url: string } | null) {
   const put = (t: UserTenant) => (t.id === tenant ? { ...t, logo } : t)
   for (const c of new Set([qc, mainClientOf(qc)])) {
@@ -528,9 +528,9 @@ export function useTags() {
   })
 }
 
-// Tag name -> colour, for every tag that has one. Built from the tags listing
+// Tag name -> color, for every tag that has one. Built from the tags listing
 // the sidebar already asks for, so using it costs no request of its own; an
-// empty map until that has arrived. Memoised on the data, so it is safe in a
+// empty map until that has arrived. Memoized on the data, so it is safe in a
 // dependency list.
 export function useTagColors(): ReadonlyMap<string, TagColor> {
   const { data } = useTags()
@@ -544,7 +544,7 @@ export function useTagColors(): ReadonlyMap<string, TagColor> {
   }, [data])
 }
 
-// Sets a tag's colour, or removes it with null. The cached listing is changed
+// Sets a tag's color, or removes it with null. The cached listing is changed
 // on the spot, so every chip repaints without another request.
 export function useSetTagColor() {
   const qc = useQueryClient()
@@ -567,7 +567,7 @@ export function useSetTagColor() {
 }
 
 // What a rename, a merge or a delete of a tag changes in what is shown: the tags, every listing (the pages carry their
-// tags), the saved views of tags, favourites of those views, and the pages that are open.
+// tags), the saved views of tags, favorites of those views, and the pages that are open.
 function invalidateTagChange(qc: QueryClient, space: string) {
   return Promise.all([
     invalidateListings(qc, space),
@@ -805,7 +805,7 @@ export function draftLabelKey(meta: PageMeta, body: string): string {
 }
 
 // A stored or dropped draft changes only the label of its page in the person's listings, the pinned rows, the
-// favourites, and the links and backlinks of pages (they sit under the pages key): they are read again (the ones on
+// favorites, and the links and backlinks of pages (they sit under the pages key): they are read again (the ones on
 // screen) when that label may have changed. Board counts are left alone.
 export const invalidateDraftLabels = (qc: QueryClient, space: string) =>
   Promise.all([
@@ -813,7 +813,7 @@ export const invalidateDraftLabels = (qc: QueryClient, space: string) =>
     invalidateFavorites(qc, space),
   ])
 
-// A favourite names a page, a folder or a view: what moves or goes changes what they say (and whether they are gone).
+// A favorite names a page, a folder or a view: what moves or goes changes what they say (and whether they are gone).
 export const invalidateFavorites = (qc: QueryClient, space: string) =>
   qc.invalidateQueries({ queryKey: keys.favorites(space) })
 
@@ -1241,7 +1241,7 @@ export function useConnectRemote(space: string) {
     },
   })
 }
-// Where this person's organisation stores new spaces now (the effective `storage.mode`), and whether that place can be
+// Where this person's organization stores new spaces now (the effective `storage.mode`), and whether that place can be
 // used: what a space's owner is offered a move to. Null while it is read, or when the server says nothing.
 export function useEffectiveStorageMode(enabled = true) {
   return useQuery({
@@ -1379,7 +1379,7 @@ export function useMembers(space: string, enabled = true) {
   })
 }
 
-// What may be chosen as a role in the space: the built-in roles, then the organisation's space roles, each with whether
+// What may be chosen as a role in the space: the built-in roles, then the organization's space roles, each with whether
 // the caller may give it. Only whoever manages the members may ask.
 export function useSpaceRoles(space: string, enabled = true) {
   return useQuery({
@@ -1518,7 +1518,7 @@ export function useDeleteType() {
     onError: (e) => (e instanceof ApiError && e.code === 'conflict' ? void changed() : undefined),
   })
 }
-// The icons and colours of the folders and the presets of the sources.
+// The icons and colors of the folders and the presets of the sources.
 export function useAppearance() {
   const space = useSpaceId()
   const { read } = useSpacePermissions()
@@ -1943,14 +1943,14 @@ export function useReadingPages(params: Omit<ListParams, 'cursor' | 'limit' | 'b
   })
 }
 
-// --- home: favourites and the daily text ---------------------------------------------
+// --- home: favorites and the daily text ---------------------------------------------
 
-// Only for someone who is a member: an administrator who opens a space they do not belong to has no favourites,
+// Only for someone who is a member: an administrator who opens a space they do not belong to has no favorites,
 // and the server refuses to add any.
 export function useCanFavorite(): boolean {
   const { id, spaces } = useActiveSpace()
   const space = spaces.find((s) => s.id === id)
-  // Favourites are the person's own: never in a view as a person (lib/viewAs).
+  // Favorites are the person's own: never in a view as a person (lib/viewAs).
   return can(space, 'read') && !!space && space.role !== '' && viewAsId() === null
 }
 
@@ -1967,7 +1967,7 @@ export function useFavorites(enabled = true) {
 
 export const favoriteKey = (f: FavoriteRef) => `${f.kind}:${f.target}`
 
-// The favourite that is this page, folder or view, if there is one.
+// The favorite that is this page, folder or view, if there is one.
 export function useFavorite(ref: FavoriteRef | null): Favorite | undefined {
   const { data } = useFavorites(ref !== null)
   return ref ? data?.items.find((f) => f.kind === ref.kind && f.target === ref.target) : undefined
@@ -2309,7 +2309,7 @@ export function useRestoreAttachments() {
   })
 }
 
-// --- the notification centre -------------------------------------------------------------
+// --- the notification center -------------------------------------------------------------
 
 // How often the bell asks while the window is in front: one indexed count on the server (and the problems of the open
 // spaces, which the server keeps for a few seconds), so a minute is cheap for everyone who has the app open.

@@ -4180,10 +4180,10 @@
   },
   "meta": {
    "author?": "string",
-   "colour?": "string",
    "created": "string",
    "due?": "string",
    "flag?": "boolean",
+   "hue?": "string",
    "id": "string",
    "labels?": [
     "string"
@@ -4201,6 +4201,7 @@
     ]
    },
    "points?": "number",
+   "publish?": "boolean",
    "series?": "string",
    "size?": "number",
    "slug?": "string",
@@ -4209,8 +4210,7 @@
    "tags?": [
     "string"
    ],
-   "title?": "string",
-   "publish?": "boolean"
+   "title?": "string"
   },
   "partialProps?": [
    "string"
@@ -4940,10 +4940,10 @@
   },
   "meta": {
    "author?": "string",
-   "colour?": "string",
    "created": "string",
    "due?": "string",
    "flag?": "boolean",
+   "hue?": "string",
    "id": "string",
    "labels?": [
     "string"
@@ -4961,6 +4961,7 @@
     ]
    },
    "points?": "number",
+   "publish?": "boolean",
    "series?": "string",
    "size?": "number",
    "slug?": "string",
@@ -4969,8 +4970,7 @@
    "tags?": [
     "string"
    ],
-   "title?": "string",
-   "publish?": "boolean"
+   "title?": "string"
   },
   "partialProps?": [
    "string"
@@ -7398,8 +7398,8 @@
     "name": "string"
    },
    "meta": {
-    "colour?": "string",
     "created": "string",
+    "hue?": "string",
     "id": "string",
     "size?": "number",
     "slug": "string",
@@ -7521,12 +7521,12 @@
   },
   "meta": {
    "color?": "string",
-   "colour?": "string",
    "cover?": "string",
    "created": "string",
    "due?": "string",
    "extra?": "number",
    "fine?": "string",
+   "hue?": "string",
    "icon?": "string",
    "id": "string",
    "labels?": [
@@ -7548,6 +7548,7 @@
     "a": "number"
    },
    "points?": "number|string",
+   "publish?": "boolean",
    "series?": "string",
    "size?": "number",
    "slug?": "string",
@@ -7569,8 +7570,7 @@
     "string"
    ],
    "title?": "string",
-   "type?": "string",
-   "publish?": "boolean"
+   "type?": "string"
   },
   "partialProps?": [
    "string"
@@ -7961,8 +7961,8 @@
     "name": "string"
    },
    "meta": {
-    "colour?": "string",
     "created": "string",
+    "hue?": "string",
     "id": "string",
     "size?": "number",
     "slug": "string",
@@ -8167,12 +8167,12 @@
   },
   "meta": {
    "color?": "string",
-   "colour?": "string",
    "cover?": "string",
    "created": "string",
    "due?": "string",
    "extra?": "number",
    "fine?": "string",
+   "hue?": "string",
    "icon?": "string",
    "id": "string",
    "labels?": [
@@ -8194,6 +8194,7 @@
     "a": "number"
    },
    "points?": "number|string",
+   "publish?": "boolean",
    "series?": "string",
    "size?": "number",
    "slug?": "string",
@@ -8215,8 +8216,7 @@
     "string"
    ],
    "title?": "string",
-   "type?": "string",
-   "publish?": "boolean"
+   "type?": "string"
   },
   "partialProps?": [
    "string"

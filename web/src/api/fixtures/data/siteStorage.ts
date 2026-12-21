@@ -1,4 +1,4 @@
-// The site's storage organisation, as the mock plays it (docs/api.md, "The site's storage organisation"): a target or
+// The site's storage organization, as the mock plays it (docs/api.md, "The site's storage organization"): a target or
 // none, the installations a site administrator may claim, and the rebuild from its repositories, a job of kind
 // `storage.rebuild` that has REBUILD_STEPS repositories to go through and lasts REBUILD_SECONDS on the mock's clock.
 
@@ -49,7 +49,7 @@ export function newSiteStorage(): SiteStorageState {
   }
 }
 
-// A site target the mock shows: working, with its organisation.
+// A site target the mock shows: working, with its organization.
 export function siteTarget(
   owner: string,
   installation: number,

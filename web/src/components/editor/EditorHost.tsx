@@ -66,7 +66,7 @@ export function EditorHost({ space, id, frame = PAGE_FRAME }: { space: string; i
       <>
         <FrameBar frame={frame} id={id} />
         <div className="py-24 text-center">
-          <ErrorState message={t.fmt.labelled(t.editor.loadFailed, error.message)} onRetry={() => void refetch()} />
+          <ErrorState message={t.fmt.labeled(t.editor.loadFailed, error.message)} onRetry={() => void refetch()} />
           <BackLink frame={frame} />
         </div>
       </>
@@ -168,7 +168,7 @@ function MissingPage({ space, id, userId, frame }: { space: string; id: string; 
       else navigate(urls.page(page.id), { replace: true })
     } catch (e) {
       setBusy(false)
-      toast.error(t.fmt.labelled(t.editor.recoverFailed, failureText(e)))
+      toast.error(t.fmt.labeled(t.editor.recoverFailed, failureText(e)))
     }
   }
 

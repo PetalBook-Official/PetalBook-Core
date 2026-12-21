@@ -3,7 +3,7 @@ import { BrandIcon, isBrand, type Brand } from '@/components/brand/BrandIcon'
 
 // The icons an administrator can choose for a provider: `preset:<name>`. They are drawn here, never loaded
 // from an address, so the sign-in page asks no other site for anything. Each is a simple mark in the
-// provider's colour, not its logo. The brands Simple Icons carries (and Microsoft's own mark) are drawn as
+// provider's color, not its logo. The brands Simple Icons carries (and Microsoft's own mark) are drawn as
 // their brand icons (BrandIcon).
 export const ICON_PRESETS = [
   'google',
@@ -35,15 +35,15 @@ export const presetOf = (icon: string): IconPreset | '' => {
 export function ProviderIcon({
   icon,
   className = 'size-4',
-  colour = false,
+  color = false,
 }: {
   icon: string
   className?: string
-  // Google's and Microsoft's own colours (their sign-in buttons), instead of the text colour.
-  colour?: boolean
+  // Google's and Microsoft's own colors (their sign-in buttons), instead of the text color.
+  color?: boolean
 }) {
   const preset = presetOf(icon)
-  if (isBrand(preset)) return <BrandIcon type={preset} className={className} colour={colour} />
+  if (isBrand(preset)) return <BrandIcon type={preset} className={className} color={color} />
   if (preset === 'key') return <KeyRound aria-hidden="true" className={className} />
   if (!preset) return <LogIn aria-hidden="true" className={className} />
   const mark = MARKS[preset as keyof typeof MARKS]

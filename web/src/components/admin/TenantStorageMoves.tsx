@@ -17,7 +17,7 @@ import { moveError } from '@/lib/moveError'
 import { useScope } from './TenantScope'
 
 // A tenant's "To move" (docs/api.md, "When the mode changes"), on the page "存储与同步": the spaces that are not where the
-// organisation's new spaces go, each with its move, and all of them at once through the bulk confirmation (3.5). A
+// organization's new spaces go, each with its move, and all of them at once through the bulk confirmation (3.5). A
 // tenant's administrator reads their own tenant; a site administrator reads the tenant whose scope the console is in.
 const place = (mode: string) => (tm.to as Record<string, string>)[mode] ?? mode
 

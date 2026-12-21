@@ -87,7 +87,7 @@ type DB interface {
 // concurrent use.
 type Registry struct {
 	db DB
-	// wmu serialises changes, so the file and the memory change in one order.
+	// wmu serializes changes, so the file and the memory change in one order.
 	wmu sync.Mutex
 
 	mu   sync.RWMutex
@@ -301,7 +301,7 @@ func (r *Registry) update(ctx context.Context, id, stmt string, args []any, chan
 }
 
 // Delete removes a space and, in the same transaction, the rows its drafts,
-// favourites and folder moves have in the person's state. When it was the
+// favorites and folder moves have in the person's state. When it was the
 // personal space, the oldest of the others becomes it; promoted is its id,
 // or "" when nothing changed hands.
 func (r *Registry) Delete(ctx context.Context, id string) (promoted string, err error) {

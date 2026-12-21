@@ -75,7 +75,7 @@ describe('the shape of the address', () => {
 describe('the shape the real navigation has', () => {
   for (const [name, site, org] of [
     ['the site', true, false],
-    ['an organisation', false, true],
+    ['an organization', false, true],
   ] as const) {
     for (const s of navFor(site, org))
       it(`${s.key} in ${name} has the shape its address gets`, () => {

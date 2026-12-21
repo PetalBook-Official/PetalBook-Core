@@ -49,7 +49,7 @@ const (
 	KindNumber      = "number"
 	KindCheckbox    = "checkbox"
 	KindURL         = "url"
-	// KindOther is a field the server does not recognise: it is shown and
+	// KindOther is a field the server does not recognize: it is shown and
 	// edited as the YAML it is in the page header, and never rewritten.
 	KindOther = "other"
 )
@@ -324,7 +324,7 @@ func uniqueOptions(opts []string) []string {
 	return out
 }
 
-// kindOf recognises a field's schema by the table of kinds.
+// kindOf recognizes a field's schema by the table of kinds.
 func kindOf(o []kv) (string, []string) {
 	typ, _ := stringOf(o, "type")
 	switch typ {
@@ -568,8 +568,8 @@ func (s *Space) Types() ([]TypeInfo, []Binding, error) {
 
 // --- writing ------------------------------------------------------------------
 
-// recognised are the keys of a field's schema that say its kind.
-var recognised = []string{"type", "enum", "items", "format", "x-multiline", "uniqueItems"}
+// recognized are the keys of a field's schema that say its kind.
+var recognized = []string{"type", "enum", "items", "format", "x-multiline", "uniqueItems"}
 
 func checkOptions(key string, opts []string) error {
 	if len(opts) == 0 || len(opts) > maxOptions {
@@ -662,7 +662,7 @@ func mergeField(cur []kv, exists bool, in FieldInput) ([]kv, error) {
 	default:
 		// The kind changes: its keys are replaced, everything else stays.
 		out = append([]kv(nil), cur...)
-		for _, k := range recognised {
+		for _, k := range recognized {
 			out = del(out, k)
 		}
 		out = append(kindSchema(kind, in.Options), out...)

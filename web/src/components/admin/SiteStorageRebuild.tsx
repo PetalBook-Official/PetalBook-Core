@@ -27,7 +27,7 @@ const active = (j: Job) => j.state === 'queued' || j.state === 'running'
 const errorText = (e: unknown) =>
   e instanceof ApiError ? (tss.rebuild.errors[e.code] ?? e.message) : e instanceof Error ? e.message : t.auth.failed
 
-// The line of rebuild_site's plan: the organisation that would be read.
+// The line of rebuild_site's plan: the organization that would be read.
 interface PlanLine {
   action: string
   target: string
@@ -36,8 +36,8 @@ interface PlanLine {
 }
 const planLines = (r: ConfirmResult) => r.plan as unknown as PlanLine[]
 
-// Rebuilding spaces from the organisation's repositories (docs/api.md, "The site's storage organisation"): the second
-// confirmation (the plan: which organisation is read), then a job whose progress and result stay in the page.
+// Rebuilding spaces from the organization's repositories (docs/api.md, "The site's storage organization"): the second
+// confirmation (the plan: which organization is read), then a job whose progress and result stay in the page.
 export function SiteStorageRebuild({ target }: { target: SiteStorageTarget }) {
   const [asking, setAsking] = useState(false)
   const [jobId, setJobId] = useState<string | null>(null)

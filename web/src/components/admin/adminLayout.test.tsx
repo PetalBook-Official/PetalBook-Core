@@ -54,7 +54,7 @@ describe('the administration frame', () => {
     expect(sidebar().className).toContain('w-[232px]')
     const current = document.querySelector('nav [aria-current="page"]')!
     expect(current.textContent).toBe(tc.sections.groups)
-    // The marked item is a filled surface in the sidebar's own accent; only its icon is the brand colour.
+    // The marked item is a filled surface in the sidebar's own accent; only its icon is the brand color.
     expect(current.className).toContain('bg-sidebar-accent')
     expect(current.className).toContain('font-medium')
     expect(current.className).not.toContain('text-brand')
@@ -297,7 +297,7 @@ describe('the trail along the top', () => {
 
   it('names the scope, the section, and the page of it when the section has several', async () => {
     m = await open('/admin/users/invites')
-    // A site administrator has two places at least (the whole site and the default organisation): the trail starts
+    // A site administrator has two places at least (the whole site and the default organization): the trail starts
     // with the one the console is in.
     await settle(() => crumbs().length === 3, 'the trail')
     expect(crumbs()).toEqual([tt.scope.selector.site, tc.sections.users, tc.tabs.users.invites])
@@ -324,7 +324,7 @@ describe('the trail along the top', () => {
   })
 
   it('names the pages of the settings by their group: no page is called Settings, as the section and the heading are', async () => {
-    // An organisation's own administrator: the default organisation's console has no groups of settings.
+    // An organization's own administrator: the default organization's console has no groups of settings.
     m = await open('/admin/settings', (d) => {
       addPerson(d, 'second', { role: 'admin', siteAdmin: true })
       asOrgAdmin(d, addTenant(d, 'ours', 'Ours'))

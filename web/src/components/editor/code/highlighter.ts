@@ -1,5 +1,5 @@
 // The syntax highlighter, loaded the first time a page holds a code block with
-// a language it can colour. Nobody else pays for it: the language grammars are
+// a language it can color. Nobody else pays for it: the language grammars are
 // the largest part of the editor's code.
 
 // The part of lowlight's result (a hast tree) that is read here.
@@ -35,7 +35,7 @@ export interface Span {
   className: string
 }
 
-// The coloured stretches of a highlighted text, as offsets into that text.
+// The colored stretches of a highlighted text, as offsets into that text.
 // Nested elements carry the classes of all their parents, so a keyword inside a
 // string template has both.
 export function spansOf(root: Root): Span[] {

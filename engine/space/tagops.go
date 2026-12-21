@@ -32,7 +32,7 @@ type TagChange struct {
 
 // TagResult is what ChangeTag did: the pages rewritten, the pages that have the
 // tag and were not (their header cannot be read), and how the tag stands now
-// (its colour, and how many saved views it has).
+// (its color, and how many saved views it has).
 type TagResult struct {
 	From, To string
 	Merged   bool
@@ -73,7 +73,7 @@ func (e *TagViewsFullError) Error() string {
 
 // ChangeTag renames a tag, merges it into another, or removes it (To ""): in
 // the header of every page that has it, in the templates, and in the tags file
-// (its colour and saved views), as one change. Tags are compared as the index
+// (its color and saved views), as one change. Tags are compared as the index
 // compares them: trimmed, byte for byte, so renaming a does not touch a/b.
 //
 // The files are journaled as one transaction before the first is written, so a
@@ -347,7 +347,7 @@ func retagData(data []byte, from, to string) (out []byte, changed, broke bool) {
 // retagDoc edits the tags of a page header (a variable for the tests).
 var retagDoc = (*page.Doc).ReplaceTag
 
-// tagsFileHas reports whether the tags file has an entry for the tag (a colour,
+// tagsFileHas reports whether the tags file has an entry for the tag (a color,
 // views, or only the name).
 func (s *Space) tagsFileHas(tag string) (bool, error) {
 	doc, err := s.loadTags()
@@ -420,7 +420,7 @@ func tagColorOf(entry *yaml.Node) string {
 
 // moveTagEntry makes the change to the tags mapping of the file: the entry of
 // from takes the name to (to "": it goes). Where to has an entry already the
-// two are merged: the colour of to stays, and from's is taken only where to has
+// two are merged: the color of to stays, and from's is taken only where to has
 // none; the views of to come first, then those of from; any other key of
 // from is taken where to has none. More views than a tag may have is a
 // *TagViewsFullError, with nothing changed.

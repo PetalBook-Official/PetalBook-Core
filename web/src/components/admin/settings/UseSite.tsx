@@ -17,7 +17,7 @@ export interface UseSiteWords {
 }
 
 // A tenant's switch for borrowing the site's mail or daily interfaces (`mail.useSite`, `daily.useSiteApis`), as the
-// organisation is allowed to change it: a lock forces the site's value, and a restriction lets it be turned off and not on
+// organization is allowed to change it: a lock forces the site's value, and a restriction lets it be turned off and not on
 // again (a boolean has nothing else to restrict). The site's note is shown with the rule. It is a setting of the tenant's
 // layer like the rows of the Settings page, so the page's Save writes it.
 export function UseSite({

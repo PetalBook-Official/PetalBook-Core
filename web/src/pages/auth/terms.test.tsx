@@ -43,7 +43,7 @@ async function boot(scene: (d: FixtureData) => void, scoped?: () => string): Pro
     body: JSON.stringify({ identifier: MOCK_ADMIN.username, password: MOCK_ADMIN.password }),
   })
   expect(login.status).toBe(200)
-  // A sign-in ends a session's scope; this one is made for one organisation after it.
+  // A sign-in ends a session's scope; this one is made for one organization after it.
   if (scoped) fx.data.auth.scoped = scoped()
   window.history.pushState({}, '', '/')
   // The client module the app uses is the one loaded after the reset: its state is the app's.
@@ -116,7 +116,7 @@ describe('the terms page', () => {
     expect(link(ts.terms.privacyLink)).not.toBeNull()
   })
 
-  it("names an organisation's terms by the organisation, and agrees to that layer", async () => {
+  it("names an organization's terms by the organization, and agrees to that layer", async () => {
     let id = ''
     const fx = await boot((d) => void (id = orgTerms(d).id))
     await settle(() => text().includes(ts.terms.title), 'the page')
@@ -174,9 +174,9 @@ describe('the terms page', () => {
     })
   })
 
-  describe('continuing elsewhere from an organisation', () => {
+  describe('continuing elsewhere from an organization', () => {
     const places = () => [...document.querySelectorAll<HTMLElement>('[data-slot="terms-elsewhere"] button')]
-    it('offers the personal home and each other organisation, and switching names the target', async () => {
+    it('offers the personal home and each other organization, and switching names the target', async () => {
       let globex = ''
       const fx = await boot((d) => {
         orgTerms(d)
@@ -220,7 +220,7 @@ describe('the terms page', () => {
       expect(places()).toHaveLength(0)
     })
 
-    it('offers nothing in a session that is one organisation’s alone', async () => {
+    it('offers nothing in a session that is one organization’s alone', async () => {
       let id = ''
       await boot(
         (d) => void (id = orgTerms(d).id),

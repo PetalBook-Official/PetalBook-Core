@@ -48,7 +48,7 @@ func tempsUnder(t *testing.T, root string) []string {
 
 // everyKindOfWrite makes, in s, each kind of change that writes a file of the
 // space: a page made, saved and moved, a type, a folder bound to it, a tag
-// colour, an attachment, a folder made and moved. Each must work, and none may
+// color, an attachment, a folder made and moved. Each must work, and none may
 // leave a file of its own behind or in a commit.
 func everyKindOfWrite(t *testing.T, s *Space, n string) {
 	t.Helper()
@@ -70,7 +70,7 @@ func everyKindOfWrite(t *testing.T, s *Space, n string) {
 		t.Fatalf("binding: %v", err)
 	}
 	if err := s.SetTagColor(Author{}, "t", "red"); err != nil {
-		t.Fatalf("tag colour: %v", err)
+		t.Fatalf("tag color: %v", err)
 	}
 	if _, err := s.PutAsset(Author{}, p.ID, "a.txt", []byte("attached\n")); err != nil {
 		t.Fatalf("attachment: %v", err)

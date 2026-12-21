@@ -14,7 +14,7 @@ import { pressSave } from '@/testing/settingsPage'
 import { addProvider, addTenant, ownRule, tenancyOn } from '@/testing/adminScene'
 import { AdminGate } from './AdminGate'
 
-// An organisation's own single sign-on (3.6 d3) on the tenant's Sign-in tab: its providers (OpenID Connect and SAML,
+// An organization's own single sign-on (3.6 d3) on the tenant's Sign-in tab: its providers (OpenID Connect and SAML,
 // no templates, no class or trust switch to choose), a verified domain routed to one of them, the section when the
 // feature is off, and the preview of switching features.ownSso off.
 
@@ -74,7 +74,7 @@ const buttonIn = (root: ParentNode | null, label: string) =>
   ) ?? null) as HTMLButtonElement | null
 const dialog = () => document.querySelector<HTMLElement>('[role="dialog"]')
 
-describe("an organisation's own single sign-on", () => {
+describe("an organization's own single sign-on", () => {
   it('adds an OpenID Connect or SAML provider of its own, without templates or the site’s switches', async () => {
     await open((id) => `/admin/tenants/${id}/signin`)
     await settle(() => section() !== null, 'the section')
@@ -92,11 +92,11 @@ describe("an organisation's own single sign-on", () => {
     expect(kinds).toEqual(['oidc', 'saml'])
     expect(form.querySelector('#provider-class')!.closest('.hidden')).not.toBeNull()
     expect(form.textContent).not.toContain(tp.mergeVerifiedEmail)
-    // Its slug starts with the organisation's own, and the hint says so.
+    // Its slug starts with the organization's own, and the hint says so.
     expect(form.textContent).toContain(tp.org.slugHelp)
     expect(form.textContent).not.toContain(tp.slugHelp)
     expect(form.querySelector('[data-slot="org-trust"]')!.textContent).toBe(tp.org.trust)
-    // Whether a first sign-in makes an account is the organisation's registration mode, not a switch of the provider:
+    // Whether a first sign-in makes an account is the organization's registration mode, not a switch of the provider:
     // a note says so and leads to the settings.
     const note = form.querySelector<HTMLElement>('[data-slot="registration-note"]')!
     expect(note.textContent).toContain(tp.registrationNote)
@@ -121,7 +121,7 @@ describe("an organisation's own single sign-on", () => {
     await settle(() => section()!.querySelector('[data-provider="acme-sso"]') !== null, 'the new row')
   })
 
-  it('shows an organisation’s callback and ACS on its own host, and the entity ID on the site’s address', async () => {
+  it('shows an organization’s callback and ACS on its own host, and the entity ID on the site’s address', async () => {
     await open((id) => `/admin/tenants/${id}/signin`)
     await settle(() => section() !== null, 'the section')
     await click(buttonIn(section(), tp.add))
@@ -179,7 +179,7 @@ describe("an organisation's own single sign-on", () => {
     await settle(() => section()?.querySelector('[data-slot="feature-off"]') != null, 'the notice')
     expect(section()!.textContent).toContain(tp.org.featureOff)
     expect(buttonIn(section(), tp.add)).toBeNull()
-    // The list is still read for the site's SSO offered to the organisation (3.6 d4), but its own are not shown.
+    // The list is still read for the site's SSO offered to the organization (3.6 d4), but its own are not shown.
     expect(section()!.textContent).not.toContain('Acme SSO')
   })
 

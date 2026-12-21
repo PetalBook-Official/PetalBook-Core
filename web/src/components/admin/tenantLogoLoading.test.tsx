@@ -6,7 +6,7 @@ import { installDomShims, mount, settle, type FxMounted } from '@/testing/harnes
 import { addTenant, tenancyOn } from '@/testing/adminScene'
 import { TenantLogo } from './TenantLogo'
 
-// "No logo yet" is a statement about the organisation; it is not made before the organisation is read.
+// "No logo yet" is a statement about the organization; it is not made before the organization is read.
 
 beforeAll(installDomShims)
 beforeEach(() => localStorage.clear())
@@ -17,7 +17,7 @@ afterEach(async () => {
   m = undefined
 })
 
-it('does not say there is no logo while the organisation is being read', async () => {
+it('does not say there is no logo while the organization is being read', async () => {
   let release: () => void = () => undefined
   const gate = new Promise<void>((resolve) => (release = resolve))
   let id = ''

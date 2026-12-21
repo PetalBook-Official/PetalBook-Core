@@ -15,7 +15,7 @@ import {
 
 const css: string = readFileSync('src/index.css', 'utf8')
 
-describe('tag colours', () => {
+describe('tag colors', () => {
   it('are the ten names of docs/api.md', () => {
     expect(TAG_COLORS).toEqual(['gray', 'red', 'orange', 'amber', 'green', 'teal', 'blue', 'purple', 'pink', 'rose'])
     expect(isTagColor('rose')).toBe(true)
@@ -23,7 +23,7 @@ describe('tag colours', () => {
     expect(isTagColor(null)).toBe(false)
   })
 
-  it('a custom colour is #rrggbb in any case; anything else is no colour', () => {
+  it('a custom color is #rrggbb in any case; anything else is no color', () => {
     expect(parseTagColor('#A1B2C3')).toEqual({ kind: 'custom', hex: '#a1b2c3' })
     expect(parseTagColor('rose')).toEqual({ kind: 'preset', name: 'rose' })
     for (const bad of ['#abc', '#gggggg', 'abcdef', '#a1b2c3d', '', 7, undefined]) expect(parseTagColor(bad)).toBeNull()

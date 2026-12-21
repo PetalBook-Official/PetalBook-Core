@@ -9,7 +9,7 @@ import { ruleModes, savePage } from '@/testing/settingsPage'
 import { addTenant, setSite } from '@/testing/adminScene'
 import { AdminGate } from './AdminGate'
 
-// The sign-in policy an organisation decides inside what the site allows: sessions.*, signin.passkeyRoles,
+// The sign-in policy an organization decides inside what the site allows: sessions.*, signin.passkeyRoles,
 // captcha.contexts and signin.mode are on the tenant's page, under the site's minimum the same way as the others.
 
 beforeAll(installDomShims)
@@ -34,7 +34,7 @@ const rows = (key: string) => [
 ]
 const follow = (row: HTMLElement) => row.querySelector('[role="switch"][aria-label$="' + tt.settings.follow + '"]')
 
-// The organisation whose layer the page shows under the site's: the default organisation has none (it follows the
+// The organization whose layer the page shows under the site's: the default organization has none (it follows the
 // site's), so one is picked.
 const ORG = '01TNOURSXX'
 async function open(scene?: (d: FixtureData) => unknown) {
@@ -99,7 +99,7 @@ describe('the sign-in policy on the tenant page', () => {
     expect(box('member').disabled).toBe(false)
   })
 
-  it("keeps the forms the site asks, and sends only an organisation's forms", async () => {
+  it("keeps the forms the site asks, and sends only an organization's forms", async () => {
     await open((d) =>
       setSite(
         d,
@@ -125,7 +125,7 @@ describe('the sign-in policy on the tenant page', () => {
       ['always', false],
       ['after_failures', true],
     ])
-    // Only login, forgot and register are an organisation's.
+    // Only login, forgot and register are an organization's.
     expect([...captcha.querySelectorAll('[data-form]')].map((f) => f.getAttribute('data-form'))).toEqual([
       'login',
       'forgot',

@@ -2,7 +2,7 @@
 // @ts-expect-error TS2591
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
-import { AVATAR_COLOURS, avatarOf, colourOf, initialsOf } from './avatar'
+import { AVATAR_COLORS, avatarOf, colorOf, initialsOf } from './avatar'
 import { contrast } from './contrast'
 
 describe('the default avatar mirrors the server', () => {
@@ -35,8 +35,8 @@ describe('the default avatar mirrors the server', () => {
     ['id', 0],
     ['01JD3K7A2M', 7],
     ['用户一', 11],
-  ])('the colour of %j is %i', (id, want) => {
-    expect(colourOf(id)).toBe(want)
+  ])('the color of %j is %i', (id, want) => {
+    expect(colorOf(id)).toBe(want)
   })
 
   it('keeps the avatar the server sent', () => {
@@ -45,13 +45,13 @@ describe('the default avatar mirrors the server', () => {
   })
 })
 
-// The twelve colours are CSS variables in both themes (index.css); the initials keep their contrast on each.
-describe('the twelve avatar colours', () => {
+// The twelve colors are CSS variables in both themes (index.css); the initials keep their contrast on each.
+describe('the twelve avatar colors', () => {
   // index.css as written: the bundler would hand back the compiled stylesheet.
   const css: string = readFileSync('src/index.css', 'utf8')
   const block = (selector: string) => {
     const start = css.indexOf(`\n${selector} {\n    --avatar-1-bg`)
-    if (start < 0) throw new Error(`no ${selector} block with the avatar colours`)
+    if (start < 0) throw new Error(`no ${selector} block with the avatar colors`)
     const body = css.slice(start, css.indexOf('\n}', start))
     return Object.fromEntries(
       [...body.matchAll(/--avatar-(\d+-(?:bg|fg)):\s*(#[0-9a-f]{6})/gi)].map((x) => [x[1], x[2]]),
@@ -63,11 +63,11 @@ describe('the twelve avatar colours', () => {
   ] as const) {
     it(`has all twelve with 4.5:1 contrast in the ${theme} theme`, () => {
       const v = block(selector)
-      expect(Object.keys(v)).toHaveLength(AVATAR_COLOURS * 2)
-      for (let i = 1; i <= AVATAR_COLOURS; i++) {
-        expect(contrast(v[`${i}-bg`], v[`${i}-fg`]), `colour ${i}`).toBeGreaterThanOrEqual(4.5)
+      expect(Object.keys(v)).toHaveLength(AVATAR_COLORS * 2)
+      for (let i = 1; i <= AVATAR_COLORS; i++) {
+        expect(contrast(v[`${i}-bg`], v[`${i}-fg`]), `color ${i}`).toBeGreaterThanOrEqual(4.5)
       }
-      expect(new Set(Object.values(v)).size).toBe(AVATAR_COLOURS * 2)
+      expect(new Set(Object.values(v)).size).toBe(AVATAR_COLORS * 2)
     })
   }
 })

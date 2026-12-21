@@ -29,7 +29,7 @@ import { fitScreen, manageError, UserPicker, useIsSite } from './shared'
 const PERSONAL = 'personal'
 const place = (mode: string) => tmv.space.storagePlaces[mode] ?? mode
 
-// "Move to another organisation" (docs/api.md, "Moving spaces and organisations"): the target, a new owner when the
+// "Move to another organization" (docs/api.md, "Moving spaces and organizations"): the target, a new owner when the
 // space needs one, the dry run the server makes by itself whenever either changes, and then the job.
 export function MoveSpaceTenantDialog({ space, onClose }: { space: AdminSpace; onClose: () => void }) {
   const site = useIsSite()
@@ -43,7 +43,7 @@ export function MoveSpaceTenantDialog({ space, onClose }: { space: AdminSpace; o
   const job = useJob(jobId)
   const qc = useQueryClient()
 
-  // The organisations that can be chosen: every one for a site administrator, those the person administers otherwise;
+  // The organizations that can be chosen: every one for a site administrator, those the person administers otherwise;
   // never the space's own, and the personal spaces unless it is already one.
   const options = useMemo(() => {
     const list: { id: string; name: string; default: boolean }[] = site

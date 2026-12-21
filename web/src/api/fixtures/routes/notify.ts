@@ -1,4 +1,4 @@
-// The notification centre and the person's own preferences. A notification is a record a test puts in the data
+// The notification center and the person's own preferences. A notification is a record a test puts in the data
 // (`addNotification`); nothing in the fixtures makes one by itself.
 
 import type { NotificationItem } from '../../types.ts'

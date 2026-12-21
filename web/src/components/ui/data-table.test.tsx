@@ -471,7 +471,7 @@ describe('moving a column by dragging its header', () => {
     expect(saved()).toBeNull()
   })
 
-  it('stops at Escape, and a cancelled touch changes nothing', async () => {
+  it('stops at Escape, and a canceled touch changes nothing', async () => {
     m = await mount(<Probe />, { fixtures: true })
     placeHeaders()
     await pointer('pointerdown', th('seen'), 350)

@@ -38,7 +38,7 @@ import { tdom } from '@/i18n/domains'
 import { absoluteTime, relativeTime } from '@/lib/time'
 
 // A tenant's claimed email domains (3.6 d2): claim one, publish the record it shows, check it, keep others from making
-// organisations on it, remove it. One component for the site's page of a tenant (its Sign-in tab) and the tenant's own
+// organizations on it, remove it. One component for the site's page of a tenant (its Sign-in tab) and the tenant's own
 // console. The code is shown only by the answer that made it (the server keeps a hash), so the records are shown
 // while the page holds that answer, and a new code brings them back.
 
@@ -63,7 +63,7 @@ export function useNowUntil(deadline: number): [number, () => void] {
 }
 
 // `providers`: the tenant's own sign-in providers a verified domain may be routed to (3.6 d3); left out while the
-// organisation has no single sign-on of its own. `offered`: the site's SSO offered to the tenant, which a domain may be
+// organization has no single sign-on of its own. `offered`: the site's SSO offered to the tenant, which a domain may be
 // routed to as well (3.6 d4). With neither, no routing is shown.
 export function DomainsSection({
   tenant,

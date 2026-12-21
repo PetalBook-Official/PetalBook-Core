@@ -16,7 +16,7 @@ afterEach(async () => {
 })
 
 describe('brand icons', () => {
-  it('draws each brand from its provider type, in the text colour, hidden from readers', async () => {
+  it('draws each brand from its provider type, in the text color, hidden from readers', async () => {
     m = await mount(
       <>
         {BRANDS.map((b) => (
@@ -52,12 +52,12 @@ describe('brand icons', () => {
     expect(isBrand('toString')).toBe(false)
   })
 
-  it('draws Google and Microsoft in their own colours only when asked', async () => {
+  it('draws Google and Microsoft in their own colors only when asked', async () => {
     m = await mount(
       <>
-        <BrandIcon type="google" colour />
-        <BrandIcon type="microsoft" colour />
-        <BrandIcon type="apple" colour />
+        <BrandIcon type="google" color />
+        <BrandIcon type="microsoft" color />
+        <BrandIcon type="apple" color />
       </>,
       { entries: ['/'], fixtures: true },
     )
@@ -100,11 +100,11 @@ describe('brand icons', () => {
       ts.login.withProvider('Acme Entra'),
     ])
     expect(ts.login.withBrand.google).toMatch(/Google/)
-    // The mark is decorative: the text names the brand. It is in colour for Google and Microsoft.
+    // The mark is decorative: the text names the brand. It is in color for Google and Microsoft.
     for (const a of document.querySelectorAll('a'))
       expect(a.querySelector('svg')!.getAttribute('aria-hidden')).toBe('true')
-    expect(document.querySelector('a svg[data-brand="google"][data-colour]')).not.toBeNull()
-    expect(document.querySelector('a svg[data-brand="microsoft"][data-colour]')).not.toBeNull()
+    expect(document.querySelector('a svg[data-brand="google"][data-color]')).not.toBeNull()
+    expect(document.querySelector('a svg[data-brand="microsoft"][data-color]')).not.toBeNull()
     // 44 px high, the least a touch target and the brands ask for.
     for (const a of document.querySelectorAll('a')) expect(a.className).toMatch(/(^|\s)h-11(\s|$)/)
     expect(signInText({ name: 'GOOGLE', icon: 'preset:google' })).toBe(ts.login.withBrand.google)

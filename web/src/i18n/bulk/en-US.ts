@@ -20,7 +20,7 @@ export const bulkEn: BulkMessages = {
     source: 'Source',
     created: 'Created',
     icon: 'Icon',
-    color: 'Colour',
+    color: 'Color',
   },
   removeField: 'Remove this field from the pages',
   apply: 'Apply',

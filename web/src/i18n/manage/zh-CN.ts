@@ -399,7 +399,7 @@ export const manageZhCN: ManageMessages = {
     done: '完成',
     failed: (why) => (why ? `没做完：${why}` : '没做完'),
     interrupted: '服务器停止了，没做完。',
-    cancelled: '已取消',
+    canceled: '已取消',
   },
   view: {
     title: (name) => `查看「${name}」的内容`,

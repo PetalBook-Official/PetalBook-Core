@@ -236,7 +236,7 @@ const nodeWith = (tok: Tok, extra: Mark | null, marks: Mark[] | undefined): Node
 // Operations to inline nodes: unchanged text as it is, inserted and deleted
 // text carrying the insertion or deletion mark, same text with other
 // formatting carrying the format mark (and the old marks, so the old side can
-// be read back). Neighbours alike are joined into one text node.
+// be read back). Neighbors alike are joined into one text node.
 export function opsToNodes(ops: readonly Op[]): Node[] {
   const out: Node[] = []
   let last: { node: Node; id: string } | null = null

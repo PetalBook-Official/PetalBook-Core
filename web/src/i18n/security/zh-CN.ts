@@ -288,7 +288,7 @@ export const securityZhCN = {
         tooEarly: '身份提供方需要时间读取下一张证书，所以要等一天才能完成。只有它已经拿到证书时才点“立即完成”。',
         started: '下一把密钥已生成并发布',
         finished: '现在由下一把密钥签名',
-        cancelled: '轮换已取消',
+        canceled: '轮换已取消',
       },
     },
     github: {

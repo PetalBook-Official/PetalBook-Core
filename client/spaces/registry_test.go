@@ -155,10 +155,10 @@ func TestDeletingASpaceForgetsItsRowsInTheSameStep(t *testing.T) {
 		t.Fatal(err)
 	}
 	if f, _ := userstate.ListFavorites(ctx, st.Q(), "local", "AAAAAAAAAA"); len(f) != 0 {
-		t.Fatalf("favourites of the removed space: %v", f)
+		t.Fatalf("favorites of the removed space: %v", f)
 	}
 	if f, _ := userstate.ListFavorites(ctx, st.Q(), "local", "BBBBBBBBBB"); len(f) != 1 {
-		t.Fatalf("favourites of the other space: %v", f)
+		t.Fatalf("favorites of the other space: %v", f)
 	}
 }
 

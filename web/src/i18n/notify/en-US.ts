@@ -46,8 +46,8 @@ export const notifyEn: NotifyMessages = {
     publishing_taken_down: 'Public pages taken down',
     publishing_failed: 'Publishing failed',
     pages_left_on_github: 'Pages left on GitHub',
-    space_moved_tenant: 'Space moved to another organisation',
-    tenant_merged: 'Organisation merged',
+    space_moved_tenant: 'Space moved to another organization',
+    tenant_merged: 'Organization merged',
     feedback_received: 'New feedback',
     feedback_reply: 'Reply to your feedback',
     join_approved: 'Joined',
@@ -88,11 +88,11 @@ export const notifyEn: NotifyMessages = {
       okTitle: (space: string) => `The sync of “${space}” works again`,
       okBody: 'The connection is back, and the changes that piled up will be pushed.',
       failedBody: {
-        auth: 'The remote does not accept the current authorisation: connect again.',
+        auth: 'The remote does not accept the current authorization: connect again.',
         hostkey: "The remote server's host key changed: it needs you to confirm.",
         clone: 'The remote repository cannot be opened: check the address and the permissions.',
         rewritten: "The remote's history was rewritten: you decide whether to accept it or keep yours.",
-        connection_expired: 'The GitHub authorisation ran out: connect again.',
+        connection_expired: 'The GitHub authorization ran out: connect again.',
         connection_missing: 'The connection the sync used is gone: choose another one.',
         fallback: 'Something went wrong reaching the remote. Open it for details.',
       },
@@ -130,11 +130,11 @@ export const notifyEn: NotifyMessages = {
     emergencySignin: {
       title: (name: string) => `${name} entered with an emergency account`,
       body: (until: string) =>
-        `Single sign-on was bypassed: the entry reaches the organisation's administration only, until ${until}. Review its members and settings if this was not agreed.`,
+        `Single sign-on was bypassed: the entry reaches the organization's administration only, until ${until}. Review its members and settings if this was not agreed.`,
     },
     emergencyUnready: {
       title: (name: string) => `${name} is no longer a usable emergency account`,
-      body: 'They were the only emergency account that could be used, and the organisation requires single sign-on: if the identity provider fails, nobody can get in. Name another emergency account, or ask them to add a passkey again.',
+      body: 'They were the only emergency account that could be used, and the organization requires single sign-on: if the identity provider fails, nobody can get in. Name another emergency account, or ask them to add a passkey again.',
     },
     emergencyAction: {
       title: (name: string) => `${name} changed sign-in with emergency access`,
@@ -149,13 +149,13 @@ export const notifyEn: NotifyMessages = {
     },
     quotaNear: {
       title: (what, scope) =>
-        scope === 'tenant' ? `The organisation's ${what} is nearly full` : `Your ${what} is nearly full`,
+        scope === 'tenant' ? `The organization's ${what} is nearly full` : `Your ${what} is nearly full`,
       body: (used, limit, org) =>
         `${org ? `${org}: ` : ''}${used} used of ${limit} (80 % or more). Over the limit, the spaces that count toward it become read only.`,
     },
     quotaOver: {
       title: (what, scope) =>
-        scope === 'tenant' ? `The organisation's ${what} is over its limit` : `Your ${what} is over its limit`,
+        scope === 'tenant' ? `The organization's ${what} is over its limit` : `Your ${what} is over its limit`,
       body: (used, limit, org) =>
         `${org ? `${org}: ` : ''}${used} used, over ${limit}. The spaces that count toward it are read only now: you can read and delete, not save or add.`,
       spaces: (used, limit, org) => `${org ? `${org}: ` : ''}${used} spaces, over ${limit}: no new space can be made.`,
@@ -169,7 +169,7 @@ export const notifyEn: NotifyMessages = {
     joinRequested: {
       title: (name: string) => `${name} asks to join`,
       body: (domain: string) =>
-        `They signed up with an address on ${domain}. Approve or deny the request in the organisation's sign-in settings.`,
+        `They signed up with an address on ${domain}. Approve or deny the request in the organization's sign-in settings.`,
     },
     joinApproved: {
       title: (tenant: string) => `Welcome to ${tenant}`,
@@ -211,10 +211,10 @@ export const notifyEn: NotifyMessages = {
         n === 1
           ? site
             ? 'New feedback for the server’s administrators'
-            : 'New feedback for your organisation'
+            : 'New feedback for your organization'
           : site
             ? `${n} new feedback items for the server’s administrators`
-            : `${n} new feedback items for your organisation`,
+            : `${n} new feedback items for your organization`,
     },
     feedbackReply: {
       title: (kind: string) => `Your ${kind} was answered`,

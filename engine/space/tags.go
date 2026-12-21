@@ -10,16 +10,16 @@ import (
 	"petalbook.app/core/internal/yamlfile"
 )
 
-// tagsFile holds what a space says about its tags (their colours). It is a
+// tagsFile holds what a space says about its tags (their colors). It is a
 // file of the repository, so it travels with it.
 const tagsFile = ".petalbook/tags.yml"
 
-// TagColors are the colours a tag may have. How each looks is the client's
+// TagColors are the colors a tag may have. How each looks is the client's
 // business.
 var TagColors = []string{"gray", "red", "orange", "amber", "green", "teal", "blue", "purple", "pink", "rose"}
 
-// NormalTagColor returns a colour as it is stored: one of the names in
-// TagColors, or a colour of the person's own written `#rrggbb` (six
+// NormalTagColor returns a color as it is stored: one of the names in
+// TagColors, or a color of the person's own written `#rrggbb` (six
 // hexadecimal digits, in lower case whatever case they came in). ok is false
 // for anything else.
 func NormalTagColor(c string) (string, bool) {
@@ -40,7 +40,7 @@ func NormalTagColor(c string) (string, bool) {
 	return strings.ToLower(c), true
 }
 
-// MaxTagBytes is the longest tag a colour can be given to.
+// MaxTagBytes is the longest tag a color can be given to.
 const MaxTagBytes = 200
 
 // maxTagsFile is the most of the file that is read: it is written by the
@@ -132,7 +132,7 @@ func textNode(v string) *yaml.Node {
 	return yamlfile.Text(v)
 }
 
-// TagColors returns the colour of every tag that has one. Colours the server
+// TagColors returns the color of every tag that has one. Colors the server
 // does not know (written by hand) are left out, and a file that cannot be
 // used is read as the settings restored for it (see restore.go). It reads the
 // file each time: it is small, and may have come in with a pull.
@@ -154,7 +154,7 @@ func (s *Space) TagColors() map[string]string {
 	eachPair(tags, func(tag string, entry *yaml.Node, _ int) {
 		delete(out, tag)
 		if c, _ := r.value(entry, "color"); c != nil && c.Kind == yaml.ScalarNode {
-			// A value written by hand that is no colour leaves the tag without one.
+			// A value written by hand that is no color leaves the tag without one.
 			if v, ok := NormalTagColor(c.Value); ok {
 				out[tag] = v
 			}
@@ -282,7 +282,7 @@ func tagEntry(tags *yaml.Node, tag string) (entry *yaml.Node, at int, odd bool) 
 	return entry, at, false
 }
 
-// SetTagColor gives a tag a colour (see NormalTagColor; it is stored in its
+// SetTagColor gives a tag a color (see NormalTagColor; it is stored in its
 // normal form), or takes it away when color is "". The
 // tag need not be in use. Everything else in the file stays as it is (the
 // views of the tag too). The change is committed like any other.
@@ -293,7 +293,7 @@ func (s *Space) SetTagColor(by Author, tag, color string) error {
 	if color != "" {
 		c, ok := NormalTagColor(color)
 		if !ok {
-			return invalidf("The colour must be one of %s, or a colour written #rrggbb.", strings.Join(TagColors, ", "))
+			return invalidf("The color must be one of %s, or a color written #rrggbb.", strings.Join(TagColors, ", "))
 		}
 		color = c
 	}

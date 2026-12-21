@@ -16,7 +16,7 @@ export interface CodeLanguage {
 
 // What the highlighter knows (lowlight's "common" set), under the names people
 // use. A test checks every id and alias against the highlighter, so the list
-// cannot promise colours that are not there. "Plain text" is not in it: it is
+// cannot promise colors that are not there. "Plain text" is not in it: it is
 // the absence of a language.
 export const LANGUAGES: readonly CodeLanguage[] = [
   { id: 'bash', name: 'Bash', aliases: ['sh', 'zsh'] },
@@ -53,7 +53,7 @@ export const LANGUAGES: readonly CodeLanguage[] = [
   { id: 'yaml', name: 'YAML', aliases: ['yml'] },
 ]
 
-// Diagrams are drawn instead of coloured; the picker offers them as a language.
+// Diagrams are drawn instead of colored; the picker offers them as a language.
 export const DIAGRAM: CodeLanguage = { id: 'mermaid', name: 'Mermaid', aliases: ['mmd'] }
 
 export const PICKER_LANGUAGES: readonly CodeLanguage[] = [...LANGUAGES, DIAGRAM].sort((a, b) =>
@@ -79,7 +79,7 @@ export function resolveLanguage(attr: unknown): CodeLanguage | null {
   return word ? (byWord.get(word.toLowerCase()) ?? null) : null
 }
 
-// The word to hand to the highlighter, or null where nothing can be coloured.
+// The word to hand to the highlighter, or null where nothing can be colored.
 export function highlightWord(attr: unknown): string | null {
   const lang = resolveLanguage(attr)
   return lang && lang !== DIAGRAM ? (languageWord(attr) as string).toLowerCase() : null

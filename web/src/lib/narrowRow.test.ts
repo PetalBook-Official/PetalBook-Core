@@ -92,7 +92,7 @@ describe('fitChips', () => {
 })
 
 describe('rowFit', () => {
-  // Every character 6px in any font; a tag without a colour adds 18 (padding and border), a coloured one 16, a source
+  // Every character 6px in any font; a tag without a color adds 18 (padding and border), a colored one 16, a source
   // 18; the folder's icon and gap 16; "+" 7 and each digit 7.
   const metrics: RowMetrics = {
     line: 200,
@@ -121,7 +121,7 @@ describe('rowFit', () => {
     expect(rowFit(row(['ab', 'cd', 'ef', 'gh', 'ij', 'kl', 'mn']), metrics, none, false, measure)).toEqual({
       shown: 5,
     })
-    // Coloured tags are 2px narrower: in 196 six of 30 (200) do not fit, six of 28 (188) do.
+    // Colored tags are 2px narrower: in 196 six of 30 (200) do not fit, six of 28 (188) do.
     const six = row(['ab', 'cd', 'ef', 'gh', 'ij', 'kl'])
     expect(rowFit(six, { ...metrics, line: 196 }, none, false, measure)).toEqual({ shown: 5 })
     expect(rowFit(six, { ...metrics, line: 196 }, () => true, false, measure)).toEqual({ shown: 6 })
@@ -131,7 +131,7 @@ describe('rowFit', () => {
     })
   })
 
-  it("gives a favourite's row less room by the width of its star", () => {
+  it("gives a favorite's row less room by the width of its star", () => {
     const tags = ['ab', 'cd', 'ef', 'gh', 'ij', 'kl']
     expect(rowFit(row(tags), metrics, none, false, measure).shown).toBe(6)
     // 176 left: five with "+1" would take 184, four with "+2" take 150.

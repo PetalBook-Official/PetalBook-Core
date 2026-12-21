@@ -56,7 +56,7 @@ export function ViewAsDialog({
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [phase, setPhase] = useState<Phase>({ at: 'form' })
-  const [cancelling, setCancelling] = useState(false)
+  const [canceling, setCanceling] = useState(false)
   const [checkFailed, setCheckFailed] = useState(false)
   const text = reason.trim()
   const ok = text.length >= 1 && text.length <= 500
@@ -147,7 +147,7 @@ export function ViewAsDialog({
 
   // Withdraws a waiting request (the view that waits for the person) and leaves.
   const cancel = async () => {
-    setCancelling(true)
+    setCanceling(true)
     try {
       await inScope(() => manageApi.endViewAs(user))
     } catch {
@@ -194,7 +194,7 @@ export function ViewAsDialog({
               phase={phase}
               name={name}
               checkFailed={checkFailed}
-              cancelling={cancelling}
+              canceling={canceling}
               onCancel={() => void cancel()}
               onClose={onClose}
               onAgain={() => {
@@ -214,7 +214,7 @@ function Waiting({
   phase,
   name,
   checkFailed,
-  cancelling,
+  canceling,
   onCancel,
   onClose,
   onAgain,
@@ -222,7 +222,7 @@ function Waiting({
   phase: Exclude<Phase, { at: 'form' }>
   name: string
   checkFailed: boolean
-  cancelling: boolean
+  canceling: boolean
   onCancel: () => void
   onClose: () => void
   onAgain: () => void
@@ -266,9 +266,9 @@ function Waiting({
           </p>
           {note}
           <DialogFooter>
-            <Button type="button" variant="outline" disabled={cancelling} onClick={onCancel}>
-              {cancelling && <Spinner />}
-              {cancelling ? v.cancelling : v.cancelRequest}
+            <Button type="button" variant="outline" disabled={canceling} onClick={onCancel}>
+              {canceling && <Spinner />}
+              {canceling ? v.canceling : v.cancelRequest}
             </Button>
           </DialogFooter>
         </div>

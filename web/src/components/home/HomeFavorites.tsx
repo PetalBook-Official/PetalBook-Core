@@ -9,7 +9,7 @@ import { favoriteHref, favoriteName } from '@/lib/favorites'
 import { t } from '@/i18n'
 import { th } from '@/i18n/home'
 
-// The person's own favourites, in their order (the same list and the same moves as in the sidebar).
+// The person's own favorites, in their order (the same list and the same moves as in the sidebar).
 export function HomeFavorites() {
   const allowed = useCanFavorite()
   const { list, items, moveBy, clear, dragProps, keyProps } = useFavoriteList(allowed)

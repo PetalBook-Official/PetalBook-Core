@@ -46,7 +46,7 @@ export interface NewSpaceThen {
   openSync: boolean
 }
 
-// The "where" of the option "other (by address)" and of the organisation's own storage target.
+// The "where" of the option "other (by address)" and of the organization's own storage target.
 // Where attachments can go (the values storage.assets takes), in the order they are offered.
 const PLACES = ['space', 'repository', 'bucket'] as const
 type Place = (typeof PLACES)[number]
@@ -91,7 +91,7 @@ function NewSpaceForm({
   const providers = (connections.data?.providers ?? []).filter((p) => p.configured && p.capabilities.createRepo)
   const [name, setName] = useState('')
   // Where the space is stored, once the person picks: '' is this server, else the id of a provider, OTHER for a plain
-  // address given afterwards, or TENANT for the organisation's storage target. Until then the default decides.
+  // address given afterwards, or TENANT for the organization's storage target. Until then the default decides.
   const [picked, setWhere] = useState<string | null>(null)
   // What the settings say a new space's attachments do for this person: the default, what they may ask for, and
   // whether a lock (or a rule allowing only one answer) leaves no choice. null until it is read; the box is then hidden.
@@ -134,7 +134,7 @@ function NewSpaceForm({
           }
     },
   }).data
-  // What the modes allow: the server's disk, a remote of their own (a platform, or an address), the organisation's target.
+  // What the modes allow: the server's disk, a remote of their own (a platform, or an address), the organization's target.
   const modes = rule?.modes
   const canServer = !modes || modes.allowed.includes('server')
   const canOwn = !modes || modes.allowed.includes('own')
@@ -495,7 +495,7 @@ function NewSpaceForm({
                   </p>
                 ) : owners.isError ? (
                   <p role="alert" className="text-sm text-destructive break-words">
-                    {t.fmt.labelled(tg.newSpace.ownersFailed, owners.error.message)}
+                    {t.fmt.labeled(tg.newSpace.ownersFailed, owners.error.message)}
                   </p>
                 ) : list.length === 0 ? (
                   <div className="grid grid-cols-1 gap-2 text-sm">
@@ -519,7 +519,7 @@ function NewSpaceForm({
                       {list.map((o) => (
                         <option key={o.login} value={o.login}>
                           {o.login}
-                          {o.type === 'Organization' ? ` · ${tg.newSpace.organisation}` : ''}
+                          {o.type === 'Organization' ? ` · ${tg.newSpace.organization}` : ''}
                           {o.needsInstall ? ` · ${tg.newSpace.needsInstall}` : ''}
                         </option>
                       ))}

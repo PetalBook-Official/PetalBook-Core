@@ -1,5 +1,5 @@
-// Light / dark / follow-system, as a class on <html>, and a colour palette, as
-// `data-palette` on <html> (src/lib/palettes.ts; the colours are CSS variables
+// Light / dark / follow-system, as a class on <html>, and a color palette, as
+// `data-palette` on <html> (src/lib/palettes.ts; the colors are CSS variables
 // in index.css). Small enough to own: the usual library injects a <script> from
 // inside a React component, which React 19 logs as an error on every load.
 //
@@ -7,7 +7,7 @@
 // public/theme-init.js, so there is no flash of the wrong mode. That file knows
 // nothing of palettes: the palette is applied here, as this module loads, which
 // is as soon as the bundle runs. A person who chose another palette may see
-// the default colours for a moment before that, on the very first paint.
+// the default colors for a moment before that, on the very first paint.
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { isPaletteId, type PaletteId } from '@/lib/palettes'

@@ -49,8 +49,8 @@ const errorText = (e: unknown) =>
       ? e.message
       : t.auth.failed
 
-// The site's storage organisation (docs/api.md, "The site's storage organisation"), in the site console under Storage:
-// the GitHub organisation that is the storage the site provides to every tenant, whether it works, the earlier ones that
+// The site's storage organization (docs/api.md, "The site's storage organization"), in the site console under Storage:
+// the GitHub organization that is the storage the site provides to every tenant, whether it works, the earlier ones that
 // spaces are still on, and the rebuild of spaces from its repositories. Site administrators only.
 export function SiteStorageTarget() {
   const site = useAcrossSite()
@@ -63,7 +63,7 @@ function Part() {
   if (targets.isError)
     return (
       <ErrorState
-        message={t.fmt.labelled(tss.loadFailed, errorText(targets.error))}
+        message={t.fmt.labeled(tss.loadFailed, errorText(targets.error))}
         onRetry={() => void targets.refetch()}
       />
     )
@@ -110,7 +110,7 @@ function reasonText(reason: string): string {
   return tst.reasons[reason] ?? tst.reasons.other
 }
 
-// The target in use: its organisation, state with the reason, the spaces stored there, and the checks.
+// The target in use: its organization, state with the reason, the spaces stored there, and the checks.
 function Current({ target }: { target: Target }) {
   const check = useCheckSiteStorageTarget()
   const [error, setError] = useState('')

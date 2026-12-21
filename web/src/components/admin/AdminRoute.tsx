@@ -21,7 +21,7 @@ import { useRolesAccess } from './roles/useRolesAccess'
 import { useConsoleScopes } from './ScopeSelector'
 import { GROUP_IDS, groupOfCategory } from './settings/categories'
 
-// The tenant made with the server: its people are no organisation's (their spaces are their own).
+// The tenant made with the server: its people are no organization's (their spaces are their own).
 const DEFAULT_TENANT_ID = '0000000000'
 import { bannerExpected, ScopeBanner, TenantScope, useAdminPaths } from './TenantScope'
 import { TenantPage } from './TenantPage'
@@ -90,9 +90,9 @@ function Console({ scope, segments, siteUser }: { scope: string | null; segments
   const me = useSession().data?.user
   const ownTenant = ownTenantOf(me)
   const ownTenantName = ownTenant?.name
-  // An organisation's console: a tenant's (its own administrator's, or a site administrator's in its scope), not the
-  // default tenant's, which is no organisation.
-  // The default organisation's console: a site administrator's in its scope, or its own administrator's.
+  // An organization's console: a tenant's (its own administrator's, or a site administrator's in its scope), not the
+  // default tenant's, which is no organization.
+  // The default organization's console: a site administrator's in its scope, or its own administrator's.
   const inDefault = !site && (scope ?? ownTenant?.id) === DEFAULT_TENANT_ID
   const org =
     !site &&
@@ -104,7 +104,7 @@ function Console({ scope, segments, siteUser }: { scope: string | null; segments
   const auditOff = auditFeature !== true && !site
   // A session that holds the organization by its emergency proof is offered its administration only.
   const holding = usePlace().emergency !== null
-  // The roles page is the organisation's, while roles are on and the person may read them.
+  // The roles page is the organization's, while roles are on and the person may read them.
   const roles = useRolesAccess()
   // The home is for whoever holds a key that opens one of its blocks (what the route admits, inside this scope), and
   // never for an emergency proof, which does not reach it.
@@ -123,7 +123,7 @@ function Console({ scope, segments, siteUser }: { scope: string | null; segments
       )
       .map((s) => ({
         ...s,
-        // The default organisation has no settings of its own (its people follow the site's): in its console, in its
+        // The default organization has no settings of its own (its people follow the site's): in its console, in its
         // scope or its own administrator's, the section is one page that says so (and leads a site administrator to
         // the site's).
         tabs: (inDefault && s.key === 'settings'
@@ -147,7 +147,7 @@ function Console({ scope, segments, siteUser }: { scope: string | null; segments
       .filter((s) => s.tabs.length > 0),
   )
   const person = first === 'user' && second !== undefined
-  // The organisation picked on the settings stays picked from one group to the next.
+  // The organization picked on the settings stays picked from one group to the next.
   const picked = new URLSearchParams(search).get('tenant')
   const keep = first === 'settings' && picked ? `?tenant=${encodeURIComponent(picked)}` : ''
   // A tenant's own page: `/admin/tenants/<id>/<tab>`; the section's own pages are tenants, plans and domains.
@@ -215,9 +215,9 @@ function Console({ scope, segments, siteUser }: { scope: string | null; segments
             ? (tenantRow.data?.tenant.name ?? tc.crumbTenant)
             : undefined
       }
-      // Acting beyond one's own rights says so, and leads out to the organisation's page: a site administrator's entry from
+      // Acting beyond one's own rights says so, and leads out to the organization's page: a site administrator's entry from
       // the list or the search, or a scope where something is held across the site only. Whoever administers the
-      // organisation by its own roles (capacity tenant_admin) is in their console, not acting, and has none.
+      // organization by its own roles (capacity tenant_admin) is in their console, not acting, and has none.
       banner={
         scope !== null && bannerExpected(scopes.data, scope, actsAsSite) ? (
           <ScopeBanner tenantId={scope} name={tenant.data?.name} />

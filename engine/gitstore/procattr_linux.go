@@ -8,7 +8,7 @@ import (
 
 // killedWithParent: git gets SIGTERM when the server dies, whatever kills
 // it, and removes its lock files as it ends. What git started (ssh, a remote
-// helper) is not signalled; it ends when git's end of its pipes closes.
+// helper) is not signaled; it ends when git's end of its pipes closes.
 const killedWithParent, killsChildrenWithParent = true, false
 
 func tieToParent(a *syscall.SysProcAttr) { a.Pdeathsig = syscall.SIGTERM }

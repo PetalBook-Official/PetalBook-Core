@@ -63,7 +63,7 @@ export function ReverifyDialog({
 }) {
   const has = (m: ReverifyOffer['methods'][number]) => offer.methods.includes(m)
   const [step, setStep] = useState<'choose' | 'code'>('choose')
-  // On an organisation's own host a passkey is used on the app's host.
+  // On an organization's own host a passkey is used on the app's host.
   const tenantHost = useTenantHost()
   const [busy, setBusy] = useState<'passkey' | 'password' | 'send' | 'code' | 'leave' | null>(null)
   const [error, setError] = useState('')
@@ -97,7 +97,7 @@ export function ReverifyDialog({
       return onVerified()
     } catch (e) {
       if (e instanceof ApiError) setError(failed(e, tr.passkeyFailed))
-      else setError(passkeyFailure(e) === 'cancelled' ? tr.passkeyCancelled : tr.passkeyFailed)
+      else setError(passkeyFailure(e) === 'canceled' ? tr.passkeyCanceled : tr.passkeyFailed)
     }
     setBusy(null)
   }

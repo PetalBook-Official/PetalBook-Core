@@ -69,8 +69,8 @@ export interface ConnectionsData {
   // installations of the App.
   forges: AdminForge[]
   github: Extract<AdminGitHub, { configured: true }> | null
-  // The site's further GitHub providers (an App each, on a GitHub of its own), and the organisation's own; whether the
-  // organisation may add its own now (features.ownGithub); and the device flows of people, by provider id.
+  // The site's further GitHub providers (an App each, on a GitHub of its own), and the organization's own; whether the
+  // organization may add its own now (features.ownGithub); and the device flows of people, by provider id.
   ghMore: Extract<AdminGitHub, { configured: true }>[]
   orgGh: Extract<AdminGitHub, { configured: true }>[]
   ownGithub: boolean
@@ -78,7 +78,7 @@ export interface ConnectionsData {
   // The address a device flow's answer names, when a test makes it differ from GitHub's own.
   deviceUri?: string
   installations: GitHubInstallation[]
-  // The claims of the organisation's installations that wait for GitHub's event (the person's never do).
+  // The claims of the organization's installations that wait for GitHub's event (the person's never do).
   pendingClaims: GitHubPendingClaim[]
   // The spaces that sync through each installation, by its id.
   installationSpaces: Record<number, { id: string; name: string }[]>
@@ -245,7 +245,7 @@ export function addNotification(
   })
 }
 
-// A space with problems, as the notification centre lists it (a state that holds now, not an event).
+// A space with problems, as the notification center lists it (a state that holds now, not an event).
 export function addProblems(
   d: { area: AreaData },
   space: { id: string; name: string },

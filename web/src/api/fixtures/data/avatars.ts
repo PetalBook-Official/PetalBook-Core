@@ -1,15 +1,15 @@
 // The pictures the mock plays (docs/api.md, "Avatars and brand icons"): every person has the default avatar (initials
-// and a colour chosen by the id, by the server's own rules: lib/avatar) until they set one, every organisation no logo
+// and a color chosen by the id, by the server's own rules: lib/avatar) until they set one, every organization no logo
 // until one is set. A picture is kept as the bytes the page sent (data/avatars.ts holds them per fixture server), and
 // answers at its address; the address changes with every new picture (`v`).
 
-import { colourOf, initialsOf } from '../../../lib/avatar.ts'
+import { colorOf, initialsOf } from '../../../lib/avatar.ts'
 import type { Avatar } from '../../types.ts'
 import type { FixtureData } from './model.ts'
 
-export { colourOf, initialsOf }
+export { colorOf, initialsOf }
 
-// Two small pictures: a gradient for a person, a chequer for an organisation. Used for what is seeded and for a
+// Two small pictures: a gradient for a person, a checker for an organization. Used for what is seeded and for a
 // picture taken from a provider (the mock fetches nothing).
 const PERSON_PNG =
   'iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAIAAACQkWg2AAACRElEQVR42gXBQafsMBQA4P7ELqurrKqLLKKrwyU6hKkwHEq0hFYohxItoVFKGEaHy+X9ovd92V3CzX7uSt78cTfqhuct9a1et8Yb+9uY2463szdNt3d3WLJU/iQmU/VIXKXmmUAn+UoKk+4TmmTGZG1yUyKX/JICZbGUkT1ipSJ/xkZHeEWJUfVRm4hjNDbaKToXaYmeYlizrXxsTG3Vc+N6a14b4Cb7TZlNjxvazUybdZtbNqLNr1vwGZWK2JMqTfxFDRL0JA2pkbQlnMg4sgs5IlrJewp7NpfPmem5es0c56afwcxynJWd9TSjm80yW5rdOpOf/T6HkA2lHthrqHDg/dCYAcZB2kFNg3YDLoOhwa6D8wPtgw9DODIsX8gQqx65wWZEsCgnVA71gkhoVrQe3Y4U0B8YzqwrsWN9V5mOj11jO5g66Tq1dJo6XDvjO7t3LnR0dP7swpW1Zd8y01Zjy23bTC24Vi6tolavLfrW7K0NrTtaOlt/tSFlUBpgI1QW+ASNA1hAEqgVtAfcwQSwB7gT6AKfILwzUY6CWVFNgjvRLAJIyFUoL/QuMAhzCHsKdwlKwr9F+GR1aWs21ZWr+VI3VMNaS1+rvdahxqM2Z22v2qWa3rX/1OGbsXJizLFqYZxYszLwTO5MBaYPhiczF7OJuTejD/NfFn6zonQFW4qKCr4WjS9gL2Qo1FHos8CrMKmw78J9CvoW/rcIf1leLjmjvFpz7vNmzyHk8sjVmesrx5Sbd24/ufvm9Jv7vzz8+w/rDbgQA3ZVdgAAAABJRU5ErkJggg=='
@@ -67,7 +67,7 @@ export function settleAvatars(d: FixtureData): void {
   for (const u of d.auth.users) {
     const a: Avatar | undefined = u.avatar
     if (!a || 'initials' in a)
-      u.avatar = { initials: initialsOf(u.name ?? '', u.username ?? ''), colour: colourOf(u.id) }
+      u.avatar = { initials: initialsOf(u.name ?? '', u.username ?? ''), colour: colorOf(u.id) }
   }
   for (const t of d.admin.tenants) if (t.logo === undefined) t.logo = null
   // A space has no icon until one is set (docs/api.md, "A space's icon"): the server says null, never leaves it out.

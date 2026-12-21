@@ -20,9 +20,9 @@ const FORM = 'role-editor-form'
 
 export type EditorTab = 'role' | 'holders'
 
-// Making and changing a role: its name, its description and what it holds. An organisation role holds some of the
-// organisation's permissions, as a checklist grouped by area; a space role holds some of the four a space has (reading
-// is always on). Someone who may only read roles sees the same dialog with nothing to change. An organisation role that
+// Making and changing a role: its name, its description and what it holds. An organization role holds some of the
+// organization's permissions, as a checklist grouped by area; a space role holds some of the four a space has (reading
+// is always on). Someone who may only read roles sees the same dialog with nothing to change. An organization role that
 // exists has a second tab for its holders, to give it to more people and groups or take it back; they change at once,
 // so that tab has nothing to save. Deleting is asked for at the end of the role's own tab, apart from the buttons that
 // save.
@@ -81,7 +81,7 @@ export function RoleEditor({
     keys.size !== applied.keys.length ||
     applied.keys.some((k) => !keys.has(k))
 
-  // A template fills the form in; a key behind a feature the organisation lacks is left out, as it could not be saved.
+  // A template fills the form in; a key behind a feature the organization lacks is left out, as it could not be saved.
   const fill = (id: 'blank' | RoleTemplateId) => {
     setStarted(id)
     setAsking(null)
@@ -147,7 +147,7 @@ export function RoleEditor({
       onClose()
     } catch (err) {
       const code = (err as { code?: string }).code
-      // A name the rules or the organisation refuse is told at the name.
+      // A name the rules or the organization refuse is told at the name.
       if (code === 'role_exists' || code === 'invalid_role') setNameError(roleError(err))
       else setError(roleError(err))
     }
@@ -288,8 +288,8 @@ export function RoleEditor({
   )
 }
 
-// The organisation's permissions a role may hold, by area. Only the keys a custom role may hold are offered; one that
-// needs a feature the organisation does not have is shown disabled with the reason (and can still be unticked when the
+// The organization's permissions a role may hold, by area. Only the keys a custom role may hold are offered; one that
+// needs a feature the organization does not have is shown disabled with the reason (and can still be unticked when the
 // role holds it).
 function KeyChecklist({
   tenant,

@@ -7,7 +7,7 @@ import { baseName, type FileItem } from '@/lib/folders'
 import { saveHeaderKeys } from '@/editor/headerSave'
 import { t } from '@/i18n'
 
-// "Icon and colour" of one folder (kept in space.yml) or one page (kept in its header).
+// "Icon and color" of one folder (kept in space.yml) or one page (kept in its header).
 export default function StyleDialog({ item, onClose }: { item: FileItem; onClose: () => void }) {
   return item.kind === 'folder' ? (
     <FolderStyle path={item.path} onClose={onClose} />

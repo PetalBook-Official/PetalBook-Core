@@ -117,7 +117,7 @@ type Service struct {
 	cfg    Config
 	log    *slog.Logger
 	now    func() time.Time
-	// locks serialise work on one page's drafts (a user's store, commit and
+	// locks serialize work on one page's drafts (a user's store, commit and
 	// save against each other, the sweeper, and the page's deletion) without a
 	// lock per page: a page hashes to one of these.
 	locks [64]sync.Mutex
@@ -192,7 +192,7 @@ func (s *Service) lock(spaceID, pageID, _ string) *sync.Mutex {
 }
 
 // bookkeeping returns a context for what must be finished once a file has been
-// written: not cancelled when the client goes away or the server is stopping,
+// written: not canceled when the client goes away or the server is stopping,
 // but bounded. Without it a dropped request leaves a draft that is already in
 // the file, which later shows up as a false conflict.
 func bookkeeping(ctx context.Context) (context.Context, context.CancelFunc) {
@@ -381,7 +381,7 @@ func (s *Service) GetMany(ctx context.Context, sp *space.Space, spaceID, userID 
 }
 
 // Label is what a listing shows for a page from its reader's own draft, by
-// the rule a file is labelled by (page.Label): the draft's title, else the
+// the rule a file is labeled by (page.Label): the draft's title, else the
 // first line of its body; Untitled says which.
 type Label struct {
 	Title, Label string

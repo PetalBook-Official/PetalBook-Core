@@ -41,7 +41,7 @@ func LoopbackHost(hostport string) bool {
 // Origin; a request without either (curl, a script) is not a browser acting for
 // a web page and passes.
 //
-// An Origin is accepted only if it is in origins (normalised), or if
+// An Origin is accepted only if it is in origins (normalized), or if
 // restrictHost is on (loopback-only mode) and the Origin is a plain-http
 // loopback address on the port the request was sent to (the Host header, which
 // has already passed the loopback check). In particular there is no "same as

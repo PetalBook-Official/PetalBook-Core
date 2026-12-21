@@ -257,7 +257,7 @@ describe("a tenant's spaces to move", () => {
 })
 
 describe('the mode in the list of spaces', () => {
-  it("names the target of a space at the organisation's storage, and nothing for the others", async () => {
+  it("names the target of a space at the organization's storage, and nothing for the others", async () => {
     m = await mount(
       <>
         <LocationBadge location="tenant" counted={false} mode="tenant" target="tgt-acme" />

@@ -11,7 +11,7 @@ import { AdminGate } from './AdminGate'
 
 // The lower mode tighten and the notes of rules, on the Settings page against the fixture server: the site offers
 // "minimum" only for a key that has an order of strictness, a tenant sees the site's note and what its own value may
-// not be looser than, and the controls grey out what the server would refuse.
+// not be looser than, and the controls gray out what the server would refuse.
 
 beforeAll(installDomShims)
 beforeEach(() => localStorage.clear())
@@ -34,7 +34,7 @@ const rows = (key: string) => [
   ...document.querySelectorAll<HTMLElement>(`[data-slot="setting-row"][data-key="${key}"]`),
 ]
 
-// The organisation whose layer the page shows under the site's: the default organisation has none (it follows the
+// The organization whose layer the page shows under the site's: the default organization has none (it follows the
 // site's), so one is picked.
 const ORG = '01TNOURSXX'
 async function open(scene?: (d: FixtureData) => unknown) {
@@ -77,7 +77,7 @@ describe('a minimum from the site', () => {
     ).toEqual({ lower: { mode: 'tighten', note: 'Company policy' } })
   })
 
-  it('shows a tenant the note and the floor, and greys out the looser choices and numbers', async () => {
+  it('shows a tenant the note and the floor, and grays out the looser choices and numbers', async () => {
     await open((d) => {
       setSite(d, 'registration.perHour', 20, { mode: 'tighten', note: 'Company policy: at most 20.' })
       setSite(d, 'storage.partial.unsupported', 'refuse', { mode: 'tighten' })

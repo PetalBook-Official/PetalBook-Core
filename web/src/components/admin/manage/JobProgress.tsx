@@ -21,7 +21,7 @@ function words(job: Job): string {
     case 'interrupted':
       return tg.jobs.interrupted
     case 'cancelled':
-      return tg.jobs.cancelled
+      return tg.jobs.canceled
   }
 }
 

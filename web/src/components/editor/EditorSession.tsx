@@ -372,7 +372,7 @@ export function EditorSession({
           getPage: (id) => client.getPage(id),
         },
         // What the editor would write for the original text, so an edit that
-        // is undone again is recognised as no change at all.
+        // is undone again is recognized as no change at all.
         normalizeBody: (md) => docToMarkdown(markdownToDoc(md)),
         drafts,
         readDraft: live.readStorable,
@@ -965,7 +965,7 @@ export function EditorSession({
       void invalidateListings(qc, space)
       toast.success(t.editor.moved(folder))
     } catch (e) {
-      toast.error(t.fmt.labelled(t.editor.moveFailed, failureText(e)))
+      toast.error(t.fmt.labeled(t.editor.moveFailed, failureText(e)))
       throw e
     }
   }
@@ -978,7 +978,7 @@ export function EditorSession({
     } catch (e) {
       controller.attach()
       if (controller.hasUnsaved()) controller.markDirty()
-      toast.error(t.fmt.labelled(t.editor.deleteFailed, failureText(e)))
+      toast.error(t.fmt.labeled(t.editor.deleteFailed, failureText(e)))
       return
     }
     controller.discard()
@@ -1091,7 +1091,7 @@ export function EditorSession({
     void invalidateListings(qc, space)
   }
   const removeCover = () =>
-    void chooseCover('').catch((e: unknown) => toast.error(t.fmt.labelled(t.cover.saveFailed, failureText(e))))
+    void chooseCover('').catch((e: unknown) => toast.error(t.fmt.labeled(t.cover.saveFailed, failureText(e))))
   // The banner coming or going moves the text under it: the caret of someone typing stays in view.
   const hadCover = useRef(coverAddress !== '')
   useLayoutEffect(() => {
@@ -1257,7 +1257,7 @@ export function EditorSession({
             {mode !== 'rich' && sv.problem && (
               <div role="alert" className="shrink-0 border-b border-destructive/30 bg-destructive/10 px-4 py-2 text-sm">
                 <span className="font-medium text-destructive">
-                  {t.fmt.labelled(t.modes.problemAt(sv.problem.line), t.modes.problem[sv.problem.code])}
+                  {t.fmt.labeled(t.modes.problemAt(sv.problem.line), t.modes.problem[sv.problem.code])}
                 </span>
                 {sv.problem.code === 'bad_yaml' && (
                   <span className="ml-2 font-mono text-xs text-muted-foreground">{sv.problem.message}</span>

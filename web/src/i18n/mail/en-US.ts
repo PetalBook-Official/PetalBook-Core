@@ -3,7 +3,7 @@ import type { MailMessages } from '../mailTypes.ts'
 export const mailEn: MailMessages = {
   links: {
     register: 'Create an account',
-    createOrg: 'Create an organisation',
+    createOrg: 'Create an organization',
     forgot: 'Forgot your password?',
     backToLogin: 'Back to sign in',
   },
@@ -42,25 +42,25 @@ export const mailEn: MailMessages = {
     sentBody: (email: string) =>
       `If all went well, a confirmation message is on its way to ${email}. Follow the link in it to make the account; it works for 24 hours. If nothing comes, look in your spam folder or try again later.`,
     sentAgain: 'Start over',
-    // The choice between joining and making an organisation, and the organisation's own fields.
+    // The choice between joining and making an organization, and the organization's own fields.
     choiceLabel: 'What do you want to do?',
     join: (tenant: string) => `Join ${tenant}`,
-    createOrg: 'Create my organisation',
+    createOrg: 'Create my organization',
     orgIntro:
-      'Create an organisation of your own and an account that administers it. We send a confirmation message to your address; both are made when you follow the link in it.',
-    orgName: 'Organisation name',
-    orgSlug: 'Organisation address',
+      'Create an organization of your own and an account that administers it. We send a confirmation message to your address; both are made when you follow the link in it.',
+    orgName: 'Organization name',
+    orgSlug: 'Organization address',
     orgSlugHelp: 'Letters, digits and dashes, 2 to 32 characters. People use it to find your sign-in page.',
-    orgSlugTaken: 'That organisation address is taken',
-    orgSlugReserved: 'That organisation address is reserved',
+    orgSlugTaken: 'That organization address is taken',
+    orgSlugReserved: 'That organization address is reserved',
     orgSlugInvalid: 'Use 2 to 32 letters, digits or dashes, starting with a letter or digit',
-    orgNameRequired: 'Give the organisation a name',
-    orgSubmit: 'Create organisation',
-    orgDialogTitle: 'Create an organisation',
-    orgNone: 'Nothing here can make an organisation right now.',
-    // Registration closed, but some organisations take people by the domain of their address (3.6 d5).
-    domainOnly: 'Registration is open to people whose work address is on a domain an organisation here accepts.',
-    domainOnlyHelp: 'Use your work email address: the organisation that holds its domain decides whether you join.',
+    orgNameRequired: 'Give the organization a name',
+    orgSubmit: 'Create organization',
+    orgDialogTitle: 'Create an organization',
+    orgNone: 'Nothing here can make an organization right now.',
+    // Registration closed, but some organizations take people by the domain of their address (3.6 d5).
+    domainOnly: 'Registration is open to people whose work address is on a domain an organization here accepts.',
+    domainOnlyHelp: 'Use your work email address: the organization that holds its domain decides whether you join.',
   },
   confirm: {
     title: 'Confirm your registration',
@@ -74,19 +74,19 @@ export const mailEn: MailMessages = {
     toRegister: 'Back to registration',
     orgReady: (name: string) => `${name} is ready`,
     orgBody: (name: string, slug: string) =>
-      `Your organisation “${name}” and your account are made, and you are its administrator. Its address is ${slug}.`,
+      `Your organization “${name}” and your account are made, and you are its administrator. Its address is ${slug}.`,
     orgRenamed: (slug: string) =>
-      `The address you asked for was taken a moment ago, so this organisation's address is ${slug}. You can change it later.`,
+      `The address you asked for was taken a moment ago, so this organization's address is ${slug}. You can change it later.`,
     orgContinue: 'Continue',
-    orgLimit: 'No more organisations can be made, so nothing was made.',
-    // The account joined the organisation that holds the domain of its address (3.6 d5).
+    orgLimit: 'No more organizations can be made, so nothing was made.',
+    // The account joined the organization that holds the domain of its address (3.6 d5).
     joinedTitle: (name: string) => `You joined ${name}`,
     joinedBody: (name: string) =>
-      `Your address is on a domain of “${name}”, so your account is made in that organisation.`,
+      `Your address is on a domain of “${name}”, so your account is made in that organization.`,
     joinPending:
-      'You have already asked to join this organisation. Wait for its answer, or withdraw that request first.',
+      'You have already asked to join this organization. Wait for its answer, or withdraw that request first.',
   },
-  // The waiting page of a sign-up that asked to join an organisation (3.6 d5).
+  // The waiting page of a sign-up that asked to join an organization (3.6 d5).
   waiting: {
     title: 'Waiting for approval',
     loading: 'Reading your request…',
@@ -98,8 +98,8 @@ export const mailEn: MailMessages = {
     denied: (name: string) => `“${name}” did not approve your request. No account was made.`,
     withdrawn: 'You withdrew this request. No account was made.',
     expired: 'Nobody answered this request in 30 days, so it expired. You can register again.',
-    cancelled: (name: string) =>
-      `“${name}” no longer takes people in this way, so the request was cancelled. No account was made.`,
+    canceled: (name: string) =>
+      `“${name}” no longer takes people in this way, so the request was canceled. No account was made.`,
     withdraw: 'Withdraw my request',
     withdrawing: 'Withdrawing…',
     withdrawTitle: 'Withdraw this request?',
@@ -133,7 +133,7 @@ export const mailEn: MailMessages = {
     notConfigured: 'This server cannot send mail yet, so the address cannot be verified.',
     rateLimited: (wait: string) => `Too many messages. Try again in ${wait}.`,
     failed: 'Could not send the message',
-    help: 'A verified address can be used to reset your password, and lets single sign-on recognise your account.',
+    help: 'A verified address can be used to reset your password, and lets single sign-on recognize your account.',
   },
   // More than one address per account (accounts.multipleEmails).
   emails: {
@@ -247,13 +247,13 @@ export const mailEn: MailMessages = {
       rate_limited: 'At most 10 test messages an hour.',
     },
   },
-  // An organisation's own sender (3.6): its console, and the site's page of a tenant.
+  // An organization's own sender (3.6): its console, and the site's page of a tenant.
   org: {
     tab: 'Mail',
-    title: "The organisation's own mail server",
-    help: "The organisation's invitations and notices go through the SMTP server set here; with none, the setting below decides. Messages that verify an address or let someone in (registration, verification, password reset, welcome links) are always sent by the site. The server makes the connection, so only public addresses can be used, and always over an encrypted connection.",
+    title: "The organization's own mail server",
+    help: "The organization's invitations and notices go through the SMTP server set here; with none, the setting below decides. Messages that verify an address or let someone in (registration, verification, password reset, welcome links) are always sent by the site. The server makes the connection, so only public addresses can be used, and always over an encrypted connection.",
     notAllowed:
-      'The site has not turned on a mail server of its own for this organisation, so it cannot be set up here.',
+      'The site has not turned on a mail server of its own for this organization, so it cannot be set up here.',
     loadFailed: 'Could not load the mail settings',
     saveFailed: 'Could not save the mail settings',
     enabled: 'Use this mail server',
@@ -263,7 +263,7 @@ export const mailEn: MailMessages = {
     portHelp: '25, 465, 587 or 2525.',
     security: 'Encryption',
     securityOptions: { starttls: 'STARTTLS (usually port 587)', tls: 'TLS (usually port 465)' },
-    securityHelp: "The certificate is always verified. An organisation's mail server may not be unencrypted.",
+    securityHelp: "The certificate is always verified. An organization's mail server may not be unencrypted.",
     username: 'Username',
     password: 'Password',
     passwordSet: 'Set; leave empty to keep it',
@@ -276,9 +276,9 @@ export const mailEn: MailMessages = {
     save: 'Save',
     menu: 'More actions for the mail server',
     remove: 'Remove this mail server',
-    removeTitle: "Remove the organisation's own mail server?",
+    removeTitle: "Remove the organization's own mail server?",
     removeBody:
-      "Its settings and password are deleted. The organisation's messages then follow the setting for borrowing the site's mail.",
+      "Its settings and password are deleted. The organization's messages then follow the setting for borrowing the site's mail.",
     removeConfirm: 'Remove',
     removeCancel: 'Cancel',
     removed: 'Removed.',
@@ -287,9 +287,9 @@ export const mailEn: MailMessages = {
     statusOk: (when: string) => `Worked (${when})`,
     statusFailed: (when: string, message: string) => `Failed (${when}): ${message}`,
     sender: {
-      tenant: "Right now the organisation's messages go through its own mail server.",
-      site: "Right now the organisation's messages go through the site's mail server, under the organisation's name.",
-      none: "Right now the organisation's messages are not sent: it has no mail server of its own and the site's is not open to it.",
+      tenant: "Right now the organization's messages go through its own mail server.",
+      site: "Right now the organization's messages go through the site's mail server, under the organization's name.",
+      none: "Right now the organization's messages are not sent: it has no mail server of its own and the site's is not open to it.",
     } as Record<string, string>,
     test: 'Send a test message',
     testTo: 'Send it to',
@@ -302,38 +302,38 @@ export const mailEn: MailMessages = {
     useSite: {
       title: "Borrow the site's mail",
       label: "With no mail server of its own, send through the site's",
-      help: 'Off: the organisation sends no invitations or notices until it has a server of its own. Verification and password reset mail is not affected.',
+      help: 'Off: the organization sends no invitations or notices until it has a server of its own. Verification and password reset mail is not affected.',
       lockedOn: 'The site has locked this on; it cannot be turned off.',
       lockedOff: 'The site has locked this off; it cannot be turned on.',
       onlyOff: 'The site only lets this be turned off, not on.',
     },
     errors: {
-      mail_insecure: "An organisation's mail server may not be unencrypted; use STARTTLS or TLS.",
+      mail_insecure: "An organization's mail server may not be unencrypted; use STARTTLS or TLS.",
       mail_from_required: 'Give the sender address to enable mail.',
       mail_needs_public_url: 'Enabling mail needs the server to be started with --public-url.',
       mail_not_configured: 'Fill in the SMTP host and save first.',
       mail_host_not_public:
         'The mail server must be at a public address; one on this machine or a private network cannot be used.',
       rate_limited: 'At most 10 test messages an hour.',
-      feature_off: 'The site has not turned on a mail server of its own for this organisation.',
+      feature_off: 'The site has not turned on a mail server of its own for this organization.',
     },
   },
   orgDaily: {
     tab: 'Daily text',
-    title: "The organisation's own daily text",
-    help: "Interfaces the server asks for this organisation's people, in place of the site's. Each is asked once a day and kept for the whole organisation. Nothing is asked of a service until it is switched on, and the keys you give are stored encrypted and never shown again.",
+    title: "The organization's own daily text",
+    help: "Interfaces the server asks for this organization's people, in place of the site's. Each is asked once a day and kept for the whole organization. Nothing is asked of a service until it is switched on, and the keys you give are stored encrypted and never shown again.",
     notAllowed:
-      'The site has not turned on daily text interfaces of their own for this organisation, so they cannot be set up here.',
+      'The site has not turned on daily text interfaces of their own for this organization, so they cannot be set up here.',
     loadFailed: 'Could not load the daily text settings',
     source: {
-      own: "Right now the organisation's people get the text from its own interfaces.",
-      site: "Right now the organisation's people get the text from the site's interfaces (it has none of its own switched on).",
-      none: "Right now no interface gives the organisation's people a text: it has none of its own switched on, and the site's are off for it.",
+      own: "Right now the organization's people get the text from its own interfaces.",
+      site: "Right now the organization's people get the text from the site's interfaces (it has none of its own switched on).",
+      none: "Right now no interface gives the organization's people a text: it has none of its own switched on, and the site's are off for it.",
     } as Record<string, string>,
     useSite: {
       title: "Borrow the site's interfaces",
       label: "With no interface of its own switched on, use the site's",
-      help: 'Off: the organisation has no external daily text until it switches on an interface of its own. An organisation with an interface of its own switched on always uses its own.',
+      help: 'Off: the organization has no external daily text until it switches on an interface of its own. An organization with an interface of its own switched on always uses its own.',
       lockedOn: 'The site has locked this on; it cannot be turned off.',
       lockedOff: 'The site has locked this off; it cannot be turned on.',
       onlyOff: 'The site only lets this be turned off, not on.',
@@ -341,9 +341,9 @@ export const mailEn: MailMessages = {
   },
   orgCaptcha: {
     tab: 'Captcha',
-    title: "The organisation's own captcha",
-    help: "Where only this organisation asks for a captcha on its sign-in, password reset and registration forms (set under Settings), they use the provider set here. Where the site asks one too, the site's provider is used, whatever is set here. Without one here, the site's provider is used.",
-    notAllowed: 'The site has not turned on a captcha of its own for this organisation, so it cannot be set up here.',
+    title: "The organization's own captcha",
+    help: "Where only this organization asks for a captcha on its sign-in, password reset and registration forms (set under Settings), they use the provider set here. Where the site asks one too, the site's provider is used, whatever is set here. Without one here, the site's provider is used.",
+    notAllowed: 'The site has not turned on a captcha of its own for this organization, so it cannot be set up here.',
     loadFailed: 'Could not load the captcha settings',
     saveFailed: 'Could not save the captcha settings',
     enabled: 'Use this provider',
@@ -365,14 +365,14 @@ export const mailEn: MailMessages = {
     save: 'Save',
     menu: 'More actions for the captcha provider',
     remove: 'Remove this provider',
-    removeTitle: "Remove the organisation's own captcha?",
-    removeBody: "Its keys are deleted. The organisation's forms then use the site's captcha.",
+    removeTitle: "Remove the organization's own captcha?",
+    removeBody: "Its keys are deleted. The organization's forms then use the site's captcha.",
     removeConfirm: 'Remove',
     removeCancel: 'Cancel',
     removed: 'Removed.',
     state: {
-      ready: "Right now the organisation's forms use this provider where only the organisation asks a captcha.",
-      notReady: "Right now the organisation's forms use the site's captcha.",
+      ready: "Right now the organization's forms use this provider where only the organization asks a captcha.",
+      notReady: "Right now the organization's forms use the site's captcha.",
     },
     test: 'Try it',
     testHelp:
@@ -385,14 +385,14 @@ export const mailEn: MailMessages = {
     testFailed: (message: string) => `Not accepted: ${message}`,
     errors: {
       captcha_needed:
-        "The organisation's forms ask a captcha, and the site's provider has no keys to take over. Set the site's keys first, or switch those forms off.",
+        "The organization's forms ask a captcha, and the site's provider has no keys to take over. Set the site's keys first, or switch those forms off.",
       captcha_not_configured: 'Save the site key and the secret first.',
       captcha_site_key_required: 'Give the site key of the service.',
       captcha_secret_required: 'Give the secret of the service.',
       captcha_needs_public_url:
         'A third-party captcha is checked against the public address. Start the server with --public-url.',
       rate_limited: 'At most 10 tests an hour.',
-      feature_off: 'The site has not turned on a captcha of its own for this organisation.',
+      feature_off: 'The site has not turned on a captcha of its own for this organization.',
     } as Record<string, string>,
   },
   users: {

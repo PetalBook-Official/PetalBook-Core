@@ -1,4 +1,4 @@
-// An organization's custom roles and who holds them (docs/api.md, "Custom roles of an organisation"), and what a space
+// An organization's custom roles and who holds them (docs/api.md, "Custom roles of an organization"), and what a space
 // offers as a role. The rules the server keeps that a page shows (the name, the keys, the limit, a held space role
 // needing a replacement) are kept here; "nobody gives more than they hold" is not: a test that needs that refusal says
 // so with `fx.fail`.
@@ -153,8 +153,8 @@ function check(
   }
 }
 
-// GET …/roles?heldBy=user:{id}|group:{id}: the organisation roles a person or a group holds, directly and (for a person)
-// through their groups. Someone of another organisation is held by none of this one's roles, so the list is empty.
+// GET …/roles?heldBy=user:{id}|group:{id}: the organization roles a person or a group holds, directly and (for a person)
+// through their groups. Someone of another organization is held by none of this one's roles, so the list is empty.
 function heldRoles(c: Ctx, tenant: string, heldBy: string): HeldRoleList {
   const [kind, ...rest] = heldBy.split(':')
   const id = rest.join(':')
@@ -212,7 +212,7 @@ export const roleRoutes: Route[] = [
       if (level !== 'tenant' && level !== 'space') throw new Refusal(400, 'invalid_role', 'Scope is tenant or space.')
       check(c, tenant, level, { name: c.body.name ?? '', description: c.body.description, keys: c.body.keys ?? [] })
       if (rolesOf(c.data, tenant).filter((r) => r.scope === level).length >= LIMITS.roles)
-        throw new Refusal(409, 'role_limit', 'That is as many roles as an organisation may have.')
+        throw new Refusal(409, 'role_limit', 'That is as many roles as an organization may have.')
       const at = rfc3339(c.now())
       const role: RoleRec = {
         id: newId(c.data, '01JR'),

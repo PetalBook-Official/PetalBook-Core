@@ -67,7 +67,7 @@ export function AssetsSection({ space }: { space: string }) {
         <PanelSkeleton />
       ) : assets.isError ? (
         <ErrorState
-          message={t.fmt.labelled(a.connectFailed, assets.error.message)}
+          message={t.fmt.labeled(a.connectFailed, assets.error.message)}
           onRetry={() => void assets.refetch()}
         />
       ) : assets.data === null ? (
@@ -177,7 +177,7 @@ function ConnectAssets({ space }: { space: string }) {
       setToken('')
       toast.success(a.connected)
     } catch (err) {
-      setError(t.fmt.labelled(a.connectFailed, err instanceof Error ? err.message : ''))
+      setError(t.fmt.labeled(a.connectFailed, err instanceof Error ? err.message : ''))
     }
   }
   return (
@@ -224,7 +224,7 @@ function Connected({ space, v }: { space: string; v: AssetsRemote }) {
       await disconnect.mutateAsync()
       toast.success(a.disconnected)
     } catch (e) {
-      toast.error(t.fmt.labelled(a.disconnectFailed, e instanceof Error ? e.message : ''))
+      toast.error(t.fmt.labeled(a.disconnectFailed, e instanceof Error ? e.message : ''))
     }
     setConfirm(false)
   }
@@ -321,7 +321,7 @@ function MoveButton({ space, running, failed }: { space: string; running: boolea
       if (!r.move) toast(a.moveNothing)
       else toast(a.moveStarted)
     } catch (e) {
-      toast.error(t.fmt.labelled(a.moveFailed, e instanceof Error ? e.message : ''))
+      toast.error(t.fmt.labeled(a.moveFailed, e instanceof Error ? e.message : ''))
     }
   }
   return (
@@ -347,7 +347,7 @@ function MoveToBucketButton({ space, running, failed }: { space: string; running
       const r = await move.mutateAsync('bucket')
       toast(r.move ? b.moveStarted : b.moveNothing)
     } catch (e) {
-      toast.error(t.fmt.labelled(b.moveFailed, e instanceof Error ? e.message : ''))
+      toast.error(t.fmt.labeled(b.moveFailed, e instanceof Error ? e.message : ''))
     }
   }
   const busy = running || move.isPending
@@ -396,7 +396,7 @@ function MoveBackButton({
       if (!r.move) toast(a.moveBackNothing)
       else toast(a.moveBackStarted)
     } catch (e) {
-      toast.error(t.fmt.labelled(a.moveBackFailed, e instanceof Error ? e.message : ''))
+      toast.error(t.fmt.labeled(a.moveBackFailed, e instanceof Error ? e.message : ''))
     }
   }
   const busy = running || move.isPending

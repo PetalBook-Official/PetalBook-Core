@@ -17,14 +17,14 @@ import { t } from '@/i18n'
 
 const say = (e: unknown, fallback: string) => (e instanceof ApiError || e instanceof Error ? e.message : fallback)
 
-// An organisation's logo, for its administrators (and a site administrator in its scope, or on its page): what it is
-// now, upload, remove. Both go through the server's checks (docs/api.md, "An organisation's logo"); the switcher takes
+// An organization's logo, for its administrators (and a site administrator in its scope, or on its page): what it is
+// now, upload, remove. Both go through the server's checks (docs/api.md, "An organization's logo"); the switcher takes
 // the new logo at once (api/hooks applyLogo).
 export function TenantLogo({ tenant, name }: { tenant: string; name: string }) {
   const qc = useQueryClient()
   const inScope = useInScope()
   const known = useTenant(tenant)
-  // What the logo is is not known until the organisation is: "none yet" is not said before that.
+  // What the logo is is not known until the organization is: "none yet" is not said before that.
   const current = known.data?.logo ?? null
   const [busy, setBusy] = useState(false)
   const [problem, setProblem] = useState('')

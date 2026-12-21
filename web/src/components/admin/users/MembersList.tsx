@@ -81,7 +81,7 @@ export function MembersList({ tenant }: { tenant: string }) {
   const q = useDebounced(text.trim(), 300)
   const [role, setRole] = useState<'' | Role>('')
   const [state, setState] = useState<'' | MemberState>('')
-  // Whether the organisation's custom roles are offered here (on, and the person may read them), and whose are open.
+  // Whether the organization's custom roles are offered here (on, and the person may read them), and whose are open.
   const rolesOn = useRolesAccess().available
   const [rolesOf, setRolesOf] = useState<OrgMember | null>(null)
   const [removing, setRemoving] = useState<OrgMember | null>(null)
@@ -233,7 +233,7 @@ export function MembersList({ tenant }: { tenant: string }) {
   const memberMenu = (m: OrgMember, onCard: boolean) =>
     canManage || canSettings || rolesOn ? (
       <DropdownMenu>
-        <DropdownMenuTrigger aria-label={t.fmt.labelled(tm.more, m.name)} className={rowMenuTrigger}>
+        <DropdownMenuTrigger aria-label={t.fmt.labeled(tm.more, m.name)} className={rowMenuTrigger}>
           <Ellipsis className="size-4" aria-hidden="true" />
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end" className="min-w-44">
@@ -443,7 +443,7 @@ export function MembersList({ tenant }: { tenant: string }) {
         rowAttrs={(m) => ({ 'data-member': m.userId })}
         loading={list.isPending}
         fetching={list.isFetching && !list.isPending}
-        error={list.isError ? t.fmt.labelled(tm.loadFailed, list.error.message) : undefined}
+        error={list.isError ? t.fmt.labeled(tm.loadFailed, list.error.message) : undefined}
         onRetry={() => void list.refetch()}
         empty={q || role || state ? tm.noMatch : tm.empty}
         paging={{
@@ -462,7 +462,7 @@ export function MembersList({ tenant }: { tenant: string }) {
                 iconOnly
                 icon={<BadgeCheck aria-hidden="true" />}
                 label={tr.subject.manage}
-                ariaLabel={t.fmt.labelled(tr.subject.manage, m.name)}
+                ariaLabel={t.fmt.labeled(tr.subject.manage, m.name)}
                 onClick={() => setRolesOf(m)}
               />
             )}

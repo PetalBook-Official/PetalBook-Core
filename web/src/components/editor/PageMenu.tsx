@@ -155,11 +155,11 @@ export function PageMenu({
         icon: <Link2 />,
         onSelect: onBacklinks,
       },
-    favourite: fold >= FOLD.extras &&
+    favorite: fold >= FOLD.extras &&
       canFavorite && {
-        id: 'favourite',
+        id: 'favorite',
         label: favorite.on ? t.fav.removePage : t.fav.addPage,
-        keywords: `${bothLabels((m) => m.fav.addPage)} ${bothLabels((m) => m.fav.removePage)} ${bothWords('favourite')}`,
+        keywords: `${bothLabels((m) => m.fav.addPage)} ${bothLabels((m) => m.fav.removePage)} ${bothWords('favorite')}`,
         icon: <Star className={favorite.on ? 'fill-amber-400 text-amber-500' : ''} />,
         disabled: favorite.busy,
         onSelect: favorite.toggle,
@@ -186,7 +186,7 @@ export function PageMenu({
           void (pinned ? unpin : pin)
             .mutateAsync({ folder: data.folder, id: page })
             .catch((e: unknown) =>
-              toast.error(t.fmt.labelled(pinned ? t.pins.unpinFailed : t.pins.pinFailed, failureText(e))),
+              toast.error(t.fmt.labeled(pinned ? t.pins.unpinFailed : t.pins.pinFailed, failureText(e))),
             ),
       },
     publish: canPublish && {
@@ -199,7 +199,7 @@ export function PageMenu({
         void publish
           .mutateAsync({ id: page, publish: !publicUrl })
           .catch((e: unknown) =>
-            toast.error(t.fmt.labelled(publicUrl ? tp.menu.unpublishFailed : tp.menu.publishFailed, failureText(e))),
+            toast.error(t.fmt.labeled(publicUrl ? tp.menu.unpublishFailed : tp.menu.publishFailed, failureText(e))),
           ),
     },
     copyPublic: canPublish &&
@@ -261,7 +261,7 @@ export function PageMenu({
       actions: only(
         'history',
         'backlinks',
-        'favourite',
+        'favorite',
         'save',
         'pin',
         'publish',

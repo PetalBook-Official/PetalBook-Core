@@ -25,12 +25,12 @@ export const usageEn: UsageMessages = {
       person: (what, used, limit) =>
         `Your ${what} is ${used}, over your limit of ${limit}. The spaces that count toward it are read only now: delete a space you do not need, or tell an administrator.`,
       tenant: (what, used, limit) =>
-        `Your organisation's ${what} is ${used}, over its total of ${limit}. The organisation's spaces are now read-only; its administrators can see this.`,
+        `Your organization's ${what} is ${used}, over its total of ${limit}. The organization's spaces are now read-only; its administrators can see this.`,
     },
   },
   readOnly: {
     title: (quota, scope) =>
-      `This space is read only: ${scope === 'tenant' ? 'your organisation is' : 'the person it counts for (its first owner) is'} over the ${quota === 'bytes' ? 'disk' : 'page'} limit`,
+      `This space is read only: ${scope === 'tenant' ? 'your organization is' : 'the person it counts for (its first owner) is'} over the ${quota === 'bytes' ? 'disk' : 'page'} limit`,
     body: (used, limit) =>
       `${used} used of ${limit}. You can read, and delete pages, folders and tags, but nothing can be saved or added. A draft you were typing is kept.`,
     ways: 'What you can do',
@@ -48,13 +48,13 @@ export const usageEn: UsageMessages = {
   },
   admin: {
     title: 'Usage',
-    help: 'How much each person and each organisation uses. The figures come from the background measurement; viewing them does not scan any files.',
+    help: 'How much each person and each organization uses. The figures come from the background measurement; viewing them does not scan any files.',
     loadFailed: 'Could not read the usage',
-    tenants: 'Organisations',
+    tenants: 'Organizations',
     people: 'People',
     peopleHelp: 'Largest disk first. "Edit limits" next to a person changes their own limits.',
-    tenantFilter: 'Organisation',
-    allTenants: 'All organisations',
+    tenantFilter: 'Organization',
+    allTenants: 'All organizations',
     overOnly: 'Only those over a limit',
     nearOnly: 'Over or near a limit',
     noneNear: 'Nobody is over or near a limit.',
@@ -76,29 +76,29 @@ export const usageEn: UsageMessages = {
   },
   own: {
     title: "This person's own limits",
-    help: "Leave a field empty to use the organisation's and the site's settings; a value applies to this person only. Only a site administrator can set a value above the organisation's. 0 spaces means no limit.",
+    help: "Leave a field empty to use the organization's and the site's settings; a value applies to this person only. Only a site administrator can set a value above the organization's. 0 spaces means no limit.",
     spaces: 'Spaces',
     bytes: 'Disk (bytes)',
     bytesGb: 'Disk (GB)',
     pages: 'Pages',
     spacesHelp:
-      "The most spaces this person may own. Leave empty to use the organisation's and the site's settings; 0 means no limit.",
+      "The most spaces this person may own. Leave empty to use the organization's and the site's settings; 0 means no limit.",
     bytesHelp:
-      "The most disk space this person may use. Leave empty to use the organisation's and the site's settings.",
-    pagesHelp: "The most pages this person may have. Leave empty to use the organisation's and the site's settings.",
-    follow: "Use the organisation's and the site's settings",
+      "The most disk space this person may use. Leave empty to use the organization's and the site's settings.",
+    pagesHelp: "The most pages this person may have. Leave empty to use the organization's and the site's settings.",
+    follow: "Use the organization's and the site's settings",
     save: 'Save limits',
     saving: 'Saving…',
     saved: 'Saved',
     invalid: 'Enter a whole number, or leave it empty',
-    forbidden: 'Only a site administrator can give a person a limit above what their organisation allows.',
+    forbidden: 'Only a site administrator can give a person a limit above what their organization allows.',
     locked: 'The layer above locks this: it cannot be changed here.',
     restricted: 'Above what the layer above allows.',
     failed: 'Could not save',
   },
   tenant: {
     usageTitle: 'Usage',
-    usageHelp: 'Total usage of everyone in the organisation.',
+    usageHelp: 'Total usage of everyone in the organization.',
     over: (list) => `Over: ${list}`,
   },
   export: {

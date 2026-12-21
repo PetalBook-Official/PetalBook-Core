@@ -2,7 +2,7 @@ import { ApiError } from '@/api/client'
 import { formatBytes } from '@/lib/bytes'
 import { tmv } from '@/i18n/tenantMoves'
 
-// What the two dialogs of moving (a space to another organisation, an organisation into another) share.
+// What the two dialogs of moving (a space to another organization, an organization into another) share.
 
 type Quota = { ok: true } | { ok: false; quota: string; scope: string; limit: number; used: number }
 

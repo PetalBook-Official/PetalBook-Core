@@ -33,7 +33,7 @@ export function StorageRules() {
         </StackSkeleton>
       ) : storage.isError ? (
         <ErrorState
-          message={t.fmt.labelled(ts.admin.loadFailed, storage.error.message)}
+          message={t.fmt.labeled(ts.admin.loadFailed, storage.error.message)}
           onRetry={() => void storage.refetch()}
         />
       ) : (

@@ -6,7 +6,7 @@ export const reverifyEn: ReverifyMessages = {
   or: 'or',
   passkey: 'Use a passkey',
   passkeyWorking: 'Waiting for your passkey…',
-  passkeyCancelled: 'The passkey check was not completed. You can try again, or use another way.',
+  passkeyCanceled: 'The passkey check was not completed. You can try again, or use another way.',
   passkeyFailed: 'The passkey did not verify.',
   passkeyUnsupported: 'This browser or this address cannot use passkeys. Use another way.',
   noPasskey: 'You have no passkey you can use.',
@@ -32,5 +32,5 @@ export const reverifyEn: ReverifyMessages = {
   wait: (wait) => `Too many tries. Wait ${wait} and try again.`,
   failed: 'Could not verify. Try again.',
   cancel: 'Cancel',
-  cancelled: 'You did not verify, so nothing was done.',
+  canceled: 'You did not verify, so nothing was done.',
 }

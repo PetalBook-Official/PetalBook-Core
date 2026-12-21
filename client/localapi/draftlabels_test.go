@@ -183,7 +183,7 @@ func TestAListingShowsTheCallersDraftTitles(t *testing.T) {
 	const me, other = LocalUserID, "U2"
 	blank := w.create(t, "A", "", "")           // a new page: "blank page" in the file
 	old := w.create(t, "A", "Old", "text\n")    // titled in the file
-	line := w.create(t, "A", "", "file line\n") // untitled, labelled by its first line
+	line := w.create(t, "A", "", "file line\n") // untitled, labeled by its first line
 	elsewhere := w.create(t, "B", "", "")       // in another folder
 	linker := w.create(t, "A", "", "[x]("+path.Base(blank.Path)+" \""+blank.ID+"\")\n")
 
@@ -258,7 +258,7 @@ func TestAListingShowsTheCallersDraftTitles(t *testing.T) {
 		t.Errorf("pins first: %s / %s", shown(pinned), shown(items))
 	}
 
-	// Favourites, the links of a page and its backlinks.
+	// Favorites, the links of a page and its backlinks.
 	if _, err := userstate.AddFavorite(context.Background(), w.state.Q(), me, LocalSpaceID, userstate.Favorite{Kind: "page", Target: blank.ID}, time.Now()); err != nil {
 		t.Fatal(err)
 	}
@@ -267,7 +267,7 @@ func TestAListingShowsTheCallersDraftTitles(t *testing.T) {
 		t.Fatal(err)
 	}
 	if len(favs.Items) != 1 || favs.Items[0].Name != "新的标题" {
-		t.Errorf("favourites: %+v", favs.Items)
+		t.Errorf("favorites: %+v", favs.Items)
 	}
 	var links struct{ Items []linkResp }
 	if err := json.Unmarshal(w.call(t, me, false, (*Handlers).GetLinks, "/api/spaces/default/pages/"+linker.ID+"/links", "id", linker.ID), &links); err != nil {
@@ -415,13 +415,13 @@ func TestAListingReadsTheDraftsOfItsPagesOnly(t *testing.T) {
 	}
 }
 
-// Favourites ask for the pages among them: not a folder, not a page that is gone.
-func TestFavouritesReadTheDraftsOfTheirPagesOnly(t *testing.T) {
+// Favorites ask for the pages among them: not a folder, not a page that is gone.
+func TestFavoritesReadTheDraftsOfTheirPagesOnly(t *testing.T) {
 	t.Parallel()
 	w := newDraftWorld(t)
 	p := w.create(t, "A", "", "line\n")
 	other := w.create(t, "A", "", "other\n")
-	w.draft(t, LocalUserID, other, "Not a favourite", "")
+	w.draft(t, LocalUserID, other, "Not a favorite", "")
 	add := func(f userstate.Favorite) {
 		t.Helper()
 		if _, err := userstate.AddFavorite(context.Background(), w.state.Q(), LocalUserID, LocalSpaceID, f, time.Now()); err != nil {
@@ -445,7 +445,7 @@ func TestFavouritesReadTheDraftsOfTheirPagesOnly(t *testing.T) {
 	w.state.take()
 	fav()
 	if ids := queriedIDs(t, w.state.take()); len(ids) != 1 || !ids[p.ID] {
-		t.Errorf("favourites: %v", ids)
+		t.Errorf("favorites: %v", ids)
 	}
 }
 

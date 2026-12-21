@@ -10,7 +10,7 @@ import { asPhone, chooseChip, click, installDomShims, menuOf, mount, settle, typ
 import { addTenant, ownRule, setSite, tenancyOn } from '@/testing/adminScene'
 import { AdminGate } from './AdminGate'
 
-// Approving new members (5.14): an organisation's list of requests to join is there whenever its domains are on or its
+// Approving new members (5.14): an organization's list of requests to join is there whenever its domains are on or its
 // registration.approval is, and not when neither is; the site's own list (the personal home's requests) is a page of
 // the site console only while the site's registration.approval is on.
 
@@ -65,7 +65,7 @@ const requestsList = () => document.querySelector('[data-slot="join-requests"]')
 const signin = () => document.querySelector('[data-slot="tenant-signin"]')
 const sectionOf = (id: string) => document.getElementById(`join-requests-${id}`)
 
-describe("an organisation's requests to join", () => {
+describe("an organization's requests to join", () => {
   it('are listed with approval on and the domains off', async () => {
     await open(
       (id) => `/admin/tenants/${id}/signin`,

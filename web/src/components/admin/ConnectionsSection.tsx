@@ -44,7 +44,7 @@ import { Guide, GuideSwitch, type GuideStepDef } from '@/components/guide/Guide'
 
 // The connections of "Storage & sync": one card per platform the server can connect to. GitHub is the first;
 // the hosts with an OAuth application (GitLab, Gitea) follow it, one card each. A card is the platform's settings. The
-// GitHub App's installations are not the site's to hand out: each person and each organisation installs it on their
+// GitHub App's installations are not the site's to hand out: each person and each organization installs it on their
 // own GitHub account and manages that themselves (docs/api.md, "Administration", "Connections").
 export function ConnectionsSection() {
   return (
@@ -92,7 +92,7 @@ export function GitHubCard({ of }: { of: GitHubOf }) {
   if (app.isPending) return <SectionSkeleton />
   if (app.isError)
     return (
-      <ErrorState message={t.fmt.labelled(tg.admin.loadFailed, app.error.message)} onRetry={() => void app.refetch()} />
+      <ErrorState message={t.fmt.labeled(tg.admin.loadFailed, app.error.message)} onRetry={() => void app.refetch()} />
     )
   return (
     <div className="space-y-8">
@@ -233,7 +233,7 @@ function Returned({ id, org }: { id: string; org: boolean }) {
   const message = Object.hasOwn(tg.admin.returned, code)
     ? tg.admin.returned[code as keyof typeof tg.admin.returned]
     : tg.admin.returned.unknown
-  return <FormMessage focusRef={ref}>{t.fmt.labelled(tg.admin.createFailed, message)}</FormMessage>
+  return <FormMessage focusRef={ref}>{t.fmt.labeled(tg.admin.createFailed, message)}</FormMessage>
 }
 
 // GitHub made the App but the server could not ask GitHub about it: the App exists there, and what GitHub gave
@@ -603,7 +603,7 @@ function Recheck({ checked, of }: { checked: string; of: GitHubOf }) {
         {check.isPending ? <Spinner /> : <RefreshCw aria-hidden="true" />}
         {check.isPending ? tg.admin.rechecking : tg.admin.recheck}
       </Button>
-      <span className="text-xs text-muted-foreground">{t.fmt.labelled(tg.admin.checkedAt, absoluteTime(checked))}</span>
+      <span className="text-xs text-muted-foreground">{t.fmt.labeled(tg.admin.checkedAt, absoluteTime(checked))}</span>
     </div>
   )
 }

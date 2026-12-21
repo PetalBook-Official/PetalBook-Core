@@ -157,7 +157,7 @@ export const authRoutes: Route[] = [
         loginMode: a.loginMode,
         local: true,
         sso: a.providers.length > 0,
-        // On an organisation's own host the server says no passkeys: they are the app host's.
+        // On an organization's own host the server says no passkeys: they are the app host's.
         passkey: a.passkeys && !a.host,
         register: a.register,
         forgot: a.forgot,
@@ -285,12 +285,12 @@ export const authRoutes: Route[] = [
     'POST',
     '/api/register',
     (c) => {
-      // An address of a domain whose organisation requires its single sign-on signs up there (3.6 d4).
+      // An address of a domain whose organization requires its single sign-on signs up there (3.6 d4).
       const email = String(c.body.email ?? '')
       const sso = c.data.auth.ssoDomains[email.slice(email.lastIndexOf('@') + 1).toLowerCase()]
       if (sso?.enforced)
         throw new Refusal(409, 'sso_required', 'this organization signs its people in with single sign-on', { sso })
-      // An address of a domain that joins its organisation registers there, open or not (3.6 d5).
+      // An address of a domain that joins its organization registers there, open or not (3.6 d5).
       const join = c.body.org
         ? undefined
         : c.data.auth.joinDomains[email.slice(email.lastIndexOf('@') + 1).toLowerCase()]
@@ -407,7 +407,7 @@ export const authRoutes: Route[] = [
     },
   ],
 
-  // Carrying the session over to another host of the app (an organisation's own address, or the app's): a ticket in the
+  // Carrying the session over to another host of the app (an organization's own address, or the app's): a ticket in the
   // address that host exchanges for a session of its own. Only a host that is served here is taken.
   [
     'POST',
@@ -415,7 +415,7 @@ export const authRoutes: Route[] = [
     (c) => {
       const who = c.data.auth.signedIn
       if (!who) throw new Refusal(401, 'unauthenticated', 'Sign in first.')
-      // A session on an organisation's host is that organisation's alone.
+      // A session on an organization's host is that organization's alone.
       if (c.data.auth.host) throw new Refusal(403, 'session_scoped', 'This session is for one organization.')
       const host = String(c.body.host ?? '')
         .trim()
@@ -451,7 +451,7 @@ export const authRoutes: Route[] = [
     '/api/settings',
     (c) => ({
       features: c.data.features,
-      // Where a new space may be stored: everything is allowed, the server is the default, and the organisation has no
+      // Where a new space may be stored: everything is allowed, the server is the default, and the organization has no
       // storage target yet (docs/api.md, "Storage modes").
       settings: [
         // The link the feedback dialog offers to public ideas and votes ('' for none); the site's setting.
@@ -464,7 +464,7 @@ export const authRoutes: Route[] = [
           effective: c.data.admin.storageEffective?.mode ?? 'server',
           allowed: ['server', 'own', 'tenant', 'site'],
           locked: false,
-          // The organisation's storage target is there only once a scene says so.
+          // The organization's storage target is there only once a scene says so.
           missing: [
             ...(c.data.admin.storageEffective?.mode === 'tenant' && c.data.admin.storageEffective.usable
               ? []

@@ -148,7 +148,7 @@ describe('the switcher', () => {
     expect(text()).not.toContain(t.spaces.removeFromApp)
   })
 
-  it('has no organisation controls', async () => {
+  it('has no organization controls', async () => {
     await boot()
     await settle(() => trigger() !== null, 'the switcher')
     expect(document.querySelector('[data-slot="tenant-switcher"]')).toBeNull()

@@ -369,8 +369,8 @@ function FoldersHeading({ activeFolder }: { activeFolder: string | null }) {
 // The sidebar shows the tags used most; the rest are on the page of all tags.
 const TAGS_SHOWN = 10
 
-// Tags are pills in their own colour: the ten used most, and a link to the page of all of them (where they can be
-// searched, sorted and managed). A right-click, a long press or the "…" on a tag opens a menu to set its colour,
+// Tags are pills in their own color: the ten used most, and a link to the page of all of them (where they can be
+// searched, sorted and managed). A right-click, a long press or the "…" on a tag opens a menu to set its color,
 // rename, merge or delete it.
 function TagCloud({ activeTag }: { activeTag: string | null }) {
   const { data } = useTags()
@@ -425,7 +425,7 @@ function TagLink({
   active: boolean
 }) {
   const openMenu = useOpenTagColorMenu()
-  // A colour the client does not know is drawn as none.
+  // A color the client does not know is drawn as none.
   const color = isTagColor(given) ? given : undefined
   return (
     <span role="listitem" {...{ [TAG_ATTR]: tag }} className="group/tag relative inline-flex max-w-full">

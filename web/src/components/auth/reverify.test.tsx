@@ -173,7 +173,7 @@ describe('verifying again before a high-risk action', () => {
     vi.stubGlobal('navigator', { ...navigator, credentials: { get }, languages: ['zh-CN'], language: 'zh-CN' })
     await open()
     await click(button(tr.passkey))
-    await settle(() => dialog()!.textContent!.includes(tr.passkeyCancelled), 'the message')
+    await settle(() => dialog()!.textContent!.includes(tr.passkeyCanceled), 'the message')
     expect(button(tr.passwordSubmit)).toBeDefined()
     expect(outcome()).toBe('')
   })

@@ -6,7 +6,7 @@ import (
 	"petalbook.app/core/engine/space"
 )
 
-// getAppearance answers the icons and colours of the folders and the presets
+// getAppearance answers the icons and colors of the folders and the presets
 // of the sources a space chose (null: it chose none, and the client's defaults
 // apply).
 func (h *Handlers) GetAppearance(c *Call) {

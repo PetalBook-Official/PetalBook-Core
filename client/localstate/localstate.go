@@ -1,5 +1,5 @@
 // Package localstate is the engine's own database: one SQLite file that keeps
-// what is a person's, not the space's (drafts, favourites, folder moves, the
+// what is a person's, not the space's (drafts, favorites, folder moves, the
 // marks of notifications). It runs the statements of client/userstate, the
 // same ones the server's state database runs, so the two answer alike.
 //

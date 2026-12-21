@@ -9,11 +9,11 @@ import (
 	"time"
 )
 
-// killAfter is how long a cancelled git has, after SIGTERM, before its
+// killAfter is how long a canceled git has, after SIGTERM, before its
 // process group is killed outright.
 const killAfter = time.Second
 
-// runChild runs git in its own process group. A cancelled context sends the
+// runChild runs git in its own process group. A canceled context sends the
 // whole group SIGTERM, so that a hung ssh or remote helper under git ends
 // with it and git removes the lock files it holds (git does that on
 // SIGTERM), and SIGKILL after killAfter if it is still there. With tie, on

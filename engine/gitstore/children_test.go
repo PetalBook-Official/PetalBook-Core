@@ -92,7 +92,7 @@ func useTestBinaryAsGit(t *testing.T) {
 	}
 }
 
-// A cancelled command ends at once with everything git started under it (an
+// A canceled command ends at once with everything git started under it (an
 // ssh, a remote helper), not after the remote's timeout, and leaves no
 // process behind.
 func TestCancelKillsGitAndItsChildren(t *testing.T) {
@@ -110,14 +110,14 @@ func TestCancelKillsGitAndItsChildren(t *testing.T) {
 	select {
 	case err := <-done:
 		if !errors.Is(err, context.Canceled) {
-			t.Errorf("the cancelled command: %v", err)
+			t.Errorf("the canceled command: %v", err)
 		}
 	case <-time.After(20 * time.Second):
-		t.Fatal("the cancelled command did not return")
+		t.Fatal("the canceled command did not return")
 	}
 	// Not the 3 s that Run gives a child holding git's output.
 	if d := time.Since(start); d > 2*time.Second {
-		t.Errorf("the cancelled command took %v to return", d)
+		t.Errorf("the canceled command took %v to return", d)
 	}
 	waitGone(t, gitPid, "git")
 	waitGone(t, child, "the child of git")

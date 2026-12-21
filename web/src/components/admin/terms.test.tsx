@@ -42,7 +42,7 @@ const putOf = (key: string, tenant?: string) =>
       r.url === (tenant ? `/api/admin/tenants/${tenant}/settings/${key}` : `/api/admin/settings/${key}`),
   )
 
-// The organisation whose layer the page shows under the site's: the default organisation has none (it follows the
+// The organization whose layer the page shows under the site's: the default organization has none (it follows the
 // site's), so one is picked.
 const ORG = '01TNOURSXX'
 async function open(scene?: (d: FixtureData) => void) {
@@ -130,7 +130,7 @@ describe("the terms version at a tenant's layer", () => {
   it("counts the tenant's own people, in the tenant's scope, and sends notify with its value", async () => {
     await open((d) => {
       agreedOnce(d)
-      // The organisation's own people are its members: one person, who has not agreed to its version.
+      // The organization's own people are its members: one person, who has not agreed to its version.
       d.admin.members[ORG] = [
         {
           userId: addPerson(d, 'member').id,
@@ -163,7 +163,7 @@ describe("the terms version at a tenant's layer", () => {
   it('offers no notice while the tenant follows the layer above', async () => {
     await open()
     const [, tenant] = rows('legal.version')
-    // The inherited value is shown, greyed out: there is nothing to type, so nothing to tell anyone about.
+    // The inherited value is shown, grayed out: there is nothing to type, so nothing to tell anyone about.
     expect(tenant.querySelector<HTMLInputElement>(`input[aria-label="${names['legal.version']}"]`)!.disabled).toBe(true)
     expect(notifyBox(tenant)).toBeNull()
   })

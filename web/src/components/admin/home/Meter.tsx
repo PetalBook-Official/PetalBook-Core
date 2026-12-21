@@ -21,7 +21,7 @@ export function reading(used: string, limit: string | null, pct: number | null, 
       : td.reading(used, limit, pct)
 }
 
-// "near limit" / "over limit" in words with its own icon, in the status colour.
+// "near limit" / "over limit" in words with its own icon, in the status color.
 export function MeterStateBadge({ state }: { state: MeterState }) {
   if (state === 'ok') return null
   return (
@@ -33,14 +33,14 @@ export function MeterStateBadge({ state }: { state: MeterState }) {
   )
 }
 
-// The 4 px bar at the left of something near or over its limit: in the status colour, and in the system's text colour in
-// forced-colours mode, where colours are replaced but a border keeps its width.
+// The 4 px bar at the left of something near or over its limit: in the status color, and in the system's text color in
+// forced-colors mode, where colors are replaced but a border keeps its width.
 export const stateBar = (state: MeterState): string =>
   state === 'ok'
     ? ''
     : `border-l-4 pl-3 forced-colors:border-l-[CanvasText] ${state === 'near' ? 'border-l-warning' : 'border-l-danger'}`
 
-// The picture of a total against its limit: neutral while it is fine, the warning colour near the limit and the critical
+// The picture of a total against its limit: neutral while it is fine, the warning color near the limit and the critical
 // one over it. Only the picture: the words are beside it.
 export function MeterBar({ label, pct, state }: { label: string; pct: number; state: MeterState }) {
   return (

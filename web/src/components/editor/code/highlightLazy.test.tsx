@@ -5,9 +5,9 @@ import { mount, pageEditor } from '../pageTestKit'
 // Its own file: the highlighter is loaded once per module registry, and this
 // is about the time before it is.
 describe('loading the highlighter', () => {
-  const colours = (host: HTMLElement) => host.querySelectorAll('[class*="hljs-"]').length
+  const colors = (host: HTMLElement) => host.querySelectorAll('[class*="hljs-"]').length
 
-  it('is not started by a page without code, or with code it cannot colour', async () => {
+  it('is not started by a page without code, or with code it cannot color', async () => {
     for (const source of [
       '只有正文\n',
       '```\nplain\n```\n',
@@ -23,7 +23,7 @@ describe('loading the highlighter', () => {
 
   it('starts when a block in a known language is there, and paints it', async () => {
     const host = await mount(pageEditor('```js\nconst a = 1\n```\n'))
-    await expect.poll(() => colours(host.host), { timeout: 5000 }).toBeGreaterThan(0)
+    await expect.poll(() => colors(host.host), { timeout: 5000 }).toBeGreaterThan(0)
     expect(currentHighlighter()).not.toBeNull()
     await host.unmount()
   })
@@ -38,7 +38,7 @@ describe('loading the highlighter', () => {
         { type: 'codeBlock', attrs: { language: 'python' }, content: [{ type: 'text', text: 'def f(): pass' }] },
       ],
     })
-    await expect.poll(() => colours(host.host), { timeout: 5000 }).toBeGreaterThan(0)
+    await expect.poll(() => colors(host.host), { timeout: 5000 }).toBeGreaterThan(0)
     await host.unmount()
   })
 })

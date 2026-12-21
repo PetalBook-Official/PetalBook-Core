@@ -22,7 +22,7 @@ export const setupZhCN = {
       body: '连接好之后，这一页会显示你的账号，空间就可以同步到它的仓库。以后随时可以在这里断开。',
     },
   },
-  // Installing the GitHub App on an organisation.
+  // Installing the GitHub App on an organization.
   org: {
     title: '把 GitHub App 装到组织的账号上',
     intro: '组织的 GitHub 账号要由它的所有者同意。按步骤做，或用“高级”直接填组织名。',
@@ -189,7 +189,7 @@ export const setupZhCN = {
       valuesBody: '短名和名称可以保持原样；其余的都是那边给你的。',
     },
   },
-  // An organisation's SCIM provisioning.
+  // An organization's SCIM provisioning.
   scim: {
     title: '连接身份提供方（SCIM）',
     intro: '让 Entra ID、Okta 这类身份提供方自动创建和移除组织里的成员。熟悉的话用“高级”直接设置。',
@@ -235,7 +235,7 @@ export const setupZhCN = {
       body: '填一个你自己的邮箱地址，发一封测试邮件；收到了就说明设置好了。没收到的话，检查上面的信息，再试一次。',
     },
   },
-  // The site's storage organisation.
+  // The site's storage organization.
   siteStorage: {
     title: '设置站点存储（GitHub 组织）',
     intro:

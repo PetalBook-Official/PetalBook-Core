@@ -165,7 +165,7 @@ describe('all spaces', () => {
     m.fx.data.admin.spaceExtra[m.fx.data.spaces[0].info.id] = { sizeBytes: 2048, sizeAt: '2026-11-20T08:00:00Z' }
     await click(
       row.querySelector(
-        `button[aria-label="${t.fmt.labelled(ta.spaces.measure, row.querySelector('th')!.textContent!.replace(ta.spaces.personal, ''))}"]`,
+        `button[aria-label="${t.fmt.labeled(ta.spaces.measure, row.querySelector('th')!.textContent!.replace(ta.spaces.personal, ''))}"]`,
       ),
     )
     await settle(() => /\d+(\.\d)? (KB|MB)/.test(rowOf('').textContent ?? ''), 'a size')
@@ -319,7 +319,7 @@ describe('all spaces', () => {
     expect(m.fx.data.admin.recycle.map((i) => i.space?.name)).toEqual(['删掉我'])
   })
 
-  it('compares the typed name trimmed and normalised, and shows the name to copy', async () => {
+  it('compares the typed name trimmed and normalized, and shows the name to copy', async () => {
     const name = 'Caf\u00e9'
     m = await open((d) => void addSpace(d, name))
     await settle(() => rows().length === 2, 'spaces')

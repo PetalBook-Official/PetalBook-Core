@@ -175,7 +175,7 @@ export function useSortable({ ids, enabled, nameOf, onChange, group = '' }: Opti
     },
     onPointerCancel: (e) => {
       if (gesture.current?.pointer === e.pointerId) {
-        if (gesture.current.picked) setSaid(t.list.manual.cancelled)
+        if (gesture.current.picked) setSaid(t.list.manual.canceled)
         end()
       }
     },
@@ -183,7 +183,7 @@ export function useSortable({ ids, enabled, nameOf, onChange, group = '' }: Opti
       if (!enabled || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return
       if (e.key === 'Escape' && gesture.current?.picked) {
         e.preventDefault()
-        setSaid(t.list.manual.cancelled)
+        setSaid(t.list.manual.canceled)
         end()
       } else if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
         e.preventDefault()

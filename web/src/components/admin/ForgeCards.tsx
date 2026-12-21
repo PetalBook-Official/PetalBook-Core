@@ -45,7 +45,7 @@ export function ForgeCards() {
   if (list.isError)
     return (
       <ErrorState
-        message={t.fmt.labelled(tf.admin.loadFailed, list.error.message)}
+        message={t.fmt.labeled(tf.admin.loadFailed, list.error.message)}
         onRetry={() => void list.refetch()}
       />
     )
@@ -94,7 +94,7 @@ function ForgeCard({ row }: { row: AdminProviderRow }) {
   if (view.isError)
     return (
       <ErrorState
-        message={t.fmt.labelled(tf.admin.loadFailed, view.error.message)}
+        message={t.fmt.labeled(tf.admin.loadFailed, view.error.message)}
         onRetry={() => void view.refetch()}
       />
     )
@@ -196,7 +196,7 @@ function ForgeDetails({ forge }: { forge: AdminForge }) {
           </Button>
           {forge.checked && (
             <span className="text-xs text-muted-foreground">
-              {t.fmt.labelled(tf.admin.checkedAt, absoluteTime(forge.checked))}
+              {t.fmt.labeled(tf.admin.checkedAt, absoluteTime(forge.checked))}
             </span>
           )}
         </div>

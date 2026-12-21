@@ -24,7 +24,7 @@ import (
 // layout with a sort, filters, a field to group a board by, and the columns of
 // a table that are hidden. A folder's views are written under its entry in
 // space.yml, next to its type; a tag's under its entry in tags.yml, next to its
-// colour:
+// color:
 //
 //	folders:
 //	  文案:

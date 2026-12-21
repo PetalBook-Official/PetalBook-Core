@@ -28,7 +28,7 @@ import { ApiDrawer, formOf, payloadOf } from './ApiDrawer'
 import { LinesDrawer } from './LinesDrawer'
 import { d, message } from './words'
 
-// What the list needs of the daily text: the site's has the lines and what spaces may do; an organisation's has neither.
+// What the list needs of the daily text: the site's has the lines and what spaces may do; an organization's has neither.
 export type SourceData = DailyScopeData & { lines?: AdminDaily['lines']; allow?: AdminDaily['allow'] }
 
 // One source of the text in a row of the list.
@@ -42,7 +42,7 @@ const TYPES = ['builtin', 'lines', 'api'] as const
 // Everything that supplies the daily text, in one list: the services the server knows how to ask (switched on and off),
 // the administrators' own lines (one row for each language that has some) and the external interfaces they wrote. A
 // switch acts at once; editing opens a drawer; what removes something is under "⋯" and asks again. The site's list
-// has the lines; an organisation's has its own interfaces only (`tenant`).
+// has the lines; an organization's has its own interfaces only (`tenant`).
 export function SourceList({ data, tenant }: { data: SourceData; tenant?: string }) {
   const prefs = useTablePrefs(tenant ? 'daily-sources-org' : 'daily-sources')
   const { path } = useAdminPaths()

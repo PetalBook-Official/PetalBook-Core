@@ -153,7 +153,7 @@ describe('Create account', () => {
     expect(dlg()!.querySelector('[data-slot="created-mail"]')!.textContent).toBe(d.mailSent('erin@example.test'))
   })
 
-  it('has no link to show for a person who signs in with the organisation SSO', async () => {
+  it('has no link to show for a person who signs in with the organization SSO', async () => {
     await open(undefined, {
       fx: (mm) =>
         mm.fx.reply(
@@ -191,7 +191,7 @@ describe('Create account', () => {
     expect(posts()).toHaveLength(0)
   })
 
-  it('inside an organisation the tenant is the scope: no tenant to pick', async () => {
+  it('inside an organization the tenant is the scope: no tenant to pick', async () => {
     await open((data) => asTenantAdmin(data))
     await click(button(tc.users.create))
     await settle(() => dlg() !== null, 'the dialog')

@@ -65,7 +65,7 @@ export const apiErrorsEn: ApiErrorTexts = {
   last_owner: 'A space needs at least one owner. Make someone else an owner first.',
   owner_required: 'There is nobody to put back as owner. Name one.',
   viewer_cannot_own: 'A viewer cannot own a space: they read what is shared with them. Choose someone else.',
-  owns_spaces: 'They own spaces of their organisation, which a viewer cannot. Transfer those spaces first.',
+  owns_spaces: 'They own spaces of their organization, which a viewer cannot. Transfer those spaces first.',
   owner_not_allowed: 'That owner cannot be used.',
   user_not_found: 'There is no such user, or the user is disabled. Check the username.',
   user_disabled: 'That user is disabled and cannot own a space.',
@@ -76,7 +76,7 @@ export const apiErrorsEn: ApiErrorTexts = {
     p.quota === 'spaces' && p.limit
       ? `The limit on spaces is reached (at most ${p.limit}${p.used ? `, ${p.used} used` : ''}).`
       : p.quota === 'bytes' || p.quota === 'pages'
-        ? `${p.scope === 'tenant' ? 'The organisation is' : 'The space’s owner is'} over the ${p.quota === 'bytes' ? 'disk' : 'page'} limit${p.limit ? ` (${p.used ? `${p.used} of ` : ''}${p.limit})` : ''}, so this space is read-only: you can read and delete, but not save or add.`
+        ? `${p.scope === 'tenant' ? 'The organization is' : 'The space’s owner is'} over the ${p.quota === 'bytes' ? 'disk' : 'page'} limit${p.limit ? ` (${p.used ? `${p.used} of ` : ''}${p.limit})` : ''}, so this space is read-only: you can read and delete, but not save or add.`
         : 'A limit is reached, so no more can be created.',
   group_not_found: 'There is no such group.',
   group_in_use: (p) =>
@@ -84,44 +84,44 @@ export const apiErrorsEn: ApiErrorTexts = {
   group_limit: 'The limit on groups is reached.',
   group_synced: 'The members of this group come from the sign-in service and cannot be changed by hand.',
   group_not_synced: 'This group is not synced from the sign-in service, so that cannot be set.',
-  group_admin_viewer: 'A viewer of the organisation cannot administer a group.',
-  group_admin_inactive: 'Only an active member of the organisation can administer a group.',
+  group_admin_viewer: 'A viewer of the organization cannot administer a group.',
+  group_admin_inactive: 'Only an active member of the organization can administer a group.',
   group_restricted:
-    "Only the organisation's administrators change who is in a group that holds custom roles or the right to manage a space or its members.",
+    "Only the organization's administrators change who is in a group that holds custom roles or the right to manage a space or its members.",
   group_source_conflict:
     'This group is fed by SCIM. A group is fed by SCIM or by a sign-in claim, not both: choose one.',
-  scim_token_limit: 'An organisation has at most five SCIM tokens. Revoke one first.',
+  scim_token_limit: 'An organization has at most five SCIM tokens. Revoke one first.',
   member_via_group: 'This person is a member through a group. Remove them from the group.',
-  default_tenant: 'The default organisation cannot be changed that way.',
+  default_tenant: 'The default organization cannot be changed that way.',
   default_follows_site:
-    'The default organisation has no settings of its own: it follows the site’s. Change the site’s settings instead.',
+    'The default organization has no settings of its own: it follows the site’s. Change the site’s settings instead.',
   template_limit: 'A space has at most 200 templates. Delete one you do not use first.',
   template_too_large: 'The template is too large: 256 KiB at most.',
   template_not_found: 'That template does not exist. It may have just been deleted.',
   tag_changed: 'The tag is on a different number of pages now. Check the new number and confirm again.',
   views_full: 'The two tags have more saved views together than one tag may have (20). Remove some views first.',
   pin_limit: 'A folder can have at most 20 pinned pages. Unpin one first.',
-  tenant_limit: 'The limit on organisations is reached.',
+  tenant_limit: 'The limit on organizations is reached.',
   feature_off: (p) =>
     p.feature
-      ? `The ${p.feature} feature is turned off for your organisation.`
-      : 'Your organisation does not have this feature.',
+      ? `The ${p.feature} feature is turned off for your organization.`
+      : 'Your organization does not have this feature.',
   takeover_required:
     'Only a member of the space can change its owners or its remote. An administrator takes the space over first.',
   tenant_not_empty:
-    'The organisation still has users, spaces, groups, invites or items in the recycle bin, so it cannot be moved as it is.',
-  plan_in_use: 'Organisations still use this plan. Give them another first.',
+    'The organization still has users, spaces, groups, invites or items in the recycle bin, so it cannot be moved as it is.',
+  plan_in_use: 'Organizations still use this plan. Give them another first.',
   plan_limit: 'The limit on plans is reached.',
   not_fixable: 'This kind of problem cannot be fixed here.',
   remote_required: 'This space needs a remote repository first.',
   partial_unsupported: (p) =>
     `${p.host ?? 'This host'} cannot sync a part of a repository, and the administrators do not allow a space on a host that cannot.`,
   no_storage_target:
-    'Your organisation has no storage target yet. Ask its administrators to set one up, or pick another place.',
+    'Your organization has no storage target yet. Ask its administrators to set one up, or pick another place.',
   no_site_storage:
-    'The site has no usable storage organisation yet. Ask a site administrator to set one up, or pick another place.',
+    'The site has no usable storage organization yet. Ask a site administrator to set one up, or pick another place.',
   storage_target_error:
-    'Your organisation’s storage could not make the repository, so nothing was kept. Try again, or ask its administrators.',
+    'Your organization’s storage could not make the repository, so nothing was kept. Try again, or ask its administrators.',
   repo_in_use: 'That repository is already the remote of another space. Use a repository of its own.',
   account_in_use: 'That GitHub account is connected to another person on this server.',
   different_account:
@@ -140,14 +140,14 @@ export const apiErrorsEn: ApiErrorTexts = {
   mail_not_configured: 'Mail is not set up, so that cannot be done.',
   needs_mail: 'Mail is not set up, so that cannot be turned on yet.',
   welcome_space_unknown:
-    'There is no such space to use for the welcome pages. Pick a shared space of this organisation.',
+    'There is no such space to use for the welcome pages. Pick a shared space of this organization.',
   welcome_too_large: 'That space is too large for welcome pages: at most 200 pages and 50 MB of attachments.',
-  needs_tenancy: 'This needs the "Multiple organisations" switch, which is off; switch it on first.',
+  needs_tenancy: 'This needs the "Multiple organizations" switch, which is off; switch it on first.',
   slug_reserved: 'That name is reserved. Choose another.',
   slug_taken: 'That address is taken. Choose another.',
   publishing_off: 'Public pages are off for this space. Turn them on in its publishing settings first.',
   publish_too_large: 'The space has as many public pages, or as large, as it may have. Unpublish some first.',
-  org_limit: 'No more organisations can be made.',
+  org_limit: 'No more organizations can be made.',
   mail_insecure: 'The mail connection is not encrypted. Use an encrypted one.',
   mail_host_not_public:
     'The mail server must be at a public address; one on this machine or a private network cannot be used.',
@@ -165,71 +165,71 @@ export const apiErrorsEn: ApiErrorTexts = {
   saml_needs_https: 'SAML needs an https public address.',
   domain_required: 'Verify the domain first: this needs a verified domain.',
   domain_public:
-    'That is a public mail service’s domain: anyone can have an address there, so no organisation can claim it.',
+    'That is a public mail service’s domain: anyone can have an address there, so no organization can claim it.',
   domain_suffix:
     'That is a public suffix (such as co.uk or github.io), under which anyone can register a name. Claim your own domain below it.',
-  domain_exists: 'This organisation has already claimed that domain.',
-  domain_limit: 'An organisation can claim at most 20 domains.',
-  domain_claimed: 'Another organisation has verified this domain. A site administrator can transfer it.',
+  domain_exists: 'This organization has already claimed that domain.',
+  domain_limit: 'An organization can claim at most 20 domains.',
+  domain_claimed: 'Another organization has verified this domain. A site administrator can transfer it.',
   domain_code_expired: 'The verification code has expired. Make a new one and publish it.',
   passkey_app_host: 'Passkeys are used on the app’s own address. Continue there.',
-  host_taken: 'Another organisation holds this address, or it is one of the server’s own.',
-  host_exists: 'This organisation has already added that address.',
-  host_limit: 'An organisation can have at most 5 addresses of its own.',
+  host_taken: 'Another organization holds this address, or it is one of the server’s own.',
+  host_exists: 'This organization has already added that address.',
+  host_limit: 'An organization can have at most 5 addresses of its own.',
   host_code_expired: 'The verification code has expired. Remove the address and add it again to get a new one.',
-  host_not_verified: 'That address is not verified yet, so the organisation cannot be opened there.',
+  host_not_verified: 'That address is not verified yet, so the organization cannot be opened there.',
   domain_verified: 'The domain is verified: its record stays as it is.',
   domain_managed:
-    'An organisation manages the addresses of this email domain. Ask it to add you instead of making another.',
+    'An organization manages the addresses of this email domain. Ask it to add you instead of making another.',
   join_pending:
-    'You have already asked to join this organisation. Wait for a response, or withdraw that request first.',
-  join_decided: 'This request is no longer waiting: it was decided, withdrawn or cancelled, or it expired.',
-  join_limit: 'This organisation has too many requests to join waiting. Try again later.',
-  already_member: 'You are already a member of this organisation.',
+    'You have already asked to join this organization. Wait for a response, or withdraw that request first.',
+  join_decided: 'This request is no longer waiting: it was decided, withdrawn or canceled, or it expired.',
+  join_limit: 'This organization has too many requests to join waiting. Try again later.',
+  already_member: 'You are already a member of this organization.',
   invite_new_account: 'This invitation makes a new account, so an account that exists cannot accept it.',
   invite_other_address:
     'This invitation was sent to another address. Sign in as the account that has that address, or verify the address on this one first.',
   sign_in_required: 'An account already has the address this invitation was sent to. Sign in to it to accept.',
-  join_not_allowed: 'Your verified addresses do not let you join this organisation this way.',
+  join_not_allowed: 'Your verified addresses do not let you join this organization this way.',
   join_address_changed:
     'The address this request was made with is no longer a verified address of that account. Deny the request.',
   join_person_gone: 'The person who asked has no account that can join now. Deny the request.',
   session_scoped:
-    'This sign-in is for one organisation only. Sign in with your own password, passkey or sign-in to use the rest of your account.',
-  tenant_disabled: 'This organisation is disabled: no one can join it at present.',
+    'This sign-in is for one organization only. Sign in with your own password, passkey or sign-in to use the rest of your account.',
+  tenant_disabled: 'This organization is disabled: no one can join it at present.',
   already_linked: 'You already have an account linked at this provider. Unlink it first to link another.',
   last_method: 'This is the last way to sign in. Set a password or link another sign-in method first.',
   github_app_client:
     "This provider's client is the GitHub App's: change it with the App's settings in the repository providers.",
   account_not_held:
-    "Only a site administrator acts on a person's account. An organisation manages memberships: role, suspension, removal.",
+    "Only a site administrator acts on a person's account. An organization manages memberships: role, suspension, removal.",
   last_admin: 'At least one administrator has to stay: make someone else one first.',
-  invalid_role: 'That is not a role this organisation may make: check the name, the description and the permissions.',
-  role_exists: 'A role with that name already exists in this organisation.',
+  invalid_role: 'That is not a role this organization may make: check the name, the description and the permissions.',
+  role_exists: 'A role with that name already exists in this organization.',
   role_in_use: 'Members or groups of spaces still hold this role: choose the role they are given in its place.',
-  role_limit: 'That is as many roles as an organisation, or a person, may have.',
+  role_limit: 'That is as many roles as an organization, or a person, may have.',
   local_admin_required: 'An administrator who can sign in with a password has to exist first.',
-  last_emergency_account: 'This organisation requires single sign-on: keep at least one emergency account.',
+  last_emergency_account: 'This organization requires single sign-on: keep at least one emergency account.',
   emergency_required:
-    'Name an emergency account first: once this organisation requires single sign-on, it is the way back in if the identity provider fails.',
+    'Name an emergency account first: once this organization requires single sign-on, it is the way back in if the identity provider fails.',
   emergency_not_ready: 'An emergency account is an active administrator with a password and a passkey.',
-  emergency_limit: 'An organisation has at most two emergency accounts.',
+  emergency_limit: 'An organization has at most two emergency accounts.',
   emergency_scope:
-    "Emergency access reaches this organisation's administration only. Sign in through its single sign-on to use the rest.",
-  not_emergency_account: 'You are not one of this organisation’s emergency accounts.',
+    "Emergency access reaches this organization's administration only. Sign in through its single sign-on to use the rest.",
+  not_emergency_account: 'You are not one of this organization’s emergency accounts.',
   emergency_not_needed:
-    'This organisation does not ask for its single sign-on now, or this session has already proved it.',
+    'This organization does not ask for its single sign-on now, or this session has already proved it.',
   emergency_password_required:
     'Emergency access starts from a session signed in with your password: sign in again with it.',
   sso_only_with_registration:
-    'With password sign-in off nobody could finish registering an organisation. Turn organisation creation off first.',
+    'With password sign-in off nobody could finish registering an organization. Turn organization creation off first.',
   sso_provider_required:
-    'Turn on a single sign-on for this organisation first (its own, or one the site offers it): otherwise its people could not sign in.',
-  sso_required: 'This organisation signs its people in with single sign-on, not with a password.',
-  provider_unavailable: 'The sign-in this request was made with is not available to this organisation any more.',
+    'Turn on a single sign-on for this organization first (its own, or one the site offers it): otherwise its people could not sign in.',
+  sso_required: 'This organization signs its people in with single sign-on, not with a password.',
+  provider_unavailable: 'The sign-in this request was made with is not available to this organization any more.',
   captcha_failed: 'The human check did not pass. Try again.',
   captcha_needed:
-    "This organisation's forms ask a captcha and the site's service has no keys to take over. Set the site's keys first, or switch those forms off.",
+    "This organization's forms ask a captcha and the site's service has no keys to take over. Set the site's keys first, or switch those forms off.",
   captcha_not_configured: 'Save the site key and the secret first.',
   captcha_needs_public_url:
     'A third-party captcha is checked against the public address. Start the server with --public-url.',
@@ -241,13 +241,13 @@ export const apiErrorsEn: ApiErrorTexts = {
   registration_closed: 'Registration is closed here: no account can be made now, not even from an invitation.',
   invite_required:
     'Accounts here are made from an invitation. Open the link in yours, or ask an administrator to invite you.',
-  people_limit: 'This organisation has reached the number of people it may have.',
+  people_limit: 'This organization has reached the number of people it may have.',
   email_domain_not_verified:
-    'This address is not on a verified domain of the organisation, so its single sign-on could never match it. Verify the domain first.',
+    'This address is not on a verified domain of the organization, so its single sign-on could never match it. Verify the domain first.',
   sso_default_tenant:
-    'Accounts in the default organisation cannot be created by hand while single sign-on is required: these people sign in with it themselves.',
+    'Accounts in the default organization cannot be created by hand while single sign-on is required: these people sign in with it themselves.',
   site_admin_explicit:
-    'When creating an administrator in the default organisation, state whether they are a site administrator.',
+    'When creating an administrator in the default organization, state whether they are a site administrator.',
   password_reset_off: 'Password reset is not available.',
   email_domain_not_allowed: 'The domain of this email address is not allowed.',
   email_unverified: 'This email address has not been verified yet.',
@@ -259,8 +259,8 @@ export const apiErrorsEn: ApiErrorTexts = {
   terms_required: 'Accept the terms first.',
   approval_pending: 'A second administrator has to approve this first.',
   passkey_required: 'This account has to sign in with a passkey first.',
-  tenant_sso_required: 'This organisation asks you to sign in with its single sign-on first.',
-  session_expired_for_tenant: 'Your verification for this organisation has ended. Verify again to continue.',
+  tenant_sso_required: 'This organization asks you to sign in with its single sign-on first.',
+  session_expired_for_tenant: 'Your verification for this organization has ended. Verify again to continue.',
   no_passkey: 'You have no passkey yet. Add one in your security settings first.',
   passkey_not_presentable:
     'A passkey added without presenting the one you had does not verify this session. Use a passkey you had before.',
@@ -276,8 +276,8 @@ export const apiErrorsEn: ApiErrorTexts = {
   token_limit: 'You have too many tokens in use. Revoke one first.',
   token_expired: 'This token has expired.',
   token_invalid: 'This is not a token this server issued.',
-  token_revoked: 'This authorisation was revoked.',
-  token_owner_disabled: 'The account this authorisation belongs to is disabled.',
+  token_revoked: 'This authorization was revoked.',
+  token_owner_disabled: 'The account this authorization belongs to is disabled.',
   token_scope: 'The scope of this token does not include this.',
 
   // Connections and repositories.
@@ -305,13 +305,13 @@ export const apiErrorsEn: ApiErrorTexts = {
   app_missing_permission: (p) =>
     `The app lacks a permission${p.permission ? ` ("${p.permission}")` : ''}. Update its permissions on the platform.`,
   app_rejected: 'The platform does not accept what was given for the app. Check it and try again.',
-  client_rejected: 'The platform refused the authorisation.',
+  client_rejected: 'The platform refused the authorization.',
   key_invalid: 'That is not a valid private key.',
   connection_expired: 'Your connection to this platform has ended. Connect again.',
   connection_missing: 'This connection no longer exists.',
   installation_gone: 'The app has been uninstalled from that account.',
-  installation_taken: 'That GitHub installation is already connected to another organisation or person on this server.',
-  not_installer: 'Only the person who installed the App on the GitHub organisation can connect its installation.',
+  installation_taken: 'That GitHub installation is already connected to another organization or person on this server.',
+  not_installer: 'Only the person who installed the App on the GitHub organization can connect its installation.',
 
   // The daily text.
   bad_language: 'That is not a valid language tag.',

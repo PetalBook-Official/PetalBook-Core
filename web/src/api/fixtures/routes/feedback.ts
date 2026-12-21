@@ -1,6 +1,6 @@
 // In-app feedback (docs/api.md, "Feedback"): sending (with an optional screenshot uploaded first) and the administration's
 // reading, detail, screenshot and closing. The fixture keeps the contract's limits (5,000 characters, ten a day, 2 MiB,
-// five uploads waiting, PNG and JPEG by their bytes) and the reading rules (an organisation's feedback is read in its
+// five uploads waiting, PNG and JPEG by their bytes) and the reading rules (an organization's feedback is read in its
 // console only, the site's in the site's); it checks no permission key, as the rest of the fixtures do, and tells nobody
 // by notification.
 
@@ -33,8 +33,8 @@ function scopeOf(c: Ctx): string | null {
   return /^tenant:(.+)$/.exec(v)?.[1] ?? null
 }
 
-// What the caller reads: the organisation's feedback (in its console: the scope's, or the administrator's own) or the
-// site's (in the site's scope only). A site administrator in the site's scope does not read organisations' feedback.
+// What the caller reads: the organization's feedback (in its console: the scope's, or the administrator's own) or the
+// site's (in the site's scope only). A site administrator in the site's scope does not read organizations' feedback.
 function reading(c: Ctx, to: FeedbackTo): (f: FeedbackRec) => boolean {
   const scope = scopeOf(c)
   const siteScope = scope === null && me(c).siteAdmin === true
@@ -42,7 +42,7 @@ function reading(c: Ctx, to: FeedbackTo): (f: FeedbackRec) => boolean {
     if (scope !== null) throw new Refusal(403, 'forbidden', 'The site’s feedback is read in the site’s console.')
     return (f) => f.to === 'site'
   }
-  if (siteScope) throw new Refusal(400, 'invalid', 'An organisation’s feedback is read in its own console.')
+  if (siteScope) throw new Refusal(400, 'invalid', 'An organization’s feedback is read in its own console.')
   const tenant = scope ?? actingTenant(c)
   return (f) => f.to === 'organisation' && f.tenant === tenant
 }
@@ -68,7 +68,7 @@ const detailOf = (f: FeedbackRec): FeedbackDetail => ({
   screenshot: f.screenshot,
 })
 
-// Any of the caller's readings: the site's, then the organisation's they are in (the id says which they may read).
+// Any of the caller's readings: the site's, then the organization's they are in (the id says which they may read).
 function readable(c: Ctx, id: string): FeedbackRec {
   for (const to of ['site', 'organisation'] as const) {
     let is: (f: FeedbackRec) => boolean
@@ -94,13 +94,13 @@ function send(c: Ctx) {
     throw new Refusal(403, 'feature_off', 'Feedback is off.', { feature: 'features.feedback' })
   const invalid = (m: string) => new Refusal(400, 'invalid', m)
   const to = b.to as FeedbackTo
-  if (to !== 'organisation' && to !== 'site') throw invalid('`to` is organisation or site.')
+  if (to !== 'organisation' && to !== 'site') throw invalid('`to` is organization or site.')
   if (!KINDS.includes(b.kind)) throw invalid('`kind` is problem, idea or question.')
   const text = typeof b.text === 'string' ? b.text : ''
   if (text.trim() === '' || chars(text) > FEEDBACK_MAX_CHARS || text.includes('\u0000'))
     throw invalid('The text is 1 to 5,000 characters.')
   const tenant = actingTenant(c)
-  if (to === 'organisation' && tenant === HOME_ID) throw invalid('Your own spaces have no organisation to send it to.')
+  if (to === 'organisation' && tenant === HOME_ID) throw invalid('Your own spaces have no organization to send it to.')
   let page = ''
   if (b.page !== undefined) {
     if (
@@ -215,7 +215,7 @@ export const feedbackRoutes: Route[] = [
     '/api/admin/feedback',
     (c) => {
       const to = c.query.get('to')
-      if (to !== 'organisation' && to !== 'site') throw new Refusal(400, 'invalid', '`to` is organisation or site.')
+      if (to !== 'organisation' && to !== 'site') throw new Refusal(400, 'invalid', '`to` is organization or site.')
       const state = c.query.get('state')
       if (state !== null && state !== 'open' && state !== 'closed')
         throw new Refusal(400, 'invalid', '`state` is open or closed.')

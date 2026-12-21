@@ -18,11 +18,11 @@ MCP (the Model Context Protocol) lets an AI assistant or another compatible clie
 - By signing in (OAuth): add the address in the client. It opens an approval page, where you sign in and choose the spaces and the access level. No token to copy.
 - With an API token: set the client to send the header Authorization: Bearer followed by the token.
 
-Changes made through MCP are marked in the page history. If your organisation has turned tokens or MCP off, the page says so and nothing can be connected for now.
+Changes made through MCP are marked in the page history. If your organization has turned tokens or MCP off, the page says so and nothing can be connected for now.
 
 ## Try it
 
-If your organisation has turned tokens off and you have none, "API tokens" does not appear in Settings, and these steps do not apply.
+If your organization has turned tokens off and you have none, "API tokens" does not appear in Settings, and these steps do not apply.
 
 - [ ] Open Settings → API tokens and read "Connect an MCP client".
 - [ ] Make a "Read only" token called "Trial", look at what is shown, then "Revoke" it.

@@ -101,7 +101,7 @@ const NO_FILTERS: Partial<AuditFilters> = {
 }
 
 // The audit log, newest first, as a table under a heading for each day, under one toolbar row: the filters as chips
-// (category, sensitive actions, action, target, actor, and the organisation for a site administrator), kept in the address,
+// (category, sensitive actions, action, target, actor, and the organization for a site administrator), kept in the address,
 // and at the right the time range, refresh and a "..." menu (the CSV of what the filters show, the help with what is not
 // recorded, and purging for the site). A drawer holds everything a row does.
 export function AuditSection() {
@@ -153,7 +153,7 @@ export function AuditSection() {
   const [customOpen, setCustomOpen] = useState(false)
   const tenantList = useTenants(site).data
   const tenants = useMemo(() => tenantList ?? [], [tenantList])
-  // The organisations the page can name: the site's list, and the scopes the person may enter (an organisation's
+  // The organizations the page can name: the site's list, and the scopes the person may enter (an organization's
   // administrator sees its own).
   const scopes = useConsoleScopes().data
   const orgs = useMemo(() => {
@@ -306,7 +306,7 @@ export function AuditSection() {
       {log.isPending ? (
         <AuditSkeleton />
       ) : log.isError ? (
-        <ErrorState message={t.fmt.labelled(ta.loadFailed, log.error.message)} onRetry={() => void log.refetch()} />
+        <ErrorState message={t.fmt.labeled(ta.loadFailed, log.error.message)} onRetry={() => void log.refetch()} />
       ) : rows.length === 0 ? (
         <p className="text-sm text-muted-foreground">{anyFilter ? ta.emptyFiltered : ta.empty}</p>
       ) : (
@@ -512,7 +512,7 @@ function Row({
   r: AuditItem
   names: ReadonlyMap<string, string>
   orgs: ReadonlyMap<string, string>
-  // Whether an organisation is linked to its page (the site's console has one).
+  // Whether an organization is linked to its page (the site's console has one).
   link: boolean
   onOpen: () => void
 }) {

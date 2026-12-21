@@ -36,7 +36,7 @@ export class ErrorBoundary extends Component<{ children: ReactNode }, State> {
     }
     return (
       <div className="flex flex-col items-center gap-3 py-24 text-center">
-        <p className="text-sm text-muted-foreground">{t.fmt.labelled(t.errors.unknown, this.state.error.message)}</p>
+        <p className="text-sm text-muted-foreground">{t.fmt.labeled(t.errors.unknown, this.state.error.message)}</p>
         <div className="flex flex-wrap justify-center gap-2">
           <Button variant="outline" size="sm" onClick={() => this.setState({ error: null })}>
             {t.list.retry}

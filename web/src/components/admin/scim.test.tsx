@@ -13,7 +13,7 @@ import { click, installDomShims, mount, settle, type, type FxMounted } from '@/t
 import { addTenant, tenancyOn } from '@/testing/adminScene'
 import { AdminGate } from './AdminGate'
 
-// An organisation's SCIM provisioning (5.10), in its console (Settings, Provisioning): the switch, the address to give
+// An organization's SCIM provisioning (5.10), in its console (Settings, Provisioning): the switch, the address to give
 // the identity provider, when it last called, and the tokens: made (the secret shown once, with a copy button) and
 // revoked after a question.
 
@@ -89,7 +89,7 @@ const token = (id: string, name: string, extra: Record<string, unknown> = {}) =>
   ...extra,
 })
 
-describe("an organisation's SCIM provisioning", () => {
+describe("an organization's SCIM provisioning", () => {
   it('guides the provider setup: switch it on, make a token, give the provider the address and the token, then see that it called', async () => {
     await open(undefined, true)
     const step = () => document.querySelector('li[aria-current="step"]')!
@@ -141,7 +141,7 @@ describe("an organisation's SCIM provisioning", () => {
     expect(card('T1')!.querySelector('[data-slot="scim-used"]')!.getAttribute('data-used')).toBe('yes')
     expect(card('T2')!.querySelector('[data-slot="scim-used"]')!.textContent).toBe(tscim.tokens.unused)
     expect(card('T1')!.querySelector('[data-slot="scim-prefix"]')!.textContent).toContain('pbs_AbCdEfGh')
-    // The console reads in the organisation's scope, and no secret is anywhere on the page.
+    // The console reads in the organization's scope, and no secret is anywhere on the page.
     expect(m!.requests.find((r) => r.url === '/api/admin/tenant/scim')!.scope).toBe(`tenant:${tenant}`)
     expect(document.body.textContent).not.toMatch(/pbs_[A-Za-z0-9]{43}/)
   })
@@ -153,7 +153,7 @@ describe("an organisation's SCIM provisioning", () => {
     expect(panel().querySelector('[data-slot="scim-empty"]')!.textContent).toBe(tscim.tokens.empty)
   })
 
-  it('turns the feature on for the organisation, with its own setting', async () => {
+  it('turns the feature on for the organization, with its own setting', async () => {
     await open()
     await click(panel().querySelector('[role="switch"]'))
     await settle(() => panel().querySelector('[role="switch"]')!.getAttribute('aria-checked') === 'true', 'on')

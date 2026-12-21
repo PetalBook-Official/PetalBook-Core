@@ -16,10 +16,10 @@ export const githubEn = {
     checkingAgain: 'Checking…',
     checkFailed: 'Could not check',
     owner: 'Owner',
-    organisation: 'organisation',
+    organization: 'organization',
     moreOwners: 'More accounts',
     viaUser: 'Made with your own GitHub account, so GitHub’s rules for you apply.',
-    viaApp: 'Made through your organisation’s own GitHub installation.',
+    viaApp: 'Made through your organization’s own GitHub installation.',
     repoName: 'Name on GitHub',
     repoNameHelp: 'Letters, digits, “.”, “_” and “-”, up to 100 characters.',
     repoInvalid: 'Use 1 to 100 letters, digits, “.”, “_” or “-”, not ending in .git.',
@@ -38,8 +38,8 @@ export const githubEn = {
     whereServerHelp: 'The space exists on this server only.',
     whereSync: (name: string) => `Sync to ${name}`,
     whereOther: 'Other (by address)',
-    whereTenant: 'Your organisation’s storage',
-    whereTenantHelp: 'The server makes a repository for the space at the place your organisation has set up.',
+    whereTenant: 'Your organization’s storage',
+    whereTenantHelp: 'The server makes a repository for the space at the place your organization has set up.',
     addressNeedsServer:
       'Your administrators require a space to follow a remote from the start, so a plain address cannot be given afterwards: pick a platform.',
     noPlatform:
@@ -47,8 +47,8 @@ export const githubEn = {
     noPlace: 'The administrators allow no place to store a new space for you right now.',
     whereSite: 'Site storage',
     whereSiteHelp: 'The server makes a repository for the space in the storage the site provides.',
-    whereSiteMissing: 'The site has no storage organisation yet.',
-    whereTenantMissing: 'Your organisation has no storage target yet.',
+    whereSiteMissing: 'The site has no storage organization yet.',
+    whereTenantMissing: 'Your organization has no storage target yet.',
     whereOtherHelp:
       'The space is made on this server first; you then give the address to sync with in its sync settings.',
     errors: {
@@ -61,9 +61,9 @@ export const githubEn = {
       notAuthorized: 'Connect your GitHub account first (Settings, Connected accounts).',
       notConfigured: 'This server has no GitHub App set up.',
       rateLimited: 'GitHub is limiting this server for a moment. Try again shortly.',
-      capReached: 'Your organisation has made as many repositories as it may for now. Try again in a few minutes.',
+      capReached: 'Your organization has made as many repositories as it may for now. Try again in a few minutes.',
       targetError: (why: string) =>
-        `The organisation’s storage could not make the repository${why ? ` (${why})` : ''}. Nothing was kept.`,
+        `The organization’s storage could not make the repository${why ? ` (${why})` : ''}. Nothing was kept.`,
       unavailable: 'GitHub could not be reached. Nothing was created; try again.',
       notInstalled: (login: string) =>
         `The App is not installed on your account ${login}, and GitHub lets nothing be made there until it is. Use “Install on my account” first.`,
@@ -79,16 +79,16 @@ export const githubEn = {
     userAuthOff: 'People cannot connect their GitHub accounts on this server yet.',
     userAuthOffAdmin:
       'It needs the App’s client id and secret, and the server’s public address (--public-url); see the administration, Storage & sync.',
-    install: (app: string) => `Install ${app} on a GitHub account or organisation`,
+    install: (app: string) => `Install ${app} on a GitHub account or organization`,
     notConnected: 'Your GitHub account is not connected.',
     connect: 'Connect GitHub',
     connectHelp:
-      'Opens the App’s page on GitHub. Install it on your own account there; that authorises it too, in one step.',
+      'Opens the App’s page on GitHub. Install it on your own account there; that authorizes it too, in one step.',
     authorizeOnly: 'Already installed? Authorize only',
     installOnMine: 'Install on my account',
     needsInstallTitle: (login: string) => `The App is not installed on your account ${login}`,
     needsInstallBody:
-      'GitHub lets nothing be made in your own account until the App is installed there. Organisations are not affected.',
+      'GitHub lets nothing be made in your own account until the App is installed there. Organizations are not affected.',
     reconnect: 'Connect again',
     startFailed: 'Could not start connecting to GitHub.',
     failed: 'Could not connect to GitHub',
@@ -99,7 +99,7 @@ export const githubEn = {
       installed:
         'The App was installed, but GitHub did not ask you to authorize it. Use “Already installed? Authorize only”.',
       requested:
-        'The organisation’s owners must approve the installation on GitHub first. Connect again once they have.',
+        'The organization’s owners must approve the installation on GitHub first. Connect again once they have.',
       account_in_use: 'That GitHub account is connected to another user of this server.',
       different_account:
         'Spaces here sync through the GitHub account you connected before. Disconnect it first, or switch those spaces to another credential.',
@@ -108,8 +108,8 @@ export const githubEn = {
       installation_not_yours:
         'GitHub does not list that installation for your GitHub account, so it was not connected. Install it again from here.',
       wrong_account:
-        'The App was installed on an organisation, not on your own account. An administrator of your organisation on this server connects an organisation’s installation.',
-      installation_taken: 'That installation is already connected to another organisation or person on this server.',
+        'The App was installed on an organization, not on your own account. An administrator of your organization on this server connects an organization’s installation.',
+      installation_taken: 'That installation is already connected to another organization or person on this server.',
       not_installer:
         'GitHub does not say that you installed the App there. The person who installed it on GitHub connects it.',
       forbidden: 'Connecting GitHub is turned off for you.',
@@ -156,17 +156,17 @@ export const githubEn = {
     viaLabel: 'Which GitHub access',
     viaApp: 'The GitHub App',
     viaAppHelp:
-      'Uses the App’s installation on this sync location, so it does not depend on anyone being connected. A personal space takes your own installation on your account; an organisation’s space only the organisation’s own.',
+      'Uses the App’s installation on this sync location, so it does not depend on anyone being connected. A personal space takes your own installation on your account; an organization’s space only the organization’s own.',
     viaUser: 'My GitHub connection',
     viaUserHelp:
       'Syncs as you. It stops if you disconnect, lose the right to manage this space, or your connection expires.',
     needConnection: 'Connect your GitHub account first (Settings, Connected accounts).',
     mismatchGitHub: 'Use the sync location’s address on GitHub (https://github.com/owner/name), or owner/name.',
     viaAppOf: (account: string) => `GitHub App (${account})`,
-    viaTenantOf: (account: string) => `Your organisation’s repository on ${account}`,
-    viaSiteOf: (account: string) => `A repository in the site’s storage organisation, ${account}`,
+    viaTenantOf: (account: string) => `Your organization’s repository on ${account}`,
+    viaSiteOf: (account: string) => `A repository in the site’s storage organization, ${account}`,
     atTargetNote:
-      'This space was made at your organisation’s storage and stays there: its repository cannot be changed or disconnected. Deleting the space leaves the repository as it is.',
+      'This space was made at your organization’s storage and stays there: its repository cannot be changed or disconnected. Deleting the space leaves the repository as it is.',
     viaUserOf: (username: string, login: string) => `GitHub connection of ${username}${login ? ` (${login})` : ''}`,
     reconnect: 'Connect GitHub again',
     accountLinks: 'Open connected accounts',
@@ -175,7 +175,7 @@ export const githubEn = {
     openInstall: 'Open the App’s installation page',
     codes: {
       connection_expired: {
-        title: 'The GitHub authorisation has expired',
+        title: 'The GitHub authorization has expired',
         body: (who: string) =>
           `${who ? `${who}` : 'The person this space syncs through'} must connect GitHub again. It is tried again at once when they do.`,
       },
@@ -208,7 +208,7 @@ export const githubEn = {
       provider_not_configured: 'This server has no GitHub App set up.',
       not_connected: 'Connect your GitHub account first (Settings, Connected accounts).',
       owner_not_allowed:
-        'You cannot use this sync location: the installation that reaches it is not this space’s owner’s own, and an organisation’s space never syncs through a person’s own account.',
+        'You cannot use this sync location: the installation that reaches it is not this space’s owner’s own, and an organization’s space never syncs through a person’s own account.',
       repo_not_in_installation:
         'The App is not installed on this sync location, or its installation does not reach it.',
       provider_refused: 'GitHub refused.',
@@ -232,7 +232,7 @@ export const githubEn = {
     addHelp:
       'Give the address of its GitHub: github.com again, for a second App, or a GitHub Enterprise Server. Its App can be made or entered next, in its card.',
     addHelpOrg:
-      'Give the address of your organisation’s own GitHub Enterprise Server. Only your organisation uses this provider. Its App can be made or entered next, in its card.',
+      'Give the address of your organization’s own GitHub Enterprise Server. Only your organization uses this provider. Its App can be made or entered next, in its card.',
     id: 'Id',
     idHelp:
       'Lowercase letters, digits and “-”, at most 40. It is part of the App’s webhook and callback addresses, and cannot change.',
@@ -263,12 +263,12 @@ export const githubEn = {
       },
     },
     org: {
-      title: 'GitHub providers of the organisation',
+      title: 'GitHub providers of the organization',
       intro:
-        'Besides the site’s, the organisation may have its own GitHub provider: an App on its own GitHub Enterprise Server. Only the organisation connects installations of it and syncs spaces through it.',
+        'Besides the site’s, the organization may have its own GitHub provider: an App on its own GitHub Enterprise Server. Only the organization connects installations of it and syncs spaces through it.',
       siteProviders: (list: readonly string[]) =>
-        `The site’s providers, which the organisation may install: ${[...list].join('; ')}.`,
-      ownOff: 'The site does not let organisations add their own provider.',
+        `The site’s providers, which the organization may install: ${[...list].join('; ')}.`,
+      ownOff: 'The site does not let organizations add their own provider.',
       loadFailed: 'Could not load the GitHub providers',
     },
   },
@@ -300,21 +300,21 @@ export const githubEn = {
     titleMine: 'GitHub on your own account',
     introMine:
       'Install the site’s GitHub App on your own GitHub account. Your own spaces can then sync through it, without depending on your connection staying fresh; nobody else’s spaces can use it.',
-    titleOrg: 'GitHub for the organisation',
+    titleOrg: 'GitHub for the organization',
     introOrg:
-      'Install the site’s GitHub App on the organisation’s GitHub organisation. The organisation’s spaces sync only through it, never through a member’s own GitHub account. It belongs to the organisation: any of its administrators can manage or disconnect it.',
+      'Install the site’s GitHub App on the organization’s GitHub organization. The organization’s spaces sync only through it, never through a member’s own GitHub account. It belongs to the organization: any of its administrators can manage or disconnect it.',
     install: 'Install on GitHub',
     installing: 'Opening GitHub…',
-    account: 'GitHub organisation',
+    account: 'GitHub organization',
     accountHelp:
       'Its name on GitHub, as in github.com/name. GitHub then asks you to confirm, and this server checks that you can reach it.',
-    accountInvalid: 'Give the organisation’s name on GitHub: letters, digits and “-”.',
+    accountInvalid: 'Give the organization’s name on GitHub: letters, digits and “-”.',
     off: 'Connecting GitHub is turned off on this server.',
     notConfigured: 'This server has no GitHub App set up yet.',
     loadFailed: 'Could not load the installations',
     none: 'Nothing is installed yet.',
     ownerPerson: 'Yours',
-    ownerOrg: 'The organisation’s',
+    ownerOrg: 'The organization’s',
     connectedAt: (when: string) => `Connected ${when}`,
     pending: 'Connecting…',
     pendingFailed: 'Not connected',
@@ -334,13 +334,13 @@ export const githubEn = {
     disconnectFor: (account: string) => `Disconnect ${account}`,
     disconnectTitle: (account: string) => `Disconnect ${account}?`,
     disconnectBody:
-      'It stays installed on GitHub (uninstall it there). The spaces below lose GitHub access: their notes are kept, and they stop syncing until GitHub is connected again or they are connected to another repository. To connect an organisation’s installation again later, uninstall the App on GitHub, then install it again from here.',
+      'It stays installed on GitHub (uninstall it there). The spaces below lose GitHub access: their notes are kept, and they stop syncing until GitHub is connected again or they are connected to another repository. To connect an organization’s installation again later, uninstall the App on GitHub, then install it again from here.',
     disconnectGrace:
       'Where this server requires every space to sync to a repository, they count as having none, and each gets the usual time to choose a new repository, counted from the moment you disconnect, even if its earlier time had run out.',
     disconnectSpaces: (n: number) => (n === 1 ? '1 space syncs through it:' : `${n} spaces sync through it:`),
     disconnectMore: (n: number) => `and ${n} more`,
     disconnectTarget: (n: number) =>
-      `This installation is the organisation’s storage target: no new space can be made at it until the App is installed again. ${n === 1 ? '1 space has its repository' : `${n} spaces have their repositories`} there.`,
+      `This installation is the organization’s storage target: no new space can be made at it until the App is installed again. ${n === 1 ? '1 space has its repository' : `${n} spaces have their repositories`} there.`,
     disconnectNone: 'No space syncs through it.',
     loadingSpaces: 'Looking up the spaces…',
     spacesFailed: 'Could not look up the spaces that sync through it',
@@ -353,15 +353,15 @@ export const githubEn = {
       denied: 'You did not allow it on GitHub.',
       expired: 'The attempt took too long, or was not started from this browser. Try again.',
       provider_error: 'GitHub refused the request or could not be reached. Try again.',
-      requested: 'The organisation’s owners must approve the installation on GitHub first. Try again once they have.',
+      requested: 'The organization’s owners must approve the installation on GitHub first. Try again once they have.',
       forbidden:
-        'You may not connect an installation here: connecting GitHub is off, or you are not the organisation’s administrator.',
+        'You may not connect an installation here: connecting GitHub is off, or you are not the organization’s administrator.',
       installation_not_yours:
         'GitHub does not list that installation for your GitHub account, so it was not connected. Install it again from here.',
       wrong_account: 'The App was installed on another account than the one asked for, so it was not connected.',
-      installation_taken: 'That installation is already connected to another organisation or person on this server.',
+      installation_taken: 'That installation is already connected to another organization or person on this server.',
       not_installer:
-        'GitHub does not say that you installed the App on that organisation, so it was not connected. The person who installed it there (an owner of the organisation) connects it from here, with their own GitHub account.',
+        'GitHub does not say that you installed the App on that organization, so it was not connected. The person who installed it there (an owner of the organization) connects it from here, with their own GitHub account.',
       not_connected:
         'GitHub did not authorize you in the same step. Connect your GitHub account first, then install again.',
       unknown: 'Something went wrong.',
@@ -398,8 +398,8 @@ export const githubEn = {
     anyAccountYes: 'The App can be installed on any account.',
     createTitle: 'Create the App on GitHub',
     createHelp:
-      'One click makes the App on GitHub with the right settings: installable on any account, asking for authorisation during installation, with the Administration, Contents and Metadata permissions and no webhook. GitHub shows what will be made and asks you to confirm; it then sends you back here and the details are saved.',
-    createOrg: 'Organisation (optional)',
+      'One click makes the App on GitHub with the right settings: installable on any account, asking for authorization during installation, with the Administration, Contents and Metadata permissions and no webhook. GitHub shows what will be made and asks you to confirm; it then sends you back here and the details are saved.',
+    createOrg: 'Organization (optional)',
     createOrgHelp: 'Leave empty to make it in your own GitHub account.',
     createName: 'App name (optional)',
     createNameHelp: 'GitHub’s App names are unique; change it if GitHub says it is taken.',
@@ -441,7 +441,7 @@ export const githubEn = {
     webhookSecret: 'Webhook secret',
     webhookSecretKept: 'A webhook secret is saved. Enter one only to replace it.',
     webhookSecretHelp:
-      'The secret of the App’s webhook on GitHub. GitHub signs its events with it; without it an organisation cannot connect its installation.',
+      'The secret of the App’s webhook on GitHub. GitHub signs its events with it; without it an organization cannot connect its installation.',
     webhookHelp: 'Set this as the App’s webhook URL on GitHub (webhook active):',
     signinCallbackHelp: 'And this one too, for signing in with GitHub (turn it on under Sign-in providers):',
     noPublicUrl: 'The server has no public address (--public-url).',

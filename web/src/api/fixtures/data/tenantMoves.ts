@@ -1,5 +1,5 @@
-// Moving a space to another organisation and merging an organisation into another, as the mock plays them (docs/api.md,
-// "Moving spaces and organisations"). A dry run is worked out from the fixture data; a real request is a job that lasts
+// Moving a space to another organization and merging an organization into another, as the mock plays them (docs/api.md,
+// "Moving spaces and organizations"). A dry run is worked out from the fixture data; a real request is a job that lasts
 // TENANT_JOB_SECONDS on the mock's clock and has TENANT_JOB_STEPS steps, and what it does is done when it ends.
 
 import type { RoleRef, SpaceMovePlan, Tenant, TenantMergePlan } from '../../types.ts'
@@ -15,9 +15,9 @@ const MOVED_BYTES = 2 * 1024 * 1024
 export interface TenantRun {
   job: string
   kind: 'move' | 'merge'
-  // The space (a move) or the organisation (a merge) that goes.
+  // The space (a move) or the organization (a merge) that goes.
   subject: string
-  // The organisation it goes to, or `personal`.
+  // The organization it goes to, or `personal`.
   target: string
   owner: string
   since: number
@@ -28,7 +28,7 @@ const home = (id: string) => id === DEFAULT_TENANT || id === 'personal'
 
 export const tenantOf = (s: SpaceData): string => s.tenant ?? DEFAULT_TENANT
 
-// The people of an organisation (the personal home's are those with no organisation of their own).
+// The people of an organization (the personal home's are those with no organization of their own).
 export function peopleOf(d: FixtureData, tenant: string): Set<string> {
   const ids = new Set<string>()
   if (home(tenant)) {
@@ -52,7 +52,7 @@ export function directMembers(d: FixtureData, s: SpaceData): { userId: string; r
   return (d.area.members[s.info.id] ??= [{ userId: d.auth.signedIn ?? '', role: s.info.directRole || 'owner' }])
 }
 
-// How many spaces an organisation has, for its quota.
+// How many spaces an organization has, for its quota.
 const spacesIn = (d: FixtureData, tenant: string) =>
   [...d.spaces, ...d.admin.otherSpaces].filter((s) => tenantOf(s) === tenant).length
 
@@ -78,7 +78,7 @@ export function spaceMovePlan(d: FixtureData, s: SpaceData, targetId: string, ow
     role: g.role,
   }))
   const at = modeOfSpace(d, s.info.id)
-  // A space stored at its organisation's own target is moved to the server when it goes: the target's rules apply.
+  // A space stored at its organization's own target is moved to the server when it goes: the target's rules apply.
   const storageMoves = at.mode === 'tenant'
   return {
     dryRun: true,

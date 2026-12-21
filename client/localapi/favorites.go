@@ -13,12 +13,12 @@ import (
 	"petalbook.app/core/engine/space"
 )
 
-// The favourites are a person's own, kept in the State; they follow what
+// The favorites are a person's own, kept in the State; they follow what
 // they point at when a folder is moved or a tag renamed. Every change of them
 // is one transaction of the State, and nothing in it asks the host anything:
 // the callbacks are given the query handle and the ids, never the call.
 
-// --- favourites ---------------------------------------------------------------------
+// --- favorites ---------------------------------------------------------------------
 
 type favoriteResp struct {
 	Kind    string `json:"kind"`
@@ -38,7 +38,7 @@ type favoritesResp struct {
 	Limit int            `json:"limit"`
 }
 
-// favoritesOf is the caller's favourites in the space, with what each points
+// favoritesOf is the caller's favorites in the space, with what each points
 // at now. An administrator who is not a member of the space has none: what a
 // person kept in a space they left is kept, and shown again if they come back,
 // and not shown to whoever else opens the space as them.
@@ -91,11 +91,11 @@ func (h *Handlers) GetFavorites(c *Call) {
 	WriteJSON(c.W, http.StatusOK, out)
 }
 
-// membersOnly refuses a change of favourites to an administrator who is not a
+// membersOnly refuses a change of favorites to an administrator who is not a
 // member: they have none.
 func membersOnly(c *Call) bool {
 	if c.Space.ViaAdmin {
-		WriteError(c.W, http.StatusForbidden, "forbidden", "Favourites belong to the members of a space; you are not one.")
+		WriteError(c.W, http.StatusForbidden, "forbidden", "Favorites belong to the members of a space; you are not one.")
 		return false
 	}
 	return true
@@ -118,14 +118,14 @@ func (h *Handlers) AddFavorite(c *Call) {
 		return
 	}
 	ctx, userID, spaceID := c.R.Context(), c.UserID, c.Space.ID
-	// The person's favourites are counted and then added to: the host keeps
+	// The person's favorites are counted and then added to: the host keeps
 	// two such changes of one person from interleaving (lockUser).
 	err = h.state.Tx(ctx, userID, func(q userstate.Q) error {
 		_, err := userstate.AddFavorite(ctx, q, userID, spaceID, userstate.Favorite{Kind: ref.Kind, Target: ref.Target}, time.Now())
 		return err
 	})
 	if errors.Is(err, userstate.ErrFavoritesFull) {
-		WriteError(c.W, http.StatusBadRequest, "invalid", "A space can have at most "+strconv.Itoa(userstate.MaxFavorites)+" favourites of yours; remove one first.")
+		WriteError(c.W, http.StatusBadRequest, "invalid", "A space can have at most "+strconv.Itoa(userstate.MaxFavorites)+" favorites of yours; remove one first.")
 		return
 	}
 	h.answerFavorites(c, err)
@@ -144,7 +144,7 @@ func (h *Handlers) answerFavorites(c *Call, err error) {
 	WriteJSON(c.W, http.StatusOK, out)
 }
 
-// DeleteFavorite is DELETE …/favorites: it takes one favourite off the list;
+// DeleteFavorite is DELETE …/favorites: it takes one favorite off the list;
 // one that is not there is not an error. What is asked for is named in the
 // query: kind and target. The target is taken as it is stored, so one whose
 // page or folder is gone can be removed too.
@@ -152,7 +152,7 @@ func (h *Handlers) DeleteFavorite(c *Call) {
 	v := c.R.URL.Query()
 	kind, target := v.Get("kind"), v.Get("target")
 	if (kind != userstate.FavPage && kind != userstate.FavFolder && kind != userstate.FavView) || target == "" {
-		WriteError(c.W, http.StatusBadRequest, "invalid", "Kind (page, folder or view) and target say which favourite.")
+		WriteError(c.W, http.StatusBadRequest, "invalid", "Kind (page, folder or view) and target say which favorite.")
 		return
 	}
 	if !membersOnly(c) {
@@ -167,8 +167,8 @@ func (h *Handlers) DeleteFavorite(c *Call) {
 }
 
 // PutFavoritesOrder is PUT …/favorites/order: it sets the order of the
-// favourites. A favourite the list leaves out keeps its place after those it
-// names; a name that is not a favourite is ignored.
+// favorites. A favorite the list leaves out keeps its place after those it
+// names; a name that is not a favorite is ignored.
 func (h *Handlers) PutFavoritesOrder(c *Call) {
 	var req struct {
 		Items []favRefBody `json:"items"`
@@ -177,11 +177,11 @@ func (h *Handlers) PutFavoritesOrder(c *Call) {
 		return
 	}
 	if req.Items == nil {
-		WriteError(c.W, http.StatusBadRequest, "invalid", "Items is the list of favourites in their new order.")
+		WriteError(c.W, http.StatusBadRequest, "invalid", "Items is the list of favorites in their new order.")
 		return
 	}
 	if len(req.Items) > userstate.MaxFavorites {
-		WriteError(c.W, http.StatusBadRequest, "invalid", "At most "+strconv.Itoa(userstate.MaxFavorites)+" favourites.")
+		WriteError(c.W, http.StatusBadRequest, "invalid", "At most "+strconv.Itoa(userstate.MaxFavorites)+" favorites.")
 		return
 	}
 	if !membersOnly(c) {
@@ -214,8 +214,8 @@ func (h *Handlers) MoveFolder(c *Call) {
 		return
 	}
 	sp := c.Space.Space
-	// How the folder is spelled on disk: the favourites of it are under that.
-	// The move is recorded first, so that the favourites follow it even when
+	// How the folder is spelled on disk: the favorites of it are under that.
+	// The move is recorded first, so that the favorites follow it even when
 	// what follows the move does not happen (see followFolder).
 	// A move onto a folder that is there is refused by MoveFolder, and is not
 	// recorded: a recorded move with a folder at both places is taken as made
@@ -247,11 +247,11 @@ func (h *Handlers) MoveFolder(c *Call) {
 	}{p})
 }
 
-// The favourites of a folder follow it when it is moved. The move is recorded
+// The favorites of a folder follow it when it is moved. The move is recorded
 // in the State before it is made (userstate.RecordFolderMove) and the record
-// goes in the same transaction as the favourites are changed; a record left
+// goes in the same transaction as the favorites are changed; a record left
 // by a crash, a failure or a lost connection is settled the next time the
-// favourites of the space are read (settleFolderMoves).
+// favorites of the space are read (settleFolderMoves).
 
 // pendingMoveAge is how long a recorded move whose folder is still where it
 // was is taken to be under way, before it is taken as not done.
@@ -269,12 +269,12 @@ func (h *Handlers) recordFolderMove(c *Call, from, to string) bool {
 	return true
 }
 
-// followFolder makes everybody's favourites of a folder that was moved follow
+// followFolder makes everybody's favorites of a folder that was moved follow
 // it, and forgets the record of the move (to is the address the request gave,
 // as recorded; at is where the folder is now, "" when it did not move). The
 // other recorded moves of the space are settled with it, in the order they
 // were recorded, so that a move of a folder another unsettled move led to carries
-// those favourites on. It is not the request's context: the folder is moved
+// those favorites on. It is not the request's context: the folder is moved
 // whether or not the client is still there. What cannot be updated is logged,
 // and the records stay to be settled later.
 func (h *Handlers) followFolder(c *Call, from, to, at string) {
@@ -287,7 +287,7 @@ func (h *Handlers) followFolder(c *Call, from, to, at string) {
 		err = h.settleMoves(ctx, c.Space.Space, c.Space.ID, &userstate.FolderMove{From: from, To: to}, at)
 	}
 	if err != nil {
-		h.log.Error("favourites of a moved folder were not updated", "space", c.Space.ID, "from", from, "to", at, "error", err)
+		h.log.Error("favorites of a moved folder were not updated", "space", c.Space.ID, "from", from, "to", at, "error", err)
 	}
 }
 
@@ -301,7 +301,7 @@ func (h *Handlers) settleFolderMoves(c *Call) {
 		return
 	}
 	if err := h.settleMoves(ctx, c.Space.Space, c.Space.ID, nil, ""); err != nil {
-		h.log.Error("folder moves' favourites were not settled", "space", c.Space.ID, "error", err)
+		h.log.Error("folder moves' favorites were not settled", "space", c.Space.ID, "error", err)
 	}
 }
 
@@ -311,11 +311,11 @@ func (h *Handlers) settleFolderMoves(c *Call) {
 // its folder is gone from the old place (whatever its age), when a later move
 // put another folder there, when only the case of the name changed and the
 // disk has the new one, or when a folder is at both places: the one at the old
-// place is then a new one. Its favourites go to where the folder is now, or,
+// place is then a new one. Its favorites go to where the folder is now, or,
 // when it is gone from there too, to its new place, from which a later move
 // takes them on. A move old enough whose folder is at the old place and not at
 // the new did not happen and is forgotten. So a chain of moves (A to B, then B
-// to C) takes A's favourites to C, and a folder made where one was moved from
+// to C) takes A's favorites to C, and a folder made where one was moved from
 // keeps none of the old one's. The transaction reads the space's folders, and
 // asks the host nothing.
 func (h *Handlers) settleMoves(ctx context.Context, sp *space.Space, spaceID string, done *userstate.FolderMove, at string) error {
@@ -402,7 +402,7 @@ func (h *Handlers) RenameTag(c *Call) {
 		WriteError(c.W, http.StatusBadRequest, "invalid", "Give the name the tag is to have.")
 		return
 	}
-	// Held for the change and the favourites that follow it, not for the answer: a client that reads slowly must
+	// Held for the change and the favorites that follow it, not for the answer: a client that reads slowly must
 	// not keep the next rename of the space waiting.
 	done := TagChangesIn(c.Space.ID)
 	r, err := c.Space.Space.ChangeTag(h.host.Author(c), space.TagChange{From: req.From, To: req.To, Merge: req.Merge, Pages: *req.Pages})
@@ -429,15 +429,15 @@ func (h *Handlers) RenameTag(c *Call) {
 }
 
 // tagOrder holds, by space id, the lock that a rename or merge of a tag holds
-// from the change to the space until its favourites are moved.
+// from the change to the space until its favorites are moved.
 var tagOrder sync.Map
 
 // TagChangesIn takes the lock of the renames of tags in space spaceID, and
-// returns the function that gives it back. The favourites of a tag's views
+// returns the function that gives it back. The favorites of a tag's views
 // are moved after the space's own lock is given back (a State call is never
 // made under it), so without this two renames in a row (a to b, then b back
 // to a) could move them in the other order, and leave them on b. It is held
-// across the change and the move of its favourites (FollowTag), so those
+// across the change and the move of its favorites (FollowTag), so those
 // moves come in the order of the changes. Only renames wait for it: they are
 // one at a time under the space's lock anyway. The server's MCP tools take it
 // too.
@@ -448,11 +448,11 @@ func TagChangesIn(spaceID string) (unlock func()) {
 	return m.Unlock
 }
 
-// tagFollowHooks are called, by space, before the favourites of a tag change
+// tagFollowHooks are called, by space, before the favorites of a tag change
 // are moved (SetTagFollowHook).
 var tagFollowHooks sync.Map
 
-// SetTagFollowHook makes FollowTag call f before it moves the favourites of a
+// SetTagFollowHook makes FollowTag call f before it moves the favorites of a
 // tag change in space spaceID; the returned function removes it. It is for
 // tests, which make two renames meet there.
 func SetTagFollowHook(spaceID string, f func(from, to string)) func() {
@@ -460,11 +460,11 @@ func SetTagFollowHook(spaceID string, f func(from, to string)) func() {
 	return func() { tagFollowHooks.Delete(spaceID) }
 }
 
-// FollowTag makes everybody's favourites of the saved views of a tag renamed
+// FollowTag makes everybody's favorites of the saved views of a tag renamed
 // or merged from `from` to `to` in space spaceID follow it. Call it holding
 // TagChangesIn. It is not the request's context: the tag is renamed whether
 // or not the client is still there. A failure is logged: the worst is a
-// favourite that shows as missing, which the person can clear.
+// favorite that shows as missing, which the person can clear.
 func (h *Handlers) FollowTag(rctx context.Context, spaceID, from, to string) {
 	if f, ok := tagFollowHooks.Load(spaceID); ok {
 		f.(func(from, to string))(from, to)
@@ -475,6 +475,6 @@ func (h *Handlers) FollowTag(rctx context.Context, spaceID, from, to string) {
 		return userstate.MoveTagViewFavorites(ctx, q, spaceID, from, to)
 	})
 	if err != nil {
-		h.log.Error("favourites of the views of a renamed tag were not updated", "space", spaceID, "from", from, "to", to, "error", err)
+		h.log.Error("favorites of the views of a renamed tag were not updated", "space", spaceID, "from", from, "to", to, "error", err)
 	}
 }

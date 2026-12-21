@@ -78,7 +78,7 @@ function everything(d: FixtureData) {
   checks(
     d,
     problem('type_mismatch', 'Work/不合类型.md', { id: PAGE('2') }, { fields: ['status'] }),
-    problem('not_in_type', 'Work/多余字段.md', { id: PAGE('1'), fix: 'remove_fields' }, { fields: ['colour', 'size'] }),
+    problem('not_in_type', 'Work/多余字段.md', { id: PAGE('1'), fix: 'remove_fields' }, { fields: ['hue', 'size'] }),
     problem('duplicate_title', 'Notes/同名.md', { id: PAGE('3') }, { paths: ['Notes/同名 2.md', 'Notes/同名.md'] }),
     problem('duplicate_title', 'Notes/同名 2.md', { id: PAGE('4') }, { paths: ['Notes/同名 2.md', 'Notes/同名.md'] }),
     problem('broken_link', 'Notes/断链.md', { id: PAGE('5') }, { target: 'Notes/nowhere.md', line: 3 }),
@@ -145,10 +145,7 @@ describe('the check page', () => {
 
   it('hides a kind that has no problems', async () => {
     await open((d) =>
-      checks(
-        d,
-        problem('not_in_type', 'Work/多余.md', { id: PAGE('1'), fix: 'remove_fields' }, { fields: ['colour'] }),
-      ),
+      checks(d, problem('not_in_type', 'Work/多余.md', { id: PAGE('1'), fix: 'remove_fields' }, { fields: ['hue'] })),
     )
     expect(chip('not_in_type')).not.toBeNull()
     expect(chip('broken_link')).toBeNull()
@@ -167,7 +164,7 @@ describe('the check page', () => {
     expect(row('bad_header', 'Notes/broken.md')?.textContent).toContain(ct.line(3))
     // not_in_type: the fields, listed, and the page to open.
     const notIn = rows('not_in_type')[0]
-    expect([...notIn.querySelectorAll('code')].map((c) => c.textContent)).toEqual(['colour', 'size'])
+    expect([...notIn.querySelectorAll('code')].map((c) => c.textContent)).toEqual(['hue', 'size'])
     expect(notIn.querySelector('a')?.getAttribute('href')).toBe(
       `/s/default/p/${idOf('not_in_type', notIn.dataset.path!)}`,
     )
@@ -260,7 +257,7 @@ describe('the check page', () => {
     await click(fixButton('not_in_type', p.path))
     await settle(() => confirmDialog() !== null, 'the question')
     expect(confirmDialog()?.textContent).toContain(p.path)
-    expect(confirmDialog()?.textContent).toContain('colour, size')
+    expect(confirmDialog()?.textContent).toContain('hue, size')
     await click(buttonIn(confirmDialog(), ct.fix.cancel))
     await settle(() => confirmDialog() === null, 'the question closed')
     expect(fixes()).toEqual([])
@@ -275,16 +272,13 @@ describe('the check page', () => {
 
   it('on a 409 reads the problems again, says the file changed, and the next try goes through with the new rev', async () => {
     await open((d) =>
-      checks(
-        d,
-        problem('not_in_type', 'Work/多余.md', { id: PAGE('1'), fix: 'remove_fields' }, { fields: ['colour'] }),
-      ),
+      checks(d, problem('not_in_type', 'Work/多余.md', { id: PAGE('1'), fix: 'remove_fields' }, { fields: ['hue'] })),
     )
     const old = listed(m!.fx).items.find((x) => x.kind === 'not_in_type')!
     // Someone else adds a field behind the page's back: the file has another rev and the field.
     const behind = m!.fx.data.spaces[0].checks[0]
     behind.rev = 'rev-changed'
-    behind.detail = { fields: ['colour', 'shape'] }
+    behind.detail = { fields: ['hue', 'shape'] }
     await click(fixButton('not_in_type', old.path))
     await click(buttonIn(confirmDialog(), ct.fix.confirm))
     await settle(() => text().includes(ct.fix.conflict), 'the notice')
@@ -293,7 +287,7 @@ describe('the check page', () => {
     await settle(
       () =>
         [...(row('not_in_type', old.path)?.querySelectorAll('code') ?? [])].map((c) => c.textContent).join() ===
-        'colour,shape',
+        'hue,shape',
       'the list read again',
     )
     const fresh = listed(m!.fx).items.find((x) => x.kind === 'not_in_type')!
@@ -311,7 +305,7 @@ describe('the check page', () => {
         mode: 'accounts',
         data: (d) => {
           sharedSpace(d, 'viewer').checks.push(
-            problem('not_in_type', 'Work/多余.md', { id: PAGE('1'), fix: 'remove_fields' }, { fields: ['colour'] }),
+            problem('not_in_type', 'Work/多余.md', { id: PAGE('1'), fix: 'remove_fields' }, { fields: ['hue'] }),
           )
         },
       },
@@ -323,7 +317,7 @@ describe('the check page', () => {
     await settle(() => rows().length === 1, 'the list')
     expect(document.querySelectorAll('button[data-fix]')).toHaveLength(0)
     expect(text()).toContain(ct.fix.readOnly)
-    expect(rows('not_in_type')[0].textContent).toContain('colour')
+    expect(rows('not_in_type')[0].textContent).toContain('hue')
   })
 
   it('says a kind is empty, with a way back to all of them, when the last problem of the filtered kind is fixed', async () => {

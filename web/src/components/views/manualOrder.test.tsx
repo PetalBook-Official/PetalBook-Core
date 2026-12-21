@@ -157,7 +157,7 @@ describe('a list sorted by hand', () => {
     await wait(400)
     expect(live()).toBe(t.list.manual.grabbed('C'))
     await touch('pointercancel')
-    expect(live()).toBe(t.list.manual.cancelled)
+    expect(live()).toBe(t.list.manual.canceled)
   })
 
   it('writes the move once more on the views as they are when they were changed meanwhile (409)', async () => {

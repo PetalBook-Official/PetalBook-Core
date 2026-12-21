@@ -15,7 +15,7 @@ import { t } from '@/i18n'
 import { byLabel, click, installDomShims, mount, settle, type, type FxMounted } from '@/testing/harness'
 import { TagChip } from './TagChip'
 
-// The colour menu is built only when opened, so it is opened here: by the
+// The color menu is built only when opened, so it is opened here: by the
 // right-click, and by the "…" on a tag.
 
 beforeAll(installDomShims)
@@ -67,15 +67,15 @@ describe('tag chips', () => {
       />
     </Routes>
   )
-  it('wear the colour the space gave the tag; a given colour wins, null forces none', async () => {
+  it('wear the color the space gave the tag; a given color wins, null forces none', async () => {
     m = await mount(ui, { entries: ['/s/default/recent'], fixtures: { mode: 'single' } })
-    await settle(() => document.querySelector('[data-testid="colors"]')?.textContent !== '', 'colours loaded')
+    await settle(() => document.querySelector('[data-testid="colors"]')?.textContent !== '', 'colors loaded')
     const chips = [...document.querySelectorAll<HTMLElement>('span[data-tag-color], span.rounded-full')].filter((e) =>
       /随笔|日常/.test(e.textContent ?? ''),
     )
     expect(chips).toHaveLength(4)
     expect(chips[0].className).toContain('tag-rose')
-    // No colour of its own: the quiet outline.
+    // No color of its own: the quiet outline.
     expect(chips[1].className).not.toMatch(/tag-/)
     expect(chips[2].className).not.toMatch(/tag-/)
     expect(chips[3].className).toContain('tag-teal')
@@ -83,7 +83,7 @@ describe('tag chips', () => {
     expect(document.querySelector('[data-testid="colors"]')!.textContent).toBe('随笔=rose,待办=amber')
   })
 
-  it('a custom-coloured tag is tinted through its own hue; an unknown colour from the server is none', async () => {
+  it('a custom-colored tag is tinted through its own hue; an unknown color from the server is none', async () => {
     m = await mount(
       <Routes>
         <Route
@@ -106,7 +106,7 @@ describe('tag chips', () => {
     expect(chip('乱码').style.getPropertyValue('--tag-hue')).toBe('')
   })
 
-  it("the listing shows each page's tags in their colours", async () => {
+  it("the listing shows each page's tags in their colors", async () => {
     m = await mount(
       <Routes>
         <Route
@@ -124,19 +124,19 @@ describe('tag chips', () => {
       </Routes>,
       { entries: ['/s/default/f/随笔'], fixtures: { mode: 'single' } },
     )
-    await settle(() => document.querySelector('[class*="tag-rose"]') !== null, 'coloured tag in the listing')
+    await settle(() => document.querySelector('[class*="tag-rose"]') !== null, 'colored tag in the listing')
   })
 })
 
 describe('the sidebar tags', () => {
-  it('draw each tag in its colour', async () => {
+  it('draw each tag in its color', async () => {
     m = await mount(sidebar, { entries: ['/s/default/recent'], fixtures: { mode: 'single' } })
     await settle(() => tagLink('随笔') !== null && tagLink('随笔')!.className.includes('tag-rose'), 'rose tag')
     expect(tagLink('待办')!.className).toContain('tag-amber')
     expect(tagLink('日常')!.className).not.toMatch(/tag-/)
   })
 
-  it('a right-click opens the colour menu: the ten colours, "custom" and "no colour"', async () => {
+  it('a right-click opens the color menu: the ten colors, "custom" and "no color"', async () => {
     m = await mount(sidebar, { entries: ['/s/default/recent'], fixtures: { mode: 'single' } })
     await settle(() => tagLink('日常') !== null, 'tags')
     await contextMenu(tagLink('日常')!)
@@ -150,12 +150,12 @@ describe('the sidebar tags', () => {
     expect(items[11].textContent).toBe(t.tagColor.none)
     // Then what changes the tag itself.
     expect(items.slice(12).map((i) => i.textContent)).toEqual([t.tags.rename, t.tags.merge, t.tags.delete])
-    // It names the tag, and "no colour" has nothing to do for a tag without one.
+    // It names the tag, and "no color" has nothing to do for a tag without one.
     expect(document.querySelector('[role="group"]')!.getAttribute('aria-label')).toBe(t.tagColor.menu('日常'))
     expect(items[11].getAttribute('aria-disabled') ?? items[11].getAttribute('data-disabled')).not.toBeNull()
   })
 
-  it('choosing a colour sets it on the server and repaints the tag; "no colour" takes it off', async () => {
+  it('choosing a color sets it on the server and repaints the tag; "no color" takes it off', async () => {
     m = await mount(sidebar, { entries: ['/s/default/recent'], fixtures: { mode: 'single' } })
     await settle(() => tagLink('日常') !== null, 'tags')
     await contextMenu(tagLink('日常')!)
@@ -165,7 +165,7 @@ describe('the sidebar tags', () => {
     expect(putRequests()[0].url).toBe(`/api/spaces/default/tags/${encodeURIComponent('日常')}`)
     expect(JSON.parse(putRequests()[0].body!)).toEqual({ color: 'blue' })
     await settle(() => tagLink('日常')!.className.includes('tag-blue'), 'repainted')
-    // The menu is closed; open it again: the current colour is marked, and it can be removed.
+    // The menu is closed; open it again: the current color is marked, and it can be removed.
     await settle(() => menuItems().length === 0, 'menu closed')
     await contextMenu(tagLink('日常')!)
     await settle(() => menuItems().length > 0, 'menu again')
@@ -176,7 +176,7 @@ describe('the sidebar tags', () => {
     await settle(() => !tagLink('日常')!.className.includes('tag-'), 'plain again')
   })
 
-  it('Custom… opens a hex dialog; Apply sends the lower-case colour and the tag is tinted and marked', async () => {
+  it('Custom… opens a hex dialog; Apply sends the lower-case color and the tag is tinted and marked', async () => {
     m = await mount(sidebar, { entries: ['/s/default/recent'], fixtures: { mode: 'single' } })
     await settle(() => tagLink('日常') !== null, 'tags')
     await contextMenu(tagLink('日常')!)
@@ -212,7 +212,7 @@ describe('the sidebar tags', () => {
     await settle(() => menuItems().length === 15, 'menu')
   })
 
-  it('a failed change says so and leaves the colour', async () => {
+  it('a failed change says so and leaves the color', async () => {
     m = await mount(sidebar, { entries: ['/s/default/recent'], fixtures: { mode: 'single' } })
     await settle(() => tagLink('日常') !== null, 'tags')
     await contextMenu(tagLink('日常')!)

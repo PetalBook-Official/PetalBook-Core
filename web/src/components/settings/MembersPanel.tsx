@@ -84,7 +84,7 @@ export function MembersPanel({ space }: { space: string }) {
   if (members.isError)
     return (
       <ErrorState
-        message={t.fmt.labelled(t.members.loadFailed, members.error.message)}
+        message={t.fmt.labeled(t.members.loadFailed, members.error.message)}
         onRetry={() => void members.refetch()}
       />
     )
@@ -233,7 +233,7 @@ function MemberList({ space, members, manage }: { space: SpaceInfo; members: Mem
                   choices={picker.choices}
                   names={picker.names}
                   custom={picker.custom}
-                  label={t.fmt.labelled(m.name, t.members.role)}
+                  label={t.fmt.labeled(m.name, t.members.role)}
                   disabled={setRole.isPending}
                   onChange={(r) => void change(m, r)}
                 />
@@ -247,7 +247,7 @@ function MemberList({ space, members, manage }: { space: SpaceInfo; members: Mem
               )}
             </div>
             <RowMenu
-              label={t.fmt.labelled(tp.list.more, m.name)}
+              label={t.fmt.labeled(tp.list.more, m.name)}
               actions={
                 m.you && !space.personal
                   ? [{ label: t.members.leave, icon: <LogOut />, onSelect: () => setAsking(m) }]

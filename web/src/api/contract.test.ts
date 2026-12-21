@@ -611,7 +611,7 @@ function suite(target: Target) {
           expect([mine.status, mine.json.items]).toEqual([200, []])
           const start = await call(m.browser, 'POST', '/api/account/github/install', { return: '/' })
           expect([start.status, start.json.error]).toEqual([409, 'provider_not_configured'])
-          // The organisation's are its administrators' only.
+          // The organization's are its administrators' only.
           const org = await call(m.browser, 'GET', '/api/admin/github/installations')
           expect([org.status, org.json.error]).toEqual([403, 'forbidden'])
         })
@@ -1239,7 +1239,7 @@ function suite(target: Target) {
       })
 
       describe('welcome pages', () => {
-        it('the status of the site and of an organisation counts the template by language folder', async () => {
+        it('the status of the site and of an organization counts the template by language folder', async () => {
           const made = await call(admin, 'POST', '/api/spaces', { name: uniq('welcome') })
           expect(made.status).toBe(201)
           const id = made.json.id as string
@@ -1344,7 +1344,7 @@ function suite(target: Target) {
           expect(spaces.find((s) => s.id === made.json.id)).toMatchObject({ name: 'Good', inbox: 'Keep' })
         })
 
-        it('a space says its organisation to its members, and is a space that does not exist to anyone else', async () => {
+        it('a space says its organization to its members, and is a space that does not exist to anyone else', async () => {
           const m = await newMember(uniq('tn1'))
           const sp = await call(m.browser, 'POST', '/api/spaces', { name: 'Where' })
           const own = await call(m.browser, 'GET', `/api/spaces/${sp.json.id}/tenant`)
@@ -1431,7 +1431,7 @@ function suite(target: Target) {
           expect((await walk({ q: '只有我能看', recursive: true, folder: '' })).length).toBe(0)
         })
 
-        it('a view as a person reads their organisation spaces only, read only, and ends', async () => {
+        it('a view as a person reads their organization spaces only, read only, and ends', async () => {
           const m = await newMember(uniq('va'))
           const personal = ((await call(m.browser, 'GET', '/api/spaces')).json.spaces as SpaceInfo[])[0]
           const team = await call(m.browser, 'POST', '/api/spaces', { name: uniq('团队') })
@@ -1557,13 +1557,13 @@ function suite(target: Target) {
           await call(admin, 'DELETE', `/api/admin/groups/${synced.id}`)
         })
 
-        it('a group administrator adds, lists and removes the people of their group and sees its spaces; the organisation marks them; everyone else is refused', async () => {
+        it('a group administrator adds, lists and removes the people of their group and sees its spaces; the organization marks them; everyone else is refused', async () => {
           const local = await mkGroup(uniq('Admins'))
           const boss = await newMember(uniq('ga'))
           const other = await newMember(uniq('gb'))
           const outsider = await newMember(uniq('gc'))
           await call(admin, 'POST', `/api/admin/groups/${local.id}/members`, { userIds: [boss.user.id] })
-          // A member of the group is no administrator of it until the organisation says so; a stranger finds nothing.
+          // A member of the group is no administrator of it until the organization says so; a stranger finds nothing.
           expect((await call(boss.browser, 'GET', `/api/groups/${local.id}`)).status).toBe(403)
           expect((await call(outsider.browser, 'GET', `/api/groups/${local.id}`)).status).toBe(404)
           expect(
@@ -1596,7 +1596,7 @@ function suite(target: Target) {
             items: [],
             next: '',
           })
-          // Appointing is the organisation's unless it lets administrators.
+          // Appointing is the organization's unless it lets administrators.
           expect(
             (await call(boss.browser, 'PATCH', `/api/groups/${local.id}/members/${other.user.id}`, { admin: true }))
               .status,
@@ -1801,7 +1801,7 @@ function suite(target: Target) {
             expect((await call(m.browser, method, path, method === 'GET' ? undefined : {})).status, path).toBe(403)
         })
 
-        it('organisations people create are off by default; switching them on needs tenants and mail; a registration for one is closed meanwhile', async () => {
+        it('organizations people create are off by default; switching them on needs tenants and mail; a registration for one is closed meanwhile', async () => {
           const was = await siteValue(admin, 'features.tenancy')
           const anon = browser()
           try {
@@ -1870,7 +1870,7 @@ function suite(target: Target) {
                 'default_tenant',
               )
             expect((await call(admin, 'DELETE', '/api/admin/tenants/0000000000')).json.error).toBe('default_tenant')
-            // The default organisation has no settings layer: it follows the site, and every write of its layer is refused.
+            // The default organization has no settings layer: it follows the site, and every write of its layer is refused.
             for (const [path, body] of [
               ['/settings/quota.spaces', { value: 3 }],
               ['/settings/quota.spaces', { siteRule: { value: 3 } }],
@@ -1955,7 +1955,7 @@ function suite(target: Target) {
           expect([waiting.status, waiting.json.error]).toEqual([404, 'not_found'])
         })
 
-        it("an organisation's own single sign-on: its list, OIDC or SAML only, and a domain routed to none", async () => {
+        it("an organization's own single sign-on: its list, OIDC or SAML only, and a domain routed to none", async () => {
           const own = '/api/admin/tenants/0000000000/providers'
           const list = await call(admin, 'GET', own)
           expect(list.status).toBe(200)
@@ -2063,7 +2063,7 @@ function suite(target: Target) {
           }
         })
 
-        it("an organisation's logo: PUT and DELETE by an administrator, the tenant says its address, others are refused (3.9)", async () => {
+        it("an organization's logo: PUT and DELETE by an administrator, the tenant says its address, others are refused (3.9)", async () => {
           const was = await siteValue(admin, 'features.tenancy')
           await putSite(admin, 'features.tenancy', true)
           const t = (await call(admin, 'POST', '/api/admin/tenants', { slug: slugOf('lg'), name: 'Logo' })).json as {
@@ -2238,7 +2238,7 @@ function suite(target: Target) {
               { kind: 'github', installation: 1, prefix: 'Bad Prefix' },
             ])
               expect((await call(admin, 'PUT', path, body)).json.error).toBe('invalid')
-            // The site's App is not the organisation's own (an own provider has its own id as kind).
+            // The site's App is not the organization's own (an own provider has its own id as kind).
             expect((await call(admin, 'PUT', path, { kind: 'github', app: 'tenant', installation: 1 })).status).toBe(
               400,
             )
@@ -2261,7 +2261,7 @@ function suite(target: Target) {
           }
         })
 
-        it("the site's storage organisation: is empty until a site administrator sets one, which needs the GitHub App, and is for site administrators only", async () => {
+        it("the site's storage organization: is empty until a site administrator sets one, which needs the GitHub App, and is for site administrators only", async () => {
           const path = '/api/admin/storage/site-target'
           expect((await call(admin, 'GET', path)).json).toEqual({ target: null, old: [] })
           // What is wrong with the request is refused before GitHub is asked.
@@ -2548,7 +2548,7 @@ function suite(target: Target) {
       })
 
       describe('rules for a tenant (3.6)', () => {
-        // An organisation of the site's: the default organisation has no rules or plan of its own (it follows the
+        // An organization of the site's: the default organization has no rules or plan of its own (it follows the
         // site, 409 default_follows_site). Made with tenancy on, deleted after, the switch put back.
         const orgFor = (p: string) => {
           const o = { id: '', base: '', was: undefined as unknown }
@@ -2654,7 +2654,7 @@ function suite(target: Target) {
       })
 
       describe('plans and the plan of a tenant (3.6)', () => {
-        // An organisation of the site's: the default organisation has no rules or plan of its own (it follows the
+        // An organization of the site's: the default organization has no rules or plan of its own (it follows the
         // site, 409 default_follows_site). Made with tenancy on, deleted after, the switch put back.
         const orgFor = (p: string) => {
           const o = { id: '', base: '', was: undefined as unknown }
@@ -2766,7 +2766,7 @@ function suite(target: Target) {
                 })
               ).status,
             ).toBe(201)
-            // A new organisation's only manual rule is its audit switch (set when it is made): the plan clears it too.
+            // A new organization's only manual rule is its audit switch (set when it is made): the plan clears it too.
             const first = await call(admin, 'PUT', `${org.base}/plan`, { plan: slug })
             expect(first.json).toMatchObject({ plan: { slug } })
             expect((first.json.cleared as { key: string }[]).filter((c) => c.key !== 'features.tenantAudit')).toEqual(
@@ -3154,7 +3154,7 @@ function suite(target: Target) {
         })
       })
 
-      describe('custom roles of an organisation', () => {
+      describe('custom roles of an organization', () => {
         it('are made, read, held directly and through a group, and named beside their id in a space', async () => {
           const was = await siteValue(admin, 'features.tenancy')
           await call(admin, 'PUT', '/api/admin/settings/features.tenancy', { value: true })
@@ -3180,7 +3180,7 @@ function suite(target: Target) {
             expect(accepted.status, JSON.stringify(accepted.json)).toBe(201)
             created.users.push(accepted.json.user.id)
             const me = accepted.json.user.id as string
-            // A second person of the organisation, whom the roles are shown to.
+            // A second person of the organization, whom the roles are shown to.
             const invite = await call(owner, 'POST', '/api/invites', { role: 'member', days: 1 })
             expect(invite.status).toBe(201)
             const other = browser()
@@ -3232,7 +3232,7 @@ function suite(target: Target) {
             expect(both.json.roles[0].viaGroups.map((g: { id: string }) => g.id)).toEqual([crew])
             const theirs = await call(owner, 'GET', `${R}?heldBy=group:${crew}`)
             expect(theirs.json.roles.map((r: { id: string }) => r.id)).toEqual([auditors])
-            // Somebody who is not of the organisation holds none of its roles; nor is it told which.
+            // Somebody who is not of the organization holds none of its roles; nor is it told which.
             for (const who of [
               `user:${accepted.json.user.id.replace(/.$/, (c: string) => (c === '0' ? '1' : '0'))}`,
               'group:01ZZZZZZZZ',
@@ -3240,7 +3240,7 @@ function suite(target: Target) {
               expect((await call(owner, 'GET', `${R}?heldBy=${who}`)).json).toEqual({ roles: [] })
             expect((await call(owner, 'GET', `${R}?heldBy=nobody`)).status).toBe(400)
 
-            // In a space of the organisation: a member and a group hold the space role, and it is named.
+            // In a space of the organization: a member and a group hold the space role, and it is named.
             const space = await call(owner, 'POST', '/api/spaces', { name: 'Roles space' })
             expect(space.status).toBe(201)
             const sp = space.json.id as string
@@ -4228,7 +4228,7 @@ function suite(target: Target) {
         }
         const LOCATIONS = ['server', 'own', 'tenant', 'site']
 
-        it('summarises what the server holds, from stored values', async () => {
+        it('summarizes what the server holds, from stored values', async () => {
           const r = await call(admin, 'GET', '/api/admin/storage')
           expect(r.status).toBe(200)
           const s = r.json.summary
@@ -4270,7 +4270,7 @@ function suite(target: Target) {
             `/api/admin/spaces?q=${encodeURIComponent(run)}&sort=bytes&limit=2&cursor=${encodeURIComponent(first.json.next)}`,
           )
           expect([other.status, other.json.error]).toEqual([400, 'invalid'])
-          for (const bad of ['sort=colour', 'order=sideways', 'remote=maybe', 'deadline=soon'])
+          for (const bad of ['sort=color', 'order=sideways', 'remote=maybe', 'deadline=soon'])
             expect((await call(admin, 'GET', `/api/admin/spaces?${bad}`)).status, bad).toBe(400)
         })
 
@@ -4292,7 +4292,7 @@ function suite(target: Target) {
           const one = await call(admin, 'GET', `/api/admin/storage/people/${owner.user.id}`)
           expect(one.status).toBe(200)
           expect((one.json.items as AdminSpace[]).map((s) => s.name)).toContain(`Held ${run}`)
-          expect((await call(admin, 'GET', '/api/admin/storage/people?sort=colour')).status).toBe(400)
+          expect((await call(admin, 'GET', '/api/admin/storage/people?sort=color')).status).toBe(400)
           expect((await call(admin, 'GET', '/api/admin/storage/people/01ZZZZZZZZ')).status).toBe(404)
         })
 
@@ -4553,7 +4553,7 @@ function suite(target: Target) {
     })
   })
 
-  describe('the daily text and favourites', () => {
+  describe('the daily text and favorites', () => {
     const enc = encodeURIComponent
     const base = () => `/api/spaces/${spaceId}`
     const folder = `${root}/home`
@@ -4800,7 +4800,7 @@ function suite(target: Target) {
       await setDaily(null)
     })
 
-    it("keeps a person's favourites: pages, folders and views, in order, with their names, each once", async () => {
+    it("keeps a person's favorites: pages, folders and views, in order, with their names, each once", async () => {
       const a = (await mk(`${folder}/fav`, { title: `暮雪${run}` }, 'x\n')).id
       const b = (await mk(`${folder}/fav`, { title: `春晓${run}` }, 'x\n')).id
       await S.createFolder(`${folder}/fav/sub`)
@@ -4829,7 +4829,7 @@ function suite(target: Target) {
       expect(mine[1]).toMatchObject({ path: `${folder}/fav/sub`, missing: false })
       expect(mine[2]).toMatchObject({ of: `${folder}/fav`, ofKind: 'folder', target: viewT, missing: false })
       expect(typeof mine[0].created).toBe('string')
-      // The order: those named first, the rest after; names that are no favourite are ignored.
+      // The order: those named first, the rest after; names that are no favorite are ignored.
       const order = (items: [string, string][]) =>
         call(admin, 'PUT', `${base()}/favorites/order`, { items: items.map(([kind, target]) => ({ kind, target })) })
       const full = (await favs()).items.map((i) => [i.kind, i.target] as [string, string])
@@ -4845,7 +4845,7 @@ function suite(target: Target) {
       expect(favLine(mine2)).toBe(`page:春晓${run} view:按作者 page:暮雪${run} folder:sub`)
       expect(full.length).toBe(ordered.json.items.length)
       expect((await favs()).items.map((i) => i.target)).toEqual(ordered.json.items.map((i: any) => i.target))
-      // What cannot be a favourite.
+      // What cannot be a favorite.
       const refused: [string, string, number][] = [
         ['page', '01JD3K8Q7Z', 404],
         ['page', '../x', 400],
@@ -4882,7 +4882,7 @@ function suite(target: Target) {
         expect([q, (await call(admin, 'DELETE', `${base()}/favorites${q}`)).status]).toEqual([q, 400])
     })
 
-    it('favourites follow a folder that is moved, with its views, and nothing else', async () => {
+    it('favorites follow a folder that is moved, with its views, and nothing else', async () => {
       await S.createFolder(`${folder}/mv/inner`)
       const views = (await call(admin, 'GET', `${base()}/views?folder=${enc(`${folder}/mv/inner`)}`)).json
       const saved = await call(admin, 'PUT', `${base()}/views`, {
@@ -5771,13 +5771,13 @@ function suite(target: Target) {
       expect((await S.tags()).tags.find((x) => x.tag === t)).toBeUndefined()
     })
 
-    it('sets a colour on a tag, shows it in the listing, and removes it with null', async () => {
+    it('sets a color on a tag, shows it in the listing, and removes it with null', async () => {
       const t = `col${run}`
       await mk(`${root}/tagcolor`, { title: `染色${run}`, tags: [t] })
       expect((await S.tags()).tags.find((x) => x.tag === t)?.color).toBeUndefined()
       expect(await S.setTagColor(t, 'rose')).toEqual({ tag: t, color: 'rose' })
       expect((await S.tags()).tags.find((x) => x.tag === t)).toMatchObject({ tag: t, pages: 1, color: 'rose' })
-      // Another colour replaces it.
+      // Another color replaces it.
       expect(await S.setTagColor(t, 'teal')).toEqual({ tag: t, color: 'teal' })
       expect((await S.tags()).tags.find((x) => x.tag === t)?.color).toBe('teal')
       // null removes it; the answer then has no `color` at all.
@@ -5787,7 +5787,7 @@ function suite(target: Target) {
       expect('color' in (await S.tags()).tags.find((x) => x.tag === t)!).toBe(false)
     })
 
-    it('accepts each of the ten colour names', async () => {
+    it('accepts each of the ten color names', async () => {
       const t = `ten${run}`
       await mk(`${root}/tagcolor`, { title: `十色${run}`, tags: [t] })
       for (const c of ['gray', 'red', 'orange', 'amber', 'green', 'teal', 'blue', 'purple', 'pink', 'rose'] as const) {
@@ -5796,7 +5796,7 @@ function suite(target: Target) {
       await S.setTagColor(t, null)
     })
 
-    it('a custom #rrggbb colour is stored in lower case and listed that way', async () => {
+    it('a custom #rrggbb color is stored in lower case and listed that way', async () => {
       const t = `hex${run}`
       await mk(`${root}/tagcolor`, { title: `自定${run}`, tags: [t] })
       expect(await S.setTagColor(t, '#A1B2C3')).toEqual({ tag: t, color: '#a1b2c3' })
@@ -5816,7 +5816,7 @@ function suite(target: Target) {
       await S.setTagColor(t, null)
     })
 
-    it('another colour name, or a colour of the wrong kind, is 400 invalid and changes nothing', async () => {
+    it('another color name, or a color of the wrong kind, is 400 invalid and changes nothing', async () => {
       const t = `bad${run}`
       await mk(`${root}/tagcolor`, { title: `坏色${run}`, tags: [t] })
       await S.setTagColor(t, 'blue')
@@ -5849,7 +5849,7 @@ function suite(target: Target) {
       call(admin, 'DELETE', `${tagsUrl()}?tag=${encodeURIComponent(tag)}&pages=${pages}`)
     const tagRow = async (t: string) => (await S.tags()).tags.find((x) => x.tag === t)
 
-    it('a rename moves the pages, the count and the colour to the new name', async () => {
+    it('a rename moves the pages, the count and the color to the new name', async () => {
       const from = `rn${run}/旧`
       const to = `rn${run}/新`
       const p = await mk(`${root}/tagrename`, { title: `改名${run}`, tags: [from, `keep${run}`] })
@@ -5866,7 +5866,7 @@ function suite(target: Target) {
       await S.setTagColor(to, null)
     })
 
-    it('a merge onto an existing tag leaves one tag on a page that had both, and the target colour wins', async () => {
+    it('a merge onto an existing tag leaves one tag on a page that had both, and the target color wins', async () => {
       const from = `mf${run}`
       const into = `mt${run}`
       const both = await mk(`${root}/tagmerge`, { title: `两个${run}`, tags: [from, into] })
@@ -5887,7 +5887,7 @@ function suite(target: Target) {
       await S.setTagColor(into, null)
     })
 
-    it('a delete takes the tag off every page and removes its colour', async () => {
+    it('a delete takes the tag off every page and removes its color', async () => {
       const t = `del${run}`
       const p = await mk(`${root}/tagdelete`, { title: `删除${run}`, tags: [t, `stay${run}`] })
       await mk(`${root}/tagdelete`, { title: `删除二${run}`, tags: [t] })
@@ -5897,7 +5897,7 @@ function suite(target: Target) {
       expect(r.json).toEqual({ tag: t, pages: 2, skipped: [] })
       expect(await tagRow(t)).toBeUndefined()
       expect((await S.getPage(p.id)).meta.tags).toEqual([`stay${run}`])
-      // The entry is gone from the tags file: the same name starts with no colour.
+      // The entry is gone from the tags file: the same name starts with no color.
       await mk(`${root}/tagdelete`, { title: `又用${run}`, tags: [t] })
       expect((await tagRow(t))?.color).toBeUndefined()
       expect((await deleteTag(t, 1)).status).toBe(200)
@@ -6290,7 +6290,7 @@ function suite(target: Target) {
     })
   })
 
-  describe('sources, icons and colours (3.10)', () => {
+  describe('sources, icons and colors (3.10)', () => {
     const folder = `${root}/style`
     const titles = (items: PageSummary[]) => items.map((i) => i.title).sort()
 
@@ -6316,7 +6316,7 @@ function suite(target: Target) {
       expect(withProps.find((i) => i.title === 'sA')?.props ?? {}).not.toHaveProperty('source')
     })
 
-    it('a folder has an icon and a colour that follow it when it moves; a page has them in its header', async () => {
+    it('a folder has an icon and a color that follow it when it moves; a page has them in its header', async () => {
       const a = `${folder}/a${run}`
       await S.createFolder(a)
       await S.createFolder(`${a}/in`)
@@ -6895,7 +6895,7 @@ function suite(target: Target) {
       expect(saved.status).toBe(200)
       expect(await getViews(`tag=${enc(tag)}`)).toEqual(saved.json)
       expect((await putViews({ tag, baseRev: none.rev, views: [] })).status).toBe(409)
-      // The colour of the tag and its views do not get in each other's way.
+      // The color of the tag and its views do not get in each other's way.
       await S.setTagColor(tag, 'rose')
       expect((await getViews(`tag=${enc(tag)}`)).views).toHaveLength(1)
       await S.setTagColor(tag, null)
@@ -7406,7 +7406,7 @@ function suite(target: Target) {
     it('finds fields a type does not have and values that do not fit it, per page, and says what fixes what', async () => {
       const before = (await S.checks()).counts
       const fine = await mk(folder, { title: `好${run}`, status: 'todo', points: 3 }, 'x\n')
-      const stray = await mk(folder, { title: `多${run}`, status: 'todo', colour: 'red', size: 3, slug: 's' }, 'x\n')
+      const stray = await mk(folder, { title: `多${run}`, status: 'todo', hue: 'red', size: 3, slug: 's' }, 'x\n')
       const bad = await mk(folder, { title: `错${run}`, status: 'later', points: 'many' }, 'x\n')
       const both = await mk(folder, { title: `两${run}`, status: 'nope', extra: 1 }, 'x\n')
       strayId = stray.id
@@ -7415,7 +7415,7 @@ function suite(target: Target) {
       expect(mine(items).filter((p) => p.id === fine.id)).toEqual([])
       const s = at(items, 'not_in_type', stray.path)!
       expect(s).toMatchObject({ id: stray.id, fix: 'remove_fields', rev: stray.rev })
-      expect(s.detail).toEqual({ fields: ['colour', 'size'] })
+      expect(s.detail).toEqual({ fields: ['hue', 'size'] })
       expect(s.message).not.toBe('')
       const m = at(items, 'type_mismatch', bad.path)!
       expect(m).toMatchObject({ id: bad.id, fix: null })
@@ -7540,7 +7540,7 @@ function suite(target: Target) {
       const fixed = await S.fixCheck({ kind: 'not_in_type', path: cur.path, baseRev: cur.rev })
       expect(fixed).toMatchObject({ id: strayId, path: cur.path, body: cur.body })
       expect(fixed.rev).not.toBe(cur.rev)
-      expect(fixed.meta.colour).toBeUndefined()
+      expect(fixed.meta.hue).toBeUndefined()
       expect(fixed.meta.size).toBeUndefined()
       expect(fixed.meta).toMatchObject({ title: cur.meta.title, status: 'todo', slug: 's' })
       expect((await S.getPage(strayId)).rev).toBe(fixed.rev)

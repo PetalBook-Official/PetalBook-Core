@@ -61,7 +61,7 @@ const withBucket = (d: FixtureServer['data'], extra: Parameters<typeof siteBucke
 }
 
 describe("the site's bucket part", () => {
-  it('is a tab of the site console, and not of an organisation’s', async () => {
+  it('is a tab of the site console, and not of an organization’s', async () => {
     m = await mount(routes, {
       signIn: true,
       fixtures: { mode: 'accounts', data: (d) => void tenancyOn(d) },
@@ -81,7 +81,7 @@ describe("the site's bucket part", () => {
       },
       entries: () => [`/admin/t/${tenant}/storage/manage`],
     })
-    await settle(() => text().includes(tc.tabs.storage.manage), 'the organisation console')
+    await settle(() => text().includes(tc.tabs.storage.manage), 'the organization console')
     expect(text()).not.toContain(tc.tabs.storage.bucket)
   })
 

@@ -38,7 +38,7 @@ export function RenameFolderDialog({
       setBusy(false)
       if (isConflict(e) || (e instanceof ApiError && e.code === 'exists')) setError(t.folder.exists)
       else if (e instanceof ApiError && e.code === 'invalid') setError(e.message || t.folder.invalid)
-      else toast.error(t.fmt.labelled(t.manage.renameFailed, e instanceof Error ? e.message : ''))
+      else toast.error(t.fmt.labeled(t.manage.renameFailed, e instanceof Error ? e.message : ''))
     }
   }
 

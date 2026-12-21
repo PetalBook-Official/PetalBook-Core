@@ -16,7 +16,7 @@ import { SettingsSection } from './SettingsParts'
 const say = (e: unknown, fallback: string) => (e instanceof ApiError || e instanceof Error ? e.message : fallback)
 
 // The space's icon, for those who manage it: what it is now, an emoji or a Lucide icon (the picker of folders, without
-// colours), an image (checked before it goes, cropped to a square from its centre by the server), or back to none.
+// colors), an image (checked before it goes, cropped to a square from its center by the server), or back to none.
 // Each is a commit to the space, so it is kept with its files; the list, the switcher and the sidebar take the new icon
 // at once (api/hooks useSpaceIcon). Without the manage permission it is only shown.
 export function SpaceIconSection({ space, readOnly }: { space: SpaceInfo; readOnly: boolean }) {

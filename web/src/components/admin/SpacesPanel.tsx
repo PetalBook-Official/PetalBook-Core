@@ -430,7 +430,7 @@ export function SpacesPanel() {
         rowAttrs={(s) => ({ 'data-space': s.id })}
         loading={spaces.isPending}
         fetching={spaces.isFetching && !spaces.isPending}
-        error={spaces.isError ? t.fmt.labelled(ta.spaces.loadFailed, spaces.error.message) : undefined}
+        error={spaces.isError ? t.fmt.labeled(ta.spaces.loadFailed, spaces.error.message) : undefined}
         onRetry={() => void spaces.refetch()}
         empty={q ? ta.spaces.noMatch(q) : filtered ? tc.lists.noMatch : ta.spaces.empty}
         paging={{
@@ -528,7 +528,7 @@ function RowActions({
           iconOnly
           icon={<ExternalLink aria-hidden="true" />}
           label={sp.open}
-          ariaLabel={t.fmt.labelled(sp.open, s.name)}
+          ariaLabel={t.fmt.labeled(sp.open, s.name)}
           render={<Link to={spaceUrls(s.id).home()} />}
         />
       )}
@@ -770,7 +770,7 @@ function SizeCell({ space: s }: { space: AdminSpace }) {
     try {
       await resize.mutateAsync(s.id)
     } catch (e) {
-      toast.error(t.fmt.labelled(sp.measureFailed, e instanceof Error ? e.message : ''))
+      toast.error(t.fmt.labeled(sp.measureFailed, e instanceof Error ? e.message : ''))
     }
   }
   const measured = s.sizeBytes !== null
@@ -789,7 +789,7 @@ function SizeCell({ space: s }: { space: AdminSpace }) {
           size="icon-xs"
           disabled={resize.isPending}
           onClick={() => void measure()}
-          aria-label={t.fmt.labelled(sp.measure, s.name)}
+          aria-label={t.fmt.labeled(sp.measure, s.name)}
           title={sp.measure}
         >
           {resize.isPending ? <Spinner className="size-3" /> : <RefreshCw className="size-3" />}
@@ -801,7 +801,7 @@ function SizeCell({ space: s }: { space: AdminSpace }) {
           size="xs"
           disabled={resize.isPending}
           onClick={() => void measure()}
-          aria-label={t.fmt.labelled(sp.measure, s.name)}
+          aria-label={t.fmt.labeled(sp.measure, s.name)}
         >
           <RefreshCw aria-hidden="true" />
           {resize.isPending ? sp.measuring : sp.measure}
@@ -880,7 +880,7 @@ function TransferDialog({ space, onClose }: { space: AdminSpace; onClose: () => 
               ))}
             </NativeSelect>
             {found.isError ? (
-              <p className="text-xs text-danger-text">{t.fmt.labelled(sp.transferSearchFailed, found.error.message)}</p>
+              <p className="text-xs text-danger-text">{t.fmt.labeled(sp.transferSearchFailed, found.error.message)}</p>
             ) : (
               !found.isPending && (
                 <p className="text-xs text-muted-foreground">

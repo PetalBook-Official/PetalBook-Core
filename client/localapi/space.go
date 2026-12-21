@@ -49,7 +49,7 @@ type Space struct {
 // ReadOnly says which quota a space is read only over, and whose it is.
 type ReadOnly struct {
 	// Quota is "bytes" or "pages"; Scope is "person" (the first owner's own
-	// limit) or "tenant" (the organisation's total).
+	// limit) or "tenant" (the organization's total).
 	Quota string `json:"quota"`
 	Scope string `json:"scope"`
 	Limit int64  `json:"limit"`

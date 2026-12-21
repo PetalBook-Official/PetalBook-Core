@@ -213,7 +213,7 @@ describe('the search dialog', () => {
     m = await mount(app, {
       entries: ['/s/default/recent'],
       fixtures: { mode: 'single' },
-      // The first search is held until it is cancelled, so it is still pending when the text changes, however slow the machine.
+      // The first search is held until it is canceled, so it is still pending when the text changes, however slow the machine.
       delay: (method, url) =>
         method === 'GET' && url.includes('q=%E6%85%A2') && !url.includes('%E8%B5%B0') ? Infinity : 0,
     })

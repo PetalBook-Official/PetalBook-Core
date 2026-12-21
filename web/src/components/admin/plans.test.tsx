@@ -121,7 +121,7 @@ describe('the plans page', () => {
     expect(button(tp.remove, dlg())!.querySelector('svg')).toBeNull()
     expect(writes('PATCH', '/api/admin/plans/team')).toHaveLength(1)
     await click(button(tp.cancel, dlg()))
-    await settle(() => document.querySelector('[data-slot="rule-remove"]') === null, 'cancelled')
+    await settle(() => document.querySelector('[data-slot="rule-remove"]') === null, 'canceled')
     expect(writes('PATCH', '/api/admin/plans/team')).toHaveLength(1)
     await pickFromMenu(document.querySelector('[data-key="registration.perHour"]'), tp.remove)
     await settle(() => document.querySelector('[data-slot="rule-remove"]') !== null, 'asked again')
@@ -208,7 +208,7 @@ describe('the plans page', () => {
   })
 })
 
-// An organisation of the site's (the default organisation has no plan: it follows the site's).
+// An organization of the site's (the default organization has no plan: it follows the site's).
 const OURS = '01TNOURSXX'
 
 describe('the plan of a tenant', () => {

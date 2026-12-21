@@ -276,7 +276,7 @@ describe('the filters of the audit log page', () => {
       )
     })
 
-    it('does not delete when cancelled', async () => {
+    it('does not delete when canceled', async () => {
       await open('/admin/audit')
       await openPurge()
       await settle(() => countText().includes('5'), 'the count')
@@ -449,7 +449,7 @@ describe('the filters of the audit log page', () => {
       expect(q('[data-slot="audit-drawer"] dl')!.textContent).toContain('admin')
     })
 
-    it('names the organisation on a "manage as" row, from the organisations the page can list, and links it', async () => {
+    it('names the organization on a "manage as" row, from the organizations the page can list, and links it', async () => {
       const tenantId = '01JACMEORG0001'
       await open('/admin/audit', (d) => {
         d.admin.tenants.push({ ...d.admin.tenants[0], id: tenantId, slug: 'acme', name: 'Acme', default: false })
@@ -469,7 +469,7 @@ describe('the filters of the audit log page', () => {
       })
       await settle(() => tr().some((r) => r.dataset.audit === 'AM1'), 'the row')
       const row = tr().find((r) => r.dataset.audit === 'AM1')!
-      await settle(() => row.querySelector('td:nth-of-type(3) a') !== null, 'the organisation by name')
+      await settle(() => row.querySelector('td:nth-of-type(3) a') !== null, 'the organization by name')
       const link = row.querySelector<HTMLAnchorElement>('td:nth-of-type(3) a')!
       expect(link.textContent).toBe('Acme')
       expect(link.getAttribute('href')).toBe(`/admin/tenants/${tenantId}`)
@@ -480,7 +480,7 @@ describe('the filters of the audit log page', () => {
       expect(q('[data-slot="audit-drawer"]')).toBeNull()
     })
 
-    it('says the short id of an organisation it has no name for', async () => {
+    it('says the short id of an organization it has no name for', async () => {
       await open('/admin/audit', (d) => {
         d.admin.audit.push({
           id: 'AM2',
@@ -493,7 +493,7 @@ describe('the filters of the audit log page', () => {
           username: '',
           ip: '',
           sensitive: false,
-          detail: { tenant: '01JUNKNOWNORGANISATION' },
+          detail: { tenant: '01JUNKNOWNORGANIZATION' },
         })
       })
       await settle(() => tr().some((r) => r.dataset.audit === 'AM2'), 'the row')

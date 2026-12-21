@@ -20,7 +20,7 @@ const (
 // Thumbnail makes the small copy of a normalized image that lists show: a
 // ThumbSize x ThumbSize PNG of at most ThumbMaxBytes. It is a PNG of the
 // pixels; when that is too big (a picture of noise) it is written again with a
-// palette of 255 colours and one transparent entry, which is always small
+// palette of 255 colors and one transparent entry, which is always small
 // enough. img is what Normalize returned; ErrInvalid when its data is not a
 // PNG.
 func Thumbnail(img Image) ([]byte, error) {
@@ -36,7 +36,7 @@ func Thumbnail(img Image) ([]byte, error) {
 	return paletted(dst)
 }
 
-// paletted writes m with the Plan 9 palette (its first 255 colours) and a
+// paletted writes m with the Plan 9 palette (its first 255 colors) and a
 // transparent first entry: 4096 index bytes before compression, so well under
 // ThumbMaxBytes.
 func paletted(m *image.NRGBA) ([]byte, error) {

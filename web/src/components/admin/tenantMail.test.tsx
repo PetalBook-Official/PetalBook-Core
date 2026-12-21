@@ -12,7 +12,7 @@ import { tt } from '@/i18n/tenants'
 import { pressSave, saveBar, savePage } from '@/testing/settingsPage'
 import { AdminGate } from './AdminGate'
 
-// An organisation's own mail server (3.6) on the tenant's Mail tab: the form, the password that is only ever "set" or
+// An organization's own mail server (3.6) on the tenant's Mail tab: the form, the password that is only ever "set" or
 // "not set", a test message, removal, the page when the site has not allowed it, and mail.useSite with a site's lock.
 
 beforeAll(installDomShims)
@@ -76,7 +76,7 @@ const field = (label: string) =>
 const allowed = (d: FixtureData, id: string) => ownRule(d, id, 'mail.ownSender', { value: true })
 const sw = (label: string) => document.querySelector<HTMLElement>(`[role="switch"][aria-label="${label}"]`)
 
-describe("an organisation's own mail server", () => {
+describe("an organization's own mail server", () => {
   it('keeps what was typed when going back, on, or to Advanced', async () => {
     await open(allowed, undefined, true)
     await settle(() => document.querySelector('li[aria-current="step"]') !== null, 'the guide')
@@ -112,7 +112,7 @@ describe("an organisation's own mail server", () => {
     await open()
     await settle(() => root() !== null && text().includes(to.notAllowed), 'the notice')
     expect(document.querySelector('[data-slot="org-mail-form"]')).toBeNull()
-    // Whether it may borrow the site's mail is still the organisation's to read.
+    // Whether it may borrow the site's mail is still the organization's to read.
     expect(sw(to.useSite.label)).not.toBeNull()
   })
 
@@ -147,7 +147,7 @@ describe("an organisation's own mail server", () => {
     expect(field(to.password).value).toBe('')
     await settle(
       () => document.querySelector('[data-slot="org-mail-sender"]')?.textContent === to.sender.tenant,
-      'the sender shown as the organisation',
+      'the sender shown as the organization',
     )
 
     await type(field(to.testTo), 'me@example.test')
@@ -178,7 +178,7 @@ describe("an organisation's own mail server", () => {
     await click(sw(to.useSite.label))
     await savePage()
     await settle(() => text().includes(to.errors.mail_host_not_public), 'the refusal')
-    // The organisation would be left with no sender at all: the switch is not sent, stays changed and says why.
+    // The organization would be left with no sender at all: the switch is not sent, stays changed and says why.
     expect(m!.requests.some((r) => r.method === 'PUT' && r.url.endsWith('/settings/mail.useSite'))).toBe(false)
     expect(saveBar()!.textContent).toContain(tt.settings.unsaved(2))
     expect(text()).toContain(tt.settings.skippedAfter)
@@ -293,7 +293,7 @@ describe("an organisation's own mail server", () => {
 })
 
 describe('borrowing the site’s mail (mail.useSite)', () => {
-  it('is on by default, and the organisation turns it off', async () => {
+  it('is on by default, and the organization turns it off', async () => {
     await open(allowed)
     await settle(() => sw(to.useSite.label) !== null, 'the switch')
     expect(sw(to.useSite.label)!.getAttribute('aria-checked')).toBe('true')

@@ -1,5 +1,5 @@
-// The words of moving spaces between organisations and merging organisations (docs/api.md, "Moving spaces and
-// organisations"), in the language of the page.
+// The words of moving spaces between organizations and merging organizations (docs/api.md, "Moving spaces and
+// organizations"), in the language of the page.
 
 import { pick } from './current.ts'
 import { tenantMovesEn } from './tenantMoves/en-US.ts'

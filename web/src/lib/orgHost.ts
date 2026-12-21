@@ -1,6 +1,6 @@
-// An organisation's own address (docs/api.md, "An organisation's own address"). Sessions are per host. From the app's
-// host, going to an organisation that is served at its own host carries the session over by a ticket
-// (POST /api/session/handoff). A session on an organisation's host is that organisation's alone: leaving it means going
+// An organization's own address (docs/api.md, "An organization's own address"). Sessions are per host. From the app's
+// host, going to an organization that is served at its own host carries the session over by a ticket
+// (POST /api/session/handoff). A session on an organization's host is that organization's alone: leaving it means going
 // to the other place's origin, which has its own session or its sign-in page.
 
 import type { SessionHost } from '@/api/types'
@@ -23,9 +23,9 @@ export type Move = { kind: 'handoff'; host: string } | { kind: 'go'; url: string
 export const originOf = (host: string, path = '/'): string => `${hostNav.protocol()}//${host}${path}`
 
 // The way to `place`, or null when the page can switch itself:
-//  - on the app's host: an organisation with a host of its own is reached by a handoff;
-//  - on an organisation's host: any other place is reached by going to its origin (the app's for the home and for an
-//    organisation without a host, the organisation's own host otherwise);
+//  - on the app's host: an organization with a host of its own is reached by a handoff;
+//  - on an organization's host: any other place is reached by going to its origin (the app's for the home and for an
+//    organization without a host, the organization's own host otherwise);
 //  - anything else (nobody uses hosts, or the place is served here): null.
 export function moveTo(
   place: { home: boolean; host?: string | undefined },
@@ -40,20 +40,20 @@ export function moveTo(
   return null
 }
 
-// The organisation whose host the page is served on, if it is one.
+// The organization whose host the page is served on, if it is one.
 export function useTenantHost(): SessionHost | undefined {
   return useSession().data?.host
 }
 
-// Where a passkey is used from an organisation's host: all WebAuthn ceremonies are the app host's. Its sign-in page, for
-// the organisation, brings the person back to this very address.
+// Where a passkey is used from an organization's host: all WebAuthn ceremonies are the app host's. Its sign-in page, for
+// the organization, brings the person back to this very address.
 export function appPasskeyUrl(host: SessionHost): string {
   const back = encodeURIComponent(hostNav.href())
   return originOf(host.app, `/login?tenant=${encodeURIComponent(host.slug)}&return=${back}`)
 }
 export const goToAppForPasskey = (host: SessionHost): void => hostNav.assign(appPasskeyUrl(host))
 
-// An absolute `return` of the app's sign-in page: when its host is one of the person's organisations' hosts, the host
+// An absolute `return` of the app's sign-in page: when its host is one of the person's organizations' hosts, the host
 // and the path inside it. Anything else (another site, a host that is not theirs) is null: it is never followed.
 export function hostReturn(
   raw: string | null | undefined,

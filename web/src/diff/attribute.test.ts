@@ -3,7 +3,7 @@ import { markdownToDoc } from '@/markdown'
 import { diffDocs, projectDoc } from './index'
 import { Chain, tintDiff, type Tinted, type StepInfo } from './attribute'
 import { attributeRange, MAX_RANGE, type RangeStep } from './range'
-import { editorColours } from './colours'
+import { editorColors } from './colors'
 import { DEL, INS, type Node } from './doc'
 import { POOL } from './pool'
 
@@ -21,7 +21,7 @@ function run(a: string, versions: string[], by: string[]): { tinted: Tinted | nu
     ? tintDiff(
         merged,
         att,
-        names.map((name, i) => ({ name, colour: i })),
+        names.map((name, i) => ({ name, color: i })),
       )
     : null
   return { tinted, names }
@@ -134,11 +134,11 @@ describe('who made a change', () => {
   })
 })
 
-describe('colours of editors', () => {
-  it('uses the avatar colour of the id, and tells colliding editors apart', () => {
-    const c = editorColours([{ name: 'A', id: 'x1' }, { name: 'B', id: 'x1' }, { name: 'C' }])
+describe('colors of editors', () => {
+  it('uses the avatar color of the id, and tells colliding editors apart', () => {
+    const c = editorColors([{ name: 'A', id: 'x1' }, { name: 'B', id: 'x1' }, { name: 'C' }])
     expect(new Set(c).size).toBe(3)
-    expect(editorColours([{ name: 'A', id: 'x1' }])).toEqual(editorColours([{ name: 'Z', id: 'x1' }]))
+    expect(editorColors([{ name: 'A', id: 'x1' }])).toEqual(editorColors([{ name: 'Z', id: 'x1' }]))
   })
 })
 
@@ -186,7 +186,7 @@ describe('reading a range of versions', () => {
     expect(most).toBeGreaterThan(1)
   })
 
-  it('stops when cancelled and asks for nothing more', async () => {
+  it('stops when canceled and asks for nothing more', async () => {
     const log: string[] = []
     const ctl = new AbortController()
     const steps = Array.from({ length: 8 }, (_v, i) => step(`a${'b'.repeat(i)}`, 'Ana', log, 50))

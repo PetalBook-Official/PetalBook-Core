@@ -3,13 +3,13 @@ import type { TokensMessages } from '../tokensTypes.ts'
 export const tokensEn: TokensMessages = {
   title: 'API tokens',
   help: 'Let a script or another program read and write the spaces you choose as you, without giving away your password. A token can never do more than you can in that space now: if you are removed or demoted, it follows at once.',
-  off: 'New API tokens are turned off for your organisation. The ones you have are refused, and you can still revoke them.',
+  off: 'New API tokens are turned off for your organization. The ones you have are refused, and you can still revoke them.',
   loadFailed: 'Could not load the tokens',
   create: 'New token',
   createTitle: 'Make a token',
   name: 'Name',
   namePlaceholder: 'For example: desktop notes script',
-  nameHelp: 'For you to recognise it; up to 80 characters.',
+  nameHelp: 'For you to recognize it; up to 80 characters.',
   nameRequired: 'Give the token a name',
   access: 'Access',
   accessNames: { read: 'Read only', write: 'Read and write' },
@@ -48,7 +48,7 @@ export const tokensEn: TokensMessages = {
   gone: '(the space is gone, or you have left it)',
   needsRemake: 'Needs to be made again',
   needsRemakeHelp:
-    'Its organisation now asks for its single sign-on, and this was made without it, so it is refused. Verify through the organisation’s single sign-on, then make a new one.',
+    'Its organization now asks for its single sign-on, and this was made without it, so it is refused. Verify through the organization’s single sign-on, then make a new one.',
   revoke: 'Revoke',
   revokeLabel: (name: string) => `Revoke the token "${name}"`,
   revokeTitle: 'Revoke this token?',
@@ -62,7 +62,7 @@ export const tokensEn: TokensMessages = {
     help: 'MCP (the Model Context Protocol) lets an AI assistant or another compatible client read your pages, and change them when it has read and write access.',
     helpBoth: 'There are two ways to connect one.',
     helpOne: 'Here is how to connect one.',
-    off: 'MCP is turned off for your organisation, so no new client can be connected for now.',
+    off: 'MCP is turned off for your organization, so no new client can be connected for now.',
     addressLabel: 'MCP server address',
     addressHelp: 'Enter this address in the client.',
     addressGuessed:
@@ -86,17 +86,17 @@ export const tokensEn: TokensMessages = {
     canWrite:
       'Write (read and write access only): create, edit and move pages, add and remove the tags of one page, and pin a page at the top of its folder.',
     tagsNote:
-      'Renaming a tag, or merging one tag into another, changes every page in the space that uses it. After a merge the first tag no longer exists, and its colour and saved views may be lost too. No page is ever deleted through MCP.',
+      'Renaming a tag, or merging one tag into another, changes every page in the space that uses it. After a merge the first tag no longer exists, and its color and saved views may be lost too. No page is ever deleted through MCP.',
     limits:
       'A client never does more than you can: it works only in the spaces chosen for the token or the approval, at no more than the access level given there, and no more than your role in each space allows now. Changes made through MCP are marked in the page history.',
     noWay:
-      'API tokens are turned off for your organisation and this server offers no OAuth sign-in, so an MCP client cannot be connected for now.',
+      'API tokens are turned off for your organization and this server offers no OAuth sign-in, so an MCP client cannot be connected for now.',
   },
   admin: {
     title: 'Machine access',
     switchTitle: 'API tokens',
     switchHelp:
-      'Off, API tokens are refused (403 feature_off) but none is deleted; on again, they work again. The rule says whether each organisation may change it: Lock forces the value on all of them, and is what switching it off here proposes; Allow makes it only the default. Connected apps (OAuth) keep working on MCP until MCP is switched off.',
+      'Off, API tokens are refused (403 feature_off) but none is deleted; on again, they work again. The rule says whether each organization may change it: Lock forces the value on all of them, and is what switching it off here proposes; Allow makes it only the default. Connected apps (OAuth) keep working on MCP until MCP is switched off.',
     switchLabel: 'Accept API tokens',
     switchFailed: 'Could not change the switch',
     loadFailed: 'Could not load the machine access settings',

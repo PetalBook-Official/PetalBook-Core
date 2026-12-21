@@ -31,7 +31,7 @@ const routes = (
   </SidebarProvider>
 )
 const tx = tt.rules
-// An organisation of the site's (the default organisation has no rules of its own: it follows the site's).
+// An organization of the site's (the default organization has no rules of its own: it follows the site's).
 const OURS = '01TNOURSXX'
 const PUT = (key: string) => `/api/admin/tenants/01TNOURSXX/settings/${key}`
 const button = (label: string, root: ParentNode = document) =>
@@ -107,7 +107,7 @@ describe('the rules of a tenant', () => {
     expect(rowOf('quota.bytes').textContent).not.toContain(tx.window.from(absoluteTime(FROM)))
   })
 
-  it('has the edit as one icon-only button per row, and a manual rule as an info tag, never the brand colour', async () => {
+  it('has the edit as one icon-only button per row, and a manual rule as an info tag, never the brand color', async () => {
     await openSheet((d) => {
       ownRule(d, OURS, 'quota.people', {
         value: 7,

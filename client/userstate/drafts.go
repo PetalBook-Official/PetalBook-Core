@@ -86,7 +86,7 @@ type DraftHead struct {
 
 // draftHeadIDs is how many page ids one query of UserDraftHeads asks for. A
 // listing of pages is at most 200 rows and a folder's pinned pages, and a
-// person's favourites are at most 200, so a listing is one query; only the
+// person's favorites are at most 200, so a listing is one query; only the
 // links of a page, which have no limit, can be longer. It is well within the
 // 999 parameters of the oldest SQLite and the 65535 of PostgreSQL.
 const draftHeadIDs = 500

@@ -55,8 +55,8 @@ describe('the language picker', () => {
   })
 })
 
-describe('syntax colours', () => {
-  const colours = async (source: string) => {
+describe('syntax colors', () => {
+  const colors = async (source: string) => {
     await loadHighlighter()
     const editor = pageEditor(source)
     const host = await mount(editor)
@@ -66,14 +66,14 @@ describe('syntax colours', () => {
   }
 
   it('are drawn for a known language once the highlighter is loaded', async () => {
-    const { classes } = await colours(fence('js', 'const a = "x"'))
+    const { classes } = await colors(fence('js', 'const a = "x"'))
     expect(classes.some((c) => c.includes('hljs-keyword'))).toBe(true)
     expect(classes.some((c) => c.includes('hljs-string'))).toBe(true)
   })
 
   it('are not drawn for plain text, an unknown language, or a diagram, and nothing fails', async () => {
     for (const lang of ['', 'klingon', 'mermaid']) {
-      const { classes } = await colours(fence(lang, 'const a = "x"'))
+      const { classes } = await colors(fence(lang, 'const a = "x"'))
       expect(classes, lang).toEqual([])
     }
   })
@@ -92,8 +92,8 @@ describe('syntax colours', () => {
     await host.unmount()
   })
 
-  it('are not drawn for a block too long to be re-coloured on every key', async () => {
-    const { classes } = await colours(fence('js', 'const a = 1\n'.repeat(Math.ceil(MAX_HIGHLIGHTED_CHARS / 10))))
+  it('are not drawn for a block too long to be re-colored on every key', async () => {
+    const { classes } = await colors(fence('js', 'const a = 1\n'.repeat(Math.ceil(MAX_HIGHLIGHTED_CHARS / 10))))
     expect(classes).toEqual([])
   })
 })

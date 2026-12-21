@@ -43,7 +43,7 @@ const SetTypeDialog = lazy(() => import('./SetTypeDialog'))
 // So are the choice of a template for a new page and a folder's default template (with the words of templates).
 const NewPageDialog = lazy(() => import('./NewPageDialog'))
 const SetTemplateDialog = lazy(() => import('./SetTemplateDialog'))
-// The icon and colour of a folder or a page; the picker itself is a chunk of its own, loaded when it opens.
+// The icon and color of a folder or a page; the picker itself is a chunk of its own, loaded when it opens.
 const StyleDialog = lazy(() => import('./StyleDialog'))
 // Changing a field, or the tags, of several pages at once (with the words of that, loaded with them).
 const SetFieldDialog = lazy(() => import('./SetFieldDialog'))
@@ -78,7 +78,7 @@ export interface FileOps {
   setType: (path: string) => void
   // Opens the choice of a folder's default template (needs `manage`).
   setTemplate: (path: string) => void
-  // Opens the icon and colour of a folder or a page (needs `write`).
+  // Opens the icon and color of a folder or a page (needs `write`).
   setStyle: (item: FileItem) => void
   // Opens the folder picker.
   chooseMove: (items: FileItem[], onDone?: () => void) => void
@@ -172,7 +172,7 @@ export function FileOpsProvider({ children }: { children: ReactNode }) {
         undo.unshift(() => moveFolderNow(to, f.path))
       }
     } catch (e) {
-      toast.error(t.fmt.labelled(t.manage.moveFailed, failureText(e)))
+      toast.error(t.fmt.labeled(t.manage.moveFailed, failureText(e)))
     }
     await refresh()
     if (moved === 0) return false
@@ -185,7 +185,7 @@ export function FileOpsProvider({ children }: { children: ReactNode }) {
               for (const step of undo) await step()
               toast.success(t.manage.undone)
             } catch (e) {
-              toast.error(t.fmt.labelled(t.manage.moveFailed, failureText(e)))
+              toast.error(t.fmt.labeled(t.manage.moveFailed, failureText(e)))
             }
             await refresh()
           })()
@@ -215,7 +215,7 @@ export function FileOpsProvider({ children }: { children: ReactNode }) {
       toast.success(t.manage.deleted(done))
     } catch (e) {
       // What went before the failure is gone already, and the person is told.
-      const text = t.fmt.labelled(t.manage.deleteFailed, failureText(e))
+      const text = t.fmt.labeled(t.manage.deleteFailed, failureText(e))
       toast.error(done > 0 ? `${text} ${t.manage.deletedBefore(done)}` : text)
     } finally {
       await refresh()
@@ -239,7 +239,7 @@ export function FileOpsProvider({ children }: { children: ReactNode }) {
       const text = code.startsWith('template_')
         ? (await import('@/lib/templateErrors')).templateMessage(e, failureText(e))
         : failureText(e)
-      toast.error(t.fmt.labelled(t.list.createFailed, text))
+      toast.error(t.fmt.labeled(t.list.createFailed, text))
     }
   }
 

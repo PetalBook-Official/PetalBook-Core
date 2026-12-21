@@ -59,7 +59,7 @@ export function CoverDialog({
       onOpenChange(false)
     } catch (e) {
       setBusy(null)
-      setError(t.fmt.labelled(t.cover.saveFailed, failureText(e)))
+      setError(t.fmt.labeled(t.cover.saveFailed, failureText(e)))
     }
   }
 

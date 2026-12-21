@@ -5,7 +5,7 @@ import { tt } from '@/i18n/tenants'
 
 const ts = tt.settings
 
-// The captcha forms an organisation may ask a captcha of (the site keeps the invitation and the first-run setup).
+// The captcha forms an organization may ask a captcha of (the site keeps the invitation and the first-run setup).
 export const CAPTCHA_TENANT_FORMS = ['login', 'forgot', 'register'] as const
 type Form = (typeof CAPTCHA_TENANT_FORMS)[number]
 interface FormValue {
@@ -22,9 +22,9 @@ const read = (doc: unknown, form: Form): FormValue => ({
   ...((doc as Doc | null | undefined)?.[form] ?? {}),
 })
 
-// The value of captcha.contexts of an organisation, form by form: on or off, when it asks, and after how many
+// The value of captcha.contexts of an organization, form by form: on or off, when it asks, and after how many
 // failures. `looser` says whether a whole document would be looser than the site's minimum, so that what the server
-// would refuse is greyed out.
+// would refuse is grayed out.
 export function CaptchaContextsEditor({
   value,
   disabled,
@@ -38,7 +38,7 @@ export function CaptchaContextsEditor({
   looser?: (v: unknown) => boolean
   onChange: (v: unknown) => void
 }) {
-  // Only the forms of an organisation are written: the others are the site's.
+  // Only the forms of an organization are written: the others are the site's.
   const doc = (): Doc => Object.fromEntries(CAPTCHA_TENANT_FORMS.map((f) => [f, read(value, f)])) as Doc
   const set = (form: Form, patch: Partial<FormValue>) =>
     onChange({ ...doc(), [form]: { ...read(value, form), ...patch } })

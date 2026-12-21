@@ -65,7 +65,7 @@ export default function LoginPage() {
   const ret = safeReturn(params.get('return'))
   const signedIn = session.data?.mode === 'accounts' && !!session.data.user
   const needsProviders = session.data?.mode === 'accounts' && !session.data.setup && !signedIn
-  // `?tenant={slug}`, or the organisation whose host this is: the page of one organisation, with its providers, mode and
+  // `?tenant={slug}`, or the organization whose host this is: the page of one organization, with its providers, mode and
   // captcha.
   const tenant = useAuthTenant()
   const providers = useAuthProviders(needsProviders, tenant)
@@ -74,7 +74,7 @@ export default function LoginPage() {
   if (session.isError)
     return (
       <ErrorState
-        message={t.fmt.labelled(t.auth.loadFailed, session.error.message)}
+        message={t.fmt.labeled(t.auth.loadFailed, session.error.message)}
         onRetry={() => void session.refetch()}
       />
     )
@@ -83,7 +83,7 @@ export default function LoginPage() {
   if (s.mode === 'single') return <Navigate to="/" replace />
   if (s.setup) return <Navigate to="/setup" replace />
   if (s.user) {
-    // A sign-in that began on an organisation's own host comes back here with its address: the session goes there.
+    // A sign-in that began on an organization's own host comes back here with its address: the session goes there.
     const back = hostReturn(params.get('return'), s.user.tenants)
     return back ? <HostReturn back={back} /> : <Navigate to={ret} replace />
   }
@@ -94,7 +94,7 @@ export default function LoginPage() {
   if (providers.isError)
     return (
       <ErrorState
-        message={t.fmt.labelled(ts.login.loadFailed, providers.error.message)}
+        message={t.fmt.labeled(ts.login.loadFailed, providers.error.message)}
         onRetry={() => void providers.refetch()}
       />
     )
@@ -149,7 +149,7 @@ function LoginForm({
   providers: AuthProviders
   ssoError: string | null
   local: boolean
-  // The organisation the page is opened for (`?tenant=`), if any.
+  // The organization the page is opened for (`?tenant=`), if any.
   tenant?: string
 }) {
   const qc = useQueryClient()
@@ -190,7 +190,7 @@ function LoginForm({
   const messageRef = useRef<HTMLParagraphElement>(null)
   const remaining = Math.max(0, Math.ceil((until - now) / 1000))
   const returningPassword = returning?.method.type === 'password'
-  // Identifier first (3.6 d4): the address or username, then the password step or the organisation's sign-in. The
+  // Identifier first (3.6 d4): the address or username, then the password step or the organization's sign-in. The
   // server says so when some verified domain routes to a single sign-on.
   const identifierFirst = !!providers.identifierFirst
   const [step, setStep] = useState<'identify' | 'sso' | 'password'>(identifierFirst ? 'identify' : 'password')
@@ -315,7 +315,7 @@ function LoginForm({
     }
   }
 
-  // A return to an organisation's own host is followed by the page itself, once the session is known (HostReturn).
+  // A return to an organization's own host is followed by the page itself, once the session is known (HostReturn).
   const afterSignIn = (user: SignInAnswer['user'], to: string) => {
     if (!hostReturn(returnParam, user.tenants)) navigate(to, { replace: true })
   }
@@ -336,7 +336,7 @@ function LoginForm({
   }
 
   const waiting = remaining > 0
-  // On an organisation's own host the server says no passkeys: they are the app host's, and the button goes there.
+  // On an organization's own host the server says no passkeys: they are the app host's, and the button goes there.
   const passkey = (providers.passkey || tenantHost !== undefined) && (
     <PasskeyButton
       username={username}
@@ -424,7 +424,7 @@ function LoginForm({
             onClick={() => note(provider)}
             className={providerButtonClass(provider.icon)}
           >
-            <ProviderIcon icon={provider.icon} colour />
+            <ProviderIcon icon={provider.icon} color />
             <span className="min-w-0 truncate">{ts.ended.continueWith(provider.name)}</span>
           </a>
         )}
@@ -502,7 +502,7 @@ function LoginForm({
                 className={providerButtonClass(found.icon, step === 'sso' ? 'default' : 'outline')}
                 ref={ssoLinkRef}
               >
-                <ProviderIcon icon={found.icon} colour />
+                <ProviderIcon icon={found.icon} color />
                 <span className="min-w-0 truncate">{ts.ended.continueWith(found.name)}</span>
               </a>
             </div>
