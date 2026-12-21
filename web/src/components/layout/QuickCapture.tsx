@@ -6,15 +6,19 @@ import {
   useMemo,
   useRef,
   useState,
+  type ClipboardEvent,
+  type DragEvent,
   type FormEvent,
   type KeyboardEvent,
   type ReactNode,
 } from 'react'
 import { useNavigate } from 'react-router'
-import { PenLine } from 'lucide-react'
+import { ImagePlus, PenLine, X } from 'lucide-react'
+import { useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
 import { tzOffset } from '@/lib/templates'
-import { useActiveSpace, useCreatePage, useSession, useUrls } from '@/api/hooks'
+import { invalidateListings, useActiveSpace, useCreatePage, useSession, useSpaceApi, useUrls } from '@/api/hooks'
+import type { Page } from '@/api/types'
 import { canWrite } from '@/lib/permissions'
 import { FormMessage } from '@/components/auth/Field'
 import { Spinner } from '@/components/common'
@@ -29,6 +33,13 @@ import {
 } from '@/components/ui/dialog'
 import { Textarea } from '@/components/ui/textarea'
 import { captureKey, loadCapture, noteBody, saveCapture } from '@/lib/capture'
+import { clipboardMeansFiles, imageMarkdown, isImageFile } from '@/lib/imageFiles'
+import { useMaxUpload } from '@/components/editor/useMaxUpload'
+import { formatBytes } from '@/lib/bytes'
+import { failureText } from '@/lib/failure'
+import { browserCodec, prepareImage } from '@/lib/imageCompress'
+import { getUploadOriginal } from '@/lib/uploadPrefs'
+import { cn } from '@/lib/utils'
 import { t } from '@/i18n'
 
 const CaptureContext = createContext<{ open: () => void; available: boolean } | null>(null)
@@ -90,6 +101,17 @@ export function QuickCaptureProvider({ children }: { children: ReactNode }) {
   )
 }
 
+interface Picked {
+  id: number
+  file: File
+  url: string
+}
+
+interface Outcome {
+  page: string
+  failed: { name: string; why: string }[]
+}
+
 function CaptureForm({
   space,
   inbox,
@@ -107,18 +129,38 @@ function CaptureForm({
   const key = captureKey(user, space)
   const [text, setText] = useState(() => loadCapture(key))
   const [error, setError] = useState('')
+  const [images, setImages] = useState<Picked[]>([])
+  const [progress, setProgress] = useState<{ done: number; total: number } | null>(null)
+  const [outcome, setOutcome] = useState<Outcome | null>(null)
+  const [dragging, setDragging] = useState(false)
   const create = useCreatePage()
+  const api = useSpaceApi()
+  const getMaxUpload = useMaxUpload()
   const navigate = useNavigate()
   const urls = useUrls()
   const field = useRef<HTMLTextAreaElement>(null)
+  const picker = useRef<HTMLInputElement>(null)
+  const counter = useRef(0)
   const body = noteBody(text)
   // The box cannot be closed while the note is on its way: opened again it
   // would offer the same text to be saved a second time.
-  const pending = create.isPending
+  const pending = create.isPending || progress !== null
   useEffect(() => {
     onBusy(pending)
     return () => onBusy(false)
   }, [pending, onBusy])
+
+  // The object URLs of the thumbnails are given back when the box goes away.
+  const live = useRef<Picked[]>([])
+  useEffect(() => {
+    live.current = images
+  }, [images])
+  useEffect(
+    () => () => {
+      for (const p of live.current) URL.revokeObjectURL(p.url)
+    },
+    [],
+  )
 
   // The cursor goes to the end of what was left from last time.
   useEffect(() => {
@@ -132,20 +174,92 @@ function CaptureForm({
     saveCapture(key, value)
   }
 
+  // Pictures come from a paste, a drop or the file picker. What cannot be shown as a picture, or is over the server's
+  // limit, is refused here with the reason, as in the editor.
+  const add = (files: File[]) => {
+    if (pending) return
+    const max = getMaxUpload()
+    const taken: Picked[] = []
+    const refused: string[] = []
+    for (const file of files) {
+      if (!isImageFile(file)) refused.push(t.capture.notImage(file.name))
+      else if (max !== undefined && file.size > max)
+        refused.push(t.files.tooLarge(file.name, formatBytes(file.size), formatBytes(max)))
+      else taken.push({ id: ++counter.current, file, url: URL.createObjectURL(file) })
+    }
+    setError(refused.join(' '))
+    if (taken.length) setImages((cur) => [...cur, ...taken])
+  }
+  const remove = (id: number) => {
+    setImages((cur) => {
+      const gone = cur.find((p) => p.id === id)
+      if (gone) URL.revokeObjectURL(gone.url)
+      return cur.filter((p) => p.id !== id)
+    })
+    field.current?.focus()
+  }
+
   const save = async () => {
-    if (body === null || create.isPending) return
+    if ((body === null && images.length === 0) || pending) return
     setError('')
+    let page: Page
     try {
       // An untitled page: the text is all there is (docs/design/data-model.md, 3.2).
-      const page = await create.mutateAsync({ folder: inbox, body, tz: tzOffset() })
-      saveCapture(key, '')
-      onDone()
-      toast.success(t.capture.saved, { action: { label: t.capture.open, onClick: () => navigate(urls.page(page.id)) } })
+      page = await create.mutateAsync({ folder: inbox, body: body ?? '', tz: tzOffset() })
     } catch (e) {
-      // The box stays open with the text.
+      // The box stays open with the text and the pictures.
       setError(t.fmt.labeled(t.capture.failed, e instanceof Error ? e.message : ''))
+      return
     }
+    // The note exists from here on: the kept text is not offered again.
+    saveCapture(key, '')
+    const failed: Outcome['failed'] = []
+    const lines: string[] = []
+    if (images.length) {
+      // Pictures belong to a page, so they go up after it is made, one after another, the way the editor sends them.
+      setProgress({ done: 0, total: images.length })
+      for (const [i, p] of images.entries()) {
+        try {
+          const prepared = getUploadOriginal()
+            ? { blob: p.file as Blob, name: p.file.name }
+            : await prepareImage(p.file, browserCodec)
+          const asset = await api.uploadAsset(page.id, prepared.blob, prepared.name)
+          lines.push(imageMarkdown(p.file.name, asset.path))
+        } catch (e) {
+          failed.push({ name: p.file.name, why: failureText(e) })
+        }
+        setProgress({ done: i + 1, total: images.length })
+      }
+      if (lines.length) {
+        try {
+          const base = page.body.replace(/\s+$/, '')
+          await api.savePage(page.id, {
+            baseRev: page.rev,
+            meta: page.meta,
+            body: `${base}${base ? '\n\n' : ''}${lines.join('\n\n')}\n`,
+          })
+          await invalidateListings(qc, space)
+        } catch (e) {
+          // The page is there with its text; none of the pictures is in it.
+          const why = failureText(e)
+          failed.push(
+            ...images
+              .filter((p) => !failed.some((f) => f.name === p.file.name))
+              .map((p) => ({ name: p.file.name, why })),
+          )
+        }
+      }
+      setProgress(null)
+    }
+    if (failed.length) {
+      setOutcome({ page: page.id, failed })
+      return
+    }
+    onDone()
+    toast.success(t.capture.saved, { action: { label: t.capture.open, onClick: () => navigate(urls.page(page.id)) } })
   }
+
+  const qc = useQueryClient()
 
   const onKeyDown = (e: KeyboardEvent<HTMLTextAreaElement>) => {
     if (e.key === 'Enter' && (e.metaKey || e.ctrlKey) && !e.nativeEvent.isComposing) {
@@ -154,10 +268,67 @@ function CaptureForm({
     }
   }
 
+  const onPaste = (e: ClipboardEvent<HTMLElement>) => {
+    const data = e.clipboardData
+    const files = Array.from(data.files)
+    // A picture copied alone is a picture; one that comes with text (copied cells) is the text.
+    if (
+      !clipboardMeansFiles({
+        html: data.getData('text/html'),
+        text: data.getData('text/plain'),
+        fileCount: files.length,
+      })
+    )
+      return
+    e.preventDefault()
+    add(files)
+  }
+  const hasFiles = (e: DragEvent<HTMLElement>) => Array.from(e.dataTransfer.types).includes('Files')
+
+  if (outcome)
+    return (
+      <DialogContent className="sm:max-w-md">
+        <DialogHeader>
+          <DialogTitle>{t.capture.partialTitle}</DialogTitle>
+          <DialogDescription>{t.capture.partialHelp}</DialogDescription>
+        </DialogHeader>
+        <ul className="grid gap-1 text-sm break-words" role="alert">
+          {outcome.failed.map((f) => (
+            <li key={f.name}>{t.capture.failedImage(f.name, f.why)}</li>
+          ))}
+        </ul>
+        <DialogFooter>
+          <Button type="button" variant="outline" onClick={() => navigate(urls.page(outcome.page))}>
+            {t.capture.open}
+          </Button>
+          <Button type="button" onClick={onDone}>
+            {t.capture.close}
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    )
+
   return (
-    <DialogContent className="sm:max-w-md">
+    <DialogContent
+      className={cn('sm:max-w-md', dragging && 'ring-2 ring-primary')}
+      onPaste={onPaste}
+      onDragOver={(e) => {
+        if (!hasFiles(e)) return
+        e.preventDefault()
+        setDragging(true)
+      }}
+      onDragLeave={(e) => {
+        if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setDragging(false)
+      }}
+      onDrop={(e) => {
+        if (!hasFiles(e)) return
+        e.preventDefault()
+        setDragging(false)
+        add(Array.from(e.dataTransfer.files))
+      }}
+    >
       <form
-        className="grid gap-3"
+        className="grid min-w-0 gap-3"
         onSubmit={(e: FormEvent) => {
           e.preventDefault()
           void save()
@@ -165,7 +336,7 @@ function CaptureForm({
       >
         <DialogHeader>
           <DialogTitle>{t.capture.title}</DialogTitle>
-          <DialogDescription>{t.capture.help}</DialogDescription>
+          <DialogDescription>{dragging ? t.capture.dropImages : t.capture.help}</DialogDescription>
         </DialogHeader>
         <Textarea
           ref={field}
@@ -173,7 +344,7 @@ function CaptureForm({
           value={text}
           // Not while it is being saved: what is typed then would be in neither
           // the page nor the kept text.
-          readOnly={create.isPending}
+          readOnly={pending}
           onChange={(e) => change(e.target.value)}
           onKeyDown={onKeyDown}
           placeholder={t.capture.placeholder}
@@ -181,16 +352,64 @@ function CaptureForm({
           // Grows with the text (field-sizing) up to half the screen, then scrolls.
           className="max-h-[50dvh] min-h-24 resize-none overflow-y-auto"
         />
+        {images.length > 0 && (
+          <ul aria-label={t.capture.imagesLabel} className="flex min-w-0 gap-2 overflow-x-auto py-1 pr-2">
+            {images.map((p) => (
+              <li key={p.id} className="relative size-20 shrink-0">
+                <img src={p.url} alt={p.file.name} className="size-full rounded-md border bg-muted object-cover" />
+                <button
+                  type="button"
+                  disabled={pending}
+                  onClick={() => remove(p.id)}
+                  aria-label={t.capture.removeImage(p.file.name)}
+                  title={t.capture.removeImage(p.file.name)}
+                  className="absolute top-0 right-0 flex size-7 items-center justify-center rounded-bl-md bg-background/85 text-foreground outline-none hover:bg-background focus-visible:ring-3 focus-visible:ring-ring/50 disabled:opacity-50 touch-hit"
+                >
+                  <X className="size-3.5" />
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
         <FormMessage>{error}</FormMessage>
-        <DialogFooter className="items-center sm:justify-between">
-          <span className="hidden text-xs text-muted-foreground sm:inline">{t.capture.shortcutHint}</span>
-          <div className="flex gap-2 sm:ml-auto">
+        <DialogFooter className="flex-row items-center justify-between">
+          <div className="flex items-center gap-2">
+            <input
+              ref={picker}
+              type="file"
+              accept="image/*"
+              multiple
+              hidden
+              data-testid="capture-file"
+              onChange={(e) => {
+                add(Array.from(e.target.files ?? []))
+                e.target.value = ''
+              }}
+            />
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon"
+              disabled={pending}
+              onClick={() => picker.current?.click()}
+              aria-label={t.capture.addImage}
+              title={t.capture.addImage}
+            >
+              <ImagePlus />
+            </Button>
+            <span className="hidden text-xs text-muted-foreground sm:inline">{t.capture.shortcutHint}</span>
+          </div>
+          <div className="ml-auto flex gap-2">
             <Button type="button" variant="outline" onClick={onClose}>
               {t.capture.cancel}
             </Button>
-            <Button type="submit" disabled={body === null || create.isPending}>
-              {create.isPending && <Spinner />}
-              {create.isPending ? t.capture.saving : t.capture.save}
+            <Button type="submit" disabled={(body === null && images.length === 0) || pending}>
+              {pending && <Spinner />}
+              {progress
+                ? t.capture.uploadingImages(progress.done, progress.total)
+                : pending
+                  ? t.capture.saving
+                  : t.capture.save}
             </Button>
           </div>
         </DialogFooter>

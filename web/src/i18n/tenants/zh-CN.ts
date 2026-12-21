@@ -508,6 +508,7 @@ export const tenantsZhCN = {
       'signin.mode': '登录页的登录方式',
       'domains.joinRole': '按邮箱域名加入的成员的角色',
       'signin.ssoOnly': '仅允许单点登录',
+      'signin.emailCode': '邮箱验证码登录',
       'signin.passkeyRoles': '必须使用通行密钥的角色',
       'signin.lockout.enabled': '失败后锁定账号',
       'signin.lockout.minutes': '单次锁定的时长（分钟）',
@@ -617,6 +618,8 @@ export const tenantsZhCN = {
         '通过邮箱域名加入的成员获得的角色，直接加入或管理员批准申请后均使用该角色。仅提供非管理员角色。',
       'signin.mode':
         '这个组织的登录页上登录方式的排列（为该组织打开登录页时）。只改变页面：全站「仅允许单点登录」仍然生效，仅密码的页面也不能绕过它。',
+      'signin.emailCode':
+        '是否允许使用发送到已验证邮箱的六位验证码登录；在注册开放时也可用于注册。对组织关闭后，该组织的登录页不再提供此方式，也不能通过验证码加入该组织。验证码不能代替必需的通行密钥或单点登录。',
       'signin.passkeyRoles': '这些角色的成员必须使用通行密钥登录。组织可以在全站的角色之外追加，不能去掉其中任何一个。',
       'sessions.idleDays':
         '这个组织的成员闲置多少天后会话结束。须短于全站的值，除非全站允许更长。对已有的会话同样生效。',
