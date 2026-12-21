@@ -91,6 +91,19 @@ describe('a name that is a key of every object', () => {
     expect(titles).toEqual(['book-open'])
   })
 
+  it('leaves room around the icons for the chosen frame and the focus ring, and keeps the search box its full height', async () => {
+    m = await mount(<IconPickerBody icon="book-open" color="" onChange={() => {}} />, { fixtures: true })
+    const picker = document.querySelector('[data-slot="icon-picker"]')!
+    const scroller = picker.querySelector('.overflow-y-auto')!
+    // The rings are drawn outside the buttons: the scroller pads them and stays where it was.
+    expect(scroller.className).toMatch(/(^| )px-1( |$)/)
+    expect(scroller.className).toContain('-mx-1')
+    const search = picker.querySelector('input')!
+    expect(search.className).toContain('h-11')
+    // In a column that is short of room, the search box does not give up its height.
+    expect(search.className).toContain('shrink-0')
+  })
+
   it('is refused by the server, whose list of names is the one the app ships', () => {
     const server = readFileSync('../internal/icons/lucide.txt', 'utf8').trim().split('\n')
     expect(server, 'run `node scripts/lucide-names.mjs > ../internal/icons/lucide.txt`').toEqual(ALL_NAMES)
