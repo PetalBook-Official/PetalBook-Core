@@ -1,0 +1,47 @@
+[中文](copy.zh-CN.md)
+
+# Interface copy
+
+The rules every string in the web app follows, in English (`en-US`) and in Chinese (`zh-CN`). New strings follow them; a string that is touched is brought in line.
+
+## Register
+
+- Neutral and precise, the tone of a product manual. No colloquial fillers, no jokes, no exclamation marks.
+- Address the reader as "you" (zh: 你). Do not mix forms of address.
+- Say what happens, then what the reader can do. One idea per sentence.
+- Describe the system's actions in the passive or with the product as the subject ("The file is deleted after 7 days"), not as if it acts by itself ("it deletes itself").
+
+## Numbers that come from a setting
+
+- Never write a value that a setting decides as a fixed or vague number ("a few days", "30 days"). Render the value the server answers: "Kept for 7 days, then deleted."
+- When the reader may change the setting, add a link to it: "Change this in Settings → Exports." When they may not, show the value only.
+- Limits that are not settings (fixed by the product) may be written as numbers, from the constant in code, not typed into the string.
+
+## Terms
+
+One word for one thing, the same in every screen. The terms below are fixed; a new term is added here before it is used.
+
+| Concept | en-US | zh-CN |
+| --- | --- | --- |
+| A person's sign-in | account | 账号 |
+| A person in the console list | user | 用户 |
+| Group of users | group | 组 |
+| Tenant | organization | 组织 |
+| Space | space | 空间 |
+| Export file made in the background | export | 导出 |
+| Recycle bin | recycle bin | 回收站 |
+| Site administrator | site administrator | 站点管理员 |
+| Organization administrator | organization administrator | 组织管理员 |
+
+## Form
+
+- Buttons and menu items: a verb phrase, sentence case ("Export this space…"). An ellipsis marks an action that opens a dialog before anything happens.
+- States: a short adjective or participle ("Queued", "Being made", "Ready", "Failed"); zh: 排队中, 生成中, 已就绪, 失败.
+- Errors: what went wrong, then what to do. No blame, no "oops".
+- Confirmations: the question names the object ("Delete this export?"); the body says what cannot be undone.
+- zh: full-width punctuation (，。：；？「」), a space between Chinese and Latin text or numbers ("保留 7 天"), no trailing 吧/啦/哦/呢.
+- en: American spelling, the serial comma, straight quotes in code, curly quotes in prose.
+
+## Exceptions
+
+Greeting lines on the home page are allowed a warmer tone, still without slang.
