@@ -4,7 +4,7 @@
 // answers at its address; the address changes with every new picture (`v`).
 
 import { colorOf, initialsOf } from '../../../lib/avatar.ts'
-import type { Avatar } from '../../types.ts'
+import type { Avatar, IconColor } from '../../types.ts'
 import type { FixtureData } from './model.ts'
 
 export { colorOf, initialsOf }
@@ -75,7 +75,11 @@ export function settleAvatars(d: FixtureData): void {
 }
 
 // Gives a space an icon: an emoji or a Lucide name as text, or a picture (the mock's stand-in).
-export function giveSpaceIcon(d: FixtureData, spaceId: string, icon: { emoji: string } | { icon: string } | 'picture') {
+export function giveSpaceIcon(
+  d: FixtureData,
+  spaceId: string,
+  icon: { emoji: string } | { icon: string; color?: IconColor } | 'picture',
+) {
   const s = d.spaces.find((x) => x.info.id === spaceId)
   if (!s) return
   s.info.icon = icon === 'picture' ? { url: setPicture(d, 'spaces', s.info.id, undefined) } : icon

@@ -344,6 +344,11 @@ export const en: Messages = {
   },
   toolbar: {
     label: 'Formatting',
+    outdent: 'Outdent',
+    indent: 'Indent',
+    clearFormat: 'Clear formatting',
+    more: 'More',
+    insertTable: 'Insert table',
     bulletList: 'Bulleted list',
     orderedList: 'Numbered list',
     taskList: 'Task list',
@@ -1758,6 +1763,7 @@ export const en: Messages = {
   },
   modes: {
     withHeader: 'Edit the header as YAML too (advanced)',
+    splitDivider: 'Resize the source and visual panes',
     label: 'Edit mode',
     rich: 'Visual',
     source: 'Markdown source',

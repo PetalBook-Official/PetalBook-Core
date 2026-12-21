@@ -654,7 +654,7 @@ function ToolbarBars({ width }: { width: PageWidth }) {
   return (
     <div data-skeleton="editor-toolbar" className="border-b" aria-hidden="true">
       <div className={editorToolbarColumn(width)}>
-        <div className="flex h-9 items-center gap-2">
+        <div className="flex h-(--editor-bar-h) items-center gap-2">
           <Skeleton className="h-5 w-48" />
         </div>
       </div>

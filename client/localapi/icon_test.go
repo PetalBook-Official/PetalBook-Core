@@ -206,3 +206,39 @@ func TestSpaceIconObserverIsToldWhatChanged(t *testing.T) {
 		t.Fatalf("small copy: %v", err)
 	}
 }
+
+// The color of an icon is a field of the same body: kept with the icon, answered by every route that shows it, and
+// refused (nothing changes) when it is none of the eight or goes with an emoji.
+func TestSpaceIconColor(t *testing.T) {
+	t.Parallel()
+	l := local(t, LocalOptions{})
+	base := "/api/spaces/" + LocalSpaceID
+	if w := send(t, l, "PUT", base+"/icon", "application/json", []byte(`{"icon":"heart","color":"red"}`)); w.Code != 200 || strings.TrimSpace(w.Body.String()) != `{"icon":{"icon":"heart","color":"red"}}` {
+		t.Fatalf("color: %d %s", w.Code, w.Body)
+	}
+	if ic := spaceIcon(t, l); ic == nil || ic.Icon != "heart" || ic.Color != "red" {
+		t.Fatalf("icon %+v", ic)
+	}
+	for _, body := range []string{`{"icon":"heart","color":"chartreuse"}`, `{"icon":"heart","color":"#f00"}`, `{"emoji":"🌸","color":"red"}`} {
+		w := send(t, l, "PUT", base+"/icon", "application/json", []byte(body))
+		if w.Code != 400 || !strings.Contains(w.Body.String(), `"invalid"`) {
+			t.Fatalf("%s: %d %s", body, w.Code, w.Body)
+		}
+	}
+	if ic := spaceIcon(t, l); ic == nil || ic.Icon != "heart" || ic.Color != "red" {
+		t.Fatalf("a refused color changed the icon: %+v", ic)
+	}
+	// No color given: the color of the text.
+	if w := send(t, l, "PUT", base+"/icon", "application/json", []byte(`{"icon":"heart"}`)); w.Code != 200 || strings.TrimSpace(w.Body.String()) != `{"icon":{"icon":"heart"}}` {
+		t.Fatalf("no color: %d %s", w.Code, w.Body)
+	}
+	if w := send(t, l, "PUT", base+"/icon", "application/json", []byte(`{"icon":"heart","color":"blue"}`)); w.Code != 200 {
+		t.Fatal(w.Body)
+	}
+	if w := send(t, l, "DELETE", base+"/icon", "application/json", nil); w.Code != 204 {
+		t.Fatal(w.Body)
+	}
+	if ic := spaceIcon(t, l); ic != nil {
+		t.Fatalf("icon %+v", ic)
+	}
+}

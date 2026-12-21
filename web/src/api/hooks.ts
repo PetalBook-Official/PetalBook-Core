@@ -1097,7 +1097,7 @@ export function useSpaceIcon(id: string) {
   const applied = (icon: SpaceIcon | null) => applySpaceIcon(qc, id, icon)
   return {
     set: useMutation({
-      mutationFn: (input: { emoji: string } | { icon: string }) => api.setSpaceIcon(id, input),
+      mutationFn: (input: { emoji: string } | { icon: string; color?: IconColor }) => api.setSpaceIcon(id, input),
       onSuccess: (r) => applied(r.icon),
     }),
     upload: useMutation({
