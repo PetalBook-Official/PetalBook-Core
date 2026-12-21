@@ -152,6 +152,9 @@ export const keys = {
   tree: (space: string) => ['space', space, 'tree'] as const,
   tags: (space: string) => ['space', space, 'tags'] as const,
   pages: (space: string) => ['space', space, 'pages'] as const,
+  // The first pages of the folders open in the sidebar: apart from `pages`, so a stored draft (which only changes a
+  // label in the person's own lists) does not read them all again.
+  sidebar: (space: string) => ['space', space, 'sidebar'] as const,
   // The search over every space, for a text.
   searchAll: (q: string) => ['search', 'all', q] as const,
   types: (space: string) => ['space', space, 'types'] as const,
@@ -601,7 +604,11 @@ export function useDeleteTag() {
 
 // What a change of a folder's pins changes in what is shown: the listings (the pinned section and the mark on rows).
 // The page that is open is told directly, not read again: pinning writes no page, so an editor must not be disturbed.
-const invalidatePins = (qc: QueryClient, space: string) => qc.invalidateQueries({ queryKey: keys.pages(space) })
+const invalidatePins = (qc: QueryClient, space: string) =>
+  Promise.all([
+    qc.invalidateQueries({ queryKey: keys.pages(space) }),
+    qc.invalidateQueries({ queryKey: keys.sidebar(space) }),
+  ])
 
 function markPinned(qc: QueryClient, space: string, id: string, pinned: boolean) {
   qc.setQueryData<Page>(keys.page(space, id), (old) => {
@@ -699,12 +706,12 @@ export function usePageList(params: Omit<ListParams, 'cursor' | 'limit'>, enable
 
 // The first pages of one folder, for the sidebar's open folder: the folder page's own default order (its pinned pages,
 // then the newest), one request, never more than `limit` rows (plus the folder's pins, at most 20). It is only read
-// while `enabled` (the folder is open), and sits under `pages`, so every write that reads the listings again reads it too.
+// while `enabled` (the folder is open), and sits under `pages`, so every write that reads the listings again reads it too (only while the folder is open: a closed one is read when it opens).
 export function useFolderPreview(folder: string, limit: number, enabled: boolean) {
   const space = useSpaceId()
   return useQuery({
     enabled: enabled && space !== '',
-    queryKey: [...keys.pages(space), 'sidebar', folder, limit] as const,
+    queryKey: [...keys.sidebar(space), folder, limit] as const,
     queryFn: ({ signal }) => spaceApi(space).listPages({ folder, pins: 'first', limit }, signal),
     select: (r) => [...(r.pinned ?? []), ...r.items],
     staleTime: 10_000,
@@ -806,6 +813,7 @@ export function invalidateListings(qc: QueryClient, space: string) {
     qc.invalidateQueries({ queryKey: keys.pages(space) }),
     qc.invalidateQueries({ queryKey: keys.tree(space) }),
     qc.invalidateQueries({ queryKey: keys.tags(space) }),
+    qc.invalidateQueries({ queryKey: keys.sidebar(space) }),
   ])
 }
 

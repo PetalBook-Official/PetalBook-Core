@@ -62,8 +62,8 @@ const links = () =>
 const labels = () => links().map((a) => a.querySelector('span.truncate')?.textContent ?? '')
 const allLink = (n: number) =>
   [...document.querySelectorAll<HTMLAnchorElement>('a')].find((a) => a.textContent === t.nav.allFoldersLink(n))
-const moreLink = () =>
-  [...document.querySelectorAll<HTMLAnchorElement>('a')].filter((a) => /^(More|更多)/.test(a.textContent ?? ''))
+const moreLink = (n: number) =>
+  [...document.querySelectorAll<HTMLAnchorElement>('a')].filter((a) => a.textContent === t.nav.moreItems(n))
 
 describe('the sidebar', () => {
   it('lists twelve top-level folders and a link to all of them', async () => {
@@ -109,7 +109,7 @@ describe('the sidebar', () => {
     await settle(() => links().length > 0, 'the folders')
     const subs = labels().filter((l) => l.startsWith('Sub'))
     expect(subs).toHaveLength(10)
-    const more = moreLink()
+    const more = moreLink(5)
     expect(more).toHaveLength(1)
     expect(more[0].textContent).toBe(t.nav.moreItems(5))
     expect(more[0].getAttribute('href')).toMatch(/\/f\/Area%2001$|\/f\/Area 01$/)

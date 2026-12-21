@@ -1,6 +1,14 @@
-import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type KeyboardEvent } from 'react'
+import {
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type CSSProperties,
+  type KeyboardEvent,
+} from 'react'
 import { Logo } from '@/components/brand/Logo'
-import { NavLink, useLocation } from 'react-router'
+import { Link, NavLink, useLocation } from 'react-router'
 import {
   ArrowRightLeft,
   ChevronRight,
@@ -62,7 +70,8 @@ import {
 } from '@/components/ui/sidebar'
 import { Skeleton } from '@/components/ui/skeleton'
 import { boundedNodes, SIDEBAR_FOLDER_ENTRIES } from '@/lib/folderList'
-import { loadOpen, pruneOpen, saveOpen, type OpenState } from '@/lib/sidebarOpen'
+import { loadOpen, pruneOpen, saveOpen, setOpen, type OpenState } from '@/lib/sidebarOpen'
+import { useEditorPage, type CurrentPage } from '@/lib/currentPage'
 import { buildFolderTree, ancestorsOf, isSameOrUnder, pathAfter, type FileItem, type FolderNode } from '@/lib/folders'
 import { t } from '@/i18n'
 import { SidebarFavorites } from '@/components/favorites/SidebarFavorites'
@@ -163,47 +172,54 @@ function InboxLink({ inbox, activeFolder }: { inbox: string | undefined; activeF
 
 // What every row of the folder tree is given.
 interface TreeCtx {
+  // The folder being viewed, and the page being read, which the tree keeps in view and opens.
   activeFolder: string | null
-  // The page being read, and the folder it is in (known once the page has loaded).
+  keep: string | null
   activePage: string | null
-  // The page being read, as the editor loaded it: shown even when its folder's first entries leave it out.
+  // The page being read, as its editor holds it (or as it was loaded): shown even when its folder's first entries
+  // leave it out.
   current: CurrentPage | null
   isOpen: (p: string) => boolean
   toggle: (p: string) => void
   expand: (p: string) => void
+  // The one row of the tree that is a tab stop (the others are reached with the arrow keys), and the way to move it.
+  tabKey: string
+  focusRow: (key: string) => void
+  level: (depth: number) => number
 }
 
-// A row is 32 px tall; on a touch screen 36 px, with the 44 px tap area of the chevron around its own box (the rows
-// themselves are 4 px apart, so a 44 px area for each would overlap its neighbors).
-const ROW_CLASS = 'pointer-coarse:h-9'
-const ROW_ATTRS = { 'data-touch-free': '', 'data-tree-row': '' }
+// A row is 32 px tall; on a touch screen 44 px, with the chevron's 32 px wide box beside the icon (not over it).
+const ROW_CLASS = 'pl-(--pad) pointer-coarse:h-11 pointer-coarse:pl-(--padc)'
+// The indents of a row, by its depth: for a mouse, and for a touch screen (where the chevron has more room).
+const rowVars = (depth: number) =>
+  ({
+    '--pad': `${24 + depth * 12}px`,
+    '--padc': `${34 + depth * 12}px`,
+    '--cl': `${2 + depth * 12}px`,
+    '--clc': `${depth * 12}px`,
+  }) as CSSProperties
 
-interface CurrentPage {
-  id: string
-  folder: string
-  label: string
-  icon?: string
-  color?: string
-}
-
-// The page being read: its address, and what the page the editor has loaded says of it (the sidebar only looks at
-// the cache; it never keeps a page alive or asks for it).
+// The page being read: its address, and what its editor (else the page as it was loaded) says of it. The sidebar only
+// looks; it never keeps a page alive or asks for it.
 function useCurrentPage(): { id: string | null; page: CurrentPage | null } {
   const { pathname } = useLocation()
   const urls = useUrls()
   const space = useSpaceId()
   const qc = useQueryClient()
   const id = pathAfter(pathname, `${urls.base}/p`) || null
+  const live = useEditorPage()
   const loaded = useSyncExternalStore(
     (notify) => qc.getQueryCache().subscribe(notify),
     () => (id ? qc.getQueryData<Page>(keys.page(space, id)) : undefined),
   )
   const page = useMemo((): CurrentPage | null => {
-    if (!id || !loaded) return null
+    if (!id) return null
+    if (live && live.id === id) return live
+    if (!loaded) return null
     const str = (v: unknown) => (typeof v === 'string' && v !== '' ? v : undefined)
     const label = str(loaded.meta.title) ?? loaded.path.slice(loaded.path.lastIndexOf('/') + 1).replace(/\.md$/, '')
     return { id, folder: loaded.folder, label, icon: str(loaded.meta.icon), color: str(loaded.meta.color) }
-  }, [id, loaded])
+  }, [id, live, loaded])
   return { id, page }
 }
 
@@ -212,27 +228,33 @@ function PageRow({
   page,
   depth,
   active,
+  ctx,
 }: {
   page: Pick<PageSummary, 'id' | 'label' | 'icon' | 'color'>
   depth: number
   active: boolean
+  ctx: TreeCtx
 }) {
   const urls = useUrls()
   const row = useRef<HTMLLIElement>(null)
+  const key = `p:${page.id}`
   useEffect(() => {
     if (active) row.current?.scrollIntoView?.({ block: 'nearest' })
   }, [active])
   return (
-    <li ref={row} role="treeitem" className="min-w-0">
+    <li ref={row} role="none" className="min-w-0">
       {/* A key of its own, so the folder above is not what a right-click here finds. */}
-      <div className="group/menu-item relative" {...{ [ENTRY_ATTR]: `p:${page.id}` }}>
+      <div className="group/menu-item relative" style={rowVars(depth)} {...{ [ENTRY_ATTR]: key }}>
         <SidebarMenuButton
           isActive={active}
           render={<NavLink to={urls.page(page.id)} end />}
           title={page.label}
           className={ROW_CLASS}
-          style={{ paddingLeft: 24 + depth * 12 }}
-          {...ROW_ATTRS}
+          role="treeitem"
+          aria-level={ctx.level(depth)}
+          data-tree-row={key}
+          tabIndex={ctx.tabKey === key ? 0 : -1}
+          onFocus={() => ctx.focusRow(key)}
         >
           <PageIcon icon={page.icon} color={page.color} fallback={<FileText />} className="size-4" />
           <span className="truncate">{page.label}</span>
@@ -258,10 +280,7 @@ function FolderBranch({
   ctx: TreeCtx
 }) {
   const urls = useUrls()
-  const kids = useMemo(
-    () => boundedNodes(subfolders, ctx.activeFolder, SIDEBAR_FOLDER_ENTRIES),
-    [subfolders, ctx.activeFolder],
-  )
+  const kids = useMemo(() => boundedNodes(subfolders, ctx.keep, SIDEBAR_FOLDER_ENTRIES), [subfolders, ctx.keep])
   // Subfolders come first: pages only get what they leave of the entries, and nothing is read when that is none.
   const room = Math.max(0, SIDEBAR_FOLDER_ENTRIES - kids.shown.length)
   const wanted = room > 0 && pages > 0
@@ -275,19 +294,21 @@ function FolderBranch({
     !loading && cur && cur.folder === path && !shown.some((p) => p.id === cur.id) && pages > shown.length ? cur : null
   // Counted from the tree, so it holds while the pages are read; a failed read leaves them all to the folder's page.
   const more = loading ? 0 : subfolders.length - kids.shown.length + Math.max(0, pages - shown.length - (extra ? 1 : 0))
+  const moreKey = `m:${path}`
   return (
     <ul role="group" className="flex min-w-0 flex-col gap-1 pt-1">
       {kids.shown.map((c) => (
         <FolderRow key={c.path} node={c} depth={depth + 1} ctx={ctx} />
       ))}
       {shown.map((p) => (
-        <PageRow key={p.id} page={p} depth={depth + 1} active={ctx.activePage === p.id} />
+        <PageRow key={p.id} page={p} depth={depth + 1} active={ctx.activePage === p.id} ctx={ctx} />
       ))}
       {extra && (
         <PageRow
           page={{ id: extra.id, label: extra.label, icon: extra.icon, color: extra.color }}
           depth={depth + 1}
           active
+          ctx={ctx}
         />
       )}
       {loading && (
@@ -296,13 +317,17 @@ function FolderBranch({
         </li>
       )}
       {more > 0 && (
-        <li role="treeitem" className="min-w-0">
-          <div className="group/menu-item relative">
+        <li role="none" className="min-w-0">
+          <div className="group/menu-item relative" style={rowVars(depth + 1)}>
+            {/* A plain link: it is not "the current page" when the folder's own page is open. */}
             <SidebarMenuButton
-              render={<NavLink to={urls.folder(path)} end />}
+              render={<Link to={urls.folder(path)} />}
               className={`text-xs text-muted-foreground ${ROW_CLASS}`}
-              style={{ paddingLeft: 24 + (depth + 1) * 12 }}
-              {...ROW_ATTRS}
+              role="treeitem"
+              aria-level={ctx.level(depth + 1)}
+              data-tree-row={moreKey}
+              tabIndex={ctx.tabKey === moreKey ? 0 : -1}
+              onFocus={() => ctx.focusRow(moreKey)}
             >
               <span className="truncate">{t.nav.moreItems(more)}</span>
             </SidebarMenuButton>
@@ -313,7 +338,7 @@ function FolderBranch({
   )
 }
 
-// A folder of the tree, or the top level (path ""): a chevron that opens it, the link to its page, and the count.
+// A folder of the tree.
 function FolderRow({ node, depth, ctx }: { node: FolderNode; depth: number; ctx: TreeCtx }) {
   return (
     <FolderItem
@@ -328,6 +353,7 @@ function FolderRow({ node, depth, ctx }: { node: FolderNode; depth: number; ctx:
   )
 }
 
+// A folder of the tree, or the top level (path ""): a chevron that opens it, the link to its page, and the count.
 function FolderItem({
   path,
   name,
@@ -361,13 +387,20 @@ function FolderItem({
   )
   const row = useRef<HTMLLIElement>(null)
   const active = ctx.activeFolder === path
+  const key = `f:${path}`
   // The folder being viewed is brought into view.
   useEffect(() => {
     if (active) row.current?.scrollIntoView?.({ block: 'nearest' })
   }, [active])
   return (
-    <li ref={row} role="treeitem" aria-expanded={expandable ? open : undefined} className="min-w-0">
-      <div className="group/menu-item relative" {...{ [ENTRY_ATTR]: `f:${path}` }} {...drop.props}>
+    <li ref={row} role="none" className="min-w-0">
+      {/* The top level is a place to drop onto, not a folder to rename, move or delete: no entry for the menu. */}
+      <div
+        className="group/menu-item relative"
+        style={rowVars(depth)}
+        {...(isRoot ? {} : { [ENTRY_ATTR]: key })}
+        {...drop.props}
+      >
         {expandable && (
           <button
             type="button"
@@ -375,8 +408,8 @@ function FolderItem({
             aria-label={open ? t.nav.collapse : t.nav.expand}
             aria-expanded={open}
             onClick={() => ctx.toggle(path)}
-            className="absolute top-1.5 z-10 flex size-5 items-center justify-center rounded text-muted-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground pointer-coarse:top-2 touch-hit"
-            style={{ left: 2 + depth * 12 }}
+            data-touch-free=""
+            className="absolute top-1.5 left-(--cl) z-10 flex size-5 items-center justify-center rounded text-muted-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground pointer-coarse:top-0 pointer-coarse:left-(--clc) pointer-coarse:h-11 pointer-coarse:w-8 pointer-coarse:rounded-none"
           >
             <ChevronRight className={`size-3.5 transition-transform ${open ? 'rotate-90' : ''}`} />
           </button>
@@ -398,9 +431,13 @@ function FolderItem({
           }
           title={isRoot ? undefined : name}
           className={`${drop.over ? DROP_CLASS : ''} ${ROW_CLASS}`}
-          style={{ paddingLeft: 24 + depth * 12 }}
+          role="treeitem"
+          aria-level={ctx.level(depth)}
+          aria-expanded={expandable ? open : undefined}
+          data-tree-row={key}
           data-tree-path={path}
-          {...ROW_ATTRS}
+          tabIndex={ctx.tabKey === key ? 0 : -1}
+          onFocus={() => ctx.focusRow(key)}
         >
           <PageIcon
             icon={isRoot ? undefined : style.icon}
@@ -410,7 +447,9 @@ function FolderItem({
           />
           <span className="truncate">{name}</span>
         </SidebarMenuButton>
-        <SidebarMenuBadge>{count}</SidebarMenuBadge>
+        <SidebarMenuBadge className="pointer-coarse:peer-data-[size=default]/menu-button:top-3">
+          {count}
+        </SidebarMenuBadge>
       </div>
       {open && <FolderBranch path={path} depth={depth} pages={pages} subfolders={isRoot ? [] : subfolders} ctx={ctx} />}
     </li>
@@ -425,10 +464,10 @@ function onTreeKey(e: KeyboardEvent<HTMLElement>, ctx: TreeCtx) {
   if (!row) return
   const rows = [...e.currentTarget.querySelectorAll<HTMLElement>('[data-tree-row]')]
   const at = rows.indexOf(row)
-  const item = row.closest<HTMLElement>('[role="treeitem"]')
   const path = row.dataset.treePath
-  const expanded = item?.getAttribute('aria-expanded')
-  const go = (target: HTMLElement | undefined) => {
+  const expanded = row.getAttribute('aria-expanded')
+  const item = row.closest('li')
+  const go = (target: HTMLElement | null | undefined) => {
     e.preventDefault()
     target?.focus()
   }
@@ -445,7 +484,7 @@ function onTreeKey(e: KeyboardEvent<HTMLElement>, ctx: TreeCtx) {
       if (path === undefined || expanded === null) return
       e.preventDefault()
       if (expanded === 'false') ctx.expand(path)
-      else go(item?.querySelector<HTMLElement>(':scope > [role="group"] [data-tree-row]') ?? undefined)
+      else go(item?.querySelector<HTMLElement>(':scope > [role="group"] [data-tree-row]'))
       return
     case 'ArrowLeft':
       if (path !== undefined && expanded === 'true') {
@@ -453,9 +492,7 @@ function onTreeKey(e: KeyboardEvent<HTMLElement>, ctx: TreeCtx) {
         ctx.toggle(path)
         return
       }
-      return go(
-        item?.parentElement?.closest('[role="treeitem"]')?.querySelector<HTMLElement>('[data-tree-row]') ?? undefined,
-      )
+      return go(item?.parentElement?.closest('li')?.querySelector<HTMLElement>(':scope > div [data-tree-row]'))
   }
 }
 
@@ -468,6 +505,10 @@ function FolderTree({ activeFolder, inbox }: { activeFolder: string | null; inbo
   const current = useCurrentPage()
   const { data, isPending, isError } = useTree()
   const [explicit, setExplicit] = useState<OpenState>(() => loadOpen(space))
+  const [tabKey, setTabKey] = useState('f:')
+  // Folders closed by hand that the page being read (or the folder being viewed) would open: for as long as that is
+  // what is read. Not kept: the next page opens its folders again.
+  const [dismissed, setDismissed] = useState<{ at: string; paths: string[] }>({ at: '', paths: [] })
   const tree = useMemo(
     () => buildFolderTree((data?.folders ?? []).filter((f) => inbox === undefined || !isSameOrUnder(f.path, inbox))),
     [data, inbox],
@@ -475,8 +516,7 @@ function FolderTree({ activeFolder, inbox }: { activeFolder: string | null; inbo
   // The folders the space has, to forget the ones it no longer has (when the choice is next written).
   const known = useMemo(() => (data ? new Set(['', ...data.folders.map((f) => f.path)]) : null), [data])
   const chosen = useMemo(() => (known ? pruneOpen(explicit, known) : explicit), [explicit, known])
-  // The folder being viewed is opened to show its subfolders, and the folder of the page being read to show it,
-  // unless the person closed it.
+  // The folder being viewed is opened to show its subfolders, and the folder of the page being read to show it.
   const revealed = useMemo(() => {
     const out = new Set(activeFolder ? ancestorsOf(activeFolder) : [])
     if (current.page) {
@@ -485,17 +525,46 @@ function FolderTree({ activeFolder, inbox }: { activeFolder: string | null; inbo
     }
     return out
   }, [activeFolder, current.page])
-  const isOpen = (path: string) => chosen[path] ?? revealed.has(path)
+  // What the tree keeps in view: the folder being viewed, else the folder of the page being read.
+  const keep = activeFolder ?? current.page?.folder ?? null
+  const at = `${activeFolder ?? ''}|${current.id ?? ''}`
+  const isDismissed = (path: string) => dismissed.at === at && dismissed.paths.includes(path)
+  const isOpen = (path: string) => chosen[path] === true || (revealed.has(path) && !isDismissed(path))
   const remember = (update: (prev: OpenState) => OpenState) =>
     setExplicit((prev) => {
       const next = update(known ? pruneOpen(prev, known) : prev)
       saveOpen(space, next)
       return next
     })
-  const top = useMemo(() => boundedNodes(tree.nodes, activeFolder), [tree, activeFolder])
-  const toggle = (path: string) => remember((prev) => ({ ...prev, [path]: !(prev[path] ?? revealed.has(path)) }))
-  const expand = (path: string) => remember((prev) => (prev[path] === true ? prev : { ...prev, [path]: true }))
-  const ctx: TreeCtx = { activeFolder, activePage: current.id, current: current.page, isOpen, toggle, expand }
+  const top = useMemo(() => boundedNodes(tree.nodes, keep), [tree, keep])
+  const toggle = (path: string) => {
+    if (isOpen(path)) {
+      // Closed: forgotten, and kept shut only while what opened it is what is read.
+      remember((prev) => setOpen(prev, path, false))
+      if (revealed.has(path)) setDismissed({ at, paths: [...(dismissed.at === at ? dismissed.paths : []), path] })
+      // What was a tab stop below it is gone.
+      setTabKey(`f:${path}`)
+    } else {
+      remember((prev) => setOpen(prev, path, true))
+      if (isDismissed(path)) setDismissed({ at, paths: dismissed.paths.filter((p) => p !== path) })
+    }
+  }
+  const expand = (path: string) => {
+    if (!isOpen(path)) toggle(path)
+  }
+  const ctx: TreeCtx = {
+    activeFolder,
+    keep,
+    activePage: current.id,
+    current: current.page,
+    isOpen,
+    toggle,
+    expand,
+    tabKey,
+    focusRow: setTabKey,
+    // The nesting of a row in the tree: the top level and the top-level folders are the first level.
+    level: (depth) => Math.max(1, depth),
+  }
 
   if (isPending)
     return (
@@ -506,6 +575,7 @@ function FolderTree({ activeFolder, inbox }: { activeFolder: string | null; inbo
       </div>
     )
   if (isError) return null
+  const rootPages = (data?.folders ?? []).find((f) => f.path === '')?.pages ?? 0
   return (
     <>
       <FileContextMenu
@@ -517,8 +587,8 @@ function FolderTree({ activeFolder, inbox }: { activeFolder: string | null; inbo
             path=""
             name={t.nav.rootFolder}
             depth={0}
-            pages={(data?.folders ?? []).find((f) => f.path === '')?.pages ?? 0}
-            count={(data?.folders ?? []).find((f) => f.path === '')?.pages ?? 0}
+            pages={rootPages}
+            count={rootPages}
             subfolders={[]}
             ctx={ctx}
           />

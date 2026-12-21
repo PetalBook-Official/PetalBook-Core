@@ -9,12 +9,23 @@ import { addFolders } from '@/api/fixtures/data/scenes'
 import { createFixtureServer } from '@/api/fixtures/server'
 import { SIDEBAR_FOLDER_ENTRIES } from '@/lib/folderList'
 import { t } from '@/i18n'
-import { click, installDomShims, press, settle } from '@/testing/harness'
+import { QueryClient } from '@tanstack/react-query'
+import { invalidateDraftLabels, invalidateListings, keys } from '@/api/hooks'
+import { setOpen } from '@/lib/sidebarOpen'
+import { byLabel, click, installDomShims, press, settle, type } from '@/testing/harness'
 
 // The folder tree of the sidebar opens to show a folder's pages: read when it opens, at most ten entries, the page
 // being read highlighted, what was opened remembered per space, and the keyboard of a tree.
 
-beforeAll(installDomShims)
+beforeAll(() => {
+  installDomShims()
+  // The page editor, when a test opens a page.
+  if (!Range.prototype.getClientRects) {
+    Range.prototype.getClientRects = () => [] as unknown as DOMRectList
+    Range.prototype.getBoundingClientRect = () => new DOMRect()
+  }
+  document.elementFromPoint ??= () => null
+})
 
 let host: HTMLElement | undefined
 let root: Root | undefined
@@ -36,8 +47,11 @@ afterEach(async () => {
   vi.resetModules()
 })
 
+const idOf = (folder: string, n: number) =>
+  `01SB${folder.replace(/\W/g, '').toUpperCase().slice(0, 6).padEnd(6, 'X')}${String(n).padStart(4, '0')}`
+
 function pageIn(d: FixtureData, folder: string, n: number) {
-  const id = `01SB${folder.replace(/\W/g, '').toUpperCase().slice(0, 6).padEnd(6, 'X')}${String(n).padStart(4, '0')}`
+  const id = idOf(folder, n)
   d.spaces[0].pages.push({
     id,
     folder,
@@ -81,7 +95,8 @@ const folderLink = (name: string) =>
   [...(tree()?.querySelectorAll<HTMLAnchorElement>('a[data-tree-path]') ?? [])].find(
     (a) => a.querySelector('span.truncate')?.textContent === name,
   )
-const itemOf = (name: string) => folderLink(name)?.closest<HTMLElement>('[role="treeitem"]')
+const itemOf = (name: string) => folderLink(name)?.closest<HTMLElement>('li')
+const expandedOf = (name: string) => folderLink(name)?.getAttribute('aria-expanded')
 const chevron = (name: string) => itemOf(name)?.querySelector<HTMLButtonElement>('button[aria-expanded]')
 const pageLinks = (name: string) => [
   ...(itemOf(name)?.querySelectorAll<HTMLAnchorElement>('[role="group"] a[href*="/p/"]') ?? []),
@@ -101,12 +116,12 @@ describe('a folder of the sidebar with pages', () => {
     })
     await settle(() => folderLink('Area 01') !== undefined, 'the folder')
     expect(previews()).toHaveLength(0)
-    expect(itemOf('Area 01')?.getAttribute('aria-expanded')).toBe('false')
+    expect(expandedOf('Area 01')).toBe('false')
     await click(chevron('Area 01'))
     await settle(() => pageLinks('Area 01').length === 3, 'the pages')
     expect(previews()).toHaveLength(1)
     expect(previews()[0]).toContain('folder=Area+01')
-    expect(itemOf('Area 01')?.getAttribute('aria-expanded')).toBe('true')
+    expect(expandedOf('Area 01')).toBe('true')
     const rows = [...itemOf('Area 01')!.querySelectorAll('[role="group"] > li a')].map(
       (a) => a.querySelector('span.truncate')?.textContent,
     )
@@ -117,7 +132,7 @@ describe('a folder of the sidebar with pages', () => {
     // Folding it keeps the pages out of the way, and opening it again uses what was read.
     await click(chevron('Area 01'))
     expect(pageLinks('Area 01')).toHaveLength(0)
-    expect(itemOf('Area 01')?.getAttribute('aria-expanded')).toBe('false')
+    expect(expandedOf('Area 01')).toBe('false')
     await click(chevron('Area 01'))
     await settle(() => pageLinks('Area 01').length === 3, 'the pages again')
     expect(previews()).toHaveLength(1)
@@ -169,7 +184,7 @@ describe('a folder of the sidebar with pages', () => {
       pageIn(d, '', 2)
     })
     await settle(() => tree()?.querySelector('a[data-tree-path=""]') != null, 'the top level')
-    const topItem = tree()!.querySelector<HTMLElement>('[role="treeitem"]')!
+    const topItem = tree()!.querySelector<HTMLElement>('li')!
     await click(topItem.querySelector('button[aria-expanded]'))
     await settle(() => topItem.querySelectorAll('[role="group"] a[href*="/p/"]').length === 2, 'the pages')
   })
@@ -190,7 +205,7 @@ describe('a folder of the sidebar with pages', () => {
     const current = document.querySelector<HTMLAnchorElement>('[role="tree"] a[aria-current="page"][href*="/p/"]')!
     expect(current.getAttribute('href')).toContain(id)
     expect(current.hasAttribute('data-active')).toBe(true)
-    expect(itemOf('Area 01')?.getAttribute('aria-expanded')).toBe('true')
+    expect(expandedOf('Area 01')).toBe('true')
   })
 
   it('still shows the page being read when it is beyond the first ten, before the "more" row', async () => {
@@ -270,7 +285,7 @@ describe('the keyboard of the tree', () => {
     first.focus()
     await press(first, 'ArrowRight')
     await settle(() => pageLinks('Area 01').length === 1, 'the page')
-    expect(itemOf('Area 01')?.getAttribute('aria-expanded')).toBe('true')
+    expect(expandedOf('Area 01')).toBe('true')
     // A second Right steps into the folder.
     await press(first, 'ArrowRight')
     const page = pageLinks('Area 01')[0]
@@ -284,7 +299,7 @@ describe('the keyboard of the tree', () => {
     await press(page, 'ArrowLeft')
     expect(document.activeElement).toBe(first)
     await press(first, 'ArrowLeft')
-    expect(itemOf('Area 01')?.getAttribute('aria-expanded')).toBe('false')
+    expect(expandedOf('Area 01')).toBe('false')
     expect(pageLinks('Area 01')).toHaveLength(0)
   })
 
@@ -302,5 +317,193 @@ describe('the keyboard of the tree', () => {
     const down = new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true })
     link.dispatchEvent(down)
     expect(down.defaultPrevented).toBe(false)
+  })
+})
+
+const currentRow = () => document.querySelector<HTMLAnchorElement>('[role="tree"] a[aria-current="page"][href*="/p/"]')
+
+describe('where the page being read is', () => {
+  it('keeps the folder of the page in the tree when it is past the cap, opened, with the page marked', async () => {
+    await boot(
+      (d) => {
+        addFolders(d, 15, { each: 0 })
+        pageIn(d, 'Area 14', 1)
+      },
+      `p/${idOf('Area 14', 1)}`,
+    )
+    await settle(() => currentRow() !== null, 'the page row')
+    expect(expandedOf('Area 14')).toBe('true')
+    expect(currentRow()!.getAttribute('href')).toContain(idOf('Area 14', 1))
+  })
+
+  it('keeps the subfolder chain of the page when it is past the cap', async () => {
+    await boot(
+      (d) => {
+        addFolders(d, 1, { kids: [14] })
+        pageIn(d, 'Area 01/Sub 13', 1)
+      },
+      `p/${idOf('Area 01/Sub 13', 1)}`,
+    )
+    await settle(() => currentRow() !== null, 'the page row')
+    expect(folderLink('Sub 13')).toBeDefined()
+    expect(expandedOf('Area 01')).toBe('true')
+  })
+
+  it('follows a rename as it is typed, and a move at once', async () => {
+    const restoreMedia = window.matchMedia
+    window.matchMedia = ((query: string) => ({
+      matches: query.includes('pointer: fine'),
+      media: query,
+      addEventListener() {},
+      removeEventListener() {},
+      addListener() {},
+      removeListener() {},
+      dispatchEvent: () => false,
+      onchange: null,
+    })) as typeof window.matchMedia
+    try {
+      await boot(
+        (d) => {
+          d.spaces[0].folders.push('Area 01', 'Area 02')
+          for (let n = 1; n <= 12; n++) pageIn(d, 'Area 01', n)
+        },
+        `p/${idOf('Area 01', 12)}`,
+      )
+      // The oldest of twelve: past the first ten of its folder.
+      await settle(() => currentRow() !== null, 'the page row')
+      expect(currentRow()!.textContent).toBe('Area 01 note 12')
+      // A rename shows at once, before anything is saved or listed again.
+      const titleField = () =>
+        [...document.querySelectorAll<HTMLTextAreaElement | HTMLInputElement>('textarea, input')].find(
+          (f) => f.placeholder === t.editor.titlePlaceholder,
+        )
+      await settle(() => titleField() !== undefined, 'the editor')
+      await type(titleField()!, 'Renamed note')
+      await settle(() => currentRow()?.textContent === 'Renamed note', 'the new title')
+      // A move: its new folder opens with the page in it, and the old one no longer has it.
+      await click(byLabel(t.editor.more))
+      const field = () => document.querySelector<HTMLInputElement>('[data-slot="action-menu"] input[role="combobox"]')
+      await settle(() => field() !== null, 'the page menu')
+      await type(field()!, 'move')
+      const moveLine = () =>
+        [...document.querySelectorAll('[role="option"]')].find((o) => o.textContent?.trim() === t.editor.move)
+      await settle(() => moveLine() !== undefined, 'the move line')
+      await click(moveLine())
+      const path = () => document.querySelector<HTMLInputElement>('[role="dialog"] input[list]')
+      await settle(() => path() !== null, 'the move dialog')
+      await type(path()!, 'Area 02')
+      await click(
+        [...document.querySelectorAll('[role="dialog"] button')].find((b) => b.textContent === t.move.confirm),
+      )
+      await settle(
+        () => folderLink('Area 02')?.closest('li')?.querySelector('[role="group"] a[aria-current="page"]') != null,
+        'the page in its new folder',
+      )
+      expect(currentRow()!.textContent).toBe('Renamed note')
+      expect(folderLink('Area 01')?.closest('li')?.querySelector('a[aria-current="page"]')).toBeNull()
+    } finally {
+      window.matchMedia = restoreMedia
+    }
+  })
+
+  it('opens the folder again for another page after it was closed by hand, and keeps nothing', async () => {
+    await boot(
+      (d) => {
+        addFolders(d, 1, { each: 0 })
+        pageIn(d, 'Area 01', 1)
+        pageIn(d, 'Area 01', 2)
+      },
+      `p/${idOf('Area 01', 1)}`,
+    )
+    await settle(() => currentRow() !== null, 'the page row')
+    expect(expandedOf('Area 01')).toBe('true')
+    await click(chevron('Area 01'))
+    expect(expandedOf('Area 01')).toBe('false')
+    // Nothing about it is kept for the next visit.
+    const kept = Object.keys(localStorage).find((k) => k.startsWith('pb.folders.open'))
+    expect(kept === undefined || localStorage.getItem(kept) === '{}').toBe(true)
+    // Another page of the folder (from a link on the page): its folder is opened again.
+    await click(folderLink('Area 01'))
+    await settle(() => expandedOf('Area 01') === 'true', 'the folder opened by hand')
+    await click(pageLinks('Area 01').find((a) => a.getAttribute('href')?.includes(idOf('Area 01', 2))))
+    await settle(() => currentRow()?.getAttribute('href')?.includes(idOf('Area 01', 2)) === true, 'the other page')
+    expect(expandedOf('Area 01')).toBe('true')
+  })
+})
+
+describe('the tree for assistive technology', () => {
+  it('has one tab stop, rows that say their level and state, and a tab stop that follows the focus', async () => {
+    await boot((d) => {
+      addFolders(d, 2, { each: 0 })
+      pageIn(d, 'Area 01', 1)
+    })
+    await settle(() => folderLink('Area 02') !== undefined, 'the folders')
+    await click(chevron('Area 01'))
+    await settle(() => pageLinks('Area 01').length === 1, 'the page')
+    const rows = () => [...tree()!.querySelectorAll<HTMLElement>('[data-tree-row]')]
+    expect(rows().every((r) => r.getAttribute('role') === 'treeitem')).toBe(true)
+    expect(rows().filter((r) => r.tabIndex === 0)).toHaveLength(1)
+    expect(rows().every((r) => r.getAttribute('aria-level') !== null)).toBe(true)
+    expect(folderLink('Area 01')!.getAttribute('aria-expanded')).toBe('true')
+    expect(pageLinks('Area 01')[0].getAttribute('aria-level')).toBe('2')
+    const second = folderLink('Area 02')!
+    await act(async () => second.focus())
+    expect(rows().filter((r) => r.tabIndex === 0)).toEqual([second])
+  })
+
+  it('gives the "more" row no mark of being the current page', async () => {
+    await boot((d) => {
+      addFolders(d, 1, { each: 12 })
+    }, 'f/Area 01')
+    await settle(() => moreRow('Area 01') !== undefined, 'the more row')
+    expect(moreRow('Area 01')!.hasAttribute('aria-current')).toBe(false)
+    expect(moreRow('Area 01')!.hasAttribute('data-active')).toBe(false)
+  })
+})
+
+describe('the menu of a folder', () => {
+  const menuOn = async (el: Element) => {
+    await act(async () => {
+      el.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 40, clientY: 40 }))
+    })
+    await new Promise((r) => setTimeout(r, 50))
+    return document.querySelector('[role="menu"]') !== null
+  }
+  it('opens on a folder and not on the top level', async () => {
+    await boot((d) => {
+      addFolders(d, 1, { each: 0 })
+      pageIn(d, '', 1)
+    })
+    await settle(() => folderLink('Area 01') !== undefined, 'the folders')
+    expect(tree()!.querySelector('a[data-tree-path=""]')!.closest('[data-file-key]')).toBeNull()
+    expect(await menuOn(tree()!.querySelector('a[data-tree-path=""]')!)).toBe(false)
+    expect(await menuOn(folderLink('Area 01')!)).toBe(true)
+  })
+})
+
+describe('what is read again', () => {
+  it('reads the open folders again for a change of the listings, not for a stored draft', async () => {
+    const qc = new QueryClient()
+    const key = [...keys.sidebar('s'), 'Area 01', 11]
+    qc.setQueryData(key, { items: [], next: '' })
+    qc.setQueryData([...keys.pages('s'), 'list', {}], { items: [], next: '' })
+    await invalidateDraftLabels(qc, 's')
+    expect(qc.getQueryState(key)?.isInvalidated).toBe(false)
+    await invalidateListings(qc, 's')
+    expect(qc.getQueryState(key)?.isInvalidated).toBe(true)
+  })
+})
+
+describe('the remembered folders', () => {
+  it('keeps the most recent two hundred, and the last one opened is among them', () => {
+    let state = {}
+    for (let i = 0; i < 205; i++) state = setOpen(state, `f${i}`, true)
+    state = setOpen(state, 'f0', true)
+    const names = Object.keys(state)
+    expect(names).toHaveLength(200)
+    expect(names.at(-1)).toBe('f0')
+    expect(names).not.toContain('f5')
+    expect(names).toContain('f204')
+    expect(Object.keys(setOpen(state, 'f0', false))).not.toContain('f0')
   })
 })
