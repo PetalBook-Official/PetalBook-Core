@@ -8638,10 +8638,10 @@ was more than an hour late (so it went in-app only). `rev` counts changes.
 
 | Route | Body | Answer |
 |---|---|---|
-| `GET /api/todos?state=open\|done&cursor=&limit=&tenant=` | | `{"items": [To-do], "next": "…" \| null}`. `open` (default): by time, then id (overdue and upcoming by time, those with no time last); `done`: newest done first. `limit` 1 to 100, default 50. `tenant` (an organization id) lists only to-dos of that organization's spaces (the filter of the web's list). Page titles are refreshed from the indexes of spaces that are open; a closed space is not opened. |
+| `GET /api/todos?state=open\|done&cursor=&limit=&tenant=` | | `{"items": [To-do], "next": "…" \| null, "emailAllowed": bool}`. `emailAllowed` is `todos.email` in effect for the site, which judges a to-do with no page (the quick add's picker reads it). `open` (default): by time, then id (overdue and upcoming by time, those with no time last); `done`: newest done first. `limit` 1 to 100, default 50. `tenant` (an organization id) lists only to-dos of that organization's spaces (the filter of the web's list). Page titles are refreshed from the indexes of spaces that are open; a closed space is not opened. |
 | `GET /api/todos/due?before=<RFC 3339>` | | `{"count": n}`: open to-dos with a time before `before` (the client sends the end of its local today), counted up to 100. The web asks it with the bell's poll. |
 | `POST /api/todos` | `{"title", "remindAt"?, "tz"?, "email"?}` | `201 To-do`, with no page. `email` defaults to `true`. |
-| `GET /api/spaces/{space}/pages/{id}/todo` | | `{"todo": To-do \| null}`: the caller's to-do on the page. |
+| `GET /api/spaces/{space}/pages/{id}/todo` | | `{"todo": To-do \| null, "emailAllowed": bool}`: the caller's to-do on the page, and `todos.email` in effect for the page's organization (also when there is no to-do yet, so the picker knows before the first one is made whether to offer email). |
 | `PUT /api/spaces/{space}/pages/{id}/todo` | `{"remindAt"?, "tz"?, "email"?, "title"?, "done"?, "rev"?}` | `200 To-do`, made or changed (setting a time on a done one reopens it). One to-do for each person and page. Needs read permission in the space; the page must exist. |
 | `DELETE /api/spaces/{space}/pages/{id}/todo` | | `204`. |
 | `PATCH /api/todos/{id}` | `{"title"?, "remindAt"?: … \| null, "tz"?, "email"?, "done"?: bool, "rev"?}` | `200 To-do`. `remindAt: null` removes the reminder (the to-do stays). |
