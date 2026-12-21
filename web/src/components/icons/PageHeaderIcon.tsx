@@ -5,9 +5,11 @@ import { usePageStyle } from '@/lib/icons/useStyles'
 import { t } from '@/i18n'
 import { PageIcon } from './PageIcon'
 
-// The icon at the head of a page: the page's own, else its type's. Where the person may write, it opens the picker, and
-// a page with no icon has a quiet button that appears when the pointer is near (always on a touch screen).
+// The icon at the head of a page: the page's own, else its type's. It stands on the title's line, before the title
+// (part "glyph"); where the person may write, it opens the picker. A page with no icon has instead a quiet button in the
+// row above the title, which appears when the pointer is near (always on a touch screen) (part "add").
 export function PageHeaderIcon({
+  part,
   id,
   folder,
   label,
@@ -15,6 +17,7 @@ export function PageHeaderIcon({
   color,
   effectiveType,
 }: {
+  part: 'glyph' | 'add'
   id: string
   folder: string
   label: string
@@ -27,22 +30,26 @@ export function PageHeaderIcon({
   const style = usePageStyle(!!effectiveType && !icon)({ icon, color, effectiveType })
   const open = () => ops?.setStyle({ kind: 'page', id, folder, label })
   if (style.icon) {
-    const glyph = <PageIcon icon={style.icon} color={style.color} className="size-9 text-3xl" />
+    if (part !== 'glyph') return null
+    const glyph = <PageIcon icon={style.icon} color={style.color} className="size-8" emojiSize="1.75rem" />
     return write && ops ? (
       <button
         type="button"
         onClick={open}
         aria-label={t.icons.menu}
         title={t.icons.menu}
-        className="mb-2 flex size-12 items-center justify-center rounded-lg outline-none transition-colors hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring/50"
+        data-slot="page-icon"
+        className="flex size-11 shrink-0 items-center justify-center rounded-lg outline-none transition-colors hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring/50"
       >
         {glyph}
       </button>
     ) : (
-      <div className="mb-2 flex size-12 items-center justify-center">{glyph}</div>
+      <div data-slot="page-icon" className="flex size-11 shrink-0 items-center justify-center">
+        {glyph}
+      </div>
     )
   }
-  if (!write || !ops) return null
+  if (part !== 'add' || !write || !ops) return null
   return (
     <button
       type="button"

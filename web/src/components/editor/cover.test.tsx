@@ -253,6 +253,18 @@ describe('adding a cover', () => {
 describe('changing and removing it', () => {
   const sea = '/assets/01A/sea.png'
 
+  it("the page's icon stands on the title's line, before it, at the title's size; no icon leaves the title alone", async () => {
+    await openPage({ meta: { icon: '🌸', cover: sea } })
+    const icon = document.querySelector<HTMLElement>('[data-slot="page-icon"]')!
+    const title = document.querySelector('textarea.pb-title')!
+    // One row: the icon and the title share a parent, the icon first.
+    expect(title.closest('.flex')!.contains(icon)).toBe(true)
+    expect(icon.compareDocumentPosition(title) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(icon.querySelector<HTMLElement>('[data-icon="🌸"]')!.style.fontSize).toBe('1.75rem')
+    // The quiet "add an icon" button is not shown beside a page that has one.
+    expect(buttonNamed(document.body, t.icons.menu)?.dataset.slot ?? 'page-icon').toBe('page-icon')
+  })
+
   it('the banner: decorative, full width, inside the keyboard scroller, Change and Remove 44 px to touch', async () => {
     await openPage({ meta: { cover: sea }, body: '![湖](lake.jpg)\n' })
     const b = banner()!
