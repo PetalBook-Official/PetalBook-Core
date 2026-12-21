@@ -190,7 +190,7 @@ describe('dragging', () => {
 })
 
 describe('a drag that does not end with a release', () => {
-  it('ends on a cancelled pointer, storing where it was', async () => {
+  it('ends on a canceled pointer, storing where it was', async () => {
     await mount()
     await pointer('pointerdown', 500)
     await pointer('pointermove', 400)
