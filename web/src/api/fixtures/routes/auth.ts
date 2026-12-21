@@ -186,7 +186,7 @@ export const authRoutes: Route[] = [
         register: a.register,
         forgot: a.forgot,
         orgCreation: a.orgCreation,
-        identifierFirst: routed && (a.loginMode === 'dual' || a.loginMode === 'sso_first'),
+        identifierFirst: a.emailFirst || (routed && (a.loginMode === 'dual' || a.loginMode === 'sso_first')),
         ssoEntry: routed && a.loginMode !== 'local_only',
         emailCode: a.emailCode,
       }

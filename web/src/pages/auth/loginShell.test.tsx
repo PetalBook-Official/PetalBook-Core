@@ -34,7 +34,7 @@ const routes = (
 )
 
 async function open(path: string, fixtures: FixtureOptions = {}) {
-  m = await mount(routes, { entries: [path], fixtures: { mode: 'accounts', ...fixtures } })
+  m = await mount(routes, { entries: [path], fixtures: { mode: 'accounts', emailFirst: false, ...fixtures } })
   await settle(() => document.querySelector('main') !== null, 'the page')
 }
 

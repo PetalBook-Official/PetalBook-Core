@@ -753,9 +753,10 @@ memory, without a database query.
   none of them the mode is still the site's, as the server enforces it (an
   `sso_redirect` site keeps `local: false`). Without `?tenant` they are the
   site's enabled providers, as before; a tenant's own are never listed there.
-- From 3.6 d4, `identifierFirst` and `ssoEntry`: whether the page asks for the
-  address (or username) first and offers "Sign in with SSO"; see "Email
-  domains and the SSO entry". A tenant that requires its own single sign-on
+- `identifierFirst` and `ssoEntry`: whether the page asks for the address (or
+  username) first (`signin.emailFirst`, on by default, or a routed domain; see
+  "The sign-in page: the address first") and offers "Sign in with SSO" (a
+  routed domain; see "Email domains and the SSO entry"). A tenant that requires its own single sign-on
   (`signin.ssoOnly`) is listed without the site's social providers.
 - `emailCode`: whether the page offers signing in with a code mailed to the
   address (see "Signing in with a mailed code"): `signin.emailCode` is on for
@@ -785,6 +786,46 @@ What the page draws comes only from the answer above:
 4. `local_only`: the form only.
 
 A button is a full-page navigation to `GET /api/auth/{kind}/{slug}/start`.
+In every mode the form, when shown, is the address step below while
+`identifierFirst` is true, and the username and password together otherwise.
+
+#### The sign-in page: the address first
+
+`signin.emailFirst` (boolean, site and tenant, on by default, the site's rule
+`allow`) makes the page ask for the address (or a username) alone, with
+"Continue", the way Notion does; the other ways in (the providers, the passkey,
+"Sign in with SSO") stay below it. An organization's own page (`?tenant=`, or its
+host) follows the organization's value, its `signin.emailCode` and its
+`signin.ssoOnly`. Off, the page is the username and the password together,
+unless a routed domain asks for the address first (as in 3.6 d4).
+
+After "Continue" the next step is decided from answers that are the same
+whether an account has the address, so the page shows nothing that tells:
+
+1. A username (no `@`): the password step.
+2. Only where `ssoEntry` is true (some domain is routed),
+   `POST /api/auth/discover`, about the domain alone. A domain routed to a single
+   sign-on goes to it: "Continue with {name}", with the address as the
+   provider's login hint. Where the organization does not require it, the step
+   also offers a mailed code (when `emailCode`) and the password.
+3. Otherwise, where `emailCode` is true, `POST /api/auth/email/begin`: a code is
+   sent where one would be (the answer is the same for every address), and the
+   code step is shown: "A code was sent to {address}", the code field
+   (`autocomplete="one-time-code"`, numeric; a pasted code, with or without a
+   space, is taken whole and checked at once), "Send the code again" after the
+   wait `resendAfter` says, "Use a password" (the password step for the same
+   address) and "Use another address". `409 sso_required` from `begin` goes to
+   the single sign-on, as in 2; `400 captcha_failed` shows the captcha on the
+   address step (the `login` context, the address as its account);
+   `403 email_code_off` and `409 mail_not_configured` (codes went off since the
+   page was read) go on to the password.
+4. Otherwise the password step.
+
+`POST /api/auth/email/finish` signs in, or, for an address no account has where
+registration would take it, answers the sign-up, which the page asks for an
+optional name and username and, when the site has them, the terms
+(`POST /api/auth/email/signup`). A domain whose organization approves its new
+people answers the request, and the page says it waits for the administrators.
 
 ### `POST /api/setup`
 
@@ -15697,19 +15738,23 @@ in-memory map, before anything is written. It says nothing of whether the
 address has an account. Joining the tenant is d5.
 
 **The sign-in page asks for the email or username first** (built in 3.6 d4)
-when some verified domain is routed to a provider that can sign in now.
-`GET /api/auth/providers` says so with two fields:
+when some verified domain is routed to a provider that can sign in now, and
+also, from the address-first page, while `signin.emailFirst` is on (see "The
+sign-in page: the address first"). `GET /api/auth/providers` says so with two
+fields:
 
-- `identifierFirst`: a routed domain exists and the stored `signin.mode` is
-  `dual` or `sso_first` (a mode of `sso_redirect` does not ask first). The
+- `identifierFirst`: `signin.emailFirst` is on for the page's tenant, or a
+  routed domain exists and the stored `signin.mode` is `dual` or `sso_first`
+  (a mode of `sso_redirect` does not ask first). The
   stored mode counts, not the effective one: a server whose only single
   sign-on is an organization's own has no site provider, so its effective mode
   is `local_only`, and its page still asks for the address first.
 - `ssoEntry`: a routed domain exists and the stored mode is not `local_only`.
   The page then links to the "Sign in with SSO" entry (`/login/sso`).
 
-Both are `false` when no domain is routed. They are answered from memory, as
-the rest of that answer.
+`ssoEntry` is `false` when no domain is routed, and so is `identifierFirst`
+while `signin.emailFirst` is off. They are answered from memory, as the rest of
+that answer.
 
 #### `POST /api/auth/discover`
 
@@ -19429,7 +19474,7 @@ own `sensitive` says.
 
 ### The sign-in policy of a tenant
 
-`signin.mode`, `signin.passkeyRoles`, `signin.emailCode`, `sessions.idleDays`,
+`signin.mode`, `signin.passkeyRoles`, `signin.emailCode`, `signin.emailFirst`, `sessions.idleDays`,
 `sessions.maxDays` and `captcha.contexts` are site and tenant settings (decided 2026-11-28): the
 organization decides inside what the site allows, with the lower modes of
 "Forced, minimum, default". Written for an organization with
@@ -19447,6 +19492,7 @@ keys, and `features.passkeys`.
 | `captcha.contexts` | `document`: see below | `tighten` |
 | `signin.mode` | none: `local_only` is different from `sso_redirect`, not more or less strict | `allow` |
 | `signin.emailCode` | `lower`: off is stricter | `tighten` |
+| `signin.emailFirst` | none: the shape of the page, not more or less strict | `allow` |
 
 The site may switch any of them to `allow`, `restrict` (a mode has `options`),
 `lock` or, where there is an order, `tighten`; `signin.mode` cannot be

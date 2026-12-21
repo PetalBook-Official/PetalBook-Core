@@ -4,8 +4,9 @@ import { Link, Navigate, useNavigate, useSearchParams } from 'react-router'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { api, ApiError, providerStartUrl } from '@/api/client'
 import { applySignIn, useAuthProviders, useSession } from '@/api/hooks'
-import type { AuthProviders, DiscoveredSSO, EndedReason, SignInAnswer } from '@/api/types'
+import type { AuthProviders, DiscoveredSSO, EmailCodeSignup, EndedReason, JoinStatus, SignInAnswer } from '@/api/types'
 import { AccountCard } from '@/components/auth/AccountCard'
+import { EmailCodeStep } from '@/components/auth/EmailCodeStep'
 import { AuthLayout, OrDivider } from '@/components/auth/AuthLayout'
 import { CaptchaField, useCaptcha } from '@/components/auth/Captcha'
 import { Field, FormMessage } from '@/components/auth/Field'
@@ -18,7 +19,7 @@ import { safeReturn } from '@/lib/auth'
 import { hostReturn, useTenantHost } from '@/lib/orgHost'
 import { HostReturn } from './hostReturn'
 import { lastAccount, rememberAccount, setPendingMethod, type LastAccount, type LastMethod } from '@/lib/lastAccount'
-import { t } from '@/i18n'
+import { lang, t } from '@/i18n'
 import { ts } from '@/i18n/signin'
 import { tm } from '@/i18n/mail'
 import { useAuthTenant } from './authTenant'
@@ -193,10 +194,22 @@ function LoginForm({
   const messageRef = useRef<HTMLParagraphElement>(null)
   const remaining = Math.max(0, Math.ceil((until - now) / 1000))
   const returningPassword = returning?.method.type === 'password'
-  // Identifier first (3.6 d4): the address or username, then the password step or the organization's sign-in. The
-  // server says so when some verified domain routes to a single sign-on.
+  // Address first (signin.emailFirst, on by default; and 3.6 d4's routed domains): the address or username, then the
+  // step the address leads to, decided from answers that are the same whether an account has it (docs/api.md,
+  // "The sign-in page: the address first"): the organization's single sign-on its domain routes to, else a mailed
+  // code where codes are on, else the password.
   const identifierFirst = !!providers.identifierFirst
-  const [step, setStep] = useState<'identify' | 'sso' | 'password'>(identifierFirst ? 'identify' : 'password')
+  const [step, setStep] = useState<'identify' | 'sso' | 'code' | 'signup' | 'requested' | 'password'>(
+    identifierFirst ? 'identify' : 'password',
+  )
+  // The code step: what is being checked, its message, a line about a new code, and when another may be sent.
+  const [codeBusy, setCodeBusy] = useState(false)
+  const [codeError, setCodeError] = useState('')
+  const [codeInfo, setCodeInfo] = useState('')
+  const [resendUntil, setResendUntil] = useState(0)
+  // A right code for an address with no account: the sign-up it may go on to; and the request to join it became.
+  const [signup, setSignup] = useState<EmailCodeSignup | null>(null)
+  const [requested, setRequested] = useState<JoinStatus | null>(null)
   // Where the address signs in, when its domain has a single sign-on.
   const [found, setFound] = useState<DiscoveredSSO | null>(null)
   const [finding, setFinding] = useState(false)
@@ -210,6 +223,7 @@ function LoginForm({
     auto: formOpen && !redirecting && !returningPassword && !identifierFirst,
     tenant,
   })
+  const resendIn = Math.max(0, Math.ceil((resendUntil - now) / 1000))
   const askCaptcha = captcha.refresh
   useEffect(() => {
     if (returningPassword) void askCaptcha(username.trim().toLowerCase())
@@ -218,14 +232,16 @@ function LoginForm({
   }, [returningPassword])
   const askedFor = useRef('')
 
+  // One clock for the wait the server asked for and the wait before another code.
   useEffect(() => {
-    if (until <= Date.now()) return
+    const deadline = Math.max(until, resendUntil)
+    if (deadline <= Date.now()) return
     const timer = setInterval(() => {
       setNow(Date.now())
-      if (Date.now() >= until) clearInterval(timer)
+      if (Date.now() >= deadline) clearInterval(timer)
     }, 1000)
     return () => clearInterval(timer)
-  }, [until])
+  }, [until, resendUntil])
 
   // A new message takes focus, so it is read out and keyboard users are where it is.
   useEffect(() => {
@@ -253,28 +269,145 @@ function LoginForm({
     usernameLeft()
   }
 
-  // The first step: a username goes to the password; an address asks where its domain signs in.
+  // Sends a code to the address (the answer is the same whether an account has it): the code step, with the wait
+  // before another. A refusal is the caller's.
+  const sendCode = async (address: string) => {
+    const sent = captcha.value()
+    const r = await api.emailCodeBegin({
+      email: address,
+      lang,
+      ...(sent ? { captcha: sent } : {}),
+      ...(tenant ? { tenant } : {}),
+    })
+    setNow(Date.now())
+    setResendUntil(Date.now() + r.resendAfter * 1000)
+    setCodeError('')
+    setStep('code')
+  }
+
+  // A refusal of the address step that is about the address: its domain's single sign-on, the captcha, a wait.
+  // Whether the address step's own message was set.
+  const refusedAddress = (err: unknown, address: string): boolean => {
+    if (!(err instanceof ApiError)) return false
+    if (err.code === 'sso_required') {
+      const sso = (err.body as { sso?: DiscoveredSSO } | undefined)?.sso
+      if (sso) {
+        setFound(sso)
+        setStep('sso')
+        return true
+      }
+    }
+    if (err.code === 'rate_limited') {
+      waitFor(err)
+      return true
+    }
+    if (err.code === 'captcha_failed') {
+      setError(captcha.value() ? ts.captcha.failed : ts.captcha.required)
+      void captcha.refresh(address.toLowerCase())
+      return true
+    }
+    return false
+  }
+
+  // The first step: a username goes to the password. An address goes to the single sign-on its domain routes to,
+  // else to a mailed code where codes are on, else to the password.
   const identify = async (e: FormEvent) => {
     e.preventDefault()
     const id = username.trim()
-    if (!id || finding || remaining > 0) return
+    if (!id || finding || remaining > 0 || captcha.missing) return
     setError('')
     setFound(null)
+    setCodeInfo('')
     if (!id.includes('@')) {
       toPassword()
       return
     }
     setFinding(true)
     try {
-      const { sso } = await api.discover(id)
-      setFound(sso)
-      if (sso?.enforced) setStep('sso')
-      else toPassword()
+      // Only where some domain routes to a single sign-on (the SSO entry is offered): about the domain alone.
+      if (providers.ssoEntry) {
+        const { sso } = await api.discover(id)
+        if (sso) {
+          setFound(sso)
+          setStep('sso')
+          return
+        }
+      }
+      if (providers.emailCode) {
+        try {
+          await sendCode(id)
+          return
+        } catch (err) {
+          if (refusedAddress(err, id)) return
+          // Codes became unavailable since the page was read (the setting, mail): the password, as without them.
+          if (!(err instanceof ApiError && (err.code === 'email_code_off' || err.code === 'mail_not_configured')))
+            throw err
+        }
+      }
+      toPassword()
     } catch (err) {
-      if (err instanceof ApiError && err.code === 'rate_limited') waitFor(err)
-      else setError(err instanceof ApiError ? err.message : t.login.failed)
+      if (!refusedAddress(err, id)) setError(err instanceof ApiError ? err.message : t.login.failed)
     } finally {
       setFinding(false)
+    }
+  }
+
+  // From the single sign-on step of a domain that does not require it, or after a refused captcha: a code instead.
+  const codeInstead = async () => {
+    const id = username.trim()
+    setError('')
+    setFinding(true)
+    try {
+      await sendCode(id)
+      setFound(null)
+    } catch (err) {
+      if (!refusedAddress(err, id)) setError(err instanceof ApiError ? err.message : t.login.failed)
+    } finally {
+      setFinding(false)
+    }
+  }
+
+  const resend = async () => {
+    const id = username.trim()
+    setCodeError('')
+    setCodeInfo('')
+    try {
+      await sendCode(id)
+      setCodeInfo(ts.emailCode.resent)
+    } catch (err) {
+      if (err instanceof ApiError && err.code === 'rate_limited') {
+        setNow(Date.now())
+        setResendUntil(Date.now() + (err.retryAfter ?? 60) * 1000)
+      } else if (!refusedAddress(err, id)) setCodeError(err instanceof ApiError ? err.message : t.login.failed)
+    }
+  }
+
+  // The code: a session, or the sign-up of an address no account has.
+  const finishCode = async (code: string) => {
+    if (codeBusy) return
+    setCodeBusy(true)
+    setCodeError('')
+    setCodeInfo('')
+    try {
+      const r = await api.emailCodeFinish({ email: username.trim(), code, ...(tenant ? { tenant } : {}) })
+      if (r.signup) {
+        setSignup(r.signup)
+        setStep('signup')
+        setCodeBusy(false)
+        return
+      }
+      applySignIn(qc, r)
+      afterSignIn(r.user, r.restricted ? '/' : ret)
+    } catch (err) {
+      setCodeBusy(false)
+      if (err instanceof ApiError && err.code === 'passkey_required') {
+        setPasskeyOnly(true)
+        setStep('password')
+      } else if (err instanceof ApiError && err.code === 'local_login_refused') setCodeError(ts.login.localRefused)
+      else if (err instanceof ApiError && err.code === 'rate_limited')
+        setCodeError(ts.login.rateLimited(t.auth.wait(err.retryAfter ?? 60)))
+      else if (!refusedAddress(err, username.trim()))
+        setCodeError(err instanceof ApiError ? err.message : t.login.failed)
     }
   }
 
@@ -284,6 +417,9 @@ function LoginForm({
     setFound(null)
     setPass('')
     setError('')
+    setCodeError('')
+    setCodeInfo('')
+    setSignup(null)
     setPasskeyOnly(false)
   }
 
@@ -507,15 +643,20 @@ function LoginForm({
                 autoFocus
                 required
               />
-              <Button type="submit" className="h-10" disabled={finding || waiting || !username.trim()}>
+              <CaptchaField captcha={captcha} disabled={finding} />
+              <Button
+                type="submit"
+                className="h-10"
+                disabled={finding || waiting || !username.trim() || captcha.missing}
+              >
                 {finding ? ts.login.finding : ts.login.next}
               </Button>
             </form>
           )}
-          {step !== 'identify' && identifierFirst && (
+          {(step === 'sso' || step === 'password') && identifierFirst && (
             <IdentifierRow value={username.trim()} onChange={changeIdentifier} />
           )}
-          {step !== 'identify' && found && (
+          {(step === 'sso' || step === 'password') && found && (
             <div className="grid gap-2">
               {found.enforced && <p className="text-sm text-muted-foreground">{ts.login.ssoRequired(found.name)}</p>}
               <a
@@ -529,11 +670,50 @@ function LoginForm({
               </a>
             </div>
           )}
+          {step === 'sso' && found && !found.enforced && providers.emailCode && (
+            // A domain that routes to its single sign-on without requiring it: a mailed code is a way in too.
+            <button type="button" className={LINK} onClick={() => void codeInstead()} disabled={finding}>
+              {finding ? ts.emailCode.sending : ts.emailCode.useCode}
+            </button>
+          )}
           {step === 'sso' && (
             // The administrators' way in while the identity provider fails; the server refuses everyone else.
             <button type="button" className={LINK} onClick={toPassword}>
               {ts.login.usePassword}
             </button>
+          )}
+          {step === 'code' && (
+            <EmailCodeStep
+              address={username.trim()}
+              onSubmit={(c) => void finishCode(c)}
+              onOther={changeIdentifier}
+              onResend={() => void resend()}
+              resendIn={resendIn}
+              onPassword={providers.local ? toPassword : undefined}
+              busy={codeBusy}
+              error={codeError}
+              info={codeInfo}
+            />
+          )}
+          {step === 'signup' && signup && (
+            <SignupStep
+              signup={signup}
+              onDone={(r) => {
+                applySignIn(qc, r)
+                afterSignIn(r.user, ret)
+              }}
+              onRequested={(s) => {
+                setRequested(s)
+                setStep('requested')
+              }}
+              onExpired={(m) => {
+                changeIdentifier()
+                setError(m)
+              }}
+            />
+          )}
+          {step === 'requested' && requested && (
+            <FormMessage tone="info">{tm.waiting.pending(requested.tenant.name)}</FormMessage>
           )}
           {step === 'password' && found && !found.enforced && <OrDivider />}
           {step === 'password' && (
@@ -590,7 +770,7 @@ function LoginForm({
               {tm.links.forgot}
             </Link>
           )}
-          {hasTiles && !(passkeyOnly && !showButtons && !ssoTile) && (
+          {(step === 'identify' || step === 'password') && hasTiles && !(passkeyOnly && !showButtons && !ssoTile) && (
             <>
               <OrDivider label={ts.login.orSignInWith} />
               <TileGrid>
@@ -600,7 +780,7 @@ function LoginForm({
               </TileGrid>
             </>
           )}
-          {(providers.register || providers.orgCreation) && (
+          {(step === 'identify' || step === 'password') && (providers.register || providers.orgCreation) && (
             <div className="grid justify-items-center text-center text-sm">
               {providers.register && (
                 <p className="inline-flex flex-wrap items-center justify-center gap-x-1.5 text-muted-foreground">
@@ -624,6 +804,113 @@ function LoginForm({
         </>
       )}
     </AuthLayout>
+  )
+}
+
+// The sign-up a right code opened for an address no account has: an optional name and username, and the terms when
+// the site has them (docs/api.md, "POST /api/auth/email/signup").
+function SignupStep({
+  signup,
+  onDone,
+  onRequested,
+  onExpired,
+}: {
+  signup: EmailCodeSignup
+  onDone: (r: SignInAnswer) => void
+  onRequested: (s: JoinStatus) => void
+  onExpired: (message: string) => void
+}) {
+  const [name, setName] = useState('')
+  const [username, setUsername] = useState('')
+  const [accept, setAccept] = useState(false)
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  const [usernameError, setUsernameError] = useState('')
+  const needsTerms = !!(signup.termsUrl || signup.privacyUrl)
+  const submit = async (e: FormEvent) => {
+    e.preventDefault()
+    if (busy) return
+    if (needsTerms && !accept) {
+      setError(tm.register.termsRequired)
+      return
+    }
+    setBusy(true)
+    setError('')
+    setUsernameError('')
+    try {
+      const r = await api.emailSignup({
+        ticket: signup.ticket,
+        ...(username.trim() ? { username: username.trim() } : {}),
+        ...(name.trim() ? { name: name.trim() } : {}),
+        ...(needsTerms ? { acceptTerms: accept } : {}),
+        lang,
+      })
+      if (r.request) onRequested(r.request)
+      else onDone(r)
+    } catch (err) {
+      setBusy(false)
+      if (err instanceof ApiError && err.code === 'exists') setUsernameError(tm.register.taken)
+      else if (err instanceof ApiError && err.code === 'signup_expired') onExpired(err.message)
+      else setError(err instanceof ApiError ? err.message : t.login.failed)
+    }
+  }
+  const s = ts.emailSignup
+  return (
+    <form className="grid gap-4" onSubmit={(e) => void submit(e)} data-slot="email-signup-step">
+      <h2 className="text-base font-semibold">{s.title}</h2>
+      <p className="text-sm text-muted-foreground">
+        {s.intro(signup.email)}
+        {signup.org && ` ${s.joins(signup.org)}`}
+      </p>
+      <FormMessage>{error}</FormMessage>
+      <Field
+        label={s.name}
+        value={name}
+        onChange={(e) => setName(e.target.value)}
+        autoComplete="name"
+        className="h-10"
+        autoFocus
+      />
+      <Field
+        label={s.username}
+        help={s.usernameHelp}
+        error={usernameError}
+        value={username}
+        onChange={(e) => setUsername(e.target.value)}
+        autoComplete="username"
+        autoCapitalize="none"
+        autoCorrect="off"
+        spellCheck={false}
+        className="h-10"
+      />
+      {needsTerms && (
+        <label className="flex min-h-11 items-start gap-3 text-sm">
+          <input
+            type="checkbox"
+            className="mt-0.5 size-5 shrink-0"
+            checked={accept}
+            onChange={(e) => setAccept(e.target.checked)}
+          />
+          <span>
+            {tm.register.accept}{' '}
+            {signup.termsUrl && (
+              <a href={signup.termsUrl} target="_blank" rel="noreferrer" className="underline underline-offset-4">
+                {tm.register.terms}
+              </a>
+            )}
+            {signup.termsUrl && signup.privacyUrl && ` ${tm.register.and} `}
+            {signup.privacyUrl && (
+              <a href={signup.privacyUrl} target="_blank" rel="noreferrer" className="underline underline-offset-4">
+                {tm.register.privacy}
+              </a>
+            )}
+          </span>
+        </label>
+      )}
+      <Button type="submit" className="h-10" disabled={busy}>
+        {busy ? s.submitting : s.submit}
+      </Button>
+    </form>
   )
 }
 

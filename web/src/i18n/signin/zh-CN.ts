@@ -49,11 +49,28 @@ export const signinZhCN = {
   // 地址之后的一步：服务器通过邮件验证码登录时使用。
   emailCode: {
     title: '查收邮件',
-    sent: (address: string) => `登录验证码已发送到${lead(address)}${address}。请在下方输入。`,
+    sent: (address: string) => `验证码已发送到${lead(address)}${address}。请在下方输入。`,
+    hint: (minutes: number) => `验证码在 ${minutes} 分钟内有效。如果没有收到，请检查垃圾邮件，或重新发送。`,
     code: '验证码',
     submit: '继续',
     submitting: '正在验证……',
+    sending: '正在发送验证码……',
+    resend: '重新发送验证码',
+    resendIn: (seconds: number) => `${seconds} 秒后可重新发送`,
+    resent: '新的验证码已发送。',
+    useCode: '改用邮箱验证码登录',
     other: '使用其他地址',
+  },
+  // 验证码对应的地址还没有账号：创建账号（注册规则允许时）。
+  emailSignup: {
+    title: '创建账号',
+    intro: (email: string) => `账号将使用邮箱${lead(email)}${email}。`,
+    joins: (org: string) => `账号将加入组织「${org}」。`,
+    name: '姓名（可选）',
+    username: '用户名（可选）',
+    usernameHelp: '留空则根据邮箱地址生成。',
+    submit: '创建账号',
+    submitting: '正在创建……',
   },
   ssoEntry: {
     title: '单点登录',

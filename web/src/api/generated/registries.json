@@ -1430,6 +1430,7 @@
     "signin.mode",
     "signin.ssoOnly",
     "signin.emailCode",
+    "signin.emailFirst",
     "signin.passkeyRoles",
     "signin.lockout.enabled",
     "signin.lockout.minutes",

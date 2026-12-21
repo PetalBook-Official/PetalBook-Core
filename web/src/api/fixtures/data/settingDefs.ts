@@ -366,6 +366,12 @@ const DEFS: SiteSetting[] = [
     site: { value: false, lower: { mode: 'tighten' } },
   },
   {
+    key: 'signin.emailFirst',
+    kind: 'boolean',
+    layers: ['site', 'tenant'],
+    site: { value: true, lower: { mode: 'allow' } },
+  },
+  {
     key: 'signin.emailCode',
     kind: 'boolean',
     layers: ['site', 'tenant'],
@@ -608,6 +614,7 @@ export const TENANT_KEYS: string[] = [
   'signin.social',
   'signin.ssoOnly',
   'signin.emailCode',
+  'signin.emailFirst',
   'signin.mode',
   'signin.passkeyRoles',
   'sessions.idleDays',

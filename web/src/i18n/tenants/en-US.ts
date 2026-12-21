@@ -535,6 +535,7 @@ export const tenantsEn: TenantsMessages = {
       'domains.joinRole': 'Role of people who join by email domain',
       'signin.ssoOnly': 'Single sign-on only',
       'signin.emailCode': 'Sign-in with an emailed code',
+      'signin.emailFirst': 'Sign-in page asks for the email address first',
       'signin.passkeyRoles': 'Roles that must use a passkey',
       'signin.lockout.enabled': 'Lock accounts after failures',
       'signin.lockout.minutes': 'Minutes a lockout lasts',
@@ -649,6 +650,8 @@ export const tenantsEn: TenantsMessages = {
         "The role given to a person who joins by the domain of their address, at once or when an administrator approves the request. Only roles that are not the administrator's are offered.",
       'signin.mode':
         "How the sign-in page of this organization puts its options (when it is opened for it). It changes the page only: the site's single sign-on only rule holds whatever the page shows, and a password-only page never lifts it.",
+      'signin.emailFirst':
+        'On by default. The sign-in page shows the email field alone; after Continue it goes to the single sign-on of the address’s domain, else sends a code (when sign-in with an emailed code is on), else asks for the password. Off: the username and the password on one form.',
       'signin.emailCode':
         'Whether people may sign in, and sign up where registration allows, with a six-digit code mailed to their verified address. Off for an organization: its own sign-in page does not offer it, and nobody joins it by a code. A code never replaces a required passkey or single sign-on.',
       'signin.passkeyRoles':

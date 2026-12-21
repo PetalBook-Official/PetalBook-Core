@@ -50,7 +50,7 @@ async function open(
     entries: [path],
     signIn,
     ...(delay ? { delay } : {}),
-    fixtures: { mode: 'accounts', data: (d) => void scene?.(d) },
+    fixtures: { mode: 'accounts', emailFirst: false, data: (d) => void scene?.(d) },
   })
 }
 const onAcme = (d: FixtureData) => {
