@@ -249,6 +249,9 @@ func (execRunner) Run(ctx context.Context, c Cmd) (string, string, error) {
 	if err := refuseDestructive(c.Args); err != nil {
 		return "", "", err
 	}
+	if err := refuseStdin(c.Args, c.Stdin); err != nil {
+		return "", "", err
+	}
 	cmd := exec.CommandContext(ctx, gitProgram(), commandLine(c.Dir, c.Args)...)
 	cmd.Env = append(baseEnv(c.AllowUnsafe), c.Env...)
 	if c.Stdin != nil {

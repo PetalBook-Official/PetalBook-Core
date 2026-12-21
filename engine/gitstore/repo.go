@@ -221,13 +221,23 @@ func (r *Repo) netContext(ctx context.Context, timeout time.Duration) (context.C
 
 // Init makes a repository whose first branch is branch.
 func (r *Repo) Init(ctx context.Context, branch string) error {
+	return r.initWith(ctx, branch)
+}
+
+// InitSHA256 is Init for a repository whose object names are SHA-256.
+func (r *Repo) InitSHA256(ctx context.Context, branch string) error {
+	return r.initWith(ctx, branch, "--object-format=sha256")
+}
+
+func (r *Repo) initWith(ctx context.Context, branch string, extra ...string) error {
 	if err := validBranch(branch); err != nil {
 		return err
 	}
 	if err := os.MkdirAll(r.opt.Dir, 0o755); err != nil {
 		return err
 	}
-	if _, err := r.git(ctx, "init", "--quiet", "--initial-branch="+branch); err != nil {
+	args := append([]string{"init", "--quiet", "--initial-branch=" + branch}, extra...)
+	if _, err := r.git(ctx, args...); err != nil {
 		return err
 	}
 	// Dir now has a .git folder of its own (when it is a folder: a file there
