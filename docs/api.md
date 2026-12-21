@@ -6962,9 +6962,13 @@ history and with a copy of the space, and everyone who opens the page sees the s
 | `page_width` | the column |
 |---|---|
 | absent | the reader's own default (below) |
-| `standard` | the standard column, 720 px of text |
-| `wide` | 960 px |
+| `standard` | 39rem (624 px at the default root size), padding included: about 34 Chinese characters or 70 Latin letters a line at the 17 px body text |
+| `wide` | 52rem (832 px), for tables and wide figures |
 | `full` | the whole pane, less its padding |
+
+The widths are in rem, so they follow the reader's own font size and zoom, and the standard one keeps a line
+within the length people read most comfortably (about 45–75 Latin letters, 30–40 Chinese characters). Below 768 px
+every width fills the pane.
 
 The three words are the only values. A page create or save whose `page_width` is anything else (not text, other
 letters, other case) is `400 invalid` ("meta.page_width must be standard, wide or full."); a new value is written

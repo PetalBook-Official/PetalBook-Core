@@ -4180,7 +4180,6 @@
   },
   "meta": {
    "author?": "string",
-   "colour?": "string",
    "created": "string",
    "due?": "string",
    "flag?": "boolean",
@@ -4202,6 +4201,7 @@
     ]
    },
    "points?": "number",
+   "publish?": "boolean",
    "series?": "string",
    "size?": "number",
    "slug?": "string",
@@ -4210,8 +4210,7 @@
    "tags?": [
     "string"
    ],
-   "title?": "string",
-   "publish?": "boolean"
+   "title?": "string"
   },
   "partialProps?": [
    "string"
@@ -4941,7 +4940,6 @@
   },
   "meta": {
    "author?": "string",
-   "colour?": "string",
    "created": "string",
    "due?": "string",
    "flag?": "boolean",
@@ -4963,6 +4961,7 @@
     ]
    },
    "points?": "number",
+   "publish?": "boolean",
    "series?": "string",
    "size?": "number",
    "slug?": "string",
@@ -4971,8 +4970,7 @@
    "tags?": [
     "string"
    ],
-   "title?": "string",
-   "publish?": "boolean"
+   "title?": "string"
   },
   "partialProps?": [
    "string"
@@ -7400,7 +7398,6 @@
     "name": "string"
    },
    "meta": {
-    "colour?": "string",
     "created": "string",
     "hue?": "string",
     "id": "string",
@@ -7524,7 +7521,6 @@
   },
   "meta": {
    "color?": "string",
-   "colour?": "string",
    "cover?": "string",
    "created": "string",
    "due?": "string",
@@ -7552,6 +7548,7 @@
     "a": "number"
    },
    "points?": "number|string",
+   "publish?": "boolean",
    "series?": "string",
    "size?": "number",
    "slug?": "string",
@@ -7573,8 +7570,7 @@
     "string"
    ],
    "title?": "string",
-   "type?": "string",
-   "publish?": "boolean"
+   "type?": "string"
   },
   "partialProps?": [
    "string"
@@ -7965,7 +7961,6 @@
     "name": "string"
    },
    "meta": {
-    "colour?": "string",
     "created": "string",
     "hue?": "string",
     "id": "string",
@@ -8172,7 +8167,6 @@
   },
   "meta": {
    "color?": "string",
-   "colour?": "string",
    "cover?": "string",
    "created": "string",
    "due?": "string",
@@ -8200,6 +8194,7 @@
     "a": "number"
    },
    "points?": "number|string",
+   "publish?": "boolean",
    "series?": "string",
    "size?": "number",
    "slug?": "string",
@@ -8221,8 +8216,7 @@
     "string"
    ],
    "title?": "string",
-   "type?": "string",
-   "publish?": "boolean"
+   "type?": "string"
   },
   "partialProps?": [
    "string"

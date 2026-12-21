@@ -124,8 +124,8 @@ describe('the column follows the width', () => {
     })
 
   it('standard is the column it has always had; a phone has the same width at every choice', () => {
-    expect(editorColumn('standard')).toContain('max-w-[720px]')
-    expect(editorColumn('wide')).toContain('max-w-[960px]')
+    expect(editorColumn('standard')).toContain('max-w-[39rem]')
+    expect(editorColumn('wide')).toContain('max-w-[52rem]')
     expect(editorColumn('full')).toContain('max-w-none')
     expect(editorColumn('standard')).toContain('max-md:max-w-none')
     expect(editorColumn('wide')).toContain('max-md:max-w-none')
