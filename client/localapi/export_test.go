@@ -352,9 +352,6 @@ func TestEveryOutcomeOfADownloadIsReported(t *testing.T) {
 // A download that began and failed before its first byte went out is still reported, with nothing sent.
 func TestADownloadThatFailsBeforeAByteIsReported(t *testing.T) {
 	t.Parallel()
-	if os.Geteuid() == 0 {
-		t.Skip("a file mode does not stop root")
-	}
 	h := &exportHost{}
 	l := localWith(t, h)
 	sp := l.opt.Space
@@ -371,6 +368,14 @@ func TestADownloadThatFailsBeforeAByteIsReported(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { os.Chmod(file, 0o644) })
+	// The failure is a read that is refused after the plan was made. A mode refuses it only where a mode is enforced:
+	// not for root, and not on Windows, where it is only the read-only flag and the file stays readable (the stream
+	// then completes, as it should). The path under test does not depend on the system, so it is checked where a
+	// refusal can be made.
+	if f, err := os.Open(file); err == nil {
+		f.Close()
+		t.Skip("a file mode does not refuse a read here (root, or Windows)")
+	}
 	code, _, _ := fetch(t, l, "/api/spaces/default/export?folder=&format=md")
 	ev := h.eventsN()
 	if code < 400 || len(ev) != 1 || ev[0].Outcome != ExportFailed || ev[0].Sent != 0 {
