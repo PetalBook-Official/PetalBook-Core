@@ -2,7 +2,7 @@ import type { ReverifyMessages } from '../reverifyTypes.ts'
 
 export const reverifyEn: ReverifyMessages = {
   title: 'Verify it is you',
-  help: 'This changes how your account is protected, so verify yourself again to go on. Nothing you have typed is lost.',
+  help: 'This changes how your account is protected, so verify yourself again to continue. Nothing you have typed is lost.',
   or: 'or',
   passkey: 'Use a passkey',
   passkeyWorking: 'Waiting for your passkey…',
@@ -28,7 +28,7 @@ export const reverifyEn: ReverifyMessages = {
   signInAgain: 'Sign in again',
   signInWith: (name) => `Sign in again with ${name}`,
   signInHelp: 'This leaves the page and brings you back here after you sign in. Anything not saved on it is lost.',
-  signInOnly: 'Your account has no way to verify here. Sign in again and you can go on.',
+  signInOnly: 'Your account has no way to verify here. Sign in again to continue.',
   wait: (wait) => `Too many tries. Wait ${wait} and try again.`,
   failed: 'Could not verify. Try again.',
   cancel: 'Cancel',
