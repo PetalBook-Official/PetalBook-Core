@@ -101,7 +101,7 @@ func decodeCursor(s string) (histCursor, error) {
 // walk returns up to limit versions of the page starting where cur says (nil:
 // at head, "HEAD" or its commit), and where the next page continues (nil: the history ends).
 //
-// The page is followed by its id, not only by what Git recognises as a rename.
+// The page is followed by its id, not only by what Git recognizes as a rename.
 // Changing a title renames the file, and when the text changed a lot in the
 // same commit Git sees an unrelated new file and its history stops there. So
 // when the walk along one path ends in the commit that added it, the commit is

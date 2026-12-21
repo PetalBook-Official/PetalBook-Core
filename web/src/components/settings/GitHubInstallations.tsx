@@ -45,14 +45,14 @@ import { SettingsNote, SettingsSection } from './SettingsParts'
 import { ownTenantOf } from '@/lib/access'
 
 // The installations of the site's GitHub App that belong to one owner (docs/api.md, "The GitHub provider",
-// "Installations"): the person's own, in their settings, and the organisation's, in its console. Both offer "Install
+// "Installations"): the person's own, in their settings, and the organization's, in its console. Both offer "Install
 // on GitHub", show each installation with its owner, the spaces on it and its repositories, and disconnect it after
 // saying which spaces lose GitHub access. The server decides who may: this only shows what it allows.
 export function GitHubInstallations({ of, returnTo }: { of: GitHubInstallationsOf; returnTo: string }) {
   const c = tg.installs
   const connections = useConnections()
-  // The providers an installation can be made at: set up ones with an App, the organisation's own for the
-  // organisation only (a person does not install at it).
+  // The providers an installation can be made at: set up ones with an App, the organization's own for the
+  // organization only (a person does not install at it).
   const providers = (connections.data?.providers ?? []).filter(
     (p) => p.capabilities.installations && p.configured && (of === 'org' || p.owner === 'site'),
   )
@@ -82,8 +82,8 @@ export function GitHubInstallations({ of, returnTo }: { of: GitHubInstallationsO
 
 const orgName = /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})$/
 
-// "Install on GitHub": to the App's installation page; GitHub sends the browser back here. An organisation names its
-// GitHub organisation first: only an installation there is connected to it.
+// "Install on GitHub": to the App's installation page; GitHub sends the browser back here. An organization names its
+// GitHub organization first: only an installation there is connected to it.
 function Install({ of, returnTo, providers }: { of: GitHubInstallationsOf; returnTo: string; providers: Provider[] }) {
   const c = tg.installs
   const on = useFeature('features.githubConnect')
@@ -164,7 +164,7 @@ function Install({ of, returnTo, providers }: { of: GitHubInstallationsOf; retur
       <FormMessage>{error}</FormMessage>
     </form>
   )
-  // An organisation's GitHub account has to agree through its owner: that is told, step by step. A person's own
+  // An organization's GitHub account has to agree through its owner: that is told, step by step. A person's own
   // account is one button.
   if (of !== 'org') return form
   const g = tsg.org
@@ -218,7 +218,7 @@ function Install({ of, returnTo, providers }: { of: GitHubInstallationsOf; retur
   )
 }
 
-// `?connection_error=` on the organisation's console, from an installation that was not connected: shown once, then
+// `?connection_error=` on the organization's console, from an installation that was not connected: shown once, then
 // taken out of the address. (The person's own come back to their settings, which say it there.) `?connection_pending=`
 // says the claim waits for GitHub: the list below shows it as connecting, so it is only taken out.
 function Returned() {
@@ -261,7 +261,7 @@ function List({ of, justBack, providers }: { of: GitHubInstallationsOf; justBack
   }, [justBack, waiting, refetch])
   if (list.isPending) return <SectionSkeleton />
   if (list.isError)
-    return <ErrorState message={t.fmt.labelled(c.loadFailed, list.error.message)} onRetry={() => void list.refetch()} />
+    return <ErrorState message={t.fmt.labeled(c.loadFailed, list.error.message)} onRetry={() => void list.refetch()} />
   const pending = list.data.pending.filter(
     (p) => !list.data.items.some((i) => i.id === p.id && i.provider === p.provider),
   )
@@ -391,7 +391,7 @@ function Repos({ of, id, provider }: { of: GitHubInstallationsOf; id: number; pr
   const q = useGitHubInstallationRepos(of, id, provider, true)
   if (q.isPending) return <SectionSkeleton />
   if (q.isError)
-    return <ErrorState message={t.fmt.labelled(c.reposFailed, q.error.message)} onRetry={() => void q.refetch()} />
+    return <ErrorState message={t.fmt.labeled(c.reposFailed, q.error.message)} onRetry={() => void q.refetch()} />
   const items = q.data.pages.flatMap((p) => p.items)
   if (items.length === 0) return <p className="mt-2 text-sm text-muted-foreground">{c.noRepos}</p>
   return (
@@ -447,7 +447,7 @@ function Disconnect({
   const c = tg.installs
   const spaces = useGitHubInstallationSpaces(of, i.id, i.provider, true)
   const disconnect = useDisconnectGitHubInstallation(of)
-  // The organisation's storage target made through it: the warning says what stops working (docs/api.md, "The
+  // The organization's storage target made through it: the warning says what stops working (docs/api.md, "The
   // tenant's storage target").
   const scope = useScope()
   const own = ownTenantOf(useSession().data?.user)?.id ?? ''
@@ -460,7 +460,7 @@ function Disconnect({
       toast.success(c.disconnected(i.account))
     } catch (e) {
       onClose()
-      toast.error(t.fmt.labelled(c.disconnectFailed, e instanceof Error ? e.message : ''))
+      toast.error(t.fmt.labeled(c.disconnectFailed, e instanceof Error ? e.message : ''))
     }
   }
   const shown = spaces.data?.items ?? []

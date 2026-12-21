@@ -126,14 +126,14 @@ export function actorOf(r: AuditItem, names: ReadonlyMap<string, string>): Actor
 
 const NAME_KEYS = ['name', 'title', 'username', 'domain', 'slug'] as const
 
-// The organisation a row is about, as an id: only where the row is about it and says nothing else (a site administrator
+// The organization a row is about, as an id: only where the row is about it and says nothing else (a site administrator
 // entering its scope, `tenant_console_opened`, whose detail holds the id and no name). '' for any other row.
 export function orgOf(r: AuditItem): string {
   const id = r.kind === 'tenant_console_opened' ? r.detail?.tenant : undefined
   return typeof id === 'string' ? id : ''
 }
 
-// What it was done to: the person, else a name the row's detail carries, else the organisation (by the names the page
+// What it was done to: the person, else a name the row's detail carries, else the organization (by the names the page
 // holds, or its short id); none otherwise. A sign-in has no object: its person is the actor.
 export function targetOf(r: AuditItem, orgs?: ReadonlyMap<string, string>): string {
   if (isSigninKind(r.kind)) return ''

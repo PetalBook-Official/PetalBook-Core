@@ -916,7 +916,7 @@ func (c *committer) Close() error {
 	c.once.Do(func() { close(c.stop) })
 	<-c.done
 	err := c.commit()
-	// The space is going away: a run that is going is cancelled and waited
+	// The space is going away: a run that is going is canceled and waited
 	// for, so no git process outlives it. Close never packs; the count of
 	// commits since the last packing is kept, and the next open starts the
 	// packing if it is at the threshold.

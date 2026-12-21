@@ -49,7 +49,7 @@ const open = (scene: (fx: FxMounted['fx']) => void = () => undefined, path = '/a
       data: (d) => {
         for (const name of ['github.appKey', 'github.clientSecret', 'github.webhookSecret'])
           d.admin.secrets.site[name] = { name, set: true }
-        // An organisation's (the default organisation has no settings of its own, so no sender of its own either).
+        // An organization's (the default organization has no settings of its own, so no sender of its own either).
         addTenant(d, 'ours', 'Ours')
       },
     },

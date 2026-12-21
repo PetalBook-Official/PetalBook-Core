@@ -6,7 +6,7 @@ export const feedbackZhCN = {
   description: '提交一个问题、想法或疑问。内容仅保存在这台服务器上，由其运营者阅读。',
   to: {
     label: '发给谁',
-    organisation: (name: string) => (name ? `你的组织（${name}）` : '你的组织'),
+    organization: (name: string) => (name ? `你的组织（${name}）` : '你的组织'),
     site: '服务器的管理员',
   },
   kind: {

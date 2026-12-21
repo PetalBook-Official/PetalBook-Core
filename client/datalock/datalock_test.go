@@ -142,7 +142,7 @@ func TestTwoAcquiresInOneProcessConflict(t *testing.T) {
 	rel()
 }
 
-func TestCancelledContextStopsTheWait(t *testing.T) {
+func TestCanceledContextStopsTheWait(t *testing.T) {
 	dir := t.TempDir()
 	startHolder(t, dir)
 	ctx, cancel := context.WithTimeout(context.Background(), 300*time.Millisecond)

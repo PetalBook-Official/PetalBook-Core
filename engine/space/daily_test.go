@@ -406,11 +406,11 @@ func TestDailyConfigByLanguage(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(got.ByLang) != 2 || got.ByLang["en"].Folder == nil || got.All != nil {
+	if len(got.ByLang) != 2 || got.ByLang["en-US"].Folder == nil || got.All != nil {
 		t.Fatalf("%+v", got)
 	}
 	y := spaceYML(root)
-	if !strings.Contains(y, "daily:") || !strings.Contains(y, "zh-Hans:") || !strings.Contains(y, "en:") || !strings.Contains(y, "folder: 文案") {
+	if !strings.Contains(y, "daily:") || !strings.Contains(y, "zh-CN:") || !strings.Contains(y, "en-US:") || !strings.Contains(y, "folder: 文案") {
 		t.Fatalf("%s", y)
 	}
 	// Each language is picked from its own source; a region follows its language.
@@ -429,27 +429,27 @@ func TestDailyConfigByLanguage(t *testing.T) {
 	if _, err := s.MoveFolder(Author{}, "文案", "诗"); err != nil {
 		t.Fatal(err)
 	}
-	if d := s.Daily(); d == nil || *d.ByLang["zh-Hans"].Folder != "诗" || *d.ByLang["en"].Folder != "quotes" {
+	if d := s.Daily(); d == nil || *d.ByLang["zh-CN"].Folder != "诗" || *d.ByLang["en-US"].Folder != "quotes" {
 		t.Fatalf("%+v\n%s", d, spaceYML(root))
 	}
 	// Dropping one language keeps the other; the same everywhere replaces them all.
-	if _, err := s.SetDaily(Author{}, &DailyConfig{ByLang: map[string]DailySource{"en": {Folder: &en}}}); err != nil {
+	if _, err := s.SetDaily(Author{}, &DailyConfig{ByLang: map[string]DailySource{"en-US": {Folder: &en}}}); err != nil {
 		t.Fatal(err)
 	}
-	if d := s.Daily(); len(d.ByLang) != 1 || strings.Contains(spaceYML(root), "zh-Hans:") {
+	if d := s.Daily(); len(d.ByLang) != 1 || strings.Contains(spaceYML(root), "zh-CN:") {
 		t.Fatalf("%+v\n%s", d, spaceYML(root))
 	}
 	if _, err := s.SetDaily(Author{}, &DailyConfig{All: &DailySource{Tag: "q"}}); err != nil {
 		t.Fatal(err)
 	}
-	if d := s.Daily(); d.All == nil || d.All.Tag != "q" || len(d.ByLang) != 0 || strings.Contains(spaceYML(root), "en:") {
+	if d := s.Daily(); d.All == nil || d.All.Tag != "q" || len(d.ByLang) != 0 || strings.Contains(spaceYML(root), "en-US:") {
 		t.Fatalf("%+v\n%s", d, spaceYML(root))
 	}
 	// ... and back.
 	if _, err := s.SetDaily(Author{}, &DailyConfig{ByLang: map[string]DailySource{"zh": {Tag: "q"}}}); err != nil {
 		t.Fatal(err)
 	}
-	if d := s.Daily(); d.All != nil || d.ByLang["zh-Hans"].Tag != "q" || strings.Contains(spaceYML(root), "\n  tag: q") {
+	if d := s.Daily(); d.All != nil || d.ByLang["zh-CN"].Tag != "q" || strings.Contains(spaceYML(root), "\n  tag: q") {
 		t.Fatalf("%+v\n%s", d, spaceYML(root))
 	}
 	// "All languages" and some languages together: the first is the fallback.
@@ -462,11 +462,11 @@ func TestDailyConfigByLanguage(t *testing.T) {
 		t.Fatal(err)
 	}
 	y2 := spaceYML(root2)
-	if !strings.Contains(y2, "folder: any") || !strings.Contains(y2, "zh-Hans:") {
+	if !strings.Contains(y2, "folder: any") || !strings.Contains(y2, "zh-CN:") {
 		t.Fatalf("%s", y2)
 	}
 	d2 := s2.Daily()
-	if d2.All == nil || *d2.All.Folder != "any" || *d2.ByLang["zh-Hans"].Folder != "zh" {
+	if d2.All == nil || *d2.All.Folder != "any" || *d2.ByLang["zh-CN"].Folder != "zh" {
 		t.Fatalf("%+v", d2)
 	}
 	for lang, title := range map[string]string{"zh": "中文一", "zh-TW": "中文一", "en": "For all", "": "For all"} {
@@ -481,7 +481,7 @@ func TestDailyConfigByLanguage(t *testing.T) {
 	if _, err := s2.MoveFolder(Author{}, "any", "every"); err != nil {
 		t.Fatal(err)
 	}
-	if d := s2.Daily(); *d.All.Folder != "every" || *d.ByLang["zh-Hans"].Folder != "chinese" {
+	if d := s2.Daily(); *d.All.Folder != "every" || *d.ByLang["zh-CN"].Folder != "chinese" {
 		t.Fatalf("%+v\n%s", d, spaceYML(root2))
 	}
 	// Taking the fallback away leaves the languages, and the other way round.
@@ -493,7 +493,7 @@ func TestDailyConfigByLanguage(t *testing.T) {
 	}
 	for name, c := range map[string]DailyConfig{
 		"a bad code": {ByLang: map[string]DailySource{"chinese!": {Tag: "q"}}},
-		"a bad one":  {ByLang: map[string]DailySource{"en": {}}},
+		"a bad one":  {ByLang: map[string]DailySource{"en-US": {}}},
 		"none":       {},
 	} {
 		if _, err := s.SetDaily(Author{}, &c); err == nil {
@@ -543,16 +543,16 @@ func TestDailyLanguagesAreBCP47Tags(t *testing.T) {
 	mustCreate(t, s, "hant", meta("title", "Traditional"), "x\n")
 	mustCreate(t, s, "en", meta("title", "English"), "x\n")
 	mustCreate(t, s, "any", meta("title", "Any"), "x\n")
-	// Sources saved before the rule: `zh` is read as zh-Hans, `pt-br` as pt-BR.
+	// Sources saved before the rule: `zh` is read as zh-CN, `pt-br` as pt-BR.
 	os.WriteFile(filepath.Join(root, ".petalbook", "space.yml"), []byte("daily:\n  folder: any\n  zh:\n    folder: hans\n  zh-hant:\n    folder: hant\n  EN:\n    folder: en\n  pt-br:\n    folder: en\n"), 0o644)
 	d := s.Daily()
-	if d == nil || len(d.ByLang) != 4 || d.ByLang["zh-Hans"].Folder == nil || d.ByLang["zh-Hant"].Folder == nil || d.ByLang["en"].Folder == nil || d.ByLang["pt-BR"].Folder == nil {
+	if d == nil || len(d.ByLang) != 4 || d.ByLang["zh-CN"].Folder == nil || d.ByLang["zh-TW"].Folder == nil || d.ByLang["en-US"].Folder == nil || d.ByLang["pt-BR"].Folder == nil {
 		t.Fatalf("%+v", d)
 	}
 	// A reader's language is matched the BCP 47 way.
 	for lang, title := range map[string]string{
 		"zh-CN": "Simplified", "zh-SG": "Simplified", "zh": "Simplified", "zh-Hans-CN": "Simplified",
-		"zh-TW": "Traditional", "zh-HK": "Traditional", "zh-Hant": "Traditional",
+		"zh-TW": "Traditional", "zh-HK": "Traditional", "zh-Hant": "Traditional", "zh-MO": "Traditional",
 		"en-GB": "English", "en-US": "English", "fr": "Any", "": "Any",
 	} {
 		if p := mustDailyLang(t, s, lang); p.Page.Title != title {
@@ -562,12 +562,12 @@ func TestDailyLanguagesAreBCP47Tags(t *testing.T) {
 	// The next save writes the tags back in canonical form.
 	hans := "hans"
 	cfg := *d
-	cfg.ByLang = map[string]DailySource{"zh-Hans": {Folder: &hans}}
+	cfg.ByLang = map[string]DailySource{"zh-CN": {Folder: &hans}}
 	if _, err := s.SetDaily(Author{}, &cfg); err != nil {
 		t.Fatal(err)
 	}
 	y := spaceYML(root)
-	if !strings.Contains(y, "zh-Hans:") || strings.Contains(y, "\n  zh:") || strings.Contains(y, "pt-br") || strings.Contains(y, "EN:") {
+	if !strings.Contains(y, "zh-CN:") || strings.Contains(y, "\n  zh:") || strings.Contains(y, "pt-br") || strings.Contains(y, "EN:") {
 		t.Fatalf("%s", y)
 	}
 	// What is not a tag is refused with its code.
@@ -589,7 +589,7 @@ func TestDailyLanguagesAreBCP47Tags(t *testing.T) {
 	}
 }
 
-// A settings file with two spellings of one language (`zh:` and `zh-Hans:`)
+// A settings file with two spellings of one language (`zh:` and `zh-CN:`)
 // is written back with one key: the entry under the canonical key stays, the
 // other spelling goes.
 func TestDailyTwoSpellingsOfALanguageAreMergedOnSave(t *testing.T) {
@@ -600,22 +600,22 @@ func TestDailyTwoSpellingsOfALanguageAreMergedOnSave(t *testing.T) {
 	mustCreate(t, s, "hans", meta("title", "Simplified"), "x\n")
 	mustCreate(t, s, "old", meta("title", "Old"), "x\n")
 	mustCreate(t, s, "en", meta("title", "English"), "x\n")
-	os.WriteFile(filepath.Join(root, ".petalbook", "space.yml"), []byte("daily:\n  zh:\n    folder: old\n  zh-Hans:\n    folder: hans\n"), 0o644)
+	os.WriteFile(filepath.Join(root, ".petalbook", "space.yml"), []byte("daily:\n  zh:\n    folder: old\n  zh-CN:\n    folder: hans\n"), 0o644)
 	d := s.Daily()
-	if d == nil || *d.ByLang["zh-Hans"].Folder != "hans" {
+	if d == nil || *d.ByLang["zh-CN"].Folder != "hans" {
 		t.Fatalf("%+v", d)
 	}
 	en := "en"
 	cfg := *d
-	cfg.ByLang = map[string]DailySource{"zh-Hans": d.ByLang["zh-Hans"], "en": {Folder: &en}}
+	cfg.ByLang = map[string]DailySource{"zh-CN": d.ByLang["zh-CN"], "en": {Folder: &en}}
 	if _, err := s.SetDaily(Author{}, &cfg); err != nil {
 		t.Fatal(err)
 	}
 	y := spaceYML(root)
-	if strings.Count(y, "zh-Hans:") != 1 || strings.Contains(y, "\n  zh:") || strings.Contains(y, "folder: old") || !strings.Contains(y, "folder: hans") {
+	if strings.Count(y, "zh-CN:") != 1 || strings.Contains(y, "\n  zh:") || strings.Contains(y, "folder: old") || !strings.Contains(y, "folder: hans") {
 		t.Fatalf("%s", y)
 	}
-	if d := s.Daily(); len(d.ByLang) != 2 || *d.ByLang["zh-Hans"].Folder != "hans" {
+	if d := s.Daily(); len(d.ByLang) != 2 || *d.ByLang["zh-CN"].Folder != "hans" {
 		t.Fatalf("%+v", d)
 	}
 }
@@ -650,8 +650,18 @@ func TestDailyConfigHasNoFallbackToAnotherLanguage(t *testing.T) {
 	t.Parallel()
 	folder := "x"
 	zh := DailySource{Folder: &folder}
-	only := DailyConfig{ByLang: map[string]DailySource{"zh-Hans": zh}}
-	if only.For("zh-CN") == nil || only.For("zh-Hant") == nil {
+	only := DailyConfig{ByLang: map[string]DailySource{"zh-CN": zh}}
+	// A reader finds the tab of its language: exact tag, same script, same language.
+	two := DailyConfig{ByLang: map[string]DailySource{"zh-CN": {Tag: "cn"}, "zh-TW": {Tag: "tw"}, "en-US": {Tag: "us"}, "ja-JP": {Tag: "jp"}}}
+	for lang, tag := range map[string]string{"zh-HK": "tw", "zh-SG": "cn", "en-GB": "us", "ja-JP": "jp", "ja": "jp", "zh-TW": "tw"} {
+		if got := two.For(lang); got == nil || got.Tag != tag {
+			t.Errorf("%q: %+v, want %s", lang, got, tag)
+		}
+	}
+	if got := two.For("ko-KR"); got != nil {
+		t.Errorf("a reader with no match gets all languages, here none: %+v", got)
+	}
+	if only.For("zh-CN") == nil || only.For("zh-TW") == nil {
 		t.Error("a Chinese reader has it")
 	}
 	for _, lang := range []string{"en", "fr", "en-GB", ""} {
@@ -659,7 +669,7 @@ func TestDailyConfigHasNoFallbackToAnotherLanguage(t *testing.T) {
 			t.Errorf("%q is given the source of zh", lang)
 		}
 	}
-	all := DailyConfig{All: &zh, ByLang: map[string]DailySource{"zh-Hans": {Tag: "t"}}}
+	all := DailyConfig{All: &zh, ByLang: map[string]DailySource{"zh-CN": {Tag: "t"}}}
 	if got := all.For("en"); got == nil || got.Tag != "" {
 		t.Errorf("all other languages: %+v", got)
 	}

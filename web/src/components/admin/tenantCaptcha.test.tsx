@@ -10,7 +10,7 @@ import { tt } from '@/i18n/tenants'
 import { pressSave, saveBar, savePage } from '@/testing/settingsPage'
 import { AdminGate } from './AdminGate'
 
-// An organisation's own captcha provider (3.6) on the tenant's Captcha tab: the form, the secret that is only ever
+// An organization's own captcha provider (3.6) on the tenant's Captcha tab: the form, the secret that is only ever
 // "set" or "not set", the keys that go with the provider, removal, and the page when the site has not allowed it.
 
 beforeAll(installDomShims)
@@ -69,7 +69,7 @@ const putBody = () =>
     m!.requests.filter((r) => r.method === 'PUT' && r.url === `/api/admin/tenants/${tenant}/captcha`).pop()!.body!,
   )
 
-describe("an organisation's own captcha provider", () => {
+describe("an organization's own captcha provider", () => {
   it('is not set up here while the site has not allowed it, and says so', async () => {
     await open((d, id) => ownRule(d, id, 'features.ownCaptcha', { value: false }))
     await settle(() => text().includes(to.notAllowed), 'the notice')

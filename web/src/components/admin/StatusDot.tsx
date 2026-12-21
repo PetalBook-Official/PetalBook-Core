@@ -1,8 +1,8 @@
 import type { ReactNode } from 'react'
 import type { StatusTone } from './StatusBadge'
 
-// A state as a dot and its word, for the rows of a list (active, invited, suspended…): the colour is the status token's
-// and the word always says it, so the colour is never the only cue. A badge is for a state that must stand out.
+// A state as a dot and its word, for the rows of a list (active, invited, suspended…): the color is the status token's
+// and the word always says it, so the color is never the only cue. A badge is for a state that must stand out.
 const DOT: Record<StatusTone, string> = {
   success: 'bg-success',
   warning: 'bg-warning',

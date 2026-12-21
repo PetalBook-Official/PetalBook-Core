@@ -229,19 +229,53 @@ page's `<html lang>` is the content's tag.
   `POST /api/account/emails/primary`, `POST /api/users/{id}/password-reset`,
   `POST /api/session/reverify/email/begin`; `PATCH /api/account`.
 - Returned: `user.lang`; `defaultLanguage` of `GET /api/session` (the default
-  language in effect for the caller, the site's when signed out); the setting
+  language in effect for the caller: on an organization's own host the
+  organization's, else the site's, when signed out); the setting
   `language.default`; `languages` of the welcome status.
-- Stored: `users.lang`, `join_requests.lang`, the `lang` of a `welcome.copy`
-  job's params, the browser's `pb.lang` and `pb.lang.default`.
+- Stored: `users.lang`, `join_requests.lang`, `registrations.lang` (the
+  language the person registered in, as a registry tag or `''`; confirming a
+  registration uses it first, then the confirm request's language), the `lang`
+  of a `welcome.copy` job's params, the browser's `pb.lang` and
+  `pb.lang.default`.
+- Default space names: a personal space's name and inbox are given in the
+  account's language when the account is made. That language is the account's
+  `lang`, then the request's language (not when an administrator, SCIM or a
+  join approval makes the account), then the default in effect. `POST
+  /api/spaces` with no inbox takes the request language's word for a plain new
+  space, and `Inbox` for one that follows a remote or is synced.
 - Names: the welcome template's language folders (`en-US/`, `zh-CN/`); the web
   app's dictionary files (`web/src/i18n/<area>/en-US.ts`, `zh-CN.ts`).
 
+**US spelling.** English text is written in US spelling everywhere in Core
+(`organization`, `color`, `favorite`, `canceled`, `center`, `license`, ...). A
+guard in the web tests (`web/src/i18n/orgWord.test.ts`) and one in Go
+(`internal/spelling`) fail on a British form. Names the server still sends keep
+their British spelling until the server piece renames them with the server;
+they are the only entries of the guards' allow-lists, and each is **renamed in
+the server piece**:
+
+- the `to` value `organisation` of a feedback (`POST /api/admin/feedback`,
+  `GET /api/admin/feedback?to=` and the `feedback_received` notification),
+- the `organisation` key of the body of `POST /api/register`,
+- the `color` field of an avatar without a picture
+  (`{"initials": "TW", "colour": 7}`),
+- the state `cancelled` of a join request and of a job, and the `cancelled`
+  step of a SAML key rotation,
+- the audit kind `join_cancelled`,
+- the exported Go method `space.PublishConfig.Normalized`, which the server
+  calls,
+- the texts of `web/src/api/generated/registries.json` and the shapes of
+  `web/src/api/fixtures/recorded/shapes.json`, which are generated from or
+  recorded against the server.
+
 **Not languages of the registry.** The daily text works with the languages of
 the world's quote services, not of PetalBook's interface: its sources,
-interfaces, lines and `daily.languages` take any well-formed BCP 47 tag with a
-script where the script is what differs (`zh-Hans`, `zh-Hant`, `en`, `pt-BR`;
-see "Home: the daily text and favourites"), and a reader's registry tag is
-matched to them the BCP 47 way (`zh-CN` finds `zh-Hans`, `en-US` finds `en`).
+interfaces, lines and `daily.languages` name languages with full BCP 47 tags
+with a region, as the registry does (`zh-CN`, `zh-TW`, `en-US`, `ja-JP`,
+`pt-BR`; see "Home: the daily text and favorites"), and any other well-formed
+tag is taken as written. A reader's registry tag is matched to them the same tag
+first, then the same language in the same script, then the same language
+(`zh-HK` finds `zh-TW`, `en-GB` finds `en-US`).
 Its option labels are keyed by registry tag (`{"zh-CN": "动画", "en-US":
 "Anime"}`). The `language` of a feedback report's diagnostics is the browser's
 own, as it says. A published site's `<html lang>` is guessed from its pages
@@ -293,7 +327,7 @@ local space to the web app on the same machine. It answers the routes of
 single-user mode, with the same JSON and the same errors, and no others: the
 handlers are the ones the server runs (`client/localapi`), and the contract
 tests of single-user mode are run against it (`make contract-engine`). It has
-no accounts, no tokens, no organisations and no administration, and none of
+no accounts, no tokens, no organizations and no administration, and none of
 their code. Differences from `petalbook serve --space`:
 
 - `/mcp` is not served and answers `404 not_found`: MCP needs tokens, which the
@@ -302,7 +336,7 @@ their code. Differences from `petalbook serve --space`:
   token_scope` on a route that takes no token).
 - `GET /api/settings` answers `404` as in single-user mode: the engine has no
   site settings, so the web app shows every feature.
-- Its state (drafts, favourites, folder moves, the marks of notifications) is
+- Its state (drafts, favorites, folder moves, the marks of notifications) is
   one SQLite file, `local.db`, in the state directory, and not the server's state
   database.
 - It listens on a loopback address only: any other address is refused, whatever
@@ -372,10 +406,10 @@ none of this exists: every route below answers as in `--space` mode (`404`),
   or the data directory; `409 exists` for a folder that is a space already
   (compared as files, so a link or another spelling is the same folder).
 - **`PATCH /api/spaces/{space}`** `{"name"?, "inbox"?}`, at least one (`400
-  invalid` otherwise). The name is written to the space's `space.yml`, which
-  stays the truth. `200` with the space; `404 not_found` for an unknown space.
+  invalid` otherwise). The name and the inbox are written to the space's
+  `space.yml`, which stays the truth (see "A space's inbox"). `200` with the space; `404 not_found` for an unknown space.
 - **`DELETE /api/spaces/{space}`** takes the space out of the engine: it is
-  closed (pending writes are committed), its drafts, favourites and folder
+  closed (pending writes are committed), its drafts, favorites and folder
   moves are forgotten, its index is deleted, and its folder is **kept**. `204`.
   `?files=delete` deletes the folder too, but only for a space the engine made in
   its data directory; for an adopted folder it answers `409 external_path` and
@@ -609,7 +643,9 @@ Never an error; no session needed. `Cache-Control: no-store`.
 
 - `defaultLanguage`: the default language in effect for the caller (the
   setting `language.default` of the account's organization, else the site's;
-  the site's when signed out; `en-US` in single-user mode). See "Languages".
+  when signed out, the organization's whose own host the request is made on,
+  else the site's, so an organization's sign-in page speaks its language;
+  `en-US` in single-user mode). See "Languages".
 
 - `mode`: `single` or `accounts`.
 - `user`: the signed-in user, or `null`. In single-user mode it is always the
@@ -649,7 +685,7 @@ The session is a cookie (`HttpOnly`, `SameSite=Lax`, `Secure` when
 ends after `sessions.idleDays` without use (30 by default) and at the latest
 `sessions.maxDays` after sign-in (90 by default); both are layered settings,
 and a change applies to the sessions that already exist at their next request.
-They are the lifetimes of the person's own tenant: an organisation may shorten
+They are the lifetimes of the person's own tenant: an organization may shorten
 them for its people (see "The sign-in policy of a tenant"), and a session is
 checked against them on every request from the settings' cache, with no query
 of its own. The session cookie's `Max-Age` is the tenant's `sessions.maxDays`.
@@ -759,10 +795,10 @@ only when the `setup` context asks for one (see "Captcha"). `201` with
 `identifier` is a username or an email address (it contains `@`; see "Signing
 in by email address" under "Tenant autonomy"). `captcha` is `{"id", "answer"}` for the self-hosted image, `{"token"}` for a
 third-party one, and left out when `GET /api/captcha` said none is required.
-`tenant` (a slug, optional) names the organisation the sign-in page was opened
-for (`?tenant=`): the captcha asked is then that organisation's (see "The
+`tenant` (a slug, optional) names the organization the sign-in page was opened
+for (`?tenant=`): the captcha asked is then that organization's (see "The
 sign-in policy of a tenant"); without it, the site's. It is never worked out
-from the username, which would tell which organisation it is in. An unknown or
+from the username, which would tell which organization it is in. An unknown or
 disabled `tenant` is `404`, counted against the address's requests first.
 
 The field is `identifier`, in place of 2.8's `username`, which is gone with no
@@ -896,8 +932,8 @@ cookie; `return` is made safe as for single sign-on.
   copied: refused, recorded in the audit log, and the stored counter is not
   moved), or the account is disabled. One code and one message for all.
 - `403 local_login_refused`: `ssoOnly` is in effect and the account is not an
-  administrator (the site's: an organisation's own `ssoOnly` gates entering the
-  organisation, never the person's own sign-in; see "Security settings").
+  administrator (the site's: an organization's own `ssoOnly` gates entering the
+  organization, never the person's own sign-in; see "Security settings").
 
 A passkey sign-in costs two indexed queries (the credential, by its id or by
 the named user's handle, and the user, by its id: a browser that is signing in
@@ -909,9 +945,9 @@ and last use) and the insert of the new session.
 The administrators can require a passkey of chosen people
 (`PATCH /api/users/{id}` with `passkeyRequired`) or of a role
 (`passkeys.requireRoles` in the security settings). The role is the person's in
-their personal home, by the site's setting: an organisation's own
-`signin.passkeyRoles` holds nobody's sign-in, it is asked when the organisation
-is entered (3.7, "Security rules per organisation"). For such a person:
+their personal home, by the site's setting: an organization's own
+`signin.passkeyRoles` holds nobody's sign-in, it is asked when the organization
+is entered (3.7, "Security rules per organization"). For such a person:
 
 - With a passkey registered, password sign-in answers
   `403 passkey_required` after the password was checked (a wrong password gets
@@ -1020,7 +1056,7 @@ which it keeps only for the length of the request. The identity is the
 provider's base URL (`https://github.com`, or a GitHub Enterprise Server
 address) and the numeric user id, never the login name, which a GitHub user can
 change. The scopes asked for are `read:user` and `user:email`, plus `read:org`
-only when the provider's groups are on (the organisations are the groups claim;
+only when the provider's groups are on (the organizations are the groups claim;
 they never let anyone in or keep anyone out of an account).
 
 #### SAML: `POST /api/auth/saml/{slug}/acs`
@@ -1163,7 +1199,7 @@ For `intent: login`, in this order:
    first account: that is made with the setup token (`no_account`). The tenant
    it would land in is, in this order: the tenant of a verified address on a
    domain that joins people to one (a site social provider only, see "Joining an
-   organisation"); else the provider's own tenant (a tenant's own provider: that
+   organization"); else the provider's own tenant (a tenant's own provider: that
    tenant; a site provider: its `tenant`, the default tenant unless set); the
    default tenant's mode is the site's value. Under `invite` the answer is
    `invite_required`, under `closed` `registration_closed`, and a tenant at its
@@ -1176,7 +1212,7 @@ person linked the second one from their account. A person has at most one
 linked account per provider (`already_linked`; to switch, unlink first).
 
 A linked account belongs to one provider row. Two providers may have the same
-issuer string (an organisation can copy another's), and the same subject at
+issuer string (an organization can copy another's), and the same subject at
 each is two different linked accounts: nothing is ever found by the issuer.
 Deleting a provider deletes the accounts linked to it, and adding it again
 brings none of them back.
@@ -1209,13 +1245,13 @@ sign-on have no captcha.
 Public. `Cache-Control: no-store`. Counts against the address's requests this
 minute. `account` matters only for `login`; the page asks again when the
 username changes (when the field loses focus, not at every key). `tenant` is
-the organisation the form is opened for (optional, `404` if unknown): for
+the organization the form is opened for (optional, `404` if unknown): for
 `login`, `forgot` and `register` the answer is the stricter of the site's
-settings and that organisation's `captcha.contexts`; without `tenant`, and always
+settings and that organization's `captcha.contexts`; without `tenant`, and always
 for `invite` and `setup`, the site's. `provider` and `siteKey` are those of the
 provider that asks: the site's wherever the site's own setting asks, the
-organisation's own provider (3.6, "Captcha: `GET/PUT
-/api/admin/tenants/{tenant}/captcha`") where only the organisation asks and it
+organization's own provider (3.6, "Captcha: `GET/PUT
+/api/admin/tenants/{tenant}/captcha`") where only the organization asks and it
 has one in force, else the site's.
 
 ```json
@@ -1295,11 +1331,11 @@ and keeps it. The categories:
 |---|---|---|
 | `security` | sign-in failures (`login_failed`, `rate_limited`, `lockout`, `passkey_clone`), passkeys, identities, addresses, passwords, `sessions_ended`, sign-in providers, mail, `secret_changed`, email domains (`domain_*`) | core: always written |
 | `admin` | settings and rules, plans, tenants, people, invites, groups, tokens and grants, bulk jobs | core |
-| `data` | deleting, restoring and purging spaces, `space_taken_over`, `space_transferred`, `space_refetched`, space and page views, exports, `audit_downloaded` | core |
+| `data` | deleting, restoring and purging spaces, `space_taken_over`, `space_transferred`, `space_refetched`, space and page views, exports (`export_created`), `audit_downloaded` | core |
 | `system` | `dropped`, `audit_purged` | core |
 | `signins` | `login`, a session was started | `audit.signins`, on by default |
 | `reads` | a member opening a page or file | `audit.reads`, off |
-| `downloads` | attachments and file downloads | `audit.downloads`, off |
+| `downloads` | attachments and file downloads, `page_downloaded` | `audit.downloads`, off |
 | `api` | token and MCP calls | `audit.api`, off |
 
 A core category has no switch: nothing turns it off. An optional one is a
@@ -1360,7 +1396,7 @@ A site administrator can also purge by hand, see `POST /api/admin/audit/purge`.
 | `rate_limited` | a key first went over the per-minute limit or a failure cap in a window (once per key and window, not per request) | `limit` (`per_minute`, `ip`, `username`, `pair`) |
 | `lockout` | a key was locked | `scope`, `minutes` |
 | `passkey_clone` | a passkey's counter went backwards | `passkey` (id) |
-| `identity_linked`, `identity_unlinked` | an identity was attached or removed | `provider`, `by` (`user`, `email`, `admin`, `org` for a link removed when the person left its organisation; `sso_domain` for a link the organisation's single sign-on made by its domain rule, with `tenant`) |
+| `identity_linked`, `identity_unlinked` | an identity was attached or removed | `provider`, `by` (`user`, `email`, `admin`, `org` for a link removed when the person left its organization; `sso_domain` for a link the organization's single sign-on made by its domain rule, with `tenant`) |
 | `sessions_ended` | a site administrator ended a person's session or all of them | `by` (`admin`), `count` |
 | `passkey_added`, `passkey_removed` | a passkey was registered or deleted | `passkey`, `by` (`user`, `admin`) |
 | `reverified` | a signed-in person verified themselves again before a high-risk action | `method` (`password`, `passkey`, `email`) |
@@ -1380,7 +1416,7 @@ A site administrator can also purge by hand, see `POST /api/admin/audit/purge`.
 | `join_requested` | a request to join was filed (with a notification to the tenant's administrators): a confirmed registration of a domain that asks, a registration or a single sign-on or a domain's join held for approval (5.14), an account asking, or an account's automatic join held at its sign-in | `request`, `username`, `email`, `domain` |
 | `join_approved`, `join_denied` | an administrator approved (the account is made; with a notification to it) or denied a request | `request`, `username`, `email`, `domain`; `role` (approved) |
 | `join_withdrawn` | the person withdrew their request from the waiting page | `request`, `username`, `email`, `domain` |
-| `join_cancelled` | a waiting request was cancelled because its domain went (one row each) | `request`, `username`, `email`, `domain`, `reason` (`join_off`, `removed`, `lapsed`, `moved`) |
+| `join_cancelled` | a waiting request was canceled because its domain went (one row each) | `request`, `username`, `email`, `domain`, `reason` (`join_off`, `removed`, `lapsed`, `moved`) |
 | `audit_purged` | a site administrator purged the log by hand (`POST /api/admin/audit/purge`); one row for each purge, written when its job ends, never deleted by a purge or by the retention trim | `category` (`all` for every one), `before` (RFC 3339), `deleted`, and `partial: true` when the purge did not finish |
 
 Each row has `at`, `kind`, `category`, `capacity` (`site_admin` or
@@ -1534,13 +1570,13 @@ by connecting repositories does not, until the person links it for sign-in.
 
 `{"purpose": "signin" | "repos", "return": "/settings"}` (both optional; `repos`
 connects repositories, see "Connections"). `200` with `{"url": "…"}`: where to send the browser
-(the provider's authorisation or SAML address); the attempt cookies are set.
+(the provider's authorization or SAML address); the attempt cookies are set.
 The provider's callback returns to `return` (default `/settings`), or to
 `/settings?sso_error=<code>`. `{provider}` is the provider's id (its slug, for
 the site's). `409 already_linked` when the person has an account linked at that
 provider already, one per provider per person: to switch, unlink first (the
 callback says the same when another tab got there first). `404 not_found` for an
-unknown, disabled or organisation-owned provider. `POST /api/auth/{kind}/{slug}/start`
+unknown, disabled or organization-owned provider. `POST /api/auth/{kind}/{slug}/start`
 with `{"intent": "link"}` still starts the same attempt.
 
 Linking ignores addresses: it attaches exactly the account the person proved.
@@ -1598,13 +1634,13 @@ whichever is later: the sign-in that made it (a password, a passkey, a single
 sign-on or a social sign-in, an invitation or a registration), or its last
 re-verification. Using the session does not extend it. The fact is the
 session's own (it is stored with the session's proofs, as the account's, not
-an organisation's), it is not shared with another session of the same person,
+an organization's), it is not shared with another session of the same person,
 and it ends with the session. A passkey that was added in a session that
 presented none, beside another, does not verify (as in "When a passkey is
 required": it must be one the person had before). A session held for a new
 password or a first passkey is fresh: it can do only that. Tokens and OAuth
 access tokens cannot verify and reach none of these routes. A session for one
-organisation only (a sign-in through its single sign-on by a domain rule)
+organization only (a sign-in through its single sign-on by a domain rule)
 reaches neither the account nor these routes (`403 session_scoped`).
 
 **The answer.** A high-risk request from a session that is not fresh changes
@@ -1631,13 +1667,13 @@ repeats the request after one of the routes below succeeds.
 - link a sign-in provider (`POST /api/account/links/{provider}/start` with `purpose: "signin"`) or unlink one (`DELETE /api/account/links/{id}` of a sign-in; disconnecting repositories does not ask);
 - create an API token (`POST /api/account/tokens`);
 - approve an OAuth grant (`POST /api/oauth/consent` with `approve: true`; refusing does not ask, and a request that is gone is `404` as before);
-- an organisation's protected acts, in the organisation's session of an administrator: designating or releasing an emergency account (`PUT /api/admin/tenants/{tenant}/members/{id}/emergency`), changing a rule of signing in or of who may join (`PUT /api/admin/tenants/{tenant}/settings/{key}` for any `signin.*` or `registration.*` key, `signin.ssoOnly` either way), making, changing or deleting a sign-in provider (`POST /api/admin/tenants/{tenant}/providers`, `PATCH` and `DELETE /api/admin/tenants/{tenant}/providers/{id}`) or a verified domain (`DELETE /api/admin/tenants/{tenant}/domains/{domain}`), and making, changing, deleting or giving an organisation's custom role (`POST /api/admin/tenants/{tenant}/roles`, `PATCH` and `DELETE …/roles/{id}`, `PUT` and `DELETE …/roles/{id}/holders/{kind}/{subject}`). The confirmation step (`409 confirm_required`) stays: the session is asked first, and then the plan. For these a single sign-on of that organisation made in the session within ten minutes counts too;
-- a site administrator acting on a person's account (another's, or their own through these routes), once found allowed: setting a temporary password (`POST /api/users/{id}/password`), mailing a reset link (`POST /api/users/{id}/password-reset`), deleting a passkey (`DELETE /api/users/{id}/passkeys/{passkey}`), deleting the account (`DELETE /api/users/{id}`), ending the person's sessions or one of them (`DELETE /api/users/{id}/sessions`, `DELETE /api/users/{id}/sessions/{session}`), removing a linked sign-in (`DELETE /api/users/{id}/links/{link}`), and any `PATCH /api/users/{id}` that changes how the person signs in or where their mail goes: `username`, `role`, `email`, `emailVerified` (and `emailMode: "mark"`), `passkeyRequired`, `disabled` (either way), `siteAdmin`. A patch of only `name`, `quota` or `remoteExempt` does not ask. The administrator of an organisation does not act on accounts and is answered `403 account_not_held` as before;
-- what makes a way in for someone else at the site, asked of the session itself (no organisation's single sign-on stands in): the sender of mail (`PUT /api/admin/mail`: every code and reset link goes through it), a sign-in provider of the site (`POST /api/admin/providers`, `PUT`, `PATCH` and `DELETE /api/admin/providers/{id}`, `POST /api/admin/providers/{id}/manifest` and `/manifest/retry`: whoever answers for a provider signs in as the people linked to it), the sign-in settings (`PUT /api/admin/security`, and `PUT /api/admin/settings/{key}` for any `signin.*` or `registration.*` key), and making a site administrator (`siteAdmin: true` in `POST /api/invites` or `POST /api/admin/users`);
+- an organization's protected acts, in the organization's session of an administrator: designating or releasing an emergency account (`PUT /api/admin/tenants/{tenant}/members/{id}/emergency`), changing a rule of signing in or of who may join (`PUT /api/admin/tenants/{tenant}/settings/{key}` for any `signin.*` or `registration.*` key, `signin.ssoOnly` either way), making, changing or deleting a sign-in provider (`POST /api/admin/tenants/{tenant}/providers`, `PATCH` and `DELETE /api/admin/tenants/{tenant}/providers/{id}`) or a verified domain (`DELETE /api/admin/tenants/{tenant}/domains/{domain}`), and making, changing, deleting or giving an organization's custom role (`POST /api/admin/tenants/{tenant}/roles`, `PATCH` and `DELETE …/roles/{id}`, `PUT` and `DELETE …/roles/{id}/holders/{kind}/{subject}`). The confirmation step (`409 confirm_required`) stays: the session is asked first, and then the plan. For these a single sign-on of that organization made in the session within ten minutes counts too;
+- a site administrator acting on a person's account (another's, or their own through these routes), once found allowed: setting a temporary password (`POST /api/users/{id}/password`), mailing a reset link (`POST /api/users/{id}/password-reset`), deleting a passkey (`DELETE /api/users/{id}/passkeys/{passkey}`), deleting the account (`DELETE /api/users/{id}`), ending the person's sessions or one of them (`DELETE /api/users/{id}/sessions`, `DELETE /api/users/{id}/sessions/{session}`), removing a linked sign-in (`DELETE /api/users/{id}/links/{link}`), and any `PATCH /api/users/{id}` that changes how the person signs in or where their mail goes: `username`, `role`, `email`, `emailVerified` (and `emailMode: "mark"`), `passkeyRequired`, `disabled` (either way), `siteAdmin`. A patch of only `name`, `quota` or `remoteExempt` does not ask. The administrator of an organization does not act on accounts and is answered `403 account_not_held` as before;
+- what makes a way in for someone else at the site, asked of the session itself (no organization's single sign-on stands in): the sender of mail (`PUT /api/admin/mail`: every code and reset link goes through it), a sign-in provider of the site (`POST /api/admin/providers`, `PUT`, `PATCH` and `DELETE /api/admin/providers/{id}`, `POST /api/admin/providers/{id}/manifest` and `/manifest/retry`: whoever answers for a provider signs in as the people linked to it), the sign-in settings (`PUT /api/admin/security`, and `PUT /api/admin/settings/{key}` for any `signin.*` or `registration.*` key), and making a site administrator (`siteAdmin: true` in `POST /api/invites` or `POST /api/admin/users`);
 - a bulk action whose single action is one of these (`POST /api/admin/bulk` of `delete_users`, `disable_users`, `enable_users`, `change_capabilities`): the token is kept for the retry. Each confirmed action is pinned to its single route in the source (`bulkTwins`), so the two ask alike;
-- making a way in for someone, in the organisation the request names (where a single sign-on of it within ten minutes counts too, as for its protected acts), once found allowed there: making an account (`POST /api/admin/users`: its link sets the password and proves the address), an invitation that makes an administrator of the organisation or of the site (`POST /api/invites` with `role: "admin"` or `siteAdmin: true`; `POST /api/admin/members/batch` when a row, not a dry run, invites someone as `admin`), and making a member an active administrator (`PATCH /api/admin/tenants/{tenant}/members/{id}` to `role: "admin"`, or back to `active` while `admin`). Inviting or setting a member or a viewer does not ask.
+- making a way in for someone, in the organization the request names (where a single sign-on of it within ten minutes counts too, as for its protected acts), once found allowed there: making an account (`POST /api/admin/users`: its link sets the password and proves the address), an invitation that makes an administrator of the organization or of the site (`POST /api/invites` with `role: "admin"` or `siteAdmin: true`; `POST /api/admin/members/batch` when a row, not a dry run, invites someone as `admin`), and making a member an active administrator (`PATCH /api/admin/tenants/{tenant}/members/{id}` to `role: "admin"`, or back to `active` while `admin`). Inviting or setting a member or a viewer does not ask.
 
-Leaving an organisation is not one: nobody is kept in by it. (The server has
+Leaving an organization is not one: nobody is kept in by it. (The server has
 no route for ending one's own other sessions or deleting one's own account;
 changing the password ends the other sessions, and its one notice says so.)
 The list is pinned in the source (`Routes()` lists it as `StepUp`), so a route
@@ -1930,7 +1966,7 @@ verified or not).
 `tenant` is the tenant the account belongs to; left out it is the acting one: the
 administrator's own, or the one the `PetalBook-Scope` header names (see "Acting
 scope"). A **site administrator** may make accounts in the default tenant (personal
-accounts) or in any organisation; an **organisation administrator** only in their own
+accounts) or in any organization; an **organization administrator** only in their own
 (another tenant is `404 not_found`, as a tenant that does not exist). Either may
 grant `member`, `viewer` or `admin`. `siteAdmin` follows an
 invite's rule, but has to be said: an administrator of the default tenant made by
@@ -1962,9 +1998,9 @@ The administrator never learns a password. The account starts with none and an
   the hour, or the queue was full).
 - `signIn` is `sso`, with `link` and `expires` `null`, when the tenant requires its
   single sign-on for this person: `signin.ssoOnly` on, for a member and for an
-  administrator of the organisation alike (a site administrator keeps the
+  administrator of the organization alike (a site administrator keeps the
   password). No password link is made, since a password is refused there. The address
-  is required (`400 invalid` without one) and must be one the organisation's SSO can
+  is required (`400 invalid` without one) and must be one the organization's SSO can
   vouch for: on a domain the tenant verified, or one routed to it (`400
   email_domain_not_verified` otherwise: any other address could never be claimed, and
   would only be kept from every other sign-in). In the default tenant no such account
@@ -2023,7 +2059,7 @@ neither used nor expired.
 ordinary invite has them empty), or `404 not_found` for a token that is
 unknown, used or expired (a failure of the address). `captcha` as for the
 `invite` context. The answer also has `tenant` (`{"id", "slug", "name"}`, or
-`null` for the personal home): the organisation the invitation is for.
+`null` for the personal home): the organization the invitation is for.
 
 ### `POST /api/invites/accept` (public)
 
@@ -2069,7 +2105,7 @@ From 3.2 `role` and `permissions` are the caller's effective ones, which
 include the roles of their groups, and the Space also has `directRole` (the
 caller's own role, `""` when they reach the space only through groups) and
 `viaGroups`; see "Effective permission" under "Groups". With roles of the
-organisation's spaces `role` and `directRole` may also be the id of a space role,
+organization's spaces `role` and `directRole` may also be the id of a space role,
 or `""` when the permissions are held by no role exactly (see "Space roles" under
 "Members"); when they are the id of a space role the Space also has `roleName` and
 `directRoleName`, the role's name (absent for a built-in role and for `""`). Clients
@@ -2091,7 +2127,7 @@ renames either in the space's settings (`PATCH /api/spaces/{space}`). `disabled`
 administrator has switched the space off (see "Administration"): it stays in
 its members' lists, with the permissions they would have, but every request
 that opens it answers `403 space_disabled`. `icon` is the space's icon (3.9, see
-"A space's icon"): `{"emoji": "🌸"}`, `{"icon": "book"}`, `{"url":
+"A space's icon"): `{"emoji": "🌸"}`, `{"icon": "book"}`, `{"icon": "book", "color": "red"}`, `{"url":
 "/api/avatars/spaces/01JD3K8Q7Z?v=3f9c1a0b2d4e"}` or `null`; it is always there.
 
 From milestone 3.1 a space also has `storage` (see "Server storage"):
@@ -2118,7 +2154,7 @@ name.
 ### Pinned and recent spaces
 
 A person may reach hundreds of spaces (their own, their groups', several
-organisations'), so the space switcher shows a search box, the person's
+organizations'), so the space switcher shows a search box, the person's
 **pinned** spaces and the ones they **visited** most recently, and links to an
 **All spaces** page (searchable, a page of 50 at a time) instead of listing
 everything. Both are the person's own: another member's pins and visits are
@@ -2152,8 +2188,8 @@ never shown.
 - The switcher shows: the search box (matching the name, case and accents
   ignored, as the client already has the list); the pinned spaces in the order
   they were pinned; then up to 8 most recently visited that are not pinned;
-  then "All spaces". With several organisations the rows carry the
-  organisation's logo, as the 3.7 switcher does. With 10 spaces or fewer the
+  then "All spaces". With several organizations the rows carry the
+  organization's logo, as the 3.7 switcher does. With 10 spaces or fewer the
   switcher lists them all as before, with no search box.
 - **Reserved:** when lists reach the thousands, `GET /api/spaces` takes `q`,
   `limit` and `after` and pages on the server; the shape of a Space does not
@@ -2209,18 +2245,18 @@ never merged into one ranked list.
 
 ### `GET /api/spaces/{space}/tenant`
 
-`{"tenant": "<id>"}`: the organisation the space is in (the personal home's id for a
-personal space). It exists so that a link to `/s/{space}` of an organisation other than the
-current one can open it there without asking every organisation. It is a space route that
+`{"tenant": "<id>"}`: the organization the space is in (the personal home's id for a
+personal space). It exists so that a link to `/s/{space}` of an organization other than the
+current one can open it there without asking every organization. It is a space route that
 reads nothing of the space (index only, so an evicted space is not restored): it needs the
 `read` permission. A person who is not a member of the space is told `404 not_found` "No
 such space.", exactly as for a space that does not exist (an administrator of the space's
-own organisation who cannot read it gets the `403 no_permission` every space route gives
-them). A person who is not an active member of the space's organisation (suspended, or
-removed) gets the same `404`. An organisation that asks for a verification first answers
+own organization who cannot read it gets the `403 no_permission` every space route gives
+them). A person who is not an active member of the space's organization (suspended, or
+removed) gets the same `404`. An organization that asks for a verification first answers
 that step (`403 tenant_sso_required` and the others, with `tenant`), as every space route
-does for its members, so the client knows which organisation to show it for. Whatever
-organisation the request names, the answer is the space's.
+does for its members, so the client knows which organization to show it for. Whatever
+organization the request names, the answer is the space's.
 
 ### `POST /api/spaces`
 
@@ -2296,26 +2332,26 @@ section is about people.
 ```
 
 `you` is true for the caller. `role` is what is stored: a built-in role's name, or the
-id of a **space role** of the space's organisation ("Space roles", below);
+id of a **space role** of the space's organization ("Space roles", below);
 `permissions` are what it gives in the space (`read`, `write`, `members`, `manage`).
 `roleName` is the name of that space role (absent for a built-in role).
 
 ### Space roles
 
-An organisation makes roles of its spaces beside `owner`, `editor` and `viewer`
-(`scope: "space"` in "Custom roles of an organisation"; design:
+An organization makes roles of its spaces beside `owner`, `editor` and `viewer`
+(`scope: "space"` in "Custom roles of an organization"; design:
 the server's `docs/design/custom-roles.md`, 3). A member or a group of a space holds either a
-built-in role's name or the id of a space role of **that space's organisation** in
-`role`, one role for each member as before; a role of another organisation, an id
+built-in role's name or the id of a space role of **that space's organization** in
+`role`, one role for each member as before; a role of another organization, an id
 nothing has, and any id in a space of the personal home (a shared space of the
 default tenant takes the built-in roles only) are `400 invalid`. A role that is
-deleted behind a member's back, or an id that matches no role of the organisation,
+deleted behind a member's back, or an id that matches no role of the organization,
 gives nothing: the member is listed with no permissions.
 
 - **What it gives.** The union of the person's own role and their groups' roles, under the
   ceiling of their account (a viewer reads), as before; a custom role gives the permissions of
   its keys (`space.read`, `space.write`, `space.members.manage`, `space.manage`). While the
-  organisation's `features.customRoles` is off the roles give nothing; they are back when it
+  organization's `features.customRoles` is off the roles give nothing; they are back when it
   is on.
 - **How a person's role is named** (`role` and `directRole` of a space in `GET /api/spaces`, and
   `effectiveRole` and `role` of the lists below): the built-in role with exactly the permissions
@@ -2325,8 +2361,8 @@ gives nothing: the member is listed with no permissions.
 - **A custom role's name** comes beside its id wherever the id is said: `roleName` beside `role`,
   `directRoleName` beside `directRole`, `effectiveRoleName` beside `effectiveRole`, each absent for
   a built-in role (and for `""`, or an id of no role: the permissions say what it gives). The name
-  is read with the roles' permissions (the one join, or the one read of the organisation's space
-  roles, that exists only while the organisation has a custom role): a server with none runs the
+  is read with the roles' permissions (the one join, or the one read of the organization's space
+  roles, that exists only while the organization has a custom role): a server with none runs the
   statements it ran before. It is in the Space of `GET /api/spaces` and the single space, in every
   Member and group of `…/members` and of `…/groups` (and in the answers that add or change them), in
   `GET /api/admin/groups/{group}/spaces` (`roleName` beside `role`), and in `members/effective` (`roleName`,
@@ -2342,14 +2378,14 @@ gives nothing: the member is listed with no permissions.
   the others go on, a dry run says the same). Leaving oneself needs no more than being a member.
   An administrator who manages the space through `tenant.spaces.manage` without being a member is
   not bound by it, as before (and never gives or changes an owner: that is a takeover).
-- **Cache.** Changing a space role's keys, deleting it, and a change of the organisation's
+- **Cache.** Changing a space role's keys, deleting it, and a change of the organization's
   `features.customRoles` apply to the holders' very next request: the cached lists of the people
   they reach (directly and through groups) are read again, nobody else's.
 - **Deleting a held space role** needs `replaceWith` (`viewer` or `editor`, as a query parameter of
   `DELETE …/roles/{id}`): its holders are rewritten in the same transaction. Without it
   `409 role_in_use` with `members`, `groups` and `spaces` (how many members, groups and spaces hold
   it).
-- No path moves a space between organisations or makes one personal, so no role is rewritten
+- No path moves a space between organizations or makes one personal, so no role is rewritten
   for that; a space put back from the recycle bin whose recorded role was deleted meanwhile
   comes back with `viewer` for it.
 
@@ -2357,7 +2393,7 @@ gives nothing: the member is listed with no permissions.
 
 Needs `members`. What may be chosen as a role here: `{"roles": [{"id", "name", "description",
 "builtIn", "permissions", "assignable"}]}`, the built-in `owner`, `editor`, `viewer` first (their `id`
-is their name), then the organisation's space roles by name (none for a personal space, and
+is their name), then the organization's space roles by name (none for a personal space, and
 none while `features.customRoles` is off). `id` is what is sent as `role`; `assignable` says the
 caller holds every permission of it (an administrator who is not a member is never offered
 `owner`).
@@ -2372,7 +2408,7 @@ Needs `members`. `{"username": "tang", "role": "editor"}`. `201` with the member
 `404 user_not_found` when no enabled user has that username; `409 exists` when
 they are a member already; `409 personal_space` for a personal space;
 `400 invalid` for a role that is neither one of the three nor a space role of the space's
-organisation; `403 forbidden` (`outranked`) for a role holding permissions the caller lacks in the
+organization; `403 forbidden` (`outranked`) for a role holding permissions the caller lacks in the
 space.
 
 ### `PATCH /api/spaces/{space}/members/{user}`
@@ -2397,17 +2433,17 @@ Removing someone else whose role holds permissions the caller lacks is `403 forb
 ### Direct members of a space: audit
 
 Adding a person to a space, changing their role and removing them (or their
-leaving) are audited, in the organisation the space belongs to, as
+leaving) are audited, in the organization the space belongs to, as
 `space_member_added`, `space_member_role_changed` and `space_member_removed`
 (the audit table of "Groups"). `via` says how: `member` (a member with `members`
-in the space), `admin` (an administrator of the organisation who is not a member of
+in the space), `admin` (an administrator of the organization who is not a member of
 it, `tenant.spaces.manage`), `self` (the person leaving) and `move` (a space
-moved to another organisation: the people who are not people of the target lose
-their place; one row for the space, written in the organisation the space left,
+moved to another organization: the people who are not people of the target lose
+their place; one row for the space, written in the organization the space left,
 as `space_moved_tenant`, and for a merge `merge`). A person added by file
 is in the `members_batch` row, which lists each of them; taking over a space, a
 transfer and a space restored are the rows of their own ("Taking over a space"),
-and a person who leaves the organisation or is deleted loses their places with
+and a person who leaves the organization or is deleted loses their places with
 the `member_removed`, `member_left` or `user_deleted` row, not one row per space.
 Groups in a space are `space_group_*`.
 
@@ -2472,7 +2508,7 @@ result per row, in order: `{"row" (from 1), "user" (as sent), "role", "status",
 | `ok` | space or group batch: the person is (would be) added |
 | `already_member` | already in the space or group (tenant batch: an account that exists, with no group to add) |
 | `not_found` | nobody has this username or address; in a space or group batch also an account of another tenant or a disabled one (as the single add tells them, so that a batch cannot ask the site which accounts exist) |
-| `other_tenant` | no longer answered (3.7): a person who is not in the organisation is told no differently from nobody, so an address is invited and a username is `invalid` |
+| `other_tenant` | no longer answered (3.7): a person who is not in the organization is told no differently from nobody, so an address is invited and a username is `invalid` |
 | `disabled` | tenant batch: a disabled account of the tenant; it is not invited (it still holds its address) |
 | `email_taken` | tenant batch: a deleted account not yet purged holds the address; it is not invited (an address a live account holds is invited like any other: 3.7) |
 | `already_invited` | tenant batch: the address has an open, unexpired invite of the tenant; no new one is made or mailed |
@@ -2497,7 +2533,7 @@ The invitation goes by mail when mail is configured: `mail` on the result is
 anywhere: `token` is given, once, for the administrator to hand over as
 `/invite#{token}`), or `limited` (the cap below is spent: `token` is given). The
 answer's `mail` is `{"configured": bool, "sender": "tenant" | "site" | ""}`. The
-sender is the organisation's own SMTP when it has one in force, else the
+sender is the organization's own SMTP when it has one in force, else the
 server's mail while `mail.useSite` is in effect for it, else none (see "Mail:
 `GET/PUT /api/admin/tenants/{tenant}/mail`"). Sending is capped: three messages
 per address per hour (as every account mail) and 300 invitations per
@@ -2650,7 +2686,7 @@ users are left out. Administrators who are not members are not listed.
 `404 group_not_found` for no such group; `409 exists` when it is a member
 already; `409 personal_space`; `409 group_limit` at 200 groups;
 `400 invalid` for a role that is neither one of the three nor a space role of the space's
-organisation; `403 forbidden` (`outranked`) for a role holding permissions the caller lacks. Its
+organization; `403 forbidden` (`outranked`) for a role holding permissions the caller lacks. Its
 people's very next request sees the space.
 
 #### `PATCH /api/spaces/{space}/groups/{group}`
@@ -2685,7 +2721,7 @@ mapping.
 `GET /api/account` gains `groups`: `[{"id", "name", "source", "admin"}]`, the
 caller's groups by name; `admin` is `true` for a group whose administrator
 they are, holding `group.members.manage` on it now (not while their membership
-of its organisation is suspended, or they are a viewer there).
+of its organization is suspended, or they are a viewer there).
 
 ### Group administrators
 
@@ -2694,47 +2730,47 @@ Milestone 5.10 part 4. A group's member may be its **administrator**
 `group.members.manage` on that group (scope `group`: it is not a tenant key,
 no role holds it, and it is not in a token or a custom role): they add and
 remove the people of the group and see the spaces it is a member of with its
-role in each, and nothing else of the organisation's administration. The
+role in each, and nothing else of the organization's administration. The
 routes below are for them; every one needs a session (an API token is
 `403 token_scope`).
 
-- **Who is one.** The organisation's administrators (`tenant.groups.manage`)
+- **Who is one.** The organization's administrators (`tenant.groups.manage`)
   mark and unmark a member (`PATCH /api/admin/groups/{group}/members/{user}`
   `{"admin": true}`), in a local or a synced group. A person who is not in
-  the group is `404 not_found`; a viewer of the organisation is
+  the group is `404 not_found`; a viewer of the organization is
   `409 group_admin_viewer`, and a member whose membership is suspended is
   `409 group_admin_inactive` (a group administrator who becomes a viewer or is
   suspended holds nothing here until they are not; unmarking is never refused). Leaving the group, being removed from
   it (by hand, by SCIM or by a sign-in's sync: the last membership of the
-  person in it) or from the organisation ends the standing; being added again
+  person in it) or from the organization ends the standing; being added again
   does not bring it back. A synced person keeps it while any of their
   memberships in the group stands.
 - **Appointing others.** The setting `groups.adminsAppoint` (boolean, default
   **off**; site and tenant, see "Settings") says whether a group administrator
   may mark and unmark the group's administrators themselves
   (`PATCH /api/groups/{group}/members/{user}`); while it is off that route is
-  `403 forbidden` for a group administrator and only the organisation's
+  `403 forbidden` for a group administrator and only the organization's
   administrators appoint. A group administrator may unmark themselves in either
   case (stepping down), and never mark themselves.
 - **A synced group** (SCIM or a sign-in's groups) takes its people only from
   its source: its administrators see them and cannot add or remove them
-  (`409 group_synced`). They are still marked by the organisation's
+  (`409 group_synced`). They are still marked by the organization's
   administrators (and, with `groups.adminsAppoint`, by each other).
 - **What a group administrator cannot do.** A group administrator adds only
-  people who are already people of the group's organisation (anyone else is
-  `404 user_not_found`, as for an organisation's administrator), and it
+  people who are already people of the group's organization (anyone else is
+  `404 user_not_found`, as for an organization's administrator), and it
   raises nobody beyond being in the group: adding people to a group is
   refused `403 group_restricted`, nothing added, when the group
-  holds **custom roles of the organisation** (those keys are the
+  holds **custom roles of the organization** (those keys are the
   administrators'), or is a member of a space with the right to manage the
   space or its members (`owner`, or a space role with `space.manage` or
   `space.members.manage`): who is in such a group is decided by the
-  organisation's administrators, who may also name a group administrator
+  organization's administrators, who may also name a group administrator
   there to see and to remove. Removing is never refused for this, and a group
   administrator removing someone from a group that holds custom roles is not
-  subject to the outrank check that applies to the organisation's administrators
+  subject to the outrank check that applies to the organization's administrators
   (`403 forbidden`, `outranked`): that is deliberate. A viewer of the
-  organisation is never added to a group that owns a space (`409` as for an
+  organization is never added to a group that owns a space (`409` as for an
   administrator). A group administrator never adds or removes another
   administrator of the group unless `groups.adminsAppoint` is on
   (`403 forbidden`); they may remove themselves. The limits of "Limits" hold.
@@ -2747,9 +2783,9 @@ The group for one of its administrators:
 `{"id", "name", "description", "source", "people", "admins", "spaces",
 "appoint": bool}`, where `appoint` is whether `groups.adminsAppoint` lets them
 appoint. `404 not_found` for a group the caller is not a member of (or that
-does not exist, or is of another organisation: the same answer), `403 forbidden`
+does not exist, or is of another organization: the same answer), `403 forbidden`
 for a member who is not its administrator (or whose membership of the
-organisation is suspended, or is a viewer).
+organization is suspended, or is a viewer).
 
 #### `GET /api/groups/{group}/members?q={text}&cursor={cursor}&limit={n}`
 
@@ -2793,7 +2829,7 @@ A sign-in provider (see "Sign-in providers") may carry a `groups` setting:
   (default `groups`; when the ID token lacks it, the userinfo response is read,
   see "OpenID Connect and Entra ID"). SAML: an attribute name, every value of it
   (`memberOf`, or `http://schemas.microsoft.com/ws/2008/06/identity/claims/groups`
-  for Entra ID). GitHub: not settable; the values are the organisations the
+  for Entra ID). GitHub: not settable; the values are the organizations the
   person belongs to and their teams, by id (`org:<id>`, `team:<org id>/<team id>`,
   at most 500 and 1,000), read with the `read:org` scope whenever the groups are
   synced or `allow` is set (see "Identity additions", "GitHub").
@@ -2801,12 +2837,12 @@ A sign-in provider (see "Sign-in providers") may carry a `groups` setting:
   values sign in, checked at every sign-in (also with `enabled` off: the claim
   is then read for this alone); a missing claim lets nobody in
   (`sso_error=not_allowed`). On GitHub the values are ids (`org:<id>`), so an
-  `allow` of the company's organisation cuts off whoever leaves it at their
-  next sign-in, through an existing link too (if GitHub's organisation list
+  `allow` of the company's organization cuts off whoever leaves it at their
+  next sign-in, through an existing link too (if GitHub's organization list
   cannot be read, nobody passes).
-- `adminGroups` (3.6 d6): values whose people are the organisation's
+- `adminGroups` (3.6 d6): values whose people are the organization's
   administrators; only on a tenant's own provider and only while it has
-  `features.idpAdmins` (see "Joining an organisation",
+  `features.idpAdmins` (see "Joining an organization",
   `groups.adminGroups`, and `role_from_idp`). The claim is read for this alone when it is
   the only use.
 - `missing`: what happens when the claim is not there at all: `keep` (default:
@@ -2881,7 +2917,7 @@ These rows join those of "Audit log":
 | `members_batch`, `group_members_batch`, `invites_batch` | a batch of people by file was checked or applied ("Adding people in batches") | `dryRun`, `rows`, `counts`, `results` (one per row) and `space`, `group` or `tenant` |
 | `group_self_added` | an administrator added themselves to a group that gave them more in some spaces, or a custom role, with a reason (see "Taking over a space") | `group`, `spaces`, `roles`, `reason` |
 | `groups_synced` | a sign-in changed a person's synced groups | `provider`, `added`, `removed` (group ids) |
-| `role_from_idp` | a sign-in through an organisation's own provider made a person an administrator of it, took the role back, or could not (`skipped`) | `provider`, `from`, `to` (`admin`, or the role given back), and `skipped: "last_emergency_account"` when the role was kept |
+| `role_from_idp` | a sign-in through an organization's own provider made a person an administrator of it, took the role back, or could not (`skipped`) | `provider`, `from`, `to` (`admin`, or the role given back), and `skipped: "last_emergency_account"` when the role was kept |
 | `groups_claim_missing` | a provider with groups on sent no claim (or an overage) | `provider`, `missing` (`keep` or `clear`), `reason` (`absent`, `overage`) |
 | `groups_claim_truncated` | more values than read, or more groups than a person may be in | `provider`, `limit` (`values`, `group_limit`) |
 | `space_group_added`, `space_group_changed`, `space_group_removed` | a group became a member of a space, changed role, or left | `space`, `group`, `role` (old and new for a change) |
@@ -2899,9 +2935,9 @@ The codes of this section, besides those of "Conventions":
 | `group_synced` | 409 | changing a synced group's people by hand |
 | `group_not_synced` | 409 | a mapping entry points to a local group |
 | `group_limit` | 409 | a limit of "Limits" would be passed |
-| `group_admin_viewer` | 409 | marking a viewer of the organisation as a group administrator |
-| `group_admin_inactive` | 409 | marking a member whose membership of the organisation is suspended as a group administrator |
-| `group_restricted` | 403 | a group administrator adding people to a group that holds custom roles of the organisation, or the right to manage a space or its members |
+| `group_admin_viewer` | 409 | marking a viewer of the organization as a group administrator |
+| `group_admin_inactive` | 409 | marking a member whose membership of the organization is suspended as a group administrator |
+| `group_restricted` | 403 | a group administrator adding people to a group that holds custom roles of the organization, or the right to manage a space or its members |
 | `group_in_use` | 409 | deleting a group that is a member of spaces or mapped, without `force=1` (with `{"spaces": n, "mappings": n}`) |
 | `member_via_group` | 409 | leaving a space one reaches only through groups |
 | `user_not_found` | 404 | adding people who do not exist (with `{"missing": [ids]}`; nobody is added) |
@@ -2972,7 +3008,7 @@ allows any).
   ```
 
   `via: "app"` fetches and pushes with an installation token of the App's
-  installation on `account`; `via: "user"` with the GitHub authorisation of the
+  installation on `account`; `via: "user"` with the GitHub authorization of the
   PetalBook user `user` (GitHub account `login`). No secret is stored for the
   space itself and none is returned. `repoId` is GitHub's id of the
   repository. With a GitHub connection, `url` is always `https://github.com/<owner>/<name>.git`.
@@ -3050,7 +3086,7 @@ remote cannot be reached or refuses the credential (nothing is changed, and
 
 `204`. The space becomes local, with everything it has; the credential is
 deleted. Nothing is changed on the remote. A `connection` credential has no secret
-of its own: the App and the user's GitHub authorisation stay as they are.
+of its own: the App and the user's GitHub authorization stay as they are.
 
 From milestone 3.1: `409 remote_required` while the storage policy requires a
 remote of this space (see "Server storage"), and `409 conflict` while the
@@ -3097,7 +3133,7 @@ provider describes itself, connects a person (start, callback, renewal,
 disconnect), lists the places it may create repositories in and the
 repositories it reaches, creates a repository, gives Git a credential, and
 checks its own configuration. GitHub (the App: manifest creation, install and
-authorise in one step, installations shared per tenant) is the first
+authorize in one step, installations shared per tenant) is the first
 implementation; GitLab and Gitea follow in 3.8; plain Git by address, with a
 deploy key or a token, is the provider `git`. Nothing is released, so the
 generic shape replaces the GitHub-only one; there are no aliases.
@@ -3158,11 +3194,11 @@ Any signed-in user: `{"links": [Link], "providers": [Provider]}`.
   person per account at a provider). A link has `id`, `providerId`, `provider`
   (its name), `slug`, `kind`, `label`, `login` (the account's name on the
   platform), `signin` (it signs the person in), `repos` (repositories are
-  connected through it, or were and the person must authorise again), `state`
+  connected through it, or were and the person must authorize again), `state`
   (`ok` or `expired`), `refreshExpires`, `spaces` (how many spaces sync through
   it), `admin` and `created`. The GitHub link is one row for both: signing in
   with GitHub makes it with `signin` and **no token**; "connect repositories"
-  authorises again on the same link and keeps its sign-in. Connecting with
+  authorizes again on the same link and keeps its sign-in. Connecting with
   another account moves the link to that account (refused with
   `connection_error=last_method` when the link is the person's only way to sign
   in, and with `different_account` while spaces sync through the old one).
@@ -3278,9 +3314,9 @@ Every error of a connection has `provider` (the id) next to `error` and
 | `connection_missing` | the person it names has no connection (any more) (as a remote's `errorCode`) |
 | `not_connected` | the request needs the caller's connection and there is none, or it is expired |
 | `installation_gone` | the App was uninstalled or suspended, or the repository left its selection |
-| `access_lost` | the installation is no longer connected to the space's owner here (disconnected), or the credential is not the owner's own (a person's token for an organisation's space), or the person whose own tokens it synced with (`via: "user"`) no longer holds any at that provider (disconnected, unlinked, expired, deleted) |
+| `access_lost` | the installation is no longer connected to the space's owner here (disconnected), or the credential is not the owner's own (a person's token for an organization's space), or the person whose own tokens it synced with (`via: "user"`) no longer holds any at that provider (disconnected, unlinked, expired, deleted) |
 | `repo_not_in_installation` | no installation reaches the repository and it could not be added |
-| `app_not_installed` | the App is not installed where the caller wants a repository (`installUrl`): their own account, or an organisation the App was removed from |
+| `app_not_installed` | the App is not installed where the caller wants a repository (`installUrl`): their own account, or an organization the App was removed from |
 | `app_missing_permission` | the App or its installation lacks a permission (`permission` names the first, `missing` all) |
 | `provider_refused` | the platform refused a person (`message` passes on what it said) |
 | `provider_error` | the platform failed or answered something the server could not use |
@@ -3292,7 +3328,7 @@ Every error of a connection has `provider` (the id) next to `error` and
 | `provider_in_use` | the provider cannot be changed or removed while spaces or people use it |
 | `provider_host_mismatch` | the GitHub App is on another host than the GitHub sign-in provider people linked their accounts on |
 | `account_in_use` | the platform account is connected to another person (any tenant) |
-| `not_installer` | (a callback's `connection_error`, or a pending claim's `error`) the claimer of an organisation's installation is not the GitHub user who installed it, as GitHub's signed webhook said, or no webhook said who did |
+| `not_installer` | (a callback's `connection_error`, or a pending claim's `error`) the claimer of an organization's installation is not the GitHub user who installed it, as GitHub's signed webhook said, or no webhook said who did |
 
 ### Storage
 
@@ -3304,7 +3340,7 @@ secret are in `secrets`), a person's account at it one row of `linked_accounts`
 (tokens on the same row as the sign-in), its installations rows of
 `provider_installations`, each with its one owner here (`owner_user` or
 `owner_tenant`), who installed each one (from the webhook) a row of
-`github_installers`, an organisation's claim that waits for the webhook a row
+`github_installers`, an organization's claim that waits for the webhook a row
 of `github_pending_claims` (expires after 10 minutes), and the reminders of empty repositories rows of
 `repo_leftovers`.
 
@@ -3318,9 +3354,9 @@ when GitHub's event completed a pending claim, the claimer the actor) and
 `github_installation_disconnected` (`installation`, `spaces`: how many lost
 access; `by: "github"`, with no actor, when the App was uninstalled on GitHub),
 the last two in the owner's tenant (a person's, or the
-organisation's). `connection_provider_changed` is the server's own kind: a
+organization's). `connection_provider_changed` is the server's own kind: a
 tenant administrator's `GET /api/admin/audit` does not list it.
-`storage_target_changed` is the organisation's storage target (see "The
+`storage_target_changed` is the organization's storage target (see "The
 tenant's storage target"), in its tenant.
 
 ## The GitHub provider
@@ -3331,13 +3367,13 @@ too). The server has at most one
 GitHub App, which an administrator configures (see "Administration", "Connections", "The GitHub App"); only `github.com` is supported. Three things come from it:
 
 - **Installations**: where the App is installed. Anyone installs it on their own
-  GitHub account, and an organisation's administrators on the organisation's
-  GitHub organisation ("Installations" below); each installation belongs to that
+  GitHub account, and an organization's administrators on the organization's
+  GitHub organization ("Installations" below); each installation belongs to that
   one owner here. An installation token pushes and fetches a space's repository,
-  and creates repositories in an organisation's own installation.
-- **GitHub authorisation**: a PetalBook user connects their GitHub account to
+  and creates repositories in an organization's own installation.
+- **GitHub authorization**: a PetalBook user connects their GitHub account to
   the App. The user token creates repositories in the user's own account and
-  in the organisations GitHub lets that user create them in, and syncs a space
+  in the organizations GitHub lets that user create them in, and syncs a space
   when no installation reaches its repository. What a user token may do is
   what both the user and the App may do: GitHub checks the user's own rights.
 - **Spaces made with a new repository** (`POST /api/spaces` with `storage.sync`),
@@ -3352,7 +3388,7 @@ Its installations are not: each has one owner here.
   space) syncs only through that person's own GitHub link (`via: "user"`) or an
   installation connected to that person (`via: "app"`, the remote naming the
   person, who must still be able to manage the space).
-- An **organisation's space** (a space of any other tenant) syncs only through
+- An **organization's space** (a space of any other tenant) syncs only through
   an installation connected to that tenant (`via: "app"`), never through a
   member's own token: `via: "user"` is `403 owner_not_allowed`, and a remote
   that has one anyway fails with `access_lost`.
@@ -3361,7 +3397,7 @@ Its installations are not: each has one owner here.
   a repository is the creator's tenant's (the default tenant: the creator's own)
   and counts toward its quotas.
 - `features.githubConnect` (site, with a rule per tenant; on by default) says
-  whether people and organisations may install the App: off, the install routes
+  whether people and organizations may install the App: off, the install routes
   answer `403 feature_off` and the app offers no button; what is connected stays
   listed and can be disconnected.
 
@@ -3374,49 +3410,49 @@ do `POST /api/spaces` and `PUT …/remote`.
 | Fetching and pushing a space with `via: "app"` | installation token, narrowed to the one repository, `contents: write` |
 | Fetching and pushing a space with `via: "user"` | the user token of the PetalBook user the remote names |
 | Creating a repository in the user's account | user token (`POST /user/repos`) |
-| Creating a repository in an organisation the user's authorisation lists (a person's space) | user token (`POST /orgs/{org}/repos`) |
-| Creating a repository in the organisation's own installation (an organisation's space) | installation token, `administration: write` (`POST /orgs/{org}/repos`) |
+| Creating a repository in an organization the user's authorization lists (a person's space) | user token (`POST /orgs/{org}/repos`) |
+| Creating a repository in the organization's own installation (an organization's space) | installation token, `administration: write` (`POST /orgs/{org}/repos`) |
 | Checking a claimed installation on the setup callback | the claimer's user token (`GET /user/installations`) |
-| Listing the caller's owners and repositories | user token (a person); the organisation's installations from the database and their installation tokens (an organisation's member) |
+| Listing the caller's owners and repositories | user token (a person); the organization's installations from the database and their installation tokens (an organization's member) |
 
 ### Installations
 
 Anyone may install the server's App on their own GitHub account, and an
-organisation's administrators (key `tenant.github.manage`, held by every tenant
-administrator) on the organisation's GitHub organisation. The installation is
+organization's administrators (key `tenant.github.manage`, held by every tenant
+administrator) on the organization's GitHub organization. The installation is
 then connected to that one owner: the person, or the tenant (not the
 administrator who installed it; any of its administrators manages it).
 
 - `POST /api/account/github/install` `{return?}` (the person's own account) and
   `POST /api/admin/github/install` `{account, return?}` (the acting tenant;
-  `account` is the GitHub organisation's login): `200 {"url": …}`, the App's
+  `account` is the GitHub organization's login): `200 {"url": …}`, the App's
   installation page with a `state`, and a cookie that binds the attempt to the
   browser (10 minutes). Both need `features.githubConnect`
-  (`403 feature_off`); the default tenant has no organisation installations
+  (`403 feature_off`); the default tenant has no organization installations
   (`403 forbidden`). `POST /api/account/links/github/start` with
   `install: true` is the person's install too.
 - The callback is `GET /api/account/links/github/callback` (the App's callback
   URL; GitHub sends `installation_id` and `setup_action`, and a `code` when the
-  App asks for authorisation during installation). The installation is
+  App asks for authorization during installation). The installation is
   connected only when every check holds, in this order:
   1. the attempt is this browser's and this person's (`expired` otherwise);
   2. the person may still connect one for that owner (the feature, and for an
-     organisation the key there): `forbidden`;
+     organization the key there): `forbidden`;
   3. GitHub lists the installation for the person's **own** user token
      (`GET /user/installations`; the token of the `code`, or the person's link
      when there is none: `not_connected` without either). The
      `installation_id` of the query string alone is never trusted:
      `installation_not_yours`;
   4. it is on the account asked for: the person's own GitHub account (type
-     `User`, the id of the token's user) or the organisation named at the start
-     (type `Organization`): `wrong_account`; for an organisation, the claimer
+     `User`, the id of the token's user) or the organization named at the start
+     (type `Organization`): `wrong_account`; for an organization, the claimer
      must also be the GitHub user who installed it: the id of their token's
      user equals the `sender` of GitHub's signed `installation` event
-     (`created`; see "Webhook" below). GitHub lists an organisation's
+     (`created`; see "Webhook" below). GitHub lists an organization's
      installation for any member who reaches one of its repositories, but only
-     the organisation's owners install an App on it (a member's request needs
+     the organization's owners install an App on it (a member's request needs
      an owner's approval, and the approver is then the sender), so this proves
-     an owner's act without the organisation's member list. Anyone else gets
+     an owner's act without the organization's member list. Anyone else gets
      `not_installer` ("the person who installed the App on GitHub connects
      it"), and so does a claim of an installation no event said the installer
      of. GitHub's redirect may come before its event: when no event has come
@@ -3428,23 +3464,23 @@ administrator who installed it; any of its administrators manages it).
      shows `not_installer`) and the claimer may still claim for that owner,
      asked again then: an active account, GitHub connections on for the
      owner's tenant (the site's switch and the tenant's rule) and, for an
-     organisation, `tenant.github.manage` in that tenant (else it shows
+     organization, `tenant.github.manage` in that tenant (else it shows
      `forbidden`). The
      server never polls GitHub for it. Any other
      `setup_action` with no event is `not_installer` at once (or
-     `installation_taken` when another owner here has it). An organisation's
+     `installation_taken` when another owner here has it). An organization's
      claim needs the App to ask for Repository administration (only then do
-     an organisation's owners alone install it there; GitHub lets a member
+     an organization's owners alone install it there; GitHub lets a member
      install an App that does not): without it, on the callback and when the
      event completes a claim, `app_missing_permission`;
-  5. no other person or organisation on this server has it (one statement; of
+  5. no other person or organization on this server has it (one statement; of
      two at once one wins): `installation_taken`, "already connected to another
-     organisation or person on this server".
+     organization or person on this server".
   A person's install also stores their link, as connecting does (its own
-  refusals apply); an organisation's stores nothing of the administrator's. The
+  refusals apply); an organization's stores nothing of the administrator's. The
   browser is sent back to `return` (failures: the person's to
-  `/settings?provider=github&connection_error=<code>`, an organisation's to
-  `return?connection_error=<code>`). `setup_action=request` (an organisation's
+  `/settings?provider=github&connection_error=<code>`, an organization's to
+  `return?connection_error=<code>`). `setup_action=request` (an organization's
   owners must approve first) is `requested`.
 - `GET …/installations` (`/api/account/github` or `/api/admin/github`):
   `{"items": [{"id", "account", "accountType", "owner": {"kind": "person" |
@@ -3482,7 +3518,7 @@ administrator who installed it; any of its administrators manages it).
   remote's provider): under `require: "gitlab"`, losing a GitHub remote
   leaves a space that was overdue overdue, so a remote that does not count
   cannot be used to restart the grace. Connecting the same
-  installation again by the same owner restores the spaces; for an organisation that needs the App uninstalled on GitHub
+  installation again by the same owner restores the spaces; for an organization that needs the App uninstalled on GitHub
   and installed again from here, since who installed it proved one claim (the
   record is used up when the claim succeeds). The spaces listed, counted and marked are the owner's only: a
   space of an earlier owner that still names the installation is not.
@@ -3491,7 +3527,7 @@ administrator who installed it; any of its administrators manages it).
   tokens at its provider. When they go, by the person disconnecting
   (`DELETE /api/account/links/{id}/repos`, or unlinking the account), an
   administrator unlinking it (`DELETE /api/users/{id}/links/{link}`), the
-  authorisation expiring or being revoked, the provider's application being
+  authorization expiring or being revoked, the provider's application being
   replaced, or the person being deleted, then, in the same transaction, every
   remote of theirs that synced with them at that provider shows
   `state: "error"` and `errorCode: "access_lost"` (the rows and the notes stay),
@@ -3537,8 +3573,8 @@ turns it on). Every other provider's App has its own,
   done): a suspension breaks the target and marks its spaces `access_lost`
   without disconnecting the installation; the other two check a broken target
   again, which asks GitHub (once for each target, from the tenant's outbound
-  share) and, when it works, fetches its spaces again. When an organisation
-  claims an installation on the GitHub organisation of one of its broken
+  share) and, when it works, fetches its spaces again. When an organization
+  claims an installation on the GitHub organization of one of its broken
   targets, the target is rebound to it.
 - Any other event or action: `204`, nothing done. Every handled one: `204`.
   A delivery is a few statements on the state database; only the checks of a
@@ -3595,14 +3631,14 @@ cookie that ties the attempt to this browser; the client navigates to `url`.
 - **`install: true`** (what "Connect GitHub" uses): `url` is the App's
   installation page,
   `https://github.com/apps/<slug>/installations/new?state=…`. The App asks for
-  user authorisation during installation (`request_oauth_on_install`), so a
-  person installs the App on their own account (or an organisation) and
-  authorises it in one GitHub flow, and GitHub sends the browser to the callback
+  user authorization during installation (`request_oauth_on_install`), so a
+  person installs the App on their own account (or an organization) and
+  authorizes it in one GitHub flow, and GitHub sends the browser to the callback
   below with `code`, `state`, `installation_id` and `setup_action=install`. An
   App entered by hand needs "Request user authorization (OAuth) during
   installation" ticked in its settings (the one made by the manifest button has
   it). The code of such a flow has no PKCE challenge, so none is sent back.
-  A person who already has the App installed everywhere can still authorise
+  A person who already has the App installed everywhere can still authorize
   alone with:
 - **`install` false or left out**: `url` is
   `https://github.com/login/oauth/authorize?client_id=…&redirect_uri=…&state=…&code_challenge=…&code_challenge_method=S256`.
@@ -3621,20 +3657,20 @@ GitHub suggests the same account. `409 provider_not_configured` when
 GitHub redirects here. The server answers with a redirect (`303`), never JSON:
 to the `return` path on success, to `/settings?connection_error=<code>&provider=github` on failure.
 It needs the session of the user who started the attempt; another session or
-none is `expired`. The same callback serves both starts: a plain authorisation
+none is `expired`. The same callback serves both starts: a plain authorization
 (`code` and `state`) and an installation (`code`, `state`, `installation_id`,
 `setup_action=install`). The server exchanges the code
 (`POST https://github.com/login/oauth/access_token` with the client id and
-secret, the code, `redirect_uri` and, for a plain authorisation, the PKCE
+secret, the code, `redirect_uri` and, for a plain authorization, the PKCE
 verifier), then reads the account with `GET /user`. An installation that
-brought no `code` (the App does not ask for authorisation during installation)
-is `installed`; one an organisation still has to approve
+brought no `code` (the App does not ask for authorization during installation)
+is `installed`; one an organization still has to approve
 (`setup_action=request`) is `requested`.
 
-Codes: `installed` (the App was installed but GitHub sent no code: authorise
+Codes: `installed` (the App was installed but GitHub sent no code: authorize
 once more with `install` false; the App needs "Request user authorization
-(OAuth) during installation"), `requested` (the organisation's owners must
-approve the installation first), `denied` (the user cancelled on GitHub), `expired` (the attempt is
+(OAuth) during installation"), `requested` (the organization's owners must
+approve the installation first), `denied` (the user canceled on GitHub), `expired` (the attempt is
 unknown, used, older than 10 minutes, or of another user), `provider_error`
 (GitHub refused the exchange or could not be reached), `account_in_use`
 (another PetalBook user has connected this GitHub account, in any tenant: the
@@ -3696,22 +3732,22 @@ The accounts the caller can create a repository in, one page at a time:
 ```
 
 For a person (whose new spaces are their own): the caller's own GitHub account,
-when connected, then the organisations among the installations GitHub lists for
+when connected, then the organizations among the installations GitHub lists for
 the caller's connection (`GET /user/installations`, 30 to a page), all
-`via: "user"`. For a member of an organisation (whose new spaces are the
-organisation's): the organisation's own installations on this server only, from
+`via: "user"`. For a member of an organization (whose new spaces are the
+organization's): the organization's own installations on this server only, from
 the database, all `via: "app"`; never the member's own account. `needsInstall` is `true` on the caller's own account when the
 App is not installed there: GitHub lets a user token create repositories only
 in accounts the App is installed on, so a repository in that account is refused
 with `409 app_not_installed` until the person installs it (the web app
 offers "Install on my account": `installUrl` of `GET /api/account/links`, or the
 `install` start above). It is found with one call to GitHub on the first page
-(`GET /users/{login}/installation`, remembered while the App is there; the answer "not installed there" is remembered for a minute per person, so a person without the App does not cost a call or a log line at every visit). `recheck=true`, on the first page, forgets that memory for the caller first: a person who has just installed the App asks again instead of waiting the minute (the web app's "check again"). It is honoured at most once a minute per person: within the minute `recheck=true` is an ordinary call that uses the remembered answer, with no call to GitHub and no error, so looping it cannot use up the App's shared rate limit. Creating a space is never refused by the client on this flag; the server answers `409 app_not_installed`.
+(`GET /users/{login}/installation`, remembered while the App is there; the answer "not installed there" is remembered for a minute per person, so a person without the App does not cost a call or a log line at every visit). `recheck=true`, on the first page, forgets that memory for the caller first: a person who has just installed the App asks again instead of waiting the minute (the web app's "check again"). It is honored at most once a minute per person: within the minute `recheck=true` is an ordinary call that uses the remembered answer, with no call to GitHub and no error, so looping it cannot use up the App's shared rate limit. Creating a space is never refused by the client on this flag; the server answers `409 app_not_installed`.
 `via` says which token creates the repository there. Each page is at most one call
 to GitHub. `cursor` is opaque; `next` is `""` after the last page. A person
 without a connection has none. A person's repository is created with their own
-token, so GitHub's rules for that person in that organisation (who may create
-repositories, whether private ones are allowed) apply; an organisation's with
+token, so GitHub's rules for that person in that organization (who may create
+repositories, whether private ones are allowed) apply; an organization's with
 its installation's token.
 
 ### `GET /api/account/links/github/repos?installation={id}&cursor={cursor}` or `?mine=true`
@@ -3719,10 +3755,10 @@ its installation's token.
 Repositories the caller can connect a space to, 30 to a page, for choosing one
 in `PUT …/remote` or `POST /api/spaces` with `create: false`. `installation`:
 all the repositories of an installation of the space owner's own (the person's,
-or for a member the organisation's; installation token), or for a person those of
+or for a member the organization's; installation token), or for a person those of
 another installation their connection reaches
 (`GET /user/installations/{id}/repositories`). `mine=true`: the caller's own
-repositories (`GET /user/repos?affiliation=owner`); a member of an organisation
+repositories (`GET /user/repos?affiliation=owner`); a member of an organization
 gets `403 owner_not_allowed`.
 
 ```json
@@ -3750,7 +3786,7 @@ filters the page it has, and the user can type `owner/name` instead.
   gets the space's history; one with content gives it to the new space, which
   is pristine. The credential is chosen as `PUT …/remote` would with no `via`
   given: the App when the installation on that repository is the space owner's
-  own (the person's, or the organisation's), otherwise, for a person's space
+  own (the person's, or the organization's), otherwise, for a person's space
   only, the caller's own connection.
 
 The repository is created empty (`auto_init: false`), so the space's first
@@ -3768,7 +3804,7 @@ commit is the repository's first commit, on `main`. The order:
    one can see it and there is no record of it yet.
 3. The repository is created on GitHub (`POST /orgs/{org}/repos` or
    `POST /user/repos`), with the token `via` names.
-4. The space's credential is chosen and checked. For an organisation:
+4. The space's credential is chosen and checked. For an organization:
    `via: "app"`, with a token minted for the new repository alone. For the
    caller's own account: `via: "app"` when the App is installed on that
    account and reaches the repository, otherwise `via: "user"`. When an
@@ -3776,7 +3812,7 @@ commit is the repository's first commit, on `main`. The order:
    repository, and the caller's connection can see that installation, the
    server adds it (`PUT /user/installations/{id}/repositories/{repoId}`, user
    token) and mints again; when it cannot, the caller's own account falls back
-   to `via: "user"` and an organisation fails with
+   to `via: "user"` and an organization fails with
    `409 repo_not_in_installation`. This works whether or not GitHub adds
    a repository an App created to its installation by itself.
 5. `main` is pushed. A repository GitHub has just made is sometimes not found
@@ -3802,7 +3838,7 @@ When a step fails:
   `create: false` when it is the caller's); `403 app_missing_permission`
   when the App or its installation lacks the Administration permission
   (`missing` names it); `403 provider_refused` when GitHub refuses a person
-  (the organisation does not let this person create repositories, or does not
+  (the organization does not let this person create repositories, or does not
   allow private ones: `message` passes on what GitHub said); `400 invalid` for any other refusal
   of the fields; `503 unavailable` when GitHub cannot be reached;
   `429 rate_limited` when GitHub limits the server.
@@ -3877,11 +3913,11 @@ token is deleted.
 
 - `via: "app"`: the installation that reaches the repository
   (`GET /repos/{owner}/{name}/installation`). It must be connected to the
-  space's owner here: for an organisation's space the organisation's, for a
+  space's owner here: for an organization's space the organization's, for a
   person's space the caller's own (the remote then names the caller, who must
   keep `manage`). Otherwise anyone with `manage` in a space could tie it to any
   repository the App reaches.
-- `via: "user"` (a person's space only; an organisation's is `403
+- `via: "user"` (a person's space only; an organization's is `403
   owner_not_allowed`): the caller's connection, which must be able to push. The
   space then syncs as the caller on GitHub. Someone else with `manage` who
   `PUT`s it again ties it to themself. It keeps working only while that user
@@ -3898,7 +3934,7 @@ Errors, besides those of `PUT …/remote`: `409 provider_not_configured`;
 `409 not_connected` (the caller has no connection, or it is
 `expired`); `409 repo_not_in_installation` (`via: "app"` and no
 installation reaches the repository); `403 owner_not_allowed` (the
-installation is not the space owner's own, `via: "user"` for an organisation's
+installation is not the space owner's own, `via: "user"` for an organization's
 space, or the caller's connection cannot push there);
 `403 forbidden` (`via: "user"` and the caller is not in the space's tenant).
 
@@ -3989,7 +4025,7 @@ the safety net.
   running or queued are joined: a burst of pushes makes one pull, and a push
   that arrives while a pull runs makes one more). A closed or evicted space is
   not opened: it is marked `pushedAt`, and its next opening pulls as it always
-  does. A push the server made itself is recognised by its commit and pulls
+  does. A push the server made itself is recognized by its commit and pulls
   nothing (a push of another party that was made on top of it before the
   delivery arrives is not lost: the safety net finds it).
 - **When a space is trusted to be told, and the safety net.** A space polls
@@ -4026,8 +4062,8 @@ the safety net.
 |---|---|---|
 | `provider_not_configured` | 409 | no App, or (for user flows) no client id and secret or no `--public-url` |
 | `not_connected` | 409 | the request needs the caller's GitHub connection and there is none, or it is `expired` |
-| `owner_not_allowed` | 403 | the owner is not one of the caller's owners; the installation that reaches the repository is not the space owner's own; an organisation's space through a person's own connection |
-| `installation_taken` | — | (a callback's `connection_error`) the installation is connected to another person or organisation on this server |
+| `owner_not_allowed` | 403 | the owner is not one of the caller's owners; the installation that reaches the repository is not the space owner's own; an organization's space through a person's own connection |
+| `installation_taken` | — | (a callback's `connection_error`) the installation is connected to another person or organization on this server |
 | `name_taken` | 409 | the owner has a repository of that name |
 | `provider_refused` | 403 | GitHub refused to create the repository (`message` says what GitHub said) |
 | `app_missing_permission` | 403 | the App, or its installation, lacks a permission the call needs (a token GitHub refused with a 403 or 422 that talks about permissions); `missing` lists the names (`administration`, `contents`), `repo` is set when the server had made a repository. It is not the same as the next one: the permission is the problem, not the repository. As the `errorCode` of a space's remote it says syncing needs a permission |
@@ -4288,7 +4324,7 @@ fetches those it does not have, at most `limit` plus half of it, in one
 request (a page of 30 versions of a 4 KB text is about 100–200 KB). A
 version, once fetched, is not fetched again. Following a page through renames
 uses Git's rename detection only for exact renames, which needs no content;
-the page's id recognises the rest, as it already does when Git's detection
+the page's id recognizes the rest, as it already does when Git's detection
 gives up (the heads of the files deleted in one commit, fetched in one
 request). The versions listed are the same as with a full clone.
 
@@ -4315,7 +4351,7 @@ database stay. Lists, the tree, tags, search (the space's and the global one),
 links and backlinks, and the checks are answered from the index without
 fetching anything, as fast as for a cached space. What the index does not
 hold is left out rather than fetched: a backlink's `excerpt` is `""` (it is
-the paragraph, read from the file), a listing has no tag colours and no type
+the paragraph, read from the file), a listing has no tag colors and no type
 a folder gives its pages (both are in files of the space). Everything that
 needs a file restores the space first.
 
@@ -4442,7 +4478,7 @@ draft whose base the file no longer has is `stale`, as after any change made
 elsewhere.
 
 The owners who can still use the space (not disabled, still in their
-organisation), by membership or through a group that owns the space, get
+organization), by membership or through a group that owns the space, get
 one notification of kind `space_refetched` and the audit log a
 `space_refetched` row, also when nothing was kept. They are told once for each
 left-over directory: the audit row names it, and a directory it names is not
@@ -4605,7 +4641,7 @@ move at a time: `409 conflict` while one runs, and also for `PUT` or `DELETE`
 of the attachment repository. `200` with nothing to do when `assets/` is empty.
 The move is a job of the kind `assets.move` (`GET /api/admin/jobs`): it waits
 for its turn with the tenant's other storage work (one at a time per
-organisation, two on the server; `copying` while it waits), and a stop of the
+organization, two on the server; `copying` while it waits), and a stop of the
 server, or a crash, leaves it to go on at the next start. `503 unavailable`
 while the server is stopping: nothing is added.
 
@@ -4791,7 +4827,7 @@ answers is the exception: its summary shows the file, whatever drafts the
 caller has. `created` is absent
 when the header has none. `updated` is when the file was last written.
 `icon` and `color` are the page's own, from its header, and are left out when it has none (see
-"Icons, colours and the presets of the sources"). `cover` is the page's cover
+"Icons, colors and the presets of the sources"). `cover` is the page's cover
 image as a path from the root of the space with a leading `/`
 (`"cover": "/assets/01JD3K8Q7Z/sea-3f9a1c2b.jpg"`, fetched with
 `GET …/files/{path}`); it is left out when the page has none, and when its header
@@ -4805,7 +4841,7 @@ type; whether a type of that name exists is not looked at.
 `props` and `rev` are there only when the listing was asked for them with
 `props=1` (the table view does): `props` is an object of the header's keys
 that are not built in (everything except `id`, `title`, `subtitle`, `source`,
-`tags`, `created`, `type`, `icon`, `color` and `cover`), in header order, `{}` when there are none, and
+`tags`, `created`, `type`, `icon`, `color`, `cover` and `page_width`), in header order, `{}` when there are none, and
 `rev` is the page's rev, which a change of a property needs. Only values a
 table cell can show are in it: text (cut to 300 characters), numbers, true
 and false, and lists of those (the first 100 elements). A nested object, a
@@ -5217,7 +5253,7 @@ written `2026-11-22` (a real date, exactly `YYYY-MM-DD`) is written to the file
 as a YAML date; text that only looks like one (`2026-13-45`, `2026-1-5`) is
 written as a quoted string, and the file never gets an explicit `!!` tag. The keys are any
 that are not built in (`id`, `title`, `subtitle`, `source`, `tags`,
-`created`, `type`, `icon`, `color`, `cover`: save the page to change those) and
+`created`, `type`, `icon`, `color`, `cover`, `page_width`: save the page to change those) and
 not reserved (`publish`, `slug`, `cover_position`); at most 200 keys at once, none both set and unset. A change that
 would leave the file as it is writes nothing and returns the same `rev`.
 
@@ -5259,7 +5295,7 @@ Every listing of pages answers the caller's own drafts' names in place of the
 files': `GET …/pages` (a folder, the pinned pages of `pins=first`, recent pages,
 a tag, a search, a board's column, the table), `GET …/favorites`,
 `GET …/pages/{id}/backlinks` and the `target` of `GET …/pages/{id}/links`. For a
-page the caller has a draft of, `title`, `label` and `untitled` (in favourites
+page the caller has a draft of, `title`, `label` and `untitled` (in favorites
 `name`; in links and backlinks `title` and `untitled`) are what they would be
 if the draft were the file: the draft's title, else the first line of its body
 that has text, cut as a file's is. So a title typed into a new page shows in
@@ -5286,7 +5322,7 @@ The cost is one query of the state database for the listing: the caller's
 drafts of the pages it lists (by the table's primary key, so drafts of other
 pages, held ones among them, cost it nothing), each read for its header and
 the first 2000 characters of its body only. A listing is at most 200 pages and
-a folder's pinned ones (at most 20), favourites are at most 200, so it is one
+a folder's pinned ones (at most 20), favorites are at most 200, so it is one
 query; the links of a page, which have no limit, are asked in queries of 500
 pages. It finds nothing when the caller has no draft of them, which is the
 common case, and a listing without a page makes no query. A draft whose first
@@ -5616,6 +5652,124 @@ commit (or nothing), the same `ids` rules:
   Needs `write`. The commit message names the field and the count.
 
 
+## Exports and downloads
+
+A page, a folder or a whole space is downloaded as a file: a page as Markdown or HTML, a folder or a space as a zip of
+Markdown files or as a static HTML site. The files are those the space has saved, so a reader gets what they see;
+**drafts are never in an export**. The engine (`client/localapi`, `engine/export`) makes the files, so the single-user
+engine and the server answer the same; the server adds the policy, the limits and the audit. Printing a page, or saving
+it as a PDF, is the client's own print view and has no endpoint (see "Printing and PDF").
+
+An export streams: it is written to the response as the files are read, nothing is held in memory but one page (a site
+is rendered and written one page at a time), and nothing is written to the server's disk. Images and other files that are compressed already are stored in the zip as
+they are; only text is compressed. Larger exports are made in the background (later; see below).
+
+#### `GET /api/spaces/{space}/export/plan`
+
+Needs `read`. Query: `format` (`md`, `html` or `site`) and what is exported: `page=<id>`, or `folder=<path>` (a folder and
+everything below it; `folder=` with no value is the whole space). Not both. Answers what the export would be, before
+anything is sent:
+
+```json
+{"mode": "stream", "files": 3, "bytes": 18423, "type": "application/zip"}
+```
+
+- `mode` is `stream` (the `GET …/export` below sends it) or `job` (it is over the limits; see below). `files` counts the
+  pages and the attachments they use, `bytes` is their size in the space. `type` is the media type of the download:
+  `text/markdown`, `text/html` or `application/zip`.
+- Working out a plan reads the pages, so it is limited too: it has a place of its own among the plans being made (the
+  server allows 2 for a person and 4 in all), taken before anything is read; with none, `429 rate_limited` with
+  `Retry-After`. The size of the page files comes from the file system and the number of pages from the index, so an
+  export that is over the limits is answered without opening a page; one inside them is read once, a page at a time, and
+  the reading stops as soon as the export is known to be over.
+- The same errors as the export itself.
+
+#### `GET /api/spaces/{space}/export`
+
+Needs `read`. The same query. The answer is the file, with `Content-Disposition: attachment; filename="…";
+filename*=UTF-8''…` (`filename` is the name with everything outside ASCII replaced by `_`; `filename*` has it whole, for
+titles in any script), `Cache-Control: private, no-store` and `X-Content-Type-Options: nosniff`. The length is not
+known beforehand. The client makes the download with a plain link to this address (an `<a href download>`), never by
+fetching the body into memory, so that the browser streams it to disk; it calls the plan first, to show an error in place.
+
+| Export | Result |
+|---|---|
+| a page, `md`, no attachment | `text/markdown; charset=utf-8`: the page file **byte for byte**, as stored |
+| a page, `md`, with attachments | a zip: `<title>/<title>.md` and `<title>/assets/…`, the links relative |
+| a page, `html` | `text/html; charset=utf-8`: one standalone file, the theme in it, the images as `data:` addresses, at most 2 MiB for each image and 16 MiB for all; a link to another page is its text |
+| a page, `html`, past those caps, with an attachment that is not a PNG, JPEG, GIF or WebP (an SVG, AVIF, BMP or ICO goes beside the page), or with math | a zip: `<title>/<title>.html`, `assets/…`, and the KaTeX files in `_static/` when there is math |
+| a folder or the space, `md` | a zip with the tree from the exported folder down (`<name>/…`), the attachments under `assets/` |
+| a folder or the space, `site` | a zip of a static site, built as the public pages are (`engine/publish`): `index.html`, `{slug}/index.html` for each page, `assets/`, and the KaTeX files in `_static/` when a page has math. Every link between the files names the file (`../beta/index.html`, `../index.html`), so the site opens from a folder on a disk, where a link to a directory would show a listing |
+
+- **Only the destinations change**: in an `md` export every other byte of a page file (the BOM, the line endings, the
+  header) is as stored. What counts as an attachment of a page is what the renderer shows plus every destination found
+  in the text, in the header's `cover` and on the line after `](`, so a page cannot be written to look smaller than it
+  is.
+- **Links are rewritten in the exported copy only**: the files of the space are never changed. In `md` the paths of
+  attachments (`/assets/…` and relative paths alike) and of pages inside the export become relative paths of the zip;
+  a link to a page outside it is left as the page has it (it keeps pointing where the page said, which from a zip on a
+  disk is nowhere; this is deliberate: nothing outside the export is named in it). In `site` and `html` a link to a page outside the export is
+  its text, and an image or file that cannot be exported is its text or its alt text.
+- **Names are safe on every system**: no `..`, no absolute path, no `\`, no character Windows refuses (`<>:"/\|?*`) or
+  control character, no trailing dot or space, no reserved device name (`CON`, `PRN`, `AUX`, `NUL`, `COM1`–`COM9`,
+  `LPT1`–`LPT9`, with or without an extension), at most 120 bytes for one name. Two names that become the same, or
+  differ only by case, get ` (2)`, ` (3)`.
+- **Limits** (the server's; the engine has none and always streams): at most 2,000 files, at most 64 MiB, and every
+  attachment must be a file of the space itself (one only in the attachment repository would have to be fetched, which a
+  download does not do, neither for the plan nor in the middle of a stream). Over them the plan says `job` and the
+  export answers `413 export_too_large`. The stream itself is capped as well: it is cut when it carries more than the
+  limit plus a margin (an eighth and 1 MiB), whatever the plan said, since a file may change between the two calls.
+- **At most one export being sent for a person, and two on the server**: another answers `429 rate_limited` with
+  `Retry-After` (seconds). The place is taken before the pages are read. A person who is making an export is never put
+  behind other requests: exports are the server's lowest priority.
+- **A slow reader does not keep a place**: the connection's write deadline is renewed on each write (30 seconds), and
+  after the first 30 seconds the average rate must stay at 64 KiB a second or more. A download that stalls or crawls is
+  cut and its place is given back; a slow one that moves is not.
+- **Errors**: `400 invalid` (format missing, or not one this export has: a page is `md` or `html`, a folder or space `md`
+  or `site`; both or neither of `page` and `folder`), `403 export_forbidden` (the policy below), `403 forbidden` in a view
+  as a person, `404` (no such page or folder, or a folder without pages; and a space the caller is not in), `409
+  unavailable` (the space's files are not on the server now), `413 export_too_large`, `429 rate_limited`. An API token
+  with `read` may use both routes (the same limits apply); a view as a person may not (`403 view_as_read_only`), and
+  neither may an administrator's view of a space they are not a member of (`403 export_forbidden`; a copy of such a
+  space is the administrators' own export).
+- A failure after the first byte cuts the connection: the browser reports a failed download, not a short file.
+
+#### Policy: `exports.members`
+
+A layered setting (S, T; see "The layered keys"): who may download an export of a space. A choice, `readers` <
+`managers` < `off`, rule `tighten` (a lower layer may only choose a later value), default `readers`. There is no space
+layer: what the organization allows applies to every space in it.
+
+| Value | Who may export |
+|---|---|
+| `readers` | everyone who can read the space |
+| `managers` | those who can manage the space |
+| `off` | nobody; `GET …/export` answers `403 export_forbidden` |
+
+The space object (`GET /api/spaces`, `GET /api/meta`) has `canExport`, true while the caller may export from it; it is
+the result of this setting and of the caller's role, never a permission a role is given. The web hides the download
+choices when it is false (print stays). The setting cannot stop a reader from printing, copying
+or saving what they can see in a browser; it controls what the server hands out as a file.
+
+#### Audit
+
+- A page downloaded: `page_downloaded`, category `downloads` (`audit.downloads`, off by default), with the page id, the
+  format, the `outcome` and the bytes `sent`.
+- A folder or space: `export_created`, category `data` (always written), with `{scope, folder, format, files, bytes,
+  sent, outcome, streamed: true}`.
+
+A row is written for every download that began, that is, that was given its place and its plan and started to stream,
+whatever its end: `outcome` is `complete`, `cut` (the reader went away or was too slow) or `failed` (the server could
+not finish), and `sent` is what went out, which is `0` when it ended before the first byte. A request refused before
+that (forbidden, too large, busy, not found, a plan that cannot be made) writes none.
+
+#### The web
+
+The page menu's **Export…** dialog offers Markdown, HTML and Print or save as PDF. A folder's context menu has **Export
+folder…** (a zip of Markdown, or an HTML site), and the space's settings, General, has **Export space**. They call the
+plan first and show its errors in the dialog: too large (large exports come later, in the background), not allowed, or
+busy (try again in a moment).
+
 ## Page types
 
 A page type says which properties the pages of a kind have. It is a file of
@@ -5626,7 +5780,7 @@ type is made. The `title` in the file is the name people see and can change.
 The properties are the keys of `properties`, and their order in the file is
 their order everywhere.
 
-Each field has a **kind**, which the server recognises from its schema:
+Each field has a **kind**, which the server recognizes from its schema:
 
 | kind | schema |
 |---|---|
@@ -5738,13 +5892,13 @@ refused because of it:
   it. So thirty new bindings and one typo keep the thirty; only the
   entry with the typo is not read (`lost` in the notice), and it is in the
   file and in the copy kept of it. A type file is one JSON document and is
-  read as the version restored. Bindings, views and colours are read from
+  read as the version restored. Bindings, views and colors are read from
   those settings until the file is put right. What was found is remembered for
   the file as it is and the newest commit that changed it, so the history is
   searched once, not for every request, and not again for commits of other
   files.
 - **Repair.** The next change that writes the file (a binding, views, a
-  colour, a folder with settings moved or deleted, a type deleted) is made on
+  color, a folder with settings moved or deleted, a type deleted) is made on
   those settings and written in its place. In the same commit the file as it
   was is kept beside it as `.petalbook/space.yml.unreadable-{time}` (or
   `tags.yml.unreadable-{time}`; the time is UTC, `20261122T163159Z`), so
@@ -5840,7 +5994,7 @@ One entry of a file that reads can be unusable by itself: an entry that is
 not a list of settings (`Tang: yes`), `views` that is not a list, a `type` or
 `color` that is not text. It reads as not there, everything else in the file
 works, and the change that puts something in its place (binding the folder,
-saving its views, setting the colour) writes over it and keeps the file as it
+saving its views, setting the color) writes over it and keeps the file as it
 was, as a copy like the ones above. Such a notice has `entry`: `"Tang"` for the
 entry, `"Tang: views"` or `"Tang: type"` for a setting of it (`"properties: {key}"`
 for a field of a type), with `unreadable` `true` until it is written over and
@@ -5873,7 +6027,7 @@ every change it makes to them:
   a merge key is first written out in its own place (aliases inside it stay
   aliases), and the change is made there; what else refers to the anchor keeps
   what it had. When the node that carries an anchor is removed or replaced (a
-  folder deleted or moved onto, a view removed, a type or colour changed) and
+  folder deleted or moved onto, a view removed, a type or color changed) and
   aliases of it remain, the anchor moves to the first of them and the others
   refer to it there; nothing is copied. Deleting `A` above leaves `B: {type: &t
   wenan}`. The comments of a merge key that is written out stay where it was:
@@ -6002,22 +6156,22 @@ the folder does not exist; `400 invalid` when the type does not exist, or the
 entry of the folder in `space.yml` is not a list of settings. Pages are not changed: their
 `effectiveType` is.
 
-### Icons, colours and the presets of the sources (3.10)
+### Icons, colors and the presets of the sources (3.10)
 
-A folder has an icon and a colour, written under its entry in
+A folder has an icon and a color, written under its entry in
 `.petalbook/space.yml` next to its type and views, and a page has `icon` and
 `color` in its header (fields of every page, not properties of a type). An icon
 is the name of a Lucide icon the web app ships (`book-open`; the list is
 `internal/icons/lucide.txt`) or one emoji, one grapheme cluster of at most 64
 bytes with no control character, space or markup (`<`, `>`, `&`, quotes); a
-colour is one of eight: `red`, `orange`, `amber`, `green`, `teal`, `blue`,
+color is one of eight: `red`, `orange`, `amber`, `green`, `teal`, `blue`,
 `purple`, `pink`. A folder style, a page save or create, and a type's default
-that is none of these is `400 invalid`. An icon or colour that is none, read
+that is none of these is `400 invalid`. An icon or color that is none, read
 from a `space.yml`, a header or a type file written by hand, is read as no icon
-(no colour), and a save that leaves such a value in a header as it was is not
+(no color), and a save that leaves such a value in a header as it was is not
 refused for it. The
 entry of a folder moves with the folder, in the same commit (see Moving a
-folder), so its icon and colour follow it.
+folder), so its icon and color follow it.
 
 A page type may give the default icon of its pages: `x-icon` and `x-color` at the top of its file,
 answered as `icon` and `color` of the type, and written by `PUT …/types/{name}` with `icon` and `color`
@@ -6033,7 +6187,7 @@ offers none.
 `PUT /api/spaces/{space}/folders/style` (write) takes
 `{"folder", "icon", "color"}`; `""` takes one away. `200` with the same,
 the folder as spelled on disk; `404 not_found` for a folder that is not there;
-`400 invalid` for a colour that is none of the eight or an icon that is none (see above).
+`400 invalid` for a color that is none of the eight or an icon that is none (see above).
 
 `GET /api/spaces/{space}/sources` (read) answers
 `{"sources": [{"source", "pages"}]}`, the sources the pages use, most used first
@@ -6070,7 +6224,7 @@ A view is a saved way of looking at the pages of a folder or of a tag: a
 layout, a sort, filters, the field a board is grouped by, the hidden columns of
 a table. A folder's views are written under its entry in
 `.petalbook/space.yml`, next to its type; a tag's under its entry in
-`.petalbook/tags.yml`, next to its colour. The root folder is the key `""`.
+`.petalbook/tags.yml`, next to its color. The root folder is the key `""`.
 
 ```yaml
 folders:
@@ -6094,7 +6248,7 @@ pages, keeps them). Deleting a type keeps the views of the folders that were
 bound to it; unbinding a folder keeps its views. Comments, keys the server does
 not know (in a view, in the entry) and other settings stay in the file: a
 view that is saved again is changed in its own YAML. The settings files are
-read and written the way bindings and tag colours are (a file that cannot be
+read and written the way bindings and tag colors are (a file that cannot be
 used is restored from the history, see Settings files that cannot be used),
 and a change is journaled and committed like any other, in a space that
 follows a remote too. There is no tag rename in the API, so nothing carries a
@@ -6212,7 +6366,7 @@ the views from every writing of the folder in `space.yml`, so none comes back.
 `404 not_found` for a folder that does not exist (a tag need not be in use).
 A write that changes nothing writes nothing.
 
-## Home: the daily text and favourites
+## Home: the daily text and favorites
 
 ### The daily text
 
@@ -6245,10 +6399,10 @@ type (the header's, else the folder's, see Page types). **By language:**
 language keys (`daily: {folder: x, zh: {…}}`) is "all languages": the fallback
 for the languages that have none of their own; written alone it is the source
 of every language. For a language the source is that of the language, else
-that of the language without its region (`zh` for `zh-CN`), else "all
-languages", else, so that a language nobody wrote a source for still gets a
+that of the same language in the same script (`zh-TW` for `zh-HK`), else that
+of the same language, else "all languages", else, so that a language nobody wrote a source for still gets a
 text, the first by the order of the codes. Two spellings of one language
-(`zh:` beside `zh-Hans:`) are read as the one under the canonical key, and the
+(`zh:` beside `zh-CN:`) are read as the one under the canonical key, and the
 next save writes that one key only. Moving or renaming a folder carries the `folder` of
 every source with it, in the same commit as its bindings (and, after a crash,
 at the next start). Deleting a folder leaves the source as it is; it then meets
@@ -6344,11 +6498,11 @@ interfaces that are set up.
 
 ```json
 {"inherit": true, "apis": ["hitokoto"], "options": {"hitokoto": {"categories": ["d", "i"]}},
- "available": [{"id": "hitokoto", "name": "一言", "lang": "zh-Hans", "languages": ["zh-Hans", "zh-Hant"],
+ "available": [{"id": "hitokoto", "name": "一言", "lang": "zh-CN", "languages": ["zh-CN", "zh-TW"],
                 "options": [{"key": "categories", "param": "c", "kind": "multi",
                              "values": [{"value": "a", "label": {"zh-CN": "动画", "en-US": "Anime"}}, "…"]}]},
                {"id": "quotes", "name": "Quotes", "lang": "en"}],
- "languages": ["zh-Hans", "en"], "allowed": {"own": true, "api": true}, "default": {"kind": "list"}}
+ "languages": ["zh-CN", "en-US"], "allowed": {"own": true, "api": true}, "default": {"kind": "list"}}
 ```
 
 `inherit` is whether the space shows the server's default when it has nothing
@@ -6414,7 +6568,7 @@ protection of the network is in one place).
 {"knownLanguages": [ /* below */ ],
  "apis": [ /* interfaces, below */ ],
  "providers": [ /* built-in interfaces, below */ ],
- "lines": {"total": 6, "byLang": {"zh-Hans": 3, "en": 2, "": 1}, "max": 5000}}
+ "lines": {"total": 6, "byLang": {"zh-CN": 3, "en-US": 2, "": 1}, "max": 5000}}
 ```
 
 The interfaces, the providers and the lines only. The default, the languages and
@@ -6459,20 +6613,27 @@ write.
   and rate limit), and the `allow.api` lock does not apply to it: it limits
   what spaces may choose, not the administrators' own default.
 - `languages` are the languages the settings pages have a tab for besides
-  "all languages", as BCP 47 language tags in canonical form (`zh-Hans`,
-  `zh-Hant`, `en`, `pt-BR`; each once, at most 30), `["zh-Hans", "en"]` to begin
-  with. Every language tag anywhere in the daily text (this list, per-language
+  "all languages", as BCP 47 language tags with a region (`zh-CN`,
+  `zh-TW`, `en-US`, `pt-BR`; each once, at most 30), `["zh-CN", "en-US"]` to begin
+  with. A loose or old tag is read as the full one and stored as that (`en` is
+  `en-US`, `zh` and `zh-Hans` are `zh-CN`, `zh-Hant` is `zh-TW`, `ja` is
+  `ja-JP`), here and in every other place the daily text takes a language (a
+  `langMap` key, a source's `lang`, a line's language); a valid tag that is
+  not in the list is kept as written. Every language tag anywhere in the daily text (this list, per-language
   sources, interfaces, lines, the `lang` of `GET …/daily`) must be a well-formed
   tag whose language subtag is in the IANA registry: `cn`, `english` or
   `zh_CN` are refused with `400 invalid`, `error: "bad_language"`. The server
-  writes tags in canonical form (`ZH-cn` is stored as `zh-CN`). A reader's
-  language is matched to the configured ones the usual BCP 47 way (`zh-CN` and
-  `zh-SG` find `zh-Hans`, `zh-TW` and `zh-HK` find `zh-Hant`, `en-GB` finds
-  `en`); another script of the same language is tried before "all languages"
-  (`zh-TW` finds `zh-Hans` when there is no `zh-Hant`), then "all languages". `GET /api/admin/daily` also returns
-  `knownLanguages`: `[{"tag": "zh-Hans", "name": "中文（简体）", "english": "Chinese (Simplified)"}, …]`,
-  the common languages a client offers to pick from (any valid tag may still be
-  typed).
+  writes tags in canonical form (`ZH-cn` is stored as `zh-CN`). The tab a
+  reader sees is chosen in this order: the same tag; the same language in the
+  same script (`zh-HK` and `zh-MO` find `zh-TW`, `zh-SG` finds `zh-CN`, `en-GB`
+  finds `en-US`); the same language in any region or script (`zh-TW` finds
+  `zh-CN` when there is no Traditional one); then "all languages". Of
+  several equal ones the first of the registry's order wins (`zh-TW` before
+  `zh-HK`), else the first configured. `GET /api/admin/daily` also returns
+  `knownLanguages`: `[{"tag": "zh-CN", "name": "简体中文", "english": "Chinese (Simplified)"}, …]`,
+  the common languages a client offers to pick from, named as the registry
+  names the tags it has (`en-GB`, `zh-HK` and `zh-SG` are there so a source can
+  name them; any valid tag may still be typed).
 - `allow` is what the spaces may do: `own` is whether a space may have a source
   of its own (`daily` in its `space.yml`), `api` whether it may choose an
   external interface. Both are `true` until set; `PUT` takes either or both
@@ -6576,7 +6737,7 @@ above that breaks a rule (the message says which), or one of the codes of
 **Built-in interfaces** (`providers`): services the server knows how to ask,
 so an administrator only switches one on — no address, paths or language
 codes to fill in. `GET /api/admin/daily` lists them as
-`{"id": "hitokoto", "name": "一言", "languages": ["zh-Hans", "zh-Hant"], "site": "https://hitokoto.cn", "note": "…", "enabled": false, "refresh": "daily", "minutes": 0, "rps": 20, "maxRps": 20, "skipNew": true, "options": [{"key": "categories", "param": "c", "kind": "multi", "values": [{"value": "a", "label": {"zh-CN": "动画", "en-US": "Anime"}}, "…"]}]}`
+`{"id": "hitokoto", "name": "一言", "languages": ["zh-CN", "zh-TW"], "site": "https://hitokoto.cn", "note": "…", "enabled": false, "refresh": "daily", "minutes": 0, "rps": 20, "maxRps": 20, "skipNew": true, "options": [{"key": "categories", "param": "c", "kind": "multi", "values": [{"value": "a", "label": {"zh-CN": "动画", "en-US": "Anime"}}, "…"]}]}`
 (`options` are what a reader may choose of the service, `[]` for none; `minutes` is set when `refresh` is `"minutes"`; `maxRps` is the service's own limit, the most `rps` may be).
 `PUT /api/admin/daily/providers/{id}` takes `{"enabled": true}` and optionally
 `refresh`, `minutes`, `rps` (not above the service's own limit) and
@@ -6585,24 +6746,24 @@ interface appears in `apis` with `"builtin": true` and can be chosen by spaces
 and as the site default like any other; its address, paths, link and language
 mapping cannot be changed (`400 invalid`, `error: "builtin"`). None is enabled
 until an administrator enables it, and no service is contacted before that.
-Today: `hitokoto` (一言, the international line; `zh-Hans`, `zh-Hant`; link
+Today: `hitokoto` (一言, the international line; `zh-CN`, `zh-TW`; link
 back to the sentence as the service asks, kept in the answer but never shown as a
-link by the web app) `zenquotes` (ZenQuotes, quote of the day; `en`; its terms
+link by the web app) `zenquotes` (ZenQuotes, quote of the day; `en-US`; its terms
 require a link back to ZenQuotes, which PetalBook does not show, so it is in no
-default and an administrator enables it at their own judgement; it allows 5
-requests per 30 seconds per address, so `rps` is at most 0.1), `favqs` (FavQs, quote of the day; `en`), `animechan`
+default and an administrator enables it at their own judgment; it allows 5
+requests per 30 seconds per address, so `rps` is at most 0.1), `favqs` (FavQs, quote of the day; `en-US`), `animechan`
 (Animechan, anime quotes with the anime as `source` and the character as
-`author`; `en`; 100 requests a day per address, so `rps` is at most 1/60 and
+`author`; `en-US`; 100 requests a day per address, so `rps` is at most 1/60 and
 "another" does not ask it again), `dummyjson` (DummyJSON, about 1,400 quotes made
-for developers' tests; `en`; `skipNew`), `jinrishici` (今日诗词, classical
-poetry through the service's older interface; `zh-Hans`, `zh-Hant`; `skipNew`;
-option `category`), `shanbay` (扇贝每日一句; `zh-Hans`, `en`) and `iciba`
-(金山词霸每日一句; `zh-Hans`, `en`). The last two answer in both languages at
+for developers' tests; `en-US`; `skipNew`), `jinrishici` (今日诗词, classical
+poetry through the service's older interface; `zh-CN`, `zh-TW`; `skipNew`;
+option `category`), `shanbay` (扇贝每日一句; `zh-CN`, `en-US`) and `iciba`
+(金山词霸每日一句; `zh-CN`, `en-US`). The last two answer in both languages at
 once: each language is a lane of its own, and a reader gets the one text in
-their language (the translation or note for `zh-Hans`, the English for `en`),
-never both. `shanbay` and `iciba` serve only the languages they have, `zh-Hans`
-and `en`, matched the way languages are everywhere (`zh-Hant` and `zh-TW` are
-matched to `zh-Hans`, `en-GB` to `en`): a reader of another language (`fr`) is
+their language (the translation or note for `zh-CN`, the English for `en-US`),
+never both. `shanbay` and `iciba` serve only the languages they have, `zh-CN`
+and `en-US`, matched the way languages are everywhere (`zh-TW` and `zh-HK` are
+matched to `zh-CN`, `en-GB` to `en-US`): a reader of another language (`fr`) is
 given none of their text, they are skipped, and the next source of the list
 answers (with none the reason is `no_source`). `shanbay` is the interface the service's own mini program uses, not
 a published API, so it may change. `iciba` labels its JSON `text/html`, which is
@@ -6638,15 +6799,21 @@ stored as none). `jinrishici` has `category`: `all`, the first level (`shuqing`,
 publishes that answered with JSON when checked.
 
 **Only the reader's language.** The daily text is in the language of the reader
-and no other: the source for the language they are matched to (BCP 47, so
-`zh-Hant` finds `zh-Hans`), else the one for "all other languages", and when
+and no other: the source for the language they are matched to (matched as above, so
+`zh-HK` finds `zh-TW`), else the one for "all other languages", and when
 there is none the answer has no text and the page shows its greeting alone. Lines
 and pages of another language are not used in its place, and neither is an
 interface a space chose that is made for another language. A built-in interface
 serves the languages it has (`languages` of the provider): `hitokoto` and
 `jinrishici` have Chinese only, `zenquotes`, `favqs`, `animechan` and
 `dummyjson` English only; listing one under a language it does not have is `400
-invalid`, and one listed under `""` is skipped for the readers it has no text for.
+invalid`. Under `""` (and in a space's own list) it may be listed for every
+reader: in a list, the sources that have the reader's language come first and
+take the turns among them, and those that do not follow as a last resort in their
+order, so when no source of the list has the language (一言 alone, an English
+reader) the list is used as it is and the reader gets a text in the source's own
+language rather than an empty card. One that fails or is asked too often falls
+through to the next as before. The settings page notes such a row under it.
 The web app shows the author and source as text, `—— 作者《出处》`, and never as
 a link: `link` is kept in the answer and not drawn.
 
@@ -6665,9 +6832,9 @@ space the list is its `apis` in order, for the reader's language (made for it,
 or else for every language, and none otherwise).
 
 **Language codes in the address**: `{lang}` is filled with the reader's
-language as matched (a canonical BCP 47 tag, e.g. `zh-Hans`). Services that
+language as matched (a canonical BCP 47 tag, e.g. `zh-CN`). Services that
 want another form are given a `langMap` on the interface,
-`{"zh-Hans": "zh", "en": "en"}`, applied before filling in (built-in
+`{"zh-CN": "zh", "en-US": "en"}`, applied before filling in (built-in
 interfaces have theirs set; custom interfaces may set one, keys checked as
 language tags, values 1–35 characters of `[A-Za-z0-9_-]`).
 
@@ -6821,7 +6988,7 @@ those of another language: a reader of a language with none of its own and no
 lines for any language is given none. The line is picked as a page is (from the day and
 `skip`, modulo how many there are).
 
-### Favourites
+### Favorites
 
 A person's own list of pages, folders and saved views in a space, in the order
 they put them. It is kept in the state database, not in the space (nothing is
@@ -6851,32 +7018,32 @@ the index and the settings in one go: no page file is read.
 - `POST …/favorites` with `{"kind": "page", "target": "…"}` adds one at the end
   (one that is there stays where it is) and answers the list. `404` for a page,
   folder or view that is not there, `400 invalid` for a target that cannot be
-  one, the root folder, and a 201st favourite.
+  one, the root folder, and a 201st favorite.
 - `DELETE …/favorites?kind=page&target=…` takes one off (target URL-encoded;
   also one that is `missing`; one that is not there is not an error) and
   answers the list.
 - `PUT …/favorites/order` with `{"items": [{"kind": "page", "target": "…"}, …]}`
-  puts the favourites in that order: those named first, the rest after in the
-  order they had; names that are not favourites are ignored. Answers the list.
+  puts the favorites in that order: those named first, the rest after in the
+  order they had; names that are not favorites are ignored. Answers the list.
 
 Moving or renaming a folder (see `POST …/folders/move`) changes, once it has
-succeeded, the paths of the favourites of every person in the space: of the
+succeeded, the paths of the favorites of every person in the space: of the
 folder, of the folders below it, and of the saved views of those folders. A
-person who already has a favourite at the new path keeps it, and their old one
+person who already has a favorite at the new path keeps it, and their old one
 goes. The move is recorded in the state database before it is made, and the
-record goes with the change of the favourites, whether or not the client is
+record goes with the change of the favorites, whether or not the client is
 still there; a record left by a crash or a failure is settled the next time
-the favourites of the space are read or a folder of it is moved. All records
+the favorites of the space are read or a folder of it is moved. All records
 of a space are settled together, oldest first, in one transaction (all or
 none): a move is taken as made when its folder is gone from the old place,
 whatever its age, or a later move put a folder there, or a folder is at both
 places (the one at the old place is new: it keeps none of the old one's
-favourites); its favourites go to where the folder is, or to its new place
+favorites); its favorites go to where the folder is, or to its new place
 from which a later move carries them on, so moves A to B and B to C take A's
-favourites to C, settled in any order. A record of a folder still where it was
+favorites to C, settled in any order. A record of a folder still where it was
 and not at the new place is forgotten after ten minutes. A move onto a folder
 that is there is refused and not recorded. Deleting a folder leaves the
-favourites, now `missing`.
+favorites, now `missing`.
 
 ## Files
 
@@ -6916,6 +7083,61 @@ carries `cover` only when it is an image of the space: not external (a scheme,
 `webp`, `avif`, `svg`, `bmp` or `ico`. An external cover is shown, if at all,
 only by a client that opens the page, as it loads an image of the body: a
 listing never makes the reader's browser fetch from another host.
+
+### Page width
+
+A page names how wide its column is, in its header: `page_width: wide`. It is a field of every page, like `cover`,
+not a property: a type cannot have a field of that name (`400 invalid`), a property change cannot set it (`400
+invalid`, "save the page"), the table view's `props` do not carry it, and the checks never list it as a field the
+page's type does not have (`not_in_type`). It is stored in the file, so it travels with the page, with its Git
+history and with a copy of the space, and everyone who opens the page sees the same width.
+
+| `page_width` | the column |
+|---|---|
+| absent | the reader's own default (below) |
+| `standard` | 39rem (624 px at the default root size), padding included: about 34 Chinese characters or 70 Latin letters a line at the 17 px body text |
+| `wide` | 52rem (832 px), for tables and wide figures |
+| `full` | the whole pane, less its padding |
+
+The widths are in rem, so they follow the reader's own font size and zoom, and the standard one keeps a line
+within the length people read most comfortably (about 45–75 Latin letters, 30–40 Chinese characters). Below 768 px
+every width fills the pane.
+
+The three words are the only values. A page create or save whose `page_width` is anything else (not text, other
+letters, other case) is `400 invalid` ("meta.page_width must be standard, wide or full."); a new value is written
+trimmed, `""` or `null` takes it away, and a value the file already has (written by hand) is kept as it is on a save
+that leaves it alone. A header with a value that is none of the three reads as no width: `Meta.PageWidth()` of the
+engine gives `""`, and the reader's default applies. The key is named `page_width` and not `width` so that it does not
+take the name from the properties people already give to their own types.
+
+**The reader's default.** Not in the page: the person's own preference `pb.page.width` of `PATCH /api/prefs` (see
+"Preferences"), `"standard"` (when absent), `"wide"` or `"full"`. It is a display preference like the width of the
+side peek: it needs no route and no change of the server, because a preference is any `pb.` key of the file. The width a page is
+shown at is the page's `page_width` when it has one, else the person's default, else `standard`. A client without the
+preference (the person has none, or a value that is none of the three) shows `standard`.
+
+**What a client does with it.** The width is of the column of text and of everything that stands in it: the cover
+banner, the title and its line, the properties, the strip of tools and the blocks follow it. A phone (under 768 px)
+shows every width as `full`: the whole pane with the normal padding. A client sets the width before the first paint, from
+the page it has read and from the preference it keeps in memory, so the column does not move when the page arrives.
+The editor's source view and its split view use the same width: in the split view the two panes share the pane, each
+half of it, and the width bounds what each half holds (the text of the editor side stays in a column of the width, the
+source side takes its half), so a width never makes a pane too narrow to use. A change is a save of the header alone
+(as the icon and the cover are), so it is in the history of the page and can be undone there.
+
+The page published to the web (see "Public pages") honours the page's own `page_width` and nothing else: its column is
+46 rem as standard, 60 rem for `wide` and the whole window for `full`, by a class on the `body`. The reader of a public
+page has no preference of this server.
+
+### Printing and PDF
+
+A page is printed, or saved as a PDF, by the client's own print view, and there is no endpoint for it. The web app opens
+`/s/{space}/p/{id}/print` in the same tab: the page alone (title, icon, a small table of its properties, the cover and the
+text, drawn as a reader sees it), in light colors whatever the theme, which waits for its pictures, fonts, formulas and
+diagrams (for a few seconds at most) and then opens the browser's print dialog, where "Save as PDF" makes the file. It
+reads the page with `GET /api/spaces/{space}/pages/{id}`, as the page view does, so what it shows is what the person is
+allowed to read; its address is the client's, not part of this contract. On paper the page's width (see "Page width")
+is the whole printable width.
 
 ### `POST /api/spaces/{space}/pages/{id}/assets?name={file name}`
 
@@ -6986,7 +7208,7 @@ removal can be undone for 30 days either way.
   days** old (an upload not yet referred to by a page being written is left
   alone), by path, at most 1000. `GET /api/spaces/{space}/checks` counts them as
   other kinds, after those of the index and before `icon_invalid`; `fix` is
-  `null`. (The count is not part of the notification centre's `problems`: they
+  `null`. (The count is not part of the notification center's `problems`: they
   are not something to be told of.) The list is kept for 30 seconds, and dropped
   at once by any change of the space.
 - `POST /api/spaces/{space}/attachments/cleanup` `{"paths": ["assets/…", …]}`
@@ -7334,22 +7556,22 @@ has.
 {"color": "rose"}
 ```
 
-Sets the colour of a tag, or removes it with `{"color": null}`. The colour
+Sets the color of a tag, or removes it with `{"color": null}`. The color
 is either one of the names `gray`, `red`, `orange`, `amber`, `green`, `teal`,
 `blue`, `purple`, `pink`, `rose` (how each looks is the client's business,
-and follows its theme), or a colour of the person's own as `#rrggbb` (six
+and follows its theme), or a color of the person's own as `#rrggbb` (six
 hexadecimal digits; stored in lower case). `200`
 with `{"tag": "栀子", "color": "rose"}` (`color` absent when removed).
 `400 invalid` for another value, for a tag that is empty, longer than 200
 bytes or has a line break in it. A `.petalbook/tags.yml` that cannot be used
 does not stop the change (see Settings files that cannot be used). The
 tag in the address is percent-encoded, so it may contain `/`. The tag need
-not be in use (it is listed, with its colour, once a page uses it). Colours are
+not be in use (it is listed, with its color, once a page uses it). Colors are
 kept in `.petalbook/tags.yml` in the space, so they travel with the
 repository; a change is committed like any other. The same entry of the file
 holds the tag's saved views (see Saved views), which setting or removing the
-colour leaves alone. A colour written as an alias (`color: *c`) is the colour
-of its anchor, and changing or removing the colour of one tag never changes
+color leaves alone. A color written as an alias (`color: *c`) is the color
+of its anchor, and changing or removing the color of one tag never changes
 another's (see Anchors, aliases and merge keys).
 
 ### `POST /api/spaces/{space}/tags/rename`
@@ -7360,7 +7582,7 @@ another's (see Anchors, aliases and merge keys).
 
 Renames a tag in every place that names it, as one change: the header of
 every page that has it, the templates, and its entry in `.petalbook/tags.yml`
-(its colour and saved views). It is one change: one commit, and one push in a
+(its color and saved views). It is one change: one commit, and one push in a
 space that follows a remote; a stop part way is finished at the next start.
 The names are in the body, so a tag with a `/` in it needs no escaping. Tags
 are compared as the index compares them: after trimming, byte for byte. `Foo`
@@ -7389,7 +7611,7 @@ element that a merge or delete takes out, say), so the file is not written. `col
 entry for it. Renaming onto an existing tag is `409 exists` (with `current`:
 `{"pages": n}`, the pages that have the target) unless the request says
 `"merge": true`. A page that has both loses the old one and keeps the first
-place of the new one. The target's colour wins; the source's colour is kept only
+place of the new one. The target's color wins; the source's color is kept only
 if the target has none. The target's saved views come first, then the source's,
 with their ids. If together they would be more than 20, the merge is refused
 with `409 views_full` before anything is written. Any other key the source's
@@ -7408,19 +7630,19 @@ given (confirm again with the new number); `409 exists`; `409 views_full`;
 `409 too_large` with `current: {"pages": n, "max": 5000}` when the tag is on
 more pages than one change may rewrite (the change holds the space's lock while
 it runs); `503` for a `.petalbook/tags.yml` that cannot be used. It needs
-`space.write`, like the colour of a tag. It writes no audit row of its own and
+`space.write`, like the color of a tag. It writes no audit row of its own and
 sends no notification: the commit, with its author, is the record. People's
-favourites of the tag's saved views follow the rename.
+favorites of the tag's saved views follow the rename.
 
 ### `DELETE /api/spaces/{space}/tags?tag={tag}&pages={n}`
 
 Takes the tag out of every page that has it, out of the templates, and removes
-its entry from `.petalbook/tags.yml`, with its colour and saved views, as one
+its entry from `.petalbook/tags.yml`, with its color and saved views, as one
 change. `pages` is required and is checked as for a rename.
 
 `200` with `{"tag": "旧", "pages": 12, "skipped": []}`. The errors are those of a
 rename that apply (`400 invalid`, `404 not_found`, `409 tag_changed`,
-`409 too_large`, `503`). Favourites of the tag's saved views then show as
+`409 too_large`, `503`). Favorites of the tag's saved views then show as
 missing, as those of a deleted folder do.
 
 ## Templates
@@ -7527,7 +7749,7 @@ like a save; `409 conflict` on a stale `baseRev`; `400 invalid` with
 
 ## Notifications
 
-The notification centre (3.10): what happened to the signed-in person that
+The notification center (3.10): what happened to the signed-in person that
 they have not read. Every route here is the caller's own: rows are read by the
 caller's id and tenant, never by an id from the request, so another person's
 (in any tenant) cannot be listed or marked, and a token (`token_scope`) or an
@@ -7556,21 +7778,21 @@ kinds (a registry in the server's code, `store.NotifyKinds`):
 | `todo` | reserved: the sidebar's reminders (5.x) | |
 | `space_taken_over` | an administrator took over a space the person owned (`POST /api/admin/spaces/{space}/takeover`); `ref` is the space; written with the `space_taken_over` audit row | `{"space", "by", "reason"}` |
 | `space_transferred` | an administrator transferred a space the person owned (`…/transfer`); as above, with the `space_transferred` row | `{"space", "by", "reason"}` |
-| `space_refetched` | the server's copy of a space the person owns had lost its repository and was fetched again from the remote (see "A space whose repository is missing"); to each owner, by membership or through a group, who is not disabled and still in the organisation, once for each left-over directory, also when nothing was kept; `ref` is the space; written with the `space_refetched` audit row | `{"space", "ref", "files", "unkept", "journalRecords"}` (`ref` is the kept ref, `""` when nothing was kept; `unkept` counts the entries that could not be kept and stay on the server) |
+| `space_refetched` | the server's copy of a space the person owns had lost its repository and was fetched again from the remote (see "A space whose repository is missing"); to each owner, by membership or through a group, who is not disabled and still in the organization, once for each left-over directory, also when nothing was kept; `ref` is the space; written with the `space_refetched` audit row | `{"space", "ref", "files", "unkept", "journalRecords"}` (`ref` is the kept ref, `""` when nothing was kept; `unkept` counts the entries that could not be kept and stay on the server) |
 | `account_changed` | someone else changed the person's name, username or address (`PATCH /api/users/{id}`); nothing is said of what they did themselves; written with the `user_changed` row | `{"fields": ["name", "username", "email", "emailVerified"], "by"}`, never the values |
 | `password_set` | an administrator gave the person a temporary password; written with the `password_set_by_admin` row | `{"by"}` |
 | `email_released` | an address the person held unverified moved to the account that proved it; written with the `email_released` row | `{"email"}` |
 | `link_reauth` | a linked account's tokens could not be renewed for good (the host revoked or ended the grant): the person connects it again; written once, by the write that marks the link `expired`; `ref` is the provider | `{"provider", "name", "login"}` |
-| `domain_lapsed` | an email domain the person's organisation had verified lapsed: the daily recheck did not find its DNS record for 7 days (see "Email domains and the SSO entry"); to each of the tenant's administrators, with the `domain_lapsed` audit row; `ref` is the domain's key | `{"domain", "missingSince"}` (`domain` as people read it) |
-| `join_requested` | someone asked to join the person's organisation, or was held for its approval (see "Joining an organisation" and "Approving new members"); to each of the tenant's enabled administrators, with the `join_requested` audit row; `ref` is the request | `{"username", "name", "domain"}` |
-| `emergency_signin` | one of the organisation's emergency accounts entered it by its password and a passkey, in place of its single sign-on (see "Emergency accounts"); to each of the organisation's other enabled administrators | `username`, `name`, `until` |
-| `emergency_unready` | the organisation's only ready emergency account, while it requires single sign-on, can no longer be used (its last passkey that presents deleted, or the account disabled or deleted); to each of its other enabled administrators | `username`, `name` |
-| `emergency_action` | someone in the organisation by an emergency proof turned `signin.ssoOnly` off or disabled or deleted a sign-in provider; to each of its other enabled administrators | `username`, `name`, `action` |
+| `domain_lapsed` | an email domain the person's organization had verified lapsed: the daily recheck did not find its DNS record for 7 days (see "Email domains and the SSO entry"); to each of the tenant's administrators, with the `domain_lapsed` audit row; `ref` is the domain's key | `{"domain", "missingSince"}` (`domain` as people read it) |
+| `join_requested` | someone asked to join the person's organization, or was held for its approval (see "Joining an organization" and "Approving new members"); to each of the tenant's enabled administrators, with the `join_requested` audit row; `ref` is the request | `{"username", "name", "domain"}` |
+| `emergency_signin` | one of the organization's emergency accounts entered it by its password and a passkey, in place of its single sign-on (see "Emergency accounts"); to each of the organization's other enabled administrators | `username`, `name`, `until` |
+| `emergency_unready` | the organization's only ready emergency account, while it requires single sign-on, can no longer be used (its last passkey that presents deleted, or the account disabled or deleted); to each of its other enabled administrators | `username`, `name` |
+| `emergency_action` | someone in the organization by an emergency proof turned `signin.ssoOnly` off or disabled or deleted a sign-in provider; to each of its other enabled administrators | `username`, `name`, `action` |
 | `join_approved` | the person's request to join was approved, which made this account; with the `join_approved` audit row; `ref` is the request | `{"tenant", "by"}` (names) |
 | `viewed_as` | an administrator viewed the app as the person, when `admin.viewAs.notify` is `after` or `before` (see "Administrators' views of people"); written with the `view_as_started` row, or (`pending: true`, `ref` the view's id, `until` when it starts unless answered) with `view_as_requested`; the person answers it with `POST /api/me/view-requests/{id}` | `{"by", "reason", "until", "pending"?}` |
-| `space_moved_tenant` | a space the person owns or was a member of moved to another organisation (see "Moving spaces and organisations"); `ref` the space | `{"space", "from", "to", "removed": bool}` |
-| `tenant_merged` | the organisation the person was in was merged into another, or (to its administrators) another was merged into theirs (see "Moving spaces and organisations"); `ref` the target's id | `{"from", "to"}` (the organisations' names) |
-| `feedback_received` | feedback arrived for the organisation or the site (see "Feedback"); to its enabled built-in administrators, at most one an hour for each, the count of what came meanwhile added to it; `ref` is the organisation's id or `site` | `{"to": "organisation" \| "site", "count"}` |
+| `space_moved_tenant` | a space the person owns or was a member of moved to another organization (see "Moving spaces and organizations"); `ref` the space | `{"space", "from", "to", "removed": bool}` |
+| `tenant_merged` | the organization the person was in was merged into another, or (to its administrators) another was merged into theirs (see "Moving spaces and organizations"); `ref` the target's id | `{"from", "to"}` (the organizations' names) |
+| `feedback_received` | feedback arrived for the organization or the site (see "Feedback"); to its enabled built-in administrators, at most one an hour for each, the count of what came meanwhile added to it; `ref` is the organization's id or `site` | `{"to": "organisation" \| "site", "count"}` |
 | `feedback_reply` | an administrator closed the person's feedback with a reply; `ref` is the feedback | `{"kind", "reply"}` |
 | `publishing_taken_down` | an administrator took a space's publishing down (see "Public pages"); to each owner of the space, with the `publishing_taken_down` audit row; `ref` is the space | `{"space", "reason"}` |
 | `publishing_failed` | pushing a space's public pages to a GitHub Pages target kept failing for a day (see "Public pages"; written by that target, built after the part served here); to each owner of the space; `ref` is the space | `{"space", "target", "error"}` |
@@ -7585,7 +7807,7 @@ transaction from one definition, so the two cannot drift apart or exist alone;
 `web/src/i18n/notifyKinds.json` is the registry's list, kept current by a Go
 test, and a web test fails for a kind without its text in both languages. A
 kind this client does not know is shown as a plain notice. Invitations to an
-organisation are not a kind yet: an invite makes an account, so it has no
+organization are not a kind yet: an invite makes an account, so it has no
 recipient who is signed in; the kind is added with the first invitation of an
 existing person.
 
@@ -7662,17 +7884,17 @@ endpoint here answers `404` (the one person there has a space of their own on
 the same machine; the local engine has no drop area).
 
 - **Whose.** The drop area belongs to the person, not to a space, an
-  organisation or the site. Every route below acts on the caller's own items and
-  takes no user or organisation: nobody else's can be named. **No administrator
+  organization or the site. Every route below acts on the caller's own items and
+  takes no user or organization: nobody else's can be named. **No administrator
   API reads another person's drop area**, in the site's scope, in an
-  organisation's console (`PetalBook-Scope` belongs to the administration's
+  organization's console (`PetalBook-Scope` belongs to the administration's
   routes: on a drop route it is `400 invalid`, so entering a console reaches
   nothing here) or in a view as a person (`403 view_as_read_only`). The routes
-  act in no organisation: a person's items are the same whichever one the app is
-  in, and no organisation's proof is asked for them. An API token gets no access in this
+  act in no organization: a person's items are the same whichever one the app is
+  in, and no organization's proof is asked for them. An API token gets no access in this
   round (`403 token_scope`, as for `/api/prefs`), nor does an OAuth access token
-  for `/mcp`. A session made by an organisation's single sign-on by the domain
-  rule is for that organisation only and does not reach it (`403`, as for the
+  for `/mcp`. A session made by an organization's single sign-on by the domain
+  rule is for that organization only and does not reach it (`403`, as for the
   account).
 - **Item.** `{"id", "kind": "text" | "link" | "file", "text"?, "url"?, "title"?,
   "name"?, "type"?, "bytes", "pinned": false, "expires": "…" | null,
@@ -7694,7 +7916,7 @@ the same machine; the local engine has no drop area).
     called. `type` is the type of the file's **first bytes** (the standard
     library's sniffing of the first 512), never of the request or of the name.
 - **Routes** (all `Signed in`, accounts mode, browser session only; they belong
-  to no feature and no organisation, and answer the same whichever organisation
+  to no feature and no organization, and answer the same whichever organization
   the request acts in):
   - `GET /api/drop?cursor=` `{"items": [Item], "next": null | "cursor", "usage":
     {"bytes", "items", "maxBytes", "maxFileBytes", "maxItems"}, "expiryDays": 7}`:
@@ -7738,7 +7960,7 @@ the same machine; the local engine has no drop area).
   a space read only. At most 4 uploads of one person run at once (`429
   rate_limited`).
 - **Settings.** `drop.maxBytes` and `drop.maxFileBytes` are site settings of the
-  kind limit (`Allow`: the drop area belongs to the person, so no organisation has
+  kind limit (`Allow`: the drop area belongs to the person, so no organization has
   a layer of them; a site administrator sets them in the site's settings and the
   change applies to the next upload). There is no `features.drop`.
 - **Serving a file** (`GET /api/drop/{id}/file`). Always `X-Content-Type-Options:
@@ -7832,7 +8054,7 @@ the same machine; the local engine has no drop area).
   be O(1) but has to be kept right by every path that removes rows (sweep, purge,
   crash between file and row) and can drift; the sum cannot. The check and the
   insert run in one transaction after `lockRow` on the person's `users` row (what
-  serialises two connections on PostgreSQL) and under an in-process mutex per
+  serializes two connections on PostgreSQL) and under an in-process mutex per
   person (SQLite's one writer and the uploads of one process). The file is written
   and renamed into place **before** the transaction (so it is short and holds no
   file work); a refusal deletes it again, and a crash between the two leaves a file
@@ -7859,7 +8081,7 @@ the same machine; the local engine has no drop area).
   sub-directories, for a file system that copes badly with very many entries, is a
   later change (the row names no path, so files can move without a change of rows).
 - **No feature switch.** The drop area belongs to the person, so `features.drop`
-  (the earlier draft) is not made: an organisation has no say over what a person
+  (the earlier draft) is not made: an organization has no say over what a person
   keeps for themselves, and the site's two caps are the way to limit it.
 - **Not from the earlier draft**: 100,000-character texts (20,000 now), tokens,
   `DELETE /api/drop?all=1`, `?since=` and `from`, the local engine's drop area and
@@ -7919,7 +8141,7 @@ the same machine; the local engine has no drop area).
 ## Feedback
 
 Owner, 2026-12-10: people send a problem or an idea from inside the app, to
-their organisation's administrators or to whoever runs the server (on the
+their organization's administrators or to whoever runs the server (on the
 official server, us). It stays on this server; nothing is sent elsewhere.
 Public ideas and votes go to the project's discussion site later (a link,
 `feedback.publicUrl`, S, empty by default).
@@ -7929,14 +8151,14 @@ Public ideas and votes go to the project's discussion site later (a link,
   `{"to": "organisation" | "site", "kind": "problem" | "idea" | "question",
   "text": "…" (1 to 5,000 characters), "page": "/s/…" (the app's path, no query),
   "diagnostics": true?, "screenshot": "<upload id>"?}`. `organisation` is the
-  organisation of the current context (not offered in a person's own spaces);
+  organization of the current context (not offered in a person's own spaces);
   `site` reaches the site's administrators. `diagnostics` adds the browser's user agent, the screen size and the language, shown to
   the person before sending. A screenshot is one image the person chose
   (`POST /api/feedback/uploads`, PNG or JPEG, at most 2 MiB, kept only with the
   feedback). At most 10 a day per person (`429`). `201 {"id"}`; audited
   `feedback_sent`.
 - **Reading**: `GET /api/admin/feedback?to=organisation|site&state=open|closed`
-  (keys `tenant.feedback.read` for an organisation's, `site.feedback.read` for
+  (keys `tenant.feedback.read` for an organization's, `site.feedback.read` for
   the site's; newest first, paged by 50), `GET …/{id}` (the screenshot at
   `…/{id}/screenshot`), `PATCH …/{id}` `{"state": "closed", "reply": "…"?}`: a
   reply reaches the sender as a notification (`feedback_reply`, `{"kind",
@@ -7951,8 +8173,8 @@ Public ideas and votes go to the project's discussion site later (a link,
 and tested:
 
 - **Settings.** `features.feedback` is a feature (site and tenant layers,
-  default on, "allow"): an organisation may turn it off for itself unless the
-  site locks it, and while it is off for the caller's organisation both
+  default on, "allow"): an organization may turn it off for itself unless the
+  site locks it, and while it is off for the caller's organization both
   `POST` routes below answer `403 feature_off`. Reading what is already there
   stays open (the administration's list answers while the feature is off, so
   nothing kept is out of reach). `feedback.publicUrl` is a site setting (text,
@@ -7965,8 +8187,8 @@ and tested:
   hold every key), a tenant administrator the tenant key.
 - **Sending** (`POST /api/feedback`, a browser session; a token is
   `403 token_scope`; not offered in single-user mode). `to` `"organisation"`
-  files it under the organisation the request acts in (the current
-  organisation, as for every request); in the personal home, where a person's
+  files it under the organization the request acts in (the current
+  organization, as for every request); in the personal home, where a person's
   own spaces are, it is `400 invalid`, as is an unknown `to` or `kind`, an empty
   `text` (after trimming) or one over 5,000 characters (counted in characters,
   not bytes), or a `text` with a NUL. `page` is optional and is an app path:
@@ -7976,7 +8198,7 @@ and tested:
   path that is longer (as it is written, percent-encoded) to 300 characters. `diagnostics:
   true` adds `{"version"?, "userAgent", "screen", "language"}`: the server
   writes `userAgent` (the request's, cut to 300 characters) and, only on
-  feedback to the `site`, `version` (its own): feedback to an organisation is
+  feedback to the `site`, `version` (its own): feedback to an organization is
   read by its administrators, who are not told the build (see "Meta"), so it
   carries none and a reader copes with its absence; the client sends the other two beside it (`"screen":
   "1280x720"`, `"language": "en-US"`, both optional, `screen` as digits
@@ -8000,15 +8222,15 @@ and tested:
   has taken (`429 rate_limited` beyond); those older than an hour are deleted
   when they upload again and by the daily cleanup, and a file no row names is
   deleted by it too.
-- **Where it goes, who reads it.** An organisation's feedback is read in that
-  organisation's console only (`PetalBook-Scope: tenant:<id>`, or the
-  administrator's own organisation) by holders of `tenant.feedback.read` there;
+- **Where it goes, who reads it.** An organization's feedback is read in that
+  organization's console only (`PetalBook-Scope: tenant:<id>`, or the
+  administrator's own organization) by holders of `tenant.feedback.read` there;
   a tenant never reads another's or the site's. The site's feedback is read in
   the site's scope by holders of `site.feedback.read`. **A site administrator
-  in the site's scope does not see organisations' feedback** (`GET
+  in the site's scope does not see organizations' feedback** (`GET
   /api/admin/feedback?to=organisation` there is `400 invalid`: it is read in the
-  organisation's console); entering the organisation's scope, which is audited
-  (`tenant_console_opened`), reads it as that organisation's administrator,
+  organization's console); entering the organization's scope, which is audited
+  (`tenant_console_opened`), reads it as that organization's administrator,
   and that entry holds no site key, so the site's feedback is `403 forbidden`
   there.
 - **Reading.** `GET /api/admin/feedback?to=organisation|site&state=open|closed
@@ -8025,7 +8247,7 @@ and tested:
   nosniff`, `Content-Disposition: inline; filename="feedback-{id}.{png|jpg}"`,
   `Content-Security-Policy: sandbox; default-src 'none'`, `Cache-Control:
   private, no-store`. An id that is not in the caller's reading (another
-  organisation's, the site's one asked in an organisation's scope, one that is
+  organization's, the site's one asked in an organization's scope, one that is
   gone) is `404 not_found`. `PATCH …/{id}` `{"state": "closed", "reply"?}`
   (`reply` at most 2,000 characters; `state` must be `closed`, else `400
   invalid`; an item that is closed is `409 conflict`) closes it, tells the
@@ -8033,21 +8255,21 @@ and tested:
   `feedback_closed`; it answers the detail. The text is data: the web app shows
   every part of it as plain text.
 - **Telling the readers.** A new item notifies `feedback_received` to the
-  enabled built-in administrators of the organisation (`to` `organisation`), or
+  enabled built-in administrators of the organization (`to` `organisation`), or
   of the site (`site`), the sender excepted, the 50 longest-serving at most (the
   others, and people who read through a custom role, find it in the list; the
-  bound keeps one item's work the same in an organisation of many
+  bound keeps one item's work the same in an organization of many
   administrators). At most one such notification an hour for a
   reader and a target: while the reader's latest is less than an hour old, the
   next item adds one to its `count` and makes no new one (its read state is not
-  touched). `ref` is the organisation's id, or `site`; the payload `{"to",
+  touched). `ref` is the organization's id, or `site`; the payload `{"to",
   "count"}`. `feedback_reply` (`ref` the item's id) is listed wherever the
   person is.
 - **Kept and deleted.** The daily cleanup deletes items older than 365 days
   with their screenshots, and, in batches, uploads that no item took after an
   hour. Purging a person's account (the end of their stay in the recycle bin)
-  deletes their items, uploads and files; deleting an organisation deletes its
-  items. A merge moves the organisation's items to the one it merges into.
+  deletes their items, uploads and files; deleting an organization deletes its
+  items. A merge moves the organization's items to the one it merges into.
 - **Indexes.** The administrator's list reads one index for each target, on
   (`to_kind, tenant_id, id` descending), and the one with the state in its key
   (`to_kind, tenant_id, state, id` descending) when a state is asked for, a page
@@ -8055,11 +8277,11 @@ and tested:
   (`user_id, id`), at most 10 rows. The daily cleanup finds the files in use
   by a partial index on `screenshot` where it is not empty; the uploads waiting
   are indexed by (`user_id, created`) for a person's count and sweep and by
-  `created` for the cleanup's; an organisation's items are deleted through the
+  `created` for the cleanup's; an organization's items are deleted through the
   target's index (`to_kind = 'organisation' AND tenant_id = …`).
 - **Audit**: `feedback_sent` (`id`, `to`, `kind`, `tenant`, `screenshot`,
-  `diagnostics`; the text never) is the organisation's own row for `organisation`
-  and the site's for `site` (an organisation's administrators do not see that
+  `diagnostics`; the text never) is the organization's own row for `organisation`
+  and the site's for `site` (an organization's administrators do not see that
   one); `feedback_closed` (`id`, `to`, `replied`) is the closing
   administrator's.
 
@@ -8079,15 +8301,15 @@ exists (the routes answer `404`, the setting is not offered).
 
 `welcome.space` (S, T): text, the id of a space, or `""` for none (the default).
 It is an ordinary layered setting (see "Settings by layer"): the site's value is
-the default for everyone, an organisation may override it for its own people
+the default for everyone, an organization may override it for its own people
 unless the site locks it, and the site may lock it for everyone
 (`PUT /api/admin/settings/welcome.space` with `lower: {"mode": "lock"}`) or for
-one organisation (`siteLock` on `PUT /api/admin/tenants/{tenant}/settings/welcome.space`).
+one organization (`siteLock` on `PUT /api/admin/tenants/{tenant}/settings/welcome.space`).
 `lower` takes `allow` and `lock` only (`restrict` and `tighten` are `400
-invalid`: a space id has no order). The value in effect for an organisation is
+invalid`: a space id has no order). The value in effect for an organization is
 the one the layers give, strongest first, as for every setting: the site's lock
-over everyone, the site's rule for the organisation, the organisation's own
-value, the site's value. An organisation that sets none follows the site's.
+over everyone, the site's rule for the organization, the organization's own
+value, the site's value. An organization that sets none follows the site's.
 
 Which space may be named (every refusal below is the same `400
 welcome_space_unknown`: nothing tells the cases apart):
@@ -8105,11 +8327,11 @@ welcome_space_unknown`: nothing tells the cases apart):
 - **Where the space belongs**, by the layer written:
   - the site's own value, and the site's lock over everyone, take only a space
     of the **site's scope** (the default tenant, the server's own);
-  - an organisation's layer, written by the site (a `siteLock`, a site rule)
-    takes a space of the site's scope or of **that organisation**;
-  - an organisation's own administrator (a tenant key, not a site key) names
-    **only a space of their own organisation**.
-  A space of another organisation is never accepted. This is the setting's own
+  - an organization's layer, written by the site (a `siteLock`, a site rule)
+    takes a space of the site's scope or of **that organization**;
+  - an organization's own administrator (a tenant key, not a site key) names
+    **only a space of their own organization**.
+  A space of another organization is never accepted. This is the setting's own
   check, so it holds for every way a value is written (plans' rules included).
 - The space is measured when it is named. Over the caps (below) the setting is
   refused: `409 welcome_too_large`, with the counts in the message, and nothing
@@ -8171,8 +8393,21 @@ one of the request that starts its first session, before the job is queued).
   points to nothing in the copy, as a link to a page outside the template does.
 - A template **with no language folder** is copied whole, as before, into the
   welcome folder named in the person's content language (fallback as above).
-- The caps (above) are the whole template's, measured when it is named; the
-  copy also checks the person's limits against what it copies (the folder).
+- **Caps per language folder.** In a template with language folders the caps
+  (200 pages, 50 MiB) apply to **each language folder**, because a person is
+  given only one. Pages outside the language folders are ignored and not
+  counted. The template as a whole holds at most 200 × (the number of registry
+  tags + 1) pages; past that it is refused without being listed. If any language
+  folder is over its cap the template is `too_large`, both when an
+  administrator names it (`409 welcome_too_large`) and in the status. The copy
+  also checks the person's limits against what it copies (the folder).
+- **Status counts.** For a template with language folders, the status's
+  `pages` is the total and `bytes` the sum over the language folders;
+  `languages[]` gives each folder's `pages`, and `outside` the pages outside the
+  folders.
+- **Idempotence.** If a committed copy of any language folder (or, for a
+  template without language folders, of the whole template) is already in the
+  person's space, the job's reason is `already_copied`.
 
 - The copy has the template's **pages**, their **folder structure** and the
   **attachments they use**. Page ids and the links between pages are kept (a
@@ -8199,7 +8434,7 @@ one of the request that starts its first session, before the job is queued).
 - If the template space is deleted (or never existed), **nothing is given**, and
   `GET /api/admin/welcome` shows it as `missing`.
 - The template is checked again at the copy: a stored value that names a space
-  the layer may no longer name (a space of another organisation, say one moved
+  the layer may no longer name (a space of another organization, say one moved
   since) gives **nothing** (`reason` `not_allowed`), as a missing one does.
 
 ### When it is given (the rule awaiting confirmation)
@@ -8211,19 +8446,19 @@ of the server, `welcomeTemplateFor`, so that changing it changes nothing else.*
   account has been dealt with. It is set when the copy is committed, and also
   when there is nothing to give (no template applies, the template is missing,
   not allowed or over the caps, or the copy does not fit the person's limits). Once set, nothing is ever given again: **deleted
-  copies never come back**, and joining another organisation later gives
+  copies never come back**, and joining another organization later gives
   nothing. A copy that has been committed is never made again, even if marking
   it failed (the retry finds the pages and only marks).
-- **Which template.** The account has `welcome_tenant`, the organisation it was
+- **Which template.** The account has `welcome_tenant`, the organization it was
   made in (empty for an account of the personal home), written when the account
   is made. The template is the value of `welcome.space` **in effect for that
-  organisation**: when the site locked its template, it is the site's; otherwise
-  the organisation's own, falling back to the site's; for an account of no
-  organisation, the site's. An organisation whose own value names a space that
+  organization**: when the site locked its template, it is the site's; otherwise
+  the organization's own, falling back to the site's; for an account of no
+  organization, the site's. An organization whose own value names a space that
   is gone does **not** fall back to the site's: it gives nothing. A person who
-  is **no longer an active member** of that organisation at the first sign-in
+  is **no longer an active member** of that organization at the first sign-in
   (removed, or suspended, before it) is given the **site's** template (the
-  site's own value), as an account of no organisation is.
+  site's own value), as an account of no organization is.
 - **When.** At the account's **first sign-in** (the moment a session starts
   for it), whoever made the account: a person who registered, joined by an
   invitation, by the email-domain rule or by single sign-on has their first
@@ -8241,7 +8476,7 @@ of the server, `welcomeTemplateFor`, so that changing it changes nothing else.*
 
 Kind `welcome.copy` (not listed by `GET /api/admin/jobs`: the person's own
 background work, in the class of the server's own: at most 2 run at once on the
-server, none per organisation). `params`: `{"user", "lang"}`, `lang` the
+server, none per organization). `params`: `{"user", "lang"}`, `lang` the
 person's registry tag when the job is queued (a value of an older job, `en` or
 `zh-Hans`, is read as in "Languages"); the lock key
 `welcome:<user>` lets one be queued or running for a person.
@@ -8283,8 +8518,8 @@ The site's console (the site's scope). Needs `site.settings.manage`.
 
 #### `GET /api/admin/tenants/{tenant}/welcome`
 
-An organisation's console. Needs `tenant.settings.read` (a site administrator
-too, for any organisation); `404 not_found` for an organisation the caller may
+An organization's console. Needs `tenant.settings.read` (a site administrator
+too, for any organization); `404 not_found` for an organization the caller may
 not see, as `GET …/settings`. Both answer:
 
 ```json
@@ -8307,16 +8542,16 @@ not see, as `GET …/settings`. Both answer:
   the registry that has none, the folder its people are given instead.
 
 - `own` is the value of the caller's own layer (`""` for none). `follows` says
-  the layer holds **no value of its own**: an organisation that follows the
+  the layer holds **no value of its own**: an organization that follows the
   site's template (`own` is then `""` too). `follows: false` with `own: ""` is an
-  organisation that chose **none**, which overrides the site's. In the site's
+  organization that chose **none**, which overrides the site's. In the site's
   console `follows` is always `false`. `effective.space`
   is what a new person of that scope gets (`""` for none) and `source` the layer
   it comes from (`site`, `tenant`, or `none`). For the site's route they are the
   site's own value.
 - `locked`: the value cannot be changed here. In the site's console: the site has
-  locked its own template over everyone. In an organisation's: the site locks it
-  (over everyone, or for this organisation).
+  locked its own template over everyone. In an organization's: the site locks it
+  (over everyone, or for this organization).
 - `template` is the space in effect, or `null` when there is none:
   `state` `ok`, `missing` (the space is gone; `name` is `""` and the counts 0),
   `too_large` (grown past a cap since it was named; the counts say how far),
@@ -8324,11 +8559,11 @@ not see, as `GET …/settings`. Both answer:
   a space the layer may not name, see above: nobody is given it), `evicted` or
   `archived` (the space is not on the server now; the counts are 0, it is not
   restored for this).
-  `tenant` is, in the **site's** console only, the organisation the space
+  `tenant` is, in the **site's** console only, the organization the space
   belongs to (only for a `not_allowed` value), `null` for a space of the site's
-  scope. An **organisation's** console never shows another organisation: `tenant`
+  scope. An **organization's** console never shows another organization: `tenant`
   is always `null`, a space of the site's scope is shown as the site's template
-  (`source: "site"`) with its name, and a space of another organisation as
+  (`source: "site"`) with its name, and a space of another organization as
   `not_allowed` with `id` and `name` `""` and no counts.
 - The counts are measured from the space as it is on the server, and kept for
   the space's head commit: the next status read with the same head reads
@@ -8381,17 +8616,17 @@ settings.
 
 | Code | Status | When |
 |---|---|---|
-| `welcome_space_unknown` | 400 | naming a space that does not exist, a personal space, a space the writer cannot read through their own access to it, a space of an organisation for the site's own value or lock, a space of another organisation for an organisation's layer, or (for an organisation's own administrator) any space but their organisation's |
-| `welcome_too_large` | 409 | naming a space with more than 200 pages or more than 50 MiB of attachments |
+| `welcome_space_unknown` | 400 | naming a space that does not exist, a personal space, a space the writer cannot read through their own access to it, a space of an organization for the site's own value or lock, a space of another organization for an organization's layer, or (for an organization's own administrator) any space but their organization's |
+| `welcome_too_large` | 409 | naming a space with more than 200 pages or more than 50 MiB of attachments (for a template with language folders: any language folder over either cap, or the whole over the ceiling; see "Per language") |
 | `setting_locked` | 409 | the layer above locks the template |
 
 ### The web
 
-In the site's console and in an organisation's, a **Welcome pages** section
+In the site's console and in an organization's, a **Welcome pages** section
 (under settings) with one control: a **space picker** (the console's own list of
 spaces, searchable: the site's scope in the site's console, that and the
-organisation's own in an organisation's) for the template, and "none" (and, in
-an organisation's, "follow the site's", told apart from "none" by `follows`). Beside it: the page count and
+organization's own in an organization's) for the template, and "none" (and, in
+an organization's, "follow the site's", told apart from "none" by `follows`). Beside it: the page count and
 the size against the caps ("12 of 200 pages, 3.2 of 50 MiB"), "missing" when the
 space is gone, a notice when the site locks it (and, in the site's console, a
 switch to lock it for everyone), and **Preview what a new person gets**, a link
@@ -8410,19 +8645,19 @@ decided and tested:
 - **The rule is a proposal.** Which template a person is given, and when, is the
   owner's proposal and **awaits his final yes**. It is one function, the
   server's `welcomeTemplateFor` (`internal/api/welcome.go`), which answers with
-  the value of `welcome.space` in effect for the organisation the account was
+  the value of `welcome.space` in effect for the organization the account was
   made in (`users.welcome_tenant`; the site's value for an account of none).
   The settings' own layers already give "the site's lock, else the
-  organisation's, falling back to the site's", so the function reads one
+  organization's, falling back to the site's", so the function reads one
   value. Everything else (once per account, the first sign-in, the marking
   after the commit) is the job's and does not depend on the rule. To change who
   gets what, change that function (and the contract above).
 - **Where `welcome_tenant` comes from.** `auth.CreateUser` writes it in the
-  transaction that makes the account, for every account made in an organisation
+  transaction that makes the account, for every account made in an organization
   (an invitation, the email-domain rule, single sign-on, an administrator's
-  create, SCIM, a person registering their own organisation), whatever the way
+  create, SCIM, a person registering their own organization), whatever the way
   in; an account of the personal home leaves it empty. A person who joins an
-  organisation later has it unchanged. At the copy, a person who is no longer an
+  organization later has it unchanged. At the copy, a person who is no longer an
   active member of it (`store.ActiveMember`) is given the site's own value.
 - **The first sign-in.** The hook is the one that already tells the spaces
   manager that someone signed in (`auth.OnSignIn`, after every session that is
@@ -8453,20 +8688,20 @@ the job is given the account's `lang`.
   copy fail (it is tried again; it is not marked).
 - **Who may name which space.** The setting's check (`bindWelcome`, every layer
   and every writer, plans' rules included) takes a space of the default tenant
-  for the site's layer and a space of the default tenant or of the organisation
-  for an organisation's layer. The request (`beforeWelcome`, the value, a
+  for the site's layer and a space of the default tenant or of the organization
+  for an organization's layer. The request (`beforeWelcome`, the value, a
   `siteLock`'s value and a site rule's value) adds what only it knows: the
   writer reads the space through their membership (`spaces.Manager.CanRead`:
   the person's cached list of spaces, direct or by a group, with `read`), and an
-  organisation's own administrator names only their organisation's space. The
-  space model has no "every member of the organisation reads this space"
-  (no organisation-wide visibility or default member role), so the writer's own
-  read is the whole rule; a template that the organisation's members cannot read
+  organization's own administrator names only their organization's space. The
+  space model has no "every member of the organization reads this space"
+  (no organization-wide visibility or default member role), so the writer's own
+  read is the whole rule; a template that the organization's members cannot read
   is copied to them all the same, which is the point of a template, and the one
   who named it could read it.
 - **Checked again at the copy.** `welcomeTemplateFor` checks the value in effect
   against the layer it came from (the site's: the default tenant only; an
-  organisation's: that or its own) and answers `spaces.ErrWelcomeNotAllowed`
+  organization's: that or its own) and answers `spaces.ErrWelcomeNotAllowed`
   otherwise, which the job marks as `not_allowed` with nothing copied.
 - **The person's limits.** Before the copy the job asks `ReadOnlyOf` of the
   personal space and `CheckQuotaRoom` with the bytes of the pages (as pages)
@@ -8502,7 +8737,7 @@ the job is given the account's `lang`.
   routes. Every refusal of who may name which space is the first.
 - **The console.** One tab, Settings → "Welcome pages" (`/admin/settings/welcome`,
   and `/admin/t/{id}/settings/welcome`), in both consoles. The generic list of
-  settings leaves `welcome.space` out. An organisation's picker has three kinds
+  settings leaves `welcome.space` out. An organization's picker has three kinds
   of value: follow the site's (stores nothing), none (stores `""`, which
   overrides the site's), or a space; the status's `follows` tells the first two
   apart when the page is read again.
@@ -8518,13 +8753,13 @@ people management. Built and tested now against local fakes of each service
 (recorded request sequences of Entra ID's and Okta's SCIM clients, a SAML and
 OpenID Connect provider, a GitHub Enterprise Server stub); checked against the
 real services when accounts for them exist. Nothing here is on unless an
-organisation turns it on.
+organization turns it on.
 
 ### SCIM 2.0
 
-- **Where**: `https://{host}/scim/v2/` with a bearer token an organisation's
+- **Where**: `https://{host}/scim/v2/` with a bearer token an organization's
   administrator makes (`POST /api/admin/tenant/scim/tokens` `{"name"}`, shown
-  once, kept as a hash; at most 5; audited). The token names the organisation:
+  once, kept as a hash; at most 5; audited). The token names the organization:
   nothing a SCIM client sends reaches another one. Feature `features.scim`
   (S, T, default off).
 - **Endpoints** (RFC 7643/7644, the subset Entra ID and Okta use):
@@ -8535,20 +8770,20 @@ organisation turns it on.
   path filters). `application/scim+json`; errors in SCIM's shape
   (`scimType`); `ETag`s are not offered.
 - **A SCIM user is a membership, not an account** (accounts are the person's).
-  Creating one with an address on one of the organisation's verified domains
+  Creating one with an address on one of the organization's verified domains
   finds the account that holds that address verified and adds the membership;
   when there is none, an account is made with that address verified and no
-  password (it signs in through the organisation's single sign-on, and can add
+  password (it signs in through the organization's single sign-on, and can add
   its own way in later, as any account). An address outside the verified
   domains is `400` (`scimType: invalidValue`). `userName` is matched to the
   address, `externalId` is kept for the client.
 - **`active: false`** suspends the membership at once: the person's sessions
-  and tokens in the organisation end, their own spaces and other organisations
+  and tokens in the organization end, their own spaces and other organizations
   are untouched; `active: true` brings it back. **DELETE** ends the membership
-  (the person's spaces in the organisation follow "leaving an organisation").
+  (the person's spaces in the organization follow "leaving an organization").
   Name changes update the account's name only while the account's name came
-  from this organisation (an account whose person changed it keeps theirs).
-- **Groups** are synced groups of the organisation (as "Groups from sign-in"):
+  from this organization (an account whose person changed it keeps theirs).
+- **Groups** are synced groups of the organization (as "Groups from sign-in"):
   a SCIM group creates or adopts a group (by `displayName`), and member changes
   take effect at once, sessions included. A group fed by SCIM is not also fed
   by a sign-in claim (`409` when both are set).
@@ -8560,11 +8795,11 @@ organisation turns it on.
 **As built (5.10, 2026-12-10).** What the text above leaves open, as decided
 and tested:
 
-- **The console's routes** (an organisation's administrators, who hold
-  `tenant.settings.read` and `.write` in the organisation they act in; no API
+- **The console's routes** (an organization's administrators, who hold
+  `tenant.settings.read` and `.write` in the organization they act in; no API
   token): `GET /api/admin/tenant/scim` answers `{"enabled", "endpoint",
   "tokens": [{"id", "name", "prefix", "createdBy", "created", "lastUsed"}],
-  "max": 5, "lastSync"}` (`enabled` is `features.scim` for the organisation,
+  "max": 5, "lastSync"}` (`enabled` is `features.scim` for the organization,
   `endpoint` the site's address and `/scim/v2/`, `lastSync` the latest use of
   any token); `POST /api/admin/tenant/scim/tokens` `{"name"}` (1 to 80
   characters, a fresh session as for any way of making people) answers `201`
@@ -8575,7 +8810,7 @@ and tested:
   token's id and name, never the secret. These routes answer while the feature
   is off, so the page can show its switch; only `/scim/v2/` is closed by it.
   The switch is the setting `features.scim` (site and tenant layers, default
-  off, "allow"): an organisation turns it on for itself unless the site locks
+  off, "allow"): an organization turns it on for itself unless the site locks
   it.
 - **The token**: `pbs_` and 43 base-62 characters, sent as `Authorization:
   Bearer`. Only its SHA-256 is kept (with its first twelve characters to tell
@@ -8584,7 +8819,7 @@ and tested:
   revoked, or an API token (`pbk_`) is `401` with `WWW-Authenticate: Bearer`;
   an address that sends twenty in a minute is `429` for the rest of it. A
   session cookie is never read here, and a SCIM token opens nothing of `/api/`.
-  The order of checks is the token, the organisation (disabled: `403
+  The order of checks is the token, the organization (disabled: `403
   tenant_disabled`), the rate limit, the feature (`403 feature_off`), then the
   endpoint. A token's last use is written at most once a minute.
 - **Errors** are SCIM's shape (`schemas`, `status` as a string, `scimType`,
@@ -8603,31 +8838,31 @@ and tested:
   `userName eq` finds the person whose account holds that address verified,
   any of its addresses, by the key addresses are compared with. An address that
   an account only claims (added, not yet confirmed) or that only an
-  organisation's administrator marked verified is no match: anyone may claim a
+  organization's administrator marked verified is no match: anyone may claim a
   free address, so a claim never gives a person's place, their groups or their
   access to another. Not offered: `ETag`s,
   bulk, sorting, password changes; `GET /Users` has no `attributes` or
   `excludedAttributes` (Groups takes `excludedAttributes=members`).
-- **Who a Users resource is**: a membership of the token's organisation (the
+- **Who a Users resource is**: a membership of the token's organization (the
   `id` is the account's) whose account holds a verified address; people without
   one are not listed and not reached, nor is anyone who administers the server (a
   membership of theirs is no SCIM user: `404`, and a POST for their address is
   `403`, nothing changes). `userName` is shown as the client sent it (for a person it never
   named, the account's first verified address, the primary one if it is), `emails`
   echoes it, `name.formatted` and `displayName` are the account's name, `active`
-  is the membership's state; the client's `externalId` is kept per organisation
+  is the membership's state; the client's `externalId` is kept per organization
   (`409 uniqueness` for a second person with it). Every other attribute a client
   sends (phone numbers, titles, the enterprise extension, `emails` as a way to
   change the address, a `password`) is read and left alone: SCIM never touches
   an account's credentials or addresses.
 - **Making a person**: the address is `userName`, on a verified domain of the
-  organisation (`400 invalidValue` otherwise); the person is the account that
+  organization (`400 invalidValue` otherwise); the person is the account that
   holds it verified, or a new account (username from the address, made unique;
   the address verified with `verifiedBy` `scim`; no password). An address another
   account holds only unverified does not block this: the new account takes it,
   as a confirmed sign-up does, and the claim goes. The role is the
-  organisation's `domains.joinRole` (member unless it says viewer), never
-  administrator, and the way in `scim`; this is the organisation's own act, so
+  organization's `domains.joinRole` (member unless it says viewer), never
+  administrator, and the way in `scim`; this is the organization's own act, so
   a person who left it is put back by it. `quota.people` applies (`409
   people_limit`). A person already in it by that address is `409 uniqueness`.
   `active: false` in the POST makes them and suspends them. `member_added`
@@ -8642,9 +8877,9 @@ and tested:
   who changed theirs keeps it; an account that was there before SCIM never has
   its name written); `givenName` and `familyName` count only when both are sent.
 - **`active: false`** suspends as an administrator's suspension does (so the
-  last administrator of the organisation stays: `409 mutability`, `last_admin`,
+  last administrator of the organization stays: `409 mutability`, `last_admin`,
   and the last emergency account likewise) and ends what the person held in the
-  organisation alone: its tokens and OAuth grants (revoked, deleted) and the
+  organization alone: its tokens and OAuth grants (revoked, deleted) and the
   sessions that are for it only (made by its single sign-on by the domain rule).
   `active: true` lifts the suspension and restores none of that; it is audited
   `member_changed` (`via: "scim"`). `scim_user_suspended` carries the counts.
@@ -8654,16 +8889,16 @@ and tested:
   the moment SCIM makes it until the membership is active again, by whoever
   lifts it; one made after that is the one who makes it.
 - **DELETE** of a person is the removal an administrator makes, with the
-  plan of "leaving an organisation" and no heir: a person who is the only owner
+  plan of "leaving an organization" and no heir: a person who is the only owner
   of a space others are in is `409 mutability`, `heir_required` (an administrator
   hands the space on in the console; `active: false` serves meanwhile).
 - **Groups**: a POST names a group by `displayName`. A synced group of that
   name that no sign-in claim maps is adopted; a local group, or one SCIM feeds
   already, is `409 uniqueness`; one a claim maps is `409
   group_source_conflict`, as is mapping a group SCIM feeds, in the provider's
-  setting; the two checks and their writes are serialised, so of a SCIM POST
+  setting; the two checks and their writes are serialized, so of a SCIM POST
   and a mapping that arrive together, one is refused. Otherwise a synced group is made. `members` takes the ids of people
-  of the organisation who are SCIM users (`400 invalidValue` for any other);
+  of the organization who are SCIM users (`400 invalidValue` for any other);
   PATCH takes `add`, `replace` and `remove` of `members` in the forms Entra ID
   (`value` arrays) and Okta (`members[value eq "id"]`) send, and a PUT replaces
   the name, `externalId` and, when it has them, the members. Only the people
@@ -8681,7 +8916,7 @@ and tested:
 - **GitHub Enterprise Server and several Apps**: the GitHub provider becomes a
   list of providers, each with a base URL (`https://github.com` or a GHES
   address) and its own App (id, client id, key, secrets). A site may have
-  several; an organisation may add its own on its GHES (feature
+  several; an organization may add its own on its GHES (feature
   `features.ownGithub`, off by default). Each App has its own webhook address,
   `POST /api/github/{provider}/webhook`; `POST /api/github/webhook` stays for
   the first one. The App manifest flow works for any of them (GHES has the same
@@ -8694,7 +8929,7 @@ and tested:
   `202` while waiting and makes the connection when the person has approved
   (GitHub's device flow, the App's "device flow" switch on).
 - **Groups from GitHub by id**: the values of GitHub's groups claim become
-  `org:<organisation id>` and `team:<organisation id>/<team id>` (the ids
+  `org:<organization id>` and `team:<organization id>/<team id>` (the ids
   GitHub never reuses), with the logins and names shown beside them in the
   administration. Teams are read with `read:org` (`GET /user/teams`, at most
   1,000).
@@ -8716,7 +8951,7 @@ baseline schema changed in place and no migration or compatibility code exists.
   "Sign-in providers": no App): `201` with the administrator's view of "The
   GitHub App". `id` is 1 to 40 of `a-z`, `0-9` and `-`, not `git` or `github`,
   not starting with `t-` (`400 invalid`; `409 exists` for a taken one); at most
-  20 on the server and 3 for an organisation (`409 provider_limit`). With an App
+  20 on the server and 3 for an organization (`409 provider_limit`). With an App
   in the body it is checked with that GitHub first, as `PUT` does, and a failed
   check keeps no provider (`400 app_rejected`, `key_invalid`, `client_rejected`;
   `503 unavailable`). Without one the provider waits for `PUT
@@ -8725,7 +8960,7 @@ baseline schema changed in place and no migration or compatibility code exists.
   …/check`, `POST …/manifest`, `POST …/manifest/retry`, `DELETE
   /api/admin/providers/{id}`. The view gains `id`, `label` (what the provider
   is called), `baseUrl`, `scope` (`site` or `organization`) and, for an
-  organisation's own, `ownerTenant`. `webhookUrl` is the provider's own
+  organization's own, `ownerTenant`. `webhookUrl` is the provider's own
   (`/api/github/{id}/webhook`; the first's is `/api/github/webhook`, and
   `/api/github/github/webhook` is served too), `callbackUrl` is
   `/api/account/links/{id}/callback`, and the manifest's `redirect_url` and
@@ -8740,36 +8975,36 @@ baseline schema changed in place and no migration or compatibility code exists.
   provider at a private network** unless the server runs with
   `--remote-unsafe`: an address that is an IP literal of a loopback, private,
   link-local or other non-public range, or `localhost`, is refused at once
-  (reason `host_not_public`); a name is judged when it is dialled (after it is
+  (reason `host_not_public`); a name is judged when it is dialed (after it is
   resolved, redirects are not followed, no proxy is used), so a name that points
   inside fails the same way, and the first request that meets it answers `400
   invalid` with that reason. This is the guard GitLab and Gitea hosts have, and
   the host must also be allowed by `storage.hosts`. The same holds for an
-  organisation's own provider, with no exception.
-- **Organisation's own provider.** `features.ownGithub` (site; a rule per
+  organization's own provider, with no exception.
+- **Organization's own provider.** `features.ownGithub` (site; a rule per
   tenant; default off). Under the acting tenant, for who holds
   `tenant.github.manage`: `GET /api/admin/github/providers` answers
   `{"providers": […], "own": bool}`: the site's providers (read only: `id`,
   `label`, `baseUrl`, `host`, `scope: "site"`, `configured`, `installUrl`) and
-  the organisation's own (the administrator's view); `own` says whether it may
+  the organization's own (the administrator's view); `own` says whether it may
   add one now. `POST` (same body as the site's, the owner always the acting
   tenant), `GET|PUT|DELETE …/{id}`, `POST …/{id}/check`, `…/manifest` and
   `…/manifest/retry` are the same as the site's. The writes need the feature
-  (`403 feature_off`); `GET` and `DELETE` do not, so an organisation can clean
+  (`403 feature_off`); `GET` and `DELETE` do not, so an organization can clean
   up. The default tenant has none (`403 forbidden`). The provider is **the
-  organisation's alone**: another tenant and a person of the default tenant get
+  organization's alone**: another tenant and a person of the default tenant get
   `404 not_found` from it, and the site's routes and lists do not show it
   (`/api/admin/providers` and `/api/admin/providers/{id}`: `404 not_found` for a
   site administrator too). A site administrator reaches it only by entering the
-  organisation's console (`PetalBook-Scope: tenant:<id>`), which is audited
+  organization's console (`PetalBook-Scope: tenant:<id>`), which is audited
   (`tenant_console_opened`, once an hour for a session and tenant) and then acts
-  as that organisation's administrator, the feature rules above included. No person
-  connects an account at it (`403 owner_not_allowed`), only that organisation
+  as that organization's administrator, the feature rules above included. No person
+  connects an account at it (`403 owner_not_allowed`), only that organization
   connects installations of it (`403 forbidden` for anyone else), and only its
   spaces sync through it. Its webhook takes a new installation only while the
-  site's `features.githubConnect` and the organisation's `features.ownGithub`
+  site's `features.githubConnect` and the organization's `features.ownGithub`
   hold (`403 feature_off`); an uninstall is always taken. Its secrets are the
-  organisation's, sealed in its own scope.
+  organization's, sealed in its own scope.
 - **Secrets** are stored as the first App's are (sealed with the server's key,
   `GET` says only whether each is set, never in an answer, an error or a log).
   The first provider's names are `github.appKey`, `github.clientSecret` and
@@ -8793,8 +9028,8 @@ baseline schema changed in place and no migration or compatibility code exists.
   `/api/account/links/{id}/callback`. A remote's `provider` is the provider's
   id. A storage target's `kind` is the id of its provider (`400 invalid` for
   anything that is not a GitHub provider the tenant may use; the site's target
-  only one of the site's) and its `app` is `site` or, for an organisation's own
-  provider, `tenant`: the `501 not_implemented` of an organisation's own App is
+  only one of the site's) and its `app` is `site` or, for an organization's own
+  provider, `tenant`: the `501 not_implemented` of an organization's own App is
   gone. Push events name their provider: the spaces told are those that follow
   the repository through that provider.
 - **Device code sign-in.** `POST /api/connections/{provider}/device` (a person's
@@ -8814,14 +9049,14 @@ baseline schema changed in place and no migration or compatibility code exists.
   carries `{"error": "device_flow_pending", "message", "interval"}`; when the
   person has approved, `200 {"connected": true, "connection": {login,
   accountId, state, connected, spaces}}`, the link made exactly as the web
-  authorisation makes it (so `409 account_in_use`, `409 different_account` and
+  authorization makes it (so `409 account_in_use`, `409 different_account` and
   `409 last_method` as there, the flow used up). `403 provider_refused` when the
   person did not approve, or the App's "Enable Device Flow" switch is off;
   `409 provider_not_configured` without an App or a client id; `403
-  owner_not_allowed` at an organisation's own provider. Codes live 15 minutes
+  owner_not_allowed` at an organization's own provider. Codes live 15 minutes
   (GitHub's `expires_in`); at most 5,000 flows are held, the oldest ending
   first. Audited as `account_connected` with `via: "device"`.
-- **Groups from GitHub by id.** The values are `org:<id>` for each organisation
+- **Groups from GitHub by id.** The values are `org:<id>` for each organization
   the person belongs to (`GET /user/orgs`, at most 500) and `team:<org id>/<team
   id>` for each team (`GET /user/teams`, at most 1,000 in 10 pages), read with
   `read:org`. A failed read of either leaves the claim missing (the sign-in goes
@@ -8829,19 +9064,19 @@ baseline schema changed in place and no migration or compatibility code exists.
   `groups.adminGroups` of a GitHub provider take **only these values**
   (`^org:[1-9][0-9]*$` or `^team:[1-9][0-9]*/[1-9][0-9]*$`, up to 18 digits):
   a login or a team name is `400 invalid`, whatever was stored before. There is
-  no "by name" matching; the case-insensitive match of organisation logins is
+  no "by name" matching; the case-insensitive match of organization logins is
   gone, since nothing is a login any more. `groups.labels` is an object from a
   value to a text of up to 256 bytes (at most 1,000 entries): what to show
-  beside an id (an organisation's login, `acme/eng (Engineering)`). It is never
+  beside an id (an organization's login, `acme/eng (Engineering)`). It is never
   compared with anything and never read at sign-in; a label stays only beside a
   value that is in the map, `allow` or `adminGroups`. A test sign-in at a GitHub
   provider (`POST …/test`) asks for `read:org` and its result gains `groups`:
   `[{"value": "org:123", "label": "acme"}, {"value": "team:123/456", "label":
-  "acme/eng (Engineering)"}]`, the person's organisations and teams, for the
+  "acme/eng (Engineering)"}]`, the person's organizations and teams, for the
   administrator to map from.
 - **Web.** The site console lists the GitHub providers (a card each, with the
   manifest, check and removal of "The GitHub App"; an "Add" form); the
-  organisation console has the same for its own beside the site's, when it may;
+  organization console has the same for its own beside the site's, when it may;
   a person who can reach GitHub's device page connects with a code from the
   connections settings; the groups editor of a GitHub provider shows each id
   with its label.
@@ -8851,7 +9086,7 @@ baseline schema changed in place and no migration or compatibility code exists.
 The groups of an Entra ID token that only points at them, and the claims an ID
 token lacks. Both use the access token the sign-in's own code gave (kept in the
 callback, never stored), and the provider's own HTTP client: public addresses
-only for an organisation's provider (the site's own are not held to it, as for
+only for an organization's provider (the site's own are not held to it, as for
 its discovery), no redirect followed, an answer of at most 1 MiB, 10 seconds.
 
 #### As built (5.10 part 3, 2026-12-10)
@@ -8961,14 +9196,14 @@ its discovery), no redirect followed, an answer of at most 1 MiB, 10 seconds.
 - A group may have **group administrators** (a member with `admin` in the
   group, see "Group administrators" under "Groups"): they add and remove the
   group's members and see its spaces' grants, without any of the
-  organisation's administration (key `group.members.manage` on that group,
+  organization's administration (key `group.members.manage` on that group,
   which no role holds). A synced group's members come only from its source;
-  its administrators can see but not change them. Only the organisation's
+  its administrators can see but not change them. Only the organization's
   administrators mark them, unless `groups.adminsAppoint` lets the group's
   administrators do it too (default off).
 - **Every change of a group's members is audited** (`group_member_added`,
   `group_member_removed`) with `via`:
-  - `admin`: an organisation's administrator (the routes under
+  - `admin`: an organization's administrator (the routes under
     `/api/admin/groups`, also by file);
   - `group_admin`: a group's administrator (`/api/groups/{group}/members`);
   - `invite`: a person who accepted an invitation, or signed up with one, was
@@ -8977,55 +9212,55 @@ its discovery), no redirect followed, an answer of at most 1 MiB, 10 seconds.
     row; the `scim_group_changed` row remains);
   - `signin_sync`: a sign-in brought a person's groups up to date, or a
     provider's mapping or the provider itself went and took with it what it
-    brought: one row per direction and organisation, only when something
+    brought: one row per direction and organization, only when something
     changed (the `groups_synced` row of a sign-in remains);
-  - `merge`, `move`: none of these changes a group's people (an organisation
+  - `merge`, `move`: none of these changes a group's people (an organization
     merged into another keeps its groups and their members whole, and moving a
     space drops grants, not members), so no group row has them; they are for
     "Direct members of a space: audit".
-  A person who leaves the organisation or is deleted loses their groups with
+  A person who leaves the organization or is deleted loses their groups with
   the `member_removed`, `member_left` or `user_deleted` row, and restoring a
   deleted account brings back its group memberships, recorded only in the
   restore's own row (`user_restored`), with no `group_member_added` row. A row lists at most
   500 people (`users`) and carries the whole number as `count` when there were
   more.
 - **A group's administrator cannot raise anybody**: only people of the group's
-  organisation can be added; the groups that hold custom roles of the
-  organisation, or the right to manage a space or its members: people are added
-  to them by the organisation's administrators only (`403 group_restricted`); a viewer is
+  organization can be added; the groups that hold custom roles of the
+  organization, or the right to manage a space or its members: people are added
+  to them by the organization's administrators only (`403 group_restricted`); a viewer is
   never put in a group that owns a space.
 - **Audit of direct space members** is "Direct members of a space: audit"
   (`space_member_added`, `space_member_role_changed`, `space_member_removed`).
-- **Web.** The groups editor of an organisation's administrators marks and
+- **Web.** The groups editor of an organization's administrators marks and
   unmarks administrators (a person's row, with `admin`); a synced group's
   people are shown read only to its administrators. A person who administers
   a group finds "My groups" in their account menu: each group's people (add
   with the picker, remove, and mark when `appoint`) and the spaces it is in,
   read only.
 
-## Organisation follow-ups
+## Organization follow-ups
 
-Owner, 2026-12-10 (5.14, planned whole): an organisation's own address,
+Owner, 2026-12-10 (5.14, planned whole): an organization's own address,
 approval of new members, agreeing again to changed terms, moving spaces and
-whole organisations, and the safeguards of administrators' views.
+whole organizations, and the safeguards of administrators' views.
 
-### An organisation's own address
+### An organization's own address
 
 - **A host under the site's**: with `--tenant-host-base notes.example.com`
   (a wildcard DNS name and certificate the operator provides; it needs
-  `--public-url`), every organisation is also served at
-  `{slug}.notes.example.com`. **A domain of its own**: an organisation's
+  `--public-url`), every organization is also served at
+  `{slug}.notes.example.com`. **A domain of its own**: an organization's
   administrators add `docs.acme.com` (`POST /api/admin/tenant/hosts`
   `{"host"}`), point it at the server (CNAME) and prove it with a DNS TXT
   record, checked as email domains are (`_petalbook-host.docs.acme.com`, the
   value `petalbook-verify=<code>`, same resolver, same limits: a check by hand
-  once a minute a host and twenty an hour an organisation, the daily recheck,
+  once a minute a host and twenty an hour an organization, the daily recheck,
   and removal after the record was missing for seven days); at most 5 a tenant
   (`409 host_limit`); a host is held by one tenant (`409 host_taken`, also for a
   host that is the site's own: the app's, the publish host, or under the base).
   Audited `tenant_host_added`, `tenant_host_verified`, `tenant_host_removed`
   (also written by the recheck, with `reason: "lapsed"`).
-- **The routes** act for the organisation the request acts in (an organisation's
+- **The routes** act for the organization the request acts in (an organization's
   administrators; a site administrator with `PetalBook-Scope`), need
   `tenant.settings.read` (`GET`) or `tenant.settings.write`, and answer `400
   invalid` in the personal home:
@@ -9040,79 +9275,79 @@ whole organisations, and the safeguards of administrators' views.
     `created`.
   - `POST /api/admin/tenant/hosts` `{"host"}` answers `201` with the host and,
     this once, `code` and `records.txt` (`name`, `value`); the code is kept as a
-    hash. `409 host_exists` for a host the organisation has added already.
+    hash. `409 host_exists` for a host the organization has added already.
     A host is a name (`localhost`, an address, a port, a path are `400
     invalid`).
   - `POST /api/admin/tenant/hosts/{host}/check` is "Check now": the host as it
     stands (`200`), `429 rate_limited` with `Retry-After`, `409 host_taken` when
-    another organisation proved it first, `409 host_code_expired` for a code a
+    another organization proved it first, `409 host_code_expired` for a code a
     week old (remove the host and add it again).
   - `DELETE /api/admin/tenant/hosts/{host}` answers `204`.
 - **Certificates** are the operator's reverse proxy's: `GET
   /api/tls/allowed?domain=` answers `200` only for the app's host, the publish
-  host, the slug host of an existing enabled organisation and verified own
-  hosts of an enabled organisation (`404` otherwise), for a proxy's on-demand certificates (Caddy's
+  host, the slug host of an existing enabled organization and verified own
+  hosts of an enabled organization (`404` otherwise), for a proxy's on-demand certificates (Caddy's
   `ask`). It is answered from memory and limited per name asked (30 a minute) and
   over all names (3000 a minute): `429`. No ACME
   code in the server.
-- **What a tenant host does**: the sign-in page is that organisation's (as
+- **What a tenant host does**: the sign-in page is that organization's (as
   `?tenant={slug}` is today: its providers, captcha, branding), the app opens in
-  that organisation's context, and its public pages are served there
+  that organization's context, and its public pages are served there
   (`/p/…`, its own spaces' only; with `--publish-url` they stay on the publish
   host, to which `/p/…` sends the reader as on the app's host). `GET
-  /api/session` says on which organisation's host it is asked (`host`: `tenant`,
-  `slug`, `name`, `app`), and each membership says where its organisation is
+  /api/session` says on which organization's host it is asked (`host`: `tenant`,
+  `slug`, `name`, `app`), and each membership says where its organization is
   served (`host`, absent when it has no host). Every
-  address the server builds for an organisation uses its host, the first
+  address the server builds for an organization uses its host, the first
   verified own host before the slug host: the links of the mail of its people
-  that carry a token for the organisation's own flows (invitations, "confirm your
+  that carry a token for the organization's own flows (invitations, "confirm your
   registration"; a set-password or reset link is always the app's), the callback
   and ACS addresses of the providers it owns (a provider of the site's keeps the
   app's), the address a forge posts a space's webhook to, and the addresses of
   public pages. The site's own integrations (the GitHub App, the connections of
   accounts to a forge, the authorization server's issuer) and the personal home
   keep the app's address: their provider is told one address. A token link built
-  for an organisation's host works there for that organisation's own flows only
-  (another organisation's, and any reset or verification token, answer `404` as a
-  link nobody has). Turning `--tenant-host-base` on or off, or an organisation
+  for an organization's host works there for that organization's own flows only
+  (another organization's, and any reset or verification token, answer `404` as a
+  link nobody has). Turning `--tenant-host-base` on or off, or an organization
   gaining or losing a host, makes the forge webhooks of its spaces again on the
   next sweep.
-- **A session on an organisation's host is scoped to it** (like a session made
+- **A session on an organization's host is scoped to it** (like a session made
   by its single sign-on by the domain rule): whatever the session holds, it acts
-  in that organisation only, with no personal home, no other organisation and no
+  in that organization only, with no personal home, no other organization and no
   switching by `X-PetalBook-Tenant` or `PUT /api/session/tenant`; `GET
   /api/session` says `scoped`. Sessions are per host (host-only cookies; the
   origin of an own host is accepted for its own requests only). **Every WebAuthn
   ceremony happens on the app's host**, where the passkeys were made: on an
-  organisation's host the ceremonies (`/api/auth/passkey/*`,
+  organization's host the ceremonies (`/api/auth/passkey/*`,
   `/api/session/verify/passkey/*`, `/api/session/reverify/passkey/*`,
   `/api/account/passkeys/begin|finish`) answer `409 passkey_app_host` with
   `app`, the app's address, and `GET /api/auth/providers` says `passkey: false`;
   the client sends the person to the app's `/login?tenant=…&return=…` and they
   come back by a handoff.
-- **Going from the app's host to an organisation's host** carries the session
+- **Going from the app's host to an organization's host** carries the session
   over with a one-time ticket: `POST /api/session/handoff` `{"host", "next"?}`
   answers `{"url"}` (`https://{host}/auth/handoff?t=…`, a ticket good for 60
   seconds, once, bound to the session and the host, stored as a hash; `next` is a
   local path to open afterwards). A host that is not one of the server's is `400
   invalid` (the address is made from the server's own record of the host, never
   from the request), an own host whose record was not found `409
-  host_not_verified`, an organisation's host the person is not an active member
-  of `403 forbidden`, and a session that is already an organisation's host's
+  host_not_verified`, an organization's host the person is not an active member
+  of `403 forbidden`, and a session that is already an organization's host's
   `403` (it is never carried: it would widen). The target host's `GET
   /auth/handoff?t=` makes **no session**: it shows a confirmation page ("Continue
-  as {name} ({username}) in {organisation}?") whose form `POST`s the ticket
+  as {name} ({username}) in {organization}?") whose form `POST`s the ticket
   (that host's own origin only, as every change; a form post, no JSON). The POST
-  makes a session of that host for the same account, scoped to that organisation,
-  with the sign-in and **that organisation's proof only** (never what the session
-  proved for others; an organisation that requires its SSO or a passkey still
+  makes a session of that host for the same account, scoped to that organization,
+  with the sign-in and **that organization's proof only** (never what the session
+  proved for others; an organization that requires its SSO or a passkey still
   asks if the proof is not there) and the age of the session it came from, sets
   its cookie and goes to `next` or `/`. If the browser already has a session of
   another account on that host, the page says so and the POST replaces it only
   with `replace=1` (the page's second button); the same account just goes on. A
   ticket that is not good (used, late, for another host, its session gone) goes to
-  `/login`. A context switch from the app to an organisation that has its own host
-  goes there this way (web); leaving an organisation's host is a navigation to the
+  `/login`. A context switch from the app to an organization that has its own host
+  goes there this way (web); leaving an organization's host is a navigation to the
   other host, whose own session or sign-in answers.
 - Without `--tenant-host-base` and without verified hosts, nothing changes.
 
@@ -9120,27 +9355,27 @@ whole organisations, and the safeguards of administrators' views.
 
 - `groups.adminsAppoint` (Bool, S, T, default `false`): whether a group's
   administrators may mark and unmark the group's administrators themselves
-  ("Group administrators"). Off, only the organisation's administrators do.
+  ("Group administrators"). Off, only the organization's administrators do.
 - `registration.approval` (Bool, S, T, default `false`): when on, **every** new
-  membership of the organisation that someone starts themselves waits for an
+  membership of the organization that someone starts themselves waits for an
   administrator: a registration, an SSO sign-in that would join (just in
   time), a verified domain's `auto` join, an existing account joining by
   domain. An invitation is already an administrator's approval and is not held.
   The site's own value is the personal home's (registrations there are held the
   same way, decided by the site's administrators) and the default of every
-  organisation that sets none.
-- A held membership is a join request as in "Joining an organisation" (the same
+  organization that sets none.
+- A held membership is a join request as in "Joining an organization" (the same
   list, approval, denial, 30-day expiry, limits and notifications); for an
   account that already exists, approving adds the membership, denying leaves
   the account as it was. An account made by a held registration is made only on
   approval (no account, no personal space, meanwhile).
 - The sign-in or registration answers `202 {"request": JoinStatus}` and the page
-  says the organisation's administrators will decide.
+  says the organization's administrators will decide.
 - **Where each way is held**:
   - a registration (and its confirmation by mail) is held when its link is
     followed: `POST /api/register/confirm` answers `202 {"request"}` and makes no
-    account (a registration that makes an organisation of the person's own is
-    nobody's to approve and is not held); the mail says the organisation will
+    account (a registration that makes an organization of the person's own is
+    nobody's to approve and is not held); the mail says the organization will
     decide;
   - a single sign-on that would make the account, or put an existing account in
     by its domain rule, keeps the identity in the request: no account, no link,
@@ -9149,7 +9384,7 @@ whole organisations, and the safeguards of administrators' views.
     request keeps whether the provider vouched for the address (or gave none);
     approving makes the account linked to that identity with the address
     verified only if the provider vouched for it;
-  - an organisation's single sign-on that would put an **existing** account in by
+  - an organization's single sign-on that would put an **existing** account in by
     its domain rule keeps no identity: the request is the account's own, no link
     is made and nobody is signed in (the redirect is the same waiting page); once
     it is approved, the next sign-in through that provider links it and signs the
@@ -9159,7 +9394,7 @@ whole organisations, and the safeguards of administrators' views.
     request, once: a person who asked before, whatever became of it, is not
     asked for again at every sign-in (they ask with `POST /api/join-requests`,
     `202 {"request"}`), and nothing is held for a person who left the
-    organisation or was taken out of it (`join_declined`);
+    organization or was taken out of it (`join_declined`);
   - `GET /api/account/joinable` says `join: "request"` for such a domain while
     approval is on.
 - **No second queue**: the requests of a held membership are listed and decided
@@ -9179,35 +9414,35 @@ whole organisations, and the safeguards of administrators' views.
 
 - `legal.version` (Text, 0 to 40 characters, S, T, default `""`) beside
   `legal.termsUrl` and `legal.privacyUrl`. A person has agreed to the site's
-  terms and to each organisation's they are a member of, at a version
+  terms and to each organization's they are a member of, at a version
   (`terms_acceptances`: user, layer `site` or tenant id, version, urls, at; one
   row a layer, replaced on agreeing again; `users.terms_accepted` goes). A
-  layer has terms to agree to while its version is not `""`. An organisation's
-  layer is the version the organisation set itself: a version the site gave it
+  layer has terms to agree to while its version is not `""`. An organization's
+  layer is the version the organization set itself: a version the site gave it
   or locked is the site's layer, not a second one.
 - When a layer's version changes, everyone it applies to must agree again before
-  going on: the site's to everyone, an organisation's to its members. Until
+  going on: the site's to everyone, an organization's to its members. Until
   they do, requests in that context answer `403 terms_required` with
   `{"layer": "site" | "<tenant id>", "termsUrl", "privacyUrl", "version"}` (the
   four fields are always there; a link may be `""`), except reading one's
   account (`GET /api/account`, `GET /api/session`, `GET /api/meta`), agreeing,
   signing out (`POST /api/logout`), exporting one's data and deleting one's
-  account. An organisation's terms block only that organisation's context: the
-  person's own spaces and other organisations go on. The site's layer comes
-  first when both are due. A site administrator working in an organisation
+  account. An organization's terms block only that organization's context: the
+  person's own spaces and other organizations go on. The site's layer comes
+  first when both are due. A site administrator working in an organization
   without being its member is not asked for its terms. The server keeps the
   list of these routes in one place (`termsFree`); the person's own export and
   deletion routes are not built yet and are listed ahead of them. The web shows
-  one page with the links and an "I agree" button, on an organisation's own host
+  one page with the links and an "I agree" button, on an organization's own host
   too.
 - `POST /api/account/terms` `{"layer", "version"}` records it (audited
   `terms_accepted`) and answers `200 {"layer", "version", "at"}`: `400 invalid`
-  for a layer that is not `site` or an organisation the person is a member of,
+  for a layer that is not `site` or an organization the person is a member of,
   `409 conflict` when `version` is not the one in force (the terms changed
   again; or the layer has none). It is the person's own: a token or an MCP
   client gets `403 token_scope`. Registration's `acceptTerms` records the
   versions in force of every layer that applies (the site's, and the
-  organisation's when it sets terms of its own), so the person is not asked at
+  organization's when it sets terms of its own), so the person is not asked at
   once (a held registration keeps what it agreed to until it is approved); an
   account made another way (an invitation, an administrator, a single sign-on,
   an approval of a request held for one) has agreed to nothing and is asked at
@@ -9217,26 +9452,26 @@ whole organisations, and the safeguards of administrators' views.
   acts only when the version changes to another, non-empty one): one link-free
   notice each (`terms_changed`) to every person the layer applies to who has a
   verified address, sent through the mail outbox at the site's mail rate (it
-  waits while a share of the queue is taken, and an organisation's own sender
+  waits while a share of the queue is taken, and an organization's own sender
   and daily allowance are used for its layer) and kept across a restart: each
   notice is a row of the outbox, and where the whole notice has got to is kept
   too, so a restart goes on with the people not yet told.
 - Administrators see how many have agreed to the current version
   (`GET /api/admin/terms` → `{"version", "accepted", "pending"}`, from one
   indexed count; `tenant.settings.read`): the site's layer in the site's own
-  console, the organisation's in an organisation's (or with `PetalBook-Scope`).
+  console, the organization's in an organization's (or with `PetalBook-Scope`).
   `pending` is the people the layer applies to less those who agreed; an
   administrator who changes the version is one of them. `accepted` counts the
-  layer's people now: an organisation's active members, the site's live accounts
+  layer's people now: an organization's active members, the site's live accounts
   (not a person who left, or is in the recycle bin).
-- The routes outside any organisation's proof (moving to another context with
+- The routes outside any organization's proof (moving to another context with
   `PUT /api/session/tenant`, the account's own joining and leaving) are held to the
-  site's terms only, so a person whose current organisation's terms are due can
-  go home or to another organisation. An organisation's terms are shown only to a
+  site's terms only, so a person whose current organization's terms are due can
+  go home or to another organization. An organization's terms are shown only to a
   session that has proved itself to it: the answer for one that has not is the
-  organisation's own `tenant_sso_required` and the like. What starts something for
+  organization's own `tenant_sso_required` and the like. What starts something for
   a signed-in person on a route that needs no session (the start of linking a
-  sign-in or of verifying to an organisation, the callback of a forge's connect)
+  sign-in or of verifying to an organization, the callback of a forge's connect)
   is refused `terms_required` in the context of the request while their terms
   are due.
 - API tokens and MCP clients get the same `403 terms_required`: a machine
@@ -9244,13 +9479,13 @@ whole organisations, and the safeguards of administrators' views.
   force come from the settings' cache and what the person agreed to is read with
   the cached copy of their account.
 
-### Moving spaces and organisations
+### Moving spaces and organizations
 
-- **A space to another organisation** (or between an organisation and a
+- **A space to another organization** (or between an organization and a
   person's own spaces): `POST /api/admin/spaces/{space}/move-tenant`
   `{"tenant": "<id>" | "personal", "owner": "<user id>"?, "dryRun": true?}`.
   Allowed to a site administrator, or to someone who administers both
-  organisations. The space keeps its id, so links and bookmarks keep working.
+  organizations. The space keeps its id, so links and bookmarks keep working.
   Members who are not members of the target lose their access (the dry run
   lists them, and `owner` must be a member of the target, else
   `400 invalid`); group grants are dropped; the target's settings, quotas and
@@ -9259,7 +9494,7 @@ whole organisations, and the safeguards of administrators' views.
   target's quota: `507 quota_exceeded`). A job with progress; audited
   `space_moved_tenant` (from, to, by); the owners and removed members are told
   (`space_moved_tenant`).
-- **A whole organisation into another** (a merger):
+- **A whole organization into another** (a merger):
   `POST /api/admin/tenants/{id}/merge-into` `{"target": "<id>", "dryRun"}`, site
   administrators only. Memberships move (a person in both keeps the higher
   role), groups move (renamed with a suffix on a clash), spaces move as above
@@ -9273,20 +9508,20 @@ whole organisations, and the safeguards of administrators' views.
 
 **As built.**
 
-- **The people of the target.** A person is one of an organisation's if they have
-  an active membership of it; of the personal home, if they are in no organisation
+- **The people of the target.** A person is one of an organization's if they have
+  an active membership of it; of the personal home, if they are in no organization
   (or are a site administrator). A space that goes to the personal home keeps only
   those. In a merge, everyone the merge carried into the target keeps their place
   in the spaces that move, a suspended member too (they stay suspended, which
   already keeps them from signing in): a space whose only owner is suspended
-  moves with them as its owner. A space role of the old organisation's own (a custom role) becomes
+  moves with them as its owner. A space role of the old organization's own (a custom role) becomes
   `viewer`; an owner who is a viewer of the target becomes an editor; `owner`
   is made an owner (added when not a member). When nobody who owns the space
   stays and no `owner` is given: `400 invalid`. A personal space never moves
   (`409 personal_space`); a space already there, or one that moved meanwhile,
   is `409 conflict`; an unknown target `404 not_found`; the target disabled,
   merged away or the source of a merge under way: `409 conflict` (a dry run
-  too). The refusal for a caller who administers only one organisation
+  too). The refusal for a caller who administers only one organization
   is `403 forbidden` (a person who does not reach the space at all is told
   `404 not_found`).
 - **The dry run** answers `200` with `dryRun`, `space`, `from` and `to`
@@ -9294,7 +9529,7 @@ whole organisations, and the safeguards of administrators' views.
   200) with `removedCount` and `keptCount`, `groups` (`{id, name, role}`) with
   `groupCount`, `ownerRequired`, `storage` (`{move, from, to, blocked, bytes}`:
   `move` when the space's storage mode is not one the target allows or it is at
-  the old organisation's own storage target, `to` the place the target's rules
+  the old organization's own storage target, `to` the place the target's rules
   would put it, `blocked` when there is none), `quota` (`{ok: true}` or
   `{ok: false, quota, scope: "tenant", limit, used}`) and `publishing`
   (`{off, site, githubPages}`). It changes nothing and makes no job.
@@ -9304,20 +9539,20 @@ whole organisations, and the safeguards of administrators' views.
   `limit` and `used`. People's own limits are not judged: the person the space
   is counted for is looked at afterwards like after any change of owner (the
   usual `quota_near`/`quota_over` marks and notices).
-- **Publishing is turned off** on every move to another organisation (decided
+- **Publishing is turned off** on every move to another organization (decided
   here): the section is committed to the space as a person saving it with no name
   and no target would, so what the site served stops at once and what was pushed
   to GitHub Pages is removed by the sweep that already removes the files of a
-  target no space holds. The owners turn it on again in the new organisation if
+  target no space holds. The owners turn it on again in the new organization if
   its rules allow it. An administrator's takedown is not touched. Publishing
   that cannot be turned off ends the job `failed` (the space has moved; its
   `error` says what was left): the same move asked again answers `202` with a job
   that does only what is left, and once all is done the same move is the usual
   `409 conflict`.
 - **Webhooks** (a forge's push hook is made for the address of the space's
-  organisation, its host when it has one) are made again when that address
+  organization, its host when it has one) are made again when that address
   changes, by the usual check of a hook made for another address.
-- **Files.** A space at the old organisation's own storage target is never at
+- **Files.** A space at the old organization's own storage target is never at
   the new one's: in the same job it moves (3.5's storage move) to the target's
   effective mode, or to the server when that is allowed. A mode the target allows
   stays. A move that cannot be made (no place the target allows, a failure) is
@@ -9326,9 +9561,9 @@ whole organisations, and the safeguards of administrators' views.
   where it is. In a merge it ends the job `failed` instead (see "A merge"): the
   source, whose storage target the files may be at, is not merged away first.
 - **The job** (`tenant.move`, subject the space; one per space with the storage
-  moves; it takes a slot of both organisations) is taken up again by the next start
+  moves; it takes a slot of both organizations) is taken up again by the next start
   and does what is left, each step looking at the rows as they are: the space
-  changes organisation in one transaction (with its audit row and notices), so it
+  changes organization in one transaction (with its audit row and notices), so it
   is never in two or in none, and publishing, hooks and storage follow from there.
   A job that finds the space moved already does not move or tell anyone twice.
   That a moved space still has publishing, its hook or its files to see to is
@@ -9340,16 +9575,16 @@ whole organisations, and the safeguards of administrators' views.
   where it was with its people.
 - **Told.** In the same transaction as the move: audit row `space_moved_tenant`
   (`space`, `name`, `from`, `to`, `by`, `removed` (the first 50 ids),
-  `removedCount`, `groups`, `owner`, `job`; the old organisation's), and
+  `removedCount`, `groups`, `owner`, `job`; the old organization's), and
   `space_moved_tenant` to each owner before the move and the new owner (not the
   person who asked), `removed: true` for the people who lost their place.
-- **A merge.** `400 invalid` for the personal home or the same organisation on
+- **A merge.** `400 invalid` for the personal home or the same organization on
   either side, an unknown target, `404 not_found` for an unknown source,
   `409 conflict` for a target that is disabled, merged away or the source of a
   merge under way, for a source that is the target of a merge under way (no
   chains, no cycles: the first merge ends before the next is asked), and for a
   source already merged. These are looked at again in the transaction that
-  writes the job, with the rows of both organisations held, so two requests at
+  writes the job, with the rows of both organizations held, so two requests at
   once never both pass. The dry run
   answers `200` with `source`, `target` (`{id, name}`), `members`
   (`{total, alsoInTarget, raised}`), `groups` (`{total, renamed}`), `spaces`
@@ -9371,7 +9606,7 @@ whole organisations, and the safeguards of administrators' views.
   writes the audit row `tenant_merged` (`from`, `to`, `by`, `name`, `people`,
   `job`; the target's), tells the target's administrators, lets go of the source's
   email domains and hosts (so the target can claim and verify them: a host and a
-  verified domain are held by one organisation), gives the notices listed under
+  verified domain are held by one organization), gives the notices listed under
   the source to the target and puts the source in the recycle bin. A space or a
   person that cannot be moved is listed in the job's `failed` and the job ends
   `failed`: the source is then not merged away and the same request is made
@@ -9384,18 +9619,18 @@ whole organisations, and the safeguards of administrators' views.
   the one that runs first goes on), the job ends `failed` without changing more,
   and a source that an earlier run of it had switched off is switched on again.
 - **The recycle bin** holds the source as an item of kind `tenant` (see "Recycle
-  item": `space` and `user` are null, `name` is the organisation's name,
+  item": `space` and `user` are null, `name` is the organization's name,
   `restorable` is false: its people and spaces are in the target now, so a restore
   answers `409 conflict`). Site administrators see it and may purge it at once;
-  when its `recycle.days` are over, and nothing else of the organisation is left
-  in the bin, the item and the organisation (settings, providers and the rest of
+  when its `recycle.days` are over, and nothing else of the organization is left
+  in the bin, the item and the organization (settings, providers and the rest of
   its rows) are deleted in one transaction and audited `tenant_deleted`.
 - The jobs are listed with `kind=tenant.move` and `kind=tenant.merge`.
 
 ### Administrators' views of people
 
 The later items of "Viewing as a person" and of exports by administrators. Three
-layered settings (see "Settings by layer"), read for the organisation the act
+layered settings (see "Settings by layer"), read for the organization the act
 belongs to (below):
 
 - `admin.viewAs.notify` (Choice `none` < `after` < `before`, S, T, default
@@ -9414,13 +9649,13 @@ belongs to (below):
   with both names.
 - `audit.retentionDays` (Limit 0 to 3,650, S, T, default `0`, a tenant may only
   lengthen: lower mode `tighten`, strictness `higher`): how many days at least
-  the audit rows of views and exports of an organisation are kept, whatever
+  the audit rows of views and exports of an organization are kept, whatever
   `audit.keepDays`, `keepRows` and the category's own days say. `0` leaves them
   to the general rules. The rows are `space_viewed`, `page_viewed`,
   `view_as_started`, `view_as_ended`, `view_as_requested`, `view_as_declined`,
   `approval_requested`, `approval_decided`, `export_created`,
   `export_downloaded` and `export_deleted`; the site's value applies to every
-  organisation's rows, an organisation's own to its rows when it is longer.
+  organization's rows, an organization's own to its rows when it is longer.
 
 When both notice and approval are on, the approval comes first and the person is
 asked only after it is given.
@@ -9440,7 +9675,7 @@ view's request is the person; of an export's, the whole body.
   `{"approvals": [{"id", "kind": "view_as"|"export", "tenant": {"id", "name"},
   "requester": {"id", "name"}, "subject": {"id", "name"}, "reason",
   "created", "expires"}]}`, oldest first, never the caller's own, only of
-  organisations in their scope, and only of the kinds they hold the permission
+  organizations in their scope, and only of the kinds they hold the permission
   for (`tenant.users.viewAs` for a view, `tenant.data.export` for an export).
   An export's row also carries `"export": {"spaces": [{"id", "name"}], "items":
   [{"id", "name"}], "history"}`: what it would export (the spaces of the
@@ -9454,7 +9689,7 @@ view's request is the person; of an export's, the whole body.
 - `POST /api/admin/approvals/{id}` `{"approve": true|false}`: `200` with `{"id",
   "state": "approved"|"denied"}`. `404 not_found` for a request outside the
   caller's scope or of a kind they do not hold the permission for (in that
-  organisation, with its feature on); `403 forbidden` for one's own request;
+  organization, with its feature on); `403 forbidden` for one's own request;
   `409 conflict` for one that is not waiting any more (decided, used or
   expired). Audit: `approval_decided` (both names), and `approval_requested`
   when it was asked.
@@ -9466,7 +9701,7 @@ view's request is the person; of an export's, the whole body.
   `startsAt` is when the view starts by itself.
 - `POST /api/me/view-requests/{id}` `{"agree": true|false}`: `200` with `{"id",
   "state": "agreed"|"declined"}`. `404 not_found` for a request that is not
-  about the caller (or of an organisation their session is not acting in);
+  about the caller (or of an organization their session is not acting in);
   `409 conflict` when it is not waiting any more. Agreeing starts the view;
   declining ends it. A browser session only (`403 token_scope`), and refused in
   a view (`403 view_as_read_only`).
@@ -9488,15 +9723,15 @@ first use of the id) starts the view.
 
 #### As built
 
-- **Which organisation.** The settings of a view or export are read for the
-  organisations of the act: the administrator's acting one, and every
-  organisation the person is an active member of that the administrator's
+- **Which organization.** The settings of a view or export are read for the
+  organizations of the act: the administrator's acting one, and every
+  organization the person is an active member of that the administrator's
   reach covers (a site administrator: all; a tenant administrator: the
   acting one). `approval` is on when it is on in any of them, and then the
-  approval belongs to the first such organisation (the one whose
+  approval belongs to the first such organization (the one whose
   administrators decide it); `notify` is the strictest of them. The audit rows
-  of the act carry that organisation if there is one, else the acting one,
-  else the personal home's (`default`): the person's only organisation in
+  of the act carry that organization if there is one, else the acting one,
+  else the personal home's (`default`): the person's only organization in
   reach for a site administrator who is not acting in one.
 - **Approval, then the request goes on.** The approval does not start
   anything: the requester's same request does (the choice among the two
@@ -9518,13 +9753,13 @@ first use of the id) starts the view.
   did not answer is written then, with the administrator as actor.
 - **Who may decide.** The approvals routes are a session's own (any signed-in
   person; a token is `403 token_scope`), and the handler judges each request: the
-  caller must hold the key of its kind in its organisation with the feature on
+  caller must hold the key of its kind in its organization with the feature on
   (`tenant.users.viewAs` and `features.adminView`, or `tenant.data.export`), must
   hold it across the site when the requester did (a view is made across the site
   only, `account_not_held` otherwise, so a view is decided by another site
   administrator), is never the requester, and is not on a session for another
-  organisation's host (`403 session_scoped`, as for the rest of an account). A
-  member, or an administrator of another organisation, lists nothing and decides
+  organization's host (`403 session_scoped`, as for the rest of an account). A
+  member, or an administrator of another organization, lists nothing and decides
   nothing (`404 not_found`). `DELETE /api/admin/users/{id}/view-as` also
   withdraws a request of the session that waits.
 - **Not told.** The administrators who may approve are not sent a
@@ -9532,7 +9767,7 @@ first use of the id) starts the view.
 - **Exports.** Only an export that names a `user` is held; exports of spaces
   and of recycle items are as before. The request is found again by the whole
   body (`user`, `spaces`, `items`, `history`) **and the scope it was asked in**
-  (across the site, or one organisation's, as set by the scope header): an
+  (across the site, or one organization's, as set by the scope header): an
   approval given to a call in one scope is not one for the same body sent in
   another, which asks anew. It is used up when the export is made, after the
   body was checked; an export that is refused (for example `507 exports_full`)
@@ -9549,15 +9784,15 @@ first use of the id) starts the view.
 
 | Code | Status | When |
 |---|---|---|
-| `feature_off` | 403 | SCIM or an organisation's own GitHub without the feature |
-| `scim_token_limit` | 409 | a sixth SCIM token of an organisation |
+| `feature_off` | 403 | SCIM or an organization's own GitHub without the feature |
+| `scim_token_limit` | 409 | a sixth SCIM token of an organization |
 | `group_source_conflict` | 409 | a group fed by both SCIM and a sign-in claim |
 | `device_flow_pending`, `device_flow_expired` | 202, 410 | a device code not yet approved; expired |
 | `rotation_too_soon` | 409 | finishing a key rotation within a day without `force` |
-| `host_taken` | 409 | a host another organisation holds, or one of the site's own |
-| `host_exists`, `host_limit`, `host_code_expired` | 409 | a host the organisation has added already; a sixth host; checking a host whose code expired |
+| `host_taken` | 409 | a host another organization holds, or one of the site's own |
+| `host_exists`, `host_limit`, `host_code_expired` | 409 | a host the organization has added already; a sixth host; checking a host whose code expired |
 | `host_not_verified` | 409 | using a host whose TXT record was not found |
-| `passkey_app_host` | 409 | a passkey ceremony asked on an organisation's host (with `app`) |
+| `passkey_app_host` | 409 | a passkey ceremony asked on an organization's host (with `app`) |
 | `terms_required` | 403 | a request before agreeing to changed terms (with `layer`, `termsUrl`, `privacyUrl`, `version`) |
 | `approval_pending` | 409 | a view or export that waits for a second administrator (with `approval`, the request's id; see "Administrators' views of people") |
 ## Public pages
@@ -9688,7 +9923,7 @@ attachments by relative path).
   hands it over.
 - **Whose credential pushes**, and removes: the first that can write to the
   repository: the GitHub App's installation on it, but only one that is the
-  space's own (its organisation's, or for a personal space the person's): an
+  space's own (its organization's, or for a personal space the person's): an
   installation of anyone else is never used, whatever repository it reaches;
   then the saver's connection; then the connection of each current owner of the
   space. While the space exists a person must still manage it (and a personal
@@ -9879,6 +10114,10 @@ see it, and an export an administrator makes of a personal space leaves it out
 file in the commits that wrote it: a site administrator's export of a personal
 space is the one existing way to read it, as for everything in one).
 
+A display preference is a key of this file like any other, and needs nothing of the server beyond what is above.
+`pb.page.width` is one (`"standard"`, `"wide"` or `"full"`: the column of a page that names no width; see "Page
+width").
+
 ### `GET /api/prefs`
 
 Signed in. `{"personal": true, "prefs": {"pb.table.users": {…}, …}}`, read from
@@ -9937,9 +10176,9 @@ The same holds for a lockout and for the site's `ssoOnly`: both govern
 signing in, not credentials already made. A locked-out account, or a
 non-administrator under the site's `ssoOnly`, keeps its tokens and grants;
 revoke them as above. Only a disabled owner is refused at once
-(`token_owner_disabled`, `invalid_grant`). An organisation's own `ssoOnly` is
-different (3.7): it governs entering that organisation, and a token or a grant
-is a way of entering it; see "Tokens and grants under an organisation's single
+(`token_owner_disabled`, `invalid_grant`). An organization's own `ssoOnly` is
+different (3.7): it governs entering that organization, and a token or a grant
+is a way of entering it; see "Tokens and grants under an organization's single
 sign-on" below.
 
 `GET /oauth/authorize` with a held session goes on to the consent page as
@@ -9997,7 +10236,7 @@ is not open to tokens. So:
   next request after the removal;
 - a write with a `read` token: `403 token_scope`. Any request that is not
   `GET` or `HEAD` is a write here, whatever permission the route asks: a
-  `read` token cannot delete a draft, add or remove a favourite or reorder
+  `read` token cannot delete a draft, add or remove a favorite or reorder
   them either;
 - a write with a `write` token whose owner is now a viewer there:
   `403 no_permission`, from the next request after the change of role;
@@ -10013,7 +10252,7 @@ is not open to tokens. So:
 | `token_revoked` | revoked by its owner or an administrator |
 | `token_owner_disabled` | the owner's account is disabled; the token works again if it is enabled |
 
-`403 feature_off` (with `feature: "features.tokens"`) when the organisation the
+`403 feature_off` (with `feature: "features.tokens"`) when the organization the
 token is bound to has switched tokens off (see "Machine access" under
 "Administration"; from 3.7 a token is bound to one tenant, whichever the person
 is acting in); the tokens are kept. After 10
@@ -10037,12 +10276,12 @@ The owner and their memberships come from the caches sessions use. When the
 token was last used is written at most once an hour. A request with a token
 that is in memory costs no query.
 
-### Tokens and grants under an organisation's single sign-on
+### Tokens and grants under an organization's single sign-on
 
-A token or an OAuth grant bound to an organisation (3.7) records how the session
-that made it had proved itself to that organisation at that moment: the method
+A token or an OAuth grant bound to an organization (3.7) records how the session
+that made it had proved itself to that organization at that moment: the method
 (`sso`, `passkey`, `password`, `social`, or none), and for `sso` the id of the
-provider, with the time. A single sign-on older than the organisation's
+provider, with the time. A single sign-on older than the organization's
 `sessions.maxDays` no longer counts for the session (it was let in again by
 something later, a passkey) and is not recorded: the method of what let it in is.
 For a grant it is the proof of the session that gave the
@@ -10050,19 +10289,19 @@ consent; a refresh keeps it. The personal home asks nothing, so a token or a
 grant bound to it records none, and neither does the one `petalbook token create`
 makes in single-user mode.
 
-While the organisation has `signin.ssoOnly` in effect, a token or a grant bound
+While the organization has `signin.ssoOnly` in effect, a token or a grant bound
 to it is accepted only if it was made by a session that held **the
-organisation's single sign-on** (its own provider, or a site SSO offered to it,
+organization's single sign-on** (its own provider, or a site SSO offered to it,
 enabled now: a provider switched off afterwards proves nothing). The rule is the
-session gate's, with no exemption: every administrator of the organisation is
+session gate's, with no exemption: every administrator of the organization is
 held by `ssoOnly`, and so are their tokens (a site administrator never is);
-and while the organisation has no single sign-on that can sign in,
+and while the organization has no single sign-on that can sign in,
 nothing is refused. It is judged at every request, from memory (no query), so
 turning `ssoOnly` on takes effect at once and turning it off lets the same tokens
 work again. A token or a grant refused is kept, not revoked.
 
 - An API token (REST, `/api/sync/…` and `/mcp`): `403 tenant_sso_required` with
-  `tenant` (the id) and `start` (where the organisation's single sign-on begins):
+  `tenant` (the id) and `start` (where the organization's single sign-on begins):
   *This token was made without the single sign-on of its organization, which now
   asks for it. Sign in through the organization's single sign-on and make the token
   again.*
@@ -10071,15 +10310,15 @@ work again. A token or a grant refused is kept, not revoked.
   to refresh. A refresh, and the exchange of a code approved before the rule was
   turned on, answer `400 invalid_grant` (*the organization asks for its single
   sign-on: sign in through it, then authorize again*), so that the client sends the
-  person back to the consent page, which a session with the organisation's single
+  person back to the consent page, which a session with the organization's single
   sign-on completes.
-- A disabled organisation closes what is bound to it as before
+- A disabled organization closes what is bound to it as before
   (`401 token_owner_disabled`, `invalid_grant`).
 - `needsRemake` is `true` in the listing of tokens and grants (`GET
   /api/account/tokens`, `…/grants` and the administrators' lists) for a token or a
   grant that is refused for this reason now: the person makes a new one after
-  verifying through the organisation's single sign-on.
-- Not covered: `signin.passkeyRoles` and the organisation's `sessions.*` lifetimes
+  verifying through the organization's single sign-on.
+- Not covered: `signin.passkeyRoles` and the organization's `sessions.*` lifetimes
   are not asked of a token or a grant (it is bounded by its own expiry; a grant
   ends after 90 days without a refresh).
 
@@ -10092,7 +10331,7 @@ work again. A token or a grant refused is kept, not revoked.
  "revoked": null, "state": "active", "needsRemake": false}
 ```
 
-- `name`: 1–80 characters, for the owner to recognise it; need not be unique.
+- `name`: 1–80 characters, for the owner to recognize it; need not be unique.
 - `access`: `read` or `write`.
 - `spaces`: 1–100 spaces, each by id with its current name (`""` for a space
   that no longer exists or the owner has left; it stays listed, and does
@@ -10102,7 +10341,7 @@ work again. A token or a grant refused is kept, not revoked.
   is right within an hour; `null` if never.
 - `revoked`: when it was revoked, or `null`.
 - `state`: `active`, `expired` or `revoked`.
-- `needsRemake`: the organisation it is bound to asks for its single sign-on and
+- `needsRemake`: the organization it is bound to asks for its single sign-on and
   the token was not made with it (see above); `false` otherwise.
 
 Revoked and expired tokens stay listed for 90 days, then are removed.
@@ -10125,8 +10364,8 @@ space where the caller is only a viewer, since what counts is the role when the
 token is used.
 
 **The token is bound to one tenant** (3.7): `tenant` (an id or a slug, optional)
-names it, by default the current organisation (`X-PetalBook-Tenant`, see "The
-current organisation"). It must be the personal home or an organisation the
+names it, by default the current organization (`X-PetalBook-Tenant`, see "The
+current organization"). It must be the personal home or an organization the
 caller is an active member of (`404 not_found` otherwise, as for one that does
 not exist), and every space must be one of that tenant's: a space of another
 tenant is "not one the caller is a member of" for this token, though they are a
@@ -10322,14 +10561,14 @@ The consent page reads `GET /api/oauth/consent?req=…`:
 
 The page shows who asks (the name is the client's own claim; the host is what
 can be trusted, and `punycode` warns of a host that may look like another), where
-the answer goes, which organisation the grant is bound to, and that
-organisation's spaces to choose from (none chosen at first except the personal
+the answer goes, which organization the grant is bound to, and that
+organization's spaces to choose from (none chosen at first except the personal
 one), and offers read or read-and-write when `write` was asked for.
 
 **The grant is bound to one tenant** (3.7), chosen here: `tenants` are the
-places the person may choose (their personal home and the organisations they
+places the person may choose (their personal home and the organizations they
 are an active member of; `enabled` is whether `features.mcp` is on there), `tenant` the one the page starts
-with (the current organisation, when MCP is on there), and each space says which
+with (the current organization, when MCP is on there), and each space says which
 tenant it is in. The grant reaches only that tenant's spaces, whatever else the
 person is a member of. The authorization starts when MCP is on in at least one of the places
 (otherwise `/oauth/authorize` answers in OAuth's shape, `403 access_denied`, and the consent routes `403 feature_off`). It answers with `POST /api/oauth/consent`:
@@ -10338,7 +10577,7 @@ person is a member of. The authorization starts when MCP is on in at least one o
 {"req": "…", "approve": true, "spaces": ["01JD3K8Q7Z"], "access": "write", "tenant": "01JDT3NANT"}
 ```
 
-`tenant` (an id or a slug) is optional and defaults to the current organisation. A
+`tenant` (an id or a slug) is optional and defaults to the current organization. A
 tenant the person is not an active member of is `404 not_found`; one where
 `features.mcp` is off is `403 feature_off`. Both consent routes answer
 `403 feature_off` when MCP is off in every place the person could choose.
@@ -10390,7 +10629,7 @@ grant. Of two refreshes with the same token at once, one wins. A grant not
 refreshed for 90 days ends. The refresh token is
 `pbr_<grant id>.<generation>.<tag>.<secret>`: the generation counts the grant's
 refreshes and the tag is the server's MAC of the id and the generation, so a
-replaced token is recognised without keeping it; only the SHA-256 of the live
+replaced token is recognized without keeping it; only the SHA-256 of the live
 secret is kept. A token whose tag does not match, or of a later generation, is
 refused and changes nothing. Clients treat the token as opaque.
 `invalid_grant` for a bad, used or ended code or refresh token, a verifier that
@@ -10523,7 +10762,7 @@ folder (found as the app finds a folder, whatever its case).
 ### `tags_list`
 
 `{"space", "cursor", "limit"}`: `{"items": [{"tag", "pages", "color"?, "updated"?}], "next"}`,
-most used first. `color` is the tag's colour when it has one, `updated` the
+most used first. `color` is the tag's color when it has one, `updated` the
 time of its newest page. `limit` 1–500, default 100.
 
 ### `types_list`
@@ -10669,9 +10908,9 @@ named `to` exists (use `tag_merge`), and nothing is written then. Returns
 
 `{"space", "from", "into", "pages"}`: as `POST …/tags/rename` with
 `"merge": true`; where no tag named `into` exists it is a plain rename. The
-target's colour wins, saved views are folded in (`views_full` when together they
+target's color wins, saved views are folded in (`views_full` when together they
 would be more than 20). Annotations: not read only, **destructive** (the two
-tags cannot be told apart afterwards, and the colour and views of `from` may
+tags cannot be told apart afterwards, and the color and views of `from` may
 go), idempotent. Needs `write`.
 
 ### `folder_pin`
@@ -10716,7 +10955,7 @@ an external service).
 - **Prompts.** `prompts/list` and `prompts/get` offer two prompts, each a short
   instruction that names the tools to use, in the language the request asks for
   (the language of the request, see "Languages", by its content): `summarize_page` `{"space", "id"}` (read
-  the page and its backlinks, then summarise) and `daily_note` `{"space"}`
+  the page and its backlinks, then summarize) and `daily_note` `{"space"}`
   (find today's page in the space's inbox, or say how to make one with
   `page_create`). Prompts call nothing themselves.
 - **Lists page in the database.** `folders_list` and `tags_list` answer as
@@ -10818,7 +11057,7 @@ answer as switched off, and no setting can open registration.
 
 - **Signed in** (session, API token, OAuth grant): the user's tenant. A user
   belongs to exactly one tenant and never changes it in 3.3. (3.7 replaces this
-  with memberships and a current organisation; see "Several organisations per
+  with memberships and a current organization; see "Several organizations per
   account".)
 - **Public endpoints** (`GET /api/auth/providers`, `GET /api/register`,
   `POST /api/register`, `POST /api/password/forgot`): the `tenant` query
@@ -10846,7 +11085,7 @@ How it is held (this is a contract on the server's code, listed so it can be
 reviewed and tested):
 
 - `users`, `spaces`, `groups`, `invites` and `audit_log` have a `tenant_id`.
-  Everything else belongs to one of them (members, drafts, remotes, favourites,
+  Everything else belongs to one of them (members, drafts, remotes, favorites,
   tokens, grants, passkeys, identities) and is reached through it.
 - Every store method that reads or lists those tables by anything a client
   sends takes a **scope** (one tenant, or every tenant for a site
@@ -10983,7 +11222,7 @@ Site administrators; `403 feature_off` while `features.tenancy` is `false`.
 `201` with the tenant. `admin` is optional: when given, the answer also has an
 `invite` (as `POST /api/invites` answers, role `admin`, 7 days) for the first
 administrator of the tenant; the link is shown once, and nothing is mailed.
-The invite **fills in** the form that accepts it: it has `username` (normalised
+The invite **fills in** the form that accepts it: it has `username` (normalized
 as a username is), `name` and `email` (each `""` when not given), `POST
 /api/invites/check` answers them (below), and the account the invite makes gets
 the `email` (not verified). Each of the three may be left out, `username`
@@ -11166,11 +11405,11 @@ site-only setting that must be the same for every tenant says why in
 `serverWide` there (`recycle.days`, `exports.maxBytes`, `users.reuseUsernames`,
 `users.emailNonAscii`) and is not in this list.
 
-**The default organisation (`0000000000`) has no layer of its own: it follows
+**The default organization (`0000000000`) has no layer of its own: it follows
 the site.** Its people are given the site's values (`GET /api/settings`, and
 every check of the server), `registration.mode` included. `GET
 /api/admin/tenants/0000000000/settings` answers every setting with `tenant:
-null` and `effective` the site's value. The API never writes its organisation
+null` and `effective` the site's value. The API never writes its organization
 layer, and every read resolves to the site's values: no rule of the site's for
 it and no plan counts, even one stored before. Every write of its layer is
 refused with `409
@@ -11178,8 +11417,8 @@ default_follows_site`, whoever makes it (a site administrator from the whole
 site or in its scope, or its own administrator): `PUT
 /api/admin/tenants/0000000000/settings/{key}` with any body (`value`, `lower`,
 `siteRule`, `siteLock`), and `PUT /api/admin/tenants/0000000000/plan` from the
-whole site (in an organisation's scope that route is `403 forbidden`, as for
-any organisation).
+whole site (in an organization's scope that route is `403 forbidden`, as for
+any organization).
 
 ```json
 {"settings": [{"key": "daily.useSiteApis", "kind": "boolean", "layers": ["site", "tenant"],
@@ -11200,7 +11439,7 @@ place of the site's (`null`: the site's), and a `lower` the tenant's layer is
 held to in place of the site's (`null`: the site's). It is the site's own
 choice for that tenant, so it is not held to the site's `lower` for tenants;
 only the site's lock over everyone beats it (`siteRule.inEffect: false`, kept).
-This is how the site decides what one organisation may have: "Acme has no
+This is how the site decides what one organization may have: "Acme has no
 MCP" is `features.mcp` locked to `false` for Acme, "at most 10
 spaces a person in Acme" is `quota.spacesPerPerson` restricted to `max: 10` for
 Acme. `siteLocked` says the rule is a lock. Strongest first: the site's lock
@@ -11241,8 +11480,8 @@ setting_locked`. A server-wide setting is `404 not_found` here.
 
 Any signed-in user; `space` optional (needs `read`). What the caller may know of
 the settings in their context, made from their tenant's cached settings (no
-query). A `space` is judged by its organisation's gate before it is opened (as
-on the space's own routes): a session without that organisation's proof is
+query). A `space` is judged by its organization's gate before it is opened (as
+on the space's own routes): a session without that organization's proof is
 answered as there (`403 tenant_sso_required`, …), and the space is not opened
 or restored.
 
@@ -11251,7 +11490,7 @@ or restored.
   needs a feature from it (the web app's `useFeature`). In single-user mode every
   feature is `true`.
 - `settings`: the effective value of every setting that has a space or person
-  layer, and whether that layer can change it, so a client greys out "set by the
+  layer, and whether that layer can change it, so a client grays out "set by the
   administrators".
 
 ```json
@@ -11281,7 +11520,7 @@ it, disables the box when `locked`, and hides it when `allowed` has no
 "server", "allowed": ["server", "own", "tenant"], "locked": false, "missing":
 ["tenant"]}`: the default a new space of the caller's tenant gets, the modes its
 creator may pick (see "Storage modes"), whether a lock leaves no choice, and the
-allowed modes that cannot be used now (`tenant` while the organisation has no
+allowed modes that cannot be used now (`tenant` while the organization has no
 storage target). The new-space dialog offers only what is allowed and usable,
 starts at `effective`, and sends `storage.mode` only when the person picks
 another; a space made with a repository is `own` without being told.
@@ -11353,13 +11592,13 @@ Whether an account is made is the **registration mode**, `registration.mode`
 `lower` `allow`):
 
 - **Two scopes.** The site's value governs the people who belong to no
-  organisation: the default tenant (with tenancy off, everyone). Each
-  organisation (a tenant that is not the default) has its own, set by its
+  organization: the default tenant (with tenancy off, everyone). Each
+  organization (a tenant that is not the default) has its own, set by its
   administrators; it is **not bounded by the site's**, and still follows the
   settings machinery (a site administrator may set a rule for one tenant, a
-  plan's rule may carry one). An organisation that has set none, and has no
+  plan's rule may carry one). An organization that has set none, and has no
   such rule, is `invite`: **the site's own value never flows into an
-  organisation** (a tenant's view of the setting shows `invite` as its default). An organisation's mode governs every way an
+  organization** (a tenant's view of the setting shows `invite` as its default). An organization's mode governs every way an
   account is made into it: its own SSO, the site's social sign-in that lands in
   it, invites into it, and its domain joins.
 - `open`: any way may make an account. Password sign-up still needs mail and
@@ -11367,7 +11606,7 @@ Whether an account is made is the **registration mode**, `registration.mode`
 - `invite`: only someone holding a valid invite link makes an account, by
   password or by any external sign-in; a password sign-up, or a sign-in without
   an invitation, is refused: `403 invite_required` (`?sso_error=invite_required`).
-  For an organisation, a domain's join mode (`auto` or `request`) is its
+  For an organization, a domain's join mode (`auto` or `request`) is its
   administrators' own explicit opt-in and keeps working under `invite`.
 - `closed`: nothing makes an account. Invite links stop working too (accepting
   one answers `403 registration_closed`), the domain joins are off (no automatic
@@ -11384,11 +11623,11 @@ Whether an account is made is the **registration mode**, `registration.mode`
   request, a sign-in, a person restored from the recycle bin, `user create` on
   the command line). The count is taken in the transaction that makes the
   account, so parallel accounts cannot pass it together. Only the first account
-  of a server and the administrator of an organisation that is being made are
+  of a server and the administrator of an organization that is being made are
   not counted against a limit that is nobody's yet.
-- **Organisation creation is another thing**: `features.orgCreation` (below,
-  default off) lets a person make an organisation with the registration, whatever
-  the mode; the organisation is an ordinary tenant afterwards.
+- **Organization creation is another thing**: `features.orgCreation` (below,
+  default off) lets a person make an organization with the registration, whatever
+  the mode; the organization is an ordinary tenant afterwards.
 - There is no per-provider switch: whether a sign-in makes an account is only
   the mode of the tenant it would land in (see "Which account an identity signs
   in to"). A tenant that wants its SSO to make accounts and nothing else sets
@@ -11418,8 +11657,8 @@ Public. `Cache-Control: no-store`. Answered from memory.
 to a person who cannot (use the link in your invitation, or ask an
 administrator). When `open`, `orgCreation.open` and `domainJoin` are all `false`
 only those fields are there. `domainJoin` (3.6 d5) is true when some verified domain
-joins people to its organisation at sign-up: an address on it registers there
-even while `open` is false (see "Joining an organisation"). `GET /api/auth/providers`
+joins people to its organization at sign-up: an address on it registers there
+even while `open` is false (see "Joining an organization"). `GET /api/auth/providers`
 gains `register` (this boolean, or `domainJoin`) and `forgot` (see "Password
 reset"), and takes the same `?tenant=`, so the sign-in page shows the links.
 
@@ -11436,9 +11675,9 @@ The server checks, in this order, and stops at the first refusal:
    `429 rate_limited`.
 2. The mode of the tenant: `403 invite_required` under `invite`,
    `403 registration_closed` under `closed` (and while mail is off). An address
-   whose domain joins an organisation (3.6 d5) registers in that organisation
+   whose domain joins an organization (3.6 d5) registers in that organization
    instead, under `open` and `invite`; under `closed` the join is off; see
-   "Joining an organisation".
+   "Joining an organization".
 3. The `register` captcha context: `400 captcha_failed`.
 4. The fields: `400 invalid` (username form as for a User, name 1 to 80
    characters, the password rule of "Signing in", an address of at most 254
@@ -11480,23 +11719,23 @@ Public. `{"token": "…"}`. Counts against the address's requests this minute.
 versions and addresses; see "Agreeing again to changed terms"), and a personal space, as for an invite. A registration that
 joined by its address's domain adds `"joined": {"slug", "name"}`; one whose
 domain asks for approval makes no account and answers `202 {"request": …}`
-(see "Joining an organisation"). Refusals:
+(see "Joining an organization"). Refusals:
 `404 not_found` for a token unknown, used or expired (a failure of the
 address); `403 invite_required` or `403 registration_closed` when the mode
-tightened since (pending registrations are not honoured after it: the mode is
+tightened since (pending registrations are not honored after it: the mode is
 asked again here); `409 people_limit` when the tenant is full; `409 exists` when the username
 was taken in between by an administrator. `registered` goes to the audit log.
 
-#### Organisations people create themselves
+#### Organizations people create themselves
 
 `features.orgCreation` (site level only, default **off**) lets a person make an
-organisation of their own with the registration; the registration mode does not
+organization of their own with the registration; the registration mode does not
 govern it. Turning it on is refused with
 `409 needs_tenancy` while `features.tenancy` is off, `409 needs_mail` while mail
 is not enabled, and `409 sso_only_with_registration` while `ssoOnly` is stored
 on; turning off tenancy or mail closes it in effect. The other settings, all
 site level (a tenant does not exist yet; creating one takes the site's
-resources): `orgCreation.perPerson` (0 to 100, default 3: how many organisations one account
+resources): `orgCreation.perPerson` (0 to 100, default 3: how many organizations one account
 created, counted by `createdBy`; it becomes meaningful with signed-in creation in
 3.7, because in 3.6 a registration creates at most one), `orgCreation.perHour`
 (for the whole server, default null: no cap) and `orgCreation.plan` (a plan's
@@ -11509,7 +11748,7 @@ get `403 feature_off` from `GET /api/admin/audit`, `…/kinds` and
 `…/download`, and no audit in the overview or the console. It is the site's
 alone to set (no tenant layer). `tenants.newAuditDefault` (site only, default
 **off**) is the value a tenant is made with: when a tenant is made (by a site
-administrator or by a person registering an organisation) a locked manual rule
+administrator or by a person registering an organization) a locked manual rule
 for `features.tenantAudit` with that value is written in the same transaction,
 together with its `setting_changed` row (the tenant as subject, the capacity of the creation).
 Changing the default later touches no tenant that exists; a site administrator
@@ -11533,9 +11772,9 @@ every tenant's rows as before.
   `POST /api/admin/tenants` refuses the same list), before any address is looked at. The caps
   (`perPerson` 0, the server's 1,000 tenants, `perHour`, 1,000 pending) are
   checked before anything is written (`perHour` is counted again at confirm, from the
-  organisations made in the last hour: `403 org_limit`); over one the answer is still `202`, no
+  organizations made in the last hour: `403 org_limit`); over one the answer is still `202`, no
   username or slug is held, and the address gets a message that says no
-  organisation was made.
+  organization was made.
 - `POST /api/register/confirm` makes, **in one transaction**, the tenant
   (`origin: "self"`, `createdBy` the new person, the plan of `orgCreation.plan`)
   and the account as its `admin` (never a site administrator) with its personal
@@ -11680,7 +11919,7 @@ address"), and the rule of who holds an address applies to each.
   the primary or another (`POST /api/login`'s `username` may be an address;
   `POST /api/password/forgot`'s `login`). A reset link sent to an address
   stops working once the account no longer signs in by it.
-- **An organisation's domain requirement** (with the organisation part of
+- **An organization's domain requirement** (with the organization part of
   3.6) is met by any address the account
   holds verified in one of its domains (or below one), not only the primary.
 - **Off** (the default, or turned off later): the account has its primary
@@ -11854,7 +12093,7 @@ period.
   tags, templates and attachments; deleting the space; moving the space or its
   attachments to other storage; the settings that live in the server's rows and
   not in the space's repository (members, groups, the remote and its
-  credentials, storage moves, a person's favourites and daily preferences);
+  credentials, storage moves, a person's favorites and daily preferences);
   connecting, pulling from and disconnecting the space's remote (what arrives
   from outside is kept, so the copy does not drift from its remote; the next
   measurement counts it).
@@ -11926,15 +12165,15 @@ rows that are over a limit or near one, read from the partial index
 does not walk the people. `over=1` and `near=1` only narrow the list: together
 they keep the rows that are over a limit, and every filter lists a subset of the
 people the plain list shows the same caller (the same condition on the rows,
-including whose accounts the scope sees: an organisation's member is not one of
+including whose accounts the scope sees: an organization's member is not one of
 the personal home's people, and a former member who still owns spaces in an
-organisation is not one of its people).
+organization is not one of its people).
 
 An entry is one person's row of one tenant: what their spaces in that tenant use
 (`tenant` says which). A tenant's scope lists that tenant's rows. Across the site
 (a site administrator without `?tenant=`) a person has their personal home's
 row and every other row that holds something or is over a limit, so `over=1`
-finds anyone over a limit in any organisation; `bytes` is the row's, not a sum.
+finds anyone over a limit in any organization; `bytes` is the row's, not a sum.
 The cursor then also names the tenant (`bytes:id:tenant`).
 
 `limits` are the limits in force (`null` none) and `own` the person's own
@@ -12004,13 +12243,13 @@ the site's own kinds):
 | `kind` | When | `detail` |
 |---|---|---|
 | `tenant_created`, `tenant_changed`, `tenant_deleted` | a tenant was made, changed or deleted | `tenant`, `slug`, the changed fields |
-| `tenant_console_opened` | a site administrator entered a tenant's scope (see "Acting scope"; at most once an hour per session and tenant) | `tenant`, `slug`, `name` (the organisation's id, slug and name when it was entered) |
+| `tenant_console_opened` | a site administrator entered a tenant's scope (see "Acting scope"; at most once an hour per session and tenant) | `tenant`, `slug`, `name` (the organization's id, slug and name when it was entered) |
 | `setting_changed` | a site or tenant setting changed | `key`, `layer`, `from`, `to` |
 | `mail_changed`, `mail_test` | the mail settings changed; a test was sent | the changed fields (password as `"changed"`); `to`, `ok` |
 | `tenant_mail_changed`, `tenant_mail_test` | a tenant's own sender changed or was removed (`removed: true`); a test was sent through it | as `mail_changed`, for the tenant; never the password |
 | `mail_not_sent` | a message of a tenant could not be sent because no sender is open to it: no sender of its own, and the site's not for it (`mail.useSite` off). At most once a day for the tenant | `reason` (`no_sender`) |
 | `registered` | a registration was confirmed | `email` |
-| `terms_accepted` | a person agreed to the terms of the site or of an organisation at a version (5.14); `Tenant` is the organisation, the site's in the personal home | `layer`, `version` |
+| `terms_accepted` | a person agreed to the terms of the site or of an organization at a version (5.14); `Tenant` is the organization, the site's in the personal home | `layer`, `version` |
 | `user_created` | an administrator made an account by hand (`POST /api/admin/users`) | `role`, `siteAdmin`, `email`, `signIn` (`link`, `sso`), `mail` (`sent`, `none`, `limited`) |
 | `email_verified` | an address was verified | `email` |
 | `password_set_by_admin` | an administrator gave a person a temporary password | `temporary` |
@@ -12027,13 +12266,13 @@ not fill the log).
 | `tenant_limit` | 409 | 1,000 tenants |
 | `tenant_not_empty` | 409 | deleting a tenant that has users, spaces, groups or invites (with the counts) |
 | `default_tenant` | 409 | disabling or deleting the default tenant |
-| `default_follows_site` | 409 | a write of the default organisation's layer (`PUT /api/admin/tenants/0000000000/settings/{key}`, any body, or `PUT …/plan`): it has none and follows the site's settings |
+| `default_follows_site` | 409 | a write of the default organization's layer (`PUT /api/admin/tenants/0000000000/settings/{key}`, any body, or `PUT …/plan`): it has none and follows the site's settings |
 | `setting_locked` | 409 | setting a value the layer above locks |
 | `setting_restricted` | 409 | a value outside the layer above's options or `max`, or a `lower` looser than it |
 | `setting_above_max` | 400 | a site value (or the value of the site's rule for a tenant) above the `max` it is held to |
 | `setting_until_past` | 400 | a rule for a tenant whose `until` has already passed (it would never count) |
 | `setting_rule_needs_max` | 400 | a plan's or billing's rule with a value but no maximum or lock, for a limit the tenant also sets (`quota.*PerPerson`, `files.maxBytes`, `registration.perHour`): it would not cap the tenant |
-| `registration_closed` | 403 | making an account while the tenant's `registration.mode` is `closed` (password registration or its confirmation, accepting an invite, an organisation's creation while it is off), or while password registration needs mail and mail is not enabled |
+| `registration_closed` | 403 | making an account while the tenant's `registration.mode` is `closed` (password registration or its confirmation, accepting an invite, an organization's creation while it is off), or while password registration needs mail and mail is not enabled |
 | `invite_required` | 403 | registering (or confirming a registration) while the tenant's mode is `invite` and no invitation or domain join applies; the same word is the `?sso_error=` of a sign-in |
 | `email_domain_not_verified` | 400 | an account made by hand for an SSO-only tenant with an address no verified or routed domain of the tenant covers |
 | `sso_default_tenant` | 400 | an account made by hand in the default tenant while single sign-on is required of it |
@@ -12042,12 +12281,12 @@ not fill the log).
 | `password_reset_off` | 403 | asking for a reset while mail is not enabled |
 | `mail_not_configured` | 409 | opening registration, asking for a verification, or sending a reset while mail is not enabled |
 | `mail_needs_public_url` | 400 | enabling mail without `--public-url` |
-| `mail_insecure` | 400 | `security: "none"` to a host that is not loopback (for an organisation's own sender, `none` at all) |
-| `mail_host_not_public` | 400 | an organisation's own mail server named by an address that is not public (loopback, private, link-local) or by a name of this machine (`localhost`, `.local`, `.internal`) |
+| `mail_insecure` | 400 | `security: "none"` to a host that is not loopback (for an organization's own sender, `none` at all) |
+| `mail_host_not_public` | 400 | an organization's own mail server named by an address that is not public (loopback, private, link-local) or by a name of this machine (`localhost`, `.local`, `.internal`) |
 | `mail_from_required` | 400 | enabling mail without `from` |
-| `captcha_needed` | 400 | taking away an organisation's own captcha provider (removing it, switching it off or clearing its secret) while the organisation asks a captcha of its own forms and the site's provider has no keys to take over |
-| `captcha_not_configured` | 409 | trying an organisation's own captcha provider before it has a site key and a secret |
-| `sso_only_with_registration` | 409 (opening `features.orgCreation`), 400 (`PUT /api/admin/security`) | `ssoOnly` and organisations people create together (password sign-up makes them) |
+| `captcha_needed` | 400 | taking away an organization's own captcha provider (removing it, switching it off or clearing its secret) while the organization asks a captcha of its own forms and the site's provider has no keys to take over |
+| `captcha_not_configured` | 409 | trying an organization's own captcha provider before it has a site key and a secret |
+| `sso_only_with_registration` | 409 (opening `features.orgCreation`), 400 (`PUT /api/admin/security`) | `ssoOnly` and organizations people create together (password sign-up makes them) |
 | `email_domain_not_allowed` | 400 | the address's domain is not in `registration.domains` |
 | `terms_required` | 400 | `acceptTerms` missing while a terms or privacy address is set |
 | `email_verified` | 409 | asking to verify an address that is verified |
@@ -12107,7 +12346,7 @@ Done: mail (`/api/admin/mail`, the test message, the queue), registration,
 email verification, password reset, the `register` and `forgot` flags of
 `GET /api/auth/providers`, the captcha contexts `register` and `forgot` (in
 `captcha.contexts`, off by default, like the others), and `sso_only_with_registration` (since reduced to
-organisation creation: see "Registration"). Details the implementation settled, which refine
+organization creation: see "Registration"). Details the implementation settled, which refine
 the text above:
 
 - **Nothing is sent by default.** Mail is off until `PUT /api/admin/mail` has
@@ -12187,7 +12426,7 @@ text above:
   usual. On any other database the same profile (or none) is ignored with a log
   line, and a different one stops the start with an error (a database from
   before profiles counts as `default`). `cn` is stricter where content leaves
-  the organisation: every setting the registry marks outward is off
+  the organization: every setting the registry marks outward is off
   (`features.tokens`, `features.mcp`; later public links, publishing and
   external sharing join them) and GitHub stays on, as it is reachable from
   China. The table is `profiles` in `internal/settings/profile.go`, and its test
@@ -12278,7 +12517,7 @@ what the first does.
     partial clone, the index, the attachment cache) is the pressure controller's
     business, not quota (it is `held_bytes`, below).
   - `tenant` and `site` (3.6): a tenant's own storage target (shown, not
-    counted) and the site's storage organisation (counted, with the size the
+    counted) and the site's storage organization (counted, with the size the
     provider's API reports for the repository, text and attachments both).
   The size of a remote repository is never found by downloading it. Counted
   means `LocationCounts(location)`; 3.6 changes where a space's location is
@@ -12433,7 +12672,7 @@ most 200, by `lastUsed`).
   (spaces, bytes, held bytes) does count their personal space, as the quota
   does, so for a tenant administrator the total can be more than the spaces they
   are shown add up to. (Aggregates are not split into personal and shared: 3.7
-  does that when the organisation's share and the person's home are separate.)
+  does that when the organization's share and the person's home are separate.)
 - **Summary.** `GET /api/admin/storage` is open to tenant administrators (the
   route is admin; `PUT` stays the site's). The body is 3.1's settings and
   `summary`; `affected` is 3.1's aggregate for a site administrator and the
@@ -12468,7 +12707,7 @@ administrator deletes is gone at once. An item is kept for `recycle.days`
 
 - **What a recycled space is.** Its records (the space row, members, space
   groups, remote and attachment repository records with their sealed
-  credentials, favourites, drafts, settings records, 3.1's storage records) are
+  credentials, favorites, drafts, settings records, 3.1's storage records) are
   copied as one JSON document into `recycle_items` and removed from the live
   tables in the same transaction; its directories (`DATA/spaces/<id>`, the
   index cache and journal) are moved to `DATA/recycle/<item>/`; its files in
@@ -12553,7 +12792,7 @@ shows an item being purged reads it here and needs no memory of its own. It is
 derived from the job that holds the item (`recycle.move`, `recycle.restore` or
 `recycle.purge`), whose id is `job` (`null` for an item at rest): follow it with
 `GET /api/admin/jobs/{id}`.
-`kind` is `space`, `user` or `tenant` (an organisation merged into another, see "Moving spaces and organisations"). A `user` item has `user` and lists in `with` the
+`kind` is `space`, `user` or `tenant` (an organization merged into another, see "Moving spaces and organizations"). A `user` item has `user` and lists in `with` the
 space items recycled with that person (their personal space and the spaces they
 owned alone); those spaces are restored with the person, and on their own only
 with an `owner`. `restorable` is `false` (with `problems`) when restoring would
@@ -12689,7 +12928,7 @@ All optional. The order, which makes a half-done deletion harmless:
    person's item.
 4. The person's row is marked deleted (`users.deleted_at`, `users.recycle_item`);
    their API tokens and OAuth grants are revoked (not restored later), their
-   GitHub authorisation is revoked at GitHub (best effort, as 2.7 does), their
+   GitHub authorization is revoked at GitHub (best effort, as 2.7 does), their
    group memberships are removed (recorded in the item, restored with them),
    their pending invites are kept (they still let invited people in). Their
    passkeys and identities stay attached, unusable while deleted, so a
@@ -12774,7 +13013,7 @@ Their username stays taken while they are in the recycle bin.
   changed things since); the answer lists them so an administrator can redo
   them by hand. Revoked tokens and grants stay revoked.
 - Purging deletes their personal data: password hash, passkeys, identities,
-  email, name, preferences, favourites, drafts, sessions, held sessions,
+  email, name, preferences, favorites, drafts, sessions, held sessions,
   usage row, and their spaces' items. **The row itself stays as a tombstone**
   (`id`, `tenant_id`, `deleted_at`, username replaced by `deleted-<id>`) while
   anything refers to it: audit rows, and groups or invites they made. The daily job hard-deletes a tombstone that nothing
@@ -12810,13 +13049,13 @@ Their username stays taken while they are in the recycle bin.
 most 500, all in the caller's scope (`404` for any that is not: nothing is
 confirmed). For `delete_users`, also `heir` and `transfers` as above.
 
-`domain_join_off` (3.6 d5) is the preview of cancelling the requests to join
+`domain_join_off` (3.6 d5) is the preview of canceling the requests to join
 that wait on a domain: `{"action": "domain_join_off", "tenant": "01JDT3NANT",
 "domain": "acme.example"}`, for whoever manages the tenant's domains (`404
 not_found` otherwise). `plan` is `[{"tenant", "domain", "requests"}]`, and the
 token is bound to the set of waiting requests. It goes as `confirm` with
 `PATCH …/domains/{domain}` `{"join": "off"}`, or as `?confirm=` with `DELETE
-…/domains/{domain}` (see "Joining an organisation").
+…/domains/{domain}` (see "Joining an organization").
 
 `change_capabilities` (3.6 d2) is the preview of switching a feature off while
 it is in use: `{"action": "change_capabilities", "key": "features.domains",
@@ -13153,7 +13392,7 @@ The tab sends `PetalBook-View-As: <id>` on every request. The server then:
   page groups, views, one page, backlinks, links, the tree, tags, types,
   appearance, files, history and versions. Never the person's account,
   sessions, tokens, grants, connections, notifications, preferences,
-  favourites, drafts, sync, members, MCP or the administration;
+  favorites, drafts, sync, members, MCP or the administration;
 - refuses a token or an OAuth token (`403 token_scope`);
 - answers `403 view_as_ended` for an unknown or expired id, one opened by
   another session, or when the caller no longer holds `tenant.users.viewAs` in
@@ -13237,7 +13476,7 @@ of file, images included.
 | `space_viewed` | an administrator started or extended a view | `space`, `reason`, `until` |
 | `page_viewed` | an administrator opened a page or file in a view (once an hour per page) | `space`, `page` or `path`; `viewAs` in a view as a person |
 | `view_as_started` | an administrator started a view as a person (about the person) | `viewAs`, `reason`, `until` |
-| `view_as_ended` | an administrator ended a view as a person (an organisation's row, the one of the view's `view_as_started`) | `viewAs` |
+| `view_as_ended` | an administrator ended a view as a person (an organization's row, the one of the view's `view_as_started`) | `viewAs` |
 | `view_as_requested`, `view_as_declined` | a view that waits for the person's consent was asked; the person declined it | `viewAs`, `reason`, `until` |
 | `approval_requested`, `approval_decided` | a view or an export of a person's data waits for a second administrator; it was approved or denied | `approval`, `kind`, `subject`, `requester`, `approver`, `approved` |
 | `bulk_started`, `bulk_finished` | a bulk job | `job`, `action`, `count`, `failed` |
@@ -13256,7 +13495,7 @@ Owner, 2026-11-23. A space's cache state, from most to least on the server:
 `full`, `partial`, `evicted` (3.1: the index only), **`archived`**: only the
 space's row of the state database and small metadata stay (name, 3.9's small
 icon copy, the stored page count and sizes). **The index is deleted too.**
-Members, permissions, favourites, the remote and drafts are records of the
+Members, permissions, favorites, the remote and drafts are records of the
 state database and are not touched.
 
 - **Only a space with a remote may be archived.** A local-only space is never
@@ -13292,7 +13531,7 @@ state database and are not touched.
 - When a person signs in, or opens the app with a valid session (counted at
   most once in six hours per person, on `GET /api/session`), the server queues
   the evicted and archived spaces they can reach, in this order: personal,
-  favourites, used in the last 30 days, the rest (at most 20 of the rest each
+  favorites, used in the last 30 days, the rest (at most 20 of the rest each
   time). Nothing is queued twice.
 - A restore someone is waiting for always goes before a prefetch.
 - Prefetch runs only while the pressure band is `normal` or `elevated`, at
@@ -13345,7 +13584,7 @@ when pressure is 10 points below it.
 
 Within a step, candidates are ranked by **score** = bytes freed ÷ (expected
 restore cost × probability of being needed soon). The probability comes from
-the last open, the opens in the last 30 days, favourites, and the members'
+the last open, the opens in the last 30 days, favorites, and the members'
 recent sign-ins; the restore cost from the space's stored size. Both come from
 stored columns; the ranking is one query per step.
 
@@ -13477,7 +13716,7 @@ administrators only.**
   - personal quota exhausted: `quota_exceeded` with `scope: "person"`, `quota`,
     `used`, `limit`;
   - tenant quota exhausted: `quota_exceeded` with `scope: "tenant"` (the app
-    says "contact your organisation's admin");
+    says "contact your organization's admin");
   - file too large: `413 file_too_large` with `limit`.
   `actions` is reserved for a later `upgrade_plan` (billing); it is never sent
   yet.
@@ -13585,7 +13824,7 @@ console offers the home to exactly these keys. No new permission key. An emergen
 does not reach it (it is not in the emergency routes). A person without an
 administrator's key, and a token, get `403`.
 
-**What each block needs.** A block is gated by the key the list it summarises
+**What each block needs.** A block is gated by the key the list it summarizes
 already requires (and that key's feature, unless it is held across the site).
 Across the site a tenant key counts only when it is held site-wide. A block or
 an attention kind the caller may not read is **absent** from the answer, not
@@ -13632,15 +13871,15 @@ console shows "99+"). Kinds, sources and costs:
 | `remoteOffline` | the same, state `offline` | the same | ≤ 101 rows |
 | `contentSetAside` | partial index `remotes_rescued`, each joined to its space by key | the same | ≤ 101 rows |
 | `pastDeadline` | `overdue_spaces` of the tenant's usage row; the site's sum | `tenant.storage.read` | 1 key read; site O(tenants), kept 60 s |
-| `mailNotSent` | the site's sender from the mail service's memory (the last delivery failed, or one failed within the hour); an organisation's own sender likewise, and its newest `mail_not_sent` row of the last 24 hours (`audit_log_tenant_kind`, LIMIT 1) | site `site.mail.manage`; organisation `tenant.mail.manage` (`mail.ownSender`) and `tenant.audit.read` | memory, 0 or 1 query |
-| `certificateExpiring` (a SAML signing certificate ends within 30 days, or has) | the providers the server runs, in memory | site `site.signin.manage`; organisation `tenant.signin.manage` (`features.ownSso`) | O(providers), memory |
+| `mailNotSent` | the site's sender from the mail service's memory (the last delivery failed, or one failed within the hour); an organization's own sender likewise, and its newest `mail_not_sent` row of the last 24 hours (`audit_log_tenant_kind`, LIMIT 1) | site `site.mail.manage`; organization `tenant.mail.manage` (`mail.ownSender`) and `tenant.audit.read` | memory, 0 or 1 query |
+| `certificateExpiring` (a SAML signing certificate ends within 30 days, or has) | the providers the server runs, in memory | site `site.signin.manage`; organization `tenant.signin.manage` (`features.ownSso`) | O(providers), memory |
 | `repoProviderFailing` (site) | the providers that hold repositories, their last check, in memory | `site.connections.manage` | memory |
 | `tokenExpiring` (site; within 7 days) | partial index `api_tokens_expiring (expires, id)` | `tenant.tokens.read`, held site-wide | ≤ 101 rows |
-| `domainTrouble` (a claim cancelled, or whose record is missing) | partial index `tenant_domains_trouble` | organisation `tenant.domains.manage` (`features.domains`); site `site.tenants.manage` | ≤ 101 rows |
+| `domainTrouble` (a claim canceled, or whose record is missing) | partial index `tenant_domains_trouble` | organization `tenant.domains.manage` (`features.domains`); site `site.tenants.manage` | ≤ 101 rows |
 | `jobsFailed` (failed, or done with failures, in 7 days) | partial index `jobs_trouble` (a tenant's) or `jobs_trouble_all`, narrowed to the kinds the caller may follow (the jobs route's keys); a purge of the audit (`site.audit.purge`) is the site's job and is looked for in the site's scope only | the jobs' keys | ≤ 101 rows |
 | `tenantsOver` (site) | partial index `usage_tenant_over` | `site.tenants.manage` | O(over), kept 60 s |
-| `orgOver` (organisation) | `over` of the tenant's usage row | `tenant.usage.read` | 1 key read |
-| `joinRequests` (organisation) | `join_requests_list`, pending and not expired | `tenant.users.manage` (`features.domains`) | ≤ 101 rows |
+| `orgOver` (organization) | `over` of the tenant's usage row | `tenant.usage.read` | 1 key read |
+| `joinRequests` (organization) | `join_requests_list`, pending and not expired | `tenant.users.manage` (`features.domains`) | ≤ 101 rows |
 
 A card's count is the count of the list it names: `syncFailed` and
 `remoteOffline` are the spaces list's `remote=error` and `remote=offline`. The
@@ -13651,15 +13890,15 @@ not linked for someone without it).
 
 Personal spaces follow the spaces list: a tenant administrator's scope leaves
 them out, and across the site a caller without `site.spaces.personal.meta` does
-not see them. The site does not gather an organisation's own problems (requests
-to join, an organisation that requires single sign-on and has no ready emergency
-account): they are in that organisation's own home.
+not see them. The site does not gather an organization's own problems (requests
+to join, an organization that requires single sign-on and has no ready emergency
+account): they are in that organization's own home.
 
 **Capacity.** Needs `tenant.usage.read` (the meters, the people, the series);
-`tenant.storage.read` for `pinned` (an organisation's); `site.storage.manage`
+`tenant.storage.read` for `pinned` (an organization's); `site.storage.manage`
 for the clones and the attachment cache and the disk (the site's).
 
-- An organisation's `limits` are its people, spaces, bytes and pages (the usage
+- An organization's `limits` are its people, spaces, bytes and pages (the usage
   row, one key read) against its totals (the settings' cache); a total with no
   limit has `limit: null`. `state` is `near` from 80 % of the limit and `over`
   above it (`quota.NearTenant`, `OverTenant`).
@@ -13675,7 +13914,7 @@ for the clones and the attachment cache and the disk (the site's).
   all".
 - `series`: 30 days of `bytes`, `spaces` and `people`, one range of the primary
   key of `tenant_usage_daily` (or of `site_usage_daily`).
-- `projection` (an organisation's only; the site has no limit to reach): the
+- `projection` (an organization's only; the site has no limit to reach): the
   soonest of its bytes, spaces and people at which the total would reach its
   limit **at the pace of the last 30 days**, and only when there are at least 14
   days with a value, the least-squares slope is above 0, the total is below the
@@ -13751,7 +13990,7 @@ the **site layer's rule for that tenant** in the layered settings (owner,
   `features.adminView`, `features.auditDownload`, `features.tenantAudit`,
   `features.ownCaptcha`, `features.ownConnections`, `features.ownDaily`, `features.ownGithub` (default off), `features.customRoles`, `mail.ownSender` (default
   **off**), and the setting that already existed. A feature is on unless a rule says otherwise. "This
-  organisation does not have feature X" is X's value `false`, locked, for that
+  organization does not have feature X" is X's value `false`, locked, for that
   tenant.
 - **A route declares its feature** (see "Features"): while the caller's tenant
   does not have it, the route is `403 feature_off`, naming the feature, before
@@ -13838,7 +14077,7 @@ internal billing module's unit; the site's administrators define them.
   answers `affected`, the tenants that have the plan, and `ssoOnlyUncovered`
   (below).
 - `PUT /api/admin/tenants/{tenant}/plan` `{"plan": "slug"|null}` gives a tenant a
-  plan (`409 default_follows_site` for the default organisation, which has
+  plan (`409 default_follows_site` for the default organization, which has
   none). It clears **every** manual rule of the tenant, undated adjustments and
   dated grants alike (a grant that should outlive the change is set again
   after it), the rule of `features.tenantAudit` included (a site administrator
@@ -13847,9 +14086,9 @@ internal billing module's unit; the site's administrators define them.
 - **`ssoOnlyUncovered`** `{"tenants": [{id, slug, name}], "count"}`: a change that
   turns `signin.ssoOnly` on (a plan's rule, a plan given to a tenant, and
   billing's rules through `settings.BillingWriter`, whose `SetBilling` returns it)
-  is **not refused** for want of an emergency account, as an organisation's own
+  is **not refused** for want of an emergency account, as an organization's own
   change is (`409 emergency_required`): it is the site's, over possibly many
-  organisations. Its answer names the organisations it leaves with `ssoOnly`
+  organizations. Its answer names the organizations it leaves with `ssoOnly`
   stored on by any layer and no ready emergency account (an active, enabled
   administrator with a password and a passkey that presents): at most 20 by slug,
   and `count` of all, from one query; `{"tenants": [], "count": 0}` without a
@@ -13921,8 +14160,8 @@ administration's home reads its charts from it as a range of the primary key.
   routes are `editRoutes` in `internal/api/edits.go`), `activePeople` (the people
   of the tenant who acted in it that day, once each: a request of a session
   counts in the tenant it acts in, a token or an MCP grant in the tenant it is
-  bound to; only the tenant's people count, an active member of an organisation,
-  or someone of no organisation for the personal home, so an organisation a
+  bound to; only the tenant's people count, an active member of an organization,
+  or someone of no organization for the personal home, so an organization a
   person left, is suspended from, or did not use that day is not credited. Each
   person and tenant is counted on the first such request of the UTC day: a
   lookup in memory after that, and the person's usage row of the tenant keeps
@@ -13954,9 +14193,9 @@ link: the person's). Mail anyone can ask for without signing in is charged so
 that the counts tell nothing of other tenants: **a registration is charged by
 the request, not by what becomes of it**. Once it has passed its checks and the
 address's allowance, it counts one message to the tenant the page named (none, for
-an organisation of the person's own), and what is sent for it is not counted again.
+an organization of the person's own), and what is sent for it is not counted again.
 It is the same one for a new address, an address of a live, a disabled or a deleted
-account, an address that cannot be mailed, and an organisation whose caps are
+account, an address that cannot be mailed, and an organization whose caps are
 reached. A request to reset a password is charged to no tenant (the site's own
 mail), in every case, since it may name accounts of several. A message of no tenant
 is not counted and not limited.
@@ -14117,7 +14356,7 @@ applies to every layered (b) key of the inventory:
   tenants whose own value is looser than the site's value now.
 - **A key whose site value is for the site's own people.** The site's own
   value of `registration.mode` governs personal accounts only and never
-  constrains an organisation (decision of 2026-11-27): an organisation is held
+  constrains an organization (decision of 2026-11-27): an organization is held
   by a rule written for that tenant alone. So the site's layer of such a key
   (`ownPeopleOnly: true` in `GET /api/admin/settings`) takes no lower mode but
   `allow` (`400 invalid` for `tighten`, `restrict` or `lock`, telling the
@@ -14183,7 +14422,7 @@ take about 30 MB. There is no cap on the number of tenants cached.
   the tenant's own must be at least as strict as. It is left out while the site
   allows everything. `reason` and `strictness` are in the answers of `GET` and
   `PUT` of `/api/admin/tenants/{tenant}/settings`; `allowed`, `editable` and
-  `forced` of the example are not made yet. The page shows a forced setting read only, greyed,
+  `forced` of the example are not made yet. The page shows a forced setting read only, grayed,
   with "由全站管理员统一设置" and the note.
 - `GET /api/settings?space=` (3.3) answers the same `reason` for the space and
   person layers (`by` is `site` or `tenant`).
@@ -14234,9 +14473,10 @@ tenant is set, see "Rules for a tenant"; "S!" is the server's alone):
 | `features.feedback`, `feedback.publicUrl` | boolean (default on), an `https` address | S, T; S (see "Feedback") |
 | `groups.adminsAppoint` | boolean, default off | S, T (see "Group administrators") |
 | `welcome.space` | text: a space id, or empty (default); `lower` allow or lock only | S, T (see "Welcome pages") |
-| `registration.approval`, `legal.version`, `admin.viewAs.notify`, `admin.viewAs.approval` | boolean, text, choice, boolean | S, T (see "Organisation follow-ups") |
+| `registration.approval`, `legal.version`, `admin.viewAs.notify`, `admin.viewAs.approval` | boolean, text, choice, boolean | S, T (see "Organization follow-ups") |
 | `audit.retentionDays` | limit 0 to 3,650 (default 0), a tenant may only lengthen | S, T (see "Administrators' views of people") |
 | `publishing.site`, `publishing.githubPages` | boolean, default off | S, T, Sp (see "Public pages") |
+| `exports.members` | choice `readers` < `managers` < `off`, default `readers`; `tighten` | S, T (see "Exports and downloads") |
 | `attachments.autoCleanup`, `attachments.autoCleanupDays` | boolean (default off), limit 7 to 365 (default 30) | S, T, Sp (see "Attachments no page refers to") |
 | `daily.languages`, `recycle.days`, `exports.maxBytes`, `users.*` | list, limits, choices | S! (`exports.days`: S + rule) |
 | `signin.*`, `sessions.*`, `captcha.*` | sign-in policy | S! (the sign-in page comes before any tenant is known) |
@@ -14407,12 +14647,12 @@ existing space (`PUT /api/spaces/{space}/remote/assets`): `409 setting_restricte
 when the space has none; a space that already
 has one keeps it and may reconnect it.
 `storage.assets.ownStorageExempt` (site only, default `true`): when on, a tenant
-that stores on a target of its own (its own organisation or host connection,
+that stores on a target of its own (its own organization or host connection,
 `storage.modes` `tenant`, 3.6) is not bound by the site's value or lock for
 `storage.assets`, including a lock the site made for that one tenant; it chooses
 freely, and its own layers (its value and its rule for owners) still apply. Off:
 such a tenant is bound like any other. **Status:** the setting is stored, read
-and edited now, and `settings.AssetsRule` honours the exemption, but no tenant
+and edited now, and `settings.AssetsRule` honors the exemption, but no tenant
 has a target of its own until 3.6, so nothing is exempt yet; 3.6 passes
 `OwnStorage` when it makes `tenant` spaces (and `RepositoryOff` from the limits
 table). The `GET /api/admin/settings` and tenant settings answers give a choice
@@ -14505,7 +14745,7 @@ Sign-in providers are of two kinds, as consumer products do it.
   providers its people may use;
   an identity from a provider the person's tenant does not allow is refused
   after it is resolved (`sso_error=not_allowed`, the same as for a GitHub
-  organisation that does not match).
+  organization that does not match).
 - **SSO** (`class: "sso"`): enterprise OpenID Connect or SAML, owned by a
   tenant with `signin.sso` (`/api/admin/providers` in the tenant's scope, the same Provider
   object and refusals as 2.8). It signs people in only to accounts of its
@@ -14533,7 +14773,7 @@ subject): the provider row's id, never the issuer string an administrator
 typed. The provider's `owner` is `site` for the site's and the tenant for a
 tenant's SSO. So two tenants may both use the same identity provider (two
 companies on Microsoft Entra ID, or one issuer with two applications) without
-sharing accounts, and an organisation that copies another's issuer reaches none
+sharing accounts, and an organization that copies another's issuer reaches none
 of its accounts: issuers may repeat. A person has one linked account per
 provider. A tenant's SSO provider:
 
@@ -14561,7 +14801,7 @@ social only, and a tenant's own provider is `sso` only (`400 invalid`).
 a `PATCH` with another `class` is `400 invalid`, and the store never writes
 it after the row is made.
 
-**An organisation's own SSO** (3.6 d3, built). The routes need
+**An organization's own SSO** (3.6 d3, built). The routes need
 `tenant.signin.manage` (every tenant administrator holds it) and the feature
 `features.ownSso` (`403 feature_off` while it is off for the tenant; a site
 administrator is not bound by it). `{tenant}` is one the caller may manage
@@ -14570,7 +14810,7 @@ tenant's, or the site's, is `404 not_found`):
 
 - `GET /api/admin/tenants/{tenant}/providers`: `{"providers": [Provider], "addresses": {"site", "host"}}`,
   the tenant's own, in order; `addresses` is what a new provider's addresses are built on: `site` the public
-  address (the SAML entity ID and metadata are on it), `host` the organisation's own address (its callbacks and
+  address (the SAML entity ID and metadata are on it), `host` the organization's own address (its callbacks and
   SAML ACS are on it; the site's address while it has no host of its own);
 - `POST …/providers`: the body of `POST /api/admin/providers` for `kind`
   `oidc` or `saml`; `owner` is the tenant (left out, or the same id; another is
@@ -14585,7 +14825,7 @@ tenant's, or the site's, is `404 not_found`):
   `POST …/providers/{id}/check`: as the site's;
 - `POST …/providers/{id}/test` (`{"return": "/admin/…"}`, optional): a test
   sign-in that comes back to `return` (an address of the console; the
-  organisation console's sign-in tab without one) with `?provider_test={id}`,
+  organization console's sign-in tab without one) with `?provider_test={id}`,
   read once with `GET …/providers/{id}/test`.
 
 Its audit rows are `tenant_provider_created`, `…_changed`, `…_deleted`, the
@@ -14726,7 +14966,7 @@ way to sign in), and an account without a password adds one with
     (by its state, taken with it, once) and never put in that address; the
     address in `user` is dropped (the ID token's is the one used).
   - The template ids `google`, `microsoft`, `apple` and `gitlab-com` are
-    reserved slugs for the site's own providers: an organisation's provider
+    reserved slugs for the site's own providers: an organization's provider
     cannot take one (`409 slug_reserved`). The `template` column takes only
     the known templates, in the database too.
 - **Custom OAuth 2.0 providers** (`kind: "oauth2"`, 3.6 d6). Besides the
@@ -14787,7 +15027,7 @@ way to sign in), and an account without a password adds one with
     `class: "sso"`, `tenants` and a template are `400 invalid`, and a tenant's
     SSO stays OpenID Connect or SAML. `groups` is `400 invalid` for it (the
     answer is not read for groups). It can never claim an account an
-    administrator made for an organisation's SSO (it is social).
+    administrator made for an organization's SSO (it is social).
   - Accounts are made as the registration mode of the tenant the sign-in lands
     in says, like every sign-in; there is no switch of its own. Sign-ins are
     audited as `login` and `login_failed` with `method: "oauth2"`; changes as
@@ -14828,7 +15068,7 @@ bound by it):
   `features.ownSso` is not needed), and the sign-in page's discovery reads the
   route (below). Deleting the provider clears it. `{"join": "auto"}` (3.6 d5:
   `off`, `auto` or `request`) is how people with an address on the domain join
-  the tenant at sign-up; see "Joining an organisation". Turning it `off` while
+  the tenant at sign-up; see "Joining an organization". Turning it `off` while
   requests wait needs `confirm` (`domain_join_off`);
 - `DELETE …/domains/{domain}`: `204`. While requests to join by the domain
   wait, it needs `?confirm=` (`domain_join_off`), and cancels them.
@@ -14855,7 +15095,7 @@ claim another tenant holds is `404 not_found` as one that does not exist.
   It misses a lookalike written in one script only (an all-Cyrillic `аре.com`).
 - `state` is `unverified`, `verified`, `missing` (verified, and the daily
   recheck has not found the record since `missingSince`), or `lapsed` (the
-  recheck cancelled it at `lapsedAt`: as unverified, it needs a valid code and a
+  recheck canceled it at `lapsedAt`: as unverified, it needs a valid code and a
   check).
 - `code` and `records` are given only by the answer that made the code; the
   code is stored as a hash, so a lost code is replaced with `POST …/code`.
@@ -14940,7 +15180,7 @@ also to re-check a verified one):
 - The map of verified domains is in memory (domain → tenant, `restrictOrgs`,
   provider and `join`), read at start and again after every change (a claim
   verified, removed, lapsed, assigned, `restrictOrgs`, its provider or `join`
-  changed, a tenant deleted). `auth`'s `OrgDomains` and the organisation sign-up's
+  changed, a tenant deleted). `auth`'s `OrgDomains` and the organization sign-up's
   `domain_managed` read it; a tenant whose `features.domains` is off has no
   domains there (nothing is deleted).
 
@@ -14957,7 +15197,7 @@ also to re-check a verified one):
   audit gets `domain_unassigned` and the target's `domain_assigned`, each with
   `domain` only: neither names the other tenant.
 
-**Organisation sign-up on a restricted domain.** `restrictOrgs: true` on a
+**Organization sign-up on a restricted domain.** `restrictOrgs: true` on a
 verified domain makes `POST /api/register` with an `org` and an address of that
 domain (exactly that domain) answer `409 domain_managed` with
 `organization: {"slug", "name"}` of the tenant that holds it, from the
@@ -14971,7 +15211,7 @@ when some verified domain is routed to a provider that can sign in now.
 - `identifierFirst`: a routed domain exists and the stored `signin.mode` is
   `dual` or `sso_first` (a mode of `sso_redirect` does not ask first). The
   stored mode counts, not the effective one: a server whose only single
-  sign-on is an organisation's own has no site provider, so its effective mode
+  sign-on is an organization's own has no site provider, so its effective mode
   is `local_only`, and its page still asks for the address first.
 - `ssoEntry`: a routed domain exists and the stored mode is not `local_only`.
   The page then links to the "Sign in with SSO" entry (`/login/sso`).
@@ -15019,7 +15259,7 @@ or `{"sso": null}`.
   character is dropped, for both kinds). An OpenID
   Connect provider gets it as `login_hint`. A SAML provider gets it as the
   AuthnRequest's `<Subject><NameID>` (format `emailAddress`), and only when its
-  `nameIdFormat` is `emailAddress`: an identity provider that honours a
+  `nameIdFormat` is `emailAddress`: an identity provider that honors a
   `Subject` authenticates that subject alone, so it is sent only where the
   NameID is the address. The address is only a hint: **the account is decided
   by the identity the provider returns**, with the rules above, so routing can
@@ -15043,7 +15283,7 @@ the site's social providers the tenant allows, the site SSO providers offered
 to it, and the tenant's own SSO providers; a tenant that requires its single
 sign-on is listed without the social ones.
 
-**An organisation's `signin.ssoOnly`** (3.6 d4). The key has a tenant layer
+**An organization's `signin.ssoOnly`** (3.6 d4). The key has a tenant layer
 that only tightens (the lower mode `tighten` of "Settings by layer", for this
 key): a tenant may turn it on (`PUT /api/admin/tenants/{tenant}/settings/signin.ssoOnly`
 with `true`, `tenant.settings.write`), never off under a site that has it on.
@@ -15068,7 +15308,7 @@ tenant with a rule, as for any key.
   tenant's page). It is met by the tenant's own SSO and by a site SSO offered to
   the tenant.
 - **Administrators are held too.** Under 3.7 every administrator of the
-  organisation is held to its single sign-on, to enter it (sessions, tokens and
+  organization is held to its single sign-on, to enter it (sessions, tokens and
   grants); their password still signs them in to their own account. A site
   administrator is never held. The way back in when the identity provider fails
   is an emergency account. `signin.ssoOnlyAdmins` and the `last_local_admin`
@@ -15078,7 +15318,7 @@ tenant with a rule, as for any key.
   with `sso` (the answer of `discover` for the address, or absent when the
   address routes nowhere): for an address of a domain whose tenant requires
   its single sign-on (whichever tenant the registration is for, or an
-  organisation of one's own), and for any address in a tenant that requires
+  organization of one's own), and for any address in a tenant that requires
   it. The link of a registration made before the tenant turned it on answers
   the same when followed. It is about the domain only, never the account.
 - **The last emergency account stays.** While the tenant's `signin.ssoOnly` is
@@ -15136,7 +15376,7 @@ may manage (`404 not_found` otherwise).
 - **Outgoing connections.** The server makes them, so a tenant's sender reaches
   public addresses only: the host may not be a loopback, private or link-local
   address or a name of this machine (`400 mail_host_not_public`), and the
-  address each name resolves to is checked as it is dialled (a name that
+  address each name resolves to is checked as it is dialed (a name that
   resolves to a private address is refused then, in the test's answer and in
   `status`), as for a tenant's single sign-on. The server's certificate is
   always verified.
@@ -15206,7 +15446,7 @@ refused for its address says "not a public address", never the address.
 
 #### Captcha: `GET/PUT /api/admin/tenants/{tenant}/captcha`
 
-An organisation's own captcha provider (3.6). The routes need
+An organization's own captcha provider (3.6). The routes need
 `tenant.captcha.manage` and the feature `features.ownCaptcha` (on by default;
 `403 feature_off` while the site has turned it off for the tenant; a site
 administrator is not bound by it, and may read and change any tenant's).
@@ -15215,7 +15455,7 @@ administrator is not bound by it, and may read and change any tenant's).
 - `GET` answers `{"enabled", "provider", "siteKey", "hasSecret", "ready"}`.
   `provider` is `image` (the server's own; no keys), `turnstile`, `recaptcha` or
   `hcaptcha`, the site's choices. `siteKey` is public (it goes into the page).
-  The secret is never shown. `ready` says the organisation's forms use the
+  The secret is never shown. `ready` says the organization's forms use the
   provider now: it is enabled, complete, and the feature is on. With no record
   it is `{"enabled": false, "provider": "image", "siteKey": "", "hasSecret":
   false, "ready": false}`.
@@ -15239,16 +15479,16 @@ administrator is not bound by it, and may read and change any tenant's).
   captcha_not_configured` without a site key and a secret, `400 invalid` for
   `image` (it needs no test) and for no token; at most 10 an hour for each
   tenant (`429 rate_limited`).
-- **Taking it away.** A provider that the organisation's own forms depend on is
+- **Taking it away.** A provider that the organization's own forms depend on is
   not taken away (removed, switched off, its secret cleared: `400
-  captcha_needed`) while the organisation asks a captcha of them
+  captcha_needed`) while the organization asks a captcha of them
   (`captcha.contexts`) and the site's provider is a third party with no keys:
   the forms would have nothing to check them with. Without a provider of its own,
-  an organisation that asks a captcha of its forms with a third-party site
+  an organization that asks a captcha of its forms with a third-party site
   provider needs the site's keys (`400 captcha_site_key_required`, as before).
 - **Outgoing requests.** The verification request goes to the provider's fixed
-  address (the server knows each; an organisation names no host), so nothing is
-  dialled at an address a tenant chose, and no public-address check is needed. It
+  address (the server knows each; an organization names no host), so nothing is
+  dialed at an address a tenant chose, and no public-address check is needed. It
   does not spend the tenant's outbound share (`rate.outboundPerMinute`): anyone
   may submit a form, and would drain it; the per-address limits bound them, as
   for a sign-in's calls. A provider that cannot be reached or answers nothing
@@ -15260,68 +15500,68 @@ administrator is not bound by it, and may read and change any tenant's).
   `"changed"` or `"cleared"`, `removed`) and `tenant_captcha_test` (`provider`,
   `ok`), visible to the tenant's administrators. No row holds a secret.
 
-**Which provider a form uses** (decided 2026-11-28). A form of an organisation
+**Which provider a form uses** (decided 2026-11-28). A form of an organization
 (`login`, `forgot` and `register` of a request that names it) is asked the
-stricter of the site's setting and the organisation's, as in "The sign-in policy
+stricter of the site's setting and the organization's, as in "The sign-in policy
 of a tenant". Which provider asks, and checks the answer, is a separate
 decision, made by the server for the request and the same for the page
 (`GET /api/captcha`) and for the form:
 
 1. **Where the site's own setting asks a captcha of this request** (always, or
    after failures that have been counted), **the site's provider** asks and
-   checks it, whatever the organisation has, and whichever organisation the
+   checks it, whatever the organization has, and whichever organization the
    request names.
-2. **Where only the organisation asks** (the site's own setting does not, now),
-   **the organisation's own provider** asks and checks it, if it is in force
+2. **Where only the organization asks** (the site's own setting does not, now),
+   **the organization's own provider** asks and checks it, if it is in force
    (`ready`: enabled, complete, the feature on); otherwise the site's.
 
 Why: whoever controls a provider's secret can make it pass for anything. A
-request names an organisation, but sign-in looks accounts up on the whole
-server, so naming an organisation says nothing about whose account is signed
-into: an administrator of one organisation could name theirs, in a sign-in for an
+request names an organization, but sign-in looks accounts up on the whole
+server, so naming an organization says nothing about whose account is signed
+into: an administrator of one organization could name theirs, in a sign-in for an
 account outside it, and pass its provider without solving anything. By rule 1
 that never replaces a captcha the site asks; by rule 2 it only ever stands in for
 no captcha at all, which is what the request would have had without naming it.
 The same holds for a registration (the site may ask it to protect its own mail),
 a reset and a sign-in, so it is one rule. Nothing in the choice depends on an
-account, on whether one exists or on its organisation: it depends only on the
-organisation named, the settings and the failures counted for the address and the
+account, on whether one exists or on its organization: it depends only on the
+organization named, the settings and the failures counted for the address and the
 name typed (counted for names nobody has, as now), so the page before the name is
 known, and a refused answer, tell nothing about an account. The invitation and the
-first-run setup are the site's, and a registration that makes a new organisation
+first-run setup are the site's, and a registration that makes a new organization
 (there is none yet) uses the site's. There is no `captcha.useSite` setting: the
-site's provider is always what an organisation without a provider of its own (or
+site's provider is always what an organization without a provider of its own (or
 with one that is not in force) uses, since the site's own requirement must be
 checked by it anyway.
 
 For a registration the tenant is the one the request named, the one the page's
 `GET /api/captcha` was asked for, before any rerouting by the address's domain
-(an address of a domain that joins another organisation is asked the named
-organisation's captcha, which is the one the page showed).
+(an address of a domain that joins another organization is asked the named
+organization's captcha, which is the one the page showed).
 
 **The page's policy.** The page's `Content-Security-Policy` lets the widget of a
 provider load if that provider is in force anywhere on the server: the site's,
-and every organisation's own that is enabled and complete. Each provider's
+and every organization's own that is enabled and complete. Each provider's
 origins are a fixed table in the server (Turnstile: `challenges.cloudflare.com`;
 reCAPTCHA: `www.google.com/recaptcha/`, `www.gstatic.com/recaptcha/`,
 `recaptcha.google.com/recaptcha/`; hCaptcha: `hcaptcha.com` and its
-subdomains), so nothing an organisation supplies reaches the policy. The set is
-kept in memory and refreshed when an organisation's provider or the site's
+subdomains), so nothing an organization supplies reaches the policy. The set is
+kept in memory and refreshed when an organization's provider or the site's
 changes; a page makes no query for it. The same policy is sent for every page of
-the app, so an organisation's own provider is allowed on the other organisations'
+the app, so an organization's own provider is allowed on the other organizations'
 pages too, which exposes nothing but the fixed origins.
 
 **Turning the feature off.** `features.ownCaptcha` is counted like
 `features.domains` and `features.ownSso`: switching it off (the site's value, a
-rule, a plan) while an organisation's own provider is in force is `409
+rule, a plan) while an organization's own provider is in force is `409
 confirm_required` with a preview, and needs the confirmation of
-`change_capabilities`. Nothing is deleted; the organisation's forms use the
+`change_capabilities`. Nothing is deleted; the organization's forms use the
 site's provider again. A secret that this server's key cannot open is logged
-and leaves the organisation's forms on the site's provider.
+and leaves the organization's forms on the site's provider.
 
 #### Daily text: `/api/admin/tenants/{tenant}/daily…`
 
-An organisation's own daily text interfaces (3.6). The routes need
+An organization's own daily text interfaces (3.6). The routes need
 `tenant.daily.manage` and the feature `features.ownDaily` (on by default; `403
 feature_off` while the site has turned it off for the tenant; a site
 administrator is not bound by it and may read and change any tenant's).
@@ -15329,7 +15569,7 @@ administrator is not bound by it and may read and change any tenant's).
 
 - `GET …/daily` answers `{"knownLanguages", "languages", "apis",
   "providers", "source", "useSiteApis", "maxApis"}`: the shapes of 2.3's `GET /api/admin/daily` (without
-  `lines`). `apis` are the organisation's interfaces that are set up (its own and
+  `lines`). `apis` are the organization's interfaces that are set up (its own and
   the built-in ones it switched on); a header's value is never given, only
   `{"name", "set"}`. `source` says whose interfaces its people get now (below) and
   `useSiteApis` is `daily.useSiteApis` as it is in effect for it.
@@ -15337,23 +15577,23 @@ administrator is not bound by it and may read and change any tenant's).
   …/daily/providers/{id}` and `POST …/daily/try` take the bodies, answer and
   refuse as the site's (see "Interfaces" and "The administrators' settings of the
   daily text"). Differences: at most 20 interfaces of its own; every one is
-  asked under an id of its own (an organisation's `hitokoto`, `favqs` or `q` is
-  not the site's or another organisation's), so its cache (one text a day for
-  the whole organisation, whoever asks), its rate limit and its failures are its
+  asked under an id of its own (an organization's `hitokoto`, `favqs` or `q` is
+  not the site's or another organization's), so its cache (one text a day for
+  the whole organization, whoever asks), its rate limit and its failures are its
   alone; its header values (its keys) are sealed with the tenant in the purpose,
   write-only, and appear in no answer, no log and no audit row; the lines (the
   pasted texts) are the site's only, and the built-in providers are **off until
-  the organisation switches them on**, as at the site. The routes that change
+  the organization switches them on**, as at the site. The routes that change
   anything answer `400 invalid` for the default tenant (personal accounts, which
   use the site's).
 - **Outgoing requests.** An address is checked when it is saved (public, `https`,
   no user name, no `localhost`: `400` with the site's codes) and on the address it
   resolves to when the connection is made, as for the site's. A request that goes
-  out for an organisation (a fetch, or a trial) spends one of the organisation's
+  out for an organization (a fetch, or a trial) spends one of the organization's
   outbound share (`rate.outboundPerMinute`, the one its domain checks spend);
   with the share used up nothing is sent, the interface is unavailable (what it
   last said, if kept, else none: `reason: "unavailable"`), and no wait is
-  held against it. A trial is also at most 30 an hour for each organisation
+  held against it. A trial is also at most 30 an hour for each organization
   (`429 rate_limited`). The answer is bounded at 64 KB with the site's timeouts.
   A trial with an unsaved key goes to the host it names only.
 - **Which interfaces a person's text comes from.** A person of tenant T gets,
@@ -15361,32 +15601,32 @@ administrator is not bound by it and may read and change any tenant's).
   `features.ownDaily` is on for it; (2) the site's when T's `daily.useSiteApis` is
   in effect (the default); (3) none: the text falls back to whatever the order of
   `GET …/daily` has after interfaces (the lines of a default that is `list`, a
-  space of the organisation), else `reason: "unavailable"` or `no_source`.
+  space of the organization), else `reason: "unavailable"` or `no_source`.
   Personal accounts (the default tenant) always get the site's. The choice is by
   the reader's tenant (the tenant the request acts in), so a person who belongs
-  to no other tenant never sees what an organisation's interfaces said. The names a space (`daily/prefs`) or the
+  to no other tenant never sees what an organization's interfaces said. The names a space (`daily/prefs`) or the
   tenant's `daily.default` use are those of the interfaces that person's
-  organisation gets (`400 api_not_found` for another's); a default saved before
+  organization gets (`400 api_not_found` for another's); a default saved before
   the interfaces changed keeps its names, and an interface that is gone gives
-  `unavailable` for it. It is one choice: an organisation with its own interfaces
+  `unavailable` for it. It is one choice: an organization with its own interfaces
   does not also have the site's.
 - **Built-in providers are one provider.** The rate limit of a built-in
   interface (`hitokoto`, ...) is one for the whole server, from the provider's
   own definition (nothing an interface sets, its `rps` included, changes the
   rate or the burst of that bucket), so the server's address stays within the
-  provider's allowance: an organisation enabling it adds no quota. The site may
-  use all of it. The organisations together may use at most half, each of them at
+  provider's allowance: an organization enabling it adds no quota. The site may
+  use all of it. The organizations together may use at most half, each of them at
   most an eighth of the rate and a quarter of the burst, and only while the site
   leaves at least half of the burst alone; where the burst is one (a slow
-  provider) an organisation may ask only while the site has not asked within two
-  refills. "Another" (`skip`) goes at most 10 for an organisation's built-in
+  provider) an organization may ask only while the site has not asked within two
+  refills. "Another" (`skip`) goes at most 10 for an organization's built-in
   interface. The cache, the failure wait and the key of its own interfaces are
-  each organisation's own.
-- **Trials.** Each organisation has its own trial limit (2 a second, then 30 an
+  each organization's own.
+- **Trials.** Each organization has its own trial limit (2 a second, then 30 an
   hour and its outbound share), asked in that order so a refused trial costs
-  nothing, with `Retry-After` the time left until a slot is free; the site's trials have a limit of their own, so no organisation uses
+  nothing, with `Retry-After` the time left until a slot is free; the site's trials have a limit of their own, so no organization uses
   up the site administrators' trials.
-- **Memory.** An organisation's interfaces are read from the state database
+- **Memory.** An organization's interfaces are read from the state database
   once and kept in memory, read again after its own change, so a person asking
   for the daily text causes no query for them.
 - **Audit.** `tenant_daily_changed` (the method and path of a change; no key).
@@ -15395,13 +15635,13 @@ administrator is not bound by it and may read and change any tenant's).
 
 The tenant's own providers (2.7b). For GitHub:
 
-- **Built (5.10, part 2)**: an organisation registers its **own GitHub
+- **Built (5.10, part 2)**: an organization registers its **own GitHub
   provider**, an App on its own GitHub Enterprise Server (or github.com), under
   `/api/admin/github/providers…` while it has `features.ownGithub`; see
-  "Identity additions", "GitHub". Its installations are the organisation's
+  "Identity additions", "GitHub". Its installations are the organization's
   alone. (The `…/connections/github` routes of this heading were never built.)
 - **The site's App** stays the site's. Its installations are not shared by the
-  site any more (2026-11-26): each person and each organisation installs it on
+  site any more (2026-11-26): each person and each organization installs it on
   their own GitHub account ("The GitHub provider", "Installations"); 3.6 adds
   `{"tenants": "all"}` (every tenant, those made later included).
   `GET /api/admin/tenants/{tenant}/connections/github` also lists, read only, the site
@@ -15436,7 +15676,7 @@ Option A (owner, 2026-11-23). A space is stored in one of three modes:
 | `server` | is a repository on the server's disk only |
 | `own` | follows a remote that a person connects for it (`storage.sync` through a provider, 2.7b; or `remote`, a plain address with a key or token, 3.1) |
 | `tenant` | follows its own repository, which the server makes for it at the tenant's storage target |
-| `site` | follows its own repository, which the server makes for it in the site's storage organisation (see "The site's storage organisation") |
+| `site` | follows its own repository, which the server makes for it in the site's storage organization (see "The site's storage organization") |
 
 - **The site decides which modes exist**: `storage.modes.available` (site only;
   default all three).
@@ -15458,7 +15698,7 @@ Option A (owner, 2026-11-23). A space is stored in one of three modes:
   made for a refused request.
 - **When a space is made** (the rule is read for the creator's tenant; the
   personal space, which is made at sign-in, is always made local and is not
-  asked, so a person whose organisation allows only `own` still has one, and
+  asked, so a person whose organization allows only `own` still has one, and
   its deadline is the requirement's):
   - `server`: a space on the server's disk, no remote.
   - `own`: with `storage.sync` or `remote`, the space follows it from the start;
@@ -15466,7 +15706,7 @@ Option A (owner, 2026-11-23). A space is stored in one of three modes:
     (unless `server` is not allowed, below).
   - `tenant`: the tenant's storage target must exist and not be `broken`
     (`409 no_storage_target` otherwise). The server makes the space's repository
-    at the target, in the organisation's account (see "The tenant's storage
+    at the target, in the organization's account (see "The tenant's storage
     target", "Making a space at the target"); a request that names no mode gets
     this when it is the tenant's default, and `storage.sync` or `remote` with it
     is `400 invalid`.
@@ -15491,12 +15731,12 @@ Option A (owner, 2026-11-23). A space is stored in one of three modes:
   only `github.com` and GitHub is set up). 3.1's checks read the derived value.
   Today it is worked out at two points: **for the site** (the modes the site's
   own `storage.mode` rule allows) it is the value 3.1's queries read, with the
-  grace period, `scope` and overdue read-only behaviour of 3.1 (below); an
-  explicit `storage.remotes.require`, when set, wins; **for an organisation** (the modes its own rules also leave out)
+  grace period, `scope` and overdue read-only behavior of 3.1 (below); an
+  explicit `storage.remotes.require`, when set, wins; **for an organization** (the modes its own rules also leave out)
   it is checked when a space is made (`409 remote_required`, exempt people
   excepted). A tenant that drops `server` itself does not put its existing
   spaces under a deadline: the deadline queries are the site's. Such an
-  organisation does not let a space go back to the server either: `DELETE
+  organization does not let a space go back to the server either: `DELETE
   …/remote` of one of its spaces is `409 remote_required` (the exemptions of 3.1
   excepted), besides the site's own check.
   The grace period counts from `since`, which is when the **requirement in force**
@@ -15511,7 +15751,7 @@ Option A (owner, 2026-11-23). A space is stored in one of three modes:
   change of `storage.hosts` that leaves what is required alone, and narrowing
   `scope` to `new`, keep `since`. A change whose settling failed is settled by
   the next rebuild of the policy. A personal space is not asked about the
-  organisation's modes when its remote is removed (the site's check stays).
+  organization's modes when its remote is removed (the site's check stays).
   `storage.remotes.scope`, `.graceDays`, the exemptions and
   `storage.localSpaces.maxBytes` keep their meaning and concern `server` spaces.
   A `tenant` space follows a remote and so meets the requirement.
@@ -15547,17 +15787,17 @@ ones that spaces are still on:
 ```
 
 - A target is a place at a provider; its `kind` is the id of a GitHub provider
-  (`github`, or another of the site's, or the organisation's own: see "Identity
+  (`github`, or another of the site's, or the organization's own: see "Identity
   additions", "GitHub"). `app` is `site`: the tenant's own installation of the
-  site's App, or `tenant`: its installation of the organisation's own provider.
-  `owner` is the GitHub organisation, `accountId` its id,
-  which a renamed organisation keeps (the login is refreshed by a check).
+  site's App, or `tenant`: its installation of the organization's own provider.
+  `owner` is the GitHub organization, `accountId` its id,
+  which a renamed organization keeps (the login is refreshed by a check).
   `spaces` counts the spaces whose content repository was made at the target.
 - Each target also lists its `leftovers` (see "Making a space at the target").
 - `PUT` takes `{"kind": "github", "installation": 51234567, "prefix": ""}` and
-  answers the same body as `GET`. The organisation is never taken from the
+  answers the same body as `GET`. The organization is never taken from the
   request: it is read from the installation, which must be one of the tenant's
-  own on a GitHub organisation (see "Installations"). `prefix` is `""` or
+  own on a GitHub organization (see "Installations"). `prefix` is `""` or
   lowercase letters, digits and dashes, up to 20 characters, starting with a
   letter or a digit, optionally ending with a dash; it goes before the names of
   the repositories of spaces made from then on.
@@ -15566,7 +15806,7 @@ ones that spaces are still on:
      installation and asks GitHub nothing (`400 invalid`, `reason:
      "host_not_allowed"` on a `PUT`; a check by hand marks the target broken
      with it);
-  2. the installation is the tenant's own, on an organisation: anything else
+  2. the installation is the tenant's own, on an organization: anything else
      (another tenant's installation, a person's, one that does not exist) is
      the same `400 invalid` with `reason: "installation_not_yours"`, so the
      route is no way to find out about installations (`reason:
@@ -15605,7 +15845,7 @@ ones that spaces are still on:
     one dash, and none at either end, after the target's `prefix`; a name with
     nothing left takes the space's id. It is cut so that `<name>-<id6>-assets`
     is at most 100 characters. It is all letters, digits and dashes, so it can
-    name nothing outside the target's organisation, and it is held to the
+    name nothing outside the target's organization, and it is held to the
     platform's rules for a repository name. A taken name is tried once more
     with the last 6 characters of the space's id added; if that is taken too,
     the answer is `502 storage_target_error`.
@@ -15619,7 +15859,7 @@ ones that spaces are still on:
     installation (`cred_user_id` is empty); its `credential` is
     `{"type": "connection", "provider": "github", "via": "tenant", "target":
     "…", "installationId": …, "account": "acme-notes", "repoId": …}`; a space
-    in the site's storage organisation has `"via": "site"` instead.
+    in the site's storage organization has `"via": "site"` instead.
   - **No repository is leaked.** Each repository is written to a list
     (`storage_target_repos`) the moment the platform has made it, and the
     transaction that records the space marks it used. If the creation fails
@@ -15627,13 +15867,13 @@ ones that spaces are still on:
     it and it still has no commit; any other (the platform refused the delete,
     a commit was pushed, the tenant's share of outgoing requests is spent) is
     kept and is listed in the target's `leftovers` (`fullName`, `role`,
-    `created`) for the organisation to deal with on GitHub. A repository whose
+    `created`) for the organization to deal with on GitHub. A repository whose
     request ended without finishing (a crash) is listed the same way after ten
     minutes (looked at every five minutes, and at once at a start); one that is
     taken by its space after all is the space's again. The server checks that
     the repository at the name still has the id it made, and is in the target's
-    organisation, before it deletes. A repository that was there already is never touched.
-  - **The cap.** The organisation may make `storage.target.createsPerHour`
+    organization, before it deletes. A repository that was there already is never touched.
+  - **The cap.** The organization may make `storage.target.createsPerHour`
     repositories an hour (a limit; 20 by default; a rule for one tenant may
     replace it), with a burst of 5: each repository takes one, so a space with
     its attachment repository takes two, taken together before anything is made
@@ -15659,7 +15899,7 @@ ones that spaces are still on:
     repository connected again is allowed. The same holds for its attachment
     repository (`…/remote/assets`): it cannot be disconnected or replaced, and
     one a space has none of may be added only as an existing repository in the
-    target's organisation through the target's installation (`via: "app"`),
+    target's organization through the target's installation (`via: "app"`),
     never with `sync` (which would make one with a person's token); it is then
     at the target too.
   - **Switching off.** A change of `storage.mode` that leaves out `tenant`, or of
@@ -15669,7 +15909,7 @@ ones that spaces are still on:
     only new ones are affected. A tenant's `OwnStorage` for the
     `storage.assets.ownStorageExempt` rule is whether it has a target in use.
 - **Credentials.** A `tenant` space uses the target's installation, not a
-  person's: deleting a person (3.5) never leaves it without one. Organisation
+  person's: deleting a person (3.5) never leaves it without one. Organization
   spaces never sync through a member's personal token.
 - **Changing the installation** makes a new target for new spaces; the old one
   is kept, read only (`inUse: false`, listed in `old`), while spaces are on it,
@@ -15680,7 +15920,7 @@ ones that spaces are still on:
 - **What happens to the installation** is followed, whoever does it:
   - GitHub's `installation` events `suspend` (the target is `broken`,
     `suspended`, and the spaces that sync through the installation show
-    `access_lost` without losing their notes; the organisation's claim of the
+    `access_lost` without losing their notes; the organization's claim of the
     installation stays), `unsuspend` and `new_permissions_accepted` (a broken
     target is checked again; when it works the spaces are fetched again at
     once) and `deleted` (the target is `broken`, `not_installed`, in the same
@@ -15688,7 +15928,7 @@ ones that spaces are still on:
   - disconnecting the installation in the console
     (`DELETE /api/admin/github/installations/{id}`) stays allowed and breaks the
     target the same way (the web page shows what is made at it first);
-  - when the organisation installs the App on the same GitHub organisation
+  - when the organization installs the App on the same GitHub organization
     again (the account id matches) and claims it, its broken targets are
     rebound to the new installation, their spaces' remotes with them, and
     checked.
@@ -15699,10 +15939,10 @@ ones that spaces are still on:
 - Deleting or purging a space never deletes or archives its repositories at the
   target.
 
-#### The site's storage organisation
+#### The site's storage organization
 
 Owner, 2026-11-23 ("to be supported, the risk is known"). A site
-administrator can make one GitHub organisation the storage the site provides
+administrator can make one GitHub organization the storage the site provides
 to every tenant: mode `site`. Each space still gets a repository of its own
 there. It is one optional mode, never the only copy the design relies on:
 GitHub's terms do not welcome a service using it as general storage, and at
@@ -15722,9 +15962,9 @@ these differences:
  "old": []}
 ```
 
-- The installation is the site's App's on a GitHub organisation. `PUT` from a
+- The installation is the site's App's on a GitHub organization. `PUT` from a
   site administrator may name any installation of the site's App on a GitHub
-  organisation that no tenant or person has claimed; it is claimed for the
+  organization that no tenant or person has claimed; it is claimed for the
   site (`{"tenants": "all"}`, "Installations") in the same transaction as the
   target is set. One that a tenant or a person holds, or that is not the
   App's, is refused (`400 invalid`, `reason: "not_site"`); one on a user
@@ -15763,15 +16003,15 @@ these differences:
 **The repository knows its space.** `.petalbook/space.yml` holds `id` and
 `tenant` (written when the space is made, filled in when a space moves into
 `site`), and the description and the topic say it again, so the repositories
-can be recognised without the server's data.
+can be recognized without the server's data.
 
 - `POST /api/admin/storage/site-target/rebuild` (site administrators, with
   3.5's confirmation; `202` with a job of kind `storage.rebuild`): lists the
-  organisation's repositories with the topic `petalbook`, and for each one whose space id the
+  organization's repositories with the topic `petalbook`, and for each one whose space id the
   server does not know, makes the space again from the repository (pages and
   history; its attachment repository when there is one) in the tenant its
   `space.yml` names, or the default tenant when that tenant is gone. Members,
-  roles, favourites and settings are not in a repository: a rebuilt space has
+  roles, favorites and settings are not in a repository: a rebuilt space has
   the administrator who ran the rebuild as its only owner, and the job lists
   every space it made so they can be handed over (3.5's transfer). A space id
   the server knows is left alone. *(Who owns a rebuilt space is decided here,
@@ -15791,7 +16031,7 @@ can be recognised without the server's data.
   could not be rebuilt, `{"id": "<full name>", "error"}`.
 
 **Deleting.** Unlike `own` and `tenant`, where the server never touches a
-repository, the site's organisation is the server's to manage:
+repository, the site's organization is the server's to manage:
 
 - deleting a `site` space puts it in the recycle bin (3.5) and leaves its
   repositories; **purging it deletes them** (both, at GitHub), audited
@@ -15805,12 +16045,12 @@ repository at a time, at most every few hours; the repository is never
 downloaded to measure it.
 
 **Moves** (see "When the mode changes"): `{"mode": "site"}` moves a space into
-the organisation: the quota is checked first (`409 quota_exceeded`, only what
+the organization: the quota is checked first (`409 quota_exceeded`, only what
 is stored with us counts), and the site must allow `site` for the space's
 tenant (`409 setting_restricted`). Moving a space out of `site` (to `tenant`,
-`server` or `own`) leaves its repositories in the organisation for
+`server` or `own`) leaves its repositories in the organization for
 `recycle.days` as above. Moves keep the space id, drafts, links and
-favourites.
+favorites.
 
 #### When the mode changes
 
@@ -15839,10 +16079,10 @@ removes a mode, or the tenant changes its target:
     and the quotas (`409 quota_exceeded`, `507 space_full`);
   - to `own`: answers 3.1's connect flow for the owner; nothing moves until they
     connect.
-  - to `site`: as to `tenant`, at the site's organisation, after the quota
-    check of "The site's storage organisation".
+  - to `site`: as to `tenant`, at the site's organization, after the quota
+    check of "The site's storage organization".
   - The old remote repositories are never touched, except a repository in the
-    site's organisation, which is deleted `recycle.days` after the move.
+    site's organization, which is deleted `recycle.days` after the move.
   - `GET /api/spaces/{space}/storage/move` (the same people): the space's
     latest move since the server started, `{"job": …}` as above, so its owners,
     who cannot read the administration's jobs, can follow it and see why it
@@ -15879,7 +16119,7 @@ From 3.6 the email address is the main way in; the username stays.
   set (`400 invalid`); a domain with an empty label, as typed or once its
   punycode is decoded (`a@xn--.com`, `a@example..com`), has no key and is
   refused.
-- **Addresses outside ASCII** (a Unicode local part, an internationalised
+- **Addresses outside ASCII** (a Unicode local part, an internationalized
   domain) are refused with `400 email_not_ascii` while the site setting
   `users.emailNonAscii` is off (the default), wherever an address is set:
   registration, `PATCH /api/account`, `PATCH /api/users/{id}`, a new tenant's
@@ -15964,9 +16204,9 @@ From 3.6 the email address is the main way in; the username stays.
     `is_private_email`) are verified, but never meet another account's: a
     relay address another account holds (verified or not) is neither
     `email_in_use` nor taken from it; the new account is made without it.
-    They route to no organisation's domain.
-  - An organisation's SSO (OpenID Connect or SAML): only addresses on that
-    organisation's verified domains, each matched exactly (a subdomain is
+    They route to no organization's domain.
+  - An organization's SSO (OpenID Connect or SAML): only addresses on that
+    organization's verified domains, each matched exactly (a subdomain is
     claimed by itself). Until domain verification exists it vouches for
     nothing; a SAML provider, which has no verified-address claim, is treated
     so.
@@ -15978,7 +16218,7 @@ From 3.6 the email address is the main way in; the username stays.
     with the value at the path `fields.emailVerified` (JSON `true` or `"true"`)
     in place of the claim; with no such path its addresses are never trusted.
 
-### Joining an organisation
+### Joining an organization
 
 Each tenant chooses how people join it; any combination of these may be on:
 
@@ -15990,7 +16230,7 @@ Each tenant chooses how people join it; any combination of these may be on:
 | (d) signing in through the tenant's own SSO joins at once | the tenant's `registration.mode` `open`, with `jit.requireGroups` | `invite` |
 
 (b) and (c) are built in 3.6 d5, **at sign-up only**: 3.6 is one person, one
-tenant, so an existing account never joins another organisation (that is 3.7's
+tenant, so an existing account never joins another organization (that is 3.7's
 membership, which keeps these endpoints). A social provider's sign-in
 does not join by domain yet; nor is there a tenant-wide default or
 `defaultRole` (the joined person is a `member`, or a `viewer` when `domains.joinRole` says so).
@@ -16016,7 +16256,7 @@ with `{"join": "off" | "auto" | "request"}`, `tenant.domains.manage`,
   `auto` from `request` keeps them waiting. The domain lapsing, or a site
   administrator moving it to another tenant, cancels them without asking, and
   turns its join `off` (the new holder turns it on itself).
-  Each cancelled request is audited (`join_cancelled`, with `reason`:
+  Each canceled request is audited (`join_cancelled`, with `reason`:
   `join_off`, `removed`, `lapsed` or `moved`).
 - Turning `features.domains` off for a tenant counts its waiting requests in
   the confirmation's plan (`requests`, beside `domains` and `verified`).
@@ -16026,9 +16266,9 @@ tenant registers in **that** tenant, whatever tenant the page named, and even
 while that tenant's (or the site's) registration is closed: mail must be on and
 the tenant enabled. The tenant's `registration.domains` is not asked (the
 domain is its own); its terms, its hour (`registration.perHour`) and its 1,000
-pending registrations are. An organisation that requires its single sign-on
+pending registrations are. An organization that requires its single sign-on
 (`signin.ssoOnly`) answers `409 sso_required` with the `sso` entry, as for any
-password sign-up there. The message names the organisation. `GET /api/register`
+password sign-up there. The message names the organization. `GET /api/register`
 says `"domainJoin": true` when some domain joins people now, so the page offers
 the form while `open` is false; `/api/auth/providers`' `register` is then true.
 
@@ -16037,7 +16277,7 @@ Following the link (`POST /api/register/confirm`) asks the domain's mode again:
 - **(b) `auto`**: the account is made in the tenant with the role of the
   tenant's `domains.joinRole` (default `member`, see below), with the address verified, and signed in, as any registration: `201` with
   `"joined": {"slug": "acme", "name": "Acme"}`, so the page says which
-  organisation it joined. Audited as `registered` and `join_auto`.
+  organization it joined. Audited as `registered` and `join_auto`.
 - **(c) `request`**: no account: the registration becomes a **join request**,
   `202 {"request": JoinStatus}`, and nobody is signed in. The request holds the
   username (registration answers `409 exists` for it) for **30 days**; then it
@@ -16120,7 +16360,7 @@ as for one that does not exist):
   with the approval; the person is mailed a link to sign in, and the new account
   gets a `join_approved` notification. `200` with the JoinRequest (`user` is the
   account). `409 join_decided` when it is not waiting (decided, withdrawn,
-  cancelled or expired); `409 tenant_disabled` while the tenant is disabled;
+  canceled or expired); `409 tenant_disabled` while the tenant is disabled;
   `409 sso_required` while the tenant requires its
   single sign-on (no password account is made: deny it, and the person signs in
   through the SSO); `409 exists` or `409 email_taken` when the username or the
@@ -16207,11 +16447,11 @@ account in its tenant at first sign-in when the tenant's `registration.mode` is
   the provider (3.2's rule): their sessions and tokens keep what they had until
   then. SCIM makes it immediate (see "Identity additions").
 
-### Organisation sign-up
+### Organization sign-up
 
 With `tenant.selfService` on at the site (off by default; it needs
 `tenancy.enabled` and mail), registration offers a second choice: **create my
-own organisation**.
+own organization**.
 
 - `GET /api/register` answers `createTenant: true`. `POST /api/register` takes
   `{"organisation": {"name": "Acme", "slug": "acme"}}` beside the 3.3 fields;
@@ -16227,26 +16467,26 @@ own organisation**.
   by the confirmed address, the tenants it made that still exist; from 3.7 by
   account), `tenant.selfService.perHour` on the server (default 20), and 3.3's
   1,000 tenants. Over a cap: the same `202` and an email saying the
-  organisation could not be made (the answer stays the same for every
+  organization could not be made (the answer stays the same for every
   address, as 3.3 does).
-- **A domain may keep its people in one organisation.** A tenant with a verified
+- **A domain may keep its people in one organization.** A tenant with a verified
   domain may set `restrictOrgs: true` on it (`PATCH …/domains/{domain}`, off by
-  default). Then asking to create an organisation with an address of that
+  default). Then asking to create an organization with an address of that
   domain answers `409 domain_managed` with
   `{"tenant": {"slug", "name"}, "join": "auto" | "request" | "sso" | "invite", "start": …}`,
-  and the page offers to join that organisation instead, by its join rules.
+  and the page offers to join that organization instead, by its join rules.
   It answers this before anything is stored (the domain's routing is public
   through `discover` already). It does not stop people of the domain from
   registering as individuals.
 - **One address, one account** (3.6, see "Signing in by email address"): an
   address that already has an account cannot make a second one, so asking to
-  create an organisation with it gets 3.3's "you already have an account" mail
-  and nothing is made. A signed-in person creating further organisations comes
+  create an organization with it gets 3.3's "you already have an account" mail
+  and nothing is made. A signed-in person creating further organizations comes
   with 3.7.
 - Individuals keep 3.3's flow: an account and a personal space in the tenant of
   the page (or of a verified domain with `join.domain`, as above).
-- One account in several tenants (switching organisations) is milestone 3.7
-  (see "Several organisations per account").
+- One account in several tenants (switching organizations) is milestone 3.7
+  (see "Several organizations per account").
 
 `tenant_created` rows say `by: "self_service"` and the address.
 
@@ -16264,11 +16504,11 @@ own organisation**.
 | `/api/admin/tenants/{own}`: `GET`, `PATCH name`, `…/overview`, `…/settings`, `…/security`, `…/auth/providers…`, `…/domains…`, `…/join`, `…/join-requests…`, `…/mail…`, `…/captcha`, `…/daily…`, `…/connections…`, `…/storage/target`, `…/storage/moves`, `…/storage/usage`, `…/usage/export` | yes, within the site's rules and the tenant's features (`403 feature_off`), not what a site administrator locked | every tenant, may also set every rule and lock a tenant's value (`siteLock`), never limited by features |
 | `GET /api/admin/tenants/{own}/settings` (the rules, with `rules`, `inEffect`, `next`), `GET …/secrets` | read only | every tenant |
 | `PUT /api/admin/tenants/{tenant}/settings/{key}` with `siteRule` or `siteLock`, `PUT …/plan`, `/api/admin/plans…`, `/api/admin/secrets…` | `403 forbidden` | yes |
-| `POST /api/admin/spaces/{space}/view`, `/api/admin/exports…` (3.5) | their tenant's organisation spaces, with `features.adminView` | every space |
+| `POST /api/admin/spaces/{space}/view`, `/api/admin/exports…` (3.5) | their tenant's organization spaces, with `features.adminView` | every space |
 | `GET /api/admin/audit/download` | their tenant's rows, with `features.tenantAudit` and `features.auditDownload` | every row |
 | `POST /api/admin/audit/purge` (`site.audit.purge`) | `403 forbidden` | yes |
 | `POST /api/spaces/{space}/storage/move` | their tenant's spaces (and owners their own) | every space |
-| `POST /api/admin/spaces/{space}/move-tenant` | their tenant's spaces, to an organisation they administer too | every space, to any organisation or the personal home |
+| `POST /api/admin/spaces/{space}/move-tenant` | their tenant's spaces, to an organization they administer too | every space, to any organization or the personal home |
 | `POST /api/admin/tenants/{id}/merge-into` | `403 forbidden` | yes |
 | `GET /api/admin/dashboard` (the administration's home) | their tenant's blocks, each by the key of its list | every tenant's, and the server's |
 | `/api/admin/security`, `/api/admin/providers…`, `/api/admin/mail…`, `/api/admin/daily…`, `/api/admin/providers…` (the site's providers; a tenant administrator may `GET` the list), `/api/admin/settings…`, `/api/admin/domains…`, `/api/admin/status`, `/api/admin/secrets…`, the tenant list, create, delete, `disabled`, `slug`, `GET /api/admin/storage/pressure` | `403 forbidden` | yes |
@@ -16331,15 +16571,15 @@ held by the built-in site administrator only: no custom role may hold it.
 | `tenant.tokens.read` | tenant | — | List people's API tokens and app authorizations |
 | `tenant.tokens.revoke` | tenant | — | Revoke people's API tokens and app authorizations |
 | `tenant.permissions.read` | tenant | — | List the permission keys |
-| `tenant.github.manage` | tenant | — | Install the site's GitHub App on the organisation's GitHub account, and see, change or disconnect the organisation's installations |
-| `tenant.storage.manage` | tenant | — | See, set, check and remove the organisation's storage target: the GitHub organisation its spaces' repositories are made in |
-| `tenant.domains.manage` | tenant | `features.domains` | Claim the organisation's email domains, verify them by DNS, keep others from making organisations on them, and remove them; held by the built-in administrator only |
-| `tenant.signin.manage` | tenant | `features.ownSso` | Add, change, test and remove the organisation's own single sign-on providers (OpenID Connect and SAML), and route its verified domains to them; held by the built-in administrator only |
-| `tenant.mail.manage` | tenant | `mail.ownSender` | See, change and remove the organisation's own mail sender (SMTP), and send a test message through it; held by the built-in administrator only |
-| `tenant.daily.manage` | tenant | `features.ownDaily` | See, switch on, write, try and remove the organisation's own daily text interfaces (the built-in ones and its own, with their keys) |
-| `tenant.captcha.manage` | tenant | `features.ownCaptcha` | See, set, try and remove the organisation's own captcha provider (Turnstile, reCAPTCHA, hCaptcha or the built-in image) and its keys |
-| `tenant.roles.manage` | tenant | `features.customRoles` | Make, change, delete and give the organisation's custom roles and the custom roles of its spaces; held by the built-in administrator only |
-| `tenant.feedback.read` | tenant | — | Read the feedback sent to the organisation, close it and answer it |
+| `tenant.github.manage` | tenant | — | Install the site's GitHub App on the organization's GitHub account, and see, change or disconnect the organization's installations |
+| `tenant.storage.manage` | tenant | — | See, set, check and remove the organization's storage target: the GitHub organization its spaces' repositories are made in |
+| `tenant.domains.manage` | tenant | `features.domains` | Claim the organization's email domains, verify them by DNS, keep others from making organizations on them, and remove them; held by the built-in administrator only |
+| `tenant.signin.manage` | tenant | `features.ownSso` | Add, change, test and remove the organization's own single sign-on providers (OpenID Connect and SAML), and route its verified domains to them; held by the built-in administrator only |
+| `tenant.mail.manage` | tenant | `mail.ownSender` | See, change and remove the organization's own mail sender (SMTP), and send a test message through it; held by the built-in administrator only |
+| `tenant.daily.manage` | tenant | `features.ownDaily` | See, switch on, write, try and remove the organization's own daily text interfaces (the built-in ones and its own, with their keys) |
+| `tenant.captcha.manage` | tenant | `features.ownCaptcha` | See, set, try and remove the organization's own captcha provider (Turnstile, reCAPTCHA, hCaptcha or the built-in image) and its keys |
+| `tenant.roles.manage` | tenant | `features.customRoles` | Make, change, delete and give the organization's custom roles and the custom roles of its spaces; held by the built-in administrator only |
+| `tenant.feedback.read` | tenant | — | Read the feedback sent to the organization, close it and answer it |
 | `group.members.manage` | group | — | Add and remove the people of a group one administers, and see the spaces it is a member of; held by a group's administrators on that group only, by no role |
 | `space.read` | space | — | See pages, history, attachments and search |
 | `space.write` | space | — | Create, change, move and delete pages and folders |
@@ -16350,12 +16590,12 @@ held by the built-in site administrator only: no custom role may hold it.
   tenant key, in every tenant; a **tenant administrator** every tenant key in
   their tenant; a **member** `tenant.spaces.create`; a **viewer** none, and a
   ceiling on what spaces give it ("The viewer role"). Custom roles of the
-  organisation and of its spaces are "Custom roles of an organisation".
+  organization and of its spaces are "Custom roles of an organization".
 - **The check**, in this order: (1) the tenant's feature the key needs
   (`403 feature_off` with `feature` and `permission`; a site
   administrator is not bound by features); (2) the key, among what the caller
   holds in the tenant (`403 forbidden` with `permission`, the key); (3) from
-  3.7, the caller's standing in that organisation. A route outside spaces is
+  3.7, the caller's standing in that organization. A route outside spaces is
   checked in the caller's own tenant.
 - **No site or tenant key reads or writes a space's content.** Content goes
   through the space keys only, which a person holds as a member of the space
@@ -16378,9 +16618,9 @@ Needs `tenant.permissions.read`. The registry, in its order:
 `user.permissions` (site keys included; `[]` for a request with an API token,
 which no route outside spaces takes). `user.readOnly` is `true` for an account
 held to reading (a viewer, see "The viewer role") and absent for the others.
-`user.scoped` is the id of the one organisation a session made by its single
+`user.scoped` is the id of the one organization a session made by its single
 sign-on by the domain rule is for (see "SSO onto an existing account"), absent
-for every other session; such a session lists that organisation alone and no
+for every other session; such a session lists that organization alone and no
 address.
 
 #### Acting scope: `PetalBook-Scope: tenant:{id}`
@@ -16403,7 +16643,7 @@ administrator**:
 
 The header only narrows. Who does not hold `tenant.settings.read` in the
 tenant, and a tenant that does not exist, get `404 not_found` (never the
-caller's own scope instead). The default organisation's id
+caller's own scope instead). The default organization's id
 (`tenant:0000000000`) is a tenant like the others here: a site administrator
 may send it (as `site_admin`), anyone else only through a role held there. A malformed header, or the header on a route that
 is not administration (a person's own routes, a space's content), is
@@ -16441,8 +16681,8 @@ tenant's own roles give the person everything they hold there, `site_admin`
 when some of it is held only across the site (a site administrator with a
 narrow role in the tenant): such acts are a site administrator's, and entering
 the scope is recorded as `tenant_console_opened`. `site` comes first, for whoever holds
-`tenant.settings.read` across the site; then the default organisation
-(`0000000000`, the people not in another organisation; the switcher's line
+`tenant.settings.read` across the site; then the default organization
+(`0000000000`, the people not in another organization; the switcher's line
 under its name says so), for the same people and for whoever holds it
 through a role there; then every tenant the person holds it in through a role
 of that tenant (their own tenant's administrator, and a built-in or custom role
@@ -16456,34 +16696,34 @@ the tenant list, or found with `GET /api/admin/tenants?q=` (the console's
 switcher asks it once with `limit=8` and no `q` to offer the first few by
 name).
 
-The whole site (`site`) and the default organisation are two places. The site
-holds what is the server's across every organisation: everyone's accounts and
-spaces (the default organisation's people among them), the organisations and
+The whole site (`site`) and the default organization are two places. The site
+holds what is the server's across every organization: everyone's accounts and
+spaces (the default organization's people among them), the organizations and
 their plans, storage, the server's status, mail, sign-in policy and the site's
-settings. The default organisation's scope (`PetalBook-Scope:
-tenant:0000000000`) is that organisation alone, as any organisation's: its
-people (the accounts of no other organisation), its shared spaces, its groups,
-its invitations and its audit rows; another organisation's ids answer `404`.
+settings. The default organization's scope (`PetalBook-Scope:
+tenant:0000000000`) is that organization alone, as any organization's: its
+people (the accounts of no other organization), its shared spaces, its groups,
+its invitations and its audit rows; another organization's ids answer `404`.
 It has no custom roles (`/api/admin/tenants/0000000000/roles` is `404`), and
 it has no settings of its own: its people follow the site's (`409
 default_follows_site` for every write of its layer; see "Settings by layer").
 Its console, in its scope or its own administrator's, shows a note in place of
 the settings and leads a site administrator to the site's; the site's page of
-the organisation shows the same note in place of its settings, plan and rules.
+the organization shows the same note in place of its settings, plan and rules.
 
 ### The viewer role
 
 3.6 (part 7, built). `viewer` is an account role beside `member` and `admin`
 (`users.role`): a person who **reads what is shared with them** in their
-organisation. It is given the way the others are: by invitation
+organization. It is given the way the others are: by invitation
 (`POST /api/invites`, `role`), by an administrator who makes the account
 (`POST /api/admin/users`), by a change of role (`PATCH /api/users/{id}`), in a
 batch of people by file, and to people who join by domain (`domains.joinRole`).
 `GET /api/users` filters by it (`role=viewer`).
 
 - **A ceiling, not a set of its own.** The viewer holds no tenant key (they
-  create no space and change no setting of the organisation) and every space
-  permission they are given in a space of their organisation (as a member, or
+  create no space and change no setting of the organization) and every space
+  permission they are given in a space of their organization (as a member, or
   through a group) is capped to `read` where the person's list of spaces is
   built (`authz.SpaceCeiling`), so a request pays nothing for it. A share as
   `editor` is kept, shown to the owners as it was made, and counts as `read`
@@ -16491,9 +16731,9 @@ batch of people by file, and to people who join by domain (`domains.joinRole`).
   answers `403 no_permission` naming `write` (or `members`, `manage`).
   Custom roles (3.7) add their own ceilings to the same place.
 - **Their personal space is theirs.** The ceiling is on the spaces of an
-  organisation; a viewer keeps their personal space, where they are its owner
+  organization; a viewer keeps their personal space, where they are its owner
   and write as anyone does (a personal space is not shared and not an
-  organisation's).
+  organization's).
 - **No space to make, none to own.** `POST /api/spaces` is `403 forbidden` (the
   key `tenant.spaces.create`). A viewer is never made an owner of a space that
   is not their personal one: adding or changing a member to `owner`, a transfer
@@ -16513,7 +16753,7 @@ batch of people by file, and to people who join by domain (`domains.joinRole`).
   `user.readOnly: true` for them (absent for everyone else), so that a client
   offers no write choice.
 - **Making a person a viewer.** `PATCH /api/users/{id}` with `role: "viewer"`
-  answers `409 owns_spaces` while they own a space of their organisation (its
+  answers `409 owns_spaces` while they own a space of their organization (its
   ids in the message, and in `owned`) or any group of theirs owns one: transfer
   it first (`POST /api/admin/spaces/{id}/transfer`,
   or the person themselves by making someone else its owner). The answer says
@@ -16672,12 +16912,12 @@ SQLite and PostgreSQL.
 | `storage_target_changed` | a tenant's storage target made, changed or removed | `tenant`, `kind`, `owner` or `host` and `namespace`, secrets as `"changed"` |
 | `storage_repository_created` | a repository made at a tenant's target for a space | `space`, `repository` |
 | `space_storage_moved` | a space moved between modes or targets | `space`, `from`, `to`, `job` |
-| `space_moved_tenant` | a space moved to another organisation, or to or from the personal home | `space`, `name`, `from`, `to`, `by`, `removed`, `removedCount`, `groups`, `owner`, `job` |
-| `tenant_merged` | an organisation merged into another (the target's row) | `from`, `to`, `by`, `name`, `people`, `job` |
-| `feedback_sent` | a person sent feedback (the text is never in the row); `to: site` is the site's row, not the organisation's | `id`, `to`, `kind`, `tenant`, `screenshot`, `diagnostics` |
+| `space_moved_tenant` | a space moved to another organization, or to or from the personal home | `space`, `name`, `from`, `to`, `by`, `removed`, `removedCount`, `groups`, `owner`, `job` |
+| `tenant_merged` | an organization merged into another (the target's row) | `from`, `to`, `by`, `name`, `people`, `job` |
+| `feedback_sent` | a person sent feedback (the text is never in the row); `to: site` is the site's row, not the organization's | `id`, `to`, `kind`, `tenant`, `screenshot`, `diagnostics` |
 | `feedback_closed` | an administrator closed an item of feedback | `id`, `to`, `replied` |
-| `site_storage_target_changed` | the site's storage organisation set, changed, checked or removed | `action`, `target`, `installation`, `owner`, `state`, `reason` |
-| `space_repo_deleted` | a repository in the site's organisation deleted (a purge, or a move out after `recycle.days`) | `space`, `repository`, `why` |
+| `site_storage_target_changed` | the site's storage organization set, changed, checked or removed | `action`, `target`, `installation`, `owner`, `state`, `reason` |
+| `space_repo_deleted` | a repository in the site's organization deleted (a purge, or a move out after `recycle.days`) | `space`, `repository`, `why` |
 | `audit_downloaded` | someone downloaded audit rows as CSV (category `data`) | the filter used (`category`, `kind`, `user`, `actor`, `capacity`, `from`, `to`), `rows`, `truncated` |
 | `space_taken_over`, `space_transferred` | an administrator took a space over, or transferred it | `space`, `to`, `previous`, `ownerGroups`, `reason` |
 | `space_refetched` | a space whose repository was lost on the server was fetched again from its remote | `space`, `ref` (the kept ref, `""` for none), `refs`, `files`, `journalRecords`, `unkept` (entries that could not be kept), `unkeptPaths` (the first five), `asides` (one `{name, ref, files, unkept}` for each left-over directory told about) |
@@ -16744,21 +16984,21 @@ exist, a `before` that is not a time, or a `dry_run` that is not a boolean.
 | `domain_suffix` | 400 | claiming a public suffix (`co.uk`, `github.io`) |
 | `domain_code_expired` | 409 | checking an unverified claim whose code is older than 7 days |
 | `domain_exists`, `domain_verified` | 409 | claiming a domain the tenant has claimed already; asking a new code for a verified claim |
-| `domain_managed` | 409 | creating an organisation with an address of a domain with `restrictOrgs`; with `organization` (`slug`, `name`) |
-| `join_pending` | 409 | following a registration link that would ask to join an organisation where the address already has a request waiting |
+| `domain_managed` | 409 | creating an organization with an address of a domain with `restrictOrgs`; with `organization` (`slug`, `name`) |
+| `join_pending` | 409 | following a registration link that would ask to join an organization where the address already has a request waiting |
 | `join_limit` | 429 | a tenant holds 1,000 requests to join waiting already |
 | `tenant_disabled` | 409 | approving a request to join a disabled tenant |
-| `join_decided` | 409 | approving, denying or withdrawing a request to join that is no longer waiting (decided, withdrawn, cancelled or expired) |
+| `join_decided` | 409 | approving, denying or withdrawing a request to join that is no longer waiting (decided, withdrawn, canceled or expired) |
 | `email_taken` | 409 | setting an address another account holds, verified or not (also a deleted account until its purge) |
 | `email_not_ascii` | 400 | an address with characters outside ASCII while `users.emailNonAscii` is off; also asking to verify such a stored address then |
-| `feature_off` | 403 | the tenant does not have the feature (`features.*`) what was asked needs; with `feature` (and `permission`, the key, when a route's key needs it); the message is a capitalised sentence naming it ("The API tokens feature is turned off for this organization.") |
+| `feature_off` | 403 | the tenant does not have the feature (`features.*`) what was asked needs; with `feature` (and `permission`, the key, when a route's key needs it); the message is a capitalized sentence naming it ("The API tokens feature is turned off for this organization.") |
 | `takeover_required` | 403 | an administrator who is not a member of the space asked for what only taking it over gives (see "Taking over a space") |
 | `confirm_required` | 409 | a change of a feature, a plan or its assignment that stops something in use (`features.domains`, `features.ownSso`, `features.ownCaptcha`, and `storage.mode` or `storage.assets` for a tenant that has spaces at its storage target), now or at a later start or end of a rule, without the confirmation of `change_capabilities`; turning a domain's join off, or removing the domain, while requests to join by it wait, without the confirmation of `domain_join_off`; with `plan` |
 | `plan_in_use` | 409 | deleting a plan that tenants use; with `tenants` |
 | `partial_unsupported` | 409 | connecting a space to a host that cannot sync partially while `storage.partial.unsupported` is `refuse`; with `host` and `provider` |
 | `repo_in_use` | 409 | connecting a space (or making one) with a repository that another space already follows, in either role (found by the provider's repository id, else by its address), or that was made at a storage target for another space; a space's attachment repository is not its own content repository either; the same space connecting the repository it has again is fine |
-| `no_storage_target` | 409 | making a space in `tenant` mode when the organisation has no usable storage target |
-| `no_site_storage` | 409 | making a space in, or moving one to, `site` mode when the site has no usable storage organisation |
+| `no_storage_target` | 409 | making a space in `tenant` mode when the organization has no usable storage target |
+| `no_site_storage` | 409 | making a space in, or moving one to, `site` mode when the site has no usable storage organization |
 | `no_move` | 404 | following a space's move when it has had none since the server started |
 | `storage_target_error` | 502 | the storage target could not make a space's repository (the name was taken twice, the platform refused); with `reason` |
 | `rate_limited` | 429 | as today, also a domain check within its cooldown, with `Retry-After` |
@@ -16770,12 +17010,12 @@ exist, a `before` that is not a time, or a `dry_run` that is not a boolean.
 | `unavailable` | 503 | as today, also when the outbound cap is reached |
 | `quota_exceeded` | 409 | `quota: "pinnedBytes"` |
 
-## Several organisations per account
+## Several organizations per account
 
 Milestone 3.7 (contract, 2026-11-23; revised 2026-11-29 with the owner's final
 decisions; design in the server's `docs/design/3-7.md`). Accounts mode only. Moved forward
-from phase 5 by the owner, modelled on Notion: one account, a personal home, and
-membership in any number of organisations (tenants), with the app switching
+from phase 5 by the owner, modeled on Notion: one account, a personal home, and
+membership in any number of organizations (tenants), with the app switching
 between them.
 
 With one tenant (tenancy off) no switcher is shown. As in 3.6, nothing here
@@ -16784,31 +17024,31 @@ schema is edited in place and there is no migration or compatibility code.
 
 ### Home, memberships, and who administers what
 
-The rule (owner, 2026-11-29): **organisations manage only organisation things;
+The rule (owner, 2026-11-29): **organizations manage only organization things;
 a person manages their own account, whatever its email.**
 
 - **Memberships.** `tenant_members` (tenant, user, role `admin`/`member`/`viewer`,
   `roleSource`, `via`, `state` `active`/`suspended`, `emergency`, joined)
-  holds a person's standing in an organisation. A person reaches a tenant's
+  holds a person's standing in an organization. A person reaches a tenant's
   shared spaces, groups and settings only through an active membership. `role`
   and `roleSource` are the membership's: an account has no role of its own.
 - **The personal home is the default tenant** (`0000000000`). It has no
   membership rows: every account is implicitly in it, and only site
   administrators administer it. **Personal spaces always live in the default
-  tenant**, whatever organisations the person belongs to. Settings and quotas of
+  tenant**, whatever organizations the person belongs to. Settings and quotas of
   the account itself (session length, passkey rules, the per-person quota of
   personal spaces) resolve through the site's layer.
-- **No managed or held accounts.** An account is never held by an organisation.
-  Joining an organisation, however it happens, adds a membership; it changes
-  nothing about the account. Accounts made by an organisation's administrators
+- **No managed or held accounts.** An account is never held by an organization.
+  Joining an organization, however it happens, adds a membership; it changes
+  nothing about the account. Accounts made by an organization's administrators
   (3.5 and the admin-create path) are ordinary personal accounts plus a
   membership.
-- **Organisation administrators manage memberships only**: role, suspend,
+- **Organization administrators manage memberships only**: role, suspend,
   remove. They never act on the account itself: password reset, disabling or
   deleting it, its name, email, passkeys, sessions, linked sign-ins or tokens.
   Only site administrators act on accounts; an account action by anyone else
   on another person answers `403 account_not_held`.
-- **Personal spaces are never visible to an organisation's administrators**:
+- **Personal spaces are never visible to an organization's administrators**:
   not in lists, storage views, `view` (3.5) or exports, whatever the account's
   memberships, with no exception (owner, 2026-11-23). Site administrators see
   everything.
@@ -16825,11 +17065,11 @@ the memberships; it is shown to the person and to site administrators, and a
 tenant administrator sees only the entry of their own tenant. A suspended
 membership is listed with `state: "suspended"` and reaches nothing.
 
-### The current organisation
+### The current organization
 
-- The web app's addresses carry the organisation: `/o/{slug}/…`, and `/` for the
+- The web app's addresses carry the organization: `/o/{slug}/…`, and `/` for the
   personal home. `/s/{space}` stays: the space decides its own tenant (a link to a
-  space of another organisation of the person's opens it there; the tenant is asked
+  space of another organization of the person's opens it there; the tenant is asked
   of `GET /api/spaces/{space}/tenant`). The server serves the app's page for every
   path; nothing about `/o/…` is checked there (a slug that is not the person's is
   the app's ordinary not-found page, and the API says nothing about it). Every request the app makes sends
@@ -16840,7 +17080,7 @@ membership is listed with `state: "suspended"` and reaches nothing.
   `{"current": id}`; the switcher calls it), so plain links work. The session
   field is only a fallback: one that stopped being the person's (they were
   removed, or suspended) is ignored, never an error. With neither, the tenant the
-  person acts in by default is the organisation they administer when exactly one,
+  person acts in by default is the organization they administer when exactly one,
   else the first they are an active member of, else the personal home; a site
   administrator acts in the personal home. `PUT /api/session/tenant` answers `404 not_found` for a
   tenant the person is not an active member of, `400 invalid` for no tenant, and
@@ -16850,35 +17090,35 @@ membership is listed with `state: "suspended"` and reaches nothing.
   member of (and that is not the personal home) answers `404 not_found`, as an
   unknown id does.
 - What it decides: lists (`GET /api/spaces`, search across spaces, recent,
-  favourites, the home page's daily text and its settings layer), where a new
+  favorites, the home page's daily text and its settings layer), where a new
   space is made (`POST /api/spaces` makes it in the current tenant; a tenant
   `viewer` gets `403 forbidden`; see "The viewer role"), the settings layer of
   everything that is not a space, and the administration pages (`/api/admin/…`
   act on the current tenant for a tenant administrator; site administrators keep
   `?tenant=`; `PetalBook-Scope` still wins on administration routes, and when the
-  current organisation is not one the person administers the console opens the
+  current organization is not one the person administers the console opens the
   one they do). In the personal home a new space is a personal space: the home
-  admits to its shared spaces only people of no organisation, so a person of
-  organisations has their personal space there and `POST /api/spaces` answers
-  `403 forbidden` (switch to an organisation first).
+  admits to its shared spaces only people of no organization, so a person of
+  organizations has their personal space there and `POST /api/spaces` answers
+  `403 forbidden` (switch to an organization first).
 - What it does not decide: a route that names a space acts on the space's
   tenant. The person's permission there is their effective permission
   (memberships and groups, as 3.2), capped by their role in that tenant
   (`viewer`).
-- Two tabs may show two organisations at once: the session is not bound to one.
+- Two tabs may show two organizations at once: the session is not bound to one.
 
 `GET /api/session` gains `current` (the tenant id the request acts in: the header's,
 else the session's, else the default; a token's own is the tenant it is bound
 to), `home` and `tenants` (the switcher's list: id, slug, name, role and state,
-and `verify`, what the organisation asks of this session before it is entered:
-see "Security rules per organisation"), answered from the cache. `permissions` are those held in `current`.
+and `verify`, what the organization asks of this session before it is entered:
+see "Security rules per organization"), answered from the cache. `permissions` are those held in `current`.
 
 ### Tokens, OAuth and MCP
 
 - An API token and an OAuth grant are **bound to one tenant** when made
   (`tenant_id` is required, with no default in storage): `POST /api/account/tokens` takes
   `tenant` (default: the current one); the OAuth consent page asks which
-  organisation (or the personal home) the client may reach. The binding never
+  organization (or the personal home) the client may reach. The binding never
   changes, and the bound tenant must be one the person is an active member of.
 - A bound token reaches only spaces of its tenant the person can reach; for any
   other space the answer is `404 not_found` (a space it does not name is still
@@ -16891,10 +17131,10 @@ see "Security rules per organisation"), answered from the cache. `permissions` a
   it (the person's other tokens stay).
 - While the bound tenant lacks `features.tokens` (tokens) or `features.mcp`
   (OAuth grants and MCP), they answer `403 feature_off` with `feature`. The
-  authorization server itself is not there (`404`) only while no organisation
+  authorization server itself is not there (`404`) only while no organization
   can have MCP on (see "Machine access").
-- A token or a grant bound to an organisation is authorised by that
-  organisation's proof in the session that makes it: `POST /api/account/tokens`
+- A token or a grant bound to an organization is authorized by that
+  organization's proof in the session that makes it: `POST /api/account/tokens`
   and an approving `POST /api/oauth/consent` answer the gate's refusal
   (`403 tenant_sso_required`, `403 passkey_required`,
   `401 session_expired_for_tenant`, `403 tenant_disabled`) for the tenant they
@@ -16902,71 +17142,71 @@ see "Security rules per organisation"), answered from the cache. `permissions` a
   it stands on its own: the later expiry of a session's proof, or a passkey rule
   turned on later, does not affect it; its owner being suspended or removed, or the
   tenant disabled, does, and so does `signin.ssoOnly` turned on later when the
-  proof recorded is not the organisation's single sign-on (see "API tokens", "Tokens
-  and grants under an organisation's single sign-on").
+  proof recorded is not the organization's single sign-on (see "API tokens", "Tokens
+  and grants under an organization's single sign-on").
 
-### Security rules per organisation
+### Security rules per organization
 
-An organisation's `signin.ssoOnly`, `signin.passkeyRoles` and
+An organization's `signin.ssoOnly`, `signin.passkeyRoles` and
 `sessions.idleDays`/`maxDays` (3.6) apply to the person **when they act in that
-organisation** (a request whose current tenant, or whose space's tenant, is it).
+organization** (a request whose current tenant, or whose space's tenant, is it).
 The account's own session follows the personal home, which is the site's layer.
 
 - **Signing in follows the site.** How a person signs in to their own account
   (password, passkey, which providers, a hold for a passkey, the session's
   lifetime and its cookie) is decided by the personal home's layer, which is
-  the site's, and by nothing of any organisation they belong to: a member of
-  organisations that each require their own single sign-on signs in as anyone
+  the site's, and by nothing of any organization they belong to: a member of
+  organizations that each require their own single sign-on signs in as anyone
   does, and enters each by its own. A provider may sign a person in when it may
   speak for the account at all: a tenant's own provider for its members (never
   a site administrator or a holder of a site key), a site SSO offered to a list
-  for a person whose home or one of whose organisations is on it, a site social
+  for a person whose home or one of whose organizations is on it, a site social
   provider when the site's `signin.social` allows it.
 - **Proofs.** The session keeps what it proved, in `sessions.proofs`:
   `{"0000000000": {"method": "password", "at": …, "passkey": …},
   "<tenant>": {"method": "sso", "provider": "acme-entra", "pid": "…", "at": …}}`.
   The personal home's entry is the sign-in itself (`method` is `password`,
   `passkey`, `sso` or `social`, with the provider; `passkey` is when a passkey
-  was last presented in the session). An organisation's entry is a
+  was last presented in the session). An organization's entry is a
   verification made for it afterwards (`sso` or `passkey`), or `expired` once
   its idle time passed (`after`: only what was proved later counts for it).
   `domain` and `emergency` are reserved. Nothing else is stored: what the
-  sign-in itself gives an organisation is read from the home's entry against
-  the organisation's rules **as they are at the request**, so a rule turned on
-  later holds the sessions made before it, and an organisation joined later
+  sign-in itself gives an organization is read from the home's entry against
+  the organization's rules **as they are at the request**, so a rule turned on
+  later holds the sessions made before it, and an organization joined later
   needs no new sign-in.
-- **The gate.** Every request of a session that acts in an organisation is
+- **The gate.** Every request of a session that acts in an organization is
   asked: its current tenant, the tenant of its space, the tenant its path
   names (`/api/admin/tenants/{tenant}/…`), the tenant its body names (an
   invitation, a new account, a batch of members, a confirmation plan) and the
   tenant a new token or OAuth grant is bound to. It is asked before the route's
-  key, its feature or its body, so nothing of the organisation is told without
+  key, its feature or its body, so nothing of the organization is told without
   the proof, and it reads the session cache, the settings' cache and the
   providers in memory: no query. The refusals carry `tenant` (the id) and
   `verify` (`{"code", "methods": ["sso", "passkey"], "start", "provider"}`):
   - **`signin.ssoOnly`** (there is no `signin.enforceSSO`): without a single
-    sign-on of the organisation in this session, `403 tenant_sso_required` with
-    `start`, the provider's start address. A single sign-on of the organisation
+    sign-on of the organization in this session, `403 tenant_sso_required` with
+    `start`, the provider's start address. A single sign-on of the organization
     is one of its own providers, or a site SSO offered to it, while that
     provider is enabled (a proof made through a provider disabled later counts
-    for nothing); a social sign-in never is, nor another organisation's
+    for nothing); a social sign-in never is, nor another organization's
     provider. Its administrators are
-    held too (the way back in is an emergency account). While the organisation has no single sign-on that can sign
+    held too (the way back in is an emergency account). While the organization has no single sign-on that can sign
     in, nothing is refused (as at the site).
-  - **A sign-in the organisation does not take**, with `ssoOnly` off: a social
+  - **A sign-in the organization does not take**, with `ssoOnly` off: a social
     provider its `signin.social` does not allow, a site SSO not offered to it,
-    or another organisation's own provider (those who control that provider do
-    not speak for this organisation). `403 tenant_sso_required` when it has a
+    or another organization's own provider (those who control that provider do
+    not speak for this organization). `403 tenant_sso_required` when it has a
     single sign-on to offer, else `403 passkey_required`; a passkey presented
     for it is taken either way.
   - **`signin.passkeyRoles`**, by the person's role **in that tenant**:
     `403 passkey_required` unless a passkey was presented in this session (a
     passkey sign-in, the verification below, or the registration of the
     person's first passkey, as lifts a hold), or the session came through an
-    identity provider the organisation takes (the provider decides how, as at
+    identity provider the organization takes (the provider decides how, as at
     the site). The answer carries `tenant`: the same code without it is the
     hold of a session, which is the account's own.
-  - **`sessions.maxDays` and `sessions.idleDays`** of the organisation cap the
+  - **`sessions.maxDays` and `sessions.idleDays`** of the organization cap the
     lifetime of **its proof**, and tighten the site's values only: a proof
     older than `maxDays`, or a session that sat unused longer than `idleDays`
     (measured on the session's own use; recorded once, when it is next used),
@@ -16982,21 +17222,21 @@ The account's own session follows the personal home, which is the site's layer.
     untouched. Suspending or removing a membership drops that tenant's proof
     from every session of the person, in the same transaction: once
     reinstated, a session verifies again.
-  - Site administrators are never refused by an organisation's rule, in the
-    site's scope or in the organisation's.
+  - Site administrators are never refused by an organization's rule, in the
+    site's scope or in the organization's.
 - **What needs no proof.** `GET /api/session` (each entry of `tenants` has
-  `verify` when the organisation asks something of this session; absent
+  `verify` when the organization asks something of this session; absent
   otherwise, and for a suspended membership), `GET /api/meta` (which then lists
   no space), `PUT /api/session/tenant`, `GET /api/account`, the account's
   passkey routes, the verification below, signing out, and the public routes.
-  Everything else that needs a session is gated. Lists that cross organisations
+  Everything else that needs a session is gated. Lists that cross organizations
   leave a closed one out: the `groups` of
   `GET /api/account`, the consent page's spaces, and the notifications (a notification about a space is
-  stored under the space's tenant, and one told to an organisation's
-  administrators under that organisation, so each is listed there alone; the
-  problems of spaces are those of the current organisation).
+  stored under the space's tenant, and one told to an organization's
+  administrators under that organization, so each is listed there alone; the
+  problems of spaces are those of the current organization).
 - **Verifying without signing out.** In the session the person has:
-  - *The organisation's single sign-on*: `POST /api/auth/{kind}/{slug}/start`
+  - *The organization's single sign-on*: `POST /api/auth/{kind}/{slug}/start`
     with `{"intent": "verify", "tenant": id-or-slug, "return": path}` answers
     `{"url"}`; the callback gives **the same session** that tenant's proof and
     redirects to `return`. The provider must be a single sign-on of that tenant
@@ -17005,12 +17245,12 @@ The account's own session follows the personal home, which is the site's layer.
     `401` without a session. The identity must be this account's: by its link
     at the provider (a sign-in link), or, for an identity linked to nobody, by
     the owner's rule (the provider's address is verified, on a verified domain
-    of the organisation, and a verified address of this account). Another
+    of the organization, and a verified address of this account). Another
     account's identity is refused, never switched to: the redirect is
     `/?verify_error=different_account` (other codes: `not_allowed`,
     `not_for_signin`, `expired`, `idp_error`, `provider_unavailable`). No link
     is made, nothing of the account changes, and the proof is that
-    organisation's alone.
+    organization's alone.
   - *A passkey*: `POST /api/session/verify/passkey/begin` with
     `{"tenant": id-or-slug}` (optional) answers `{"ceremony", "options"}` for
     the person's own passkeys (`409 no_passkey` when they have none,
@@ -17027,27 +17267,27 @@ The account's own session follows the personal home, which is the site's layer.
     from the begin when it is the only kind the person has). Otherwise a stolen
     password could add its own passkey and present it.
   - A person with neither signs in again: a new sign-in is a new proof.
-  Each verification writes `tenant_verified` to the organisation's audit
+  Each verification writes `tenant_verified` to the organization's audit
   (`tenant`, `method`, `provider`).
 - The account's own sign-in rules stay where 3.6 put them: per-address limits,
   lockout and captcha on the site (the stricter of the site's and the named
-  tenant's captcha). An invitation into an organisation that requires its
+  tenant's captcha). An invitation into an organization that requires its
   single sign-on is still not accepted with a password
   (`403 local_login_refused`): that is how the membership is made, not how the
   person signs in afterwards.
 - **Mail and the daily text** follow the same rule: account and security mail
-  (verification, reset, changed address) is the site's, whatever organisations
-  the person is in; an organisation's mail (welcome, join approved or denied)
+  (verification, reset, changed address) is the site's, whatever organizations
+  the person is in; an organization's mail (welcome, join approved or denied)
   goes by its own sender; the daily text is the space's tenant's, so the
-  current organisation's on its home page and the site's in the personal home.
+  current organization's on its home page and the site's in the personal home.
 
 ### Emergency accounts
 
 They replace `signin.ssoOnlyAdmins` and the `last_local_admin` rule (owner,
-2026-11-29). Under `signin.ssoOnly` all of an organisation's administrators are
+2026-11-29). Under `signin.ssoOnly` all of an organization's administrators are
 held to its SSO; the way back in when the SSO fails is an emergency account.
 
-- Each organisation names **one or two** emergency administrators
+- Each organization names **one or two** emergency administrators
   (`tenant_members.emergency`):
   `PUT /api/admin/tenants/{tenant}/members/{id}/emergency` with
   `{"emergency": true|false, "confirm"}`. It needs `tenant.settings.write` and a
@@ -17068,13 +17308,13 @@ held to its SSO; the way back in when the SSO fails is an emergency account.
   used for emergency entry until it is ready again.
 - **The console's warning.** `GET /api/admin/tenants/{tenant}` (the one
   tenant, not the list) and the members list answer `"emergencyWarning": true`
-  while the organisation's `ssoOnly` is in effect and it has no ready emergency
+  while the organization's `ssoOnly` is in effect and it has no ready emergency
   account (one designated, active, enabled, with a password and a passkey that
   presents): a site administrator's plan or billing rule turned it on (they are
   not refused, see `ssoOnlyUncovered` under "Plans"), or the only one lost its
   readiness. It costs a cached read, and one query only while `ssoOnly` is in
   effect; the gate never asks it. The web shows it on every page of the
-  organisation's console and on the members page.
+  organization's console and on the members page.
 - Turning `signin.ssoOnly` on needs at least one emergency administrator
   (`409 emergency_required`). Taking away the last one of a tenant whose
   `ssoOnly` is stored on (releasing, demoting, suspending, removing, leaving, an
@@ -17082,7 +17322,7 @@ held to its SSO; the way back in when the SSO fails is an emergency account.
   `409 last_emergency_account`. Suspending, demoting or removing an emergency
   administrator clears the flag in the same transaction.
 - **Use.** `POST /api/session/emergency/begin` with `{"tenant"}` (the person's own
-  session, signed in with their **password**; the organisation's `ssoOnly` holds
+  session, signed in with their **password**; the organization's `ssoOnly` holds
   and the session has no proof of its single sign-on) answers a passkey ceremony
   like the verification's, offering only passkeys that were not added without
   presenting another; `POST /api/session/emergency/finish?ceremony=` ends it
@@ -17091,13 +17331,13 @@ held to its SSO; the way back in when the SSO fails is an emergency account.
   finished as an ordinary one. Refusals: `403 not_emergency_account`,
   `403 emergency_password_required` (a session that was not signed in with the
   password), `409 emergency_not_needed`, `409 emergency_not_ready`, `404` for an
-  organisation the person is not in, `429` (ten begins an hour per account).
+  organization the person is not in, `429` (ten begins an hour per account).
   The proof is `{"method": "emergency"}` for that tenant only: **one hour from
   when it is made, not sliding**, and it reaches only the administration routes
-  the server lists (`api.Routes()` marks them `Emergency`): the organisation's
+  the server lists (`api.Routes()` marks them `Emergency`): the organization's
   settings, secrets, members, invitations, domains, requests to join, sign-in
   providers and audit log, and the confirmations of its own actions. Every
-  other route that needs the organisation's proof (spaces, pages, sync, search,
+  other route that needs the organization's proof (spaces, pages, sync, search,
   tokens, grants, groups, people lists, storage, exports, the recycle bin, MCP)
   answers `403 emergency_scope`, and so does making a token or a grant bound to
   it. The session's `tenants[].verify` is `{"code": "emergency_scope", "until"}`
@@ -17105,12 +17345,12 @@ held to its SSO; the way back in when the SSO fails is an emergency account.
   `"emergency": true` for an emergency account whose session was signed in with
   its password, and `"emergencyPassword": true` instead for one whose session was
   not (a passkey, a social or another single sign-on): emergency access exists for
-  them, after a sign-in with the password (the web says so in one line). A passkey presented later for the organisation does not replace a
+  them, after a sign-in with the password (the web says so in one line). A passkey presented later for the organization does not replace a
   live emergency proof.
 - **Removing a member under an emergency proof** reads nothing of spaces: the
   plan (`GET …/members/{id}/removal`) and the removal of a member whose removal
   would hand on or recycle spaces, or needs an heir, answer `403 emergency_scope`
-  (the message says only that they own spaces of the organisation; sign in through
+  (the message says only that they own spaces of the organization; sign in through
   its single sign-on to remove them). For a member who only takes part in spaces
   the plan answers `"spacesWithheld": true` with no space named (`leave` empty), and
   the removal goes through.
@@ -17120,44 +17360,44 @@ held to its SSO; the way back in when the SSO fails is an emergency account.
   download, an API call) come with `detail: null` (an empty cell in the
   download): their details name spaces, pages and files. The security and
   administration rows are whole.
-- Every entry writes `emergency_signin` to the organisation's audit (and the
-  person who entered is not told); the organisation's other enabled administrators
+- Every entry writes `emergency_signin` to the organization's audit (and the
+  person who entered is not told); the organization's other enabled administrators
   get an `emergency_signin` notification and a mail. The mail is security mail: it
-  goes by the site's sender, whatever sender the organisation has, so that nothing
+  goes by the site's sender, whatever sender the organization has, so that nothing
   can hold the alert back.
 - **An emergency account losing readiness** is never refused (the account is the
-  person's). When the only ready emergency account of an organisation whose
+  person's). When the only ready emergency account of an organization whose
   `ssoOnly` is in effect deletes its last passkey that presents (a password cannot
   be deleted), or a site administrator deletes that passkey, disables the account
-  or deletes it, the organisation's other enabled administrators get an
+  or deletes it, the organization's other enabled administrators get an
   `emergency_unready` notification and security mail by the same path as the
   entry notice, with an `emergency_unready` audit row. Whether another emergency
   account is still ready is asked after the change, so two that stop being ready
   at the same time are told too. The mail goes once an hour at most for an
-  account and an organisation (an account that adds a passkey and deletes it
+  account and an organization (an account that adds a passkey and deletes it
   again does not mail each time); the notification and the audit row are written
   each time. `GET /api/account` answers
-  `lastEmergency: [{id, slug, name}]`, the organisations of which the person is
+  `lastEmergency: [{id, slug, name}]`, the organizations of which the person is
   that only ready account (they are its administrator and see its members'
   readiness already), and each passkey's `presents`; the security page warns in
   the delete's confirmation when the passkey is the last that presents.
 - **Acts under an emergency proof that end its limit**: turning `signin.ssoOnly`
-  off, and disabling or deleting a sign-in provider of the organisation, each
+  off, and disabling or deleting a sign-in provider of the organization, each
   tell the other administrators once (`emergency_action` notification, payload
   `action` `sso_only_off`, `provider_disabled` or `provider_deleted`; security
   mail; an `emergency_action` audit row), by the same path. So does any other
-  write made under the proof after which the organisation is open to that
+  write made under the proof after which the organization is open to that
   session (`action` `sign_in_off`: removing the domains its providers stand on,
   for one), checked after every such request, so a way added later is told too.
   The same acts by anyone else tell nobody.
-- Site administrators are not held to an organisation's SSO and need none.
+- Site administrators are not held to an organization's SSO and need none.
 
-### Joining, leaving, and creating organisations
+### Joining, leaving, and creating organizations
 
 3.6 built these for one tenant per person (new accounts only). From 3.7 they add
 a membership to an existing account; the endpoints keep their shapes. **Every
 way goes through one function, `AddMembership(q, tenant, user, role, via)`**,
-which checks the registration mode of that organisation, `quota.people` (inside
+which checks the registration mode of that organization, `quota.people` (inside
 the transaction, with the usage row locked) and `restrictOrgs`, is idempotent,
 writes `member_added`, and drops the person's permission cache.
 
@@ -17169,20 +17409,20 @@ writes `member_added`, and drops the person's permission cache.
 - **By domain, automatic** (`join.domain: "auto"`): an account whose verified
   address is on the domain gets the membership at its next sign-in, or when it
   verifies such an address, with `defaultRole`, and a notice. It may leave.
-- **By domain, request**: `GET /api/account/joinable` lists the organisations
+- **By domain, request**: `GET /api/account/joinable` lists the organizations
   whose verified domains match the person's verified address, with `join`
   (`auto`, `request`, `sso`). `POST /api/join-requests` with `{"tenant": id}`
   (signed in) makes a request for an existing account (one pending request per
   account and tenant); administrators handle it as in 3.6, and approving adds
   the membership.
-- **Through the organisation's SSO** (the tenant's `open` mode,
+- **Through the organization's SSO** (the tenant's `open` mode,
   `jit.requireGroups`): a new identity makes a personal account with the
-  membership. **An existing personal account** is signed in by the organisation's
+  membership. **An existing personal account** is signed in by the organization's
   SSO only when all hold (owner's answer to question 1, 2026-11-29): the
   identity provider's address is marked verified, it is on a **verified domain**
-  of that organisation, and it is a **verified** address of that account. It is
+  of that organization, and it is a **verified** address of that account. It is
   never done for a site administrator. The session so made carries **only that
-  organisation's proof**: the personal home and other organisations need the
+  organization's proof**: the personal home and other organizations need the
   account's own way in (password, passkey, social sign-in, or an identity the
   person linked themself). Otherwise the person signs in by their own method
   first and links the identity.
@@ -17192,7 +17432,7 @@ writes `member_added`, and drops the person's permission cache.
   while `ssoOnly` is on (`409 last_emergency_account`), and while the person
   solely owns spaces of the tenant that have other members and no heir
   (`409 heir_required`, as 3.5). Spaces the person alone owns with no other
-  member go to the organisation's recycle bin after the plan is confirmed.
+  member go to the organization's recycle bin after the plan is confirmed.
 - **Removing a member**: `GET /api/admin/tenants/{tenant}/members/{user}/removal`
   (the plan) and `DELETE …/members/{user}` (`{"heir", "transfers", "reason"}`):
   3.5's rules for deleting a person, applied only to the tenant's spaces:
@@ -17209,12 +17449,12 @@ writes `member_added`, and drops the person's permission cache.
   `PATCH …/members/{user}` with `{"role", "state"}` (role, suspend). Each row has
   `role`, `via`, `state`, `emergency` and `joined`, and nothing about the account
   beyond the name and address a member list shows ("The members of an
-  organisation", below). Account actions
+  organization", below). Account actions
   (`PATCH /api/users/{id}` beyond what a membership holds, password reset,
   disable, `DELETE /api/users/{id}`) answer `403 account_not_held` for a caller
   who is not a site administrator acting on another person. `/api/users…` lists
   the current tenant's members, as before.
-- **Creating an organisation** when signed in: `POST /api/tenants` with
+- **Creating an organization** when signed in: `POST /api/tenants` with
   `{"name", "slug"}` (needs `tenant.selfService`): the caller becomes its
   `admin`. Over `tenant.selfService.perPerson` (counted by account, the tenants
   it created that still exist): `409 tenant_limit`; the server-wide caps answer
@@ -17222,37 +17462,37 @@ writes `member_added`, and drops the person's permission cache.
   domain_managed` as in 3.6, checked on each of the person's verified
   addresses.
 - A new **account** follows the site's registration mode; a new **membership**
-  follows that organisation's mode.
-- A personal account may have no memberships. An organisation never loses its
+  follows that organization's mode.
+- A personal account may have no memberships. An organization never loses its
   last active administrator, except by a site administrator.
 
 ### Joining and leaving, as built (3.7 part 8)
 
-All of these are the signed-in person's own and need no organisation's proof
+All of these are the signed-in person's own and need no organization's proof
 (`proofFree`: nobody is kept in, or out, by what they cannot verify). None
 changes the account.
 
 - **`POST /api/account/invites/accept`** `{"token"}`: the signed-in person
-  accepts an invitation and is put in its organisation with the invitation's role
+  accepts an invitation and is put in its organization with the invitation's role
   (and its groups): `201 {"tenant": {id, slug, name}, "role"}`. The invitation is
   used up in the transaction that makes the membership (`quota.people` is checked
   in it: `409 people_limit` leaves it good). An invitation sent to an address
-  (batch invitations, a new organisation's first administrator) is accepted only
+  (batch invitations, a new organization's first administrator) is accepted only
   by the account that holds that address verified (`403 invite_other_address`
   otherwise, the invitation left good); one with no address, by whoever holds
   it. `403 invite_new_account` for one that makes an account, `409
   already_member`, `404 not_found` for a token that is not good (counted as a
-  failure of the address, as for a new account), and the organisation's own
+  failure of the address, as for a new account), and the organization's own
   refusals (`409` disabled, `403 registration_closed`). Inviting an address that
   has an account is no longer `409 email_taken` (that stays for an account in the
   recycle bin): the answer is the same whether or not an account holds it, and
   the batch no longer says `other_tenant`.
 - **`GET /api/account/joinable`**: `{"organizations": [{"tenant", "domain",
   "join": "auto"|"request"|"sso", "request": {id, state, created, expires} | null}],
-  "canCreate"}`: the organisations whose verified domains match a verified
+  "canCreate"}`: the organizations whose verified domains match a verified
   address of the person (one a tenant administrator alone marked does not count),
   that they are not in (any state), that are not disabled and whose registration is
-  not closed. `sso` is a domain routed to the organisation's own single sign-on
+  not closed. `sso` is a domain routed to the organization's own single sign-on
   while its registration is open: the person joins by signing in through it.
   `canCreate`: `features.orgCreation` is on and the person is under
   `orgCreation.perPerson`.
@@ -17274,10 +17514,10 @@ changes the account.
 - **Domain auto-join** (`auto`): at each sign-in (every session started, a held
   one at its next) and when an address is verified, an account that holds a
   verified address on the domain is put in, unless it is a site administrator, is
-  disabled, or **left or was taken out** of that organisation (`join_declined`,
+  disabled, or **left or was taken out** of that organization (`join_declined`,
   made when a membership ends, cleared only when the person joins by their own
   act: accepting an invitation, asking): asking above is the way back, and joins
-  at once. No automatic way in (this join, an organisation's single sign-on
+  at once. No automatic way in (this join, an organization's single sign-on
   below) crosses it; the check is in the transaction that makes the membership. Nothing is read from the
   database while no domain joins anybody (the in-memory map), and a failure is
   logged, never refused to the sign-in.
@@ -17289,14 +17529,14 @@ changes the account.
   administrator by `AddMembership` (way in `created`). `403 feature_off`,
   `409 tenant_limit` (their cap, or the server's 1,000), `429 rate_limited`
   (`perHour`), `409 domain_managed` (`restrictOrgs`, checked on each verified
-  address of the person, naming the organisation to join), `409 slug_taken`,
+  address of the person, naming the organization to join), `409 slug_taken`,
   `409 slug_reserved`, `400 invalid`. Audited as `tenant_created` and `member_added`.
 - **Leaving**: `GET /api/account/tenants/{tenant}/leave` (the plan; `?heir=`) and
   `DELETE /api/account/tenants/{tenant}` with `{"heir", "transfers": {space: person}}`;
   **removing**: `GET /api/admin/tenants/{tenant}/members/{id}/removal` and
   `DELETE …/members/{id}` with the same body and `reason`. One routine
-  (3.5's plan for deleting a person, over the organisation's spaces only):
-  `recycle` (spaces nobody else is in: to the organisation's recycle bin),
+  (3.5's plan for deleting a person, over the organization's spaces only):
+  `recycle` (spaces nobody else is in: to the organization's recycle bin),
   `transfer` (spaces they own alone that others are in: to `transfers[space]`,
   else `heir`; nothing is handed to anyone the person leaving or the
   administrator removing did not name), `leave`, `revoke` (their tokens and
@@ -17307,11 +17547,11 @@ changes the account.
   DELETE takes it only when it is sent in `transfers`; without one the DELETE is
   `409 heir_required` with `spaces`, even when the space has an editor),
   `blockers` (`last_admin`, `last_emergency_account`), `recycleDays`, and `onlyWayIn`
-  (the plan of leaving: `true` when the organisation's own sign-in is the only
+  (the plan of leaving: `true` when the organization's own sign-in is the only
   way the person signs in; its link stays after they leave but no longer signs
   them in, so the dialog tells them to set a password or a passkey first;
   `false` otherwise and in an administrator's plan). An heir,
-  named or suggested, is an active member of the organisation who is not a
+  named or suggested, is an active member of the organization who is not a
   viewer there and whose account is enabled: a suspended member or a person
   outside it named as the heir is no heir (`409 heir_required`).
   Owners are counted through groups: a space a group owns, with another enabled
@@ -17323,33 +17563,33 @@ changes the account.
   tokens (revoked) and grants (deleted) bound to the tenant, the tenant's proofs
   of their sessions, and the space rows their tokens and grants name there end.
   After it: remotes that synced with the person's own connection show
-  `connection_missing`, and their linked sign-ins at the organisation's own
+  `connection_missing`, and their linked sign-ins at the organization's own
   providers are removed (one that is the only way to sign in stays, inert: only
-  an organisation's members use its provider). Audited as `member_left` or
+  an organization's members use its provider). Audited as `member_left` or
   `member_removed` (`transfers`, `recycled`). Leaving is open to a suspended
-  member, answers `404` for an organisation the person is not in, and an
+  member, answers `404` for an organization the person is not in, and an
   administrator removes themself by leaving, not by this route.
-- **SSO onto an existing account.** An organisation's own single sign-on
+- **SSO onto an existing account.** An organization's own single sign-on
   (OpenID Connect; never SAML, which has no verified-address claim, a site
   provider or a social one) signs in to an existing personal account with no
   earlier link only when the provider marks the address `email_verified`, it is
-  on a verified domain of the organisation, it is a verified address of the
+  on a verified domain of the organization, it is a verified address of the
   account, the account is enabled and not a site administrator (nor holds a site
-  key), has no identity linked at that provider, and is in the organisation or the
-  organisation's registration is open (otherwise the answer is the one a new
+  key), has no identity linked at that provider, and is in the organization or the
+  organization's registration is open (otherwise the answer is the one a new
   identity would get: `invite_required`, `registration_closed`, `people_limit`).
-  A person who left the organisation or was taken out of it (`join_declined`) is
+  A person who left the organization or was taken out of it (`join_declined`) is
   never made a member again this way: the sign-in is refused as `email_in_use`,
   and they come back only by accepting an invitation or asking to join.
   What is made: the membership (way in `sso`, role `member`) and a link marked
   **scoped**. A session started through a scoped link is **for that
-  organisation only**: `403 session_scoped` for any other organisation and for the
+  organization only**: `403 session_scoped` for any other organization and for the
   personal home (the gate), and for every route that is not on an **allow-list**:
-  the routes of a space (each entered by its space's organisation, which must be
-  that one), the organisation's administration (a route whose key is a tenant
-  key, acting in that organisation; never a write to `/api/users/{id}`), and
+  the routes of a space (each entered by its space's organization, which must be
+  that one), the organization's administration (a route whose key is a tenant
+  key, acting in that organization; never a write to `/api/users/{id}`), and
   `GET /api/meta`, `GET /api/session`, `POST /api/login`, `POST /api/logout`,
-  `PUT /api/session/tenant` (to that organisation only), `GET /api/spaces`,
+  `PUT /api/session/tenant` (to that organization only), `GET /api/spaces`,
   `GET /api/groups`, `GET /api/people`,
   `GET /api/settings`, `GET /api/notifications`, `GET /api/notifications/unread`,
   `POST /api/notifications/read`, the sign-in starts and callbacks
@@ -17362,11 +17602,11 @@ changes the account.
   else answers `session_scoped`, a route added later included: the account's page
   (`GET /api/account`), addresses, passkeys, linked sign-ins, password, tokens,
   grants, usage, preferences (`/api/prefs`), connections, leaving, joining another
-  organisation (`POST /api/join-requests`, `POST /api/account/invites/accept`),
+  organization (`POST /api/join-requests`, `POST /api/account/invites/accept`),
   making one (`POST /api/tenants`) and `/api/oauth/…`. A public route that reads
   no session acts for nobody and is not refused. The session acts in that
-  organisation when the request names none, and `GET /api/session` says
-  `user.scoped` (its id), lists that organisation alone in `user.tenants`, and
+  organization when the request names none, and `GET /api/session` says
+  `user.scoped` (its id), lists that organization alone in `user.tenants`, and
   shows no address (`email` empty); the app shows a bar with the way to sign in
   to the whole account (`/login?local=1`). The person makes the link their own by linking the
   identity themself signed in as the account (`intent: "link"`); sessions through
@@ -17380,20 +17620,20 @@ changes the account.
   per-person allowance of whoever created it, in that tenant; personal spaces
   count against the default tenant. 3.3's totals and their rules are unchanged;
   `GET /api/account/usage` answers per tenant.
-- **`quota.people`** counts the active memberships of an organisation, checked in
+- **`quota.people`** counts the active memberships of an organization, checked in
   `AddMembership` inside the transaction so two joins cannot pass the last place
   together. The personal home's `quota.people` counts only the accounts with no
-  active organisation membership (a maintained counter, not a scan); each
-  organisation is bounded by its own cap.
+  active organization membership (a maintained counter, not a scan); each
+  organization is bounded by its own cap.
 - Rates follow the token's bound tenant, otherwise the space's tenant or the
   current tenant.
 - Audit rows carry the tenant they are about: a space's tenant; for a
   membership, that tenant; for the account itself (password, passkeys, email,
   sign-in), the default tenant, seen by site administrators only; a sign-in
-  through an organisation's SSO and an emergency sign-in are also written to
-  that organisation.
+  through an organization's SSO and an emergency sign-in are also written to
+  that organization.
 - **Mail**: account and security mail always uses the site's sender;
-  organisation mail (invite, removal) uses the organisation's sender (the join
+  organization mail (invite, removal) uses the organization's sender (the join
   decision and the emergency notice are security mail: the site's); space notifications use the space's tenant's sender.
 - **Daily text**: the current tenant's layer; the personal home uses the site's.
 - **IdP admin groups** change only the membership in the provider's owner tenant.
@@ -17407,7 +17647,7 @@ changes the account.
   `tenant_id`s: adding a member, a group member, a role grant, or transferring a
   space writes nothing unless the person is a member of that tenant. A personal
   space (in the default tenant) may be shared only with people who share at
-  least one organisation with its owner.
+  least one organization with its owner.
 - `authz.SubjectOf(siteAdmin, memberships)` builds the permission subject from
   the memberships; a tenant key needs a site-wide key or an active membership in
   that tenant. The `viewer` ceiling is per membership (`ListUserAccess` joins
@@ -17436,15 +17676,15 @@ unique `(tenant_id, user_id)` on pending `join_requests`; `roles.ceiling`
 `users.role_source` move to the membership (a person of the default tenant has a row there only for a role other than the one they have without it: a viewer, or an administrator who is not a site administrator). `current_tenant`, `proofs` and
 `client` on sessions already exist (3.6); `proofs` is a map from tenant id to
 `{method, provider, pid, at, seen, passkey, after}` (see "Security rules per
-organisation"). The sweep of expired sessions goes by the site's lifetimes (the
-personal home's for everyone but site administrators), never an organisation's.
+organization"). The sweep of expired sessions goes by the site's lifetimes (the
+personal home's for everyone but site administrators), never an organization's.
 
 How the storage behaves:
 
 - `via` is `invite`, `open` (the tenant's registration was open), `domain`,
-  `request`, `sso`, `created` (the person made the organisation), `admin` or
+  `request`, `sso`, `created` (the person made the organization), `admin` or
   `scim` (its identity provider's SCIM client put them in).
-- **`AddMembership` is the only way a person comes into an organisation.** It
+- **`AddMembership` is the only way a person comes into an organization.** It
   refuses the default tenant, takes the tenant's lock (a write to its `usage`
   row), checks `quota.people` against active memberships of people who are not
   deleted (the cap is read before the transaction, never inside it), and does
@@ -17472,21 +17712,21 @@ How the storage behaves:
 | `member_added`, `member_removed`, `member_role_changed`, `member_left`, `member_suspended` | a membership changed | `tenant`, `user`, `via`, `role`, `transfers`, `recycled` |
 | `tenant_created` | as 3.6, plus `by: "member"` for a signed-in person | `tenant`, `user` |
 | `emergency_set`, `emergency_cleared` | an emergency account designated or released | `tenant`, `user` |
-| `emergency_signin` | an emergency account used (the organisation's other administrators are notified) | `tenant`, `user`, `method`, `until`, `notified` |
-| `emergency_unready` | the organisation's only ready emergency account stopped being ready (its other administrators are notified) | `tenant`, `user`, `notified` |
+| `emergency_signin` | an emergency account used (the organization's other administrators are notified) | `tenant`, `user`, `method`, `until`, `notified` |
+| `emergency_unready` | the organization's only ready emergency account stopped being ready (its other administrators are notified) | `tenant`, `user`, `notified` |
 | `emergency_action` | an act under an emergency proof that ends its limit (the other administrators are notified) | `tenant`, `user`, `action`, `notified` |
-| `tenant_verified` | a session verified itself for an organisation without signing out | `tenant`, `method` (`sso`, `passkey`), `provider` |
+| `tenant_verified` | a session verified itself for an organization without signing out | `tenant`, `method` (`sso`, `passkey`), `provider` |
 
 ### Who sees and who acts (as built in 3.7 part 4)
 
 - **`quota.people` bounds what is its own** (owner's ruling of 2026-11-27: the
-  site's own settings govern personal accounts only, and each organisation is
+  site's own settings govern personal accounts only, and each organization is
   bounded by its own `quota.people` rule). The personal home's cap counts and
-  checks only the accounts that have no active organisation membership. An
-  account an organisation makes (an invitation to it, its administrator's
-  creation, its registration) is counted by that organisation's cap alone: it
+  checks only the accounts that have no active organization membership. An
+  account an organization makes (an invitation to it, its administrator's
+  creation, its registration) is counted by that organization's cap alone: it
   neither counts against the home's cap nor is checked by it, so an
-  organisation under its own cap keeps accepting people when the site has more
+  organization under its own cap keeps accepting people when the site has more
   accounts than the home's cap.
 
 - **An account has no tenant of its own.** `User.tenant` is always the default
@@ -17494,22 +17734,22 @@ How the storage behaves:
   (`GET /api/session` and every sign-in answer) also has `tenants`, the
   memberships (`id`, `slug`, `name`, `role`, `state`; a suspended one is listed
   with `state: "suspended"`), and `current`, the tenant a request acts in when
-  it names none and the one `permissions` are held in: the organisation the
+  it names none and the one `permissions` are held in: the organization the
   person administers when it is exactly one, otherwise the first (by tenant id)
   they are an active member of, otherwise the personal home. A site
   administrator's is the personal home. (The session will choose its own
-  current organisation in part 5.)
+  current organization in part 5.)
 - **People lists by membership.** `GET /api/users`, its filters, counts and
   search, `GET /api/people`, `GET /api/admin/storage/people` and
-  `GET /api/admin/usage` list, for an organisation's administrator, the people
-  with a membership of that organisation (a suspended one included, so that it
+  `GET /api/admin/usage` list, for an organization's administrator, the people
+  with a membership of that organization (a suspended one included, so that it
   can be lifted); for a site administrator they list
-  every account, and in the personal home's scope for anyone else only those of no organisation. An organisation's administrator sees a member's name and
+  every account, and in the personal home's scope for anyone else only those of no organization. An organization's administrator sees a member's name and
   address and, in the list, nothing of the account: no `passkeys`, `sso`,
-  `quota` or `lastActive`. A person who is only in another organisation answers
+  `quota` or `lastActive`. A person who is only in another organization answers
   `404 not_found`, as one who does not exist. (A person's row of storage and
   usage is still one row for the account until part 7 keeps usage per
-  organisation and person.)
+  organization and person.)
 - **One check for every act on an account.** An account is acted on by a site
   key held across the site, and by nothing else. The acts are: `PATCH
   /api/users/{id}` (name, username, address, role at home, state, passkey
@@ -17521,13 +17761,13 @@ How the storage behaves:
   `POST /api/admin/users/{id}/view-as`, and the people's tokens and grants
   (`GET /api/admin/tokens`, `…/grants` and their `DELETE`s). For anyone else
   the answer is `403 account_not_held` when the person is in their scope, and
-  `404` when not. A site administrator who entered an organisation's scope
+  `404` when not. A site administrator who entered an organization's scope
   (`PetalBook-Scope`) holds no site key there and is refused the same way:
-  accounts are acted on in the site's own console. Accounts an organisation's
+  accounts are acted on in the site's own console. Accounts an organization's
   administrators make (`POST /api/admin/users`, invitations, batches) are
   ordinary accounts of the personal home plus a membership.
 
-### The members of an organisation
+### The members of an organization
 
 `GET /api/admin/tenants/{tenant}/members?q=&role=&state=&via=&sort=&cursor=&limit=`
 needs `tenant.users.read` in the tenant (an administrator of it, or a site
@@ -17553,23 +17793,23 @@ and takes `{"role": "admin"|"member"|"viewer"}` and/or
 `member_changed` audit row (with `role` and `state` as `{from, to}`). Naming
 an administrator's role again makes it the person's own (an identity provider
 that gave it no longer takes it back). `409 last_admin` when it would leave the
-organisation with no active administrator (counted in the transaction of the write under the tenant's lock, so two administrators changing each other at once leave one; a site key may),
+organization with no active administrator (counted in the transaction of the write under the tenant's lock, so two administrators changing each other at once leave one; a site key may),
 `409 conflict` when an administrator would demote, suspend or remove themself,
-`409 owns_spaces` when the person owns spaces of the organisation and becomes a
+`409 owns_spaces` when the person owns spaces of the organization and becomes a
 viewer, `409 last_emergency_account` for the last emergency account while `ssoOnly` is on (demoting or suspending one releases it), `404 not_found` for a person who is not a
 member.
 
 `DELETE /api/admin/tenants/{tenant}/members/{id}` removes the membership,
 with the plan of "Joining and leaving, as built" above (`GET …/removal` says what
 it would do; the body names an heir, `transfers` and a `reason`): their places in
-the organisation's spaces and groups, custom roles, tokens and grants bound to it
+the organization's spaces and groups, custom roles, tokens and grants bound to it
 and proofs end, their caches are dropped, and the account, their personal space
 and their other memberships are untouched. Writes `member_removed`. `204`.
 `409 heir_required` (with `spaces`) when a space they own alone has others in it
 and no heir who may take it was named for it, `409 last_admin` and `409 conflict` as above. The personal home cannot be left: it has no membership.
 
 A person's session of a suspended member keeps working for their account; the
-organisation's spaces, groups and settings are out of reach until the
+organization's spaces, groups and settings are out of reach until the
 suspension is lifted.
 
 ### Errors of this section
@@ -17582,40 +17822,40 @@ suspension is lifted.
 | `emergency_required` | 409 | turning `signin.ssoOnly` on while the tenant has no emergency account (replaces `local_admin_required`) |
 | `emergency_not_ready` | 409 | designating a person who is not an active administrator with a password and a passkey; asking for emergency entry with an account that is not ready |
 | `emergency_scope` | 403 | a route the emergency proof does not reach |
-| `not_emergency_account` | 403 | emergency entry asked by someone who is not an emergency account of the organisation |
-| `emergency_not_needed` | 409 | emergency entry asked while the organisation does not hold the session out, or the session proved its single sign-on |
+| `not_emergency_account` | 403 | emergency entry asked by someone who is not an emergency account of the organization |
+| `emergency_not_needed` | 409 | emergency entry asked while the organization does not hold the session out, or the session proved its single sign-on |
 | `emergency_password_required` | 403 | emergency entry asked from a session not signed in with a password |
 | `emergency_limit` | 409 | a third emergency account |
 | `tenant_limit` | 409 | a signed-in person over `tenant.selfService.perPerson` |
-| `tenant_sso_required` | 403 | acting in an organisation whose `signin.ssoOnly` is on without that organisation's single sign-on in the session, or after a sign-in it does not take; with `tenant`, `start` and `verify`. (`sso_required` is the 409 of registration and stays) |
-| `passkey_required` | 403 | with `tenant`: the organisation's `signin.passkeyRoles` covers the person's role there (or names `admin` and the person holds a key of the organisation beyond a member's through a custom role) and no passkey was presented in the session (without `tenant` it is the session's hold) |
-| `session_expired_for_tenant` | 401 | the organisation's proof outlived its `sessions.*` cap; with `tenant`. The session itself is not ended |
-| `tenant_disabled` | 403 | acting in a disabled organisation as its member; with `tenant` |
-| `tenant_sso_required` | 403 (401 for an OAuth access token) | also: an API token or an OAuth grant bound to an organisation whose `signin.ssoOnly` is on, made without that organisation's single sign-on; with `tenant` and `start` |
+| `tenant_sso_required` | 403 | acting in an organization whose `signin.ssoOnly` is on without that organization's single sign-on in the session, or after a sign-in it does not take; with `tenant`, `start` and `verify`. (`sso_required` is the 409 of registration and stays) |
+| `passkey_required` | 403 | with `tenant`: the organization's `signin.passkeyRoles` covers the person's role there (or names `admin` and the person holds a key of the organization beyond a member's through a custom role) and no passkey was presented in the session (without `tenant` it is the session's hold) |
+| `session_expired_for_tenant` | 401 | the organization's proof outlived its `sessions.*` cap; with `tenant`. The session itself is not ended |
+| `tenant_disabled` | 403 | acting in a disabled organization as its member; with `tenant` |
+| `tenant_sso_required` | 403 (401 for an OAuth access token) | also: an API token or an OAuth grant bound to an organization whose `signin.ssoOnly` is on, made without that organization's single sign-on; with `tenant` and `start` |
 | `no_passkey` | 409 | `POST /api/session/verify/passkey/begin` for a person who has no passkey |
 | `passkey_not_presentable` | 409 | `POST /api/session/verify/passkey/begin` or `finish` with a passkey added beside another by a session that presented none, in a session that presented none |
-| `feature_off` | 403 | a token or grant bound to an organisation whose `features.tokens` or `features.mcp` is off (the code is `feature_off`; there is no `capability_off`) |
+| `feature_off` | 403 | a token or grant bound to an organization whose `features.tokens` or `features.mcp` is off (the code is `feature_off`; there is no `capability_off`) |
 | `heir_required`, `domain_managed`, `rate_limited` | as 3.5, 3.6 | |
-| `already_member` | 409 | accepting an invitation, or asking to join, for an organisation the person is in (any state: a suspended member is not let round the suspension) |
+| `already_member` | 409 | accepting an invitation, or asking to join, for an organization the person is in (any state: a suspended member is not let round the suspension) |
 | `invite_other_address` | 403 | accepting an invitation sent to an address this account does not hold verified |
 | `invite_new_account` | 403 | accepting, as an account, an invitation that makes an account (a site administrator's, or one into the personal home) |
 | `sign_in_required` | 409 | `POST /api/invites/accept` for an invitation sent to an address a live account holds verified |
-| `join_not_allowed` | 403 | asking to join an organisation no verified address of the person's lets them join (the same answer whether the organisation exists) |
+| `join_not_allowed` | 403 | asking to join an organization no verified address of the person's lets them join (the same answer whether the organization exists) |
 | `join_address_changed`, `join_person_gone` | 409 | approving a request whose address is no longer a verified address of its account, or whose account is gone or disabled |
-| `session_scoped` | 403 | a session made by an organisation's single sign-on by the domain rule, for anything but that organisation |
+| `session_scoped` | 403 | a session made by an organization's single sign-on by the domain rule, for anything but that organization |
 | `tenant_limit` (also) | 409 | `POST /api/tenants` over `orgCreation.perPerson` (counted by account) or the server's 1,000 |
-| `forbidden` with `reason: "outranked"` | 403 | an act that would give more than the caller holds in the organisation, or that changes someone who holds more than the caller does (see "Custom roles of an organisation") |
+| `forbidden` with `reason: "outranked"` | 403 | an act that would give more than the caller holds in the organization, or that changes someone who holds more than the caller does (see "Custom roles of an organization") |
 | `invalid_role` | 400 | a custom role's name, description, key or scope the rules refuse |
-| `role_exists`, `role_limit` | 409 | the name of a role is taken in the organisation (whatever its case); 50 roles of a level in an organisation, or 20 roles held directly by a person |
+| `role_exists`, `role_limit` | 409 | the name of a role is taken in the organization (whatever its case); 50 roles of a level in an organization, or 20 roles held directly by a person |
 | `role_in_use` | 409 | deleting a space role that members or groups of spaces hold, without `replaceWith`; with `members`, `groups` and `spaces`. Also `PATCH …/roles/{id}` adding `space.manage` to a space role that is held (no counts) |
 
-### Custom roles of an organisation
+### Custom roles of an organization
 
-An organisation makes its own roles on top of the built-in `admin`, `member` and
+An organization makes its own roles on top of the built-in `admin`, `member` and
 `viewer` (design: the server's `docs/design/custom-roles.md`). A role is a named set of the
-organisation's keys (`tenant.*`), given to members or to groups; it only **adds**
+organization's keys (`tenant.*`), given to members or to groups; it only **adds**
 to what the built-in role holds and never takes away. This part is the
-organisation's own level (`scope: "tenant"`) and, with the same routes, the level of
+organization's own level (`scope: "tenant"`) and, with the same routes, the level of
 its spaces (`scope: "space"`, see "Space roles" under "Members"). The personal home has no
 roles (`404 not_found`). The capability is `features.customRoles` (a site setting with
 rules for one tenant, on by default): off, the routes answer `403 feature_off` and
@@ -17636,11 +17876,11 @@ Under `/api/admin/tenants/{tenant}`:
 | `PUT /roles/{id}/holders/{kind}/{subject}` | `tenant.roles.manage` |
 | `DELETE /roles/{id}/holders/{kind}/{subject}` | `tenant.roles.manage` |
 
-`tenant.roles.manage` is **built-in only**: only the organisation's administrators
+`tenant.roles.manage` is **built-in only**: only the organization's administrators
 (and a site administrator) hold it; a custom role cannot list it (`400
 invalid_role`), so nobody widens the role they hold. A caller needs a fresh
 session for the five that change something (`403 reverify_required`,
-`orgHighRisk`: a fresh single sign-on of the organisation counts), and none of the
+`orgHighRisk`: a fresh single sign-on of the organization counts), and none of the
 routes is reachable under an emergency proof (`403 emergency_scope`). The filter of
 the list is `level` (the query `scope` is the request's acting scope everywhere); without it the list
 has both levels.
@@ -17661,14 +17901,14 @@ A role:
   `manage`); its `people` and `groups` are how many members and groups of spaces hold it, and
   `spaces` in how many spaces.
 - `GET …/roles?heldBy=user:{id}` (or `group:{id}`) answers `{"roles": [Held]}` instead, in one read
-  (two statements by index, whatever the number of roles): the organisation roles (never the roles of
+  (two statements by index, whatever the number of roles): the organization roles (never the roles of
   spaces) the person or the group holds, by name, each as
   `{"id", "scope", "name", "description", "keys", "created", "updated", "direct": true,
   "viaGroups": [{"id", "name"}]}` (no counts). `direct` says the subject holds it themselves (for a
   group always); `viaGroups` are the groups of a person that hold it too (always `[]` for a group). A
   person may therefore be listed with `direct: false` and one group or more: a role they hold only
   through groups, to be shown read only (to take it away is to take it from the group). A person or a
-  group that is not of this organisation, or does not exist, holds none of its roles: `200` with an
+  group that is not of this organization, or does not exist, holds none of its roles: `200` with an
   empty list, the same as for one with no role (no oracle). The key is the list's; `level` may not
   be `space`, and a `heldBy` that is not `user:` or `group:` with an id is `400 invalid`.
 - `GET …/roles/{id}` answers `{"role": Role, "holders": {"people": [{"kind": "user", "id",
@@ -17676,14 +17916,14 @@ A role:
   most 200 of each (the counts in the role are exact). For a space role each holder carries the
   `space` (and `spaceName`) it holds the role in, one row for each space.
 - `POST …/roles` takes `{"scope": "tenant" or "space", "name", "description", "keys"}` (`scope` may be
-  left out, meaning `tenant`; `description` and `keys` too for an organisation role: an empty list is a
+  left out, meaning `tenant`; `description` and `keys` too for an organization role: an empty list is a
   role being prepared) and answers `201`
   with `{"role": Role}` and a `Location`. The name is trimmed, 1 to 64 characters, without a control
   character, never `admin`, `member`, `viewer`, `owner` or `editor` (whatever the case), and unique
-  in the organisation without regard to case. The description is at most 200 characters. The keys
-  are keys that exist, of the organisation's scope and not built-in only; a space role's are some of
+  in the organization without regard to case. The description is at most 200 characters. The keys
+  are keys that exist, of the organization's scope and not built-in only; a space role's are some of
   `space.read`, `space.write`, `space.members.manage` and `space.manage` and include `space.read`
-  (`400 invalid_role` otherwise). An organisation has at most 50 roles of each level, and a name is
+  (`400 invalid_role` otherwise). An organization has at most 50 roles of each level, and a name is
   unique across both. No space role is made for the personal home.
 - `PATCH …/roles/{id}` takes any of `{"name", "description", "keys"}` and answers `{"role": Role}`.
   Narrowed keys apply to every holder at their next request. A space role that a member or a group of any
@@ -17695,17 +17935,17 @@ A role:
   that members or groups of spaces hold needs `?replaceWith=viewer` or `editor` (rewritten in the same
   transaction); without it, `409 role_in_use` with `members`, `groups` and `spaces`. `replaceWith`
   anything else is `400 invalid_role`.
-- `PUT …/roles/{id}/holders/{kind}/{subject}` gives the role to a member of the organisation
+- `PUT …/roles/{id}/holders/{kind}/{subject}` gives the role to a member of the organization
   (`kind` `user`, any membership state: a suspended one holds nothing until it is active again) or
   to one of its groups (`group`). `204`; giving it again changes nothing and writes nothing.
-  `404 not_found` for a person who is not a member, a group of another organisation, a role of
-  another organisation. A space role is not held through these routes (`400 invalid_role`): it is
+  `404 not_found` for a person who is not a member, a group of another organization, a role of
+  another organization. A space role is not held through these routes (`400 invalid_role`): it is
   given to a member or a group of a space.
 - `DELETE …/roles/{id}/holders/{kind}/{subject}` takes it back: `204`, `404 not_found` when it was
   not held.
 
 **Nobody gives more than they hold.** One rule, `authz.Subject.Covers(tenant, keys)`, is asked
-inside the transaction of every act that leaves someone with more keys in the organisation, or
+inside the transaction of every act that leaves someone with more keys in the organization, or
 changes someone who holds more than the caller. Refused with `403 forbidden` and `reason:
 "outranked"`, nothing written:
 
@@ -17714,12 +17954,12 @@ changes someone who holds more than the caller. Refused with `403 forbidden` and
 | making a role; changing a role's keys; giving, taking back or deleting a role; giving a role to a group | the role's keys (for a change, the keys being added) |
 | a membership's built-in role (`PATCH …/members/{id}`, an invitation, a batch of invitations, an account made by hand, the approval of a request to join, an identity provider's `groups.adminGroups`) | the keys of that role (an administrator's are every tenant key; a member's `tenant.spaces.create`) |
 | putting a person into a group, taking one out, deleting the group, an invitation that names the group, a provider mapping a synced group | the keys of the custom roles the group holds |
-| changing a person's membership (role, state), removing them, designating them an emergency account | every key the person holds in the organisation (built-in role, custom roles directly and by groups) |
-| acting on a person's account: sessions, sign-in methods, tokens, the account itself (site keys only, as before) | every key the person holds in each organisation they are in |
+| changing a person's membership (role, state), removing them, designating them an emergency account | every key the person holds in the organization (built-in role, custom roles directly and by groups) |
+| acting on a person's account: sessions, sign-in methods, tokens, the account itself (site keys only, as before) | every key the person holds in each organization they are in |
 
 A caller who holds only some of what an administrator holds therefore never makes, invites,
 demotes, suspends, removes or ends the sessions of an administrator. A person who holds any
-organisation key beyond a member's through a custom role is held to the rules the organisation sets
+organization key beyond a member's through a custom role is held to the rules the organization sets
 for its administrators: `signin.passkeyRoles` naming `admin` asks them for a passkey too (worked
 out from the cached subject, no query). The rules about an account as the one acted on (an
 automatic link by address, the last administrator, `local_admin_required`) stay with the built-in
@@ -17730,7 +17970,7 @@ keys, a deletion, or a grant to a group drops the people it reaches (the holders
 of the groups that hold it), not everyone. API tokens and OAuth grants act with the person's current
 keys.
 
-**Audit** (category `admin`, with the organisation as `tenant`): `role_created` (`role`, `name`,
+**Audit** (category `admin`, with the organization as `tenant`): `role_created` (`role`, `name`,
 `scope`, `keys`), `role_changed` (`role`, `name`, `renamed: {from, to}`, `description: true`, `added`
 and `removed` keys), `role_deleted` (`role`, `name`, `keys`, `people`, `groups`), `role_granted` and
 `role_revoked` (`role`, `name`, `subject: {kind, id}`, and `user` for a person). A space role's
@@ -17740,8 +17980,8 @@ role's id in `role` and its name in `roleName`.
 
 Errors: `400 invalid_role` (a name, a key or a scope the rules refuse), `403 feature_off`, `403
 forbidden` (`reason: "outranked"`, or the key), `403 reverify_required`, `404 not_found`, `409
-role_exists` (the name is taken, whatever its case), `409 role_limit` (an organisation has at most
-50 roles of a level; a person holds at most 20 directly in one organisation), `409 role_in_use` (a
+role_exists` (the name is taken, whatever its case), `409 role_limit` (an organization has at most
+50 roles of a level; a person holds at most 20 directly in one organization), `409 role_in_use` (a
 held space role deleted without `replaceWith`).
 
 ## Connections to GitLab and Gitea
@@ -17790,7 +18030,7 @@ One OAuth application per host, configured by an administrator.
 
 ### Connecting a person
 
-- Authorisation code with PKCE (S256), `state` bound to the session, through
+- Authorization code with PKCE (S256), `state` bound to the session, through
   `POST /api/account/links/{provider}/start` (`purpose: "repos"`) and the callback, as
   2.7.
 - Access and refresh tokens are sealed separately. Renewal: when an access
@@ -17817,11 +18057,11 @@ One OAuth application per host, configured by an administrator.
   2.7's rules: when that person cannot sign in, loses `manage`, or disconnects,
   the remote stops with `connection_missing` and nothing is lost).
 - A tenant's storage target (3.6) on GitLab or Gitea names the provider and a
-  group or organisation, with a token of the tenant's (a GitLab group access
+  group or organization, with a token of the tenant's (a GitLab group access
   token; a Gitea bot account's token), and syncs `via: "tenant"`.
 - `POST /api/spaces` with `storage.sync.provider` set to a GitLab or Gitea
   provider makes a private repository in the person's namespace or a group or
-  organisation they may create in, then follows 2.7's order (made on disk, made
+  organization they may create in, then follows 2.7's order (made on disk, made
   at the host, pushed, recorded in one transaction; a repository left behind is
   kept and remembered as a leftover).
 - Partial sync is detected per host as for any remote (3.5).
@@ -17882,7 +18122,7 @@ What the server does where the text above leaves room, and where it differs.
   exists` is a taken id or host, `409 provider_limit` the 20th, `409
   provider_in_use` (with `connections` and `spaces`) a removal of one in use.
 - **Checking a host.** The version endpoint (GitLab answers a signed-out caller
-  `401 {"message": "401 Unauthorized"}`, which is how it is recognised; its
+  `401 {"message": "401 Unauthorized"}`, which is how it is recognized; its
   version is read with the first person's token and kept), then the token
   endpoint is called with a code that cannot be valid: `invalid_grant` means the
   host knows the client, `invalid_client` that it does not.
@@ -17907,7 +18147,7 @@ What the server does where the text above leaves room, and where it differs.
 - **Owners and repositories.** `GET /api/account/links/{provider}/owners?q=&cursor=`
   lists the person's own namespace first (`type: "User"`, first page only), then
   groups (GitLab: those with at least Developer access, subgroups by full path)
-  or organisations (Gitea: those where one of their teams may create
+  or organizations (Gitea: those where one of their teams may create
   repositories); `via` is `user`, `installationId` is `null`, `needsInstall` is
   `false`. `GET …/repos?q=&cursor=` lists the repositories the person's
   connection can push to (`mine=true` may be said, and is not needed;
@@ -17915,7 +18155,7 @@ What the server does where the text above leaves room, and where it differs.
   (`400 invalid` otherwise); `q` is at most 100 characters. A GitLab group that
   lists the person but does not let them create projects passes `PlanCreate`
   and is refused when the project is made (`403 provider_refused`); a Gitea
-  organisation is checked first (`403 owner_not_allowed`).
+  organization is checked first (`403 owner_not_allowed`).
 - **Administrators of a Gitea.** When the person who connects is an
   administrator of the Gitea or Forgejo instance (its user answer says
   `is_admin`), `connection` has `"admin": true` (the field is absent otherwise,
@@ -17973,7 +18213,7 @@ icons do not depend on anything).
   `NOTICE` says so.
 - They appear on sign-in buttons, in "已连接的账号", on a space's remote, on the
   "存储与同步" page and in a new space's "存在哪里".
-- "Sign in with X" buttons follow each brand's guidelines (wording, colours,
+- "Sign in with X" buttons follow each brand's guidelines (wording, colors,
   spacing, minimum size).
 - The icons are bundled with the web app (only these); nothing is fetched from
   elsewhere. The client picks the icon by the provider's `type` (and by the
@@ -17986,7 +18226,7 @@ Every image people give is handled the same way:
 - Accepted: PNG, JPEG, WebP, GIF (the first frame), at most 1 MB. **Never SVG.**
   The size in the header is read before decoding; more than 40 million pixels is
   refused.
-- Re-encoded on the server to a 256 × 256 square (centre crop) PNG (when it has
+- Re-encoded on the server to a 256 × 256 square (center crop) PNG (when it has
   transparency) or WebP, metadata dropped. Only the re-encoded image is kept.
 - Served from `/api/avatars/…?v={version}` with `Cache-Control: public,
   max-age=31536000, immutable`, `X-Content-Type-Options: nosniff` and
@@ -18009,30 +18249,87 @@ Every image people give is handled the same way:
   that avatar once (3.6's public-address check), handles it as above and keeps
   it; it never fetches it again. `200` with the User's `avatar`.
 - `DELETE /api/account/avatar`: back to the default. `204`.
-- The default is the initials of the name and a colour chosen by the user's id
+- The default is the initials of the name and a color chosen by the user's id
   from twelve that keep their contrast in both themes. The User object gains
   `avatar`: `{"url": "/api/avatars/users/{id}?v=3"}` or
   `{"initials": "TW", "colour": 7}`.
 - Stored on the server (`DATA/avatars/users/{id}.{png|webp}`); the state
   database keeps `users.avatar_version`.
 
+### A space's inbox
+
+The folder quick notes go to is kept in the space's own repository, so it
+travels with an export, a restore, a clone to another server, a pull and the
+space opened on another device, and a rebuild of the state from the files does
+not lose it. It is `inbox` in `.petalbook/space.yml`, a folder path:
+
+```yaml
+inbox: Quick/Notes
+```
+
+- **A key wins; no key is no opinion.** An `inbox` in the file sets the copy the
+  state database keeps (`spaces.inbox`, in the engine the registry) when the
+  space is opened and after a pull or a sync, as the icon's copy is. A file with
+  no key leaves the copy as it is: nothing is reset to `Inbox` because the key is
+  missing, and nothing is written to the file when a space is opened or pulled.
+  A key someone deletes is therefore not a reset either: the copy keeps its
+  value until someone sets one. A place that has no copy yet (a clone to a new
+  server, a rebuild, adopting a folder) uses the key if there is one, else the
+  inbox that was asked for, else `Inbox`.
+- **Every setting writes the key**, `Inbox` too (`inbox: Inbox`), in one commit
+  by the person: `PATCH /api/spaces/{space}` with an `inbox` writes the file
+  whenever the request has one, also when it equals the copy. A space made with
+  an inbox writes it, unless it is `Inbox`; one that was asked for in an adopt or
+  a connect is written when the file has no key. When the file has one it wins
+  over what the request asked for, in the engine's adopt as in the server's
+  connect.
+- The rules of what the API takes are as before: a relative folder path, never
+  empty, with no `.` or `..` segment, no segment that starts with a dot (so
+  nothing inside `.petalbook`), no leading or trailing space, and nothing that
+  file systems do not allow; `400 invalid` otherwise, and nothing changes. The
+  same rules read the file: a value in a `space.yml` written by hand that is not
+  such a path (or is not text) counts as no key, and never stops the space from
+  opening.
+
 ### A space's icon
 
 - Set by the space's managers (`manage`): `PUT /api/spaces/{space}/icon` with
   `{"emoji": "🌸"}`, `{"icon": "book"}` (a name from the app's icon set:
-  `internal/icons/lucide.txt`), or the image as the body (`Content-Type` of the
+  `internal/icons/lucide.txt`; optionally with `"color"`, below), or the image as the body (`Content-Type` of the
   image; JSON is told from an image by it, and any other type is `415 invalid`);
   `DELETE` removes it (`204`). Each is a commit to the space by the caller,
   and setting one kind takes the others away in the same commit. `200` with
   `{"icon": {…}}`, the Space's `icon` as it is now. An emoji is one emoji
   (one grapheme cluster, at most 64 bytes, as for a folder's or a page's
   icon), an icon name is one the app ships; otherwise `400 invalid`. Exactly one
-  of `emoji` and `icon`, or `400 invalid`. The image is handled as in "Images"
+  of `emoji` and `icon`, or `400 invalid`.
+- **The color of an icon.** An icon that is a name (not an emoji, not an image)
+  may have a `color`: one of the eight names of "Icons, colors and the presets
+  of the sources" (`red`, `orange`, `amber`, `green`, `teal`, `blue`, `purple`,
+  `pink`). Left out, `""` or `null` is no color: the icon is drawn in the color
+  of the text. Any other value, or a color given with an `emoji`, is `400
+  invalid` and nothing changes. Only the name of the color is stored; the web
+  app gives each name a shade for the light theme and another for the dark one
+  (`--icon-*` in `index.css`, each at least 3:1 against the surfaces of every
+  palette), so changing the theme changes nothing that is stored. Each `PUT`
+  sets the icon and its color together: one that leaves the color out takes the
+  color away. Choosing another kind (an emoji, an image) or `DELETE` takes it
+  away in the same commit. The image is handled as in "Images"
   (`413 image_too_large` with `limit` and `reason` `bytes` or `pixels`, `415
   image_type`, `422 image_invalid`); nothing changes when it is refused.
 - **Stored in the space's own repository**, so it travels with export, sync and
   moves: an image is `.petalbook/icon.png` or `.petalbook/icon.webp`; an emoji or
-  icon name is `icon` in `space.yml`. What the API writes is a PNG (there is no
+  icon name is `icon` in `space.yml`, and the color of a name is `icon_color`
+  next to it:
+
+  ```yaml
+  icon: heart
+  icon_color: red
+  ```
+
+  A `space.yml` written by hand never breaks the page: an `icon_color` that is
+  none of the eight (or is not text), one beside an emoji, and one with no
+  `icon` are read as no color. What the API writes is a PNG (there is no
   WebP encoder in the build); a `.webp` is what someone pushed. When a repository
   has more than one, `icon` in `space.yml` wins, then the PNG, then the WebP.
 - A 64 px copy (at most 16 KB) is kept on the space's row of the state database
@@ -18044,6 +18341,7 @@ Every image people give is handled the same way:
   and reported on the checks page (`kind: "icon_invalid"`). Whether it fails is
   decided again when the file changes, not when it is asked for.
 - The Space object gains `icon`: `{"emoji": "🌸"}`, `{"icon": "book"}`,
+  `{"icon": "book", "color": "red"}` (`color` only when there is one),
   `{"url": "/api/avatars/spaces/{id}?v=…"}` or `null`. `v` is a short hash of the
   re-encoded image, so it changes with the image.
 - `GET /api/avatars/spaces/{id}?v={version}` serves the image (a PNG, 256 × 256,
@@ -18058,13 +18356,14 @@ Every image people give is handled the same way:
   `space.IconAt(root)` reads a space's icon from its files without opening it;
   `images.Thumbnail` makes the 64 px copy of a normalized image (a PNG of at most
   16 KB, with a palette when a picture of noise would not fit);
+  `SetIconName` takes the color (`""` for none); `space.Icon.Color` is it;
   `localapi.SpaceIconOf` builds the Space's `icon`; a `Host` that also
   implements `localapi.IconObserver` is told after each change (the kind for the
   audit, and the small copy) by the shared `PutSpaceIcon` and `DeleteSpaceIcon`
   handlers. The engine has no state database: its list of spaces reads each
   space's icon from its files (without opening it), and nothing is kept.
 
-### An organisation's logo
+### An organization's logo
 
 - `PUT /api/admin/tenants/{tenant}/logo` (the tenant's administrators and site
   administrators), the image as the body; `DELETE` removes it. Stored on the
@@ -18167,7 +18466,7 @@ waits up to 5 seconds, then leaves it to close as soon as the last one is done).
 
 ### `DELETE /api/admin/spaces/{space}`
 
-From 3.5 the space goes into the recycle bin instead (see "Storage management"); what follows is the 1.7 behaviour.
+From 3.5 the space goes into the recycle bin instead (see "Storage management"); what follows is the 1.7 behavior.
 
 Closes the space (committing what it holds), deletes its records (members,
 drafts, remote and the space itself) and moves its directories into the trash
@@ -18218,7 +18517,7 @@ Milestone 3.1 adds `storage` (see "Server storage").
 
 The 安全 page of `/admin`. The sign-in policy is layered settings of the site;
 the keys that take effect after the person is known, or on a page opened for
-an organisation, have a tenant layer too (see "The sign-in policy of a
+an organization, have a tenant layer too (see "The sign-in policy of a
 tenant"), and the rest are the same for every tenant (the sign-in page comes
 before any tenant is known). Written with `PUT /api/admin/settings/{key}` and read with
 `GET /api/admin/settings`:
@@ -18309,7 +18608,7 @@ Each has a `slug`: 1 to 32 characters of `a-z`, `0-9` and `-`, starting with a
 letter or digit, unique per owner and fixed once made (it is in the addresses
 registered at the identity provider). The `id` of a site provider is its slug;
 a tenant's provider has a generated id, so its slug never meets another
-organisation's. Accounts are linked by the provider's `id`. All providers are read into
+organization's. Accounts are linked by the provider's `id`. All providers are read into
 memory once; a change re-reads them and rebuilds only the changed provider's
 client. OpenID Connect discovery documents and SAML metadata are kept in the
 state database and in memory, so a sign-in does not fetch them; SAML metadata
@@ -18338,7 +18637,7 @@ never returned: `hasSecret` says whether one is stored.
 ```
 
 - `owner` is `site`, or the id of the tenant that owns the provider (an
-  organisation's own SSO); it is given when the provider is made (`owner` in the
+  organization's own SSO); it is given when the provider is made (`owner` in the
   body, site administrators only for now) and cannot change. A tenant's
   provider puts new accounts in that tenant, is made `enabled: false`, and can
   be turned on only once the tenant has a verified domain (`409
@@ -18405,7 +18704,7 @@ from the `NameID` only when its format is `emailAddress`; with neither the
 sign-in is refused with `sso_error=saml_no_email`, which tells the administrator
 to map an email attribute. Use "Test sign-in" to see what the provider sends.
 
-Behaviour change: a site SAML provider with `mergeVerifiedEmail` on now vouches
+Behavior change: a site SAML provider with `mergeVerifiedEmail` on now vouches
 for the address it sends (it counts as verified, as an OpenID Connect
 provider's `email_verified: true` does), and a SAML sign-in without an address
 is refused with `saml_no_email` instead of going on with none.
@@ -18418,8 +18717,8 @@ is refused with `saml_no_email` instead of going on with none.
 ```
 
 `baseUrl` is `https://github.com` or a GitHub Enterprise Server address.
-Which organisations a person belongs to is read only as the groups claim (see
-"Groups from sign-in"): `groups.allow` holds sign-in to the organisations it
+Which organizations a person belongs to is read only as the groups claim (see
+"Groups from sign-in"): `groups.allow` holds sign-in to the organizations it
 names, and `groups.map` maps them to groups.
 
 `groups` (any kind, from 3.2; absent or `{"enabled": false}` by default): how
@@ -18468,7 +18767,7 @@ Fetches the discovery document or the metadata now. `200` with the provider
 #### `POST /api/admin/providers/{id}/saml/rotate`, `…/saml/rotate/finish`, `DELETE …/saml/rotate`
 
 The rotation of a SAML provider's signing key (`site.signin.manage`; the same
-three for an organisation's own provider at `/api/admin/tenants/{tenant}/providers/{id}/saml/…`
+three for an organization's own provider at `/api/admin/tenants/{tenant}/providers/{id}/saml/…`
 with `tenant.signin.manage`). Each answers `200` with the provider; each asks
 for a fresh session, as changing the provider does. `POST …/rotate` makes a next
 key and lists its certificate in the metadata beside the current one (`409
@@ -18576,7 +18875,7 @@ in it.
 `{"admin": true|false}`: marks or unmarks a group administrator (local or
 synced group; `tenant.groups.manage`). `200` with the member as the list shows
 it; `404 not_found` when they are not in the group; `409 group_admin_viewer` for
-a viewer of the organisation, `409 group_admin_inactive` for a member whose
+a viewer of the organization, `409 group_admin_inactive` for a member whose
 membership is suspended. Audited `group_admin_changed` (`via: admin`).
 Nothing is written, and nothing audited, when it is the state already.
 
@@ -18640,8 +18939,8 @@ own `sensitive` says.
 
 `signin.mode`, `signin.passkeyRoles`, `sessions.idleDays`, `sessions.maxDays`
 and `captcha.contexts` are site and tenant settings (decided 2026-11-28): the
-organisation decides inside what the site allows, with the lower modes of
-"Forced, minimum, default". Written for an organisation with
+organization decides inside what the site allows, with the lower modes of
+"Forced, minimum, default". Written for an organization with
 `PUT /api/admin/tenants/{tenant}/settings/{key}` (its administrators, or a site
 administrator), and listed in `GET /api/settings`. What takes the server-wide
 decisions before any tenant is known stays the site's alone: `signin.lockout.*`,
@@ -18668,7 +18967,7 @@ when the site became stricter after it.
   and no query, so the check costs what it did. A tenant's idle time is never
   more than its lifetime when read (a tenant that shortens only `maxDays` is
   not refused; the site's own two are held to each other, `400 invalid`). A
-  site administrator, in whatever organisation, follows the site's lifetimes
+  site administrator, in whatever organization, follows the site's lifetimes
   and passkey roles, as for `ssoOnly`. A session older than
   its tenant's `maxDays` or unused for longer than its `idleDays` ends with
   `reason: "expired"`, the first time it is used. The daily sweep deletes
@@ -18679,10 +18978,10 @@ when the site became stricter after it.
   list needs passkeys to work at all (`features.passkeys` on and an `https`
   `--public-url`), else `400 passkey_unavailable`. The person's
   `passkeyRequired` (`GET /api/users/{id}`) says the tenant's requirement too.
-- **`captcha.contexts`.** A document of the three forms an organisation may
+- **`captcha.contexts`.** A document of the three forms an organization may
   ask a captcha of, `login`, `forgot` and `register`, each `{"on", "when",
   "failures"}` as at the site; a partial document is merged over the
-  organisation's own and written whole. `invite` and `setup` are the site's
+  organization's own and written whole. `invite` and `setup` are the site's
   (the invitation is found only after the captcha is asked, and there is no
   tenant at setup): naming one is `400 invalid`. A form is stricter when it is
   on, asks `always` (rather than `after_failures`), or asks after fewer
@@ -18701,18 +19000,18 @@ when the site became stricter after it.
   tied to the account signing in). **When the tenant is unknown, the site's
   value is used:** a `login` or `GET /api/captcha` that names no tenant, the
   invitation and the first-run setup. So a sign-in without `tenant` is no
-  stricter than the site's, and the web app's page for an organisation
+  stricter than the site's, and the web app's page for an organization
   passes it. The provider that asks is chosen by the server (the site's
-  wherever the site asks, the organisation's own where only it asks): see
+  wherever the site asks, the organization's own where only it asks): see
   "Which provider a form uses".
-- **`signin.mode`.** The mode of the sign-in page opened for the organisation
+- **`signin.mode`.** The mode of the sign-in page opened for the organization
   (`loginMode` of `GET /api/auth/providers?tenant=`): `local_only` while no
-  provider is enabled at all, else the organisation's. It shapes the page and
-  nothing else: `signin.ssoOnly` is enforced as before, and an organisation's
+  provider is enabled at all, else the organization's. It shapes the page and
+  nothing else: `signin.ssoOnly` is enforced as before, and an organization's
   `local_only` never lifts the site's `ssoOnly` for it (the page then shows the
   site's mode). Without `?tenant=` the page is the site's.
 
-`petalbook security reset` writes the site's rows only: an organisation's own
+`petalbook security reset` writes the site's rows only: an organization's own
 values are kept.
 
 ### `petalbook security reset --data DIR`
@@ -18746,10 +19045,10 @@ switched off for the tenant.
 
 `features.mcp`: `/mcp` is served to credentials bound to the tenant (off: `403
 feature_off`, with `feature: "features.mcp"`, after the credential is read; grants are kept). `/mcp` and the
-authorization server's own endpoints (`/.well-known/…`, `/oauth/…`) answer `404` only while no organisation can
-have MCP on: the site's own value is off, organisations may not switch it on (a lock, or a restriction to off),
-and no rule for an organisation (the site's, billing's or its plan's) turns it on or lets the organisation do so;
-the site's lock over everyone beats every rule. Otherwise they are served, and an organisation without MCP gets
+authorization server's own endpoints (`/.well-known/…`, `/oauth/…`) answer `404` only while no organization can
+have MCP on: the site's own value is off, organizations may not switch it on (a lock, or a restriction to off),
+and no rule for an organization (the site's, billing's or its plan's) turns it on or lets the organization do so;
+the site's lock over everyone beats every rule. Otherwise they are served, and an organization without MCP gets
 `403 feature_off` once the credential is read. Both are read from the settings' cache, so no request costs a query
 for them; a change of the site's value, of a rule or of a plan is seen as every other setting is.
 
@@ -18804,12 +19103,12 @@ The App needs these permissions on GitHub: Contents read and write (Git),
 Metadata read, and Administration read and write (creating repositories;
 without it, spaces can only be connected to repositories that exist).
 "Request user authorization (OAuth) during installation" should be ticked, so
-that installing on one's own account and authorising it are one step, and the
+that installing on one's own account and authorizing it are one step, and the
 App must be installable on **any account** (public), or a person cannot install
 it on their own account: `anyAccount` below says which it is. Its callback URL
 is the `callbackUrl` below. Its webhook is active, at `webhookUrl` below, with a
 secret entered here too (`webhookSecret`), and subscribes to nothing more than
-GitHub sends every App (the installation events); without it an organisation's
+GitHub sends every App (the installation events); without it an organization's
 installation cannot be connected.
 
 #### `GET /api/admin/providers/github`
@@ -18832,7 +19131,7 @@ Before anything is saved: `{"configured": false, "callbackUrl": "…", "webhookU
 
 - `slug`, `name`, `owner` and `permissions` are what GitHub said about the App
   (`GET /app`) when it was last saved, at `checked`. `htmlUrl` is the App's
-  public page; `installUrl` is where an organisation or a user installs it.
+  public page; `installUrl` is where an organization or a user installs it.
 - `privateKey.fingerprint` is the SHA-256 fingerprint of the public half, to
   compare with what GitHub shows for the App's keys.
 - `missing` lists the permissions above that the App lacks (`"administration"`,
@@ -18910,7 +19209,7 @@ provider_not_configured` without an App, or when GitHub no longer accepts its ke
 Makes the App on GitHub in one click (GitHub's App Manifest flow); entering an
 App by hand with `PUT` stays possible. `{"organization": "kazuhahub", "name":
 "PetalBook Notes"}`, both optional: with `organization` the App is made in that
-organisation (else in the administrator's own account), `name` is at most 34
+organization (else in the administrator's own account), `name` is at most 34
 characters (default `PetalBook <host of --public-url>`; GitHub's names are
 unique, so the administrator may need another). `200`:
 
@@ -18928,7 +19227,7 @@ unique, so the administrator may need another). `200`:
 and a short-lived cookie that ties the attempt to this browser. The client
 posts the manifest to `url` from the administrator's browser, as a form with one
 field, `manifest`, holding the JSON (`/settings/apps/new` without
-`organization`). The App is public ("Any account"), asks for user authorisation
+`organization`). The App is public ("Any account"), asks for user authorization
 during installation, and has its webhook on, at `/api/github/webhook`.
 
 The `state` in `url` is 32 random bytes, held in memory for ten minutes, used
@@ -18969,7 +19268,7 @@ the newest). The retry takes no body, saves them as the callback would, and
 answers `200` as `GET /api/admin/providers/github`. `404 not_found` when
 nothing is pending (none was made, it was used or ten minutes passed: the
 administrator then finds the App at `https://github.com/apps/<slug>` (or in the
-organisation's settings), makes a private key there and enters the details with
+organization's settings), makes a private key there and enters the details with
 `PUT`; `app` in the redirect names it); `503 unavailable` when GitHub still
 cannot be reached (the credentials stay pending); `409 provider_in_use` as
 elsewhere. The redirect has no `pending` when nothing could be kept.
@@ -18988,7 +19287,7 @@ meet the requirement without it.
 
 The site's administrators do not list or share the App's installations (the
 routes `GET /api/admin/providers/github/installations` and `PUT …/{id}` are gone,
-2026-11-26): each person and each organisation installs the App on their own
+2026-11-26): each person and each organization installs the App on their own
 GitHub account and manages it (see "The GitHub provider", "Installations"). The
 site keeps the App and the switch `features.githubConnect`.
 

@@ -297,7 +297,7 @@ describe('limits on a user, and the usage of a tenant', () => {
     await settle(() => text().includes(tu.own.forbidden), 'the refusal')
   })
 
-  it("the default organisation's details show what it uses, and the note in place of its plan and totals", async () => {
+  it("the default organization's details show what it uses, and the note in place of its plan and totals", async () => {
     await open('tenants', (d) => {
       tenancyOn(d)
       sized(d, 'amy', 100)
@@ -308,7 +308,7 @@ describe('limits on a user, and the usage of a tenant', () => {
     const block = document.querySelector<HTMLElement>('[data-slot="tenant-usage-block"]')!
     expect(block.querySelector('[data-slot="tenant-numbers"] [data-quota="people"]')!.textContent).toContain('2')
     expect(block.querySelector('[data-slot="tenant-numbers"] [data-quota="spaces"]')!.textContent).toContain('2')
-    // The default organisation has no totals of its own (it follows the site's): the note in place of its plan and
+    // The default organization has no totals of its own (it follows the site's): the note in place of its plan and
     // rules.
     expect(document.querySelector('[data-slot="tenant-rules"]')).toBeNull()
     expect(document.querySelector('[data-slot="tenant-plan"]')).toBeNull()
@@ -324,7 +324,7 @@ describe('limits on a user, and the usage of a tenant', () => {
       'over',
     )
   })
-  it("an organisation's totals are rules a site administrator sets, each with where it comes from", async () => {
+  it("an organization's totals are rules a site administrator sets, each with where it comes from", async () => {
     await open('tenants', (d) => {
       tenancyOn(d)
       addTenant(d, 'ours', 'Ours')
@@ -368,7 +368,7 @@ describe('the quotas on the Settings page', () => {
   ]
 
   it('has the three limits on the site layer and the tenant layer, named in words', async () => {
-    // An organisation is picked: the default organisation (the administrator's own) has no layer of its own.
+    // An organization is picked: the default organization (the administrator's own) has no layer of its own.
     await open('settings/limits?tenant=01TNOURSXX', (d) => void addTenant(d, 'ours', 'Ours'))
     await settle(() => rows('quota.spacesPerPerson').length === 2, 'the quota rows')
     for (const key of ['quota.spacesPerPerson', 'quota.bytesPerPerson', 'quota.pagesPerPerson']) {

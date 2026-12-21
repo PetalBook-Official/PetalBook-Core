@@ -4,7 +4,7 @@ import { scrollFadeTouchClass, useScrollFade } from '@/components/ui/scroll-fade
 import { t } from '@/i18n'
 
 // A line-by-line comparison of the Markdown text. A sign column says what each
-// line is, so it does not depend on colour.
+// line is, so it does not depend on color.
 export function RawDiff({ diff }: { diff: LineDiff }) {
   const fadeRef = useRef<HTMLDivElement>(null)
   useScrollFade(fadeRef)

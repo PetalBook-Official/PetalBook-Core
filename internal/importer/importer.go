@@ -303,7 +303,7 @@ func Zip(data []byte, opt Options) (*Plan, error) {
 
 var errTooLarge = errors.New("too large")
 
-// cleanPath normalises the name of a zip entry and refuses what is not a
+// cleanPath normalizes the name of a zip entry and refuses what is not a
 // path inside the zip, or is hidden: a segment starting with a dot, or
 // __MACOSX (what macOS adds to the zips it makes).
 func cleanPath(name string) (string, bool) {

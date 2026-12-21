@@ -419,7 +419,7 @@ function Column({
           <Skeleton className="h-20 w-full" aria-busy="true" />
         ) : query.isError && rows.length === 0 ? (
           <ErrorState
-            message={t.fmt.labelled(tb.board.loadFailed, query.error.message)}
+            message={t.fmt.labeled(tb.board.loadFailed, query.error.message)}
             onRetry={() => void query.refetch()}
           />
         ) : rows.length === 0 && !asked && enabled ? (

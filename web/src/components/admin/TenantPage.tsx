@@ -69,7 +69,7 @@ export function TenantPage({ id, tab }: { id: string; tab?: string }) {
     overview: () => <Overview o={o} />,
     members: () => <UsersList />,
     spaces: () => <SpacesPanel />,
-    // The default organisation has no settings of its own: it follows the site's, a link away.
+    // The default organization has no settings of its own: it follows the site's, a link away.
     settings: () =>
       tenant.id === HOME_TENANT ? (
         <DefaultSettings link />
@@ -82,7 +82,7 @@ export function TenantPage({ id, tab }: { id: string; tab?: string }) {
       ),
     plan: () => (
       <div className="grid gap-4 [&>*:first-child]:border-t-0 [&>*:first-child]:pt-0">
-        {/* The default organisation has no plan and no rules of its own: what it uses, and the note. */}
+        {/* The default organization has no plan and no rules of its own: what it uses, and the note. */}
         {tenant.id === HOME_TENANT ? <DefaultSettings link /> : <TenantPlanBlock tenant={tenant} />}
         <TenantUsageBlock tenant={tenant} />
       </div>

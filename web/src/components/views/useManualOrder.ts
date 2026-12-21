@@ -80,6 +80,7 @@ export function useManualOrder({ scope, active, state, list, write, busy, begin,
           await Promise.all([
             qc.invalidateQueries({ queryKey: [...keys.pages(space), 'list'] }),
             qc.invalidateQueries({ queryKey: [...keys.pages(space), 'board'] }),
+            qc.invalidateQueries({ queryKey: keys.sidebar(space) }),
           ])
           return true
         } catch (e) {

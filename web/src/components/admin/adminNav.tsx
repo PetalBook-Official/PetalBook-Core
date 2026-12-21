@@ -12,6 +12,7 @@ import {
   MessageSquareText,
   Quote,
   Shield,
+  UserRound,
   Users,
   UsersRound,
 } from 'lucide-react'
@@ -79,7 +80,7 @@ export interface NavTab {
   label: string
   // Only an administrator of the whole server sees it.
   siteOnly?: boolean
-  // Only in an organisation's console (a tenant's own, or a site administrator in a tenant's scope).
+  // Only in an organization's console (a tenant's own, or a site administrator in a tenant's scope).
   orgOnly?: boolean
   // Only for someone who holds this key (checked where the person is known: AdminRoute).
   needs?: PermissionKey
@@ -121,7 +122,7 @@ export interface NavSection {
   // The group the sidebar lists it under; none for the home.
   group?: NavGroup
   siteOnly?: boolean
-  // Only in an organisation's console (the console shows it only where roles are on and the person may read them).
+  // Only in an organization's console (the console shows it only where roles are on and the person may read them).
   orgOnly?: boolean
   tabs: NavTab[]
 }
@@ -141,11 +142,12 @@ export const NAV: readonly NavSection[] = [
     key: 'users',
     label: tc.sections.users,
     group: 'people',
-    Icon: Users,
+    // One person: the accounts. Groups have the two-person icon.
+    Icon: UserRound,
     tabs: [
       { key: 'all', label: tc.tabs.users.all, wide: true, render: () => <UsersList /> },
       { key: 'invites', label: tc.tabs.users.invites, wide: true, render: () => <InvitesPanel /> },
-      // A deleted person's item is their account's, which an organisation's console never acts on (3.7).
+      // A deleted person's item is their account's, which an organization's console never acts on (3.7).
       {
         key: 'deleted',
         label: tc.tabs.users.deleted,
@@ -216,18 +218,18 @@ export const NAV: readonly NavSection[] = [
     tabs: [
       { key: 'manage', label: tc.tabs.storage.manage, wide: true, render: () => later(<ManagePanel />) },
       { key: 'usage', label: tc.tabs.storage.usage, render: () => <UsagePanel /> },
-      // A tenant's own usage and waits, in an organisation's console; the site's page is the budget.
+      // A tenant's own usage and waits, in an organization's console; the site's page is the budget.
       {
         key: 'waits',
         label: tc.tabs.storage.usageWaits,
         orgOnly: true,
         render: () => later(<TenantStorageUsage />),
       },
-      // The spaces that are not where the organisation's new ones go, and their move.
+      // The spaces that are not where the organization's new ones go, and their move.
       { key: 'moves', label: tc.tabs.storage.moves, orgOnly: true, render: () => later(<TenantStorageMoves />) },
       { key: 'rules', label: tc.tabs.storage.rules, siteOnly: true, render: () => later(<StorageRules />) },
       { key: 'budget', label: tc.tabs.storage.budget, siteOnly: true, render: () => later(<StorageBudget />) },
-      // The GitHub organisation that is the storage the site provides to every tenant (mode `site`).
+      // The GitHub organization that is the storage the site provides to every tenant (mode `site`).
       {
         key: 'site',
         label: tc.tabs.storage.siteTarget,
@@ -259,7 +261,7 @@ export const NAV: readonly NavSection[] = [
         wide: true,
         render: () => <SettingsPanel group={group} />,
       })),
-      // The organisation's sign-in: its own SSO (3.6 d3) and email domains (d2); a site administrator has them on each
+      // The organization's sign-in: its own SSO (3.6 d3) and email domains (d2); a site administrator has them on each
       // tenant's page.
       { key: 'signin', label: tdom.signinTab, orgOnly: true, render: () => later(<OrgDomains />) },
       // Its own addresses (5.14): the one the site gives it and its own domains. Writing them is writing its settings.
@@ -284,7 +286,7 @@ export const NAV: readonly NavSection[] = [
       { key: 'captcha', label: tm.orgCaptcha.tab, orgOnly: true, render: () => later(<OrgCaptcha />) },
       // Its own daily text interfaces (3.6) and whether it may borrow the site's.
       { key: 'daily', label: tm.orgDaily.tab, orgOnly: true, wide: true, render: () => later(<OrgDaily />) },
-      // The space whose pages a new person is given a copy of (docs/api.md, "Welcome pages"): the site's, and each organisation's.
+      // The space whose pages a new person is given a copy of (docs/api.md, "Welcome pages"): the site's, and each organization's.
       { key: 'welcome', label: tw.tab, render: () => later(<WelcomePanel />) },
     ],
   },
@@ -333,7 +335,7 @@ export const NAV: readonly NavSection[] = [
     label: tc.sections.feedback,
     group: 'oversight',
     Icon: MessageSquareText,
-    // What people sent from the app: the organisation's in its console, the server's in the site's (each by its own key).
+    // What people sent from the app: the organization's in its console, the server's in the site's (each by its own key).
     tabs: [
       {
         key: 'feedback',
@@ -363,7 +365,7 @@ export const NAV: readonly NavSection[] = [
   },
 ]
 
-// What an emergency proof opens (docs/api.md, "Emergency accounts"): the organisation's members and invitations, its
+// What an emergency proof opens (docs/api.md, "Emergency accounts"): the organization's members and invitations, its
 // settings and its sign-in (providers and domains), and its audit log. Everything else of the console reads spaces,
 // people, storage or content, which the proof does not reach; the server refuses it, and it is not offered.
 const EMERGENCY_TABS: Record<string, readonly string[]> = {
@@ -377,8 +379,8 @@ export function emergencyNav(sections: NavSection[]): NavSection[] {
     .map((s) => ({ ...s, tabs: s.tabs.filter((t) => EMERGENCY_TABS[s.key]!.includes(t.key)) }))
 }
 
-// What this administrator may open. `org`: the console is an organisation's (not the site's, nor the default tenant's,
-// which is no organisation).
+// What this administrator may open. `org`: the console is an organization's (not the site's, nor the default tenant's,
+// which is no organization).
 export function navFor(site: boolean, org = !site): NavSection[] {
   return NAV.filter((s) => (site || !s.siteOnly) && (org || !s.orgOnly)).map((s) => ({
     ...s,

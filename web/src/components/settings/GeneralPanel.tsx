@@ -15,6 +15,7 @@ import { spaceUrls } from '@/lib/urls'
 import { t } from '@/i18n'
 import { SettingsNote, SettingsSection } from './SettingsParts'
 import { AutoCleanupSection } from './AutoCleanupSection'
+import { ExportSection } from './ExportSection'
 import { InboxSection } from './SyncPanel'
 import { SpaceIconSection } from './SpaceIconSection'
 
@@ -43,6 +44,7 @@ export function GeneralPanel({ space }: { space: string }) {
       <SpaceIconSection space={current} readOnly={!can(current, 'manage') || !!current.readOnly} />
       <InboxSection space={current} readOnly={readOnly} why={why} />
       <CheckSection space={current.id} />
+      <ExportSection />
       {/* A setting of the space's own, in the server's database or the engine's file: not committed, so also while read only. */}
       <AutoCleanupSection />
     </div>
@@ -70,7 +72,7 @@ function NameSection({ space, readOnly, why }: { space: SpaceInfo; readOnly: boo
       setError(
         err instanceof ApiError && err.code === 'invalid'
           ? err.message
-          : t.fmt.labelled(t.spaces.failed, err instanceof Error ? err.message : ''),
+          : t.fmt.labeled(t.spaces.failed, err instanceof Error ? err.message : ''),
       )
     }
   }

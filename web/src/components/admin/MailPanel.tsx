@@ -11,11 +11,10 @@ import { Button } from '@/components/ui/button'
 import { NativeSelect } from '@/components/ui/native-select'
 import { Switch } from '@/components/ui/switch'
 import { absoluteTime } from '@/lib/time'
-import { t } from '@/i18n'
+import { lang, t } from '@/i18n'
 import { tm } from '@/i18n/mail'
 import { tsg } from '@/i18n/setup'
 import { Guide, GuideSwitch, type GuideStepDef } from '@/components/guide/Guide'
-import { mailLang } from '@/pages/auth/MailPages'
 import { BlockError, BlockPart, Changed } from './settings/Changed'
 import { SettingsDraft, useDraftBlock, useFormValues, useSettingsDraft } from './settings/draft'
 
@@ -28,7 +27,7 @@ export function MailPanel() {
   if (mail.isError)
     return (
       <ErrorState
-        message={t.fmt.labelled(tm.admin.loadFailed, mail.error.message)}
+        message={t.fmt.labeled(tm.admin.loadFailed, mail.error.message)}
         onRetry={() => void mail.refetch()}
       />
     )
@@ -310,7 +309,7 @@ function TestMessage() {
     setBusy(true)
     setResult(null)
     try {
-      const r = await adminApi.testMail(to.trim(), mailLang())
+      const r = await adminApi.testMail(to.trim(), lang)
       setResult(
         r.ok ? { tone: 'info', text: tm.admin.testOk } : { tone: 'error', text: tm.admin.testFailed(r.message ?? '') },
       )

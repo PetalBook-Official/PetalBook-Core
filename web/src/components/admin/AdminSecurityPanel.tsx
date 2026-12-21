@@ -54,7 +54,7 @@ export function AdminSecurityPanel() {
   if (settings.isError)
     return (
       <ErrorState
-        message={t.fmt.labelled(tsec.loadFailed, settings.error.message)}
+        message={t.fmt.labeled(tsec.loadFailed, settings.error.message)}
         onRetry={() => void settings.refetch()}
       />
     )

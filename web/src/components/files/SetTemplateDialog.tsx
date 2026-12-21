@@ -39,7 +39,7 @@ export default function SetTemplateDialog({
       toast.success(value === '' ? tt.setDefault.removed : tt.setDefault.done(value))
       onClose()
     } catch (e) {
-      toast.error(t.fmt.labelled(tt.setDefault.failed, templateMessage(e, errorMessage(e, ''))))
+      toast.error(t.fmt.labeled(tt.setDefault.failed, templateMessage(e, errorMessage(e, ''))))
     }
   }
 

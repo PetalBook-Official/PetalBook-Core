@@ -65,7 +65,7 @@ export default function TagsDialog({
     } catch (e) {
       const named = refusedPagesOf(e)
       if (named.length > 0) setRefused(named)
-      else toast.error(t.fmt.labelled(tbk.failed, errorMessage(e, '')))
+      else toast.error(t.fmt.labeled(tbk.failed, errorMessage(e, '')))
     }
   }
 

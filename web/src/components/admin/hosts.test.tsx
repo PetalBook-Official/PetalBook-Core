@@ -4,8 +4,8 @@ import { Route, Routes } from 'react-router'
 import type { FixtureData } from '@/api/fixtures/data/model'
 import { newHost } from '@/api/fixtures/routes/hosts'
 import { SidebarProvider } from '@/components/ui/sidebar'
-import { lang } from '@/i18n'
-import { apiErrorsEn } from '@/i18n/apiErrors/en'
+import { content } from '@/i18n'
+import { apiErrorsEn } from '@/i18n/apiErrors/en-US'
 import { apiErrorsZhCN } from '@/i18n/apiErrors/zh-CN'
 import { tdom } from '@/i18n/domains'
 import { thost } from '@/i18n/hosts'
@@ -13,7 +13,7 @@ import { click, installDomShims, mount, settle, type, type FxMounted } from '@/t
 import { addTenant, tenancyOn } from '@/testing/adminScene'
 import { AdminGate } from './AdminGate'
 
-// An organisation's own addresses (5.14), in its console (Settings, Hosts): the address the site gives it first and
+// An organization's own addresses (5.14), in its console (Settings, Hosts): the address the site gives it first and
 // read only, its own domains with their state, the DNS to set (the TXT record shown once, with copy buttons), "Check
 // now", removal after a question for a verified host, and the refusals the server gives.
 
@@ -70,13 +70,13 @@ const add = async (host: string) => {
   await click(buttonIn(form(), thost.add.submit))
 }
 const refusal = (code: string) => {
-  const table = (lang === 'en' ? apiErrorsEn : apiErrorsZhCN) as Record<string, unknown>
+  const table = (content === 'en-US' ? apiErrorsEn : apiErrorsZhCN) as Record<string, unknown>
   return table[code] as string
 }
 const adds = () => m!.requests.filter((r) => r.method === 'POST' && r.url === '/api/admin/tenant/hosts').length
 const alertText = (root: ParentNode | null) => root?.querySelector('[role="alert"]')?.textContent ?? ''
 
-describe("an organisation's own addresses", () => {
+describe("an organization's own addresses", () => {
   it("lists the site's address first and read only, then its own hosts with their state", async () => {
     await open((d, id) => {
       d.admin.hosts[id] = [
@@ -110,7 +110,7 @@ describe("an organisation's own addresses", () => {
     expect(card('wiki.acme.example')!.querySelector('[data-record="cname"]')!.textContent).toContain(
       'app.notes.example.test',
     )
-    // The console reads in the organisation's scope.
+    // The console reads in the organization's scope.
     const read = m!.requests.find((r) => r.url === '/api/admin/tenant/hosts')!
     expect(read.scope).toBe(`tenant:${tenant}`)
   })
@@ -222,7 +222,7 @@ describe("an organisation's own addresses", () => {
     expect(m!.fx.data.admin.hosts[tenant]).toEqual([])
   })
 
-  it('tells that another organisation holds the host (host_taken) and that it is added already (host_exists)', async () => {
+  it('tells that another organization holds the host (host_taken) and that it is added already (host_exists)', async () => {
     await open((d, id) => {
       d.admin.hosts[other] = [newHost('shared.example', at, soon)]
       d.admin.hosts[id] = [newHost('mine.acme.example', at, soon)]
@@ -239,7 +239,7 @@ describe("an organisation's own addresses", () => {
     await settle(() => alertText(form()) === refusal('host_exists'), 'host_exists')
   })
 
-  it('tells that an organisation has at most five hosts (host_limit), and offers no more once it has them', async () => {
+  it('tells that an organization has at most five hosts (host_limit), and offers no more once it has them', async () => {
     await open()
     m!.fx.fail('POST', '/api/admin/tenant/hosts', 409, { code: 'host_limit' }, { times: 1 })
     await add('sixth.acme.example')
@@ -279,7 +279,7 @@ describe("an organisation's own addresses", () => {
     await settle(() => alertText(card('late.acme.example')) === refusal('host_code_expired'), 'the refusal')
   })
 
-  it("is not offered to someone who may not write the organisation's settings", async () => {
+  it("is not offered to someone who may not write the organization's settings", async () => {
     await m?.unmount()
     m = await mount(routes, {
       signIn: true,

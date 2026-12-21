@@ -458,7 +458,7 @@ func TestATagsFileThatCannotBeUsedIsRestoredToo(t *testing.T) {
 	s = restart(t, s)
 	setTagsYML(t, root, "tags: {a: [unclosed\n")
 	if c := s.TagColors(); c["a"] != "red" || viewNames(t, s, tagScope("a")) != "one" {
-		t.Fatalf("colours %v, views %q", c, viewNames(t, s, tagScope("a")))
+		t.Fatalf("colors %v, views %q", c, viewNames(t, s, tagScope("a")))
 	}
 	if n := noticeOf(s, tagsFile, true); n == nil || n.RestoredFrom == nil {
 		t.Errorf("the notice: %+v", s.SettingsNotices())

@@ -17,7 +17,7 @@ import { t } from '@/i18n'
 import { COMMANDS, canTurnInto, isCurrent, labelOf, turnInto } from '../slash/commands'
 import { openSlashMenu, slashOf } from '../slash/slashTrigger'
 import { shortcutText } from '../shortcuts'
-import { addBlockAfter, blockAt, canMove, selectedBlock, stillThere, type Block } from './blockOps'
+import { addBlockAfter, blockAt, blockAtPoint, canMove, selectedBlock, stillThere, type Block } from './blockOps'
 import { BLOCK_MIME, actOnBlock, blockHandleOf, endBlockDrag, outlineBlock, startBlockDrag } from './BlockHandle'
 
 // What stands in the left margin of the block under the pointer: a `+` that adds a block below and a grip that opens
@@ -151,7 +151,7 @@ function Handles({ editor, hover, keys }: { editor: Editor; hover: boolean; keys
       cancelHide()
       const hit = editor.view.posAtCoords({ left: e.clientX, top: e.clientY })
       if (!hit) return
-      const block = blockAt(editor.state.doc.resolve(hit.pos))
+      const block = blockAtPoint(editor.state.doc, hit)
       const dom = block ? editor.view.nodeDOM(block.pos) : null
       if (dom instanceof HTMLElement && dom !== hovered.current) {
         hovered.current = dom

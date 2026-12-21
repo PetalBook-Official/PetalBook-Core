@@ -12,7 +12,7 @@ import { click, installDomShims, mount, settle, type FxMounted } from '@/testing
 import { addTenant, asOrgAdmin, tenancyOn } from '@/testing/adminScene'
 import { AdminGate } from './AdminGate'
 
-// An organisation's logo: upload and remove on its page (site) and in the console of its administrators, with the
+// An organization's logo: upload and remove on its page (site) and in the console of its administrators, with the
 // same checks as a person's picture, and shown in the switcher and on the tenants' pages.
 
 beforeAll(() => {
@@ -66,7 +66,7 @@ async function choose(f: File) {
 }
 const error = () => section()?.querySelector('[role="alert"]')?.textContent ?? ''
 
-describe("an organisation's logo", () => {
+describe("an organization's logo", () => {
   it("is set from the tenant's page for the site: preview as a rounded square, upload, then it shows in the header", async () => {
     await open((id) => `/admin/tenants/${id}/settings?group=people`)
     await settle(() => section()!.textContent!.includes(w.none), 'the logo said to be none')
@@ -117,7 +117,7 @@ describe("an organisation's logo", () => {
   })
 
   it("is in the console of a tenant's own administrator, and in the scope a site administrator manages it in", async () => {
-    // A tenant administrator: the organisation is theirs, the request is not in another's scope.
+    // A tenant administrator: the organization is theirs, the request is not in another's scope.
     await open(
       () => '/admin/settings/people',
       (d, id) =>
@@ -139,9 +139,9 @@ describe("an organisation's logo", () => {
     expect(writes()[0].scope).toBe(`tenant:${tenant}`)
   })
 
-  it("is taken at once by the session's organisations, ", async () => {
+  it("is taken at once by the session's organizations, ", async () => {
     await open((id) => `/admin/tenants/${id}/settings?group=people`)
-    // The person's list of organisations in the session takes a new logo at once, and none when it is removed.
+    // The person's list of organizations in the session takes a new logo at once, and none when it is removed.
     const tenants = () => m!.qc.getQueryData<SessionInfo>(keys.session)?.user?.tenants
     m!.qc.setQueryData<SessionInfo>(keys.session, (prev) => ({
       ...prev!,

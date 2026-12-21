@@ -4,7 +4,7 @@ import type { Provider, RemoteNotice, SpaceInfo } from '@/api/types'
 export type RepoStepId = 'connect' | 'repo' | 'sync'
 
 export interface RepoGuide {
-  // What the site or the organisation asks that is not done yet: null when nothing is asked, or it is all done.
+  // What the site or the organization asks that is not done yet: null when nothing is asked, or it is all done.
   note: RemoteNotice | null
   space: SpaceInfo | null
   // The platform asked for, when one is named ('any' names none).

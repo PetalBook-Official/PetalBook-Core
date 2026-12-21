@@ -5,10 +5,12 @@ import { NativeSelect } from '@/components/ui/native-select'
 import { getEditMode, setEditMode, EDIT_MODES, type DefaultEditMode } from '@/lib/editPrefs'
 import { palettes, swatchOf, type Palette } from '@/lib/palettes'
 import { getVariety, setVariety } from '@/lib/homePrefs'
+import { isPageWidth, PAGE_WIDTHS, setDefaultWidth, useDefaultWidth, widthName } from '@/lib/pageWidth'
 import { getUploadOriginal, setUploadOriginal } from '@/lib/uploadPrefs'
 import { getPeekClick, setPeekClick, type PeekClick } from '@/components/peek/usePeek'
 import { useTheme, type Theme } from '@/providers/theme'
-import { isLang, lang, languages, setLanguage, t } from '@/i18n'
+import { saveAccountLanguage } from '@/api/client'
+import { content, isLang, lang, languages, setLanguage, t } from '@/i18n'
 import { BrowserNotifySetting } from '@/components/notifications/BrowserNotifySetting'
 import { tn } from '@/i18n/notify'
 import { SettingsRow, SettingsRows, SettingsSection } from './SettingsParts'
@@ -46,7 +48,7 @@ function ModeControl() {
 
 const paletteName = (p: Palette) => (p.id === 'default' ? t.prefs.paletteDefault : p.name)
 
-// Each palette as a small card that shows its own colours in the mode that is
+// Each palette as a small card that shows its own colors in the mode that is
 // showing, so the choice can be made by eye.
 function PaletteControl() {
   const { palette, setPalette, dark } = useTheme()
@@ -96,6 +98,8 @@ export function PreferencesPanel() {
   const [mode, setMode] = useState<DefaultEditMode>(getEditMode)
   const [variety, setVarietyState] = useState(getVariety)
   const [peekClick, setPeekClickState] = useState<PeekClick>(getPeekClick)
+  // Kept with the person's other preferences, so it follows them to their other devices (docs/api.md, "Page width").
+  const pageWidth = useDefaultWidth()
   return (
     <div className="space-y-8">
       <SettingsSection title={t.prefs.appearance}>
@@ -115,9 +119,10 @@ export function PreferencesPanel() {
             <div className="w-44 @max-xl:w-full">
               <NativeSelect
                 id="pref-language"
-                value={lang}
+                value={content}
                 onChange={(e) => {
-                  if (isLang(e.target.value) && e.target.value !== lang) setLanguage(e.target.value)
+                  if (isLang(e.target.value) && e.target.value !== lang)
+                    setLanguage(e.target.value, () => saveAccountLanguage(e.target.value))
                 }}
               >
                 {languages.map((l) => (
@@ -156,6 +161,21 @@ export function PreferencesPanel() {
               >
                 <option value="page">{t.peek.clickPage}</option>
                 <option value="peek">{t.peek.clickPeek}</option>
+              </NativeSelect>
+            </div>
+          </SettingsRow>
+          <SettingsRow title={t.prefs.pageWidth} help={t.prefs.pageWidthHelp} controlId="pref-page-width">
+            <div className="w-44 @max-xl:w-full">
+              <NativeSelect
+                id="pref-page-width"
+                value={pageWidth}
+                onChange={(e) => isPageWidth(e.target.value) && setDefaultWidth(e.target.value)}
+              >
+                {PAGE_WIDTHS.map((w) => (
+                  <option key={w} value={w}>
+                    {widthName(w)}
+                  </option>
+                ))}
               </NativeSelect>
             </div>
           </SettingsRow>

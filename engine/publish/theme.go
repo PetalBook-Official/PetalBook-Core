@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"petalbook.app/core/engine/locale"
+	"petalbook.app/core/engine/page"
 )
 
 // The one built-in theme ("default"): light or dark by the reader's system,
@@ -99,6 +100,9 @@ type View struct {
 	Updated time.Time
 	// Cover is the address of the cover image, "" for none.
 	Cover string
+	// Width is the page's own width (the header key page_width): "wide" or "full", "" for the standard column. A
+	// reader's own default is theirs and is not known here.
+	Width string
 	// Fields are the header fields the space lists, shown under the title.
 	Fields []Field
 	Body   Rendered
@@ -114,7 +118,7 @@ const pageCSS = `:root{color-scheme:light dark;--bg:#fff;--fg:#1c1c1e;--mute:#66
 @media (prefers-color-scheme:dark){:root{--bg:#161618;--fg:#ececee;--mute:#9a9aa0;--line:#2c2c30;--link:#7fb2ff;--code:#222226}}
 *{box-sizing:border-box}html{-webkit-text-size-adjust:100%}
 body{margin:0;background:var(--bg);color:var(--fg);font:17px/1.7 system-ui,-apple-system,"Segoe UI","PingFang SC","Noto Sans CJK SC",sans-serif;overflow-wrap:anywhere}
-a{color:var(--link)}header,main,footer{max-width:46rem;margin:0 auto;padding:0 16px}
+a{color:var(--link)}header,main,footer{max-width:39rem;margin:0 auto;padding:0 16px}
 header{padding-top:20px;padding-bottom:8px;border-bottom:1px solid var(--line)}header a{color:var(--fg);font-weight:600;text-decoration:none}
 main{padding-top:24px;padding-bottom:32px}h1{font-size:1.9rem;line-height:1.25;margin:.2em 0 .3em}h2{margin-top:1.8em}
 .meta{color:var(--mute);font-size:.9rem;margin:0 0 1.2em}.meta span+span:before{content:" · "}
@@ -125,7 +129,8 @@ blockquote{margin:1em 0;padding:0 1em;border-left:3px solid var(--line);color:va
 .math.display{overflow-x:auto;margin:1em 0}ul.pages{list-style:none;padding:0}ul.pages li{padding:6px 0;border-bottom:1px solid var(--line)}
 h2.folder{font-size:1rem;color:var(--mute);margin:1.6em 0 .4em}
 footer{padding-top:12px;padding-bottom:32px;color:var(--mute);font-size:.85rem}footer a{color:var(--mute)}
-input[type=checkbox]{margin-right:.4em}`
+input[type=checkbox]{margin-right:.4em}
+body.wide header,body.wide main,body.wide footer{max-width:52rem}body.full header,body.full main,body.full footer{max-width:none}`
 
 var pageTmpl = template.Must(template.New("page").Parse(`<!doctype html>
 <html lang="{{.Lang}}">
@@ -138,7 +143,7 @@ var pageTmpl = template.Must(template.New("page").Parse(`<!doctype html>
 {{if .Math}}<link rel="stylesheet" href="{{.Static}}katex.css">
 <script src="{{.Static}}katex.js" defer></script>
 {{end}}</head>
-<body>
+<body{{if .Width}} class="{{.Width}}"{{end}}>
 <header><a href="{{.Home}}">{{.SiteTitle}}</a></header>
 <main>
 {{if .Title}}<h1>{{.Title}}</h1>
@@ -193,12 +198,12 @@ func rows(s Site, entries []Entry) []pageRow {
 }
 
 type pageData struct {
-	Lang, DocTitle, SiteTitle, Title, Static, Home, Cover, Date string
-	CSS                                                         template.CSS
-	Index, Math                                                 bool
-	Fields                                                      []fieldView
-	Content                                                     template.HTML
-	Pages                                                       []pageRow
+	Lang, DocTitle, SiteTitle, Title, Static, Home, Cover, Date, Width string
+	CSS                                                                template.CSS
+	Index, Math                                                        bool
+	Fields                                                             []fieldView
+	Content                                                            template.HTML
+	Pages                                                              []pageRow
 }
 
 func render(d pageData) []byte {
@@ -229,6 +234,9 @@ func Page(s Site, v View) []byte {
 		d.DocTitle = s.Title
 	}
 	d.Cover = v.Cover
+	if v.Width == page.WidthWide || v.Width == page.WidthFull {
+		d.Width = v.Width
+	}
 	if !v.Updated.IsZero() {
 		d.Date = v.Updated.UTC().Format("2006-01-02")
 	}

@@ -125,7 +125,7 @@ export default function TagsPage() {
   )
 }
 
-// One tag in a line: its colour, its name (which truncates), the time of its newest page, the count at the right edge,
+// One tag in a line: its color, its name (which truncates), the time of its newest page, the count at the right edge,
 // and the "…" of the menu at 44 px. The line never grows wider than the screen.
 function TagRow({ info, to }: { info: TagInfo; to: string }) {
   const openMenu = useOpenTagColorMenu()
@@ -136,7 +136,7 @@ function TagRow({ info, to }: { info: TagInfo; to: string }) {
     <li {...{ [TAG_ATTR]: info.tag }} className="flex min-h-11 min-w-0 items-center gap-2 pl-3">
       <span
         role="img"
-        aria-label={t.tags.colourSwatch(info.tag)}
+        aria-label={t.tags.colorSwatch(info.tag)}
         className="size-3 shrink-0 rounded-full ring-1 ring-black/10"
         style={swatch ? { background: swatch } : undefined}
         data-empty={swatch ? undefined : 'true'}

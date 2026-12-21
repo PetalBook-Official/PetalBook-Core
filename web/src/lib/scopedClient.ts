@@ -36,7 +36,7 @@ function scopeFns() {
 }
 
 // A query's context with its signal noted as the scope's when the function reads it. The signal is read lazily (a
-// query whose function never reads it is not cancelled when no one watches it any more), so it is not read here.
+// query whose function never reads it is not canceled when no one watches it any more), so it is not read here.
 function scopedContext<C extends object>(tenant: string, ctx: C): C {
   const { signal, ...rest } = Object.getOwnPropertyDescriptors(ctx) as Record<string, PropertyDescriptor>
   const out = Object.defineProperties({}, rest) as C

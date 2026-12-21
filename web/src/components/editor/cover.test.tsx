@@ -263,8 +263,8 @@ describe('changing and removing it', () => {
     expect(b.className).toContain('@2xl/main:h-52')
     expect(b.className).toContain('@5xl/main:h-60')
     expect(b.closest('[data-keyboard-scroller]')).not.toBeNull()
-    // Before the title, not in the 720 px column of the text.
-    expect(b.closest('.max-w-\\[720px\\]')).toBeNull()
+    // Before the title, not in the standard column of the text.
+    expect(b.closest('.max-w-\\[39rem\\]')).toBeNull()
     expect(
       b.compareDocumentPosition(document.querySelector('textarea.pb-title')!) & Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy()

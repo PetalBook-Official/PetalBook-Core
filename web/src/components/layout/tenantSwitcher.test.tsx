@@ -55,7 +55,7 @@ const text = () => document.body.textContent ?? ''
 const switcher = () => document.querySelector<HTMLElement>('[data-slot="switcher"]')
 
 // The administrator is in Acme and Globex; each has a space, and the personal home has the demo's own.
-function twoOrganisations(d: FixtureData) {
+function twoOrganizations(d: FixtureData) {
   for (const [slug, name, space] of [
     ['acme', 'Acme', 'Acme 手册'],
     ['globex', 'Globex', 'Globex 公告'],
@@ -88,7 +88,7 @@ describe('the organization switcher', () => {
   })
 
   it('shows the current organization, and what the lists hold is its own', async () => {
-    const fx = await boot(twoOrganisations)
+    const fx = await boot(twoOrganizations)
     await settle(() => switcher() !== null, 'the switcher')
     const acme = fx.data.admin.tenants.find((x) => x.slug === 'acme')!
     // The organization they act in without choosing: the first they are in.
@@ -103,7 +103,7 @@ describe('the organization switcher', () => {
   })
 
   it('switching reads the other organization in a cache of its own, and tells the server', async () => {
-    const fx = await boot(twoOrganisations)
+    const fx = await boot(twoOrganizations)
     await settle(() => text().includes('Acme 手册'), "Acme's space")
     const globex = fx.data.admin.tenants.find((x) => x.slug === 'globex')!
     await click(switcher())
@@ -126,7 +126,7 @@ describe('the organization switcher', () => {
   })
 
   it('the personal home is a place too, with the personal spaces', async () => {
-    const fx = await boot(twoOrganisations)
+    const fx = await boot(twoOrganizations)
     await settle(() => switcher() !== null, 'the switcher')
     await click(switcher())
     await settle(() => document.querySelectorAll('[data-place]').length === 3, 'the places')
@@ -140,7 +140,7 @@ describe('the organization switcher', () => {
 })
 
 // The administrator is in `n` organizations, so the switcher has n + 1 places with their personal home.
-function organisations(n: number) {
+function organizations(n: number) {
   return (d: FixtureData) => {
     for (let i = 1; i <= n; i++) {
       const org = addTenant(d, `org${String(i).padStart(2, '0')}`, `Organization ${i}`)
@@ -161,7 +161,7 @@ function organisations(n: number) {
 
 describe('the list of places on a larger screen', () => {
   it('is a menu, with no search box, up to eight places', async () => {
-    await boot(organisations(7))
+    await boot(organizations(7))
     await settle(() => switcher() !== null, 'the switcher')
     await click(switcher())
     await settle(() => document.querySelectorAll('[data-place]').length === 8, 'eight places')
@@ -169,7 +169,7 @@ describe('the list of places on a larger screen', () => {
   })
 
   it('has a search box past eight, which finds an organization by its name', async () => {
-    await boot(organisations(9))
+    await boot(organizations(9))
     await settle(() => switcher() !== null, 'the switcher')
     await click(switcher())
     await settle(() => document.querySelector('input[type="search"]') !== null, 'the search box')

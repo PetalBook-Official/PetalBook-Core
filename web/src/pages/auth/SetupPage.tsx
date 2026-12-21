@@ -22,7 +22,7 @@ export default function SetupPage() {
   if (session.isError)
     return (
       <ErrorState
-        message={t.fmt.labelled(t.auth.loadFailed, session.error.message)}
+        message={t.fmt.labeled(t.auth.loadFailed, session.error.message)}
         onRetry={() => void session.refetch()}
       />
     )

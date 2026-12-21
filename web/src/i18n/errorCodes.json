@@ -59,6 +59,8 @@
   "emergency_required",
   "emergency_scope",
   "exists",
+  "export_forbidden",
+  "export_too_large",
   "exports_full",
   "external_path",
   "feature_off",

@@ -31,7 +31,7 @@ interface Bar {
   name: string
   to: string
   value: number
-  // The organisation, named in the site's console only.
+  // The organization, named in the site's console only.
   tenant?: string
 }
 
@@ -109,7 +109,7 @@ function Empty({ children }: { children: string }) {
   )
 }
 
-// What each state of the copy on the server looks like: a colour for the bar and, always, the state's name beside its
+// What each state of the copy on the server looks like: a color for the bar and, always, the state's name beside its
 // number in the legend. The 700 shades against a light card and the 400 ones against a dark one keep three to one.
 const STATES: readonly { key: CacheState; fill: string }[] = [
   { key: 'local', fill: 'bg-sky-700 dark:bg-sky-400' },

@@ -222,7 +222,7 @@ describe('tabs', () => {
       ['全部', 'list'],
       ['看板', 'table'],
     ])
-    // The first view is as it was; the other keeps its id and its colour.
+    // The first view is as it was; the other keeps its id and its color.
     expect(body.views[0].id).toBeTruthy()
     expect(body.views[1].color).toBe('teal')
     await settle(() => modifiedMark() === null, 'no longer modified')

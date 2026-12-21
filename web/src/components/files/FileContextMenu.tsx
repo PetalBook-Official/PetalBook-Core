@@ -1,6 +1,7 @@
 import { cn } from 'cn'
 import { createContext, useContext, useRef, useState, type MouseEvent, type ReactNode, type TouchEvent } from 'react'
 import {
+  Download,
   ExternalLink,
   FilePlus2,
   FolderInput,
@@ -27,7 +28,7 @@ import {
   ContextMenuTrigger,
 } from '@/components/ui/context-menu'
 import { toast } from 'sonner'
-import { useCanFavorite, usePinPage, useSpacePermissions, useUnpinPage } from '@/api/hooks'
+import { useCanExport, useCanFavorite, usePinPage, useSpacePermissions, useUnpinPage } from '@/api/hooks'
 import { useToggleFavorite } from '@/components/favorites/StarButton'
 import { failureText } from '@/lib/failure'
 import type { FileItem } from '@/lib/folders'
@@ -66,6 +67,7 @@ export function FileContextMenu({
   const ops = useFileOps()
   const { write, manage, erase } = useSpacePermissions()
   const canFavorite = useCanFavorite()
+  const canExport = useCanExport()
   // In a listing with a side peek (not in the tree, not on a phone).
   const openBeside = useOpenBeside()
   const trigger = useRef<HTMLDivElement>(null)
@@ -104,7 +106,7 @@ export function FileContextMenu({
     )
   }
 
-  // Nearly everything in the menu changes pages: without `write` there is nothing, except the person's own favourites
+  // Nearly everything in the menu changes pages: without `write` there is nothing, except the person's own favorites
   // and, while the space is read only over a quota, the delete.
   if (!ops || (!erase && !canFavorite)) return <div className={className}>{children}</div>
   const items = target?.items ?? null
@@ -168,6 +170,12 @@ export function FileContextMenu({
                   {t.manage.setTemplate}
                 </ContextMenuItem>
               )}
+              {one?.kind === 'folder' && canExport && (
+                <ContextMenuItem onClick={() => ops.exportFolder(one.path)}>
+                  <Download />
+                  {t.exporting.folderMenu}
+                </ContextMenuItem>
+              )}
               {write && one && target && onSelect && (
                 <ContextMenuItem onClick={() => onSelect(target.key)}>
                   <ListChecks />
@@ -211,7 +219,7 @@ export function FileContextMenu({
   )
 }
 
-// "Favourite" or, for one that is, "Remove from favourites": for a single page or folder.
+// "Favorite" or, for one that is, "Remove from favorites": for a single page or folder.
 function FavoriteItem({ item }: { item: FileItem }) {
   const { on, toggle } = useToggleFavorite(
     item.kind === 'page' ? { kind: 'page', target: item.id } : { kind: 'folder', target: item.path },
@@ -236,9 +244,7 @@ function PinItem({ page }: { page: Extract<FileItem, { kind: 'page' }> }) {
         // mutate would be dropped.
         void (on ? unpin : pin)
           .mutateAsync({ folder: page.folder, id: page.id })
-          .catch((e: unknown) =>
-            toast.error(t.fmt.labelled(on ? t.pins.unpinFailed : t.pins.pinFailed, failureText(e))),
-          )
+          .catch((e: unknown) => toast.error(t.fmt.labeled(on ? t.pins.unpinFailed : t.pins.pinFailed, failureText(e))))
       }}
     >
       {on ? <PinOff /> : <Pin />}

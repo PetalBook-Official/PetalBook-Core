@@ -8,6 +8,7 @@ import { cursorIn, markdownOf, pageEditor } from '../pageTestKit'
 import {
   addBlockAfter,
   blockAt,
+  blockAtPoint,
   canMove,
   deleteBlock,
   dropGaps,
@@ -60,6 +61,23 @@ describe('which blocks there are', () => {
     cursorIn(editor, '注释')
     expect(selectedBlock(editor.state)).toBeNull()
     expect(blockAt(editor.state.doc.resolve(editor.state.doc.content.size - 1))).toBeNull()
+  })
+
+  it('under the pointer: the item whose marker it is over, not the list around it', () => {
+    const editor = pageEditor('段落\n\n1. 一\n2. 二\n\n| 甲 |\n| - |\n| 1 |\n')
+    const { doc } = editor.state
+    const list = at(editor, '一').pos - 1
+    const second = at(editor, '二').pos
+    // Over the number: the place is between the items, in the list; the pointer is inside the item.
+    expect(blockAt(doc.resolve(second))!.node.type.name).toBe('orderedList')
+    expect(blockAtPoint(doc, { pos: second, inside: second })!.node.textContent).toBe('二')
+    // Over the list's own edge, left of the numbers: the place is in the item, the pointer inside the list.
+    expect(blockAtPoint(doc, { pos: second + 2, inside: list })!.node.textContent).toBe('二')
+    // Elsewhere as the place says: text, and a table as a whole.
+    expect(blockAtPoint(doc, { pos: 2, inside: 0 })).toMatchObject({ kind: 'top', pos: 0 })
+    expect(blockAtPoint(doc, { pos: 2, inside: -1 })).toMatchObject({ kind: 'top', pos: 0 })
+    const cell = at(editor, '1').pos
+    expect(blockAtPoint(doc, { pos: cell + 4, inside: cell + 3 })!.node.type.name).toBe('table')
   })
 })
 

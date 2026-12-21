@@ -2,7 +2,7 @@ import { Switch as SwitchPrimitive } from '@base-ui/react/switch'
 import { cn } from 'cn'
 
 // An on/off control. On a touch screen an invisible box around it (touch-hit) makes the tap area 44 px tall (the look does not change). Built on the library's switch, so it is a real
-// role="switch" with the keyboard and screen-reader behaviour that comes with it.
+// role="switch" with the keyboard and screen-reader behavior that comes with it.
 function Switch({ className, ...props }: SwitchPrimitive.Root.Props) {
   return (
     <SwitchPrimitive.Root

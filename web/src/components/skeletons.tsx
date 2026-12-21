@@ -14,8 +14,9 @@ import {
   ADMIN_READABLE,
   ADMIN_RAIL_FOLDED,
   ADMIN_RAIL_OPEN,
-  EDITOR_COLUMN,
-  EDITOR_TOOLBAR_COLUMN,
+  editorColumn,
+  editorToolbarColumn,
+  HISTORY_COLUMN,
   HOME_COLUMN,
   IMPORT_COLUMN,
   LIST_COLUMN,
@@ -23,7 +24,9 @@ import {
   SETTINGS_BODY,
   SETTINGS_DIALOG_SIZE,
   SETTINGS_NAV_WIDTH,
+  sourceColumn,
 } from '@/components/layout/frames'
+import type { PageWidth } from '@/lib/pageWidth'
 
 // What a page shows while it is read: bars in the places its content will be. One shape per kind of page, each in the
 // container of the real page (components/layout/frames), so nothing moves when the page arrives. A shape that stands
@@ -187,7 +190,7 @@ export function SectionSkeleton({
   description?: boolean
   // The section's body is a table with its toolbar, not rows of settings.
   table?: boolean
-  // The section's body is a bordered list of two lines to a row (the organisations and their figures).
+  // The section's body is a bordered list of two lines to a row (the organizations and their figures).
   list?: boolean
 }) {
   return (
@@ -646,38 +649,111 @@ export function AdminFrameSkeleton({ shape = SECTION_SHAPE.home }: { shape?: Adm
   )
 }
 
-// The editor's page: the strip of tools (a page that can be written in has one), then the title, the line under it, the
-// properties and the first lines of text, in the editor's column.
-export function EditorSkeleton({ toolbar }: { toolbar?: boolean }) {
+// The strip of tools above the text (a page that can be written in has one), in the column of the text.
+function ToolbarBars({ width }: { width: PageWidth }) {
   return (
-    <>
-      {toolbar && (
-        <div data-skeleton="editor-toolbar" className="border-b" aria-hidden="true">
-          <div className={EDITOR_TOOLBAR_COLUMN}>
-            <div className="flex h-9 items-center gap-2">
-              <Skeleton className="h-5 w-48" />
-            </div>
-          </div>
+    <div data-skeleton="editor-toolbar" className="border-b" aria-hidden="true">
+      <div className={editorToolbarColumn(width)}>
+        <div className="flex h-(--editor-bar-h) items-center gap-2">
+          <Skeleton className="h-5 w-48" />
         </div>
+      </div>
+    </div>
+  )
+}
+
+// The title, the line under it, the properties and the first lines of text, in the editor's column.
+function RichBars({ width }: { width: PageWidth }) {
+  return (
+    <Busy slot="editor" className={editorColumn(width)}>
+      {/* The row of the page's icon, above the title. */}
+      <div className="h-9" />
+      <Line line="h-[2.7rem]" bar="h-8" w="w-2/3" />
+      <Line line="mt-1 h-[1.76rem]" bar="h-5" w="w-1/2" />
+      <div className="mt-4 mb-6 flex flex-col gap-2">
+        <Skeleton className="h-6 w-1/3" />
+        <Skeleton className="h-6 w-1/4" />
+      </div>
+      <div className="grid gap-3">
+        <Skeleton className="h-4 w-full" />
+        <Skeleton className="h-4 w-full" />
+        <Skeleton className="h-4 w-5/6" />
+        <Skeleton className="mt-3 h-4 w-full" />
+        <Skeleton className="h-4 w-2/3" />
+      </div>
+    </Busy>
+  )
+}
+
+// What the source view shows while it loads: the lines of a text, not a table. A heading and two paragraphs, as most
+// pages begin (the header is shown only when the person asks). The lines are as tall as the editor's (a line of 1.75 at
+// 14 px) and stand in its column (components/layout/frames, sourceColumn), with its padding, so nothing moves when it
+// arrives.
+const SOURCE_LINES = ['w-1/3', '', 'w-full', 'w-11/12', 'w-full', 'w-2/3', '', 'w-full', 'w-3/4']
+export function SourceSkeleton({ width = 'standard', className = '' }: { width?: PageWidth; className?: string }) {
+  return (
+    <Busy
+      slot="source"
+      className={`mx-auto w-full max-w-(--pb-source-max) px-5 pt-6 ${sourceColumn(width)} ${className}`}
+    >
+      {SOURCE_LINES.map((w, i) =>
+        w ? <Line key={i} line="h-[1.53125rem]" bar="h-3.5" w={w} /> : <div key={i} className="h-[1.53125rem]" />,
       )}
-      <Busy slot="editor" className={EDITOR_COLUMN}>
-        {/* The row of the page's icon, above the title. */}
-        <div className="h-9" />
-        <Line line="h-[2.7rem]" bar="h-8" w="w-2/3" />
-        <Line line="mt-1 h-[1.76rem]" bar="h-5" w="w-1/2" />
-        <div className="mt-4 mb-6 flex flex-col gap-2">
-          <Skeleton className="h-6 w-1/3" />
-          <Skeleton className="h-6 w-1/4" />
-        </div>
-        <div className="grid gap-3">
-          <Skeleton className="h-4 w-full" />
-          <Skeleton className="h-4 w-full" />
-          <Skeleton className="h-4 w-5/6" />
-          <Skeleton className="mt-3 h-4 w-full" />
-          <Skeleton className="h-4 w-2/3" />
+    </Busy>
+  )
+}
+
+// The editor's page, in the way the person edits: the rich text (the strip of tools, then the title, the line under it,
+// the properties and the first lines of text), the source text, or the two side by side (one, the rich text, on a phone,
+// as the editor itself does). In the width the page will have.
+export function EditorSkeleton({
+  toolbar,
+  width = 'standard',
+  mode = 'rich',
+}: {
+  toolbar?: boolean
+  width?: PageWidth
+  mode?: 'rich' | 'source' | 'split'
+}) {
+  if (mode === 'source') return <SourceSkeleton width={width} />
+  if (mode === 'split')
+    return (
+      <Busy slot="editor-split" className="grid flex-1 md:grid-cols-2 md:divide-x">
+        <SourceSkeleton width={width} className="max-md:hidden" />
+        <div className="min-w-0">
+          {toolbar && <ToolbarBars width={width} />}
+          <RichBars width={width} />
         </div>
       </Busy>
+    )
+  return (
+    <>
+      {toolbar && <ToolbarBars width={width} />}
+      <RichBars width={width} />
     </>
+  )
+}
+
+// A page's history while it loads: the row with the way back and the name of the version, and a few lines of the
+// version, in the history's column.
+export function HistorySkeleton() {
+  return (
+    <Busy slot="history" className="min-w-0 flex-1">
+      <div className="border-b">
+        <div className={`${HISTORY_COLUMN} flex items-center gap-2 py-2`}>
+          <Skeleton className="h-8 w-20" />
+          <Skeleton className="h-4 w-40" />
+        </div>
+      </div>
+      <div className={`${HISTORY_COLUMN} grid gap-3 pt-5`}>
+        <Skeleton className="h-3 w-2/3" />
+        <Skeleton className="mt-3 h-4 w-full" />
+        <Skeleton className="h-4 w-full" />
+        <Skeleton className="h-4 w-5/6" />
+        <Skeleton className="mt-3 h-4 w-full" />
+        <Skeleton className="h-4 w-2/3" />
+      </div>
+    </Busy>
   )
 }
 

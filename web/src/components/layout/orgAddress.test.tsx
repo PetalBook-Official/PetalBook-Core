@@ -9,10 +9,11 @@ import { sharedSpace, type FixtureData } from '@/api/fixtures/data/model'
 import { createFixtureServer, type FixtureServer } from '@/api/fixtures/server'
 import type { TenantVerify } from '@/api/types'
 import { t } from '@/i18n'
+import { tfb } from '@/i18n/feedback'
 import { click, installDomShims, settle } from '@/testing/harness'
 import { addTenant } from '@/testing/adminScene'
 
-// The organization in the address (docs/api.md, "The current organisation"): `/o/{slug}/…` for an organization, a
+// The organization in the address (docs/api.md, "The current organization"): `/o/{slug}/…` for an organization, a
 // plain path for the personal home, a space's own address deciding its organization. The app is booted on the browser's
 // history (jsdom's), so reloads, back and forward are the real ones.
 
@@ -154,7 +155,8 @@ describe('an address that names an organization', () => {
       expect(path()).toBe(`/o/${slug}/`)
       expect(fx.requests.some((r) => r.tenant !== null && r.tenant === tenantOf(fx, 'hidden'))).toBe(false)
       // (Only the page itself: the frame around it, the switcher and the sidebar, fills in at its own pace.)
-      seen = [...seen, document.querySelector('main')?.textContent ?? '']
+      // The feedback button appears once the server says feedback is open, at its own pace too: it is left out.
+      seen = [...seen, (document.querySelector('main')?.textContent ?? '').replace(tfb.menu, '')]
       await act(async () => root!.unmount())
       root = undefined
       host?.remove()

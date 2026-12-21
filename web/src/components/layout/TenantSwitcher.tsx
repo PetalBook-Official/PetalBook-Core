@@ -16,7 +16,7 @@ import { useTenant, type Place } from './TenantProvider'
 // Past this many places the list has a search box, which only filters it.
 export const SEARCH_FROM = 8
 
-// The organisation's logo, else the organisation's icon; the personal home keeps its house.
+// The organization's logo, else the organization's icon; the personal home keeps its house.
 export const Mark = ({ place }: { place: Place }) =>
   place.home ? (
     <House className="size-4 shrink-0" />

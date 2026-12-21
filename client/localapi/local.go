@@ -14,6 +14,7 @@ import (
 	"petalbook.app/core/client/drafts"
 	"petalbook.app/core/client/spaces"
 	"petalbook.app/core/client/userstate"
+	"petalbook.app/core/engine/export"
 	"petalbook.app/core/engine/locale"
 	"petalbook.app/core/engine/space"
 )
@@ -217,6 +218,8 @@ var localRoutes = []localRoute{
 	{"GET", "/api/spaces/{space}/pages/{id}/history", localSpace, true, true, false, (*Handlers).GetHistory},
 	{"GET", "/api/spaces/{space}/pages/{id}/versions/{commit}", localSpace, true, true, false, (*Handlers).GetVersion},
 	{"GET", "/api/spaces/{space}/files/{path...}", localSpace, true, true, false, (*Handlers).GetFile},
+	{"GET", "/api/spaces/{space}/export/plan", localSpace, true, false, false, (*Handlers).PlanExport},
+	{"GET", "/api/spaces/{space}/export", localSpace, true, false, false, (*Handlers).GetExport},
 	{"PUT", "/api/spaces/{space}/views", localSpace, true, false, false, (*Handlers).PutViews},
 	{"POST", "/api/spaces/{space}/pages", localSpace, true, false, false, (*Handlers).CreatePage},
 	{"POST", "/api/spaces/{space}/pages/{id}/move", localSpace, true, false, false, (*Handlers).MovePage},
@@ -487,6 +490,9 @@ func (l *Local) handle(rt localRoute) http.HandlerFunc {
 				return
 			}
 			defer release()
+			if fresh, ok := l.spaces.Get(id); ok {
+				en = fresh // opening the space may have refreshed what its files say
+			}
 			c.Space = &Opened{Space: sp, ID: id, Name: en.Name, Inbox: en.Inbox, CanManage: true}
 			// Opening a space is a visit (not the avatars, which a list loads
 			// for every space): noted in memory, written in batches.
@@ -566,6 +572,14 @@ func (h localHost) FileLimit(*Call) int64 { return h.l.opt.MaxUpload }
 // Opened: the engine keeps no audit.
 func (h localHost) Opened(*Call, Read) {}
 
+// ExportAllowed: the engine's one person may export what they have, as they
+// like.
+func (h localHost) ExportAllowed(*Call) (export.Limits, error) { return export.Limits{}, nil }
+
+func (h localHost) ExportSlot(*Call, bool) (func(), bool) { return func() {}, true }
+
+func (h localHost) Exported(*Call, ExportEvent) {}
+
 // DailyOwn: the space's own daily source always counts.
 func (h localHost) DailyOwn(*Call) (bool, error) { return true, nil }
 
@@ -624,25 +638,32 @@ type localSession struct {
 	Setup bool      `json:"setup"`
 	Hold  *string   `json:"hold"`
 	Token *struct{} `json:"token"`
+	// DefaultLanguage is always en-US here: single-user mode has no setting
+	// (docs/api.md, "Languages").
+	DefaultLanguage string `json:"defaultLanguage"`
 	// Local is absent in an engine of one space, so its session stays the
 	// single-user server's, field for field.
 	Local *localInfo `json:"local,omitempty"`
 }
 
 type localUser struct {
-	ID              string     `json:"id"`
-	Username        string     `json:"username"`
-	Name            string     `json:"name"`
-	Email           string     `json:"email"`
-	Role            string     `json:"role"`
-	Disabled        bool       `json:"disabled"`
-	Created         string     `json:"created"`
-	EmailVerified   bool       `json:"emailVerified"`
-	PasskeyRequired bool       `json:"passkeyRequired"`
-	SiteAdmin       bool       `json:"siteAdmin"`
-	Permissions     []string   `json:"permissions"`
-	Tenants         []struct{} `json:"tenants"`
-	Current         string     `json:"current"`
+	ID              string `json:"id"`
+	Username        string `json:"username"`
+	Name            string `json:"name"`
+	Email           string `json:"email"`
+	Role            string `json:"role"`
+	Disabled        bool   `json:"disabled"`
+	Created         string `json:"created"`
+	EmailVerified   bool   `json:"emailVerified"`
+	PasskeyRequired bool   `json:"passkeyRequired"`
+	// Lang is "": the built-in user has no account to keep a language in
+	// (PATCH /api/account is 404 here), and a language the page did not choose
+	// would move a browser that has none saved.
+	Lang        string     `json:"lang"`
+	SiteAdmin   bool       `json:"siteAdmin"`
+	Permissions []string   `json:"permissions"`
+	Tenants     []struct{} `json:"tenants"`
+	Current     string     `json:"current"`
 }
 
 // localInfo is what only the engine says of itself, in the session's "local".
@@ -653,7 +674,7 @@ type localInfo struct {
 }
 
 func (h localHost) Session(*Call) (any, error) {
-	out := localSession{Mode: "single", User: localUser{ID: LocalUserID, Username: "local", Name: "Local user", Role: "admin",
+	out := localSession{Mode: "single", DefaultLanguage: locale.Default, User: localUser{ID: LocalUserID, Username: "local", Name: "Local user", Role: "admin",
 		Created: RFC3339(h.l.opt.Created), SiteAdmin: true, Permissions: localPermissions, Tenants: []struct{}{}, Current: localTenant}}
 	if h.l.opt.Manage != nil {
 		out.Local = &localInfo{MultiSpace: true}

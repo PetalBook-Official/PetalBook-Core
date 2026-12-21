@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { ApiError } from '@/api/client'
-import { storageEn } from '@/i18n/storage/en'
+import { storageEn } from '@/i18n/storage/en-US'
 import { storageZhCN } from '@/i18n/storage/zh-CN'
 import { ts } from '@/i18n/storage'
 import { storageErrorMessage } from './storageErrors'

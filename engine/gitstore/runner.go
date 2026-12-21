@@ -194,7 +194,7 @@ func baseEnv(unsafe bool) []string {
 		"LC_ALL=C", "LANG=C",
 		"GIT_TERMINAL_PROMPT=0",
 		"GIT_ALLOW_PROTOCOL="+allow,
-		// The server's behaviour must not depend on whoever's configuration it finds.
+		// The server's behavior must not depend on whoever's configuration it finds.
 		"GIT_CONFIG_NOSYSTEM=1", "GIT_CONFIG_GLOBAL="+os.DevNull,
 		// A path is a path. Without this git reads the paths it is given as
 		// patterns: committing "[ab].md" would also take "a.md" and "b.md".

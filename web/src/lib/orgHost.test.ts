@@ -9,17 +9,17 @@ describe('how the browser gets to a place', () => {
     expect(moveTo({ home: true }, undefined, 'app.example.test')).toBeNull()
     expect(moveTo({ home: false }, undefined, 'app.example.test')).toBeNull()
   })
-  it("is a handoff to the organisation's host from the app's host", () => {
+  it("is a handoff to the organization's host from the app's host", () => {
     expect(moveTo({ home: false, host: 'acme.example' }, undefined, 'app.example.test')).toEqual({
       kind: 'handoff',
       host: 'acme.example',
     })
   })
-  it('is nowhere for the organisation whose host the page is on', () => {
+  it('is nowhere for the organization whose host the page is on', () => {
     expect(moveTo({ home: false, host: 'acme.example' }, undefined, 'acme.example')).toBeNull()
     expect(moveTo({ home: false, host: 'acme.example' }, app, 'acme.example')).toBeNull()
   })
-  it("is the other place's origin from an organisation's host, never a handoff", () => {
+  it("is the other place's origin from an organization's host, never a handoff", () => {
     expect(moveTo({ home: true }, app, 'acme.example')).toEqual({ kind: 'go', url: `${proto}//app.example.test/` })
     expect(moveTo({ home: false }, app, 'acme.example')).toEqual({ kind: 'go', url: `${proto}//app.example.test/` })
     expect(moveTo({ home: false, host: 'globex.example' }, app, 'acme.example')).toEqual({
@@ -29,9 +29,9 @@ describe('how the browser gets to a place', () => {
   })
 })
 
-describe('a return to an organisation host', () => {
+describe('a return to an organization host', () => {
   const tenants = [{ host: 'acme.example' }, {}, { host: 'globex.example:8443' }]
-  it("is the host and the path inside it, for a host of one of the person's organisations", () => {
+  it("is the host and the path inside it, for a host of one of the person's organizations", () => {
     expect(hostReturn('https://acme.example/s/abc?x=1#top', tenants)).toEqual({
       host: 'acme.example',
       next: '/s/abc?x=1',

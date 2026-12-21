@@ -1,4 +1,4 @@
-// What may be an icon, as the server checks it (docs/api.md, "Icons, colours and the presets of the sources"): the name
+// What may be an icon, as the server checks it (docs/api.md, "Icons, colors and the presets of the sources"): the name
 // of a Lucide icon the app ships, or one emoji (one grapheme cluster) of at most 64 bytes with no control character,
 // space or markup. Plain functions with no imports, so the in-memory server uses them too.
 

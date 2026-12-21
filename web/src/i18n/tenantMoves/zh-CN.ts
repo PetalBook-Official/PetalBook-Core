@@ -1,5 +1,5 @@
-// Moving a space to another organisation, and merging an organisation into another (docs/api.md, "Moving spaces and
-// organisations"): the two dialogs of the administration.
+// Moving a space to another organization, and merging an organization into another (docs/api.md, "Moving spaces and
+// organizations"): the two dialogs of the administration.
 
 export const tenantMovesZhCN = {
   quotas: { people: '人数', spaces: '空间数', bytes: '存储空间', pages: '页面数' } as Record<string, string>,

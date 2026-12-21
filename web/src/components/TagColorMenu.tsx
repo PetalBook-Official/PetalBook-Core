@@ -53,7 +53,7 @@ export function TagColorMenu({
   }
 
   // A long press opens the menu without a contextmenu event: the tag under
-  // the finger is noted when the touch begins (none: no tag to colour).
+  // the finger is noted when the touch begins (none: no tag to color).
   const note = (e: TouchEvent) => {
     setTag((e.target as Element).closest?.(`[${TAG_ATTR}]`)?.getAttribute(TAG_ATTR) ?? null)
   }
@@ -72,12 +72,12 @@ export function TagColorMenu({
   }
 
   // `of` names the tag when it is not the one the menu was opened on (the
-  // custom colour dialog carries its own).
+  // custom color dialog carries its own).
   const pick = (color: TagColor | null, of: string | null = tag) => {
     if (of === null) return
     set.mutate(
       { tag: of, color },
-      { onError: (e) => toast.error(t.fmt.labelled(t.tagColor.failed, e instanceof Error ? e.message : '')) },
+      { onError: (e) => toast.error(t.fmt.labeled(t.tagColor.failed, e instanceof Error ? e.message : '')) },
     )
   }
   const current = tag === null ? undefined : colorOf(tag)
@@ -87,7 +87,7 @@ export function TagColorMenu({
   // Renaming, merging or deleting the tag the menu was opened on.
   const [managing, setManaging] = useState<{ tag: string; action: TagAction } | null>(null)
 
-  // Colouring a tag changes the space: without `write` the tags are only shown.
+  // Coloring a tag changes the space: without `write` the tags are only shown.
   if (!write) return <div className={className}>{children}</div>
   return (
     <Open.Provider value={openAt}>
@@ -182,7 +182,7 @@ export function TagColorMenu({
   )
 }
 
-// A native colour input and a hex field that follow each other; Apply sends the
+// A native color input and a hex field that follow each other; Apply sends the
 // lower-case `#rrggbb`. It lives outside the menu, which closes on its own when
 // "Custom…" is chosen, so typing is not caught by the menu's keyboard handling.
 function CustomColorDialog({

@@ -44,7 +44,7 @@ export function settingError(e: unknown): string {
 // What a row gives the page: the request its change comes to now.
 export interface DraftRow {
   change: () => RowChange
-  // The id of an entry of the page this one depends on: if that one was refused or cancelled in the same Save, this one
+  // The id of an entry of the page this one depends on: if that one was refused or canceled in the same Save, this one
   // is not sent and stays changed (turning off the borrowing of the site's mail, when the own mail server was refused).
   after?: () => string | undefined
 }
@@ -194,8 +194,8 @@ export function SettingsDraft({
   })
 
   // A feature in use is switched off only after its preview and a second confirmation. The question is the page's, not
-  // the row's, so a row drawn anew while it is open changes nothing; it is answered by the dialog (done or cancelled),
-  // or as cancelled when the page goes.
+  // the row's, so a row drawn anew while it is open changes nothing; it is answered by the dialog (done or canceled),
+  // or as canceled when the page goes.
   const answer = useRef<((ok: boolean) => void) | null>(null)
   const settle = useCallback((ok: boolean) => {
     const a = answer.current

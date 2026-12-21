@@ -144,7 +144,7 @@ export default function ImportPage() {
       if (err instanceof DOMException && err.name === 'AbortError') return
       const tooBig = fileTooLargeText(err)
       const why = err instanceof Error ? err.message : ''
-      const text = tooBig ?? t.fmt.labelled(t.import.failed, why)
+      const text = tooBig ?? t.fmt.labeled(t.import.failed, why)
       setError(done > 0 ? `${text} ${t.import.failedAfter(done, send.length)}` : text)
       // What the files before it brought (and left out) is still shown.
       if (done > 0) setPartial(total)

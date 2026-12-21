@@ -18,8 +18,8 @@ import { tr } from '@/i18n/roles'
 import { roleError } from './useRolesAccess'
 import { Avatar } from '@/components/people/Avatar'
 
-// Who holds an organisation role directly: people and groups, with a way to give it to more of them (a search of the
-// organisation's members and groups) and to take it back. (It is the body of the holders tab of the role editor.) (A role held through a group is the group's; everyone in the
+// Who holds an organization role directly: people and groups, with a way to give it to more of them (a search of the
+// organization's members and groups) and to take it back. (It is the body of the holders tab of the role editor.) (A role held through a group is the group's; everyone in the
 // group holds it too.)
 export function RoleHolders({ tenant, role, canManage }: { tenant: string; role: CustomRole; canManage: boolean }) {
   const detail = useRoleDetail(tenant, role.id)
@@ -44,7 +44,7 @@ export function RoleHolders({ tenant, role, canManage }: { tenant: string; role:
         <PanelSkeleton />
       ) : detail.isError ? (
         <ErrorState
-          message={t.fmt.labelled(tr.holders.loadFailed, detail.error.message)}
+          message={t.fmt.labeled(tr.holders.loadFailed, detail.error.message)}
           onRetry={() => void detail.refetch()}
         />
       ) : (
@@ -141,7 +141,7 @@ function HolderList({
               </div>
               {canManage && (
                 <RowMenu
-                  label={t.fmt.labelled(tr.holders.remove, h.name)}
+                  label={t.fmt.labeled(tr.holders.remove, h.name)}
                   actions={[
                     {
                       label: tr.holders.remove,
@@ -169,7 +169,7 @@ interface Candidate {
   suspended?: boolean
 }
 
-// Finding members or groups of the organisation by name, ticking several, and giving them the role. Those who hold it
+// Finding members or groups of the organization by name, ticking several, and giving them the role. Those who hold it
 // already are listed, ticked and not to be chosen again.
 function HolderPicker({
   tenant,

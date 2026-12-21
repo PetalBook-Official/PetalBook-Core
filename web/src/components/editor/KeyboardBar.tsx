@@ -39,7 +39,7 @@ import { openSlashMenu, slashOf } from './slash/slashTrigger'
 // keyboard leaves in view (keyboardShell.ts): it is in the normal flow, and nothing places it by script.
 //
 // The bar is one row that is swiped sideways; what does not fit a row comes up from the bottom as a sheet over the
-// page, in the bar's own colour so that it reads as the bar grown taller: what can be inserted (+, or a typed `/`), and the actions of the block with the cursor (⋮, at the end of
+// page, in the bar's own color so that it reads as the bar grown taller: what can be inserted (+, or a typed `/`), and the actions of the block with the cursor (⋮, at the end of
 // the bar; the block is outlined while it lasts). A sheet is drawn over the bar and never takes the focus: the
 // keyboard stays up under it, so typing goes on filtering what + lists, and nothing jumps when it closes.
 

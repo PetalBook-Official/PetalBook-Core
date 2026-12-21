@@ -346,7 +346,7 @@ describe('the text of the day', () => {
       expect(section(th.quick.title)).toBeNull()
       expect(document.querySelector('textarea')).toBeNull()
       expect(document.querySelector('[data-slot="daily-empty"]')).toBeNull()
-      // The rest is the same: continue writing, the inbox, the favourites.
+      // The rest is the same: continue writing, the inbox, the favorites.
       expect(section(th.inbox.title)).not.toBeNull()
       expect(section(th.favorites.title)).not.toBeNull()
     })

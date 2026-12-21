@@ -23,6 +23,7 @@ import { AdminGate } from '@/components/admin/AdminGate'
 import { SpaceGate } from '@/components/layout/SpaceGate'
 import type { SessionInfo } from '@/api/types'
 import { AppShell } from '@/components/layout/AppShell'
+import { BareShell } from '@/components/layout/BareShell'
 import { AppPages } from '@/components/layout/AppPages'
 import { ErrorState, PageFallback } from '@/components/common'
 import { FolderList, RecentList, SearchList, TagList } from '@/pages/Lists'
@@ -34,11 +35,13 @@ import { ReverifyHost } from '@/components/auth/ReverifyDialog'
 import { signedOutUrl } from '@/lib/auth'
 import { browserAddress, createOrgRouter } from '@/lib/orgAddress'
 import { loadSettings, settingsReady } from '@/lib/preload'
+import { installPrintLight } from '@/lib/printReady'
 import { refreshFeaturesOnRefusal } from '@/lib/features'
 import { activeTenantClient } from '@/lib/tenantClient'
 import { StripOrgAddress, TenantProvider } from '@/components/layout/TenantProvider'
 import { installSyncedPrefs } from '@/lib/syncedPrefs'
 import { t } from '@/i18n'
+import { useAdoptAccountLanguage } from '@/lib/useAccountLanguage'
 import { ViewAsBanner, ViewAsEnded } from '@/components/viewas/Banner'
 import { ViewRequestPrompt } from '@/components/viewas/ViewRequestPrompt'
 import { ScopedBanner } from '@/components/organizations/ScopedBanner'
@@ -86,6 +89,8 @@ function SettingsRoute() {
     </Suspense>
   )
 }
+// The print view of a page: the page alone, with no app around it (it is a route outside AppShell).
+const PrintPage = lazy(() => import('@/pages/PrintPage'))
 const ImportPage = lazy(() => import('@/pages/ImportPage'))
 const CheckPage = lazy(() => import('@/pages/CheckPage'))
 const TagsPage = lazy(() => import('@/pages/TagsPage'))
@@ -160,6 +165,9 @@ function AuthGate() {
   // place of the app until they agree.
   const termsNeeded = useSyncExternalStore(onTermsNeeded, getTermsNeeded)
   useLocation()
+  // A tab that views the app as a person is not that person's browser.
+  const own = session.data?.viewAs ? undefined : session.data?.user
+  useAdoptAccountLanguage(session.data !== undefined, own?.id ?? null, own?.lang)
   if (session.isPending) return <PageFallback />
   // A tab that views the app as a person shows the person's app under the view's banner, or that the view is over.
   if (viewAsId() !== null) {
@@ -182,7 +190,7 @@ function AuthGate() {
   if (session.isError && !session.data)
     return (
       <ErrorState
-        message={t.fmt.labelled(t.auth.loadFailed, session.error.message)}
+        message={t.fmt.labeled(t.auth.loadFailed, session.error.message)}
         onRetry={() => void session.refetch()}
       />
     )
@@ -194,7 +202,7 @@ function AuthGate() {
     if (s.hold === 'passkey') return later(<HeldPage />)
     // A person who signed in with a temporary password: nothing but the page to choose their own.
     if (s.hold === 'password') return later(<PasswordChangePage />)
-    // The terms of the site, or of an organisation, changed: nothing but the page to agree to them.
+    // The terms of the site, or of an organization, changed: nothing but the page to agree to them.
     if (termsNeeded) return later(<TermsPage needed={termsNeeded} />)
   }
   // A session for one organization only says so above everything (its refusals elsewhere are not errors to show).
@@ -240,7 +248,7 @@ function ToTheServer() {
 // they stay where they were behind it (see components/layout/AppPages).
 const pages: RouteObject[] = [
   { index: true, element: <ToLastSpace /> },
-  // The full page of the notification centre; on a phone it is where the bell goes.
+  // The full page of the notification center; on a phone it is where the bell goes.
   { path: 'notifications', element: later(<NotificationsPage />, 'narrow') },
   // The person's drop area (中转站): theirs alone, in no space.
   { path: 'drop', element: later(<DropPage />, 'narrow') },
@@ -291,6 +299,19 @@ const router = createOrgRouter([
       // An address of an organization that the router was given whole (the sign-in page sends the person back to one):
       // the organization is taken off it, and the app goes on at the path inside.
       { path: 'o/*', element: <StripOrgAddress /> },
+      // The print view of a page: opened in the same tab, with none of the app's chrome around it (no sidebar, no top bar),
+      // behind the same gate as the page (another organization's space, a space switched off or being restored, an
+      // administrator's view).
+      {
+        element: <BareShell />,
+        children: [
+          // (A layout without a path of its own: with one, `/s/{space}` alone would be this route, and blank.)
+          {
+            element: <SpaceGate />,
+            children: [{ path: 's/:space/p/:id/print', element: later(<PrintPage />) }],
+          },
+        ],
+      },
       {
         element: <AppShell />,
         children: [
@@ -310,6 +331,8 @@ export default function App() {
   // A view as a person that the server says is over takes the tab's place (lib/viewAs).
   const [viewEnded, setViewEnded] = useState(false)
   useEffect(() => onViewAsEnded(() => setViewEnded(true)), [])
+  // Ctrl/⌘+P on any page prints it in its light colors, whatever the theme.
+  useEffect(() => installPrintLight(), [])
   // A refused origin makes every request fail the same way; one notice that
   // stays until the page is reloaded says why.
   useEffect(() => onForbidden((message) => void toast.error(message, { id: 'forbidden', duration: Infinity })), [])

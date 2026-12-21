@@ -11,7 +11,7 @@ PetalBook server and the app clients share.
 
 - **The engine** (`engine/`): pages (Markdown files in a Git repository), the
   index, Git storage and one space. It knows nothing of accounts,
-  organisations or the server side of HTTP.
+  organizations or the server side of HTTP.
 - **The client layer** (`client/`): the HTTP handlers the web app calls
   (`localapi`), each person's state (`userstate`, `localstate`), drafts
   (`drafts`), what the commands share (`cmdenv`), and the handler that serves
@@ -102,6 +102,6 @@ See [CONTRIBUTING.md](CONTRIBUTING.md).
 This is v0: the Go API of `engine/` and `client/` may change between minor
 versions. A tag, once pushed, is never moved or deleted.
 
-## Licence
+## License
 
 [AGPL-3.0](LICENSE)

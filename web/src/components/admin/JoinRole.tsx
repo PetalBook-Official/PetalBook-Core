@@ -9,9 +9,9 @@ import { Label } from '@/components/ui/label'
 import { NativeSelect } from '@/components/ui/native-select'
 import { tdom } from '@/i18n/domains'
 
-// The role of a person who joins the organisation by the domain of their address (3.6 d5), automatically or when an
+// The role of a person who joins the organization by the domain of their address (3.6 d5), automatically or when an
 // administrator approves: domains.joinRole, a choice among the roles that exist and are not the administrator's.
-// One component for the organisation's console and the site's page of a tenant.
+// One component for the organization's console and the site's page of a tenant.
 export const JOIN_ROLE_KEY = 'domains.joinRole'
 
 export function JoinRole({ tenant, setting }: { tenant: string; setting: TenantSetting }) {

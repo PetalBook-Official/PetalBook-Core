@@ -48,6 +48,8 @@ export const apiErrorsZhCN: ApiErrorTexts = {
   image_type: '仅支持 PNG、JPEG、WebP 或 GIF 图片（不支持 SVG）。',
   image_invalid: '无法读取这张图片，它可能已损坏。请更换图片。',
   space_full: '这个空间已满，无法存放更多内容。',
+  export_forbidden: '你所在的组织不允许从这个空间下载导出文件。',
+  export_too_large: '内容太多，无法直接下载。大型导出稍后会支持在后台完成。',
   exports_full: '导出文件已占满可用空间，请先删除一些，或等待它们过期。',
 
   // Spaces, members and groups.

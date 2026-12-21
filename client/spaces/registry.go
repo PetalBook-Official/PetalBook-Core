@@ -18,6 +18,7 @@ import (
 	"time"
 
 	"petalbook.app/core/client/userstate"
+	"petalbook.app/core/engine/space"
 )
 
 // Errors of the registry. Callers compare with errors.Is.
@@ -87,7 +88,7 @@ type DB interface {
 // concurrent use.
 type Registry struct {
 	db DB
-	// wmu serialises changes, so the file and the memory change in one order.
+	// wmu serializes changes, so the file and the memory change in one order.
 	wmu sync.Mutex
 
 	mu   sync.RWMutex
@@ -268,6 +269,23 @@ func (r *Registry) UpdateNameInbox(ctx context.Context, id, name, inbox string) 
 	})
 }
 
+// RefreshInbox brings the cached inbox of a space in line with its space.yml,
+// where a key wins: it comes in with a pull, a restore or a copy of the
+// repository. A file with no key has no opinion: the cache stays (also when a
+// key was taken away; it is not a reset). Nothing is written when it is the
+// same; a failure is the caller's to log (the cache is only a cache).
+func (r *Registry) RefreshInbox(ctx context.Context, id string, sp *space.Space) error {
+	want, ok := sp.Inbox()
+	if !ok {
+		return nil
+	}
+	e, found := r.Get(id)
+	if !found || e.Inbox == want || e.Name == "" {
+		return nil
+	}
+	return r.UpdateNameInbox(ctx, id, e.Name, want)
+}
+
 // SetSync records the last known sync state of a space.
 func (r *Registry) SetSync(ctx context.Context, id, state string) error {
 	return r.update(ctx, id, `UPDATE spaces SET sync = ? WHERE id = ?`, []any{state, id}, func(e *Entry) { e.Sync = state })
@@ -301,7 +319,7 @@ func (r *Registry) update(ctx context.Context, id, stmt string, args []any, chan
 }
 
 // Delete removes a space and, in the same transaction, the rows its drafts,
-// favourites and folder moves have in the person's state. When it was the
+// favorites and folder moves have in the person's state. When it was the
 // personal space, the oldest of the others becomes it; promoted is its id,
 // or "" when nothing changed hands.
 func (r *Registry) Delete(ctx context.Context, id string) (promoted string, err error) {

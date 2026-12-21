@@ -68,7 +68,7 @@ export function SpaceGate() {
       <ReadOnlyBar key={`readonly:${space}`} />
       <StorageNoticeBanner key={`storage:${space}`} />
       <SettingsNoticeBanner key={`notice:${space}`} />
-      {/* The tags' colours once for every chip of the space's pages (a list of hundreds of them among them). */}
+      {/* The tags' colors once for every chip of the space's pages (a list of hundreds of them among them). */}
       <TagColorsScope key={`tags:${space}`}>
         {/* A space that is archived or being restored waits here for its restore (RestoreGate). */}
         <RestoreGate key={`restore:${space}`} space={current}>

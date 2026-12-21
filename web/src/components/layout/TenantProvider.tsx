@@ -26,9 +26,9 @@ import { EmergencyBanner } from './EmergencyBanner'
 import { VerifyDialog, VerifyGate } from './TenantVerify'
 import { spaceOfPath, useOtherTenantOfSpace } from './useSpaceTenant'
 
-// The organisation the tab acts in, and the places the person may switch to (docs/api.md, "The current organisation").
-// Under it every query reads through the QueryClient of the current organisation (lib/tenantClient), so what one
-// organisation's page read is never on screen in another, and every request carries the organisation in its header
+// The organization the tab acts in, and the places the person may switch to (docs/api.md, "The current organization").
+// Under it every query reads through the QueryClient of the current organization (lib/tenantClient), so what one
+// organization's page read is never on screen in another, and every request carries the organization in its header
 // (lib/currentTenant).
 
 export interface Place {
@@ -37,11 +37,11 @@ export interface Place {
   slug: string
   name: string
   home: boolean
-  // What the organisation asks of this session before it is entered (a lock in the switcher); absent when nothing.
+  // What the organization asks of this session before it is entered (a lock in the switcher); absent when nothing.
   verify?: TenantVerify
-  // The organisation's logo; absent when it has none (and for the personal home).
+  // The organization's logo; absent when it has none (and for the personal home).
   logo?: { url: string }
-  // The host name[:port] the organisation is served at; absent when it has none of its own.
+  // The host name[:port] the organization is served at; absent when it has none of its own.
   host?: string
 }
 
@@ -50,7 +50,7 @@ interface TenantState {
   // `until` (docs/api.md, "Emergency accounts"); null when the session holds none.
   emergency: { tenant: string; until: string } | null
   current: string
-  // The personal home first, then the organisations the person is an active member of, by name.
+  // The personal home first, then the organizations the person is an active member of, by name.
   places: Place[]
   switching: boolean
   switchTo: (id: string) => void
@@ -83,7 +83,7 @@ export function useTenant(): TenantState {
 export function TenantProvider({ children }: { children: ReactNode }) {
   const session = useSession().data
   const user = session?.mode === 'accounts' ? session.user : null
-  // No organisation in a view as a person: what the administrator sees is the person's, in the view's own terms.
+  // No organization in a view as a person: what the administrator sees is the person's, in the view's own terms.
   if (!user || viewAsId() !== null) {
     adoptCurrentTenantId(null)
     writeAddressOrg(null)
@@ -123,7 +123,7 @@ function Provider({ children }: { children: ReactNode }) {
   const location = useLocation()
   const session = useSession().data!
   const user = session.user!
-  // The organisation's host the page is served on, when it is one.
+  // The organization's host the page is served on, when it is one.
   const sessionHost = session.host
   // The organization the tab was in, when the address does not say.
   const [kept, setKept] = useState<string | null>(null)
@@ -147,7 +147,7 @@ function Provider({ children }: { children: ReactNode }) {
 
   const known = (id: string | null | undefined) => id != null && places.some((p) => p.id === id)
   // Where the tab was, while it is still one of the person's places, else the one the server says (their last choice,
-  // or the organisation they administer).
+  // or the organization they administer).
   const fallback = known(kept) ? kept! : known(user.current) ? user.current! : HOME_TENANT
   const slug = addressSlug()
   const named = slug === null ? undefined : places.find((p) => !p.home && p.slug === slug)
@@ -204,7 +204,7 @@ function Provider({ children }: { children: ReactNode }) {
   }, [notFound, slug, wanted, onSpace, spaceSettled, navigate, location.pathname, location.search, location.hash])
 
   // A place that is served at another host than this page's. From the app's host the session is carried over to an
-  // organisation's own host with a ticket (handoff); a session on an organisation's host is that organisation's alone, so
+  // organization's own host with a ticket (handoff); a session on an organization's host is that organization's alone, so
   // leaving it goes to the other place's origin, which has a session of its own or its sign-in page. Once begun it is not
   // begun again.
   const handing = useRef(false)
@@ -246,7 +246,7 @@ function Provider({ children }: { children: ReactNode }) {
     [places, navigate, hostOf, move],
   )
 
-  // The organisation whose verification step is open as a dialog: the person chose it in the switcher, and it asks
+  // The organization whose verification step is open as a dialog: the person chose it in the switcher, and it asks
   // more of the session than it has proved. Nothing of it is read until the step is taken.
   const [asking, setAsking] = useState<string | null>(null)
   const switchTo = useCallback(
@@ -263,8 +263,8 @@ function Provider({ children }: { children: ReactNode }) {
     [current, switching, places, enter, hostOf, move],
   )
 
-  // A request the organisation refused for want of its proof (it names itself in the answer): the session is read
-  // again, and says which organisation asks what. The step is then shown, not an error.
+  // A request the organization refused for want of its proof (it names itself in the answer): the session is read
+  // again, and says which organization asks what. The step is then shown, not an error.
   useEffect(() => onTenantGate(() => void main.invalidateQueries({ queryKey: keys.session })), [main])
 
   // A verification that came back failed says why (the server's redirect carries the code), once.
@@ -284,7 +284,7 @@ function Provider({ children }: { children: ReactNode }) {
   // The security settings are the account's: they are opened from the personal home, which asks nothing.
   const toSecurity = useCallback(() => {
     setAsking(null)
-    // On an organisation's host the account is on the app's.
+    // On an organization's host the account is on the app's.
     if (sessionHost) return move({ kind: 'go', url: originOf(sessionHost.app, '/settings/security') })
     if (current !== HOME_TENANT) {
       adoptCurrentTenantId(HOME_TENANT)
@@ -354,7 +354,7 @@ function Provider({ children }: { children: ReactNode }) {
             // verify for this one; the error, and a way to ask again.
             <ErrorState message={lookup.failed.message} onRetry={lookup.retry} />
           ) : herePlace?.verify && !emergency ? (
-            // The organisation the tab is in asks: the step stands in place of its pages.
+            // The organization the tab is in asks: the step stands in place of its pages.
             <VerifyGate
               key={herePlace.id}
               place={herePlace}
@@ -374,7 +374,7 @@ function Provider({ children }: { children: ReactNode }) {
             place={asked}
             onClose={() => setAsking(null)}
             onVerified={async () => {
-              // The session says the organisation is open now; then it is entered.
+              // The session says the organization is open now; then it is entered.
               await main.invalidateQueries({ queryKey: keys.session })
               setAsking(null)
               enter(asked.id)

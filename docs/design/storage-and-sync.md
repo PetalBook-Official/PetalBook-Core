@@ -853,7 +853,7 @@ that leaves the lock, and every later command that needs it fails, including the
 rollback of an unpushed change.
 
 - **Stopping git.** Each git runs in its own process group (Unix) or job object (Windows).
-  A cancelled context sends the group SIGTERM, on which git removes the lock files it holds,
+  A canceled context sends the group SIGTERM, on which git removes the lock files it holds,
   and SIGKILL one second later if anything of it is still there; on Windows it ends the job,
   so ssh or a remote helper under git ends with it. A server that dies (a crash, an
   out-of-memory kill, kill -9) takes its git with it: on Linux git is started with
@@ -866,9 +866,9 @@ rollback of an unpushed change.
   git can outlive a crashed server. Cost per command: one locked thread on Linux (the
   goroutine waits for git anyway), four handle calls on Windows.
 - **Close.** Commands that write the index, a ref or the configuration under a lock file
-  (`lockingWrites` in `gitstore/safegit.go`) are not stopped by cancelling. They end at the
+  (`lockingWrites` in `gitstore/safegit.go`) are not stopped by canceling. They end at the
   caller's deadline if it set one (a restore checks out a whole space under its own), and
-  after 2 minutes otherwise. Network commands are cancelled. A network command whose caller
+  after 2 minutes otherwise. Network commands are canceled. A network command whose caller
   goes on through Close (`landedAt`, which asks whether a push whose answer was lost went
   through; a repair of the way to a folder) has `gitstore.StopGrace` (5 s) once the space's
   context has ended (`gitstore.Options.Stop`), not the network timeout: a remote that answers
@@ -876,7 +876,7 @@ rollback of an unpushed change.
   as after any push whose outcome is unknown, and a push that did land comes back with the
   next sync.
 - **Shutdown of the engine.** Requests still running when the 15 s grace of the HTTP
-  shutdown ends are cancelled (`http.Server.BaseContext`), and their git with them.
+  shutdown ends are canceled (`http.Server.BaseContext`), and their git with them.
 - **Crashes.** When the server holds `DATA/serve.lock`, no other PetalBook process uses
   its clones. Opening a space or an attachment repository then removes the lock files
   older than 60 s at the top of the Git directory, under `refs/` and `logs/`, and

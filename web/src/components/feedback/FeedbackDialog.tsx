@@ -35,7 +35,7 @@ export const MAX_IMAGE = 2 << 20
 const IMAGE_TYPES = ['image/png', 'image/jpeg']
 const KINDS: FeedbackKind[] = ['problem', 'idea', 'question']
 
-// Whether to offer it: a signed-in person of a server with accounts, once the organisation is known to have the feature
+// Whether to offer it: a signed-in person of a server with accounts, once the organization is known to have the feature
 // (until then it is not offered, so that it is not offered and then taken away; the server refuses what is off). Not in a view as another person, whose requests are
 // theirs to read only.
 export function useFeedbackAvailable(): boolean {
@@ -137,13 +137,13 @@ export function FeedbackDialog({ open, onOpenChange }: { open: boolean; onOpenCh
   )
 }
 
-// A person who is not in an organisation's context has the site's administrators alone to write to.
+// A person who is not in an organization's context has the site's administrators alone to write to.
 function useTargets(): { to: FeedbackTo; label: string }[] {
   const { current, places } = useTenant()
   const org = current !== HOME_TENANT ? places.find((p) => p.id === current) : undefined
   const inOrg = current !== HOME_TENANT
   return [
-    ...(inOrg ? [{ to: 'organisation' as const, label: tfb.to.organisation(org?.name ?? '') }] : []),
+    ...(inOrg ? [{ to: 'organisation' as const, label: tfb.to.organization(org?.name ?? '') }] : []),
     { to: 'site' as const, label: tfb.to.site },
   ]
 }

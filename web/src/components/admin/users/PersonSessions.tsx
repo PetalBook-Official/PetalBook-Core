@@ -108,7 +108,7 @@ export function PersonSessions({ u }: { u: User }) {
         </CardBody>
       ) : list.isError ? (
         <CardBody>
-          <FormMessage>{t.fmt.labelled(tc.person.sessions.failed, list.error.message)}</FormMessage>
+          <FormMessage>{t.fmt.labeled(tc.person.sessions.failed, list.error.message)}</FormMessage>
         </CardBody>
       ) : sessions.length === 0 ? (
         <CardBody>

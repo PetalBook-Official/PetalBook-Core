@@ -10,7 +10,7 @@ import { addTenant, tenancyOn } from '@/testing/adminScene'
 import { saveBar } from '@/testing/settingsPage'
 import { AdminGate } from './AdminGate'
 
-// The organisation picker of the Settings page is a combobox with typeahead: the organisations are searched on the server
+// The organization picker of the Settings page is a combobox with typeahead: the organizations are searched on the server
 // (a few at a time), so that a site with very many of them is no long list.
 
 beforeAll(installDomShims)
@@ -60,8 +60,8 @@ async function open(scene?: (d: FixtureData) => void, path = '/admin/settings/pe
 const focus = () => act(async () => box().focus())
 const write = (text: string) => type(box(), text)
 
-describe('the organisation picker', () => {
-  it('is a combobox named Organisation, whose label never wraps', async () => {
+describe('the organization picker', () => {
+  it('is a combobox named Organization, whose label never wraps', async () => {
     await open()
     expect(box().getAttribute('role')).toBe('combobox')
     expect(box().getAttribute('aria-autocomplete')).toBe('list')
@@ -73,11 +73,11 @@ describe('the organisation picker', () => {
     expect(box().labels![0]).toBe(label)
   })
 
-  it('opens with the arrow key onto the whole site and the first organisations, and moves the active one', async () => {
+  it('opens with the arrow key onto the whole site and the first organizations, and moves the active one', async () => {
     await open()
     await focus()
     await press(box(), 'ArrowDown')
-    await settle(() => options().length > 1, 'the organisations')
+    await settle(() => options().length > 1, 'the organizations')
     expect(box().getAttribute('aria-expanded')).toBe('true')
     expect(box().getAttribute('aria-controls')).toBe('settings-tenant-pick-list')
     expect(document.querySelector('#settings-tenant-pick-list')!.getAttribute('role')).toBe('listbox')
@@ -120,7 +120,7 @@ describe('the organisation picker', () => {
     expect(options()).toHaveLength(0)
   })
 
-  it('takes the active organisation with Enter, into the address, and shows its name', async () => {
+  it('takes the active organization with Enter, into the address, and shows its name', async () => {
     await open()
     await focus()
     await write('Bet')
@@ -138,17 +138,17 @@ describe('the organisation picker', () => {
     await open()
     await focus()
     await press(box(), 'ArrowDown')
-    await settle(() => options().length > 1, 'the organisations')
+    await settle(() => options().length > 1, 'the organizations')
     await click(options().find((o) => labelOf(o) === 'Acme'))
     expect(locationText()).toContain('tenant=01TNACMEXX')
     await focus()
     await press(box(), 'ArrowDown')
-    await settle(() => options().length > 1, 'the organisations')
+    await settle(() => options().length > 1, 'the organizations')
     await click(options()[0])
     expect(locationText()).toContain('tenant=')
     expect(locationText()).not.toContain('tenant=01TN')
     expect(box().value).toBe(ts.siteWide)
-    await settle(() => document.querySelector('#settings-tenant-heading') === null, 'no organisation layer')
+    await settle(() => document.querySelector('#settings-tenant-heading') === null, 'no organization layer')
   })
 
   it('closes with Escape and gives back the name it showed', async () => {
@@ -174,7 +174,7 @@ describe('the organisation picker', () => {
     expect(document.querySelector('[data-slot="tenant-pick-more"]')!.textContent).toBe(ts.pickMore)
   })
 
-  it('asks before another organisation is picked when something is changed, and keeps the pick if the answer is no', async () => {
+  it('asks before another organization is picked when something is changed, and keeps the pick if the answer is no', async () => {
     await open()
     await settle(() => document.querySelector('[data-key="registration.approval"]') !== null, 'the rows')
     const first = locationText()
@@ -184,7 +184,7 @@ describe('the organisation picker', () => {
     const shown = box().value
     await focus()
     await press(box(), 'ArrowDown')
-    await settle(() => options().length > 1, 'the organisations')
+    await settle(() => options().length > 1, 'the organizations')
     await click(options().find((o) => labelOf(o) === 'Beta'))
     expect(ask).toHaveBeenCalledWith(ts.leaveUnsaved(1))
     expect(locationText()).toBe(first)
@@ -195,7 +195,7 @@ describe('the organisation picker', () => {
     await open()
     await focus()
     await press(box(), 'ArrowDown')
-    await settle(() => options().length > 1, 'the organisations')
+    await settle(() => options().length > 1, 'the organizations')
     const first = locationText()
     await write('North')
     await press(box(), 'Enter')
@@ -212,7 +212,7 @@ describe('the organisation picker', () => {
     await open()
     await focus()
     await press(box(), 'ArrowDown')
-    await settle(() => options().length > 1, 'the organisations')
+    await settle(() => options().length > 1, 'the organizations')
     expect(document.querySelector('#settings-tenant-pick-list')!.getAttribute('aria-label')).toBe(ts.tenantPick)
     for (const o of options()) expect(o.getAttribute('title'), o.textContent!).toContain(labelOf(o)!)
     await press(box(), 'Escape')

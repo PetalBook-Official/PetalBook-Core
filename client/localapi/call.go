@@ -6,6 +6,7 @@ import (
 	"net/http"
 
 	"petalbook.app/core/client/userstate"
+	"petalbook.app/core/engine/export"
 	"petalbook.app/core/engine/space"
 )
 
@@ -36,7 +37,7 @@ type Opened struct {
 	ID, Name, Inbox, Tenant string
 	// CanManage: the caller holds the manage permission in the space (what a
 	// type change asks). ViaAdmin: the caller reached the space as an
-	// administrator, not as its member (favourites are a member's). IndexOnly:
+	// administrator, not as its member (favorites are a member's). IndexOnly:
 	// the space was opened for its index alone (an evicted space, not restored).
 	CanManage, ViaAdmin, IndexOnly bool
 }
@@ -102,11 +103,24 @@ type Host interface {
 	// Daily is the administrators' part of the daily text, read before the
 	// space's own source is.
 	Daily(c *Call) (Daily, error)
+	// ExportAllowed says whether the caller may download an export of the
+	// space (the host's own error when not: 403 export_forbidden) and what may
+	// be streamed to them; the engine allows everything, without limits.
+	ExportAllowed(c *Call) (export.Limits, error)
+	// ExportSlot reserves the caller's place among the exports being made, before
+	// anything is read for one: among the downloads being streamed, or, with
+	// plan, among the plans being worked out (a larger number of short calls).
+	// ok is false when there is none (429). release is called when the stream or
+	// the plan ends.
+	ExportSlot(c *Call, plan bool) (release func(), ok bool)
+	// Exported notes a download that began, whatever its outcome, for the audit:
+	// nothing in the engine, which has none.
+	Exported(c *Call, ev ExportEvent)
 	// Problems are what is wrong in the spaces the caller writes in, at most as
 	// many as a list may hold, and how many more spaces have problems than are
-	// listed (the notification centre shows them as derived items). They are
+	// listed (the notification center shows them as derived items). They are
 	// those of the tenant the request acts in, so the name of a space of one
-	// organisation is never listed in another.
+	// organization is never listed in another.
 	Problems(c *Call) (list []space.Problems, more int, err error)
 	// Personal opens the caller's own space, where their preferences are
 	// kept, and says who a write there is credited to. release is called when
@@ -135,7 +149,7 @@ type Host interface {
 	Fail(w http.ResponseWriter, err error) bool
 }
 
-// State is where a person's own state is kept (drafts, favourites, folder
+// State is where a person's own state is kept (drafts, favorites, folder
 // moves, the marks of notifications): the server's state database, or the
 // engine's own file.
 type State interface {

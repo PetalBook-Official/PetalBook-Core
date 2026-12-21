@@ -97,7 +97,7 @@ function OneGroup({ id }: { id: string }) {
   if (group.isPending) return <SectionSkeleton />
   if (group.isError && !group.data)
     return (
-      <ErrorState message={t.fmt.labelled(tm.loadFailed, group.error.message)} onRetry={() => void group.refetch()} />
+      <ErrorState message={t.fmt.labeled(tm.loadFailed, group.error.message)} onRetry={() => void group.refetch()} />
     )
   const g = group.data!
   return (
@@ -206,7 +206,7 @@ function People({ group }: { group: MyGroup }) {
                   </div>
                   <div className="truncate text-xs text-muted-foreground">{p.username}</div>
                 </div>
-                <RowMenu label={t.fmt.labelled(tp.list.more, p.name)} actions={actions} />
+                <RowMenu label={t.fmt.labeled(tp.list.more, p.name)} actions={actions} />
               </li>
             )
           })}

@@ -14,7 +14,7 @@ import (
 // length of one command, which is far shorter.
 const StaleLockAge = 60 * time.Second
 
-// writeCap bounds a command that cancelling does not stop (lockingWrites)
+// writeCap bounds a command that canceling does not stop (lockingWrites)
 // when its caller set no deadline: one that hangs still ends.
 const writeCap = 2 * time.Minute
 

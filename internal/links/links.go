@@ -113,7 +113,7 @@ func Extract(src string, data []byte) []Link {
 	if bytes.HasPrefix(data, []byte("\xef\xbb\xbf")) {
 		bom = 3
 	}
-	var crs []int // places, in the normalised text, of the line feeds that had a CR before
+	var crs []int // places, in the normalized text, of the line feeds that had a CR before
 	norm := len(data) - bom
 	if bytes.Contains(data, []byte("\r\n")) {
 		n := 0

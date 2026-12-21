@@ -22,7 +22,7 @@ import (
 )
 
 // dataEngine is an engine serving a data directory, started in this process
-// with the serve command's own function, and stopped by cancelling its
+// with the serve command's own function, and stopped by canceling its
 // context (what a signal does, and what the shell's closed pipe does: no real
 // signal, which Windows has none of for a child).
 type dataEngine struct {
@@ -189,6 +189,11 @@ func TestDataFirstStartSeedsOneSpaceAndNeverAgain(t *testing.T) {
 	sess := e.call("GET", "/api/session", "", 200)
 	if loc, _ := sess["local"].(map[string]any); loc["multiSpace"] != true || sess["mode"] != "single" {
 		t.Fatalf("%v", sess)
+	}
+	// The language of the single-user session (docs/api.md, "Languages"): the default is en-US, and the built-in user
+	// has no account to keep a language in.
+	if user, _ := sess["user"].(map[string]any); sess["defaultLanguage"] != "en-US" || user["lang"] != "" {
+		t.Fatalf("the session says %v", sess)
 	}
 	for _, p := range []string{".petalbook-lock", "local.db", filepath.Join("state", list[0].ID), filepath.Join("spaces", list[0].ID, ".git")} {
 		if _, err := os.Stat(filepath.Join(dir, p)); err != nil {

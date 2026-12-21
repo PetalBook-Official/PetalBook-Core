@@ -1,5 +1,5 @@
 // Package userstate is what one person's state is kept with: drafts,
-// favourites, folder moves, the marks of notifications. The server's state
+// favorites, folder moves, the marks of notifications. The server's state
 // database (internal/store) and the engine's own file run the same statements
 // on it, so the two cannot answer differently.
 //
@@ -40,7 +40,7 @@ type Q interface {
 }
 
 // ForgetSpace deletes the rows a space has in a person's state: its drafts,
-// its favourites and the folder moves it still owes. Each statement is by a
+// its favorites and the folder moves it still owes. Each statement is by a
 // key that leads its table's primary key or an index, so none scans the other
 // spaces' rows. Call it inside the transaction that removes the space.
 func ForgetSpace(ctx context.Context, q Q, spaceID string) error {

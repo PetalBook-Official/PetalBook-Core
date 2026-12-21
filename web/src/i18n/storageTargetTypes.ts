@@ -1,4 +1,4 @@
-// The shape of the words of an organisation's storage target (see storageTarget/): the Chinese ones with their
+// The shape of the words of an organization's storage target (see storageTarget/): the Chinese ones with their
 // literals widened, so the English file must have exactly the same keys.
 
 import type { storageTargetZhCN } from './storageTarget/zh-CN.ts'

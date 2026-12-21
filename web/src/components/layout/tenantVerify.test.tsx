@@ -14,7 +14,7 @@ import { click, installDomShims, settle } from '@/testing/harness'
 import { addTenant } from '@/testing/adminScene'
 
 // An organization that asks more of the session than it has proved (docs/api.md, "Security rules per
-// organisation"): the switcher marks it with a lock, choosing it opens the verification step, and a request the
+// organization"): the switcher marks it with a lock, choosing it opens the verification step, and a request the
 // organization refuses shows that step, never an error page or the sign-in page.
 
 beforeAll(installDomShims)

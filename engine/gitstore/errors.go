@@ -86,7 +86,7 @@ func classify(sub string, err error) error {
 	case errors.Is(err, context.DeadlineExceeded):
 		return &NetError{KindOffline, "the remote did not answer in time", err}
 	case errors.Is(err, context.Canceled):
-		return &NetError{KindOffline, "the request was cancelled", err}
+		return &NetError{KindOffline, "the request was canceled", err}
 	case has("host key verification failed", "remote host identification has changed", "host key for"):
 		return &NetError{KindHostKey, "the host key of the remote is not the one trusted before; if the change is expected, disconnect and connect again", err}
 	case has("authentication failed", "permission denied", "could not read username", "could not read password",

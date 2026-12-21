@@ -65,7 +65,7 @@ import { RequiredMark } from '@/components/ui/field-mark'
 
 const tp = tsec.providers
 const KINDS: readonly ProviderKind[] = ['oidc', 'saml', 'github', 'oauth2']
-// An organisation's own single sign-on is OpenID Connect or SAML (3.6 d3); a plain OAuth 2.0 provider is the site's social sign-in.
+// An organization's own single sign-on is OpenID Connect or SAML (3.6 d3); a plain OAuth 2.0 provider is the site's social sign-in.
 const ORG_KINDS: readonly ProviderKind[] = ['oidc', 'saml']
 
 // Where the section's providers live: the site's (/api/admin/providers), or one tenant's own
@@ -229,7 +229,7 @@ function ProvidersBody({
           <CardRowsSkeleton />
         ) : providers.isError ? (
           <ErrorState
-            message={t.fmt.labelled(tp.loadFailed, providers.error.message)}
+            message={t.fmt.labeled(tp.loadFailed, providers.error.message)}
             onRetry={() => void providers.refetch()}
           />
         ) : list.length === 0 ? (
@@ -423,7 +423,7 @@ function ProviderRow({ p, onEdit, onDelete }: { p: AuthProvider; onEdit: () => v
           <Switch
             checked={p.enabled}
             disabled={busy}
-            aria-label={t.fmt.labelled(p.enabled ? tp.enabled : tp.disabled, p.name)}
+            aria-label={t.fmt.labeled(p.enabled ? tp.enabled : tp.disabled, p.name)}
             onCheckedChange={(on) => void run(() => api.patch(p.id, { enabled: on }))}
           />
           <span className="text-xs text-muted-foreground">{p.enabled ? tp.enabled : tp.disabled}</span>
@@ -587,7 +587,7 @@ interface F {
     allow: string
     // The groups that make administrators, one value per line.
     adminGroups: string
-    // What to show beside a value (a GitHub organisation's login, a team's name), by value.
+    // What to show beside a value (a GitHub organization's login, a team's name), by value.
     labels: Record<string, string>
     // Entra ID: read the groups of an overage from Microsoft Graph.
     overage: boolean
@@ -823,7 +823,7 @@ function ProviderForm({ initial, onDone }: { initial: AuthProvider | null; onDon
   const set = (patch: Partial<F>) => setF((x) => ({ ...x, ...patch }))
   const edit = initial !== null
   const input = inputOf(f, initial)
-  // The site's trust switch is not an organisation's: its provider vouches for its verified domains.
+  // The site's trust switch is not an organization's: its provider vouches for its verified domains.
   if (org) delete input.mergeVerifiedEmail
   const dirty = Object.keys(input).length > 0
 
@@ -903,7 +903,7 @@ function ProviderForm({ initial, onDone }: { initial: AuthProvider | null; onDon
         {!edit && slugField}
         {edit && <ReadOnly label={tp.slug} value={f.slug} />}
         {kindField}
-        {/* An organisation's own provider is its single sign-on: no class to choose. */}
+        {/* An organization's own provider is its single sign-on: no class to choose. */}
         <div className={org ? 'hidden' : 'grid gap-1.5'}>
           <Label htmlFor="provider-class">{tp.classLabel}</Label>
           <NativeSelect
@@ -1713,7 +1713,7 @@ function SamlRotation({ provider }: { provider: AuthProvider }) {
             variant="outline"
             className="sm:min-h-0"
             disabled={busy}
-            onClick={() => void act(() => api.cancelRotation(provider.id), tr.cancelled)}
+            onClick={() => void act(() => api.cancelRotation(provider.id), tr.canceled)}
           >
             {tr.cancel}
           </Button>
@@ -1843,7 +1843,7 @@ const templateName = (id: string) => TEMPLATE_NAMES[id] ?? id
 // then the few fields that one needs.
 function NewProvider({ onDone }: { onDone: () => void }) {
   const org = useProviderApi().tenant !== null
-  // Templates are the site's social sign-in: an organisation goes straight to its own provider.
+  // Templates are the site's social sign-in: an organization goes straight to its own provider.
   const [step, setStep] = useState<ProviderTemplate | 'pick' | 'custom'>(org ? 'custom' : 'pick')
   const title = step === 'pick' ? tp.pickTitle : step === 'custom' ? tp.createTitle : tp.templateTitle(step.name)
   return (
@@ -1911,7 +1911,7 @@ function TemplatePicker({ onPick, onCustom }: { onPick: (t: ProviderTemplate) =>
   const [more, setMore] = useState(false)
   if (q.isPending) return <PanelSkeleton rows={2} />
   if (q.isError)
-    return <ErrorState message={t.fmt.labelled(tp.loadFailed, q.error.message)} onRetry={() => void q.refetch()} />
+    return <ErrorState message={t.fmt.labeled(tp.loadFailed, q.error.message)} onRetry={() => void q.refetch()} />
   const list = q.data.templates
   const tile = (tm: ProviderTemplate) => (
     <TemplateTile

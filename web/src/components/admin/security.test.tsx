@@ -443,7 +443,7 @@ describe('the security page', () => {
     const scope = q<HTMLSelectElement>('#security-lock-scope')!
     await type(scope, 'account')
     await settle(() => text().includes(tsec.lockout.confirmTitle), 'the confirmation')
-    // Cancelled: nothing changed.
+    // Canceled: nothing changed.
     await click(byText('button', tsec.lockout.cancel))
     await settle(() => !text().includes(tsec.lockout.confirmTitle), 'closed')
     expect(q('[data-slot="scope-warning"]')).toBeNull()
@@ -894,7 +894,7 @@ describe('the sign-in providers', () => {
     await settle(() => !rot().textContent!.includes(sa.rotation.nextCertificate), 'the finish')
     const fin = calls('POST', '/api/admin/providers/campus/saml/rotate/finish')
     expect(fin.map((r) => JSON.parse(r.body!))).toEqual([{ force: false }, { force: true }])
-    // Cancelling drops a rotation that is under way.
+    // Canceling drops a rotation that is under way.
     await click(inRot(sa.rotation.start))
     await settle(() => inRot(sa.rotation.cancel) !== undefined, 'cancel offered')
     await click(inRot(sa.rotation.cancel))
@@ -931,7 +931,7 @@ describe('the sign-in providers', () => {
     expect(JSON.parse(calls('PATCH', '/api/admin/providers/entra')[0].body!)).toEqual({ groups: { overage: 'graph' } })
   })
 
-  it('maps the refusals to words: a taken slug, an issuer in use, a GitHub provider that creates accounts without an organisation', async () => {
+  it('maps the refusals to words: a taken slug, an issuer in use, a GitHub provider that creates accounts without an organization', async () => {
     // The server refuses, in turn: a slug that is taken, an issuer in use, an issuer that is not https.
     await openProviders({
       providers: [company],

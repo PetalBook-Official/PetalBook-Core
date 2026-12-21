@@ -63,8 +63,8 @@ describe('the Home section, single-user mode', () => {
     expect(navLinks()).toContain(t.settingsUi.sections.home)
     expect([...dialog()!.querySelectorAll('[role="tab"]')].map((x) => x.textContent)).toEqual([
       th.settings.all,
-      'zh-Hans',
-      'en',
+      'zh-CN',
+      'en-US',
     ])
     // Nothing of an interface or the server's default in a server with one user.
     expect(dialog()!.querySelector('input[name="daily-mode"][type="radio"]:nth-of-type(3)')).toBeNull()
@@ -100,10 +100,10 @@ describe('the Home section, single-user mode', () => {
       s('POST', '/folders', { path: '中文' })
       s('POST', '/pages', { folder: '', meta: { tags: ['quotes'] }, body: 'q\n' })
     })
-    await click(tab('zh-Hans'))
+    await click(tab('zh-CN'))
     await click(mode(th.settings.modes.own))
     await type(select(th.settings.valueLabel.folder), '中文')
-    await click(tab('en'))
+    await click(tab('en-US'))
     // The English page does not show the Chinese choice.
     expect(mode(th.settings.modes.default).checked).toBe(true)
     await click(mode(th.settings.modes.own))
@@ -112,19 +112,19 @@ describe('the Home section, single-user mode', () => {
     await type(select(th.settings.valueLabel.tag), 'quotes')
     await click(save())
     await settle(() => writes().length === 1, 'saved')
-    expect(writes()[0].body).toEqual({ daily: { 'zh-Hans': { folder: '中文' }, en: { tag: 'quotes' } } })
-    expect(tab('zh-Hans').textContent).toContain('zh-Hans')
+    expect(writes()[0].body).toEqual({ daily: { 'zh-CN': { folder: '中文' }, 'en-US': { tag: 'quotes' } } })
+    expect(tab('zh-CN').textContent).toContain('zh-CN')
   })
 
   it('what is stored shows on its tab, and "not set" on a language takes its source away', async () => {
     await open((s) => {
       s('POST', '/folders', { path: 'A' })
       s('POST', '/folders', { path: 'B' })
-      s('PUT', '/daily/settings', { daily: { folder: 'A', en: { folder: 'B' } } })
+      s('PUT', '/daily/settings', { daily: { folder: 'A', 'en-US': { folder: 'B' } } })
     })
     expect(mode(th.settings.modes.own).checked).toBe(true)
     expect(select(th.settings.valueLabel.folder).value).toBe('A')
-    await click(tab('en'))
+    await click(tab('en-US'))
     expect(select(th.settings.valueLabel.folder).value).toBe('B')
     await click(mode(th.settings.modes.default))
     await click(save())
@@ -139,8 +139,8 @@ describe('the Home section, single-user mode', () => {
     })
     expect([...dialog()!.querySelectorAll('[role="tab"]')].map((x) => x.textContent)).toEqual([
       th.settings.all,
-      'zh-Hans',
-      'en',
+      'zh-CN',
+      'en-US',
       'pt-BR',
     ])
   })
@@ -185,11 +185,11 @@ describe('the Home section, accounts mode', () => {
 
   it("the interfaces made for a language are on its tab; choosing them is saved as the space's choice", async () => {
     await asOwner(({ data }) => {
-      addApi(data, 'zhone', 'zh-Hans')
-      addApi(data, 'enone', 'en')
+      addApi(data, 'zhone', 'zh-CN')
+      addApi(data, 'enone', 'en-US')
       addApi(data, 'anyone', '')
     })
-    await click(tab('zh-Hans'))
+    await click(tab('zh-CN'))
     await click(mode(th.settings.modes.api))
     // The interfaces of the tab, and the other kinds of source.
     expect(addable()).toEqual(['zhone', '@list', '@own'])
@@ -206,8 +206,8 @@ describe('the Home section, accounts mode', () => {
   })
 
   it('sources of several kinds in a language: interfaces, the lines, pages of this space, in order', async () => {
-    await asOwner(({ data }) => addApi(data, 'zhone', 'zh-Hans'))
-    await click(tab('zh-Hans'))
+    await asOwner(({ data }) => addApi(data, 'zhone', 'zh-CN'))
+    await click(tab('zh-CN'))
     await click(mode(th.settings.modes.api))
     await type(addMenu(), 'zhone')
     await type(addMenu(), '@list')
@@ -228,9 +228,9 @@ describe('the Home section, accounts mode', () => {
   it('the categories of a built-in interface and the order of several are saved with the choice', async () => {
     await asOwner(({ data }) => {
       addHitokoto(data)
-      addApi(data, 'zhone', 'zh-Hans')
+      addApi(data, 'zhone', 'zh-CN')
     })
-    await click(tab('zh-Hans'))
+    await click(tab('zh-CN'))
     await click(mode(th.settings.modes.api))
     await type(addMenu(), 'zhone')
     await type(addMenu(), 'hitokoto')
@@ -252,7 +252,7 @@ describe('the Home section, accounts mode', () => {
 
   it('a category that is a path is one choice, and the default is not sent', async () => {
     await asOwner(({ data }) => addJinrishici(data))
-    await click(tab('zh-Hans'))
+    await click(tab('zh-CN'))
     await click(mode(th.settings.modes.api))
     await type(addMenu(), 'jinrishici')
     const pick = () => dialog()!.querySelector<HTMLSelectElement>('[data-option="category"] select')!
@@ -267,7 +267,7 @@ describe('the Home section, accounts mode', () => {
     })
   })
 
-  it('an interface that was switched off stays, greyed with the reason, and a save keeps it', async () => {
+  it('an interface that was switched off stays, grayed with the reason, and a save keeps it', async () => {
     await asOwner(({ data }, space) => {
       // Chosen while it was on, and switched off by the administrators afterwards: no longer on offer.
       data.area.daily.prefs[space] = { inherit: true, apis: ['hitokoto'] }
@@ -297,10 +297,10 @@ describe('the Home section, accounts mode', () => {
 
   it('an interface left chosen on a language that no longer uses one is let go', async () => {
     await asOwner(({ data }, space) => {
-      addApi(data, 'zhone', 'zh-Hans')
+      addApi(data, 'zhone', 'zh-CN')
       data.area.daily.prefs[space] = { inherit: true, apis: ['zhone'] }
     })
-    await click(tab('zh-Hans'))
+    await click(tab('zh-CN'))
     expect(mode(th.settings.modes.api).checked).toBe(true)
     await click(mode(th.settings.modes.default))
     await click(save())
@@ -313,7 +313,7 @@ describe('the Home section, accounts mode', () => {
       fx.data.area.daily.site.default = { kind: 'list' }
       fx.on(space)('POST', '/folders', { path: '文案' })
     })
-    await click(tab('en'))
+    await click(tab('en-US'))
     await click(mode(th.settings.modes.own))
     await settle(() => select(th.settings.valueLabel.folder) !== undefined, 'the folder box')
     await type(select(th.settings.valueLabel.folder), '文案')
@@ -335,7 +335,7 @@ describe('the Home section, accounts mode', () => {
       globalThis.fetch = real
     }
     expect(writes().map((w) => w.url)).toEqual(['/daily/settings'])
-    expect(tab('en').getAttribute('aria-selected')).toBe('true')
+    expect(tab('en-US').getAttribute('aria-selected')).toBe('true')
     expect((mode(th.settings.modes.own) as HTMLInputElement).checked).toBe(true)
     expect(dialog()!.querySelector('[role="switch"]')!.getAttribute('aria-checked')).toBe('false')
   })
@@ -352,7 +352,7 @@ describe('the Home section, accounts mode', () => {
   })
 
   it('what the administrators decided for everyone is shown, not changeable, and says by whom', async () => {
-    const space = await asOwner(({ data }) => addApi(data, 'zhone', 'zh-Hans'))
+    const space = await asOwner(({ data }) => addApi(data, 'zhone', 'zh-CN'))
     const prefs = m!.qc.getQueryData<DailyPrefs | null>(keys.dailyPrefs(space))!
     await act(
       async () => void m!.qc.setQueryData(keys.dailyPrefs(space), { ...prefs, allowed: { own: false, api: false } }),

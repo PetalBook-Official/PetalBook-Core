@@ -82,7 +82,7 @@ func TestCrossSite(t *testing.T) {
 		{"", "http://127.0.0.1:9999", "127.0.0.1:8080", true, true},    // another port
 		{"", "https://127.0.0.1:8080", "127.0.0.1:8080", true, true},   // not plain http
 		{"", "http://127.0.0.1:8080", "127.0.0.1:8080", false, true},   // no own origin without the restriction
-		{"", "http://localhost:5173/", "127.0.0.1:8080", false, false}, // allowed, normalised
+		{"", "http://localhost:5173/", "127.0.0.1:8080", false, false}, // allowed, normalized
 		{"", "http://evil.example", "evil.example", false, true},       // Origin equal to Host is not enough
 	} {
 		r := httptest.NewRequest("GET", "/", nil)
@@ -231,7 +231,7 @@ func TestErrorMessagesEndInOneStop(t *testing.T) {
 }
 
 // OwnHost and OwnOrigin: addresses the server learns while it runs (an
-// organisation's own host) pass the Host restriction and name their own origin.
+// organization's own host) pass the Host restriction and name their own origin.
 func TestWrapKnowsOwnHostsAndOrigins(t *testing.T) {
 	t.Parallel()
 	h := guarded(GuardOptions{RestrictHost: true, Origins: map[string]bool{"https://notes.example": true}, OriginHosts: map[string]bool{"notes.example": true},

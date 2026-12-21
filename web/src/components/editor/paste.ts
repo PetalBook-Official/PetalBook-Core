@@ -93,7 +93,7 @@ export function hardBreaksInParagraphs(doc: DocJSON): DocJSON {
   return visit(doc)
 }
 
-// The blocks of every Markdown paste made here, so the slice can be recognised
+// The blocks of every Markdown paste made here, so the slice can be recognized
 // after ProseMirror has opened it up again (see `keepStructure`).
 const markdownBlocks = new WeakSet<object>()
 

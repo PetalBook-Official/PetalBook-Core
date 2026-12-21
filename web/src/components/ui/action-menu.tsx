@@ -22,9 +22,11 @@ export interface ActionItem {
   // What the search finds it by besides the label, in any language.
   keywords?: string
   icon?: React.ReactNode
-  // The one that cannot be undone: drawn in the destructive colour.
+  // The one that cannot be undone: drawn in the destructive color.
   destructive?: boolean
   disabled?: boolean
+  // What the action stands at now (the width a page has), after the label, quieter.
+  hint?: string
   onSelect: () => void
 }
 
@@ -216,6 +218,7 @@ export function ActionMenu({
               >
                 {a.icon}
                 <span className="min-w-0 flex-1 truncate">{a.label}</span>
+                {a.hint && <span className="shrink-0 text-xs text-muted-foreground">{a.hint}</span>}
               </div>
             ))}
           </div>

@@ -63,7 +63,7 @@ export function UserMenu() {
     <>
       <DropdownMenu>
         <DropdownMenuTrigger
-          aria-label={t.fmt.labelled(t.userMenu.label, user.name)}
+          aria-label={t.fmt.labeled(t.userMenu.label, user.name)}
           className="flex min-w-0 flex-1 items-center gap-2 rounded-md px-1.5 py-1 text-left text-sm outline-none hover:bg-sidebar-accent focus-visible:ring-2 focus-visible:ring-ring/50"
         >
           <Avatar id={user.id} name={user.name} username={user.username} avatar={user.avatar} size={24} />

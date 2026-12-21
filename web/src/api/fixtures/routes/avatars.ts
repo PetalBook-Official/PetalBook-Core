@@ -1,13 +1,14 @@
-// People's pictures and organisations' logos (docs/api.md, "Avatars and brand icons"): the image as the body, kept as
-// it came (the fixture does no decoding and no cropping: the server's centre crop is its own, and the pages show it
+// People's pictures and organizations' logos (docs/api.md, "Avatars and brand icons"): the image as the body, kept as
+// it came (the fixture does no decoding and no cropping: the server's center crop is its own, and the pages show it
 // with object-fit); `{"from": {"provider": "github"}}` takes a stand-in picture (the mock fetches nothing); removing
 // goes back to the default. Every change gives the picture a new address.
 
 import { Refusal, reply, type Ctx, type Route } from '../kit.ts'
-import { colourOf, dropPicture, initialsOf, picture, setPicture } from '../data/avatars.ts'
+import { colorOf, dropPicture, initialsOf, picture, setPicture } from '../data/avatars.ts'
 import { current } from './auth.ts'
 import { spaceOf } from './files.ts'
 import { isIconName, isTextIcon } from '../../../lib/icons/check.ts'
+import { isIconColor } from '../../../lib/icons/colors.ts'
 
 const me = (c: Ctx) => {
   const u = current(c.data.auth)
@@ -54,15 +55,23 @@ function putIcon(c: Ctx) {
   // A call made without headers (a test calling the server) that carries a body is JSON; none is the stand-in image.
   const json = /json/i.test(contentType(c)) || (!c.headers && !c.raw && Object.keys(c.body ?? {}).length > 0)
   if (json) {
-    const { emoji, icon } = (c.body ?? {}) as { emoji?: unknown; icon?: unknown }
+    const { emoji, icon, color } = (c.body ?? {}) as { emoji?: unknown; icon?: unknown; color?: unknown }
     if ((typeof emoji === 'string') === (typeof icon === 'string'))
       throw new Refusal(400, 'invalid', 'Give an emoji or an icon, one of them.')
     if (typeof emoji === 'string' && (isIconName(emoji) || !isTextIcon(emoji)))
       throw new Refusal(400, 'invalid', 'An emoji is one emoji of at most 64 bytes.')
     if (typeof icon === 'string' && !isIconName(icon))
       throw new Refusal(400, 'invalid', 'An icon is the name of a Lucide icon the web app ships.')
+    // A color is one of the eight and goes with an icon, not an emoji; "" or none is the color of the text.
+    if (color !== undefined && color !== '' && (typeof emoji === 'string' || !isIconColor(color)))
+      throw new Refusal(400, 'invalid', 'The color must be one of red, orange, amber, green, teal, blue, purple, pink.')
     dropPicture(c.data, 'spaces', s.info.id)
-    s.info.icon = typeof emoji === 'string' ? { emoji } : { icon: icon as string }
+    s.info.icon =
+      typeof emoji === 'string'
+        ? { emoji }
+        : isIconColor(color)
+          ? { icon: icon as string, color }
+          : { icon: icon as string }
     return { icon: s.info.icon }
   }
   const b = body(c, false)
@@ -104,7 +113,7 @@ export const avatarRoutes: Route[] = [
     (c) => {
       const u = me(c)
       dropPicture(c.data, 'users', u.id)
-      u.avatar = { initials: initialsOf(u.name, u.username), colour: colourOf(u.id) }
+      u.avatar = { initials: initialsOf(u.name, u.username), colour: colorOf(u.id) }
     },
   ],
   [

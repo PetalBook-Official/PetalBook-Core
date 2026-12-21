@@ -25,7 +25,7 @@ import { AdminGate } from './AdminGate'
 
 // A tenant's email domains (3.6 d2) on its page for the site (the Sign-in tab): the records of a new claim with their
 // copy buttons, the state badges, "Check now" with its countdown, and switching the feature off, which shows what
-// would stop and asks for the number of organisations before it is sent.
+// would stop and asks for the number of organizations before it is sent.
 
 beforeAll(installDomShims)
 beforeEach(() => localStorage.clear())

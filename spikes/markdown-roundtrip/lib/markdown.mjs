@@ -353,7 +353,7 @@ function inlineFromMdast(nodes = [], marks = [], { inCell = false } = {}) {
   return out
 }
 
-// Link definitions of the document being loaded, by normalised identifier.
+// Link definitions of the document being loaded, by normalized identifier.
 let definitions = new Map()
 
 function collectDefinitions(node, into = new Map()) {

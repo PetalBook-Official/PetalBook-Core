@@ -145,7 +145,7 @@ describe('a tab that views the app as a person', () => {
       return startViewAs()
     }
 
-    it('keeps the console address the view was started from, for the site and for an organisation', () => {
+    it('keeps the console address the view was started from, for the site and for an organization', () => {
       start('va_1', '/admin/user/u1')
       expect(viewAsReturn()).toBe('/admin/user/u1')
       // A reload of the tab (the address is `/` then) keeps it.

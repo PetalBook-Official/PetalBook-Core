@@ -168,10 +168,10 @@ func TestCheckTypeMismatchAndNotInType(t *testing.T) {
 	m := newMem()
 	m.put("good.md", page8("0000000001", "Good", "type: poem\nstatus: done\nrating: 4\ndone: true\ndue: 2026-01-02\nsite: https://x.test/a\nmoods: [calm]\nnote: hi\nslug: s\n", "x"))
 	m.put("bad.md", page8("0000000002", "Bad", "type: poem\nstatus: maybe\nrating: high\ndone: yes please\ndue: tomorrow\nsite: nowhere\nmoods: calm\nnote: [a, b]\n", "x"))
-	m.put("stray.md", page8("0000000003", "Stray", "type: poem\nstatus: draft\ncolour: red\nsize: 3\nempty:\n", "x"))
+	m.put("stray.md", page8("0000000003", "Stray", "type: poem\nstatus: draft\nhue: red\nsize: 3\nempty:\n", "x"))
 	m.put("both.md", page8("0000000004", "Both", "type: poem\nrating: no\nextra: 1\n", "x"))
-	m.put("untyped.md", page8("0000000005", "Untyped", "colour: red\nrating: no\n", "x"))
-	m.put("unknown.md", page8("0000000006", "Unknown", "type: nothing\ncolour: red\n", "x"))
+	m.put("untyped.md", page8("0000000005", "Untyped", "hue: red\nrating: no\n", "x"))
+	m.put("unknown.md", page8("0000000006", "Unknown", "type: nothing\nhue: red\n", "x"))
 	syncAll(t, x, m, false)
 
 	mm := listChecks(t, x, "type_mismatch", "")
@@ -188,7 +188,7 @@ func TestCheckTypeMismatchAndNotInType(t *testing.T) {
 	if got := strings.Join(summary(nt.items), ","); got != "not_in_type both.md,not_in_type stray.md" {
 		t.Fatalf("not in type: %s", got)
 	}
-	if f := fmt.Sprint(detailOf(t, nt.items[1])["fields"]); f != "[colour size]" {
+	if f := fmt.Sprint(detailOf(t, nt.items[1])["fields"]); f != "[hue size]" {
 		t.Errorf("stray.md fields: %s", f)
 	}
 	if nt.items[0].Fix != "remove_fields" || mm.items[0].Fix != "" {
@@ -219,7 +219,7 @@ func TestCheckTypeMismatchAndNotInType(t *testing.T) {
 	rules := poemRules("b")
 	rules.For = func(folder, typ string) *TypeRule {
 		if typ == "poem" {
-			return &TypeRule{Fields: map[string]FieldRule{"status": {Kind: FieldSelect, Options: []string{"draft", "done", "sad"}}, "colour": {Kind: FieldText}}}
+			return &TypeRule{Fields: map[string]FieldRule{"status": {Kind: FieldSelect, Options: []string{"draft", "done", "sad"}}, "hue": {Kind: FieldText}}}
 		}
 		return nil
 	}
@@ -243,12 +243,22 @@ func TestCheckTypeMismatchAndNotInType(t *testing.T) {
 func TestCheckStrayFieldsOfADoc(t *testing.T) {
 	t.Parallel()
 	rule := &TypeRule{Fields: map[string]FieldRule{"status": {Kind: FieldText}}}
-	doc := page.Parse([]byte(page8("0000000001", "T", "status: a\ncolour: red\nslug: s\nobj:\n  a: 1\nnone:\n", "x")))
-	if got := fmt.Sprint(StrayFields(doc, rule)); got != "[colour obj]" {
+	doc := page.Parse([]byte(page8("0000000001", "T", "status: a\nhue: red\nslug: s\nobj:\n  a: 1\nnone:\n", "x")))
+	if got := fmt.Sprint(StrayFields(doc, rule)); got != "[hue obj]" {
 		t.Fatalf("stray: %s", got)
 	}
 	if StrayFields(doc, nil) != nil {
 		t.Fatal("no rule, no strays")
+	}
+}
+
+// The page's width, like its cover, is a field of every page: a type does not have to name it, so it is never stray.
+func TestCheckPageWidthIsNotStray(t *testing.T) {
+	t.Parallel()
+	rule := &TypeRule{Fields: map[string]FieldRule{"status": {Kind: FieldText}}}
+	doc := page.Parse([]byte(page8("0000000001", "T", "status: a\npage_width: wide\ncover: /a.png\nhue: red\n", "x")))
+	if got := fmt.Sprint(StrayFields(doc, rule)); got != "[hue]" {
+		t.Fatalf("stray: %s", got)
 	}
 }
 
@@ -431,10 +441,10 @@ func TestCheckRowsFollowAPageThatMoves(t *testing.T) {
 	x := openIndex(t)
 	x.UseTypes(poemRules("a"))
 	m := newMem()
-	m.put("old.md", page8("0000000001", "A", "type: poem\ncolour: red\n", "x"))
+	m.put("old.md", page8("0000000001", "A", "type: poem\nhue: red\n", "x"))
 	syncAll(t, x, m, false)
 	// The same page under a new name (a rename on save).
-	m.put("new.md", page8("0000000001", "A", "type: poem\ncolour: red\n", "x"))
+	m.put("new.md", page8("0000000001", "A", "type: poem\nhue: red\n", "x"))
 	delete(m.files, "old.md")
 	if _, err := x.Put("new.md", m.files["new.md"].data, clock()); err != nil {
 		t.Fatal(err)

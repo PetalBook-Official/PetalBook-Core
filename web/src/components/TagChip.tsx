@@ -4,7 +4,7 @@ import { useTagColors } from '@/api/hooks'
 import type { TagColor } from '@/api/types'
 import { tagColorClass, tagColorStyle } from '@/lib/tagColors'
 
-// The classes of a tag drawn as a pill: tinted with its colour when it has one
+// The classes of a tag drawn as a pill: tinted with its color when it has one
 // (see the `tag-*` rules at the end of index.css), a quiet outline when not.
 // Exported so a link that is a tag (the sidebar's) can wear the same look.
 export function tagPillClass(color: TagColor | undefined, extra?: string) {
@@ -16,10 +16,10 @@ export function tagPillClass(color: TagColor | undefined, extra?: string) {
   )
 }
 
-// The inline style a custom colour needs next to tagPillClass (its hue); none for presets.
+// The inline style a custom color needs next to tagPillClass (its hue); none for presets.
 export const tagPillStyle = tagColorStyle
 
-// The colours of the tags, read once for everything below (a space's pages: SpaceGate), so that a list of hundreds of
+// The colors of the tags, read once for everything below (a space's pages: SpaceGate), so that a list of hundreds of
 // chips makes one subscription to the tags listing, not one per chip. A chip outside it asks for itself.
 const Colors = createContext<ReadonlyMap<string, TagColor> | null>(null)
 
@@ -32,14 +32,14 @@ type TagChipProps = {
   color?: TagColor | null
   count?: number
   className?: string
-  // Added to the colour's own style (a width the caller holds the chip to, say).
+  // Added to the color's own style (a width the caller holds the chip to, say).
   style?: CSSProperties
   children?: ReactNode
 }
 
 // A tag as a small pill. Without `color` it looks the tag up in the space's
-// colours (the same data the sidebar already loaded, so nothing extra is
-// asked); pass `color` to say it yourself, or `null` to force no colour. The
+// colors (the same data the sidebar already loaded, so nothing extra is
+// asked); pass `color` to say it yourself, or `null` to force no color. The
 // editor's tag input can adopt it as it is.
 export function TagChip(props: TagChipProps) {
   const scoped = useContext(Colors)
@@ -53,7 +53,7 @@ function QueriedTagChip(props: TagChipProps) {
   return <TagPill {...props} color={colors.get(props.tag)} />
 }
 
-/** The pill itself, in the colour it is given (none for undefined): no hook, for lists that read the colours once. */
+/** The pill itself, in the color it is given (none for undefined): no hook, for lists that read the colors once. */
 export function TagPill({
   tag,
   color,

@@ -3,8 +3,8 @@ import { Link2 } from 'lucide-react'
 // The marks of the brands a space can be stored on or a person can sign in with. The paths are copied from
 // Simple Icons 16.36.0 (CC0 1.0; slug named at each), drawn here and bundled with the page: nothing is fetched
 // from another site. Microsoft is not in Simple Icons (withdrawn at the brand's request), so its own published
-// mark, four squares, is drawn the same way. The mark follows the text colour; `colour` draws Google's and
-// Microsoft's in their own colours, for the sign-in buttons, whose guidelines ask for that. Any other type gets
+// mark, four squares, is drawn the same way. The mark follows the text color; `color` draws Google's and
+// Microsoft's in their own colors, for the sign-in buttons, whose guidelines ask for that. Any other type gets
 // a plain link mark. The trademarks stay the brands' (see NOTICE).
 const PATHS: Record<string, string> = {
   // simple-icons 16.36.0: icons/github.svg
@@ -36,8 +36,8 @@ export type Brand = 'github' | 'gitlab' | 'gitea' | 'forgejo' | 'codeberg' | 'go
 
 export const isBrand = (type: string): type is Brand => Object.hasOwn(PATHS, type)
 
-// Google's "G" in its four colours (the brand's published mark, 48 x 48), and Microsoft's squares in theirs.
-const GOOGLE_COLOURS: [string, string][] = [
+// Google's "G" in its four colors (the brand's published mark, 48 x 48), and Microsoft's squares in theirs.
+const GOOGLE_COLORS: [string, string][] = [
   [
     '#ea4335',
     'M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z',
@@ -55,7 +55,7 @@ const GOOGLE_COLOURS: [string, string][] = [
     'M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z',
   ],
 ]
-const MICROSOFT_COLOURS: [string, string][] = [
+const MICROSOFT_COLORS: [string, string][] = [
   ['#f25022', 'M0 0h11v11H0z'],
   ['#7fba00', 'M12 0h11v11H12z'],
   ['#00a4ef', 'M0 12h11v11H0z'],
@@ -65,26 +65,26 @@ const MICROSOFT_COLOURS: [string, string][] = [
 export function BrandIcon({
   type,
   className = 'size-4',
-  colour = false,
+  color = false,
 }: {
   type: string
   className?: string
-  colour?: boolean
+  color?: boolean
 }) {
   if (!isBrand(type)) return <Link2 aria-hidden="true" className={className} />
   const viewBox = type === 'microsoft' ? '0 0 23 23' : '0 0 24 24'
-  if (colour && type === 'google')
+  if (color && type === 'google')
     return (
-      <svg aria-hidden="true" viewBox="0 0 48 48" className={className} data-brand={type} data-colour="">
-        {GOOGLE_COLOURS.map(([fill, d]) => (
+      <svg aria-hidden="true" viewBox="0 0 48 48" className={className} data-brand={type} data-color="">
+        {GOOGLE_COLORS.map(([fill, d]) => (
           <path key={fill} d={d} fill={fill} />
         ))}
       </svg>
     )
-  if (colour && type === 'microsoft')
+  if (color && type === 'microsoft')
     return (
-      <svg aria-hidden="true" viewBox={viewBox} className={className} data-brand={type} data-colour="">
-        {MICROSOFT_COLOURS.map(([fill, d]) => (
+      <svg aria-hidden="true" viewBox={viewBox} className={className} data-brand={type} data-color="">
+        {MICROSOFT_COLORS.map(([fill, d]) => (
           <path key={fill} d={d} fill={fill} />
         ))}
       </svg>

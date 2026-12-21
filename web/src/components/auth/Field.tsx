@@ -3,7 +3,7 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { RequiredMark } from '@/components/ui/field-mark'
 
-// A labelled input with its help and error text tied to it, so a screen reader
+// A labeled input with its help and error text tied to it, so a screen reader
 // reads them with the field and an invalid field says so.
 export function Field({
   label,

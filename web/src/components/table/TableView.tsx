@@ -117,7 +117,7 @@ export default function TableView({
           const name = row.title || row.label || t.editor.untitled
           // The row has been read again by the hook; nothing of the change was kept.
           if (e instanceof ApiError && e.code === 'conflict') toast.error(tp.table.conflict(name))
-          else toast.error(t.fmt.labelled(tp.table.changeFailed(name), e instanceof Error ? e.message : ''))
+          else toast.error(t.fmt.labeled(tp.table.changeFailed(name), e instanceof Error ? e.message : ''))
         })
         .finally(() => mark(false))
     },
@@ -162,7 +162,7 @@ export default function TableView({
         </div>
       ) : query.isError && rows.length === 0 ? (
         <ErrorState
-          message={t.fmt.labelled(t.list.loadFailed, query.error.message)}
+          message={t.fmt.labeled(t.list.loadFailed, query.error.message)}
           onRetry={() => void query.refetch()}
         />
       ) : rows.length === 0 ? (

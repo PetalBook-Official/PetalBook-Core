@@ -40,7 +40,7 @@ export const safeguardsZhCN = {
     waitingBody: (name: string, when: string) =>
       `已向 ${name} 发出询问。对方同意后查看即开始；如始终没有回应，将于 ${when} 自动开始。`,
     cancelRequest: '撤销请求',
-    cancelling: '正在撤销……',
+    canceling: '正在撤销……',
     readyTitle: '可以查看',
     readyBody: (name: string) => `现在可以以 ${name} 的身份查看。`,
     deniedTitle: '没有获得批准',

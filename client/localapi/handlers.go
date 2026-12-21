@@ -34,8 +34,8 @@ type Options struct {
 	// Drafts keeps the people's drafts of the pages; the page and draft
 	// routes need it.
 	Drafts *drafts.Service
-	// State keeps a person's own state (favourites, folder moves); the
-	// favourites routes, the move of a folder and the rename of a tag need it.
+	// State keeps a person's own state (favorites, folder moves); the
+	// favorites routes, the move of a folder and the rename of a tag need it.
 	State State
 	// PrefsQuiet is how long a person's first preference write waits for
 	// others before they are committed together (DefaultPrefsQuiet when 0).
@@ -70,6 +70,9 @@ type Handlers struct {
 	prefs prefsHub
 	// importing lets one import run at a time (see ImportMarkdown).
 	importing chan struct{}
+	// exportGuard is how a download is kept from being held by a slow reader
+	// (export.go).
+	exportGuard exportGuard
 }
 
 // New returns the handlers.
@@ -89,7 +92,7 @@ func New(opt Options) *Handlers {
 	if opt.Version == "" {
 		opt.Version = "dev"
 	}
-	h := &Handlers{opt: opt, host: opt.Host, drafts: opt.Drafts, state: opt.State, log: opt.Logger, importing: make(chan struct{}, 1)}
+	h := &Handlers{opt: opt, host: opt.Host, drafts: opt.Drafts, state: opt.State, log: opt.Logger, importing: make(chan struct{}, 1), exportGuard: defaultExportGuard}
 	if h.log == nil {
 		h.log = slog.New(slog.NewTextHandler(io.Discard, nil))
 	}

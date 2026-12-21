@@ -69,7 +69,7 @@ export function PasskeysSection({ account, onAdded }: { account: AccountInfo; on
                   type="button"
                   variant="outline"
                   size="sm"
-                  aria-label={t.fmt.labelled(ts.passkeys.rename, p.name)}
+                  aria-label={t.fmt.labeled(ts.passkeys.rename, p.name)}
                   onClick={() => actions.rename(p)}
                 >
                   <Pencil aria-hidden="true" />
@@ -79,7 +79,7 @@ export function PasskeysSection({ account, onAdded }: { account: AccountInfo; on
                   type="button"
                   variant="outline"
                   size="sm"
-                  aria-label={t.fmt.labelled(ts.passkeys.remove, p.name)}
+                  aria-label={t.fmt.labeled(ts.passkeys.remove, p.name)}
                   onClick={() => actions.remove(p)}
                 >
                   <Trash2 aria-hidden="true" />
@@ -201,7 +201,7 @@ export function AddPasskey({
   const [name, setName] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
-  // On an organisation's own host passkeys are the app host's: adding one goes there.
+  // On an organization's own host passkeys are the app host's: adding one goes there.
   const tenantHost = useTenantHost()
   const unavailable = !tenantHost && providers.data !== undefined && !providers.data.passkey
 
@@ -233,8 +233,8 @@ export function AddPasskey({
       } else {
         const why = passkeyFailure(err)
         setError(
-          why === 'cancelled'
-            ? ts.passkeys.cancelled
+          why === 'canceled'
+            ? ts.passkeys.canceled
             : why === 'unsupported'
               ? ts.passkeys.unsupported
               : ts.passkeys.failed,

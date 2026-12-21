@@ -9,7 +9,7 @@ import (
 	"petalbook.app/core/client/userstate"
 )
 
-// The notification centre (docs/api.md, "Notifications"). Everything here is
+// The notification center (docs/api.md, "Notifications"). Everything here is
 // the caller's own: a list, a count and the marks of one person, read by the
 // caller's id and tenant, never by an id from the request.
 

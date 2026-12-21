@@ -28,7 +28,7 @@ export const SEVERITY: Record<DashboardKind, Severity> = {
   joinRequests: 'info',
 }
 
-// What a severity looks like: the status colour (never the brand's), an icon and, beside them in the markup, its word.
+// What a severity looks like: the status color (never the brand's), an icon and, beside them in the markup, its word.
 export const SEVERITY_UI: Record<Severity, { tone: StatusTone; icon: LucideIcon; bar: string }> = {
   critical: { tone: 'danger', icon: CircleAlert, bar: 'border-l-danger' },
   warning: { tone: 'warning', icon: TriangleAlert, bar: 'border-l-warning' },

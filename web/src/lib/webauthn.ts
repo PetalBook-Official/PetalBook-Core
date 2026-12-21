@@ -86,12 +86,12 @@ export const passkeysSupported = () =>
   !!navigator.credentials &&
   typeof (globalThis as { PublicKeyCredential?: unknown }).PublicKeyCredential !== 'undefined'
 
-export type PasskeyFailure = 'cancelled' | 'unsupported' | 'failed'
+export type PasskeyFailure = 'canceled' | 'unsupported' | 'failed'
 // What went wrong in the browser's part of a ceremony: the person closing the prompt is not an error.
 export function passkeyFailure(e: unknown): PasskeyFailure {
   if (!passkeysSupported()) return 'unsupported'
   const name = (e as { name?: string } | null)?.name
-  return name === 'NotAllowedError' || name === 'AbortError' ? 'cancelled' : 'failed'
+  return name === 'NotAllowedError' || name === 'AbortError' ? 'canceled' : 'failed'
 }
 
 export async function getCredential(options: Json): Promise<Json> {

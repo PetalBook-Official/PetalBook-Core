@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import {
+  Download,
   ExternalLink,
   FolderInput,
   Globe,
@@ -10,6 +11,7 @@ import {
   Link2,
   MoreHorizontal,
   Palette,
+  MoveHorizontal,
   Pin,
   PinOff,
   Maximize2,
@@ -17,6 +19,7 @@ import {
   Star,
   Trash2,
 } from 'lucide-react'
+import { useNavigate } from 'react-router'
 import { toast } from 'sonner'
 import {
   useCan,
@@ -40,9 +43,12 @@ import { countCharacters, countWords } from '@/lib/wordCount'
 import { t, type Messages } from '@/i18n'
 import { tp } from '@/i18n/publish'
 import { enPublish, zhPublish } from '@/i18n/publishBoth'
-import { en } from '@/i18n/en'
+import { en } from '@/i18n/en-US'
 import { zhCN } from '@/i18n/zh-CN'
+import { useDefaultWidth, widthName, type PageWidth } from '@/lib/pageWidth'
 import type { PeekFrame } from './editorFrame'
+import { ExportDialog } from './ExportDialog'
+import { PageWidthDialog } from './PageWidthDialog'
 
 // What the menu tells of the page, read when the menu opens (and not again while it is open): the size of the text,
 // and how long ago the file was written.
@@ -75,6 +81,8 @@ export function PageMenu({
   cover,
   onCover,
   onRemoveCover,
+  width,
+  onWidth,
   onHistory,
   onBacklinks,
   onSave,
@@ -102,6 +110,9 @@ export function PageMenu({
   cover: boolean
   onCover: () => void
   onRemoveCover: () => void
+  // The width the page names in its header, null for none (the person's default then); choosing saves the header.
+  width: PageWidth | null
+  onWidth: (width: PageWidth | null) => void
   onHistory: () => void
   // Absent in a peek, which has no backlinks panel.
   onBacklinks?: () => void
@@ -124,6 +135,10 @@ export function PageMenu({
   const publicUrl = data?.public?.url
   const [facts, setFacts] = useState<Facts | null>(null)
   const pinned = !!data?.pinned
+  const fallback = useDefaultWidth()
+  const [widthOpen, setWidthOpen] = useState(false)
+  const [exportOpen, setExportOpen] = useState(false)
+  const navigate = useNavigate()
 
   const actions: Record<string, ActionItem | false> = {
     openFull: !!peek && {
@@ -155,11 +170,11 @@ export function PageMenu({
         icon: <Link2 />,
         onSelect: onBacklinks,
       },
-    favourite: fold >= FOLD.extras &&
+    favorite: fold >= FOLD.extras &&
       canFavorite && {
-        id: 'favourite',
+        id: 'favorite',
         label: favorite.on ? t.fav.removePage : t.fav.addPage,
-        keywords: `${bothLabels((m) => m.fav.addPage)} ${bothLabels((m) => m.fav.removePage)} ${bothWords('favourite')}`,
+        keywords: `${bothLabels((m) => m.fav.addPage)} ${bothLabels((m) => m.fav.removePage)} ${bothWords('favorite')}`,
         icon: <Star className={favorite.on ? 'fill-amber-400 text-amber-500' : ''} />,
         disabled: favorite.busy,
         onSelect: favorite.toggle,
@@ -186,7 +201,7 @@ export function PageMenu({
           void (pinned ? unpin : pin)
             .mutateAsync({ folder: data.folder, id: page })
             .catch((e: unknown) =>
-              toast.error(t.fmt.labelled(pinned ? t.pins.unpinFailed : t.pins.pinFailed, failureText(e))),
+              toast.error(t.fmt.labeled(pinned ? t.pins.unpinFailed : t.pins.pinFailed, failureText(e))),
             ),
       },
     publish: canPublish && {
@@ -199,7 +214,7 @@ export function PageMenu({
         void publish
           .mutateAsync({ id: page, publish: !publicUrl })
           .catch((e: unknown) =>
-            toast.error(t.fmt.labelled(publicUrl ? tp.menu.unpublishFailed : tp.menu.publishFailed, failureText(e))),
+            toast.error(t.fmt.labeled(publicUrl ? tp.menu.unpublishFailed : tp.menu.publishFailed, failureText(e))),
           ),
     },
     copyPublic: canPublish &&
@@ -237,6 +252,21 @@ export function PageMenu({
         icon: <ImageMinus />,
         onSelect: onRemoveCover,
       },
+    width: !readOnly && {
+      id: 'width',
+      label: t.pageWidth.menu,
+      keywords: `${bothLabels((m) => m.pageWidth.menu)} ${bothWords('width')}`,
+      icon: <MoveHorizontal />,
+      hint: widthName(width ?? fallback),
+      onSelect: () => setWidthOpen(true),
+    },
+    export: !!data && {
+      id: 'export',
+      label: t.exporting.menu,
+      keywords: `${bothLabels((m) => m.exporting.menu)} ${bothWords('export')}`,
+      icon: <Download />,
+      onSelect: () => setExportOpen(true),
+    },
     move: !readOnly && {
       id: 'move',
       label: t.editor.move,
@@ -261,7 +291,7 @@ export function PageMenu({
       actions: only(
         'history',
         'backlinks',
-        'favourite',
+        'favorite',
         'save',
         'pin',
         'publish',
@@ -269,6 +299,8 @@ export function PageMenu({
         'icon',
         'cover',
         'removeCover',
+        'width',
+        'export',
         'move',
       ),
     },
@@ -286,79 +318,99 @@ export function PageMenu({
   const edited = facts ? relativeTime(editedAt, facts.now) : ''
 
   return (
-    <ActionMenu
-      label={t.pageMenu.label}
-      searchLabel={t.pageMenu.search}
-      placeholder={t.pageMenu.placeholder}
-      emptyLabel={t.pageMenu.empty}
-      resultsLabel={t.pageMenu.results}
-      groups={groups}
-      onOpen={read}
-      trigger={{ label: t.editor.more, className: topBarButton, children: <MoreHorizontal /> }}
-      footer={(close) =>
-        facts && (
-          <dl className="flex flex-col">
-            <div className="flex min-h-6 items-center">
-              <dt className="sr-only">{t.pageMenu.size}</dt>
-              <dd>
-                {t.pageMenu.words(facts.words)} · {t.pageMenu.characters(facts.characters)}
-              </dd>
-            </div>
-            {edited && (
+    <>
+      <ActionMenu
+        label={t.pageMenu.label}
+        searchLabel={t.pageMenu.search}
+        placeholder={t.pageMenu.placeholder}
+        emptyLabel={t.pageMenu.empty}
+        resultsLabel={t.pageMenu.results}
+        groups={groups}
+        onOpen={read}
+        trigger={{ label: t.editor.more, className: topBarButton, children: <MoreHorizontal /> }}
+        footer={(close) =>
+          facts && (
+            <dl className="flex flex-col">
               <div className="flex min-h-6 items-center">
-                <dt className="sr-only">{t.pageMenu.lastEdit}</dt>
-                {/* flex-1: the line takes the menu's width. Sized to its content instead, the button's negative margin
+                <dt className="sr-only">{t.pageMenu.size}</dt>
+                <dd>
+                  {t.pageMenu.words(facts.words)} · {t.pageMenu.characters(facts.characters)}
+                </dd>
+              </div>
+              {edited && (
+                <div className="flex min-h-6 items-center">
+                  <dt className="sr-only">{t.pageMenu.lastEdit}</dt>
+                  {/* flex-1: the line takes the menu's width. Sized to its content instead, the button's negative margin
                     left it a few pixels short and even a short name was cut. */}
-                <dd className="min-w-0 flex-1">
-                  {/* The name is the index's, read with the page: the menu asks for nothing. The history says what changed. */}
-                  <button
-                    type="button"
-                    title={absoluteTime(editedAt)}
-                    onClick={() => {
-                      close()
-                      onHistory()
-                    }}
-                    className="-mx-1 inline-flex min-h-6 max-w-full items-center rounded px-1 underline-offset-4 outline-none hover:text-foreground hover:underline focus-visible:ring-3 focus-visible:ring-ring/50 touch-hit-y"
-                  >
-                    {editor ? (
-                      <>
-                        {/* A long name is cut with an ellipsis; the time after it stays. */}
-                        <span className="min-w-0 truncate">{t.pageMenu.editedBy(editor.name)}</span>
-                        <span className="shrink-0 whitespace-pre"> · {edited}</span>
-                      </>
-                    ) : (
-                      t.pageMenu.edited(edited)
-                    )}
-                  </button>
-                </dd>
-              </div>
-            )}
-            {canPublish && publicUrl && (
-              <div className="flex min-h-6 items-center">
-                <dt className="sr-only">{tp.menu.address}</dt>
-                <dd className="min-w-0 flex-1">
-                  {/* The address is shown, and opens in its own tab: the menu's own action copies it. */}
-                  <a
-                    href={publicUrl}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="-mx-1 inline-flex min-h-6 max-w-full items-center gap-1 rounded px-1 underline-offset-4 outline-none hover:text-foreground hover:underline focus-visible:ring-3 focus-visible:ring-ring/50 touch-hit-y"
-                  >
-                    <Globe aria-hidden="true" className="size-3 shrink-0" />
-                    <span className="min-w-0 truncate">{publicUrl}</span>
-                  </a>
-                </dd>
-              </div>
-            )}
-            {created && (
-              <div className="flex min-h-6 items-center">
-                <dt className="sr-only">{t.pageMenu.createdLabel}</dt>
-                <dd>{t.pageMenu.created(created)}</dd>
-              </div>
-            )}
-          </dl>
-        )
-      }
-    />
+                  <dd className="min-w-0 flex-1">
+                    {/* The name is the index's, read with the page: the menu asks for nothing. The history says what changed. */}
+                    <button
+                      type="button"
+                      title={absoluteTime(editedAt)}
+                      onClick={() => {
+                        close()
+                        onHistory()
+                      }}
+                      className="-mx-1 inline-flex min-h-6 max-w-full items-center rounded px-1 underline-offset-4 outline-none hover:text-foreground hover:underline focus-visible:ring-3 focus-visible:ring-ring/50 touch-hit-y"
+                    >
+                      {editor ? (
+                        <>
+                          {/* A long name is cut with an ellipsis; the time after it stays. */}
+                          <span className="min-w-0 truncate">{t.pageMenu.editedBy(editor.name)}</span>
+                          <span className="shrink-0 whitespace-pre"> · {edited}</span>
+                        </>
+                      ) : (
+                        t.pageMenu.edited(edited)
+                      )}
+                    </button>
+                  </dd>
+                </div>
+              )}
+              {canPublish && publicUrl && (
+                <div className="flex min-h-6 items-center">
+                  <dt className="sr-only">{tp.menu.address}</dt>
+                  <dd className="min-w-0 flex-1">
+                    {/* The address is shown, and opens in its own tab: the menu's own action copies it. */}
+                    <a
+                      href={publicUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="-mx-1 inline-flex min-h-6 max-w-full items-center gap-1 rounded px-1 underline-offset-4 outline-none hover:text-foreground hover:underline focus-visible:ring-3 focus-visible:ring-ring/50 touch-hit-y"
+                    >
+                      <Globe aria-hidden="true" className="size-3 shrink-0" />
+                      <span className="min-w-0 truncate">{publicUrl}</span>
+                    </a>
+                  </dd>
+                </div>
+              )}
+              {created && (
+                <div className="flex min-h-6 items-center">
+                  <dt className="sr-only">{t.pageMenu.createdLabel}</dt>
+                  <dd>{t.pageMenu.created(created)}</dd>
+                </div>
+              )}
+            </dl>
+          )
+        }
+      />
+      {exportOpen && (
+        <ExportDialog
+          page={page}
+          onPrint={() => void navigate(urls.print(page))}
+          onClose={() => setExportOpen(false)}
+        />
+      )}
+      {widthOpen && (
+        <PageWidthDialog
+          own={width}
+          fallback={fallback}
+          onChoose={(w) => {
+            setWidthOpen(false)
+            onWidth(w)
+          }}
+          onClose={() => setWidthOpen(false)}
+        />
+      )}
+    </>
   )
 }

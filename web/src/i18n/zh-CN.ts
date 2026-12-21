@@ -1,5 +1,7 @@
-// The Chinese dictionary, and the shape every language must have: en.ts is
+// The Chinese dictionary, and the shape every language must have: en-US.ts is
 // typed against it, so a missing or extra key does not compile.
+
+import { tagFor } from './current.ts'
 
 export const zhCN = {
   appName: 'PetalBook',
@@ -7,11 +9,13 @@ export const zhCN = {
   // together in one place instead of with a hard-coded full-width colon.
   fmt: {
     colon: '：',
-    labelled: (label: string, detail: string) => `${label}：${detail}`,
+    labeled: (label: string, detail: string) => `${label}：${detail}`,
     note: (text: string, extra: string) => `${text}（${extra}）`,
     list: (items: string[]) => items.join('、'),
     quoted: (text: string, rest: string) => `「${text}」${rest}`,
     sentences: (a: string, b: string) => `${a}。${b}`,
+    // A title with its subtitle as a line: the book-title marks are how a Chinese title is written.
+    titled: (title: string, subtitle?: string) => (subtitle ? `《${title}》｜${subtitle}` : `《${title}》`),
   },
   common: { loading: '正在加载…', close: '关闭', required: '必填', optionalMark: '（可选）' },
   nav: {
@@ -32,7 +36,7 @@ export const zhCN = {
     allTags: '显示全部',
     allTagsLink: (n: number) => `全部标签（${n}）`,
     allFoldersLink: (n: number) => `全部文件夹（${n}）`,
-    moreFolders: '更多…',
+    moreItems: (n: number) => `更多 ${n} 项`,
     fewerTags: '收起',
     expand: '展开',
     collapse: '折叠',
@@ -81,7 +85,7 @@ export const zhCN = {
     saved: '已保存',
     failed: '来源预设保存失败',
   },
-  // Icons and colours of folders and pages (3.10).
+  // Icons and colors of folders and pages (3.10).
   icons: {
     menu: '图标和颜色',
     title: '图标和颜色',
@@ -94,7 +98,16 @@ export const zhCN = {
     emoji: '或者用一个表情',
     emojiPlaceholder: '粘贴或输入一个表情',
     color: '颜色',
-    colors: { red: '红', orange: '橙', amber: '琥珀', green: '绿', teal: '青', blue: '蓝', purple: '紫', pink: '粉' },
+    colors: {
+      red: '红色',
+      orange: '橙色',
+      amber: '琥珀色',
+      green: '绿色',
+      teal: '青色',
+      blue: '蓝色',
+      purple: '紫色',
+      pink: '粉色',
+    },
     noColor: '默认颜色',
     categories: {
       files: '文件和书',
@@ -117,7 +130,7 @@ export const zhCN = {
     pick: (name: string) => `选择图标 ${name}`,
     pickColor: (name: string) => `颜色：${name}`,
   },
-  // Favourites: a person's own list of pages, folders and views of a space.
+  // Favorites: a person's own list of pages, folders and views of a space.
   fav: {
     title: '收藏',
     section: '收藏的页面、文件夹和视图',
@@ -179,7 +192,7 @@ export const zhCN = {
       down: (name: string) => `把「${name}」下移`,
       moved: (name: string, place: number, total: number) => `「${name}」已移到第 ${place} 位，共 ${total} 个`,
       grabbed: (name: string) => `正在拖动「${name}」`,
-      cancelled: '已取消移动',
+      canceled: '已取消移动',
       list: '按你设定的顺序排列的页面',
       tooMany: (n: number) => `页面超过 ${n} 个，无法手动排序。请置顶重要的页面，或按字段排序。`,
       saveFailed: (why: string) => (why ? `顺序没有保存：${why}` : '顺序没有保存。'),
@@ -326,6 +339,11 @@ export const zhCN = {
   },
   toolbar: {
     label: '格式',
+    outdent: '减少缩进',
+    indent: '增加缩进',
+    clearFormat: '清除格式',
+    more: '更多',
+    insertTable: '插入表格',
     bulletList: '无序列表',
     orderedList: '有序列表',
     taskList: '待办列表',
@@ -416,6 +434,68 @@ export const zhCN = {
     clickPage: '打开页面',
     clickPeek: '在侧边预览里打开',
   },
+  // 页面正文的宽度：单个页面自己的（页面菜单里），以及个人默认值（设置里）。
+  pageWidth: {
+    menu: '页面宽度',
+    title: '页面宽度',
+    description: '这一页对所有打开它的人有多宽，会保存在页面里。手机上三种宽度一样。',
+    choices: '页面宽度',
+    useDefault: '用我的默认',
+    standard: '标准',
+    wide: '宽',
+    full: '铺满',
+    standardHint: '较窄的一栏，读起来舒服',
+    wideHint: '更宽的一栏，适合表格和代码',
+    fullHint: '占满整个窗口的宽度',
+    defaultHint: (name: string) => `跟随你的设置：${name}`,
+    current: (name: string, own: boolean) => (own ? `${name}（本页设置）` : `${name}（我的默认）`),
+    saveFailed: '页面宽度没能保存',
+  },
+  // 把一页带出 PetalBook：页面菜单打开的对话框，以及它通向的打印视图。
+  exporting: {
+    menu: '导出…',
+    title: '导出这一页',
+    description: '选择用哪种方式把这一页的副本带出 PetalBook。',
+    choices: '导出为',
+    markdown: 'Markdown',
+    markdownHint: '页面的文本文件',
+    html: 'HTML',
+    htmlHint: '一个到哪都能打开的网页',
+    print: '打印或存为 PDF',
+    printHint: '打开打印视图，在打印对话框里选择“另存为 PDF”。',
+    folderMenu: '导出文件夹…',
+    folderTitle: (name: string) => `导出文件夹“${name}”`,
+    folderDescription: '把这个文件夹和里面的所有页面的副本带出 PetalBook。',
+    folderMarkdown: 'Markdown 文件（zip）',
+    folderMarkdownHint: '页面的文本文件，连同图片和附件，保留文件夹结构',
+    folderSite: 'HTML 网站（zip）',
+    folderSiteHint: '一个小网站，用浏览器打开，或放到任何地方发布',
+    spaceTitle: '导出空间',
+    spaceHelp: '下载这个空间的所有页面和它们用到的附件。',
+    planning: '正在检查导出内容…',
+    ready: (files: number, size: string) => `${files} 个文件，约 ${size}`,
+    download: '下载',
+    downloadHint: '如果没有开始下载，请再点一次“下载”。',
+    tooLarge: (files: number) => `内容太多（${files} 个文件），无法直接下载。大型导出稍后会支持在后台完成。`,
+    forbidden: '你所在的组织不允许从这个空间下载导出文件。',
+    busy: '另一个导出正在进行，请稍等片刻再试。',
+    empty: '这里没有可导出的页面。',
+    failed: '没能准备这个导出',
+    printBar: '打印选项',
+    printAction: '打印 / 存为 PDF',
+    back: '返回',
+    preparing: '正在准备页面…',
+    unavailable: '这个窗口不能打印。请在 Safari 里打开此页，再打印或存为 PDF。',
+    loadFailed: '没能加载要打印的页面',
+    savedVersion: '正在打印已保存的版本',
+    copyLink: '复制链接',
+    copied: '链接已复制',
+    copyFailed: '没能复制链接',
+    tags: '标签',
+    source: '来源',
+    created: '创建',
+    properties: '属性',
+  },
   // 页面顶部的封面图，以及选它的对话框。
   cover: {
     add: '添加封面',
@@ -442,8 +522,8 @@ export const zhCN = {
     empty: '没有匹配的操作',
     results: (n: number) => `${n} 个操作`,
     size: '篇幅',
-    words: (n: number) => `${n.toLocaleString('zh-CN')} 字`,
-    characters: (n: number) => `${n.toLocaleString('zh-CN')} 字符`,
+    words: (n: number) => `${n.toLocaleString(tagFor('zh-CN'))} 字`,
+    characters: (n: number) => `${n.toLocaleString(tagFor('zh-CN'))} 字符`,
     lastEdit: '最后编辑',
     edited: (when: string) => `编辑于${when}`,
     editedBy: (name: string) => `最后编辑：${name}`,
@@ -455,11 +535,13 @@ export const zhCN = {
       newTab: '新标签页 新窗口',
       history: '版本 修订 历史 记录 恢复',
       backlinks: '反向链接 引用 链接 被引用',
-      favourite: '收藏 星标 书签',
+      favorite: '收藏 星标 书签',
       saveVersion: '保存 提交 快照 存一版',
       pin: '置顶 固定 顶部',
       icon: '图标 颜色 表情 符号',
       cover: '封面 横幅 头图 题图 图片 照片',
+      width: '宽度 页宽 铺满 全宽 加宽 版面 栏宽',
+      export: '导出 下载 保存 另存为 pdf 打印 markdown html',
       move: '移动 文件夹 移到 转移',
       delete: '删除 移除 垃圾 丢弃',
     },
@@ -977,6 +1059,8 @@ export const zhCN = {
     uploadOriginalHelp: '插入图片时不压缩，按原文件上传。仅在此浏览器中生效。',
     editMode: '默认编辑模式',
     editModeHelp: '打开页面时默认使用的编辑方式；在编辑器中切换模式时也会同步更新。',
+    pageWidth: '默认页面宽度',
+    pageWidthHelp: '页面正文的宽度，除非页面自己另有设置。单个页面可以在它的 ⋯ 菜单里改。',
     homeTitle: '首页',
     variety: '多样问候',
     varietyHelp: '首页的问候语会随时间、节日和使用情况变化；关闭后只显示 早上好、下午好、晚上好。仅在此浏览器中生效。',
@@ -1013,7 +1097,7 @@ export const zhCN = {
       failed: '保存失败',
     },
   },
-  // The search dialog (⌘K) and the tag colour menu.
+  // The search dialog (⌘K) and the tag color menu.
   search: {
     title: '搜索页面',
     placeholder: '搜索页面…',
@@ -1115,7 +1199,7 @@ export const zhCN = {
     empty: '此空间还没有标签。为页面添加标签后，标签会显示在这里。',
     noMatch: '没有匹配的标签。',
     showMore: (n: number) => `再显示 ${n} 个`,
-    colourSwatch: (tag: string) => `「${tag}」的颜色`,
+    colorSwatch: (tag: string) => `「${tag}」的颜色`,
     more: (tag: string) => `「${tag}」的更多操作`,
     loadFailed: '标签加载失败。',
     rename: '重命名…',
@@ -1135,16 +1219,16 @@ export const zhCN = {
     mergeConfirmTitle: (tag: string, into: string) => `把「${tag}」合并到「${into}」`,
     mergeSummary: (tag: string, into: string, pages: number) =>
       `将「${tag}」合并到「${into}」：${pages} 个页面将被修改。合并后，名称「${tag}」不再存在。`,
-    keepsColour: (into: string) => `「${into}」保留自己的颜色。`,
-    takesColour: (into: string) => `「${into}」没有颜色，将沿用原标签的颜色。`,
+    keepsColor: (into: string) => `「${into}」保留自己的颜色。`,
+    takesColor: (into: string) => `「${into}」没有颜色，将沿用原标签的颜色。`,
     viewsMove: (n: number) => `${n} 个保存的视图将一并合并到目标标签。`,
     mergeConfirm: '合并',
     deleteTitle: (tag: string) => `删除标签「${tag}」`,
     deleteSummary: (tag: string, pages: number) => `将「${tag}」从 ${pages} 个页面中移除。`,
-    deleteExtras: (colour: boolean, views: number) =>
-      colour && views > 0
+    deleteExtras: (color: boolean, views: number) =>
+      color && views > 0
         ? `它的颜色和 ${views} 个保存的视图也将一并删除。`
-        : colour
+        : color
           ? '它的颜色也将一并删除。'
           : views > 0
             ? `它的 ${views} 个保存的视图也将一并删除。`
@@ -1463,6 +1547,7 @@ export const zhCN = {
     tagRemoved: (tag: string) => `移除标签 ${tag}`,
     otherKey: (key: string) => key,
     coverKey: '封面',
+    pageWidthKey: '页面宽度',
     empty_: '（空）',
     loadingVersion: '正在读取这个版本…',
     versionFailed: '这个版本读取失败',
@@ -1633,6 +1718,7 @@ export const zhCN = {
   // The three ways to edit a page (docs/design/editor-and-frontend.md, 7.0).
   modes: {
     withHeader: '同时用 YAML 编辑页面头部（高级）',
+    splitDivider: '调整源码与可视编辑区的宽度',
     label: '编辑模式',
     rich: '所见即所得',
     source: 'Markdown 原文',

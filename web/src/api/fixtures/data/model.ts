@@ -172,7 +172,7 @@ export interface AuthData {
   orgCreation: boolean
   // The organizations the person may join by a verified address of theirs (3.7), with how and their pending request.
   joinable: JoinableOrg[]
-  // Some verified domain joins people to its organisation at sign-up (3.6 d5), by mode: an address there
+  // Some verified domain joins people to its organization at sign-up (3.6 d5), by mode: an address there
   // registers in it even while `register` is false.
   joinDomains: Record<string, { mode: 'auto' | 'request'; tenant: { slug: string; name: string } }>
   // The requests to join that sign-ups became, by the registration link's token (the waiting page).
@@ -196,12 +196,12 @@ export interface AuthData {
   consents: Record<string, ConsentRec>
   // The organization the session last chose (PUT /api/session/tenant); absent: none.
   currentTenant?: string
-  // The page is served on this organisation's own host (GET /api/session says so); absent: the app's own host.
+  // The page is served on this organization's own host (GET /api/session says so); absent: the app's own host.
   host?: SessionHost
-  // The host name[:port] each organisation is served at, by tenant id: the memberships say it, and a handoff to it works.
+  // The host name[:port] each organization is served at, by tenant id: the memberships say it, and a handoff to it works.
   tenantHosts: Record<string, string>
   // What an organization asks of the session before it is entered, by tenant id (docs/api.md, "Security rules per
-  // organisation"): the session says it of the membership, every request into the organization answers its code,
+  // organization"): the session says it of the membership, every request into the organization answers its code,
   // and a verification (its single sign-on, a passkey) lifts it. Absent: nothing is asked.
   gates?: Record<string, TenantVerify>
   // The organization a passkey ceremony was begun for (POST /api/session/verify/passkey/begin).
@@ -309,6 +309,7 @@ export function emptySpace(info: Partial<SpaceInfo> & Pick<SpaceInfo, 'id' | 'na
     info: {
       role: 'owner',
       permissions: ['read', 'write', 'members', 'manage'],
+      canExport: true,
       personal: false,
       sync: 'local',
       inbox: 'Inbox',

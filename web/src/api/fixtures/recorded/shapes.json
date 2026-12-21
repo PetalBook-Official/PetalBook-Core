@@ -63,8 +63,8 @@
       "values": [
        {
         "label": {
-         "en": "string",
-         "zh": "string"
+         "en-US": "string",
+         "zh-CN": "string"
         },
         "value": "string"
        }
@@ -94,7 +94,7 @@
   "lines": {
    "byLang": {
     "?": "number",
-    "en?": "number"
+    "en-US?": "number"
    },
    "max": "number",
    "total": "number"
@@ -119,8 +119,8 @@
       "values": [
        {
         "label": {
-         "en": "string",
-         "zh": "string"
+         "en-US": "string",
+         "zh-CN": "string"
         },
         "value": "string"
        }
@@ -318,8 +318,8 @@
       "values": [
        {
         "label": {
-         "en": "string",
-         "zh": "string"
+         "en-US": "string",
+         "zh-CN": "string"
         },
         "value": "string"
        }
@@ -821,6 +821,7 @@
    "email": "string",
    "emailVerified": "boolean",
    "id": "string",
+   "lang": "string",
    "name": "string",
    "passkeyRequired": "boolean",
    "role": "string",
@@ -990,6 +991,10 @@
      "enabled?": "boolean|null",
      "export?": "string",
      "failed?": "number",
+     "files?": "number",
+     "folder?": "string",
+     "format?": "string",
+     "outcome?": "string",
      "from?": {
       "$or": [
        "null|string",
@@ -1191,6 +1196,8 @@
        ]
       ]
      },
+     "sent?": "number",
+     "streamed?": "boolean",
      "subject?": {
       "id": "string",
       "kind": "string"
@@ -1372,8 +1379,8 @@
   "lines": {
    "byLang": {
     "?": "number",
-    "en?": "number",
-    "zh-Hans?": "number"
+    "en-US?": "number",
+    "zh-CN?": "number"
    },
    "max": "number",
    "total": "number"
@@ -1398,8 +1405,8 @@
       "values": [
        {
         "label": {
-         "en": "string",
-         "zh": "string"
+         "en-US": "string",
+         "zh-CN": "string"
         },
         "value": "string"
        }
@@ -2700,8 +2707,8 @@
       "values": [
        {
         "label": {
-         "en": "string",
-         "zh": "string"
+         "en-US": "string",
+         "zh-CN": "string"
         },
         "value": "string"
        }
@@ -3292,9 +3299,12 @@
    "$or": [
     "null",
     {
+     "builtin": "boolean",
      "bytes": "number",
      "id": "string",
+     "languages": [],
      "name": "string",
+     "outside": "number",
      "pages": "number",
      "state": "string",
      "tenant": {
@@ -3462,6 +3472,7 @@
   "maxUpload": "number",
   "spaces": [
    {
+    "canExport": "boolean",
     "directRole": "string",
     "disabled": "boolean",
     "icon": {
@@ -3657,6 +3668,7 @@
   "message": "string"
  },
  "GET /api/session 200": {
+  "defaultLanguage": "string",
   "hold": "null|string",
   "methods?": {
    "password": "boolean"
@@ -3685,6 +3697,7 @@
      "email": "string",
      "emailVerified?": "boolean",
      "id": "string",
+     "lang?": "string",
      "name": "string",
      "passkeyRequired?": "boolean",
      "permissions": [
@@ -3772,6 +3785,7 @@
  "GET /api/spaces 200": {
   "spaces": [
    {
+    "canExport": "boolean",
     "directRole": "string",
     "directRoleName?": "string",
     "disabled": "boolean",
@@ -3961,13 +3975,13 @@
    "$or": [
     "null",
     {
-     "en?": {
+     "en-US?": {
       "filter": [],
       "folder": "string"
      },
      "filter?": [],
      "folder?": "string",
-     "zh-Hans?": {
+     "zh-CN?": {
       "filter": [],
       "folder": "string"
      }
@@ -3975,6 +3989,28 @@
    ]
   },
   "inEffect": "boolean"
+ },
+ "GET /api/spaces/default/export 400": {
+  "error": "string",
+  "message": "string"
+ },
+ "GET /api/spaces/default/export 404": {
+  "error": "string",
+  "message": "string"
+ },
+ "GET /api/spaces/default/export/plan 200": {
+  "bytes": "number",
+  "files": "number",
+  "mode": "string",
+  "type": "string"
+ },
+ "GET /api/spaces/default/export/plan 400": {
+  "error": "string",
+  "message": "string"
+ },
+ "GET /api/spaces/default/export/plan 404": {
+  "error": "string",
+  "message": "string"
  },
  "GET /api/spaces/default/favorites 200": {
   "items": [
@@ -4174,10 +4210,10 @@
   },
   "meta": {
    "author?": "string",
-   "colour?": "string",
    "created": "string",
    "due?": "string",
    "flag?": "boolean",
+   "hue?": "string",
    "id": "string",
    "labels?": [
     "string"
@@ -4195,6 +4231,7 @@
     ]
    },
    "points?": "number",
+   "publish?": "boolean",
    "series?": "string",
    "size?": "number",
    "slug?": "string",
@@ -4203,8 +4240,7 @@
    "tags?": [
     "string"
    ],
-   "title?": "string",
-   "publish?": "boolean"
+   "title?": "string"
   },
   "partialProps?": [
    "string"
@@ -4644,13 +4680,13 @@
    "$or": [
     "null",
     {
-     "en?": {
+     "en-US?": {
       "filter": [],
       "folder": "string"
      },
      "filter?": [],
      "folder?": "string",
-     "zh-Hans?": {
+     "zh-CN?": {
       "filter": [],
       "folder": "string"
      }
@@ -4658,6 +4694,28 @@
    ]
   },
   "inEffect": "boolean"
+ },
+ "GET /api/spaces/{}/export 400": {
+  "error": "string",
+  "message": "string"
+ },
+ "GET /api/spaces/{}/export 404": {
+  "error": "string",
+  "message": "string"
+ },
+ "GET /api/spaces/{}/export/plan 200": {
+  "bytes": "number",
+  "files": "number",
+  "mode": "string",
+  "type": "string"
+ },
+ "GET /api/spaces/{}/export/plan 400": {
+  "error": "string",
+  "message": "string"
+ },
+ "GET /api/spaces/{}/export/plan 404": {
+  "error": "string",
+  "message": "string"
  },
  "GET /api/spaces/{}/favorites 200": {
   "items": [
@@ -4934,10 +4992,10 @@
   },
   "meta": {
    "author?": "string",
-   "colour?": "string",
    "created": "string",
    "due?": "string",
    "flag?": "boolean",
+   "hue?": "string",
    "id": "string",
    "labels?": [
     "string"
@@ -4955,6 +5013,7 @@
     ]
    },
    "points?": "number",
+   "publish?": "boolean",
    "series?": "string",
    "size?": "number",
    "slug?": "string",
@@ -4963,8 +5022,7 @@
    "tags?": [
     "string"
    ],
-   "title?": "string",
-   "publish?": "boolean"
+   "title?": "string"
   },
   "partialProps?": [
    "string"
@@ -5357,6 +5415,7 @@
     "email": "string",
     "emailVerified": "boolean",
     "id": "string",
+    "lang": "string",
     "lastActive?": "string",
     "name": "string",
     "passkeyRequired": "boolean",
@@ -5414,6 +5473,7 @@
    "emailVerified": "boolean",
    "emails": [],
    "id": "string",
+   "lang": "string",
    "name": "string",
    "passkeyRequired": "boolean",
    "passkeys": "number",
@@ -5504,6 +5564,7 @@
    "email": "string",
    "emailVerified": "boolean",
    "id": "string",
+   "lang": "string",
    "name": "string",
    "passkeyRequired": "boolean",
    "role": "string",
@@ -5859,6 +5920,7 @@
   "message": "string"
  },
  "PATCH /api/spaces/{} 200": {
+  "canExport": "boolean",
   "directRole": "string",
   "disabled": "boolean",
   "icon": {
@@ -6045,6 +6107,7 @@
    "email": "string",
    "emailVerified": "boolean",
    "id": "string",
+   "lang": "string",
    "name": "string",
    "passkeyRequired": "boolean",
    "quota": {
@@ -6107,6 +6170,7 @@
    "email": "string",
    "emailVerified": "boolean",
    "id": "string",
+   "lang": "string",
    "name": "string",
    "passkeyRequired": "boolean",
    "role": "string",
@@ -6439,6 +6503,7 @@
     "email": "string",
     "emailVerified": "boolean",
     "id": "string",
+    "lang": "string",
     "name": "string",
     "passkeyRequired": "boolean",
     "role": "string",
@@ -6867,6 +6932,7 @@
    "email": "string",
    "emailVerified": "boolean",
    "id": "string",
+   "lang": "string",
    "name": "string",
    "passkeyRequired": "boolean",
    "role": "string",
@@ -6899,6 +6965,78 @@
  "POST /api/admin/users/{}/view-as 400": {
   "error": "string",
   "message": "string"
+ },
+ "POST /api/admin/welcome/builtin 200": {
+  "created": "boolean",
+  "space": {
+   "id": "string",
+   "name": "string"
+  },
+  "welcome": {
+   "caps": {
+    "bytes": "number",
+    "pages": "number"
+   },
+   "effective": {
+    "source": "string",
+    "space": "string"
+   },
+   "follows": "boolean",
+   "locked": "boolean",
+   "own": "string",
+   "template": {
+    "builtin": "boolean",
+    "bytes": "number",
+    "id": "string",
+    "languages": [
+     {
+      "pages": "number",
+      "tag": "string"
+     }
+    ],
+    "name": "string",
+    "outside": "number",
+    "pages": "number",
+    "state": "string",
+    "tenant": "null"
+   }
+  }
+ },
+ "POST /api/admin/welcome/builtin 201": {
+  "created": "boolean",
+  "space": {
+   "id": "string",
+   "name": "string"
+  },
+  "welcome": {
+   "caps": {
+    "bytes": "number",
+    "pages": "number"
+   },
+   "effective": {
+    "source": "string",
+    "space": "string"
+   },
+   "follows": "boolean",
+   "locked": "boolean",
+   "own": "string",
+   "template": {
+    "builtin": "boolean",
+    "bytes": "number",
+    "id": "string",
+    "languages": [
+     {
+      "pages": "number",
+      "tag": "string"
+     }
+    ],
+    "name": "string",
+    "outside": "number",
+    "pages": "number",
+    "state": "string",
+    "tenant": "null"
+   }
+  }
  },
  "POST /api/auth/discover 200": {
   "sso": "null"
@@ -7008,6 +7146,7 @@
    "email": "string",
    "emailVerified": "boolean",
    "id": "string",
+   "lang": "string",
    "name": "string",
    "passkeyRequired": "boolean",
    "permissions": [
@@ -7085,6 +7224,7 @@
    "email": "string",
    "emailVerified": "boolean",
    "id": "string",
+   "lang": "string",
    "name": "string",
    "passkeyRequired": "boolean",
    "permissions": [
@@ -7175,6 +7315,7 @@
   "message": "string"
  },
  "POST /api/spaces 201": {
+  "canExport": "boolean",
   "directRole": "string",
   "disabled": "boolean",
   "icon": {
@@ -7311,8 +7452,8 @@
     "name": "string"
    },
    "meta": {
-    "colour?": "string",
     "created": "string",
+    "hue?": "string",
     "id": "string",
     "size?": "number",
     "slug": "string",
@@ -7434,12 +7575,12 @@
   },
   "meta": {
    "color?": "string",
-   "colour?": "string",
    "cover?": "string",
    "created": "string",
    "due?": "string",
    "extra?": "number",
    "fine?": "string",
+   "hue?": "string",
    "icon?": "string",
    "id": "string",
    "labels?": [
@@ -7461,6 +7602,7 @@
     "a": "number"
    },
    "points?": "number|string",
+   "publish?": "boolean",
    "series?": "string",
    "size?": "number",
    "slug?": "string",
@@ -7482,8 +7624,7 @@
     "string"
    ],
    "title?": "string",
-   "type?": "string",
-   "publish?": "boolean"
+   "type?": "string"
   },
   "partialProps?": [
    "string"
@@ -7874,8 +8015,8 @@
     "name": "string"
    },
    "meta": {
-    "colour?": "string",
     "created": "string",
+    "hue?": "string",
     "id": "string",
     "size?": "number",
     "slug": "string",
@@ -8080,12 +8221,12 @@
   },
   "meta": {
    "color?": "string",
-   "colour?": "string",
    "cover?": "string",
    "created": "string",
    "due?": "string",
    "extra?": "number",
    "fine?": "string",
+   "hue?": "string",
    "icon?": "string",
    "id": "string",
    "labels?": [
@@ -8107,6 +8248,7 @@
     "a": "number"
    },
    "points?": "number|string",
+   "publish?": "boolean",
    "series?": "string",
    "size?": "number",
    "slug?": "string",
@@ -8128,8 +8270,7 @@
     "string"
    ],
    "title?": "string",
-   "type?": "string",
-   "publish?": "boolean"
+   "type?": "string"
   },
   "partialProps?": [
    "string"
@@ -8551,8 +8692,8 @@
       "values": [
        {
         "label": {
-         "en": "string",
-         "zh": "string"
+         "en-US": "string",
+         "zh-CN": "string"
         },
         "value": "string"
        }
@@ -8588,8 +8729,8 @@
   "lines": {
    "byLang": {
     "?": "number",
-    "en?": "number",
-    "zh-Hans?": "number"
+    "en-US?": "number",
+    "zh-CN?": "number"
    },
    "max": "number",
    "total": "number"
@@ -8614,8 +8755,8 @@
       "values": [
        {
         "label": {
-         "en": "string",
-         "zh": "string"
+         "en-US": "string",
+         "zh-CN": "string"
         },
         "value": "string"
        }
@@ -8877,8 +9018,8 @@
       "values": [
        {
         "label": {
-         "en": "string",
-         "zh": "string"
+         "en-US": "string",
+         "zh-CN": "string"
         },
         "value": "string"
        }
@@ -8963,8 +9104,8 @@
       "values": [
        {
         "label": {
-         "en": "string",
-         "zh": "string"
+         "en-US": "string",
+         "zh-CN": "string"
         },
         "value": "string"
        }
@@ -9229,10 +9370,6 @@
    "$or": [
     "null",
     {
-     "en?": {
-      "filter": [],
-      "folder": "string"
-     },
      "en-US?": {
       "filter": [],
       "folder": "string"
@@ -9249,7 +9386,7 @@
      "folder?": "string",
      "tag?": "string",
      "type?": "string",
-     "zh-Hans?": {
+     "zh-CN?": {
       "filter": [],
       "folder": "string"
      }
@@ -9800,10 +9937,6 @@
    "$or": [
     "null",
     {
-     "en?": {
-      "filter": [],
-      "folder": "string"
-     },
      "en-US?": {
       "filter": [],
       "folder": "string"
@@ -9820,7 +9953,7 @@
      "folder?": "string",
      "tag?": "string",
      "type?": "string",
-     "zh-Hans?": {
+     "zh-CN?": {
       "filter": [],
       "folder": "string"
      }

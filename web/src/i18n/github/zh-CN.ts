@@ -17,7 +17,7 @@ export const githubZhCN: GitHubMessages = {
     checkingAgain: '正在检查…',
     checkFailed: '无法检查',
     owner: '所有者',
-    organisation: '组织',
+    organization: '组织',
     moreOwners: '更多账号',
     viaUser: '使用你自己的 GitHub 账号创建，GitHub 对你的账号设置的规则同样适用。',
     viaApp: '通过你所在组织自己的 GitHub 安装创建。',

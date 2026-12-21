@@ -9,7 +9,7 @@ import { Button } from '@/components/ui/button'
 import { usePageStyle } from '@/lib/icons/useStyles'
 import { tcal } from '@/i18n/calendar'
 
-// What the calendar and the timeline share: the link to a page (with its icon and colour, as the other views show
+// What the calendar and the timeline share: the link to a page (with its icon and color, as the other views show
 // them, and the side peek a click opens when the person chose it), and the buttons above them.
 
 export type StyleOf = ReturnType<typeof usePageStyle>

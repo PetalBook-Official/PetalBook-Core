@@ -5,7 +5,7 @@ import { Route, Routes } from 'react-router'
 import type { FixtureData } from '@/api/fixtures/data/model'
 import { SidebarProvider } from '@/components/ui/sidebar'
 import { tt } from '@/i18n/tenants'
-import { tenantsEn } from '@/i18n/tenants/en'
+import { tenantsEn } from '@/i18n/tenants/en-US'
 import { tenantsZhCN } from '@/i18n/tenants/zh-CN'
 import { click, installDomShims, locationText, mount, settle, type, type FxMounted } from '@/testing/harness'
 import { addPerson, addTenant, asTenantAdmin, tenancyOn } from '@/testing/adminScene'
@@ -99,7 +99,7 @@ const adminCalls = () =>
 const dual = (d: FixtureData) => void d.admin.scopeTenants.push(ids.acme, ids.beta)
 
 describe("the console's scope selector", () => {
-  it('lists the site, the default organisation, then the tenants the person administers by name; the current one is checked', async () => {
+  it('lists the site, the default organization, then the tenants the person administers by name; the current one is checked', async () => {
     await open(() => '/admin/users/all', dual)
     await settle(() => trigger() !== null, 'the selector')
     expect(trigger()!.getAttribute('aria-label')).toBe(tt.scope.selector.current(tt.scope.selector.site))
@@ -107,12 +107,12 @@ describe("the console's scope selector", () => {
     await settle(() => items().length === 4, 'the four choices')
     expect(items().map(label)).toEqual([tt.scope.selector.site, 'Default', 'Acme', 'Beta Labs'])
     expect(items().map((i) => i.getAttribute('aria-selected'))).toEqual(['true', 'false', 'false', 'false'])
-    // The default organisation says what it is.
+    // The default organization says what it is.
     expect(items()[1]!.textContent).toContain(tt.scope.selector.defaultSub)
     // Who is in it, in both languages.
     expect([tenantsZhCN.scope.selector.defaultSub, tenantsEn.scope.selector.defaultSub]).toEqual([
       '未加入其他组织的用户',
-      'People not in another organisation',
+      'People not in another organization',
     ])
     expect(items()[1]!.textContent).toContain('未加入其他组织的用户')
   })
@@ -191,7 +191,7 @@ describe("the console's scope selector", () => {
     expect(card()!.querySelector('[role="group"]')?.getAttribute('aria-label')).toBe(tt.scope.selector.label)
   })
 
-  it('shows a site administrator who administers no tenant of their own the whole site, the default organisation and the first organisations, with a search for the rest', async () => {
+  it('shows a site administrator who administers no tenant of their own the whole site, the default organization and the first organizations, with a search for the rest', async () => {
     await open(
       () => '/admin/users/all',
       () => {},
@@ -237,7 +237,7 @@ describe("the console's scope selector", () => {
   })
 
   it('truncates a long name instead of widening the page, and keeps it whole in the title', async () => {
-    const long = 'An organisation with a very long name that would not fit in any header'
+    const long = 'An organization with a very long name that would not fit in any header'
     await open(
       () => '/admin/users/all',
       (d) => {
@@ -482,14 +482,14 @@ describe("the console's scope selector", () => {
     const fills = () => m!.requests.filter((r) => r.url === '/api/admin/tenants?limit=8')
     const remembered = (d: FixtureData) => `pb.admin.recentScopes.${d.auth.users[0]!.id}`
     let me = ''
-    // Nine more organisations, after Acme and Beta by name.
+    // Nine more organizations, after Acme and Beta by name.
     const many = (d: FixtureData) => {
       me = d.auth.users[0]!.id
       for (let i = 1; i <= 9; i++) ids[`zeta${i}`] = addTenant(d, `zeta${i}`, `Zeta ${i}`).id
     }
     const stored = () => JSON.parse(localStorage.getItem(`pb.admin.recentScopes.${me}`) ?? '[]') as string[]
 
-    it('lists the remembered places after the listed ones, then fills up to eight organisations by name with one request', async () => {
+    it('lists the remembered places after the listed ones, then fills up to eight organizations by name with one request', async () => {
       await open(
         () => '/admin/users/all',
         (d) => {
@@ -521,7 +521,7 @@ describe("the console's scope selector", () => {
       // The one that no longer leads anywhere is taken out of the device's list.
       await settle(() => !stored().includes('NOSUCHTNT0'), 'the stale one forgotten')
       expect(stored()).toEqual([ids.zeta9, ids.zeta8])
-      // One request for the first organisations, of the site's own client, however often the panel opens.
+      // One request for the first organizations, of the site's own client, however often the panel opens.
       await click(document.body)
       await settle(() => items().length === 0, 'closed')
       await click(trigger())
@@ -586,10 +586,10 @@ describe("the console's scope selector", () => {
       ).toEqual([])
     })
 
-    it('enters the default organisation as an organisation: its pages carry its scope, and its settings point to the site', async () => {
+    it('enters the default organization as an organization: its pages carry its scope, and its settings point to the site', async () => {
       await open(() => '/admin/users/all', many)
       await choose('Default')
-      await settle(() => locationText() === `/admin/t/${HOME}/users`, 'in the default organisation')
+      await settle(() => locationText() === `/admin/t/${HOME}/users`, 'in the default organization')
       // Its people are accounts (it has no memberships), listed in its scope.
       await settle(
         () => adminCalls().some((r) => r.url.startsWith('/api/users') && r.scope === `tenant:${HOME}`),

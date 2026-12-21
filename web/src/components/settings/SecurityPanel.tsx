@@ -33,7 +33,7 @@ export function SecurityPanel() {
   if (account.isError)
     return (
       <ErrorState
-        message={t.fmt.labelled(t.settings.loadFailed, account.error.message)}
+        message={t.fmt.labeled(t.settings.loadFailed, account.error.message)}
         onRetry={() => void account.refetch()}
       />
     )
@@ -71,7 +71,7 @@ function Sections({ account }: { account: AccountInfo }) {
   return (
     <>
       {linkError && (
-        <FormMessage focusRef={messageRef}>{t.fmt.labelled(ts.identities.linkFailed, linkError)}</FormMessage>
+        <FormMessage focusRef={messageRef}>{t.fmt.labeled(ts.identities.linkFailed, linkError)}</FormMessage>
       )}
       <SignInMethods account={account} onPassword={() => setPasswordOpen(true)} />
       <Dialog open={passwordOpen} onOpenChange={setPasswordOpen}>

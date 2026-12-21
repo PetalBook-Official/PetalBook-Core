@@ -31,7 +31,7 @@ import {
 // people's writes, reads of the views that are served at one moment and arrive later, a read called off when a write
 // starts and the read made after its answer, address changes (back, forward, a link), and leaving and coming back while
 // a write is on its way. While a write is on its way the page has the tabs and the tools off: an edit, a revert or a
-// pick, or an address change, tried then is refused by the guard modelled here, and nothing of the views read is taken in.
+// pick, or an address change, tried then is refused by the guard modeled here, and nothing of the views read is taken in.
 // The read made after a write may fail or run out of time (a slow read is one that times out): when the write was
 // answered, the answer is put in the cache as the views (unless a read made after it arrived), and the views are read
 // again in the background a bounded number of times. A write that ran out of time may still be made by the server later.

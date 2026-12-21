@@ -4,7 +4,7 @@ import { createRoot, type Root } from 'react-dom/client'
 import { act } from 'react'
 import { Avatar, OrgLogo } from './Avatar'
 
-// The picture of a person and the logo of an organisation: the image when there is one, else the default.
+// The picture of a person and the logo of an organization: the image when there is one, else the default.
 
 let root: Root | undefined
 let host: HTMLElement | undefined
@@ -37,7 +37,7 @@ describe('Avatar', () => {
     expect(h.querySelector('[role="img"]')!.getAttribute('aria-label')).toBe('Tang Wei')
   })
 
-  it('shows the initials on the colour the server sent, from the variables of both themes', () => {
+  it('shows the initials on the color the server sent, from the variables of both themes', () => {
     const h = show(<Avatar id="u1" name="Tang Wei" avatar={{ initials: 'TW', colour: 7 }} />)
     const el = h.querySelector<HTMLElement>('[data-slot="avatar"]')!
     expect(el.textContent).toBe('TW')
@@ -49,8 +49,8 @@ describe('Avatar', () => {
   it('makes the default as the server does when the list carries no avatar', () => {
     const h = show(<Avatar id="a" name="Tang Wei" />)
     const el = h.querySelector<HTMLElement>('[data-slot="avatar"]')!
-    // colourOf("a") is 4 on the server.
-    expect([el.textContent, el.getAttribute('data-colour')]).toEqual(['TW', '4'])
+    // colorOf("a") is 4 on the server.
+    expect([el.textContent, el.getAttribute('data-color')]).toEqual(['TW', '4'])
   })
 
   it('fits two Han characters in the circle: smaller type than one letter', () => {
@@ -76,7 +76,7 @@ describe('Avatar', () => {
 })
 
 describe('OrgLogo', () => {
-  it('shows the logo, or the first letter, or the organisation icon', () => {
+  it('shows the logo, or the first letter, or the organization icon', () => {
     const h = show(<OrgLogo logo={{ url: '/api/avatars/tenants/t1?v=1' }} name="Acme" />)
     expect(h.querySelector('img')!.getAttribute('src')).toBe('/api/avatars/tenants/t1?v=1')
     act(() => root!.render(<OrgLogo logo={null} name="acme" letter />))

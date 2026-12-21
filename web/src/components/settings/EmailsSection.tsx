@@ -21,9 +21,8 @@ import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { useIsMobile } from '@/hooks/use-mobile'
-import { t } from '@/i18n'
+import { lang, t } from '@/i18n'
 import { tm } from '@/i18n/mail'
-import { mailLang } from '@/pages/auth/MailPages'
 import { SettingsSection } from './SettingsParts'
 
 // What an address is: primary, and verified, not verified or only marked by an administrator. Shared by the person's
@@ -72,7 +71,7 @@ const errorText = (err: unknown) => {
   return err.message
 }
 
-// The person's addresses while their organisation allows more than one (accounts.multipleEmails): the list with what
+// The person's addresses while their organization allows more than one (accounts.multipleEmails): the list with what
 // each one is, asking for a link again, making a verified one primary, removing one that is not, and adding one.
 export function EmailsSection({ account }: { account: AccountInfo }) {
   const qc = useQueryClient()
@@ -98,7 +97,7 @@ export function EmailsSection({ account }: { account: AccountInfo }) {
   }
   const verify = (e: AccountEmail) =>
     run(`verify:${e.email}`, async () => {
-      await (e.primary ? api.requestEmailVerify(mailLang()) : api.resendEmailVerify(e.email, mailLang()))
+      await (e.primary ? api.requestEmailVerify(lang) : api.resendEmailVerify(e.email, lang))
       setMessage({ tone: 'info', text: tm.emails.sent(e.email) })
     })
   const makePrimary = (e: AccountEmail) =>
@@ -177,7 +176,7 @@ export function EmailsSection({ account }: { account: AccountInfo }) {
                       variant="outline"
                       size="sm"
                       disabled={busy !== ''}
-                      aria-label={t.fmt.labelled(tm.emails.verify, e.email)}
+                      aria-label={t.fmt.labeled(tm.emails.verify, e.email)}
                       onClick={() => void verify(e)}
                     >
                       <MailCheck aria-hidden="true" />
@@ -190,7 +189,7 @@ export function EmailsSection({ account }: { account: AccountInfo }) {
                       variant="outline"
                       size="sm"
                       disabled={busy !== ''}
-                      aria-label={t.fmt.labelled(tm.emails.makePrimary, e.email)}
+                      aria-label={t.fmt.labeled(tm.emails.makePrimary, e.email)}
                       onClick={() => void makePrimary(e)}
                     >
                       <Star aria-hidden="true" />
@@ -203,7 +202,7 @@ export function EmailsSection({ account }: { account: AccountInfo }) {
                       variant="outline"
                       size="sm"
                       disabled={busy !== ''}
-                      aria-label={t.fmt.labelled(tm.emails.remove, e.email)}
+                      aria-label={t.fmt.labeled(tm.emails.remove, e.email)}
                       onClick={() => setRemoving(e)}
                     >
                       <Trash2 aria-hidden="true" />
@@ -274,7 +273,7 @@ function AddEmailInner({
     setBusy(true)
     setError('')
     try {
-      await api.addEmail(value, mailLang())
+      await api.addEmail(value, lang)
       setSent(tm.emails.sent(value))
       onAdded()
     } catch (err) {

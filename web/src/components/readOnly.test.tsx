@@ -81,6 +81,9 @@ const hasButtonText = (text: string) =>
   [...document.querySelectorAll('button')].some((b) => b.textContent?.includes(text))
 const hasLink = (label: string) => document.querySelector(`a[aria-label="${label}"]`) !== null
 
+// The page-width row says the width the page has beside its label (the menu's own text is both).
+const widthRow = t.pageWidth.menu + t.pageWidth.standard
+
 describe('the file list and the sidebar', () => {
   it('an owner and an editor have every entry point', async () => {
     for (const role of ['owner', 'editor'] as const) {
@@ -101,7 +104,7 @@ describe('the file list and the sidebar', () => {
     }
   })
 
-  it('a viewer has no new page, new folder, import, quick note, tag colour, dragging or selecting; the page is still there to open', async () => {
+  it('a viewer has no new page, new folder, import, quick note, tag color, dragging or selecting; the page is still there to open', async () => {
     await openList('viewer')
     expect(byLabel(t.list.newPage)).toBeNull()
     expect(byLabel(t.manage.newFolder)).toBeNull()
@@ -192,6 +195,8 @@ describe('the page editor', () => {
       t.pins.pin,
       t.icons.menu,
       t.cover.add,
+      widthRow,
+      t.exporting.menu,
       t.editor.move,
       t.editor.delete,
     ])
@@ -220,7 +225,8 @@ describe('the page editor', () => {
     expect(byLabel(t.editor.saveVersion)).toBeNull()
     expect(document.body.textContent).toContain(t.permissions.readOnly)
     // Only the history is on the menu: looking at versions is reading.
-    expect(await menuLabels()).toEqual([t.history.open])
+    // (and taking a copy out: reading is all that needs.)
+    expect(await menuLabels()).toEqual([t.history.open, t.exporting.menu])
     // Nothing was sent that changes the page: no draft, no save.
     expect(writes()).toEqual([])
   })

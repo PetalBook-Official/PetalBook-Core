@@ -142,7 +142,7 @@ export function PersonAudit({ u }: { u: User }) {
         rowAttrs={(r) => ({ 'data-audit': r.id, 'data-tone': auditTone(r) })}
         loading={list.isPending}
         fetching={list.isFetching && !list.isPending}
-        error={list.isError ? t.fmt.labelled(tc.person.audit.loadFailed, list.error.message) : undefined}
+        error={list.isError ? t.fmt.labeled(tc.person.audit.loadFailed, list.error.message) : undefined}
         onRetry={() => void list.refetch()}
         empty={tc.person.audit.empty}
         paging={{

@@ -27,7 +27,7 @@ export interface CaptchaState {
   missing: boolean
 }
 
-// `tenant` is the slug of the organisation the form is opened for: its captcha settings are the ones asked.
+// `tenant` is the slug of the organization the form is opened for: its captcha settings are the ones asked.
 export function useCaptcha(
   ctx: CaptchaContext,
   { auto = true, tenant }: { auto?: boolean; tenant?: string } = {},

@@ -7,7 +7,7 @@ import { t } from '@/i18n'
 import { click, installDomShims, mount, settle, type, type FxMounted } from '@/testing/harness'
 import HistoryMode from './HistoryMode'
 
-// Comparing two versions of a page in a shared space that several people worked on colours each change by its editor;
+// Comparing two versions of a page in a shared space that several people worked on colors each change by its editor;
 // one person's range looks as it always did.
 
 vi.mock('@/components/editor/code/mermaidRender', () => ({ renderDiagram: () => new Promise<string>(() => undefined) }))
@@ -114,7 +114,7 @@ describe('a comparison across versions by several people', () => {
     expect(document.querySelector('.pb-ed')).toBeNull()
   })
 
-  it('is not coloured, and says so, across more than 30 versions', async () => {
+  it('is not colored, and says so, across more than 30 versions', async () => {
     const { commits } = await open((s, now) => {
       const page = seedSharedPage(s, now, ['Ana', 'Ben', 'Cyd'])
       recordVersions(
@@ -155,10 +155,10 @@ describe('a comparison across versions by several people', () => {
     const held = m!.requests.filter((r) => middle.some((c) => r.url.includes(c)))
     expect(held).toHaveLength(1)
     expect(held.every((r) => !r.signal?.aborted)).toBe(true)
-    // Another version is chosen: what was on its way is cancelled.
+    // Another version is chosen: what was on its way is canceled.
     const sels = [...document.querySelectorAll('select')]
     await type(sels[2], commits[2])
     expect(commits[2]).toBeTruthy()
-    await settle(() => held.every((r) => r.signal?.aborted), 'the reads were cancelled')
+    await settle(() => held.every((r) => r.signal?.aborted), 'the reads were canceled')
   })
 })

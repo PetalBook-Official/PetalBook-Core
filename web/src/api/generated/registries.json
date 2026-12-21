@@ -1333,6 +1333,11 @@
           "name": "file_downloaded",
           "site": false,
           "sensitive": false
+        },
+        {
+          "name": "page_downloaded",
+          "site": false,
+          "sensitive": false
         }
       ]
     },
@@ -1372,6 +1377,7 @@
     "storage.assets",
     "storage.assets.ownStorageExempt",
     "recycle.days",
+    "exports.members",
     "exports.days",
     "exports.maxBytes",
     "drop.maxBytes",
@@ -1427,6 +1433,7 @@
     "storage.advanced.prefetch.enabled",
     "storage.advanced.prefetch.activeDays",
     "daily.languages",
+    "language.default",
     "mail.useSite",
     "daily.useSiteApis",
     "connections.useSiteApps",
@@ -1481,6 +1488,7 @@
     "admin.viewAs.notify": "order",
     "audit.retentionDays": "higher",
     "captcha.contexts": "document",
+    "exports.members": "order",
     "files.maxBytes": "lower",
     "limits.credentialPerMinute": "lower",
     "registration.approval": "higher",

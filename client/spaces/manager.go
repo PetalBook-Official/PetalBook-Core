@@ -338,6 +338,11 @@ func (m *Manager) doOpen(sl *slot, e Entry) {
 	case m.sem <- struct{}{}:
 		sp, err = m.opt.Open(m.base, e)
 		<-m.sem
+		if err == nil {
+			if rerr := m.reg.RefreshInbox(m.base, e.ID, sp); rerr != nil {
+				m.log.Warn("could not refresh the inbox of a space from its files", "space", e.ID, "error", rerr)
+			}
+		}
 	case <-m.base.Done():
 		err = ErrClosed
 	}

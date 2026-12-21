@@ -109,7 +109,7 @@ func TestUnknownFieldsAndOrderSurviveEdits(t *testing.T) {
 	if got != want {
 		t.Fatalf("got\n%s\nwant\n%s", got, want)
 	}
-	// Reordering is honoured ("in the order given").
+	// Reordering is honored ("in the order given").
 	m3 := Meta{m[2], m[0], m[1]}
 	d.SetMeta(m3)
 	if keys := keyList(Parse(d.Bytes()).Meta()); strings.Join(keys, ",") != "title,id,series" {
@@ -433,7 +433,7 @@ func TestDatesInPropertiesAreWrittenUnquoted(t *testing.T) {
 }
 
 func TestKeyKinds(t *testing.T) {
-	for _, k := range []string{"id", "title", "subtitle", "source", "tags", "created", "type", "icon", "color", "cover"} {
+	for _, k := range []string{"id", "title", "subtitle", "source", "tags", "created", "type", "icon", "color", "cover", "page_width"} {
 		if !IsBuiltinKey(k) {
 			t.Errorf("%s is built in", k)
 		}
@@ -557,6 +557,28 @@ func TestTagsAndSourcesAreText(t *testing.T) {
 	for _, want := range []string{"tags: [2024, true, 栀子]\n", "source: [1999, 书]\n", "title: 新\n"} {
 		if !strings.Contains(out, want) {
 			t.Errorf("missing %q in\n%s", want, out)
+		}
+	}
+}
+
+// A page's width is one of three words; anything else a header written by hand holds is no width, so the reader's own
+// default applies.
+func TestPageWidthIsOneOfThreeOrNothing(t *testing.T) {
+	for _, c := range []struct{ yaml, want string }{
+		{"page_width: wide\n", "wide"},
+		{"page_width: full\n", "full"},
+		{"page_width: standard\n", "standard"},
+		{"page_width: \"  wide \"\n", "wide"},
+		{"page_width: Wide\n", ""},
+		{"page_width: huge\n", ""},
+		{"page_width: 960\n", ""},
+		{"page_width: [wide]\n", ""},
+		{"page_width:\n", ""},
+		{"", ""},
+	} {
+		m := Parse([]byte("---\nid: 01JD3K8Q7Z\n" + c.yaml + "---\nbody\n")).Meta()
+		if got := m.PageWidth(); got != c.want {
+			t.Errorf("%q: width %q, want %q", c.yaml, got, c.want)
 		}
 	}
 }

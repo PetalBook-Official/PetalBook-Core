@@ -116,7 +116,7 @@ func (g *weighed) release(n int64) {
 // without reading further), checks its type by its bytes (ErrType), reads its
 // size from the header (ErrTooLarge over MaxPixels, before any pixel is
 // allocated), decodes it (ErrInvalid; the first frame of a GIF), crops the
-// centre to a square, scales it to Size x Size and encodes it as a PNG, with
+// center to a square, scales it to Size x Size and encodes it as a PNG, with
 // an alpha channel only when something in it is transparent. A JPEG's EXIF
 // orientation is applied; all other metadata is dropped by construction.
 // It waits for its turn when decodes of large images are already under way.
@@ -183,7 +183,7 @@ func Normalize(r io.Reader, limit int64) (Image, error) {
 	return Image{Data: out, Type: "image/png", Width: Size, Height: Size}, nil
 }
 
-// square is the centre square of src, scaled to Size x Size.
+// square is the center square of src, scaled to Size x Size.
 func square(src image.Image) *image.NRGBA {
 	b := src.Bounds()
 	side := min(b.Dx(), b.Dy())

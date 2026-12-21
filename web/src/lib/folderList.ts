@@ -7,16 +7,23 @@ import { fold } from './spaceList'
 export const FOLDERS_SHOWN = 12
 // How many the All folders page draws at once.
 export const FOLDER_PAGE_SIZE = 50
+// How many entries (subfolders first, then pages) the sidebar shows under one open folder; the rest are on the
+// folder's own page, behind a "N more" row.
+export const SIDEBAR_FOLDER_ENTRIES = 10
 
 // The nodes the sidebar draws at one level: the first FOLDERS_SHOWN, and the one on the way to the folder being
 // viewed when it would be cut off (it comes last, as the tag being viewed does). `cut` says something was left out.
-export function boundedNodes(nodes: FolderNode[], activeFolder: string | null): { shown: FolderNode[]; cut: boolean } {
-  if (nodes.length <= FOLDERS_SHOWN) return { shown: nodes, cut: false }
-  const shown = nodes.slice(0, FOLDERS_SHOWN)
+export function boundedNodes(
+  nodes: FolderNode[],
+  activeFolder: string | null,
+  limit = FOLDERS_SHOWN,
+): { shown: FolderNode[]; cut: boolean } {
+  if (nodes.length <= limit) return { shown: nodes, cut: false }
+  const shown = nodes.slice(0, limit)
   const open =
     activeFolder === null
       ? undefined
-      : nodes.slice(FOLDERS_SHOWN).find((n) => activeFolder === n.path || activeFolder.startsWith(n.path + '/'))
+      : nodes.slice(limit).find((n) => activeFolder === n.path || activeFolder.startsWith(n.path + '/'))
   return { shown: open ? [...shown, open] : shown, cut: true }
 }
 

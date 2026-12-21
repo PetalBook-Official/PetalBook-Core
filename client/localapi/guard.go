@@ -16,12 +16,12 @@ type GuardOptions struct {
 	// another site from reaching the server through DNS rebinding, and it makes
 	// loopback origins on the request's port the server's own (CrossSite).
 	RestrictHost bool
-	// Origins are the allowed origins besides the server's own, normalised
+	// Origins are the allowed origins besides the server's own, normalized
 	// (NormalizeOrigin); OriginHosts their hosts, which pass RestrictHost.
 	Origins     map[string]bool
 	OriginHosts map[string]bool
 	// OwnHost, when set, names Host headers that are the server's own besides
-	// OriginHosts: addresses that come and go while it runs (an organisation's
+	// OriginHosts: addresses that come and go while it runs (an organization's
 	// own host). Such a request passes RestrictHost.
 	OwnHost func(host string) bool
 	// OwnOrigin, when set, says whether an Origin is the server's own for this

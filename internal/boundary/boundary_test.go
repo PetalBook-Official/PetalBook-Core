@@ -40,6 +40,8 @@ var enginePackages = []string{
 	"internal/links", "internal/headings",
 	// Public pages: Markdown to HTML and the built-in theme, shared by the server and static publishing.
 	"engine/publish",
+	// Exports: a page, a folder or a space as files (Markdown, HTML, a static site), streamed as a zip.
+	"engine/export",
 	// Leaf helpers the engine uses; they carry no server concept either.
 	"engine/langtag", "engine/locale", "engine/sentence", "internal/icons", "internal/yamlfile", "internal/sqlitefile",
 	"internal/osfile",
@@ -325,10 +327,11 @@ func clientViolation(imp string, allowed map[string]bool) string {
 }
 
 // outsideTheSets are the packages of this module that belong to no set: this
-// package (tests only), and the tools under scripts/, which are run by hand and
-// built into nothing. spikes/ is not listed: go list does not see it (each
-// spike is a module of its own or holds no Go package of this one).
-var outsideTheSets = []string{"internal/boundary"}
+// package and internal/spelling (tests only), and the tools under scripts/,
+// which are run by hand and built into nothing. spikes/ is not listed: go list
+// does not see it (each spike is a module of its own or holds no Go package of
+// this one).
+var outsideTheSets = []string{"internal/boundary", "internal/spelling"}
 
 const outsideTheSetsPrefix = "scripts/"
 

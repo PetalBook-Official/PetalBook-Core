@@ -27,7 +27,7 @@ function TermsLink({ href, label }: { href: string; label: string }) {
   )
 }
 
-// The terms of a layer (the site's, or an organisation's) that changed since the person agreed: the person sees this
+// The terms of a layer (the site's, or an organization's) that changed since the person agreed: the person sees this
 // and nothing else, and can sign out. Agreeing records the version the refusal named; the app then asks again for what
 // it was showing. The terms changing once more (409) shows the page again with the new version.
 export default function TermsPage({ needed }: { needed: TermsNeeded }) {
@@ -42,8 +42,8 @@ export default function TermsPage({ needed }: { needed: TermsNeeded }) {
     needed.layer === 'site' ? null : (session.data?.user?.tenants?.find((x) => x.id === needed.layer)?.name ?? '')
   const intro = org === null ? ts.terms.introSite : org === '' ? ts.terms.introOrgUnnamed : ts.terms.introOrg(org)
 
-  // An organisation's terms block only that organisation: the person's home and their other organisations go on, so the
-  // page offers them (not in a session that is one organisation's alone, nor on an organisation's own host).
+  // An organization's terms block only that organization: the person's home and their other organizations go on, so the
+  // page offers them (not in a session that is one organization's alone, nor on an organization's own host).
   const user = session.data?.user
   const elsewhere =
     org === null || user?.scoped || session.data?.host
@@ -55,7 +55,7 @@ export default function TermsPage({ needed }: { needed: TermsNeeded }) {
             .map((x) => ({ id: x.id, slug: x.slug as string | null, name: x.name })),
         ]
 
-  // What the page was in the middle of is asked again, in the site's cache and in the organisation's.
+  // What the page was in the middle of is asked again, in the site's cache and in the organization's.
   const again = () => {
     setTermsNeeded(null)
     void qc.invalidateQueries()
@@ -83,7 +83,7 @@ export default function TermsPage({ needed }: { needed: TermsNeeded }) {
   }
 
   // Moves to another context as the switcher does: the address and the header name the target (the server accepts the
-  // switch while this organisation's terms are unmet because the request is made for the target), then the app asks
+  // switch while this organization's terms are unmet because the request is made for the target), then the app asks
   // again for what it shows. If the target's own terms are due too, the next refusal shows this page for that layer.
   const goTo = async (place: { id: string; slug: string | null }) => {
     const was = { id: currentTenantId(), slug: session.data?.user?.tenants?.find((x) => x.id === needed.layer)?.slug }

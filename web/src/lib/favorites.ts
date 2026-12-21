@@ -1,4 +1,4 @@
-// What a favourite is, in the app's terms: where it goes, what it is called, and the order moves.
+// What a favorite is, in the app's terms: where it goes, what it is called, and the order moves.
 
 import type { Favorite, FavoriteRef } from '@/api/types'
 import type { SpaceUrls } from './urls'
@@ -6,7 +6,7 @@ import { t } from '@/i18n'
 
 const VIEW = /^(folder|tag):(.*)#([^#]+)$/s
 
-// Where the favourite leads; null for one that is gone.
+// Where the favorite leads; null for one that is gone.
 export function favoriteHref(f: Favorite, urls: SpaceUrls): string | null {
   if (f.missing) return null
   if (f.kind === 'page') return urls.page(f.target)
@@ -16,7 +16,7 @@ export function favoriteHref(f: Favorite, urls: SpaceUrls): string | null {
   return `${m[1] === 'folder' ? urls.folder(m[2]) : urls.tag(m[2])}?view=${encodeURIComponent(m[3])}`
 }
 
-// The address of a saved view as a favourite names it.
+// The address of a saved view as a favorite names it.
 export const viewTarget = (scope: { folder: string } | { tag: string }, id: string): string =>
   'folder' in scope ? `folder:${scope.folder}#${id}` : `tag:${scope.tag}#${id}`
 

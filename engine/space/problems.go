@@ -8,7 +8,7 @@ import (
 	"strings"
 )
 
-// Problems is what is wrong in one space, as the notification centre shows it.
+// Problems is what is wrong in one space, as the notification center shows it.
 type Problems struct {
 	ID     string
 	Name   string

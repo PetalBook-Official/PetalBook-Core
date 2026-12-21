@@ -111,7 +111,7 @@ describe('registration', () => {
     expect(JSON.parse(m!.requests.find((r) => r.url === '/api/register' && r.method === 'POST')!.body!)).toMatchObject({
       username: 'tang',
       email: 'tang@example.test',
-      lang: expect.stringMatching(/^(en|zh-Hans)$/),
+      lang: expect.stringMatching(/^(en-US|zh-CN)$/),
     })
     expect(sentTo('register')).toHaveLength(1)
   })
@@ -127,18 +127,18 @@ describe('registration', () => {
     expect(window.location.hash).toBe('')
   })
 
-  it('organisation creation: the choice appears only when the site allows it, the slug follows the name, and the registration asks for the organisation', async () => {
+  it('organization creation: the choice appears only when the site allows it, the slug follows the name, and the registration asks for the organization', async () => {
     await open('/register', { mail: true, registration: true })
     await settle(() => input('input[autocomplete="username"]') !== null, 'the form')
     expect(document.querySelector('[role="radiogroup"]')).toBeNull()
     expect(text()).not.toContain(tm.register.createOrg)
-    // The site now lets people make organisations.
+    // The site now lets people make organizations.
     m!.fx.data.features['features.tenancy'] = true
     m!.fx.data.auth.orgCreation = true
     await m!.qc.invalidateQueries()
     await settle(() => document.querySelector('[role="radiogroup"]') !== null, 'the choice')
     await click(document.querySelectorAll('[role="radio"]')[1])
-    await settle(() => input('input[autocomplete="organization"]') !== null, 'the organisation fields')
+    await settle(() => input('input[autocomplete="organization"]') !== null, 'the organization fields')
     await type(input('input[autocomplete="organization"]'), 'Acme Notes Ltd')
     const slug = document.querySelectorAll<HTMLInputElement>('input[autocapitalize="none"]')[0]
     expect(slug.value).toBe('acme-notes-ltd')
@@ -151,7 +151,7 @@ describe('registration', () => {
     expect(sentTo('register_org')).toHaveLength(1)
   })
 
-  it('a registration that makes an organisation says so when its link is followed', async () => {
+  it('a registration that makes an organization says so when its link is followed', async () => {
     await open('/register/confirm', {
       mail: true,
       token: 'tok',
@@ -162,7 +162,7 @@ describe('registration', () => {
     expect(text()).toContain(tm.confirm.orgBody('Acme', 'acme'))
   })
 
-  it('joining by email domain: the form is offered while registration is closed, and the link says which organisation was joined', async () => {
+  it('joining by email domain: the form is offered while registration is closed, and the link says which organization was joined', async () => {
     await open('/register', {
       mail: true,
       scene: (fx) => {

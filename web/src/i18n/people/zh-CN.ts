@@ -129,7 +129,7 @@ export const peopleZhCN = {
     passwordNote: '密码在「安全」中修改，需先输入当前密码。',
     goSecurity: '前往安全设置',
   },
-  // The picture of the person (settings, Profile) and the logo of an organisation (its settings).
+  // The picture of the person (settings, Profile) and the logo of an organization (its settings).
   picture: {
     menu: '头像选项',
     title: '头像',
@@ -179,7 +179,7 @@ export const peopleZhCN = {
     pick: '选择表情或图标',
     pickChange: '换一个表情或图标',
     pickTitle: '空间的图标',
-    pickHelp: (name: string) => `为空间「${name}」选择图标或表情。`,
+    pickHelp: (name: string) => `为空间「${name}」选一个图标或表情。图标可以选颜色，颜色会随浅色和深色主题自动调整。`,
     choose: '上传图片',
     change: '更换图片',
     accept: 'PNG、JPEG、WebP 或 GIF，最大 1 MB。',

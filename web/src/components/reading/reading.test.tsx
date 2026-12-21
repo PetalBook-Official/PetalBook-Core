@@ -157,7 +157,7 @@ describe('reading a folder', () => {
     )
   })
 
-  it('looks like the editor: lists with tasks, a quote, a table with alignment, an image from the space, code with its language and colours', async () => {
+  it('looks like the editor: lists with tasks, a quote, a table with alignment, an image from the space, code with its language and colors', async () => {
     await openReading((send) => {
       page(
         send,
@@ -208,8 +208,8 @@ describe('reading a folder', () => {
     const code = a.querySelector('.pb-code')!
     expect(code.getAttribute('data-language')).toBe('JavaScript')
     expect(code.querySelector('pre code')!.textContent).toBe('const a = 1')
-    // The colours arrive with the highlighter.
-    await settle(() => code.querySelector('.hljs-keyword') !== null, 'colours', 400)
+    // The colors arrive with the highlighter.
+    await settle(() => code.querySelector('.hljs-keyword') !== null, 'colors', 400)
     expect(a.querySelector('code:not(pre code)')!.textContent).toBe('代码')
     expect(a.querySelector('hr')).not.toBeNull()
     expect(a.querySelector('pre[data-raw-block]')!.textContent).toBe('<div>原样</div>')

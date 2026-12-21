@@ -50,7 +50,7 @@ export function ownTenantOf(
   return here ? { id: here.id, slug: here.slug, name: here.name } : user?.tenant
 }
 
-// The organisations the person administers (an active membership with the administrator's role): the ones they may
+// The organizations the person administers (an active membership with the administrator's role): the ones they may
 // move a space between.
 export function administeredTenants(user: Pick<SessionUser, 'tenants'> | null | undefined): UserTenant[] {
   return (user?.tenants ?? []).filter((t) => t.role === 'admin' && t.state === 'active')

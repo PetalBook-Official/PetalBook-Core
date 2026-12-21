@@ -1,6 +1,16 @@
 import { usePresence } from '@/hooks/usePresence'
-import { EDITOR_COLUMN, EDITOR_TOOLBAR_COLUMN } from '@/components/layout/frames'
-import { lazy, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
+import { editorColumn, editorToolbarColumn, sourceColumn } from '@/components/layout/frames'
+import {
+  lazy,
+  Suspense,
+  type CSSProperties,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from 'react'
 import { useBlocker, useLocation, useNavigate } from 'react-router'
 import { isSettingsHop } from '@/components/settings/useSettings'
 import { useQueryClient } from '@tanstack/react-query'
@@ -9,6 +19,9 @@ import { Code, Columns2, History, ImagePlus, Link2, Lock, Save, Type } from 'luc
 import { toast } from 'sonner'
 import { isUnauthenticated, onSignedOut, spaceApi, type SpaceApi } from '@/api/client'
 import { rescueText } from '@/lib/rescuedText'
+import { clearCurrentPage, publishCurrentPage } from '@/lib/currentPage'
+import { getSplitRatio } from '@/lib/editPrefs'
+import { editorBar, SPLIT_GRID, SplitDivider } from './SplitDivider'
 import { composeFile, headerText } from '@/source/fileText'
 import {
   draftLabelKey,
@@ -70,7 +83,7 @@ import {
   DropdownMenuRadioItem,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
-import { PanelSkeleton } from '@/components/skeletons'
+import { HistorySkeleton, SourceSkeleton } from '@/components/skeletons'
 import { setEditableQuietly } from '@/components/editor/editable'
 import { Breadcrumbs } from '@/components/files/Breadcrumbs'
 import { StarButton } from '@/components/favorites/StarButton'
@@ -117,6 +130,8 @@ import { addressToUrl, resolveAddress } from '@/lib/fileAddress'
 import { noteWrote, wroteKey } from '@/lib/homePrefs'
 import { useDocumentTitle } from '@/lib/useDocumentTitle'
 import { onPageSaved } from '@/lib/pageEvents'
+import { pageWidthOf, useDefaultWidth, type PageWidth } from '@/lib/pageWidth'
+import { savePageWidth } from '@/components/editor/width'
 import { getUploadOriginal } from '@/lib/uploadPrefs'
 import { t } from '@/i18n'
 
@@ -372,7 +387,7 @@ export function EditorSession({
           getPage: (id) => client.getPage(id),
         },
         // What the editor would write for the original text, so an edit that
-        // is undone again is recognised as no change at all.
+        // is undone again is recognized as no change at all.
         normalizeBody: (md) => docToMarkdown(markdownToDoc(md)),
         drafts,
         readDraft: live.readStorable,
@@ -646,6 +661,20 @@ export function EditorSession({
   }, [blocker, controller])
 
   const page = controller.page
+  // The sidebar follows the page being read: where it is now and what it is called as typed (not for a peek, which is
+  // not the page being read).
+  const heading = fields.title.trim()
+  const { id: pageId, folder: pageFolder, path: pagePath } = page
+  const pageIcon = typeof page.meta.icon === 'string' ? page.meta.icon : undefined
+  const pageColor = typeof page.meta.color === 'string' ? page.meta.color : undefined
+  useEffect(() => {
+    if (peek) return
+    const file = pagePath.slice(pagePath.lastIndexOf('/') + 1).replace(/\.md$/, '')
+    publishCurrentPage({ id: pageId, folder: pageFolder, label: heading || file, icon: pageIcon, color: pageColor })
+  }, [peek, pageId, pageFolder, pagePath, heading, pageIcon, pageColor])
+  // Only the session of the page itself lets it go: a peek beside a listing is not the page being read.
+  const isPeek = !!peek
+  useEffect(() => (isPeek ? undefined : () => clearCurrentPage(pageId)), [pageId, isPeek])
   // The panel a peek is in is named by the title, as it is typed.
   const onTitle = peek?.onTitle
   useEffect(() => onTitle?.(fields.title), [onTitle, fields.title])
@@ -741,6 +770,8 @@ export function EditorSession({
   // A peek is rich text only, and never changes the mode the person chose for the full page.
   const [chosenMode, setChosenMode] = useState<EditMode>(() => (peek ? 'rich' : loadMode()))
   const richScroller = useRef<HTMLDivElement>(null)
+  const splitGrid = useRef<HTMLDivElement>(null)
+  const [splitRatio, setSplit] = useState(getSplitRatio)
   // While the bar is up the page is laid out inside what the keyboard leaves (keyboardShell.ts): the shell, the
   // scroller the page scrolls in then, and the shell's last row, which the bar is drawn in.
   const shellRef = useRef<HTMLDivElement>(null)
@@ -965,7 +996,7 @@ export function EditorSession({
       void invalidateListings(qc, space)
       toast.success(t.editor.moved(folder))
     } catch (e) {
-      toast.error(t.fmt.labelled(t.editor.moveFailed, failureText(e)))
+      toast.error(t.fmt.labeled(t.editor.moveFailed, failureText(e)))
       throw e
     }
   }
@@ -978,7 +1009,7 @@ export function EditorSession({
     } catch (e) {
       controller.attach()
       if (controller.hasUnsaved()) controller.markDirty()
-      toast.error(t.fmt.labelled(t.editor.deleteFailed, failureText(e)))
+      toast.error(t.fmt.labeled(t.editor.deleteFailed, failureText(e)))
       return
     }
     controller.discard()
@@ -1091,7 +1122,7 @@ export function EditorSession({
     void invalidateListings(qc, space)
   }
   const removeCover = () =>
-    void chooseCover('').catch((e: unknown) => toast.error(t.fmt.labelled(t.cover.saveFailed, failureText(e))))
+    void chooseCover('').catch((e: unknown) => toast.error(t.fmt.labeled(t.cover.saveFailed, failureText(e))))
   // The banner coming or going moves the text under it: the caret of someone typing stays in view.
   const hadCover = useRef(coverAddress !== '')
   useLayoutEffect(() => {
@@ -1100,6 +1131,18 @@ export function EditorSession({
     hadCover.current = has
     if (editor && !editor.isDestroyed && editor.isFocused) editor.commands.scrollIntoView()
   }, [coverAddress, editor])
+
+  // --- the width ---
+  // The page's own, as the header being edited has it (the source view's too), else as the file has it; else the person's
+  // default. Read in the render, so the column is right at the first paint and follows the header as it is typed.
+  const ownWidth = pageWidthOf(fields.others ?? page.meta)
+  const defaultWidth = useDefaultWidth()
+  const width = ownWidth ?? defaultWidth
+  // A save of the header alone (see savePageWidth), so it is a commit of the page, in its history and undone from there.
+  const chooseWidth = (next: PageWidth | null) =>
+    void savePageWidth(client, space, page.id, next).catch((e: unknown) =>
+      toast.error(t.fmt.labeled(t.pageWidth.saveFailed, failureText(e))),
+    )
 
   // "Save version" has something to do when there is text or a draft that is
   // not the file yet, and the request is not already out.
@@ -1199,6 +1242,8 @@ export function EditorSession({
                   cover={coverAddress !== ''}
                   onCover={openCover}
                   onRemoveCover={removeCover}
+                  width={ownWidth}
+                  onWidth={chooseWidth}
                   onHistory={openHistory}
                   onBacklinks={peek ? undefined : toggleBacklinks}
                   onSave={() => void controller.commit()}
@@ -1228,7 +1273,7 @@ export function EditorSession({
           className={`${peek ? '@container/main flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain' : ''} group-data-[keyboard-shell]/shell:min-h-0 group-data-[keyboard-shell]/shell:flex-1 group-data-[keyboard-shell]/shell:overflow-y-auto group-data-[keyboard-shell]/shell:overscroll-contain ${backlinksOpen && !historyOpen ? 'lg:pr-80' : ''}`}
         >
           {historyOpen && (
-            <Suspense fallback={<PanelSkeleton />}>
+            <Suspense fallback={<HistorySkeleton />}>
               <HistoryMode
                 space={space}
                 pageId={page.id}
@@ -1257,7 +1302,7 @@ export function EditorSession({
             {mode !== 'rich' && sv.problem && (
               <div role="alert" className="shrink-0 border-b border-destructive/30 bg-destructive/10 px-4 py-2 text-sm">
                 <span className="font-medium text-destructive">
-                  {t.fmt.labelled(t.modes.problemAt(sv.problem.line), t.modes.problem[sv.problem.code])}
+                  {t.fmt.labeled(t.modes.problemAt(sv.problem.line), t.modes.problem[sv.problem.code])}
                 </span>
                 {sv.problem.code === 'bad_yaml' && (
                   <span className="ml-2 font-mono text-xs text-muted-foreground">{sv.problem.message}</span>
@@ -1289,20 +1334,24 @@ export function EditorSession({
               </div>
             )}
             <div
+              ref={splitGrid}
+              style={mode === 'split' ? ({ '--split': splitRatio } as CSSProperties) : undefined}
               className={
                 mode === 'rich'
                   ? 'flex flex-1 flex-col'
-                  : `grid min-h-0 flex-1 ${mode === 'split' ? 'grid-cols-2 divide-x' : 'grid-cols-1'}`
+                  : `grid min-h-0 flex-1 ${mode === 'split' ? SPLIT_GRID : 'grid-cols-1'}`
               }
             >
               {mode !== 'rich' && (
                 <div
-                  className="flex min-h-0 min-w-0 flex-col"
+                  className={`flex min-h-0 min-w-0 flex-col ${sourceColumn(width)}`}
                   onPointerDownCapture={() => sv.settle('source')}
                   onFocusCapture={() => sv.settle('source')}
                 >
                   {manage && !readOnly && (
-                    <label className="flex min-h-10 items-center gap-2 border-b px-3 text-xs text-muted-foreground">
+                    <label
+                      className={`${editorBar} flex items-center gap-2 border-b px-3 text-xs text-muted-foreground`}
+                    >
                       <input
                         type="checkbox"
                         data-slot="source-header-toggle"
@@ -1313,7 +1362,7 @@ export function EditorSession({
                       {t.modes.withHeader}
                     </label>
                   )}
-                  <Suspense fallback={<PanelSkeleton />}>
+                  <Suspense fallback={<SourceSkeleton width={width} />}>
                     <SourceEditor
                       key={sourceKey}
                       ref={sourceRef}
@@ -1328,6 +1377,7 @@ export function EditorSession({
                   </Suspense>
                 </div>
               )}
+              {mode === 'split' && <SplitDivider gridRef={splitGrid} ratio={splitRatio} onCommit={setSplit} />}
               <div
                 ref={richScroller}
                 onScroll={mode === 'split' ? sv.onRichScroll : undefined}
@@ -1340,7 +1390,7 @@ export function EditorSession({
                   mode === 'source'
                     ? 'hidden'
                     : mode === 'split'
-                      ? `min-h-0 min-w-0 overflow-y-auto ${sv.broken ? 'opacity-50' : ''}`
+                      ? `min-h-0 min-w-0 overflow-y-auto border-l ${sv.broken ? 'opacity-50' : ''}`
                       : 'flex flex-1 flex-col'
                 }
               >
@@ -1348,7 +1398,7 @@ export function EditorSession({
                   <div
                     className={`sticky z-20 border-b bg-background/90 backdrop-blur ${mode === 'split' || peek ? 'top-0' : 'top-(--topbar-h) group-data-[keyboard-shell]/shell:top-0'} ${keyboardBar ? 'hidden' : ''}`}
                   >
-                    <div className={EDITOR_TOOLBAR_COLUMN}>
+                    <div className={editorToolbarColumn(width)}>
                       <EditorToolbar editor={editor} />
                     </div>
                   </div>
@@ -1363,7 +1413,7 @@ export function EditorSession({
                     onRemove={removeCover}
                   />
                 )}
-                <div className={`group/title ${EDITOR_COLUMN}`}>
+                <div className={`group/title ${editorColumn(width)}`}>
                   <div className="flex flex-wrap items-end gap-1">
                     <PageHeaderIcon
                       id={initial.id}

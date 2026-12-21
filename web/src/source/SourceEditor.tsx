@@ -76,7 +76,7 @@ const problemField = StateField.define<DecorationSet>({
   provide: (f) => EditorView.decorations.from(f),
 })
 
-// Colours come from the app's own variables, so both themes work.
+// Colors come from the app's own variables, so both themes work.
 const theme = EditorView.theme({
   '&': { height: '100%', color: 'var(--foreground)', backgroundColor: 'transparent', fontSize: '0.875rem' },
   '&.cm-focused': { outline: 'none' },
@@ -84,7 +84,8 @@ const theme = EditorView.theme({
   '.cm-content': {
     padding: '1.5rem 1.25rem 6rem',
     caretColor: 'var(--foreground)',
-    maxWidth: '50rem',
+    // The column is the page's width (--pb-source-max, set by the page: components/layout/frames).
+    maxWidth: 'var(--pb-source-max, 50rem)',
     margin: '0 auto',
   },
   '.cm-cursor, .cm-dropCursor': { borderLeftColor: 'var(--foreground)' },

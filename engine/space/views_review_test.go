@@ -39,7 +39,7 @@ func TestRemovingAViewThatCarriesAnAnchorKeepsWhatItsAliasesMean(t *testing.T) {
 	if l2, _ := s.Views(folderScope("F")); len(l2.Views) != 1 || l2.Views[0].ID != "bbbbbb" || l2.Views[0].Name != "two" || l2.Views[0].Layout != "board" {
 		t.Errorf("the view that is left changed: %+v", l2)
 	}
-	// The same for a tag's colour and views.
+	// The same for a tag's color and views.
 	setTagsYML(t, s.Root(), `tags:
   one:
     color: &c red
@@ -60,7 +60,7 @@ func TestRemovingAViewThatCarriesAnAnchorKeepsWhatItsAliasesMean(t *testing.T) {
 		t.Fatal(err)
 	}
 	if c := s.TagColors(); c["one"] != "" || c["two"] != "red" {
-		t.Errorf("colours: %v\n%s", c, tagsYML(s.Root()))
+		t.Errorf("colors: %v\n%s", c, tagsYML(s.Root()))
 	}
 	if l2, _ := s.Views(tagScope("two")); len(l2.Views) != 1 || l2.Views[0].Name != "two" || l2.Views[0].Layout != "board" {
 		t.Errorf("the other tag's view changed: %+v\n%s", l2, tagsYML(s.Root()))

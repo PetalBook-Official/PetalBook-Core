@@ -1,4 +1,4 @@
-// An organisation's own addresses (docs/api.md, "An organisation's own address"): the organisation the console acts in
+// An organization's own addresses (docs/api.md, "An organization's own address"): the organization the console acts in
 // lists its hosts, adds one (the answer shows the TXT record once), "Check now" finds the record when a test or the demo
 // marked the host published (`publishedHosts`) and waits a minute after each check, and removes one.
 
@@ -31,7 +31,7 @@ export function newHost(host: string, at: string, codeExpires: string): TenantHo
   }
 }
 
-// The organisation the console acts in: the scope a site administrator is in, else the one the request names.
+// The organization the console acts in: the scope a site administrator is in, else the one the request names.
 function tenantOf(c: Ctx): string {
   const scope = /^tenant:(.+)$/.exec(c.headers?.get('petalbook-scope') ?? '')?.[1]
   return scope ?? actingTenant(c)

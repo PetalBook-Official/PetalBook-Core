@@ -69,6 +69,15 @@ describe('the settings dialog, accounts mode, administrator', () => {
     await settle(() => dialog() !== null && navLinks().length > 0, 'dialog')
   }
 
+  it('saves the language chosen in the account too, and the browser keeps it whatever the server says', async () => {
+    await open('/settings/preferences')
+    await type(dialog()!.querySelector<HTMLSelectElement>('#pref-language')!, 'en-US')
+    await settle(() => m!.requests.some((r) => r.method === 'PATCH' && r.url === '/api/account'), 'the account told')
+    const patch = m!.requests.find((r) => r.method === 'PATCH' && r.url === '/api/account')!
+    expect(JSON.parse(patch.body!)).toEqual({ lang: 'en-US' })
+    expect(localStorage.getItem('pb.lang')).toBe('en-US')
+  })
+
   it('lists the sections in groups', async () => {
     await open('/settings/profile')
     // No platform is set up on this server: connected accounts are not offered (see unavailable.test).
@@ -360,7 +369,7 @@ describe('the preferences', () => {
     const options = [...dialog()!.querySelectorAll<HTMLOptionElement>('#pref-language option')].map(
       (o) => o.textContent,
     )
-    expect(options).toEqual(['中文', 'English'])
+    expect(options).toEqual(['English', '简体中文'])
   })
 
   it('survives storage that refuses', async () => {

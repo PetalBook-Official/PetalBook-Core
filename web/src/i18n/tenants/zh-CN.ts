@@ -1,6 +1,7 @@
 // 租户和分层设置的文字（里程碑 3.3）：管理后台的「租户」「设置」两页，和用户行上的管理员种类。
+import { tagFor } from '../current.ts'
 
-// What a refused delete says is still in an organisation (docs/api.md: 409 tenant_not_empty with the counts and `recycle`).
+// What a refused delete says is still in an organization (docs/api.md: 409 tenant_not_empty with the counts and `recycle`).
 export interface TenantContents {
   users?: number
   spaces?: number
@@ -211,7 +212,7 @@ export const tenantsZhCN = {
         c.recycle ? `回收站中的 ${c.recycle} 项内容` : '',
       ].filter(Boolean)
       return parts.length
-        ? `该组织仍有 ${new Intl.ListFormat('zh-CN', { style: 'long', type: 'conjunction' }).format(parts)}，因此无法删除。`
+        ? `该组织仍有 ${new Intl.ListFormat(tagFor('zh-CN'), { style: 'long', type: 'conjunction' }).format(parts)}，因此无法删除。`
         : '该组织尚未清空，因此无法删除。请检查其中的用户、空间、组、邀请和回收站内容。'
     },
     deleted: (name: string) => `已删除「${name}」`,
@@ -318,6 +319,8 @@ export const tenantsZhCN = {
         after: '开始查看后通知本人',
         before: '先征求本人同意',
       },
+      'exports.members': { readers: '能阅读空间的所有人', managers: '仅管理空间的人', off: '任何人都不可以' },
+      'language.default': { 'en-US': 'English', 'zh-CN': '简体中文' },
       'registration.mode': {
         open: '开放注册',
         invite: '仅限邀请注册',
@@ -358,6 +361,7 @@ export const tenantsZhCN = {
       legal: '法律',
       admin: '管理员查看他人',
       daily: '每日文案',
+      language: '语言',
       mail: '邮件',
       recycle: '回收站',
       audit: '审计日志',
@@ -528,8 +532,10 @@ export const tenantsZhCN = {
       'storage.advanced.prefetch.enabled': '用户登录时预先取回已归档和已清除克隆的空间',
       'storage.advanced.prefetch.activeDays': '仅为最近多少天内活跃的用户取回',
       'daily.languages': '每日文案设置页的语言',
+      'language.default': '默认语言',
       'publishing.site': '空间可将页面发布为站点',
       'publishing.githubPages': '空间可通过 GitHub Pages 发布',
+      'exports.members': '谁可以把页面、文件夹和空间下载为文件',
       'exports.days': '导出文件的保留天数',
       'exports.maxBytes': '服务器上所有导出文件合计可占用的空间',
       'users.reuseUsernames': '账号被清除后，其用户名可再次使用的时间（或永不）',
@@ -560,7 +566,9 @@ export const tenantsZhCN = {
         '默认关闭：服务器只有默认组织。关闭不会影响已有的组织，只是不能再新建。组织之间依靠同一进程、同一数据库中的查询条件隔离。',
       'storage.remotes.require': '留空、"any"，或某个连接的 id（如 "github"）。每个空间都必须使用的远端类型。',
       'storage.hosts': '每行一个主机；* 表示任何主机。服务器使用 --remote-host 启动时，此项只读。',
-      'daily.languages': '标准语言标签，例如 zh-Hans 和 en。',
+      'daily.languages': '标准语言标签，例如 zh-CN 和 en-US。',
+      'language.default':
+        '没有指定语言的账号所用的语言，也是按语言查找文案时最后的退路。个人自己选的语言始终优先。除非全站锁定，组织可以设置自己的默认语言。',
       'registration.mode':
         '默认为「仅限邀请注册」：只能通过邀请链接注册。「开放注册」允许任何人注册；「关闭注册」同时停用邀请链接和按邮箱域名加入。全站的值适用于不属于任何组织的人员，各组织的值由组织自行设置，不受全站限制。使用密码注册需要已配置发信。',
       'registration.perHour': '每个组织每小时最多接受的注册数。',
@@ -574,6 +582,8 @@ export const tenantsZhCN = {
         '不通知：本人不会收到通知。查看后通知：查看开始时通知本人。先征求同意：先询问本人，本人同意后才开始；如 24 小时内没有回应则自动开始，本人拒绝则不开始。组织只能设置得比全站更严格。',
       'admin.viewAs.approval':
         '开启后，每次以他人身份查看，以及管理员导出某人的数据，都需同一组织的另一位管理员批准。任何人都不能批准自己的请求，24 小时内无人处理则失效。在「用户」下的「审批」中处理。',
+      'exports.members':
+        '所有人：能阅读空间的人都可以把页面、文件夹或整个空间下载为 Markdown、HTML 或静态网站。仅管理者：只有管理空间的人可以。任何人都不可以：不能下载（仍可打印）。组织只能比全站设得更严。',
       'audit.retentionDays':
         '查看、导出及其审批的审计记录至少保留这么多天，不受下方通用保留设置限制。0 表示按通用规则。组织只能设置得更长；全站的值适用于所有组织的记录。',
       'attachments.autoCleanup':
@@ -710,12 +720,12 @@ export const tenantsZhCN = {
       tenantSub: '组织管理员',
       search: '搜索组织',
       searchHint: '输入名称或标识，搜索其他组织。',
-      // The default organisation, beside the whole site: who is in it.
+      // The default organization, beside the whole site: who is in it.
       defaultSub: '未加入其他组织的用户',
-      // The organisations past the ones the person administers, while they are read.
+      // The organizations past the ones the person administers, while they are read.
       loadingMore: '正在读取组织……',
     },
-    // The settings of the default organisation, in its console and on its page: it has none of its own (the server
+    // The settings of the default organization, in its console and on its page: it has none of its own (the server
     // refuses every write of its layer, default_follows_site).
     defaultSettings: {
       title: '默认组织的设置',

@@ -11,7 +11,7 @@ import { AdminGate } from './AdminGate'
 import { navFor } from './adminNav'
 
 // The trail along the top of the console does not shift while the list of places (GET /api/admin/scopes) is read: a
-// site administrator always has the whole site and the default organisation, so the trail is decided from the session.
+// site administrator always has the whole site and the default organization, so the trail is decided from the session.
 // Where a place's name is not known yet, its crumb is a placeholder of its own, never a crumb inserted later.
 
 beforeAll(installDomShims)
@@ -61,7 +61,7 @@ async function trailsOf(path: string, scene?: (d: FixtureData) => void) {
     entries: [path],
     delay: (_method, url) => (url.startsWith('/api/admin/scopes') ? gate : 0),
   })
-  // A page may wait for the list before it draws its frame (an organisation's scope does, for the bar): then its first
+  // A page may wait for the list before it draws its frame (an organization's scope does, for the bar): then its first
   // trail is drawn with the list.
   await new Promise((r) => setTimeout(r, 300))
   release()
@@ -91,7 +91,7 @@ describe('the trail while the list of places is read', () => {
     }
   }, 300_000)
 
-  it("only fills in a placeholder in an organisation's scope, never adds a crumb", async () => {
+  it("only fills in a placeholder in an organization's scope, never adds a crumb", async () => {
     for (const scope of ['01TNACMEXX', HOME_TENANT])
       for (const path of pages(true, scope !== HOME_TENANT, scope)) {
         const { seen, last } = await trailsOf(path)

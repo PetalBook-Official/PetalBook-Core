@@ -959,7 +959,7 @@ func (r *read) checkCounts() (map[string]int, error) {
 }
 
 // CheckCounts is how many problems of each kind the index holds: the counts of
-// Checks without a page of them (the notification centre reads it often).
+// Checks without a page of them (the notification center reads it often).
 func (x *Index) CheckCounts() (map[string]int, error) {
 	r, err := x.begin()
 	if err != nil {

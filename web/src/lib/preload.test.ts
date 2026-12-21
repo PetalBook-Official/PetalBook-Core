@@ -67,7 +67,7 @@ describe('preloading the settings', () => {
     await vi.waitFor(() => expect(read.times).toBe(1))
   })
 
-  it('a cancelled wait reads nothing', async () => {
+  it('a canceled wait reads nothing', async () => {
     vi.useFakeTimers()
     const cancel = preload.preloadSettingsWhenIdle()
     cancel()

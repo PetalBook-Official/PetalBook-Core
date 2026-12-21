@@ -4,9 +4,9 @@ import { tt } from '@/i18n/tenants'
 import { adminPath } from '@/lib/urls'
 import { GROUP_IDS } from './settings/categories'
 
-// The default organisation's settings: it has none of its own (it follows the site's, and the server refuses every
+// The default organization's settings: it has none of its own (it follows the site's, and the server refuses every
 // write of its layer with default_follows_site). With `link`, for a site administrator, the site's settings are a link
-// away. Shown in its console (in its scope, or its own administrator's) and on the site's page of the organisation.
+// away. Shown in its console (in its scope, or its own administrator's) and on the site's page of the organization.
 export function DefaultSettings({ link }: { link: boolean }) {
   return (
     <div data-slot="default-settings" className="grid gap-3 rounded-lg border bg-muted/30 p-4 text-sm">

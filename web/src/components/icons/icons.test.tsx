@@ -17,8 +17,8 @@ import { CORE_ICONS } from '@/lib/icons/coreIcons'
 // @ts-expect-error TS2591
 import { readdirSync, readFileSync, statSync } from 'node:fs'
 
-// Icons and colours: the full Lucide set is a chunk of its own, the picker searches its names, tags and Chinese
-// aliases, eight colours have a light and a dark shade, and a folder's choice is kept and drawn.
+// Icons and colors: the full Lucide set is a chunk of its own, the picker searches its names, tags and Chinese
+// aliases, eight colors have a light and a dark shade, and a folder's choice is kept and drawn.
 
 beforeAll(installDomShims)
 beforeEach(() => localStorage.clear())
@@ -49,7 +49,7 @@ describe('the icon of a name', () => {
     await settle(() => document.querySelector('svg[data-icon="drum"]') !== null, 'the uncommon icon')
   })
 
-  it('has a light and a dark shade for each of the eight colours', () => {
+  it('has a light and a dark shade for each of the eight colors', () => {
     expect(ICON_COLORS).toHaveLength(8)
     for (const c of ICON_COLORS) {
       const light = new RegExp(`:root \\{[^}]*--icon-${c}: #[0-9a-f]{6}`)
@@ -182,25 +182,27 @@ describe('the picker', () => {
   const names = () =>
     [...document.querySelectorAll('[data-slot="icon-picker"] [role="option"]')].map((o) => o.getAttribute('title'))
 
-  it('puts the colours in a small row under the grid, and tints the grid with the one chosen', async () => {
+  it('puts the colors in a small row under the grid, and tints the grid with the one chosen', async () => {
     m = await mount(<IconPickerBody icon="book-open" color="blue" onChange={() => {}} />, { fixtures: true })
     const picker = document.querySelector('[data-slot="icon-picker"]')!
-    const colours = picker.querySelector('[data-slot="icon-colors"]')!
+    const colors = picker.querySelector('[data-slot="icon-colors"]')!
     const list = picker.querySelector('[role="listbox"]')!
     // After the icons, not above them; small swatches that grow their hit area only to touch.
-    expect(list.compareDocumentPosition(colours) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
-    const radios = [...colours.querySelectorAll<HTMLElement>('[role="radio"]')]
+    expect(list.compareDocumentPosition(colors) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    const radios = [...colors.querySelectorAll<HTMLElement>('[role="radio"]')]
     expect(radios).toHaveLength(ICON_COLORS.length + 1)
     for (const r of radios) {
-      expect(r.className).toContain('pointer-coarse:p-3')
-      expect(r.firstElementChild!.className).toContain('size-5')
+      // 32 px, 36 px on a touch screen, with the 44 px hit area of touch-hit.
+      expect(r.className).toContain('size-8')
+      expect(r.className).toContain('pointer-coarse:size-9')
+      expect(r.className).toContain('touch-hit')
       expect(r.getAttribute('aria-label')).toBeTruthy()
     }
     expect(radios.filter((r) => r.getAttribute('aria-checked') === 'true')).toHaveLength(1)
     expect(radios.find((r) => r.getAttribute('aria-checked') === 'true')!.getAttribute('aria-label')).toContain(
       t.icons.colors.blue,
     )
-    // Every icon in the grid is drawn in the chosen colour.
+    // Every icon in the grid is drawn in the chosen color.
     const glyphs = [...list.querySelectorAll<SVGElement>('svg[data-icon]')]
     expect(glyphs.length).toBeGreaterThan(0)
     for (const g of glyphs) expect(g.style.color).toBe('var(--icon-blue)')

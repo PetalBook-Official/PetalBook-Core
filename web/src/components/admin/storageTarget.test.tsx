@@ -12,7 +12,7 @@ import { SidebarProvider } from '@/components/ui/sidebar'
 import { addTenant, tenancyOn } from '@/testing/adminScene'
 import { click, installDomShims, mount, settle, type FxMounted } from '@/testing/harness'
 
-// An organisation's storage target, in its console under Storage: the installation to make repositories through, the
+// An organization's storage target, in its console under Storage: the installation to make repositories through, the
 // prefix, the state with its reason, checking again, removing, and the earlier targets spaces are still on.
 
 beforeAll(installDomShims)
@@ -68,7 +68,7 @@ const target = (extra: Partial<StorageTarget> = {}): StorageTarget => ({
   ...extra,
 })
 
-describe("an organisation's storage target, in its console", () => {
+describe("an organization's storage target, in its console", () => {
   let tenant = ''
   async function open(scene: (d: FixtureServer['data'], tenant: string) => void = () => {}, path = 'target') {
     m = await mount(adminRoutes, {
@@ -88,7 +88,7 @@ describe("an organisation's storage target, in its console", () => {
     })
   }
 
-  it("is a tab of the organisation's console, after GitHub, and not of the site's", async () => {
+  it("is a tab of the organization's console, after GitHub, and not of the site's", async () => {
     await open(undefined, 'manage')
     await settle(() => text().includes(tc.tabs.storage.target), 'the tab')
     expect(text().indexOf(tc.tabs.storage.github)).toBeLessThan(text().indexOf(tc.tabs.storage.target))
@@ -102,12 +102,12 @@ describe("an organisation's storage target, in its console", () => {
     expect(text()).not.toContain(tc.tabs.storage.target)
   })
 
-  it('has none to begin with, offers the organisation’s installations, and sets the one chosen with its prefix', async () => {
+  it('has none to begin with, offers the organization’s installations, and sets the one chosen with its prefix', async () => {
     await open()
     await settle(() => text().includes(tst.none), 'the empty state')
     // The form comes with the installations, which are read after the target is known to be none.
     await settle(() => (select()?.options.length ?? 0) > 1, 'the installations to choose from')
-    // Only the installations on GitHub organisations of this organisation are offered.
+    // Only the installations on GitHub organizations of this organization are offered.
     const options = [...select().options].map((o) => o.textContent)
     expect(options).toEqual([tst.installationPick, 'kazuhahub', 'petal-team'])
     expect(button(tst.save)!.disabled).toBe(true)
@@ -216,7 +216,7 @@ describe("an organisation's storage target, in its console", () => {
     expect(list.querySelector('button')).toBeNull()
   })
 
-  it('points to the GitHub tab when the organisation has no installation yet', async () => {
+  it('points to the GitHub tab when the organization has no installation yet', async () => {
     await open((d) => {
       d.area.connections.installations = d.area.connections.installations.filter((i) => i.owner.kind !== 'organization')
     })

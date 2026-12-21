@@ -205,12 +205,12 @@ func TestSettingsFilesThatAreOnlyCommentsKeepThemWhenWritten(t *testing.T) {
 		s := open(t)
 		file := filepath.Join(s.Root(), ".petalbook", "tags.yml")
 		os.MkdirAll(filepath.Dir(file), 0o755)
-		os.WriteFile(file, []byte("# colours of the tags\n"), 0o644)
+		os.WriteFile(file, []byte("# colors of the tags\n"), 0o644)
 		if err := s.SetTagColor(Author{}, "栀子", "rose"); err != nil {
 			t.Fatal(err)
 		}
 		b, _ := os.ReadFile(file)
-		if !strings.Contains(string(b), "# colours of the tags") || !strings.Contains(string(b), "栀子") {
+		if !strings.Contains(string(b), "# colors of the tags") || !strings.Contains(string(b), "栀子") {
 			t.Errorf("tags.yml:\n%s", b)
 		}
 	})

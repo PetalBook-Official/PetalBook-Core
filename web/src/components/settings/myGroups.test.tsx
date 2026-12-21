@@ -64,7 +64,7 @@ async function open(data: (d: FixtureData) => void) {
 const menuItem = (label: string) =>
   [...document.querySelectorAll('[role="menuitem"]')].find((e) => e.textContent?.trim() === label)
 async function menuOf(name: string) {
-  await click(button(t.fmt.labelled(tp.list.more, name), personRow(name)))
+  await click(button(t.fmt.labeled(tp.list.more, name), personRow(name)))
   await settle(() => document.querySelector('[role="menuitem"]') !== null, 'the menu')
 }
 
@@ -144,7 +144,7 @@ describe('the groups a person administers', () => {
     expect(text()).toContain(tm.syncedNote)
     expect(button(tp.add)).toBeUndefined()
     // Nothing is left to do to another person: no menu.
-    expect(button(t.fmt.labelled(tp.list.more, '名 tang'), personRow('名 tang'))).toBeUndefined()
+    expect(button(t.fmt.labeled(tp.list.more, '名 tang'), personRow('名 tang'))).toBeUndefined()
   })
 
   it('says why a refusal was one', async () => {

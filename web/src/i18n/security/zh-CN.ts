@@ -1,3 +1,5 @@
+import { tagFor } from '../current.ts'
+
 export const securityZhCN = {
   loadFailed: '无法读取安全设置',
   save: '保存',
@@ -289,7 +291,7 @@ export const securityZhCN = {
           '身份提供方需要时间读取下一张证书，因此需等待一天后才能完成。仅当它已获取该证书时，才点击「立即完成」。',
         started: '下一把密钥已生成并发布',
         finished: '现在由下一把密钥签名',
-        cancelled: '轮换已取消',
+        canceled: '轮换已取消',
       },
     },
     github: {
@@ -412,6 +414,7 @@ export const securityZhCN = {
       page_read: '阅读页面',
       file_read: '阅读文件',
       file_downloaded: '下载文件',
+      page_downloaded: '下载页面',
       api_call: 'API 调用',
       login_failed: '登录被拒绝',
       rate_limited: '超过限制',
@@ -653,13 +656,14 @@ export const securityZhCN = {
       countFailed: '无法统计记录条数。',
       none: '没有符合条件的记录，不会删除任何内容。',
       will: (n: number, category: string, before: string, more = false) =>
-        `将永久删除${category}的${more ? '超过 ' : ' '}${n.toLocaleString('zh-CN')} 条记录${before ? `（写入时间早于 ${before}）` : ''}，无法撤销。日志中会留下一条本次清除的记录。`,
+        `将永久删除${category}的${more ? '超过 ' : ' '}${n.toLocaleString(tagFor('zh-CN'))} 条记录${before ? `（写入时间早于 ${before}）` : ''}，无法撤销。日志中会留下一条本次清除的记录。`,
       cancel: '取消',
-      confirm: (n: number, more = false) => `删除${more ? '超过 ' : ' '}${n.toLocaleString('zh-CN')} 条记录`,
+      confirm: (n: number, more = false) => `删除${more ? '超过 ' : ' '}${n.toLocaleString(tagFor('zh-CN'))} 条记录`,
       deleting: '正在删除……',
-      progress: (n: number) => `已删除 ${n.toLocaleString('zh-CN')} 条记录……`,
-      done: (n: number) => `已删除 ${n.toLocaleString('zh-CN')} 条记录。`,
-      stopped: (n: number) => `清除在删除 ${n.toLocaleString('zh-CN')} 条记录后已停止。再次清除即可删除其余记录。`,
+      progress: (n: number) => `已删除 ${n.toLocaleString(tagFor('zh-CN'))} 条记录……`,
+      done: (n: number) => `已删除 ${n.toLocaleString(tagFor('zh-CN'))} 条记录。`,
+      stopped: (n: number) =>
+        `清除在删除 ${n.toLocaleString(tagFor('zh-CN'))} 条记录后已停止。再次清除即可删除其余记录。`,
       failed: '清除失败。',
       close: '关闭',
     },

@@ -3,7 +3,7 @@
 // server's; a key this list does not have is shown as it is.
 
 import type { FeatureKey } from '@/api/types.ts'
-import { lang } from './index.ts'
+import { pick } from './current.ts'
 
 const zhCN: Record<FeatureKey, string> = {
   'features.tokens': '访问令牌',
@@ -31,27 +31,27 @@ const zhCN: Record<FeatureKey, string> = {
 const en: Record<FeatureKey, string> = {
   'features.tokens': 'API tokens',
   'features.mcp': 'MCP',
-  'features.tenancy': 'several organisations',
+  'features.tenancy': 'several organizations',
   'features.passkeys': 'passkeys',
   'features.adminView': 'administrators viewing space contents',
   'features.auditDownload': 'audit log download',
-  'features.tenantAudit': 'the organisation’s audit log',
-  'features.ownSso': 'the organisation’s own single sign-on',
+  'features.tenantAudit': 'the organization’s audit log',
+  'features.ownSso': 'the organization’s own single sign-on',
   'features.domains': 'claiming email domains',
   'features.idpAdmins': 'administrators named by the identity provider',
-  'features.ownCaptcha': 'the organisation’s own CAPTCHA',
-  'features.ownConnections': 'the organisation’s own repository connections',
-  'features.ownDaily': 'the organisation’s own daily text',
+  'features.ownCaptcha': 'the organization’s own CAPTCHA',
+  'features.ownConnections': 'the organization’s own repository connections',
+  'features.ownDaily': 'the organization’s own daily text',
   'features.githubConnect': 'connecting GitHub',
-  'features.customRoles': 'the organisation’s own roles',
+  'features.customRoles': 'the organization’s own roles',
   'features.scim': 'SCIM provisioning',
   'features.feedback': 'in-app feedback',
-  'mail.ownSender': 'the organisation’s own mail server',
+  'mail.ownSender': 'the organization’s own mail server',
   'accounts.multipleEmails': 'more than one email address per account',
-  'features.orgCreation': 'organisations people create themselves',
+  'features.orgCreation': 'organizations people create themselves',
 }
 
-const names: Record<string, string> = lang === 'en' ? en : zhCN
+const names: Record<string, string> = pick({ 'en-US': en, 'zh-CN': zhCN })
 
 // The words for a feature key, or the key itself when there are none; undefined for no key.
 export function featureName(key: string | undefined): string | undefined {

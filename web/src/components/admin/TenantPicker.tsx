@@ -12,10 +12,10 @@ const ts = tt.settings
 // How long the typing rests before the server is asked.
 const PAUSE_MS = 250
 
-// The organisation whose layer the Settings page shows, picked from a search and not from a list of all of them (a site
+// The organization whose layer the Settings page shows, picked from a search and not from a list of all of them (a site
 // may have very many): the server finds the first few whose name or slug holds what is typed. `value` is the id picked
-// ('' is the whole site, with no organisation), `name` its name. With changes in the layer on show, another pick asks
-// first, and what was typed in the organisation's rows is given up with it.
+// ('' is the whole site, with no organization), `name` its name. With changes in the layer on show, another pick asks
+// first, and what was typed in the organization's rows is given up with it.
 export function TenantPicker({
   value,
   name,
@@ -30,9 +30,9 @@ export function TenantPicker({
   const [typed, setTyped] = useState('')
   const q = useDebounced(typed.trim(), PAUSE_MS)
   const found = useTenantSearch(q, open)
-  // The default organisation has no layer of its own (it follows the site's): it is not offered.
+  // The default organization has no layer of its own (it follows the site's): it is not offered.
   const rows = (found.data?.items ?? []).filter((t) => t.id !== HOME_TENANT)
-  // The whole site is the first entry of the list as it starts; a search is of organisations only.
+  // The whole site is the first entry of the list as it starts; a search is of organizations only.
   const options: ComboOption[] = [
     ...(typed.trim() === '' ? [{ id: '', label: ts.siteWide }] : []),
     ...rows.map((t) => ({ id: t.id, label: t.name, sub: t.slug })),

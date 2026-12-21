@@ -1,6 +1,6 @@
 // Command petalbook-engine is PetalBook's client-only engine: it serves one
 // local space to the web app on this machine, as "petalbook serve --space"
-// does, without any of the server's accounts, organisations, administration,
+// does, without any of the server's accounts, organizations, administration,
 // sign-in, mail or tokens. It is what the app clients ship
 // (docs/design/apps.md).
 package main

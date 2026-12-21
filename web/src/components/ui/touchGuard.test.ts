@@ -42,7 +42,10 @@ const ALLOWED: Record<string, { max: number; why: string }> = {
   'components/settings/LocalRemote.tsx': { max: 1, why: 'label rows of radios' },
   'components/feedback/FeedbackDialog.tsx': { max: 3, why: 'label rows of checkboxes' },
   'components/files/SetFieldDialog.tsx': { max: 1, why: 'a label row of a checkbox' },
-  'components/layout/AppSidebar.tsx': { max: 4, why: 'rows of the sidebar' },
+  'components/layout/AppSidebar.tsx': {
+    max: 7,
+    why: 'rows of the sidebar, and the chevron of a folder row (44 by 44 beside its icon, which the row is indented for: a box around a smaller one would cover the icon)',
+  },
   'components/layout/NewLocalSpaceDialog.tsx': { max: 1, why: 'a label row of a checkbox' },
   'components/layout/RemoveSpaceDialog.tsx': { max: 1, why: 'a label row of a checkbox' },
   'components/spaces/AllSpacesPage.tsx': { max: 2, why: 'a row link of a list (the whole row is the target)' },

@@ -16,6 +16,7 @@ import type {
 import { rfc3339, newId, Refusal, reply, type Ctx, type Route } from '../kit.ts'
 import { actingTenant, currentTenantOf } from '../places.ts'
 import { current, view } from './auth.ts'
+import { resolveLanguage } from '../../../i18n/languages.ts'
 
 // The person as the account's answers say them: without the permissions the session carries.
 const plain = (u: Parameters<typeof view>[0]) => {
@@ -165,6 +166,12 @@ export const accountRoutes: Route[] = [
       const u = me(c)
       const a = c.data.area.account
       for (const k of ['name', 'username'] as const) if (c.body[k] !== undefined) u[k] = c.body[k]
+      // A language is read as the server reads one; one that reads as none is refused.
+      if (c.body.lang !== undefined) {
+        const tag = resolveLanguage(c.body.lang)
+        if (tag === '') throw new Refusal(400, 'invalid', '`lang` is not a language PetalBook has.')
+        u.lang = tag
+      }
       const email = c.body.email
       if (email === undefined || email === u.email) {
         // The current address again withdraws a claim not yet followed.

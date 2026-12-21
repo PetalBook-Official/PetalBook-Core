@@ -415,7 +415,7 @@ func TestTagColors(t *testing.T) {
 	if got := s2.TagColors(); got["冬"] != "teal" || got["栀子"] != "" {
 		t.Fatalf("%v", got)
 	}
-	// A file that does not parse is nobody's to fix: the colours are those of
+	// A file that does not parse is nobody's to fix: the colors are those of
 	// the newest version in the history that can be used, and the next write
 	// puts the file right, keeping what it was beside it.
 	if err := s2.Flush(); err != nil {
@@ -577,8 +577,8 @@ func TestDeleteFolderWithFilesSharingAnID(t *testing.T) {
 	}
 }
 
-// A colour of the person's own: six hexadecimal digits after #, kept in lower
-// case. Anything else is refused, and a value in the file that is no colour
+// A color of the person's own: six hexadecimal digits after #, kept in lower
+// case. Anything else is refused, and a value in the file that is no color
 // leaves the tag without one.
 func TestTagColorsOfOnesOwn(t *testing.T) {
 	t.Parallel()
@@ -598,7 +598,7 @@ func TestTagColorsOfOnesOwn(t *testing.T) {
 		}
 	}
 	if got := s.TagColors(); got["栀子"] != "#a1b2c3" {
-		t.Fatalf("a refused colour changed something: %v", got)
+		t.Fatalf("a refused color changed something: %v", got)
 	}
 	file := filepath.Join(root, ".petalbook", "tags.yml")
 	if err := os.WriteFile(file, []byte("tags:\n  a: {color: \"#FFEEDD\"}\n  b: {color: chartreuse}\n  c: {color: \"#12\"}\n  d: {color: rose}\n"), 0o644); err != nil {

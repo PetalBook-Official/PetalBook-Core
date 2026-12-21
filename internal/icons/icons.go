@@ -1,6 +1,6 @@
-// Package icons says what may be the icon and the colour of a folder, a page or
+// Package icons says what may be the icon and the color of a folder, a page or
 // a page type: a Lucide name the web app ships or one emoji (one grapheme
-// cluster), and one of eight colours.
+// cluster), and one of eight colors.
 package icons
 
 import (
@@ -14,8 +14,8 @@ import (
 // MaxBytes is the longest icon: an emoji may be several code points long.
 const MaxBytes = 64
 
-// Colors are the colours an icon may have, each with a light and a dark shade
-// the client has tuned. Empty is the colour of the text.
+// Colors are the colors an icon may have, each with a light and a dark shade
+// the client has tuned. Empty is the color of the text.
 var Colors = []string{"red", "orange", "amber", "green", "teal", "blue", "purple", "pink"}
 
 // lucide is the list of the names of the Lucide icons the web app ships, one

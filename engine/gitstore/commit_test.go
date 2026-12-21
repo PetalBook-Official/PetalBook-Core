@@ -317,7 +317,7 @@ func TestRenameDetectionDoesNotTakeAPersonsStagedFile(t *testing.T) {
 }
 
 // Two names that differ only in Unicode form are two files on a disk that
-// does not normalise names. A change naming one that does not exist (made
+// does not normalize names. A change naming one that does not exist (made
 // and removed before it was committed) is a deletion, not a failure, even
 // with the other spelling right next to it.
 func TestUnicodeFormsAreDifferentNamesWhereTheDiskSaysSo(t *testing.T) {

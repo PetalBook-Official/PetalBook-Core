@@ -5,7 +5,7 @@
 //        | subtitle (only when the page has one)
 //        | folder (only where the list spans folders) · tags and sources, cut to what fits with a "+n"
 //
-// and at the end of the row a star when it is a favourite, then the "…" menu that holds every action.
+// and at the end of the row a star when it is a favorite, then the "…" menu that holds every action.
 
 import type { PageSummary } from '@/api/types'
 import { t } from '@/i18n'
@@ -20,7 +20,7 @@ export interface NarrowRowModel {
   key: string
   kind: 'page' | 'folder'
   title: string
-  // An untitled page shows its first line, in a lighter colour.
+  // An untitled page shows its first line, in a lighter color.
   untitled: boolean
   // When it was changed (ISO), if known.
   date?: string
@@ -106,13 +106,13 @@ export function fitChips(
 /** What the rows of one list have in common, read once for the whole list (NarrowList's probe row), never per row:
  *  the room a row's meta line has, and what each part of it adds to the width of its text. */
 export interface RowMetrics {
-  // The width of the meta line of a row that is not a favourite; a favourite's is shorter by `star`, its mark.
+  // The width of the meta line of a row that is not a favorite; a favorite's is shorter by `star`, its mark.
   line: number
   star: number
   // Between two chips, and between the folder and the chips.
   gap: number
   lineGap: number
-  // What a chip adds to its text (padding and border): a tag without a colour, a coloured tag, a source.
+  // What a chip adds to its text (padding and border): a tag without a color, a colored tag, a source.
   tag: number
   colored: number
   source: number
@@ -132,18 +132,18 @@ export interface RowMetrics {
 export const FOLDER_SHARE = 0.45
 
 /** How many of a row's chips show, worked out from cached text widths and the list's metrics alone: no layout is read.
- *  `colored` says whether a tag has a colour (its chip has no border), `favourite` whether the row has the star. Without
+ *  `colored` says whether a tag has a color (its chip has no border), `favorite` whether the row has the star. Without
  *  a measure (`measure` answers null: jsdom) or a laid-out line, every chip shows. */
 export function rowFit(
   m: NarrowRowModel,
   metrics: RowMetrics | null,
   colored: (tag: string) => boolean,
-  favourite: boolean,
+  favorite: boolean,
   measure: (text: string, font: string) => number | null,
 ): ChipFit {
   const n = m.chips.length
   if (n === 0 || !metrics || metrics.line <= 0) return { shown: n }
-  const line = metrics.line - (favourite ? metrics.star : 0)
+  const line = metrics.line - (favorite ? metrics.star : 0)
   const widths: number[] = []
   for (const c of m.chips) {
     const w = measure(c.text, c.kind === 'tag' ? metrics.tagFont : metrics.sourceFont)

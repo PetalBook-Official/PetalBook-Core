@@ -73,7 +73,7 @@ export function TagDialog({ tag, action, onClose }: { tag: string; action: TagAc
     } else if (code === 'views_full') setError(t.tags.viewsFull)
     else if (code === 'too_large' && cur.max !== undefined) setError(t.tags.tooLarge(pages, cur.max))
     else if (code === 'not_found') setError(t.tags.gone)
-    else toast.error(t.fmt.labelled(t.tags.failed, errorMessage(e, '')))
+    else toast.error(t.fmt.labeled(t.tags.failed, errorMessage(e, '')))
   }
 
   const reportSkipped = (n: number) => {
@@ -223,7 +223,7 @@ export function TagDialog({ tag, action, onClose }: { tag: string; action: TagAc
         <div className="grid gap-2 py-1 text-sm">
           <p>{t.tags.mergeSummary(tag, into, pages)}</p>
           <p className="text-muted-foreground">
-            {takes ? t.tags.takesColour(into) : t.tags.keepsColour(into)}
+            {takes ? t.tags.takesColor(into) : t.tags.keepsColor(into)}
             {views > 0 && ` ${t.tags.viewsMove(views)}`}
           </p>
           {message}

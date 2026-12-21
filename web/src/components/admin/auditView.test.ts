@@ -31,7 +31,7 @@ const row = (id: string, at: Date, extra: Partial<AuditItem> = {}): AuditItem =>
   detail: {},
   ...extra,
 })
-// Noon, so a day's edge never moves a row to its neighbour whatever the zone.
+// Noon, so a day's edge never moves a row to its neighbor whatever the zone.
 const noon = (y: number, m: number, d: number) => new Date(y, m - 1, d, 12, 0, 0)
 
 describe('the days of the audit log', () => {
@@ -58,7 +58,7 @@ describe('the days of the audit log', () => {
     expect(days[2].label).toMatch(/2026/)
   })
 
-  it('sends a preset as a time (not a day, which the server reads as UTC midnight) and recognises it by the address', () => {
+  it('sends a preset as a time (not a day, which the server reads as UTC midnight) and recognizes it by the address', () => {
     const now = new Date('2026-12-11T15:30:45.123Z')
     expect(rangeFrom('h24', now)).toBe('2026-12-10T15:30:45Z')
     expect(rangeFrom('d7', now)).toBe('2026-12-04T15:30:45Z')
@@ -149,18 +149,18 @@ describe('what a row says', () => {
     })
   })
 
-  it('names the organisation of a "manage as" row from the names it is given, else by its short id', () => {
+  it('names the organization of a "manage as" row from the names it is given, else by its short id', () => {
     const r = row('1', new Date(), {
       kind: 'tenant_console_opened',
       category: 'admin',
       actor: 'ME',
-      detail: { tenant: '01JACMEORGANISATION' },
+      detail: { tenant: '01JACMEORGANIZATION' },
     })
-    expect(orgOf(r)).toBe('01JACMEORGANISATION')
-    expect(targetOf(r, new Map([['01JACMEORGANISATION', 'Acme']]))).toBe('Acme')
+    expect(orgOf(r)).toBe('01JACMEORGANIZATION')
+    expect(targetOf(r, new Map([['01JACMEORGANIZATION', 'Acme']]))).toBe('Acme')
     expect(targetOf(r)).toBe('01JACMEO')
     // Another kind that merely mentions a tenant is not "about" it.
-    const other = row('2', new Date(), { kind: 'identity_linked', detail: { tenant: '01JACMEORGANISATION' } })
+    const other = row('2', new Date(), { kind: 'identity_linked', detail: { tenant: '01JACMEORGANIZATION' } })
     expect(orgOf(other)).toBe('')
     expect(targetOf(other)).toBe('')
   })

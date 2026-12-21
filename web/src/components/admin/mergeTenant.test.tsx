@@ -12,7 +12,7 @@ import { addTenant, asTenantAdmin, tenancyOn } from '@/testing/adminScene'
 import { AdminGate } from './AdminGate'
 import { expectCompactHit } from '@/testing/touch'
 
-// "Merge into…" on an organisation's page in the site console: the dry run, the list of what will not carry over, the
+// "Merge into…" on an organization's page in the site console: the dry run, the list of what will not carry over, the
 // extra confirmation, and the job that follows.
 
 beforeAll(() => {
@@ -99,10 +99,10 @@ async function choose(tenant: string) {
 const proceed = () => buttonIn(dlg(), tmv.merge.confirm)!
 
 describe('Merge into…', () => {
-  it('offers the other organisations only: not itself, not the personal home', async () => {
+  it('offers the other organizations only: not itself, not the personal home', async () => {
     await open()
     await openDialog()
-    await settle(() => targetSelect().options.length > 1, 'the organisations')
+    await settle(() => targetSelect().options.length > 1, 'the organizations')
     const values = [...targetSelect().options].map((o) => o.value).filter(Boolean)
     expect(values).toEqual([globex])
     expect(sentTo('POST', '/api/admin/tenants/')).toHaveLength(0)

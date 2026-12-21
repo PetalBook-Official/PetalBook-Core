@@ -126,11 +126,11 @@ var errDestructive = errors.New("refusing a git command that could rewrite or de
 var allowedConfigKeys = map[string]bool{"commit.gpgsign": true, "core.splitindex": true, "safe.directory": true, "core.quotepath": true, "core.autocrlf": true}
 
 // lockingWrites are the commands that write the index, a ref or the
-// configuration under a lock file. A cancelled context stops git (see
+// configuration under a lock file. A canceled context stops git (see
 // runChild): SIGTERM lets git remove its lock, but a stop between moving HEAD
 // and the end of the command still leaves the commit made half way, and a
 // git that does not end in time is killed outright, lock and all. So
-// cancelling does not stop these (they are local and short; Repo.run); only a
+// canceling does not stop these (they are local and short; Repo.run); only a
 // deadline does.
 var lockingWrites = map[string]bool{
 	"update-ref": true, "update-index": true, "reset": true, "checkout": true, "read-tree": true,
@@ -324,7 +324,7 @@ func remoteArgsOK(rest []string) bool {
 	return false
 }
 
-// refuseDestructive is a last line of defence in the real runner. A push must
+// refuseDestructive is a last line of defense in the real runner. A push must
 // be exactly what pushArgs builds, only the subcommands of allowedOptions may
 // run, and each may only use its own options.
 func refuseDestructive(args []string) error {

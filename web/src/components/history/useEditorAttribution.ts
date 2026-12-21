@@ -1,4 +1,4 @@
-// Who made what between two versions of a page, for the comparison to be coloured by editor (src/diff/attribute.ts).
+// Who made what between two versions of a page, for the comparison to be colored by editor (src/diff/attribute.ts).
 // The versions in between are read one at a time with a little concurrency, from the cache the panel's other reads
 // share, and each is parsed once for as long as the panel is open. Everything stops when the selection changes.
 

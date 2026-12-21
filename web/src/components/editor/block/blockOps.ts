@@ -46,6 +46,19 @@ export function blockAt($pos: ResolvedPos): Block | null {
   return topBlock($pos.node(1), $pos.before(1))
 }
 
+// The block under the pointer, from what `posAtCoords` says: `pos` is the nearest place, `inside` the node the pointer
+// is over. Over a list's marker (its number, bullet or checkbox) the place is between two items, in the list or in
+// the item around it, while the pointer is inside the item whose marker it is: of the two, the inner block.
+export function blockAtPoint(doc: PMNode, hit: { pos: number; inside: number }): Block | null {
+  const atPos = blockAt(doc.resolve(hit.pos))
+  const node = hit.inside >= 0 ? doc.nodeAt(hit.inside) : null
+  if (!node || node.isLeaf) return atPos
+  const atInside = blockAt(doc.resolve(hit.inside + 1))
+  if (!atPos || !atInside) return atPos ?? atInside
+  // Both hold the pointer, so one holds the other: the one that starts later is inside.
+  return atInside.pos > atPos.pos ? atInside : atPos
+}
+
 // The block of the selection (the cursor's, or the one selected).
 export function selectedBlock(state: EditorState): Block | null {
   const sel = state.selection
@@ -64,7 +77,7 @@ export function stillThere(doc: PMNode, block: Block): Block | null {
 
 // The block it would swap with, if it can move that way: never out of its list (Shift-Tab does that) and not past
 // the footnotes at the end.
-function neighbour(doc: PMNode, block: Block, dir: -1 | 1): { node: PMNode; pos: number } | null {
+function neighbor(doc: PMNode, block: Block, dir: -1 | 1): { node: PMNode; pos: number } | null {
   const $b = doc.resolve(block.pos)
   const i = $b.index() + dir
   if (i < 0 || i >= $b.parent.childCount) return null
@@ -73,7 +86,7 @@ function neighbour(doc: PMNode, block: Block, dir: -1 | 1): { node: PMNode; pos:
   return { node, pos: dir < 0 ? block.pos - node.nodeSize : block.pos + block.node.nodeSize }
 }
 
-export const canMove = (doc: PMNode, block: Block, dir: -1 | 1): boolean => neighbour(doc, block, dir) !== null
+export const canMove = (doc: PMNode, block: Block, dir: -1 | 1): boolean => neighbor(doc, block, dir) !== null
 
 // Lists are never joined after a move. Two lists that were apart in the file stay two lists (the second is written
 // with other markers, and keeps its own first number): a move takes a block out of its list or puts it into one,
@@ -99,7 +112,7 @@ function settleSelection(tr: Transaction, before: Selection, block: Block, newSt
 // Swaps the block with the one before or after it (in the same parent). False when there is none.
 export function moveBlock(tr: Transaction, block: Block, dir: -1 | 1): boolean {
   const there = stillThere(tr.doc, block)
-  const other = there && neighbour(tr.doc, there, dir)
+  const other = there && neighbor(tr.doc, there, dir)
   if (!there || !other) return false
   const before = tr.selection
   const first = dir < 0 ? there.node : other.node

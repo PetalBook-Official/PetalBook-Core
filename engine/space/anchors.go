@@ -19,7 +19,7 @@ import (
 //
 // Reading. An alias means exactly what its anchor means, and a mapping with a
 // merge key has the keys of what it merges, wherever the server looks: the
-// `folders` and `tags` lists, an entry, its type or colour, its views, a view,
+// `folders` and `tags` lists, an entry, its type or color, its views, a view,
 // a filter, a value. What an anchor means is worked out once however many
 // aliases refer to it (reading), so reading costs what is written in the file,
 // not what its aliases stand for: an entry that ten thousand folders share by

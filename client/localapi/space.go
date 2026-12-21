@@ -11,9 +11,13 @@ type Space struct {
 	// Permissions is what the caller may do in the space; clients show and hide
 	// controls by these, never by the role's name.
 	Permissions []string `json:"permissions"`
-	Personal    bool     `json:"personal"`
-	Sync        string   `json:"sync"`
-	Inbox       string   `json:"inbox"`
+	// CanExport: the caller may download an export of the space (the layered
+	// setting exports.members, see "Exports and downloads"). The web hides the
+	// download choices when it is false; print stays.
+	CanExport bool   `json:"canExport"`
+	Personal  bool   `json:"personal"`
+	Sync      string `json:"sync"`
+	Inbox     string `json:"inbox"`
 	// Icon is the space's icon: an emoji, the name of an icon, or an image's
 	// address; null when it has none (see "A space's icon").
 	Icon *SpaceIcon `json:"icon"`
@@ -49,7 +53,7 @@ type Space struct {
 // ReadOnly says which quota a space is read only over, and whose it is.
 type ReadOnly struct {
 	// Quota is "bytes" or "pages"; Scope is "person" (the first owner's own
-	// limit) or "tenant" (the organisation's total).
+	// limit) or "tenant" (the organization's total).
 	Quota string `json:"quota"`
 	Scope string `json:"scope"`
 	Limit int64  `json:"limit"`

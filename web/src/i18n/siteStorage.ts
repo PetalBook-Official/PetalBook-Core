@@ -1,10 +1,10 @@
-// The words of the site's storage organisation, in the language of the page. Imported only by the administration,
+// The words of the site's storage organization, in the language of the page. Imported only by the administration,
 // which loads on demand.
 
-import { lang } from './index.ts'
-import { siteStorageEn } from './siteStorage/en.ts'
+import { pick } from './current.ts'
+import { siteStorageEn } from './siteStorage/en-US.ts'
 import { siteStorageZhCN } from './siteStorage/zh-CN.ts'
 import type { SiteStorageMessages } from './siteStorageTypes.ts'
 
 export type { SiteStorageMessages }
-export const tss: SiteStorageMessages = lang === 'en' ? siteStorageEn : siteStorageZhCN
+export const tss: SiteStorageMessages = pick({ 'en-US': siteStorageEn, 'zh-CN': siteStorageZhCN })

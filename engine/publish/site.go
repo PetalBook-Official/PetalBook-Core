@@ -25,6 +25,9 @@ type SitePage struct {
 	Folder string
 	Meta   page.Meta
 	Body   string
+	// Load, when set, reads the body when it is rendered, and Body is left
+	// empty: a site of many pages never holds them all at once.
+	Load func() string
 	// Updated is when the page was last changed.
 	Updated time.Time
 }
@@ -46,10 +49,34 @@ type SiteSpec struct {
 	// not known; a sitemap is made only with Index and a BaseURL.
 	BaseURL string
 	Pages   []SitePage
+	// Known, when the caller has already found what the pages refer to, spares
+	// BuildSite the rendering it would do to find out: the pages are then rendered
+	// once, when they are written (their files have no Size or Sha).
+	Known *KnownSite
+	// Offline makes every link between the files of the site name the file
+	// (slug/index.html, ../index.html), so that the site opens from a folder or a
+	// zip on a disk, where a link to a folder shows a listing of it.
+	Offline bool
 	// AssetSize reports the size of the attachment at rel (a path from the
 	// root of the space) and whether it can be read; one that cannot is
 	// dropped from the pages that refer to it.
 	AssetSize func(rel string) (size int64, ok bool)
+}
+
+// body is the page's text: Load's when it has one.
+func (p SitePage) body() string {
+	if p.Load != nil {
+		return p.Load()
+	}
+	return p.Body
+}
+
+// KnownSite is what the pages of a site refer to: the attachments (paths from
+// the root of the space, served or not: those that are served and can be read
+// are put in the site) and whether any page has math.
+type KnownSite struct {
+	Assets []string
+	Math   bool
 }
 
 // File is one file of a static site: generated (Data, or Gen for a page, which
@@ -138,6 +165,23 @@ func BuildSite(spec SiteSpec) *Built {
 	assets := map[string]int64{}
 	missing := map[string]bool{}
 	math := false
+	if spec.Known != nil {
+		math = spec.Known.Math
+		for _, rel := range spec.Known.Assets {
+			if _, have := assets[rel]; have || missing[rel] || !ServableAsset(rel) {
+				continue
+			}
+			size, ok := int64(0), false
+			if spec.AssetSize != nil {
+				size, ok = spec.AssetSize(rel)
+			}
+			if ok {
+				assets[rel] = size
+			} else {
+				missing[rel] = true
+			}
+		}
+	}
 
 	// prefix is what a path of the site is reached from: "" at the root, "../" in a page's folder.
 	render := func(p SitePage, prefix string) []byte {
@@ -148,7 +192,7 @@ func BuildSite(spec SiteSpec) *Built {
 				if !ok {
 					return "", false
 				}
-				return prefix + escPath(slug) + "/", true
+				return prefix + escPath(slug) + spec.pageTail(), true
 			},
 			AssetURL: func(rel string) (string, bool) {
 				if !ServableAsset(rel) {
@@ -172,8 +216,8 @@ func BuildSite(spec SiteSpec) *Built {
 				return prefix + escPath(assetPath(rel)), true
 			},
 		}
-		body := Body(p.Body, o)
-		v := View{Title: p.Meta.Title(), Updated: p.Updated, Fields: FieldsOf(p.Meta, spec.Fields), Body: body}
+		body := Body(p.body(), o)
+		v := View{Title: p.Meta.Title(), Updated: p.Updated, Fields: FieldsOf(p.Meta, spec.Fields), Width: p.Meta.PageWidth(), Body: body}
 		if c := CoverRel(p.Meta); c != "" {
 			if u, ok := o.AssetURL(c); ok {
 				v.Cover = u
@@ -183,7 +227,9 @@ func BuildSite(spec SiteSpec) *Built {
 			math = true
 		}
 		home := prefix
-		if home == "" {
+		if spec.Offline {
+			home += "index.html"
+		} else if home == "" {
 			home = "./"
 		}
 		return Page(spec.theme(lang, home, prefix+StaticDir+"/"), v)
@@ -191,6 +237,10 @@ func BuildSite(spec SiteSpec) *Built {
 
 	for _, p := range spec.Pages {
 		p := p
+		if spec.Known != nil {
+			files = append(files, File{Path: p.Slug + "/index.html", Gen: func() []byte { return render(p, "../") }})
+			continue
+		}
 		html := render(p, "../")
 		files = append(files, File{Path: p.Slug + "/index.html", Sha: BlobSHA(html), Size: int64(len(html)), Gen: func() []byte { return render(p, "../") }})
 	}
@@ -207,12 +257,20 @@ func BuildSite(spec SiteSpec) *Built {
 	} else {
 		entries := make([]Entry, 0, len(spec.Pages))
 		for _, p := range spec.Pages {
-			entries = append(entries, Entry{Title: p.Meta.Title(), URL: escPath(p.Slug) + "/", Folder: p.Folder})
+			entries = append(entries, Entry{Title: p.Meta.Title(), URL: escPath(p.Slug) + spec.pageTail(), Folder: p.Folder})
 		}
-		index = func() []byte { return Index(spec.theme(lang, "./", StaticDir+"/"), entries) }
+		homeURL := "./"
+		if spec.Offline {
+			homeURL = "index.html"
+		}
+		index = func() []byte { return Index(spec.theme(lang, homeURL, StaticDir+"/"), entries) }
 	}
-	first := index()
-	files = append(files, File{Path: "index.html", Sha: BlobSHA(first), Size: int64(len(first)), Gen: index})
+	if spec.Known != nil {
+		files = append(files, File{Path: "index.html", Gen: index})
+	} else {
+		first := index()
+		files = append(files, File{Path: "index.html", Sha: BlobSHA(first), Size: int64(len(first)), Gen: index})
+	}
 	files = append(files, File{Path: ".nojekyll", Data: []byte{}})
 	if spec.Domain != "" {
 		files = append(files, File{Path: "CNAME", Data: []byte(spec.Domain + "\n")})
@@ -246,6 +304,14 @@ func BuildSite(spec SiteSpec) *Built {
 	sort.Slice(files, func(i, j int) bool { return files[i].Path < files[j].Path })
 	out.Files = files
 	return out
+}
+
+// pageTail is what follows a page's slug in a link to it.
+func (spec SiteSpec) pageTail() string {
+	if spec.Offline {
+		return "/index.html"
+	}
+	return "/"
 }
 
 // theme is the Site a page is rendered in, with its own addresses of the home and the static folder.

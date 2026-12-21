@@ -85,6 +85,10 @@
     --app-top: env(safe-area-inset-top, 0px);
     /* The top bar: 56 px, under what is above the app. */
     --topbar-h: calc(3.5rem + var(--app-top));
+    /* The bars above the two panes of the split view (the source side's header toggle, the editor side's formatting
+       toolbar) are this high, border not counted, so their bottom borders are on one line. It is the toolbar's own
+       content: its buttons (28 px, 36 on a touch screen) and 4 px above and below. */
+    --editor-bar-h: 2.25rem;
     --background: oklch(1 0 0);
     --foreground: oklch(0.145 0 0);
     --card: oklch(1 0 0);
@@ -113,8 +117,8 @@
     --success: oklch(0.55 0.15 150);
     --success-foreground: oklch(0.98 0.02 150);
     --warning: oklch(0.7 0.15 75);
-    /* Status colours. Brand (hue 5) and destructive (hue 27) are both rose; --danger is an orange-red (hue 30) that is
-       not the brand, and --info is blue. The soft backgrounds and the text on them are mixed from the status colour and
+    /* Status colors. Brand (hue 5) and destructive (hue 27) are both rose; --danger is an orange-red (hue 30) that is
+       not the brand, and --info is blue. The soft backgrounds and the text on them are mixed from the status color and
        the theme's own background and text, so every theme (the palettes below set only --danger and --info and their
        own text mixes) has them; palettes.test.ts holds the text on its soft background to 4.5:1. */
     --danger: oklch(0.56 0.2 30);
@@ -197,7 +201,7 @@
      else, takes another way: see the controls that already do);
    - an ancestor that clips (overflow hidden) clips the box too, so a control at the edge of a scroller needs room around
      it, or is the whole row;
-   - neighbours keep at least 8 px between their looks (the box grows 6 px at most from a 32 px control), so a box never
+   - neighbors keep at least 8 px between their looks (the box grows 6 px at most from a 32 px control), so a box never
      reaches the look of the next control;
    - an element that is absolute, fixed or sticky keeps its position (it is already the containing block). */
 @utility touch-hit {
@@ -379,7 +383,7 @@
 
 /* ---- the writing surface ----
    Comfortable Chinese reading: a 17px base with 1.85 line height, and the
-   column held to about 720px by the page, not by this block. */
+   column held to the page width (39rem for standard), not by this block. */
 .pb-prose {
     font-size: 1.0625rem;
     line-height: 1.85;
@@ -672,7 +676,7 @@
 /* ---- comparing versions ----
    Insertion: green, underlined. Deletion: red, struck through. Format change:
    blue, wavy underline. A block that only moved: purple, dashed outline. None of
-   them depends on colour alone, and each carries a hidden label (`data-sr`) that
+   them depends on color alone, and each carries a hidden label (`data-sr`) that
    a screen reader reads where the change starts. */
 :root {
     --diff-ins-bg: oklch(0.93 0.08 150);
@@ -780,7 +784,7 @@
 .pb-diff [data-diff="ins"] del {
     background: transparent;
 }
-/* A deleted block's own descendants that are marked as inserted cannot happen; this is only for text colour. */
+/* A deleted block's own descendants that are marked as inserted cannot happen; this is only for text color. */
 .pb-diff tr[data-diff] {
     box-shadow: none;
 }
@@ -837,7 +841,7 @@
 }
 
 /* ---- who made a change ----
-   In a comparison across versions by several people each inserted or deleted span is tinted with its editor's colour:
+   In a comparison across versions by several people each inserted or deleted span is tinted with its editor's color:
    the same twelve as the default avatars (--avatar-N-bg/-fg, kept at 4.5:1 or more in both themes), so a person looks
    the same here and in a list. The tint comes on top of the marks above and never replaces them: an insertion keeps its
    green underline and a deletion its strike-through, and each span says who and when on hover and to a screen reader. */
@@ -918,7 +922,7 @@
     color: inherit !important;
     opacity: 0.5;
 }
-/* What the legend shows for an editor: a swatch in the colour, with the name beside it. */
+/* What the legend shows for an editor: a swatch in the color, with the name beside it. */
 .pb-ed-swatch {
     display: inline-block;
     width: 0.9rem;
@@ -964,7 +968,7 @@
     padding: 0 0.15em;
 }
 
-/* Line by line. The sign column says what a line is without colour. */
+/* Line by line. The sign column says what a line is without color. */
 .pb-rawdiff {
     font-family: var(--font-mono);
     font-size: 0.85rem;
@@ -1053,7 +1057,7 @@
 }
 
 /* ---- code blocks ----
-   The colours are those of VS Code's default light and dark themes ("Light+" and
+   The colors are those of VS Code's default light and dark themes ("Light+" and
    "Dark+"), as variables so the `dark` class on <html> switches them. */
 :root {
     --code-bg: #f7f7f7;
@@ -1229,7 +1233,7 @@
     line-height: 1.5;
 }
 
-/* ---- colour palettes: generated from src/lib/palettes.ts (palettes.test.ts checks it) ---- */
+/* ---- color palettes: generated from src/lib/palettes.ts (palettes.test.ts checks it) ---- */
 html[data-palette="catppuccin"] {
     --background: #eff1f5;
     --foreground: #4c4f69;
@@ -1660,12 +1664,12 @@ html[data-palette="rose-pine"].dark {
     --sidebar-border: #403d52;
     --sidebar-ring: #ebbcba;
 }
-/* ---- end of colour palettes ---- */
+/* ---- end of color palettes ---- */
 
-/* ---- tag colours ----
+/* ---- tag colors ----
    One fixed hue per name; the chip tints its own background with it and keeps
    the page's foreground for the text, so every palette and both modes stay
-   readable; a custom colour is the same rule with its own --tag-hue set inline
+   readable; a custom color is the same rule with its own --tag-hue set inline
    (src/lib/tagColors.ts, checked by tagColors.test.ts). */
 .tag-custom,
 .tag-gray,
@@ -1713,11 +1717,11 @@ html[data-palette="rose-pine"].dark {
     --tag-hue: #f43f5e;
 }
 
-/* The eight colours of an icon (a folder's or a page's). Each has a light and a dark shade, tuned so a 20px glyph
+/* The eight colors of an icon (a folder's or a page's). Each has a light and a dark shade, tuned so a 20px glyph
    keeps 3:1 against the page in both; an icon is drawn with currentColor, so it follows these and the theme. */
 :root {
     --icon-red: #dc2626;
-    --icon-orange: #ea580c;
+    --icon-orange: #c2410c;
     --icon-amber: #b45309;
     --icon-green: #15803d;
     --icon-teal: #0f766e;
@@ -1755,8 +1759,8 @@ html[data-keyboard-shell] {
 }
 
 /* ---- default avatars ----
-   Twelve colours for the initials of a person who has no picture (docs/api.md, "A person's avatar"), the hues 30
-   degrees apart. Each has a background and the colour of its initials, the pair kept at 4.5:1 or more (7:1 here) in
+   Twelve colors for the initials of a person who has no picture (docs/api.md, "A person's avatar"), the hues 30
+   degrees apart. Each has a background and the color of its initials, the pair kept at 4.5:1 or more (7:1 here) in
    the light theme and in the dark one; avatar.test.ts reads them from here and checks it. The server chooses the
    number from the person's id (lib/avatar.ts mirrors it). */
 :root {
@@ -2002,4 +2006,216 @@ html[data-keyboard-shell] {
 html[data-floating-bar] [data-sonner-toaster] {
     --offset-bottom: 6rem !important;
     --mobile-offset-bottom: 6rem !important;
+}
+
+/* ==== Printing: the print view of a page (pages/PrintPage) and Ctrl/Cmd+P on a page of the app ====
+   Everything for paper is in this one block. Always light colors, whatever the theme (the page also takes its `dark`
+   class off while it prints, lib/printReady, for what draws itself by that class: a diagram). The printable width is
+   what the page's width means on paper: standard, wide and full are all the whole width between the margins. */
+@media print {
+    @page {
+        margin: 18mm;
+    }
+    html,
+    html.dark,
+    html[data-palette],
+    html[data-palette].dark {
+        color-scheme: light !important;
+        --background: #fff;
+        --foreground: #111;
+        --card: #fff;
+        --card-foreground: #111;
+        --popover: #fff;
+        --popover-foreground: #111;
+        --muted: #f4f4f5;
+        --muted-foreground: #52525b;
+        --border: #d4d4d8;
+        background: #fff;
+        color: #111;
+        height: auto;
+        overflow: visible;
+    }
+    body {
+        background: #fff;
+        color: #111;
+        height: auto;
+        overflow: visible;
+    }
+
+    /* The app around the page: not on paper. What is left is the page's column. */
+    [data-slot="sidebar"],
+    [data-slot="sidebar-gap"],
+    [data-slot="sidebar-container"],
+    [data-slot="sidebar-rail"],
+    [data-slot="readonly-bar"],
+    [data-slot$="-notice"],
+    [data-slot="add-cover"],
+    [data-slot="print-bar"],
+    [data-slot="dialog-overlay"],
+    [data-slot="dialog-content"],
+    [data-sonner-toaster],
+    [role="dialog"],
+    [role="toolbar"],
+    header[data-fold],
+    .sticky:has([role="toolbar"]),
+    .pb-code-bar button,
+    .pb-drop-line,
+    .pb-upload-placeholder {
+        display: none !important;
+    }
+    [data-slot="sidebar-wrapper"] {
+        display: block !important;
+        min-height: 0 !important;
+    }
+    [data-slot="sidebar-inset"] {
+        display: block !important;
+        margin: 0 !important;
+        border-radius: 0 !important;
+        box-shadow: none !important;
+        background: #fff !important;
+    }
+    .pb-print {
+        min-height: 0;
+    }
+    .pb-print-sheet,
+    [data-slot="sidebar-inset"] [class*="max-w-[39rem]"],
+    [data-slot="sidebar-inset"] [class*="max-w-[52rem]"] {
+        max-width: none !important;
+    }
+    .pb-print-sheet {
+        padding: 0;
+    }
+    [data-slot="sidebar-inset"] [class*="max-w-[39rem]"],
+    [data-slot="sidebar-inset"] [class*="max-w-[52rem]"],
+    [data-slot="sidebar-inset"] [class*="max-w-none"] {
+        padding-top: 0;
+        padding-bottom: 0;
+        padding-left: 0;
+        padding-right: 0;
+    }
+
+    /* The cover is a banner no higher than 5 cm, at the top of the first page. */
+    [data-slot="cover-banner"],
+    .pb-print-cover {
+        height: 5cm !important;
+        max-height: 5cm;
+        border-radius: 0;
+        break-after: avoid;
+        break-inside: avoid;
+        print-color-adjust: exact;
+        -webkit-print-color-adjust: exact;
+    }
+    .pb-print-head {
+        break-after: avoid;
+    }
+    .pb-print-props {
+        font-size: 9.5pt;
+        break-inside: avoid;
+    }
+    .pb-title {
+        font-size: 22pt;
+    }
+
+    /* The text. */
+    .pb-prose {
+        font-size: 11pt;
+        line-height: 1.65;
+        letter-spacing: 0;
+        min-height: 0;
+        padding-bottom: 0;
+        orphans: 3;
+        widows: 3;
+    }
+    .pb-prose h1,
+    .pb-prose h2,
+    .pb-prose h3,
+    .pb-prose h4,
+    .pb-prose h5,
+    .pb-prose h6,
+    .pb-title,
+    .pb-subtitle {
+        break-after: avoid;
+    }
+    .pb-prose figure,
+    .pb-prose img,
+    .pb-prose pre,
+    .pb-prose blockquote,
+    .pb-prose .pb-code,
+    .pb-prose .pb-diagram,
+    .pb-prose .pb-math-block,
+    .pb-prose tr {
+        break-inside: avoid;
+    }
+    .pb-prose img,
+    .pb-prose .pb-diagram img {
+        max-width: 100%;
+        max-height: 24cm;
+        object-fit: contain;
+    }
+    /* Code wraps instead of running past the margin (the editor sets its own white-space on the code element). */
+    .pb-prose pre,
+    .pb-prose .pb-code pre {
+        overflow: visible !important;
+    }
+    .pb-prose pre code,
+    .pb-prose .pb-code pre code {
+        white-space: pre-wrap !important;
+        overflow-wrap: anywhere;
+    }
+    .pb-prose pre {
+        white-space: pre-wrap;
+        background: #f6f6f7;
+        color: #111;
+        print-color-adjust: exact;
+        -webkit-print-color-adjust: exact;
+    }
+
+    /* Tables wrap and never run past the margin. */
+    .pb-prose .tableWrapper {
+        overflow: visible;
+    }
+    .pb-prose table {
+        table-layout: auto;
+        width: 100%;
+    }
+    /* The columns share the width by their text: no cap on a cell, so a column of long text gets the room it needs.
+       A word longer than its column is broken where it stands, but a column is never narrower than 4em, so a short
+       word or a number (Price, 3.50) stays whole. */
+    .pb-prose th,
+    .pb-prose td {
+        max-width: none;
+        min-width: 4em;
+        overflow-wrap: anywhere;
+    }
+    .pb-prose th {
+        print-color-adjust: exact;
+        -webkit-print-color-adjust: exact;
+    }
+    .pb-prose thead {
+        display: table-header-group;
+    }
+
+    /* A link is its text; one that leaves the app also says where to, in small type. */
+    .pb-prose a {
+        color: inherit;
+        text-decoration: none;
+    }
+    .pb-prose a[href^="http"]::after {
+        content: " (" attr(href) ")";
+        font-size: 0.75em;
+        color: #52525b;
+        overflow-wrap: anywhere;
+    }
+}
+@media (pointer: coarse) {
+    :root {
+        --editor-bar-h: 2.75rem;
+    }
+}
+
+/* The split view's grid: see components/editor/SplitDivider.tsx. */
+.pb-split-grid {
+    --split: 0.5;
+    --split-at: clamp(min(280px, 50%), calc(var(--split) * 100%), calc(100% - min(280px, 50%)));
+    grid-template-columns: minmax(0, var(--split-at)) minmax(0, 1fr);
 }

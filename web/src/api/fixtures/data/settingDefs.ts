@@ -539,7 +539,14 @@ const DEFS: SiteSetting[] = [
     kind: 'list',
     layers: ['site'],
     serverWide: "the pages of the daily text's settings are the server's",
-    site: { value: ['zh-Hans', 'en'], lower: { mode: 'allow' } },
+    site: { value: ['zh-CN', 'en-US'], lower: { mode: 'allow' } },
+  },
+  {
+    key: 'language.default',
+    kind: 'choice',
+    layers: ['site', 'tenant'],
+    choices: ['en-US', 'zh-CN'],
+    site: { value: 'en-US', lower: { mode: 'allow' } },
   },
 ]
 
@@ -553,6 +560,7 @@ export const SETTING_DEFS: SiteSetting[] = DEFS.map((d) =>
 // may set for one tenant).
 export const TENANT_KEYS: string[] = [
   'welcome.space',
+  'language.default',
   'registration.mode',
   'registration.domains',
   'registration.perHour',

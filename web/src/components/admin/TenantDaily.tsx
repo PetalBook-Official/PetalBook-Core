@@ -15,7 +15,7 @@ const to = tm.orgDaily
 const OWN_DAILY = 'features.ownDaily'
 const USE_SITE_APIS = 'daily.useSiteApis'
 
-// An organisation's own daily text interfaces (3.6, docs/api.md "Daily text: /api/admin/tenants/{tenant}/daily"), in
+// An organization's own daily text interfaces (3.6, docs/api.md "Daily text: /api/admin/tenants/{tenant}/daily"), in
 // its console: the tenant whose scope the console is in, or the administrator's own.
 export function OrgDaily() {
   const scope = useScope()
@@ -27,7 +27,7 @@ export function OrgDaily() {
   )
 }
 
-// One component for the organisation's console and the site's page of a tenant: whether the organisation has the
+// One component for the organization's console and the site's page of a tenant: whether the organization has the
 // feature, whose interfaces its people get now, the switch for the site's (a setting, saved with the page's bar), and its
 // own interfaces (a list, each switched or edited on its own).
 export function TenantDaily({ tenant }: { tenant: string }) {
@@ -63,7 +63,7 @@ function Own({ tenant }: { tenant: string }) {
   if (daily.isPending) return <SectionSkeleton />
   if (daily.isError)
     return (
-      <ErrorState message={t.fmt.labelled(to.loadFailed, daily.error.message)} onRetry={() => void daily.refetch()} />
+      <ErrorState message={t.fmt.labeled(to.loadFailed, daily.error.message)} onRetry={() => void daily.refetch()} />
     )
   const data = daily.data
   return (

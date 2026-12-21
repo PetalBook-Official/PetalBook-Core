@@ -85,6 +85,9 @@ export const homeZhCN = {
     noMatch: '设置的来源中还没有符合条件的页面。',
     noMatchSettings: '前往设置',
     cut: '（已截断）',
+    // Who said it and where it is from, under the text; nothing at all when there is neither.
+    attribution: (author?: string, source?: string) =>
+      author || source ? `—— ${author ?? ''}${source ? `《${source}》` : ''}` : '',
   },
   quick: {
     title: '快速记录',

@@ -1,4 +1,4 @@
-// An organisation's custom roles (docs/api.md, "Custom roles of an organisation"): the calls and the hooks over them.
+// An organization's custom roles (docs/api.md, "Custom roles of an organization"): the calls and the hooks over them.
 // Only the administration uses them (the role pages, the roles of a person and of a group), so they sit apart from the
 // main bundle. What a space's role picker reads is spaceApi(space).roles.
 
@@ -101,7 +101,7 @@ export function useRevokeRole(tenant: string) {
   })
 }
 
-// The organisation roles a person or a group holds, in one read (`?heldBy=`): the ones given to them (`direct`) and, for a
+// The organization roles a person or a group holds, in one read (`?heldBy=`): the ones given to them (`direct`) and, for a
 // person, the ones their groups give (`viaGroups`, read only here). The list of all roles is read beside it for what may
 // still be added.
 export function useSubjectRoles(tenant: string, kind: 'user' | 'group', id: string, enabled = true) {

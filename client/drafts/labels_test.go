@@ -10,7 +10,7 @@ import (
 	"petalbook.app/core/engine/space"
 )
 
-// A draft is labelled as its file would be (page.Label), from its title or
+// A draft is labeled as its file would be (page.Label), from its title or
 // the first line of its body, and only the start of the body is read.
 func TestLabelsOfTheUsersDrafts(t *testing.T) {
 	eachState(t, func(t *testing.T, st DB) {
@@ -79,7 +79,7 @@ func TestTheLabelOfTheStartOfABody(t *testing.T) {
 }
 
 // One draft whose header cannot be read does not fail the listing: it keeps
-// its file's label and the others are labelled.
+// its file's label and the others are labeled.
 func TestADraftWithAnUnreadableHeaderIsSkipped(t *testing.T) {
 	eachState(t, func(t *testing.T, st DB) {
 		f := newFixture(t, st, Config{})
