@@ -23,7 +23,6 @@ export const myExportsZhCN = {
   wholeSpace: '整个空间',
   folder: (path: string) => `文件夹：${path}`,
   spaceGone: '你已无法打开这个空间',
-  written: (size: string) => `已写入 ${size}`,
   expires: (days: number) => (days <= 0 ? '今天到期' : days === 1 ? '明天到期' : `${days} 天后到期`),
   expiredOn: (when: string) => `已于 ${when} 过期`,
   reason: (text: string) => `原因：${text}`,

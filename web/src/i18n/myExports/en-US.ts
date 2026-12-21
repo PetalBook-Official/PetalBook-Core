@@ -19,7 +19,6 @@ export const myExportsEn: MyExportsMessages = {
   wholeSpace: 'Whole space',
   folder: (path) => `Folder: ${path}`,
   spaceGone: 'You can no longer open this space',
-  written: (size) => `${size} written so far`,
   expires: (days) => (days <= 0 ? 'Expires today' : days === 1 ? 'Expires tomorrow' : `Expires in ${days} days`),
   expiredOn: (when) => `Expired on ${when}`,
   reason: (text) => `Reason: ${text}`,

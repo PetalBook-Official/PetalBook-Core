@@ -3885,10 +3885,23 @@ export interface ExportRec {
   bytes: number
   created: string
   expires: string
-  // The job's progress: the spaces made into the zip so far, and the bytes written.
+  // The job's progress: the spaces made into the zip so far, and the bytes written. Site administrators only: for
+  // anyone else they are 0, and so is `detail` absent (the page shows the state alone).
   total: number
   done: number
   bytesDone: number
+  // How a queued or running export goes, for a site administrator only (absent otherwise).
+  detail?: ExportDetail
+}
+// `started` is "" while queued; `updated` is when the progress was last written. `paused` is "disk" (the data disk is
+// below its reserve: nothing is written) or "load" (the server is busier than its processors: it works slower), else "".
+// `waiting` is there while queued: how many exports are ahead, and whether the disk holds the queue.
+export interface ExportDetail {
+  started: string
+  updated: string
+  attempt: number
+  paused: '' | 'disk' | 'load'
+  waiting?: { ahead: number; paused: '' | 'disk' }
 }
 export interface ExportList {
   items: ExportRec[]

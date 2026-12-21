@@ -5827,7 +5827,7 @@ may now), the single one `<export>`:
   `account` the `space` is `{"id": "", "name": "", "open": false}`, `folder` is `""` and `format` is `account`.
 
 - `state` is `queued`, `running`, `ready`, `failed` (`error` says why) or `expired` (past `expires` and not yet removed:
-  it cannot be downloaded). `bytes` is the size of the file once ready, and what has been written so far while running.
+  it cannot be downloaded). `bytes` is the size of the file once ready (`0` before: a person is told the state of an export being made, never how far it is).
   `finished` is absent until the job ended, and `expires` is `""` until then: the days of keeping count from the end of
   the job, not from the request, so a job that waits long is not swept. `open` says whether the person can still read that space. `warnings` lists
   what the export could not include (an attachment that could not be fetched).
@@ -6024,7 +6024,7 @@ last one used, as opening one of its pages does), and on the section named by th
 (`/settings/general?space={id}#space-export-title`) still works: the app forwards it to Import & export, where that part is.
 
 The administration has an **Exports** page in the Content group (`/admin/exports`, for those who hold `tenant.data.export`):
-the exports of the console's scope, to download or delete. A person's page (`/admin/user/{id}`) has **Export this person's
+the exports of the console's scope, to download or delete. A queued or running one shows its state (Waiting, Being made) to everyone; a site administrator also sees the bar and a line of `detail` (when it started, "no progress for N minutes" after 5, the attempt when above 1, and how many are ahead or that the disk or the load holds it), read from the list's own rows, with no job followed. A person's page (`/admin/user/{id}`) has **Export this person's
 data** in its "⋯" menu, for the same holders; it starts `POST /api/admin/exports` with `user` and may wait for a second
 administrator, as the dialog says.
 
@@ -13477,6 +13477,33 @@ answers for one export. A row of the list is the export as before (`id`, `tenant
 An export made by a tenant administrator is visible to that tenant's
 administrators and the site's.
 
+**Status for everyone, progress for site administrators.** Every export shows its
+`state` (`queued`, `running`, `ready`, `failed` with `error`) to whoever may see it. Its
+**progress** is the site's capacity alone (the console's `site_admin`, also when a site
+administrator looks at one tenant): only for them are `total`, `done` and `bytesDone`
+filled while it is queued or running, and only for them does the row carry `detail`.
+For anyone else (a tenant administrator, the person themselves) those counts are `0`
+and `detail` is absent: the server leaves them out, the page does not merely hide them.
+A ready export keeps its final size in `bytes` for everyone; that is its size, not progress.
+`detail` is only on a queued or running export:
+
+```json
+{"started": "2026-12-20T10:00:00Z", "updated": "2026-12-20T10:03:10Z", "attempt": 1,
+ "paused": "", "waiting": {"ahead": 2, "paused": ""}}
+```
+
+`started` is `""` while queued; `updated` is when the progress was last written (a
+running export whose `updated` is old has stopped making progress); `attempt` counts
+the runs (a restart claims it again). `waiting` is there while queued: `ahead` is how
+many exports were asked before it and are still queued or running (one read of the
+active jobs per request, which holds only those rows), and `paused` is `"disk"` when the
+data disk is below its emergency reserve (the queue is held, nothing is taken). On a
+running export `paused` is `"disk"` (it writes nothing until room is back) or `"load"`
+(the machine's load is above its processors: it rests longer, it is not stopped), else
+`""`. What is not said: that an export waits behind another kind of job (a bulk action or a
+move holds the exports' lanes), because the row does not say which lane holds a job and finding
+out would cost a read per row.
+
 **As built:** an export a site administrator made is the site's: only site
 administrators list, read, download or delete it, whatever spaces it holds. So is
 any export that holds a history bundle, a personal space or the spaces of more
@@ -13502,7 +13529,10 @@ kind:
 `cancelled` (reserved: no endpoint cancels a job yet). `subject` is what the job
 works on (a recycle item); `action` is added to a `bulk` job. `total` and `done`
 count the items (the spaces of an export), `bytesDone` the bytes written;
-`expires` is when an export's file goes (`null` for any other job).
+`expires` is when an export's file goes (`null` for any other job). For a job of kind
+`export` the counts (`total`, `done`, `bytesTotal`, and `bytesDone` until it is `done`) are
+filled for site administrators only and `0` for anyone else, on both routes below; its `state` is
+told to everyone (see "Exports"). A `done` export's `bytesDone` is its final size.
 
 - Both routes admit a caller with any one of `tenant.bulk.run`,
   `tenant.data.export` and `tenant.recycle.read` (`403 forbidden` naming

@@ -14,7 +14,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog'
-import { useAdminPaths } from '../TenantScope'
+import { useAdminPaths, useIsSiteAdministrator } from '../TenantScope'
 import { tg } from '@/i18n/manage'
 import { tsg } from '@/i18n/safeguards'
 import { JobWatch } from './JobProgress'
@@ -31,6 +31,8 @@ export function ExportDialog({
   onClose: () => void
 }) {
   const site = useIsSite()
+  // The progress of an export is the site administrators' to see; anyone else is told its state.
+  const seesProgress = useIsSiteAdministrator()
   const make = useCreateExport()
   const { path: adminPath } = useAdminPaths()
   const [history, setHistory] = useState(false)
@@ -74,7 +76,7 @@ export function ExportDialog({
             <p role="status" className="text-sm">
               {tg.exports.started(Math.max(1, made.expires ? daysLeft(made.expires) : 1))}
             </p>
-            <JobWatch id={made.id} />
+            <JobWatch id={made.id} statusOnly={!seesProgress} />
           </div>
         ) : (
           <>

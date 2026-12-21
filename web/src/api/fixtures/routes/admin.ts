@@ -24,6 +24,7 @@ import type {
   GroupPerson,
   StorageMode,
   PermissionKey,
+  ExportRec,
   Job,
   PersonUsage,
   ProviderInput,
@@ -206,6 +207,28 @@ function jobOf(c: Ctx, init: Pick<Job, 'kind'> & Partial<Job>): Job {
     madeBy: { id: me.id, username: me.username },
     ...init,
   })
+}
+
+// What the server tells of an export being made: its progress, and how it goes, only to a site administrator; anyone else
+// is told its state (docs/api.md, "Exports"). A ready export keeps its size for everyone.
+function exportFor(c: Ctx, e: ExportRec): ExportRec {
+  const { detail: stored, ...rest } = e
+  if (e.state !== 'queued' && e.state !== 'running') return { ...rest, total: 0, done: 0, bytesDone: 0 }
+  if (!signedIn(c.data).siteAdmin) return { ...rest, total: 0, done: 0, bytesDone: 0 }
+  return {
+    ...rest,
+    detail: stored ?? {
+      started: e.state === 'running' ? e.created : '',
+      updated: e.created,
+      attempt: e.state === 'running' ? 1 : 0,
+      paused: '',
+      ...(e.state === 'queued' ? { waiting: { ahead: 0, paused: '' as const } } : {}),
+    },
+  }
+}
+function jobFor(c: Ctx, j: Job): Job {
+  if (j.kind !== 'export' || signedIn(c.data).siteAdmin) return j
+  return { ...j, total: 0, done: 0, bytesTotal: 0, bytesDone: j.state === 'done' ? j.bytesDone : 0 }
 }
 
 function recycled(c: Ctx, init: Partial<RecycleItem>): RecycleItem {
@@ -1698,13 +1721,31 @@ export const adminRoutes: Route[] = [
       page(
         c,
         [...A(c).jobs]
+          .map((j) => jobFor(c, j))
           .reverse()
           .filter((j) => !c.query.get('kind') || j.kind === c.query.get('kind'))
           .filter((j) => !c.query.get('state') || j.state === c.query.get('state')),
       ),
   ],
-  ['GET', '/api/admin/jobs/:id', (c) => ({ job: find(A(c).jobs, (j) => j.id === c.params.id, 'the job') })],
-  ['GET', '/api/admin/exports', (c) => page(c, A(c).exports)],
+  [
+    'GET',
+    '/api/admin/jobs/:id',
+    (c) => ({
+      job: jobFor(
+        c,
+        find(A(c).jobs, (j) => j.id === c.params.id, 'the job'),
+      ),
+    }),
+  ],
+  [
+    'GET',
+    '/api/admin/exports',
+    (c) =>
+      page(
+        c,
+        A(c).exports.map((e) => exportFor(c, e)),
+      ),
+  ],
   [
     'POST',
     '/api/admin/exports',

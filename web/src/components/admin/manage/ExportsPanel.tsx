@@ -13,7 +13,7 @@ import { tg } from '@/i18n/manage'
 import { RowActionsMenu } from '../RowActionsMenu'
 import { StatusDot } from '../StatusDot'
 import type { StatusTone } from '../StatusBadge'
-import { JobWatch } from './JobProgress'
+import { ExportProgress } from './ExportProgress'
 import { daysLeft } from './shared'
 
 const tl = tc.lists.recycle
@@ -55,7 +55,7 @@ export function ExportsPanel() {
     <>
       {(e.state === 'queued' || e.state === 'running') && (
         <div className="mt-1 max-w-sm" data-slot="export-job">
-          <JobWatch id={e.id} />
+          <ExportProgress e={e} />
         </div>
       )}
       {e.state === 'failed' && e.error && <div className="text-xs text-danger-text">{e.error}</div>}

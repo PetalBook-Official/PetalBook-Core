@@ -384,6 +384,14 @@ export const manageZhCN: ManageMessages = {
     deleteFor: (id) => `删除导出 ${id}`,
     warnings: '没能放进去的',
     madeBy: (who, when) => `${who} 于 ${when} 开始`,
+    detail: {
+      started: (when) => `${when}开始`,
+      noProgress: (minutes) => `已 ${minutes} 分钟没有进展`,
+      attempt: (n) => `第 ${n} 次尝试`,
+      ahead: (n) => (n === 0 ? '下一个就轮到' : `前面还有 ${n} 个`),
+      pausedDisk: '已暂停：磁盘空间不足',
+      pausedLoad: '变慢了：服务器正忙',
+    },
     dialogTitle: '导出',
     dialogHelp: '会在后台做一个 zip，做好后在“导出”页下载。',
     dialogHelpPersonOrg:

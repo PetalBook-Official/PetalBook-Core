@@ -138,7 +138,7 @@ describe('what the page shows', () => {
     expect(m!.requests.filter((r) => r.url.includes('/download'))).toEqual([])
   })
 
-  it('says why a failed one failed as text, how much a running one has written, and when an expired one ended', async () => {
+  it('says why a failed one failed as text, that a running one shows no bytes, and when an expired one ended', async () => {
     await boot([
       made('failed', { error: 'the room is <b>full</b>' }),
       made('running', { bytes: 2048 }),
@@ -149,7 +149,10 @@ describe('what the page shows', () => {
       tmx.reason('the room is <b>full</b>'),
     )
     expect(row('E-failed').querySelector('b')).toBeNull()
-    expect(row('E-running').textContent).toContain(tmx.written(formatBytes(2048)))
+    // Only the state of a running export is told: no bytes, no bar.
+    expect(row('E-running').textContent).toContain(tmx.state.running)
+    expect(row('E-running').textContent).not.toContain(formatBytes(2048))
+    expect(row('E-running').querySelector('[role="progressbar"]')).toBeNull()
     expect(row('E-expired').textContent).toContain(tmx.state.expired)
     expect(row('E-warn').querySelector('[data-slot="warnings"]')!.textContent).toContain('assets/a.png')
   })

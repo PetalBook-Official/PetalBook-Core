@@ -65,12 +65,8 @@ export function MyExportRow({
   ) : (
     <span className="font-medium [overflow-wrap:anywhere]">{item.space.name}</span>
   )
-  const size =
-    item.state === 'ready'
-      ? formatBytes(item.bytes)
-      : item.state === 'running'
-        ? tmx.written(formatBytes(item.bytes))
-        : ''
+  // Only a ready export has a size: while it is made the person is told its state and nothing more.
+  const size = item.state === 'ready' ? formatBytes(item.bytes) : ''
   const expiry =
     item.state === 'expired'
       ? tmx.expiredOn(absoluteTime(item.expires))
