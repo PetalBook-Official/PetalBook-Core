@@ -431,7 +431,8 @@ func TestRestoreRefusesUnsafeInput(t *testing.T) {
 		{"update-ref", "--no-deref", "HEAD", sha, sha},
 		{"update-ref", "--no-deref", "HEAD", strings.Repeat("a", 64), strings.Repeat("a", 64)},
 		{"fsck", "--connectivity-only", "--no-dangling"},
-		{"config", "--file", "/x/.git/config.copied", "--no-includes", "--list", "-z"},
+		// An absolute path on every system: "/x/..." is not one on Windows.
+		{"config", "--file", filepath.Join(t.TempDir(), ".git", "config.copied"), "--no-includes", "--list", "-z"},
 		{"config", "--local", "--add", "remote.origin.url", "https://x/y.git"},
 		{"config", "--local", "--replace-all", "core.repositoryformatversion", "1"},
 		{"init", "--quiet", "--initial-branch=main", "--object-format=sha256"},
