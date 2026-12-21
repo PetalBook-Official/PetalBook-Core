@@ -1546,6 +1546,9 @@ export type ErrorCode =
   | 'passkey_failed'
   | 'reverify_required'
   | 'reverify_failed'
+  | 'email_code_failed'
+  | 'email_code_off'
+  | 'signup_expired'
   | 'no_password'
   | 'no_verified_email'
   | 'too_many_passkeys'
@@ -1979,6 +1982,9 @@ export interface AuthProviders {
   // first, and offers the "Sign in with SSO" entry (/login/sso).
   identifierFirst?: boolean
   ssoEntry?: boolean
+  // Signing in (and signing up) with a code mailed to the address is offered here (signin.emailCode, mail on, the
+  // page's organization not single sign-on only). About the page, never about an account.
+  emailCode?: boolean
 }
 
 // What the callbacks of a new sign-in provider are built on, as the server will build them: `site` is the public address
@@ -2096,6 +2102,34 @@ export interface RegisteredOrg extends RegisterOrg {
 // it joined by its address's domain), or a request to join that waits for approval (nobody is signed in).
 export type RegisterConfirmAnswer =
   (SignInAnswer & { tenant?: RegisteredOrg; joined?: RegisterOrg; request?: undefined }) | { request: JoinStatus }
+// Signing in with a code mailed to the address (docs/api.md, "Signing in with a mailed code").
+// POST /api/auth/email/begin answers the same whatever the address.
+export interface EmailCodeSent {
+  sent: true
+  expires: string
+  // Seconds before the address may be sent another code.
+  resendAfter: number
+}
+// What a right code of an address no account has answers: the sign-up it may go on to (POST /api/auth/email/signup).
+export interface EmailCodeSignup {
+  ticket: string
+  email: string
+  expires: string
+  // What the person must accept ('' when nothing).
+  termsUrl: string
+  privacyUrl: string
+  // The organization the account joins by the domain of its address ('' for none).
+  org: string
+}
+export type EmailCodeFinishAnswer = (SignInAnswer & { signup?: undefined }) | { signup: EmailCodeSignup }
+export interface EmailSignupInput {
+  ticket: string
+  username?: string
+  name?: string
+  acceptTerms?: boolean
+  lang?: string
+}
+export type EmailSignupAnswer = (SignInAnswer & { joined?: RegisterOrg; request?: undefined }) | { request: JoinStatus }
 export interface RegisterInput {
   tenant?: string
   org?: RegisterOrg

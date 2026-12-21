@@ -2,7 +2,7 @@
 // passkeys, registration, password reset, OAuth consent; and the few reads every page makes at start (meta, settings). A login signs in the person named, whatever password came; a refusal is for `fx.fail`.
 
 import { settleAvatars } from '../data/avatars.ts'
-import type { ConsentInfo, SessionInfo, SessionUser, SignInAnswer } from '../../types.ts'
+import type { ConsentInfo, JoinStatus, SessionInfo, SessionUser, SignInAnswer } from '../../types.ts'
 import type { AuthData, FixtureData } from '../data/model.ts'
 import { memberInfo } from '../data/archive.ts'
 import { actingTenant, currentTenantOf, HOME_ID, membershipsOf, tenantOfId } from '../places.ts'
@@ -40,6 +40,26 @@ const sessionView = (d: FixtureData, u: UserRec, header?: string | null): Sessio
         current: currentTenantOf(d, u.id, header),
       }
 export const current = (a: AuthData) => a.users.find((u) => u.id === a.signedIn)
+
+// The code every mailed sign-in code of the fixture is (the server's are random): what a demo types.
+export const EMAIL_CODE = '123456'
+const domainOf = (email: string) => email.slice(email.lastIndexOf('@') + 1).toLowerCase()
+// The account that holds the address verified, as the server finds it for a mailed code.
+const holderOf = (a: AuthData, email: string) => a.users.find((u) => u.emailVerified && u.email.toLowerCase() === email)
+// The address of a mailed-code request, as the server takes it: one @, not empty on either side.
+function codeAddress(c: Ctx): string {
+  const email = String(c.body.email ?? '')
+    .trim()
+    .toLowerCase()
+  if (!/^[^@\s]+@[^@\s]+$/.test(email)) throw new Refusal(400, 'invalid', 'Enter a valid email address.')
+  if (!c.data.auth.emailCode) throw new Refusal(403, 'email_code_off', 'Signing in with a code is not available here.')
+  const sso = c.data.auth.ssoDomains[domainOf(email)]
+  if (sso?.enforced)
+    throw new Refusal(409, 'sso_required', 'this organization signs its people in with single sign-on', { sso })
+  return email
+}
+// Whether registration takes an address no account has: open, or a domain that joins its organization.
+const signupTakes = (a: AuthData, email: string) => a.register || domainOf(email) in a.joinDomains
 
 // What every sign-in answers: the person with their permissions, and the hold on the session.
 function signIn(d: FixtureData, u: UserRec, headers: Headers | null): SignInAnswer {
@@ -168,6 +188,7 @@ export const authRoutes: Route[] = [
         orgCreation: a.orgCreation,
         identifierFirst: routed && (a.loginMode === 'dual' || a.loginMode === 'sso_first'),
         ssoEntry: routed && a.loginMode !== 'local_only',
+        emailCode: a.emailCode,
       }
     },
   ],
@@ -324,6 +345,94 @@ export const authRoutes: Route[] = [
         return reply(202, { request: waiting })
       }
       return signIn(c.data, add(a.users, accountFrom(c, 'member')), c.headers)
+    },
+  ],
+  [
+    'POST',
+    '/api/auth/email/begin',
+    (c) => {
+      const a = c.data.auth
+      const email = codeAddress(c)
+      const expires = c.now() + 10 * 60_000
+      // The answer is the same for every address; the message goes only where the server would send one.
+      const holder = holderOf(a, email)
+      if (holder || (!a.users.some((u) => u.email.toLowerCase() === email) && signupTakes(a, email))) {
+        a.emailCodes[email] = { tries: 0, expires }
+        c.data.sent.mail.push({ to: email, kind: holder ? 'signin_code' : 'signup_code', code: EMAIL_CODE })
+      }
+      return reply(202, { sent: true, expires: rfc3339(expires), resendAfter: 60 })
+    },
+  ],
+  [
+    'POST',
+    '/api/auth/email/finish',
+    (c) => {
+      const a = c.data.auth
+      const email = codeAddress(c)
+      const rec = a.emailCodes[email]
+      const code = String(c.body.code ?? '').replace(/\s/g, '')
+      if (!rec || rec.expires < c.now() || code !== EMAIL_CODE) {
+        if (rec && ++rec.tries >= 5) delete a.emailCodes[email]
+        throw new Refusal(401, 'email_code_failed', 'That code is not correct, or it has expired.')
+      }
+      delete a.emailCodes[email]
+      const holder = holderOf(a, email)
+      if (holder) return signIn(c.data, holder, c.headers)
+      if (!signupTakes(a, email)) throw new Refusal(403, 'registration_closed', 'Registration is closed.')
+      const ticket = newId(c.data, 'est')
+      const expires = c.now() + 15 * 60_000
+      a.emailSignups[ticket] = { email, expires }
+      return {
+        signup: {
+          ticket,
+          email,
+          expires: rfc3339(expires),
+          termsUrl: a.termsUrl ?? '',
+          privacyUrl: '',
+          org: a.joinDomains[domainOf(email)]?.tenant.name ?? '',
+        },
+      }
+    },
+  ],
+  [
+    'POST',
+    '/api/auth/email/signup',
+    (c) => {
+      const a = c.data.auth
+      const t = a.emailSignups[String(c.body.ticket ?? '')]
+      if (!t || t.expires < c.now()) throw new Refusal(404, 'signup_expired', 'This sign-up has expired.')
+      if (a.termsUrl && c.body.acceptTerms !== true)
+        throw new Refusal(400, 'terms_required', 'Accept the terms to go on.')
+      const given = String(c.body.username ?? '').trim()
+      if (given && a.users.some((u) => u.username === given))
+        throw new Refusal(409, 'exists', 'That username is taken.')
+      let username = given
+      if (!username) {
+        const base = t.email.slice(0, t.email.indexOf('@')).replace(/[^a-z0-9._-]/g, '') || 'user'
+        username = base
+        for (let n = 2; a.users.some((u) => u.username === username); n++) username = `${base}${n}`
+      }
+      delete a.emailSignups[String(c.body.ticket)]
+      const join = a.joinDomains[domainOf(t.email)]
+      if (join?.mode === 'request') {
+        const token = newId(c.data, 'jt')
+        const status: JoinStatus = {
+          state: 'pending',
+          tenant: join.tenant,
+          username,
+          email: t.email,
+          created: rfc3339(c.now()),
+          expires: rfc3339(c.now() + 30 * 86_400_000),
+          decidedAt: null,
+        }
+        a.joinWaiting[token] = status
+        return reply(202, { request: status })
+      }
+      const made = add(a.users, {
+        ...accountFrom({ ...c, body: { username, name: c.body.name, email: t.email } }, 'member'),
+        emailVerified: true,
+      })
+      return reply(201, { ...signIn(c.data, made, c.headers), ...(join ? { joined: join.tenant } : {}) })
     },
   ],
   [

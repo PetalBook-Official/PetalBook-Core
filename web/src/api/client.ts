@@ -23,6 +23,10 @@ import type {
   StorageMoveAnswer,
   Job,
   SignInAnswer,
+  EmailCodeSent,
+  EmailCodeFinishAnswer,
+  EmailSignupInput,
+  EmailSignupAnswer,
   RegisterInfo,
   JoinStatus,
   RegisterConfirmAnswer,
@@ -396,7 +400,7 @@ export function onHold(fn: HoldListener): () => void {
 // Paths where a 401 is an answer to the request itself (wrong password, a
 // passkey not accepted at an organization's verification), not a lost session.
 const SIGN_IN_PATHS =
-  /^\/(login|logout|setup|session|session\/verify\/passkey\/(begin|finish)|meta|captcha|invites\/(check|accept)|auth\/(providers|passkey\/(begin|finish)|oidc\/start|(oidc|saml|github)\/[^/]+\/start))$/
+  /^\/(login|logout|setup|session|session\/verify\/passkey\/(begin|finish)|meta|captcha|invites\/(check|accept)|auth\/(providers|passkey\/(begin|finish)|email\/(begin|finish|signup)|oidc\/start|(oidc|saml|github)\/[^/]+\/start))$/
 // Paths where 403 is an answer about the request itself (a wrong setup token,
 // a wrong current password, a member asking for admin things), not a refused
 // origin. Page and space endpoints have no such 403: a space of someone else
@@ -1149,6 +1153,27 @@ export const api = {
     const r = await request<SignInAnswer>('/login', { method: 'POST', body: input })
     markSignedIn()
     rememberUser(r.user.id)
+    return r
+  },
+  // Signing in with a mailed code (docs/api.md, "Signing in with a mailed code"). `begin` answers the same for every
+  // address; `finish` signs in, or answers the sign-up an address no account has may go on to; `signup` makes it.
+  emailCodeBegin: (input: { email: string; tenant?: string; lang?: string; captcha?: CaptchaAnswer }) =>
+    request<EmailCodeSent>('/auth/email/begin', { method: 'POST', body: input }),
+  emailCodeFinish: async (input: { email: string; code: string; tenant?: string }) => {
+    const r = await request<EmailCodeFinishAnswer>('/auth/email/finish', { method: 'POST', body: input })
+    if (!r.signup) {
+      markSignedIn()
+      rememberUser(r.user.id)
+    }
+    return r
+  },
+  emailSignup: async (input: EmailSignupInput) => {
+    const r = await request<EmailSignupAnswer>('/auth/email/signup', { method: 'POST', body: input })
+    // A request to join signs nobody in.
+    if (!r.request) {
+      markSignedIn()
+      rememberUser(r.user.id)
+    }
     return r
   },
   // Agrees to the terms of one layer at the version the refusal named (409 conflict: they changed again).
