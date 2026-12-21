@@ -20,3 +20,9 @@ func NoteForTest(r *RemoteService, ctx context.Context, id string, err error) (f
 	rec := r.recs[id]
 	return rec != nil && rec.state != SyncOK && r.now().Sub(rec.failedAt) < time.Minute
 }
+
+// NoteSpaceForTest records the outcome of a sync of the open space sp, as the
+// service does (what a pull brought is looked at then).
+func NoteSpaceForTest(r *RemoteService, ctx context.Context, id string, sp *space.Space, err error) {
+	r.note(ctx, id, sp, space.SyncResult{}, err)
+}
