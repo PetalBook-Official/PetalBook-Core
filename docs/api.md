@@ -404,8 +404,8 @@ none of this exists: every route below answers as in `--space` mode (`404`),
   or the data directory; `409 exists` for a folder that is a space already
   (compared as files, so a link or another spelling is the same folder).
 - **`PATCH /api/spaces/{space}`** `{"name"?, "inbox"?}`, at least one (`400
-  invalid` otherwise). The name is written to the space's `space.yml`, which
-  stays the truth. `200` with the space; `404 not_found` for an unknown space.
+  invalid` otherwise). The name and the inbox are written to the space's
+  `space.yml`, which stays the truth (see "A space's inbox"). `200` with the space; `404 not_found` for an unknown space.
 - **`DELETE /api/spaces/{space}`** takes the space out of the engine: it is
   closed (pending writes are committed), its drafts, favorites and folder
   moves are forgotten, its index is deleted, and its folder is **kept**. `204`.
@@ -2125,7 +2125,7 @@ renames either in the space's settings (`PATCH /api/spaces/{space}`). `disabled`
 administrator has switched the space off (see "Administration"): it stays in
 its members' lists, with the permissions they would have, but every request
 that opens it answers `403 space_disabled`. `icon` is the space's icon (3.9, see
-"A space's icon"): `{"emoji": "🌸"}`, `{"icon": "book"}`, `{"url":
+"A space's icon"): `{"emoji": "🌸"}`, `{"icon": "book"}`, `{"icon": "book", "color": "red"}`, `{"url":
 "/api/avatars/spaces/01JD3K8Q7Z?v=3f9c1a0b2d4e"}` or `null`; it is always there.
 
 From milestone 3.1 a space also has `storage` (see "Server storage"):
@@ -18112,23 +18112,80 @@ Every image people give is handled the same way:
 - Stored on the server (`DATA/avatars/users/{id}.{png|webp}`); the state
   database keeps `users.avatar_version`.
 
+### A space's inbox
+
+The folder quick notes go to is kept in the space's own repository, so it
+travels with an export, a restore, a clone to another server, a pull and the
+space opened on another device, and a rebuild of the state from the files does
+not lose it. It is `inbox` in `.petalbook/space.yml`, a folder path:
+
+```yaml
+inbox: Quick/Notes
+```
+
+- **A key wins; no key is no opinion.** An `inbox` in the file sets the copy the
+  state database keeps (`spaces.inbox`, in the engine the registry) when the
+  space is opened and after a pull or a sync, as the icon's copy is. A file with
+  no key leaves the copy as it is: nothing is reset to `Inbox` because the key is
+  missing, and nothing is written to the file when a space is opened or pulled.
+  A key someone deletes is therefore not a reset either: the copy keeps its
+  value until someone sets one. A place that has no copy yet (a clone to a new
+  server, a rebuild, adopting a folder) uses the key if there is one, else the
+  inbox that was asked for, else `Inbox`.
+- **Every setting writes the key**, `Inbox` too (`inbox: Inbox`), in one commit
+  by the person: `PATCH /api/spaces/{space}` with an `inbox` writes the file
+  whenever the request has one, also when it equals the copy. A space made with
+  an inbox writes it, unless it is `Inbox`; one that was asked for in an adopt or
+  a connect is written when the file has no key. When the file has one it wins
+  over what the request asked for, in the engine's adopt as in the server's
+  connect.
+- The rules of what the API takes are as before: a relative folder path, never
+  empty, with no `.` or `..` segment, no segment that starts with a dot (so
+  nothing inside `.petalbook`), no leading or trailing space, and nothing that
+  file systems do not allow; `400 invalid` otherwise, and nothing changes. The
+  same rules read the file: a value in a `space.yml` written by hand that is not
+  such a path (or is not text) counts as no key, and never stops the space from
+  opening.
+
 ### A space's icon
 
 - Set by the space's managers (`manage`): `PUT /api/spaces/{space}/icon` with
   `{"emoji": "🌸"}`, `{"icon": "book"}` (a name from the app's icon set:
-  `internal/icons/lucide.txt`), or the image as the body (`Content-Type` of the
+  `internal/icons/lucide.txt`; optionally with `"color"`, below), or the image as the body (`Content-Type` of the
   image; JSON is told from an image by it, and any other type is `415 invalid`);
   `DELETE` removes it (`204`). Each is a commit to the space by the caller,
   and setting one kind takes the others away in the same commit. `200` with
   `{"icon": {…}}`, the Space's `icon` as it is now. An emoji is one emoji
   (one grapheme cluster, at most 64 bytes, as for a folder's or a page's
   icon), an icon name is one the app ships; otherwise `400 invalid`. Exactly one
-  of `emoji` and `icon`, or `400 invalid`. The image is handled as in "Images"
+  of `emoji` and `icon`, or `400 invalid`.
+- **The color of an icon.** An icon that is a name (not an emoji, not an image)
+  may have a `color`: one of the eight names of "Icons, colors and the presets
+  of the sources" (`red`, `orange`, `amber`, `green`, `teal`, `blue`, `purple`,
+  `pink`). Left out, `""` or `null` is no color: the icon is drawn in the color
+  of the text. Any other value, or a color given with an `emoji`, is `400
+  invalid` and nothing changes. Only the name of the color is stored; the web
+  app gives each name a shade for the light theme and another for the dark one
+  (`--icon-*` in `index.css`, each at least 3:1 against the surfaces of every
+  palette), so changing the theme changes nothing that is stored. Each `PUT`
+  sets the icon and its color together: one that leaves the color out takes the
+  color away. Choosing another kind (an emoji, an image) or `DELETE` takes it
+  away in the same commit. The image is handled as in "Images"
   (`413 image_too_large` with `limit` and `reason` `bytes` or `pixels`, `415
   image_type`, `422 image_invalid`); nothing changes when it is refused.
 - **Stored in the space's own repository**, so it travels with export, sync and
   moves: an image is `.petalbook/icon.png` or `.petalbook/icon.webp`; an emoji or
-  icon name is `icon` in `space.yml`. What the API writes is a PNG (there is no
+  icon name is `icon` in `space.yml`, and the color of a name is `icon_color`
+  next to it:
+
+  ```yaml
+  icon: heart
+  icon_color: red
+  ```
+
+  A `space.yml` written by hand never breaks the page: an `icon_color` that is
+  none of the eight (or is not text), one beside an emoji, and one with no
+  `icon` are read as no color. What the API writes is a PNG (there is no
   WebP encoder in the build); a `.webp` is what someone pushed. When a repository
   has more than one, `icon` in `space.yml` wins, then the PNG, then the WebP.
 - A 64 px copy (at most 16 KB) is kept on the space's row of the state database
@@ -18140,6 +18197,7 @@ Every image people give is handled the same way:
   and reported on the checks page (`kind: "icon_invalid"`). Whether it fails is
   decided again when the file changes, not when it is asked for.
 - The Space object gains `icon`: `{"emoji": "🌸"}`, `{"icon": "book"}`,
+  `{"icon": "book", "color": "red"}` (`color` only when there is one),
   `{"url": "/api/avatars/spaces/{id}?v=…"}` or `null`. `v` is a short hash of the
   re-encoded image, so it changes with the image.
 - `GET /api/avatars/spaces/{id}?v={version}` serves the image (a PNG, 256 × 256,
@@ -18154,6 +18212,7 @@ Every image people give is handled the same way:
   `space.IconAt(root)` reads a space's icon from its files without opening it;
   `images.Thumbnail` makes the 64 px copy of a normalized image (a PNG of at most
   16 KB, with a palette when a picture of noise would not fit);
+  `SetIconName` takes the color (`""` for none); `space.Icon.Color` is it;
   `localapi.SpaceIconOf` builds the Space's `icon`; a `Host` that also
   implements `localapi.IconObserver` is told after each change (the kind for the
   audit, and the small copy) by the shared `PutSpaceIcon` and `DeleteSpaceIcon`

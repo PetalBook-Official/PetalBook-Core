@@ -487,6 +487,9 @@ func (l *Local) handle(rt localRoute) http.HandlerFunc {
 				return
 			}
 			defer release()
+			if fresh, ok := l.spaces.Get(id); ok {
+				en = fresh // opening the space may have refreshed what its files say
+			}
 			c.Space = &Opened{Space: sp, ID: id, Name: en.Name, Inbox: en.Inbox, CanManage: true}
 			// Opening a space is a visit (not the avatars, which a list loads
 			// for every space): noted in memory, written in batches.
