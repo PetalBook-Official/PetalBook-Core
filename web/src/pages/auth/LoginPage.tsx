@@ -85,7 +85,9 @@ export default function LoginPage() {
   if (s.user) {
     // A sign-in that began on an organization's own host comes back here with its address: the session goes there.
     const back = hostReturn(params.get('return'), s.user.tenants)
-    return back ? <HostReturn back={back} /> : <Navigate to={ret} replace />
+    if (back) return <HostReturn back={back} />
+    // A restricted session (an account the site's administrator disabled) has one page, at the root.
+    return <Navigate to={s.restricted ? '/' : ret} replace />
   }
   const reason = other ? null : (s.endedReason ?? null)
   // A disabled account is told so, and nothing about it is offered: no name, no form.
