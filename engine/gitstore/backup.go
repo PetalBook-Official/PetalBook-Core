@@ -26,10 +26,55 @@ type RefSnapshot struct {
 	HeadOID string
 }
 
+// snapshotTries bounds how often SnapshotRefs reads again when HEAD moves to
+// another branch while it reads.
+const snapshotTries = 5
+
 // SnapshotRefs reads the refs and HEAD. Dir may be a work tree or a git
 // directory (bare or the .git of a work tree). HEAD is taken from the refs read,
-// so that the two agree when a commit lands in between.
+// so that the two agree when a commit lands in between; the branch HEAD names is
+// read before and after the refs, and the refs read again when it changed (a
+// checkout of a branch made in between), so that HeadRef is one of Refs.
 func (r *Repo) SnapshotRefs(ctx context.Context) (RefSnapshot, error) {
+	for range snapshotTries {
+		before, beforeErr := r.git(ctx, "symbolic-ref", "-q", "HEAD")
+		snap, err := r.readRefs(ctx)
+		if err != nil {
+			return snap, err
+		}
+		after, afterErr := r.git(ctx, "symbolic-ref", "-q", "HEAD")
+		if before != after || (beforeErr == nil) != (afterErr == nil) {
+			continue
+		}
+		if afterErr != nil {
+			// Detached: HEAD is a commit id of its own.
+			oid, err := r.git(ctx, "rev-parse", "--verify", "--quiet", "HEAD")
+			if err != nil {
+				return snap, fmt.Errorf("HEAD names nothing: %w", err)
+			}
+			if oid == "" {
+				return snap, errors.New("HEAD names nothing")
+			}
+			snap.HeadOID = oid
+			return snap, nil
+		}
+		snap.HeadRef = after
+		for _, ref := range snap.Refs {
+			if ref[0] == after {
+				snap.HeadOID = ref[1]
+			}
+		}
+		// An unborn branch is HEAD only of a repository that has no ref yet.
+		if snap.HeadOID == "" && len(snap.Refs) > 0 {
+			return snap, fmt.Errorf("HEAD names %s, which is not among the refs read", after)
+		}
+		return snap, nil
+	}
+	return RefSnapshot{}, fmt.Errorf("HEAD kept moving while the refs were read (%d tries)", snapshotTries)
+}
+
+// readRefs reads every ref, sorted by name.
+func (r *Repo) readRefs(ctx context.Context) (RefSnapshot, error) {
 	var snap RefSnapshot
 	out, err := r.git(ctx, "for-each-ref", "--format=%(objectname) %(refname)")
 	if err != nil {
@@ -46,23 +91,6 @@ func (r *Repo) SnapshotRefs(ctx context.Context) (RefSnapshot, error) {
 		snap.Refs = append(snap.Refs, [2]string{name, oid})
 	}
 	sort.Slice(snap.Refs, func(i, j int) bool { return snap.Refs[i][0] < snap.Refs[j][0] })
-	if head, err := r.git(ctx, "symbolic-ref", "-q", "HEAD"); err == nil {
-		snap.HeadRef = head
-		for _, ref := range snap.Refs {
-			if ref[0] == head {
-				snap.HeadOID = ref[1]
-			}
-		}
-		return snap, nil
-	}
-	oid, err := r.git(ctx, "rev-parse", "--verify", "--quiet", "HEAD")
-	if err != nil {
-		return snap, fmt.Errorf("HEAD names nothing: %w", err)
-	}
-	if oid == "" {
-		return snap, errors.New("HEAD names nothing")
-	}
-	snap.HeadOID = oid
 	return snap, nil
 }
 

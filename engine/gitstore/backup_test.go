@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 )
 
@@ -82,9 +83,88 @@ func TestSnapshotAndRestoreRefs(t *testing.T) {
 	if b, _ := os.ReadFile(filepath.Join(dst.Dir(), "a.md")); string(b) != "one" {
 		t.Fatalf("work tree: %q", b)
 	}
-	// A ref that exists is not moved.
-	if err := dst.RestoreRefs(ctx, snap); err == nil {
-		t.Fatal("refs made over refs that exist")
+	// A ref that exists is not moved: a different commit restored onto it is
+	// refused, and the ref keeps its value.
+	tree := sh(t, dst.Dir(), "rev-parse", snap.HeadOID+"^{tree}")
+	other := sh(t, dst.Dir(), "commit-tree", tree, "-m", "other")
+	if err := dst.RestoreRefs(ctx, RefSnapshot{Refs: [][2]string{{"refs/heads/main", other}}}); err == nil {
+		t.Fatal("a ref was made over a ref that exists")
+	}
+	if got := sh(t, dst.Dir(), "rev-parse", "refs/heads/main"); got != snap.HeadOID {
+		t.Fatalf("refs/heads/main moved to %s, want %s", got, snap.HeadOID)
+	}
+}
+
+// fakeGit answers some subcommands with canned output and runs the rest.
+type fakeGit map[string]string
+
+func (f fakeGit) Run(ctx context.Context, c Cmd) (string, string, error) {
+	sub, _ := subcommand(c.Args)
+	if out, ok := f[sub]; ok {
+		return out, "", nil
+	}
+	return RunReal(ctx, c)
+}
+
+// headMover moves HEAD to a new branch right after the first for-each-ref, as
+// a checkout that lands between the reads of a snapshot would.
+type headMover struct {
+	t     *testing.T
+	dir   string
+	mu    sync.Mutex
+	moved bool
+}
+
+func (h *headMover) Run(ctx context.Context, c Cmd) (string, string, error) {
+	out, errOut, err := RunReal(ctx, c)
+	sub, _ := subcommand(c.Args)
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if sub == "for-each-ref" && !h.moved {
+		h.moved = true
+		sh(h.t, h.dir, "checkout", "-q", "-b", "moved")
+	}
+	return out, errOut, err
+}
+
+func TestSnapshotRefsHeadMovedDuringRead(t *testing.T) {
+	t.Parallel()
+	needGit(t)
+	ctx := context.Background()
+	src := filepath.Join(t.TempDir(), "src")
+	if err := New(Options{Dir: src}).Init(ctx, "main"); err != nil {
+		t.Fatal(err)
+	}
+	write(t, src, "a.md", "one")
+	sh(t, src, "add", ".")
+	sh(t, src, "commit", "-q", "-m", "one")
+	snap, err := New(Options{Dir: src, Runner: &headMover{t: t, dir: src}}).SnapshotRefs(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	found := false
+	for _, ref := range snap.Refs {
+		found = found || ref[0] == snap.HeadRef
+	}
+	if !found || snap.HeadOID == "" {
+		t.Fatalf("HEAD names a ref the snapshot lacks: %+v", snap)
+	}
+}
+
+func TestSnapshotRefsRefusesHeadMissingFromRefs(t *testing.T) {
+	t.Parallel()
+	needGit(t)
+	ctx := context.Background()
+	dir := filepath.Join(t.TempDir(), "x")
+	if err := New(Options{Dir: dir}).Init(ctx, "main"); err != nil {
+		t.Fatal(err)
+	}
+	run := fakeGit{
+		"for-each-ref": strings.Repeat("a", 40) + " refs/heads/main\n",
+		"symbolic-ref": "refs/heads/gone\n",
+	}
+	if snap, err := New(Options{Dir: dir, Runner: run}).SnapshotRefs(ctx); err == nil {
+		t.Fatalf("a snapshot whose HEAD names no ref of it: %+v", snap)
 	}
 }
 
@@ -126,12 +206,46 @@ func TestRestoreSHA256(t *testing.T) {
 	t.Parallel()
 	needGit(t)
 	ctx := context.Background()
-	r := New(Options{Dir: filepath.Join(t.TempDir(), "x")})
+	src := filepath.Join(t.TempDir(), "src")
+	r := New(Options{Dir: src})
 	if err := r.InitSHA256(ctx, "main"); err != nil {
 		t.Skipf("this git has no sha256 repositories: %v", err)
 	}
-	if got := sh(t, r.Dir(), "rev-parse", "--show-object-format"); got != "sha256" {
+	if got := sh(t, src, "rev-parse", "--show-object-format"); got != "sha256" {
 		t.Fatalf("object format %q", got)
+	}
+	write(t, src, "a.md", "one")
+	sh(t, src, "add", ".")
+	sh(t, src, "commit", "-q", "-m", "one")
+	sh(t, src, "tag", "v1")
+	branch, err := r.SnapshotRefs(ctx)
+	if err != nil || len(branch.HeadOID) != 64 || len(branch.Refs) != 2 {
+		t.Fatalf("snapshot: %+v %v", branch, err)
+	}
+	sh(t, src, "checkout", "-q", "--detach")
+	detached, err := r.SnapshotRefs(ctx)
+	if err != nil || detached.HeadRef != "" || detached.HeadOID != branch.HeadOID {
+		t.Fatalf("detached snapshot: %+v %v", detached, err)
+	}
+	for _, snap := range []RefSnapshot{branch, detached} {
+		dst := New(Options{Dir: filepath.Join(t.TempDir(), "restored")})
+		if err := dst.InitSHA256(ctx, "main"); err != nil {
+			t.Fatal(err)
+		}
+		os.RemoveAll(filepath.Join(dst.Dir(), ".git", "objects"))
+		if err := os.CopyFS(filepath.Join(dst.Dir(), ".git", "objects"), os.DirFS(filepath.Join(src, ".git", "objects"))); err != nil {
+			t.Fatal(err)
+		}
+		if err := dst.RestoreRefs(ctx, snap); err != nil {
+			t.Fatalf("%+v: %v", snap, err)
+		}
+		if err := dst.CheckConnectivity(ctx); err != nil {
+			t.Fatal(err)
+		}
+		got, err := dst.SnapshotRefs(ctx)
+		if err != nil || got.HeadRef != snap.HeadRef || got.HeadOID != snap.HeadOID || len(got.Refs) != len(snap.Refs) {
+			t.Fatalf("restored %+v %v, want %+v", got, err, snap)
+		}
 	}
 }
 
