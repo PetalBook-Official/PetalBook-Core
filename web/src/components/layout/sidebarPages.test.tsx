@@ -193,6 +193,30 @@ describe('a folder of the sidebar with pages', () => {
     expect(itemOf('Area 01')?.getAttribute('aria-expanded')).toBe('true')
   })
 
+  it('still shows the page being read when it is beyond the first ten, before the "more" row', async () => {
+    let id = ''
+    await boot((d) => {
+      addFolders(d, 1, { each: 0 })
+      for (let n = 1; n <= 11; n++) pageIn(d, 'Area 01', n)
+      // The oldest, so the tenth entry is not it.
+      id = pageIn(d, 'Area 01', 12)
+    })
+    window.history.pushState({}, '', `${window.location.pathname}p/${id}`)
+    await act(async () => window.dispatchEvent(new PopStateEvent('popstate')))
+    await settle(() => pageLinks('Area 01').length > 0, 'the pages')
+    await settle(() => moreRow('Area 01') !== undefined, 'the more row')
+    const links = pageLinks('Area 01')
+    expect(links).toHaveLength(SIDEBAR_FOLDER_ENTRIES + 1)
+    const current = links[links.length - 1]
+    expect(current.getAttribute('aria-current')).toBe('page')
+    expect(current.getAttribute('href')).toContain(id)
+    expect(current.textContent).toBe('Area 01 note 12')
+    // Ten and the page itself are shown; one is left.
+    expect(moreRow('Area 01')?.textContent).toBe(t.nav.moreItems(1))
+    const all = [...itemOf('Area 01')!.querySelectorAll('[role="group"] a')]
+    expect(all[all.length - 2]).toBe(current)
+  })
+
   it('remembers what was opened for this space, and forgets folders that are gone', async () => {
     const { space } = await boot((d) => {
       addFolders(d, 2, { each: 0 })

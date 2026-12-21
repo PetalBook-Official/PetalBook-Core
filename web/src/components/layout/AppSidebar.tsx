@@ -166,6 +166,8 @@ interface TreeCtx {
   activeFolder: string | null
   // The page being read, and the folder it is in (known once the page has loaded).
   activePage: string | null
+  // The page being read, as the editor loaded it: shown even when its folder's first entries leave it out.
+  current: CurrentPage | null
   isOpen: (p: string) => boolean
   toggle: (p: string) => void
   expand: (p: string) => void
@@ -176,23 +178,45 @@ interface TreeCtx {
 const ROW_CLASS = 'pointer-coarse:h-9'
 const ROW_ATTRS = { 'data-touch-free': '', 'data-tree-row': '' }
 
-// The page being read: its address, and its folder from the page the editor has loaded (the sidebar only looks at
+interface CurrentPage {
+  id: string
+  folder: string
+  label: string
+  icon?: string
+  color?: string
+}
+
+// The page being read: its address, and what the page the editor has loaded says of it (the sidebar only looks at
 // the cache; it never keeps a page alive or asks for it).
-function useCurrentPage(): { id: string | null; folder: string | null } {
+function useCurrentPage(): { id: string | null; page: CurrentPage | null } {
   const { pathname } = useLocation()
   const urls = useUrls()
   const space = useSpaceId()
   const qc = useQueryClient()
   const id = pathAfter(pathname, `${urls.base}/p`) || null
-  const folder = useSyncExternalStore(
+  const loaded = useSyncExternalStore(
     (notify) => qc.getQueryCache().subscribe(notify),
-    () => (id ? (qc.getQueryData<Page>(keys.page(space, id))?.folder ?? null) : null),
+    () => (id ? qc.getQueryData<Page>(keys.page(space, id)) : undefined),
   )
-  return { id, folder }
+  const page = useMemo((): CurrentPage | null => {
+    if (!id || !loaded) return null
+    const str = (v: unknown) => (typeof v === 'string' && v !== '' ? v : undefined)
+    const label = str(loaded.meta.title) ?? loaded.path.slice(loaded.path.lastIndexOf('/') + 1).replace(/\.md$/, '')
+    return { id, folder: loaded.folder, label, icon: str(loaded.meta.icon), color: str(loaded.meta.color) }
+  }, [id, loaded])
+  return { id, page }
 }
 
 // A page of an open folder: a link, highlighted when it is the one being read.
-function PageRow({ page, depth, active }: { page: PageSummary; depth: number; active: boolean }) {
+function PageRow({
+  page,
+  depth,
+  active,
+}: {
+  page: Pick<PageSummary, 'id' | 'label' | 'icon' | 'color'>
+  depth: number
+  active: boolean
+}) {
   const urls = useUrls()
   const row = useRef<HTMLLIElement>(null)
   useEffect(() => {
@@ -244,8 +268,13 @@ function FolderBranch({
   const preview = useFolderPreview(path, SIDEBAR_FOLDER_ENTRIES + 1, wanted)
   const shown = wanted ? (preview.data ?? []).slice(0, room) : []
   const loading = wanted && preview.isPending
+  // The page being read is always in view: after the entries, when they leave it out. It is one of the pages that
+  // would have been counted as left over, so the rest is one fewer.
+  const cur = ctx.current
+  const extra =
+    !loading && cur && cur.folder === path && !shown.some((p) => p.id === cur.id) && pages > shown.length ? cur : null
   // Counted from the tree, so it holds while the pages are read; a failed read leaves them all to the folder's page.
-  const more = loading ? 0 : subfolders.length - kids.shown.length + Math.max(0, pages - shown.length)
+  const more = loading ? 0 : subfolders.length - kids.shown.length + Math.max(0, pages - shown.length - (extra ? 1 : 0))
   return (
     <ul role="group" className="flex min-w-0 flex-col gap-1 pt-1">
       {kids.shown.map((c) => (
@@ -254,6 +283,13 @@ function FolderBranch({
       {shown.map((p) => (
         <PageRow key={p.id} page={p} depth={depth + 1} active={ctx.activePage === p.id} />
       ))}
+      {extra && (
+        <PageRow
+          page={{ id: extra.id, label: extra.label, icon: extra.icon, color: extra.color }}
+          depth={depth + 1}
+          active
+        />
+      )}
       {loading && (
         <li role="none" aria-hidden="true">
           <Skeleton className="mx-2 h-6" />
@@ -443,12 +479,12 @@ function FolderTree({ activeFolder, inbox }: { activeFolder: string | null; inbo
   // unless the person closed it.
   const revealed = useMemo(() => {
     const out = new Set(activeFolder ? ancestorsOf(activeFolder) : [])
-    if (current.folder !== null) {
-      out.add(current.folder)
-      for (const p of ancestorsOf(current.folder)) out.add(p)
+    if (current.page) {
+      out.add(current.page.folder)
+      for (const p of ancestorsOf(current.page.folder)) out.add(p)
     }
     return out
-  }, [activeFolder, current.folder])
+  }, [activeFolder, current.page])
   const isOpen = (path: string) => chosen[path] ?? revealed.has(path)
   const remember = (update: (prev: OpenState) => OpenState) =>
     setExplicit((prev) => {
@@ -459,7 +495,7 @@ function FolderTree({ activeFolder, inbox }: { activeFolder: string | null; inbo
   const top = useMemo(() => boundedNodes(tree.nodes, activeFolder), [tree, activeFolder])
   const toggle = (path: string) => remember((prev) => ({ ...prev, [path]: !(prev[path] ?? revealed.has(path)) }))
   const expand = (path: string) => remember((prev) => (prev[path] === true ? prev : { ...prev, [path]: true }))
-  const ctx: TreeCtx = { activeFolder, activePage: current.id, isOpen, toggle, expand }
+  const ctx: TreeCtx = { activeFolder, activePage: current.id, current: current.page, isOpen, toggle, expand }
 
   if (isPending)
     return (
