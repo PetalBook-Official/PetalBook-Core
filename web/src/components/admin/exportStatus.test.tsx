@@ -65,7 +65,7 @@ const rec = (d: FixtureData, over: Partial<ExportRec>): ExportRec => ({
 })
 const detail = (over: Partial<ExportDetail> = {}): ExportDetail => ({
   started: new Date(Date.now() - 18 * MIN).toISOString(),
-  updated: new Date(Date.now() - 12 * MIN).toISOString(),
+  progressed: new Date(Date.now() - 12 * MIN).toISOString(),
   attempt: 2,
   paused: '',
   ...over,
@@ -83,7 +83,7 @@ describe('the progress of an export', () => {
           total: 0,
           done: 0,
           bytesDone: 0,
-          detail: detail({ started: '', attempt: 0, waiting: { ahead: 2, paused: '' } }),
+          detail: detail({ started: '', progressed: '', attempt: 0, waiting: { ahead: 2, paused: '' } }),
         }),
       )
       d.admin.exports.push(
@@ -93,14 +93,28 @@ describe('the progress of an export', () => {
           total: 0,
           done: 0,
           bytesDone: 0,
-          detail: detail({ started: '', attempt: 0, waiting: { ahead: 0, paused: 'disk' } }),
+          detail: detail({ started: '', progressed: '', attempt: 0, waiting: { ahead: 0, paused: 'disk' } }),
         }),
       )
       d.admin.exports.push(
-        rec(d, { id: 'EXL', detail: detail({ updated: new Date().toISOString(), attempt: 1, paused: 'load' }) }),
+        rec(d, {
+          id: 'EXW',
+          state: 'queued',
+          total: 0,
+          done: 0,
+          bytesDone: 0,
+          detail: detail({ started: '', progressed: '', attempt: 0, waiting: { ahead: 0, paused: '' } }),
+        }),
+      )
+      d.admin.exports.push(
+        rec(d, { id: 'EXL', detail: detail({ progressed: new Date().toISOString(), attempt: 1, paused: 'load' }) }),
       )
     })
-    await settle(() => exportsList().length === 4, 'the list')
+    await settle(() => exportsList().length === 5, 'the list')
+    // Nothing ahead and nothing paused is not "next": other jobs may hold the lane.
+    const idle = rowOf('EXW').querySelector('[data-slot="export-detail"]')!.textContent!
+    expect(idle).toContain(tg.exports.detail.ahead(0))
+    expect(idle).not.toMatch(/next in line|下一个/i)
     const run = rowOf('EXA')
     expect(run.querySelector('[role="progressbar"]')!.getAttribute('aria-valuenow')).toBe('1')
     const line = run.querySelector('[data-slot="export-detail"]')!.textContent!
@@ -114,7 +128,7 @@ describe('the progress of an export', () => {
     )
     const slowed = rowOf('EXL').querySelector('[data-slot="export-detail"]')!.textContent!
     expect(slowed).toContain(tg.exports.detail.pausedLoad)
-    expect(slowed).not.toContain(tg.exports.detail.noProgress(0).slice(0, 4) + '1')
+    expect(slowed).not.toContain(tg.exports.detail.noProgress(0).replace('0', ''))
     // The row carries what the list read: no request of a job is made for it.
     expect(m!.requests.filter((r) => r.url.includes('/api/admin/jobs'))).toEqual([])
   })

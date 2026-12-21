@@ -405,7 +405,7 @@ export const manageEn = {
       started: (when: string) => `Started ${when}`,
       noProgress: (minutes: number) => `No progress for ${minutes} minutes`,
       attempt: (n: number) => `Attempt ${n}`,
-      ahead: (n: number) => (n === 0 ? 'Next in line' : `${n} ahead in the queue`),
+      ahead: (n: number) => (n === 0 ? 'Waiting to start' : `${n} ahead in the queue`),
       pausedDisk: 'Paused: low disk space',
       pausedLoad: 'Slowed: server busy',
     },

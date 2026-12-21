@@ -3893,12 +3893,12 @@ export interface ExportRec {
   // How a queued or running export goes, for a site administrator only (absent otherwise).
   detail?: ExportDetail
 }
-// `started` is "" while queued; `updated` is when the progress was last written. `paused` is "disk" (the data disk is
+// `started` and `progressed` (when it last wrote progress) are "" while queued. `paused` is "disk" (the data disk is
 // below its reserve: nothing is written) or "load" (the server is busier than its processors: it works slower), else "".
 // `waiting` is there while queued: how many exports are ahead, and whether the disk holds the queue.
 export interface ExportDetail {
   started: string
-  updated: string
+  progressed: string
   attempt: number
   paused: '' | 'disk' | 'load'
   waiting?: { ahead: number; paused: '' | 'disk' }

@@ -219,7 +219,7 @@ function exportFor(c: Ctx, e: ExportRec): ExportRec {
     ...rest,
     detail: stored ?? {
       started: e.state === 'running' ? e.created : '',
-      updated: e.created,
+      progressed: e.state === 'running' ? e.created : '',
       attempt: e.state === 'running' ? 1 : 0,
       paused: '',
       ...(e.state === 'queued' ? { waiting: { ahead: 0, paused: '' as const } } : {}),

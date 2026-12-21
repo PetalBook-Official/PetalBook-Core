@@ -396,6 +396,78 @@ describe('exports', () => {
     await settle(() => exportsList().length === 0 && text().includes(tg.exports.empty), 'deleted')
   })
 
+  // The dialog's own watch of the job it started: the job is shown running, as the server answers a caller.
+  const runningJob = (over: Record<string, unknown> = {}) => ({
+    id: 'EXJOB',
+    kind: 'export',
+    subject: '',
+    state: 'running',
+    total: 3,
+    done: 1,
+    bytesTotal: 0,
+    bytesDone: 2048,
+    failed: [],
+    error: '',
+    created: new Date().toISOString(),
+    updated: new Date().toISOString(),
+    expires: new Date(Date.now() + 7 * 86_400_000).toISOString(),
+    madeBy: { id: 'x', username: 'admin' },
+    ...over,
+  })
+  async function startFromSpace(asTenant: boolean, setup: (fx: FxMounted['fx']) => void) {
+    await open(
+      '/admin/spaces',
+      (d) => {
+        addSpace(d, '要导出')
+        if (asTenant) asTenantAdmin(d)
+      },
+      setup,
+    )
+    await settle(() => document.querySelectorAll('tr[data-space]').length >= 1, 'spaces')
+    await click(byLabel(ta.spaces.moreFor('要导出')))
+    await settle(() => document.querySelectorAll('[role="menuitem"]').length > 0, 'the actions')
+    await click(
+      [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].find(
+        (e) => e.textContent?.trim() === tg.spaces.export,
+      ),
+    )
+    await settle(() => document.querySelector('[data-slot="export-dialog"]') !== null, 'the dialog')
+    await click(buttonIn(dlg(), tg.exports.start))
+    await settle(() => text().includes(tg.exports.started(7)), 'started')
+  }
+
+  it("stops asking about a job the server refuses to show (the dialog's watch)", async () => {
+    await startFromSpace(false, (fx) => {
+      fx.reply('POST', '/api/admin/exports', { job: runningJob() }, { status: 202 })
+      fx.fail('GET', '/api/admin/jobs/:id', 403, { code: 'forbidden' })
+    })
+    await settle(() => requests('GET', '/api/admin/jobs/EXJOB').length > 0, 'the job asked about')
+    const asked = requests('GET', '/api/admin/jobs/EXJOB').length
+    // Ten polls' worth of time: a 403 is not asked again.
+    await act(() => new Promise((r) => setTimeout(r, pollMs.value * 10)))
+    expect(requests('GET', '/api/admin/jobs/EXJOB').length).toBe(asked)
+  })
+
+  it('tells a tenant administrator the state of the export they started, no bar and no counts; a site administrator the bar', async () => {
+    const answer = { job: runningJob() }
+    await startFromSpace(true, (fx) => {
+      fx.reply('POST', '/api/admin/exports', answer, { status: 202 })
+      // As the server answers them: the counts are 0.
+      fx.reply('GET', '/api/admin/jobs/:id', { job: runningJob({ total: 0, done: 0, bytesDone: 0 }) })
+    })
+    await settle(() => dlg().querySelector('[data-slot="job-progress"]') !== null, 'the state')
+    expect(dlg().querySelector('[role="progressbar"]')).toBeNull()
+    expect(dlg().textContent).toContain(tg.jobs.running)
+    await m!.unmount()
+    m = undefined
+    await startFromSpace(false, (fx) => {
+      fx.reply('POST', '/api/admin/exports', answer, { status: 202 })
+      fx.reply('GET', '/api/admin/jobs/:id', answer)
+    })
+    await settle(() => dlg().querySelector('[role="progressbar"]') !== null, 'the bar')
+    expect(dlg().textContent).toContain(tg.jobs.progress(1, 3, '2 KB'))
+  })
+
   it('shows who made an export and that it holds the history, on a phone card too', async () => {
     const back = asPhone()
     try {

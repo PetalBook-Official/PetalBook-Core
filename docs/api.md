@@ -13488,19 +13488,20 @@ A ready export keeps its final size in `bytes` for everyone; that is its size, n
 `detail` is only on a queued or running export:
 
 ```json
-{"started": "2026-12-20T10:00:00Z", "updated": "2026-12-20T10:03:10Z", "attempt": 1,
+{"started": "2026-12-20T10:00:00Z", "progressed": "2026-12-20T10:03:10Z", "attempt": 1,
  "paused": "", "waiting": {"ahead": 2, "paused": ""}}
 ```
 
-`started` is `""` while queued; `updated` is when the progress was last written (a
-running export whose `updated` is old has stopped making progress); `attempt` counts
+`started` and `progressed` are `""` while queued; `progressed` is when the export last wrote
+progress (its own column, written with the progress itself; `updated` of a job is not touched
+by progress), so a running export whose `progressed` is old has stopped making progress; `attempt` counts
 the runs (a restart claims it again). `waiting` is there while queued: `ahead` is how
-many exports were asked before it and are still queued or running (one read of the
+many exports of its own lane (a person's exports have one lane, the administration's another) were asked before it and are still queued or running (one read of the
 active jobs per request, which holds only those rows), and `paused` is `"disk"` when the
 data disk is below its emergency reserve (the queue is held, nothing is taken). On a
 running export `paused` is `"disk"` (it writes nothing until room is back) or `"load"`
 (the machine's load is above its processors: it rests longer, it is not stopped), else
-`""`. What is not said: that an export waits behind another kind of job (a bulk action or a
+`""`. `ahead: 0` with `paused: ""` therefore says "waiting to start", not "next": the page words it so. What is not said: that an export waits behind another kind of job (a bulk action or a
 move holds the exports' lanes), because the row does not say which lane holds a job and finding
 out would cost a read per row.
 
@@ -13531,7 +13532,7 @@ works on (a recycle item); `action` is added to a `bulk` job. `total` and `done`
 count the items (the spaces of an export), `bytesDone` the bytes written;
 `expires` is when an export's file goes (`null` for any other job). For a job of kind
 `export` the counts (`total`, `done`, `bytesTotal`, and `bytesDone` until it is `done`) are
-filled for site administrators only and `0` for anyone else, on both routes below; its `state` is
+filled for site administrators only and `0` for anyone else, as is `updated` (the creation time) while it is queued or running, on both routes below; its `state` is
 told to everyone (see "Exports"). A `done` export's `bytesDone` is its final size.
 
 - Both routes admit a caller with any one of `tenant.bulk.run`,

@@ -13,7 +13,7 @@ export function detailLine(d: ExportDetail, state: ExportRec['state'], now: numb
   const out: string[] = []
   if (d.started) out.push(tg.exports.detail.started(relativeTime(d.started, now)))
   if (state === 'running') {
-    const last = Date.parse(d.updated)
+    const last = Date.parse(d.progressed)
     if (!Number.isNaN(last) && now - last > STALLED_MS)
       out.push(tg.exports.detail.noProgress(Math.floor((now - last) / 60_000)))
   }

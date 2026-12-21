@@ -388,7 +388,7 @@ export const manageZhCN: ManageMessages = {
       started: (when) => `${when}开始`,
       noProgress: (minutes) => `已 ${minutes} 分钟没有进展`,
       attempt: (n) => `第 ${n} 次尝试`,
-      ahead: (n) => (n === 0 ? '下一个就轮到' : `前面还有 ${n} 个`),
+      ahead: (n) => (n === 0 ? '等待开始' : `前面还有 ${n} 个`),
       pausedDisk: '已暂停：磁盘空间不足',
       pausedLoad: '变慢了：服务器正忙',
     },
